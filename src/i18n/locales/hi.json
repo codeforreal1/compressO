@@ -766,7 +766,8 @@
     "addMoreMedia": "और मीडिया जोड़ें",
     "addMore": "और जोड़ें",
     "compressed_documents": "Compressed Documents",
-    "label_documents": "Documents"
+    "label_documents": "Documents",
+    "previewOutput": "आउटपुट पूर्वावलोकन"
   },
   "preview": {
     "showFailed": "फ़ाइल दिखाई नहीं जा सकी।",
@@ -1236,7 +1237,9 @@
       "shiftHint": "Shift + click to select a range.",
       "rotateLeft": "बाएँ घुमाएँ",
       "rotateRight": "दाएँ घुमाएँ",
-      "resetAll": "सभी रीसेट करें"
+      "resetAll": "सभी रीसेट करें",
+      "rangePlaceholder": "उदा. 1-5, 8, 12-20",
+      "rangeHint": "कॉमा से अलग किए गए पृष्ठ नंबर या रेंज दर्ज करें (उदा. 1-5, 8, 12-20)। लागू करने के लिए Enter दबाएँ।"
     }
   },
   "documentInfo": {

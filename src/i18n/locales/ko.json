@@ -766,7 +766,8 @@
     "addMoreMedia": "미디어 더 추가",
     "addMore": "더 추가",
     "compressed_documents": "Compressed Documents",
-    "label_documents": "Documents"
+    "label_documents": "Documents",
+    "previewOutput": "출력 미리보기"
   },
   "preview": {
     "showFailed": "파일을 표시할 수 없습니다.",
@@ -1236,7 +1237,9 @@
       "shiftHint": "Shift + click to select a range.",
       "rotateLeft": "왼쪽으로 회전",
       "rotateRight": "오른쪽으로 회전",
-      "resetAll": "모두 초기화"
+      "resetAll": "모두 초기화",
+      "rangePlaceholder": "예: 1-5, 8, 12-20",
+      "rangeHint": "페이지 번호나 범위를 쉼표로 구분해 입력하세요 (예: 1-5, 8, 12-20). Enter를 눌러 적용합니다."
     }
   },
   "documentInfo": {

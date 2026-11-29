@@ -766,7 +766,8 @@
     "sizeSaved": "Size Saved",
     "addMoreTooltip": "Add more media. You can also drop or paste files.",
     "addMoreMedia": "Add more media",
-    "addMore": "Add more"
+    "addMore": "Add more",
+    "previewOutput": "Preview output"
   },
   "preview": {
     "showFailed": "The file could not be shown.",
@@ -1023,7 +1024,9 @@
       "shiftHint": "Shift + click to select a range.",
       "rotateLeft": "Rotate left",
       "rotateRight": "Rotate right",
-      "resetAll": "Reset all"
+      "resetAll": "Reset all",
+      "rangePlaceholder": "e.g. 1-5, 8, 12-20",
+      "rangeHint": "Enter page numbers or ranges separated by commas (e.g. 1-5, 8, 12-20). Press Enter to apply."
     }
   },
   "documentInfo": {

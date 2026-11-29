@@ -766,7 +766,8 @@
     "addMoreMedia": "Tambahkan media lainnya",
     "addMore": "Tambah lagi",
     "compressed_documents": "Compressed Documents",
-    "label_documents": "Documents"
+    "label_documents": "Documents",
+    "previewOutput": "Pratinjau output"
   },
   "preview": {
     "showFailed": "File tidak dapat ditampilkan.",
@@ -1236,7 +1237,9 @@
       "shiftHint": "Shift + click to select a range.",
       "rotateLeft": "Rotate left",
       "rotateRight": "Rotate right",
-      "resetAll": "Reset semua"
+      "resetAll": "Reset semua",
+      "rangePlaceholder": "mis. 1-5, 8, 12-20",
+      "rangeHint": "Masukkan nomor atau rentang halaman yang dipisahkan koma (mis. 1-5, 8, 12-20). Tekan Enter untuk menerapkan."
     }
   },
   "documentInfo": {

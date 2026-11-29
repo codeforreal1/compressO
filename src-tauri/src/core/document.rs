@@ -317,6 +317,65 @@ fn read_inherited_page_rotate(doc: &Document, page_id: ObjectId) -> i32 {
     0
 }
 
+fn dedup_pages_in_order(pages: &[u32], total_pages: u32) -> Vec<u32> {
+    let mut seen = HashSet::new();
+    let mut ordered = Vec::with_capacity(pages.len());
+    for &p in pages {
+        if p >= 1 && p <= total_pages && seen.insert(p) {
+            ordered.push(p);
+        }
+    }
+    ordered
+}
+
+/// Filters and reorders the PDF's `/Pages` tree to match `keep_pages` (1-based original page
+/// numbers) in the exact order given.
+fn reorder_and_filter_pdf_pages(doc: &mut Document, keep_pages: &[u32]) -> Result<(), String> {
+    let page_map = doc.get_pages();
+    let total_pages = page_map.len() as u32;
+    let ordered = dedup_pages_in_order(keep_pages, total_pages);
+    if ordered.is_empty() {
+        return Err("At least one page must be selected.".to_string());
+    }
+
+    let is_identity = ordered.len() == total_pages as usize
+        && ordered
+            .iter()
+            .enumerate()
+            .all(|(i, &p)| p == (i as u32) + 1);
+    if is_identity {
+        return Ok(());
+    }
+
+    let catalog = doc
+        .catalog()
+        .map_err(|e| format!("Failed to read PDF catalog: {e}"))?;
+    let pages_root_id = catalog
+        .get(b"Pages")
+        .and_then(Object::as_reference)
+        .map_err(|e| format!("Failed to locate PDF /Pages root: {e}"))?;
+
+    let mut new_kids: Vec<Object> = Vec::with_capacity(ordered.len());
+    for page_num in &ordered {
+        if let Some(&page_id) = page_map.get(page_num) {
+            // Preserve inherited /MediaBox and /Resources before reparenting to the root /Pages node
+            if let Ok(Object::Dictionary(page_dict)) = doc.get_object_mut(page_id) {
+                page_dict.set("Parent", Object::Reference(pages_root_id));
+            }
+            new_kids.push(Object::Reference(page_id));
+        }
+    }
+
+    let new_count = new_kids.len() as i64;
+    if let Ok(Object::Dictionary(pages_dict)) = doc.get_object_mut(pages_root_id) {
+        pages_dict.set("Kids", Object::Array(new_kids));
+        pages_dict.set("Count", Object::Integer(new_count));
+    }
+
+    doc.prune_objects();
+    Ok(())
+}
+
 /// Core pure-Rust PDF optimization pass.
 fn optimize_pdf_from_doc(
     base_doc: &Document,
@@ -343,22 +402,7 @@ fn optimize_pdf_from_doc(
     }
 
     if let Some(keep_pages) = selected_pages {
-        let total_pages = doc.get_pages().len() as u32;
-        let keep_set: HashSet<u32> = keep_pages
-            .iter()
-            .copied()
-            .filter(|&p| p >= 1 && p <= total_pages)
-            .collect();
-        if keep_set.is_empty() {
-            return Err("At least one page must be selected.".to_string());
-        }
-        if keep_set.len() < total_pages as usize {
-            let pages_to_delete: Vec<u32> = (1..=total_pages)
-                .filter(|p| !keep_set.contains(p))
-                .collect();
-            doc.delete_pages(&pages_to_delete);
-            doc.prune_objects();
-        }
+        reorder_and_filter_pdf_pages(&mut doc, keep_pages)?;
     }
 
     if options.strip_metadata {
@@ -1738,22 +1782,16 @@ impl DocumentCompressor {
                     return Err("PDF has no pages.".to_string());
                 }
 
-                let mut target_pages: Vec<u32> = match selected_pages {
+                let target_pages: Vec<u32> = match selected_pages {
                     Some(list) => {
-                        let mut uniq: Vec<u32> = list
-                            .into_iter()
-                            .filter(|&p| p >= 1 && p <= total_pages)
-                            .collect();
-                        uniq.sort_unstable();
-                        uniq.dedup();
-                        if uniq.is_empty() {
+                        let ordered = dedup_pages_in_order(&list, total_pages);
+                        if ordered.is_empty() {
                             return Err("At least one page must be selected.".to_string());
                         }
-                        uniq
+                        ordered
                     }
                     None => (1..=total_pages).collect(),
                 };
-                target_pages.sort_unstable();
 
                 let count = target_pages.len().max(1);
                 let mut results = Vec::with_capacity(count);
@@ -2336,5 +2374,39 @@ mod tests {
         // Output page 2 was original page 5 -> rotated 270°
         let p2_rotate = read_inherited_page_rotate(&reloaded, pages[&2]);
         assert_eq!(p2_rotate, 270);
+    }
+
+    #[test]
+    fn page_reordering_preserves_requested_order() {
+        let dir = Fixture::new();
+        let input_path = dir.path("reorder_five_pages.pdf");
+        let out_path = dir.path("reordered_three_pages.pdf");
+        build_synthetic_pdf(&input_path, 5, 200, 200, false, false);
+
+        let mut rotations = HashMap::new();
+        rotations.insert(4, 90);
+        rotations.insert(1, 180);
+        rotations.insert(3, 270);
+
+        let cfg = DocumentCompressionConfig {
+            document_id: "doc-reorder".to_string(),
+            document_path: input_path.to_string_lossy().into_owned(),
+            convert_to_extension: "pdf".to_string(),
+            is_lossless: Some(false),
+            quality: 60,
+            selected_pages: Some(vec![4, 1, 3]),
+            page_rotations: Some(rotations),
+            ..Default::default()
+        };
+
+        compress_pdf_file(&input_path, &out_path, &cfg, &|| false, &|_| {}).unwrap();
+        let reloaded = Document::load(&out_path).unwrap();
+        let pages = reloaded.get_pages();
+        assert_eq!(pages.len(), 3);
+
+        // Output order must match [4, 1, 3] -> rotations [90, 180, 270]
+        assert_eq!(read_inherited_page_rotate(&reloaded, pages[&1]), 90);
+        assert_eq!(read_inherited_page_rotate(&reloaded, pages[&2]), 180);
+        assert_eq!(read_inherited_page_rotate(&reloaded, pages[&3]), 270);
     }
 }

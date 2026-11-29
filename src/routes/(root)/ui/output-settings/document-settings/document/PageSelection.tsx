@@ -1,5 +1,6 @@
+import { Divider } from '@heroui/react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import Button from '@/components/Button'
@@ -7,7 +8,9 @@ import Card from '@/components/Card'
 import Icon from '@/components/Icon'
 import ScrollShadow from '@/components/ScrollShadow'
 import Switch from '@/components/Switch'
+import TextInput from '@/components/TextInput'
 import Tooltip from '@/components/Tooltip'
+import { appProxy } from '@/routes/(root)/-state'
 import { slideDownTransition } from '@/utils/animation'
 import { cn } from '@/utils/tailwind'
 import { useDocumentConfig } from '../-useDocumentConfig'
@@ -24,6 +27,58 @@ function normalizeRotation(deg: number): number {
   return ((deg % 360) + 360) % 360
 }
 
+function formatPageRanges(pages: number[]): string {
+  if (pages.length === 0) return ''
+  const sorted = [...new Set(pages)].sort((a, b) => a - b)
+  const parts: string[] = []
+  let start = sorted[0]
+  let end = sorted[0]
+  for (let i = 1; i < sorted.length; i++) {
+    if (sorted[i] === end + 1) {
+      end = sorted[i]
+    } else {
+      parts.push(start === end ? `${start}` : `${start}-${end}`)
+      start = sorted[i]
+      end = sorted[i]
+    }
+  }
+  parts.push(start === end ? `${start}` : `${start}-${end}`)
+  return parts.join(', ')
+}
+
+function parsePageRanges(input: string, maxPage: number): number[] | null {
+  const trimmed = input.trim()
+  if (!trimmed) return []
+  const result = new Set<number>()
+  for (const rawPart of trimmed.split(',')) {
+    const part = rawPart.trim()
+    if (!part) continue
+    const rangeMatch = part.match(/^(\d*)\s*-\s*(\d*)$/)
+    if (rangeMatch) {
+      const start = rangeMatch[1] ? Number.parseInt(rangeMatch[1], 10) : 1
+      const end = rangeMatch[2] ? Number.parseInt(rangeMatch[2], 10) : maxPage
+      if (Number.isNaN(start) || Number.isNaN(end) || start < 1 || end < 1) {
+        return null
+      }
+      const lo = Math.max(1, Math.min(start, end))
+      const hi = Math.min(maxPage, Math.max(start, end))
+      for (let p = lo; p <= hi; p++) {
+        result.add(p)
+      }
+      continue
+    }
+    if (/^\d+$/.test(part)) {
+      const page = Number.parseInt(part, 10)
+      if (page >= 1 && page <= maxPage) {
+        result.add(page)
+      }
+      continue
+    }
+    return null
+  }
+  return [...result].sort((a, b) => a - b)
+}
+
 function PageSelection({ mediaIndex }: PageSelectionProps) {
   const { t } = useTranslation()
   const { documentItem, config, shouldDisableInput, updateConfig } =
@@ -33,6 +88,27 @@ function PageSelection({ mediaIndex }: PageSelectionProps) {
   const rawPreviewPage = documentItem?.currentPreviewPage ?? 1
   const anchorPageRef = useRef<number | null>(null)
   const tileRefs = useRef<Map<number, HTMLButtonElement>>(new Map())
+  const [draggedPage, setDraggedPage] = useState<number | null>(null)
+  const [dragOver, setDragOver] = useState<{
+    pageNum: number
+    side: 'before' | 'after'
+  } | null>(null)
+  const dragStateRef = useRef<{
+    pageNum: number
+    startX: number
+    startY: number
+    isDragging: boolean
+    over: { pageNum: number; side: 'before' | 'after' } | null
+  } | null>(null)
+  const suppressNextClickRef = useRef(false)
+
+  const displayOrder = useMemo(
+    () =>
+      config.pageOrder && config.pageOrder.length === pageCount
+        ? config.pageOrder
+        : makeAllPages(pageCount),
+    [config.pageOrder, pageCount],
+  )
 
   const sortedSelectedPages = useMemo(() => {
     if (!config.shouldSelectPages) return null
@@ -45,13 +121,47 @@ function PageSelection({ mediaIndex }: PageSelectionProps) {
     [sortedSelectedPages],
   )
 
+  const orderedSelectedPages = useMemo(
+    () =>
+      config.shouldSelectPages
+        ? displayOrder.filter((p) => selectedSet.has(p))
+        : null,
+    [config.shouldSelectPages, displayOrder, selectedSet],
+  )
+
+  const formattedRanges = useMemo(
+    () => formatPageRanges(sortedSelectedPages ?? []),
+    [sortedSelectedPages],
+  )
+  const [rangeText, setRangeText] = useState(formattedRanges)
+  const isEditingRangeRef = useRef(false)
+
+  useEffect(() => {
+    if (!isEditingRangeRef.current) {
+      setRangeText(formattedRanges)
+    }
+  }, [formattedRanges])
+
+  const commitRangeInput = (value: string) => {
+    const parsed = parsePageRanges(value, pageCount)
+    if (parsed === null) {
+      setRangeText(formattedRanges)
+      return
+    }
+    anchorPageRef.current = null
+    updateConfig((draft) => {
+      draft.selectedPages = parsed
+    })
+    setRangeText(formatPageRanges(parsed))
+  }
+
   // After compression, PdfViewer displays the compressed PDF whose 1-based page k
-  // corresponds to sortedSelectedPages[k - 1] in the original document.
+  // corresponds to orderedSelectedPages[k - 1] in the original document.
   const currentPreviewPage =
     documentItem?.compressedFile?.isSuccessful &&
-    sortedSelectedPages &&
-    sortedSelectedPages.length > 0
-      ? (sortedSelectedPages[rawPreviewPage - 1] ?? rawPreviewPage)
+    orderedSelectedPages &&
+    orderedSelectedPages.length > 0
+      ? (orderedSelectedPages[rawPreviewPage - 1] ?? rawPreviewPage)
       : rawPreviewPage
 
   // Sync the right-side grid scroll position with the currently viewed page in PdfViewer
@@ -92,8 +202,99 @@ function PageSelection({ mediaIndex }: PageSelectionProps) {
     anchorPageRef.current = null
     updateConfig((draft) => {
       draft.selectedPages = makeAllPages(pageCount)
+      draft.pageOrder = undefined
       draft.pageRotations = undefined
     })
+  }
+
+  const handleReorderDrop = (
+    fromPage: number,
+    targetPage: number,
+    side: 'before' | 'after',
+  ) => {
+    if (shouldDisableInput || fromPage === targetPage) return
+    const nextOrder = [...displayOrder]
+    const fromIdx = nextOrder.indexOf(fromPage)
+    if (fromIdx === -1) return
+    nextOrder.splice(fromIdx, 1)
+    const targetIdx = nextOrder.indexOf(targetPage)
+    if (targetIdx === -1) return
+    const insertIdx = side === 'before' ? targetIdx : targetIdx + 1
+    nextOrder.splice(insertIdx, 0, fromPage)
+    const isIdentity = nextOrder.every((p, idx) => p === idx + 1)
+    updateConfig((draft) => {
+      draft.pageOrder = isIdentity ? undefined : nextOrder
+    })
+  }
+
+  const handleTilePointerDown = (
+    pageNum: number,
+    evt: React.PointerEvent<HTMLButtonElement>,
+  ) => {
+    if (shouldDisableInput || evt.button !== 0) return
+    dragStateRef.current = {
+      pageNum,
+      startX: evt.clientX,
+      startY: evt.clientY,
+      isDragging: false,
+      over: null,
+    }
+
+    const handlePointerMove = (moveEvt: PointerEvent) => {
+      const state = dragStateRef.current
+      if (!state) return
+      if (!state.isDragging) {
+        const dx = moveEvt.clientX - state.startX
+        const dy = moveEvt.clientY - state.startY
+        if (Math.hypot(dx, dy) < 6) return
+        state.isDragging = true
+        setDraggedPage(state.pageNum)
+      }
+      const el = document
+        .elementFromPoint(moveEvt.clientX, moveEvt.clientY)
+        ?.closest<HTMLElement>('[data-page-tile]')
+      const overAttr = el?.dataset.pageTile
+      const overNum = overAttr ? Number.parseInt(overAttr, 10) : null
+      let nextOver: { pageNum: number; side: 'before' | 'after' } | null = null
+      if (
+        el &&
+        overNum &&
+        !Number.isNaN(overNum) &&
+        overNum !== state.pageNum
+      ) {
+        const rect = el.getBoundingClientRect()
+        const side =
+          moveEvt.clientX < rect.left + rect.width / 2 ? 'before' : 'after'
+        nextOver = { pageNum: overNum, side }
+      }
+      if (
+        state.over?.pageNum !== nextOver?.pageNum ||
+        state.over?.side !== nextOver?.side
+      ) {
+        state.over = nextOver
+        setDragOver(nextOver)
+      }
+    }
+
+    const handlePointerUp = () => {
+      window.removeEventListener('pointermove', handlePointerMove)
+      window.removeEventListener('pointerup', handlePointerUp)
+      window.removeEventListener('pointercancel', handlePointerUp)
+      const state = dragStateRef.current
+      dragStateRef.current = null
+      if (state?.isDragging) {
+        suppressNextClickRef.current = true
+        if (state.over) {
+          handleReorderDrop(state.pageNum, state.over.pageNum, state.over.side)
+        }
+      }
+      setDraggedPage(null)
+      setDragOver(null)
+    }
+
+    window.addEventListener('pointermove', handlePointerMove)
+    window.addEventListener('pointerup', handlePointerUp)
+    window.addEventListener('pointercancel', handlePointerUp)
   }
 
   const handleRotatePage = (pageNum: number, delta: -90 | 90) => {
@@ -126,10 +327,30 @@ function PageSelection({ mediaIndex }: PageSelectionProps) {
     })
   }
 
+  const handleTileDoubleClick = (pageNum: number) => {
+    const live = appProxy.state.media[mediaIndex]
+    if (live?.type !== 'document') return
+    let targetPage = pageNum
+    if (
+      documentItem?.compressedFile?.isSuccessful &&
+      orderedSelectedPages &&
+      orderedSelectedPages.length > 0
+    ) {
+      const idx = orderedSelectedPages.indexOf(pageNum)
+      if (idx === -1) return
+      targetPage = idx + 1
+    }
+    live.jumpToPageRequest = { page: targetPage, seq: Date.now() }
+  }
+
   const handleTileClick = (
     pageNum: number,
     evt: React.MouseEvent<HTMLButtonElement>,
   ) => {
+    if (suppressNextClickRef.current) {
+      suppressNextClickRef.current = false
+      return
+    }
     if (shouldDisableInput) return
 
     if (evt.shiftKey) {
@@ -166,7 +387,8 @@ function PageSelection({ mediaIndex }: PageSelectionProps) {
         (deg) => normalizeRotation(deg) !== 0,
       ),
   )
-  const isModified = selectedCount !== pageCount || hasRotations
+  const isReordered = displayOrder.some((p, idx) => p !== idx + 1)
+  const isModified = selectedCount !== pageCount || hasRotations || isReordered
 
   return (
     <div>
@@ -244,20 +466,87 @@ function PageSelection({ mediaIndex }: PageSelectionProps) {
                 </span>
               </div>
 
+              <TextInput
+                size="sm"
+                placeholder={t(
+                  'documentSettings.pageSelection.rangePlaceholder',
+                )}
+                value={rangeText}
+                isDisabled={shouldDisableInput}
+                onFocus={() => {
+                  isEditingRangeRef.current = true
+                }}
+                onChange={(evt) => setRangeText(evt.target.value)}
+                onBlur={() => {
+                  isEditingRangeRef.current = false
+                  commitRangeInput(rangeText)
+                }}
+                onKeyDown={(evt) => {
+                  if (evt.key === 'Enter') {
+                    evt.preventDefault()
+                    isEditingRangeRef.current = false
+                    commitRangeInput(rangeText)
+                    evt.currentTarget.blur()
+                  }
+                }}
+                classNames={{
+                  inputWrapper: 'h-7 min-h-7 px-2',
+                  input: 'text-xs tabular-nums',
+                }}
+                endContent={
+                  <Tooltip
+                    content={t('documentSettings.pageSelection.rangeHint')}
+                    aria-label={t('documentSettings.pageSelection.rangeHint')}
+                  >
+                    <span className="inline-flex items-center text-zinc-400 hover:text-zinc-600 dark:text-zinc-500 dark:hover:text-zinc-300 cursor-default">
+                      <Icon name="info" size={14} />
+                    </span>
+                  </Tooltip>
+                }
+              />
+
               <ScrollShadow
                 hideScrollBar
                 className="max-h-[210px] overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden select-none"
               >
-                <div className="grid grid-cols-4 gap-1.5 py-0.5">
-                  {Array.from({ length: pageCount }, (_, i) => {
-                    const pageNum = i + 1
+                <div className="grid grid-cols-4 gap-1.5 py-0.5 px-1">
+                  {displayOrder.map((pageNum) => {
                     const isSelected = selectedSet.has(pageNum)
                     const isCurrent = pageNum === currentPreviewPage
                     const rotation = normalizeRotation(
                       config.pageRotations?.[pageNum] ?? 0,
                     )
+                    const isDragging = draggedPage === pageNum
+                    const dropSide =
+                      dragOver?.pageNum === pageNum && draggedPage !== pageNum
+                        ? dragOver.side
+                        : null
                     return (
-                      <div key={pageNum} className="relative group">
+                      <motion.div
+                        key={pageNum}
+                        layout="position"
+                        transition={{
+                          type: 'spring',
+                          stiffness: 500,
+                          damping: 35,
+                        }}
+                        data-page-tile={pageNum}
+                        className={cn(
+                          'relative group rounded-xl transition-opacity',
+                          isDragging && 'opacity-40',
+                        )}
+                      >
+                        {dropSide ? (
+                          <div
+                            aria-hidden
+                            className={cn(
+                              'pointer-events-none absolute top-1 bottom-1 w-0.5 rounded-full bg-primary z-20',
+                              dropSide === 'before'
+                                ? '-left-[4px]'
+                                : '-right-[4px]',
+                            )}
+                          />
+                        ) : null}
                         <button
                           ref={(el) => {
                             if (el) {
@@ -268,9 +557,17 @@ function PageSelection({ mediaIndex }: PageSelectionProps) {
                           }}
                           type="button"
                           disabled={shouldDisableInput}
+                          onPointerDown={(evt) =>
+                            handleTilePointerDown(pageNum, evt)
+                          }
                           onClick={(evt) => handleTileClick(pageNum, evt)}
+                          onDoubleClick={() => handleTileDoubleClick(pageNum)}
                           className={cn(
                             'w-full h-11 rounded-xl border text-xs font-medium tabular-nums transition-colors flex flex-col items-center justify-center',
+                            !shouldDisableInput &&
+                              (draggedPage != null
+                                ? 'cursor-grabbing'
+                                : 'cursor-grab'),
                             isSelected
                               ? 'border-primary bg-primary/15 text-primary dark:bg-primary/20'
                               : 'border-zinc-200 dark:border-zinc-700/80 bg-transparent text-zinc-500 dark:text-zinc-400 hover:border-zinc-400 dark:hover:border-zinc-500',
@@ -337,7 +634,7 @@ function PageSelection({ mediaIndex }: PageSelectionProps) {
                             </button>
                           </>
                         ) : null}
-                      </div>
+                      </motion.div>
                     )
                   })}
                 </div>
@@ -368,6 +665,7 @@ function PageSelection({ mediaIndex }: PageSelectionProps) {
           </Card>
         ) : null}
       </AnimatePresence>
+      <Divider className="my-3" />
     </div>
   )
 }

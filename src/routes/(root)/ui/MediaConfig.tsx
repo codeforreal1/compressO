@@ -18,6 +18,7 @@ import ExportContractButton from './ExportContractButton'
 import OutputSettings from './output-settings/-index'
 import PreviewBatchMedia from './PreviewBatchMedia'
 import PreviewClips from './PreviewClips'
+import PreviewDocumentPages from './PreviewDocumentPages'
 import PreviewSingleVideo from './PreviewSingleMedia'
 import StartCompression from './StartCompression'
 import styles from './styles.module.css'
@@ -42,6 +43,10 @@ function MediaConfig() {
     singleFile?.type === 'video' &&
     isProcessCompleted &&
     (singleFile.compressedFile?.clips?.length ?? 0) > 0
+  const showsDocumentPages =
+    singleFile?.type === 'document' &&
+    isProcessCompleted &&
+    (singleFile.compressedFile?.pageOutputs?.length ?? 0) > 1
 
   return (
     <Layout
@@ -124,6 +129,8 @@ function MediaConfig() {
               </>
             ) : showsClips ? (
               <PreviewClips mediaIndex={0} />
+            ) : showsDocumentPages ? (
+              <PreviewDocumentPages mediaIndex={0} />
             ) : (
               <PreviewSingleVideo mediaIndex={0} />
             )}

@@ -766,7 +766,8 @@
     "addMoreMedia": "添加更多媒体",
     "addMore": "添加更多",
     "compressed_documents": "Compressed Documents",
-    "label_documents": "Documents"
+    "label_documents": "Documents",
+    "previewOutput": "预览输出"
   },
   "preview": {
     "showFailed": "无法显示该文件。",
@@ -1236,7 +1237,9 @@
       "shiftHint": "Shift + click to select a range.",
       "rotateLeft": "向左旋转",
       "rotateRight": "向右旋转",
-      "resetAll": "全部重置"
+      "resetAll": "全部重置",
+      "rangePlaceholder": "例如 1-5, 8, 12-20",
+      "rangeHint": "输入以逗号分隔的页码或范围（例如 1-5, 8, 12-20）。按 Enter 应用。"
     }
   },
   "documentInfo": {

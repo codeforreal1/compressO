@@ -780,7 +780,8 @@
     "addMoreMedia": "Dodaj więcej multimediów",
     "addMore": "Dodaj więcej",
     "compressed_documents": "Compressed Documents",
-    "label_documents": "Documents"
+    "label_documents": "Documents",
+    "previewOutput": "Podgląd wyniku"
   },
   "preview": {
     "showFailed": "Nie udało się pokazać pliku.",
@@ -1272,7 +1273,9 @@
       "shiftHint": "Shift + click to select a range.",
       "rotateLeft": "Obróć w lewo",
       "rotateRight": "Obróć w prawo",
-      "resetAll": "Resetuj wszystko"
+      "resetAll": "Resetuj wszystko",
+      "rangePlaceholder": "np. 1-5, 8, 12-20",
+      "rangeHint": "Wpisz numery lub zakresy stron oddzielone przecinkami (np. 1-5, 8, 12-20). Naciśnij Enter, aby zastosować."
     }
   },
   "documentInfo": {

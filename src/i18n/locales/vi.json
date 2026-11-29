@@ -766,7 +766,8 @@
     "addMoreMedia": "Thêm tệp phương tiện",
     "addMore": "Thêm",
     "compressed_documents": "Compressed Documents",
-    "label_documents": "Documents"
+    "label_documents": "Documents",
+    "previewOutput": "Xem trước kết quả"
   },
   "preview": {
     "showFailed": "Không thể hiển thị tệp.",
@@ -1236,7 +1237,9 @@
       "shiftHint": "Shift + click to select a range.",
       "rotateLeft": "Rotate left",
       "rotateRight": "Rotate right",
-      "resetAll": "Đặt lại tất cả"
+      "resetAll": "Đặt lại tất cả",
+      "rangePlaceholder": "vd. 1-5, 8, 12-20",
+      "rangeHint": "Nhập số trang hoặc phạm vi cách nhau bằng dấu phẩy (vd. 1-5, 8, 12-20). Nhấn Enter để áp dụng."
     }
   },
   "documentInfo": {

@@ -64,7 +64,6 @@ function DocumentSettings({ mediaIndex }: DocumentSettingsProps) {
             </div>
             <div>
               <PageSelection mediaIndex={mediaIndex} />
-              <Divider className="my-3" />
             </div>
             <div className="!mt-10">
               <DocumentExtension mediaIndex={mediaIndex} />

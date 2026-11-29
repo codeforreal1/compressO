@@ -766,7 +766,8 @@
     "addMoreMedia": "Weitere Medien hinzufügen",
     "addMore": "Hinzufügen",
     "compressed_documents": "Compressed Documents",
-    "label_documents": "Documents"
+    "label_documents": "Documents",
+    "previewOutput": "Ausgabe vorschauen"
   },
   "preview": {
     "showFailed": "Die Datei konnte nicht angezeigt werden.",
@@ -1236,7 +1237,9 @@
       "shiftHint": "Shift + click to select a range.",
       "rotateLeft": "Nach links drehen",
       "rotateRight": "Nach rechts drehen",
-      "resetAll": "Alles zurücksetzen"
+      "resetAll": "Alles zurücksetzen",
+      "rangePlaceholder": "z. B. 1-5, 8, 12-20",
+      "rangeHint": "Seitennummern oder Bereiche durch Kommas getrennt eingeben (z. B. 1-5, 8, 12-20). Mit Enter übernehmen."
     }
   },
   "documentInfo": {

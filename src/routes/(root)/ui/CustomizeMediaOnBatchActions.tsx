@@ -9,6 +9,7 @@ import { snapshot, useSnapshot } from 'valtio'
 import { zoomInTransition } from '@/utils/animation'
 import { isOverlayOpen, isTextEntryElement } from '@/utils/keyboard'
 import PreviewClips from './PreviewClips'
+import PreviewDocumentPages from './PreviewDocumentPages'
 import PreviewSingleVideo from './PreviewSingleMedia'
 import {
   appProxy,
@@ -32,6 +33,10 @@ function CustomizeMediaOnBatchActions() {
     selectedMedia?.type === 'video' &&
     isProcessCompleted &&
     (selectedMedia.compressedFile?.clips?.length ?? 0) > 0
+  const showsDocumentPages =
+    selectedMedia?.type === 'document' &&
+    isProcessCompleted &&
+    (selectedMedia.compressedFile?.pageOutputs?.length ?? 0) > 1
 
   const handleApplyVideoConfig = useCallback(() => {
     const selectedMediaIndexForCustomization =
@@ -184,6 +189,26 @@ function CustomizeMediaOnBatchActions() {
       >
         {showsClips ? (
           <PreviewClips
+            mediaIndex={selectedMediaIndexForCustomization}
+            showExit={false}
+            headerEnd={
+              !showMediaInfo ? (
+                <Button
+                  size="sm"
+                  onPress={() => {
+                    appProxy.state.selectedMediaIndexForCustomization = -1
+                  }}
+                  variant="flat"
+                  radius="md"
+                  className="h-7"
+                >
+                  {t('common.close')}
+                </Button>
+              ) : null
+            }
+          />
+        ) : showsDocumentPages ? (
+          <PreviewDocumentPages
             mediaIndex={selectedMediaIndexForCustomization}
             showExit={false}
             headerEnd={

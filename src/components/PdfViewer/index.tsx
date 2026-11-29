@@ -164,6 +164,7 @@ type PdfViewerProps = {
   fallbackThumbnailSrc?: string | null
   initialPageCount?: number | null
   pageRotations?: Record<number, number>
+  jumpToPageRequest?: { page: number; seq: number } | null
   onPageChange?: (page: number) => void
   className?: string
 }
@@ -173,6 +174,7 @@ function PdfViewer({
   fallbackThumbnailSrc,
   initialPageCount,
   pageRotations,
+  jumpToPageRequest,
   onPageChange,
   className,
 }: PdfViewerProps) {
@@ -326,6 +328,11 @@ function PdfViewer({
     },
     [numPages],
   )
+
+  useEffect(() => {
+    if (!jumpToPageRequest || numPages <= 0) return
+    scrollToPage(jumpToPageRequest.page)
+  }, [jumpToPageRequest, numPages, scrollToPage])
 
   useEffect(() => {
     if (!isEditingPage) {

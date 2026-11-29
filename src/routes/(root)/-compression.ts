@@ -755,13 +755,21 @@ export function getMediaItemConfig(
                     keywords: v.config.metadata.keywords || undefined,
                   }
                 : null,
-            selectedPages:
-              v.config.shouldSelectPages &&
-              v.config.selectedPages &&
-              v.documentInfoRaw?.pageCount &&
-              v.config.selectedPages.length < v.documentInfoRaw.pageCount
-                ? [...v.config.selectedPages].sort((a, b) => a - b)
-                : null,
+            selectedPages: (() => {
+              if (!v.config.shouldSelectPages || !v.documentInfoRaw?.pageCount)
+                return null
+              const total = v.documentInfoRaw.pageCount
+              const order =
+                v.config.pageOrder && v.config.pageOrder.length === total
+                  ? v.config.pageOrder
+                  : Array.from({ length: total }, (_, i) => i + 1)
+              const selectedSet = new Set(v.config.selectedPages ?? order)
+              const orderedSelected = order.filter((p) => selectedSet.has(p))
+              const isIdentity =
+                orderedSelected.length === total &&
+                orderedSelected.every((p, idx) => p === idx + 1)
+              return isIdentity ? null : orderedSelected
+            })(),
             pageRotations:
               v.config.shouldSelectPages &&
               v.config.pageRotations &&

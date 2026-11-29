@@ -766,7 +766,8 @@
     "addMoreMedia": "メディアを追加",
     "addMore": "追加",
     "compressed_documents": "Compressed Documents",
-    "label_documents": "Documents"
+    "label_documents": "Documents",
+    "previewOutput": "出力をプレビュー"
   },
   "preview": {
     "showFailed": "ファイルを表示できませんでした。",
@@ -1236,7 +1237,9 @@
       "shiftHint": "Shift + click to select a range.",
       "rotateLeft": "左に回転",
       "rotateRight": "右に回転",
-      "resetAll": "すべてリセット"
+      "resetAll": "すべてリセット",
+      "rangePlaceholder": "例: 1-5, 8, 12-20",
+      "rangeHint": "ページ番号や範囲をカンマ区切りで入力します（例: 1-5, 8, 12-20）。Enterで適用します。"
     }
   },
   "documentInfo": {

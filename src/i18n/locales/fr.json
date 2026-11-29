@@ -773,7 +773,8 @@
     "addMoreMedia": "Ajouter d’autres médias",
     "addMore": "Ajouter",
     "compressed_documents": "Compressed Documents",
-    "label_documents": "Documents"
+    "label_documents": "Documents",
+    "previewOutput": "Aperçu du résultat"
   },
   "preview": {
     "showFailed": "Le fichier n’a pas pu être affiché.",
@@ -1254,7 +1255,9 @@
       "shiftHint": "Shift + click to select a range.",
       "rotateLeft": "Pivoter à gauche",
       "rotateRight": "Pivoter à droite",
-      "resetAll": "Tout réinitialiser"
+      "resetAll": "Tout réinitialiser",
+      "rangePlaceholder": "ex. 1-5, 8, 12-20",
+      "rangeHint": "Saisissez des numéros ou plages de pages séparés par des virgules (ex. 1-5, 8, 12-20). Appuyez sur Entrée pour appliquer."
     }
   },
   "documentInfo": {

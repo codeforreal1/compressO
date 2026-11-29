@@ -780,7 +780,8 @@
     "addMoreMedia": "Добавить ещё файлы",
     "addMore": "Добавить",
     "compressed_documents": "Compressed Documents",
-    "label_documents": "Documents"
+    "label_documents": "Documents",
+    "previewOutput": "Предпросмотр"
   },
   "preview": {
     "showFailed": "Не удалось показать файл.",
@@ -1272,7 +1273,9 @@
       "shiftHint": "Shift + click to select a range.",
       "rotateLeft": "Повернуть влево",
       "rotateRight": "Повернуть вправо",
-      "resetAll": "Сбросить всё"
+      "resetAll": "Сбросить всё",
+      "rangePlaceholder": "напр. 1-5, 8, 12-20",
+      "rangeHint": "Введите номера страниц или диапазоны через запятую (напр. 1-5, 8, 12-20). Нажмите Enter для применения."
     }
   },
   "documentInfo": {

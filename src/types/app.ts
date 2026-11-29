@@ -210,6 +210,8 @@ export type Video = {
   isProcessCompleted?: boolean
   /** Currently viewed 1-based page in `PdfViewer` (ephemeral UI state) */
   currentPreviewPage?: number
+  /** One-shot request to scroll `PdfViewer` to a 1-based page (ephemeral UI state) */
+  jumpToPageRequest?: { page: number; seq: number } | null
   compressedFile?: {
     isSuccessful?: boolean
     pathRaw?: string | null
@@ -318,6 +320,8 @@ export type Image = {
   isProcessCompleted?: boolean
   /** Currently viewed 1-based page in `PdfViewer` (ephemeral UI state) */
   currentPreviewPage?: number
+  /** One-shot request to scroll `PdfViewer` to a 1-based page (ephemeral UI state) */
+  jumpToPageRequest?: { page: number; seq: number } | null
   compressedFile?: {
     isSuccessful?: boolean
     pathRaw?: string | null
@@ -374,8 +378,10 @@ export type DocumentConfig = {
   stripThumbnails?: boolean
   metadata?: DocumentMetadataConfig
   shouldSelectPages?: boolean
-  /** 1-based sorted list of pages to keep when `shouldSelectPages` is enabled */
+  /** 1-based list of selected pages when `shouldSelectPages` is enabled */
   selectedPages?: number[]
+  /** Full 1-based page order when user reorders pages via drag-and-drop */
+  pageOrder?: number[]
   /** Per-page clockwise rotation deltas (90 | 180 | 270) keyed by 1-based original page number */
   pageRotations?: Record<number, number>
   /** Document preset the settings come from (see `src/types/preset.ts`) */
@@ -413,6 +419,8 @@ export type DocumentFile = {
   isProcessCompleted?: boolean
   /** Currently viewed 1-based page in `PdfViewer` (ephemeral UI state) */
   currentPreviewPage?: number
+  /** One-shot request to scroll `PdfViewer` to a 1-based page (ephemeral UI state) */
+  jumpToPageRequest?: { page: number; seq: number } | null
   compressedFile?: {
     isSuccessful?: boolean
     pathRaw?: string | null

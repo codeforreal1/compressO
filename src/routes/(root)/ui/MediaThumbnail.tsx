@@ -790,40 +790,13 @@ function MediaThumbnail({
               ) : mediaFile?.type === 'document' &&
                 mediaFile.compressedFile?.isSuccessful &&
                 mediaFile.compressedFile.pageOutputs?.length ? (
-                mediaFile.compressedFile.pageOutputs.length === 1 ? (
-                  <div className="flex justify-center">
-                    <Image
-                      alt={mediaFile.compressedFile.pageOutputs[0].fileName}
-                      src={mediaFile.compressedFile.pageOutputs[0].path}
-                      className="object-contain rounded-3xl max-h-[60vh] border-1 border-zinc-200 dark:border-zinc-900 min-w-[100px] min-h-[100px]"
-                    />
-                  </div>
-                ) : (
-                  <div className="w-full max-w-[560px] mx-auto h-[calc(100vh-350px)] mt-8 overflow-auto rounded-3xl border-1 border-zinc-200 dark:border-zinc-800 bg-zinc-100/80 dark:bg-zinc-900/70 p-4">
-                    <div className="grid grid-cols-2 gap-3">
-                      {mediaFile.compressedFile.pageOutputs.map((page) => (
-                        <div
-                          key={page.originalPage}
-                          className="flex flex-col rounded-2xl overflow-hidden border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 shadow-sm"
-                        >
-                          <div className="flex-1 flex items-center justify-center bg-zinc-50 dark:bg-zinc-900/50 p-2 min-h-[160px]">
-                            <img
-                              src={page.path}
-                              alt={page.fileName}
-                              className="max-h-[200px] w-auto object-contain rounded-lg"
-                            />
-                          </div>
-                          <div className="flex items-center justify-between px-2.5 py-1.5 text-[11px] text-zinc-600 dark:text-zinc-400 border-t border-zinc-100 dark:border-zinc-800">
-                            <span className="font-medium tabular-nums">
-                              #{page.originalPage}
-                            </span>
-                            <span className="tabular-nums">{page.size}</span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )
+                <div className="flex justify-center">
+                  <Image
+                    alt={mediaFile.compressedFile.pageOutputs[0].fileName}
+                    src={mediaFile.compressedFile.pageOutputs[0].path}
+                    className="object-contain rounded-3xl max-h-[60vh] border-1 border-zinc-200 dark:border-zinc-900 min-w-[100px] min-h-[100px]"
+                  />
+                </div>
               ) : mediaFile?.type === 'document' && documentPdfSrc ? (
                 <Suspense
                   fallback={
@@ -836,6 +809,7 @@ function MediaThumbnail({
                     src={documentPdfSrc}
                     fallbackThumbnailSrc={imageToRenderSrc}
                     initialPageCount={mediaFile.documentInfoRaw?.pageCount}
+                    jumpToPageRequest={mediaFile.jumpToPageRequest}
                     pageRotations={
                       !mediaFile.compressedFile?.isSuccessful &&
                       mediaFile.config.shouldSelectPages

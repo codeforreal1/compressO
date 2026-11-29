@@ -183,6 +183,24 @@ const BatchMediaCard = memo(function BatchMediaCard({
               </Button>
             </Tooltip>
           ) : null}
+          {mediaFile?.isProcessCompleted &&
+          mediaFile?.compressedFile?.isSuccessful ? (
+            <Tooltip
+              content={t('batch.previewOutput', { defaultValue: 'Preview' })}
+              aria-label={t('batch.previewOutput', { defaultValue: 'Preview' })}
+            >
+              <Button
+                size="sm"
+                isIconOnly
+                onPress={() => {
+                  appProxy.state.selectedMediaIndexForCustomization = mediaIndex
+                }}
+                className="p-2 rounded-full text-white"
+              >
+                <Icon name="compare" size={20} className="text-primary" />
+              </Button>
+            </Tooltip>
+          ) : null}
           {mediaFile.isProcessCompleted &&
           mediaFile?.compressedFile?.isSaved &&
           mediaFile?.compressedFile?.savedPath ? (
@@ -238,7 +256,7 @@ const BatchMediaCard = memo(function BatchMediaCard({
         ) : null}
         {isMediaCompressing ? (
           <>
-            {mediaFile?.type === 'video' ? (
+            {mediaFile?.type === 'video' || mediaFile?.type === 'document' ? (
               <CircularProgress
                 showValueLabel
                 className="absolute left-1/2 top-1/2 z-20 -translate-x-1/2 -translate-y-1/2"

@@ -766,7 +766,8 @@
     "addMoreMedia": "Daha fazla medya ekle",
     "addMore": "Daha fazla ekle",
     "compressed_documents": "Compressed Documents",
-    "label_documents": "Documents"
+    "label_documents": "Documents",
+    "previewOutput": "Çıktıyı önizle"
   },
   "preview": {
     "showFailed": "Dosya gösterilemedi.",
@@ -1236,7 +1237,9 @@
       "shiftHint": "Shift + click to select a range.",
       "rotateLeft": "Sola döndür",
       "rotateRight": "Sağa döndür",
-      "resetAll": "Tümünü sıfırla"
+      "resetAll": "Tümünü sıfırla",
+      "rangePlaceholder": "örn. 1-5, 8, 12-20",
+      "rangeHint": "Virgülle ayrılmış sayfa numaraları veya aralıkları girin (örn. 1-5, 8, 12-20). Uygulamak için Enter tuşuna basın."
     }
   },
   "documentInfo": {
