@@ -20,6 +20,7 @@ Enhancements:
   - Sped up Target Size pre-estimation (single parallel `ffprobe` pre-probe across samples, skipped throwaway `+faststart`, and tighter sample budgets) and CPU Target Size encoding with 2-pass VBR (`libx264`, `libx265`, `libvpx-vp9`, `mpeg4`), indeterminate progress while estimating, and automatic single-pass fallback, plus per-scale image source reuse and byte-ratio interpolated search.
   - Isolated per-card state subscriptions and virtualized batch grid rows (`> 24` items) to keep large drops responsive while compressing or scrolling.
 - **Reject Animated WebP Inputs**: Rejects animated `.webp` inputs on drop/import and in the background queue (while keeping static `.webp` support) to avoid grid lag and unsupported animated input processing.
+- **Local development tooling**: Added a dev-only Makefile, cargo-gc runner, and twig worktree workflow to keep local Cargo build directories small. GitHub Actions and release builds are unchanged.
 
 Bug Fixes:
 

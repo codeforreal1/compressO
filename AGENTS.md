@@ -54,17 +54,23 @@ pnpm test:video-dynamic-range
 pnpm test:watched-folders
 node --test scripts/test-dependency-sources.mjs
 
-cd src-tauri && cargo check
-cd src-tauri && cargo clippy
-cd src-tauri && cargo test    # unit tests; some need bundled tools/fixtures
+# Local Rust/Tauri dev — cargo-gc only (see Disk policy)
+make rust.check
+make rust.clippy
+make rust.test    # unit tests; some need bundled tools/fixtures
+make tauri.build
+make tauri.build.debug
+make tauri.build.mac          # arm64 + x64
+
+# GitHub Actions / release path — package.json, plain Cargo, no cargo-gc
+pnpm tauri:build
+pnpm tauri:build:debug
+pnpm tauri:build:mac
 
 node scripts/build-cli.mjs    # builds compresso-cli into src-tauri/binaries (ignored)
 node scripts/prepare-tools.mjs # builds/verifies the per-target tool bundle (release)
 node scripts/image-tools.mjs  # verifies prebuilt image codecs and hashes
 pnpm generate:latest-json     # updater manifest (release)
-pnpm tauri:build              # production bundle
-pnpm tauri:build:debug
-pnpm tauri:build:mac          # arm64 + x64
 ```
 
 Pre-commit runs `pnpm lint-staged` (Biome on staged files and translations) and
@@ -72,6 +78,33 @@ Pre-commit runs `pnpm lint-staged` (Biome on staged files and translations) and
 
 Frontend dev server is **3001**. Iris (a separate project) uses 3002. Do not mix sessions,
 repos, or dev servers between the two.
+
+## Disk policy: local development only
+
+The project uses cargo-gc (https://cargo-gc.leostera.dev) (`cargo gc`) to keep local checkouts and build directories small.
+This policy applies to local development only.
+
+**GitHub Actions and release builds are exempt.** CI runs `pnpm tauri build` from
+`package.json` with plain Cargo. Never add cargo-gc, twig, or the Makefile to a workflow,
+a release command, or a `package.json` script.
+
+- **Local worktrees:** The project uses twig (https://twig.leostera.dev), a lightweight git worktree alternative. From the main checkout run
+  `git twig new -b <branch> ../compressO-<slug> HEAD`. Never use `git worktree add`.
+  If `git twig` is unavailable, stop and report it instead of falling back.
+  Run `git twig list` first; never reuse or remove another agent's checkout.
+- **Local Cargo commands:** use the Makefile — `make rust.check`, `make rust.clippy`,
+  `make rust.test`, `make rust.build`, `make rust.build.release`, `make rust.run` —
+  or `cargo gc check` etc. from `src-tauri`. Never run plain
+  `cargo build/check/clippy/test` for local work. If `cargo gc` is unavailable, stop
+  and report it.
+- **Local Tauri builds:** use `make tauri.build`, `make tauri.build.debug`, or
+  `make tauri.build.mac`. These pass `scripts/cargo-gc.sh` as Tauri's Cargo runner.
+  Do not use `pnpm tauri:build*` for local builds; those are the CI/release path and
+  bypass cargo-gc.
+- **`pnpm tauri:dev` is exempt:** Tauri's dev `--runner` is the app binary, not Cargo,
+  so it cannot route through cargo-gc.
+- Remove a worktree with `git twig remove <path>` only after its work is committed
+  or merged and the checkout is clean; ask before removing another agent's worktree.
 
 ## Non-negotiables
 
@@ -391,7 +424,7 @@ Before calling a change done:
 1. `pnpm tsc:check`
 2. `pnpm exec biome check .`
 3. `pnpm i18n:check` if any user-visible string changed
-4. `cd src-tauri && cargo check` (and `cargo clippy` for Rust changes)
+4. `cd src-tauri && cargo gc check` (and `cargo gc clippy` for Rust changes)
 5. Relevant `pnpm test:*` scripts; add a `node:test` script for new pure logic
 6. Smoke the affected flow in `pnpm tauri:dev`:
    - add a normal video, a portrait video, an image, an audio file
