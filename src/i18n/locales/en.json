@@ -984,7 +984,7 @@
     "imageDpi": {
       "label": "Image Resolution:",
       "options": {
-        "original": "Original (keep resolution)",
+        "original": "Original (Keep Resolution)",
         "printer": "300 DPI (High / Print)",
         "ebook": "150 DPI (Balanced / Ebook)",
         "screen": "72 DPI (Compact / Screen)"
@@ -1022,7 +1022,8 @@
       "selectAtLeastOne": "Select at least one page.",
       "shiftHint": "Shift + click to select a range.",
       "rotateLeft": "Rotate left",
-      "rotateRight": "Rotate right"
+      "rotateRight": "Rotate right",
+      "resetAll": "Reset all"
     }
   },
   "documentInfo": {

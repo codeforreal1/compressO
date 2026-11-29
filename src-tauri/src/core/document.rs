@@ -1,7 +1,9 @@
 use crate::core::domain::{
     CancelInProgressCompressionPayload, CustomEvents, DocumentBasicInfo,
     DocumentCompressionConfig, DocumentCompressionResult, DocumentMetadataConfig,
+    DocumentPageOutput, ImageCompressionConfig,
 };
+use crate::core::image::ImageCompressor;
 use crate::sys::fs::{ensure_assets_dir, get_file_metadata};
 use crate::utils::event::EventListenerGuard;
 use flate2::{Compression, write::ZlibEncoder};
@@ -1660,6 +1662,12 @@ impl DocumentCompressor {
         let config_clone = config.clone();
         let cancel_for_worker = Arc::clone(&cancel_flag);
 
+        if is_document_image_extension(&output_ext) {
+            return self
+                .export_pdf_to_images(config, &output_ext, batch_id, cancel_for_worker, on_progress)
+                .await;
+        }
+
         let join_result = tokio::task::spawn_blocking(move || {
             compress_pdf_file(
                 &input_path,
@@ -1689,8 +1697,231 @@ impl DocumentCompressor {
             file_path: output_str,
             file_metadata,
             is_target_size_reached,
+            page_outputs: None,
         })
     }
+
+    async fn export_pdf_to_images(
+        &self,
+        config: &DocumentCompressionConfig,
+        output_ext: &str,
+        batch_id: Option<&str>,
+        cancel_flag: Arc<AtomicBool>,
+        on_progress: impl Fn(f32) + Send + Sync + 'static,
+    ) -> Result<DocumentCompressionResult, String> {
+        let on_progress = Arc::new(on_progress);
+        let input_path = PathBuf::from(&config.document_path);
+        let render_dir = self
+            .assets_dir
+            .join(format!("{}_render_tmp", config.document_id));
+        fs::create_dir_all(&render_dir)
+            .map_err(|e| format!("Failed to create PDF render directory: {e}"))?;
+
+        // "Original (Keep Resolution)" passes `None`; rasterize at crisp 300 DPI print quality.
+        let dpi = config.image_dpi.unwrap_or(300);
+        let grayscale = config.grayscale.unwrap_or(false);
+        let selected_pages = config.selected_pages.clone();
+        let page_rotations = config.page_rotations.clone().unwrap_or_default();
+        let render_dir_clone = render_dir.clone();
+        let cancel_for_render = Arc::clone(&cancel_flag);
+        let progress_for_render = Arc::clone(&on_progress);
+
+        let rendered_pages: Result<Vec<(u32, PathBuf)>, String> =
+            tokio::task::spawn_blocking(move || {
+                let bytes = fs::read(&input_path)
+                    .map_err(|e| format!("Failed to read PDF file: {e}"))?;
+                let pdf = Pdf::new(Arc::new(bytes))
+                    .map_err(|_| ENCRYPTED_PDF_ERROR.to_string())?;
+                let pages = pdf.pages();
+                let total_pages = pages.len() as u32;
+                if total_pages == 0 {
+                    return Err("PDF has no pages.".to_string());
+                }
+
+                let mut target_pages: Vec<u32> = match selected_pages {
+                    Some(list) => {
+                        let mut uniq: Vec<u32> = list
+                            .into_iter()
+                            .filter(|&p| p >= 1 && p <= total_pages)
+                            .collect();
+                        uniq.sort_unstable();
+                        uniq.dedup();
+                        if uniq.is_empty() {
+                            return Err("At least one page must be selected.".to_string());
+                        }
+                        uniq
+                    }
+                    None => (1..=total_pages).collect(),
+                };
+                target_pages.sort_unstable();
+
+                let count = target_pages.len().max(1);
+                let mut results = Vec::with_capacity(count);
+                for (idx, page_num) in target_pages.into_iter().enumerate() {
+                    if cancel_for_render.load(Ordering::Relaxed) {
+                        return Err(CANCELLED_ERROR.to_string());
+                    }
+                    let page = &pages[(page_num - 1) as usize];
+                    let extra_rot = page_rotations.get(&page_num).copied().unwrap_or(0);
+                    let png_path = render_dir_clone.join(format!("page_{page_num}.png"));
+                    render_hayro_page_at_dpi(page, dpi, extra_rot, grayscale, &png_path)?;
+                    results.push((page_num, png_path));
+                    let pct = ((idx + 1) as f32 / count as f32) * 45.0;
+                    progress_for_render(pct);
+                }
+                Ok(results)
+            })
+            .await
+            .map_err(|e| format!("PDF page render task failed: {e}"))?;
+
+        let rendered_pages = match rendered_pages {
+            Ok(pages) => pages,
+            Err(err) => {
+                let _ = fs::remove_dir_all(&render_dir);
+                return Err(err);
+            }
+        };
+
+        let mut image_compressor = ImageCompressor::new(&self.app)?;
+        let total = rendered_pages.len().max(1);
+        let mut page_outputs: Vec<DocumentPageOutput> = Vec::with_capacity(total);
+
+        for (idx, (original_page, png_path)) in rendered_pages.into_iter().enumerate() {
+            if cancel_flag.load(Ordering::Relaxed) {
+                let _ = fs::remove_dir_all(&render_dir);
+                for out in &page_outputs {
+                    let _ = fs::remove_file(&out.file_path);
+                }
+                return Err(CANCELLED_ERROR.to_string());
+            }
+
+            let page_image_id = format!("{}_page_{}", config.document_id, original_page);
+            let img_config = ImageCompressionConfig {
+                hdr_jpeg_base_path: None,
+                dynamic_range: None,
+                image_id: page_image_id,
+                image_path: png_path.to_string_lossy().into_owned(),
+                convert_to_extension: output_ext.to_string(),
+                svg_scale_factor: None,
+                is_lossless: config.is_lossless,
+                quality: config.quality.clamp(1, 100),
+                strip_metadata: Some(true),
+                svg_config: None,
+                dimensions: None,
+                transform_history: None,
+                target_size: None,
+            };
+
+            let compressed = match image_compressor
+                .compress_image_config(&img_config, batch_id)
+                .await
+            {
+                Ok(res) => res,
+                Err(err) => {
+                    let _ = fs::remove_dir_all(&render_dir);
+                    for out in &page_outputs {
+                        let _ = fs::remove_file(&out.file_path);
+                    }
+                    return Err(err);
+                }
+            };
+
+            let _ = fs::remove_file(&png_path);
+
+            page_outputs.push(DocumentPageOutput {
+                index: (idx + 1) as u32,
+                original_page,
+                file_name: compressed.file_name,
+                file_path: compressed.file_path,
+                file_metadata: compressed.file_metadata,
+            });
+
+            let pct = 45.0 + ((idx + 1) as f32 / total as f32) * 55.0;
+            on_progress(pct);
+        }
+
+        let _ = fs::remove_dir_all(&render_dir);
+
+        let first = page_outputs
+            .first()
+            .ok_or_else(|| "No pages were exported.".to_string())?;
+
+        Ok(DocumentCompressionResult {
+            document_id: config.document_id.clone(),
+            file_name: first.file_name.clone(),
+            file_path: first.file_path.clone(),
+            file_metadata: first.file_metadata.clone(),
+            is_target_size_reached: None,
+            page_outputs: Some(page_outputs),
+        })
+    }
+}
+
+fn is_document_image_extension(ext: &str) -> bool {
+    matches!(ext, "png" | "jpg" | "jpeg" | "webp" | "avif")
+}
+
+fn render_hayro_page_at_dpi(
+    page: &hayro::hayro_syntax::page::Page<'_>,
+    dpi: u32,
+    extra_rotation: i32,
+    grayscale: bool,
+    output_png_path: &Path,
+) -> Result<(), String> {
+    let (w, h) = page.render_dimensions();
+    let long_side = w.max(h).max(1.0);
+    let desired_scale = (dpi as f32 / 72.0).clamp(0.25, 6.0);
+    // Cap max dimension at 6000px to avoid excessive memory usage on poster-sized PDFs
+    let max_scale = 6000.0 / long_side;
+    let scale = desired_scale.min(max_scale).max(0.1);
+
+    let cache = RenderCache::new();
+    let pixmap = hayro::render(
+        page,
+        &cache,
+        &InterpreterSettings::default(),
+        &RenderSettings::default(),
+        &PixmapSettings {
+            x_scale: scale,
+            y_scale: scale,
+            bg_color: WHITE,
+        },
+    );
+    let width = u32::from(pixmap.width());
+    let height = u32::from(pixmap.height());
+    if width == 0 || height == 0 {
+        return Err("Rendered PDF page has zero dimensions.".to_string());
+    }
+
+    let mut rgb = Vec::with_capacity((width as usize) * (height as usize) * 3);
+    for px in pixmap.data() {
+        // Composite premultiplied RGBA over white background
+        let inv_a = 255u16.saturating_sub(u16::from(px.a));
+        let r = (u16::from(px.r) + inv_a).min(255) as u8;
+        let g = (u16::from(px.g) + inv_a).min(255) as u8;
+        let b = (u16::from(px.b) + inv_a).min(255) as u8;
+        rgb.extend_from_slice(&[r, g, b]);
+    }
+    let rgb_img = RgbImage::from_raw(width, height, rgb)
+        .ok_or_else(|| "Failed to construct RGB image from rendered PDF page.".to_string())?;
+    let mut dyn_img = DynamicImage::ImageRgb8(rgb_img);
+
+    match extra_rotation.rem_euclid(360) {
+        90 => dyn_img = dyn_img.rotate90(),
+        180 => dyn_img = dyn_img.rotate180(),
+        270 => dyn_img = dyn_img.rotate270(),
+        _ => {}
+    }
+
+    if grayscale {
+        dyn_img = dyn_img.grayscale();
+    }
+
+    dyn_img
+        .save_with_format(output_png_path, ImageFormat::Png)
+        .map_err(|e| format!("Failed to save rendered PDF page: {e}"))?;
+
+    Ok(())
 }
 
 fn normalize_document_extension(ext: &str) -> String {

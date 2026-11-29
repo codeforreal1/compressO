@@ -2,7 +2,12 @@ import { SelectItem, SelectSection } from '@heroui/react'
 import { useTranslation } from 'react-i18next'
 
 import Select from '@/components/Select'
-import { extensions } from '@/types/compression'
+import {
+  type DocumentOutputExtension,
+  documentImageOutputExtensions,
+  extensions,
+  isDocumentImageExtension,
+} from '@/types/compression'
 import { useDocumentConfig } from '../-useDocumentConfig'
 
 type ExtensionProps = {
@@ -21,10 +26,13 @@ function Extension({ mediaIndex }: ExtensionProps) {
       value={config.convertToExtension}
       selectedKeys={[config.convertToExtension]}
       onChange={(evt) => {
-        const value = evt.target.value as keyof typeof extensions.document | '-'
+        const value = evt.target.value as DocumentOutputExtension
         if (value?.length > 0) {
           updateConfig((draft) => {
             draft.convertToExtension = value
+            if (isDocumentImageExtension(value)) {
+              draft.shouldUseTargetSize = false
+            }
           })
         }
       }}
@@ -35,8 +43,13 @@ function Extension({ mediaIndex }: ExtensionProps) {
       isDisabled={shouldDisableInput}
     >
       <SelectItem key="-">{t('extension.sameAsInput')}</SelectItem>
-      <SelectSection>
+      <SelectSection title={t('outputSettings.tabs.document')} showDivider>
         {Object.values(extensions.document).map((ext) => (
+          <SelectItem key={ext}>{ext.toUpperCase()}</SelectItem>
+        ))}
+      </SelectSection>
+      <SelectSection title={t('outputSettings.tabs.image')}>
+        {documentImageOutputExtensions.map((ext) => (
           <SelectItem key={ext}>{ext.toUpperCase()}</SelectItem>
         ))}
       </SelectSection>

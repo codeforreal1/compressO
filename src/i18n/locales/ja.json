@@ -1235,7 +1235,8 @@
       "selectAtLeastOne": "Select at least one page.",
       "shiftHint": "Shift + click to select a range.",
       "rotateLeft": "左に回転",
-      "rotateRight": "右に回転"
+      "rotateRight": "右に回転",
+      "resetAll": "すべてリセット"
     }
   },
   "documentInfo": {

@@ -88,6 +88,14 @@ function PageSelection({ mediaIndex }: PageSelectionProps) {
     })
   }
 
+  const handleResetAll = () => {
+    anchorPageRef.current = null
+    updateConfig((draft) => {
+      draft.selectedPages = makeAllPages(pageCount)
+      draft.pageRotations = undefined
+    })
+  }
+
   const handleRotatePage = (pageNum: number, delta: -90 | 90) => {
     if (shouldDisableInput) return
     updateConfig((draft) => {
@@ -152,6 +160,13 @@ function PageSelection({ mediaIndex }: PageSelectionProps) {
   }
 
   const selectedCount = selectedSet.size
+  const hasRotations = Boolean(
+    config.pageRotations &&
+      Object.values(config.pageRotations).some(
+        (deg) => normalizeRotation(deg) !== 0,
+      ),
+  )
+  const isModified = selectedCount !== pageCount || hasRotations
 
   return (
     <div>
@@ -328,15 +343,27 @@ function PageSelection({ mediaIndex }: PageSelectionProps) {
                 </div>
               </ScrollShadow>
 
-              {selectedCount === 0 ? (
-                <p className="text-[11px] text-danger">
-                  {t('documentSettings.pageSelection.selectAtLeastOne')}
-                </p>
-              ) : (
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                  {t('documentSettings.pageSelection.shiftHint')}
-                </p>
-              )}
+              <div className="flex items-center justify-between gap-2">
+                {selectedCount === 0 ? (
+                  <p className="text-[11px] text-danger">
+                    {t('documentSettings.pageSelection.selectAtLeastOne')}
+                  </p>
+                ) : (
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                    {t('documentSettings.pageSelection.shiftHint')}
+                  </p>
+                )}
+                <Button
+                  size="sm"
+                  variant="flat"
+                  color="danger"
+                  isDisabled={shouldDisableInput || !isModified}
+                  onPress={handleResetAll}
+                  className="h-6 min-w-0 px-2 text-[11px] shrink-0"
+                >
+                  {t('documentSettings.pageSelection.resetAll')}
+                </Button>
+              </div>
             </motion.div>
           </Card>
         ) : null}

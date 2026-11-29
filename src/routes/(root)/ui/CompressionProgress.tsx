@@ -12,6 +12,7 @@ import {
 import { formatBytes, getOutputFileName } from '@/utils/fs'
 import { convertDurationToMilliseconds } from '@/utils/string'
 import {
+  getDocumentPageOutputs,
   getOutputDuration,
   getOutputOptions,
   getVideoClipOutputs,
@@ -164,12 +165,22 @@ function CompressionProgress() {
                     payload.result.mediaType === 'video'
                       ? getVideoClipOutputs(payload.result, originalMedia)
                       : []
+                  const pageOutputs =
+                    originalMedia.type === 'document' &&
+                    payload.result.mediaType === 'document'
+                      ? getDocumentPageOutputs(payload.result, originalMedia)
+                      : []
                   const outputSizeInBytes = clips.length
                     ? clips.reduce(
                         (sum, clip) => sum + (clip.sizeInBytes ?? 0),
                         0,
                       )
-                    : fileMetadata?.size
+                    : pageOutputs.length
+                      ? pageOutputs.reduce(
+                          (sum, page) => sum + (page.sizeInBytes ?? 0),
+                          0,
+                        )
+                      : fileMetadata?.size
                   const lateFile = {
                     isSuccessful: true,
                     fileName: clips[0]?.fileName ?? fileMetadata?.fileName,
@@ -191,6 +202,7 @@ function CompressionProgress() {
                     size: formatBytes(outputSizeInBytes ?? 0),
                     sizeInBytes: outputSizeInBytes,
                     clips: clips.length ? clips : undefined,
+                    pageOutputs: pageOutputs.length ? pageOutputs : undefined,
                     ...getOutputOptions(
                       payload.result,
                       originalMedia.type === 'video'

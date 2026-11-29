@@ -1235,7 +1235,8 @@
       "selectAtLeastOne": "Select at least one page.",
       "shiftHint": "Shift + click to select a range.",
       "rotateLeft": "बाएँ घुमाएँ",
-      "rotateRight": "दाएँ घुमाएँ"
+      "rotateRight": "दाएँ घुमाएँ",
+      "resetAll": "सभी रीसेट करें"
     }
   },
   "documentInfo": {

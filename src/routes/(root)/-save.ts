@@ -108,6 +108,63 @@ async function saveVideoClips(
 }
 
 /**
+ * Saves exported PDF page images into `destinationDirectory`, keeping each page's name.
+ */
+async function saveDocumentPageOutputs(
+  mediaIndex: number,
+  destinationDirectory: string,
+  fileNameTemplate: string,
+  presetName: string,
+) {
+  const mediaFile = appProxy.state.media[mediaIndex]
+  const file = mediaFile?.type === 'document' ? mediaFile.compressedFile : null
+  const pages = file?.pageOutputs ?? []
+  let savedCount = 0
+  let failedCount = 0
+  let firstSavedPath: string | null = null
+  let lastSavedPath: string | null = null
+
+  for (const page of pages) {
+    if (page.isSaved || !page.pathRaw) continue
+    page.isSaving = true
+    try {
+      const targetName = applyFileNameTemplate(
+        page.fileName,
+        fileNameTemplate,
+        { presetName },
+      )
+      const { path: savedPath } = await moveFile(
+        page.pathRaw,
+        `${destinationDirectory}/${targetName}`,
+        { replaceOriginal: null },
+      )
+      page.savedPath = savedPath
+      page.isSaving = false
+      page.isSaved = true
+      firstSavedPath ??= savedPath
+      lastSavedPath = savedPath
+      savedCount++
+    } catch (_) {
+      page.isSaving = false
+      failedCount++
+    }
+  }
+
+  const current = appProxy.state.media[mediaIndex]
+  const currentFile =
+    current?.type === 'document' ? current.compressedFile : null
+  if (currentFile) {
+    currentFile.isSaving = false
+    currentFile.isSaved =
+      pages.length > 0 && pages.every((page) => page.isSaved)
+    currentFile.savedPath =
+      pages.find((page) => page.savedPath)?.savedPath ?? currentFile.savedPath
+  }
+
+  return { savedCount, failedCount, firstSavedPath, lastSavedPath }
+}
+
+/**
  * Saves every compressed output that isn't saved yet into the directory returned by
  * `getBaseDirectory` (skipped when it returns `null`).
  *
@@ -148,7 +205,14 @@ async function saveCompressedMedia(
       mediaFile.type === 'video'
         ? (compressedFile as Video['compressedFile'])?.clips
         : undefined
-    if ((!compressedFile.pathRaw && !clips?.length) || compressedFile.isSaved)
+    const pageOutputs =
+      mediaFile.type === 'document'
+        ? mediaFile.compressedFile?.pageOutputs
+        : undefined
+    if (
+      (!compressedFile.pathRaw && !clips?.length && !pageOutputs?.length) ||
+      compressedFile.isSaved
+    )
       continue
 
     const baseDirectory = getBaseDirectory(mediaFile)
@@ -184,6 +248,28 @@ async function saveCompressedMedia(
 
       if (clips?.length) {
         const result = await saveVideoClips(
+          i,
+          destinationDirectory,
+          fileNameTemplate,
+          presetName,
+        )
+        if (result.savedCount > 0) {
+          savedLocations.add(location)
+          lastSavedPath = result.lastSavedPath ?? lastSavedPath
+        }
+        savedCount += result.savedCount
+        failedCount += result.failedCount
+        if (result.failedCount > 0) {
+          appProxy.state.media[i].compressedFile = {
+            ...(snapshot(appProxy).state.media[i].compressedFile ?? {}),
+            isSaving: false,
+          }
+        }
+        continue
+      }
+
+      if (pageOutputs?.length) {
+        const result = await saveDocumentPageOutputs(
           i,
           destinationDirectory,
           fileNameTemplate,
@@ -386,7 +472,52 @@ export async function saveCompressedMediaWithPrompt(mediaIndex?: number) {
     mediaFile?.type === 'video'
       ? (compressedFile as Video['compressedFile'])?.clips
       : undefined
-  if (!compressedFile.pathRaw && !clips?.length) return
+  const pageOutputs =
+    mediaFile?.type === 'document'
+      ? mediaFile.compressedFile?.pageOutputs
+      : undefined
+  if (!compressedFile.pathRaw && !clips?.length && !pageOutputs?.length) return
+
+  if (pageOutputs && pageOutputs.length > 1) {
+    const directory = await open({
+      directory: true,
+      title: t('clips.chooseFolder'),
+    })
+    if (typeof directory !== 'string') return
+
+    if (isSingle) appProxy.state.isSaving = true
+    compressedFile.isSaving = true
+    const result = await saveDocumentPageOutputs(
+      index,
+      directory,
+      getMediaOutput(mediaFile).fileNameTemplate,
+      getPresetNameForTemplate(mediaFile.config?.presetId),
+    )
+    if (result.failedCount > 0) {
+      toast.error(
+        result.savedCount > 0
+          ? t('save.partiallySaved', {
+              saved: result.savedCount,
+              count: result.savedCount + result.failedCount,
+              failed: result.failedCount,
+            })
+          : t('save.failed'),
+      )
+    }
+    if (isSingle) {
+      if (result.firstSavedPath)
+        appProxy.state.savedPath = result.firstSavedPath
+      appProxy.state.isSaving = false
+    }
+    const savedFile = appProxy.state.media[index]?.compressedFile
+    appProxy.state.isSaved = appProxy.state.media.every(
+      (item) =>
+        !item.compressedFile?.isSuccessful || !!item.compressedFile?.isSaved,
+    )
+    if (savedFile) savedFile.isSaving = false
+    syncCompletedMainSession().catch(() => {})
+    return
+  }
 
   if (clips?.length) {
     const directory = await open({

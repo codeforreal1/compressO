@@ -1235,7 +1235,8 @@
       "selectAtLeastOne": "Select at least one page.",
       "shiftHint": "Shift + click to select a range.",
       "rotateLeft": "向左旋转",
-      "rotateRight": "向右旋转"
+      "rotateRight": "向右旋转",
+      "resetAll": "全部重置"
     }
   },
   "documentInfo": {

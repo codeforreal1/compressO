@@ -9,6 +9,7 @@ import {
   ContainerInfo,
   CropAspectRatio,
   DocumentBasicInfo,
+  DocumentOutputExtension,
   ExifInfo,
   extensions,
   ImageBasicInfo,
@@ -357,7 +358,7 @@ export type DocumentMetadataConfig = {
 }
 
 export type DocumentConfig = {
-  convertToExtension: keyof typeof extensions.document | '-'
+  convertToExtension: DocumentOutputExtension
   isLossless: boolean
   quality: number
   /** Target DPI for embedded images (`null` keeps original resolution) */
@@ -380,6 +381,19 @@ export type DocumentConfig = {
   /** Document preset the settings come from (see `src/types/preset.ts`) */
   presetId?: string
   presetSkippedFields?: string[]
+}
+
+export type DocumentPageOutputItem = {
+  index: number
+  originalPage: number
+  pathRaw: string
+  path: string
+  fileName: string
+  sizeInBytes: number
+  size: string
+  isSaving?: boolean
+  isSaved?: boolean
+  savedPath?: string
 }
 
 export type DocumentFile = {
@@ -415,6 +429,7 @@ export type DocumentFile = {
     replacedOriginal?: boolean
     historyId?: string
     isTargetSizeReached?: boolean
+    pageOutputs?: DocumentPageOutputItem[]
   } | null
   compressionProgress?: number
   config: DocumentConfig

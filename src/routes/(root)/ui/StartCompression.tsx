@@ -27,6 +27,7 @@ import SaveMedia from './SaveMedia'
 import {
   getAudioTargetSizePlan,
   getClipsWarning,
+  getDocumentPageOutputs,
   getMediaItemConfig,
   getOutputOptions,
   getQualitySizeEstimate,
@@ -337,6 +338,13 @@ function StartCompression() {
         ) {
           const item = appProxy.state.media[index]
           const itemResult = results[item.id!] || null
+          const pageOutputs =
+            item.type === 'document'
+              ? getDocumentPageOutputs(itemResult, item)
+              : []
+          const totalSizeInBytes = pageOutputs.length
+            ? pageOutputs.reduce((sum, p) => sum + p.sizeInBytes, 0)
+            : itemResult?.fileMetadata?.size
 
           appProxy.state.media[index].isProcessCompleted = true
           appProxy.state.media[index].compressedFile = {
@@ -350,9 +358,12 @@ function StartCompression() {
             pathRaw: itemResult?.fileMetadata?.path,
             path: core.convertFileSrc(itemResult?.fileMetadata?.path ?? ''),
             mimeType: itemResult?.fileMetadata?.mimeType,
-            sizeInBytes: itemResult?.fileMetadata?.size,
-            size: formatBytes(itemResult?.fileMetadata?.size ?? 0),
+            sizeInBytes: totalSizeInBytes,
+            size: formatBytes(totalSizeInBytes ?? 0),
             extension: itemResult?.fileMetadata?.extension,
+            ...(item.type === 'document' && pageOutputs.length
+              ? { pageOutputs }
+              : {}),
           }
         }
       }

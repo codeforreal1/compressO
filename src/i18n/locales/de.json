@@ -1235,7 +1235,8 @@
       "selectAtLeastOne": "Select at least one page.",
       "shiftHint": "Shift + click to select a range.",
       "rotateLeft": "Nach links drehen",
-      "rotateRight": "Nach rechts drehen"
+      "rotateRight": "Nach rechts drehen",
+      "resetAll": "Alles zurücksetzen"
     }
   },
   "documentInfo": {

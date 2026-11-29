@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 
 import Switch from '@/components/Switch'
+import { isDocumentImageExtension } from '@/types/compression'
 import { useDocumentConfig } from '../-useDocumentConfig'
 
 type StripExtrasProps = {
@@ -11,6 +12,8 @@ function StripExtras({ mediaIndex }: StripExtrasProps) {
   const { t } = useTranslation()
   const { config, shouldDisableInput, updateConfig } =
     useDocumentConfig(mediaIndex)
+  const isDisabled =
+    shouldDisableInput || isDocumentImageExtension(config.convertToExtension)
 
   return (
     <div className="space-y-3">
@@ -21,7 +24,7 @@ function StripExtras({ mediaIndex }: StripExtrasProps) {
             draft.stripThumbnails = isSelected
           })
         }
-        isDisabled={shouldDisableInput}
+        isDisabled={isDisabled}
       >
         <p className="text-gray-600 dark:text-gray-400 text-sm mr-2 w-full">
           {t('documentSettings.stripExtras.thumbnails')}
@@ -34,7 +37,7 @@ function StripExtras({ mediaIndex }: StripExtrasProps) {
             draft.stripAnnotations = isSelected
           })
         }
-        isDisabled={shouldDisableInput}
+        isDisabled={isDisabled}
       >
         <p className="text-gray-600 dark:text-gray-400 text-sm mr-2 w-full">
           {t('documentSettings.stripExtras.annotations')}
@@ -47,7 +50,7 @@ function StripExtras({ mediaIndex }: StripExtrasProps) {
             draft.stripBookmarks = isSelected
           })
         }
-        isDisabled={shouldDisableInput}
+        isDisabled={isDisabled}
       >
         <p className="text-gray-600 dark:text-gray-400 text-sm mr-2 w-full">
           {t('documentSettings.stripExtras.bookmarks')}

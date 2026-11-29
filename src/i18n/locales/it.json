@@ -1253,7 +1253,8 @@
       "selectAtLeastOne": "Select at least one page.",
       "shiftHint": "Shift + click to select a range.",
       "rotateLeft": "Ruota a sinistra",
-      "rotateRight": "Ruota a destra"
+      "rotateRight": "Ruota a destra",
+      "resetAll": "Ripristina tutto"
     }
   },
   "documentInfo": {

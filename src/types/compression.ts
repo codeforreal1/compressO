@@ -643,12 +643,44 @@ export type DocumentCompressionProgress = {
   progress: number
 }
 
+export const documentImageOutputExtensions = [
+  'png',
+  'jpg',
+  'webp',
+  'avif',
+] as const
+
+export type DocumentImageOutputExtension =
+  (typeof documentImageOutputExtensions)[number]
+
+export type DocumentOutputExtension =
+  | keyof typeof extensions.document
+  | DocumentImageOutputExtension
+  | '-'
+
+export function isDocumentImageExtension(ext?: string | null): boolean {
+  if (!ext) return false
+  const normalized = ext.trim().replace(/^\./, '').toLowerCase()
+  return (documentImageOutputExtensions as readonly string[]).includes(
+    normalized,
+  )
+}
+
+export type DocumentPageOutput = {
+  index: number
+  originalPage: number
+  fileName: string
+  filePath: string
+  fileMetadata?: FileMetadata
+}
+
 export type DocumentCompressionResult = {
   documentId: string
   fileName: string
   filePath: string
   fileMetadata?: FileMetadata
   isTargetSizeReached?: boolean
+  pageOutputs?: DocumentPageOutput[]
 }
 
 export type DocumentTargetSize = {

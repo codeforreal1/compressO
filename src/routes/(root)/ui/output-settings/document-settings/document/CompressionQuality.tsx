@@ -6,6 +6,7 @@ import Switch from '@/components/Switch'
 import ToggleSection from '@/components/ToggleSection'
 import { useSyncState } from '@/hooks/useSyncState'
 import { documentConfigInitialState } from '@/routes/(root)/-state'
+import { isDocumentImageExtension } from '@/types/compression'
 import { slideDownTransition } from '@/utils/animation'
 import TargetSize, { estimateDefaultDocumentTargetSizeKB } from './TargetSize'
 import { useDocumentConfig } from '../-useDocumentConfig'
@@ -91,6 +92,11 @@ function CompressionQuality({ mediaIndex }: CompressionQualityProps) {
   const { t } = useTranslation()
   const { documentItem, config, shouldDisableInput, updateConfig } =
     useDocumentConfig(mediaIndex)
+
+  // Target size is not supported when exporting PDF pages to individual images
+  if (isDocumentImageExtension(config.convertToExtension)) {
+    return <QualitySettings mediaIndex={mediaIndex} />
+  }
 
   return (
     <ToggleSection

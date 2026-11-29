@@ -707,6 +707,18 @@ pub struct DocumentCompressionProgress {
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
+pub struct DocumentPageOutput {
+    /// 1-based index in the exported list
+    pub index: u32,
+    /// 1-based original page number in the source PDF
+    pub original_page: u32,
+    pub file_name: String,
+    pub file_path: String,
+    pub file_metadata: Option<FileMetadata>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
 pub struct DocumentCompressionResult {
     pub document_id: String,
     pub file_name: String,
@@ -714,4 +726,6 @@ pub struct DocumentCompressionResult {
     pub file_metadata: Option<FileMetadata>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub is_target_size_reached: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page_outputs: Option<Vec<DocumentPageOutput>>,
 }

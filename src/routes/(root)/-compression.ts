@@ -7,6 +7,7 @@ import { settingsStore } from '@/stores/settingsStore'
 import { getDropQueue } from '@/tauri/commands/dropQueue'
 import {
   DocumentFile,
+  DocumentPageOutputItem,
   Image,
   MediaMetadataConfig,
   Video,
@@ -822,6 +823,31 @@ function getAudioFileForCompression(
  * The clips of a video split into clips, as shown & saved: named after the original video
  * (`Original - Clip 1.mp4`), with their own paths & sizes
  */
+export function getDocumentPageOutputs(
+  result: MediaCompressionResult | null,
+  doc: { fileName?: string | null },
+): DocumentPageOutputItem[] {
+  if (!result || result.mediaType !== 'document' || !result.pageOutputs?.length)
+    return []
+  const baseName = doc.fileName?.replace(/\.[^.]+$/, '') ?? 'page'
+  const cacheBust = Date.now()
+  return result.pageOutputs.map((page) => {
+    const metadata = page.fileMetadata
+    const ext = metadata?.extension
+    const rawPath = metadata?.path ?? page.filePath
+    const sizeInBytes = metadata?.size ?? 0
+    return {
+      index: page.index,
+      originalPage: page.originalPage,
+      pathRaw: rawPath,
+      path: `${core.convertFileSrc(rawPath)}?t=${cacheBust}`,
+      fileName: `${baseName}_page_${page.originalPage}${ext ? `.${ext}` : ''}`,
+      sizeInBytes,
+      size: formatBytes(sizeInBytes),
+    }
+  })
+}
+
 export function getVideoClipOutputs(
   result: VideoCompressionResult | null,
   video: { fileName?: string | null },

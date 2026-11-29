@@ -1271,7 +1271,8 @@
       "selectAtLeastOne": "Select at least one page.",
       "shiftHint": "Shift + click to select a range.",
       "rotateLeft": "Повернуть влево",
-      "rotateRight": "Повернуть вправо"
+      "rotateRight": "Повернуть вправо",
+      "resetAll": "Сбросить всё"
     }
   },
   "documentInfo": {
