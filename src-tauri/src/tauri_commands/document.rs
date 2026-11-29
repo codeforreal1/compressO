@@ -17,16 +17,37 @@ pub struct DocumentImportInfo {
 
 #[tauri::command]
 pub async fn get_document_basic_info(path: String) -> Result<DocumentBasicInfo, String> {
-    tokio::task::spawn_blocking(move || inspect_pdf(&PathBuf::from(&path)))
-        .await
-        .map_err(|e| format!("PDF inspection task failed: {e}"))?
+    tokio::task::spawn_blocking(move || {
+        let input_path = PathBuf::from(&path);
+        if input_path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(crate::core::ooxml::is_ooxml_extension)
+        {
+            let (info, _) = crate::core::ooxml::inspect_ooxml(&input_path, None)?;
+            return Ok(info);
+        }
+        inspect_pdf(&input_path)
+    })
+    .await
+    .map_err(|e| format!("Document inspection task failed: {e}"))?
 }
 
 #[tauri::command]
 pub async fn get_document_metadata(path: String) -> Result<BTreeMap<String, String>, String> {
-    tokio::task::spawn_blocking(move || read_pdf_metadata(&PathBuf::from(&path)))
-        .await
-        .map_err(|e| format!("PDF metadata task failed: {e}"))?
+    tokio::task::spawn_blocking(move || {
+        let input_path = PathBuf::from(&path);
+        if input_path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(crate::core::ooxml::is_ooxml_extension)
+        {
+            return crate::core::ooxml::get_ooxml_metadata(&input_path);
+        }
+        read_pdf_metadata(&input_path)
+    })
+    .await
+    .map_err(|e| format!("Document metadata task failed: {e}"))?
 }
 
 #[tauri::command]
@@ -37,6 +58,21 @@ pub async fn inspect_document_for_import(
     let assets_dir = ensure_assets_dir(&app)?;
     tokio::task::spawn_blocking(move || {
         let input_path = PathBuf::from(&path);
+        if input_path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(crate::core::ooxml::is_ooxml_extension)
+        {
+            let thumb_path = assets_dir.join(format!("doc-thumb-{}.png", nanoid!()));
+            let (info, extracted) =
+                crate::core::ooxml::inspect_ooxml(&input_path, Some(&thumb_path))?;
+            let dims = extracted.as_ref().map(|_| (360, 360));
+            return Ok(DocumentImportInfo {
+                info,
+                thumbnail_path: extracted,
+                thumbnail_dimensions: dims,
+            });
+        }
         let thumb_path = assets_dir.join(format!("doc-thumb-{}.png", nanoid!()));
         let (info, rendered) = inspect_and_render_pdf_for_import(&input_path, &thumb_path, 360)?;
 
@@ -51,7 +87,7 @@ pub async fn inspect_document_for_import(
         })
     })
     .await
-    .map_err(|e| format!("PDF import inspection task failed: {e}"))?
+    .map_err(|e| format!("Document import inspection task failed: {e}"))?
 }
 
 #[tauri::command]

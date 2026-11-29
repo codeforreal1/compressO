@@ -35,6 +35,9 @@ export const extensions = {
   },
   document: {
     pdf: 'pdf',
+    docx: 'docx',
+    pptx: 'pptx',
+    xlsx: 'xlsx',
   },
 } as const
 
@@ -664,6 +667,17 @@ export function isDocumentImageExtension(ext?: string | null): boolean {
   return (documentImageOutputExtensions as readonly string[]).includes(
     normalized,
   )
+}
+
+export function isPdfExtension(ext?: string | null): boolean {
+  if (!ext) return false
+  return ext.trim().replace(/^\./, '').toLowerCase() === 'pdf'
+}
+
+export function isOfficeDocumentExtension(ext?: string | null): boolean {
+  if (!ext) return false
+  const normalized = ext.trim().replace(/^\./, '').toLowerCase()
+  return normalized === 'docx' || normalized === 'pptx' || normalized === 'xlsx'
 }
 
 export type DocumentPageOutput = {

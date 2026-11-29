@@ -11,7 +11,7 @@ import Switch from '@/components/Switch'
 import TextInput from '@/components/TextInput'
 import Tooltip from '@/components/Tooltip'
 import { appProxy } from '@/routes/(root)/-state'
-import { isDocumentImageExtension } from '@/types/compression'
+import { isDocumentImageExtension, isPdfExtension } from '@/types/compression'
 import { slideDownTransition } from '@/utils/animation'
 import { cn } from '@/utils/tailwind'
 import { useDocumentConfig } from '../-useDocumentConfig'
@@ -173,7 +173,12 @@ function PageSelection({ mediaIndex }: PageSelectionProps) {
   }, [currentPreviewPage, config.shouldSelectPages, pageCount])
 
   // Only shown for single PDFs with more than 1 page
-  if (!documentItem || pageCount <= 1) return null
+  if (
+    !documentItem ||
+    !isPdfExtension(documentItem.extension) ||
+    pageCount <= 1
+  )
+    return null
 
   const handleToggleSwitch = (isSelected: boolean) => {
     anchorPageRef.current = null

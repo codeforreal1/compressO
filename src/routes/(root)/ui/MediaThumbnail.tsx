@@ -44,6 +44,7 @@ import VideoTrimmerTimeline, {
 import { isOutputPreviewPending } from '@/utils/outputPreview'
 
 const PdfViewer = lazy(() => import('@/components/PdfViewer'))
+const OfficeViewer = lazy(() => import('@/components/OfficeViewer'))
 
 import { formatDuration } from '@/utils/string'
 import { getTransformPreview, renderTransformPreview } from '@/utils/transform'
@@ -800,7 +801,9 @@ function MediaThumbnail({
                     className="object-contain rounded-3xl max-h-[60vh] border-1 border-zinc-200 dark:border-zinc-900 min-w-[100px] min-h-[100px]"
                   />
                 </div>
-              ) : mediaFile?.type === 'document' && documentPdfSrc ? (
+              ) : mediaFile?.type === 'document' &&
+                documentPdfSrc &&
+                mediaFile.extension?.toLowerCase() === 'pdf' ? (
                 <Suspense
                   fallback={
                     <div className="flex items-center justify-center w-[260px] h-[340px] rounded-3xl border-1 border-zinc-200 dark:border-zinc-900 bg-zinc-100 dark:bg-zinc-900">
@@ -827,9 +830,38 @@ function MediaThumbnail({
                     }}
                   />
                 </Suspense>
+              ) : mediaFile?.type === 'document' &&
+                documentPdfSrc &&
+                mediaFile.extension?.toLowerCase() !== 'pdf' ? (
+                <Suspense
+                  fallback={
+                    <div className="flex items-center justify-center w-[260px] h-[340px] mx-auto rounded-3xl border-1 border-zinc-200 dark:border-zinc-900 bg-zinc-100 dark:bg-zinc-900">
+                      <Spinner />
+                    </div>
+                  }
+                >
+                  <OfficeViewer
+                    src={documentPdfSrc}
+                    fileName={mediaFile.fileName ?? 'document.docx'}
+                    extension={mediaFile.extension}
+                  />
+                </Suspense>
               ) : mediaFile?.type === 'document' && !imageToRenderSrc ? (
-                <div className="flex items-center justify-center w-[260px] h-[340px] rounded-3xl border-1 border-zinc-200 dark:border-zinc-900 bg-zinc-100 dark:bg-zinc-900">
-                  <Icon name="document" size={120} className="text-primary" />
+                <div className="flex flex-col items-center justify-center gap-3 w-[260px] h-[340px] mx-auto rounded-3xl border-1 border-zinc-200 dark:border-zinc-800 bg-zinc-100/80 dark:bg-zinc-900/70">
+                  <Icon name="document" size={104} className="text-primary" />
+                  {mediaFile.extension ? (
+                    <span className="px-3 py-1 rounded-full text-xs font-semibold tracking-wide bg-primary/15 text-primary">
+                      {mediaFile.extension.toUpperCase()}
+                    </span>
+                  ) : null}
+                </div>
+              ) : mediaFile?.type === 'document' && imageToRenderSrc ? (
+                <div className="flex justify-center">
+                  <Image
+                    alt={t('preview.mediaToCompress')}
+                    src={imageToRenderSrc}
+                    className="object-contain rounded-3xl max-h-[60vh] border-1 border-zinc-200 dark:border-zinc-900 min-w-[100px] min-h-[100px]"
+                  />
                 </div>
               ) : (
                 <Image

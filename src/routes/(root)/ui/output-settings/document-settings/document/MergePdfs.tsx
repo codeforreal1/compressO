@@ -4,7 +4,7 @@ import { useSnapshot } from 'valtio'
 
 import Switch from '@/components/Switch'
 import { appProxy } from '@/routes/(root)/-state'
-import { isDocumentImageExtension } from '@/types/compression'
+import { isDocumentImageExtension, isPdfExtension } from '@/types/compression'
 import { useDocumentConfig } from '../-useDocumentConfig'
 
 type MergePdfsProps = {
@@ -20,7 +20,8 @@ function MergePdfs({ mediaIndex }: MergePdfsProps) {
     useDocumentConfig(mediaIndex)
 
   const allDocuments =
-    media.length >= 2 && media.every((m) => m.type === 'document')
+    media.length >= 2 &&
+    media.every((m) => m.type === 'document' && isPdfExtension(m.extension))
   const isImageOutput = isDocumentImageExtension(config.convertToExtension)
 
   // Only shown in batch settings when all items in the batch are PDFs (2+) and output is PDF

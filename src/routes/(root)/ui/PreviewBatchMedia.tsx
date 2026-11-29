@@ -148,7 +148,7 @@ const BatchMediaCard = memo(function BatchMediaCard({
             ) : null}
           </>
         ) : (
-          <div className="w-full h-[180px] hlg:h-[220px] rounded-xl bg-zinc-200 dark:bg-zinc-800 flex items-center justify-center">
+          <div className="w-full h-[180px] hlg:h-[220px] rounded-xl bg-zinc-200/70 dark:bg-zinc-800/80 flex flex-col items-center justify-center gap-2">
             <Icon
               name={
                 mediaFile.type === 'video' && mediaFile.isAudioFile
@@ -157,9 +157,18 @@ const BatchMediaCard = memo(function BatchMediaCard({
                     ? 'document'
                     : 'video'
               }
-              size={40}
-              className="text-zinc-400"
+              size={mediaFile.type === 'document' ? 44 : 40}
+              className={
+                mediaFile.type === 'document'
+                  ? 'text-primary/80'
+                  : 'text-zinc-400'
+              }
             />
+            {mediaFile.type === 'document' && mediaFile.extension ? (
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold tracking-wider bg-primary/15 text-primary">
+                {mediaFile.extension.toUpperCase()}
+              </span>
+            ) : null}
           </div>
         )}
         <div

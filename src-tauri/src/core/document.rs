@@ -26,7 +26,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, Listener};
 
 #[allow(dead_code)]
-pub const EXTENSIONS: [&str; 1] = ["pdf"];
+pub const EXTENSIONS: [&str; 4] = ["pdf", "docx", "pptx", "xlsx"];
 #[allow(dead_code)]
 pub const INPUT_ONLY_EXTENSIONS: [&str; 0] = [];
 
@@ -1676,7 +1676,13 @@ impl DocumentCompressor {
         batch_id: Option<&str>,
         on_progress: impl Fn(f32) + Send + Sync + 'static,
     ) -> Result<DocumentCompressionResult, String> {
-        let output_ext = normalize_document_extension(&config.convert_to_extension);
+        let input_path = PathBuf::from(&config.document_path);
+        let input_ext = input_path
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("pdf")
+            .to_ascii_lowercase();
+        let output_ext = normalize_document_extension(&config.convert_to_extension, &input_ext);
         let output_filename = format!("{}.{}", config.document_id, output_ext);
         let output_path = self.assets_dir.join(&output_filename);
 
@@ -1701,10 +1707,43 @@ impl DocumentCompressor {
         );
         let _guard = EventListenerGuard::for_app(self.app.clone(), listener_id);
 
-        let input_path = PathBuf::from(&config.document_path);
         let output_path_clone = output_path.clone();
         let config_clone = config.clone();
         let cancel_for_worker = Arc::clone(&cancel_flag);
+
+        if crate::core::ooxml::is_ooxml_extension(&input_ext) {
+            let join_result = tokio::task::spawn_blocking(move || {
+                crate::core::ooxml::compress_ooxml_file(
+                    &input_path,
+                    &output_path_clone,
+                    &config_clone,
+                    &|| cancel_for_worker.load(Ordering::Relaxed),
+                    &on_progress,
+                )
+            })
+            .await
+            .map_err(|e| format!("Office compression task failed: {e}"))?;
+
+            let is_target_size_reached = match join_result {
+                Ok(reached) => reached,
+                Err(err) => {
+                    let _ = fs::remove_file(&output_path);
+                    return Err(err);
+                }
+            };
+
+            let output_str = output_path.to_string_lossy().into_owned();
+            let file_metadata = Some(get_file_metadata(&output_str)?);
+
+            return Ok(DocumentCompressionResult {
+                document_id: config.document_id.clone(),
+                file_name: output_filename,
+                file_path: output_str,
+                file_metadata,
+                is_target_size_reached,
+                page_outputs: None,
+            });
+        }
 
         if is_document_image_extension(&output_ext) {
             return self
@@ -2231,10 +2270,14 @@ fn render_hayro_page_at_dpi(
     Ok(())
 }
 
-fn normalize_document_extension(ext: &str) -> String {
+fn normalize_document_extension(ext: &str, input_ext: &str) -> String {
     let trimmed = ext.trim().trim_start_matches('.').to_ascii_lowercase();
-    if trimmed.is_empty() || trimmed == "same as input" {
-        "pdf".to_string()
+    if trimmed.is_empty() || trimmed == "-" || trimmed == "same as input" {
+        if input_ext.is_empty() {
+            "pdf".to_string()
+        } else {
+            input_ext.to_string()
+        }
     } else {
         trimmed
     }

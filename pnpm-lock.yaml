@@ -17,6 +17,9 @@ importers:
       '@internationalized/date':
         specifier: ^3.10.1
         version: 3.10.1
+      '@p10node/office-engine':
+        specifier: ^0.18.0
+        version: 0.18.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       '@tanstack/react-router':
         specifier: ^1.97.21
         version: 1.97.21(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -1410,6 +1413,12 @@ packages:
   '@nodelib/fs.walk@1.2.8':
     resolution: {integrity: sha512-oGB+UxlgWcgQkgwo8GcEGwemoTFt3FIO9ababBmaGwXIoBKZ+GTy0pP185beGg7Llih/NSHSV2XAs1lnznocSg==}
     engines: {node: '>= 8'}
+
+  '@p10node/office-engine@0.18.0':
+    resolution: {integrity: sha512-hYmTsKnkIBRICE0kteid7MBhleRTSjJtTp8YKAt+d4Cz7zJtYkcAHNNHllg8duhir8lfV35b19GtLvcNbMH7Zw==}
+    peerDependencies:
+      react: '>=18'
+      react-dom: '>=18'
 
   '@radix-ui/primitive@1.0.1':
     resolution: {integrity: sha512-yQ8oGX2GVsEYMWGxcovu1uGWPCxV5BFfeeYxqPmuAzUyLT9qmaMXSAhXpb0WrspIeqYzdJpkh2vHModJPgRIaw==}
@@ -5704,6 +5713,11 @@ snapshots:
     dependencies:
       '@nodelib/fs.scandir': 2.1.5
       fastq: 1.15.0
+
+  '@p10node/office-engine@0.18.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
+    dependencies:
+      react: 18.3.1
+      react-dom: 18.3.1(react@18.3.1)
 
   '@radix-ui/primitive@1.0.1':
     dependencies:

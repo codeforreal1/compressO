@@ -1216,6 +1216,7 @@ dependencies = [
  "window-vibrancy",
  "windows-sys 0.59.0",
  "xz2",
+ "zip",
  "zune-jpeg 0.4.21",
 ]
 
@@ -9547,9 +9548,11 @@ dependencies = [
  "crc32fast",
  "crossbeam-utils",
  "displaydoc",
+ "flate2",
  "indexmap 2.14.2",
  "memchr",
  "thiserror 2.0.21",
+ "zopfli",
 ]
 
 [[package]]

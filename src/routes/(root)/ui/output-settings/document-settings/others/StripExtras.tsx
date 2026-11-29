@@ -1,7 +1,10 @@
 import { useTranslation } from 'react-i18next'
 
 import Switch from '@/components/Switch'
-import { isDocumentImageExtension } from '@/types/compression'
+import {
+  isDocumentImageExtension,
+  isOfficeDocumentExtension,
+} from '@/types/compression'
 import { useDocumentConfig } from '../-useDocumentConfig'
 
 type StripExtrasProps = {
@@ -10,8 +13,9 @@ type StripExtrasProps = {
 
 function StripExtras({ mediaIndex }: StripExtrasProps) {
   const { t } = useTranslation()
-  const { config, shouldDisableInput, updateConfig } =
+  const { documentItem, config, shouldDisableInput, updateConfig } =
     useDocumentConfig(mediaIndex)
+  const isOfficeDoc = isOfficeDocumentExtension(documentItem?.extension)
   const isDisabled =
     shouldDisableInput || isDocumentImageExtension(config.convertToExtension)
 
@@ -43,19 +47,21 @@ function StripExtras({ mediaIndex }: StripExtrasProps) {
           {t('documentSettings.stripExtras.annotations')}
         </p>
       </Switch>
-      <Switch
-        isSelected={Boolean(config.stripBookmarks)}
-        onValueChange={(isSelected) =>
-          updateConfig((draft) => {
-            draft.stripBookmarks = isSelected
-          })
-        }
-        isDisabled={isDisabled}
-      >
-        <p className="text-gray-600 dark:text-gray-400 text-sm mr-2 w-full">
-          {t('documentSettings.stripExtras.bookmarks')}
-        </p>
-      </Switch>
+      {!isOfficeDoc ? (
+        <Switch
+          isSelected={Boolean(config.stripBookmarks)}
+          onValueChange={(isSelected) =>
+            updateConfig((draft) => {
+              draft.stripBookmarks = isSelected
+            })
+          }
+          isDisabled={isDisabled}
+        >
+          <p className="text-gray-600 dark:text-gray-400 text-sm mr-2 w-full">
+            {t('documentSettings.stripExtras.bookmarks')}
+          </p>
+        </Switch>
+      ) : null}
     </div>
   )
 }

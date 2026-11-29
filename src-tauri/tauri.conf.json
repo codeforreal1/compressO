@@ -159,6 +159,24 @@
         "mimeType": "application/pdf",
         "name": "PDF Document",
         "role": "Editor"
+      },
+      {
+        "ext": ["docx"],
+        "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "name": "Word Document",
+        "role": "Editor"
+      },
+      {
+        "ext": ["pptx"],
+        "mimeType": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "name": "PowerPoint Presentation",
+        "role": "Editor"
+      },
+      {
+        "ext": ["xlsx"],
+        "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "name": "Excel Spreadsheet",
+        "role": "Editor"
       }
     ],
     "icon": [

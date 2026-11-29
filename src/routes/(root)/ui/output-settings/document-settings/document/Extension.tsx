@@ -5,8 +5,8 @@ import Select from '@/components/Select'
 import {
   type DocumentOutputExtension,
   documentImageOutputExtensions,
-  extensions,
   isDocumentImageExtension,
+  isOfficeDocumentExtension,
 } from '@/types/compression'
 import { useDocumentConfig } from '../-useDocumentConfig'
 
@@ -16,15 +16,16 @@ type ExtensionProps = {
 
 function Extension({ mediaIndex }: ExtensionProps) {
   const { t } = useTranslation()
-  const { config, shouldDisableInput, updateConfig } =
+  const { documentItem, config, shouldDisableInput, updateConfig } =
     useDocumentConfig(mediaIndex)
+  const isOfficeDoc = isOfficeDocumentExtension(documentItem?.extension)
 
   return (
     <Select
       fullWidth
       label={t('extension.label')}
-      value={config.convertToExtension}
-      selectedKeys={[config.convertToExtension]}
+      value={isOfficeDoc ? '-' : config.convertToExtension}
+      selectedKeys={[isOfficeDoc ? '-' : config.convertToExtension]}
       onChange={(evt) => {
         const value = evt.target.value as DocumentOutputExtension
         if (value?.length > 0) {
@@ -40,19 +41,21 @@ function Extension({ mediaIndex }: ExtensionProps) {
       classNames={{
         label: '!text-gray-600 dark:!text-gray-400 text-sm',
       }}
-      isDisabled={shouldDisableInput}
+      isDisabled={shouldDisableInput || isOfficeDoc}
     >
       <SelectItem key="-">{t('extension.sameAsInput')}</SelectItem>
-      <SelectSection title={t('outputSettings.tabs.document')} showDivider>
-        {Object.values(extensions.document).map((ext) => (
-          <SelectItem key={ext}>{ext.toUpperCase()}</SelectItem>
-        ))}
-      </SelectSection>
-      <SelectSection title={t('outputSettings.tabs.image')}>
-        {documentImageOutputExtensions.map((ext) => (
-          <SelectItem key={ext}>{ext.toUpperCase()}</SelectItem>
-        ))}
-      </SelectSection>
+      {!isOfficeDoc ? (
+        <SelectSection title={t('outputSettings.tabs.document')} showDivider>
+          <SelectItem key="pdf">PDF</SelectItem>
+        </SelectSection>
+      ) : null}
+      {!isOfficeDoc ? (
+        <SelectSection title={t('outputSettings.tabs.image')}>
+          {documentImageOutputExtensions.map((ext) => (
+            <SelectItem key={ext}>{ext.toUpperCase()}</SelectItem>
+          ))}
+        </SelectSection>
+      ) : null}
     </Select>
   )
 }
