@@ -23,6 +23,8 @@ pub struct DefaultPresetIds {
     pub image: String,
     #[serde(default = "standard_id")]
     pub audio: String,
+    #[serde(default = "standard_id")]
+    pub document: String,
 }
 
 fn standard_id() -> String {
@@ -35,6 +37,7 @@ impl Default for DefaultPresetIds {
             video: standard_id(),
             image: standard_id(),
             audio: standard_id(),
+            document: standard_id(),
         }
     }
 }
@@ -114,6 +117,7 @@ fn sanitize(mut data: PresetsStoreData) -> PresetsStoreData {
     data.default_preset_ids.video = pick(&data.default_preset_ids.video, "video");
     data.default_preset_ids.image = pick(&data.default_preset_ids.image, "image");
     data.default_preset_ids.audio = pick(&data.default_preset_ids.audio, "audio");
+    data.default_preset_ids.document = pick(&data.default_preset_ids.document, "document");
     data
 }
 
@@ -250,6 +254,7 @@ mod tests {
                 video: String::from("p1"),
                 image: String::from("standard"),
                 audio: String::from("missing"),
+                document: String::from("standard"),
             },
         };
         let sanitized = sanitize(data);

@@ -57,6 +57,10 @@ pub fn update_compression_status(app_handle: &AppHandle, status: CompressionStat
             *current = status.clone();
         }
     }
+    #[cfg(any(target_os = "macos", windows))]
+    if matches!(status.state, CompressionState::Compressing) && status.progress > 0.0 {
+        let _ = crate::tray_popover::set_tray_progress(app_handle, status.progress);
+    }
     let _ = app_handle.emit_to(TRAY_WINDOW_LABEL, COMPRESSION_STATUS_EVENT, status);
     // Files stored in the menu bar's drop zone, waiting for the main window to be free
     #[cfg(any(target_os = "macos", windows))]

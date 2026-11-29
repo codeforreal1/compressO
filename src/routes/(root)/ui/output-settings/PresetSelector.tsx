@@ -14,7 +14,7 @@ import {
   getStoredPreset,
   presetsStore,
 } from '@/stores/presetsStore'
-import { ImageConfig, VideoConfig } from '@/types/app'
+import { DocumentConfig, ImageConfig, VideoConfig } from '@/types/app'
 import {
   type Preset,
   type PresetMediaType,
@@ -27,6 +27,7 @@ import {
   getAudioPreset,
   getAudioPresetSettingsToSave,
   getBatchConfigKey,
+  getDocumentPresetSettingsToSave,
   getImageConfigResolution,
   getImagePreset,
   getImagePresetSettingsToSave,
@@ -37,6 +38,7 @@ import {
   getVideoPresetSettingsToSave,
   hasChangesOutsidePreset,
   isAudioPresetModified,
+  isDocumentPresetModified,
   isImagePresetModified,
   isMediaOfPresetType,
   isVideoPresetModified,
@@ -78,6 +80,7 @@ function PresetSelector({ mediaType, mediaIndex }: PresetSelectorProps) {
     commonConfigForBatchCompression[getBatchConfigKey(mediaType)]) as
     | VideoConfig
     | ImageConfig
+    | DocumentConfig
   const sourceExtension = mediaFile?.extension ?? null
   // Read here so the selector re-renders when the batch resolution changes (videos of a batch
   // without custom dimensions follow it)
@@ -96,25 +99,31 @@ function PresetSelector({ mediaType, mediaIndex }: PresetSelectorProps) {
   const isModified =
     preset.mediaType === 'audio'
       ? isAudioPresetModified(config as VideoConfig, preset, sourceExtension)
-      : preset.mediaType === 'video'
-        ? isVideoPresetModified(
-            config as VideoConfig,
+      : preset.mediaType === 'document'
+        ? isDocumentPresetModified(
+            config as DocumentConfig,
             preset,
             sourceExtension,
-            getVideoConfigResolution(config as VideoConfig, {
-              isBatchConfig: !mediaFile,
-              batchResolution,
-            }),
           )
-        : isImagePresetModified(
-            config as ImageConfig,
-            preset,
-            sourceExtension,
-            getImageConfigResolution(config as ImageConfig, {
-              isBatchConfig: !mediaFile,
-              batchLongerSide,
-            }),
-          )
+        : preset.mediaType === 'video'
+          ? isVideoPresetModified(
+              config as VideoConfig,
+              preset,
+              sourceExtension,
+              getVideoConfigResolution(config as VideoConfig, {
+                isBatchConfig: !mediaFile,
+                batchResolution,
+              }),
+            )
+          : isImagePresetModified(
+              config as ImageConfig,
+              preset,
+              sourceExtension,
+              getImageConfigResolution(config as ImageConfig, {
+                isBatchConfig: !mediaFile,
+                batchLongerSide,
+              }),
+            )
   const shouldDisableInput =
     media.length === 0 ||
     isCompressing ||
@@ -150,7 +159,7 @@ function PresetSelector({ mediaType, mediaIndex }: PresetSelectorProps) {
 
   /** The settings of the media (or batch) as a preset, keeping the values skipped for it */
   const createPresetFromConfig = (
-    targetConfig: VideoConfig | ImageConfig,
+    targetConfig: VideoConfig | ImageConfig | DocumentConfig,
     { id, name }: { id: string; name: string },
   ): Preset =>
     mediaType === 'audio'
@@ -163,31 +172,40 @@ function PresetSelector({ mediaType, mediaIndex }: PresetSelectorProps) {
             getAudioPreset(targetConfig.presetId),
           ),
         }
-      : mediaType === 'video'
+      : mediaType === 'document'
         ? {
             id,
             name,
             mediaType,
-            settings: getVideoPresetSettingsToSave(
-              targetConfig as VideoConfig,
-              getVideoPreset(targetConfig.presetId),
-              getVideoConfigResolution(targetConfig as VideoConfig, {
-                isBatchConfig: mediaIndex < 0,
-              }),
+            settings: getDocumentPresetSettingsToSave(
+              targetConfig as DocumentConfig,
             ),
           }
-        : {
-            id,
-            name,
-            mediaType,
-            settings: getImagePresetSettingsToSave(
-              targetConfig as ImageConfig,
-              getImagePreset(targetConfig.presetId),
-              getImageConfigResolution(targetConfig as ImageConfig, {
-                isBatchConfig: mediaIndex < 0,
-              }),
-            ),
-          }
+        : mediaType === 'video'
+          ? {
+              id,
+              name,
+              mediaType,
+              settings: getVideoPresetSettingsToSave(
+                targetConfig as VideoConfig,
+                getVideoPreset(targetConfig.presetId),
+                getVideoConfigResolution(targetConfig as VideoConfig, {
+                  isBatchConfig: mediaIndex < 0,
+                }),
+              ),
+            }
+          : {
+              id,
+              name,
+              mediaType,
+              settings: getImagePresetSettingsToSave(
+                targetConfig as ImageConfig,
+                getImagePreset(targetConfig.presetId),
+                getImageConfigResolution(targetConfig as ImageConfig, {
+                  isBatchConfig: mediaIndex < 0,
+                }),
+              ),
+            }
 
   const handleUpdatePreset = () => {
     const targetConfig = getTargetConfig()

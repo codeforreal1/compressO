@@ -1,6 +1,7 @@
 import { core } from '@tauri-apps/api'
 
 import {
+  DocumentCompressionConfig,
   ImageCompressionConfig,
   MediaBatchCompressionResult,
   VideoCompressionConfig,
@@ -11,6 +12,7 @@ export async function compressMediaBatch(
   media: {
     videoConfig?: VideoCompressionConfig
     imageConfig?: ImageCompressionConfig
+    documentConfig?: DocumentCompressionConfig
   }[],
 ): Promise<MediaBatchCompressionResult> {
   return core.invoke('compress_media_batch', {

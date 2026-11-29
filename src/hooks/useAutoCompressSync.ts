@@ -108,6 +108,7 @@ const WATCHED_EXTENSIONS = [
   ...inputExtensions.video,
   ...inputExtensions.image,
   ...inputExtensions.audio,
+  ...inputExtensions.document,
 ]
 
 /**

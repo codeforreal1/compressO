@@ -111,6 +111,15 @@ function DropZone() {
         >
           <DropZonePresetSelect mediaType="audio" />
         </SettingsRow>
+        <SettingsRow
+          settingId="dropZoneDocumentPreset"
+          isVisible={autoCompress && canAutoCompress}
+          isNested
+          title={t('settings.dropZone.preset.title_document')}
+          description={t('settings.dropZone.preset.description_document')}
+        >
+          <DropZonePresetSelect mediaType="document" />
+        </SettingsRow>
       </SettingsSection>
       <SettingsSection title={t('settings.dropZone.clipboard.title')}>
         <SettingsRow

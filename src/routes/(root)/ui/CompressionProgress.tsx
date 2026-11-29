@@ -70,7 +70,9 @@ function CompressionProgress() {
                     v.id ===
                     (payload.mediaProgress.mediaType === 'video'
                       ? payload.mediaProgress.videoId
-                      : payload.mediaProgress.imageId),
+                      : payload.mediaProgress.mediaType === 'document'
+                        ? payload.mediaProgress.documentId
+                        : payload.mediaProgress.imageId),
                 )
                 if (targetMediaIndex !== -1) {
                   appProxy.state.currentMediaIndex = targetMediaIndex
@@ -107,8 +109,10 @@ function CompressionProgress() {
                       updateDockProgress()
                     }
                   } else if (
-                    payload.mediaProgress.mediaType === 'image' &&
-                    media[targetMediaIndex].type === 'image'
+                    (payload.mediaProgress.mediaType === 'image' &&
+                      media[targetMediaIndex].type === 'image') ||
+                    (payload.mediaProgress.mediaType === 'document' &&
+                      media[targetMediaIndex].type === 'document')
                   ) {
                     appProxy.state.media[targetMediaIndex].compressionProgress =
                       clamp(payload.mediaProgress.progress, 0, 100)
@@ -138,7 +142,9 @@ function CompressionProgress() {
                     v.id ===
                     (payload.result.mediaType === 'video'
                       ? payload.result.videoId
-                      : payload.result.imageId),
+                      : payload.result.mediaType === 'document'
+                        ? payload.result.documentId
+                        : payload.result.imageId),
                 )
                 if (targetMediaIndex !== -1) {
                   const fileMetadata = payload.result.fileMetadata

@@ -80,6 +80,7 @@ function ExportContractButton() {
   const availableTypes = useMemo<PresetMediaType[]>(() => {
     if (singleMedia) {
       if (singleMedia.type === 'image') return ['image']
+      if (singleMedia.type === 'document') return ['document']
       return [singleMedia.isAudioFile ? 'audio' : 'video']
     }
     const types: PresetMediaType[] = []
@@ -91,6 +92,9 @@ function ExportContractButton() {
     }
     if (media.some((m) => m.type === 'video' && !!m.isAudioFile)) {
       types.push('audio')
+    }
+    if (media.some((m) => m.type === 'document')) {
+      types.push('document')
     }
     return types
   }, [media, singleMedia])

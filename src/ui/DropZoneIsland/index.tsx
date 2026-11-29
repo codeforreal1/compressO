@@ -11,6 +11,7 @@ import Tooltip from '@/components/Tooltip'
 import { useDropQueue, useDropQueuePaused } from '@/hooks/useDropQueue'
 import { openSettings } from '@/stores/settingsDialogStore'
 import { openFilesAccessSettings } from '@/tauri/commands/app'
+import { inspectDocumentForImport } from '@/tauri/commands/document'
 import {
   cancelDropQueue,
   clearFinishedDropQueue,
@@ -51,9 +52,10 @@ function getName(path: string) {
 }
 
 /** Kind of a queued media, by its extension */
-function getMediaKind(path: string): 'video' | 'audio' | 'image' {
+function getMediaKind(path: string): 'video' | 'audio' | 'image' | 'document' {
   const extension = path.split('.').pop()?.toLowerCase() ?? ''
   if (isAudioFileExtension(extension)) return 'audio'
+  if (inputExtensions.document.includes(extension)) return 'document'
   return inputExtensions.video.includes(extension) ? 'video' : 'image'
 }
 
@@ -95,17 +97,25 @@ function useThumbnail(item: DropQueueItem) {
     if (!thumbnail) {
       // An audio file's cover art is its only picture, at the start
       thumbnail = (
-        kind === 'image'
-          ? prepareImagePreview(item.path).then((filePath) => ({ filePath }))
-          : generateVideoThumbnail(
-              item.path,
-              kind === 'audio' ? '00:00:00.00' : undefined,
+        kind === 'document'
+          ? inspectDocumentForImport(item.path).then((result) =>
+              result.thumbnailPath ? { filePath: result.thumbnailPath } : null,
             )
+          : kind === 'image'
+            ? prepareImagePreview(item.path).then((filePath) => ({ filePath }))
+            : generateVideoThumbnail(
+                item.path,
+                kind === 'audio' ? '00:00:00.00' : undefined,
+              )
       )
-        .then((result) => ({
-          path: result.filePath,
-          src: core.convertFileSrc(result.filePath),
-        }))
+        .then((result) =>
+          result
+            ? {
+                path: result.filePath,
+                src: core.convertFileSrc(result.filePath),
+              }
+            : null,
+        )
         .catch(() => null)
       videoThumbnails.set(item.path, thumbnail)
     }

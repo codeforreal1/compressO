@@ -93,7 +93,8 @@
           "title": "CPU 核心上限",
           "description": "限制 FFmpeg 在 CPU 上編碼時使用的 CPU 核心數。預設使用所有核心。",
           "all": "全部",
-          "cores_other": "{{count}}"
+          "cores_other": "{{count}}",
+          "cores_one": "{{count}}"
         }
       },
       "sleep": {
@@ -147,7 +148,10 @@
       "mediaType": "媒體類型",
       "standardOutput": "其儲存位置和檔案命名方式在「<setting>輸出</setting>」中設定。",
       "cannotDeleteStandard": "無法刪除標準預設。",
-      "newFromContract": "從契約新增"
+      "newFromContract": "從契約新增",
+      "isDefault_document": "Default for new documents. Select to use the Standard preset instead.",
+      "setDefault_document": "Set as default for new documents",
+      "empty_document": "There are no document presets yet. Adjust the settings of a document and select the plus button next to the Preset menu to save them as a preset."
     },
     "dropZone": {
       "turnOnTrayIcon_macos": "拖放區位於選單列中。請先在「一般」中開啟「<setting>顯示選單列圖示</setting>」。",
@@ -166,7 +170,9 @@
         "title_audio": "音訊預設",
         "description_video": "用於影片的設定。",
         "description_image": "用於影像的設定。",
-        "description_audio": "用於音訊檔案的設定。"
+        "description_audio": "用於音訊檔案的設定。",
+        "title_document": "Document preset",
+        "description_document": "Settings used for PDF documents."
       },
       "clipboard": {
         "title": "剪貼簿",
@@ -194,7 +200,8 @@
         "remove": "停止監看",
         "preset_video": "影片",
         "preset_image": "圖片",
-        "preset_audio": "音訊"
+        "preset_audio": "音訊",
+        "preset_document": "Documents"
       }
     },
     "output": {
@@ -472,7 +479,8 @@
       "svgScale": "SVG 縮放 {{scale}} 倍",
       "customSvg": "自訂 SVG 轉換",
       "targetSize": "目標大小 {{size}} MB",
-      "targetSizeImage": "目標大小 {{size}}"
+      "targetSizeImage": "目標大小 {{size}}",
+      "dpi": "{{dpi}} DPI"
     },
     "save": {
       "title_video": "儲存影片預設",
@@ -483,7 +491,9 @@
       "placeholder_image": "例如：網頁",
       "placeholder_audio": "例如：Podcast",
       "nameTaken": "已有同名的預設。",
-      "hint": "可在「設定」的「<setting>預設</setting>」中重新命名、重新排序及刪除預設。"
+      "hint": "可在「設定」的「<setting>預設</setting>」中重新命名、重新排序及刪除預設。",
+      "title_document": "Save Document Preset",
+      "placeholder_document": "e.g. Ebook 150 DPI"
     },
     "updated": "預設「{{name}}」已更新。",
     "saved": "預設「{{name}}」已儲存。",
@@ -519,7 +529,8 @@
     "remove": "移除 {{name}}",
     "storedBusy": "已暫存。開啟 App，即可在目前的媒體之後壓縮它們。",
     "storedIdle": "拖入更多媒體，或開啟 App 開始壓縮。",
-    "needsSaveLocation": "請在「設定」的「<setting>輸出</setting>」或投放區的預設中選擇儲存位置，以便無需詢問即可儲存壓縮後的媒體。"
+    "needsSaveLocation": "請在「設定」的「<setting>輸出</setting>」或投放區的預設中選擇儲存位置，以便無需詢問即可儲存壓縮後的媒體。",
+    "itemsReady_one": "{{count}} item ready"
   },
   "queue": {
     "notSavedLarger": "未儲存，因為比原始檔案大。",
@@ -537,7 +548,11 @@
       "pausing": "將在第 {{position}}/{{total}} 個後暫停",
       "paused_other": "已暫停，{{count}} 個等待中",
       "compressing": "正在壓縮第 {{position}}/{{total}} 個",
-      "waiting_other": "{{count}} 個等待中"
+      "waiting_other": "{{count}} 個等待中",
+      "cancelled_one": "{{count}} cancelled",
+      "failed_one": "{{count}} could not be compressed",
+      "paused_one": "Paused, {{count}} waiting",
+      "waiting_one": "{{count}} waiting"
     },
     "compressingName": "正在壓縮 {{name}}",
     "status": {
@@ -564,7 +579,8 @@
     "accessDenied": "無權開啟此檔案。請在系統設定中允許取用。",
     "fromWatchedFolder": "來自監看的資料夾 {{name}}",
     "compressAgain": "再次壓縮",
-    "compressNameAgain": "再次壓縮 {{name}}"
+    "compressNameAgain": "再次壓縮 {{name}}",
+    "filesCompressed_one": "{{count}} file compressed"
   },
   "subtitles": {
     "unknownLanguage": "未知",
@@ -748,7 +764,9 @@
     "sizeSaved": "節省空間",
     "addMoreTooltip": "加入更多媒體。您也可以拖放或貼上檔案。",
     "addMoreMedia": "加入更多媒體",
-    "addMore": "加入更多"
+    "addMore": "加入更多",
+    "compressed_documents": "Compressed Documents",
+    "label_documents": "Documents"
   },
   "preview": {
     "showFailed": "無法顯示該檔案。",
@@ -814,7 +832,9 @@
     "defaultDescription": "所選容器的預設編解碼器",
     "unusableIn_other": "{{codec}} 無法用於 {{containers}} 檔案，因此 {{count}} 部影片保留預設的編解碼器。",
     "videoCount_other": "{{count}} 部影片中的 {{usable}} 部",
-    "partial": "只有 {{videos}} 可以使用 {{codec}}。其他影片保留預設的編解碼器。"
+    "partial": "只有 {{videos}} 可以使用 {{codec}}。其他影片保留預設的編解碼器。",
+    "unusableIn_one": "{{codec}} cannot be used in {{containers}} files, so 1 video keeps its default codec.",
+    "videoCount_one": "{{usable}} of {{count}} video"
   },
   "metadata": {
     "limitation_mov": "MOV 檔案無法保留描述或簡介。",
@@ -877,7 +897,8 @@
     "selectFailed": "無法選擇媒體。",
     "invalidFiles": "無效的檔案或資料夾",
     "accessDenied_other": "CompressO 無權開啟 {{count}} 個檔案。請在系統設定中允許取用其所在資料夾，然後重新加入。",
-    "openSettings": "開啟設定"
+    "openSettings": "開啟設定",
+    "accessDenied_one": "CompressO is not allowed to open this file. Allow access to its folder in your system settings, then add it again."
   },
   "save": {
     "partiallySaved_other": "已儲存 {{count}} 個檔案中的 {{saved}} 個，{{failed}} 個無法儲存。請使用「儲存媒體」選擇其他位置。",
@@ -890,7 +911,9 @@
     "saving": "正在儲存…",
     "saved": "已儲存",
     "saveMedia": "儲存媒體",
-    "saveThisFile": "儲存檔案"
+    "saveThisFile": "儲存檔案",
+    "partiallySaved_one": "Saved {{saved}} of {{count}} file. {{failed}} could not be saved. Use Save Media to choose another location.",
+    "largerSkipped_one": "{{count}} output was larger than the original and not saved automatically. Use Save if you still want it."
   },
   "home": {
     "dragAndDrop": "拖放",
@@ -908,13 +931,16 @@
     "pauseFailed": "無法暫停壓縮。",
     "resumeFailed": "無法繼續壓縮。",
     "failed": "壓縮過程中發生錯誤。",
-    "process": "處理"
+    "process": "處理",
+    "reconfigureOriginalReplaced_one": "The original was moved to the Trash because <setting>Replace original files</setting> is on, so it cannot be compressed again.",
+    "reconfigureOriginalReplaced_windows_one": "The original was moved to the Recycle Bin because <setting>Replace original files</setting> is on, so it cannot be compressed again."
   },
   "exit": {
     "title": "結束",
     "notSaved": "媒體尚未儲存",
     "discardConfirm_other": "壓縮後的媒體尚未儲存。確定要捨棄嗎？",
-    "goBack": "返回"
+    "goBack": "返回",
+    "discardConfirm_one": "Your compressed media is not yet saved. Are you sure you want to discard it?"
   },
   "mediaConfig": {
     "filter": "媒體篩選",
@@ -948,9 +974,11 @@
       "image": "影像",
       "video": "影片",
       "audio": "音訊",
-      "others": "其他"
+      "others": "其他",
+      "document": "Document"
     },
-    "noAudio": "找不到音訊"
+    "noAudio": "找不到音訊",
+    "document": "Document Settings"
   },
   "quality": {
     "unsupportedAudio": "所選音訊格式或編解碼器不支援調整品質。",
@@ -1003,7 +1031,8 @@
     "channelCount_other": "{{count}} 個聲道",
     "volumeLabel": "音量：",
     "volume": "音訊音量",
-    "mute": "靜音"
+    "mute": "靜音",
+    "channelCount_one": "{{count}} channel"
   },
   "fps": {
     "label": "每秒影格數："
@@ -1163,5 +1192,55 @@
       "invalidJson": "無效的 JSON：{{message}}",
       "readFailed": "無法讀取契約檔案。"
     }
+  },
+  "documentSettings": {
+    "imageDpi": {
+      "label": "Image Resolution:",
+      "options": {
+        "original": "Original (keep resolution)",
+        "printer": "300 DPI (High / Print)",
+        "ebook": "150 DPI (Balanced / Ebook)",
+        "screen": "72 DPI (Compact / Screen)"
+      }
+    },
+    "grayscale": {
+      "label": "Grayscale images",
+      "hint": "Convert embedded color images to grayscale for smaller PDFs (great for scans and documents)."
+    },
+    "stripExtras": {
+      "title": "Strip Extras",
+      "thumbnails": "Strip page thumbnails",
+      "annotations": "Strip annotations & comments",
+      "bookmarks": "Strip bookmarks"
+    },
+    "metadata": {
+      "editTitle": "Edit Document Metadata",
+      "fields": {
+        "title": "Title",
+        "author": "Author",
+        "subject": "Subject",
+        "keywords": "Keywords"
+      },
+      "placeholders": {
+        "title": "e.g. Quarterly Report",
+        "author": "e.g. Jane Doe",
+        "subject": "e.g. Annual summary",
+        "keywords": "e.g. report, finance"
+      }
+    }
+  },
+  "documentInfo": {
+    "pages": "Pages",
+    "pageSize": "Page Size",
+    "embeddedImages": "Embedded Images",
+    "pdfVersion": "PDF Version"
+  },
+  "pdfViewer": {
+    "previousPage": "Previous page",
+    "nextPage": "Next page",
+    "pageOf": "{{current}} / {{total}}",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "resetZoom": "Reset zoom"
   }
 }

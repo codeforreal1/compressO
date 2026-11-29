@@ -293,6 +293,9 @@ pub fn init(app_handle: &AppHandle) {
                         MediaCompressionProgress::Image(img) => {
                             (img.image_id.clone(), (img.progress as f64).clamp(0.0, 100.0))
                         }
+                        MediaCompressionProgress::Document(doc) => {
+                            (doc.document_id.clone(), (doc.progress as f64).clamp(0.0, 100.0))
+                        }
                     };
                     session.progress.insert(media_id, pct);
                     if !session.detached {
@@ -349,6 +352,7 @@ pub fn init(app_handle: &AppHandle) {
                 let media_id = match &payload.result {
                     MediaCompressionResult::Video(v) => v.video_id.clone(),
                     MediaCompressionResult::Image(i) => i.image_id.clone(),
+                    MediaCompressionResult::Document(d) => d.document_id.clone(),
                 };
                 session.progress.insert(media_id.clone(), 100.0);
                 session.results.insert(media_id, payload.result);
@@ -424,6 +428,9 @@ pub fn protected_paths(app_handle: &AppHandle) -> HashSet<PathBuf> {
             }
             MediaCompressionResult::Image(i) => {
                 protected.insert(PathBuf::from(&i.file_path));
+            }
+            MediaCompressionResult::Document(d) => {
+                protected.insert(PathBuf::from(&d.file_path));
             }
         }
     }
@@ -709,6 +716,21 @@ fn build_compressed_file_value(
             Some(json!({
                 "isSuccessful": true,
                 "fileName": i.file_name,
+                "fileNameToDisplay": output_file_name(&item.file_name, Some(&meta.extension)),
+                "pathRaw": meta.path,
+                "path": meta.path,
+                "mimeType": meta.mime_type,
+                "sizeInBytes": meta.size,
+                "size": format_bytes(meta.size),
+                "extension": meta.extension,
+                "isSaved": false,
+            }))
+        }
+        MediaCompressionResult::Document(d) => {
+            let meta = d.file_metadata.as_ref()?;
+            Some(json!({
+                "isSuccessful": true,
+                "fileName": d.file_name,
                 "fileNameToDisplay": output_file_name(&item.file_name, Some(&meta.extension)),
                 "pathRaw": meta.path,
                 "path": meta.path,

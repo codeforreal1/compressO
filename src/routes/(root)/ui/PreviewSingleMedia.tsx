@@ -29,6 +29,7 @@ import { isOutputPreviewPending } from '@/utils/outputPreview'
 import { formatDuration } from '@/utils/string'
 import { cn } from '@/utils/tailwind'
 import { isVideoPreviewAvailable } from '@/utils/video'
+import DocumentInfo from './DocumentInfo'
 import ExitMedia from './ExitMedia'
 import ImageInfo from './ImageInfo'
 import MediaOutputCompareSlider from './MediaOutputCompareSlider'
@@ -82,8 +83,8 @@ function PreviewSingleMedia({
     mediaFile?.type === 'video' ? mediaFile.estimatedOutputSize : null
   const targetSizeRound =
     mediaFile?.type === 'video' ? mediaFile.targetSizeRound : null
-  // An image compressed to a size, to say so when it could not be reached
-  const imageTargetSizeInKB =
+  // An image or document compressed to a size, to say so when it could not be reached
+  const targetSizeInKB =
     mediaFile?.type === 'image' &&
     mediaFile.config.shouldUseTargetSize &&
     supportsImageTargetSize(
@@ -91,7 +92,11 @@ function PreviewSingleMedia({
       mediaFile.config.convertToExtension,
     )
       ? (mediaFile.config.targetSizeInKB ?? DEFAULT_IMAGE_TARGET_SIZE_IN_KB)
-      : null
+      : mediaFile?.type === 'document' &&
+          mediaFile.config.shouldUseTargetSize &&
+          !mediaFile.config.isLossless
+        ? (mediaFile.config.targetSizeInKB ?? 1000)
+        : null
   const { videoDuration, fps } =
     mediaFile?.type === 'video' ? (mediaFile ?? {}) : {}
   const { isVideoTransformEditMode, isVideoTrimEditMode } =
@@ -190,7 +195,7 @@ function PreviewSingleMedia({
       if (targetMedia.type === 'video') {
         targetMedia.config.isVideoTransformEditMode = false
         targetMedia.config.isVideoTrimEditMode = false
-      } else {
+      } else if (targetMedia.type === 'image') {
         targetMedia.config.isImageTransformEditMode = false
       }
     }
@@ -365,12 +370,12 @@ function PreviewSingleMedia({
           <section className="animate-appearance-in">
             <OutputSizeSummary mediaIndex={mediaIndex} />
             <OutputOptions mediaIndex={mediaIndex} />
-            {imageTargetSizeInKB != null &&
+            {targetSizeInKB != null &&
             (compressedFile?.sizeInBytes ?? 0) >
-              imageTargetSizeInKB * BYTES_PER_KB ? (
+              targetSizeInKB * BYTES_PER_KB ? (
               <p className="mt-3 text-center text-xs text-warning-600 dark:text-warning-400">
                 {t('targetSize.notReachedImage', {
-                  size: formatImageTargetSize(imageTargetSizeInKB),
+                  size: formatImageTargetSize(targetSizeInKB),
                 })}
               </p>
             ) : null}
@@ -412,7 +417,20 @@ function PreviewSingleMedia({
               </>
             ) : null}
             <>
-              {dimensions ? (
+              {mediaFile?.type === 'document' &&
+              mediaFile.documentInfoRaw?.pageCount ? (
+                <>
+                  <div>
+                    <p className=" text-gray-600 dark:text-gray-400">
+                      {t('documentInfo.pages')}
+                    </p>
+                    <span className="block font-black">
+                      {mediaFile.documentInfoRaw.pageCount}
+                    </span>
+                  </div>
+                  <Divider orientation="vertical" className="h-8" />{' '}
+                </>
+              ) : dimensions ? (
                 <>
                   <div>
                     <p className=" text-gray-600 dark:text-gray-400">
@@ -475,6 +493,8 @@ function PreviewSingleMedia({
                   appProxy.state.showMediaInfo = false
                 }}
               />
+            ) : mediaFile?.type === 'document' ? (
+              <DocumentInfo mediaIndex={mediaIndex} />
             ) : null}
           </div>
           <div className="absolute top-4 right-4">
@@ -515,7 +535,9 @@ function PreviewSingleMedia({
           />
         </div>
         <CircularProgress
-          {...(videoDuration == null || isEstimatingSize || isWaitingForDropZone
+          {...((mediaFile?.type !== 'document' && videoDuration == null) ||
+          isEstimatingSize ||
+          isWaitingForDropZone
             ? { isIndeterminate: true }
             : { value: compressionProgress })}
           classNames={{

@@ -110,6 +110,10 @@ function CustomizeMediaOnBatchActions() {
         mediaSnapshot.config = cloneDeep(
           appProxy.state.commonConfigForBatchCompression.imageConfig,
         )
+      } else if (mediaSnapshot?.type === 'document') {
+        mediaSnapshot.config = cloneDeep(
+          appProxy.state.commonConfigForBatchCompression.documentConfig,
+        )
       }
       appProxy.state.media[selectedMediaIndexForCustomization].isConfigDirty =
         false

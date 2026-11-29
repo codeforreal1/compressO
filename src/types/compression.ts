@@ -33,6 +33,9 @@ export const extensions = {
     ogg: 'ogg',
     opus: 'opus',
   },
+  document: {
+    pdf: 'pdf',
+  },
 } as const
 
 // Formats that can be opened but aren't offered as an output extension
@@ -40,6 +43,7 @@ export const inputOnlyExtensions = {
   video: ['m4v', 'mts', 'm2ts'],
   image: ['bmp', 'tiff', 'tif'],
   audio: ['aac', 'm4b', 'aiff', 'aif', 'wma', 'oga', 'mp2'],
+  document: [],
 } as const
 
 export const inputExtensions = {
@@ -47,11 +51,16 @@ export const inputExtensions = {
   image: [...Object.keys(extensions.image), ...inputOnlyExtensions.image],
   // Audio files (compressed as videos without a picture, see `Video.isAudioFile`)
   audio: [...Object.keys(extensions.audio), ...inputOnlyExtensions.audio],
+  document: [
+    ...Object.keys(extensions.document),
+    ...inputOnlyExtensions.document,
+  ],
 }
 
 export type VideoExtension = keyof typeof extensions.video
 export type ImageExtension = keyof typeof extensions.image
 export type AudioExtension = keyof typeof extensions.audio
+export type DocumentExtension = keyof typeof extensions.document
 
 export type VideoCodecOption = {
   value: string
@@ -613,18 +622,75 @@ export type ImageTargetSize = {
   dimensions: [number, number] | null
 }
 
+export type DocumentBasicInfo = {
+  pageCount: number
+  widthPt: number
+  heightPt: number
+  imageCount: number
+  pdfVersion: string
+  isEncrypted: boolean
+}
+
+export type DocumentImportInfo = {
+  info: DocumentBasicInfo
+  thumbnailPath: string | null
+  thumbnailDimensions: [number, number] | null
+}
+
+export type DocumentCompressionProgress = {
+  documentId: string
+  batchId: string
+  progress: number
+}
+
+export type DocumentCompressionResult = {
+  documentId: string
+  fileName: string
+  filePath: string
+  fileMetadata?: FileMetadata
+  isTargetSizeReached?: boolean
+}
+
+export type DocumentTargetSize = {
+  sizeInBytes: number
+}
+
+export type DocumentCompressionConfig = {
+  documentId: string
+  documentPath: string
+  convertToExtension: string
+  isLossless: boolean
+  quality: number
+  imageDpi: number | null
+  grayscale?: boolean
+  stripMetadata: boolean
+  stripAnnotations?: boolean
+  stripBookmarks?: boolean
+  stripThumbnails?: boolean
+  metadata?: {
+    title?: string
+    author?: string
+    subject?: string
+    keywords?: string
+  } | null
+  targetSize?: DocumentTargetSize | null
+}
+
 export type MediaItem = {
   videoConfig?: VideoCompressionConfig
   imageConfig?: ImageCompressionConfig
+  documentConfig?: DocumentCompressionConfig
 }
 
 export type MediaCompressionProgress =
   | ({ mediaType: 'video' } & VideoCompressionProgress)
   | ({ mediaType: 'image' } & ImageCompressionProgress)
+  | ({ mediaType: 'document' } & DocumentCompressionProgress)
 
 export type MediaCompressionResult =
   | ({ mediaType: 'video' } & VideoCompressionResult)
   | ({ mediaType: 'image' } & ImageCompressionResult)
+  | ({ mediaType: 'document' } & DocumentCompressionResult)
 
 export type BatchMediaCompressionProgress = {
   batchId: string

@@ -2,7 +2,7 @@ import type { CropAspectRatio } from '@/types/compression'
 
 export const CONTRACT_VERSION = 1 as const
 
-export type ContractMediaType = 'video' | 'image' | 'audio'
+export type ContractMediaType = 'video' | 'image' | 'audio' | 'document'
 export type ContractValidationMode = 'preset' | 'oneShot'
 
 export type ResolutionPreset = '480p' | '720p' | '1080p' | '2k' | '4k'
@@ -111,6 +111,8 @@ export type ImageOutputFormat =
   | 'heif'
 
 export type AudioOutputFormat = 'mp3' | 'm4a' | 'wav' | 'flac' | 'ogg' | 'opus'
+
+export type DocumentOutputFormat = 'pdf'
 
 type ContractBase<M extends ContractMediaType, S> = {
   $schema?: string
@@ -236,11 +238,33 @@ export type AudioContract = ContractBase<
   }
 >
 
-export type MediaContract = VideoContract | ImageContract | AudioContract
+export type DocumentContract = ContractBase<
+  'document',
+  {
+    format: DocumentOutputFormat | null
+    compression:
+      | { mode: 'quality'; quality: number }
+      | { mode: 'lossless' }
+      | { mode: 'targetSize'; targetSizeMB: number }
+    stripMetadata: boolean
+    document: {
+      imageDpi: number | null
+    }
+  }
+>
+
+export type DocumentPresetContract = DocumentContract
+
+export type MediaContract =
+  | VideoContract
+  | ImageContract
+  | AudioContract
+  | DocumentContract
 export type PresetContract =
   | VideoPresetContract
   | ImagePresetContract
   | AudioPresetContract
+  | DocumentPresetContract
 
 export type ContractValidationIssue = {
   path: string

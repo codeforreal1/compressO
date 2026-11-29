@@ -6,6 +6,7 @@ import isEqual from 'lodash/isEqual'
 import {
   applyOneShotContractOverrides,
   contractToPreset,
+  documentConfigToContract,
   imageConfigToContract,
   videoConfigToContract,
 } from '@/contract'
@@ -17,7 +18,7 @@ import {
   presetsStore,
 } from '@/stores/presetsStore'
 import { getAudioStreams } from '@/tauri/commands/ffprobe'
-import { ImageConfig, VideoConfig } from '@/types/app'
+import { DocumentConfig, ImageConfig, VideoConfig } from '@/types/app'
 import {
   AUDIO_CODECS,
   type BatchResolution,
@@ -35,6 +36,10 @@ import {
   type AudioPresetKey,
   type AudioPresetSettings,
   audioFilePresetFields,
+  type DocumentPreset,
+  type DocumentPresetKey,
+  type DocumentPresetSettings,
+  documentPresetFields,
   type ImagePreset,
   type ImagePresetField,
   type ImagePresetKey,
@@ -67,6 +72,7 @@ import {
 import {
   appProxy,
   audioFileConfigInitialState,
+  documentConfigInitialState,
   imageConfigInitialState,
   normalizeBatchMediaConfig,
   videoConfigInitialState,
@@ -237,6 +243,25 @@ const defaultAudioPreset: AudioPreset = {
   settings: pickAudioPresetSettings(audioFileConfigInitialState),
 }
 
+export function pickDocumentPresetSettings(
+  config: DocumentConfig,
+): DocumentPresetSettings {
+  const settings = {} as Record<DocumentPresetKey, unknown>
+  for (const field of documentPresetFields) {
+    settings[field] = cloneDeep(config[field])
+  }
+  return settings as DocumentPresetSettings
+}
+
+const defaultDocumentPreset: DocumentPreset = {
+  id: STANDARD_PRESET_ID,
+  get name() {
+    return t('presets.standard')
+  },
+  mediaType: 'document',
+  settings: pickDocumentPresetSettings(documentConfigInitialState),
+}
+
 /**
  * A video preset, or the Standard preset when not found (e.g. deleted). `presets` can be a snapshot,
  * so components re-render when the preset changes.
@@ -265,6 +290,14 @@ export function getAudioPreset(
   return preset?.mediaType === 'audio' ? preset : defaultAudioPreset
 }
 
+export function getDocumentPreset(
+  id: string | null | undefined,
+  presets: readonly Preset[] = presetsStore.presets,
+): DocumentPreset {
+  const preset = presets.find((p) => p.id === id)
+  return preset?.mediaType === 'document' ? preset : defaultDocumentPreset
+}
+
 export function getPreset(
   mediaType: PresetMediaType,
   id: string | null | undefined,
@@ -275,6 +308,8 @@ export function getPreset(
       return getVideoPreset(id, presets)
     case 'audio':
       return getAudioPreset(id, presets)
+    case 'document':
+      return getDocumentPreset(id, presets)
     default:
       return getImagePreset(id, presets)
   }
@@ -287,6 +322,8 @@ function getDefaultPreset(mediaType: PresetMediaType): Preset {
       return defaultVideoPreset
     case 'audio':
       return defaultAudioPreset
+    case 'document':
+      return defaultDocumentPreset
     default:
       return defaultImagePreset
   }
@@ -297,7 +334,9 @@ function getDefaultPreset(mediaType: PresetMediaType): Preset {
  * `Video.isAudioFile`) use audio presets, not video presets
  */
 export function isMediaOfPresetType(
-  mediaFile: { type: 'video' | 'image'; isAudioFile?: boolean } | undefined,
+  mediaFile:
+    | { type: 'video' | 'image' | 'document'; isAudioFile?: boolean }
+    | undefined,
   mediaType: PresetMediaType,
 ) {
   if (!mediaFile) return false
@@ -306,6 +345,9 @@ export function isMediaOfPresetType(
   }
   if (mediaType === 'video') {
     return mediaFile.type === 'video' && !mediaFile.isAudioFile
+  }
+  if (mediaType === 'document') {
+    return mediaFile.type === 'document'
   }
   return mediaFile.type === 'image'
 }
@@ -317,6 +359,8 @@ export function getBatchConfigKey(mediaType: PresetMediaType) {
       return 'videoConfig' as const
     case 'audio':
       return 'audioFileConfig' as const
+    case 'document':
+      return 'documentConfig' as const
     default:
       return 'imageConfig' as const
   }
@@ -630,6 +674,20 @@ export function applyAudioPresetToConfig(
   return nextConfig
 }
 
+export function applyDocumentPresetToConfig(
+  config: DocumentConfig,
+  preset: DocumentPreset,
+): DocumentConfig {
+  const nextConfig = cloneDeep(config)
+  const nextFields = nextConfig as Record<DocumentPresetKey, unknown>
+  for (const field of documentPresetFields) {
+    nextFields[field] = cloneDeep(preset.settings[field])
+  }
+  nextConfig.presetId = preset.id
+  nextConfig.presetSkippedFields = []
+  return nextConfig
+}
+
 /** Removes empty values, so a missing, `undefined` or `null` setting compares as the same */
 function withoutEmptyValues(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(withoutEmptyValues)
@@ -810,6 +868,48 @@ export function getAudioPresetSettingsToSave(
   return settings as AudioPresetSettings
 }
 
+function getEffectiveDocumentSettings(
+  settings: DocumentPresetSettings,
+  sourceExtension: string | null | undefined,
+) {
+  const effective: Record<string, unknown> = cloneDeep(settings)
+  if (settings.shouldUseTargetSize) {
+    delete effective.quality
+    delete effective.isLossless
+  } else {
+    delete effective.shouldUseTargetSize
+    delete effective.targetSizeInKB
+    if (settings.isLossless) delete effective.quality
+  }
+  if ('convertToExtension' in effective) {
+    effective.convertToExtension = resolveExtension(
+      settings.convertToExtension,
+      sourceExtension,
+    )
+  }
+  return withoutEmptyValues(effective)
+}
+
+export function isDocumentPresetModified(
+  config: DocumentConfig,
+  preset: DocumentPreset,
+  sourceExtension: string | null | undefined,
+) {
+  return !isEqual(
+    getEffectiveDocumentSettings(
+      pickDocumentPresetSettings(config),
+      sourceExtension,
+    ),
+    getEffectiveDocumentSettings(preset.settings, sourceExtension),
+  )
+}
+
+export function getDocumentPresetSettingsToSave(
+  config: DocumentConfig,
+): DocumentPresetSettings {
+  return pickDocumentPresetSettings(config)
+}
+
 /** Whether a video's settings were changed after its preset was applied */
 export function isVideoPresetModified(
   config: VideoConfig,
@@ -913,8 +1013,13 @@ async function getHasAudio(mediaIndex: number) {
 }
 
 /** Whether any metadata value (title, artist, ...) was entered */
-function hasMetadataValues(config: VideoConfig | ImageConfig) {
-  if (config.shouldStripMetadata || !config.metadataConfig) return false
+function hasMetadataValues(config: VideoConfig | ImageConfig | DocumentConfig) {
+  if (
+    config.shouldStripMetadata ||
+    !('metadataConfig' in config) ||
+    !config.metadataConfig
+  )
+    return false
   return Object.entries(config.metadataConfig).some(
     ([key, value]) =>
       (typeof value === 'string' && value.length > 0) ||
@@ -926,7 +1031,12 @@ function hasMetadataValues(config: VideoConfig | ImageConfig) {
  * Whether a media has changes that are not part of presets (crop, rotation, trim, subtitles, custom
  * thumbnail, audio tracks, metadata values), which reverting to its preset also undoes
  */
-export function hasChangesOutsidePreset(config: VideoConfig | ImageConfig) {
+export function hasChangesOutsidePreset(
+  config: VideoConfig | ImageConfig | DocumentConfig,
+) {
+  if ('imageDpi' in config) {
+    return false
+  }
   if (
     'shouldTransformImage' in config ||
     'isImageTransformEditMode' in config
@@ -1027,6 +1137,11 @@ export async function revertToPreset(
         },
         { isBatchConfig: false },
       )
+    } else if (mediaFile.type === 'document') {
+      mediaFile.config = applyDocumentPresetToConfig(
+        cloneDeep(documentConfigInitialState),
+        getDocumentPreset(presetId),
+      )
     } else {
       mediaFile.config = applyImagePresetToConfig(
         cloneDeep(imageConfigInitialState),
@@ -1063,6 +1178,11 @@ export async function revertToPreset(
         getVideoPreset(batchConfig.videoConfig.presetId),
         { sourceExtension: null },
         { isBatchConfig: true },
+      )
+    } else if (mediaType === 'document') {
+      batchConfig.documentConfig = applyDocumentPresetToConfig(
+        cloneDeep(documentConfigInitialState),
+        getDocumentPreset(batchConfig.documentConfig.presetId),
       )
     } else {
       batchConfig.imageConfig = applyImagePresetToConfig(
@@ -1111,6 +1231,11 @@ export async function applyPreset(
         },
         { isBatchConfig: false },
       )
+    } else if (mediaFile.type === 'document') {
+      mediaFile.config = applyDocumentPresetToConfig(
+        mediaFile.config,
+        getDocumentPreset(presetId),
+      )
     } else {
       mediaFile.config = applyImagePresetToConfig(
         mediaFile.config,
@@ -1140,6 +1265,11 @@ export async function applyPreset(
         getVideoPreset(presetId),
         { sourceExtension: null },
         { isBatchConfig: true },
+      )
+    } else if (mediaType === 'document') {
+      batchConfig.documentConfig = applyDocumentPresetToConfig(
+        batchConfig.documentConfig,
+        getDocumentPreset(presetId),
       )
     } else {
       batchConfig.imageConfig = applyImagePresetToConfig(
@@ -1231,6 +1361,10 @@ export function applyDefaultPresetsToBatchConfig() {
     { sourceExtension: null },
     { isBatchConfig: true },
   )
+  batchConfig.documentConfig = applyDocumentPresetToConfig(
+    batchConfig.documentConfig,
+    getDocumentPreset(presetsStore.defaultPresetIds.document),
+  )
 }
 
 /** Config for a newly added audio file, from the default audio preset */
@@ -1243,6 +1377,14 @@ export function getInitialAudioFileConfig(
     getAudioPreset(presetsStore.defaultPresetIds.audio),
     { sourceExtension },
     { isBatchConfig: false },
+  )
+}
+
+/** Config for a newly added document, from the default document preset */
+export function getInitialDocumentConfig(config: DocumentConfig) {
+  return applyDocumentPresetToConfig(
+    config,
+    getDocumentPreset(presetsStore.defaultPresetIds.document),
   )
 }
 
@@ -1278,7 +1420,7 @@ function describeTransform(
 
 export function buildContractForConfig(
   mediaType: PresetMediaType,
-  config: VideoConfig | ImageConfig,
+  config: VideoConfig | ImageConfig | DocumentConfig,
   {
     isBatchConfig = false,
     batchResolution,
@@ -1296,6 +1438,10 @@ export function buildContractForConfig(
   const baseMeta = {
     ...(preset?.name ? { name: preset.name } : {}),
     output: preset?.output ?? null,
+  }
+
+  if (mediaType === 'document') {
+    return documentConfigToContract(config as DocumentConfig, baseMeta)
   }
 
   if (mediaType === 'image') {
@@ -1344,12 +1490,18 @@ export function buildContractForConfig(
 }
 
 export function buildContractForMedia(media: {
-  type: 'video' | 'image'
+  type: 'video' | 'image' | 'document'
   isAudioFile?: boolean
-  config: VideoConfig | ImageConfig
+  config: VideoConfig | ImageConfig | DocumentConfig
 }): MediaContract {
   const mediaType: PresetMediaType =
-    media.type === 'image' ? 'image' : media.isAudioFile ? 'audio' : 'video'
+    media.type === 'image'
+      ? 'image'
+      : media.type === 'document'
+        ? 'document'
+        : media.isAudioFile
+          ? 'audio'
+          : 'video'
   return buildContractForConfig(mediaType, media.config, {
     isBatchConfig: false,
     batchResolution:
@@ -1376,9 +1528,11 @@ export async function applyContractToMediaFile(
   const mediaType: PresetMediaType =
     mediaFile.type === 'image'
       ? 'image'
-      : mediaFile.isAudioFile
-        ? 'audio'
-        : 'video'
+      : mediaFile.type === 'document'
+        ? 'document'
+        : mediaFile.isAudioFile
+          ? 'audio'
+          : 'video'
   if (contract.mediaType !== mediaType) return
 
   const targetName = contract.name?.trim() || presetNameHint?.trim() || ''
@@ -1402,6 +1556,14 @@ export async function applyContractToMediaFile(
         dimensions: mediaFile.dimensions,
       },
       { isBatchConfig: false },
+    )
+  } else if (
+    mediaFile.type === 'document' &&
+    converted.mediaType === 'document'
+  ) {
+    mediaFile.config = applyDocumentPresetToConfig(
+      cloneDeep(documentConfigInitialState),
+      converted,
     )
   } else if (
     mediaFile.type === 'video' &&
@@ -1629,10 +1791,94 @@ export function describeAudioPresetSettings(
         : translate('common.stereo'),
     )
   }
+  if (settings.shouldEnableCustomBitrate && bitrate) {
+    lines.push(translate('common.kbps', { value: bitrate }))
+  }
   lines.push(
     settings.shouldStripMetadata
       ? translate('presets.summary.metadataRemoved')
       : translate('presets.summary.metadataKept'),
   )
   return lines
+}
+
+/** Short summary of what a document preset changes (see `describeVideoPresetSettings`) */
+export function describeDocumentPresetSettings(
+  settings: DocumentPresetSettings,
+  translate: TFunction = t,
+) {
+  const lines = [formatExtension(settings.convertToExtension, translate)]
+  lines.push(
+    settings.shouldUseTargetSize && settings.targetSizeInKB
+      ? translate('presets.summary.targetSizeImage', {
+          size: formatImageTargetSize(settings.targetSizeInKB),
+        })
+      : settings.isLossless
+        ? translate('common.lossless')
+        : translate('presets.summary.quality', { value: settings.quality }),
+  )
+  if (settings.imageDpi) {
+    lines.push(translate('presets.summary.dpi', { dpi: settings.imageDpi }))
+  }
+  if (settings.grayscale) {
+    lines.push(translate('documentSettings.grayscale.label'))
+  }
+  lines.push(
+    settings.shouldStripMetadata
+      ? translate('presets.summary.metadataRemoved')
+      : translate('presets.summary.metadataKept'),
+  )
+  return lines
+}
+
+export function describePresetSettings(
+  preset: Preset,
+  translate: TFunction = t,
+) {
+  switch (preset.mediaType) {
+    case 'video':
+      return describeVideoPresetSettings(preset.settings, translate)
+    case 'image':
+      return describeImagePresetSettings(preset.settings, translate)
+    case 'audio':
+      return describeAudioPresetSettings(preset.settings, translate)
+    case 'document':
+      return describeDocumentPresetSettings(preset.settings, translate)
+  }
+}
+
+export function isPresetModified(
+  config: VideoConfig | ImageConfig | DocumentConfig,
+  preset: Preset,
+  sourceExtension: string | null | undefined,
+  resolution: number | null,
+) {
+  switch (preset.mediaType) {
+    case 'video':
+      return isVideoPresetModified(
+        config as VideoConfig,
+        preset,
+        sourceExtension,
+        resolution,
+      )
+    case 'image':
+      return isImagePresetModified(
+        config as ImageConfig,
+        preset,
+        sourceExtension,
+        resolution,
+      )
+    case 'audio':
+      return isAudioPresetModified(
+        config as VideoConfig,
+        preset,
+        sourceExtension,
+      )
+    case 'document':
+      return isDocumentPresetModified(
+        config as DocumentConfig,
+        preset,
+        sourceExtension,
+      )
+  }
 }

@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::CliError;
 
-pub const MEDIA_TYPES: [&str; 3] = ["video", "image", "audio"];
+pub const MEDIA_TYPES: [&str; 4] = ["video", "image", "audio", "document"];
 
 /// The preset choice of a watched folder that follows the default preset
 pub const DEFAULT_PRESET_CHOICE: &str = "default";
@@ -61,6 +61,8 @@ pub struct WatchedFolderPresetIds {
     pub image: String,
     #[serde(default)]
     pub audio: String,
+    #[serde(default)]
+    pub document: String,
 }
 
 impl WatchedFolder {
@@ -69,6 +71,7 @@ impl WatchedFolder {
         let choice = match media_type {
             "video" => &self.preset_ids.video,
             "image" => &self.preset_ids.image,
+            "document" => &self.preset_ids.document,
             _ => &self.preset_ids.audio,
         };
         if choice.is_empty() {

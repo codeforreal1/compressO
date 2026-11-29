@@ -1,5 +1,6 @@
 //! Diagnostic, inspection, cache, history, queue, and log handlers for the CLI socket server.
 use serde_json::{json, Value};
+use std::path::Path;
 use tauri::AppHandle;
 
 use crate::core::{
@@ -87,6 +88,15 @@ async fn inspect_single_file(app_handle: &AppHandle, path: &str, media_type: &st
             "dimensions": dimensions,
             "dynamicRange": dynamic_range,
             "exif": exif,
+        });
+    }
+    if media_type == "document" {
+        let basic = crate::core::document::inspect_pdf(Path::new(path)).ok();
+        return json!({
+            "path": path,
+            "mediaType": media_type,
+            "metadata": metadata,
+            "basicInfo": basic,
         });
     }
 

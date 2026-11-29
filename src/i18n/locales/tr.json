@@ -148,7 +148,10 @@
       "mediaType": "Medya türü",
       "standardOutput": "Kaydetme konumu ve dosya adlandırma <setting>Çıktı</setting> bölümünde ayarlanır.",
       "cannotDeleteStandard": "Standart ön ayar silinemez.",
-      "newFromContract": "Sözleşmeden yeni"
+      "newFromContract": "Sözleşmeden yeni",
+      "isDefault_document": "Default for new documents. Select to use the Standard preset instead.",
+      "setDefault_document": "Set as default for new documents",
+      "empty_document": "There are no document presets yet. Adjust the settings of a document and select the plus button next to the Preset menu to save them as a preset."
     },
     "dropZone": {
       "turnOnTrayIcon_macos": "Bırakma alanı menü çubuğundadır. Önce Genel’de “<setting>Menü çubuğu simgesini göster</setting>” seçeneğini açın.",
@@ -167,7 +170,9 @@
         "title_audio": "Ses ön ayarı",
         "description_video": "Videolar için kullanılan ayarlar.",
         "description_image": "Görüntüler için kullanılan ayarlar.",
-        "description_audio": "Ses dosyaları için kullanılan ayarlar."
+        "description_audio": "Ses dosyaları için kullanılan ayarlar.",
+        "title_document": "Document preset",
+        "description_document": "Settings used for PDF documents."
       },
       "clipboard": {
         "title": "Pano",
@@ -195,7 +200,8 @@
         "remove": "İzlemeyi durdur",
         "preset_video": "Videolar",
         "preset_image": "Görüntüler",
-        "preset_audio": "Ses"
+        "preset_audio": "Ses",
+        "preset_document": "Documents"
       }
     },
     "output": {
@@ -473,7 +479,8 @@
       "svgScale": "SVG ölçeği {{scale}}x",
       "customSvg": "Özel SVG dönüştürme",
       "targetSize": "Hedef boyut {{size}} MB",
-      "targetSizeImage": "Hedef boyut {{size}}"
+      "targetSizeImage": "Hedef boyut {{size}}",
+      "dpi": "{{dpi}} DPI"
     },
     "save": {
       "title_video": "Video Ön Ayarını Kaydet",
@@ -484,7 +491,9 @@
       "placeholder_image": "ör. Web",
       "placeholder_audio": "ör. Podcast",
       "nameTaken": "Bu ada sahip bir ön ayar zaten var.",
-      "hint": "Ön ayarlar, Ayarlar’da <setting>Ön Ayarlar</setting> altında yeniden adlandırılabilir, yeniden sıralanabilir ve silinebilir."
+      "hint": "Ön ayarlar, Ayarlar’da <setting>Ön Ayarlar</setting> altında yeniden adlandırılabilir, yeniden sıralanabilir ve silinebilir.",
+      "title_document": "Save Document Preset",
+      "placeholder_document": "e.g. Ebook 150 DPI"
     },
     "updated": "“{{name}}” ön ayarı güncellendi.",
     "saved": "“{{name}}” ön ayarı kaydedildi.",
@@ -755,7 +764,9 @@
     "sizeSaved": "Kazanılan Alan",
     "addMoreTooltip": "Daha fazla medya ekleyin. Dosyaları bırakabilir veya yapıştırabilirsiniz.",
     "addMoreMedia": "Daha fazla medya ekle",
-    "addMore": "Daha fazla ekle"
+    "addMore": "Daha fazla ekle",
+    "compressed_documents": "Compressed Documents",
+    "label_documents": "Documents"
   },
   "preview": {
     "showFailed": "Dosya gösterilemedi.",
@@ -963,9 +974,11 @@
       "image": "Görüntü",
       "video": "Video",
       "audio": "Ses",
-      "others": "Diğer"
+      "others": "Diğer",
+      "document": "Document"
     },
-    "noAudio": "Ses bulunamadı"
+    "noAudio": "Ses bulunamadı",
+    "document": "Document Settings"
   },
   "quality": {
     "unsupportedAudio": "Seçilen ses biçimi veya kodlayıcı kalite ayarını desteklemiyor.",
@@ -1179,5 +1192,55 @@
       "invalidJson": "Geçersiz JSON: {{message}}",
       "readFailed": "Sözleşme dosyası okunamadı."
     }
+  },
+  "documentSettings": {
+    "imageDpi": {
+      "label": "Image Resolution:",
+      "options": {
+        "original": "Original (keep resolution)",
+        "printer": "300 DPI (High / Print)",
+        "ebook": "150 DPI (Balanced / Ebook)",
+        "screen": "72 DPI (Compact / Screen)"
+      }
+    },
+    "grayscale": {
+      "label": "Grayscale images",
+      "hint": "Convert embedded color images to grayscale for smaller PDFs (great for scans and documents)."
+    },
+    "stripExtras": {
+      "title": "Strip Extras",
+      "thumbnails": "Strip page thumbnails",
+      "annotations": "Strip annotations & comments",
+      "bookmarks": "Strip bookmarks"
+    },
+    "metadata": {
+      "editTitle": "Edit Document Metadata",
+      "fields": {
+        "title": "Title",
+        "author": "Author",
+        "subject": "Subject",
+        "keywords": "Keywords"
+      },
+      "placeholders": {
+        "title": "e.g. Quarterly Report",
+        "author": "e.g. Jane Doe",
+        "subject": "e.g. Annual summary",
+        "keywords": "e.g. report, finance"
+      }
+    }
+  },
+  "documentInfo": {
+    "pages": "Pages",
+    "pageSize": "Page Size",
+    "embeddedImages": "Embedded Images",
+    "pdfVersion": "PDF Version"
+  },
+  "pdfViewer": {
+    "previousPage": "Previous page",
+    "nextPage": "Next page",
+    "pageOf": "{{current}} / {{total}}",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "resetZoom": "Reset zoom"
   }
 }

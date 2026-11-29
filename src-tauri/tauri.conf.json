@@ -153,6 +153,12 @@
         "mimeType": "image/heif",
         "name": "HEIF Image",
         "role": "Editor"
+      },
+      {
+        "ext": ["pdf"],
+        "mimeType": "application/pdf",
+        "name": "PDF Document",
+        "role": "Editor"
       }
     ],
     "icon": [

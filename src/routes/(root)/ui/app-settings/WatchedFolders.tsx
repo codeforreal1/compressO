@@ -35,7 +35,12 @@ import {
 import PresetChoiceSelect from './PresetChoiceSelect'
 import { SettingsRow, SettingsSection } from './SettingsLayout'
 
-const PRESET_MEDIA_TYPES: PresetMediaType[] = ['video', 'image', 'audio']
+const PRESET_MEDIA_TYPES: PresetMediaType[] = [
+  'video',
+  'image',
+  'audio',
+  'document',
+]
 
 async function pickFolderToWatch() {
   const folder = await open({
@@ -329,7 +334,7 @@ function WatchedFolders() {
                 </Button>
               </Tooltip>
             </div>
-            <div className="mt-3 grid grid-cols-3 gap-3">
+            <div className="mt-3 grid grid-cols-2 gap-3">
               {PRESET_MEDIA_TYPES.map((mediaType) => (
                 <FolderPresetSelect
                   key={mediaType}

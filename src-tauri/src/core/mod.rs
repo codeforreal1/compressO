@@ -1,5 +1,6 @@
 pub mod contract;
 pub mod cpu_limit;
+pub mod document;
 pub mod domain;
 pub mod ffmpeg;
 pub mod ffprobe;

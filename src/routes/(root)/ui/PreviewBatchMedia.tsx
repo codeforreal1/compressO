@@ -27,7 +27,10 @@ import { pickMediaToAdd } from '../-media'
 import { getOutputClipboardFiles } from '../-save'
 import { appProxy } from '../-state'
 
-type MediaKind = { type: 'video' | 'image'; isAudioFile?: boolean }
+type MediaKind = {
+  type: 'video' | 'image' | 'document'
+  isAudioFile?: boolean
+}
 
 const ROW_GAP_PX = 16
 const OVERSCAN_ROWS = 2
@@ -53,6 +56,8 @@ function isInTab(mediaFile: MediaKind, tab: MediaTab) {
       return mediaFile.type === 'video' && !!mediaFile.isAudioFile
     case 'images':
       return mediaFile.type === 'image'
+    case 'documents':
+      return mediaFile.type === 'document'
     default:
       return true
   }
@@ -115,7 +120,7 @@ const BatchMediaCard = memo(function BatchMediaCard({
 
   const cardBody = (
     <Card
-      className="bg-zinc-100/5 dark:bg-zinc-900 rounded-none overflow-hidden"
+      className="bg-zinc-100/5 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800/80 shadow-sm overflow-hidden"
       radius="lg"
     >
       <div className="relative w-full overflow-hidden">
@@ -126,7 +131,12 @@ const BatchMediaCard = memo(function BatchMediaCard({
               alt={mediaFile.fileName ?? ''}
               loading="lazy"
               decoding="async"
-              className="w-full max-w-[unset] h-[180px] hlg:h-[220px] object-cover drop-shadow-xl rounded-xl"
+              className={cn(
+                'w-full max-w-[unset] h-[180px] hlg:h-[220px] rounded-none',
+                mediaFile.type === 'document'
+                  ? 'object-contain bg-white'
+                  : 'object-cover',
+              )}
               removeWrapper
             />
             {mediaFile.type === 'video' ? (
@@ -143,7 +153,9 @@ const BatchMediaCard = memo(function BatchMediaCard({
               name={
                 mediaFile.type === 'video' && mediaFile.isAudioFile
                   ? 'music'
-                  : 'video'
+                  : mediaFile.type === 'document'
+                    ? 'document'
+                    : 'video'
               }
               size={40}
               className="text-zinc-400"
@@ -358,7 +370,20 @@ const BatchMediaCard = memo(function BatchMediaCard({
                   </div>
                 </>
               ) : null}
-              {mediaFile.dimensions ? (
+              {mediaFile.type === 'document' &&
+              mediaFile.documentInfoRaw?.pageCount ? (
+                <>
+                  <Divider orientation="vertical" className="h-5" />
+                  <div className="text-[11px] xxl:text-[12px] 3xl:text-[12.5px]">
+                    <p className="text-gray-600 dark:text-gray-400 mb-1">
+                      {t('documentInfo.pages')}
+                    </p>
+                    <span className="block font-black">
+                      {mediaFile.documentInfoRaw.pageCount}
+                    </span>
+                  </div>
+                </>
+              ) : mediaFile.dimensions ? (
                 <>
                   <Divider orientation="vertical" className="h-5" />
                   <div className="text-[11px] xxl:text-[12px] 3xl:text-[12.5px]">

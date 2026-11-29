@@ -5,8 +5,15 @@ import { proxy } from 'valtio'
 import { t } from '@/i18n'
 import { settingsStore } from '@/stores/settingsStore'
 import { getDropQueue } from '@/tauri/commands/dropQueue'
-import { Image, MediaMetadataConfig, Video, VideoClipOutput } from '@/types/app'
 import {
+  DocumentFile,
+  Image,
+  MediaMetadataConfig,
+  Video,
+  VideoClipOutput,
+} from '@/types/app'
+import {
+  type DocumentCompressionConfig,
   getAudioFileOutputExtension,
   ImageCompressionConfig,
   type ImageTargetSize,
@@ -70,6 +77,7 @@ export type AccelerationSettings = {
 export type MediaFile =
   | (Video & { type: 'video'; acceleration?: AccelerationSettings })
   | (Image & { type: 'image'; acceleration?: AccelerationSettings })
+  | (DocumentFile & { type: 'document'; acceleration?: AccelerationSettings })
 
 /** The hardware acceleration settings a media is compressed with: its own, or the app's */
 export function getAccelerationSettings(media: {
@@ -89,8 +97,9 @@ export function getAccelerationSettings(media: {
  */
 export function getCompressionLane(
   media: Pick<MediaFile, 'type' | 'config'>,
-): 'video' | 'audio' | 'image' {
+): 'video' | 'audio' | 'image' | 'document' {
   if (media.type === 'image') return 'image'
+  if (media.type === 'document') return 'document'
   return isAudioExtension(media.config?.convertToExtension) ? 'audio' : 'video'
 }
 
@@ -387,6 +396,7 @@ export function getAudioTargetSizeWarning(media: MediaFile) {
  */
 export function getTargetSizeWarning(media: MediaFile) {
   if (!media.config?.shouldUseTargetSize) return null
+  if (media.type === 'document') return null
   if (media.type === 'image') {
     return supportsImageTargetSize(
       media.extension,
@@ -715,6 +725,44 @@ export function getMediaItemConfig(
               : null,
             targetSize: getImageTargetSize(v, batchImageLongerSide),
           } satisfies ImageCompressionConfig)
+        : undefined,
+    documentConfig:
+      v.type === 'document'
+        ? ({
+            documentId: v.id!,
+            documentPath: v.pathRaw!,
+            convertToExtension: (v.config.convertToExtension === '-'
+              ? (v.extension ?? 'pdf')
+              : v.config.convertToExtension)!,
+            isLossless: v.config.isLossless,
+            quality: v.config.isLossless ? 100 : (v.config.quality ?? 50),
+            imageDpi:
+              v.config.shouldUseTargetSize && !v.config.isLossless
+                ? null
+                : (v.config.imageDpi ?? null),
+            grayscale: Boolean(v.config.grayscale),
+            stripMetadata: v.config.shouldStripMetadata,
+            stripAnnotations: Boolean(v.config.stripAnnotations),
+            stripBookmarks: Boolean(v.config.stripBookmarks),
+            stripThumbnails: Boolean(v.config.stripThumbnails),
+            metadata:
+              !v.config.shouldStripMetadata && v.config.metadata
+                ? {
+                    title: v.config.metadata.title || undefined,
+                    author: v.config.metadata.author || undefined,
+                    subject: v.config.metadata.subject || undefined,
+                    keywords: v.config.metadata.keywords || undefined,
+                  }
+                : null,
+            targetSize:
+              v.config.shouldUseTargetSize && !v.config.isLossless
+                ? {
+                    sizeInBytes: Math.round(
+                      (v.config.targetSizeInKB ?? 1000) * BYTES_PER_KB,
+                    ),
+                  }
+                : null,
+          } satisfies DocumentCompressionConfig)
         : undefined,
   }
 }

@@ -23,6 +23,8 @@ pub struct PresetChanges {
     pub image: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audio: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub document: Option<String>,
 }
 
 /// A change to the watched folders
@@ -79,6 +81,7 @@ fn format_choices(folders: &[StoredWatchedFolder]) -> Vec<Value> {
                     "video": pids.and_then(|p| p.video.as_deref()).unwrap_or("default"),
                     "image": pids.and_then(|p| p.image.as_deref()).unwrap_or("default"),
                     "audio": pids.and_then(|p| p.audio.as_deref()).unwrap_or("default"),
+                    "document": pids.and_then(|p| p.document.as_deref()).unwrap_or("default"),
                 }
             })
         })
@@ -112,6 +115,7 @@ fn resolve_preset_changes(
     resolved.video = resolve_one(changes.video.as_ref(), "video")?;
     resolved.image = resolve_one(changes.image.as_ref(), "image")?;
     resolved.audio = resolve_one(changes.audio.as_ref(), "audio")?;
+    resolved.document = resolve_one(changes.document.as_ref(), "document")?;
     Ok(resolved)
 }
 
@@ -131,7 +135,10 @@ fn find_folder_index(
 }
 
 fn has_preset_changes(changes: &WatchedFolderPresetIds) -> bool {
-    changes.video.is_some() || changes.image.is_some() || changes.audio.is_some()
+    changes.video.is_some()
+        || changes.image.is_some()
+        || changes.audio.is_some()
+        || changes.document.is_some()
 }
 
 /// Executes a watched folder change directly against `core::settings` + `core::presets`.
@@ -241,6 +248,9 @@ pub async fn forward(
                     }
                     if let Some(a) = resolved_presets.audio {
                         merged.audio = Some(a);
+                    }
+                    if let Some(d) = resolved_presets.document {
+                        merged.document = Some(d);
                     }
                     folder.preset_ids = Some(merged);
                 }

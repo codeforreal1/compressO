@@ -11,7 +11,7 @@ import {
   getAvailablePath,
   moveFile,
 } from '@/tauri/commands/fs'
-import { Image, Video } from '@/types/app'
+import { DocumentFile, Image, Video } from '@/types/app'
 import type { PresetOutput } from '@/types/preset'
 import {
   applyFileNameTemplate,
@@ -29,7 +29,10 @@ import { recordSavedOutput } from './-history'
 import { syncCompletedMainSession } from './-session'
 import { appProxy } from './-state'
 
-type Media = (Video & { type: 'video' }) | (Image & { type: 'image' })
+type Media =
+  | (Video & { type: 'video' })
+  | (Image & { type: 'image' })
+  | (DocumentFile & { type: 'document' })
 
 /** Where a media's output is saved & its file name prefix: those of its preset (see `PresetOutput`) */
 function getMediaOutput(media: Pick<Media, 'config'>) {
@@ -141,7 +144,10 @@ async function saveCompressedMedia(
     const mediaFile = media[i]
     const { compressedFile } = mediaFile
     if (!compressedFile) continue
-    const clips = mediaFile.type === 'video' ? compressedFile?.clips : undefined
+    const clips =
+      mediaFile.type === 'video'
+        ? (compressedFile as Video['compressedFile'])?.clips
+        : undefined
     if ((!compressedFile.pathRaw && !clips?.length) || compressedFile.isSaved)
       continue
 
@@ -376,7 +382,10 @@ export async function saveCompressedMediaWithPrompt(mediaIndex?: number) {
   const mediaFile = media[index]
   const compressedFile = mediaFile?.compressedFile
   if (!compressedFile) return
-  const clips = mediaFile?.type === 'video' ? compressedFile.clips : undefined
+  const clips =
+    mediaFile?.type === 'video'
+      ? (compressedFile as Video['compressedFile'])?.clips
+      : undefined
   if (!compressedFile.pathRaw && !clips?.length) return
 
   if (clips?.length) {
@@ -555,7 +564,10 @@ export function getOutputClipboardFiles(
   const { compressedFile } = mediaFile
   const fileNameTemplate = getMediaOutput(mediaFile).fileNameTemplate
   const presetName = getPresetNameForTemplate(mediaFile.config?.presetId)
-  const clips = mediaFile.type === 'video' ? compressedFile?.clips : undefined
+  const clips =
+    mediaFile.type === 'video'
+      ? (compressedFile as Video['compressedFile'])?.clips
+      : undefined
   if (clips?.length) {
     return clips.flatMap((clip) => {
       if (clip.savedPath) return [{ path: clip.savedPath }]

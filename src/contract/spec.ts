@@ -29,6 +29,8 @@ import {
   CONTRACT_VERSION,
   type ContractMediaType,
   type ContractValidationMode,
+  type DocumentContract,
+  type DocumentOutputFormat,
   type ImageContract,
   type ImageOutputFormat,
   type MetadataTags,
@@ -100,6 +102,10 @@ export const IMAGE_OUTPUT_FORMATS: readonly ImageOutputFormat[] = (
   Object.keys(extensions.image) as (keyof typeof extensions.image)[]
 ).filter((ext): ext is ImageOutputFormat => ext !== 'gif')
 
+export const DOCUMENT_OUTPUT_FORMATS = Object.keys(
+  extensions.document,
+) as DocumentOutputFormat[]
+
 export const RESOLUTION_PRESETS = Object.keys(batchResolutions).filter(
   (key): key is ResolutionPreset => key !== 'original',
 )
@@ -149,6 +155,15 @@ export const CONTRACT_LIMITS = {
     min: MIN_AUDIO_TARGET_SIZE_IN_MB,
     max: MAX_AUDIO_TARGET_SIZE_IN_MB,
     default: DEFAULT_TARGET_SIZE_IN_MB,
+  },
+  documentTargetSizeMB: {
+    min: 0.01,
+    max: 1000,
+    default: 1,
+  },
+  documentImageDpi: {
+    min: 36,
+    max: 600,
   },
   resolutionMinPx: 2,
   fps: { min: 1, max: 60 },
@@ -234,6 +249,20 @@ export const DEFAULT_AUDIO_CONTRACT: AudioContract = {
   output: null,
 }
 
+export const DEFAULT_DOCUMENT_CONTRACT: DocumentContract = {
+  version: CONTRACT_VERSION,
+  mediaType: 'document',
+  settings: {
+    format: null,
+    compression: { mode: 'quality', quality: 50 },
+    stripMetadata: true,
+    document: {
+      imageDpi: 150,
+    },
+  },
+  output: null,
+}
+
 export function getVideoCodecCompatibleContainers(): Record<
   VideoCodecName,
   string[]
@@ -267,6 +296,13 @@ export function getContractCapabilities() {
       video: [...VIDEO_OUTPUT_FORMATS],
       image: [...IMAGE_OUTPUT_FORMATS],
       audio: [...AUDIO_OUTPUT_FORMATS],
+      document: [...DOCUMENT_OUTPUT_FORMATS],
+    },
+    documentDpiPresets: {
+      original: null,
+      printer: 300,
+      ebook: 150,
+      screen: 72,
     },
     resolutions: { ...batchResolutions },
     cropAspectRatios: [...CROP_ASPECT_RATIOS],
@@ -279,6 +315,7 @@ export function getContractCapabilities() {
       video: DEFAULT_VIDEO_CONTRACT,
       image: DEFAULT_IMAGE_CONTRACT,
       audio: DEFAULT_AUDIO_CONTRACT,
+      document: DEFAULT_DOCUMENT_CONTRACT,
     },
   }
 }
@@ -503,6 +540,74 @@ export function getContractJsonSchema(
         'Preset name (required when saving a preset; optional in one-shot compression).',
     },
     output: outputSchema(),
+  }
+
+  if (mediaType === 'document') {
+    return {
+      $schema: 'https://json-schema.org/draft/2020-12/schema',
+      title: 'CompressO Document Contract (v1)',
+      type: 'object',
+      additionalProperties: false,
+      required: ['version', 'mediaType'],
+      properties: {
+        ...baseProperties,
+        settings: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            format: nullable({ type: 'string', enum: DOCUMENT_OUTPUT_FORMATS }),
+            compression: {
+              oneOf: [
+                {
+                  type: 'object',
+                  additionalProperties: false,
+                  required: ['mode', 'quality'],
+                  properties: {
+                    mode: { const: 'quality' },
+                    quality: {
+                      type: 'number',
+                      minimum: CONTRACT_LIMITS.quality.min,
+                      maximum: CONTRACT_LIMITS.quality.max,
+                    },
+                  },
+                },
+                {
+                  type: 'object',
+                  additionalProperties: false,
+                  required: ['mode'],
+                  properties: { mode: { const: 'lossless' } },
+                },
+                {
+                  type: 'object',
+                  additionalProperties: false,
+                  required: ['mode', 'targetSizeMB'],
+                  properties: {
+                    mode: { const: 'targetSize' },
+                    targetSizeMB: {
+                      type: 'number',
+                      minimum: CONTRACT_LIMITS.documentTargetSizeMB.min,
+                      maximum: CONTRACT_LIMITS.documentTargetSizeMB.max,
+                    },
+                  },
+                },
+              ],
+            },
+            stripMetadata: { type: 'boolean' },
+            document: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                imageDpi: nullable({
+                  type: 'integer',
+                  minimum: CONTRACT_LIMITS.documentImageDpi.min,
+                  maximum: CONTRACT_LIMITS.documentImageDpi.max,
+                }),
+              },
+            },
+          },
+        },
+      },
+    }
   }
 
   if (mediaType === 'video') {
@@ -798,6 +903,78 @@ export function getContractJsonSchema(
           }),
           metadata: metadataSchema(mode),
           audio: audioSettingsSchema(),
+        },
+      },
+    },
+  }
+}
+
+export function getDocumentContractJsonSchema(
+  _mode: ContractValidationMode = 'preset',
+) {
+  return {
+    $schema: 'https://json-schema.org/draft/2020-12/schema',
+    title: 'CompressO Document Contract (v1)',
+    type: 'object',
+    additionalProperties: false,
+    required: ['version', 'mediaType'],
+    properties: {
+      version: { const: CONTRACT_VERSION },
+      mediaType: { const: 'document' },
+      name: { type: 'string', maxLength: CONTRACT_LIMITS.presetNameMaxLength },
+      settings: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          format: nullable({ type: 'string', enum: DOCUMENT_OUTPUT_FORMATS }),
+          compression: {
+            oneOf: [
+              {
+                type: 'object',
+                additionalProperties: false,
+                required: ['mode', 'quality'],
+                properties: {
+                  mode: { const: 'quality' },
+                  quality: {
+                    type: 'number',
+                    minimum: CONTRACT_LIMITS.quality.min,
+                    maximum: CONTRACT_LIMITS.quality.max,
+                  },
+                },
+              },
+              {
+                type: 'object',
+                additionalProperties: false,
+                required: ['mode'],
+                properties: { mode: { const: 'lossless' } },
+              },
+              {
+                type: 'object',
+                additionalProperties: false,
+                required: ['mode', 'targetSizeMB'],
+                properties: {
+                  mode: { const: 'targetSize' },
+                  targetSizeMB: {
+                    type: 'number',
+                    minimum: CONTRACT_LIMITS.documentTargetSizeMB.min,
+                    maximum: CONTRACT_LIMITS.documentTargetSizeMB.max,
+                  },
+                },
+              },
+            ],
+          },
+          stripMetadata: { type: 'boolean' },
+          document: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              imageDpi: nullable({
+                type: 'integer',
+                minimum: CONTRACT_LIMITS.documentImageDpi.min,
+                maximum: CONTRACT_LIMITS.documentImageDpi.max,
+              }),
+            },
+          },
         },
       },
     },

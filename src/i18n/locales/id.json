@@ -93,7 +93,8 @@
           "title": "Inti CPU maksimum",
           "description": "Membatasi berapa banyak inti CPU yang digunakan FFmpeg saat mengodekan di CPU. Semua inti digunakan secara default.",
           "all": "Semua",
-          "cores_other": "{{count}}"
+          "cores_other": "{{count}}",
+          "cores_one": "{{count}}"
         }
       },
       "sleep": {
@@ -147,7 +148,10 @@
       "mediaType": "Jenis media",
       "standardOutput": "Lokasi penyimpanan dan penamaan filenya diatur di <setting>Keluaran</setting>.",
       "cannotDeleteStandard": "Preset Standar tidak dapat dihapus.",
-      "newFromContract": "Baru dari kontrak"
+      "newFromContract": "Baru dari kontrak",
+      "isDefault_document": "Default for new documents. Select to use the Standard preset instead.",
+      "setDefault_document": "Set as default for new documents",
+      "empty_document": "There are no document presets yet. Adjust the settings of a document and select the plus button next to the Preset menu to save them as a preset."
     },
     "dropZone": {
       "turnOnTrayIcon_macos": "Zona taruh berada di bar menu. Aktifkan terlebih dahulu “<setting>Tampilkan ikon bar menu</setting>” di Umum.",
@@ -166,7 +170,9 @@
         "title_audio": "Preset audio",
         "description_video": "Pengaturan yang digunakan untuk video.",
         "description_image": "Pengaturan yang digunakan untuk gambar.",
-        "description_audio": "Pengaturan yang digunakan untuk file audio."
+        "description_audio": "Pengaturan yang digunakan untuk file audio.",
+        "title_document": "Document preset",
+        "description_document": "Settings used for PDF documents."
       },
       "clipboard": {
         "title": "Papan klip",
@@ -194,7 +200,8 @@
         "remove": "Berhenti memantau",
         "preset_video": "Video",
         "preset_image": "Gambar",
-        "preset_audio": "Audio"
+        "preset_audio": "Audio",
+        "preset_document": "Documents"
       }
     },
     "output": {
@@ -472,7 +479,8 @@
       "svgScale": "Skala SVG {{scale}}x",
       "customSvg": "Konversi SVG kustom",
       "targetSize": "Ukuran target {{size}} MB",
-      "targetSizeImage": "Ukuran target {{size}}"
+      "targetSizeImage": "Ukuran target {{size}}",
+      "dpi": "{{dpi}} DPI"
     },
     "save": {
       "title_video": "Simpan Preset Video",
@@ -483,7 +491,9 @@
       "placeholder_image": "mis. Web",
       "placeholder_audio": "mis. Podcast",
       "nameTaken": "Preset dengan nama ini sudah ada.",
-      "hint": "Preset dapat diganti namanya, diurutkan ulang, dan dihapus di Pengaturan, pada <setting>Preset</setting>."
+      "hint": "Preset dapat diganti namanya, diurutkan ulang, dan dihapus di Pengaturan, pada <setting>Preset</setting>.",
+      "title_document": "Save Document Preset",
+      "placeholder_document": "e.g. Ebook 150 DPI"
     },
     "updated": "Preset “{{name}}” telah diperbarui.",
     "saved": "Preset “{{name}}” telah disimpan.",
@@ -519,7 +529,8 @@
     "remove": "Hapus {{name}}",
     "storedBusy": "Disimpan sementara. Buka aplikasi untuk mengompresinya setelah media saat ini.",
     "storedIdle": "Taruh media lainnya, atau buka aplikasi untuk memulai kompresi.",
-    "needsSaveLocation": "Pilih lokasi penyimpanan di Pengaturan, di <setting>Keluaran</setting> atau di preset zona letak, agar media terkompresi dapat disimpan tanpa bertanya."
+    "needsSaveLocation": "Pilih lokasi penyimpanan di Pengaturan, di <setting>Keluaran</setting> atau di preset zona letak, agar media terkompresi dapat disimpan tanpa bertanya.",
+    "itemsReady_one": "{{count}} item ready"
   },
   "queue": {
     "notSavedLarger": "Tidak disimpan, karena ukurannya lebih besar dari aslinya.",
@@ -537,7 +548,11 @@
       "pausing": "Dijeda setelah {{position}} dari {{total}}",
       "paused_other": "Dijeda, {{count}} menunggu",
       "compressing": "Mengompresi {{position}} dari {{total}}",
-      "waiting_other": "{{count}} menunggu"
+      "waiting_other": "{{count}} menunggu",
+      "cancelled_one": "{{count}} cancelled",
+      "failed_one": "{{count}} could not be compressed",
+      "paused_one": "Paused, {{count}} waiting",
+      "waiting_one": "{{count}} waiting"
     },
     "compressingName": "Mengompresi {{name}}",
     "status": {
@@ -564,7 +579,8 @@
     "accessDenied": "Tidak diizinkan membuka file ini. Izinkan akses di pengaturan sistem.",
     "fromWatchedFolder": "Dari folder yang dipantau {{name}}",
     "compressAgain": "Kompres lagi",
-    "compressNameAgain": "Kompres {{name}} lagi"
+    "compressNameAgain": "Kompres {{name}} lagi",
+    "filesCompressed_one": "{{count}} file compressed"
   },
   "subtitles": {
     "unknownLanguage": "Tidak diketahui",
@@ -748,7 +764,9 @@
     "sizeSaved": "Ukuran Dihemat",
     "addMoreTooltip": "Tambahkan media lainnya. Anda juga dapat menaruh atau menempel file.",
     "addMoreMedia": "Tambahkan media lainnya",
-    "addMore": "Tambah lagi"
+    "addMore": "Tambah lagi",
+    "compressed_documents": "Compressed Documents",
+    "label_documents": "Documents"
   },
   "preview": {
     "showFailed": "File tidak dapat ditampilkan.",
@@ -814,7 +832,9 @@
     "defaultDescription": "Codec default untuk kontainer yang dipilih",
     "unusableIn_other": "{{codec}} tidak dapat digunakan dalam file {{containers}}, sehingga {{count}} video tetap menggunakan codec default-nya.",
     "videoCount_other": "{{usable}} dari {{count}} video",
-    "partial": "Hanya {{videos}} yang dapat menggunakan {{codec}}. Video lainnya tetap menggunakan codec default-nya."
+    "partial": "Hanya {{videos}} yang dapat menggunakan {{codec}}. Video lainnya tetap menggunakan codec default-nya.",
+    "unusableIn_one": "{{codec}} cannot be used in {{containers}} files, so 1 video keeps its default codec.",
+    "videoCount_one": "{{usable}} of {{count}} video"
   },
   "metadata": {
     "limitation_mov": "File MOV tidak dapat menyimpan deskripsi atau sinopsis.",
@@ -877,7 +897,8 @@
     "selectFailed": "Media tidak dapat dipilih.",
     "invalidFiles": "File atau folder tidak valid",
     "accessDenied_other": "CompressO tidak diizinkan membuka {{count}} file. Izinkan akses ke foldernya di pengaturan sistem, lalu tambahkan lagi.",
-    "openSettings": "Buka pengaturan"
+    "openSettings": "Buka pengaturan",
+    "accessDenied_one": "CompressO is not allowed to open this file. Allow access to its folder in your system settings, then add it again."
   },
   "save": {
     "partiallySaved_other": "{{saved}} dari {{count}} file disimpan. {{failed}} tidak dapat disimpan. Gunakan “Simpan Media” untuk memilih lokasi lain.",
@@ -890,7 +911,9 @@
     "saving": "Menyimpan…",
     "saved": "Disimpan",
     "saveMedia": "Simpan Media",
-    "saveThisFile": "Simpan Berkas"
+    "saveThisFile": "Simpan Berkas",
+    "partiallySaved_one": "Saved {{saved}} of {{count}} file. {{failed}} could not be saved. Use Save Media to choose another location.",
+    "largerSkipped_one": "{{count}} output was larger than the original and not saved automatically. Use Save if you still want it."
   },
   "home": {
     "dragAndDrop": "Seret & Taruh",
@@ -908,13 +931,16 @@
     "pauseFailed": "Kompresi tidak dapat dijeda.",
     "resumeFailed": "Kompresi tidak dapat dilanjutkan.",
     "failed": "Terjadi kesalahan saat kompresi.",
-    "process": "Proses"
+    "process": "Proses",
+    "reconfigureOriginalReplaced_one": "The original was moved to the Trash because <setting>Replace original files</setting> is on, so it cannot be compressed again.",
+    "reconfigureOriginalReplaced_windows_one": "The original was moved to the Recycle Bin because <setting>Replace original files</setting> is on, so it cannot be compressed again."
   },
   "exit": {
     "title": "Keluar",
     "notSaved": "Media belum disimpan",
     "discardConfirm_other": "Media yang dikompresi belum disimpan. Apakah Anda yakin ingin membuangnya?",
-    "goBack": "Kembali"
+    "goBack": "Kembali",
+    "discardConfirm_one": "Your compressed media is not yet saved. Are you sure you want to discard it?"
   },
   "mediaConfig": {
     "filter": "Filter Media",
@@ -948,9 +974,11 @@
       "image": "Gambar",
       "video": "Video",
       "audio": "Audio",
-      "others": "Lainnya"
+      "others": "Lainnya",
+      "document": "Document"
     },
-    "noAudio": "Audio tidak ditemukan"
+    "noAudio": "Audio tidak ditemukan",
+    "document": "Document Settings"
   },
   "quality": {
     "unsupportedAudio": "Format atau codec audio yang dipilih tidak mendukung penyesuaian kualitas.",
@@ -1003,7 +1031,8 @@
     "channelCount_other": "{{count}} saluran",
     "volumeLabel": "Volume:",
     "volume": "Volume Audio",
-    "mute": "Bisu"
+    "mute": "Bisu",
+    "channelCount_one": "{{count}} channel"
   },
   "fps": {
     "label": "Frame per Detik:"
@@ -1163,5 +1192,55 @@
       "invalidJson": "JSON tidak valid: {{message}}",
       "readFailed": "Tidak dapat membaca file kontrak."
     }
+  },
+  "documentSettings": {
+    "imageDpi": {
+      "label": "Image Resolution:",
+      "options": {
+        "original": "Original (keep resolution)",
+        "printer": "300 DPI (High / Print)",
+        "ebook": "150 DPI (Balanced / Ebook)",
+        "screen": "72 DPI (Compact / Screen)"
+      }
+    },
+    "grayscale": {
+      "label": "Grayscale images",
+      "hint": "Convert embedded color images to grayscale for smaller PDFs (great for scans and documents)."
+    },
+    "stripExtras": {
+      "title": "Strip Extras",
+      "thumbnails": "Strip page thumbnails",
+      "annotations": "Strip annotations & comments",
+      "bookmarks": "Strip bookmarks"
+    },
+    "metadata": {
+      "editTitle": "Edit Document Metadata",
+      "fields": {
+        "title": "Title",
+        "author": "Author",
+        "subject": "Subject",
+        "keywords": "Keywords"
+      },
+      "placeholders": {
+        "title": "e.g. Quarterly Report",
+        "author": "e.g. Jane Doe",
+        "subject": "e.g. Annual summary",
+        "keywords": "e.g. report, finance"
+      }
+    }
+  },
+  "documentInfo": {
+    "pages": "Pages",
+    "pageSize": "Page Size",
+    "embeddedImages": "Embedded Images",
+    "pdfVersion": "PDF Version"
+  },
+  "pdfViewer": {
+    "previousPage": "Previous page",
+    "nextPage": "Next page",
+    "pageOf": "{{current}} / {{total}}",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "resetZoom": "Reset zoom"
   }
 }

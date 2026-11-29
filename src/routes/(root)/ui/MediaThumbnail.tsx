@@ -1,7 +1,15 @@
 import { core } from '@tauri-apps/api'
 import { motion } from 'framer-motion'
 import isEqual from 'lodash/isEqual'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { PhotoView } from 'react-photo-view'
 import type ReactPlayer from 'react-player'
@@ -16,6 +24,7 @@ import Image from '@/components/Image'
 import ImageViewer from '@/components/ImageViewer'
 import Popover, { PopoverContent, PopoverTrigger } from '@/components/Popover'
 import SettingLink from '@/components/SettingLink'
+import Spinner from '@/components/Spinner'
 import useTimelineEngine from '@/components/Timeline/useTimelineEngine'
 import Tooltip from '@/components/Tooltip'
 import VideoPlayer, { VideoPlayerRef } from '@/components/VideoPlayer'
@@ -33,6 +42,9 @@ import VideoTrimmerTimeline, {
   VideoTrimmerTimelineRef,
 } from '@/ui/VideoTrimmerTimeline'
 import { isOutputPreviewPending } from '@/utils/outputPreview'
+
+const PdfViewer = lazy(() => import('@/components/PdfViewer'))
+
 import { formatDuration } from '@/utils/string'
 import { getTransformPreview, renderTransformPreview } from '@/utils/transform'
 import { constructVideoUrl, isVideoPreviewAvailable } from '@/utils/video'
@@ -526,11 +538,19 @@ function MediaThumbnail({
     </div>
   ) : null
 
+  const documentPdfSrc =
+    mediaFile?.type === 'document'
+      ? isProcessCompleted && !outputPreviewPending
+        ? (savedOutputSrc ?? compressedFileSrc ?? mediaFile.path)
+        : mediaFile.path
+      : null
+
   const imageToRenderSrc =
     isProcessCompleted && !outputPreviewPending
-      ? mediaFile?.type === 'video' &&
-        mediaFile?.previewMode === 'image' &&
-        mediaFile?.compressedFile?.extension !== 'gif'
+      ? (mediaFile?.type === 'video' &&
+          mediaFile?.previewMode === 'image' &&
+          mediaFile?.compressedFile?.extension !== 'gif') ||
+        mediaFile?.type === 'document'
         ? mediaFile?.thumbnailPath!
         : (savedOutputSrc ?? compressedFileSrc)
       : thumbnailPath!
@@ -742,7 +762,13 @@ function MediaThumbnail({
               {audioFileBackdrop}
             </div>
           ) : (
-            <div className="relative w-fit mx-auto">
+            <div
+              className={
+                mediaFile?.type === 'document'
+                  ? 'relative w-full mx-auto'
+                  : 'relative w-fit mx-auto'
+              }
+            >
               {gifTransformPreview ? (
                 <div
                   className="relative overflow-hidden rounded-3xl border-1 border-zinc-200 dark:border-zinc-900"
@@ -761,6 +787,24 @@ function MediaThumbnail({
                     />
                   </div>
                 </div>
+              ) : mediaFile?.type === 'document' && documentPdfSrc ? (
+                <Suspense
+                  fallback={
+                    <div className="flex items-center justify-center w-[260px] h-[340px] rounded-3xl border-1 border-zinc-200 dark:border-zinc-900 bg-zinc-100 dark:bg-zinc-900">
+                      <Spinner />
+                    </div>
+                  }
+                >
+                  <PdfViewer
+                    src={documentPdfSrc}
+                    fallbackThumbnailSrc={imageToRenderSrc}
+                    initialPageCount={mediaFile.documentInfoRaw?.pageCount}
+                  />
+                </Suspense>
+              ) : mediaFile?.type === 'document' && !imageToRenderSrc ? (
+                <div className="flex items-center justify-center w-[260px] h-[340px] rounded-3xl border-1 border-zinc-200 dark:border-zinc-900 bg-zinc-100 dark:bg-zinc-900">
+                  <Icon name="document" size={120} className="text-primary" />
+                </div>
               ) : (
                 <Image
                   alt={t('preview.mediaToCompress')}
@@ -768,7 +812,7 @@ function MediaThumbnail({
                   className="object-contain rounded-3xl max-h-[60vh] border-1 border-zinc-200 dark:border-zinc-900 min-w-[100px] min-h-[100px]"
                 />
               )}
-              {!showTransformerLayout ? (
+              {!showTransformerLayout && mediaFile?.type !== 'document' ? (
                 <div className="absolute bottom-3 right-3 z-[10] flex items-center gap-3 bg-zinc-900/10 dark:bg-zinc-900/40 min-h-[25px] px-2 rounded-2xl">
                   {mediaFile?.type === 'video' &&
                   mediaFile?.previewMode === 'image' ? (

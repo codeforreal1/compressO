@@ -149,7 +149,10 @@
       "mediaType": "Tipo di file",
       "standardOutput": "La posizione di salvataggio e la denominazione dei file si impostano in <setting>Output</setting>.",
       "cannotDeleteStandard": "La preimpostazione Standard non può essere eliminata.",
-      "newFromContract": "Nuovo da contratto"
+      "newFromContract": "Nuovo da contratto",
+      "isDefault_document": "Default for new documents. Select to use the Standard preset instead.",
+      "setDefault_document": "Set as default for new documents",
+      "empty_document": "There are no document presets yet. Adjust the settings of a document and select the plus button next to the Preset menu to save them as a preset."
     },
     "dropZone": {
       "turnOnTrayIcon_macos": "La zona di rilascio si trova nella barra dei menu. Attivi prima «<setting>Mostra icona nella barra dei menu</setting>» in Generali.",
@@ -168,7 +171,9 @@
         "title_audio": "Preset audio",
         "description_video": "Impostazioni usate per i video.",
         "description_image": "Impostazioni usate per le immagini.",
-        "description_audio": "Impostazioni usate per i file audio."
+        "description_audio": "Impostazioni usate per i file audio.",
+        "title_document": "Document preset",
+        "description_document": "Settings used for PDF documents."
       },
       "clipboard": {
         "title": "Appunti",
@@ -196,7 +201,8 @@
         "remove": "Interrompi il monitoraggio",
         "preset_video": "Video",
         "preset_image": "Immagini",
-        "preset_audio": "Audio"
+        "preset_audio": "Audio",
+        "preset_document": "Documents"
       }
     },
     "output": {
@@ -474,7 +480,8 @@
       "svgScale": "Scala SVG {{scale}}x",
       "customSvg": "Conversione SVG personalizzata",
       "targetSize": "Dimensione obiettivo {{size}} MB",
-      "targetSizeImage": "Dimensione obiettivo {{size}}"
+      "targetSizeImage": "Dimensione obiettivo {{size}}",
+      "dpi": "{{dpi}} DPI"
     },
     "save": {
       "title_video": "Salva preset video",
@@ -485,7 +492,9 @@
       "placeholder_image": "ad es. Web",
       "placeholder_audio": "ad es. Podcast",
       "nameTaken": "Esiste già un preset con questo nome.",
-      "hint": "I preset possono essere rinominati, riordinati ed eliminati in Impostazioni, in <setting>Preset</setting>."
+      "hint": "I preset possono essere rinominati, riordinati ed eliminati in Impostazioni, in <setting>Preset</setting>.",
+      "title_document": "Save Document Preset",
+      "placeholder_document": "e.g. Ebook 150 DPI"
     },
     "updated": "Il preset «{{name}}» è stato aggiornato.",
     "saved": "Il preset «{{name}}» è stato salvato.",
@@ -762,7 +771,9 @@
     "sizeSaved": "Spazio risparmiato",
     "addMoreTooltip": "Aggiungi altri contenuti. Può anche rilasciare o incollare file.",
     "addMoreMedia": "Aggiungi altri contenuti",
-    "addMore": "Aggiungi altri"
+    "addMore": "Aggiungi altri",
+    "compressed_documents": "Compressed Documents",
+    "label_documents": "Documents"
   },
   "preview": {
     "showFailed": "Non è stato possibile mostrare il file.",
@@ -978,9 +989,11 @@
       "image": "Immagine",
       "video": "Video",
       "audio": "Audio",
-      "others": "Altro"
+      "others": "Altro",
+      "document": "Document"
     },
-    "noAudio": "Nessun audio trovato"
+    "noAudio": "Nessun audio trovato",
+    "document": "Document Settings"
   },
   "quality": {
     "unsupportedAudio": "Il formato o codec audio selezionato non consente di regolare la qualità.",
@@ -1197,5 +1210,55 @@
       "invalidJson": "JSON non valido: {{message}}",
       "readFailed": "Impossibile leggere il file del contratto."
     }
+  },
+  "documentSettings": {
+    "imageDpi": {
+      "label": "Image Resolution:",
+      "options": {
+        "original": "Original (keep resolution)",
+        "printer": "300 DPI (High / Print)",
+        "ebook": "150 DPI (Balanced / Ebook)",
+        "screen": "72 DPI (Compact / Screen)"
+      }
+    },
+    "grayscale": {
+      "label": "Grayscale images",
+      "hint": "Convert embedded color images to grayscale for smaller PDFs (great for scans and documents)."
+    },
+    "stripExtras": {
+      "title": "Strip Extras",
+      "thumbnails": "Strip page thumbnails",
+      "annotations": "Strip annotations & comments",
+      "bookmarks": "Strip bookmarks"
+    },
+    "metadata": {
+      "editTitle": "Edit Document Metadata",
+      "fields": {
+        "title": "Title",
+        "author": "Author",
+        "subject": "Subject",
+        "keywords": "Keywords"
+      },
+      "placeholders": {
+        "title": "e.g. Quarterly Report",
+        "author": "e.g. Jane Doe",
+        "subject": "e.g. Annual summary",
+        "keywords": "e.g. report, finance"
+      }
+    }
+  },
+  "documentInfo": {
+    "pages": "Pages",
+    "pageSize": "Page Size",
+    "embeddedImages": "Embedded Images",
+    "pdfVersion": "PDF Version"
+  },
+  "pdfViewer": {
+    "previousPage": "Previous page",
+    "nextPage": "Next page",
+    "pageOf": "{{current}} / {{total}}",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "resetZoom": "Reset zoom"
   }
 }

@@ -38,6 +38,7 @@ import PresetOutputFields from './PresetOutputFields'
 import {
   deletePresetAndUnlinkMedia,
   describeAudioPresetSettings,
+  describeDocumentPresetSettings,
   describeImagePresetSettings,
   describeVideoPresetSettings,
   getPreset as getPresetOfType,
@@ -50,6 +51,8 @@ function describePreset(preset: Preset) {
       return describeVideoPresetSettings(preset.settings).join(' · ')
     case 'audio':
       return describeAudioPresetSettings(preset.settings).join(' · ')
+    case 'document':
+      return describeDocumentPresetSettings(preset.settings).join(' · ')
     default:
       return describeImagePresetSettings(preset.settings).join(' · ')
   }
@@ -401,7 +404,7 @@ function PresetList({ mediaType }: { mediaType: PresetMediaType }) {
   )
 }
 
-const PRESET_TABS: PresetMediaType[] = ['video', 'image', 'audio']
+const PRESET_TABS: PresetMediaType[] = ['video', 'image', 'audio', 'document']
 
 /** The presets of one media type at a time, chosen with the tabs at the top */
 function Presets() {

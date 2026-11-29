@@ -325,7 +325,7 @@ pub async fn run(
         let mt = parsed["mediaType"].as_str().unwrap_or_default();
         let mt = crate::contract::check_media_type(mt).map_err(|_| {
             CliError::usage(format!(
-                "Contract {path} must specify \"mediaType\": \"video\", \"image\", or \"audio\"."
+                "Contract {path} must specify \"mediaType\": \"video\", \"image\", \"audio\", or \"document\"."
             ))
         })?;
         if raw_contracts.contains_key(mt) {
@@ -423,7 +423,7 @@ pub async fn run(
             return Err(CliError::new(
                 exit_code::USAGE,
                 "presetNeedsOneFile",
-                "--preset= works with one file only. For several files or a folder, use --video-preset=, --image-preset= or --audio-preset=.",
+                "--preset= works with one file only. For several files or a folder, use --video-preset=, --image-preset=, --audio-preset= or --document-preset=.",
             ));
         }
         let media_type = MEDIA_TYPES
@@ -466,6 +466,7 @@ pub async fn run(
             let media = match media_type {
                 "image" => "An image",
                 "audio" => "An audio file",
+                "document" => "A document",
                 _ => "A video",
             };
             return Err(CliError::new(
@@ -640,11 +641,13 @@ pub async fn run(
             "video": (!contracts.contains_key("video") && chosen.contains("video")).then(|| &presets["video"].id),
             "image": (!contracts.contains_key("image") && chosen.contains("image")).then(|| &presets["image"].id),
             "audio": (!contracts.contains_key("audio") && chosen.contains("audio")).then(|| &presets["audio"].id),
+            "document": (!contracts.contains_key("document") && chosen.contains("document")).then(|| &presets["document"].id),
         },
         "contracts": {
             "video": contracts.get("video"),
             "image": contracts.get("image"),
             "audio": contracts.get("audio"),
+            "document": contracts.get("document"),
         },
         "outputFolder": report.settings.output_folder,
         "outputFileName": output_file

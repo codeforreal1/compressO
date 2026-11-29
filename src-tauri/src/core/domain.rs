@@ -506,6 +506,8 @@ pub struct ImageBatchIndividualCompressionResult {
 pub struct MediaItemConfig {
     pub video_config: Option<VideoCompressionConfig>,
     pub image_config: Option<ImageCompressionConfig>,
+    #[serde(default)]
+    pub document_config: Option<DocumentCompressionConfig>,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -513,6 +515,7 @@ pub struct MediaItemConfig {
 pub enum MediaCompressionProgress {
     Video(VideoCompressionProgress),
     Image(ImageCompressionProgress),
+    Document(DocumentCompressionProgress),
 }
 
 impl From<VideoCompressionProgress> for MediaCompressionProgress {
@@ -524,6 +527,12 @@ impl From<VideoCompressionProgress> for MediaCompressionProgress {
 impl From<ImageCompressionProgress> for MediaCompressionProgress {
     fn from(progress: ImageCompressionProgress) -> Self {
         MediaCompressionProgress::Image(progress)
+    }
+}
+
+impl From<DocumentCompressionProgress> for MediaCompressionProgress {
+    fn from(progress: DocumentCompressionProgress) -> Self {
+        MediaCompressionProgress::Document(progress)
     }
 }
 
@@ -548,6 +557,7 @@ pub struct BatchMediaIndividualCompressionResult {
 pub enum MediaCompressionResult {
     Video(VideoCompressionResult),
     Image(ImageCompressionResult),
+    Document(DocumentCompressionResult),
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -624,4 +634,80 @@ pub struct CollectedFile {
     /// Folder of the file relative to the dropped path's parent, `/` separated (e.g. `Vacation/Day1`
     /// for a dropped `Vacation` folder). Empty for files that were dropped directly.
     pub relative_dir: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct DocumentBasicInfo {
+    pub page_count: u32,
+    pub width_pt: f64,
+    pub height_pt: f64,
+    pub image_count: u32,
+    pub pdf_version: String,
+    pub is_encrypted: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct DocumentTargetSize {
+    /// The size the output is kept within, in bytes
+    pub size_in_bytes: u64,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct DocumentMetadataConfig {
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub author: Option<String>,
+    #[serde(default)]
+    pub subject: Option<String>,
+    #[serde(default)]
+    pub keywords: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct DocumentCompressionConfig {
+    pub document_id: String,
+    pub document_path: String,
+    pub convert_to_extension: String,
+    pub is_lossless: Option<bool>,
+    pub quality: u8,
+    /// Target DPI for embedded images (`None` = keep original image resolution)
+    #[serde(default)]
+    pub image_dpi: Option<u32>,
+    #[serde(default)]
+    pub grayscale: Option<bool>,
+    pub strip_metadata: Option<bool>,
+    #[serde(default)]
+    pub strip_annotations: Option<bool>,
+    #[serde(default)]
+    pub strip_bookmarks: Option<bool>,
+    #[serde(default)]
+    pub strip_thumbnails: Option<bool>,
+    #[serde(default)]
+    pub metadata: Option<DocumentMetadataConfig>,
+    #[serde(default)]
+    pub target_size: Option<DocumentTargetSize>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct DocumentCompressionProgress {
+    pub document_id: String,
+    pub batch_id: String,
+    pub progress: f32,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct DocumentCompressionResult {
+    pub document_id: String,
+    pub file_name: String,
+    pub file_path: String,
+    pub file_metadata: Option<FileMetadata>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub is_target_size_reached: Option<bool>,
 }

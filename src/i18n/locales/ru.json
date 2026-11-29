@@ -150,7 +150,10 @@
       "mediaType": "Тип медиа",
       "standardOutput": "Его место сохранения и шаблон имени файла задаются в разделе «<setting>Вывод</setting>».",
       "cannotDeleteStandard": "Стандартный пресет нельзя удалить.",
-      "newFromContract": "Новый из контракта"
+      "newFromContract": "Новый из контракта",
+      "isDefault_document": "Default for new documents. Select to use the Standard preset instead.",
+      "setDefault_document": "Set as default for new documents",
+      "empty_document": "There are no document presets yet. Adjust the settings of a document and select the plus button next to the Preset menu to save them as a preset."
     },
     "dropZone": {
       "turnOnTrayIcon_macos": "Зона перетаскивания находится в строке меню. Сначала включите «<setting>Показывать значок в строке меню</setting>» в разделе «Основные».",
@@ -169,7 +172,9 @@
         "title_audio": "Пресет аудио",
         "description_video": "Параметры для видео.",
         "description_image": "Параметры для изображений.",
-        "description_audio": "Параметры для аудиофайлов."
+        "description_audio": "Параметры для аудиофайлов.",
+        "title_document": "Document preset",
+        "description_document": "Settings used for PDF documents."
       },
       "clipboard": {
         "title": "Буфер обмена",
@@ -197,7 +202,8 @@
         "remove": "Прекратить отслеживание",
         "preset_video": "Видео",
         "preset_image": "Изображения",
-        "preset_audio": "Аудио"
+        "preset_audio": "Аудио",
+        "preset_document": "Documents"
       }
     },
     "output": {
@@ -475,7 +481,8 @@
       "svgScale": "Масштаб SVG {{scale}}x",
       "customSvg": "Особая конвертация SVG",
       "targetSize": "Целевой размер {{size}} МБ",
-      "targetSizeImage": "Целевой размер {{size}}"
+      "targetSizeImage": "Целевой размер {{size}}",
+      "dpi": "{{dpi}} DPI"
     },
     "save": {
       "title_video": "Сохранить пресет видео",
@@ -486,7 +493,9 @@
       "placeholder_image": "например, Web",
       "placeholder_audio": "например, Подкаст",
       "nameTaken": "Пресет с таким названием уже существует.",
-      "hint": "Пресеты можно переименовывать, упорядочивать и удалять в настройках, в разделе «<setting>Пресеты</setting>»."
+      "hint": "Пресеты можно переименовывать, упорядочивать и удалять в настройках, в разделе «<setting>Пресеты</setting>».",
+      "title_document": "Save Document Preset",
+      "placeholder_document": "e.g. Ebook 150 DPI"
     },
     "updated": "Пресет «{{name}}» обновлён.",
     "saved": "Пресет «{{name}}» сохранён.",
@@ -769,7 +778,9 @@
     "sizeSaved": "Сэкономлено",
     "addMoreTooltip": "Добавить ещё файлы. Файлы также можно перетащить или вставить.",
     "addMoreMedia": "Добавить ещё файлы",
-    "addMore": "Добавить"
+    "addMore": "Добавить",
+    "compressed_documents": "Compressed Documents",
+    "label_documents": "Documents"
   },
   "preview": {
     "showFailed": "Не удалось показать файл.",
@@ -993,9 +1004,11 @@
       "image": "Изображение",
       "video": "Видео",
       "audio": "Аудио",
-      "others": "Прочее"
+      "others": "Прочее",
+      "document": "Document"
     },
-    "noAudio": "Звук не найден"
+    "noAudio": "Звук не найден",
+    "document": "Document Settings"
   },
   "quality": {
     "unsupportedAudio": "Выбранный аудиоформат или кодек не поддерживает настройку качества.",
@@ -1215,5 +1228,55 @@
       "invalidJson": "Некорректный JSON: {{message}}",
       "readFailed": "Не удалось прочитать файл контракта."
     }
+  },
+  "documentSettings": {
+    "imageDpi": {
+      "label": "Image Resolution:",
+      "options": {
+        "original": "Original (keep resolution)",
+        "printer": "300 DPI (High / Print)",
+        "ebook": "150 DPI (Balanced / Ebook)",
+        "screen": "72 DPI (Compact / Screen)"
+      }
+    },
+    "grayscale": {
+      "label": "Grayscale images",
+      "hint": "Convert embedded color images to grayscale for smaller PDFs (great for scans and documents)."
+    },
+    "stripExtras": {
+      "title": "Strip Extras",
+      "thumbnails": "Strip page thumbnails",
+      "annotations": "Strip annotations & comments",
+      "bookmarks": "Strip bookmarks"
+    },
+    "metadata": {
+      "editTitle": "Edit Document Metadata",
+      "fields": {
+        "title": "Title",
+        "author": "Author",
+        "subject": "Subject",
+        "keywords": "Keywords"
+      },
+      "placeholders": {
+        "title": "e.g. Quarterly Report",
+        "author": "e.g. Jane Doe",
+        "subject": "e.g. Annual summary",
+        "keywords": "e.g. report, finance"
+      }
+    }
+  },
+  "documentInfo": {
+    "pages": "Pages",
+    "pageSize": "Page Size",
+    "embeddedImages": "Embedded Images",
+    "pdfVersion": "PDF Version"
+  },
+  "pdfViewer": {
+    "previousPage": "Previous page",
+    "nextPage": "Next page",
+    "pageOf": "{{current}} / {{total}}",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "resetZoom": "Reset zoom"
   }
 }

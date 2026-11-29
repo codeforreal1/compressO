@@ -921,6 +921,7 @@ where
         ("video", &mut options.contracts.video),
         ("image", &mut options.contracts.image),
         ("audio", &mut options.contracts.audio),
+        ("document", &mut options.contracts.document),
     ] {
         if prepare_one_shot_contract(
             app_handle,

@@ -4,6 +4,7 @@ import cloneDeep from 'lodash/cloneDeep'
 
 import { toast } from '@/components/Toast'
 import { t } from '@/i18n'
+import { inspectDocumentForImport } from '@/tauri/commands/document'
 import { generateVideoThumbnail } from '@/tauri/commands/ffmpeg'
 import { inspectVideoForImport } from '@/tauri/commands/ffprobe'
 import {
@@ -21,7 +22,7 @@ import {
   needsImagePreview,
   prepareImagePreview,
 } from '@/tauri/commands/image'
-import { Image, Video } from '@/types/app'
+import { DocumentFile, Image, Video } from '@/types/app'
 import {
   extensions,
   getAudioFileOutputExtension,
@@ -36,19 +37,24 @@ import { isVideoPreviewAvailable } from '@/utils/video'
 import {
   applyDefaultPresetsToBatchConfig,
   getInitialAudioFileConfig,
+  getInitialDocumentConfig,
   getInitialImageConfig,
   getInitialVideoConfig,
 } from './-presets'
 import {
   appProxy,
   audioFileConfigInitialState,
+  documentConfigInitialState,
   imageConfigInitialState,
   normalizeBatchMediaConfig,
   videoConfigInitialState,
 } from './-state'
 import { showAccessDeniedToast } from './-toasts'
 
-type MediaFile = (Video & { type: 'video' }) | (Image & { type: 'image' })
+type MediaFile =
+  | (Video & { type: 'video' })
+  | (Image & { type: 'image' })
+  | (DocumentFile & { type: 'document' })
 
 /**
  * How long one file may take to load (its information & thumbnail) before it is skipped, so a file
@@ -119,7 +125,8 @@ export async function addMedia(selection: MediaSelection | MediaSelection[]) {
       ext &&
       (inputExtensions.video.includes(ext) ||
         inputExtensions.image.includes(ext) ||
-        inputExtensions.audio.includes(ext))
+        inputExtensions.audio.includes(ext) ||
+        inputExtensions.document.includes(ext))
     )
   })
 
@@ -156,12 +163,16 @@ export async function addMedia(selection: MediaSelection | MediaSelection[]) {
     relativeDir: string,
   ): Promise<MediaFile | null> => {
     const fileMetadata = await getFileMetadata(path)
+    const extLower = path.split('.').pop()?.toLowerCase() ?? ''
     // Audio by its extension, as the detected type is missing for some audio formats
-    const mediaType = isAudioFileExtension(path.split('.').pop())
+    const mediaType = isAudioFileExtension(extLower)
       ? 'audio'
-      : fileMetadata.mimeType.startsWith('video')
-        ? 'video'
-        : 'image'
+      : inputExtensions.document.includes(extLower) ||
+          fileMetadata.mimeType === 'application/pdf'
+        ? 'document'
+        : fileMetadata.mimeType.startsWith('video')
+          ? 'video'
+          : 'image'
 
     if (
       !fileMetadata ||
@@ -371,6 +382,36 @@ export async function addMedia(selection: MediaSelection | MediaSelection[]) {
         } catch {}
       }
       return imageState
+    } else if (mediaType === 'document') {
+      const importInfo = await inspectDocumentForImport(path)
+      const docState: DocumentFile & { type: 'document' } = {
+        type: 'document',
+        id: createMediaId(),
+        pathRaw: path,
+        path: core.convertFileSrc(path),
+        relativeDir,
+        thumbnailPathRaw: importInfo.thumbnailPath,
+        thumbnailPath: importInfo.thumbnailPath
+          ? core.convertFileSrc(importInfo.thumbnailPath)
+          : null,
+        fileName: fileMetadata?.fileName,
+        mimeType: fileMetadata?.mimeType,
+        sizeInBytes: fileMetadata?.size,
+        size: formatBytes(fileMetadata?.size ?? 0),
+        extension: fileMetadata?.extension?.toLowerCase?.() ?? 'pdf',
+        config: getInitialDocumentConfig(cloneDeep(documentConfigInitialState)),
+        dimensions: importInfo.thumbnailDimensions
+          ? {
+              width: importInfo.thumbnailDimensions[0],
+              height: importInfo.thumbnailDimensions[1],
+            }
+          : {
+              width: Math.round(importInfo.info.widthPt),
+              height: Math.round(importInfo.info.heightPt),
+            },
+        documentInfoRaw: importInfo.info,
+      }
+      return docState
     } else {
       throw new Error('Invalid media type.')
     }
@@ -484,6 +525,7 @@ export async function pickMediaToAdd() {
         { name: 'video', extensions: inputExtensions.video },
         { name: 'image', extensions: inputExtensions.image },
         { name: 'audio', extensions: inputExtensions.audio },
+        { name: 'document', extensions: inputExtensions.document },
       ],
     })
     if (filePath == null) {

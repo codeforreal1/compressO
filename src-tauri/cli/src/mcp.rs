@@ -64,13 +64,15 @@ fn tools() -> Value {
                         "minItems": 1,
                         "description": "Absolute paths of files and folders",
                     },
-                    "preset": { "type": "string", "description": "For a single input file: its preset, by name or id, whatever its media type (instead of videoPreset, imagePreset or audioPreset)" },
+                    "preset": { "type": "string", "description": "For a single input file: its preset, by name or id, whatever its media type (instead of videoPreset, imagePreset, audioPreset or documentPreset)" },
                     "videoPreset": { "type": "string", "description": "Preset for videos, by name or id (see list_presets); the default video preset otherwise" },
                     "imagePreset": { "type": "string", "description": "Preset for images; the default image preset otherwise" },
                     "audioPreset": { "type": "string", "description": "Preset for audio files; the default audio preset otherwise" },
+                    "documentPreset": { "type": "string", "description": "Preset for PDF documents; the default document preset otherwise" },
                     "videoContract": { "type": "object", "description": "One-shot CompressO JSON contract for videos (single file or batch, instead of videoPreset). Call get_contract_schema with mediaType=\"video\" for the full schema. Supports one-shot-only fields (metadata.set, video.thumbnail, subtitles)." },
                     "imageContract": { "type": "object", "description": "One-shot CompressO JSON contract for images (instead of imagePreset). Call get_contract_schema with mediaType=\"image\" for the full schema." },
                     "audioContract": { "type": "object", "description": "One-shot CompressO JSON contract for audio files (instead of audioPreset). Call get_contract_schema with mediaType=\"audio\" for the full schema. Supports metadata.set." },
+                    "documentContract": { "type": "object", "description": "One-shot CompressO JSON contract for PDF documents (instead of documentPreset). Call get_contract_schema with mediaType=\"document\" for the full schema." },
                     "output": { "type": "string", "description": "Absolute path of a folder to save to, instead of the presets' save locations (required when a preset asks where to save). For a single file it can be the file to save, whose extension is the format it is converted to, e.g. /Users/me/Desktop/small.png for a JPEG." },
                     "skipLargerOutputs": switch("Do not save outputs larger than their originals"),
                     "preserveFolderStructure": switch("Keep the folders of folder inputs when saving to a folder"),
@@ -215,6 +217,7 @@ fn tools() -> Value {
                     "videoPreset": { "type": "string", "description": "Preset for videos in it, by name or id, or default" },
                     "imagePreset": { "type": "string", "description": "Preset for images in it, by name or id, or default" },
                     "audioPreset": { "type": "string", "description": "Preset for audio files in it, by name or id, or default" },
+                    "documentPreset": { "type": "string", "description": "Preset for PDF documents in it, by name or id, or default" },
                 },
                 "required": ["path"],
             },
@@ -232,6 +235,7 @@ fn tools() -> Value {
                     "videoPreset": { "type": "string", "description": "Preset for videos in it, by name or id, or default" },
                     "imagePreset": { "type": "string", "description": "Preset for images in it, by name or id, or default" },
                     "audioPreset": { "type": "string", "description": "Preset for audio files in it, by name or id, or default" },
+                    "documentPreset": { "type": "string", "description": "Preset for PDF documents in it, by name or id, or default" },
                 },
                 "anyOf": [
                     { "required": ["id"] },
@@ -468,6 +472,7 @@ fn compress_options(arguments: &Value) -> Result<CompressOptions, CliError> {
         ("video", "videoPreset"),
         ("image", "imagePreset"),
         ("audio", "audioPreset"),
+        ("document", "documentPreset"),
     ] {
         if let Some(name) = text(key).filter(|name| !name.is_empty()) {
             presets.insert(media_type, name);
@@ -478,6 +483,7 @@ fn compress_options(arguments: &Value) -> Result<CompressOptions, CliError> {
         ("video", "videoContract"),
         ("image", "imageContract"),
         ("audio", "audioContract"),
+        ("document", "documentContract"),
     ] {
         if let Some(value) = arguments.get(key).filter(|v| !v.is_null()) {
             if !value.is_object() {
@@ -892,7 +898,7 @@ async fn watched_folders_result(
             let is_enabled = arguments["enabled"].as_bool();
             if is_enabled.is_none() && presets.is_none() {
                 return Err(CliError::usage(
-                    "Give enabled, videoPreset, imagePreset or audioPreset to update.",
+                    "Give enabled, videoPreset, imagePreset, audioPreset or documentPreset to update.",
                 ));
             }
             crate::watched_folders::update(id, path, is_enabled, presets).await
@@ -924,6 +930,7 @@ fn preset_changes(arguments: &Value) -> Option<PresetChanges> {
         video: optional_text(arguments, "videoPreset"),
         image: optional_text(arguments, "imagePreset"),
         audio: optional_text(arguments, "audioPreset"),
+        document: optional_text(arguments, "documentPreset"),
     };
     (!changes.is_empty()).then_some(changes)
 }

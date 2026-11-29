@@ -8,7 +8,7 @@ export type MainSessionStatus = 'compressing' | 'completed' | 'cancelled'
 
 export type MainSessionItemInfo = {
   id: string
-  mediaType: 'video' | 'image' | 'audio'
+  mediaType: 'video' | 'image' | 'audio' | 'document'
   pathRaw: string
   fileName: string
   sourceExtension: string

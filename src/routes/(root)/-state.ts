@@ -19,6 +19,7 @@ import {
 } from '@/utils/video'
 import {
   App,
+  DocumentConfig,
   ImageConfig,
   MediaMetadataConfig,
   VideoConfig,
@@ -107,6 +108,21 @@ export const imageConfigInitialState: ImageConfig = {
   svgConfig: svgSettingInitialState,
 }
 
+export const documentConfigInitialState: DocumentConfig = {
+  convertToExtension: '-',
+  isLossless: false,
+  quality: 50,
+  imageDpi: 150,
+  grayscale: false,
+  shouldUseTargetSize: false,
+  targetSizeInKB: 1000,
+  shouldStripMetadata: true,
+  stripAnnotations: false,
+  stripBookmarks: false,
+  stripThumbnails: false,
+  metadata: {},
+}
+
 const appInitialState: App = {
   activeTab: 'all',
   media: [],
@@ -126,6 +142,7 @@ const appInitialState: App = {
     videoConfig: videoConfigInitialState,
     imageConfig: imageConfigInitialState,
     audioFileConfig: audioFileConfigInitialState,
+    documentConfig: documentConfigInitialState,
   },
 }
 
@@ -185,7 +202,7 @@ export const appProxy: AppProxy = proxy({
  */
 export function normalizeBatchMediaConfig() {
   if (appProxy.state.media.length > 1) {
-    const { videoConfig, imageConfig, audioFileConfig } =
+    const { videoConfig, imageConfig, audioFileConfig, documentConfig } =
       appProxy.state.commonConfigForBatchCompression
     const videoLongerSide = getBatchResolutionLongerSide(
       videoConfig.batchResolution,
@@ -263,6 +280,8 @@ export function normalizeBatchMediaConfig() {
           )
         }
         mediaFile.config = config
+      } else if (mediaFile.type === 'document') {
+        mediaFile.config = cloneDeep(documentConfig)
       }
     }
   }

@@ -5,18 +5,18 @@ use crate::error::CliError;
 use crate::job::{absolute_path, CompressOptions};
 use crate::watched_folders::PresetChanges;
 
-pub const HELP: &str = r#"The CompressO CLI: compresses videos, images and audio with the presets or JSON contracts
+pub const HELP: &str = r#"The CompressO CLI: compresses videos, images, audio, and PDFs with the presets or JSON contracts
 of the CompressO app, as if they were dropped on the app.
 
 Usage:
   compresso [compress] <file or folder>... [options]
-  compresso presets [list] [--media-type=video|image|audio] [--json]
-  compresso presets get <name or id> [--media-type=video|image|audio]
+  compresso presets [list] [--media-type=video|image|audio|document] [--json]
+  compresso presets get <name or id> [--media-type=video|image|audio|document]
   compresso presets create <file or -> [--on-conflict=error|rename|replace] [--json]
   compresso presets update <name or id> <file or -> [--media-type=...] [--replace] [--if-revision=N] [--json]
   compresso presets delete <name or id> [--media-type=...] [--json]
-  compresso presets default <name or id|standard> --media-type=video|image|audio [--json]
-  compresso contract schema <video|image|audio>
+  compresso presets default <name or id|standard> --media-type=video|image|audio|document [--json]
+  compresso contract schema <video|image|audio|document>
   compresso contract validate <file or -> [--mode=oneShot|preset] [--json]
   compresso inspect <file or folder>... [--json]
   compresso capabilities [--json]
@@ -57,6 +57,7 @@ Presets & Contracts (a media type without one uses its default preset in the app
   --video-preset=<name>    Preset for videos, by name or id
   --image-preset=<name>    Preset for images
   --audio-preset=<name>    Preset for audio files
+  --document-preset=<name> Preset for PDF documents
   --preset=<name>          For a single file: its preset, whatever its media type
   --contract=<file or ->   One-shot CompressO JSON contract (repeatable, one per mediaType).
                            Reads JSON from stdin with --contract=-. Supports one-shot fields
@@ -91,6 +92,7 @@ Watch folders (compresso watch ...; CompressO must be running to watch them):
   --video-preset=<name>    With add or update: the preset for videos in it (or default)
   --image-preset=<name>    With add or update: the preset for images in it (or default)
   --audio-preset=<name>    With add or update: the preset for audio files in it (or default)
+  --document-preset=<name> With add or update: the preset for PDF documents in it (or default)
   --json                   Print the folders, or the change, as JSON
 
 Other options:
@@ -334,6 +336,7 @@ fn parse_watch(args: Vec<String>) -> Result<Command, CliError> {
             "--video-preset" => presets.video = Some(take_value(&name)?),
             "--image-preset" => presets.image = Some(take_value(&name)?),
             "--audio-preset" => presets.audio = Some(take_value(&name)?),
+            "--document-preset" => presets.document = Some(take_value(&name)?),
             _ => {
                 return Err(CliError::usage(format!(
                     "Unknown option for watch {subcommand}: {name}"
@@ -1012,7 +1015,7 @@ fn parse_contract(args: Vec<String>) -> Result<Command, CliError> {
         "schema" => {
             if positional.len() != 1 || mode.is_some() || require_name {
                 return Err(CliError::usage(
-                    "Usage: compresso contract schema <video|image|audio>",
+                    "Usage: compresso contract schema <video|image|audio|document>",
                 ));
             }
             let media_type = crate::contract::check_media_type(&positional[0])?.to_string();
@@ -1102,7 +1105,7 @@ fn parse_presets(args: Vec<String>) -> Result<Command, CliError> {
             if !positional.is_empty() || on_conflict.is_some() || replace || if_revision.is_some()
             {
                 return Err(CliError::usage(
-                    "Usage: compresso presets [list] [--media-type=video|image|audio] [--json]",
+                    "Usage: compresso presets [list] [--media-type=video|image|audio|document] [--json]",
                 ));
             }
             Ok(Command::Presets(PresetsCommand::List { media_type, json }))
@@ -1161,12 +1164,12 @@ fn parse_presets(args: Vec<String>) -> Result<Command, CliError> {
         "default" | "set-default" => {
             if positional.len() != 1 || on_conflict.is_some() || replace || if_revision.is_some() {
                 return Err(CliError::usage(
-                    "Usage: compresso presets default <name or id|standard> --media-type=video|image|audio [--json]",
+                    "Usage: compresso presets default <name or id|standard> --media-type=video|image|audio|document [--json]",
                 ));
             }
             let Some(mt) = media_type else {
                 return Err(CliError::usage(
-                    "--media-type=<video|image|audio> is required for presets default.",
+                    "--media-type=<video|image|audio|document> is required for presets default.",
                 ));
             };
             Ok(Command::Presets(PresetsCommand::SetDefault {
@@ -1282,6 +1285,9 @@ pub fn parse(args: Vec<String>) -> Result<Command, CliError> {
             }
             "--audio-preset" => {
                 parsed.options.presets.insert("audio", take_value(&name)?);
+            }
+            "--document-preset" => {
+                parsed.options.presets.insert("document", take_value(&name)?);
             }
             "--contract" => {
                 let raw = take_value(&name)?;

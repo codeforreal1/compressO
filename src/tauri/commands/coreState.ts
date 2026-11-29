@@ -20,6 +20,7 @@ export type DomainSettings = {
   dropZoneVideoPresetId: string
   dropZoneImagePresetId: string
   dropZoneAudioPresetId: string
+  dropZoneDocumentPresetId: string
   watchedFolders: WatchedFolder[]
   useHardwareAcceleration: boolean
   cpuThreadLimit: number | null

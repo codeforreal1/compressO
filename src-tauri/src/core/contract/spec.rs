@@ -7,7 +7,7 @@ pub const CONTRACT_VERSION: u64 = 1;
 pub const PRESET_NAME_MAX_LENGTH: usize = 40;
 pub const MIN_RESOLUTION_PX: i64 = 2;
 
-pub const MEDIA_TYPES: &[&str] = &["video", "image", "audio"];
+pub const MEDIA_TYPES: &[&str] = &["video", "image", "audio", "document"];
 
 pub const VIDEO_CONTAINER_FORMATS: &[&str] = &["mp4", "mov", "mkv", "webm", "avi", "ts", "gif"];
 pub const AUDIO_OUTPUT_FORMATS: &[&str] = &["mp3", "m4a", "wav", "flac", "ogg", "opus"];
@@ -17,6 +17,7 @@ pub const VIDEO_OUTPUT_FORMATS: &[&str] = &[
 pub const IMAGE_OUTPUT_FORMATS: &[&str] = &[
     "png", "jpg", "jpeg", "webp", "svg", "avif", "jxl", "heic", "heif",
 ];
+pub const DOCUMENT_OUTPUT_FORMATS: &[&str] = &["pdf"];
 
 pub const VIDEO_INPUT_EXTENSIONS: &[&str] = &[
     "mp4", "mov", "mkv", "webm", "avi", "ts", "gif", "m4v", "mts", "m2ts",
@@ -28,6 +29,7 @@ pub const IMAGE_INPUT_EXTENSIONS: &[&str] = &[
 pub const AUDIO_INPUT_EXTENSIONS: &[&str] = &[
     "mp3", "m4a", "wav", "flac", "ogg", "opus", "aac", "m4b", "aiff", "aif", "wma", "oga", "mp2",
 ];
+pub const DOCUMENT_INPUT_EXTENSIONS: &[&str] = &["pdf"];
 
 pub const VIDEO_CODEC_NAMES: &[&str] = &["h264", "hevc", "vp9", "av1", "mpeg4"];
 pub const AUDIO_CODEC_NAMES: &[&str] = &[
@@ -236,6 +238,22 @@ pub fn default_audio_contract() -> Value {
     })
 }
 
+pub fn default_document_contract() -> Value {
+    json!({
+        "version": CONTRACT_VERSION,
+        "mediaType": "document",
+        "settings": {
+            "format": null,
+            "compression": { "mode": "quality", "quality": 50 },
+            "stripMetadata": true,
+            "document": {
+                "imageDpi": 150
+            }
+        },
+        "output": null
+    })
+}
+
 pub fn get_contract_capabilities() -> Value {
     json!({
         "contractVersion": CONTRACT_VERSION,
@@ -243,6 +261,13 @@ pub fn get_contract_capabilities() -> Value {
             "video": VIDEO_OUTPUT_FORMATS,
             "image": IMAGE_OUTPUT_FORMATS,
             "audio": AUDIO_OUTPUT_FORMATS,
+            "document": DOCUMENT_OUTPUT_FORMATS,
+        },
+        "documentDpiPresets": {
+            "original": null,
+            "printer": 300,
+            "ebook": 150,
+            "screen": 72,
         },
         "resolutions": {
             "original": null,
@@ -277,6 +302,8 @@ pub fn get_contract_capabilities() -> Value {
             "videoTargetSizeMB": { "min": 1, "max": 10000, "default": 10 },
             "imageTargetSizeMB": { "min": 0.01, "max": 100, "default": 0.5 },
             "audioTargetSizeMB": { "min": 0.001, "max": 10000, "default": 10 },
+            "documentTargetSizeMB": { "min": 0.01, "max": 1000, "default": 1 },
+            "documentImageDpi": { "min": 36, "max": 600 },
             "resolutionMinPx": MIN_RESOLUTION_PX,
             "fps": { "min": 1, "max": 60 },
             "speed": { "min": 0.25, "max": 4 },
@@ -299,6 +326,7 @@ pub fn get_contract_capabilities() -> Value {
             "video": default_video_contract(),
             "image": default_image_contract(),
             "audio": default_audio_contract(),
+            "document": default_document_contract(),
         },
     })
 }
@@ -589,6 +617,63 @@ pub fn get_contract_json_schema(media_type: &str, one_shot: bool) -> Value {
             json!({
                 "$schema": "https://json-schema.org/draft/2020-12/schema",
                 "title": "CompressO Audio Contract (v1)",
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["version", "mediaType"],
+                "properties": root_props,
+            })
+        }
+        "document" => {
+            let mut root_props = base_props("document").as_object().unwrap().clone();
+            root_props.insert(
+                String::from("settings"),
+                json!({
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "format": nullable(json!({ "type": "string", "enum": DOCUMENT_OUTPUT_FORMATS })),
+                        "compression": {
+                            "oneOf": [
+                                {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "required": ["mode", "quality"],
+                                    "properties": {
+                                        "mode": { "const": "quality" },
+                                        "quality": { "type": "number", "minimum": 1, "maximum": 100 }
+                                    }
+                                },
+                                {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "required": ["mode"],
+                                    "properties": { "mode": { "const": "lossless" } }
+                                },
+                                {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "required": ["mode", "targetSizeMB"],
+                                    "properties": {
+                                        "mode": { "const": "targetSize" },
+                                        "targetSizeMB": { "type": "number", "minimum": 0.01, "maximum": 1000 }
+                                    }
+                                }
+                            ]
+                        },
+                        "stripMetadata": { "type": "boolean" },
+                        "document": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                                "imageDpi": nullable(json!({ "type": "integer", "minimum": 36, "maximum": 600 })),
+                            }
+                        }
+                    }
+                }),
+            );
+            json!({
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "title": "CompressO Document Contract (v1)",
                 "type": "object",
                 "additionalProperties": false,
                 "required": ["version", "mediaType"],

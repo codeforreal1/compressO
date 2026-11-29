@@ -108,6 +108,7 @@ export type SettingsState = {
   dropZoneVideoPresetId: string
   dropZoneImagePresetId: string
   dropZoneAudioPresetId: string
+  dropZoneDocumentPresetId: string
   /** Folders whose new media the drop zone compresses (none by default) */
   watchedFolders: WatchedFolder[]
   /**
@@ -191,6 +192,9 @@ function readSettings(): SettingsState {
       DEFAULT_PRESET_CHOICE,
     dropZoneAudioPresetId:
       localStorage.getItem(constants.dropZoneAudioPresetId) ??
+      DEFAULT_PRESET_CHOICE,
+    dropZoneDocumentPresetId:
+      localStorage.getItem(constants.dropZoneDocumentPresetId) ??
       DEFAULT_PRESET_CHOICE,
     watchedFolders: readWatchedFolders(),
     useHardwareAcceleration:
@@ -314,6 +318,10 @@ subscribe(settingsStore, () => {
   localStorage.setItem(
     constants.dropZoneAudioPresetId,
     settingsStore.dropZoneAudioPresetId,
+  )
+  localStorage.setItem(
+    constants.dropZoneDocumentPresetId,
+    settingsStore.dropZoneDocumentPresetId,
   )
   localStorage.setItem(
     constants.watchedFolders,

@@ -94,6 +94,11 @@ function MediaConfig() {
                   title={t('batch.label_images')}
                 />
                 <Tab key="audio" value="audio" title={t('batch.label_audio')} />
+                <Tab
+                  key="documents"
+                  value="documents"
+                  title={t('batch.label_documents')}
+                />
               </Tabs>
             </motion.div>
           ) : null}

@@ -8,6 +8,7 @@ import {
   Chapter,
   ContainerInfo,
   CropAspectRatio,
+  DocumentBasicInfo,
   ExifInfo,
   extensions,
   ImageBasicInfo,
@@ -344,12 +345,83 @@ export type Image = {
   }
 }
 
-export type MediaTab = 'all' | 'videos' | 'images' | 'audio'
+export type DocumentMetadataConfig = {
+  title?: string
+  author?: string
+  subject?: string
+  keywords?: string
+}
+
+export type DocumentConfig = {
+  convertToExtension: keyof typeof extensions.document | '-'
+  isLossless: boolean
+  quality: number
+  /** Target DPI for embedded images (`null` keeps original resolution) */
+  imageDpi: number | null
+  /** Convert embedded color images to grayscale */
+  grayscale?: boolean
+  /** Compressed to fit within `targetSizeInKB` instead of at `quality` */
+  shouldUseTargetSize?: boolean
+  targetSizeInKB?: number
+  shouldStripMetadata: boolean
+  stripAnnotations?: boolean
+  stripBookmarks?: boolean
+  stripThumbnails?: boolean
+  metadata?: DocumentMetadataConfig
+  /** Document preset the settings come from (see `src/types/preset.ts`) */
+  presetId?: string
+  presetSkippedFields?: string[]
+}
+
+export type DocumentFile = {
+  id: string | null
+  pathRaw?: string | null
+  path?: string | null
+  /** Folder relative to the dropped folder (e.g. `Vacation/Day1`), mirrored when batch saving */
+  relativeDir?: string
+  fileName?: string | null
+  mimeType?: string | null
+  sizeInBytes?: number | null
+  size?: string | null
+  extension?: null | string
+  thumbnailPathRaw?: string | null
+  thumbnailPath?: string | null
+  isCompressing?: boolean
+  isProcessCompleted?: boolean
+  compressedFile?: {
+    isSuccessful?: boolean
+    pathRaw?: string | null
+    path?: string | null
+    fileName?: string | null
+    fileNameToDisplay?: string | null
+    mimeType?: string | null
+    sizeInBytes?: number | null
+    size?: string | null
+    extension?: null | string
+    isSaving?: boolean
+    isSaved?: boolean
+    savedPath?: string
+    replacedOriginal?: boolean
+    historyId?: string
+    isTargetSizeReached?: boolean
+  } | null
+  compressionProgress?: number
+  config: DocumentConfig
+  isConfigDirty?: boolean
+  dimensions?: { width: number; height: number }
+  documentInfoRaw?: DocumentBasicInfo
+}
+
+export type MediaTab = 'all' | 'videos' | 'images' | 'audio' | 'documents'
 
 export type App = {
   activeTab: MediaTab
   batchId?: string
-  media: ((Video & { type: 'video' }) | (Image & { type: 'image' }))[]
+  media: (
+    | (Video & { type: 'video' })
+    | (Image & { type: 'image' })
+    | (DocumentFile & { type: 'document' })
+  )[]
   isLoadingMediaFiles: boolean
   totalSelectedMediaCount: number
   /** Media is being added to an existing selection (see `addMedia`) */
@@ -376,6 +448,7 @@ export type App = {
     imageConfig: ImageConfig
     /** Settings of the batch's audio files (see `Video.isAudioFile`), apart from its videos' */
     audioFileConfig: VideoConfig
+    documentConfig: DocumentConfig
   }
   showMediaInfo?: boolean
 }

@@ -13,6 +13,7 @@ import {
   setHistoryOutput,
 } from '@/tauri/commands/history'
 import { clearActiveSession } from '@/tauri/commands/session'
+import type { Video } from '@/types/app'
 import { STANDARD_PRESET_ID } from '@/types/preset'
 import { addMedia } from './-media'
 import { applyContractToMediaFile, buildContractForMedia } from './-presets'
@@ -39,14 +40,16 @@ function getFolderName(relativeDir: string | null | undefined) {
 }
 
 function getMediaType(media: {
-  type: 'video' | 'image'
+  type: 'video' | 'image' | 'document'
   isAudioFile?: boolean
 }): HistoryEntry['mediaType'] {
   return media.type === 'image'
     ? 'image'
-    : media.isAudioFile
-      ? 'audio'
-      : 'video'
+    : media.type === 'document'
+      ? 'document'
+      : media.isAudioFile
+        ? 'audio'
+        : 'video'
 }
 
 /** Records the media compressed by the main window in a batch (each gets its entry's id) */
@@ -57,7 +60,10 @@ export function recordMainWindowHistory(batchId: string) {
     const file = mediaFile.compressedFile
     if (!file?.isSuccessful || !mediaFile.pathRaw) continue
     const contract = buildContractForMedia(mediaFile)
-    const clips = mediaFile.type === 'video' ? file.clips : undefined
+    const clips =
+      mediaFile.type === 'video'
+        ? (file as Video['compressedFile'])?.clips
+        : undefined
     if (clips?.length) {
       for (const clip of clips) {
         const clipId = `${batchId}:${mediaFile.id}:clip-${clip.index}`
@@ -231,7 +237,9 @@ export async function reopenHistoryEntryWithSettings(
             (clip) => clip.pathRaw ?? null,
           )
         : []),
-      media.type === 'video' ? (media.thumbnailPathRaw ?? null) : null,
+      media.type === 'video' || media.type === 'document'
+        ? (media.thumbnailPathRaw ?? null)
+        : null,
     ])
     .filter((p): p is string => !!p)
   await Promise.allSettled(cachePaths.map((path) => deleteFile(path)))

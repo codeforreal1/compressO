@@ -42,6 +42,7 @@ const DEFAULT_IDS: Record<PresetMediaType, string> = {
   video: STANDARD_PRESET_ID,
   image: STANDARD_PRESET_ID,
   audio: STANDARD_PRESET_ID,
+  document: STANDARD_PRESET_ID,
 }
 
 function isValidLegacyPreset(preset: unknown): preset is Preset {
@@ -53,7 +54,8 @@ function isValidLegacyPreset(preset: unknown): preset is Preset {
     typeof value.name === 'string' &&
     (value.mediaType === 'video' ||
       value.mediaType === 'image' ||
-      value.mediaType === 'audio') &&
+      value.mediaType === 'audio' ||
+      value.mediaType === 'document') &&
     typeof value.settings === 'object' &&
     value.settings != null
   )
@@ -98,6 +100,7 @@ function resolveDefaultPresetIds(
     video: pick('video'),
     image: pick('image'),
     audio: pick('audio'),
+    document: pick('document'),
   }
 }
 

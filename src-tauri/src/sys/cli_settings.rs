@@ -90,6 +90,7 @@ pub fn patch_from_domain_settings(app_handle: &AppHandle, domain: &DomainSetting
                     "video": pids.and_then(|p| p.video.as_deref()).unwrap_or("default"),
                     "image": pids.and_then(|p| p.image.as_deref()).unwrap_or("default"),
                     "audio": pids.and_then(|p| p.audio.as_deref()).unwrap_or("default"),
+                    "document": pids.and_then(|p| p.document.as_deref()).unwrap_or("default"),
                 }
             })
         })
@@ -162,7 +163,7 @@ pub fn media_type(path: &str) -> Option<&'static str> {
                     .any(|value| value.as_str() == Some(extension.as_str()))
             })
     };
-    ["audio", "image", "video"]
+    ["audio", "image", "document", "video"]
         .into_iter()
         .find(|media_type| has(media_type))
 }

@@ -33,6 +33,7 @@ const DOMAIN_SETTING_KEYS: readonly (keyof DomainSettings)[] = [
   'dropZoneVideoPresetId',
   'dropZoneImagePresetId',
   'dropZoneAudioPresetId',
+  'dropZoneDocumentPresetId',
   'watchedFolders',
   'useHardwareAcceleration',
   'cpuThreadLimit',
@@ -62,6 +63,7 @@ function extractDomainSettings(): DomainSettings {
     dropZoneVideoPresetId: snap.dropZoneVideoPresetId,
     dropZoneImagePresetId: snap.dropZoneImagePresetId,
     dropZoneAudioPresetId: snap.dropZoneAudioPresetId,
+    dropZoneDocumentPresetId: snap.dropZoneDocumentPresetId,
     watchedFolders: snap.watchedFolders.map((folder) => ({
       ...folder,
       ...(folder.presetIds ? { presetIds: { ...folder.presetIds } } : {}),

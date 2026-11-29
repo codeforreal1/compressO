@@ -1771,6 +1771,148 @@ fn validate_audio_only_settings(
     })
 }
 
+fn validate_document_settings(
+    raw_settings: Option<&Value>,
+    errors: &mut Vec<ValidationIssue>,
+) -> Value {
+    let defaults = default_document_contract()["settings"].clone();
+    let Some(raw_val) = raw_settings else {
+        return defaults;
+    };
+    let Some(raw) = raw_val.as_object() else {
+        add_error(errors, "/settings", "invalidType", "settings must be an object.", None);
+        return defaults;
+    };
+    reject_unknown_keys(
+        raw,
+        &["format", "compression", "stripMetadata", "document"],
+        "/settings",
+        errors,
+    );
+
+    let format = match raw.get("format") {
+        None => defaults["format"].clone(),
+        Some(v) if v.is_null() => Value::Null,
+        Some(v) => validate_str_enum(v, DOCUMENT_OUTPUT_FORMATS, "/settings/format", errors)
+            .map(|s| Value::String(s.to_string()))
+            .unwrap_or(Value::Null),
+    };
+
+    let mut compression = defaults["compression"].clone();
+    if let Some(raw_comp) = raw.get("compression") {
+        if let Some(comp_obj) = raw_comp.as_object() {
+            match comp_obj.get("mode").and_then(|v| v.as_str()) {
+                Some("quality") => {
+                    reject_unknown_keys(comp_obj, &["mode", "quality"], "/settings/compression", errors);
+                    let q = match comp_obj.get("quality") {
+                        None => json!(75),
+                        Some(v) => validate_number_range(
+                            v,
+                            1.0,
+                            100.0,
+                            "/settings/compression/quality",
+                            false,
+                            errors,
+                        )
+                        .unwrap_or_else(|| json!(75)),
+                    };
+                    compression = json!({ "mode": "quality", "quality": q });
+                }
+                Some("lossless") => {
+                    reject_unknown_keys(comp_obj, &["mode"], "/settings/compression", errors);
+                    compression = json!({ "mode": "lossless" });
+                }
+                Some("targetSize") => {
+                    reject_unknown_keys(
+                        comp_obj,
+                        &["mode", "targetSizeMB"],
+                        "/settings/compression",
+                        errors,
+                    );
+                    let mb = match comp_obj.get("targetSizeMB") {
+                        None => json!(1.0),
+                        Some(v) => validate_number_range(
+                            v,
+                            0.01,
+                            1000.0,
+                            "/settings/compression/targetSizeMB",
+                            false,
+                            errors,
+                        )
+                        .unwrap_or_else(|| json!(1.0)),
+                    };
+                    compression = json!({ "mode": "targetSize", "targetSizeMB": mb });
+                }
+                _ => add_error(
+                    errors,
+                    "/settings/compression/mode",
+                    "invalidValue",
+                    "compression.mode must be \"quality\", \"lossless\", or \"targetSize\".",
+                    allowed_strs(&["quality", "lossless", "targetSize"]),
+                ),
+            }
+        } else {
+            add_error(
+                errors,
+                "/settings/compression",
+                "invalidType",
+                "compression must be an object.",
+                None,
+            );
+        }
+    }
+
+    let mut strip_metadata = true;
+    if let Some(v) = raw.get("stripMetadata") {
+        match v.as_bool() {
+            Some(b) => strip_metadata = b,
+            None => add_error(
+                errors,
+                "/settings/stripMetadata",
+                "invalidType",
+                "stripMetadata must be a boolean.",
+                None,
+            ),
+        }
+    }
+
+    let mut document = defaults["document"].clone();
+    if let Some(raw_doc) = raw.get("document") {
+        if let Some(doc_obj) = raw_doc.as_object() {
+            reject_unknown_keys(doc_obj, &["imageDpi"], "/settings/document", errors);
+            if let Some(dpi_val) = doc_obj.get("imageDpi") {
+                if dpi_val.is_null() {
+                    document["imageDpi"] = Value::Null;
+                } else if let Some(valid_dpi) = validate_number_range(
+                    dpi_val,
+                    36.0,
+                    600.0,
+                    "/settings/document/imageDpi",
+                    true,
+                    errors,
+                ) {
+                    document["imageDpi"] = valid_dpi;
+                }
+            }
+        } else {
+            add_error(
+                errors,
+                "/settings/document",
+                "invalidType",
+                "document settings must be an object.",
+                None,
+            );
+        }
+    }
+
+    json!({
+        "format": format,
+        "compression": compression,
+        "stripMetadata": strip_metadata,
+        "document": document,
+    })
+}
+
 pub fn validate_and_normalize_contract(
     input: &Value,
     mode: ValidationMode,
@@ -1885,6 +2027,7 @@ pub fn validate_and_normalize_contract(
     let settings = match mt {
         "image" => validate_image_settings(obj.get("settings"), &mut errors, &mut warnings),
         "audio" => validate_audio_only_settings(obj.get("settings"), mode, &mut errors, &mut warnings),
+        "document" => validate_document_settings(obj.get("settings"), &mut errors),
         _ => validate_video_settings(obj.get("settings"), mode, &mut errors, &mut warnings),
     };
 

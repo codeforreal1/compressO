@@ -35,7 +35,13 @@ function resolveAssetUrl(pathRaw: string) {
 function buildSessionItems(): MainSessionItemInfo[] {
   return snapshot(appProxy).state.media.map((item) => {
     const mediaType =
-      item.type === 'image' ? 'image' : item.isAudioFile ? 'audio' : 'video'
+      item.type === 'image'
+        ? 'image'
+        : item.type === 'document'
+          ? 'document'
+          : item.isAudioFile
+            ? 'audio'
+            : 'video'
     return {
       id: item.id ?? '',
       mediaType,
@@ -204,6 +210,27 @@ async function applySessionToProxy(session: ActiveSession) {
           sizeInBytes: finished.fileMetadata?.size,
           size: formatBytes(finished.fileMetadata?.size ?? 0),
           extension: finished.fileMetadata?.extension,
+        }
+      } else if (
+        finished.mediaType === 'document' &&
+        mediaItem.type === 'document'
+      ) {
+        const raw = finished.fileMetadata?.path
+        mediaItem.compressedFile = {
+          isSuccessful: true,
+          fileName: finished.fileName,
+          fileNameToDisplay: getOutputFileName(
+            mediaItem.fileName,
+            mediaItem.extension,
+            finished.fileMetadata?.extension,
+          ),
+          pathRaw: raw,
+          path: raw ? core.convertFileSrc(raw) : '',
+          mimeType: finished.fileMetadata?.mimeType,
+          sizeInBytes: finished.fileMetadata?.size,
+          size: formatBytes(finished.fileMetadata?.size ?? 0),
+          extension: finished.fileMetadata?.extension,
+          isTargetSizeReached: finished.isTargetSizeReached,
         }
       }
     } else if (mediaItem.compressedFile) {

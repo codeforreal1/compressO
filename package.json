@@ -53,6 +53,7 @@
     "framer-motion": "14.6.0",
     "i18next": "^26.4.7",
     "lodash": "^4.17.21",
+    "pdfjs-dist": "^6.5.438",
     "pretty-bytes": "^6.1.1",
     "react": "^18",
     "react-advanced-cropper": "^0.20.1",
@@ -94,7 +95,11 @@
     }
   },
   "lint-staged": {
-    "src/i18n/locales/*.json": ["node scripts/check-translations.mjs"],
-    "src/**/*.{js,ts,jsx,tsx}": ["biome check --write"]
+    "src/i18n/locales/*.json": [
+      "node scripts/check-translations.mjs"
+    ],
+    "src/**/*.{js,ts,jsx,tsx}": [
+      "biome check --write"
+    ]
   }
 }

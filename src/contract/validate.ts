@@ -12,8 +12,10 @@ import {
   CONTRACT_LIMITS,
   CROP_ASPECT_RATIOS,
   DEFAULT_AUDIO_CONTRACT,
+  DEFAULT_DOCUMENT_CONTRACT,
   DEFAULT_IMAGE_CONTRACT,
   DEFAULT_VIDEO_CONTRACT,
+  DOCUMENT_OUTPUT_FORMATS,
   IMAGE_OUTPUT_FORMATS,
   METADATA_TAG_KEYS,
   MONO_SOURCES,
@@ -36,6 +38,7 @@ import {
   type ContractValidationIssue,
   type ContractValidationMode,
   type ContractValidationResult,
+  type DocumentContract,
   type Hdr,
   type ImageContract,
   type MediaContract,
@@ -1655,6 +1658,142 @@ function validateAudioOnlySettings(
   return { format, compression, speed, metadata, audio }
 }
 
+function validateDocumentSettings(
+  rawSettings: unknown,
+  errors: ContractValidationIssue[],
+): DocumentContract['settings'] {
+  const defaults = DEFAULT_DOCUMENT_CONTRACT.settings
+  if (rawSettings === undefined) {
+    return structuredClone(defaults)
+  }
+  if (!isPlainObject(rawSettings)) {
+    addError(errors, '/settings', 'invalidType', 'settings must be an object.')
+    return structuredClone(defaults)
+  }
+  rejectUnknownKeys(
+    rawSettings,
+    ['format', 'compression', 'stripMetadata', 'document'],
+    '/settings',
+    errors,
+  )
+
+  let format = defaults.format
+  if (rawSettings.format !== undefined && rawSettings.format !== null) {
+    format = validateEnum(
+      rawSettings.format,
+      DOCUMENT_OUTPUT_FORMATS,
+      '/settings/format',
+      errors,
+    )
+  }
+
+  let compression = structuredClone(defaults.compression)
+  if (rawSettings.compression !== undefined) {
+    const comp = rawSettings.compression
+    if (!isPlainObject(comp)) {
+      addError(
+        errors,
+        '/settings/compression',
+        'invalidType',
+        'compression must be an object.',
+      )
+    } else if (comp.mode === 'quality') {
+      rejectUnknownKeys(
+        comp,
+        ['mode', 'quality'],
+        '/settings/compression',
+        errors,
+      )
+      const quality =
+        comp.quality === undefined
+          ? 75
+          : (validateNumberRange(
+              comp.quality,
+              CONTRACT_LIMITS.quality.min,
+              CONTRACT_LIMITS.quality.max,
+              '/settings/compression/quality',
+              errors,
+            ) ?? 75)
+      compression = { mode: 'quality', quality }
+    } else if (comp.mode === 'lossless') {
+      rejectUnknownKeys(comp, ['mode'], '/settings/compression', errors)
+      compression = { mode: 'lossless' }
+    } else if (comp.mode === 'targetSize') {
+      rejectUnknownKeys(
+        comp,
+        ['mode', 'targetSizeMB'],
+        '/settings/compression',
+        errors,
+      )
+      const targetSizeMB =
+        comp.targetSizeMB === undefined
+          ? CONTRACT_LIMITS.documentTargetSizeMB.default
+          : (validateNumberRange(
+              comp.targetSizeMB,
+              CONTRACT_LIMITS.documentTargetSizeMB.min,
+              CONTRACT_LIMITS.documentTargetSizeMB.max,
+              '/settings/compression/targetSizeMB',
+              errors,
+            ) ?? CONTRACT_LIMITS.documentTargetSizeMB.default)
+      compression = { mode: 'targetSize', targetSizeMB }
+    } else {
+      addError(
+        errors,
+        '/settings/compression/mode',
+        'invalidValue',
+        'compression.mode must be "quality", "lossless", or "targetSize".',
+        ['quality', 'lossless', 'targetSize'],
+      )
+    }
+  }
+
+  let stripMetadata = defaults.stripMetadata
+  if (rawSettings.stripMetadata !== undefined) {
+    if (typeof rawSettings.stripMetadata !== 'boolean') {
+      addError(
+        errors,
+        '/settings/stripMetadata',
+        'invalidType',
+        'stripMetadata must be a boolean.',
+      )
+    } else {
+      stripMetadata = rawSettings.stripMetadata
+    }
+  }
+
+  const document = { ...defaults.document }
+  if (rawSettings.document !== undefined) {
+    const rawDoc = rawSettings.document
+    if (!isPlainObject(rawDoc)) {
+      addError(
+        errors,
+        '/settings/document',
+        'invalidType',
+        'document must be an object.',
+      )
+    } else {
+      rejectUnknownKeys(rawDoc, ['imageDpi'], '/settings/document', errors)
+      if (rawDoc.imageDpi !== undefined) {
+        if (rawDoc.imageDpi === null) {
+          document.imageDpi = null
+        } else {
+          const validDpi = validateNumberRange(
+            rawDoc.imageDpi,
+            CONTRACT_LIMITS.documentImageDpi.min,
+            CONTRACT_LIMITS.documentImageDpi.max,
+            '/settings/document/imageDpi',
+            errors,
+            { integer: true },
+          )
+          if (validDpi !== null) document.imageDpi = validDpi
+        }
+      }
+    }
+  }
+
+  return { format, compression, stripMetadata, document }
+}
+
 export function validateAndNormalizeContract(
   input: unknown,
   options: ValidateOptions = {},
@@ -1692,7 +1831,7 @@ export function validateAndNormalizeContract(
 
   const mediaType = validateEnum<ContractMediaType>(
     input.mediaType,
-    ['video', 'image', 'audio'],
+    ['video', 'image', 'audio', 'document'],
     '/mediaType',
     errors,
   )
@@ -1753,6 +1892,15 @@ export function validateAndNormalizeContract(
         errors,
         warnings,
       ),
+      output,
+    }
+  } else if (mediaType === 'document') {
+    contract = {
+      ...(typeof input.$schema === 'string' ? { $schema: input.$schema } : {}),
+      version: CONTRACT_VERSION,
+      mediaType: 'document',
+      ...(name ? { name } : {}),
+      settings: validateDocumentSettings(input.settings, errors),
       output,
     }
   } else {

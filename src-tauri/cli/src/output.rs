@@ -298,6 +298,7 @@ pub fn print_presets(settings: &Settings, filter_media_type: Option<&str>) {
         let title = match media_type {
             "video" => "Video presets",
             "image" => "Image presets",
+            "document" => "Document presets",
             _ => "Audio presets",
         };
         println!("{title}");
@@ -332,7 +333,7 @@ pub fn print_presets(settings: &Settings, filter_media_type: Option<&str>) {
         }
         println!();
     }
-    println!("* The default preset of its media type, used without --video-preset=, --image-preset= or --audio-preset=.");
+    println!("* The default preset of its media type, used without --video-preset=, --image-preset=, --audio-preset= or --document-preset=.");
 }
 
 pub fn print_preset_change(value: &serde_json::Value, action: &str) {
@@ -439,10 +440,11 @@ pub fn print_watched_folders(value: &serde_json::Value) {
         println!("    {path}");
         println!("    id: {id}");
         println!(
-            "    video: {} · image: {} · audio: {}",
+            "    video: {} · image: {} · audio: {} · document: {}",
             watched_folder_preset(folder, "video"),
             watched_folder_preset(folder, "image"),
             watched_folder_preset(folder, "audio"),
+            watched_folder_preset(folder, "document"),
         );
         if let Some(warnings) = folder["warnings"].as_array() {
             for warning in warnings.iter().filter_map(|warning| warning.as_str()) {

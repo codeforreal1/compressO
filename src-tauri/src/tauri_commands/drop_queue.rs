@@ -159,6 +159,8 @@ pub struct CliContracts {
     pub image: Option<serde_json::Value>,
     #[serde(default)]
     pub audio: Option<serde_json::Value>,
+    #[serde(default)]
+    pub document: Option<serde_json::Value>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -170,6 +172,8 @@ pub struct CliPresetIds {
     pub image: Option<String>,
     #[serde(default)]
     pub audio: Option<String>,
+    #[serde(default)]
+    pub document: Option<String>,
 }
 
 /// Where queued media came from, when not dropped: a watched folder
@@ -212,6 +216,7 @@ pub fn sync_auto_compress_from_core(app_handle: &AppHandle) {
         ("video", Some(settings.drop_zone_video_preset_id.as_str())),
         ("image", Some(settings.drop_zone_image_preset_id.as_str())),
         ("audio", Some(settings.drop_zone_audio_preset_id.as_str())),
+        ("document", Some(settings.drop_zone_document_preset_id.as_str())),
     ]
     .into_iter()
     .any(|(media_type, choice)| {
@@ -327,7 +332,9 @@ fn show_queue_progress(app_handle: &AppHandle, items: &[DropQueueItem]) {
         0.0
     };
     #[cfg(any(target_os = "macos", windows))]
-    let _ = crate::tray_popover::set_tray_progress(app_handle, progress);
+    if progress > 0.0 || !crate::tauri_commands::compression_status::is_compressing(app_handle) {
+        let _ = crate::tray_popover::set_tray_progress(app_handle, progress);
+    }
     // No tray icon on Linux (the main window shows the queue)
     #[cfg(target_os = "linux")]
     let _ = progress;

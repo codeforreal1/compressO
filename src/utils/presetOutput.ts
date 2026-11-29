@@ -61,6 +61,7 @@ export const DROP_ZONE_PRESET_SETTINGS = {
   video: 'dropZoneVideoPresetId',
   image: 'dropZoneImagePresetId',
   audio: 'dropZoneAudioPresetId',
+  document: 'dropZoneDocumentPresetId',
 } as const satisfies Record<PresetMediaType, keyof typeof settingsStore>
 
 /** The Standard preset's output: the one of Settings -> Output */

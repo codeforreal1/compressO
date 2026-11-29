@@ -6,6 +6,7 @@ import { useSnapshot } from 'valtio'
 import Accordion from '@/components/Accordion'
 import Icon from '@/components/Icon'
 import Title from '@/components/Title'
+import DocumentSettings from './document-settings/-index'
 import ImageSettings from './image-settings/-index'
 import VideoSettings from './video-settings/-index'
 import { appProxy } from '../../-state'
@@ -33,11 +34,13 @@ function OutputSettings({ mediaIndex }: OutputSettingsProps) {
 
   // A single media (or one being customized in a batch) shows its own settings
   if (singleMedia) {
-    return singleMedia.type === 'image' ? (
-      <ImageSettings mediaIndex={mediaIndex} />
-    ) : (
-      <VideoSettings mediaIndex={mediaIndex} />
-    )
+    if (singleMedia.type === 'image') {
+      return <ImageSettings mediaIndex={mediaIndex} />
+    }
+    if (singleMedia.type === 'document') {
+      return <DocumentSettings mediaIndex={mediaIndex} />
+    }
+    return <VideoSettings mediaIndex={mediaIndex} />
   }
 
   // A batch: the settings of the kind of media shown, or of every kind (whatever it holds)
@@ -64,6 +67,12 @@ function OutputSettings({ mediaIndex }: OutputSettingsProps) {
           batchConfigKey="audioFileConfig"
         />
       ),
+    },
+    (activeTab === 'documents' || activeTab === 'all') && {
+      key: 'document',
+      title: t('outputSettings.document'),
+      icon: 'document' as const,
+      content: <DocumentSettings mediaIndex={mediaIndex} />,
     },
   ].filter((section) => !!section)
 

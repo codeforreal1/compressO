@@ -113,12 +113,18 @@ test('normalizes the presets of a folder for the command line', () => {
     id: 'one',
     path: '/Users/me/Movies',
     isEnabled: true,
-    presetIds: { video: 'default', image: 'web', audio: 'default' },
+    presetIds: {
+      video: 'default',
+      image: 'web',
+      audio: 'default',
+      document: 'default',
+    },
   })
   assert.deepEqual(choices[1].presetIds, {
     video: 'default',
     image: 'default',
     audio: 'default',
+    document: 'default',
   })
 })
 

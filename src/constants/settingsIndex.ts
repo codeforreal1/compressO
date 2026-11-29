@@ -245,6 +245,14 @@ export const SETTINGS_INDEX = {
       t('settings.dropZone.preset.description_audio'),
     ],
   },
+  dropZoneDocumentPreset: {
+    page: 'dropZone',
+    isAvailable: hasTray,
+    getText: (t) => [
+      t('settings.dropZone.preset.title_document'),
+      t('settings.dropZone.preset.description_document'),
+    ],
+  },
   watchClipboard: {
     page: 'dropZone',
     isAvailable: hasTray,

@@ -93,7 +93,8 @@
           "title": "Số lõi CPU tối đa",
           "description": "Giới hạn số lõi CPU mà FFmpeg sử dụng khi mã hóa trên CPU. Theo mặc định, tất cả các lõi đều được sử dụng.",
           "all": "Tất cả",
-          "cores_other": "{{count}}"
+          "cores_other": "{{count}}",
+          "cores_one": "{{count}}"
         }
       },
       "sleep": {
@@ -147,7 +148,10 @@
       "mediaType": "Loại phương tiện",
       "standardOutput": "Vị trí lưu và cách đặt tên tệp của nó được đặt trong <setting>Đầu ra</setting>.",
       "cannotDeleteStandard": "Không thể xóa cài đặt sẵn Tiêu chuẩn.",
-      "newFromContract": "Tạo từ hợp đồng"
+      "newFromContract": "Tạo từ hợp đồng",
+      "isDefault_document": "Default for new documents. Select to use the Standard preset instead.",
+      "setDefault_document": "Set as default for new documents",
+      "empty_document": "There are no document presets yet. Adjust the settings of a document and select the plus button next to the Preset menu to save them as a preset."
     },
     "dropZone": {
       "turnOnTrayIcon_macos": "Vùng thả nằm trên thanh menu. Trước tiên, hãy bật “<setting>Hiển thị biểu tượng trên thanh menu</setting>” trong Chung.",
@@ -166,7 +170,9 @@
         "title_audio": "Cài đặt sẵn cho âm thanh",
         "description_video": "Cài đặt dùng cho video.",
         "description_image": "Cài đặt dùng cho hình ảnh.",
-        "description_audio": "Cài đặt dùng cho tệp âm thanh."
+        "description_audio": "Cài đặt dùng cho tệp âm thanh.",
+        "title_document": "Document preset",
+        "description_document": "Settings used for PDF documents."
       },
       "clipboard": {
         "title": "Bảng nhớ tạm",
@@ -194,7 +200,8 @@
         "remove": "Ngừng theo dõi",
         "preset_video": "Video",
         "preset_image": "Hình ảnh",
-        "preset_audio": "Âm thanh"
+        "preset_audio": "Âm thanh",
+        "preset_document": "Documents"
       }
     },
     "output": {
@@ -472,7 +479,8 @@
       "svgScale": "Tỷ lệ SVG {{scale}}x",
       "customSvg": "Chuyển đổi SVG tùy chỉnh",
       "targetSize": "Kích thước mục tiêu {{size}} MB",
-      "targetSizeImage": "Kích thước mục tiêu {{size}}"
+      "targetSizeImage": "Kích thước mục tiêu {{size}}",
+      "dpi": "{{dpi}} DPI"
     },
     "save": {
       "title_video": "Lưu cài đặt sẵn cho video",
@@ -483,7 +491,9 @@
       "placeholder_image": "ví dụ: Web",
       "placeholder_audio": "ví dụ: Podcast",
       "nameTaken": "Đã có cài đặt sẵn mang tên này.",
-      "hint": "Có thể đổi tên, sắp xếp lại và xóa cài đặt sẵn trong Cài đặt, mục <setting>Cài đặt sẵn</setting>."
+      "hint": "Có thể đổi tên, sắp xếp lại và xóa cài đặt sẵn trong Cài đặt, mục <setting>Cài đặt sẵn</setting>.",
+      "title_document": "Save Document Preset",
+      "placeholder_document": "e.g. Ebook 150 DPI"
     },
     "updated": "Đã cập nhật cài đặt sẵn “{{name}}”.",
     "saved": "Đã lưu cài đặt sẵn “{{name}}”.",
@@ -519,7 +529,8 @@
     "remove": "Xóa {{name}}",
     "storedBusy": "Đã lưu tạm. Mở ứng dụng để nén các tệp này sau tệp phương tiện hiện tại.",
     "storedIdle": "Thả thêm tệp phương tiện hoặc mở ứng dụng để bắt đầu nén.",
-    "needsSaveLocation": "Hãy chọn vị trí lưu trong Cài đặt, ở <setting>Đầu ra</setting> hoặc trong một cài đặt sẵn của vùng thả, để phương tiện đã nén được lưu mà không cần hỏi."
+    "needsSaveLocation": "Hãy chọn vị trí lưu trong Cài đặt, ở <setting>Đầu ra</setting> hoặc trong một cài đặt sẵn của vùng thả, để phương tiện đã nén được lưu mà không cần hỏi.",
+    "itemsReady_one": "{{count}} item ready"
   },
   "queue": {
     "notSavedLarger": "Không được lưu vì lớn hơn tệp gốc.",
@@ -537,7 +548,11 @@
       "pausing": "Tạm dừng sau {{position}}/{{total}}",
       "paused_other": "Đã tạm dừng, {{count}} đang chờ",
       "compressing": "Đang nén {{position}}/{{total}}",
-      "waiting_other": "{{count}} đang chờ"
+      "waiting_other": "{{count}} đang chờ",
+      "cancelled_one": "{{count}} cancelled",
+      "failed_one": "{{count}} could not be compressed",
+      "paused_one": "Paused, {{count}} waiting",
+      "waiting_one": "{{count}} waiting"
     },
     "compressingName": "Đang nén {{name}}",
     "status": {
@@ -564,7 +579,8 @@
     "accessDenied": "Không được phép mở tệp này. Hãy cho phép truy cập trong cài đặt hệ thống.",
     "fromWatchedFolder": "Từ thư mục theo dõi {{name}}",
     "compressAgain": "Nén lại",
-    "compressNameAgain": "Nén lại {{name}}"
+    "compressNameAgain": "Nén lại {{name}}",
+    "filesCompressed_one": "{{count}} file compressed"
   },
   "subtitles": {
     "unknownLanguage": "Không xác định",
@@ -748,7 +764,9 @@
     "sizeSaved": "Dung lượng tiết kiệm",
     "addMoreTooltip": "Thêm tệp phương tiện. Bạn cũng có thể thả hoặc dán tệp.",
     "addMoreMedia": "Thêm tệp phương tiện",
-    "addMore": "Thêm"
+    "addMore": "Thêm",
+    "compressed_documents": "Compressed Documents",
+    "label_documents": "Documents"
   },
   "preview": {
     "showFailed": "Không thể hiển thị tệp.",
@@ -814,7 +832,9 @@
     "defaultDescription": "Codec mặc định của vùng chứa đã chọn",
     "unusableIn_other": "Không thể dùng {{codec}} trong tệp {{containers}}, nên {{count}} video giữ codec mặc định.",
     "videoCount_other": "{{usable}}/{{count}} video",
-    "partial": "Chỉ {{videos}} có thể dùng {{codec}}. Các video khác giữ codec mặc định."
+    "partial": "Chỉ {{videos}} có thể dùng {{codec}}. Các video khác giữ codec mặc định.",
+    "unusableIn_one": "{{codec}} cannot be used in {{containers}} files, so 1 video keeps its default codec.",
+    "videoCount_one": "{{usable}} of {{count}} video"
   },
   "metadata": {
     "limitation_mov": "Tệp MOV không thể lưu phần mô tả hoặc tóm tắt.",
@@ -877,7 +897,8 @@
     "selectFailed": "Không thể chọn tệp phương tiện.",
     "invalidFiles": "Tệp hoặc thư mục không hợp lệ",
     "accessDenied_other": "CompressO không được phép mở {{count}} tệp. Hãy cho phép truy cập thư mục của tệp trong cài đặt hệ thống, rồi thêm lại.",
-    "openSettings": "Mở cài đặt"
+    "openSettings": "Mở cài đặt",
+    "accessDenied_one": "CompressO is not allowed to open this file. Allow access to its folder in your system settings, then add it again."
   },
   "save": {
     "partiallySaved_other": "Đã lưu {{saved}}/{{count}} tệp. Không thể lưu {{failed}} tệp. Hãy dùng “Lưu tệp” để chọn vị trí khác.",
@@ -890,7 +911,9 @@
     "saving": "Đang lưu…",
     "saved": "Đã lưu",
     "saveMedia": "Lưu tệp",
-    "saveThisFile": "Lưu tệp này"
+    "saveThisFile": "Lưu tệp này",
+    "partiallySaved_one": "Saved {{saved}} of {{count}} file. {{failed}} could not be saved. Use Save Media to choose another location.",
+    "largerSkipped_one": "{{count}} output was larger than the original and not saved automatically. Use Save if you still want it."
   },
   "home": {
     "dragAndDrop": "Kéo và thả",
@@ -908,13 +931,16 @@
     "pauseFailed": "Không thể tạm dừng quá trình nén.",
     "resumeFailed": "Không thể tiếp tục quá trình nén.",
     "failed": "Đã xảy ra lỗi trong quá trình nén.",
-    "process": "Xử lý"
+    "process": "Xử lý",
+    "reconfigureOriginalReplaced_one": "The original was moved to the Trash because <setting>Replace original files</setting> is on, so it cannot be compressed again.",
+    "reconfigureOriginalReplaced_windows_one": "The original was moved to the Recycle Bin because <setting>Replace original files</setting> is on, so it cannot be compressed again."
   },
   "exit": {
     "title": "Thoát",
     "notSaved": "Tệp chưa được lưu",
     "discardConfirm_other": "Tệp đã nén chưa được lưu. Bạn có chắc chắn muốn bỏ không?",
-    "goBack": "Quay lại"
+    "goBack": "Quay lại",
+    "discardConfirm_one": "Your compressed media is not yet saved. Are you sure you want to discard it?"
   },
   "mediaConfig": {
     "filter": "Bộ lọc tệp phương tiện",
@@ -948,9 +974,11 @@
       "image": "Hình ảnh",
       "video": "Video",
       "audio": "Âm thanh",
-      "others": "Khác"
+      "others": "Khác",
+      "document": "Document"
     },
-    "noAudio": "Không tìm thấy âm thanh"
+    "noAudio": "Không tìm thấy âm thanh",
+    "document": "Document Settings"
   },
   "quality": {
     "unsupportedAudio": "Định dạng hoặc bộ mã hóa âm thanh đã chọn không hỗ trợ điều chỉnh chất lượng.",
@@ -1003,7 +1031,8 @@
     "channelCount_other": "{{count}} kênh",
     "volumeLabel": "Âm lượng:",
     "volume": "Âm lượng",
-    "mute": "Tắt tiếng"
+    "mute": "Tắt tiếng",
+    "channelCount_one": "{{count}} channel"
   },
   "fps": {
     "label": "Khung hình mỗi giây:"
@@ -1163,5 +1192,55 @@
       "invalidJson": "JSON không hợp lệ: {{message}}",
       "readFailed": "Không thể đọc tệp hợp đồng."
     }
+  },
+  "documentSettings": {
+    "imageDpi": {
+      "label": "Image Resolution:",
+      "options": {
+        "original": "Original (keep resolution)",
+        "printer": "300 DPI (High / Print)",
+        "ebook": "150 DPI (Balanced / Ebook)",
+        "screen": "72 DPI (Compact / Screen)"
+      }
+    },
+    "grayscale": {
+      "label": "Grayscale images",
+      "hint": "Convert embedded color images to grayscale for smaller PDFs (great for scans and documents)."
+    },
+    "stripExtras": {
+      "title": "Strip Extras",
+      "thumbnails": "Strip page thumbnails",
+      "annotations": "Strip annotations & comments",
+      "bookmarks": "Strip bookmarks"
+    },
+    "metadata": {
+      "editTitle": "Edit Document Metadata",
+      "fields": {
+        "title": "Title",
+        "author": "Author",
+        "subject": "Subject",
+        "keywords": "Keywords"
+      },
+      "placeholders": {
+        "title": "e.g. Quarterly Report",
+        "author": "e.g. Jane Doe",
+        "subject": "e.g. Annual summary",
+        "keywords": "e.g. report, finance"
+      }
+    }
+  },
+  "documentInfo": {
+    "pages": "Pages",
+    "pageSize": "Page Size",
+    "embeddedImages": "Embedded Images",
+    "pdfVersion": "PDF Version"
+  },
+  "pdfViewer": {
+    "previousPage": "Previous page",
+    "nextPage": "Next page",
+    "pageOf": "{{current}} / {{total}}",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "resetZoom": "Reset zoom"
   }
 }

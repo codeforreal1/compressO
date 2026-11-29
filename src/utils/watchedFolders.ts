@@ -12,6 +12,7 @@ export const WATCHED_FOLDER_MEDIA_TYPES: PresetMediaType[] = [
   'video',
   'image',
   'audio',
+  'document',
 ]
 
 /** A folder path without trailing separators, for comparing folders added with or without one */
@@ -44,6 +45,11 @@ export function getWatchedFolderChoices(
       video: getPresetChoice(folder.presetIds?.video, 'video', presets),
       image: getPresetChoice(folder.presetIds?.image, 'image', presets),
       audio: getPresetChoice(folder.presetIds?.audio, 'audio', presets),
+      document: getPresetChoice(
+        folder.presetIds?.document,
+        'document',
+        presets,
+      ),
     },
   }))
 }

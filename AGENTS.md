@@ -93,8 +93,14 @@ repos, or dev servers between the two.
    do not "fix" that without checking audio cover art.
 5. **No `console.log`.** Biome treats it as an error. Use `toast` from `@/components/Toast` for
    user-facing errors and `log_error`/Rust `log` for diagnostics.
-6. **Use the existing UI system.** HeroUI wrappers in `src/components/` and `@/components/*`;
-   `cn()` from `@/utils/tailwind`; no new component library, spinner, or toast stack.
+6. **Use the existing UI system — never invent new layouts.** Use HeroUI wrappers in
+   `src/components/` and `@/components/*` (`Card`, `TextInput`, `Switch`, `Tabs`, `Divider`,
+   `ScrollShadow`, `InfoTooltip`, etc.) and `cn()` from `@/utils/tailwind`; no new component
+   library, spinner, or toast stack. Before building any new UI screen, tab, info view, or
+   setting (e.g., for Documents or new media types), **read the sibling component first**
+   (`ImageInfo.tsx`, `VideoInfo.tsx`, `video-settings/others/Metadata.tsx`,
+   `image-settings/-index.tsx`, etc.) and match its exact alignment, spacing, typography,
+   wrapper cards, and wording instead of guessing.
 7. **Do not change save/preset semantics casually.** Outputs are never overwritten; use
    `getAvailablePath`/`moveFile`; "replace original files" is opt-in. Clips are saved
    individually and can be retried. Presets intentionally exclude per-file settings.

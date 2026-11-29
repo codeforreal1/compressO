@@ -212,6 +212,7 @@ function TrayWindow() {
       ...inputExtensions.video,
       ...inputExtensions.image,
       ...inputExtensions.audio,
+      ...inputExtensions.document,
     ]).catch(() => {})
   }, [])
 

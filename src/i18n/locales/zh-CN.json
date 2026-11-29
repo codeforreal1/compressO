@@ -93,7 +93,8 @@
           "title": "CPU 核心上限",
           "description": "限制 FFmpeg 在 CPU 上编码时使用的 CPU 核心数。默认使用所有核心。",
           "all": "全部",
-          "cores_other": "{{count}}"
+          "cores_other": "{{count}}",
+          "cores_one": "{{count}}"
         }
       },
       "sleep": {
@@ -147,7 +148,10 @@
       "mediaType": "媒体类型",
       "standardOutput": "其保存位置和文件命名方式在“<setting>输出</setting>”中设置。",
       "cannotDeleteStandard": "无法删除标准预设。",
-      "newFromContract": "从契约新建"
+      "newFromContract": "从契约新建",
+      "isDefault_document": "Default for new documents. Select to use the Standard preset instead.",
+      "setDefault_document": "Set as default for new documents",
+      "empty_document": "There are no document presets yet. Adjust the settings of a document and select the plus button next to the Preset menu to save them as a preset."
     },
     "dropZone": {
       "turnOnTrayIcon_macos": "拖放区位于菜单栏中。请先在“通用”中打开“<setting>显示菜单栏图标</setting>”。",
@@ -166,7 +170,9 @@
         "title_audio": "音频预设",
         "description_video": "用于视频的设置。",
         "description_image": "用于图像的设置。",
-        "description_audio": "用于音频文件的设置。"
+        "description_audio": "用于音频文件的设置。",
+        "title_document": "Document preset",
+        "description_document": "Settings used for PDF documents."
       },
       "clipboard": {
         "title": "剪贴板",
@@ -194,7 +200,8 @@
         "remove": "停止监视",
         "preset_video": "视频",
         "preset_image": "图片",
-        "preset_audio": "音频"
+        "preset_audio": "音频",
+        "preset_document": "Documents"
       }
     },
     "output": {
@@ -472,7 +479,8 @@
       "svgScale": "SVG 缩放 {{scale}} 倍",
       "customSvg": "自定义 SVG 转换",
       "targetSize": "目标大小 {{size}} MB",
-      "targetSizeImage": "目标大小 {{size}}"
+      "targetSizeImage": "目标大小 {{size}}",
+      "dpi": "{{dpi}} DPI"
     },
     "save": {
       "title_video": "保存视频预设",
@@ -483,7 +491,9 @@
       "placeholder_image": "例如：网页",
       "placeholder_audio": "例如：播客",
       "nameTaken": "已存在同名预设。",
-      "hint": "可以在“设置”的“<setting>预设</setting>”中重命名、重新排序和删除预设。"
+      "hint": "可以在“设置”的“<setting>预设</setting>”中重命名、重新排序和删除预设。",
+      "title_document": "Save Document Preset",
+      "placeholder_document": "e.g. Ebook 150 DPI"
     },
     "updated": "预设“{{name}}”已更新。",
     "saved": "预设“{{name}}”已保存。",
@@ -519,7 +529,8 @@
     "remove": "移除 {{name}}",
     "storedBusy": "已暂存。打开应用，可在当前媒体之后压缩它们。",
     "storedIdle": "拖入更多媒体，或打开应用开始压缩。",
-    "needsSaveLocation": "请在“设置”的“<setting>输出</setting>”或投放区的预设中选择保存位置，以便无需询问即可保存压缩后的媒体。"
+    "needsSaveLocation": "请在“设置”的“<setting>输出</setting>”或投放区的预设中选择保存位置，以便无需询问即可保存压缩后的媒体。",
+    "itemsReady_one": "{{count}} item ready"
   },
   "queue": {
     "notSavedLarger": "未保存，因为比原文件更大。",
@@ -537,7 +548,11 @@
       "pausing": "将在第 {{position}}/{{total}} 个后暂停",
       "paused_other": "已暂停，{{count}} 个等待中",
       "compressing": "正在压缩第 {{position}}/{{total}} 个",
-      "waiting_other": "{{count}} 个等待中"
+      "waiting_other": "{{count}} 个等待中",
+      "cancelled_one": "{{count}} cancelled",
+      "failed_one": "{{count}} could not be compressed",
+      "paused_one": "Paused, {{count}} waiting",
+      "waiting_one": "{{count}} waiting"
     },
     "compressingName": "正在压缩 {{name}}",
     "status": {
@@ -564,7 +579,8 @@
     "accessDenied": "无权打开此文件。请在系统设置中允许访问。",
     "fromWatchedFolder": "来自监视的文件夹 {{name}}",
     "compressAgain": "再次压缩",
-    "compressNameAgain": "再次压缩 {{name}}"
+    "compressNameAgain": "再次压缩 {{name}}",
+    "filesCompressed_one": "{{count}} file compressed"
   },
   "subtitles": {
     "unknownLanguage": "未知",
@@ -748,7 +764,9 @@
     "sizeSaved": "节省空间",
     "addMoreTooltip": "添加更多媒体。您也可以拖放或粘贴文件。",
     "addMoreMedia": "添加更多媒体",
-    "addMore": "添加更多"
+    "addMore": "添加更多",
+    "compressed_documents": "Compressed Documents",
+    "label_documents": "Documents"
   },
   "preview": {
     "showFailed": "无法显示该文件。",
@@ -814,7 +832,9 @@
     "defaultDescription": "所选容器的默认编解码器",
     "unusableIn_other": "{{codec}} 无法用于 {{containers}} 文件，因此 {{count}} 个视频保留其默认编解码器。",
     "videoCount_other": "{{count}} 个视频中的 {{usable}} 个",
-    "partial": "仅 {{videos}} 可以使用 {{codec}}。其余视频保留默认编解码器。"
+    "partial": "仅 {{videos}} 可以使用 {{codec}}。其余视频保留默认编解码器。",
+    "unusableIn_one": "{{codec}} cannot be used in {{containers}} files, so 1 video keeps its default codec.",
+    "videoCount_one": "{{usable}} of {{count}} video"
   },
   "metadata": {
     "limitation_mov": "MOV 文件无法保存描述或简介。",
@@ -877,7 +897,8 @@
     "selectFailed": "无法选择媒体。",
     "invalidFiles": "无效的文件或文件夹",
     "accessDenied_other": "CompressO 无权打开 {{count}} 个文件。请在系统设置中允许访问其所在文件夹，然后重新添加。",
-    "openSettings": "打开设置"
+    "openSettings": "打开设置",
+    "accessDenied_one": "CompressO is not allowed to open this file. Allow access to its folder in your system settings, then add it again."
   },
   "save": {
     "partiallySaved_other": "已保存 {{count}} 个文件中的 {{saved}} 个，{{failed}} 个无法保存。请使用“保存媒体”选择其他位置。",
@@ -890,7 +911,9 @@
     "saving": "正在保存…",
     "saved": "已保存",
     "saveMedia": "保存媒体",
-    "saveThisFile": "保存文件"
+    "saveThisFile": "保存文件",
+    "partiallySaved_one": "Saved {{saved}} of {{count}} file. {{failed}} could not be saved. Use Save Media to choose another location.",
+    "largerSkipped_one": "{{count}} output was larger than the original and not saved automatically. Use Save if you still want it."
   },
   "home": {
     "dragAndDrop": "拖放",
@@ -908,13 +931,16 @@
     "pauseFailed": "无法暂停压缩。",
     "resumeFailed": "无法继续压缩。",
     "failed": "压缩过程中出现错误。",
-    "process": "处理"
+    "process": "处理",
+    "reconfigureOriginalReplaced_one": "The original was moved to the Trash because <setting>Replace original files</setting> is on, so it cannot be compressed again.",
+    "reconfigureOriginalReplaced_windows_one": "The original was moved to the Recycle Bin because <setting>Replace original files</setting> is on, so it cannot be compressed again."
   },
   "exit": {
     "title": "退出",
     "notSaved": "媒体未保存",
     "discardConfirm_other": "压缩后的媒体尚未保存。确定要放弃吗？",
-    "goBack": "返回"
+    "goBack": "返回",
+    "discardConfirm_one": "Your compressed media is not yet saved. Are you sure you want to discard it?"
   },
   "mediaConfig": {
     "filter": "媒体筛选",
@@ -948,9 +974,11 @@
       "image": "图像",
       "video": "视频",
       "audio": "音频",
-      "others": "其他"
+      "others": "其他",
+      "document": "Document"
     },
-    "noAudio": "未找到音频"
+    "noAudio": "未找到音频",
+    "document": "Document Settings"
   },
   "quality": {
     "unsupportedAudio": "所选音频格式或编解码器不支持调整质量。",
@@ -1003,7 +1031,8 @@
     "channelCount_other": "{{count}} 个声道",
     "volumeLabel": "音量：",
     "volume": "音频音量",
-    "mute": "静音"
+    "mute": "静音",
+    "channelCount_one": "{{count}} channel"
   },
   "fps": {
     "label": "每秒帧数："
@@ -1163,5 +1192,55 @@
       "invalidJson": "无效的 JSON：{{message}}",
       "readFailed": "无法读取契约文件。"
     }
+  },
+  "documentSettings": {
+    "imageDpi": {
+      "label": "Image Resolution:",
+      "options": {
+        "original": "Original (keep resolution)",
+        "printer": "300 DPI (High / Print)",
+        "ebook": "150 DPI (Balanced / Ebook)",
+        "screen": "72 DPI (Compact / Screen)"
+      }
+    },
+    "grayscale": {
+      "label": "Grayscale images",
+      "hint": "Convert embedded color images to grayscale for smaller PDFs (great for scans and documents)."
+    },
+    "stripExtras": {
+      "title": "Strip Extras",
+      "thumbnails": "Strip page thumbnails",
+      "annotations": "Strip annotations & comments",
+      "bookmarks": "Strip bookmarks"
+    },
+    "metadata": {
+      "editTitle": "Edit Document Metadata",
+      "fields": {
+        "title": "Title",
+        "author": "Author",
+        "subject": "Subject",
+        "keywords": "Keywords"
+      },
+      "placeholders": {
+        "title": "e.g. Quarterly Report",
+        "author": "e.g. Jane Doe",
+        "subject": "e.g. Annual summary",
+        "keywords": "e.g. report, finance"
+      }
+    }
+  },
+  "documentInfo": {
+    "pages": "Pages",
+    "pageSize": "Page Size",
+    "embeddedImages": "Embedded Images",
+    "pdfVersion": "PDF Version"
+  },
+  "pdfViewer": {
+    "previousPage": "Previous page",
+    "nextPage": "Next page",
+    "pageOf": "{{current}} / {{total}}",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "resetZoom": "Reset zoom"
   }
 }

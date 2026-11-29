@@ -1,0 +1,1957 @@
+use crate::core::domain::{
+    CancelInProgressCompressionPayload, CustomEvents, DocumentBasicInfo,
+    DocumentCompressionConfig, DocumentCompressionResult, DocumentMetadataConfig,
+};
+use crate::sys::fs::{ensure_assets_dir, get_file_metadata};
+use crate::utils::event::EventListenerGuard;
+use flate2::{Compression, write::ZlibEncoder};
+use hayro::hayro_interpret::InterpreterSettings;
+use hayro::hayro_syntax::Pdf;
+use hayro::vello_cpu::color::palette::css::WHITE;
+use hayro::{PixmapSettings, RenderCache, RenderSettings};
+use image::codecs::jpeg::JpegEncoder;
+use image::imageops::FilterType;
+use image::{DynamicImage, GrayImage, ImageFormat, RgbImage, RgbaImage};
+use lopdf::content::Content;
+use lopdf::{Dictionary, Document, Object, ObjectId, SaveOptions, Stream};
+use sha2::{Digest, Sha256};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use tauri::{AppHandle, Listener};
+
+#[allow(dead_code)]
+pub const EXTENSIONS: [&str; 1] = ["pdf"];
+#[allow(dead_code)]
+pub const INPUT_ONLY_EXTENSIONS: [&str; 0] = [];
+
+const MAX_DECOMPRESSED_STREAM_BYTES: usize = 256 * 1024 * 1024;
+const MAX_FORM_RECURSION_DEPTH: usize = 16;
+const MIN_JPEG_RECOMPRESS_PIXELS: u32 = 32 * 32;
+const TARGET_SIZE_DPI_STEPS: [u32; 8] = [300, 150, 110, 72, 50, 36, 24, 16];
+const TARGET_SIZE_MIN_QUALITY: u8 = 5;
+const TARGET_SIZE_MAX_QUALITY: u8 = 95;
+const TARGET_SIZE_CLOSE_ENOUGH_RATIO: f64 = 0.94;
+
+const CANCELLED_ERROR: &str = "CANCELLED";
+const ENCRYPTED_PDF_ERROR: &str = "Encrypted or password-protected PDF files cannot be compressed.";
+
+#[derive(Clone, Copy, Debug)]
+struct PdfOptimizeOptions {
+    quality: u8,
+    image_dpi: Option<u32>,
+    is_lossless: bool,
+    grayscale: bool,
+    strip_metadata: bool,
+    strip_annotations: bool,
+    strip_bookmarks: bool,
+    strip_thumbnails: bool,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct ImagePlacement {
+    max_width_pt: f64,
+    max_height_pt: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SupportedColorSpace {
+    Rgb,
+    Gray,
+    Cmyk,
+}
+
+#[derive(Default)]
+struct OptimizeOutcome {
+    bytes: Vec<u8>,
+}
+
+/// Reads PDF `/Info` metadata dictionary entries (Title, Author, Subject, Keywords, Creator, etc.).
+pub fn read_pdf_metadata(input_path: &Path) -> Result<BTreeMap<String, String>, String> {
+    let bytes = fs::read(input_path).map_err(|e| format!("Failed to read PDF file: {e}"))?;
+    let doc = Document::load_mem(&bytes).map_err(|e| format!("Failed to parse PDF file: {e}"))?;
+    let mut out = BTreeMap::new();
+    let Ok(info_id) = doc.trailer.get(b"Info").and_then(Object::as_reference) else {
+        return Ok(out);
+    };
+    let Ok(info_dict) = doc.get_dictionary(info_id) else {
+        return Ok(out);
+    };
+    for (key, value) in info_dict.iter() {
+        let key_str = String::from_utf8_lossy(key).into_owned();
+        if let Ok(raw) = value.as_str() {
+            let text = String::from_utf8_lossy(raw).trim().to_string();
+            if !text.is_empty() {
+                out.insert(key_str, text);
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Reads PDF structure, page count, page 1 dimensions, embedded image count, and encryption status.
+pub fn inspect_pdf(input_path: &Path) -> Result<DocumentBasicInfo, String> {
+    let bytes = fs::read(input_path).map_err(|e| format!("Failed to read PDF file: {e}"))?;
+    let doc = Document::load_mem(&bytes).map_err(|e| format!("Failed to parse PDF file: {e}"))?;
+
+    if doc.is_encrypted() {
+        return Err(ENCRYPTED_PDF_ERROR.to_string());
+    }
+
+    let pages = doc.get_pages();
+    let page_count = pages.len() as u32;
+    let (width_pt, height_pt) = pages
+        .values()
+        .next()
+        .and_then(|&first_page_id| resolve_page_box_dimensions(&doc, first_page_id))
+        .unwrap_or((612.0, 792.0));
+
+    let image_count = doc
+        .objects
+        .values()
+        .filter(|obj| match obj {
+            Object::Stream(stream) => stream_has_name(&stream.dict, b"Subtype", b"Image"),
+            _ => false,
+        })
+        .count() as u32;
+
+    Ok(DocumentBasicInfo {
+        page_count,
+        width_pt,
+        height_pt,
+        image_count,
+        pdf_version: doc.version.clone(),
+        is_encrypted: false,
+    })
+}
+
+/// Fast single-pass PDF import: reads the file once, parses lazily via `hayro` (avoiding eager
+/// full-document `lopdf` parsing on 60+ MB PDFs), extracts basic info, and renders page 1 to a PNG.
+pub fn inspect_and_render_pdf_for_import(
+    input_path: &Path,
+    output_png_path: &Path,
+    max_long_side: u32,
+) -> Result<(DocumentBasicInfo, Option<(u32, u32)>), String> {
+    let bytes = fs::read(input_path).map_err(|e| format!("Failed to read PDF file: {e}"))?;
+    let pdf_version = parse_pdf_header_version(&bytes).unwrap_or_else(|| "1.4".to_string());
+
+    let pdf = match Pdf::new(Arc::new(bytes)) {
+        Ok(pdf) => pdf,
+        Err(hayro::hayro_syntax::LoadPdfError::Decryption(_)) => {
+            return Err(ENCRYPTED_PDF_ERROR.to_string());
+        }
+        Err(_) => {
+            // Fall back to lopdf inspection if hayro cannot parse an unusual PDF
+            let info = inspect_pdf(input_path)?;
+            return Ok((info, None));
+        }
+    };
+
+    let pages = pdf.pages();
+    let page_count = pages.len() as u32;
+    let Some(first_page) = pages.first() else {
+        return Ok((
+            DocumentBasicInfo {
+                page_count: 0,
+                width_pt: 612.0,
+                height_pt: 792.0,
+                image_count: 0,
+                pdf_version,
+                is_encrypted: false,
+            },
+            None,
+        ));
+    };
+
+    let (page_w, page_h) = first_page.render_dimensions();
+    let info = DocumentBasicInfo {
+        page_count,
+        width_pt: f64::from(page_w),
+        height_pt: f64::from(page_h),
+        image_count: 0,
+        pdf_version,
+        is_encrypted: false,
+    };
+
+    let rendered = render_hayro_page_to_png(first_page, output_png_path, max_long_side)?;
+    Ok((info, rendered))
+}
+
+fn parse_pdf_header_version(bytes: &[u8]) -> Option<String> {
+    let head = bytes.get(..bytes.len().min(64))?;
+    let idx = head.windows(5).position(|w| w == b"%PDF-")?;
+    let ver_bytes = head.get(idx + 5..)?;
+    let ver: String = ver_bytes
+        .iter()
+        .take(6)
+        .copied()
+        .take_while(|b| b.is_ascii_digit() || *b == b'.')
+        .map(char::from)
+        .collect();
+    (!ver.is_empty()).then_some(ver)
+}
+
+fn render_hayro_page_to_png(
+    page: &hayro::hayro_syntax::page::Page<'_>,
+    output_png_path: &Path,
+    max_long_side: u32,
+) -> Result<Option<(u32, u32)>, String> {
+    let (page_w, page_h) = page.render_dimensions();
+    let long_side = page_w.max(page_h).max(1.0);
+    let scale = (max_long_side.max(64) as f32 / long_side).clamp(0.2, 4.0);
+
+    let cache = RenderCache::new();
+    let pixmap = hayro::render(
+        page,
+        &cache,
+        &InterpreterSettings::default(),
+        &RenderSettings::default(),
+        &PixmapSettings {
+            x_scale: scale,
+            y_scale: scale,
+            bg_color: WHITE,
+        },
+    );
+
+    let width = u32::from(pixmap.width());
+    let height = u32::from(pixmap.height());
+    if width == 0 || height == 0 {
+        return Ok(None);
+    }
+
+    let mut raw = Vec::with_capacity(pixmap.data().len() * 4);
+    for px in pixmap.data() {
+        if px.a == 255 || px.a == 0 {
+            raw.extend_from_slice(&[px.r, px.g, px.b, px.a]);
+        } else {
+            let alpha = 255.0 / f32::from(px.a);
+            let unpremul = |c: u8| -> u8 { (f32::from(c) * alpha + 0.5).clamp(0.0, 255.0) as u8 };
+            raw.extend_from_slice(&[unpremul(px.r), unpremul(px.g), unpremul(px.b), px.a]);
+        }
+    }
+    let Some(img) = RgbaImage::from_raw(width, height, raw) else {
+        return Ok(None);
+    };
+    if let Some(parent) = output_png_path.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("Failed to create thumbnail directory: {e}"))?;
+    }
+    img.save_with_format(output_png_path, ImageFormat::Png)
+        .map_err(|e| format!("Failed to save PDF thumbnail: {e}"))?;
+
+    Ok(Some((width, height)))
+}
+
+/// Renders page 1 of a PDF into a PNG thumbnail bounded to `max_long_side` pixels.
+/// Returns `Ok(None)` if the rasterizer cannot decode the file cleanly (without failing import).
+#[allow(dead_code)]
+pub fn render_pdf_thumbnail(
+    input_path: &Path,
+    output_png_path: &Path,
+    max_long_side: u32,
+) -> Result<Option<(u32, u32)>, String> {
+    let bytes = fs::read(input_path).map_err(|e| format!("Failed to read PDF for thumbnail: {e}"))?;
+    let Ok(pdf) = Pdf::new(Arc::new(bytes)) else {
+        return Ok(None);
+    };
+    let pages = pdf.pages();
+    let Some(first_page) = pages.first() else {
+        return Ok(None);
+    };
+    render_hayro_page_to_png(first_page, output_png_path, max_long_side)
+}
+
+fn check_cancelled(is_cancelled: &dyn Fn() -> bool) -> Result<(), String> {
+    if is_cancelled() {
+        return Err(CANCELLED_ERROR.to_string());
+    }
+    Ok(())
+}
+
+/// Core pure-Rust PDF optimization pass.
+fn optimize_pdf_from_doc(
+    base_doc: &Document,
+    options: PdfOptimizeOptions,
+    metadata: Option<&DocumentMetadataConfig>,
+    is_cancelled: &dyn Fn() -> bool,
+    on_progress: &dyn Fn(f32),
+) -> Result<OptimizeOutcome, String> {
+    check_cancelled(is_cancelled)?;
+    on_progress(10.0);
+
+    let mut doc = base_doc.clone();
+    if doc.is_encrypted() {
+        return Err(ENCRYPTED_PDF_ERROR.to_string());
+    }
+
+    if options.strip_metadata {
+        strip_pdf_metadata(&mut doc);
+    } else if let Some(meta) = metadata {
+        apply_pdf_metadata(&mut doc, meta);
+    }
+
+    if options.strip_annotations || options.strip_bookmarks || options.strip_thumbnails {
+        strip_pdf_extras(
+            &mut doc,
+            options.strip_annotations,
+            options.strip_bookmarks,
+            options.strip_thumbnails,
+        );
+    }
+
+    let smask_ids = collect_smask_object_ids(&doc);
+    let placements = if options.image_dpi.is_some() {
+        collect_image_placements(&doc)
+    } else {
+        HashMap::new()
+    };
+
+    on_progress(20.0);
+    check_cancelled(is_cancelled)?;
+
+    let stream_ids: Vec<ObjectId> = doc
+        .objects
+        .iter()
+        .filter_map(|(&id, obj)| match obj {
+            Object::Stream(_) => Some(id),
+            _ => None,
+        })
+        .collect();
+
+    let total_streams = stream_ids.len().max(1);
+    for (idx, id) in stream_ids.into_iter().enumerate() {
+        if idx % 8 == 0 {
+            check_cancelled(is_cancelled)?;
+            let pct = 20.0 + ((idx as f32 / total_streams as f32) * 55.0);
+            on_progress(pct);
+        }
+
+        let is_image = matches!(
+            doc.objects.get(&id),
+            Some(Object::Stream(s)) if stream_has_name(&s.dict, b"Subtype", b"Image")
+        );
+
+        if is_image {
+            let placement = placements.get(&id).copied();
+            let is_smask = smask_ids.contains(&id);
+            optimize_image_object(&mut doc, id, options, placement, is_smask);
+        } else {
+            optimize_non_image_stream(&mut doc, id);
+        }
+    }
+
+    on_progress(78.0);
+    check_cancelled(is_cancelled)?;
+
+    deduplicate_streams(&mut doc);
+    doc.prune_objects();
+    doc.renumber_objects();
+    doc.compress();
+
+    if parse_pdf_version(&doc.version) < (1, 5) {
+        doc.version = "1.5".to_string();
+    }
+
+    on_progress(90.0);
+    check_cancelled(is_cancelled)?;
+
+    let save_options = SaveOptions::builder()
+        .use_object_streams(true)
+        .use_xref_streams(true)
+        .compression_level(9)
+        .build();
+    let mut bytes = Vec::new();
+    doc.save_with_options(&mut bytes, save_options)
+        .map_err(|e| format!("Failed to serialize compressed PDF: {e}"))?;
+
+    on_progress(100.0);
+    Ok(OptimizeOutcome { bytes })
+}
+
+/// Compresses a PDF file in-memory (either directly or iteratively targeting a byte budget).
+pub fn compress_pdf_file(
+    input_path: &Path,
+    output_path: &Path,
+    config: &DocumentCompressionConfig,
+    is_cancelled: &dyn Fn() -> bool,
+    on_progress: &dyn Fn(f32),
+) -> Result<Option<bool>, String> {
+    let source_bytes = fs::read(input_path).map_err(|e| format!("Failed to read PDF file: {e}"))?;
+    let base_doc =
+        Document::load_mem(&source_bytes).map_err(|e| format!("Failed to parse PDF file: {e}"))?;
+    if base_doc.is_encrypted() {
+        return Err(ENCRYPTED_PDF_ERROR.to_string());
+    }
+
+    if let Some(parent) = output_path.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("Failed to create PDF output directory: {e}"))?;
+    }
+
+    let is_lossless = config.is_lossless.unwrap_or(false);
+    let grayscale = config.grayscale.unwrap_or(false);
+    let strip_metadata = config.strip_metadata.unwrap_or(true);
+    let strip_annotations = config.strip_annotations.unwrap_or(false);
+    let strip_bookmarks = config.strip_bookmarks.unwrap_or(false);
+    let strip_thumbnails = config.strip_thumbnails.unwrap_or(false);
+    let base_options = PdfOptimizeOptions {
+        quality: config.quality.clamp(1, 100),
+        image_dpi: config.image_dpi,
+        is_lossless,
+        grayscale,
+        strip_metadata,
+        strip_annotations,
+        strip_bookmarks,
+        strip_thumbnails,
+    };
+
+    if let Some(ref target) = config.target_size {
+        if is_lossless {
+            return Err("Target size is not supported with lossless PDF compression.".to_string());
+        }
+        let target_bytes = target.size_in_bytes;
+        let (best_bytes, reached) = compress_pdf_to_size(
+            &base_doc,
+            &source_bytes,
+            target_bytes,
+            base_options,
+            config.metadata.as_ref(),
+            is_cancelled,
+            on_progress,
+        )?;
+        fs::write(output_path, best_bytes)
+            .map_err(|e| format!("Failed to write compressed PDF: {e}"))?;
+        return Ok(Some(reached));
+    }
+
+    let outcome = optimize_pdf_from_doc(
+        &base_doc,
+        base_options,
+        config.metadata.as_ref(),
+        is_cancelled,
+        on_progress,
+    )?;
+
+    let has_structural_edits = strip_metadata
+        || grayscale
+        || strip_annotations
+        || strip_bookmarks
+        || strip_thumbnails
+        || config.metadata.is_some();
+
+    // In lossless mode with no edits requested, never emit a larger re-serialized copy.
+    let final_bytes = if is_lossless && !has_structural_edits && outcome.bytes.len() > source_bytes.len() {
+        source_bytes
+    } else {
+        outcome.bytes
+    };
+
+    fs::write(output_path, final_bytes)
+        .map_err(|e| format!("Failed to write compressed PDF: {e}"))?;
+    Ok(None)
+}
+
+fn compress_pdf_to_size(
+    base_doc: &Document,
+    _source_bytes: &[u8],
+    target_bytes: u64,
+    base_options: PdfOptimizeOptions,
+    metadata: Option<&DocumentMetadataConfig>,
+    is_cancelled: &dyn Fn() -> bool,
+    on_progress: &dyn Fn(f32),
+) -> Result<(Vec<u8>, bool), String> {
+    let initial_dpi = base_options.image_dpi;
+    let mut dpi_candidates: Vec<Option<u32>> = vec![initial_dpi];
+    for step_dpi in TARGET_SIZE_DPI_STEPS {
+        if initial_dpi.is_none_or(|start| step_dpi < start) {
+            dpi_candidates.push(Some(step_dpi));
+        }
+    }
+
+    let mut best_fitting: Option<Vec<u8>> = None;
+    let mut smallest_overall: Option<Vec<u8>> = None;
+    let total_tiers = dpi_candidates.len().max(1) as f32;
+
+    for (tier_idx, dpi) in dpi_candidates.into_iter().enumerate() {
+        check_cancelled(is_cancelled)?;
+        let tier_base_pct = (tier_idx as f32 / total_tiers) * 90.0;
+
+        // First probe minimum quality for this DPI tier so we don't waste binary-search steps when
+        // only a lower DPI can possibly bring embedded images under `target_bytes`.
+        let low_probe = optimize_pdf_from_doc(
+            base_doc,
+            PdfOptimizeOptions {
+                quality: TARGET_SIZE_MIN_QUALITY,
+                image_dpi: dpi,
+                is_lossless: false,
+                ..base_options
+            },
+            metadata,
+            is_cancelled,
+            &|p| on_progress(tier_base_pct + (p * 0.25 / total_tiers)),
+        )?;
+
+        update_smallest(&mut smallest_overall, &low_probe.bytes);
+
+        if low_probe.bytes.len() as u64 > target_bytes {
+            // Even lowest quality at this DPI is too big; advance to next lower DPI tier.
+            continue;
+        }
+
+        // At this DPI, lowest quality fits! Binary search highest quality `<= target_bytes`.
+        update_best_fitting(&mut best_fitting, low_probe.bytes, target_bytes);
+
+        let mut low = TARGET_SIZE_MIN_QUALITY.saturating_add(1);
+        let mut high = TARGET_SIZE_MAX_QUALITY;
+        while low <= high {
+            check_cancelled(is_cancelled)?;
+            let mid = low + (high - low) / 2;
+            let probe = optimize_pdf_from_doc(
+                base_doc,
+                PdfOptimizeOptions {
+                    quality: mid,
+                    image_dpi: dpi,
+                    is_lossless: false,
+                    ..base_options
+                },
+                metadata,
+                is_cancelled,
+                &|p| on_progress(tier_base_pct + (25.0 + p * 0.65) / total_tiers),
+            )?;
+            let probe_size = probe.bytes.len() as u64;
+            update_smallest(&mut smallest_overall, &probe.bytes);
+
+            if probe_size <= target_bytes {
+                let ratio = probe_size as f64 / target_bytes.max(1) as f64;
+                update_best_fitting(&mut best_fitting, probe.bytes, target_bytes);
+                if ratio >= TARGET_SIZE_CLOSE_ENOUGH_RATIO {
+                    break;
+                }
+                low = mid.saturating_add(1);
+            } else {
+                if mid == 0 {
+                    break;
+                }
+                high = mid - 1;
+            }
+        }
+
+        on_progress(100.0);
+        if let Some(fitting) = best_fitting {
+            return Ok((fitting, true));
+        }
+    }
+
+    on_progress(100.0);
+    let fallback = smallest_overall.ok_or_else(|| "Failed to produce PDF output.".to_string())?;
+    let reached = fallback.len() as u64 <= target_bytes;
+    Ok((fallback, reached))
+}
+
+fn update_smallest(slot: &mut Option<Vec<u8>>, candidate: &[u8]) {
+    if slot.as_ref().is_none_or(|cur| candidate.len() < cur.len()) {
+        *slot = Some(candidate.to_vec());
+    }
+}
+
+fn update_best_fitting(slot: &mut Option<Vec<u8>>, candidate: Vec<u8>, target_bytes: u64) {
+    let candidate_len = candidate.len() as u64;
+    if candidate_len <= target_bytes
+        && slot
+            .as_ref()
+            .is_none_or(|cur| candidate_len >= cur.len() as u64)
+    {
+        *slot = Some(candidate);
+    }
+}
+
+fn resolve_page_box_dimensions(doc: &Document, page_id: ObjectId) -> Option<(f64, f64)> {
+    let mut current_id = Some(page_id);
+    for _ in 0..16 {
+        let id = current_id?;
+        let dict = doc.get_dictionary(id).ok()?;
+        let box_obj = dict.get(b"CropBox").or_else(|_| dict.get(b"MediaBox"));
+        if let Ok(arr) = box_obj.and_then(Object::as_array) {
+            if arr.len() == 4 {
+                if let (Some(x0), Some(y0), Some(x1), Some(y1)) = (
+                    obj_to_f64(&arr[0]),
+                    obj_to_f64(&arr[1]),
+                    obj_to_f64(&arr[2]),
+                    obj_to_f64(&arr[3]),
+                ) {
+                    let mut w = (x1 - x0).abs();
+                    let mut h = (y1 - y0).abs();
+                    let rotate = resolve_page_rotate(doc, page_id).unwrap_or(0);
+                    if rotate % 180 == 90 {
+                        std::mem::swap(&mut w, &mut h);
+                    }
+                    if w > 0.0 && h > 0.0 {
+                        return Some((w, h));
+                    }
+                }
+            }
+        }
+        current_id = dict.get(b"Parent").and_then(Object::as_reference).ok();
+    }
+    None
+}
+
+fn resolve_page_rotate(doc: &Document, page_id: ObjectId) -> Option<i64> {
+    let mut current_id = Some(page_id);
+    for _ in 0..16 {
+        let id = current_id?;
+        let dict = doc.get_dictionary(id).ok()?;
+        if let Ok(rot) = dict.get(b"Rotate").and_then(Object::as_i64) {
+            return Some(rot.rem_euclid(360));
+        }
+        current_id = dict.get(b"Parent").and_then(Object::as_reference).ok();
+    }
+    None
+}
+
+fn obj_to_f64(obj: &Object) -> Option<f64> {
+    match obj {
+        Object::Real(v) => Some(f64::from(*v)),
+        Object::Integer(v) => Some(*v as f64),
+        _ => None,
+    }
+}
+
+fn stream_has_name(dict: &Dictionary, key: &[u8], expected: &[u8]) -> bool {
+    dict.get(key)
+        .and_then(Object::as_name)
+        .is_ok_and(|name| name == expected)
+}
+
+fn strip_pdf_metadata(doc: &mut Document) {
+    doc.trailer.remove(b"Info");
+    if let Ok(root_id) = doc.trailer.get(b"Root").and_then(Object::as_reference) {
+        if let Ok(root_dict) = doc.get_dictionary_mut(root_id) {
+            root_dict.remove(b"Metadata");
+            root_dict.remove(b"PieceInfo");
+        }
+    }
+
+    let page_ids: Vec<ObjectId> = doc.get_pages().into_values().collect();
+    for page_id in page_ids {
+        if let Ok(page_dict) = doc.get_dictionary_mut(page_id) {
+            page_dict.remove(b"Metadata");
+            page_dict.remove(b"PieceInfo");
+        }
+    }
+}
+
+fn strip_pdf_extras(
+    doc: &mut Document,
+    strip_annotations: bool,
+    strip_bookmarks: bool,
+    strip_thumbnails: bool,
+) {
+    if strip_bookmarks {
+        if let Ok(root_id) = doc.trailer.get(b"Root").and_then(Object::as_reference) {
+            if let Ok(root_dict) = doc.get_dictionary_mut(root_id) {
+                root_dict.remove(b"Outlines");
+            }
+        }
+    }
+
+    if strip_annotations || strip_thumbnails {
+        let page_ids: Vec<ObjectId> = doc.get_pages().into_values().collect();
+        for page_id in page_ids {
+            if let Ok(page_dict) = doc.get_dictionary_mut(page_id) {
+                if strip_annotations {
+                    page_dict.remove(b"Annots");
+                }
+                if strip_thumbnails {
+                    page_dict.remove(b"Thumb");
+                }
+            }
+        }
+    }
+}
+
+fn apply_pdf_metadata(doc: &mut Document, meta: &DocumentMetadataConfig) {
+    let pairs = [
+        ("Title", meta.title.as_deref()),
+        ("Author", meta.author.as_deref()),
+        ("Subject", meta.subject.as_deref()),
+        ("Keywords", meta.keywords.as_deref()),
+    ];
+    let has_any = pairs.iter().any(|(_, v)| v.is_some_and(|s| !s.is_empty()));
+    if !has_any {
+        return;
+    }
+
+    let info_id = if let Ok(id) = doc.trailer.get(b"Info").and_then(Object::as_reference) {
+        Some(id)
+    } else if pairs
+        .iter()
+        .any(|(_, v)| v.is_some_and(|s| !s.trim().is_empty()))
+    {
+        let new_id = doc.add_object(Object::Dictionary(Dictionary::new()));
+        doc.trailer.set("Info", Object::Reference(new_id));
+        Some(new_id)
+    } else {
+        None
+    };
+
+    if let Some(info_id) = info_id {
+        if let Ok(info_dict) = doc.get_dictionary_mut(info_id) {
+            for (key, value) in pairs {
+                let Some(raw) = value.filter(|s| !s.is_empty()) else {
+                    continue;
+                };
+                if raw.trim().is_empty() {
+                    // Whitespace-only clears the field (matches video/audio `metadata.removeHint`)
+                    info_dict.remove(key.as_bytes());
+                } else {
+                    info_dict.set(key, Object::string_literal(raw.trim()));
+                }
+            }
+        }
+    }
+}
+
+fn collect_smask_object_ids(doc: &Document) -> HashSet<ObjectId> {
+    let mut smasks = HashSet::new();
+    for obj in doc.objects.values() {
+        if let Object::Stream(stream) = obj {
+            if stream_has_name(&stream.dict, b"Subtype", b"Image") {
+                if let Ok(smask_id) = stream.dict.get(b"SMask").and_then(Object::as_reference) {
+                    smasks.insert(smask_id);
+                }
+            }
+        }
+    }
+    smasks
+}
+
+fn collect_image_placements(doc: &Document) -> HashMap<ObjectId, ImagePlacement> {
+    let mut placements = HashMap::new();
+    let pages = doc.get_pages();
+
+    for page_id in pages.into_values() {
+        let content_bytes = doc.get_page_content(page_id);
+        if content_bytes.is_empty() {
+            continue;
+        }
+        let Ok(content) = Content::decode(&content_bytes) else {
+            continue;
+        };
+        let xobjects = collect_page_xobjects(doc, page_id);
+        let mut visited_forms = HashSet::new();
+        walk_operations(
+            doc,
+            &content.operations,
+            &xobjects,
+            [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+            &mut placements,
+            &mut visited_forms,
+            0,
+        );
+    }
+
+    placements
+}
+
+fn collect_page_xobjects(doc: &Document, page_id: ObjectId) -> HashMap<Vec<u8>, ObjectId> {
+    let mut map = HashMap::new();
+    let Ok((direct_res, inherited_ids)) = doc.get_page_resources(page_id) else {
+        return map;
+    };
+
+    for res_id in inherited_ids.into_iter().rev() {
+        if let Ok(res_dict) = doc.get_dictionary(res_id) {
+            extract_xobjects_from_resources_dict(doc, res_dict, &mut map);
+        }
+    }
+    if let Some(res_dict) = direct_res {
+        extract_xobjects_from_resources_dict(doc, res_dict, &mut map);
+    }
+
+    map
+}
+
+fn extract_xobjects_from_resources_dict(
+    doc: &Document,
+    resources_dict: &Dictionary,
+    out: &mut HashMap<Vec<u8>, ObjectId>,
+) {
+    let Ok(xobj_entry) = resources_dict.get(b"XObject") else {
+        return;
+    };
+    let xobj_dict = match xobj_entry {
+        Object::Dictionary(d) => Some(d),
+        Object::Reference(id) => doc.get_dictionary(*id).ok(),
+        _ => None,
+    };
+    let Some(xobj_dict) = xobj_dict else {
+        return;
+    };
+    for (name, val) in xobj_dict.iter() {
+        if let Ok(target_id) = val.as_reference() {
+            out.insert(name.clone(), target_id);
+        }
+    }
+}
+
+fn mul_row_matrix(m: [f64; 6], ctm: [f64; 6]) -> [f64; 6] {
+    [
+        m[0] * ctm[0] + m[1] * ctm[2],
+        m[0] * ctm[1] + m[1] * ctm[3],
+        m[2] * ctm[0] + m[3] * ctm[2],
+        m[2] * ctm[1] + m[3] * ctm[3],
+        m[4] * ctm[0] + m[5] * ctm[2] + ctm[4],
+        m[4] * ctm[1] + m[5] * ctm[3] + ctm[5],
+    ]
+}
+
+fn walk_operations(
+    doc: &Document,
+    operations: &[lopdf::content::Operation],
+    xobjects: &HashMap<Vec<u8>, ObjectId>,
+    initial_ctm: [f64; 6],
+    placements: &mut HashMap<ObjectId, ImagePlacement>,
+    visited_forms: &mut HashSet<ObjectId>,
+    depth: usize,
+) {
+    if depth > MAX_FORM_RECURSION_DEPTH {
+        return;
+    }
+
+    let mut stack: Vec<[f64; 6]> = Vec::new();
+    let mut ctm = initial_ctm;
+
+    for op in operations {
+        match op.operator.as_str() {
+            "q" => stack.push(ctm),
+            "Q" => {
+                if let Some(prev) = stack.pop() {
+                    ctm = prev;
+                }
+            }
+            "cm" if op.operands.len() == 6 => {
+                if let (Some(a), Some(b), Some(c), Some(d), Some(e), Some(f)) = (
+                    obj_to_f64(&op.operands[0]),
+                    obj_to_f64(&op.operands[1]),
+                    obj_to_f64(&op.operands[2]),
+                    obj_to_f64(&op.operands[3]),
+                    obj_to_f64(&op.operands[4]),
+                    obj_to_f64(&op.operands[5]),
+                ) {
+                    ctm = mul_row_matrix([a, b, c, d, e, f], ctm);
+                }
+            }
+            "Do" if !op.operands.is_empty() => {
+                let Ok(name) = op.operands[0].as_name() else {
+                    continue;
+                };
+                let Some(&target_id) = xobjects.get(name) else {
+                    continue;
+                };
+                let Ok(Object::Stream(stream)) = doc.get_object(target_id) else {
+                    continue;
+                };
+
+                if stream_has_name(&stream.dict, b"Subtype", b"Image") {
+                    let width_pt = ctm[0].hypot(ctm[1]);
+                    let height_pt = ctm[2].hypot(ctm[3]);
+                    if width_pt > 0.0 && height_pt > 0.0 {
+                        placements
+                            .entry(target_id)
+                            .and_modify(|entry| {
+                                entry.max_width_pt = entry.max_width_pt.max(width_pt);
+                                entry.max_height_pt = entry.max_height_pt.max(height_pt);
+                            })
+                            .or_insert(ImagePlacement {
+                                max_width_pt: width_pt,
+                                max_height_pt: height_pt,
+                            });
+                    }
+                } else if stream_has_name(&stream.dict, b"Subtype", b"Form")
+                    && visited_forms.insert(target_id)
+                {
+                    let form_matrix = resolve_form_matrix(&stream.dict);
+                    let form_ctm = mul_row_matrix(form_matrix, ctm);
+                    let mut form_xobjects = xobjects.clone();
+                    if let Ok(res_entry) = stream.dict.get(b"Resources") {
+                        let res_dict = match res_entry {
+                            Object::Dictionary(d) => Some(d),
+                            Object::Reference(id) => doc.get_dictionary(*id).ok(),
+                            _ => None,
+                        };
+                        if let Some(d) = res_dict {
+                            extract_xobjects_from_resources_dict(doc, d, &mut form_xobjects);
+                        }
+                    }
+                    if let Ok(form_bytes) =
+                        stream.decompressed_content_with_limit(MAX_DECOMPRESSED_STREAM_BYTES)
+                    {
+                        if let Ok(form_content) = Content::decode(&form_bytes) {
+                            walk_operations(
+                                doc,
+                                &form_content.operations,
+                                &form_xobjects,
+                                form_ctm,
+                                placements,
+                                visited_forms,
+                                depth + 1,
+                            );
+                        }
+                    }
+                    visited_forms.remove(&target_id);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn resolve_form_matrix(dict: &Dictionary) -> [f64; 6] {
+    if let Ok(arr) = dict.get(b"Matrix").and_then(Object::as_array) {
+        if arr.len() == 6 {
+            if let (Some(a), Some(b), Some(c), Some(d), Some(e), Some(f)) = (
+                obj_to_f64(&arr[0]),
+                obj_to_f64(&arr[1]),
+                obj_to_f64(&arr[2]),
+                obj_to_f64(&arr[3]),
+                obj_to_f64(&arr[4]),
+                obj_to_f64(&arr[5]),
+            ) {
+                return [a, b, c, d, e, f];
+            }
+        }
+    }
+    [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+}
+
+fn resolve_supported_color_space(doc: &Document, dict: &Dictionary) -> Option<SupportedColorSpace> {
+    let cs_obj = dict.get(b"ColorSpace").ok()?;
+    resolve_color_space_object(doc, cs_obj, 0)
+}
+
+fn resolve_color_space_object(
+    doc: &Document,
+    obj: &Object,
+    depth: usize,
+) -> Option<SupportedColorSpace> {
+    if depth > 4 {
+        return None;
+    }
+    match obj {
+        Object::Name(name) => match name.as_slice() {
+            b"DeviceRGB" | b"RGB" => Some(SupportedColorSpace::Rgb),
+            b"DeviceGray" | b"G" => Some(SupportedColorSpace::Gray),
+            b"DeviceCMYK" | b"CMYK" => Some(SupportedColorSpace::Cmyk),
+            _ => None,
+        },
+        Object::Reference(id) => doc
+            .get_object(*id)
+            .ok()
+            .and_then(|inner| resolve_color_space_object(doc, inner, depth + 1)),
+        Object::Array(arr) => {
+            let first = arr.first().and_then(|o| o.as_name().ok())?;
+            if first == b"ICCBased" {
+                let profile_obj = arr.get(1)?;
+                let profile_id = profile_obj.as_reference().ok()?;
+                let Object::Stream(icc_stream) = doc.get_object(profile_id).ok()? else {
+                    return None;
+                };
+                return match icc_stream.dict.get(b"N").and_then(Object::as_i64).ok() {
+                    Some(3) => Some(SupportedColorSpace::Rgb),
+                    Some(1) => Some(SupportedColorSpace::Gray),
+                    Some(4) => Some(SupportedColorSpace::Cmyk),
+                    _ => None,
+                };
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
+fn optimize_non_image_stream(doc: &mut Document, id: ObjectId) {
+    let Some(Object::Stream(stream)) = doc.objects.get(&id) else {
+        return;
+    };
+
+    // Never touch streams already using binary media codecs or object/xref internal streams.
+    if let Ok(filters) = stream.filters() {
+        for filter in &filters {
+            if matches!(
+                *filter,
+                b"DCTDecode" | b"DCT" | b"JPXDecode" | b"JBIG2Decode" | b"CCITTFaxDecode" | b"CCF"
+            ) {
+                return;
+            }
+        }
+        // Keep predictor-filtered streams intact unless Flate recompression without predictor beats them.
+    }
+
+    let orig_len = stream.content.len();
+    let is_plain = stream.dict.get(b"Filter").is_err();
+    let Ok(raw) = stream.decompressed_content_with_limit(MAX_DECOMPRESSED_STREAM_BYTES) else {
+        return;
+    };
+    if raw.is_empty() {
+        return;
+    }
+
+    let Ok(compressed) = zlib_compress_best(&raw) else {
+        return;
+    };
+
+    if (is_plain && compressed.len() < raw.len()) || (!is_plain && compressed.len() < orig_len) {
+        if let Some(Object::Stream(mut_stream)) = doc.objects.get_mut(&id) {
+            mut_stream.dict.set("Filter", Object::Name(b"FlateDecode".to_vec()));
+            mut_stream.dict.remove(b"DecodeParms");
+            mut_stream.set_content(compressed);
+            mut_stream.allows_compression = false;
+        }
+    }
+}
+
+fn optimize_image_object(
+    doc: &mut Document,
+    id: ObjectId,
+    options: PdfOptimizeOptions,
+    placement: Option<ImagePlacement>,
+    is_smask: bool,
+) {
+    let color_space = {
+        let Some(Object::Stream(stream)) = doc.objects.get(&id) else {
+            return;
+        };
+        // Leave special masks and unusual bit depths lossless / untouched.
+        if stream.dict.get(b"ImageMask").and_then(Object::as_bool).unwrap_or(false)
+            || stream.dict.get(b"Mask").is_ok()
+            || stream.dict.get(b"Decode").is_ok()
+        {
+            optimize_non_image_stream(doc, id);
+            return;
+        }
+        let bpc = stream
+            .dict
+            .get(b"BitsPerComponent")
+            .and_then(Object::as_i64)
+            .unwrap_or(8);
+        if bpc != 8 {
+            optimize_non_image_stream(doc, id);
+            return;
+        }
+        match resolve_supported_color_space(doc, &stream.dict) {
+            Some(cs) => cs,
+            None => {
+                optimize_non_image_stream(doc, id);
+                return;
+            }
+        }
+    };
+
+    let Some(Object::Stream(stream)) = doc.objects.get(&id) else {
+        return;
+    };
+
+    let Ok(width_i64) = stream.dict.get(b"Width").and_then(Object::as_i64) else {
+        return;
+    };
+    let Ok(height_i64) = stream.dict.get(b"Height").and_then(Object::as_i64) else {
+        return;
+    };
+    if width_i64 <= 0 || height_i64 <= 0 {
+        return;
+    }
+    let orig_w = width_i64 as u32;
+    let orig_h = height_i64 as u32;
+
+    let filters = stream.filters().unwrap_or_default();
+    let is_dct = filters.len() == 1 && matches!(filters[0], b"DCTDecode" | b"DCT");
+    let has_specialized_codec = filters
+        .iter()
+        .any(|f| matches!(*f, b"JPXDecode" | b"JBIG2Decode" | b"CCITTFaxDecode" | b"CCF"));
+
+    if has_specialized_codec {
+        return;
+    }
+
+    let (target_w, target_h) = compute_target_image_dimensions(orig_w, orig_h, options.image_dpi, placement);
+    let will_downsample = target_w < orig_w || target_h < orig_h;
+    let convert_to_gray =
+        options.grayscale && !is_smask && color_space != SupportedColorSpace::Gray;
+    let target_color_space = if convert_to_gray {
+        SupportedColorSpace::Gray
+    } else if color_space == SupportedColorSpace::Cmyk {
+        SupportedColorSpace::Rgb
+    } else {
+        color_space
+    };
+    let needs_color_space_update =
+        convert_to_gray || color_space == SupportedColorSpace::Cmyk;
+    let orig_stream_len = stream.content.len();
+
+    // Soft masks (alpha channels) stay crisp as lossless Flate; only downsample when DPI demands it.
+    if is_smask || options.is_lossless {
+        if is_dct && !will_downsample && !convert_to_gray {
+            return;
+        }
+        if !will_downsample && !convert_to_gray {
+            optimize_non_image_stream(doc, id);
+            return;
+        }
+        let Ok(dyn_img) = decode_pdf_image_to_dynamic(stream, orig_w, orig_h, color_space, is_dct) else {
+            optimize_non_image_stream(doc, id);
+            return;
+        };
+        let resized = if will_downsample {
+            dyn_img.resize_exact(target_w, target_h, FilterType::Lanczos3)
+        } else {
+            dyn_img
+        };
+        let raw_samples = dynamic_to_raw_samples(&resized, target_color_space);
+        let Ok(flate_bytes) = zlib_compress_best(&raw_samples) else {
+            return;
+        };
+        if convert_to_gray || flate_bytes.len() < orig_stream_len {
+            if let Some(Object::Stream(mut_stream)) = doc.objects.get_mut(&id) {
+                mut_stream.dict.set("Width", target_w as i64);
+                mut_stream.dict.set("Height", target_h as i64);
+                mut_stream.dict.set("BitsPerComponent", 8i64);
+                if needs_color_space_update {
+                    let cs_name = match target_color_space {
+                        SupportedColorSpace::Gray => b"DeviceGray".to_vec(),
+                        _ => b"DeviceRGB".to_vec(),
+                    };
+                    mut_stream.dict.set("ColorSpace", Object::Name(cs_name));
+                }
+                mut_stream
+                    .dict
+                    .set("Filter", Object::Name(b"FlateDecode".to_vec()));
+                mut_stream.dict.remove(b"DecodeParms");
+                mut_stream.set_content(flate_bytes);
+                mut_stream.allows_compression = false;
+            }
+        }
+        return;
+    }
+
+    // Tiny images (spacers, 1px gradients, small icons) look better & pack tighter as Flate than JPEG.
+    if u64::from(orig_w) * u64::from(orig_h) < u64::from(MIN_JPEG_RECOMPRESS_PIXELS)
+        && !will_downsample
+        && !convert_to_gray
+    {
+        optimize_non_image_stream(doc, id);
+        return;
+    }
+
+    let Ok(dyn_img) = decode_pdf_image_to_dynamic(stream, orig_w, orig_h, color_space, is_dct) else {
+        optimize_non_image_stream(doc, id);
+        return;
+    };
+
+    let candidate_img = if will_downsample {
+        dyn_img.resize_exact(target_w, target_h, FilterType::Lanczos3)
+    } else {
+        dyn_img
+    };
+
+    let Ok(jpeg_bytes) = encode_dynamic_to_jpeg(&candidate_img, target_color_space, options.quality) else {
+        optimize_non_image_stream(doc, id);
+        return;
+    };
+
+    // Also try lossless Flate at the candidate dimensions so vector-like screenshots don't accidentally
+    // swell when JPEG isn't optimal.
+    let raw_samples = dynamic_to_raw_samples(&candidate_img, target_color_space);
+    let flate_candidate = zlib_compress_best(&raw_samples).ok();
+
+    let (best_bytes, best_filter) = match flate_candidate {
+        Some(ref flate) if flate.len() < jpeg_bytes.len() => (flate.as_slice(), b"FlateDecode".as_slice()),
+        _ => (jpeg_bytes.as_slice(), b"DCTDecode".as_slice()),
+    };
+
+    if convert_to_gray || best_bytes.len() < orig_stream_len {
+        if let Some(Object::Stream(mut_stream)) = doc.objects.get_mut(&id) {
+            mut_stream.dict.set("Width", target_w as i64);
+            mut_stream.dict.set("Height", target_h as i64);
+            mut_stream.dict.set("BitsPerComponent", 8i64);
+            if convert_to_gray {
+                mut_stream
+                    .dict
+                    .set("ColorSpace", Object::Name(b"DeviceGray".to_vec()));
+            }
+            mut_stream.dict.set("Filter", Object::Name(best_filter.to_vec()));
+            mut_stream.dict.remove(b"DecodeParms");
+            mut_stream.set_content(best_bytes.to_vec());
+            mut_stream.allows_compression = false;
+        }
+    }
+}
+
+fn compute_target_image_dimensions(
+    orig_w: u32,
+    orig_h: u32,
+    image_dpi: Option<u32>,
+    placement: Option<ImagePlacement>,
+) -> (u32, u32) {
+    let (Some(dpi), Some(place)) = (image_dpi, placement) else {
+        return (orig_w, orig_h);
+    };
+    if dpi == 0 || place.max_width_pt <= 0.0 || place.max_height_pt <= 0.0 {
+        return (orig_w, orig_h);
+    }
+
+    let req_w = ((place.max_width_pt / 72.0) * f64::from(dpi)).ceil().max(1.0) as u32;
+    let req_h = ((place.max_height_pt / 72.0) * f64::from(dpi)).ceil().max(1.0) as u32;
+
+    // Avoid resampling images that are already within ~10% of the target DPI.
+    let exceeds_w = u64::from(orig_w) * 10 > u64::from(req_w) * 11;
+    let exceeds_h = u64::from(orig_h) * 10 > u64::from(req_h) * 11;
+    if !exceeds_w && !exceeds_h {
+        return (orig_w, orig_h);
+    }
+
+    (req_w.clamp(1, orig_w), req_h.clamp(1, orig_h))
+}
+
+fn has_adobe_app14_marker(jpeg: &[u8]) -> bool {
+    let head = &jpeg[..jpeg.len().min(8192)];
+    head.windows(6).any(|w| w == b"Adobe\0")
+}
+
+fn decode_pdf_image_to_dynamic(
+    stream: &Stream,
+    width: u32,
+    height: u32,
+    color_space: SupportedColorSpace,
+    is_dct: bool,
+) -> Result<DynamicImage, String> {
+    if is_dct {
+        if color_space == SupportedColorSpace::Cmyk {
+            use zune_jpeg::zune_core::colorspace::ColorSpace;
+            use zune_jpeg::zune_core::options::DecoderOptions;
+
+            let mut header_decoder = zune_jpeg::JpegDecoder::new(&stream.content);
+            header_decoder
+                .decode_headers()
+                .map_err(|e| format!("Failed to read CMYK JPEG headers: {e:?}"))?;
+            let input_cs = header_decoder
+                .get_input_colorspace()
+                .unwrap_or(ColorSpace::CMYK);
+            let out_cs = if input_cs == ColorSpace::YCCK {
+                ColorSpace::YCCK
+            } else {
+                ColorSpace::CMYK
+            };
+
+            let opts = DecoderOptions::default().jpeg_set_out_colorspace(out_cs);
+            let mut decoder = zune_jpeg::JpegDecoder::new_with_options(&stream.content, opts);
+            let raw = decoder
+                .decode()
+                .map_err(|e| format!("Failed to decode CMYK/YCCK JPEG PDF XObject: {e:?}"))?;
+            let (dec_w, dec_h) = decoder
+                .dimensions()
+                .ok_or_else(|| "Missing CMYK JPEG dimensions".to_string())?;
+            let adobe_inverted = has_adobe_app14_marker(&stream.content);
+            let mut rgb = Vec::with_capacity(dec_w * dec_h * 3);
+
+            for chunk in raw.chunks_exact(4) {
+                let (c, m, y, k) = if out_cs == ColorSpace::YCCK {
+                    // Convert YCbCr -> RGB first; in Adobe YCCK, those RGB values ARE inverted (C, M, Y)
+                    let y_val = f32::from(chunk[0]);
+                    let cb = f32::from(chunk[1]) - 128.0;
+                    let cr = f32::from(chunk[2]) - 128.0;
+                    let r_ycc = (y_val + 1.402 * cr).clamp(0.0, 255.0) as u32;
+                    let g_ycc = (y_val - 0.344136 * cb - 0.714136 * cr).clamp(0.0, 255.0) as u32;
+                    let b_ycc = (y_val + 1.772 * cb).clamp(0.0, 255.0) as u32;
+                    let k_raw = u32::from(chunk[3]);
+                    if adobe_inverted {
+                        (r_ycc, g_ycc, b_ycc, 255 - k_raw)
+                    } else {
+                        (255 - r_ycc, 255 - g_ycc, 255 - b_ycc, 255 - k_raw)
+                    }
+                } else if adobe_inverted {
+                    // Adobe APP14 CMYK: 255 = no ink, 0 = full ink
+                    (
+                        u32::from(chunk[0]),
+                        u32::from(chunk[1]),
+                        u32::from(chunk[2]),
+                        u32::from(chunk[3]),
+                    )
+                } else {
+                    // Standard PDF DeviceCMYK: 0 = no ink, 255 = full ink
+                    (
+                        255u32 - u32::from(chunk[0]),
+                        255u32 - u32::from(chunk[1]),
+                        255u32 - u32::from(chunk[2]),
+                        255u32 - u32::from(chunk[3]),
+                    )
+                };
+                rgb.push(((c * k) / 255) as u8);
+                rgb.push(((m * k) / 255) as u8);
+                rgb.push(((y * k) / 255) as u8);
+            }
+            return RgbImage::from_raw(dec_w as u32, dec_h as u32, rgb)
+                .map(DynamicImage::ImageRgb8)
+                .ok_or_else(|| "Invalid CMYK JPEG RGB buffer".to_string());
+        }
+        return image::load_from_memory_with_format(&stream.content, ImageFormat::Jpeg)
+            .map_err(|e| format!("Failed to decode JPEG PDF XObject: {e}"));
+    }
+
+    let decoded = stream
+        .decompressed_content_with_limit(MAX_DECOMPRESSED_STREAM_BYTES)
+        .map_err(|e| format!("Failed to decompress PDF image stream: {e}"))?;
+
+    let channels = match color_space {
+        SupportedColorSpace::Rgb => 3usize,
+        SupportedColorSpace::Gray => 1usize,
+        SupportedColorSpace::Cmyk => 4usize,
+    };
+    let expected_len = width as usize * height as usize * channels;
+    if decoded.len() < expected_len {
+        return Err(format!(
+            "PDF image buffer shorter than expected ({} < {})",
+            decoded.len(),
+            expected_len
+        ));
+    }
+
+    match color_space {
+        SupportedColorSpace::Rgb => RgbImage::from_raw(width, height, decoded[..expected_len].to_vec())
+            .map(DynamicImage::ImageRgb8)
+            .ok_or_else(|| "Invalid RGB dimensions".to_string()),
+        SupportedColorSpace::Gray => {
+            GrayImage::from_raw(width, height, decoded[..expected_len].to_vec())
+                .map(DynamicImage::ImageLuma8)
+                .ok_or_else(|| "Invalid Grayscale dimensions".to_string())
+        }
+        SupportedColorSpace::Cmyk => {
+            let mut rgb = Vec::with_capacity(width as usize * height as usize * 3);
+            for chunk in decoded[..expected_len].chunks_exact(4) {
+                let c = 255u32 - u32::from(chunk[0]);
+                let m = 255u32 - u32::from(chunk[1]);
+                let y = 255u32 - u32::from(chunk[2]);
+                let k = 255u32 - u32::from(chunk[3]);
+                rgb.push(((c * k) / 255) as u8);
+                rgb.push(((m * k) / 255) as u8);
+                rgb.push(((y * k) / 255) as u8);
+            }
+            RgbImage::from_raw(width, height, rgb)
+                .map(DynamicImage::ImageRgb8)
+                .ok_or_else(|| "Invalid CMYK dimensions".to_string())
+        }
+    }
+}
+
+fn dynamic_to_raw_samples(img: &DynamicImage, color_space: SupportedColorSpace) -> Vec<u8> {
+    match color_space {
+        SupportedColorSpace::Rgb | SupportedColorSpace::Cmyk => img.to_rgb8().into_raw(),
+        SupportedColorSpace::Gray => img.to_luma8().into_raw(),
+    }
+}
+
+fn encode_dynamic_to_jpeg(
+    img: &DynamicImage,
+    color_space: SupportedColorSpace,
+    quality: u8,
+) -> Result<Vec<u8>, String> {
+    let mut out = Vec::new();
+    let mut encoder = JpegEncoder::new_with_quality(&mut out, quality.clamp(1, 100));
+    match color_space {
+        SupportedColorSpace::Rgb | SupportedColorSpace::Cmyk => {
+            let rgb = img.to_rgb8();
+            encoder
+                .encode_image(&rgb)
+                .map_err(|e| format!("Failed to encode RGB JPEG: {e}"))?;
+        }
+        SupportedColorSpace::Gray => {
+            let gray = img.to_luma8();
+            encoder
+                .encode_image(&gray)
+                .map_err(|e| format!("Failed to encode Grayscale JPEG: {e}"))?;
+        }
+    }
+    Ok(out)
+}
+
+fn zlib_compress_best(raw: &[u8]) -> Result<Vec<u8>, String> {
+    let mut encoder = ZlibEncoder::new(Vec::new(), Compression::best());
+    encoder
+        .write_all(raw)
+        .map_err(|e| format!("Flate compression failed: {e}"))?;
+    encoder
+        .finish()
+        .map_err(|e| format!("Flate finish failed: {e}"))
+}
+
+fn parse_pdf_version(version: &str) -> (u32, u32) {
+    let mut parts = version.split('.');
+    let major = parts.next().and_then(|p| p.parse::<u32>().ok()).unwrap_or(1);
+    let minor = parts.next().and_then(|p| p.parse::<u32>().ok()).unwrap_or(4);
+    (major, minor)
+}
+
+fn deduplicate_streams(doc: &mut Document) {
+    let mut seen: HashMap<[u8; 32], ObjectId> = HashMap::new();
+    let mut remap: HashMap<ObjectId, ObjectId> = HashMap::new();
+
+    let ordered_ids: Vec<ObjectId> = doc.objects.keys().copied().collect();
+    for id in ordered_ids {
+        let Some(Object::Stream(stream)) = doc.objects.get(&id) else {
+            continue;
+        };
+        let digest = hash_stream_signature(stream);
+        if let Some(&canonical_id) = seen.get(&digest) {
+            if canonical_id != id {
+                remap.insert(id, canonical_id);
+            }
+        } else {
+            seen.insert(digest, id);
+        }
+    }
+
+    if remap.is_empty() {
+        return;
+    }
+
+    for object in doc.objects.values_mut() {
+        rewrite_references(object, &remap);
+    }
+    rewrite_references_in_dict(&mut doc.trailer, &remap);
+}
+
+fn hash_stream_signature(stream: &Stream) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    hasher.update((stream.content.len() as u64).to_le_bytes());
+    hasher.update(&stream.content);
+
+    // Hash dictionary canonically excluding `/Length` so identical streams match regardless of key order.
+    let mut entries: BTreeMap<&[u8], &Object> = BTreeMap::new();
+    for (k, v) in stream.dict.iter() {
+        if k.as_slice() != b"Length" {
+            entries.insert(k.as_slice(), v);
+        }
+    }
+    for (k, v) in entries {
+        hasher.update((k.len() as u32).to_le_bytes());
+        hasher.update(k);
+        hash_object_value(&mut hasher, v);
+    }
+
+    hasher.finalize().into()
+}
+
+fn hash_object_value(hasher: &mut Sha256, obj: &Object) {
+    match obj {
+        Object::Null => hasher.update(b"N"),
+        Object::Boolean(b) => hasher.update(if *b { b"B1" } else { b"B0" }),
+        Object::Integer(i) => {
+            hasher.update(b"I");
+            hasher.update(i.to_le_bytes());
+        }
+        Object::Real(r) => {
+            hasher.update(b"R");
+            hasher.update(r.to_bits().to_le_bytes());
+        }
+        Object::Name(n) => {
+            hasher.update(b"M");
+            hasher.update((n.len() as u32).to_le_bytes());
+            hasher.update(n);
+        }
+        Object::String(s, _) => {
+            hasher.update(b"S");
+            hasher.update((s.len() as u32).to_le_bytes());
+            hasher.update(s);
+        }
+        Object::Reference(id) => {
+            hasher.update(b"P");
+            hasher.update(id.0.to_le_bytes());
+            hasher.update(id.1.to_le_bytes());
+        }
+        Object::Array(arr) => {
+            hasher.update(b"A");
+            hasher.update((arr.len() as u32).to_le_bytes());
+            for item in arr {
+                hash_object_value(hasher, item);
+            }
+        }
+        Object::Dictionary(dict) => {
+            hasher.update(b"D");
+            let mut entries: BTreeMap<&[u8], &Object> = BTreeMap::new();
+            for (k, v) in dict.iter() {
+                entries.insert(k.as_slice(), v);
+            }
+            for (k, v) in entries {
+                hasher.update((k.len() as u32).to_le_bytes());
+                hasher.update(k);
+                hash_object_value(hasher, v);
+            }
+        }
+        Object::Stream(_) => hasher.update(b"X"),
+    }
+}
+
+fn rewrite_references(obj: &mut Object, remap: &HashMap<ObjectId, ObjectId>) {
+    match obj {
+        Object::Reference(id) => {
+            while let Some(&target) = remap.get(id) {
+                if target == *id {
+                    break;
+                }
+                *id = target;
+            }
+        }
+        Object::Array(arr) => {
+            for item in arr.iter_mut() {
+                rewrite_references(item, remap);
+            }
+        }
+        Object::Dictionary(dict) => rewrite_references_in_dict(dict, remap),
+        Object::Stream(stream) => rewrite_references_in_dict(&mut stream.dict, remap),
+        _ => {}
+    }
+}
+
+fn rewrite_references_in_dict(dict: &mut Dictionary, remap: &HashMap<ObjectId, ObjectId>) {
+    for (_, val) in dict.iter_mut() {
+        rewrite_references(val, remap);
+    }
+}
+
+/// Async Tauri compressor managing output asset paths, cancellation listeners, and blocking execution.
+pub struct DocumentCompressor {
+    app: AppHandle,
+    assets_dir: PathBuf,
+}
+
+impl DocumentCompressor {
+    pub fn new(app: &AppHandle) -> Result<Self, String> {
+        let assets_dir = ensure_assets_dir(app)?;
+        Ok(Self {
+            app: app.to_owned(),
+            assets_dir,
+        })
+    }
+
+    pub async fn compress_document(
+        &self,
+        config: &DocumentCompressionConfig,
+        batch_id: Option<&str>,
+        on_progress: impl Fn(f32) + Send + Sync + 'static,
+    ) -> Result<DocumentCompressionResult, String> {
+        let output_ext = normalize_document_extension(&config.convert_to_extension);
+        let output_filename = format!("{}.{}", config.document_id, output_ext);
+        let output_path = self.assets_dir.join(&output_filename);
+
+        let cancel_flag = Arc::new(AtomicBool::new(false));
+        let cancel_ids = [
+            config.document_id.clone(),
+            batch_id.unwrap_or(&config.document_id).to_string(),
+        ];
+
+        let cancel_flag_clone = Arc::clone(&cancel_flag);
+        let listener_id = self.app.listen_any(
+            CustomEvents::CancelInProgressCompression.as_ref(),
+            move |event| {
+                if let Ok(payload) =
+                    serde_json::from_str::<CancelInProgressCompressionPayload>(event.payload())
+                {
+                    if cancel_ids.iter().any(|id| payload.ids.contains(id)) {
+                        cancel_flag_clone.store(true, Ordering::Relaxed);
+                    }
+                }
+            },
+        );
+        let _guard = EventListenerGuard::for_app(self.app.clone(), listener_id);
+
+        let input_path = PathBuf::from(&config.document_path);
+        let output_path_clone = output_path.clone();
+        let config_clone = config.clone();
+        let cancel_for_worker = Arc::clone(&cancel_flag);
+
+        let join_result = tokio::task::spawn_blocking(move || {
+            compress_pdf_file(
+                &input_path,
+                &output_path_clone,
+                &config_clone,
+                &|| cancel_for_worker.load(Ordering::Relaxed),
+                &on_progress,
+            )
+        })
+        .await
+        .map_err(|e| format!("PDF compression task failed: {e}"))?;
+
+        let is_target_size_reached = match join_result {
+            Ok(reached) => reached,
+            Err(err) => {
+                let _ = fs::remove_file(&output_path);
+                return Err(err);
+            }
+        };
+
+        let output_str = output_path.to_string_lossy().into_owned();
+        let file_metadata = Some(get_file_metadata(&output_str)?);
+
+        Ok(DocumentCompressionResult {
+            document_id: config.document_id.clone(),
+            file_name: output_filename,
+            file_path: output_str,
+            file_metadata,
+            is_target_size_reached,
+        })
+    }
+}
+
+fn normalize_document_extension(ext: &str) -> String {
+    let trimmed = ext.trim().trim_start_matches('.').to_ascii_lowercase();
+    if trimmed.is_empty() || trimmed == "same as input" {
+        "pdf".to_string()
+    } else {
+        trimmed
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::domain::DocumentTargetSize;
+    use lopdf::content::Operation;
+    use lopdf::{Stream, dictionary};
+    use nanoid::nanoid;
+
+    struct Fixture {
+        root: PathBuf,
+    }
+
+    impl Fixture {
+        fn new() -> Self {
+            let root = std::env::temp_dir().join(format!("compresso-doc-test-{}", nanoid!()));
+            fs::create_dir_all(&root).unwrap();
+            Self { root }
+        }
+
+        fn path(&self, name: &str) -> PathBuf {
+            self.root.join(name)
+        }
+    }
+
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.root);
+        }
+    }
+
+    fn build_synthetic_pdf(
+        path: &Path,
+        page_count: usize,
+        img_w: u32,
+        img_h: u32,
+        include_metadata: bool,
+        duplicate_image: bool,
+    ) {
+        let mut doc = Document::with_version("1.4");
+        let pages_id = doc.new_object_id();
+
+        let mut rgb = Vec::with_capacity((img_w * img_h * 3) as usize);
+        for y in 0..img_h {
+            for x in 0..img_w {
+                let r = ((x * 255) / img_w.max(1)) as u8;
+                let g = ((y * 255) / img_h.max(1)) as u8;
+                let b = (((x ^ y) * 255) / img_w.max(1)) as u8;
+                rgb.extend_from_slice(&[r, g, b]);
+            }
+        }
+
+        let make_image_stream = |raw: &[u8]| {
+            Stream::new(
+                dictionary! {
+                    "Type" => "XObject",
+                    "Subtype" => "Image",
+                    "Width" => img_w as i64,
+                    "Height" => img_h as i64,
+                    "ColorSpace" => "DeviceRGB",
+                    "BitsPerComponent" => 8,
+                },
+                raw.to_vec(),
+            )
+        };
+
+        let img1_id = doc.add_object(make_image_stream(&rgb));
+        let img2_id = if duplicate_image {
+            doc.add_object(make_image_stream(&rgb))
+        } else {
+            img1_id
+        };
+
+        let mut page_ids = Vec::with_capacity(page_count);
+        for page_idx in 0..page_count {
+            let xobj_id = if page_idx % 2 == 0 { img1_id } else { img2_id };
+            // Draw image inside a 2 x 2 inch (144 x 144 pt) box on US Letter page.
+            let content = Content {
+                operations: vec![
+                    Operation::new("q", vec![]),
+                    Operation::new(
+                        "cm",
+                        vec![
+                            144.into(),
+                            0.into(),
+                            0.into(),
+                            144.into(),
+                            50.into(),
+                            500.into(),
+                        ],
+                    ),
+                    Operation::new("Do", vec![Object::Name(b"Im0".to_vec())]),
+                    Operation::new("Q", vec![]),
+                ],
+            };
+            let content_id = doc.add_object(Stream::new(dictionary! {}, content.encode().unwrap()));
+            let resources_id = doc.add_object(dictionary! {
+                "XObject" => dictionary! {
+                    "Im0" => xobj_id,
+                }
+            });
+            let page_id = doc.add_object(dictionary! {
+                "Type" => "Page",
+                "Parent" => pages_id,
+                "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
+                "Resources" => resources_id,
+                "Contents" => content_id,
+            });
+            page_ids.push(page_id);
+        }
+
+        let kids: Vec<Object> = page_ids.iter().map(|&id| id.into()).collect();
+        doc.objects.insert(
+            pages_id,
+            dictionary! {
+                "Type" => "Pages",
+                "Kids" => kids,
+                "Count" => page_count as i64,
+            }
+            .into(),
+        );
+
+        let mut catalog = dictionary! {
+            "Type" => "Catalog",
+            "Pages" => pages_id,
+        };
+        if include_metadata {
+            let xmp = Stream::new(
+                dictionary! { "Type" => "Metadata", "Subtype" => "XML" },
+                b"<?xpacket?><x:xmpmeta>Synthetic Metadata Blob For Stripping Test</x:xmpmeta>".to_vec(),
+            );
+            let meta_id = doc.add_object(xmp);
+            catalog.set("Metadata", meta_id);
+            let info_id = doc.add_object(dictionary! {
+                "Producer" => Object::string_literal("TestGenerator"),
+                "Author" => Object::string_literal("CompressO Test"),
+            });
+            doc.trailer.set("Info", info_id);
+        }
+        let catalog_id = doc.add_object(catalog);
+        doc.trailer.set("Root", catalog_id);
+
+        doc.save(path).unwrap();
+    }
+
+    #[test]
+    fn inspects_and_renders_thumbnail_for_pdf() {
+        let dir = Fixture::new();
+        let pdf_path = dir.path("sample.pdf");
+        let thumb_path = dir.path("thumb.png");
+        build_synthetic_pdf(&pdf_path, 3, 400, 400, true, false);
+
+        let info = inspect_pdf(&pdf_path).unwrap();
+        assert_eq!(info.page_count, 3);
+        assert_eq!(info.image_count, 1);
+        assert!(!info.is_encrypted);
+        assert!((info.width_pt - 612.0).abs() < 0.01);
+        assert!((info.height_pt - 792.0).abs() < 0.01);
+
+        let rendered = render_pdf_thumbnail(&pdf_path, &thumb_path, 320).unwrap();
+        assert!(rendered.is_some());
+        let (w, h) = rendered.unwrap();
+        assert!(w.max(h) <= 325);
+        assert!(thumb_path.exists());
+    }
+
+    #[test]
+    fn lossy_and_dpi_compression_shrinks_pdf_dramatically() {
+        let dir = Fixture::new();
+        let input_path = dir.path("big.pdf");
+        let out_lossy = dir.path("lossy.pdf");
+        let out_ebook = dir.path("ebook.pdf");
+
+        // 800x800 px in a 2x2 inch box = 400 DPI source image, duplicated on 2 pages + XMP metadata
+        build_synthetic_pdf(&input_path, 2, 800, 800, true, true);
+        let orig_len = fs::metadata(&input_path).unwrap().len();
+
+        let cfg_lossy = DocumentCompressionConfig {
+            document_id: "doc-1".to_string(),
+            document_path: input_path.to_string_lossy().into_owned(),
+            convert_to_extension: "pdf".to_string(),
+            is_lossless: Some(false),
+            quality: 75,
+            image_dpi: None,
+            strip_metadata: Some(true),
+            target_size: None,
+            ..Default::default()
+        };
+        compress_pdf_file(&input_path, &out_lossy, &cfg_lossy, &|| false, &|_| {}).unwrap();
+        let lossy_len = fs::metadata(&out_lossy).unwrap().len();
+        assert!(
+            lossy_len < orig_len / 5,
+            "Expected dramatic reduction: {lossy_len} vs {orig_len}"
+        );
+
+        let cfg_ebook = DocumentCompressionConfig {
+            image_dpi: Some(72),
+            ..cfg_lossy
+        };
+        compress_pdf_file(&input_path, &out_ebook, &cfg_ebook, &|| false, &|_| {}).unwrap();
+        let ebook_len = fs::metadata(&out_ebook).unwrap().len();
+        assert!(
+            ebook_len < lossy_len,
+            "72 DPI should produce even smaller output ({ebook_len}) than full-res JPEG ({lossy_len})"
+        );
+
+        // Verify output reloads validly and metadata was stripped.
+        let reloaded = Document::load(&out_ebook).unwrap();
+        assert_eq!(reloaded.get_pages().len(), 2);
+        assert!(reloaded.trailer.get(b"Info").is_err());
+    }
+
+    #[test]
+    fn lossless_and_target_size_compression_behave_correctly() {
+        let dir = Fixture::new();
+        let input_path = dir.path("raw.pdf");
+        let out_lossless = dir.path("lossless.pdf");
+        let out_target = dir.path("target.pdf");
+
+        build_synthetic_pdf(&input_path, 2, 600, 600, true, true);
+        let orig_len = fs::metadata(&input_path).unwrap().len();
+
+        let cfg_lossless = DocumentCompressionConfig {
+            document_id: "doc-2".to_string(),
+            document_path: input_path.to_string_lossy().into_owned(),
+            convert_to_extension: "pdf".to_string(),
+            is_lossless: Some(true),
+            quality: 80,
+            image_dpi: None,
+            strip_metadata: Some(true),
+            target_size: None,
+            ..Default::default()
+        };
+        compress_pdf_file(&input_path, &out_lossless, &cfg_lossless, &|| false, &|_| {}).unwrap();
+        let lossless_len = fs::metadata(&out_lossless).unwrap().len();
+        assert!(
+            lossless_len < orig_len,
+            "Lossless Flate + dedup ({lossless_len}) should beat raw duplicated PDF ({orig_len})"
+        );
+
+        // Target 25 KB
+        let target_bytes = 25 * 1024;
+        let cfg_target = DocumentCompressionConfig {
+            document_id: "doc-3".to_string(),
+            document_path: input_path.to_string_lossy().into_owned(),
+            convert_to_extension: "pdf".to_string(),
+            is_lossless: Some(false),
+            quality: 80,
+            image_dpi: None,
+            strip_metadata: Some(true),
+            target_size: Some(DocumentTargetSize {
+                size_in_bytes: target_bytes,
+            }),
+            ..Default::default()
+        };
+        let reached =
+            compress_pdf_file(&input_path, &out_target, &cfg_target, &|| false, &|_| {}).unwrap();
+        assert_eq!(reached, Some(true));
+        let target_len = fs::metadata(&out_target).unwrap().len();
+        assert!(
+            target_len <= target_bytes,
+            "Target output ({target_len}) must fit within {target_bytes}"
+        );
+    }
+
+    #[test]
+    fn cancellation_aborts_cleanly_and_leaves_no_output() {
+        let dir = Fixture::new();
+        let input_path = dir.path("cancel.pdf");
+        let output_path = dir.path("should_not_exist.pdf");
+        build_synthetic_pdf(&input_path, 1, 200, 200, false, false);
+
+        let cfg = DocumentCompressionConfig {
+            document_id: "doc-cancel".to_string(),
+            document_path: input_path.to_string_lossy().into_owned(),
+            convert_to_extension: "pdf".to_string(),
+            is_lossless: Some(false),
+            quality: 75,
+            image_dpi: None,
+            strip_metadata: Some(true),
+            target_size: None,
+            ..Default::default()
+        };
+        let res = compress_pdf_file(&input_path, &output_path, &cfg, &|| true, &|_| {});
+        assert!(res.is_err());
+        assert!(!output_path.exists());
+    }
+
+    #[test]
+    fn grayscale_strip_extras_and_metadata_edit_work() {
+        let dir = Fixture::new();
+        let input_path = dir.path("color.pdf");
+        let out_path = dir.path("gray_meta.pdf");
+        build_synthetic_pdf(&input_path, 1, 400, 400, false, false);
+
+        let cfg = DocumentCompressionConfig {
+            document_id: "doc-gray".to_string(),
+            document_path: input_path.to_string_lossy().into_owned(),
+            convert_to_extension: "pdf".to_string(),
+            is_lossless: Some(false),
+            quality: 60,
+            grayscale: Some(true),
+            strip_metadata: Some(false),
+            strip_annotations: Some(true),
+            strip_bookmarks: Some(true),
+            strip_thumbnails: Some(true),
+            metadata: Some(DocumentMetadataConfig {
+                title: Some("Quarterly Report".to_string()),
+                author: Some("CompressO".to_string()),
+                subject: Some("Finance".to_string()),
+                keywords: Some("pdf, rust".to_string()),
+            }),
+            ..Default::default()
+        };
+
+        compress_pdf_file(&input_path, &out_path, &cfg, &|| false, &|_| {}).unwrap();
+        let reloaded = Document::load(&out_path).unwrap();
+
+        // Verify metadata was written to /Info
+        let info_id = reloaded.trailer.get(b"Info").unwrap().as_reference().unwrap();
+        let info_dict = reloaded.get_dictionary(info_id).unwrap();
+        assert_eq!(
+            info_dict.get(b"Title").unwrap().as_str().unwrap(),
+            b"Quarterly Report"
+        );
+        assert_eq!(
+            info_dict.get(b"Author").unwrap().as_str().unwrap(),
+            b"CompressO"
+        );
+
+        // Verify image stream was converted to DeviceGray
+        let has_gray_image = reloaded.objects.values().any(|obj| {
+            matches!(
+                obj,
+                Object::Stream(s)
+                    if stream_has_name(&s.dict, b"Subtype", b"Image")
+                        && stream_has_name(&s.dict, b"ColorSpace", b"DeviceGray")
+            )
+        });
+        assert!(has_gray_image, "Expected embedded image to be converted to DeviceGray");
+    }
+}

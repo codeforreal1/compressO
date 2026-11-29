@@ -1,5 +1,10 @@
 import type { SaveLocation } from '@/stores/settingsStore'
-import type { AudioConfig, ImageConfig, VideoConfig } from './app'
+import type {
+  AudioConfig,
+  DocumentConfig,
+  ImageConfig,
+  VideoConfig,
+} from './app'
 import type { PortableTransform } from './compression'
 
 /**
@@ -117,6 +122,27 @@ export type AudioPresetSettings = Omit<
 
 export type AudioPresetKey = keyof AudioPresetSettings
 
+/** Settings of a document that a preset holds */
+export const documentPresetFields = [
+  'convertToExtension',
+  'isLossless',
+  'quality',
+  'imageDpi',
+  'grayscale',
+  'shouldUseTargetSize',
+  'targetSizeInKB',
+  'shouldStripMetadata',
+  'stripAnnotations',
+  'stripBookmarks',
+  'stripThumbnails',
+] as const satisfies readonly (keyof DocumentConfig)[]
+
+export type DocumentPresetField = (typeof documentPresetFields)[number]
+
+export type DocumentPresetSettings = Pick<DocumentConfig, DocumentPresetField>
+
+export type DocumentPresetKey = keyof DocumentPresetSettings
+
 /**
  * Where a preset's outputs are saved, & their file name template. A preset without one
  * follows the Standard preset, whose output is the one of Settings -> Output (see `getPresetOutput`).
@@ -167,7 +193,18 @@ export type AudioPreset = {
   updatedAt?: string
 }
 
-export type Preset = VideoPreset | ImagePreset | AudioPreset
+export type DocumentPreset = {
+  id: string
+  name: string
+  mediaType: 'document'
+  settings: DocumentPresetSettings
+  /** See `VideoPreset['output']` */
+  output?: PresetOutput | null
+  revision?: number
+  updatedAt?: string
+}
+
+export type Preset = VideoPreset | ImagePreset | AudioPreset | DocumentPreset
 
 export type PresetMediaType = Preset['mediaType']
 

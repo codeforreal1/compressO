@@ -43,6 +43,8 @@ pub struct WatchedFolderPresetIds {
     pub image: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audio: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub document: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -74,6 +76,7 @@ pub struct DomainSettings {
     pub drop_zone_video_preset_id: String,
     pub drop_zone_image_preset_id: String,
     pub drop_zone_audio_preset_id: String,
+    pub drop_zone_document_preset_id: String,
     pub watched_folders: Vec<StoredWatchedFolder>,
     pub use_hardware_acceleration: bool,
     pub cpu_thread_limit: Option<usize>,
@@ -103,6 +106,7 @@ impl Default for DomainSettings {
             drop_zone_video_preset_id: String::from(DEFAULT_PRESET_CHOICE),
             drop_zone_image_preset_id: String::from(DEFAULT_PRESET_CHOICE),
             drop_zone_audio_preset_id: String::from(DEFAULT_PRESET_CHOICE),
+            drop_zone_document_preset_id: String::from(DEFAULT_PRESET_CHOICE),
             watched_folders: Vec::new(),
             use_hardware_acceleration: false,
             cpu_thread_limit: None,
@@ -200,6 +204,11 @@ fn domain_settings_from_cli_json(cli_json: &Value) -> DomainSettings {
                         .map(String::from),
                     audio: pids
                         .get("audio")
+                        .and_then(|v| v.as_str())
+                        .filter(|s| *s != DEFAULT_PRESET_CHOICE)
+                        .map(String::from),
+                    document: pids
+                        .get("document")
                         .and_then(|v| v.as_str())
                         .filter(|s| *s != DEFAULT_PRESET_CHOICE)
                         .map(String::from),
@@ -388,6 +397,7 @@ pub const WRITABLE_SETTING_KEYS: &[&str] = &[
     "dropZoneVideoPresetId",
     "dropZoneImagePresetId",
     "dropZoneAudioPresetId",
+    "dropZoneDocumentPresetId",
     "useHardwareAcceleration",
     "cpuThreadLimit",
     "retryTargetSizeOnCpu",
@@ -527,6 +537,11 @@ fn apply_patch_fields(
                 let raw = require_string(key, value)?;
                 draft.drop_zone_audio_preset_id =
                     resolve_drop_zone_preset(&raw, "audio", presets_snapshot)?;
+            }
+            "dropZoneDocumentPresetId" => {
+                let raw = require_string(key, value)?;
+                draft.drop_zone_document_preset_id =
+                    resolve_drop_zone_preset(&raw, "document", presets_snapshot)?;
             }
             "useHardwareAcceleration" => {
                 draft.use_hardware_acceleration = require_bool(key, value)?;

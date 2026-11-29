@@ -14,6 +14,7 @@ import TextArea from '@/components/TextArea'
 import { toast } from '@/components/Toast'
 import {
   DEFAULT_AUDIO_CONTRACT,
+  DEFAULT_DOCUMENT_CONTRACT,
   DEFAULT_IMAGE_CONTRACT,
   DEFAULT_VIDEO_CONTRACT,
   validateAndNormalizeContract,
@@ -37,7 +38,9 @@ function getStarterTemplate(mediaType: PresetMediaType) {
       ? DEFAULT_IMAGE_CONTRACT
       : mediaType === 'audio'
         ? DEFAULT_AUDIO_CONTRACT
-        : DEFAULT_VIDEO_CONTRACT
+        : mediaType === 'document'
+          ? DEFAULT_DOCUMENT_CONTRACT
+          : DEFAULT_VIDEO_CONTRACT
   return JSON.stringify(
     {
       ...base,

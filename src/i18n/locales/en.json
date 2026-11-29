@@ -134,9 +134,11 @@
       "isDefault_video": "Default for new videos. Select to use the Standard preset instead.",
       "isDefault_image": "Default for new images. Select to use the Standard preset instead.",
       "isDefault_audio": "Default for new audio files. Select to use the Standard preset instead.",
+      "isDefault_document": "Default for new documents. Select to use the Standard preset instead.",
       "setDefault_video": "Set as default for new videos",
       "setDefault_image": "Set as default for new images",
       "setDefault_audio": "Set as default for new audio files",
+      "setDefault_document": "Set as default for new documents",
       "name": "Preset name",
       "moveUp": "Move up",
       "moveDown": "Move down",
@@ -145,6 +147,7 @@
       "empty_video": "There are no video presets yet. Adjust the settings of a video and select the plus button next to the Preset menu to save them as a preset.",
       "empty_image": "There are no image presets yet. Adjust the settings of an image and select the plus button next to the Preset menu to save them as a preset.",
       "empty_audio": "There are no audio presets yet. Adjust the settings of an audio file and select the plus button next to the Preset menu to save them as a preset.",
+      "empty_document": "There are no document presets yet. Adjust the settings of a document and select the plus button next to the Preset menu to save them as a preset.",
       "mediaType": "Media type",
       "standardOutput": "Its save location and file naming are set in <setting>Output</setting>.",
       "cannotDeleteStandard": "The Standard preset cannot be deleted.",
@@ -165,9 +168,11 @@
         "title_video": "Video preset",
         "title_image": "Image preset",
         "title_audio": "Audio preset",
+        "title_document": "Document preset",
         "description_video": "Settings used for videos.",
         "description_image": "Settings used for images.",
-        "description_audio": "Settings used for audio files."
+        "description_audio": "Settings used for audio files.",
+        "description_document": "Settings used for PDF documents."
       },
       "clipboard": {
         "title": "Clipboard",
@@ -195,7 +200,8 @@
         "remove": "Stop watching",
         "preset_video": "Videos",
         "preset_image": "Images",
-        "preset_audio": "Audio"
+        "preset_audio": "Audio",
+        "preset_document": "Documents"
       }
     },
     "output": {
@@ -473,16 +479,19 @@
       "svgScale": "SVG scale {{scale}}x",
       "customSvg": "Custom SVG conversion",
       "targetSize": "Target size {{size}} MB",
-      "targetSizeImage": "Target size {{size}}"
+      "targetSizeImage": "Target size {{size}}",
+      "dpi": "{{dpi}} DPI"
     },
     "save": {
       "title_video": "Save Video Preset",
       "title_image": "Save Image Preset",
       "title_audio": "Save Audio Preset",
+      "title_document": "Save Document Preset",
       "name": "Name",
       "placeholder_video": "e.g. Web 1080p",
       "placeholder_image": "e.g. Web",
       "placeholder_audio": "e.g. Podcast",
+      "placeholder_document": "e.g. Ebook 150 DPI",
       "nameTaken": "A preset with this name already exists.",
       "hint": "Presets can be renamed, reordered and deleted in Settings, under <setting>Presets</setting>."
     },
@@ -747,10 +756,12 @@
     "compressed_videos": "Compressed Videos",
     "compressed_audio": "Compressed Audio",
     "compressed_images": "Compressed Images",
+    "compressed_documents": "Compressed Documents",
     "compressed_media": "Compressed Media",
     "label_videos": "Videos",
     "label_audio": "Audio",
     "label_images": "Images",
+    "label_documents": "Documents",
     "label_media": "Media",
     "sizeSaved": "Size Saved",
     "addMoreTooltip": "Add more media. You can also drop or paste files.",
@@ -958,14 +969,58 @@
     "video": "Video Settings",
     "image": "Image Settings",
     "audio": "Audio Settings",
+    "document": "Document Settings",
     "compressionSettings": "Compression Settings",
     "tabs": {
       "image": "Image",
       "video": "Video",
       "audio": "Audio",
+      "document": "Document",
       "others": "Others"
     },
     "noAudio": "No audio found"
+  },
+  "documentSettings": {
+    "imageDpi": {
+      "label": "Image Resolution:",
+      "options": {
+        "original": "Original (keep resolution)",
+        "printer": "300 DPI (High / Print)",
+        "ebook": "150 DPI (Balanced / Ebook)",
+        "screen": "72 DPI (Compact / Screen)"
+      }
+    },
+    "grayscale": {
+      "label": "Grayscale images",
+      "hint": "Convert embedded color images to grayscale for smaller PDFs (great for scans and documents)."
+    },
+    "stripExtras": {
+      "title": "Strip Extras",
+      "thumbnails": "Strip page thumbnails",
+      "annotations": "Strip annotations & comments",
+      "bookmarks": "Strip bookmarks"
+    },
+    "metadata": {
+      "editTitle": "Edit Document Metadata",
+      "fields": {
+        "title": "Title",
+        "author": "Author",
+        "subject": "Subject",
+        "keywords": "Keywords"
+      },
+      "placeholders": {
+        "title": "e.g. Quarterly Report",
+        "author": "e.g. Jane Doe",
+        "subject": "e.g. Annual summary",
+        "keywords": "e.g. report, finance"
+      }
+    }
+  },
+  "documentInfo": {
+    "pages": "Pages",
+    "pageSize": "Page Size",
+    "embeddedImages": "Embedded Images",
+    "pdfVersion": "PDF Version"
   },
   "quality": {
     "unsupportedAudio": "The selected audio format or codec does not support quality adjustment.",
@@ -1179,5 +1234,13 @@
       "invalidJson": "Invalid JSON: {{message}}",
       "readFailed": "Could not read the contract file."
     }
+  },
+  "pdfViewer": {
+    "previousPage": "Previous page",
+    "nextPage": "Next page",
+    "pageOf": "{{current}} / {{total}}",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "resetZoom": "Reset zoom"
   }
 }

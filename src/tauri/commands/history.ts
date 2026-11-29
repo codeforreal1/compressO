@@ -18,7 +18,7 @@ export type HistoryEntry = {
   id: string
   /** Milliseconds since 1970 */
   completedAt: number
-  mediaType: 'video' | 'image' | 'audio'
+  mediaType: 'video' | 'image' | 'audio' | 'document'
   source: HistorySource
   watchFolderName?: string | null
   /** Media compressed together (a batch, or a drop) share it */

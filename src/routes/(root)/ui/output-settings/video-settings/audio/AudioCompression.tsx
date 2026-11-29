@@ -86,9 +86,9 @@ function AudioCompression({ mediaIndex }: { mediaIndex: number }) {
         )
       : supported
   const qualityExplanation = t('quality.unsupportedAudio')
-  const plan = file
-    ? getAudioTargetSizePlan(appProxy.state.media[mediaIndex])
-    : null
+  const liveItem = appProxy.state.media[mediaIndex]
+  const plan =
+    file && liveItem?.type === 'video' ? getAudioTargetSizePlan(liveItem) : null
   const warning = !supported
     ? ('targetSize.audioLossless' as const)
     : file

@@ -93,7 +93,8 @@
           "title": "CPUコアの上限",
           "description": "CPUでのエンコード時にFFmpegが使用するCPUコア数を制限します。デフォルトではすべてのコアを使用します。",
           "all": "すべて",
-          "cores_other": "{{count}}"
+          "cores_other": "{{count}}",
+          "cores_one": "{{count}}"
         }
       },
       "sleep": {
@@ -147,7 +148,10 @@
       "mediaType": "メディアの種類",
       "standardOutput": "保存場所とファイル名の付け方は「<setting>出力</setting>」で設定します。",
       "cannotDeleteStandard": "標準プリセットは削除できません。",
-      "newFromContract": "コントラクトから作成"
+      "newFromContract": "コントラクトから作成",
+      "isDefault_document": "Default for new documents. Select to use the Standard preset instead.",
+      "setDefault_document": "Set as default for new documents",
+      "empty_document": "There are no document presets yet. Adjust the settings of a document and select the plus button next to the Preset menu to save them as a preset."
     },
     "dropZone": {
       "turnOnTrayIcon_macos": "ドロップゾーンはメニューバーにあります。先に「一般」で「<setting>メニューバーにアイコンを表示</setting>」をオンにしてください。",
@@ -166,7 +170,9 @@
         "title_audio": "オーディオのプリセット",
         "description_video": "ビデオに使用する設定です。",
         "description_image": "画像に使用する設定です。",
-        "description_audio": "オーディオファイルに使用する設定です。"
+        "description_audio": "オーディオファイルに使用する設定です。",
+        "title_document": "Document preset",
+        "description_document": "Settings used for PDF documents."
       },
       "clipboard": {
         "title": "クリップボード",
@@ -194,7 +200,8 @@
         "remove": "監視を停止",
         "preset_video": "ビデオ",
         "preset_image": "画像",
-        "preset_audio": "オーディオ"
+        "preset_audio": "オーディオ",
+        "preset_document": "Documents"
       }
     },
     "output": {
@@ -472,7 +479,8 @@
       "svgScale": "SVG 拡大率 {{scale}} 倍",
       "customSvg": "カスタム SVG 変換",
       "targetSize": "目標サイズ {{size}} MB",
-      "targetSizeImage": "目標サイズ {{size}}"
+      "targetSizeImage": "目標サイズ {{size}}",
+      "dpi": "{{dpi}} DPI"
     },
     "save": {
       "title_video": "ビデオのプリセットを保存",
@@ -483,7 +491,9 @@
       "placeholder_image": "例：Web",
       "placeholder_audio": "例：ポッドキャスト",
       "nameTaken": "この名前のプリセットはすでに存在します。",
-      "hint": "プリセットの名前変更、並べ替え、削除は「設定」の「<setting>プリセット</setting>」で行えます。"
+      "hint": "プリセットの名前変更、並べ替え、削除は「設定」の「<setting>プリセット</setting>」で行えます。",
+      "title_document": "Save Document Preset",
+      "placeholder_document": "e.g. Ebook 150 DPI"
     },
     "updated": "プリセット「{{name}}」をアップデートしました。",
     "saved": "プリセット「{{name}}」を保存しました。",
@@ -519,7 +529,8 @@
     "remove": "{{name}} を削除",
     "storedBusy": "保管しました。アプリを開くと、現在のメディアの後に圧縮されます。",
     "storedIdle": "さらにメディアをドロップするか、アプリを開いて圧縮を開始してください。",
-    "needsSaveLocation": "圧縮したメディアを確認なしで保存できるよう、「設定」の「<setting>出力</setting>」またはドロップゾーンのプリセットで保存場所を選択してください。"
+    "needsSaveLocation": "圧縮したメディアを確認なしで保存できるよう、「設定」の「<setting>出力</setting>」またはドロップゾーンのプリセットで保存場所を選択してください。",
+    "itemsReady_one": "{{count}} item ready"
   },
   "queue": {
     "notSavedLarger": "元のファイルより大きいため保存しませんでした。",
@@ -537,7 +548,11 @@
       "pausing": "{{position}}/{{total}} の後に一時停止",
       "paused_other": "一時停止中、{{count}} 件待機中",
       "compressing": "圧縮中 {{position}}/{{total}}",
-      "waiting_other": "{{count}} 件待機中"
+      "waiting_other": "{{count}} 件待機中",
+      "cancelled_one": "{{count}} cancelled",
+      "failed_one": "{{count}} could not be compressed",
+      "paused_one": "Paused, {{count}} waiting",
+      "waiting_one": "{{count}} waiting"
     },
     "compressingName": "{{name}} を圧縮中",
     "status": {
@@ -564,7 +579,8 @@
     "accessDenied": "このファイルを開く権限がありません。システム設定でアクセスを許可してください。",
     "fromWatchedFolder": "監視フォルダ {{name}} から",
     "compressAgain": "もう一度圧縮",
-    "compressNameAgain": "{{name}} をもう一度圧縮"
+    "compressNameAgain": "{{name}} をもう一度圧縮",
+    "filesCompressed_one": "{{count}} file compressed"
   },
   "subtitles": {
     "unknownLanguage": "不明",
@@ -748,7 +764,9 @@
     "sizeSaved": "削減したサイズ",
     "addMoreTooltip": "メディアを追加します。ファイルをドロップまたはペーストすることもできます。",
     "addMoreMedia": "メディアを追加",
-    "addMore": "追加"
+    "addMore": "追加",
+    "compressed_documents": "Compressed Documents",
+    "label_documents": "Documents"
   },
   "preview": {
     "showFailed": "ファイルを表示できませんでした。",
@@ -814,7 +832,9 @@
     "defaultDescription": "選択したコンテナのデフォルトのコーデック",
     "unusableIn_other": "{{codec}} は {{containers}} ファイルでは使用できないため、{{count}} 本のビデオはデフォルトのコーデックのままになります。",
     "videoCount_other": "{{count}} 本中 {{usable}} 本のビデオ",
-    "partial": "{{codec}} を使用できるのは {{videos}} のみです。その他はデフォルトのコーデックのままになります。"
+    "partial": "{{codec}} を使用できるのは {{videos}} のみです。その他はデフォルトのコーデックのままになります。",
+    "unusableIn_one": "{{codec}} cannot be used in {{containers}} files, so 1 video keeps its default codec.",
+    "videoCount_one": "{{usable}} of {{count}} video"
   },
   "metadata": {
     "limitation_mov": "MOV ファイルには説明とあらすじを保存できません。",
@@ -877,7 +897,8 @@
     "selectFailed": "メディアを選択できませんでした。",
     "invalidFiles": "無効なファイルまたはフォルダ",
     "accessDenied_other": "CompressO には {{count}} 個のファイルを開く権限がありません。システム設定でフォルダへのアクセスを許可してから、もう一度追加してください。",
-    "openSettings": "設定を開く"
+    "openSettings": "設定を開く",
+    "accessDenied_one": "CompressO is not allowed to open this file. Allow access to its folder in your system settings, then add it again."
   },
   "save": {
     "partiallySaved_other": "{{count}} 個中 {{saved}} 個のファイルを保存しました。{{failed}} 個は保存できませんでした。別の場所を選択するには「メディアを保存」を使用してください。",
@@ -890,7 +911,9 @@
     "saving": "保存中…",
     "saved": "保存しました",
     "saveMedia": "メディアを保存",
-    "saveThisFile": "ファイルを保存"
+    "saveThisFile": "ファイルを保存",
+    "partiallySaved_one": "Saved {{saved}} of {{count}} file. {{failed}} could not be saved. Use Save Media to choose another location.",
+    "largerSkipped_one": "{{count}} output was larger than the original and not saved automatically. Use Save if you still want it."
   },
   "home": {
     "dragAndDrop": "ドラッグ＆ドロップ",
@@ -908,13 +931,16 @@
     "pauseFailed": "圧縮を一時停止できませんでした。",
     "resumeFailed": "圧縮を再開できませんでした。",
     "failed": "圧縮中に問題が発生しました。",
-    "process": "処理"
+    "process": "処理",
+    "reconfigureOriginalReplaced_one": "The original was moved to the Trash because <setting>Replace original files</setting> is on, so it cannot be compressed again.",
+    "reconfigureOriginalReplaced_windows_one": "The original was moved to the Recycle Bin because <setting>Replace original files</setting> is on, so it cannot be compressed again."
   },
   "exit": {
     "title": "閉じる",
     "notSaved": "メディアは保存されていません",
     "discardConfirm_other": "圧縮したメディアはまだ保存されていません。破棄してもよろしいですか？",
-    "goBack": "戻る"
+    "goBack": "戻る",
+    "discardConfirm_one": "Your compressed media is not yet saved. Are you sure you want to discard it?"
   },
   "mediaConfig": {
     "filter": "メディアフィルタ",
@@ -948,9 +974,11 @@
       "image": "画像",
       "video": "ビデオ",
       "audio": "オーディオ",
-      "others": "その他"
+      "others": "その他",
+      "document": "Document"
     },
-    "noAudio": "オーディオが見つかりません"
+    "noAudio": "オーディオが見つかりません",
+    "document": "Document Settings"
   },
   "quality": {
     "unsupportedAudio": "選択した音声形式またはコーデックは品質の調整に対応していません。",
@@ -1003,7 +1031,8 @@
     "channelCount_other": "{{count}} チャンネル",
     "volumeLabel": "音量：",
     "volume": "オーディオの音量",
-    "mute": "ミュート"
+    "mute": "ミュート",
+    "channelCount_one": "{{count}} channel"
   },
   "fps": {
     "label": "フレームレート："
@@ -1163,5 +1192,55 @@
       "invalidJson": "無効な JSON: {{message}}",
       "readFailed": "コントラクトファイルを読み込めませんでした。"
     }
+  },
+  "documentSettings": {
+    "imageDpi": {
+      "label": "Image Resolution:",
+      "options": {
+        "original": "Original (keep resolution)",
+        "printer": "300 DPI (High / Print)",
+        "ebook": "150 DPI (Balanced / Ebook)",
+        "screen": "72 DPI (Compact / Screen)"
+      }
+    },
+    "grayscale": {
+      "label": "Grayscale images",
+      "hint": "Convert embedded color images to grayscale for smaller PDFs (great for scans and documents)."
+    },
+    "stripExtras": {
+      "title": "Strip Extras",
+      "thumbnails": "Strip page thumbnails",
+      "annotations": "Strip annotations & comments",
+      "bookmarks": "Strip bookmarks"
+    },
+    "metadata": {
+      "editTitle": "Edit Document Metadata",
+      "fields": {
+        "title": "Title",
+        "author": "Author",
+        "subject": "Subject",
+        "keywords": "Keywords"
+      },
+      "placeholders": {
+        "title": "e.g. Quarterly Report",
+        "author": "e.g. Jane Doe",
+        "subject": "e.g. Annual summary",
+        "keywords": "e.g. report, finance"
+      }
+    }
+  },
+  "documentInfo": {
+    "pages": "Pages",
+    "pageSize": "Page Size",
+    "embeddedImages": "Embedded Images",
+    "pdfVersion": "PDF Version"
+  },
+  "pdfViewer": {
+    "previousPage": "Previous page",
+    "nextPage": "Next page",
+    "pageOf": "{{current}} / {{total}}",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "resetZoom": "Reset zoom"
   }
 }

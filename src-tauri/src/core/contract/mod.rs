@@ -405,6 +405,7 @@ pub fn delete_preset(
     let default_slot = match target.media_type.as_str() {
         "image" => &mut data.default_preset_ids.image,
         "audio" => &mut data.default_preset_ids.audio,
+        "document" => &mut data.default_preset_ids.document,
         _ => &mut data.default_preset_ids.video,
     };
     if *default_slot == target.id {
@@ -419,6 +420,7 @@ pub fn delete_preset(
             let pid = folder.preset_ids.as_ref().and_then(|pids| match target.media_type.as_str() {
                 "image" => pids.image.as_deref(),
                 "audio" => pids.audio.as_deref(),
+                "document" => pids.document.as_deref(),
                 _ => pids.video.as_deref(),
             });
             pid == Some(target.id.as_str())
@@ -447,7 +449,7 @@ pub fn set_default_preset(
     if !MEDIA_TYPES.contains(&media_type) {
         return Ok(error_json(
             "invalidRequest",
-            format!("Invalid mediaType \"{media_type}\". Use video, image, or audio."),
+            format!("Invalid mediaType \"{media_type}\". Use video, image, audio, or document."),
             None,
         ));
     }
@@ -463,6 +465,7 @@ pub fn set_default_preset(
     match media_type {
         "image" => data.default_preset_ids.image = default_id.clone(),
         "audio" => data.default_preset_ids.audio = default_id.clone(),
+        "document" => data.default_preset_ids.document = default_id.clone(),
         _ => data.default_preset_ids.video = default_id.clone(),
     }
 
@@ -488,6 +491,7 @@ fn cli_settings_metadata() -> [(&'static str, Value); 5] {
                 "video": VIDEO_INPUT_EXTENSIONS,
                 "image": IMAGE_INPUT_EXTENSIONS,
                 "audio": AUDIO_INPUT_EXTENSIONS,
+                "document": DOCUMENT_INPUT_EXTENSIONS,
             }),
         ),
         (
@@ -496,6 +500,7 @@ fn cli_settings_metadata() -> [(&'static str, Value); 5] {
                 "video": VIDEO_OUTPUT_FORMATS,
                 "image": IMAGE_OUTPUT_FORMATS,
                 "audio": AUDIO_OUTPUT_FORMATS,
+                "document": DOCUMENT_OUTPUT_FORMATS,
             }),
         ),
         (
@@ -504,6 +509,7 @@ fn cli_settings_metadata() -> [(&'static str, Value); 5] {
                 "video": get_contract_json_schema("video", true),
                 "image": get_contract_json_schema("image", true),
                 "audio": get_contract_json_schema("audio", true),
+                "document": get_contract_json_schema("document", true),
             }),
         ),
         ("contractCapabilities", get_contract_capabilities()),
@@ -750,7 +756,12 @@ mod tests {
         let data = PresetsStoreData::default();
         let domain = DomainSettings::default();
         let cli = build_cli_settings_json(&data, &domain);
-        assert_eq!(cli["presets"].as_array().unwrap().len(), 3);
+        assert_eq!(cli["presets"].as_array().unwrap().len(), 4);
+        assert!(cli["contractCapabilities"]["formats"]["document"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v == "pdf"));
         assert!(cli["contractCapabilities"]["formats"]["video"]
             .as_array()
             .unwrap()

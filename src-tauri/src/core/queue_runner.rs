@@ -17,10 +17,10 @@ use tokio::sync::Mutex as AsyncMutex;
 use crate::core::contract::{spec, translate};
 use crate::core::domain::{
     AudioChannelConfig, AudioConfig, BatchMediaCompressionProgress, CustomEvents,
-    ImageCompressionConfig, ImageTargetSize, MediaCompressionProgress, MediaCompressionResult,
-    MediaItemConfig, MediaMetadataConfig, MediaTransformHistory, MonoSource, SubtitleConfig,
-    SubtitlesConfig, SvgConfig, TargetSize, VideoClipsConfig, VideoCompressionConfig,
-    VideoTrimSegment,
+    DocumentCompressionConfig, DocumentTargetSize, ImageCompressionConfig, ImageTargetSize,
+    MediaCompressionProgress, MediaCompressionResult, MediaItemConfig, MediaMetadataConfig,
+    MediaTransformHistory, MonoSource, SubtitleConfig, SubtitlesConfig, SvgConfig, TargetSize,
+    VideoClipsConfig, VideoCompressionConfig, VideoTrimSegment,
 };
 use crate::core::ffmpeg::FFMPEG;
 use crate::core::ffprobe::FFPROBE;
@@ -59,15 +59,17 @@ const INPUT_IMAGE_EXTENSIONS: [&str; 13] = [
     "tif",
 ];
 const IMAGE_INPUT_ONLY_EXTENSIONS: [&str; 3] = ["bmp", "tiff", "tif"];
+const INPUT_DOCUMENT_EXTENSIONS: [&str; 1] = ["pdf"];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Lane {
     Video,
     Audio,
     Image,
+    Document,
 }
 
-const LANES: [Lane; 3] = [Lane::Video, Lane::Audio, Lane::Image];
+const LANES: [Lane; 4] = [Lane::Video, Lane::Audio, Lane::Image, Lane::Document];
 
 static IS_RUNNING: AtomicBool = AtomicBool::new(false);
 static IS_RUN_REQUESTED: AtomicBool = AtomicBool::new(false);
@@ -96,6 +98,8 @@ fn lane_for_path(path: &str) -> Lane {
         Lane::Audio
     } else if INPUT_IMAGE_EXTENSIONS.contains(&ext.as_str()) {
         Lane::Image
+    } else if INPUT_DOCUMENT_EXTENSIONS.contains(&ext.as_str()) {
+        Lane::Document
     } else {
         Lane::Video
     }
@@ -309,6 +313,7 @@ async fn run_queue_loop(app_handle: AppHandle) {
         run_lane(LANES[0]),
         run_lane(LANES[1]),
         run_lane(LANES[2]),
+        run_lane(LANES[3]),
     );
 
     if !is_paused.load(Ordering::SeqCst) {
@@ -364,6 +369,7 @@ fn queue_contract<'a>(item: &'a DropQueueItem, media_type: &str) -> Option<&'a V
         "video" => job.contracts.video.as_ref(),
         "image" => job.contracts.image.as_ref(),
         "audio" => job.contracts.audio.as_ref(),
+        "document" => job.contracts.document.as_ref(),
         _ => None,
     })
 }
@@ -379,6 +385,7 @@ fn queue_preset_id(
             "video" => job.preset_ids.video.as_deref(),
             "image" => job.preset_ids.image.as_deref(),
             "audio" => job.preset_ids.audio.as_deref(),
+            "document" => job.preset_ids.document.as_deref(),
             _ => None,
         };
         return resolve_preset_choice_id(choice, media_type, presets);
@@ -393,6 +400,7 @@ fn queue_preset_id(
                 "video" => pids.video.as_deref(),
                 "image" => pids.image.as_deref(),
                 "audio" => pids.audio.as_deref(),
+                "document" => pids.document.as_deref(),
                 _ => None,
             });
         return resolve_preset_choice_id(choice, media_type, presets);
@@ -401,6 +409,7 @@ fn queue_preset_id(
         "video" => Some(settings.drop_zone_video_preset_id.as_str()),
         "image" => Some(settings.drop_zone_image_preset_id.as_str()),
         "audio" => Some(settings.drop_zone_audio_preset_id.as_str()),
+        "document" => Some(settings.drop_zone_document_preset_id.as_str()),
         _ => None,
     };
     resolve_preset_choice_id(choice, media_type, presets)
@@ -770,6 +779,18 @@ async fn prepare_queue_item(
         .await;
     }
 
+    if INPUT_DOCUMENT_EXTENSIONS.contains(&source_ext.as_str()) {
+        return prepare_document_item(
+            item,
+            settings,
+            presets,
+            &metadata,
+            &source_ext,
+            cli_ext.as_deref(),
+        )
+        .await;
+    }
+
     if metadata.mime_type.starts_with("video") {
         return prepare_video_item(
             app_handle,
@@ -971,6 +992,7 @@ async fn prepare_audio_item(
                 clips: None,
             }),
             image_config: None,
+            document_config: None,
         },
         original_name: metadata.file_name.clone(),
         source_extension: source_ext.to_string(),
@@ -1379,6 +1401,7 @@ async fn prepare_video_item(
                 clips,
             }),
             image_config: None,
+            document_config: None,
         },
         original_name: metadata.file_name.clone(),
         source_extension: source_ext.to_string(),
@@ -1561,6 +1584,7 @@ async fn prepare_image_item(
                 transform_history,
                 target_size,
             }),
+            document_config: None,
         },
         original_name: metadata.file_name.clone(),
         source_extension: source_ext.to_string(),
@@ -1571,6 +1595,125 @@ async fn prepare_image_item(
         preset_output,
         preset_name,
         contract: effective_queue_contract(contract.as_ref(), preset.as_ref(), "image", cli_ext),
+    })
+}
+
+async fn prepare_document_item(
+    item: &DropQueueItem,
+    settings: &DomainSettings,
+    presets: &PresetsStoreData,
+    metadata: &crate::core::domain::FileMetadata,
+    source_ext: &str,
+    cli_ext: Option<&str>,
+) -> Result<PreparedQueueItem, String> {
+    let contract = queue_contract(item, "document").cloned();
+    let (preset_id, preset) = if let Some(ref c) = contract {
+        let mut p = translate::contract_to_preset(String::from("contract"), c);
+        if let Some(ext) = cli_ext.filter(|e| !e.is_empty()) {
+            if let Some(obj) = p.settings.as_object_mut() {
+                obj.insert(String::from("convertToExtension"), Value::String(ext.to_string()));
+            }
+        }
+        (String::from("contract"), Some(p))
+    } else {
+        let pid = queue_preset_id(item, "document", settings, presets);
+        let p = if pid == "standard" {
+            None
+        } else {
+            presets.presets.iter().find(|p| p.id == pid).cloned()
+        };
+        (pid, p)
+    };
+
+    let psettings = preset.as_ref().map(|p| &p.settings);
+    let convert_to_ext = cli_ext
+        .map(str::to_string)
+        .or_else(|| {
+            psettings
+                .and_then(|s| s.get("convertToExtension"))
+                .and_then(|v| v.as_str())
+                .map(str::to_string)
+        })
+        .unwrap_or_else(|| String::from("-"));
+
+    let document_output = if convert_to_ext == "-" {
+        source_ext.to_string()
+    } else {
+        convert_to_ext.clone()
+    };
+
+    let is_lossless = psettings
+        .and_then(|s| s.get("isLossless"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let quality = psettings
+        .and_then(|s| s.get("quality"))
+        .and_then(|v| v.as_u64())
+        .unwrap_or(50) as u8;
+    let image_dpi = match psettings.and_then(|s| s.get("imageDpi")) {
+        Some(v) => v.as_u64().map(|n| n as u32),
+        None => Some(150),
+    };
+    let strip_metadata = psettings
+        .and_then(|s| s.get("shouldStripMetadata"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true);
+    let should_use_target_size = psettings
+        .and_then(|s| s.get("shouldUseTargetSize"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let target_size = if should_use_target_size && !is_lossless {
+        let kb = psettings
+            .and_then(|s| s.get("targetSizeInKB"))
+            .and_then(|v| v.as_f64())
+            .unwrap_or(1000.0);
+        Some(DocumentTargetSize {
+            size_in_bytes: (kb * 1000.0).round() as u64,
+        })
+    } else {
+        None
+    };
+
+    let (preset_output, preset_name) =
+        resolve_output_for_item(&preset, &preset_id, contract.as_ref(), settings, presets);
+
+    Ok(PreparedQueueItem {
+        media_config: MediaItemConfig {
+            video_config: None,
+            image_config: None,
+            document_config: Some(DocumentCompressionConfig {
+                document_id: item.id.clone(),
+                document_path: item.path.clone(),
+                convert_to_extension: document_output,
+                is_lossless: Some(is_lossless),
+                quality,
+                image_dpi,
+                grayscale: psettings
+                    .and_then(|s| s.get("grayscale"))
+                    .and_then(|v| v.as_bool()),
+                strip_metadata: Some(strip_metadata),
+                strip_annotations: psettings
+                    .and_then(|s| s.get("stripAnnotations"))
+                    .and_then(|v| v.as_bool()),
+                strip_bookmarks: psettings
+                    .and_then(|s| s.get("stripBookmarks"))
+                    .and_then(|v| v.as_bool()),
+                strip_thumbnails: psettings
+                    .and_then(|s| s.get("stripThumbnails"))
+                    .and_then(|v| v.as_bool()),
+                metadata: None,
+                target_size,
+            }),
+        },
+        original_name: metadata.file_name.clone(),
+        source_extension: source_ext.to_string(),
+        original_size: metadata.size,
+        output_duration_ms: 0.0,
+        media_type: "document",
+        preset_id,
+        preset_output,
+        preset_name,
+        contract: effective_queue_contract(contract.as_ref(), preset.as_ref(), "document", cli_ext),
     })
 }
 
@@ -1913,6 +2056,7 @@ async fn compress_queue_item(app_handle: &AppHandle, item: &DropQueueItem) -> bo
                         }
                     }
                     MediaCompressionProgress::Image(img) => img.progress as f64,
+                    MediaCompressionProgress::Document(doc) => doc.progress as f64,
                 };
                 let rounded = raw_pct.clamp(0.0, 99.0).floor() as usize;
                 let prev = last_progress.load(Ordering::Relaxed);
@@ -1974,6 +2118,7 @@ async fn compress_queue_item(app_handle: &AppHandle, item: &DropQueueItem) -> bo
     let (output_meta, clips): (_, Vec<_>) = match &result {
         MediaCompressionResult::Video(v) => (v.file_metadata.as_ref(), v.clips.clone()),
         MediaCompressionResult::Image(i) => (i.file_metadata.as_ref(), Vec::new()),
+        MediaCompressionResult::Document(d) => (d.file_metadata.as_ref(), Vec::new()),
     };
 
     let Some(output_meta) = output_meta else {

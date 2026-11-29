@@ -364,6 +364,31 @@ pub fn contract_to_preset(id: String, contract: &Value) -> StoredPreset {
                 "transform": contract_to_transform(&settings["image"]["transform"]),
             })
         }
+        "document" => {
+            let comp_mode = settings["compression"]["mode"].as_str().unwrap_or("quality");
+            let quality = if comp_mode == "quality" {
+                settings["compression"]["quality"].clone()
+            } else {
+                json!(75)
+            };
+            let target_kb = if comp_mode == "targetSize" {
+                let mb = settings["compression"]["targetSizeMB"]
+                    .as_f64()
+                    .unwrap_or(1.0);
+                json!((mb * 1000.0).round() as i64)
+            } else {
+                json!(1000)
+            };
+            json!({
+                "convertToExtension": settings["format"].as_str().unwrap_or("-"),
+                "isLossless": comp_mode == "lossless",
+                "quality": quality,
+                "imageDpi": settings["document"]["imageDpi"].clone(),
+                "shouldUseTargetSize": comp_mode == "targetSize",
+                "targetSizeInKB": target_kb,
+                "shouldStripMetadata": settings["stripMetadata"].as_bool().unwrap_or(true),
+            })
+        }
         "audio" => {
             let comp_mode = settings["compression"]["mode"].as_str().unwrap_or("quality");
             let quality = if comp_mode == "quality" {
@@ -605,6 +630,24 @@ pub fn preset_to_contract(preset: &StoredPreset) -> Value {
                 "audio": audio_settings_to_contract(s),
             })
         }
+        "document" => {
+            let compression = if s.get("shouldUseTargetSize").and_then(|v| v.as_bool()).unwrap_or(false) {
+                let kb = s.get("targetSizeInKB").and_then(|v| v.as_f64()).unwrap_or(1000.0);
+                json!({ "mode": "targetSize", "targetSizeMB": kb / 1000.0 })
+            } else if s.get("isLossless").and_then(|v| v.as_bool()).unwrap_or(false) {
+                json!({ "mode": "lossless" })
+            } else {
+                json!({ "mode": "quality", "quality": s.get("quality").cloned().unwrap_or_else(|| json!(75)) })
+            };
+            json!({
+                "format": format,
+                "compression": compression,
+                "stripMetadata": s.get("shouldStripMetadata").and_then(|v| v.as_bool()).unwrap_or(true),
+                "document": {
+                    "imageDpi": s.get("imageDpi").cloned().unwrap_or(Value::Null),
+                }
+            })
+        }
         _ => {
             let compression = if s.get("shouldUseTargetSize").and_then(|v| v.as_bool()).unwrap_or(false) {
                 json!({
@@ -751,6 +794,34 @@ pub fn describe_contract_english(contract: &Value) -> Vec<String> {
                 lines.push(String::from("Metadata removed"));
             }
         }
+        "document" => {
+            match s["compression"]["mode"].as_str() {
+                Some("targetSize") => {
+                    let mb = s["compression"]["targetSizeMB"].as_f64().unwrap_or(1.0);
+                    let kb = (mb * 1000.0).round();
+                    if kb >= 1000.0 {
+                        let size_mb = kb / 1000.0;
+                        if (size_mb - size_mb.round()).abs() < f64::EPSILON {
+                            lines.push(format!("Target size {} MB", size_mb as i64));
+                        } else {
+                            lines.push(format!("Target size {size_mb:.1} MB"));
+                        }
+                    } else {
+                        lines.push(format!("Target size {} KB", kb as i64));
+                    }
+                }
+                Some("lossless") => lines.push(String::from("Lossless")),
+                _ => lines.push(format!("Quality {}%", s["compression"]["quality"])),
+            }
+            if let Some(dpi) = s["document"]["imageDpi"].as_i64() {
+                lines.push(format!("{dpi} DPI"));
+            }
+            if s["stripMetadata"].as_bool().unwrap_or(true) {
+                lines.push(String::from("Metadata removed"));
+            } else {
+                lines.push(String::from("Metadata kept"));
+            }
+        }
         _ => {
             match s["compression"]["mode"].as_str() {
                 Some("targetSize") => {
@@ -795,6 +866,7 @@ pub fn standard_preset(media_type: &str) -> StoredPreset {
     let mut def = match media_type {
         "image" => default_image_contract(),
         "audio" => default_audio_contract(),
+        "document" => default_document_contract(),
         _ => default_video_contract(),
     };
     if let Some(obj) = def.as_object_mut() {
@@ -819,6 +891,7 @@ pub fn to_preset_view(
     let is_default = match preset.media_type.as_str() {
         "image" => defaults.image == preset.id,
         "audio" => defaults.audio == preset.id,
+        "document" => defaults.document == preset.id,
         _ => defaults.video == preset.id,
     };
     let output = match &preset.output {

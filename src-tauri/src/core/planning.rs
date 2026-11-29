@@ -643,6 +643,7 @@ pub fn resolve_preset_choice_id(
         "video" => &presets_data.default_preset_ids.video,
         "image" => &presets_data.default_preset_ids.image,
         "audio" => &presets_data.default_preset_ids.audio,
+        "document" => &presets_data.default_preset_ids.document,
         _ => "standard",
     };
     match choice_id {
@@ -669,6 +670,7 @@ pub fn can_watched_folder_save(
         ("video", pids.and_then(|p| p.video.as_deref())),
         ("image", pids.and_then(|p| p.image.as_deref())),
         ("audio", pids.and_then(|p| p.audio.as_deref())),
+        ("document", pids.and_then(|p| p.document.as_deref())),
     ]
     .into_iter()
     .all(|(media_type, choice)| {

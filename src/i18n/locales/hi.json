@@ -148,7 +148,10 @@
       "mediaType": "मीडिया का प्रकार",
       "standardOutput": "इसका सहेजने का स्थान और फ़ाइल नामकरण <setting>आउटपुट</setting> में सेट किए जाते हैं।",
       "cannotDeleteStandard": "मानक प्रीसेट को हटाया नहीं जा सकता।",
-      "newFromContract": "कॉन्ट्रैक्ट से नया बनाएँ"
+      "newFromContract": "कॉन्ट्रैक्ट से नया बनाएँ",
+      "isDefault_document": "Default for new documents. Select to use the Standard preset instead.",
+      "setDefault_document": "Set as default for new documents",
+      "empty_document": "There are no document presets yet. Adjust the settings of a document and select the plus button next to the Preset menu to save them as a preset."
     },
     "dropZone": {
       "turnOnTrayIcon_macos": "ड्रॉप ज़ोन मेनू बार में है। पहले सामान्य में \"<setting>मेनू बार आइकन दिखाएँ</setting>\" चालू करें।",
@@ -167,7 +170,9 @@
         "title_audio": "ऑडियो प्रीसेट",
         "description_video": "वीडियो के लिए उपयोग की जाने वाली सेटिंग्ज़।",
         "description_image": "छवियों के लिए उपयोग की जाने वाली सेटिंग्ज़।",
-        "description_audio": "ऑडियो फ़ाइलों के लिए उपयोग की जाने वाली सेटिंग्ज़।"
+        "description_audio": "ऑडियो फ़ाइलों के लिए उपयोग की जाने वाली सेटिंग्ज़।",
+        "title_document": "Document preset",
+        "description_document": "Settings used for PDF documents."
       },
       "clipboard": {
         "title": "क्लिपबोर्ड",
@@ -195,7 +200,8 @@
         "remove": "निगरानी बंद करें",
         "preset_video": "वीडियो",
         "preset_image": "इमेज",
-        "preset_audio": "ऑडियो"
+        "preset_audio": "ऑडियो",
+        "preset_document": "Documents"
       }
     },
     "output": {
@@ -473,7 +479,8 @@
       "svgScale": "SVG स्केल {{scale}}x",
       "customSvg": "कस्टम SVG रूपांतरण",
       "targetSize": "लक्ष्य आकार {{size}} MB",
-      "targetSizeImage": "लक्ष्य आकार {{size}}"
+      "targetSizeImage": "लक्ष्य आकार {{size}}",
+      "dpi": "{{dpi}} DPI"
     },
     "save": {
       "title_video": "वीडियो प्रीसेट सहेजें",
@@ -484,7 +491,9 @@
       "placeholder_image": "जैसे वेब",
       "placeholder_audio": "जैसे पॉडकास्ट",
       "nameTaken": "इस नाम का प्रीसेट पहले से मौजूद है।",
-      "hint": "प्रीसेट का नाम बदलना, क्रम बदलना और हटाना सेटिंग्ज़ में, <setting>प्रीसेट</setting> के अंतर्गत किया जा सकता है।"
+      "hint": "प्रीसेट का नाम बदलना, क्रम बदलना और हटाना सेटिंग्ज़ में, <setting>प्रीसेट</setting> के अंतर्गत किया जा सकता है।",
+      "title_document": "Save Document Preset",
+      "placeholder_document": "e.g. Ebook 150 DPI"
     },
     "updated": "प्रीसेट \"{{name}}\" अपडेट किया गया।",
     "saved": "प्रीसेट \"{{name}}\" सहेजा गया।",
@@ -755,7 +764,9 @@
     "sizeSaved": "बचाया गया आकार",
     "addMoreTooltip": "और मीडिया जोड़ें। आप फ़ाइलें ड्रॉप या पेस्ट भी कर सकते हैं।",
     "addMoreMedia": "और मीडिया जोड़ें",
-    "addMore": "और जोड़ें"
+    "addMore": "और जोड़ें",
+    "compressed_documents": "Compressed Documents",
+    "label_documents": "Documents"
   },
   "preview": {
     "showFailed": "फ़ाइल दिखाई नहीं जा सकी।",
@@ -963,9 +974,11 @@
       "image": "छवि",
       "video": "वीडियो",
       "audio": "ऑडियो",
-      "others": "अन्य"
+      "others": "अन्य",
+      "document": "Document"
     },
-    "noAudio": "कोई ऑडियो नहीं मिला"
+    "noAudio": "कोई ऑडियो नहीं मिला",
+    "document": "Document Settings"
   },
   "quality": {
     "unsupportedAudio": "चुना गया ऑडियो फ़ॉर्मैट या कोडेक गुणवत्ता में बदलाव का समर्थन नहीं करता।",
@@ -1179,5 +1192,55 @@
       "invalidJson": "अमान्य JSON: {{message}}",
       "readFailed": "कॉन्ट्रैक्ट फ़ाइल पढ़ी नहीं जा सकी।"
     }
+  },
+  "documentSettings": {
+    "imageDpi": {
+      "label": "Image Resolution:",
+      "options": {
+        "original": "Original (keep resolution)",
+        "printer": "300 DPI (High / Print)",
+        "ebook": "150 DPI (Balanced / Ebook)",
+        "screen": "72 DPI (Compact / Screen)"
+      }
+    },
+    "grayscale": {
+      "label": "Grayscale images",
+      "hint": "Convert embedded color images to grayscale for smaller PDFs (great for scans and documents)."
+    },
+    "stripExtras": {
+      "title": "Strip Extras",
+      "thumbnails": "Strip page thumbnails",
+      "annotations": "Strip annotations & comments",
+      "bookmarks": "Strip bookmarks"
+    },
+    "metadata": {
+      "editTitle": "Edit Document Metadata",
+      "fields": {
+        "title": "Title",
+        "author": "Author",
+        "subject": "Subject",
+        "keywords": "Keywords"
+      },
+      "placeholders": {
+        "title": "e.g. Quarterly Report",
+        "author": "e.g. Jane Doe",
+        "subject": "e.g. Annual summary",
+        "keywords": "e.g. report, finance"
+      }
+    }
+  },
+  "documentInfo": {
+    "pages": "Pages",
+    "pageSize": "Page Size",
+    "embeddedImages": "Embedded Images",
+    "pdfVersion": "PDF Version"
+  },
+  "pdfViewer": {
+    "previousPage": "Previous page",
+    "nextPage": "Next page",
+    "pageOf": "{{current}} / {{total}}",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "resetZoom": "Reset zoom"
   }
 }

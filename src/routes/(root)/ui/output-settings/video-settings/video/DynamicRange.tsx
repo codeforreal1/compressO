@@ -22,7 +22,10 @@ function DynamicRange({ mediaIndex }: DynamicRangeProps) {
   const video = selected?.type === 'video' ? selected : null
   const videos = video
     ? [video]
-    : state.media.filter((item) => item.type === 'video' && !item.isAudioFile)
+    : state.media.filter(
+        (item): item is NonNullable<typeof video> =>
+          item.type === 'video' && !item.isAudioFile,
+      )
   if (!videos.length || !videos.some((item) => item.dynamicRangeInfo)) {
     return null
   }

@@ -1,5 +1,6 @@
 import type {
   AudioConfig,
+  DocumentConfig,
   ImageConfig,
   MediaMetadataConfig,
   VideoConfig,
@@ -13,6 +14,8 @@ import {
 import type {
   AudioPresetKey,
   AudioPresetSettings,
+  DocumentPresetKey,
+  DocumentPresetSettings,
   ImagePresetKey,
   ImagePresetSettings,
   Preset,
@@ -41,6 +44,9 @@ import {
   type AudioPresetContract,
   type AudioSettings,
   CONTRACT_VERSION,
+  type DocumentContract,
+  type DocumentOutputFormat,
+  type DocumentPresetContract,
   type Hdr,
   type ImageContract,
   type ImageOutputFormat,
@@ -117,9 +123,24 @@ const _AUDIO_PRESET_KEY_COVERAGE = {
   audioConfig: true,
 } as const satisfies Record<AudioPresetKey, true>
 
+const _DOCUMENT_PRESET_KEY_COVERAGE = {
+  convertToExtension: true,
+  isLossless: true,
+  quality: true,
+  imageDpi: true,
+  grayscale: true,
+  shouldUseTargetSize: true,
+  targetSizeInKB: true,
+  shouldStripMetadata: true,
+  stripAnnotations: true,
+  stripBookmarks: true,
+  stripThumbnails: true,
+} as const satisfies Record<DocumentPresetKey, true>
+
 void _VIDEO_PRESET_KEY_COVERAGE
 void _IMAGE_PRESET_KEY_COVERAGE
 void _AUDIO_PRESET_KEY_COVERAGE
+void _DOCUMENT_PRESET_KEY_COVERAGE
 
 const LONGER_SIDE_TO_PRESET: Record<number, ResolutionPreset> = {
   854: '480p',
@@ -600,6 +621,62 @@ export function audioPresetSettingsToContract(
   }
 }
 
+export function contractToDocumentPresetSettings(
+  contract: DocumentPresetContract | DocumentContract,
+): DocumentPresetSettings {
+  const { settings } = contract
+  const mode = settings.compression.mode
+  return {
+    convertToExtension:
+      (settings.format as DocumentPresetSettings['convertToExtension']) ?? '-',
+    isLossless: mode === 'lossless',
+    quality:
+      settings.compression.mode === 'quality'
+        ? settings.compression.quality
+        : 75,
+    imageDpi: settings.document.imageDpi ?? null,
+    shouldUseTargetSize: mode === 'targetSize',
+    targetSizeInKB:
+      settings.compression.mode === 'targetSize'
+        ? Math.round(settings.compression.targetSizeMB * KB_PER_MB)
+        : 1000,
+    shouldStripMetadata: settings.stripMetadata,
+  }
+}
+
+export function documentPresetSettingsToContract(
+  settings: DocumentPresetSettings,
+  meta: { name?: string; output?: PresetOutput | null } = {},
+): DocumentPresetContract {
+  const compression: DocumentPresetContract['settings']['compression'] =
+    settings.shouldUseTargetSize
+      ? {
+          mode: 'targetSize',
+          targetSizeMB: (settings.targetSizeInKB ?? 1000) / KB_PER_MB,
+        }
+      : settings.isLossless
+        ? { mode: 'lossless' }
+        : { mode: 'quality', quality: settings.quality ?? 75 }
+
+  return {
+    version: CONTRACT_VERSION,
+    mediaType: 'document',
+    ...(meta.name ? { name: meta.name } : {}),
+    settings: {
+      format:
+        settings.convertToExtension === '-'
+          ? null
+          : (settings.convertToExtension as DocumentOutputFormat),
+      compression,
+      stripMetadata: settings.shouldStripMetadata,
+      document: {
+        imageDpi: settings.imageDpi ?? null,
+      },
+    },
+    output: presetOutputToContractOutput(meta.output),
+  }
+}
+
 export function presetToContract(preset: Preset): PresetContract {
   const meta = { name: preset.name, output: preset.output ?? null }
   switch (preset.mediaType) {
@@ -609,6 +686,8 @@ export function presetToContract(preset: Preset): PresetContract {
       return imagePresetSettingsToContract(preset.settings, meta)
     case 'audio':
       return audioPresetSettingsToContract(preset.settings, meta)
+    case 'document':
+      return documentPresetSettingsToContract(preset.settings, meta)
   }
 }
 
@@ -641,6 +720,14 @@ export function contractToPreset(
         name,
         mediaType: 'audio',
         settings: contractToAudioPresetSettings(contract),
+        output,
+      }
+    case 'document':
+      return {
+        id,
+        name,
+        mediaType: 'document',
+        settings: contractToDocumentPresetSettings(contract),
         output,
       }
   }
@@ -824,6 +911,27 @@ export function imageConfigToContract(
       svgConfig: config.svgConfig,
       resolution: options.resolution,
       transform: options.transform ?? null,
+    },
+    { name: options.name, output: options.output ?? null },
+  )
+}
+
+export function documentConfigToContract(
+  config: DocumentConfig,
+  options: {
+    name?: string
+    output?: PresetOutput | null
+  } = {},
+): DocumentContract {
+  return documentPresetSettingsToContract(
+    {
+      convertToExtension: config.convertToExtension,
+      isLossless: config.isLossless,
+      quality: config.quality,
+      imageDpi: config.imageDpi,
+      shouldUseTargetSize: config.shouldUseTargetSize,
+      targetSizeInKB: config.targetSizeInKB,
+      shouldStripMetadata: config.shouldStripMetadata,
     },
     { name: options.name, output: options.output ?? null },
   )

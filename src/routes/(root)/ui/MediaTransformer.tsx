@@ -61,6 +61,7 @@ function MediaTransformer({ mediaIndex }: MediaTransformerProps) {
   } = useSnapshot(appProxy)
 
   const mediaItem = media[mediaIndex]
+  if (!mediaItem || mediaItem.type === 'document') return null
 
   const handleTransformChange = (
     transforms: MediaTransforms,
@@ -82,7 +83,7 @@ function MediaTransformer({ mediaIndex }: MediaTransformerProps) {
         transformHistory:
           transformConfig?.transformHistory ?? ([] as MediaTransformHistory[]),
       }
-    } else if (mediaItem.type === 'image') {
+    } else if (targetMedia.type === 'image') {
       const transformConfig = targetMedia.config.transformImageConfig
       previousPreviewUrl = transformConfig?.previewUrl
       targetMedia.config.transformImageConfig = {
@@ -120,7 +121,7 @@ function MediaTransformer({ mediaIndex }: MediaTransformerProps) {
         // Changed in the editor, so it is the media's own transform
         isFromPreset: false,
       }
-    } else if (mediaItem.type === 'image') {
+    } else if (targetMedia.type === 'image') {
       const transformConfig = targetMedia.config.transformImageConfig
       const transformHistory = transformConfig?.transformHistory ?? []
 

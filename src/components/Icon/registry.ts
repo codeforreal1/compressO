@@ -12,6 +12,7 @@ import Compresso from '@/assets/icons/compresso.svg?react'
 import Copy from '@/assets/icons/copy.svg?react'
 import Cross from '@/assets/icons/cross.svg?react'
 import CurvedArrow from '@/assets/icons/curved-arrow.svg?react'
+import Document from '@/assets/icons/document.svg?react'
 import Download from '@/assets/icons/download.svg?react'
 import DragAndDrop from '@/assets/icons/drag-and-drop.svg?react'
 import Dropzone from '@/assets/icons/dropzone.svg?react'
@@ -94,6 +95,7 @@ const registry = asRegistry({
   image: Image,
   audioMuted: AudioMuted,
   audio: Audio,
+  document: Document,
   download: Download,
   chevron: Chevron,
   clock: Clock,

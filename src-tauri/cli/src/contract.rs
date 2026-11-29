@@ -39,7 +39,7 @@ pub fn check_media_type(media_type: &str) -> Result<&'static str, CliError> {
         .find(|value| *value == media_type)
         .ok_or_else(|| {
             CliError::usage(format!(
-                "Unknown media type \"{media_type}\". Use video, image, or audio."
+                "Unknown media type \"{media_type}\". Use video, image, audio, or document."
             ))
         })
 }

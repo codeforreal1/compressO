@@ -321,25 +321,28 @@ function StartCompression() {
             clips: clips.length ? clips : undefined,
             ...getOutputOptions(videoResult, video.config?.targetSizeInMB),
           }
-        } else if (appProxy.state.media[index].type === 'image') {
-          const image = appProxy.state.media[index]
-          const imageResult = results[image.id!] || null
+        } else if (
+          appProxy.state.media[index].type === 'image' ||
+          appProxy.state.media[index].type === 'document'
+        ) {
+          const item = appProxy.state.media[index]
+          const itemResult = results[item.id!] || null
 
           appProxy.state.media[index].isProcessCompleted = true
           appProxy.state.media[index].compressedFile = {
-            isSuccessful: !(imageResult == null),
-            fileName: imageResult?.fileName ?? image.fileName,
+            isSuccessful: !(itemResult == null),
+            fileName: itemResult?.fileName ?? item.fileName,
             fileNameToDisplay: getOutputFileName(
-              image.fileName,
-              image.extension,
-              imageResult?.fileMetadata?.extension,
+              item.fileName,
+              item.extension,
+              itemResult?.fileMetadata?.extension,
             ),
-            pathRaw: imageResult?.fileMetadata?.path,
-            path: core.convertFileSrc(imageResult?.fileMetadata?.path ?? ''),
-            mimeType: imageResult?.fileMetadata?.mimeType,
-            sizeInBytes: imageResult?.fileMetadata?.size,
-            size: formatBytes(imageResult?.fileMetadata?.size ?? 0),
-            extension: imageResult?.fileMetadata?.extension,
+            pathRaw: itemResult?.fileMetadata?.path,
+            path: core.convertFileSrc(itemResult?.fileMetadata?.path ?? ''),
+            mimeType: itemResult?.fileMetadata?.mimeType,
+            sizeInBytes: itemResult?.fileMetadata?.size,
+            size: formatBytes(itemResult?.fileMetadata?.size ?? 0),
+            extension: itemResult?.fileMetadata?.extension,
           }
         }
       }

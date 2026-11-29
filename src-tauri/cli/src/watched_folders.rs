@@ -14,11 +14,15 @@ pub struct PresetChanges {
     pub video: Option<String>,
     pub image: Option<String>,
     pub audio: Option<String>,
+    pub document: Option<String>,
 }
 
 impl PresetChanges {
     pub fn is_empty(&self) -> bool {
-        self.video.is_none() && self.image.is_none() && self.audio.is_none()
+        self.video.is_none()
+            && self.image.is_none()
+            && self.audio.is_none()
+            && self.document.is_none()
     }
 }
 
@@ -192,6 +196,7 @@ fn resolve_presets(
         ("video", presets.video),
         ("image", presets.image),
         ("audio", presets.audio),
+        ("document", presets.document),
     ] {
         if let Some(value) = value.filter(|value| !value.trim().is_empty()) {
             let id = settings.preset_choice_id(media_type, &value)?;
@@ -355,6 +360,17 @@ mod tests {
                     summary: Vec::new(),
                     contract: None,
                 },
+                Preset {
+                    id: "document".to_string(),
+                    name: "Document".to_string(),
+                    media_type: "document".to_string(),
+                    is_default: false,
+                    revision: None,
+                    updated_at: None,
+                    output: fixed_output(),
+                    summary: Vec::new(),
+                    contract: None,
+                },
             ],
             default_preset_ids: HashMap::new(),
             output: crate::settings::OutputSettings {
@@ -382,6 +398,7 @@ mod tests {
                 video: video.to_string(),
                 image: image.to_string(),
                 audio: String::new(),
+                document: String::new(),
             },
         }
     }

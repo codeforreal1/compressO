@@ -10,6 +10,7 @@ import { whenCoreStateReady } from '@/hooks/useCoreStateSync'
 import i18n from '@/i18n'
 import {
   describeAudioPresetSettings,
+  describeDocumentPresetSettings,
   describeImagePresetSettings,
   describeVideoPresetSettings,
   getPresets,
@@ -30,7 +31,7 @@ import {
 import { getPresetOutput } from '@/utils/presetOutput'
 import { getWatchedFolderChoices } from '@/utils/watchedFolders'
 
-const MEDIA_TYPES: PresetMediaType[] = ['video', 'image', 'audio']
+const MEDIA_TYPES: PresetMediaType[] = ['video', 'image', 'audio', 'document']
 
 /** What a preset changes, in English (the command line's language) */
 function describePreset(preset: Preset) {
@@ -40,6 +41,8 @@ function describePreset(preset: Preset) {
       return describeVideoPresetSettings(preset.settings, english)
     case 'audio':
       return describeAudioPresetSettings(preset.settings, english)
+    case 'document':
+      return describeDocumentPresetSettings(preset.settings, english)
     default:
       return describeImagePresetSettings(preset.settings, english)
   }
@@ -77,6 +80,7 @@ function getCliSettings(): CliSettings {
       video: [...inputExtensions.video],
       image: [...inputExtensions.image],
       audio: [...inputExtensions.audio],
+      document: [...inputExtensions.document],
     },
     outputExtensions: {
       video: [
@@ -85,6 +89,7 @@ function getCliSettings(): CliSettings {
       ],
       image: Object.keys(extensions.image),
       audio: Object.keys(extensions.audio),
+      document: Object.keys(extensions.document),
     },
     watchedFolders: getWatchedFolderChoices(
       settingsStore.watchedFolders,
@@ -95,6 +100,7 @@ function getCliSettings(): CliSettings {
       video: getContractJsonSchema('video', { mode: 'oneShot' }),
       image: getContractJsonSchema('image', { mode: 'oneShot' }),
       audio: getContractJsonSchema('audio', { mode: 'oneShot' }),
+      document: getContractJsonSchema('document', { mode: 'oneShot' }),
     },
     contractCapabilities: getContractCapabilities(),
   }
