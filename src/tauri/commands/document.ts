@@ -1,6 +1,10 @@
 import { core } from '@tauri-apps/api'
 
-import type { DocumentBasicInfo, DocumentImportInfo } from '@/types/compression'
+import type {
+  DocumentBasicInfo,
+  DocumentCompressionResult,
+  DocumentImportInfo,
+} from '@/types/compression'
 
 export function getDocumentBasicInfo(path: string): Promise<DocumentBasicInfo> {
   return core.invoke('get_document_basic_info', { path })
@@ -16,4 +20,11 @@ export function inspectDocumentForImport(
   path: string,
 ): Promise<DocumentImportInfo> {
   return core.invoke('inspect_document_for_import', { path })
+}
+
+export function mergeDocuments(
+  inputPaths: string[],
+  outputId: string,
+): Promise<DocumentCompressionResult> {
+  return core.invoke('merge_documents', { inputPaths, outputId })
 }

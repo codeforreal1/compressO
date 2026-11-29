@@ -1239,7 +1239,11 @@
       "rotateRight": "右に回転",
       "resetAll": "すべてリセット",
       "rangePlaceholder": "例: 1-5, 8, 12-20",
-      "rangeHint": "ページ番号や範囲をカンマ区切りで入力します（例: 1-5, 8, 12-20）。Enterで適用します。"
+      "rangeHint": "ページ番号や範囲をカンマ区切りで入力します（例: 1-5, 8, 12-20）。Enterで適用します。",
+      "splitPages": "個別のPDFに分割"
+    },
+    "mergePdfs": {
+      "label": "PDFを結合"
     }
   },
   "documentInfo": {

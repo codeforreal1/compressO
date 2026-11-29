@@ -11,6 +11,7 @@ import Switch from '@/components/Switch'
 import TextInput from '@/components/TextInput'
 import Tooltip from '@/components/Tooltip'
 import { appProxy } from '@/routes/(root)/-state'
+import { isDocumentImageExtension } from '@/types/compression'
 import { slideDownTransition } from '@/utils/animation'
 import { cn } from '@/utils/tailwind'
 import { useDocumentConfig } from '../-useDocumentConfig'
@@ -204,6 +205,7 @@ function PageSelection({ mediaIndex }: PageSelectionProps) {
       draft.selectedPages = makeAllPages(pageCount)
       draft.pageOrder = undefined
       draft.pageRotations = undefined
+      draft.splitPages = false
     })
   }
 
@@ -388,7 +390,12 @@ function PageSelection({ mediaIndex }: PageSelectionProps) {
       ),
   )
   const isReordered = displayOrder.some((p, idx) => p !== idx + 1)
-  const isModified = selectedCount !== pageCount || hasRotations || isReordered
+  const isImageOutput = isDocumentImageExtension(config.convertToExtension)
+  const isModified =
+    selectedCount !== pageCount ||
+    hasRotations ||
+    isReordered ||
+    (!isImageOutput && Boolean(config.splitPages))
 
   return (
     <div>
@@ -639,6 +646,25 @@ function PageSelection({ mediaIndex }: PageSelectionProps) {
                   })}
                 </div>
               </ScrollShadow>
+
+              {!isImageOutput ? (
+                <div className="pt-1">
+                  <Switch
+                    size="sm"
+                    isSelected={Boolean(config.splitPages)}
+                    onValueChange={(isSelected) =>
+                      updateConfig((draft) => {
+                        draft.splitPages = isSelected
+                      })
+                    }
+                    isDisabled={shouldDisableInput}
+                  >
+                    <span className="text-xs text-gray-600 dark:text-gray-400">
+                      {t('documentSettings.pageSelection.splitPages')}
+                    </span>
+                  </Switch>
+                </div>
+              ) : null}
 
               <div className="flex items-center justify-between gap-2">
                 {selectedCount === 0 ? (

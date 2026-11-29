@@ -53,3 +53,34 @@ pub async fn inspect_document_for_import(
     .await
     .map_err(|e| format!("PDF import inspection task failed: {e}"))?
 }
+
+#[tauri::command]
+pub async fn merge_documents(
+    app: AppHandle,
+    input_paths: Vec<String>,
+    output_id: String,
+) -> Result<crate::core::domain::DocumentCompressionResult, String> {
+    let assets_dir = ensure_assets_dir(&app)?;
+    let file_name = format!("{output_id}.pdf");
+    let output_path = assets_dir.join(&file_name);
+    let output_path_clone = output_path.clone();
+    let paths: Vec<PathBuf> = input_paths.into_iter().map(PathBuf::from).collect();
+
+    tokio::task::spawn_blocking(move || {
+        crate::core::document::merge_pdf_files(&paths, &output_path_clone)
+    })
+    .await
+    .map_err(|e| format!("PDF merge task failed: {e}"))??;
+
+    let output_str = output_path.to_string_lossy().into_owned();
+    let file_metadata = Some(crate::sys::fs::get_file_metadata(&output_str)?);
+
+    Ok(crate::core::domain::DocumentCompressionResult {
+        document_id: output_id,
+        file_name,
+        file_path: output_str,
+        file_metadata,
+        is_target_size_reached: None,
+        page_outputs: None,
+    })
+}

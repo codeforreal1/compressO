@@ -624,6 +624,7 @@ async fn run() {
             tauri_commands::document::get_document_basic_info,
             tauri_commands::document::get_document_metadata,
             tauri_commands::document::inspect_document_for_import,
+            tauri_commands::document::merge_documents,
             set_window_tint,
             get_system_dark_mode,
             play_completion_sound,

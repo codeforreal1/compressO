@@ -1712,6 +1712,12 @@ impl DocumentCompressor {
                 .await;
         }
 
+        if config.split_pages.unwrap_or(false) {
+            return self
+                .export_split_pdfs(config, cancel_for_worker, on_progress)
+                .await;
+        }
+
         let join_result = tokio::task::spawn_blocking(move || {
             compress_pdf_file(
                 &input_path,
@@ -1742,6 +1748,135 @@ impl DocumentCompressor {
             file_metadata,
             is_target_size_reached,
             page_outputs: None,
+        })
+    }
+
+    async fn export_split_pdfs(
+        &self,
+        config: &DocumentCompressionConfig,
+        cancel_flag: Arc<AtomicBool>,
+        on_progress: impl Fn(f32) + Send + Sync + 'static,
+    ) -> Result<DocumentCompressionResult, String> {
+        let input_path = PathBuf::from(&config.document_path);
+        let assets_dir = self.assets_dir.clone();
+        let config_clone = config.clone();
+
+        let page_outputs = tokio::task::spawn_blocking(move || {
+            let source_bytes = fs::read(&input_path)
+                .map_err(|e| format!("Failed to read PDF file: {e}"))?;
+            let base_doc = Document::load_mem(&source_bytes)
+                .map_err(|e| format!("Failed to parse PDF file: {e}"))?;
+            if base_doc.is_encrypted() {
+                return Err(ENCRYPTED_PDF_ERROR.to_string());
+            }
+
+            let total_pages = base_doc.get_pages().len() as u32;
+            if total_pages == 0 {
+                return Err("PDF has no pages.".to_string());
+            }
+
+            let target_pages: Vec<u32> = match config_clone.selected_pages.as_deref() {
+                Some(list) => {
+                    let ordered = dedup_pages_in_order(list, total_pages);
+                    if ordered.is_empty() {
+                        return Err("At least one page must be selected.".to_string());
+                    }
+                    ordered
+                }
+                None => (1..=total_pages).collect(),
+            };
+
+            let base_options = PdfOptimizeOptions {
+                quality: config_clone.quality.clamp(1, 100),
+                image_dpi: config_clone.image_dpi,
+                is_lossless: config_clone.is_lossless.unwrap_or(false),
+                grayscale: config_clone.grayscale.unwrap_or(false),
+                strip_metadata: config_clone.strip_metadata.unwrap_or(true),
+                strip_annotations: config_clone.strip_annotations.unwrap_or(false),
+                strip_bookmarks: config_clone.strip_bookmarks.unwrap_or(false),
+                strip_thumbnails: config_clone.strip_thumbnails.unwrap_or(false),
+            };
+
+            let count = target_pages.len().max(1);
+            let mut outputs: Vec<DocumentPageOutput> = Vec::with_capacity(count);
+            for (idx, original_page) in target_pages.into_iter().enumerate() {
+                if cancel_flag.load(Ordering::Relaxed) {
+                    for out in &outputs {
+                        let _ = fs::remove_file(&out.file_path);
+                    }
+                    return Err(CANCELLED_ERROR.to_string());
+                }
+
+                let outcome = optimize_pdf_from_doc(
+                    &base_doc,
+                    base_options,
+                    config_clone.metadata.as_ref(),
+                    Some(&[original_page]),
+                    config_clone.page_rotations.as_ref(),
+                    &|| cancel_flag.load(Ordering::Relaxed),
+                    &|_| {},
+                );
+
+                let outcome = match outcome {
+                    Ok(res) => res,
+                    Err(err) => {
+                        for out in &outputs {
+                            let _ = fs::remove_file(&out.file_path);
+                        }
+                        return Err(err);
+                    }
+                };
+
+                let file_name = format!("{}_page_{}.pdf", config_clone.document_id, original_page);
+                let out_path = assets_dir.join(&file_name);
+                fs::write(&out_path, &outcome.bytes)
+                    .map_err(|e| format!("Failed to write split PDF page {original_page}: {e}"))?;
+
+                let thumb_path = assets_dir.join(format!(
+                    "{}_page_{}_thumb.png",
+                    config_clone.document_id, original_page
+                ));
+                let thumbnail_path = Pdf::new(Arc::new(outcome.bytes))
+                    .ok()
+                    .and_then(|pdf| {
+                        let page = pdf.pages().first()?;
+                        render_hayro_page_to_png(page, &thumb_path, 360)
+                            .ok()
+                            .flatten()
+                            .map(|_| thumb_path.to_string_lossy().into_owned())
+                    });
+
+                let out_str = out_path.to_string_lossy().into_owned();
+                let file_metadata = Some(get_file_metadata(&out_str)?);
+
+                outputs.push(DocumentPageOutput {
+                    index: (idx + 1) as u32,
+                    original_page,
+                    file_name,
+                    file_path: out_str,
+                    thumbnail_path,
+                    file_metadata,
+                });
+
+                on_progress(((idx + 1) as f32 / count as f32) * 100.0);
+            }
+
+            Ok(outputs)
+        })
+        .await
+        .map_err(|e| format!("PDF split task failed: {e}"))??;
+
+        let first = page_outputs
+            .first()
+            .ok_or_else(|| "No pages were split.".to_string())?;
+
+        Ok(DocumentCompressionResult {
+            document_id: config.document_id.clone(),
+            file_name: first.file_name.clone(),
+            file_path: first.file_path.clone(),
+            file_metadata: first.file_metadata.clone(),
+            is_target_size_reached: None,
+            page_outputs: Some(page_outputs),
         })
     }
 
@@ -1871,6 +2006,7 @@ impl DocumentCompressor {
                 original_page,
                 file_name: compressed.file_name,
                 file_path: compressed.file_path,
+                thumbnail_path: None,
                 file_metadata: compressed.file_metadata,
             });
 
@@ -1897,6 +2033,139 @@ impl DocumentCompressor {
 
 fn is_document_image_extension(ext: &str) -> bool {
     matches!(ext, "png" | "jpg" | "jpeg" | "webp" | "avif")
+}
+
+/// Merges multiple PDF files into a single PDF in the given order, preserving each page's
+/// individual `/MediaBox`, `/Rotate`, and `/Resources` (supporting mixed page sizes).
+pub fn merge_pdf_files(input_paths: &[PathBuf], output_path: &Path) -> Result<(), String> {
+    if input_paths.len() < 2 {
+        return Err("At least two PDF files are required to merge.".to_string());
+    }
+    if let Some(parent) = output_path.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("Failed to create merged PDF directory: {e}"))?;
+    }
+
+    let mut max_id: u32 = 1;
+    let mut merged = Document::with_version("1.5");
+    let mut all_page_ids: Vec<ObjectId> = Vec::new();
+    let mut merged_objects: BTreeMap<ObjectId, Object> = BTreeMap::new();
+
+    for path in input_paths {
+        let bytes = fs::read(path)
+            .map_err(|e| format!("Failed to read PDF for merge ({}): {e}", path.display()))?;
+        let mut doc = Document::load_mem(&bytes)
+            .map_err(|e| format!("Failed to parse PDF for merge ({}): {e}", path.display()))?;
+        if doc.is_encrypted() {
+            return Err(ENCRYPTED_PDF_ERROR.to_string());
+        }
+
+        // Resolve inherited /MediaBox, /Resources, /Rotate onto each page before reparenting
+        let page_map = doc.get_pages();
+        for &page_id in page_map.values() {
+            let inherited_rotate = read_inherited_page_rotate(&doc, page_id);
+            let inherited_mediabox = read_inherited_page_entry(&doc, page_id, b"MediaBox");
+            let inherited_resources = read_inherited_page_entry(&doc, page_id, b"Resources");
+            if let Ok(Object::Dictionary(page_dict)) = doc.get_object_mut(page_id) {
+                if inherited_rotate != 0 && page_dict.get(b"Rotate").is_err() {
+                    page_dict.set("Rotate", Object::Integer(i64::from(inherited_rotate)));
+                }
+                if let Some(mb) = inherited_mediabox {
+                    if page_dict.get(b"MediaBox").is_err() {
+                        page_dict.set("MediaBox", mb);
+                    }
+                }
+                if let Some(res) = inherited_resources {
+                    if page_dict.get(b"Resources").is_err() {
+                        page_dict.set("Resources", res);
+                    }
+                }
+            }
+        }
+
+        doc.renumber_objects_with(max_id);
+        max_id = doc.max_id + 1;
+
+        let renumbered_pages = doc.get_pages();
+        for &page_id in renumbered_pages.values() {
+            all_page_ids.push(page_id);
+        }
+        for (id, obj) in doc.objects {
+            merged_objects.insert(id, obj);
+        }
+    }
+
+    if all_page_ids.is_empty() {
+        return Err("No pages found in PDFs to merge.".to_string());
+    }
+
+    let pages_id = (max_id, 0);
+    max_id += 1;
+    let catalog_id = (max_id, 0);
+
+    for &page_id in &all_page_ids {
+        if let Some(Object::Dictionary(page_dict)) = merged_objects.get_mut(&page_id) {
+            page_dict.set("Parent", Object::Reference(pages_id));
+        }
+    }
+
+    let kids: Vec<Object> = all_page_ids
+        .iter()
+        .map(|&id| Object::Reference(id))
+        .collect();
+    let mut pages_dict = Dictionary::new();
+    pages_dict.set("Type", Object::Name(b"Pages".to_vec()));
+    pages_dict.set("Kids", Object::Array(kids));
+    pages_dict.set("Count", Object::Integer(all_page_ids.len() as i64));
+    merged_objects.insert(pages_id, Object::Dictionary(pages_dict));
+
+    let mut catalog_dict = Dictionary::new();
+    catalog_dict.set("Type", Object::Name(b"Catalog".to_vec()));
+    catalog_dict.set("Pages", Object::Reference(pages_id));
+    merged_objects.insert(catalog_id, Object::Dictionary(catalog_dict));
+
+    merged.objects = merged_objects;
+    merged.trailer.set("Root", Object::Reference(catalog_id));
+    merged.max_id = catalog_id.0;
+    merged.prune_objects();
+    merged.renumber_objects();
+    merged.compress();
+
+    let save_options = SaveOptions::builder()
+        .use_object_streams(true)
+        .use_xref_streams(true)
+        .compression_level(9)
+        .build();
+    let mut bytes = Vec::new();
+    merged
+        .save_with_options(&mut bytes, save_options)
+        .map_err(|e| format!("Failed to serialize merged PDF: {e}"))?;
+
+    fs::write(output_path, bytes)
+        .map_err(|e| format!("Failed to write merged PDF: {e}"))?;
+    Ok(())
+}
+
+fn read_inherited_page_entry(doc: &Document, page_id: ObjectId, key: &[u8]) -> Option<Object> {
+    let mut current = Some(page_id);
+    let mut depth = 0;
+    while let Some(id) = current {
+        if depth > 32 {
+            break;
+        }
+        depth += 1;
+        let Ok(Object::Dictionary(dict)) = doc.get_object(id) else {
+            break;
+        };
+        if let Ok(obj) = dict.get(key) {
+            return Some(obj.clone());
+        }
+        current = dict
+            .get(b"Parent")
+            .ok()
+            .and_then(|parent| parent.as_reference().ok());
+    }
+    None
 }
 
 fn render_hayro_page_at_dpi(
@@ -2408,5 +2677,19 @@ mod tests {
         assert_eq!(read_inherited_page_rotate(&reloaded, pages[&1]), 90);
         assert_eq!(read_inherited_page_rotate(&reloaded, pages[&2]), 180);
         assert_eq!(read_inherited_page_rotate(&reloaded, pages[&3]), 270);
+    }
+
+    #[test]
+    fn merge_pdf_files_combines_pages_in_order() {
+        let dir = Fixture::new();
+        let pdf_a = dir.path("a.pdf");
+        let pdf_b = dir.path("b.pdf");
+        let merged = dir.path("merged.pdf");
+        build_synthetic_pdf(&pdf_a, 2, 200, 200, false, false);
+        build_synthetic_pdf(&pdf_b, 3, 200, 200, false, false);
+
+        merge_pdf_files(&[pdf_a, pdf_b], &merged).unwrap();
+        let reloaded = Document::load(&merged).unwrap();
+        assert_eq!(reloaded.get_pages().len(), 5);
     }
 }

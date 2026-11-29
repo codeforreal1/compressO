@@ -1239,7 +1239,11 @@
       "rotateRight": "向右旋转",
       "resetAll": "全部重置",
       "rangePlaceholder": "例如 1-5, 8, 12-20",
-      "rangeHint": "输入以逗号分隔的页码或范围（例如 1-5, 8, 12-20）。按 Enter 应用。"
+      "rangeHint": "输入以逗号分隔的页码或范围（例如 1-5, 8, 12-20）。按 Enter 应用。",
+      "splitPages": "拆分为单独的 PDF"
+    },
+    "mergePdfs": {
+      "label": "合并 PDF"
     }
   },
   "documentInfo": {

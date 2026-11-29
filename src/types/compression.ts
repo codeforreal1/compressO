@@ -671,6 +671,7 @@ export type DocumentPageOutput = {
   originalPage: number
   fileName: string
   filePath: string
+  thumbnailPath?: string | null
   fileMetadata?: FileMetadata
 }
 
@@ -707,6 +708,7 @@ export type DocumentCompressionConfig = {
   } | null
   selectedPages?: number[] | null
   pageRotations?: Record<number, number> | null
+  splitPages?: boolean
   targetSize?: DocumentTargetSize | null
 }
 

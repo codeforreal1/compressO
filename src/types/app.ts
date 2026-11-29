@@ -384,6 +384,10 @@ export type DocumentConfig = {
   pageOrder?: number[]
   /** Per-page clockwise rotation deltas (90 | 180 | 270) keyed by 1-based original page number */
   pageRotations?: Record<number, number>
+  /** Split each selected page into its own PDF file */
+  splitPages?: boolean
+  /** Merge all PDFs in a batch into a single PDF */
+  mergePdfs?: boolean
   /** Document preset the settings come from (see `src/types/preset.ts`) */
   presetId?: string
   presetSkippedFields?: string[]
@@ -394,6 +398,7 @@ export type DocumentPageOutputItem = {
   originalPage: number
   pathRaw: string
   path: string
+  thumbnailPath?: string | null
   fileName: string
   sizeInBytes: number
   size: string

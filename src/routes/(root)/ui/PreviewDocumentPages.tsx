@@ -1,7 +1,13 @@
-import { ScrollShadow } from '@heroui/react'
 import { core } from '@tauri-apps/api'
 import { AnimatePresence, motion } from 'framer-motion'
-import { type ReactNode, useCallback, useEffect, useState } from 'react'
+import {
+  lazy,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useEffect,
+  useState,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSnapshot } from 'valtio'
 
@@ -11,8 +17,13 @@ import Code from '@/components/Code'
 import Divider from '@/components/Divider'
 import Icon from '@/components/Icon'
 import Image from '@/components/Image'
+import ScrollShadow from '@/components/ScrollShadow'
+import Spinner from '@/components/Spinner'
 import { toast } from '@/components/Toast'
 import Tooltip from '@/components/Tooltip'
+
+const PdfViewer = lazy(() => import('@/components/PdfViewer'))
+
 import {
   copyFilesToClipboard,
   showItemInFileManager,
@@ -178,18 +189,30 @@ function PreviewDocumentPages({
         </div>
 
         <div className="flex min-h-0 flex-1 items-center justify-center">
-          <Image
-            src={previewPageSrc}
-            alt={previewPage.fileName}
-            className="max-h-full max-w-full object-contain rounded-2xl border-1 border-zinc-200 dark:border-zinc-800"
-          />
+          {ext === 'PDF' ? (
+            <Suspense
+              fallback={
+                <div className="flex items-center justify-center w-full h-full">
+                  <Spinner />
+                </div>
+              }
+            >
+              <PdfViewer src={previewPageSrc} initialPageCount={1} />
+            </Suspense>
+          ) : (
+            <Image
+              src={previewPageSrc}
+              alt={previewPage.fileName}
+              className="max-h-full max-w-full object-contain rounded-2xl border-1 border-zinc-200 dark:border-zinc-800"
+            />
+          )}
         </div>
       </div>
     )
   }
 
   return (
-    <div className="grid h-full min-h-0 w-full min-w-0 grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden">
+    <div className="grid h-[calc(100vh-110px)] max-h-full min-h-0 w-full min-w-0 grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden">
       <div className="flex w-full min-w-0 items-center gap-2 pb-4">
         <div className="flex flex-1 min-w-0 items-center gap-1">
           {showExit ? <ExitMedia /> : null}
@@ -209,7 +232,7 @@ function PreviewDocumentPages({
       </div>
 
       <ScrollShadow
-        className="min-h-0 w-full overflow-hidden overflow-y-auto"
+        className="min-h-0 w-full overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         hideScrollBar
       >
         <AnimatePresence mode="wait">
@@ -243,12 +266,26 @@ function PreviewDocumentPages({
                     radius="lg"
                   >
                     <div className="relative w-full overflow-hidden bg-zinc-100/60 dark:bg-zinc-950/60">
-                      <Image
-                        src={page.path}
-                        alt={page.fileName}
-                        className="w-full max-w-[unset] h-[180px] hlg:h-[220px] object-contain drop-shadow-xl rounded-xl p-2"
-                        removeWrapper
-                      />
+                      {ext === 'PDF' && !page.thumbnailPath ? (
+                        <div className="w-full h-[180px] hlg:h-[220px] flex items-center justify-center">
+                          <Icon
+                            name="document"
+                            size={56}
+                            className="text-primary/80"
+                          />
+                        </div>
+                      ) : (
+                        <Image
+                          src={
+                            ext === 'PDF'
+                              ? (page.thumbnailPath ?? page.path)
+                              : page.path
+                          }
+                          alt={page.fileName}
+                          className="w-full max-w-[unset] h-[180px] hlg:h-[220px] object-contain drop-shadow-xl rounded-xl p-2"
+                          removeWrapper
+                        />
+                      )}
                       <div
                         className="absolute top-2 left-2 z-10 flex gap-2 items-center"
                         onClick={(event) => event.stopPropagation()}

@@ -1704,6 +1704,7 @@ async fn prepare_document_item(
                 metadata: None,
                 selected_pages: None,
                 page_rotations: None,
+                split_pages: None,
                 target_size,
             }),
         },

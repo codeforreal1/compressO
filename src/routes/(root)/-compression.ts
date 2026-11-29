@@ -19,6 +19,7 @@ import {
   ImageCompressionConfig,
   type ImageTargetSize,
   isAudioExtension,
+  isDocumentImageExtension,
   type MediaCompressionResult,
   MediaItem,
   MediaTransformHistory,
@@ -780,6 +781,11 @@ export function getMediaItemConfig(
                     ),
                   )
                 : null,
+            splitPages: Boolean(
+              v.config.shouldSelectPages &&
+                v.config.splitPages &&
+                !isDocumentImageExtension(v.config.convertToExtension),
+            ),
             targetSize:
               v.config.shouldUseTargetSize && !v.config.isLossless
                 ? {
@@ -849,6 +855,9 @@ export function getDocumentPageOutputs(
       originalPage: page.originalPage,
       pathRaw: rawPath,
       path: `${core.convertFileSrc(rawPath)}?t=${cacheBust}`,
+      thumbnailPath: page.thumbnailPath
+        ? `${core.convertFileSrc(page.thumbnailPath)}?t=${cacheBust}`
+        : null,
       fileName: `${baseName}_page_${page.originalPage}${ext ? `.${ext}` : ''}`,
       sizeInBytes,
       size: formatBytes(sizeInBytes),

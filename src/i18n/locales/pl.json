@@ -1275,7 +1275,11 @@
       "rotateRight": "Obróć w prawo",
       "resetAll": "Resetuj wszystko",
       "rangePlaceholder": "np. 1-5, 8, 12-20",
-      "rangeHint": "Wpisz numery lub zakresy stron oddzielone przecinkami (np. 1-5, 8, 12-20). Naciśnij Enter, aby zastosować."
+      "rangeHint": "Wpisz numery lub zakresy stron oddzielone przecinkami (np. 1-5, 8, 12-20). Naciśnij Enter, aby zastosować.",
+      "splitPages": "Podziel na osobne pliki PDF"
+    },
+    "mergePdfs": {
+      "label": "Połącz pliki PDF"
     }
   },
   "documentInfo": {

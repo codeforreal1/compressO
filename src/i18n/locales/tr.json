@@ -1239,7 +1239,11 @@
       "rotateRight": "Sağa döndür",
       "resetAll": "Tümünü sıfırla",
       "rangePlaceholder": "örn. 1-5, 8, 12-20",
-      "rangeHint": "Virgülle ayrılmış sayfa numaraları veya aralıkları girin (örn. 1-5, 8, 12-20). Uygulamak için Enter tuşuna basın."
+      "rangeHint": "Virgülle ayrılmış sayfa numaraları veya aralıkları girin (örn. 1-5, 8, 12-20). Uygulamak için Enter tuşuna basın.",
+      "splitPages": "Ayrı PDF’lere Böl"
+    },
+    "mergePdfs": {
+      "label": "PDF’leri Birleştir"
     }
   },
   "documentInfo": {

@@ -789,7 +789,10 @@ function MediaThumbnail({
                 </div>
               ) : mediaFile?.type === 'document' &&
                 mediaFile.compressedFile?.isSuccessful &&
-                mediaFile.compressedFile.pageOutputs?.length ? (
+                mediaFile.compressedFile.pageOutputs?.length &&
+                !mediaFile.compressedFile.pageOutputs[0].fileName
+                  .toLowerCase()
+                  .endsWith('.pdf') ? (
                 <div className="flex justify-center">
                   <Image
                     alt={mediaFile.compressedFile.pageOutputs[0].fileName}

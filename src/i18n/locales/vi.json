@@ -1239,7 +1239,11 @@
       "rotateRight": "Rotate right",
       "resetAll": "Đặt lại tất cả",
       "rangePlaceholder": "vd. 1-5, 8, 12-20",
-      "rangeHint": "Nhập số trang hoặc phạm vi cách nhau bằng dấu phẩy (vd. 1-5, 8, 12-20). Nhấn Enter để áp dụng."
+      "rangeHint": "Nhập số trang hoặc phạm vi cách nhau bằng dấu phẩy (vd. 1-5, 8, 12-20). Nhấn Enter để áp dụng.",
+      "splitPages": "Tách thành các PDF riêng"
+    },
+    "mergePdfs": {
+      "label": "Gộp các PDF"
     }
   },
   "documentInfo": {

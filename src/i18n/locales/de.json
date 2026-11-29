@@ -1239,7 +1239,11 @@
       "rotateRight": "Nach rechts drehen",
       "resetAll": "Alles zurücksetzen",
       "rangePlaceholder": "z. B. 1-5, 8, 12-20",
-      "rangeHint": "Seitennummern oder Bereiche durch Kommas getrennt eingeben (z. B. 1-5, 8, 12-20). Mit Enter übernehmen."
+      "rangeHint": "Seitennummern oder Bereiche durch Kommas getrennt eingeben (z. B. 1-5, 8, 12-20). Mit Enter übernehmen.",
+      "splitPages": "In separate PDFs aufteilen"
+    },
+    "mergePdfs": {
+      "label": "PDFs zusammenführen"
     }
   },
   "documentInfo": {

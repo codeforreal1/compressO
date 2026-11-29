@@ -11,6 +11,7 @@ import { useCommandEnterShortcut } from '@/hooks/useCommandEnterShortcut'
 import { useCommandKeyHeld } from '@/hooks/useCommandKeyHeld'
 import { flushSyncStates } from '@/hooks/useSyncState'
 import { settingsStore } from '@/stores/settingsStore'
+import { mergeDocuments } from '@/tauri/commands/document'
 import { getDropQueue } from '@/tauri/commands/dropQueue'
 import { compressMediaBatch } from '@/tauri/commands/media'
 import { clearActiveSession } from '@/tauri/commands/session'
@@ -365,6 +366,80 @@ function StartCompression() {
               ? { pageOutputs }
               : {}),
           }
+        }
+      }
+
+      // Merge compressed PDFs into a single PDF when Batch Settings -> Merge PDFs is enabled
+      // and all items in the batch are PDFs
+      if (
+        appProxy.state.commonConfigForBatchCompression.documentConfig
+          .mergePdfs &&
+        appProxy.state.media.length >= 2 &&
+        appProxy.state.media.every((m) => m.type === 'document')
+      ) {
+        const mergeableDocs = appProxy.state.media.filter(
+          (m): m is Extract<MediaFile, { type: 'document' }> =>
+            m.type === 'document' &&
+            Boolean(m.compressedFile?.isSuccessful) &&
+            Boolean(m.compressedFile?.pathRaw) &&
+            !m.compressedFile?.pageOutputs?.length &&
+            (m.compressedFile?.extension?.toLowerCase() ?? 'pdf') === 'pdf',
+        )
+        if (mergeableDocs.length >= 2) {
+          const inputPaths = mergeableDocs
+            .map((d) => d.compressedFile?.pathRaw)
+            .filter((p): p is string => Boolean(p))
+          const mergedResult = await mergeDocuments(
+            inputPaths,
+            `${batchId}_merged`,
+          )
+          const firstDoc = mergeableDocs[0]
+          const baseName =
+            firstDoc.fileName?.replace(/\.[^.]+$/, '') ?? 'merged'
+          const mergedDisplayName = `${baseName}_merged.pdf`
+          const totalInputBytes = mergeableDocs.reduce(
+            (sum, d) => sum + (d.sizeInBytes ?? 0),
+            0,
+          )
+          const totalPages = mergeableDocs.reduce(
+            (sum, d) => sum + (d.documentInfoRaw?.pageCount ?? 0),
+            0,
+          )
+          const mergedItem: MediaFile = {
+            ...(structuredClone(snapshot(firstDoc)) as Extract<
+              MediaFile,
+              { type: 'document' }
+            >),
+            id: mergedResult.documentId,
+            fileName: mergedDisplayName,
+            sizeInBytes: totalInputBytes,
+            size: formatBytes(totalInputBytes),
+            documentInfoRaw: firstDoc.documentInfoRaw
+              ? {
+                  ...snapshot(firstDoc.documentInfoRaw),
+                  pageCount: totalPages,
+                }
+              : undefined,
+            isCompressing: false,
+            isProcessCompleted: true,
+            compressionProgress: 100,
+            compressedFile: {
+              isSuccessful: true,
+              fileName: mergedResult.fileName,
+              fileNameToDisplay: mergedDisplayName,
+              pathRaw: mergedResult.fileMetadata?.path ?? mergedResult.filePath,
+              path: `${core.convertFileSrc(mergedResult.fileMetadata?.path ?? mergedResult.filePath)}?t=${Date.now()}`,
+              mimeType: 'application/pdf',
+              sizeInBytes: mergedResult.fileMetadata?.size ?? 0,
+              size: formatBytes(mergedResult.fileMetadata?.size ?? 0),
+              extension: 'pdf',
+            },
+          }
+          const mergedIds = new Set(mergeableDocs.map((d) => d.id))
+          const remaining = appProxy.state.media.filter(
+            (m) => !mergedIds.has(m.id),
+          )
+          appProxy.state.media = [mergedItem, ...remaining]
         }
       }
 

@@ -1026,7 +1026,11 @@
       "rotateRight": "Rotate right",
       "resetAll": "Reset all",
       "rangePlaceholder": "e.g. 1-5, 8, 12-20",
-      "rangeHint": "Enter page numbers or ranges separated by commas (e.g. 1-5, 8, 12-20). Press Enter to apply."
+      "rangeHint": "Enter page numbers or ranges separated by commas (e.g. 1-5, 8, 12-20). Press Enter to apply.",
+      "splitPages": "Split Into Separate PDFs"
+    },
+    "mergePdfs": {
+      "label": "Merge PDFs"
     }
   },
   "documentInfo": {

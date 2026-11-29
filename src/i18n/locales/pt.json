@@ -1257,7 +1257,11 @@
       "rotateRight": "Rotate right",
       "resetAll": "Redefinir tudo",
       "rangePlaceholder": "ex. 1-5, 8, 12-20",
-      "rangeHint": "Digite números ou intervalos de páginas separados por vírgulas (ex. 1-5, 8, 12-20). Pressione Enter para aplicar."
+      "rangeHint": "Digite números ou intervalos de páginas separados por vírgulas (ex. 1-5, 8, 12-20). Pressione Enter para aplicar.",
+      "splitPages": "Dividir em PDFs separados"
+    },
+    "mergePdfs": {
+      "label": "Mesclar PDFs"
     }
   },
   "documentInfo": {

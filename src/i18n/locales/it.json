@@ -1257,7 +1257,11 @@
       "rotateRight": "Ruota a destra",
       "resetAll": "Ripristina tutto",
       "rangePlaceholder": "es. 1-5, 8, 12-20",
-      "rangeHint": "Inserisci numeri o intervalli di pagine separati da virgole (es. 1-5, 8, 12-20). Premi Invio per applicare."
+      "rangeHint": "Inserisci numeri o intervalli di pagine separati da virgole (es. 1-5, 8, 12-20). Premi Invio per applicare.",
+      "splitPages": "Dividi in PDF separati"
+    },
+    "mergePdfs": {
+      "label": "Unisci PDF"
     }
   },
   "documentInfo": {

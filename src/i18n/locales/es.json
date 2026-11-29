@@ -1257,7 +1257,11 @@
       "rotateRight": "Girar a la derecha",
       "resetAll": "Restablecer todo",
       "rangePlaceholder": "p. ej. 1-5, 8, 12-20",
-      "rangeHint": "Introduce números o rangos de páginas separados por comas (p. ej. 1-5, 8, 12-20). Pulsa Enter para aplicar."
+      "rangeHint": "Introduce números o rangos de páginas separados por comas (p. ej. 1-5, 8, 12-20). Pulsa Enter para aplicar.",
+      "splitPages": "Dividir en PDFs separados"
+    },
+    "mergePdfs": {
+      "label": "Combinar PDFs"
     }
   },
   "documentInfo": {

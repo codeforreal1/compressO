@@ -1239,7 +1239,11 @@
       "rotateRight": "Rotate right",
       "resetAll": "Reset semua",
       "rangePlaceholder": "mis. 1-5, 8, 12-20",
-      "rangeHint": "Masukkan nomor atau rentang halaman yang dipisahkan koma (mis. 1-5, 8, 12-20). Tekan Enter untuk menerapkan."
+      "rangeHint": "Masukkan nomor atau rentang halaman yang dipisahkan koma (mis. 1-5, 8, 12-20). Tekan Enter untuk menerapkan.",
+      "splitPages": "Pisahkan ke PDF Terpisah"
+    },
+    "mergePdfs": {
+      "label": "Gabungkan PDF"
     }
   },
   "documentInfo": {

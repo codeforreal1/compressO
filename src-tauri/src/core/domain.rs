@@ -694,6 +694,8 @@ pub struct DocumentCompressionConfig {
     #[serde(default)]
     pub page_rotations: Option<HashMap<u32, i32>>,
     #[serde(default)]
+    pub split_pages: Option<bool>,
+    #[serde(default)]
     pub target_size: Option<DocumentTargetSize>,
 }
 
@@ -714,6 +716,8 @@ pub struct DocumentPageOutput {
     pub original_page: u32,
     pub file_name: String,
     pub file_path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thumbnail_path: Option<String>,
     pub file_metadata: Option<FileMetadata>,
 }
 

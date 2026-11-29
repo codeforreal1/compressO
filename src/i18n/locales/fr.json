@@ -1257,7 +1257,11 @@
       "rotateRight": "Pivoter à droite",
       "resetAll": "Tout réinitialiser",
       "rangePlaceholder": "ex. 1-5, 8, 12-20",
-      "rangeHint": "Saisissez des numéros ou plages de pages séparés par des virgules (ex. 1-5, 8, 12-20). Appuyez sur Entrée pour appliquer."
+      "rangeHint": "Saisissez des numéros ou plages de pages séparés par des virgules (ex. 1-5, 8, 12-20). Appuyez sur Entrée pour appliquer.",
+      "splitPages": "Diviser en PDF séparés"
+    },
+    "mergePdfs": {
+      "label": "Fusionner les PDF"
     }
   },
   "documentInfo": {
