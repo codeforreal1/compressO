@@ -9,6 +9,7 @@ import Divider from '@/components/Divider'
 import Icon from '@/components/Icon'
 import Image from '@/components/Image'
 import { CircularProgress } from '@/components/Progress'
+import Spinner from '@/components/Spinner'
 import Switch from '@/components/Switch'
 import { toast } from '@/components/Toast'
 import Tooltip from '@/components/Tooltip'
@@ -337,10 +338,19 @@ function PreviewSingleMedia({
                   size="sm"
                   variant="flat"
                   onPress={pickMediaToAdd}
+                  isLoading={isLoadingMediaFiles}
+                  spinner={
+                    <Spinner
+                      size="sm"
+                      classNames={{ wrapper: 'w-3.5 h-3.5' }}
+                    />
+                  }
                   isDisabled={isLoadingMediaFiles}
                   className="h-7 min-w-[unset] px-3 text-xs"
                 >
-                  <Icon name="addMedia" size={14} />
+                  {!isLoadingMediaFiles ? (
+                    <Icon name="addMedia" size={14} />
+                  ) : null}
                   {t('batch.addMore')}
                 </Button>
               </Tooltip>

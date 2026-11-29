@@ -695,10 +695,19 @@ const BatchSummaryFooter = memo(function BatchSummaryFooter() {
                     size="sm"
                     variant="flat"
                     onPress={pickMediaToAdd}
+                    isLoading={isLoadingMediaFiles}
+                    spinner={
+                      <Spinner
+                        size="sm"
+                        classNames={{ wrapper: 'w-3.5 h-3.5' }}
+                      />
+                    }
                     isDisabled={isLoadingMediaFiles}
                     className="h-7 min-w-[unset] px-3 text-xs"
                   >
-                    <Icon name="addMedia" size={14} />
+                    {!isLoadingMediaFiles ? (
+                      <Icon name="addMedia" size={14} />
+                    ) : null}
                     {t('batch.addMore')}
                   </Button>
                 </Tooltip>

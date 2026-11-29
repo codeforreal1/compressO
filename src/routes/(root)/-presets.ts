@@ -1035,7 +1035,16 @@ export function hasChangesOutsidePreset(
   config: VideoConfig | ImageConfig | DocumentConfig,
 ) {
   if ('imageDpi' in config) {
-    return false
+    const docConfig = config as DocumentConfig
+    const hasDocMetadata = Boolean(
+      docConfig.metadata &&
+        Object.values(docConfig.metadata).some(
+          (value) => typeof value === 'string' && value.trim().length > 0,
+        ),
+    )
+    return Boolean(
+      docConfig.shouldSelectPages || docConfig.mergePdfs || hasDocMetadata,
+    )
   }
   if (
     'shouldTransformImage' in config ||
