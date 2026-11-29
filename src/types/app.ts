@@ -207,6 +207,8 @@ export type Video = {
   } | null
   isCompressing?: boolean
   isProcessCompleted?: boolean
+  /** Currently viewed 1-based page in `PdfViewer` (ephemeral UI state) */
+  currentPreviewPage?: number
   compressedFile?: {
     isSuccessful?: boolean
     pathRaw?: string | null
@@ -313,6 +315,8 @@ export type Image = {
   thumbnailPath?: string | null
   isCompressing?: boolean
   isProcessCompleted?: boolean
+  /** Currently viewed 1-based page in `PdfViewer` (ephemeral UI state) */
+  currentPreviewPage?: number
   compressedFile?: {
     isSuccessful?: boolean
     pathRaw?: string | null
@@ -368,6 +372,11 @@ export type DocumentConfig = {
   stripBookmarks?: boolean
   stripThumbnails?: boolean
   metadata?: DocumentMetadataConfig
+  shouldSelectPages?: boolean
+  /** 1-based sorted list of pages to keep when `shouldSelectPages` is enabled */
+  selectedPages?: number[]
+  /** Per-page clockwise rotation deltas (90 | 180 | 270) keyed by 1-based original page number */
+  pageRotations?: Record<number, number>
   /** Document preset the settings come from (see `src/types/preset.ts`) */
   presetId?: string
   presetSkippedFields?: string[]
@@ -388,6 +397,8 @@ export type DocumentFile = {
   thumbnailPath?: string | null
   isCompressing?: boolean
   isProcessCompleted?: boolean
+  /** Currently viewed 1-based page in `PdfViewer` (ephemeral UI state) */
+  currentPreviewPage?: number
   compressedFile?: {
     isSuccessful?: boolean
     pathRaw?: string | null

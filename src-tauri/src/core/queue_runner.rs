@@ -1702,6 +1702,8 @@ async fn prepare_document_item(
                     .and_then(|s| s.get("stripThumbnails"))
                     .and_then(|v| v.as_bool()),
                 metadata: None,
+                selected_pages: None,
+                page_rotations: None,
                 target_size,
             }),
         },

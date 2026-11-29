@@ -690,6 +690,10 @@ pub struct DocumentCompressionConfig {
     #[serde(default)]
     pub metadata: Option<DocumentMetadataConfig>,
     #[serde(default)]
+    pub selected_pages: Option<Vec<u32>>,
+    #[serde(default)]
+    pub page_rotations: Option<HashMap<u32, i32>>,
+    #[serde(default)]
     pub target_size: Option<DocumentTargetSize>,
 }
 

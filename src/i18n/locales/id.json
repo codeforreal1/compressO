@@ -1227,6 +1227,15 @@
         "subject": "e.g. Annual summary",
         "keywords": "e.g. report, finance"
       }
+    },
+    "pageSelection": {
+      "label": "Modify pages",
+      "selectAll": "Select all",
+      "unselectAll": "Unselect all",
+      "selectAtLeastOne": "Select at least one page.",
+      "shiftHint": "Shift + click to select a range.",
+      "rotateLeft": "Rotate left",
+      "rotateRight": "Rotate right"
     }
   },
   "documentInfo": {

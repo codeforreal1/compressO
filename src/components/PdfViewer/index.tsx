@@ -27,6 +27,7 @@ type PdfPageProps = {
   pageNumber: number
   targetWidth: number
   aspectRatio: number
+  extraRotation?: number
   scrollRoot: HTMLDivElement | null
   onBecomeVisible: (pageNumber: number) => void
   registerRef: (pageNumber: number, el: HTMLDivElement | null) => void
@@ -37,6 +38,7 @@ function PdfPageCanvas({
   pageNumber,
   targetWidth,
   aspectRatio,
+  extraRotation = 0,
   scrollRoot,
   onBecomeVisible,
   registerRef,
@@ -96,13 +98,18 @@ function PdfPageCanvas({
       .getPage(pageNumber)
       .then((page) => {
         if (cancelled) return
-        const unscaled = page.getViewport({ scale: 1 })
+        const totalRotation =
+          ((((page.rotate ?? 0) + extraRotation) % 360) + 360) % 360
+        const unscaled = page.getViewport({ scale: 1, rotation: totalRotation })
         const cssScale = targetWidth / unscaled.width
         const cssHeight = Math.round(unscaled.height * cssScale)
         setPageHeight(cssHeight)
 
         const dpr = Math.min(window.devicePixelRatio || 1, 2)
-        const viewport = page.getViewport({ scale: cssScale * dpr })
+        const viewport = page.getViewport({
+          scale: cssScale * dpr,
+          rotation: totalRotation,
+        })
 
         canvas.width = Math.floor(viewport.width)
         canvas.height = Math.floor(viewport.height)
@@ -129,7 +136,7 @@ function PdfPageCanvas({
       renderTaskRef.current?.cancel()
       renderTaskRef.current = null
     }
-  }, [doc, pageNumber, targetWidth, isNearViewport])
+  }, [doc, pageNumber, targetWidth, isNearViewport, extraRotation])
 
   useEffect(() => {
     setPageHeight(Math.round(targetWidth / aspectRatio))
@@ -156,6 +163,8 @@ type PdfViewerProps = {
   src: string
   fallbackThumbnailSrc?: string | null
   initialPageCount?: number | null
+  pageRotations?: Record<number, number>
+  onPageChange?: (page: number) => void
   className?: string
 }
 
@@ -163,6 +172,8 @@ function PdfViewer({
   src,
   fallbackThumbnailSrc,
   initialPageCount,
+  pageRotations,
+  onPageChange,
   className,
 }: PdfViewerProps) {
   const { t } = useTranslation()
@@ -320,7 +331,8 @@ function PdfViewer({
     if (!isEditingPage) {
       setPageInput(String(currentPage))
     }
-  }, [currentPage, isEditingPage])
+    onPageChange?.(currentPage)
+  }, [currentPage, isEditingPage, onPageChange])
 
   const commitPageInput = useCallback(() => {
     setIsEditingPage(false)
@@ -465,6 +477,7 @@ function PdfViewer({
                     pageNumber={pageNum}
                     targetWidth={pageWidth}
                     aspectRatio={aspectRatio}
+                    extraRotation={pageRotations?.[pageNum] ?? 0}
                     scrollRoot={scrollContainerRef.current}
                     onBecomeVisible={setCurrentPage}
                     registerRef={registerPageRef}

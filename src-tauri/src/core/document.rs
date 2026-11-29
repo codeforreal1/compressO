@@ -271,11 +271,57 @@ fn check_cancelled(is_cancelled: &dyn Fn() -> bool) -> Result<(), String> {
     Ok(())
 }
 
+/// Applies per-page clockwise rotation deltas (in degrees, e.g. 90, 180, 270) to the
+/// original 1-based page numbers of `doc`, preserving any existing `/Rotate` value.
+fn apply_pdf_page_rotations(doc: &mut Document, page_rotations: &HashMap<u32, i32>) {
+    let pages = doc.get_pages();
+    for (&page_num, &delta) in page_rotations {
+        let norm_delta = delta.rem_euclid(360);
+        if norm_delta == 0 {
+            continue;
+        }
+        let Some(&page_id) = pages.get(&page_num) else {
+            continue;
+        };
+        let existing_rotate = read_inherited_page_rotate(doc, page_id);
+        let next_rotate = (existing_rotate + norm_delta).rem_euclid(360);
+        if let Ok(Object::Dictionary(dict)) = doc.get_object_mut(page_id) {
+            dict.set("Rotate", Object::Integer(i64::from(next_rotate)));
+        }
+    }
+}
+
+fn read_inherited_page_rotate(doc: &Document, page_id: ObjectId) -> i32 {
+    let mut current = Some(page_id);
+    let mut depth = 0;
+    while let Some(id) = current {
+        if depth > 32 {
+            break;
+        }
+        depth += 1;
+        let Ok(Object::Dictionary(dict)) = doc.get_object(id) else {
+            break;
+        };
+        if let Ok(obj) = dict.get(b"Rotate") {
+            if let Ok(val) = obj.as_i64() {
+                return (val as i32).rem_euclid(360);
+            }
+        }
+        current = dict
+            .get(b"Parent")
+            .ok()
+            .and_then(|parent| parent.as_reference().ok());
+    }
+    0
+}
+
 /// Core pure-Rust PDF optimization pass.
 fn optimize_pdf_from_doc(
     base_doc: &Document,
     options: PdfOptimizeOptions,
     metadata: Option<&DocumentMetadataConfig>,
+    selected_pages: Option<&[u32]>,
+    page_rotations: Option<&HashMap<u32, i32>>,
     is_cancelled: &dyn Fn() -> bool,
     on_progress: &dyn Fn(f32),
 ) -> Result<OptimizeOutcome, String> {
@@ -285,6 +331,32 @@ fn optimize_pdf_from_doc(
     let mut doc = base_doc.clone();
     if doc.is_encrypted() {
         return Err(ENCRYPTED_PDF_ERROR.to_string());
+    }
+
+    // Apply rotations before deleting pages so 1-based page numbers match the original PDF.
+    if let Some(rotations) = page_rotations {
+        if !rotations.is_empty() {
+            apply_pdf_page_rotations(&mut doc, rotations);
+        }
+    }
+
+    if let Some(keep_pages) = selected_pages {
+        let total_pages = doc.get_pages().len() as u32;
+        let keep_set: HashSet<u32> = keep_pages
+            .iter()
+            .copied()
+            .filter(|&p| p >= 1 && p <= total_pages)
+            .collect();
+        if keep_set.is_empty() {
+            return Err("At least one page must be selected.".to_string());
+        }
+        if keep_set.len() < total_pages as usize {
+            let pages_to_delete: Vec<u32> = (1..=total_pages)
+                .filter(|p| !keep_set.contains(p))
+                .collect();
+            doc.delete_pages(&pages_to_delete);
+            doc.prune_objects();
+        }
     }
 
     if options.strip_metadata {
@@ -419,6 +491,8 @@ pub fn compress_pdf_file(
             target_bytes,
             base_options,
             config.metadata.as_ref(),
+            config.selected_pages.as_deref(),
+            config.page_rotations.as_ref(),
             is_cancelled,
             on_progress,
         )?;
@@ -431,16 +505,24 @@ pub fn compress_pdf_file(
         &base_doc,
         base_options,
         config.metadata.as_ref(),
+        config.selected_pages.as_deref(),
+        config.page_rotations.as_ref(),
         is_cancelled,
         on_progress,
     )?;
 
+    let has_rotations = config
+        .page_rotations
+        .as_ref()
+        .is_some_and(|r| r.values().any(|&deg| deg.rem_euclid(360) != 0));
     let has_structural_edits = strip_metadata
         || grayscale
         || strip_annotations
         || strip_bookmarks
         || strip_thumbnails
-        || config.metadata.is_some();
+        || config.metadata.is_some()
+        || config.selected_pages.is_some()
+        || has_rotations;
 
     // In lossless mode with no edits requested, never emit a larger re-serialized copy.
     let final_bytes = if is_lossless && !has_structural_edits && outcome.bytes.len() > source_bytes.len() {
@@ -460,6 +542,8 @@ fn compress_pdf_to_size(
     target_bytes: u64,
     base_options: PdfOptimizeOptions,
     metadata: Option<&DocumentMetadataConfig>,
+    selected_pages: Option<&[u32]>,
+    page_rotations: Option<&HashMap<u32, i32>>,
     is_cancelled: &dyn Fn() -> bool,
     on_progress: &dyn Fn(f32),
 ) -> Result<(Vec<u8>, bool), String> {
@@ -490,6 +574,8 @@ fn compress_pdf_to_size(
                 ..base_options
             },
             metadata,
+            selected_pages,
+            page_rotations,
             is_cancelled,
             &|p| on_progress(tier_base_pct + (p * 0.25 / total_tiers)),
         )?;
@@ -518,6 +604,8 @@ fn compress_pdf_to_size(
                     ..base_options
                 },
                 metadata,
+                selected_pages,
+                page_rotations,
                 is_cancelled,
                 &|p| on_progress(tier_base_pct + (25.0 + p * 0.65) / total_tiers),
             )?;
@@ -1953,5 +2041,69 @@ mod tests {
             )
         });
         assert!(has_gray_image, "Expected embedded image to be converted to DeviceGray");
+    }
+
+    #[test]
+    fn page_selection_keeps_only_requested_pages() {
+        let dir = Fixture::new();
+        let input_path = dir.path("five_pages.pdf");
+        let out_path = dir.path("two_pages.pdf");
+        build_synthetic_pdf(&input_path, 5, 200, 200, false, false);
+
+        let cfg = DocumentCompressionConfig {
+            document_id: "doc-pages".to_string(),
+            document_path: input_path.to_string_lossy().into_owned(),
+            convert_to_extension: "pdf".to_string(),
+            is_lossless: Some(false),
+            quality: 60,
+            selected_pages: Some(vec![1, 4]),
+            ..Default::default()
+        };
+
+        compress_pdf_file(&input_path, &out_path, &cfg, &|| false, &|_| {}).unwrap();
+        let reloaded = Document::load(&out_path).unwrap();
+        assert_eq!(reloaded.get_pages().len(), 2);
+
+        // Empty selection must error cleanly
+        let cfg_empty = DocumentCompressionConfig {
+            selected_pages: Some(vec![]),
+            ..cfg
+        };
+        assert!(compress_pdf_file(&input_path, &out_path, &cfg_empty, &|| false, &|_| {}).is_err());
+    }
+
+    #[test]
+    fn page_rotations_apply_before_page_selection() {
+        let dir = Fixture::new();
+        let input_path = dir.path("rot_five_pages.pdf");
+        let out_path = dir.path("rot_two_pages.pdf");
+        build_synthetic_pdf(&input_path, 5, 200, 200, false, false);
+
+        let mut rotations = HashMap::new();
+        rotations.insert(2, 90);
+        rotations.insert(5, 270);
+
+        let cfg = DocumentCompressionConfig {
+            document_id: "doc-rot".to_string(),
+            document_path: input_path.to_string_lossy().into_owned(),
+            convert_to_extension: "pdf".to_string(),
+            is_lossless: Some(false),
+            quality: 60,
+            selected_pages: Some(vec![2, 5]),
+            page_rotations: Some(rotations),
+            ..Default::default()
+        };
+
+        compress_pdf_file(&input_path, &out_path, &cfg, &|| false, &|_| {}).unwrap();
+        let reloaded = Document::load(&out_path).unwrap();
+        let pages = reloaded.get_pages();
+        assert_eq!(pages.len(), 2);
+
+        // Output page 1 was original page 2 -> rotated 90°
+        let p1_rotate = read_inherited_page_rotate(&reloaded, pages[&1]);
+        assert_eq!(p1_rotate, 90);
+        // Output page 2 was original page 5 -> rotated 270°
+        let p2_rotate = read_inherited_page_rotate(&reloaded, pages[&2]);
+        assert_eq!(p2_rotate, 270);
     }
 }

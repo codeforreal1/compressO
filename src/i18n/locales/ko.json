@@ -1227,6 +1227,15 @@
         "subject": "e.g. Annual summary",
         "keywords": "e.g. report, finance"
       }
+    },
+    "pageSelection": {
+      "label": "페이지 편집",
+      "selectAll": "Select all",
+      "unselectAll": "Unselect all",
+      "selectAtLeastOne": "Select at least one page.",
+      "shiftHint": "Shift + click to select a range.",
+      "rotateLeft": "왼쪽으로 회전",
+      "rotateRight": "오른쪽으로 회전"
     }
   },
   "documentInfo": {

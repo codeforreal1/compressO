@@ -90,7 +90,14 @@ function StartCompression() {
   const hasInvalidClips = media.some(
     (item) => getClipsWarning(item as MediaFile) != null,
   )
-  const hasInvalidSettings = hasInvalidTargetSize || hasInvalidClips
+  const hasEmptyPageSelection = media.some(
+    (item) =>
+      item.type === 'document' &&
+      item.config.shouldSelectPages &&
+      (item.config.selectedPages?.length ?? 0) === 0,
+  )
+  const hasInvalidSettings =
+    hasInvalidTargetSize || hasInvalidClips || hasEmptyPageSelection
 
   const handleCompression = useCallback(async () => {
     if (appProxy.state.isCompressing) return
@@ -110,7 +117,10 @@ function StartCompression() {
       appSnapshot.state.media.some(
         (item) =>
           getTargetSizeWarning(item as MediaFile) != null ||
-          getClipsWarning(item as MediaFile) != null,
+          getClipsWarning(item as MediaFile) != null ||
+          (item.type === 'document' &&
+            item.config.shouldSelectPages &&
+            (item.config.selectedPages?.length ?? 0) === 0),
       )
     )
       return

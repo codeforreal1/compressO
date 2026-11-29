@@ -1227,6 +1227,15 @@
         "subject": "e.g. Annual summary",
         "keywords": "e.g. report, finance"
       }
+    },
+    "pageSelection": {
+      "label": "ページを編集",
+      "selectAll": "Select all",
+      "unselectAll": "Unselect all",
+      "selectAtLeastOne": "Select at least one page.",
+      "shiftHint": "Shift + click to select a range.",
+      "rotateLeft": "左に回転",
+      "rotateRight": "右に回転"
     }
   },
   "documentInfo": {

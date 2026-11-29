@@ -991,14 +991,14 @@
       }
     },
     "grayscale": {
-      "label": "Grayscale images",
+      "label": "Grayscale Images",
       "hint": "Convert embedded color images to grayscale for smaller PDFs (great for scans and documents)."
     },
     "stripExtras": {
       "title": "Strip Extras",
-      "thumbnails": "Strip page thumbnails",
-      "annotations": "Strip annotations & comments",
-      "bookmarks": "Strip bookmarks"
+      "thumbnails": "Strip Page Thumbnails",
+      "annotations": "Strip Annotations & Comments",
+      "bookmarks": "Strip Bookmarks"
     },
     "metadata": {
       "editTitle": "Edit Document Metadata",
@@ -1014,6 +1014,15 @@
         "subject": "e.g. Annual summary",
         "keywords": "e.g. report, finance"
       }
+    },
+    "pageSelection": {
+      "label": "Modify Pages",
+      "selectAll": "Select all",
+      "unselectAll": "Unselect all",
+      "selectAtLeastOne": "Select at least one page.",
+      "shiftHint": "Shift + click to select a range.",
+      "rotateLeft": "Rotate left",
+      "rotateRight": "Rotate right"
     }
   },
   "documentInfo": {

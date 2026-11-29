@@ -754,6 +754,23 @@ export function getMediaItemConfig(
                     keywords: v.config.metadata.keywords || undefined,
                   }
                 : null,
+            selectedPages:
+              v.config.shouldSelectPages &&
+              v.config.selectedPages &&
+              v.documentInfoRaw?.pageCount &&
+              v.config.selectedPages.length < v.documentInfoRaw.pageCount
+                ? [...v.config.selectedPages].sort((a, b) => a - b)
+                : null,
+            pageRotations:
+              v.config.shouldSelectPages &&
+              v.config.pageRotations &&
+              Object.keys(v.config.pageRotations).length > 0
+                ? Object.fromEntries(
+                    Object.entries(v.config.pageRotations).filter(
+                      ([, deg]) => ((deg % 360) + 360) % 360 !== 0,
+                    ),
+                  )
+                : null,
             targetSize:
               v.config.shouldUseTargetSize && !v.config.isLossless
                 ? {

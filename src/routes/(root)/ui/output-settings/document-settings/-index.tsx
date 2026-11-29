@@ -7,6 +7,7 @@ import CompressionQuality from './document/CompressionQuality'
 import DocumentExtension from './document/Extension'
 import Grayscale from './document/Grayscale'
 import ImageDpi from './document/ImageDpi'
+import PageSelection from './document/PageSelection'
 import Others from './others/-index'
 import PresetSelector from '../PresetSelector'
 
@@ -59,6 +60,10 @@ function DocumentSettings({ mediaIndex }: DocumentSettingsProps) {
             </div>
             <div>
               <Grayscale mediaIndex={mediaIndex} />
+              <Divider className="my-3" />
+            </div>
+            <div>
+              <PageSelection mediaIndex={mediaIndex} />
               <Divider className="my-3" />
             </div>
             <div className="!mt-10">

@@ -121,6 +121,7 @@ export const documentConfigInitialState: DocumentConfig = {
   stripBookmarks: false,
   stripThumbnails: false,
   metadata: {},
+  shouldSelectPages: false,
 }
 
 const appInitialState: App = {

@@ -673,6 +673,8 @@ export type DocumentCompressionConfig = {
     subject?: string
     keywords?: string
   } | null
+  selectedPages?: number[] | null
+  pageRotations?: Record<number, number> | null
   targetSize?: DocumentTargetSize | null
 }
 

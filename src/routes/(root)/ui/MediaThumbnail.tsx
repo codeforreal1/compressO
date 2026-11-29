@@ -799,6 +799,18 @@ function MediaThumbnail({
                     src={documentPdfSrc}
                     fallbackThumbnailSrc={imageToRenderSrc}
                     initialPageCount={mediaFile.documentInfoRaw?.pageCount}
+                    pageRotations={
+                      !mediaFile.compressedFile?.isSuccessful &&
+                      mediaFile.config.shouldSelectPages
+                        ? mediaFile.config.pageRotations
+                        : undefined
+                    }
+                    onPageChange={(page) => {
+                      const live = appProxy.state.media[mediaIndex]
+                      if (live?.type === 'document') {
+                        live.currentPreviewPage = page
+                      }
+                    }}
                   />
                 </Suspense>
               ) : mediaFile?.type === 'document' && !imageToRenderSrc ? (
