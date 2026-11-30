@@ -378,17 +378,19 @@ function PreviewSingleMedia({
       {!(isMediaTransformEditMode || isMediaTrimEditMode) ? (
         isProcessCompleted ? (
           <section className="animate-appearance-in">
-            <OutputSizeSummary mediaIndex={mediaIndex} />
+            <OutputSizeSummary
+              mediaIndex={mediaIndex}
+              sizeNote={
+                targetSizeInKB != null &&
+                (compressedFile?.sizeInBytes ?? 0) >
+                  targetSizeInKB * BYTES_PER_KB
+                  ? t('targetSize.notReachedImage', {
+                      size: formatImageTargetSize(targetSizeInKB),
+                    })
+                  : undefined
+              }
+            />
             <OutputOptions mediaIndex={mediaIndex} />
-            {targetSizeInKB != null &&
-            (compressedFile?.sizeInBytes ?? 0) >
-              targetSizeInKB * BYTES_PER_KB ? (
-              <p className="mt-3 text-center text-xs text-warning-600 dark:text-warning-400">
-                {t('targetSize.notReachedImage', {
-                  size: formatImageTargetSize(targetSizeInKB),
-                })}
-              </p>
-            ) : null}
           </section>
         ) : (
           <section className={cn(['my-4 mb-2', styles.videoMetadata])}>
