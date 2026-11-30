@@ -22,6 +22,7 @@ Enhancements:
 - **Reject Animated WebP Inputs**: Rejects animated `.webp` inputs on drop/import and in the background queue (while keeping static `.webp` support) to avoid grid lag and unsupported animated input processing.
 - **Local development tooling**: Added a dev-only Makefile, cargo-gc runner, and twig worktree workflow to keep local Cargo build directories small. GitHub Actions and release builds are unchanged.
 - **Developer Tooling Cleanup**: Moved the Node test suite into `tests/`, converted `scripts/generate-latest-json` to plain ESM JavaScript, and removed the project-local T3 Code `t3.json` worktree layout. T3 now uses its built-in worktree creation; app behavior and release builds are unchanged.
+- **Website Cleanup**: Removed unreferenced legacy images from the marketing site asset folder. No page or build behavior changed.
 - **Background WebView Throttling Disabled**: The main, tray popover, and tool preparation windows now keep their webview timers and event handlers running while hidden, minimized, or occluded. macOS uses WKWebView's background throttling policy and Windows passes the equivalent WebView2 browser flags; Linux has no WebKitGTK equivalent, but its queue and compressions already run in Rust independently of the webview.
 
 Bug Fixes:
