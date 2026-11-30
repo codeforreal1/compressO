@@ -18,8 +18,9 @@ pub const IMAGE_OUTPUT_FORMATS: &[&str] = &[
     "png", "jpg", "jpeg", "webp", "svg", "avif", "jxl", "heic", "heif",
 ];
 /// PDF pages saved as images (PDF input only)
-pub const DOCUMENT_IMAGE_OUTPUT_FORMATS: &[&str] = &["png", "jpg", "webp", "avif"];
-pub const DOCUMENT_OUTPUT_FORMATS: &[&str] = &["pdf", "png", "jpg", "webp", "avif"];
+pub const DOCUMENT_IMAGE_OUTPUT_FORMATS: &[&str] = &["png", "jpg", "jpeg", "webp", "avif"];
+pub const DOCUMENT_OUTPUT_FORMATS: &[&str] =
+    &["pdf", "png", "jpg", "jpeg", "webp", "avif"];
 
 pub fn is_document_image_format(ext: &str) -> bool {
     DOCUMENT_IMAGE_OUTPUT_FORMATS.contains(&ext)
@@ -722,7 +723,7 @@ pub fn get_contract_json_schema(media_type: &str, one_shot: bool) -> Value {
                                 },
                                 "split": {
                                     "type": "boolean",
-                                    "description": "Save each page as its own PDF"
+                                    "description": "Save each page as its own PDF; no effect when pages are saved as images, which are one file per page"
                                 }
                             }
                         }

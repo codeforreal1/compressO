@@ -1864,7 +1864,6 @@ fn validate_document_metadata(
 
 fn validate_document_modify(
     raw: Option<&Value>,
-    format: &Value,
     mode: ValidationMode,
     errors: &mut Vec<ValidationIssue>,
 ) -> Value {
@@ -1999,18 +1998,7 @@ fn validate_document_modify(
         }
     }
 
-    if out.get("split").and_then(|v| v.as_bool()) == Some(true)
-        && format.as_str().is_some_and(is_document_image_format)
-    {
-        add_error(
-            errors,
-            "/settings/modify/split",
-            "invalidValue",
-            "split cannot be used when pages are saved as images: each page is already a file.",
-            None,
-        );
-    }
-
+    // `split` with images is accepted and has no effect: image export is one file per page
     if has_any && mode == ValidationMode::Preset {
         add_error(
             errors,
@@ -2179,7 +2167,7 @@ fn validate_document_settings(
     let strip_bookmarks = read_document_flag(raw, "stripBookmarks", errors);
     let strip_thumbnails = read_document_flag(raw, "stripThumbnails", errors);
     let metadata = validate_document_metadata(raw.get("metadata"), mode, errors);
-    let modify = validate_document_modify(raw.get("modify"), &format, mode, errors);
+    let modify = validate_document_modify(raw.get("modify"), mode, errors);
 
     if format.as_str().is_some_and(is_document_image_format)
         && compression["mode"] == json!("targetSize")

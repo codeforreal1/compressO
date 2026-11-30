@@ -649,6 +649,7 @@ export type DocumentCompressionProgress = {
 export const documentImageOutputExtensions = [
   'png',
   'jpg',
+  'jpeg',
   'webp',
   'avif',
 ] as const

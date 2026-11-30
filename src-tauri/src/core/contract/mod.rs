@@ -750,7 +750,7 @@ mod tests {
         assert!(settings["modify"].is_object(), "the schema documents modify");
         assert_eq!(
             settings["format"]["anyOf"][0]["enum"],
-            json!(["pdf", "png", "jpg", "webp", "avif"])
+            json!(["pdf", "png", "jpg", "jpeg", "webp", "avif"])
         );
 
         let images = json!({
@@ -761,13 +761,25 @@ mod tests {
         let ok = validate_and_normalize_contract(&images, ValidationMode::OneShot, false);
         assert!(ok.ok, "{:?}", ok.errors);
 
+        // `split` with images is accepted and ignored: images are one file per page already
         let split_images = json!({
             "version": 1,
             "mediaType": "document",
             "settings": { "format": "webp", "modify": { "split": true } }
         });
-        let bad = validate_and_normalize_contract(&split_images, ValidationMode::OneShot, false);
-        assert!(bad.errors.iter().any(|e| e.path == "/settings/modify/split"));
+        let ok = validate_and_normalize_contract(&split_images, ValidationMode::OneShot, false);
+        assert!(ok.ok, "{:?}", ok.errors);
+
+        // jpg and jpeg are both accepted, as in the app
+        for format in ["jpg", "jpeg"] {
+            let contract = json!({
+                "version": 1,
+                "mediaType": "document",
+                "settings": { "format": format }
+            });
+            let ok = validate_and_normalize_contract(&contract, ValidationMode::OneShot, false);
+            assert!(ok.ok, "{format}: {:?}", ok.errors);
+        }
 
         let target_images = json!({
             "version": 1,

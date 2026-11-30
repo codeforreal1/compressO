@@ -112,7 +112,13 @@ export type ImageOutputFormat =
 
 export type AudioOutputFormat = 'mp3' | 'm4a' | 'wav' | 'flac' | 'ogg' | 'opus'
 
-export type DocumentOutputFormat = 'pdf' | 'png' | 'jpg' | 'webp' | 'avif'
+export type DocumentOutputFormat =
+  | 'pdf'
+  | 'png'
+  | 'jpg'
+  | 'jpeg'
+  | 'webp'
+  | 'avif'
 
 type ContractBase<M extends ContractMediaType, S> = {
   $schema?: string

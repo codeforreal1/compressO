@@ -194,7 +194,15 @@ test('document contracts save pages as images and change pages for one PDF', () 
     },
     { mode: 'oneShot' },
   )
-  assert.equal(splitImages.ok, false, 'splitting images makes no sense')
+  assert.equal(splitImages.ok, true, 'split is ignored for images, not refused')
+
+  for (const format of ['jpg', 'jpeg']) {
+    const jpeg = validateAndNormalizeContract(
+      { version: 1, mediaType: 'document', settings: { format } },
+      { mode: 'oneShot' },
+    )
+    assert.equal(jpeg.ok, true, `${format} output should validate`)
+  }
 
   const targetImages = validateAndNormalizeContract(
     {

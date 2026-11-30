@@ -1748,7 +1748,6 @@ function validateDocumentMetadata(
 
 function validateDocumentModify(
   value: unknown,
-  format: DocumentContract['settings']['format'],
   mode: ContractValidationMode,
   errors: ContractValidationIssue[],
 ): DocumentModifySettings {
@@ -1868,19 +1867,7 @@ function validateDocumentModify(
     }
   }
 
-  if (
-    out.split === true &&
-    typeof format === 'string' &&
-    (DOCUMENT_IMAGE_OUTPUT_FORMATS as readonly string[]).includes(format)
-  ) {
-    addError(
-      errors,
-      '/settings/modify/split',
-      'invalidValue',
-      'split cannot be used when pages are saved as images: each page is already a file.',
-    )
-  }
-
+  // `split` with images is accepted and has no effect: image export is one file per page
   if (hasAny && mode === 'preset') {
     addError(
       errors,
@@ -2051,12 +2038,7 @@ function validateDocumentSettings(
     errors,
   )
   const metadata = validateDocumentMetadata(rawSettings.metadata, mode, errors)
-  const modify = validateDocumentModify(
-    rawSettings.modify,
-    format,
-    mode,
-    errors,
-  )
+  const modify = validateDocumentModify(rawSettings.modify, mode, errors)
 
   if (
     typeof format === 'string' &&
