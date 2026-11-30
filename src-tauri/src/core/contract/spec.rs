@@ -43,6 +43,8 @@ pub const AUDIO_BITRATES: &[i64] = &[64, 96, 128, 160, 192, 256, 320];
 pub const ROTATION_VALUES: &[i64] = &[0, 90, 180, 270];
 pub const MONO_SOURCES: &[&str] = &["mix", "left", "right"];
 pub const SAVE_LOCATIONS: &[&str] = &["sameFolder", "folder", "ask"];
+pub const DOCUMENT_METADATA_KEYS: &[&str] = &["title", "author", "subject", "keywords"];
+
 pub const METADATA_TAG_KEYS: &[&str] = &[
     "title",
     "artist",
@@ -246,9 +248,14 @@ pub fn default_document_contract() -> Value {
             "format": null,
             "compression": { "mode": "quality", "quality": 50 },
             "stripMetadata": true,
+            "grayscale": false,
+            "stripAnnotations": false,
+            "stripBookmarks": false,
+            "stripThumbnails": false,
             "document": {
                 "imageDpi": 150
-            }
+            },
+            "metadata": {}
         },
         "output": null
     })
@@ -661,11 +668,32 @@ pub fn get_contract_json_schema(media_type: &str, one_shot: bool) -> Value {
                             ]
                         },
                         "stripMetadata": { "type": "boolean" },
+                        "grayscale": { "type": "boolean" },
+                        "stripAnnotations": { "type": "boolean" },
+                        "stripBookmarks": { "type": "boolean" },
+                        "stripThumbnails": { "type": "boolean" },
                         "document": {
                             "type": "object",
                             "additionalProperties": false,
                             "properties": {
                                 "imageDpi": nullable(json!({ "type": "integer", "minimum": 36, "maximum": 600 })),
+                            }
+                        },
+                        "metadata": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "description": "One-shot only (single file or batch); rejected when saving a preset",
+                            "properties": {
+                                "set": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "properties": {
+                                        "title": nullable(json!({ "type": "string" })),
+                                        "author": nullable(json!({ "type": "string" })),
+                                        "subject": nullable(json!({ "type": "string" })),
+                                        "keywords": nullable(json!({ "type": "string" })),
+                                    }
+                                }
                             }
                         }
                     }

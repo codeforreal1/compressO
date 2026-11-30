@@ -407,7 +407,8 @@ fn optimize_pdf_from_doc(
 
     if options.strip_metadata {
         strip_pdf_metadata(&mut doc);
-    } else if let Some(meta) = metadata {
+    }
+    if let Some(meta) = metadata {
         apply_pdf_metadata(&mut doc, meta);
     }
 

@@ -387,6 +387,10 @@ pub fn contract_to_preset(id: String, contract: &Value) -> StoredPreset {
                 "shouldUseTargetSize": comp_mode == "targetSize",
                 "targetSizeInKB": target_kb,
                 "shouldStripMetadata": settings["stripMetadata"].as_bool().unwrap_or(true),
+                "grayscale": settings["grayscale"].as_bool().unwrap_or(false),
+                "stripAnnotations": settings["stripAnnotations"].as_bool().unwrap_or(false),
+                "stripBookmarks": settings["stripBookmarks"].as_bool().unwrap_or(false),
+                "stripThumbnails": settings["stripThumbnails"].as_bool().unwrap_or(false),
             })
         }
         "audio" => {
@@ -643,9 +647,14 @@ pub fn preset_to_contract(preset: &StoredPreset) -> Value {
                 "format": format,
                 "compression": compression,
                 "stripMetadata": s.get("shouldStripMetadata").and_then(|v| v.as_bool()).unwrap_or(true),
+                "grayscale": s.get("grayscale").and_then(|v| v.as_bool()).unwrap_or(false),
+                "stripAnnotations": s.get("stripAnnotations").and_then(|v| v.as_bool()).unwrap_or(false),
+                "stripBookmarks": s.get("stripBookmarks").and_then(|v| v.as_bool()).unwrap_or(false),
+                "stripThumbnails": s.get("stripThumbnails").and_then(|v| v.as_bool()).unwrap_or(false),
                 "document": {
                     "imageDpi": s.get("imageDpi").cloned().unwrap_or(Value::Null),
-                }
+                },
+                "metadata": {}
             })
         }
         _ => {

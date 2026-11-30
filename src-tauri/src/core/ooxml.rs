@@ -167,6 +167,7 @@ pub fn inspect_ooxml(
 
     let mut image_count: u32 = 0;
     let mut sheet_count: u32 = 0;
+    let mut slide_count: u32 = 0;
     let mut app_xml = String::new();
     let mut thumb_entry_name: Option<String> = None;
 
@@ -180,6 +181,8 @@ pub fn inspect_ooxml(
             image_count += 1;
         } else if lower.starts_with("xl/worksheets/sheet") && lower.ends_with(".xml") {
             sheet_count += 1;
+        } else if lower.starts_with("ppt/slides/slide") && lower.ends_with(".xml") {
+            slide_count += 1;
         } else if lower == "docprops/app.xml" {
             let _ = entry.read_to_string(&mut app_xml);
         } else if is_thumbnail_entry(&name)
@@ -196,6 +199,7 @@ pub fn inspect_ooxml(
         .to_ascii_lowercase();
 
     let page_count = match ext.as_str() {
+        "pptx" if slide_count > 0 => slide_count,
         "pptx" => extract_xml_tag(&app_xml, "Slides")
             .and_then(|v| v.parse::<u32>().ok())
             .unwrap_or(1),
@@ -378,8 +382,8 @@ fn rewrite_core_xml(
     strip_metadata: bool,
     metadata: Option<&DocumentMetadataConfig>,
 ) -> String {
+    let mut out = xml.to_string();
     if strip_metadata {
-        let mut out = xml.to_string();
         for tag in [
             "dc:title",
             "dc:creator",
@@ -390,10 +394,8 @@ fn rewrite_core_xml(
         ] {
             out = replace_or_clear_xml_tag(&out, tag, None);
         }
-        return out;
     }
     if let Some(meta) = metadata {
-        let mut out = xml.to_string();
         if let Some(ref v) = meta.title {
             out = replace_or_clear_xml_tag(&out, "dc:title", Some(v));
         }
@@ -406,9 +408,8 @@ fn rewrite_core_xml(
         if let Some(ref v) = meta.keywords {
             out = replace_or_clear_xml_tag(&out, "cp:keywords", Some(v));
         }
-        return out;
     }
-    xml.to_string()
+    out
 }
 
 fn optimize_ooxml_bytes(
@@ -887,6 +888,27 @@ mod tests {
     }
 
     #[test]
+    fn counts_pptx_slides_when_app_xml_has_no_slide_count() {
+        let dir = Fixture::new();
+        let input = dir.path("no-count.pptx");
+        let entries: Vec<(&str, Vec<u8>)> = vec![
+            (
+                "docProps/app.xml",
+                br#"<Properties><Application>Keynote</Application></Properties>"#.to_vec(),
+            ),
+            ("ppt/presentation.xml", b"<p:presentation/>".to_vec()),
+            ("ppt/slides/_rels/slide1.xml.rels", b"<Relationships/>".to_vec()),
+            ("ppt/slides/slide1.xml", b"<p:sld/>".to_vec()),
+            ("ppt/slides/slide2.xml", b"<p:sld/>".to_vec()),
+            ("ppt/slides/slide3.xml", b"<p:sld/>".to_vec()),
+        ];
+        build_office_package(&input, &entries);
+
+        let (info, _) = inspect_ooxml(&input, None).unwrap();
+        assert_eq!(info.page_count, 3);
+    }
+
+    #[test]
     fn inspects_xlsx_sheets_and_strips_metadata_by_default() {
         let dir = Fixture::new();
         let input = dir.path("book.xlsx");
@@ -964,6 +986,34 @@ mod tests {
 
         let meta = get_ooxml_metadata(&output).unwrap();
         assert!(meta.get("Title").is_none_or(|t| t.is_empty()));
+        assert!(meta.get("Author").is_none_or(|t| t.is_empty()));
+    }
+
+    #[test]
+    fn one_shot_metadata_is_written_even_when_stripping() {
+        let dir = Fixture::new();
+        let input = dir.path("deck.pptx");
+        let output = dir.path("out.pptx");
+        build_synthetic_pptx(&input);
+
+        let cfg = DocumentCompressionConfig {
+            document_id: "pptx-set".to_string(),
+            document_path: input.to_string_lossy().into_owned(),
+            convert_to_extension: "pptx".to_string(),
+            quality: 80,
+            strip_metadata: Some(true),
+            metadata: Some(DocumentMetadataConfig {
+                title: Some("Board Deck".to_string()),
+                author: None,
+                subject: None,
+                keywords: None,
+            }),
+            ..Default::default()
+        };
+        compress_ooxml_file(&input, &output, &cfg, &|| false, &|_| {}).unwrap();
+
+        let meta = get_ooxml_metadata(&output).unwrap();
+        assert_eq!(meta.get("Title").map(String::as_str), Some("Board Deck"));
         assert!(meta.get("Author").is_none_or(|t| t.is_empty()));
     }
 

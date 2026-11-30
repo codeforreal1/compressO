@@ -1771,8 +1771,100 @@ fn validate_audio_only_settings(
     })
 }
 
+fn read_document_flag(
+    raw: &Map<String, Value>,
+    key: &str,
+    errors: &mut Vec<ValidationIssue>,
+) -> bool {
+    match raw.get(key) {
+        None => false,
+        Some(v) => v.as_bool().unwrap_or_else(|| {
+            add_error(
+                errors,
+                format!("/settings/{key}"),
+                "invalidType",
+                "Expected a boolean.",
+                None,
+            );
+            false
+        }),
+    }
+}
+
+fn validate_document_metadata(
+    raw: Option<&Value>,
+    mode: ValidationMode,
+    errors: &mut Vec<ValidationIssue>,
+) -> Value {
+    let Some(raw_meta) = raw else {
+        return json!({});
+    };
+    let Some(meta) = raw_meta.as_object() else {
+        add_error(errors, "/settings/metadata", "invalidType", "metadata must be an object.", None);
+        return json!({});
+    };
+    reject_unknown_keys(meta, &["set"], "/settings/metadata", errors);
+    let Some(set_val) = meta.get("set").filter(|v| !v.is_null()) else {
+        return json!({});
+    };
+    let Some(set_obj) = set_val.as_object() else {
+        add_error(
+            errors,
+            "/settings/metadata/set",
+            "invalidType",
+            "metadata.set must be an object or null.",
+            None,
+        );
+        return json!({});
+    };
+    reject_unknown_keys(set_obj, DOCUMENT_METADATA_KEYS, "/settings/metadata/set", errors);
+    let mut set = Map::new();
+    let mut has_any = false;
+    for &key in DOCUMENT_METADATA_KEYS {
+        let Some(raw_value) = set_obj.get(key) else {
+            continue;
+        };
+        if raw_value.is_null() {
+            set.insert(key.to_string(), Value::Null);
+            continue;
+        }
+        let Some(s) = raw_value.as_str() else {
+            add_error(
+                errors,
+                format!("/settings/metadata/set/{key}"),
+                "invalidType",
+                "Expected a string or null.",
+                None,
+            );
+            continue;
+        };
+        let trimmed = s.trim();
+        if trimmed.is_empty() {
+            set.insert(key.to_string(), Value::Null);
+        } else {
+            set.insert(key.to_string(), Value::String(trimmed.to_string()));
+            has_any = true;
+        }
+    }
+    if has_any && mode == ValidationMode::Preset {
+        add_error(
+            errors,
+            "/settings/metadata/set",
+            "presetDisallowedField",
+            "Document metadata (metadata.set) is one-shot only (single file or batch) and cannot be saved in presets. Use --contract for one-shot compression or omit metadata.set.",
+            None,
+        );
+    }
+    if has_any {
+        json!({ "set": Value::Object(set) })
+    } else {
+        json!({})
+    }
+}
+
 fn validate_document_settings(
     raw_settings: Option<&Value>,
+    mode: ValidationMode,
     errors: &mut Vec<ValidationIssue>,
 ) -> Value {
     let defaults = default_document_contract()["settings"].clone();
@@ -1785,7 +1877,17 @@ fn validate_document_settings(
     };
     reject_unknown_keys(
         raw,
-        &["format", "compression", "stripMetadata", "document"],
+        &[
+            "format",
+            "compression",
+            "stripMetadata",
+            "grayscale",
+            "stripAnnotations",
+            "stripBookmarks",
+            "stripThumbnails",
+            "document",
+            "metadata",
+        ],
         "/settings",
         errors,
     );
@@ -1905,11 +2007,22 @@ fn validate_document_settings(
         }
     }
 
+    let grayscale = read_document_flag(raw, "grayscale", errors);
+    let strip_annotations = read_document_flag(raw, "stripAnnotations", errors);
+    let strip_bookmarks = read_document_flag(raw, "stripBookmarks", errors);
+    let strip_thumbnails = read_document_flag(raw, "stripThumbnails", errors);
+    let metadata = validate_document_metadata(raw.get("metadata"), mode, errors);
+
     json!({
         "format": format,
         "compression": compression,
         "stripMetadata": strip_metadata,
+        "grayscale": grayscale,
+        "stripAnnotations": strip_annotations,
+        "stripBookmarks": strip_bookmarks,
+        "stripThumbnails": strip_thumbnails,
         "document": document,
+        "metadata": metadata,
     })
 }
 
@@ -2027,7 +2140,7 @@ pub fn validate_and_normalize_contract(
     let settings = match mt {
         "image" => validate_image_settings(obj.get("settings"), &mut errors, &mut warnings),
         "audio" => validate_audio_only_settings(obj.get("settings"), mode, &mut errors, &mut warnings),
-        "document" => validate_document_settings(obj.get("settings"), &mut errors),
+        "document" => validate_document_settings(obj.get("settings"), mode, &mut errors),
         _ => validate_video_settings(obj.get("settings"), mode, &mut errors, &mut warnings),
     };
 

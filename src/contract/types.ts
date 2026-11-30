@@ -247,11 +247,23 @@ export type DocumentContract = ContractBase<
       | { mode: 'lossless' }
       | { mode: 'targetSize'; targetSizeMB: number }
     stripMetadata: boolean
+    grayscale: boolean
+    stripAnnotations: boolean
+    stripBookmarks: boolean
+    stripThumbnails: boolean
     document: {
       imageDpi: number | null
     }
+    /** `set` is one-shot only (single file or batch); rejected when saving a preset */
+    metadata: DocumentMetadataSettings
   }
 >
+
+export type DocumentMetadataSettings = {
+  set?: Partial<Record<DocumentMetadataKey, string | null>>
+}
+
+export type DocumentMetadataKey = 'title' | 'author' | 'subject' | 'keywords'
 
 export type DocumentPresetContract = DocumentContract
 

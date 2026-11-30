@@ -15,6 +15,7 @@ import {
   DEFAULT_DOCUMENT_CONTRACT,
   DEFAULT_IMAGE_CONTRACT,
   DEFAULT_VIDEO_CONTRACT,
+  DOCUMENT_METADATA_KEYS,
   DOCUMENT_OUTPUT_FORMATS,
   IMAGE_OUTPUT_FORMATS,
   METADATA_TAG_KEYS,
@@ -1658,8 +1659,94 @@ function validateAudioOnlySettings(
   return { format, compression, speed, metadata, audio }
 }
 
+function readDocumentFlag(
+  raw: Record<string, unknown>,
+  key: 'grayscale' | 'stripAnnotations' | 'stripBookmarks' | 'stripThumbnails',
+  errors: ContractValidationIssue[],
+): boolean {
+  const value = raw[key]
+  if (value === undefined) return false
+  if (typeof value !== 'boolean') {
+    addError(errors, `/settings/${key}`, 'invalidType', 'Expected a boolean.')
+    return false
+  }
+  return value
+}
+
+function validateDocumentMetadata(
+  value: unknown,
+  mode: ContractValidationMode,
+  errors: ContractValidationIssue[],
+): DocumentContract['settings']['metadata'] {
+  if (value === undefined) return {}
+  if (!isPlainObject(value)) {
+    addError(
+      errors,
+      '/settings/metadata',
+      'invalidType',
+      'metadata must be an object.',
+    )
+    return {}
+  }
+  rejectUnknownKeys(value, ['set'], '/settings/metadata', errors)
+  if (value.set === undefined || value.set === null) return {}
+  if (!isPlainObject(value.set)) {
+    addError(
+      errors,
+      '/settings/metadata/set',
+      'invalidType',
+      'metadata.set must be an object or null.',
+    )
+    return {}
+  }
+  rejectUnknownKeys(
+    value.set,
+    [...DOCUMENT_METADATA_KEYS],
+    '/settings/metadata/set',
+    errors,
+  )
+  const set: Partial<
+    Record<(typeof DOCUMENT_METADATA_KEYS)[number], string | null>
+  > = {}
+  let hasAny = false
+  for (const key of DOCUMENT_METADATA_KEYS) {
+    const raw = value.set[key]
+    if (raw === undefined) continue
+    if (raw === null) {
+      set[key] = null
+      continue
+    }
+    if (typeof raw !== 'string') {
+      addError(
+        errors,
+        `/settings/metadata/set/${key}`,
+        'invalidType',
+        'Expected a string or null.',
+      )
+      continue
+    }
+    const trimmed = raw.trim()
+    if (trimmed.length > 0) {
+      set[key] = trimmed
+      hasAny = true
+    } else {
+      set[key] = null
+    }
+  }
+  if (hasAny && mode === 'preset') {
+    addError(
+      errors,
+      '/settings/metadata/set',
+      'presetDisallowedField',
+      'Document metadata (metadata.set) is one-shot only (single file or batch) and cannot be saved in presets. Use --contract for one-shot compression or omit metadata.set.',
+    )
+  }
+  return hasAny ? { set } : {}
+}
+
 function validateDocumentSettings(
   rawSettings: unknown,
+  mode: ContractValidationMode,
   errors: ContractValidationIssue[],
 ): DocumentContract['settings'] {
   const defaults = DEFAULT_DOCUMENT_CONTRACT.settings
@@ -1672,7 +1759,17 @@ function validateDocumentSettings(
   }
   rejectUnknownKeys(
     rawSettings,
-    ['format', 'compression', 'stripMetadata', 'document'],
+    [
+      'format',
+      'compression',
+      'stripMetadata',
+      'grayscale',
+      'stripAnnotations',
+      'stripBookmarks',
+      'stripThumbnails',
+      'document',
+      'metadata',
+    ],
     '/settings',
     errors,
   )
@@ -1791,7 +1888,31 @@ function validateDocumentSettings(
     }
   }
 
-  return { format, compression, stripMetadata, document }
+  const grayscale = readDocumentFlag(rawSettings, 'grayscale', errors)
+  const stripAnnotations = readDocumentFlag(
+    rawSettings,
+    'stripAnnotations',
+    errors,
+  )
+  const stripBookmarks = readDocumentFlag(rawSettings, 'stripBookmarks', errors)
+  const stripThumbnails = readDocumentFlag(
+    rawSettings,
+    'stripThumbnails',
+    errors,
+  )
+  const metadata = validateDocumentMetadata(rawSettings.metadata, mode, errors)
+
+  return {
+    format,
+    compression,
+    stripMetadata,
+    grayscale,
+    stripAnnotations,
+    stripBookmarks,
+    stripThumbnails,
+    document,
+    metadata,
+  }
 }
 
 export function validateAndNormalizeContract(
@@ -1900,7 +2021,7 @@ export function validateAndNormalizeContract(
       version: CONTRACT_VERSION,
       mediaType: 'document',
       ...(name ? { name } : {}),
-      settings: validateDocumentSettings(input.settings, errors),
+      settings: validateDocumentSettings(input.settings, mode, errors),
       output,
     }
   } else {

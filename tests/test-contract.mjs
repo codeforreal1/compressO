@@ -67,6 +67,7 @@ const contract = loadTsModule('src/contract/index.ts', stubs)
 const {
   CONTRACT_VERSION,
   DEFAULT_AUDIO_CONTRACT,
+  DEFAULT_DOCUMENT_CONTRACT,
   DEFAULT_IMAGE_CONTRACT,
   DEFAULT_VIDEO_CONTRACT,
   applyMergePatch,
@@ -94,6 +95,54 @@ test('round-trips Standard defaults for video, image, and audio presets', () => 
     const back = presetToContract(preset)
     assert.deepEqual(back, validated.contract)
   }
+})
+
+test('document contracts carry grayscale, strip flags, and one-shot metadata', () => {
+  const base = {
+    version: 1,
+    mediaType: 'document',
+    settings: {
+      compression: { mode: 'quality', quality: 60 },
+      grayscale: true,
+      stripAnnotations: true,
+      stripThumbnails: true,
+      metadata: { set: { title: '  Q3 Report  ', author: null } },
+    },
+  }
+
+  const oneShot = validateAndNormalizeContract(base, { mode: 'oneShot' })
+  assert.equal(oneShot.ok, true, 'one-shot document contract should validate')
+  assert.equal(oneShot.contract.settings.metadata.set.title, 'Q3 Report')
+
+  const preset = contractToPreset('id-1', oneShot.contract)
+  assert.equal(preset.settings.grayscale, true)
+  assert.equal(preset.settings.stripThumbnails, true)
+  assert.equal(preset.settings.title, undefined)
+  assert.equal(presetToContract(preset).settings.grayscale, true)
+  assert.deepEqual(presetToContract(preset).settings.metadata, {})
+
+  const asPreset = validateAndNormalizeContract(
+    { ...base, name: 'Scans' },
+    { mode: 'preset', requireName: true },
+  )
+  assert.equal(asPreset.ok, false)
+  assert.ok(
+    asPreset.errors.some(
+      (issue) =>
+        issue.code === 'presetDisallowedField' &&
+        issue.path === '/settings/metadata/set',
+    ),
+  )
+
+  const defaults = validateAndNormalizeContract(
+    { ...DEFAULT_DOCUMENT_CONTRACT, name: 'Docs' },
+    { mode: 'preset', requireName: true },
+  )
+  assert.equal(defaults.ok, true)
+  assert.deepEqual(
+    presetToContract(contractToPreset('id-2', defaults.contract)),
+    defaults.contract,
+  )
 })
 
 test('round-trips full custom video, image, and audio preset contracts', () => {

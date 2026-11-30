@@ -616,6 +616,7 @@ mod tests {
             ("video", default_video_contract()),
             ("image", default_image_contract()),
             ("audio", default_audio_contract()),
+            ("document", default_document_contract()),
         ] {
             let mut input = def.clone();
             input
@@ -673,6 +674,53 @@ mod tests {
         let normalized = validated.contract.unwrap();
         let preset = translate::contract_to_preset(String::from("v1"), &normalized);
         assert_eq!(translate::preset_to_contract(&preset), normalized);
+    }
+
+    #[test]
+    fn document_contract_carries_flags_and_one_shot_metadata() {
+        let contract = json!({
+            "version": 1,
+            "mediaType": "document",
+            "name": "Scans",
+            "settings": {
+                "compression": { "mode": "quality", "quality": 60 },
+                "grayscale": true,
+                "stripAnnotations": true,
+                "stripBookmarks": true,
+                "stripThumbnails": true,
+                "metadata": { "set": { "title": "  Q3 Report  ", "author": null } }
+            }
+        });
+
+        let one_shot = validate_and_normalize_contract(&contract, ValidationMode::OneShot, false);
+        assert!(one_shot.ok, "{:?}", one_shot.errors);
+        let normalized = one_shot.contract.unwrap();
+        assert_eq!(normalized["settings"]["grayscale"], json!(true));
+        assert_eq!(normalized["settings"]["stripBookmarks"], json!(true));
+        assert_eq!(normalized["settings"]["metadata"]["set"]["title"], json!("Q3 Report"));
+        assert_eq!(normalized["settings"]["metadata"]["set"]["author"], Value::Null);
+
+        let preset = translate::contract_to_preset(String::from("p1"), &normalized);
+        assert_eq!(preset.settings["grayscale"], json!(true));
+        assert_eq!(preset.settings["stripAnnotations"], json!(true));
+        assert!(preset.settings.get("title").is_none());
+        let back = translate::preset_to_contract(&preset);
+        assert_eq!(back["settings"]["stripThumbnails"], json!(true));
+        assert!(back["settings"].get("metadata").is_none_or(|m| m.get("set").is_none()));
+
+        let as_preset = validate_and_normalize_contract(&contract, ValidationMode::Preset, true);
+        assert!(as_preset
+            .errors
+            .iter()
+            .any(|e| e.code == "presetDisallowedField" && e.path == "/settings/metadata/set"));
+
+        let bad_flag = json!({
+            "version": 1,
+            "mediaType": "document",
+            "settings": { "grayscale": "yes" }
+        });
+        let bad = validate_and_normalize_contract(&bad_flag, ValidationMode::OneShot, false);
+        assert!(bad.errors.iter().any(|e| e.path == "/settings/grayscale"));
     }
 
     #[test]

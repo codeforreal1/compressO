@@ -249,6 +249,13 @@ export const DEFAULT_AUDIO_CONTRACT: AudioContract = {
   output: null,
 }
 
+export const DOCUMENT_METADATA_KEYS = [
+  'title',
+  'author',
+  'subject',
+  'keywords',
+] as const
+
 export const DEFAULT_DOCUMENT_CONTRACT: DocumentContract = {
   version: CONTRACT_VERSION,
   mediaType: 'document',
@@ -256,9 +263,14 @@ export const DEFAULT_DOCUMENT_CONTRACT: DocumentContract = {
     format: null,
     compression: { mode: 'quality', quality: 50 },
     stripMetadata: true,
+    grayscale: false,
+    stripAnnotations: false,
+    stripBookmarks: false,
+    stripThumbnails: false,
     document: {
       imageDpi: 150,
     },
+    metadata: {},
   },
   output: null,
 }

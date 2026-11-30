@@ -641,6 +641,10 @@ export function contractToDocumentPresetSettings(
         ? Math.round(settings.compression.targetSizeMB * KB_PER_MB)
         : 1000,
     shouldStripMetadata: settings.stripMetadata,
+    grayscale: settings.grayscale,
+    stripAnnotations: settings.stripAnnotations,
+    stripBookmarks: settings.stripBookmarks,
+    stripThumbnails: settings.stripThumbnails,
   }
 }
 
@@ -669,9 +673,14 @@ export function documentPresetSettingsToContract(
           : (settings.convertToExtension as DocumentOutputFormat),
       compression,
       stripMetadata: settings.shouldStripMetadata,
+      grayscale: settings.grayscale ?? false,
+      stripAnnotations: settings.stripAnnotations ?? false,
+      stripBookmarks: settings.stripBookmarks ?? false,
+      stripThumbnails: settings.stripThumbnails ?? false,
       document: {
         imageDpi: settings.imageDpi ?? null,
       },
+      metadata: {},
     },
     output: presetOutputToContractOutput(meta.output),
   }

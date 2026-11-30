@@ -17,7 +17,8 @@ use tokio::sync::Mutex as AsyncMutex;
 use crate::core::contract::{spec, translate};
 use crate::core::domain::{
     AudioChannelConfig, AudioConfig, BatchMediaCompressionProgress, CustomEvents,
-    DocumentCompressionConfig, DocumentTargetSize, ImageCompressionConfig, ImageTargetSize,
+    DocumentCompressionConfig, DocumentMetadataConfig, DocumentTargetSize, ImageCompressionConfig,
+    ImageTargetSize,
     MediaCompressionProgress, MediaCompressionResult, MediaItemConfig, MediaMetadataConfig,
     MediaTransformHistory, MonoSource, SubtitleConfig, SubtitlesConfig, SvgConfig, TargetSize,
     VideoClipsConfig, VideoCompressionConfig, VideoTrimSegment,
@@ -1598,6 +1599,23 @@ async fn prepare_image_item(
     })
 }
 
+/// One-shot document metadata (`settings.metadata.set`); presets never carry it
+fn document_metadata_from_contract(contract: Option<&Value>) -> Option<DocumentMetadataConfig> {
+    let set = contract?["settings"]["metadata"]["set"].as_object()?;
+    let opt_str = |key: &str| {
+        set.get(key)
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+    };
+    Some(DocumentMetadataConfig {
+        title: opt_str("title"),
+        author: opt_str("author"),
+        subject: opt_str("subject"),
+        keywords: opt_str("keywords"),
+    })
+}
+
 async fn prepare_document_item(
     item: &DropQueueItem,
     settings: &DomainSettings,
@@ -1705,7 +1723,7 @@ async fn prepare_document_item(
                 strip_thumbnails: psettings
                     .and_then(|s| s.get("stripThumbnails"))
                     .and_then(|v| v.as_bool()),
-                metadata: None,
+                metadata: document_metadata_from_contract(contract.as_ref()),
                 selected_pages: None,
                 page_rotations: None,
                 split_pages: None,
