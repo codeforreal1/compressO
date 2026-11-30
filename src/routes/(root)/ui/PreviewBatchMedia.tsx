@@ -17,20 +17,15 @@ import {
   copyFilesToClipboard,
   showItemInFileManager,
 } from '@/tauri/commands/fs'
-import type { MediaTab } from '@/types/app'
 import { zoomInStaggerAnimation } from '@/utils/animation'
 import { formatBytes } from '@/utils/fs'
+import { isMediaInTab } from '@/utils/mediaTab'
 import { formatDuration } from '@/utils/string'
 import { cn } from '@/utils/tailwind'
 import { getCompressionLane, type MediaFile } from '../-compression'
 import { pickMediaToAdd } from '../-media'
 import { getOutputClipboardFiles } from '../-save'
 import { appProxy } from '../-state'
-
-type MediaKind = {
-  type: 'video' | 'image' | 'document'
-  isAudioFile?: boolean
-}
 
 const ROW_GAP_PX = 16
 const OVERSCAN_ROWS = 2
@@ -45,22 +40,6 @@ function getGridColumns(viewportWidth: number) {
 
 function getDefaultRowHeight(viewportHeight: number) {
   return viewportHeight >= 992 ? 328 : 288
-}
-
-/** Whether a media is shown with a filter tab ("Videos" leaves out audio files) */
-function isInTab(mediaFile: MediaKind, tab: MediaTab) {
-  switch (tab) {
-    case 'videos':
-      return mediaFile.type === 'video' && !mediaFile.isAudioFile
-    case 'audio':
-      return mediaFile.type === 'video' && !!mediaFile.isAudioFile
-    case 'images':
-      return mediaFile.type === 'image'
-    case 'documents':
-      return mediaFile.type === 'document'
-    default:
-      return true
-  }
 }
 
 type BatchMediaCardProps = {
@@ -493,7 +472,7 @@ const BatchSummaryFooter = memo(function BatchSummaryFooter() {
     let imagesCompleted = 0
 
     for (const m of media) {
-      if (!isInTab(m, activeTab)) continue
+      if (!isMediaInTab(m, activeTab)) continue
       filteredCount++
 
       const isVideo = m.type === 'video' && !m.isAudioFile
@@ -784,7 +763,7 @@ function PreviewBatchMedia() {
     const cards: Array<{ id: string; originalIndex: number; isPast: boolean }> =
       []
     media.forEach((m, index) => {
-      if (!isInTab(m, activeTab)) return
+      if (!isMediaInTab(m, activeTab)) return
       const lane = getCompressionLane(m as MediaFile)
       const isPast =
         !!m.isProcessCompleted ||

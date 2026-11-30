@@ -1,11 +1,12 @@
 import { AccordionItem } from '@heroui/react'
-import { memo, useEffect } from 'react'
+import { memo, useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSnapshot } from 'valtio'
 
 import Accordion from '@/components/Accordion'
 import Icon from '@/components/Icon'
 import Title from '@/components/Title'
+import { presentMediaTabs } from '@/utils/mediaTab'
 import DocumentSettings from './document-settings/-index'
 import ImageSettings from './image-settings/-index'
 import VideoSettings from './video-settings/-index'
@@ -43,37 +44,42 @@ function OutputSettings({ mediaIndex }: OutputSettingsProps) {
     return <VideoSettings mediaIndex={mediaIndex} />
   }
 
-  // A batch: the settings of the kind of media shown, or of every kind (whatever it holds)
+  // A batch: the settings of the kind of media shown, or of every kind it holds
+  const presentTabs = useMemo(() => presentMediaTabs(media), [media])
   const sections = [
-    (activeTab === 'videos' || activeTab === 'all') && {
-      key: 'video',
-      title: t('outputSettings.video'),
-      icon: 'video' as const,
-      content: <VideoSettings mediaIndex={mediaIndex} />,
-    },
-    (activeTab === 'images' || activeTab === 'all') && {
-      key: 'image',
-      title: t('outputSettings.image'),
-      icon: 'image' as const,
-      content: <ImageSettings mediaIndex={mediaIndex} />,
-    },
-    (activeTab === 'audio' || activeTab === 'all') && {
-      key: 'audio',
-      title: t('outputSettings.audio'),
-      icon: 'music' as const,
-      content: (
-        <VideoSettings
-          mediaIndex={mediaIndex}
-          batchConfigKey="audioFileConfig"
-        />
-      ),
-    },
-    (activeTab === 'documents' || activeTab === 'all') && {
-      key: 'document',
-      title: t('outputSettings.document'),
-      icon: 'document' as const,
-      content: <DocumentSettings mediaIndex={mediaIndex} />,
-    },
+    (activeTab === 'videos' || activeTab === 'all') &&
+      presentTabs.includes('videos') && {
+        key: 'video',
+        title: t('outputSettings.video'),
+        icon: 'video' as const,
+        content: <VideoSettings mediaIndex={mediaIndex} />,
+      },
+    (activeTab === 'images' || activeTab === 'all') &&
+      presentTabs.includes('images') && {
+        key: 'image',
+        title: t('outputSettings.image'),
+        icon: 'image' as const,
+        content: <ImageSettings mediaIndex={mediaIndex} />,
+      },
+    (activeTab === 'audio' || activeTab === 'all') &&
+      presentTabs.includes('audio') && {
+        key: 'audio',
+        title: t('outputSettings.audio'),
+        icon: 'music' as const,
+        content: (
+          <VideoSettings
+            mediaIndex={mediaIndex}
+            batchConfigKey="audioFileConfig"
+          />
+        ),
+      },
+    (activeTab === 'documents' || activeTab === 'all') &&
+      presentTabs.includes('documents') && {
+        key: 'document',
+        title: t('outputSettings.document'),
+        icon: 'document' as const,
+        content: <DocumentSettings mediaIndex={mediaIndex} />,
+      },
   ].filter((section) => !!section)
 
   if (sections.length === 1) {
