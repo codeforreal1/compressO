@@ -52,7 +52,7 @@ pnpm test:drop-queue
 pnpm test:image-dynamic-range
 pnpm test:video-dynamic-range
 pnpm test:watched-folders
-node --test scripts/test-dependency-sources.mjs
+node --test tests/test-dependency-sources.mjs
 
 # Local Rust/Tauri dev — cargo-gc only (see Disk policy)
 make rust.check
@@ -395,7 +395,7 @@ To add a setting, update the store defaults/read/write, constants, the Settings 
 - Tools are packed per target into `src-tauri/tool-bundle` by
   `scripts/prepare-tools.mjs`; image codecs are validated by `scripts/image-tools.mjs`.
   Never download tools at runtime.
-- `scripts/generate-latest-json.mts` writes the updater manifest; the release workflow signs
+- `scripts/generate-latest-json.mjs` writes the updater manifest; the release workflow signs
   updater artifacts with `TAURI_SIGNING_PRIVATE_KEY` and publishes a draft release. Test
   installers from the draft before publishing.
 - Release targets: macOS arm64/x64, Windows x64, Linux x64 (Ubuntu 22.04-compatible).
@@ -415,7 +415,7 @@ To add a setting, update the store defaults/read/write, constants, the Settings 
 | Save behavior | `-save.ts` + `utils/presetOutput.ts`; keep history updates in sync |
 | Compression bug | Reproduce with the bundled tool first; trace `StartCompression` → `compress_media_batch` → `FFMPEG`/`ImageCompressor` |
 | Translation | `i18n/locales/en.json` plus every other locale; run `pnpm i18n:check` |
-| Test | `scripts/test-*.mjs` using `node:test` + `typescript.transpileModule`; add a `package.json` script if it is part of the regular suite |
+| Test | `tests/test-*.mjs` using `node:test` + `typescript.transpileModule`; add a `package.json` script if it is part of the regular suite |
 
 ## Verification checklist
 

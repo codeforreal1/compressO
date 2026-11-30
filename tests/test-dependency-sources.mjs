@@ -11,7 +11,7 @@ import {
   collectSources,
   packageSources,
   targets,
-} from './package-dependency-sources.mjs'
+} from '../scripts/package-dependency-sources.mjs'
 
 const revision = 'a'.repeat(40)
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex')

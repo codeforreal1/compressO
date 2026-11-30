@@ -57,7 +57,7 @@ jobs:
             gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"
           done
           # The release text: .github/release-template.md, with the version and its CHANGELOG.md
-          # section (as in latest.json, see scripts/generate-latest-json.mts) filled in
+          # section (as in latest.json, see scripts/generate-latest-json.mjs) filled in
           body=$(node --input-type=module -e '
             import { readFileSync } from "node:fs";
             const lines = readFileSync("CHANGELOG.md", "utf8").split("\n");
@@ -232,7 +232,7 @@ jobs:
           --target ${{ matrix.target }} core::image_codecs::tests
           -- --include-ignored
 
-      # Named as in earlier releases & latest.json (see scripts/generate-latest-json.mts)
+      # Named as in earlier releases & latest.json (see scripts/generate-latest-json.mjs)
       - name: Collect the release files
         shell: bash
         run: |
@@ -293,7 +293,7 @@ jobs:
           node-version-file: .node-version
 
       - name: Test dependency source packaging
-        run: node --test scripts/test-dependency-sources.mjs
+        run: node --test tests/test-dependency-sources.mjs
 
       - uses: actions/download-artifact@v4
         with:
@@ -329,7 +329,7 @@ jobs:
           path: signatures
           merge-multiple: true
 
-      # Where scripts/generate-latest-json.mts reads them, as after building on each platform
+      # Where scripts/generate-latest-json.mjs reads them, as after building on each platform
       - name: Put the signatures where the script reads them
         run: |
           target=src-tauri/target
@@ -347,7 +347,7 @@ jobs:
 
       - name: Create latest.json
         run: |
-          node scripts/generate-latest-json.mts
+          node scripts/generate-latest-json.mjs
           # Every platform needs its signature, or the updater refuses the update
           jq -e '[.platforms[].signature] | all(. != null)' latest.json > /dev/null
           cat latest.json

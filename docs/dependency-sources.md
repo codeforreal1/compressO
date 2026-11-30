@@ -31,5 +31,5 @@ the intermediate Actions copies. Existing published releases are unaffected.
 Run packaging regression tests without dependencies or network access:
 
 ```sh
-node --test scripts/test-dependency-sources.mjs
+node --test tests/test-dependency-sources.mjs
 ```
