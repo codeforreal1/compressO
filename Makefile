@@ -35,6 +35,12 @@ worktree.new worktree twig.new:
 	@git twig --version >/dev/null 2>&1 || { echo "git twig is not installed"; exit 1; }
 	git twig new -b "$(BRANCH)" "$(if $(dest),$(dest),../compressO-$(subst /,-,$(BRANCH)))" HEAD
 
+dev:
+	pnpm vite:dev & pnpm exec tauri dev --config src-tauri/tauri.dev.conf.json; wait
+
+tauri.dev:
+	pnpm exec tauri dev --config src-tauri/tauri.dev.conf.json --runner "$$PWD/scripts/cargo-gc.sh"
+
 tauri.build:
 	pnpm exec tauri build --runner "$$PWD/scripts/cargo-gc.sh"
 
