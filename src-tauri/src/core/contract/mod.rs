@@ -724,6 +724,90 @@ mod tests {
     }
 
     #[test]
+    fn document_page_changes_are_one_shot_and_accept_image_output() {
+        let contract = json!({
+            "version": 1,
+            "mediaType": "document",
+            "settings": {
+                "modify": { "pages": [3, 1, 4], "rotate": { "1": 90, "4": 270 }, "split": true }
+            }
+        });
+        let one_shot = validate_and_normalize_contract(&contract, ValidationMode::OneShot, false);
+        assert!(one_shot.ok, "{:?}", one_shot.errors);
+        let normalized = one_shot.contract.unwrap();
+        assert_eq!(normalized["settings"]["modify"]["pages"], json!([3, 1, 4]));
+        assert_eq!(normalized["settings"]["modify"]["rotate"]["4"], json!(270));
+        assert_eq!(normalized["settings"]["modify"]["split"], json!(true));
+
+        let as_preset = validate_and_normalize_contract(&contract, ValidationMode::Preset, true);
+        assert!(as_preset
+            .errors
+            .iter()
+            .any(|e| e.code == "presetDisallowedField" && e.path == "/settings/modify"));
+
+        let schema = get_contract_json_schema("document", true);
+        let settings = &schema["properties"]["settings"]["properties"];
+        assert!(settings["modify"].is_object(), "the schema documents modify");
+        assert_eq!(
+            settings["format"]["anyOf"][0]["enum"],
+            json!(["pdf", "png", "jpg", "webp", "avif"])
+        );
+
+        let images = json!({
+            "version": 1,
+            "mediaType": "document",
+            "settings": { "format": "png", "compression": { "mode": "quality", "quality": 70 } }
+        });
+        let ok = validate_and_normalize_contract(&images, ValidationMode::OneShot, false);
+        assert!(ok.ok, "{:?}", ok.errors);
+
+        let split_images = json!({
+            "version": 1,
+            "mediaType": "document",
+            "settings": { "format": "webp", "modify": { "split": true } }
+        });
+        let bad = validate_and_normalize_contract(&split_images, ValidationMode::OneShot, false);
+        assert!(bad.errors.iter().any(|e| e.path == "/settings/modify/split"));
+
+        let target_images = json!({
+            "version": 1,
+            "mediaType": "document",
+            "settings": {
+                "format": "jpg",
+                "compression": { "mode": "targetSize", "targetSizeMB": 1 }
+            }
+        });
+        let bad = validate_and_normalize_contract(&target_images, ValidationMode::OneShot, false);
+        assert!(bad
+            .errors
+            .iter()
+            .any(|e| e.path == "/settings/compression/mode"));
+
+        let bad_pages = json!({
+            "version": 1,
+            "mediaType": "document",
+            "settings": { "modify": { "pages": [2, 2, 0] } }
+        });
+        let bad = validate_and_normalize_contract(&bad_pages, ValidationMode::OneShot, false);
+        assert!(bad.errors.iter().any(|e| e.code == "duplicatePage"));
+        assert!(bad
+            .errors
+            .iter()
+            .any(|e| e.path == "/settings/modify/pages/2"));
+
+        let bad_rotate = json!({
+            "version": 1,
+            "mediaType": "document",
+            "settings": { "modify": { "rotate": { "1": 45 } } }
+        });
+        let bad = validate_and_normalize_contract(&bad_rotate, ValidationMode::OneShot, false);
+        assert!(bad
+            .errors
+            .iter()
+            .any(|e| e.path == "/settings/modify/rotate/1"));
+    }
+
+    #[test]
     fn enforces_one_shot_vs_preset_and_cross_field_rules() {
         let one_shot_only = json!({
             "version": 1,

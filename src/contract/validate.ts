@@ -15,6 +15,7 @@ import {
   DEFAULT_DOCUMENT_CONTRACT,
   DEFAULT_IMAGE_CONTRACT,
   DEFAULT_VIDEO_CONTRACT,
+  DOCUMENT_IMAGE_OUTPUT_FORMATS,
   DOCUMENT_METADATA_KEYS,
   DOCUMENT_OUTPUT_FORMATS,
   IMAGE_OUTPUT_FORMATS,
@@ -40,6 +41,7 @@ import {
   type ContractValidationMode,
   type ContractValidationResult,
   type DocumentContract,
+  type DocumentModifySettings,
   type Hdr,
   type ImageContract,
   type MediaContract,
@@ -1744,6 +1746,153 @@ function validateDocumentMetadata(
   return hasAny ? { set } : {}
 }
 
+function validateDocumentModify(
+  value: unknown,
+  format: DocumentContract['settings']['format'],
+  mode: ContractValidationMode,
+  errors: ContractValidationIssue[],
+): DocumentModifySettings {
+  if (value === undefined || value === null) return {}
+  if (!isPlainObject(value)) {
+    addError(
+      errors,
+      '/settings/modify',
+      'invalidType',
+      'modify must be an object or null.',
+    )
+    return {}
+  }
+  rejectUnknownKeys(
+    value,
+    ['pages', 'rotate', 'split'],
+    '/settings/modify',
+    errors,
+  )
+  const out: DocumentModifySettings = {}
+  let hasAny = false
+
+  if (value.pages !== undefined && value.pages !== null) {
+    if (!Array.isArray(value.pages)) {
+      addError(
+        errors,
+        '/settings/modify/pages',
+        'invalidType',
+        'pages must be an array of page numbers.',
+      )
+    } else if (value.pages.length === 0) {
+      addError(
+        errors,
+        '/settings/modify/pages',
+        'invalidValue',
+        'pages must list at least one page.',
+      )
+    } else {
+      const pages: number[] = []
+      const seen = new Set<number>()
+      value.pages.forEach((item, i) => {
+        if (!Number.isInteger(item) || (item as number) < 1) {
+          addError(
+            errors,
+            `/settings/modify/pages/${i}`,
+            'invalidValue',
+            'Page numbers are whole numbers, 1 or higher.',
+          )
+          return
+        }
+        const page = item as number
+        if (seen.has(page)) {
+          addError(
+            errors,
+            `/settings/modify/pages/${i}`,
+            'duplicatePage',
+            `Page ${page} is listed more than once.`,
+          )
+          return
+        }
+        seen.add(page)
+        pages.push(page)
+      })
+      if (pages.length > 0) hasAny = true
+      out.pages = pages
+    }
+  }
+
+  if (value.rotate !== undefined && value.rotate !== null) {
+    if (!isPlainObject(value.rotate)) {
+      addError(
+        errors,
+        '/settings/modify/rotate',
+        'invalidType',
+        'rotate must be an object keyed by page number.',
+      )
+    } else {
+      const rotate: DocumentModifySettings['rotate'] = {}
+      for (const [key, deg] of Object.entries(value.rotate)) {
+        const page = Number(key)
+        if (!Number.isInteger(page) || page < 1) {
+          addError(
+            errors,
+            `/settings/modify/rotate/${key}`,
+            'invalidKey',
+            'Rotation keys are page numbers, 1 or higher.',
+          )
+          continue
+        }
+        if (deg !== 90 && deg !== 180 && deg !== 270) {
+          addError(
+            errors,
+            `/settings/modify/rotate/${key}`,
+            'invalidValue',
+            'Rotation is 90, 180 or 270 degrees clockwise.',
+          )
+          continue
+        }
+        rotate[String(page)] = deg
+      }
+      if (Object.keys(rotate).length > 0) hasAny = true
+      out.rotate = rotate
+    }
+  }
+
+  if (value.split !== undefined) {
+    if (typeof value.split !== 'boolean') {
+      addError(
+        errors,
+        '/settings/modify/split',
+        'invalidType',
+        'Expected a boolean.',
+      )
+    } else {
+      if (value.split) hasAny = true
+      out.split = value.split
+    }
+  }
+
+  if (
+    out.split === true &&
+    typeof format === 'string' &&
+    (DOCUMENT_IMAGE_OUTPUT_FORMATS as readonly string[]).includes(format)
+  ) {
+    addError(
+      errors,
+      '/settings/modify/split',
+      'invalidValue',
+      'split cannot be used when pages are saved as images: each page is already a file.',
+    )
+  }
+
+  if (hasAny && mode === 'preset') {
+    addError(
+      errors,
+      '/settings/modify',
+      'presetDisallowedField',
+      'Page changes (modify) are one-shot only, for one PDF, and cannot be saved in presets.',
+    )
+  }
+
+  return hasAny ? out : {}
+}
+
 function validateDocumentSettings(
   rawSettings: unknown,
   mode: ContractValidationMode,
@@ -1769,6 +1918,7 @@ function validateDocumentSettings(
       'stripThumbnails',
       'document',
       'metadata',
+      'modify',
     ],
     '/settings',
     errors,
@@ -1901,6 +2051,25 @@ function validateDocumentSettings(
     errors,
   )
   const metadata = validateDocumentMetadata(rawSettings.metadata, mode, errors)
+  const modify = validateDocumentModify(
+    rawSettings.modify,
+    format,
+    mode,
+    errors,
+  )
+
+  if (
+    typeof format === 'string' &&
+    (DOCUMENT_IMAGE_OUTPUT_FORMATS as readonly string[]).includes(format) &&
+    compression.mode === 'targetSize'
+  ) {
+    addError(
+      errors,
+      '/settings/compression/mode',
+      'invalidValue',
+      'Target size is not supported when pages are saved as images.',
+    )
+  }
 
   return {
     format,
@@ -1912,6 +2081,7 @@ function validateDocumentSettings(
     stripThumbnails,
     document,
     metadata,
+    modify,
   }
 }
 

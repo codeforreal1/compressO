@@ -328,15 +328,27 @@ fn dedup_pages_in_order(pages: &[u32], total_pages: u32) -> Vec<u32> {
     ordered
 }
 
+/// The requested pages in order; a page the PDF does not have is an error, not a silent drop
+fn checked_pages(pages: &[u32], total_pages: u32) -> Result<Vec<u32>, String> {
+    if let Some(&missing) = pages.iter().find(|p| **p == 0 || **p > total_pages) {
+        return Err(format!(
+            "Page {missing} does not exist: the PDF has {total_pages} page{}.",
+            if total_pages == 1 { "" } else { "s" }
+        ));
+    }
+    let ordered = dedup_pages_in_order(pages, total_pages);
+    if ordered.is_empty() {
+        return Err("At least one page must be selected.".to_string());
+    }
+    Ok(ordered)
+}
+
 /// Filters and reorders the PDF's `/Pages` tree to match `keep_pages` (1-based original page
 /// numbers) in the exact order given.
 fn reorder_and_filter_pdf_pages(doc: &mut Document, keep_pages: &[u32]) -> Result<(), String> {
     let page_map = doc.get_pages();
     let total_pages = page_map.len() as u32;
-    let ordered = dedup_pages_in_order(keep_pages, total_pages);
-    if ordered.is_empty() {
-        return Err("At least one page must be selected.".to_string());
-    }
+    let ordered = checked_pages(keep_pages, total_pages)?;
 
     let is_identity = ordered.len() == total_pages as usize
         && ordered
@@ -1816,13 +1828,7 @@ impl DocumentCompressor {
             }
 
             let target_pages: Vec<u32> = match config_clone.selected_pages.as_deref() {
-                Some(list) => {
-                    let ordered = dedup_pages_in_order(list, total_pages);
-                    if ordered.is_empty() {
-                        return Err("At least one page must be selected.".to_string());
-                    }
-                    ordered
-                }
+                Some(list) => checked_pages(list, total_pages)?,
                 None => (1..=total_pages).collect(),
             };
 
@@ -1958,13 +1964,7 @@ impl DocumentCompressor {
                 }
 
                 let target_pages: Vec<u32> = match selected_pages {
-                    Some(list) => {
-                        let ordered = dedup_pages_in_order(&list, total_pages);
-                        if ordered.is_empty() {
-                            return Err("At least one page must be selected.".to_string());
-                        }
-                        ordered
-                    }
+                    Some(list) => checked_pages(&list, total_pages)?,
                     None => (1..=total_pages).collect(),
                 };
 
@@ -2755,6 +2755,16 @@ mod tests {
             assert_eq!(document_output_extension(input, ""), input);
         }
         assert_eq!(document_output_extension("DOCX", "pdf"), "docx");
+    }
+
+    #[test]
+    fn pages_beyond_the_pdf_are_an_error() {
+        assert_eq!(checked_pages(&[1, 2, 3], 3).unwrap(), vec![1, 2, 3]);
+        assert_eq!(checked_pages(&[3, 1], 3).unwrap(), vec![3, 1]);
+        assert_eq!(checked_pages(&[1, 1, 2], 3).unwrap(), vec![1, 2]);
+        let err = checked_pages(&[9], 3).unwrap_err();
+        assert!(err.contains("Page 9 does not exist"), "{err}");
+        assert!(checked_pages(&[0], 3).is_err());
     }
 
     #[test]

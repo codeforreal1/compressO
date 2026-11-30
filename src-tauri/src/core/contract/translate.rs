@@ -654,7 +654,8 @@ pub fn preset_to_contract(preset: &StoredPreset) -> Value {
                 "document": {
                     "imageDpi": s.get("imageDpi").cloned().unwrap_or(Value::Null),
                 },
-                "metadata": {}
+                "metadata": {},
+                "modify": {}
             })
         }
         _ => {

@@ -681,6 +681,7 @@ export function documentPresetSettingsToContract(
         imageDpi: settings.imageDpi ?? null,
       },
       metadata: {},
+      modify: {},
     },
     output: presetOutputToContractOutput(meta.output),
   }

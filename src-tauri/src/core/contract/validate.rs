@@ -1862,6 +1862,172 @@ fn validate_document_metadata(
     }
 }
 
+fn validate_document_modify(
+    raw: Option<&Value>,
+    format: &Value,
+    mode: ValidationMode,
+    errors: &mut Vec<ValidationIssue>,
+) -> Value {
+    let Some(raw_modify) = raw.filter(|v| !v.is_null()) else {
+        return json!({});
+    };
+    let Some(obj) = raw_modify.as_object() else {
+        add_error(
+            errors,
+            "/settings/modify",
+            "invalidType",
+            "modify must be an object or null.",
+            None,
+        );
+        return json!({});
+    };
+    reject_unknown_keys(obj, &["pages", "rotate", "split"], "/settings/modify", errors);
+
+    let mut out = Map::new();
+    let mut has_any = false;
+
+    if let Some(pages_val) = obj.get("pages").filter(|v| !v.is_null()) {
+        match pages_val.as_array() {
+            Some(list) if !list.is_empty() => {
+                let mut seen = HashSet::new();
+                let mut pages = Vec::with_capacity(list.len());
+                for (i, item) in list.iter().enumerate() {
+                    let Some(n) = item.as_u64().filter(|n| *n >= 1 && *n <= u32::MAX as u64) else {
+                        add_error(
+                            errors,
+                            format!("/settings/modify/pages/{i}"),
+                            "invalidValue",
+                            "Page numbers are whole numbers, 1 or higher.",
+                            None,
+                        );
+                        continue;
+                    };
+                    let n = n as u32;
+                    if !seen.insert(n) {
+                        add_error(
+                            errors,
+                            format!("/settings/modify/pages/{i}"),
+                            "duplicatePage",
+                            format!("Page {n} is listed more than once."),
+                            None,
+                        );
+                        continue;
+                    }
+                    pages.push(json!(n));
+                }
+                if !pages.is_empty() {
+                    has_any = true;
+                }
+                out.insert(String::from("pages"), Value::Array(pages));
+            }
+            Some(_) => add_error(
+                errors,
+                "/settings/modify/pages",
+                "invalidValue",
+                "pages must list at least one page.",
+                None,
+            ),
+            None => add_error(
+                errors,
+                "/settings/modify/pages",
+                "invalidType",
+                "pages must be an array of page numbers.",
+                None,
+            ),
+        }
+    }
+
+    if let Some(rotate_val) = obj.get("rotate").filter(|v| !v.is_null()) {
+        match rotate_val.as_object() {
+            Some(map) => {
+                let mut rotate = Map::new();
+                for (key, value) in map {
+                    let page = key.trim().parse::<u32>().ok().filter(|p| *p >= 1);
+                    let Some(page) = page else {
+                        add_error(
+                            errors,
+                            format!("/settings/modify/rotate/{key}"),
+                            "invalidKey",
+                            "Rotation keys are page numbers, 1 or higher.",
+                            None,
+                        );
+                        continue;
+                    };
+                    let deg = value.as_i64().filter(|d| matches!(d, 90 | 180 | 270));
+                    let Some(deg) = deg else {
+                        add_error(
+                            errors,
+                            format!("/settings/modify/rotate/{key}"),
+                            "invalidValue",
+                            "Rotation is 90, 180 or 270 degrees clockwise.",
+                            allowed_strs(&["90", "180", "270"]),
+                        );
+                        continue;
+                    };
+                    rotate.insert(page.to_string(), json!(deg));
+                }
+                if !rotate.is_empty() {
+                    has_any = true;
+                }
+                out.insert(String::from("rotate"), Value::Object(rotate));
+            }
+            None => add_error(
+                errors,
+                "/settings/modify/rotate",
+                "invalidType",
+                "rotate must be an object keyed by page number.",
+                None,
+            ),
+        }
+    }
+
+    if let Some(split_val) = obj.get("split") {
+        match split_val.as_bool() {
+            Some(split) => {
+                if split {
+                    has_any = true;
+                }
+                out.insert(String::from("split"), json!(split));
+            }
+            None => add_error(
+                errors,
+                "/settings/modify/split",
+                "invalidType",
+                "Expected a boolean.",
+                None,
+            ),
+        }
+    }
+
+    if out.get("split").and_then(|v| v.as_bool()) == Some(true)
+        && format.as_str().is_some_and(is_document_image_format)
+    {
+        add_error(
+            errors,
+            "/settings/modify/split",
+            "invalidValue",
+            "split cannot be used when pages are saved as images: each page is already a file.",
+            None,
+        );
+    }
+
+    if has_any && mode == ValidationMode::Preset {
+        add_error(
+            errors,
+            "/settings/modify",
+            "presetDisallowedField",
+            "Page changes (modify) are one-shot only, for one PDF, and cannot be saved in presets.",
+            None,
+        );
+    }
+
+    if has_any {
+        Value::Object(out)
+    } else {
+        json!({})
+    }
+}
+
 fn validate_document_settings(
     raw_settings: Option<&Value>,
     mode: ValidationMode,
@@ -1887,6 +2053,7 @@ fn validate_document_settings(
             "stripThumbnails",
             "document",
             "metadata",
+            "modify",
         ],
         "/settings",
         errors,
@@ -2012,6 +2179,19 @@ fn validate_document_settings(
     let strip_bookmarks = read_document_flag(raw, "stripBookmarks", errors);
     let strip_thumbnails = read_document_flag(raw, "stripThumbnails", errors);
     let metadata = validate_document_metadata(raw.get("metadata"), mode, errors);
+    let modify = validate_document_modify(raw.get("modify"), &format, mode, errors);
+
+    if format.as_str().is_some_and(is_document_image_format)
+        && compression["mode"] == json!("targetSize")
+    {
+        add_error(
+            errors,
+            "/settings/compression/mode",
+            "invalidValue",
+            "Target size is not supported when pages are saved as images.",
+            None,
+        );
+    }
 
     json!({
         "format": format,
@@ -2023,6 +2203,7 @@ fn validate_document_settings(
         "stripThumbnails": strip_thumbnails,
         "document": document,
         "metadata": metadata,
+        "modify": modify,
     })
 }
 

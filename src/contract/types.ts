@@ -112,7 +112,7 @@ export type ImageOutputFormat =
 
 export type AudioOutputFormat = 'mp3' | 'm4a' | 'wav' | 'flac' | 'ogg' | 'opus'
 
-export type DocumentOutputFormat = 'pdf'
+export type DocumentOutputFormat = 'pdf' | 'png' | 'jpg' | 'webp' | 'avif'
 
 type ContractBase<M extends ContractMediaType, S> = {
   $schema?: string
@@ -256,8 +256,19 @@ export type DocumentContract = ContractBase<
     }
     /** `set` is one-shot only (single file or batch); rejected when saving a preset */
     metadata: DocumentMetadataSettings
+    /** One-shot only, for one PDF: page selection, order, rotation and splitting */
+    modify: DocumentModifySettings
   }
 >
+
+export type DocumentModifySettings = {
+  /** 1-based original pages to keep, in output order; omitted keeps every page */
+  pages?: number[]
+  /** Clockwise rotation per 1-based original page */
+  rotate?: Record<string, 90 | 180 | 270>
+  /** Save each page as its own PDF */
+  split?: boolean
+}
 
 export type DocumentMetadataSettings = {
   set?: Partial<Record<DocumentMetadataKey, string | null>>

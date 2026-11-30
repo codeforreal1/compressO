@@ -32,6 +32,9 @@ pub fn is_ooxml_extension(ext: &str) -> bool {
 /// The error for saving an Office file as another format; `-` or the file's own format is fine
 pub fn office_conversion_error(source_ext: &str, requested_ext: &str) -> Option<String> {
     let source = source_ext.trim().trim_start_matches('.').to_ascii_lowercase();
+    if !is_ooxml_extension(&source) {
+        return None;
+    }
     let requested = requested_ext.trim().trim_start_matches('.').to_ascii_lowercase();
     if requested.is_empty() || requested == "-" || requested == source {
         return None;
@@ -1106,6 +1109,8 @@ mod tests {
 
         let err = office_conversion_error("docx", "pdf").unwrap();
         assert_eq!(err, "Office documents can only be saved as DOCX, not PDF.");
+        // A PDF may be saved as images; only Office files keep their own format
+        assert_eq!(office_conversion_error("pdf", "png"), None);
         assert!(office_conversion_error("pptx", "png").is_some());
         assert!(office_conversion_error("xlsx", "pdf").is_some());
     }

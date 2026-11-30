@@ -278,6 +278,33 @@ fn is_own_office_output(path: &Path, inputs: &[PathBuf]) -> bool {
         && extension_of(&inputs[0]).as_deref() == Some(extension.as_str())
 }
 
+/// Page changes (contract `modify`) apply to one PDF file, never a folder or several files
+fn document_modify_input_error(
+    files: &[Value],
+    inputs: &[PathBuf],
+    contracts: &HashMap<&'static str, Value>,
+) -> Option<String> {
+    let modify = contracts.get("document")?["settings"]["modify"].as_object()?;
+    if modify.is_empty() {
+        return None;
+    }
+    if !(inputs.len() == 1 && inputs[0].is_file() && files.len() == 1) {
+        return Some(String::from(
+            "Page changes (modify) apply to one PDF file; give a single .pdf file, not a folder or several files.",
+        ));
+    }
+    let is_pdf = files[0]["mediaType"].as_str() == Some("document")
+        && files[0]["path"]
+            .as_str()
+            .and_then(|path| extension_of(Path::new(path)))
+            .as_deref()
+            == Some("pdf");
+    if !is_pdf {
+        return Some(String::from("Page changes (modify) apply to a PDF only."));
+    }
+    None
+}
+
 /// The folder a media would be saved in (see `saveQueueOutput` in the app)
 fn destination_folder(
     file_path: &str,
@@ -565,6 +592,10 @@ pub async fn run(
             effective_outputs.insert(media_type.to_string(), preset.output.clone());
         }
     }
+    if let Some(message) = document_modify_input_error(&files, &options.inputs, &contracts) {
+        return Err(CliError::new(exit_code::USAGE, "modifySinglePdf", message));
+    }
+
     // Nothing here can ask where to save
     if options.output.is_none() {
         for (media_type, label) in &used {
@@ -871,6 +902,54 @@ mod tests {
     fn a_media_saved_once_still_counts_one() {
         let summary = summarize(&[saved_file("/tmp/report.pdf", &[])]);
         assert_eq!(summary.saved, 1);
+    }
+
+    #[test]
+    fn page_changes_need_one_pdf() {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("compresso-modify-{nanos}"));
+        std::fs::create_dir_all(&dir).unwrap();
+        let pdf = dir.join("report.pdf");
+        std::fs::write(&pdf, b"%PDF-1.4\n").unwrap();
+        let docx = dir.join("report.docx");
+        std::fs::write(&docx, b"PK").unwrap();
+
+        let files = |path: &Path| {
+            vec![json!({ "path": path.to_string_lossy(), "mediaType": "document" })]
+        };
+        let mut contracts: HashMap<&'static str, Value> = HashMap::new();
+        contracts.insert(
+            "document",
+            json!({ "settings": { "modify": { "split": true } } }),
+        );
+
+        assert_eq!(
+            document_modify_input_error(&files(&pdf), std::slice::from_ref(&pdf), &contracts),
+            None
+        );
+        assert!(
+            document_modify_input_error(&files(&docx), std::slice::from_ref(&docx), &contracts)
+                .is_some(),
+            "a Word file cannot take page changes"
+        );
+
+        let two_inputs = vec![pdf.clone(), pdf.clone()];
+        let two_files = [files(&pdf), files(&pdf)].concat();
+        assert!(
+            document_modify_input_error(&two_files, &two_inputs, &contracts).is_some(),
+            "two files are not one PDF"
+        );
+
+        let mut no_changes: HashMap<&'static str, Value> = HashMap::new();
+        no_changes.insert("document", json!({ "settings": { "modify": {} } }));
+        assert_eq!(
+            document_modify_input_error(&two_files, &two_inputs, &no_changes),
+            None
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

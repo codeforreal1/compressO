@@ -145,6 +145,71 @@ test('document contracts carry grayscale, strip flags, and one-shot metadata', (
   )
 })
 
+test('document contracts save pages as images and change pages for one PDF', () => {
+  const images = validateAndNormalizeContract(
+    {
+      version: 1,
+      mediaType: 'document',
+      settings: {
+        format: 'png',
+        compression: { mode: 'quality', quality: 70 },
+      },
+    },
+    { mode: 'oneShot' },
+  )
+  assert.equal(images.ok, true, 'PNG output should validate')
+  assert.equal(images.contract.settings.format, 'png')
+
+  const modify = validateAndNormalizeContract(
+    {
+      version: 1,
+      mediaType: 'document',
+      settings: {
+        modify: { pages: [3, 1], rotate: { 1: 90 }, split: true },
+      },
+    },
+    { mode: 'oneShot' },
+  )
+  assert.equal(modify.ok, true, 'page changes should validate')
+  assert.deepEqual(modify.contract.settings.modify.pages, [3, 1])
+  assert.equal(modify.contract.settings.modify.rotate['1'], 90)
+  assert.equal(modify.contract.settings.modify.split, true)
+
+  const asPreset = validateAndNormalizeContract(
+    {
+      version: 1,
+      mediaType: 'document',
+      name: 'Pages',
+      settings: { modify: { split: true } },
+    },
+    { mode: 'preset', requireName: true },
+  )
+  assert.equal(asPreset.ok, false, 'presets cannot hold page changes')
+
+  const splitImages = validateAndNormalizeContract(
+    {
+      version: 1,
+      mediaType: 'document',
+      settings: { format: 'png', modify: { split: true } },
+    },
+    { mode: 'oneShot' },
+  )
+  assert.equal(splitImages.ok, false, 'splitting images makes no sense')
+
+  const targetImages = validateAndNormalizeContract(
+    {
+      version: 1,
+      mediaType: 'document',
+      settings: {
+        format: 'png',
+        compression: { mode: 'targetSize', targetSizeMB: 1 },
+      },
+    },
+    { mode: 'oneShot' },
+  )
+  assert.equal(targetImages.ok, false, 'target size cannot be met with images')
+})
+
 test('round-trips full custom video, image, and audio preset contracts', () => {
   const videoRes = validateAndNormalizeContract(
     {

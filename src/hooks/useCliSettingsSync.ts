@@ -22,7 +22,11 @@ import {
   type CliSettings,
   syncCliSettings,
 } from '@/tauri/commands/cli'
-import { extensions, inputExtensions } from '@/types/compression'
+import {
+  documentImageOutputExtensions,
+  extensions,
+  inputExtensions,
+} from '@/types/compression'
 import {
   type Preset,
   type PresetMediaType,
@@ -89,7 +93,10 @@ function getCliSettings(): CliSettings {
       ],
       image: Object.keys(extensions.image),
       audio: Object.keys(extensions.audio),
-      document: Object.keys(extensions.document),
+      document: [
+        ...Object.keys(extensions.document),
+        ...documentImageOutputExtensions,
+      ],
     },
     watchedFolders: getWatchedFolderChoices(
       settingsStore.watchedFolders,

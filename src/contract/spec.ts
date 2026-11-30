@@ -3,6 +3,7 @@ import {
   AUDIO_CODECS,
   batchResolutions,
   cropAspectRatios,
+  documentImageOutputExtensions,
   extensions,
   VIDEO_CODECS,
 } from '@/types/compression'
@@ -102,9 +103,14 @@ export const IMAGE_OUTPUT_FORMATS: readonly ImageOutputFormat[] = (
   Object.keys(extensions.image) as (keyof typeof extensions.image)[]
 ).filter((ext): ext is ImageOutputFormat => ext !== 'gif')
 
-export const DOCUMENT_OUTPUT_FORMATS = Object.keys(
-  extensions.document,
-) as DocumentOutputFormat[]
+/** PDF pages saved as images (PDF input only) */
+export const DOCUMENT_IMAGE_OUTPUT_FORMATS =
+  documentImageOutputExtensions as readonly DocumentOutputFormat[]
+
+export const DOCUMENT_OUTPUT_FORMATS = [
+  ...Object.keys(extensions.document),
+  ...DOCUMENT_IMAGE_OUTPUT_FORMATS,
+] as DocumentOutputFormat[]
 
 export const RESOLUTION_PRESETS = Object.keys(batchResolutions).filter(
   (key): key is ResolutionPreset => key !== 'original',
@@ -271,6 +277,7 @@ export const DEFAULT_DOCUMENT_CONTRACT: DocumentContract = {
       imageDpi: 150,
     },
     metadata: {},
+    modify: {},
   },
   output: null,
 }

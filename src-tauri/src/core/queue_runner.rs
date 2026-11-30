@@ -1654,15 +1654,54 @@ async fn prepare_document_item(
         })
         .unwrap_or_else(|| String::from("-"));
 
-    if cli_ext.is_some() {
-        if let Some(message) =
-            crate::core::ooxml::office_conversion_error(source_ext, &convert_to_ext)
-        {
+    // A format asked for by the CLI or by a one-shot contract: Office files keep their own
+    let contract_format = contract
+        .as_ref()
+        .and_then(|c| c["settings"]["format"].as_str())
+        .filter(|format| !format.is_empty());
+    if let Some(requested) = contract_format.or(cli_ext) {
+        if let Some(message) = crate::core::ooxml::office_conversion_error(source_ext, requested) {
             return Err(message);
         }
     }
 
     let document_output = crate::core::document::document_output_extension(source_ext, &convert_to_ext);
+
+    // Page changes (`modify`) are for one PDF: selection, order, rotation and splitting
+    let modify = contract
+        .as_ref()
+        .and_then(|c| c["settings"]["modify"].as_object())
+        .filter(|modify| !modify.is_empty());
+    if modify.is_some() && source_ext != "pdf" {
+        return Err(String::from(
+            "Page changes (modify) apply to a PDF only.",
+        ));
+    }
+    let selected_pages = modify
+        .and_then(|m| m.get("pages"))
+        .and_then(|v| v.as_array())
+        .map(|list| {
+            list.iter()
+                .filter_map(|v| v.as_u64())
+                .map(|n| n as u32)
+                .collect::<Vec<u32>>()
+        })
+        .filter(|pages| !pages.is_empty());
+    let page_rotations = modify
+        .and_then(|m| m.get("rotate"))
+        .and_then(|v| v.as_object())
+        .map(|map| {
+            map.iter()
+                .filter_map(|(key, value)| {
+                    Some((key.parse::<u32>().ok()?, value.as_i64()? as i32))
+                })
+                .collect::<std::collections::HashMap<u32, i32>>()
+        })
+        .filter(|rotations| !rotations.is_empty());
+    let split_pages = modify
+        .and_then(|m| m.get("split"))
+        .and_then(|v| v.as_bool())
+        .filter(|split| *split);
 
     let is_lossless = psettings
         .and_then(|s| s.get("isLossless"))
@@ -1724,9 +1763,9 @@ async fn prepare_document_item(
                     .and_then(|s| s.get("stripThumbnails"))
                     .and_then(|v| v.as_bool()),
                 metadata: document_metadata_from_contract(contract.as_ref()),
-                selected_pages: None,
-                page_rotations: None,
-                split_pages: None,
+                selected_pages,
+                page_rotations,
+                split_pages,
                 target_size,
             }),
         },

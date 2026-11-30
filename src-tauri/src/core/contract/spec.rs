@@ -17,7 +17,13 @@ pub const VIDEO_OUTPUT_FORMATS: &[&str] = &[
 pub const IMAGE_OUTPUT_FORMATS: &[&str] = &[
     "png", "jpg", "jpeg", "webp", "svg", "avif", "jxl", "heic", "heif",
 ];
-pub const DOCUMENT_OUTPUT_FORMATS: &[&str] = &["pdf"];
+/// PDF pages saved as images (PDF input only)
+pub const DOCUMENT_IMAGE_OUTPUT_FORMATS: &[&str] = &["png", "jpg", "webp", "avif"];
+pub const DOCUMENT_OUTPUT_FORMATS: &[&str] = &["pdf", "png", "jpg", "webp", "avif"];
+
+pub fn is_document_image_format(ext: &str) -> bool {
+    DOCUMENT_IMAGE_OUTPUT_FORMATS.contains(&ext)
+}
 
 pub const VIDEO_INPUT_EXTENSIONS: &[&str] = &[
     "mp4", "mov", "mkv", "webm", "avi", "ts", "gif", "m4v", "mts", "m2ts",
@@ -255,7 +261,8 @@ pub fn default_document_contract() -> Value {
             "document": {
                 "imageDpi": 150
             },
-            "metadata": {}
+            "metadata": {},
+            "modify": {}
         },
         "output": null
     })
@@ -693,6 +700,29 @@ pub fn get_contract_json_schema(media_type: &str, one_shot: bool) -> Value {
                                         "subject": nullable(json!({ "type": "string" })),
                                         "keywords": nullable(json!({ "type": "string" })),
                                     }
+                                }
+                            }
+                        },
+                        "modify": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "description": "One-shot only, for one PDF: page selection, order, rotation and splitting",
+                            "properties": {
+                                "pages": {
+                                    "type": "array",
+                                    "description": "1-based original pages to keep, in output order; omit for every page",
+                                    "items": { "type": "integer", "minimum": 1 },
+                                    "minItems": 1,
+                                    "uniqueItems": true
+                                },
+                                "rotate": {
+                                    "type": "object",
+                                    "description": "Clockwise rotation per 1-based original page",
+                                    "additionalProperties": { "enum": [90, 180, 270] }
+                                },
+                                "split": {
+                                    "type": "boolean",
+                                    "description": "Save each page as its own PDF"
                                 }
                             }
                         }
