@@ -27,7 +27,8 @@
         "noUndeclaredDependencies": "error",
         "noUnusedImports": "error",
         "noUnusedVariables": "error",
-        "useExhaustiveDependencies": "error"
+        "useExhaustiveDependencies": "error",
+        "useHookAtTopLevel": "error"
       },
       "style": {
         "noNestedTernary": "off",

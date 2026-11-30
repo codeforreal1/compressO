@@ -93,8 +93,12 @@ function CompressionQuality({ mediaIndex }: CompressionQualityProps) {
   const { documentItem, config, shouldDisableInput, updateConfig } =
     useDocumentConfig(mediaIndex)
 
-  // Target size is not supported when exporting PDF pages to individual images
-  if (isDocumentImageExtension(config.convertToExtension)) {
+  // Target size is one output's size: image export & split pages are one file per page, so only
+  // quality is shown (& used) there. Turning split on also turns target size off (see PageSelection)
+  if (
+    isDocumentImageExtension(config.convertToExtension) ||
+    Boolean(config.shouldSelectPages && config.splitPages)
+  ) {
     return <QualitySettings mediaIndex={mediaIndex} />
   }
 

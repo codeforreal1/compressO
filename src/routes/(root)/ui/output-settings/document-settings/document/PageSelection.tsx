@@ -670,6 +670,8 @@ function PageSelection({ mediaIndex }: PageSelectionProps) {
                     onValueChange={(isSelected) =>
                       updateConfig((draft) => {
                         draft.splitPages = isSelected
+                        // One target size cannot cover each split file, so split is quality-only
+                        if (isSelected) draft.shouldUseTargetSize = false
                       })
                     }
                     isDisabled={shouldDisableInput}

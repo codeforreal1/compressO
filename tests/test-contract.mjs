@@ -219,6 +219,54 @@ test('document contracts save pages as images and change pages for one PDF', () 
   assert.equal(targetImages.ok, false, 'target size cannot be met with images')
 })
 
+test('target size cannot be combined with split pages', () => {
+  const splitTarget = validateAndNormalizeContract(
+    {
+      version: 1,
+      mediaType: 'document',
+      settings: {
+        compression: { mode: 'targetSize', targetSizeMB: 1 },
+        modify: { split: true },
+      },
+    },
+    { mode: 'oneShot' },
+  )
+  assert.equal(splitTarget.ok, false, 'split pages are quality-only')
+  assert.ok(
+    splitTarget.errors.some((issue) => issue.path === '/settings/modify/split'),
+  )
+
+  const splitQuality = validateAndNormalizeContract(
+    {
+      version: 1,
+      mediaType: 'document',
+      settings: {
+        compression: { mode: 'quality', quality: 70 },
+        modify: { split: true },
+      },
+    },
+    { mode: 'oneShot' },
+  )
+  assert.equal(splitQuality.ok, true, 'quality still works with split pages')
+
+  const pagesTarget = validateAndNormalizeContract(
+    {
+      version: 1,
+      mediaType: 'document',
+      settings: {
+        compression: { mode: 'targetSize', targetSizeMB: 1 },
+        modify: { pages: [1, 3] },
+      },
+    },
+    { mode: 'oneShot' },
+  )
+  assert.equal(
+    pagesTarget.ok,
+    true,
+    'target size still works with selected pages in one PDF',
+  )
+})
+
 test('page changes are checked against the PDF they are applied to', () => {
   const pdf = { pageCount: 10, isPdf: true }
   assert.deepEqual(

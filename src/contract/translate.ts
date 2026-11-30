@@ -941,7 +941,10 @@ export function documentConfigToContract(
       isLossless: config.isLossless,
       quality: config.quality,
       imageDpi: config.imageDpi,
-      shouldUseTargetSize: config.shouldUseTargetSize,
+      // Split pages are one file each: the contract carries the quality actually used
+      shouldUseTargetSize:
+        config.shouldUseTargetSize &&
+        !(config.shouldSelectPages && config.splitPages),
       targetSizeInKB: config.targetSizeInKB,
       shouldStripMetadata: config.shouldStripMetadata,
     },

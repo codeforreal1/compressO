@@ -25,6 +25,12 @@ export function inspectDocumentForImport(
 export function mergeDocuments(
   inputPaths: string[],
   outputId: string,
+  /** The merged PDF is compressed to fit this size (each input's target does not add up) */
+  targetSizeInKB?: number,
 ): Promise<DocumentCompressionResult> {
-  return core.invoke('merge_documents', { inputPaths, outputId })
+  return core.invoke('merge_documents', {
+    inputPaths,
+    outputId,
+    targetSizeInKB: targetSizeInKB ?? null,
+  })
 }

@@ -1734,6 +1734,13 @@ async fn prepare_document_item(
     } else {
         None
     };
+    // A target size is one output's size; the app refuses this pair, so queued presets &
+    // contracts must not fall back to quality silently either
+    if split_pages.is_some() && target_size.is_some() {
+        return Err(String::from(
+            "Target size is not supported when splitting a PDF into separate PDFs. Use quality or lossless compression instead.",
+        ));
+    }
 
     let (preset_output, preset_name) =
         resolve_output_for_item(&preset, &preset_id, contract.as_ref(), settings, presets);

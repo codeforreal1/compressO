@@ -532,6 +532,12 @@ export function getMediaItemConfig(
           Math.max(2, Math.floor(v.config.clipCount ?? 2))
         : (v.config?.clipLengthInSeconds ?? 60)
       : 0
+  // One file per split page: a single target size cannot cover them, so they are quality-only
+  const isSplitOutput =
+    v.type === 'document' &&
+    Boolean(v.config.shouldSelectPages && v.config.splitPages) &&
+    !isDocumentImageExtension(v.config.convertToExtension)
+
   return {
     videoConfig:
       v.type === 'video'
@@ -781,13 +787,11 @@ export function getMediaItemConfig(
                     ),
                   )
                 : null,
-            splitPages: Boolean(
-              v.config.shouldSelectPages &&
-                v.config.splitPages &&
-                !isDocumentImageExtension(v.config.convertToExtension),
-            ),
+            splitPages: isSplitOutput,
             targetSize:
-              v.config.shouldUseTargetSize && !v.config.isLossless
+              v.config.shouldUseTargetSize &&
+              !v.config.isLossless &&
+              !isSplitOutput
                 ? {
                     sizeInBytes: Math.round(
                       (v.config.targetSizeInKB ?? 1000) * BYTES_PER_KB,

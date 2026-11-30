@@ -1,7 +1,7 @@
 use crate::core::domain::{
     CancelInProgressCompressionPayload, CustomEvents, DocumentBasicInfo,
     DocumentCompressionConfig, DocumentCompressionResult, DocumentMetadataConfig,
-    DocumentPageOutput, ImageCompressionConfig,
+    DocumentPageOutput, DocumentTargetSize, ImageCompressionConfig,
 };
 use crate::core::image::ImageCompressor;
 use crate::sys::fs::{ensure_assets_dir, get_file_metadata};
@@ -1809,6 +1809,13 @@ impl DocumentCompressor {
         cancel_flag: Arc<AtomicBool>,
         on_progress: impl Fn(f32) + Send + Sync + 'static,
     ) -> Result<DocumentCompressionResult, String> {
+        // A target size is one output's size: split pages each need their own, so it is refused
+        // rather than silently compressing at a quality that is not shown
+        if config.target_size.is_some() {
+            return Err(String::from(
+                "Target size is not supported when splitting a PDF into separate PDFs.",
+            ));
+        }
         let input_path = PathBuf::from(&config.document_path);
         let assets_dir = self.assets_dir.clone();
         let config_clone = config.clone();
@@ -2184,6 +2191,51 @@ pub fn merge_pdf_files(input_paths: &[PathBuf], output_path: &Path) -> Result<()
     fs::write(output_path, bytes)
         .map_err(|e| format!("Failed to write merged PDF: {e}"))?;
     Ok(())
+}
+
+/// Merges PDFs into `output_path`, then fits that one merged PDF within `target_size` when it is
+/// given: the target is the merged file's size, not each input's (see `merge_pdf_files`).
+pub fn merge_pdf_files_to_target(
+    input_paths: &[PathBuf],
+    output_path: &Path,
+    target_size: Option<DocumentTargetSize>,
+    is_cancelled: &dyn Fn() -> bool,
+) -> Result<Option<bool>, String> {
+    let Some(target_size) = target_size else {
+        merge_pdf_files(input_paths, output_path)?;
+        return Ok(None);
+    };
+
+    let merged_path = output_path.with_extension("merged.pdf");
+    merge_pdf_files(input_paths, &merged_path)?;
+
+    // The inputs were already compressed with their own settings: this pass only fits their
+    // merged result, so it keeps its metadata & colors as they are
+    let config = DocumentCompressionConfig {
+        document_id: output_path
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .unwrap_or("merged")
+            .to_string(),
+        document_path: merged_path.to_string_lossy().into_owned(),
+        convert_to_extension: String::from("pdf"),
+        is_lossless: Some(false),
+        quality: 75,
+        image_dpi: None,
+        grayscale: None,
+        strip_metadata: Some(false),
+        strip_annotations: None,
+        strip_bookmarks: None,
+        strip_thumbnails: None,
+        metadata: None,
+        selected_pages: None,
+        page_rotations: None,
+        split_pages: None,
+        target_size: Some(target_size),
+    };
+    let result = compress_pdf_file(&merged_path, output_path, &config, is_cancelled, &|_| {});
+    let _ = fs::remove_file(&merged_path);
+    result
 }
 
 fn read_inherited_page_entry(doc: &Document, page_id: ObjectId, key: &[u8]) -> Option<Object> {
@@ -2744,6 +2796,41 @@ mod tests {
         merge_pdf_files(&[pdf_a, pdf_b], &merged).unwrap();
         let reloaded = Document::load(&merged).unwrap();
         assert_eq!(reloaded.get_pages().len(), 5);
+    }
+
+    #[test]
+    fn merged_pdfs_are_fitted_within_the_target_size() {
+        let dir = Fixture::new();
+        let pdf_a = dir.path("a.pdf");
+        let pdf_b = dir.path("b.pdf");
+        let merged = dir.path("merged.pdf");
+        build_synthetic_pdf(&pdf_a, 2, 600, 600, true, true);
+        build_synthetic_pdf(&pdf_b, 2, 600, 600, true, true);
+
+        let reached =
+            merge_pdf_files_to_target(&[pdf_a.clone(), pdf_b.clone()], &merged, None, &|| false)
+                .unwrap();
+        assert_eq!(reached, None, "without a target the merge is not resized");
+        assert_eq!(Document::load(&merged).unwrap().get_pages().len(), 4);
+
+        // The target is the merged file's size, not each input's
+        let target_bytes = 30 * 1024;
+        let reached = merge_pdf_files_to_target(
+            &[pdf_a, pdf_b],
+            &merged,
+            Some(DocumentTargetSize {
+                size_in_bytes: target_bytes,
+            }),
+            &|| false,
+        )
+        .unwrap();
+        assert_eq!(reached, Some(true));
+        let merged_len = fs::metadata(&merged).unwrap().len();
+        assert!(
+            merged_len <= target_bytes,
+            "Merged output ({merged_len}) must fit within {target_bytes}"
+        );
+        assert_eq!(Document::load(&merged).unwrap().get_pages().len(), 4);
     }
 
     #[test]

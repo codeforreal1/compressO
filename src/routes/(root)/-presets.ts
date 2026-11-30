@@ -686,6 +686,10 @@ export function applyDocumentPresetToConfig(
   for (const field of documentPresetFields) {
     nextFields[field] = cloneDeep(preset.settings[field])
   }
+  // Split pages are one file each, so a preset's target size cannot apply: keep quality
+  if (nextConfig.shouldSelectPages && nextConfig.splitPages) {
+    nextConfig.shouldUseTargetSize = false
+  }
   nextConfig.presetId = preset.id
   nextConfig.presetSkippedFields = []
   return nextConfig
@@ -1505,7 +1509,11 @@ function applyDocumentModifyToConfig(
       rotate.map(([page, deg]) => [Number(page), deg]),
     )
   }
-  if (split) nextConfig.splitPages = true
+  if (split) {
+    nextConfig.splitPages = true
+    // Contracts saved before split became quality-only may still carry a target size
+    nextConfig.shouldUseTargetSize = false
+  }
   return nextConfig
 }
 

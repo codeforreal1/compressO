@@ -27,6 +27,9 @@ function OutputSettings({ mediaIndex }: OutputSettingsProps) {
     }
   }, [media.length])
 
+  // Before any early return: hooks must run in the same order from a batch to a single media
+  const presentTabs = useMemo(() => presentMediaTabs(media), [media])
+
   const customizedMedia =
     selectedMediaIndexForCustomization !== -1
       ? media[selectedMediaIndexForCustomization]
@@ -45,7 +48,6 @@ function OutputSettings({ mediaIndex }: OutputSettingsProps) {
   }
 
   // A batch: the settings of the kind of media shown, or of every kind it holds
-  const presentTabs = useMemo(() => presentMediaTabs(media), [media])
   const sections = [
     (activeTab === 'videos' || activeTab === 'all') &&
       presentTabs.includes('videos') && {

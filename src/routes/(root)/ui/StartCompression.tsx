@@ -389,9 +389,16 @@ function StartCompression() {
           const inputPaths = mergeableDocs
             .map((d) => d.compressedFile?.pathRaw)
             .filter((p): p is string => Boolean(p))
+          // The target size applies to the merged PDF itself, not to each file it came from
+          const mergeTargetSizeInKB =
+            mergeableDocs[0].config.shouldUseTargetSize &&
+            !mergeableDocs[0].config.isLossless
+              ? (mergeableDocs[0].config.targetSizeInKB ?? 1000)
+              : undefined
           const mergedResult = await mergeDocuments(
             inputPaths,
             `${batchId}_merged`,
+            mergeTargetSizeInKB,
           )
           const firstDoc = mergeableDocs[0]
           const baseName =
@@ -433,6 +440,8 @@ function StartCompression() {
               sizeInBytes: mergedResult.fileMetadata?.size ?? 0,
               size: formatBytes(mergedResult.fileMetadata?.size ?? 0),
               extension: 'pdf',
+              isTargetSizeReached:
+                mergedResult.isTargetSizeReached ?? undefined,
             },
           }
           const mergedIds = new Set(mergeableDocs.map((d) => d.id))

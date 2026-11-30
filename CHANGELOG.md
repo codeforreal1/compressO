@@ -17,6 +17,8 @@ Features:
 
 Enhancements:
 
+- **Target Size Results**: When a target size could not be reached, the reason now shows in a warning icon beside the output size instead of a line of text under the result.
+- **Batch Tabs Follow the Batch**: A batch shows the filter tabs and the batch settings only for the kinds of media it holds, and hides the tabs when there is only one kind.
 - **Office Document Previews**: Word, PowerPoint and Excel previews stay light in both app themes, so spreadsheet cells and text stay readable. Spreadsheet previews hide the formula bar, and the preview controls are translated in all 16 languages.
 - **PDF Page Preview Polish**: Page and clip cards and the Modify Pages panel use the app's glass hairline edge, strengthened over the tinted window in either theme, and the page shown in the PDF preview is marked with a small dot under its number instead of a boxed number.
 - **Faster Batch Import, Encoding & Target Size**:
@@ -32,6 +34,9 @@ Enhancements:
 
 Bug Fixes:
 
+- **Split PDFs Are Quality-Only**: A target size is one output's size, so it can no longer be combined with **Split Into Separate PDFs**. Turning split on switches the PDF to quality and hides the target-size option; contracts and queued presets that ask for both are rejected with a clear message instead of silently compressing at a hidden quality.
+- **Merge PDFs With Target Size**: **Merge PDFs** combined with a target size now compresses the single merged PDF to fit the target. Before, each input was fitted separately and the merged file was their sum.
+- Fixed the Output Settings panel crashing with **“Rendered fewer hooks than expected”** when media was removed from a batch until one remained; hooks now run in the same order in the batch and single-media views.
 - Fixed the background queue (drop zone, watched folders, tray and CLI) saving only the first page of a PDF exported to images or split into separate PDFs; every page is now saved as its own file, named `<name> - Page <n>`. The CLI now reports the real number of saved files and lists each one, for PDF pages and split video clips alike.
 - Fixed Linux video previews and WebKitGTK rendering by defaulting `WEBKIT_DISABLE_DMABUF_RENDERER=1` (overridable), routing Tauri v2 `asset.localhost` URLs through the local `VideoServer`, and surfacing clear GUI/no-display diagnostics when launched from headless SSH sessions.
 - Fixed CLI `--json` progress reporting so percentage progress emits consistently during headless compressions.

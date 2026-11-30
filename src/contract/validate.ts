@@ -2102,16 +2102,23 @@ function validateDocumentSettings(
   const metadata = validateDocumentMetadata(rawSettings.metadata, mode, errors)
   const modify = validateDocumentModify(rawSettings.modify, mode, errors)
 
-  if (
+  const isImageFormat =
     typeof format === 'string' &&
-    (DOCUMENT_IMAGE_OUTPUT_FORMATS as readonly string[]).includes(format) &&
-    compression.mode === 'targetSize'
-  ) {
+    (DOCUMENT_IMAGE_OUTPUT_FORMATS as readonly string[]).includes(format)
+  if (isImageFormat && compression.mode === 'targetSize') {
     addError(
       errors,
       '/settings/compression/mode',
       'invalidValue',
       'Target size is not supported when pages are saved as images.',
+    )
+  } else if (modify.split === true && compression.mode === 'targetSize') {
+    // One target size cannot cover each split PDF (the app switches split to quality instead)
+    addError(
+      errors,
+      '/settings/modify/split',
+      'invalidValue',
+      'Target size is not supported when pages are split into separate PDFs.',
     )
   }
 
