@@ -16,6 +16,7 @@ import type { MediaCompressionResult } from '@/types/compression'
 import { formatBytes, getOutputFileName } from '@/utils/fs'
 import { isVideoPreviewAvailable } from '@/utils/video'
 import {
+  getDocumentPageOutputs,
   getOutputDuration,
   getOutputOptions,
   getVideoClipOutputs,
@@ -215,7 +216,12 @@ async function applySessionToProxy(session: ActiveSession) {
         finished.mediaType === 'document' &&
         mediaItem.type === 'document'
       ) {
-        const raw = finished.fileMetadata?.path
+        // Split PDFs & page images: every page is its own output, & their sizes add up
+        const pages = getDocumentPageOutputs(finished, mediaItem)
+        const raw = pages[0]?.pathRaw ?? finished.fileMetadata?.path
+        const sizeInBytes = pages.length
+          ? pages.reduce((total, page) => total + (page.sizeInBytes ?? 0), 0)
+          : finished.fileMetadata?.size
         mediaItem.compressedFile = {
           isSuccessful: true,
           fileName: finished.fileName,
@@ -227,10 +233,11 @@ async function applySessionToProxy(session: ActiveSession) {
           pathRaw: raw,
           path: raw ? core.convertFileSrc(raw) : '',
           mimeType: finished.fileMetadata?.mimeType,
-          sizeInBytes: finished.fileMetadata?.size,
-          size: formatBytes(finished.fileMetadata?.size ?? 0),
+          sizeInBytes,
+          size: formatBytes(sizeInBytes ?? 0),
           extension: finished.fileMetadata?.extension,
           isTargetSizeReached: finished.isTargetSizeReached,
+          ...(pages.length ? { pageOutputs: pages } : {}),
         }
       }
     } else if (mediaItem.compressedFile) {
@@ -242,6 +249,20 @@ async function applySessionToProxy(session: ActiveSession) {
         for (const clip of cf.clips) {
           if (clip.pathRaw) {
             clip.path = resolveAssetUrl(clip.pathRaw)
+          }
+        }
+      }
+      // Pages of a split PDF (or page images) saved by a detached run: their paths come raw
+      if (
+        mediaItem.type === 'document' &&
+        'pageOutputs' in cf &&
+        Array.isArray(cf.pageOutputs)
+      ) {
+        for (const page of cf.pageOutputs) {
+          const raw = page.savedPath ?? page.pathRaw
+          if (raw) page.path = resolveAssetUrl(raw)
+          if (page.thumbnailPath) {
+            page.thumbnailPath = resolveAssetUrl(page.thumbnailPath)
           }
         }
       }

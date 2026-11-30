@@ -1123,7 +1123,8 @@
     "fitsAtQuality": "Kualitas yang dipilih sudah sesuai, sekitar {{size}}, sehingga kualitas tersebut digunakan.",
     "switchUnit": "Tampilkan ukuran dalam {{unit}}",
     "notForSvgOrGif": "SVG dan GIF tidak dapat dikompres ke suatu ukuran. Pilih format lain, atau kompres berdasarkan kualitas.",
-    "notReachedImage": "Gambar tidak dapat dibuat lebih kecil lagi tanpa menjadi terlalu kecil. Ukuran targetnya adalah {{size}}."
+    "notReachedImage": "Gambar tidak dapat dibuat lebih kecil lagi tanpa menjadi terlalu kecil. Ukuran targetnya adalah {{size}}.",
+    "notReachedDocument": "Dokumen tidak dapat dibuat lebih kecil lagi tanpa menjadi terlalu kecil. Ukuran targetnya adalah {{size}}."
   },
   "outputOptions": {
     "title": "Opsi lainnya",
@@ -1247,7 +1248,8 @@
       "resetAll": "Reset semua",
       "rangePlaceholder": "mis. 1-5, 8, 12-20",
       "rangeHint": "Masukkan nomor atau rentang halaman yang dipisahkan koma (mis. 1-5, 8, 12-20). Tekan Enter untuk menerapkan.",
-      "splitPages": "Pisahkan ke PDF Terpisah"
+      "splitPages": "Pisahkan ke PDF Terpisah",
+      "splitDisabledByMerge": "Gabungkan PDF aktif, jadi PDF ini digabung utuh. Pemisahan dinonaktifkan."
     },
     "mergePdfs": {
       "label": "Gabungkan PDF"

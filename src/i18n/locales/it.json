@@ -1140,7 +1140,8 @@
     "fitsAtQuality": "La qualità scelta rientra già, con circa {{size}}, quindi viene utilizzata.",
     "switchUnit": "Mostra la dimensione in {{unit}}",
     "notForSvgOrGif": "Gli SVG e le GIF non possono essere compressi a una dimensione. Scegli un altro formato o comprimi per qualità.",
-    "notReachedImage": "L'immagine non può essere più piccola senza diventare troppo ridotta. La dimensione obiettivo era {{size}}."
+    "notReachedImage": "L'immagine non può essere più piccola senza diventare troppo ridotta. La dimensione obiettivo era {{size}}.",
+    "notReachedDocument": "Il documento non può essere più piccolo senza diventare troppo ridotto. La dimensione obiettivo era {{size}}."
   },
   "outputOptions": {
     "title": "Altre opzioni",
@@ -1266,7 +1267,8 @@
       "resetAll": "Ripristina tutto",
       "rangePlaceholder": "es. 1-5, 8, 12-20",
       "rangeHint": "Inserisci numeri o intervalli di pagine separati da virgole (es. 1-5, 8, 12-20). Premi Invio per applicare.",
-      "splitPages": "Dividi in PDF separati"
+      "splitPages": "Dividi in PDF separati",
+      "splitDisabledByMerge": "Unisci PDF è attivo, quindi questo PDF viene unito intero. La divisione è disattivata."
     },
     "mergePdfs": {
       "label": "Unisci PDF"

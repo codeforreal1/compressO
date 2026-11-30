@@ -19,6 +19,7 @@ import { playCompletionSound } from '@/tauri/commands/sound'
 import {
   CustomEvents,
   getBatchResolutionLongerSide,
+  isPdfExtension,
   MediaBatchCompressionResult,
 } from '@/types/compression'
 import { formatBytes, getOutputFileName } from '@/utils/fs'
@@ -273,6 +274,14 @@ function StartCompression() {
               : { sizeInBytes: plan.sizeInBytes, isUpTo: true }
       }
 
+      // Merge PDFs takes whole PDFs: its batch ignores split (page edits still apply first)
+      const documentMergePdfs =
+        appSnapshot.state.commonConfigForBatchCompression.documentConfig
+          .mergePdfs &&
+        appSnapshot.state.media.length >= 2 &&
+        appSnapshot.state.media.every(
+          (m) => m.type === 'document' && isPdfExtension(m.extension),
+        )
       const { results } = (await Promise.race([
         compressMediaBatch(
           batchId,
@@ -280,6 +289,7 @@ function StartCompression() {
             getMediaItemConfig(v as MediaFile, {
               batchVideoLongerSide,
               batchImageLongerSide,
+              documentMergePdfs: Boolean(documentMergePdfs),
             }),
           ),
         ),
@@ -443,6 +453,14 @@ function StartCompression() {
               isTargetSizeReached:
                 mergedResult.isTargetSizeReached ?? undefined,
             },
+          }
+          if (mergedItem.type === 'document') {
+            // Page edits were applied before the merge: the merged PDF is the final file
+            mergedItem.config.shouldSelectPages = false
+            mergedItem.config.selectedPages = undefined
+            mergedItem.config.pageOrder = undefined
+            mergedItem.config.pageRotations = undefined
+            mergedItem.config.splitPages = false
           }
           const mergedIds = new Set(mergeableDocs.map((d) => d.id))
           const remaining = appProxy.state.media.filter(

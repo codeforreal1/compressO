@@ -1123,7 +1123,8 @@
     "fitsAtQuality": "Die gewählte Qualität passt bereits, mit etwa {{size}}, daher wird sie verwendet.",
     "switchUnit": "Größe in {{unit}} anzeigen",
     "notForSvgOrGif": "SVGs und GIFs können nicht auf eine Größe komprimiert werden. Wählen Sie ein anderes Format oder komprimieren Sie nach Qualität.",
-    "notReachedImage": "Kleiner lässt sich das Bild nicht machen, ohne zu klein zu werden. Die Zielgröße war {{size}}."
+    "notReachedImage": "Kleiner lässt sich das Bild nicht machen, ohne zu klein zu werden. Die Zielgröße war {{size}}.",
+    "notReachedDocument": "Kleiner lässt sich das Dokument nicht machen, ohne zu klein zu werden. Die Zielgröße war {{size}}."
   },
   "outputOptions": {
     "title": "Weitere Optionen",
@@ -1247,7 +1248,8 @@
       "resetAll": "Alles zurücksetzen",
       "rangePlaceholder": "z. B. 1-5, 8, 12-20",
       "rangeHint": "Seitennummern oder Bereiche durch Kommas getrennt eingeben (z. B. 1-5, 8, 12-20). Mit Enter übernehmen.",
-      "splitPages": "In separate PDFs aufteilen"
+      "splitPages": "In separate PDFs aufteilen",
+      "splitDisabledByMerge": "PDFs zusammenführen ist aktiv, daher wird diese PDF als Ganzes zusammengeführt. Aufteilen ist aus."
     },
     "mergePdfs": {
       "label": "PDFs zusammenführen"

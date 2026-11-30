@@ -173,6 +173,15 @@ fn collect_session_asset_paths(session: &ActiveSession) -> Vec<PathBuf> {
                         }
                     }
                 }
+                if let Some(pages) = cf.get("pageOutputs").and_then(|v| v.as_array()) {
+                    for page in pages {
+                        for key in ["pathRaw", "savedPath", "thumbnailPath"] {
+                            if let Some(p) = page.get(key).and_then(|v| v.as_str()) {
+                                raw_paths.push(p);
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -728,18 +737,68 @@ fn build_compressed_file_value(
         }
         MediaCompressionResult::Document(d) => {
             let meta = d.file_metadata.as_ref()?;
-            Some(json!({
+            // Split PDFs & page images save every page: keep them so the detached session can
+            // save them all (not just the first, which `file_metadata` describes)
+            let pages: Vec<Value> = d
+                .page_outputs
+                .as_deref()
+                .unwrap_or_default()
+                .iter()
+                .map(|page| {
+                    let page_meta = page.file_metadata.as_ref();
+                    let ext = page_meta.map(|m| m.extension.as_str()).unwrap_or("");
+                    let base = if original_stem.is_empty() {
+                        "page"
+                    } else {
+                        original_stem.as_str()
+                    };
+                    let path_raw = page_meta
+                        .map(|m| m.path.clone())
+                        .unwrap_or_else(|| page.file_path.clone());
+                    let size = page_meta.map(|m| m.size).unwrap_or(0);
+                    json!({
+                        "index": page.index,
+                        "originalPage": page.original_page,
+                        "fileName": format!(
+                            "{base}_page_{}{}",
+                            page.original_page,
+                            if ext.is_empty() { String::new() } else { format!(".{ext}") }
+                        ),
+                        "pathRaw": path_raw,
+                        "path": path_raw,
+                        "thumbnailPath": page.thumbnail_path,
+                        "sizeInBytes": size,
+                        "size": format_bytes(size),
+                        "isSaved": false,
+                    })
+                })
+                .collect();
+            let size_bytes = if pages.is_empty() {
+                meta.size
+            } else {
+                d.page_outputs
+                    .as_deref()
+                    .unwrap_or_default()
+                    .iter()
+                    .filter_map(|page| page.file_metadata.as_ref().map(|m| m.size))
+                    .sum()
+            };
+            let mut obj = json!({
                 "isSuccessful": true,
                 "fileName": d.file_name,
                 "fileNameToDisplay": output_file_name(&item.file_name, Some(&meta.extension)),
                 "pathRaw": meta.path,
                 "path": meta.path,
                 "mimeType": meta.mime_type,
-                "sizeInBytes": meta.size,
-                "size": format_bytes(meta.size),
+                "sizeInBytes": size_bytes,
+                "size": format_bytes(size_bytes),
                 "extension": meta.extension,
                 "isSaved": false,
-            }))
+            });
+            if !pages.is_empty() {
+                obj["pageOutputs"] = Value::Array(pages);
+            }
+            Some(obj)
         }
     }
 }
@@ -865,12 +924,83 @@ async fn save_session_outputs_headless(
             None
         };
 
+        let page_outputs = cf
+            .get("pageOutputs")
+            .and_then(|v| v.as_array())
+            .cloned()
+            .unwrap_or_default();
         let has_clips = cf
             .get("clips")
             .and_then(|v| v.as_array())
             .is_some_and(|a| !a.is_empty());
 
-        if has_clips {
+        if !page_outputs.is_empty() {
+            // Split PDFs & page images: every page is saved as its own file, never replacing the
+            // original (the target pages did not exist before)
+            let mut pages = page_outputs;
+            let mut first_saved: Option<String> = None;
+            let mut all_saved = true;
+            for page in pages.iter_mut() {
+                if page.get("isSaved").and_then(|v| v.as_bool()) == Some(true) {
+                    if first_saved.is_none() {
+                        first_saved = page
+                            .get("savedPath")
+                            .and_then(|v| v.as_str())
+                            .map(str::to_string);
+                    }
+                    continue;
+                }
+                let src = page
+                    .get("pathRaw")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                if src.is_empty() {
+                    all_saved = false;
+                    continue;
+                }
+                let name = page
+                    .get("fileName")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                let target_name = apply_file_name_template(
+                    &name,
+                    Some(&resolved.file_name_template),
+                    Some(&template_preset),
+                );
+                let target = dest_dir.join(&target_name);
+                match move_file(app_handle.clone(), &src, &target.to_string_lossy(), None).await {
+                    Ok(moved) => {
+                        if first_saved.is_none() {
+                            first_saved = Some(moved.path.clone());
+                        }
+                        page["savedPath"] = json!(&moved.path);
+                        page["isSaved"] = json!(true);
+                    }
+                    Err(_) => all_saved = false,
+                }
+            }
+            if first_saved.is_none() {
+                first_saved = pages.iter().find_map(|page| {
+                    (page.get("isSaved").and_then(|v| v.as_bool()) == Some(true))
+                        .then(|| page.get("savedPath").and_then(|v| v.as_str()))
+                        .flatten()
+                        .map(str::to_string)
+                });
+            }
+            if let Some(cf_mut) = media_val
+                .get_mut("compressedFile")
+                .and_then(|v| v.as_object_mut())
+            {
+                cf_mut.insert(String::from("pageOutputs"), Value::Array(pages));
+                cf_mut.insert(String::from("isSaved"), json!(all_saved));
+                if let Some(first) = first_saved {
+                    cf_mut.insert(String::from("savedPath"), json!(&first));
+                    last_saved_path = Some(first);
+                }
+            }
+        } else if has_clips {
             let mut clips_arr = cf.get("clips").and_then(|v| v.as_array()).cloned().unwrap_or_default();
             let mut first_saved: Option<String> = None;
             let mut all_saved = true;
@@ -1005,12 +1135,11 @@ async fn save_session_outputs_headless(
                 .get("isAudioFile")
                 .and_then(|v| v.as_bool())
                 .unwrap_or(false);
-            let mtype = if media_val.get("type").and_then(|v| v.as_str()) == Some("image") {
-                "image"
-            } else if is_audio {
-                "audio"
-            } else {
-                "video"
+            let mtype = match media_val.get("type").and_then(|v| v.as_str()) {
+                Some("image") => "image",
+                Some("document") => "document",
+                _ if is_audio => "audio",
+                _ => "video",
             };
             let preset_id = media_val
                 .get("config")
@@ -1051,14 +1180,39 @@ async fn save_session_outputs_headless(
                     (first_saved, output_size, clips.len() as u32)
                 });
 
+            // Split pages are one compression too: first saved page, total size, page count
+            let page_stats = cf
+                .get("pageOutputs")
+                .and_then(|v| v.as_array())
+                .filter(|pages| !pages.is_empty())
+                .map(|pages| {
+                    let first_saved = pages.iter().find_map(|page| {
+                        if page.get("isSaved").and_then(|v| v.as_bool()) != Some(true) {
+                            return None;
+                        }
+                        page.get("savedPath")
+                            .and_then(|v| v.as_str())
+                            .map(str::to_string)
+                    });
+                    let output_size: u64 = pages
+                        .iter()
+                        .filter_map(|page| page.get("sizeInBytes").and_then(|v| v.as_u64()))
+                        .sum();
+                    (first_saved, output_size, pages.len() as u32)
+                });
+
+            let output_stats = page_stats
+                .map(|stats| (String::from("document"), stats))
+                .or_else(|| clip_stats.map(|stats| (String::from("video"), stats)));
+
             let hid = format!("{}:{}", session.batch_id, media_id);
             cf.insert(String::from("historyId"), json!(&hid));
-            match clip_stats {
-                Some((output_path, output_size, output_count)) => {
+            match output_stats {
+                Some((media_type, (output_path, output_size, output_count))) => {
                     history_entries.push(HistoryEntry {
                         id: hid,
                         completed_at,
-                        media_type: String::from("video"),
+                        media_type,
                         source: String::from("main"),
                         watch_folder_name: None,
                         group_id: Some(session.batch_id.clone()),
@@ -1466,20 +1620,22 @@ mod tests {
     #[test]
     fn collect_session_asset_paths_restores_input_and_output_paths() {
         #[cfg(windows)]
-        let (src_raw, src, thumb, out_p, clip_p) = (
+        let (src_raw, src, thumb, out_p, clip_p, page_p) = (
             "C:\\\\tmp\\\\source.mp4",
             "C:\\tmp\\source.mp4",
             "C:\\tmp\\thumb.jpg",
             "C:\\tmp\\out.mp4",
             "C:\\tmp\\clip-1.mp4",
+            "C:\\tmp\\page-1.png",
         );
         #[cfg(not(windows))]
-        let (src_raw, src, thumb, out_p, clip_p) = (
+        let (src_raw, src, thumb, out_p, clip_p, page_p) = (
             "/tmp/source.mp4",
             "/tmp/source.mp4",
             "/tmp/thumb.jpg",
             "/tmp/out.mp4",
             "/tmp/clip-1.mp4",
+            "/tmp/page-1.png",
         );
         let session = ActiveSession {
             batch_id: String::from("b-paths"),
@@ -1506,7 +1662,8 @@ mod tests {
                     "thumbnailPathRaw": thumb,
                     "compressedFile": {
                         "pathRaw": out_p,
-                        "clips": [{ "pathRaw": clip_p }]
+                        "clips": [{ "pathRaw": clip_p }],
+                        "pageOutputs": [{ "pathRaw": page_p }]
                     }
                 }]
             }),
@@ -1519,6 +1676,7 @@ mod tests {
         assert!(collected.contains(&PathBuf::from(thumb)));
         assert!(collected.contains(&PathBuf::from(out_p)));
         assert!(collected.contains(&PathBuf::from(clip_p)));
+        assert!(collected.contains(&PathBuf::from(page_p)));
     }
 
     fn dummy_session(
@@ -1582,5 +1740,60 @@ mod tests {
             classify_batch_finish(&detached, false, false),
             BatchFinishAction::FinalizeDetached
         );
+    }
+
+    #[test]
+    fn detached_document_exposes_every_page_output_and_their_total_size() {
+        use crate::core::domain::{DocumentCompressionResult, DocumentPageOutput, FileMetadata};
+
+        fn page(index: u32, original_page: u32, size: u64) -> DocumentPageOutput {
+            let path = format!("/tmp/cache/doc_page_{original_page}.png");
+            DocumentPageOutput {
+                index,
+                original_page,
+                file_name: format!("doc_page_{original_page}.png"),
+                file_path: path.clone(),
+                thumbnail_path: None,
+                file_metadata: Some(FileMetadata {
+                    path,
+                    file_name: format!("doc_page_{original_page}.png"),
+                    mime_type: String::from("image/png"),
+                    extension: String::from("png"),
+                    size,
+                }),
+            }
+        }
+
+        let item = MainSessionItemInfo {
+            id: String::from("d1"),
+            media_type: String::from("document"),
+            path_raw: String::from("/tmp/report.pdf"),
+            file_name: String::from("report.pdf"),
+            source_extension: String::from("pdf"),
+            relative_dir: String::new(),
+            size_in_bytes: Some(1_000_000),
+            preset_id: None,
+            output_duration_ms: 0.0,
+            contract: None,
+        };
+        let first = page(1, 1, 100);
+        let result = MediaCompressionResult::Document(DocumentCompressionResult {
+            document_id: String::from("d1"),
+            file_name: first.file_name.clone(),
+            file_path: first.file_path.clone(),
+            file_metadata: first.file_metadata.clone(),
+            is_target_size_reached: None,
+            page_outputs: Some(vec![first, page(2, 3, 250)]),
+        });
+
+        let built = build_compressed_file_value(&item, &json!({}), &result).unwrap();
+        assert_eq!(built["sizeInBytes"], 350, "the pages' sizes add up");
+        let pages = built["pageOutputs"].as_array().unwrap();
+        assert_eq!(pages.len(), 2);
+        assert_eq!(pages[0]["fileName"], "report_page_1.png");
+        assert_eq!(pages[0]["sizeInBytes"], 100);
+        assert_eq!(pages[1]["originalPage"], 3);
+        assert_eq!(pages[1]["fileName"], "report_page_3.png");
+        assert_eq!(pages[1]["pathRaw"], "/tmp/cache/doc_page_3.png");
     }
 }

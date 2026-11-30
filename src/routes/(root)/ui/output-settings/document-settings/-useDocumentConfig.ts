@@ -2,6 +2,7 @@ import { useSnapshot } from 'valtio'
 
 import { appProxy, normalizeBatchMediaConfig } from '@/routes/(root)/-state'
 import type { DocumentConfig } from '@/types/app'
+import { isPdfExtension } from '@/types/compression'
 
 export function useDocumentConfig(mediaIndex: number) {
   const {
@@ -43,10 +44,17 @@ export function useDocumentConfig(mediaIndex: number) {
     }
   }
 
+  // Merge PDFs takes whole PDFs: a split page file cannot be merged, so merge wins over split
+  const isMergeBatch =
+    media.length >= 2 &&
+    media.every((m) => m.type === 'document' && isPdfExtension(m.extension)) &&
+    Boolean(commonConfigForBatchCompression.documentConfig.mergePdfs)
+
   return {
     documentItem,
     config,
     shouldDisableInput,
     updateConfig,
+    isMergeBatch,
   }
 }

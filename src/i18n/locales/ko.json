@@ -1123,7 +1123,8 @@
     "fitsAtQuality": "선택한 품질로 이미 맞으므로(약 {{size}}) 해당 품질을 사용합니다.",
     "switchUnit": "크기를 {{unit}}(으)로 표시",
     "notForSvgOrGif": "SVG와 GIF는 크기를 지정하여 압축할 수 없습니다. 다른 형식을 선택하거나 화질로 압축하십시오.",
-    "notReachedImage": "이미지를 너무 작게 만들지 않고는 더 줄일 수 없습니다. 목표 크기는 {{size}}였습니다."
+    "notReachedImage": "이미지를 너무 작게 만들지 않고는 더 줄일 수 없습니다. 목표 크기는 {{size}}였습니다.",
+    "notReachedDocument": "문서를 너무 작게 만들지 않고는 더 줄일 수 없습니다. 목표 크기는 {{size}}였습니다."
   },
   "outputOptions": {
     "title": "다른 옵션",
@@ -1247,7 +1248,8 @@
       "resetAll": "모두 초기화",
       "rangePlaceholder": "예: 1-5, 8, 12-20",
       "rangeHint": "페이지 번호나 범위를 쉼표로 구분해 입력하세요 (예: 1-5, 8, 12-20). Enter를 눌러 적용합니다.",
-      "splitPages": "개별 PDF로 분할"
+      "splitPages": "개별 PDF로 분할",
+      "splitDisabledByMerge": "PDF 병합이 켜져 있어 이 PDF는 통째로 병합됩니다. 분할은 꺼져 있습니다."
     },
     "mergePdfs": {
       "label": "PDF 병합"

@@ -57,7 +57,6 @@ function PreviewSingleMedia({
   headerEnd,
 }: PreviewSingleMediaProps) {
   const { t } = useTranslation()
-  if (mediaIndex < 0) return
 
   const {
     state: {
@@ -206,6 +205,9 @@ function PreviewSingleMedia({
       window.removeEventListener('keydown', handleKeyDown, true)
     }
   }, [isEditing, mediaIndex])
+
+  // After the hooks, so they always run in the same order
+  if (mediaIndex < 0) return
 
   return !isCompressing ? (
     <motion.div
@@ -384,9 +386,12 @@ function PreviewSingleMedia({
                 targetSizeInKB != null &&
                 (compressedFile?.sizeInBytes ?? 0) >
                   targetSizeInKB * BYTES_PER_KB
-                  ? t('targetSize.notReachedImage', {
-                      size: formatImageTargetSize(targetSizeInKB),
-                    })
+                  ? t(
+                      mediaFile?.type === 'document'
+                        ? 'targetSize.notReachedDocument'
+                        : 'targetSize.notReachedImage',
+                      { size: formatImageTargetSize(targetSizeInKB) },
+                    )
                   : undefined
               }
             />

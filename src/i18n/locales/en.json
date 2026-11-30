@@ -1029,7 +1029,8 @@
       "resetAll": "Reset all",
       "rangePlaceholder": "e.g. 1-5, 8, 12-20",
       "rangeHint": "Enter page numbers or ranges separated by commas (e.g. 1-5, 8, 12-20). Press Enter to apply.",
-      "splitPages": "Split Into Separate PDFs"
+      "splitPages": "Split Into Separate PDFs",
+      "splitDisabledByMerge": "Merge PDFs is on, so this PDF is merged whole. Split is off."
     },
     "mergePdfs": {
       "label": "Merge PDFs"
@@ -1181,7 +1182,8 @@
     "fitsAtQuality": "The chosen quality already fits, at about {{size}}, so it is used.",
     "switchUnit": "Show the size in {{unit}}",
     "notForSvgOrGif": "SVGs and GIFs cannot be compressed to a size. Choose another format, or compress by quality.",
-    "notReachedImage": "This is as small as the image can be made without becoming too small. The target size was {{size}}."
+    "notReachedImage": "This is as small as the image can be made without becoming too small. The target size was {{size}}.",
+    "notReachedDocument": "This is as small as the document can be made without becoming too small. The target size was {{size}}."
   },
   "outputOptions": {
     "title": "Other options",

@@ -490,9 +490,12 @@ export function getMediaItemConfig(
   {
     batchVideoLongerSide,
     batchImageLongerSide,
+    documentMergePdfs = false,
   }: {
     batchVideoLongerSide: number | null
     batchImageLongerSide: number | null
+    /** The batch's PDFs are merged: split is ignored, as the merge takes whole PDFs */
+    documentMergePdfs?: boolean
   },
 ): MediaItem {
   if (v.type === 'video' && v.isAudioFile) {
@@ -532,9 +535,11 @@ export function getMediaItemConfig(
           Math.max(2, Math.floor(v.config.clipCount ?? 2))
         : (v.config?.clipLengthInSeconds ?? 60)
       : 0
-  // One file per split page: a single target size cannot cover them, so they are quality-only
+  // One file per split page: a single target size cannot cover them, so they are quality-only.
+  // Merge PDFs ignores split: the PDFs are merged whole (page edits still apply first)
   const isSplitOutput =
     v.type === 'document' &&
+    !documentMergePdfs &&
     Boolean(v.config.shouldSelectPages && v.config.splitPages) &&
     !isDocumentImageExtension(v.config.convertToExtension)
 

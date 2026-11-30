@@ -1123,7 +1123,8 @@
     "fitsAtQuality": "所選品質已符合要求，約為 {{size}}，因此將使用該品質。",
     "switchUnit": "以 {{unit}} 顯示大小",
     "notForSvgOrGif": "SVG 和 GIF 無法依大小壓縮。請選擇其他格式，或依品質壓縮。",
-    "notReachedImage": "圖片已無法在不變得過小的情況下進一步縮小。目標大小為 {{size}}。"
+    "notReachedImage": "圖片已無法在不變得過小的情況下進一步縮小。目標大小為 {{size}}。",
+    "notReachedDocument": "文件已無法在不變得過小的情況下進一步縮小。目標大小為 {{size}}。"
   },
   "outputOptions": {
     "title": "其他選項",
@@ -1247,7 +1248,8 @@
       "resetAll": "全部重設",
       "rangePlaceholder": "例如 1-5, 8, 12-20",
       "rangeHint": "輸入以逗號分隔的頁碼或範圍（例如 1-5, 8, 12-20）。按 Enter 套用。",
-      "splitPages": "拆分為單獨的 PDF"
+      "splitPages": "拆分為單獨的 PDF",
+      "splitDisabledByMerge": "已開啟合併 PDF，因此此 PDF 將整體合併。分割已關閉。"
     },
     "mergePdfs": {
       "label": "合併 PDF"

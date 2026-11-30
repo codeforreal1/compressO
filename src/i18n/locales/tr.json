@@ -1123,7 +1123,8 @@
     "fitsAtQuality": "Seçilen kalite zaten sığıyor (yaklaşık {{size}}), bu nedenle kullanılıyor.",
     "switchUnit": "Boyutu {{unit}} olarak göster",
     "notForSvgOrGif": "SVG ve GIF dosyaları bir boyuta sıkıştırılamaz. Başka bir biçim seçin veya kaliteye göre sıkıştırın.",
-    "notReachedImage": "Görüntü, fazla küçülmeden bundan daha küçük yapılamaz. Hedef boyut {{size}} idi."
+    "notReachedImage": "Görüntü, fazla küçülmeden bundan daha küçük yapılamaz. Hedef boyut {{size}} idi.",
+    "notReachedDocument": "Belge, fazla küçülmeden bundan daha küçük yapılamaz. Hedef boyut {{size}} idi."
   },
   "outputOptions": {
     "title": "Diğer seçenekler",
@@ -1247,7 +1248,8 @@
       "resetAll": "Tümünü sıfırla",
       "rangePlaceholder": "örn. 1-5, 8, 12-20",
       "rangeHint": "Virgülle ayrılmış sayfa numaraları veya aralıkları girin (örn. 1-5, 8, 12-20). Uygulamak için Enter tuşuna basın.",
-      "splitPages": "Ayrı PDF’lere Böl"
+      "splitPages": "Ayrı PDF’lere Böl",
+      "splitDisabledByMerge": "PDF’leri Birleştir açık, bu yüzden bu PDF bir bütün olarak birleştirilir. Bölme kapalı."
     },
     "mergePdfs": {
       "label": "PDF’leri Birleştir"

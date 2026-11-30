@@ -1123,7 +1123,8 @@
     "fitsAtQuality": "所选质量已符合要求，约为 {{size}}，因此将使用该质量。",
     "switchUnit": "以 {{unit}} 显示大小",
     "notForSvgOrGif": "SVG 和 GIF 无法按大小压缩。请选择其他格式，或按质量压缩。",
-    "notReachedImage": "图片已无法在不变得过小的情况下进一步缩小。目标大小为 {{size}}。"
+    "notReachedImage": "图片已无法在不变得过小的情况下进一步缩小。目标大小为 {{size}}。",
+    "notReachedDocument": "文档已无法在不变得过小的情况下进一步缩小。目标大小为 {{size}}。"
   },
   "outputOptions": {
     "title": "其他选项",
@@ -1247,7 +1248,8 @@
       "resetAll": "全部重置",
       "rangePlaceholder": "例如 1-5, 8, 12-20",
       "rangeHint": "输入以逗号分隔的页码或范围（例如 1-5, 8, 12-20）。按 Enter 应用。",
-      "splitPages": "拆分为单独的 PDF"
+      "splitPages": "拆分为单独的 PDF",
+      "splitDisabledByMerge": "已开启合并 PDF，因此此 PDF 将整体合并。拆分已关闭。"
     },
     "mergePdfs": {
       "label": "合并 PDF"

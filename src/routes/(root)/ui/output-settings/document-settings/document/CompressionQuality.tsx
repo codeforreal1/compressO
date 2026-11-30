@@ -90,14 +90,20 @@ function QualitySettings({ mediaIndex }: CompressionQualityProps) {
 /** Compresses a PDF by quality (or losslessly), or iteratively fits within a target file size */
 function CompressionQuality({ mediaIndex }: CompressionQualityProps) {
   const { t } = useTranslation()
-  const { documentItem, config, shouldDisableInput, updateConfig } =
-    useDocumentConfig(mediaIndex)
+  const {
+    documentItem,
+    config,
+    shouldDisableInput,
+    updateConfig,
+    isMergeBatch,
+  } = useDocumentConfig(mediaIndex)
 
   // Target size is one output's size: image export & split pages are one file per page, so only
-  // quality is shown (& used) there. Turning split on also turns target size off (see PageSelection)
+  // quality is shown (& used) there. Merge PDFs ignores split & merges whole PDFs, so it keeps the
+  // size option. Turning split on also turns target size off (see PageSelection)
   if (
     isDocumentImageExtension(config.convertToExtension) ||
-    Boolean(config.shouldSelectPages && config.splitPages)
+    (!isMergeBatch && Boolean(config.shouldSelectPages && config.splitPages))
   ) {
     return <QualitySettings mediaIndex={mediaIndex} />
   }

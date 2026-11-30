@@ -1157,7 +1157,8 @@
     "fitsAtQuality": "Wybrana jakość już się mieści (około {{size}}), dlatego zostanie użyta.",
     "switchUnit": "Pokaż rozmiar w {{unit}}",
     "notForSvgOrGif": "Plików SVG i GIF nie można skompresować do rozmiaru. Wybierz inny format lub kompresuj według jakości.",
-    "notReachedImage": "Obrazu nie można bardziej zmniejszyć, nie czyniąc go zbyt małym. Rozmiar docelowy wynosił {{size}}."
+    "notReachedImage": "Obrazu nie można bardziej zmniejszyć, nie czyniąc go zbyt małym. Rozmiar docelowy wynosił {{size}}.",
+    "notReachedDocument": "Dokumentu nie można bardziej zmniejszyć, nie czyniąc go zbyt małym. Rozmiar docelowy wynosił {{size}}."
   },
   "outputOptions": {
     "title": "Inne opcje",
@@ -1285,7 +1286,8 @@
       "resetAll": "Resetuj wszystko",
       "rangePlaceholder": "np. 1-5, 8, 12-20",
       "rangeHint": "Wpisz numery lub zakresy stron oddzielone przecinkami (np. 1-5, 8, 12-20). Naciśnij Enter, aby zastosować.",
-      "splitPages": "Podziel na osobne pliki PDF"
+      "splitPages": "Podziel na osobne pliki PDF",
+      "splitDisabledByMerge": "Połącz pliki PDF jest włączone, więc ten PDF zostanie połączony w całości. Dzielenie jest wyłączone."
     },
     "mergePdfs": {
       "label": "Połącz pliki PDF"

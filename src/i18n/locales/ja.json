@@ -1123,7 +1123,8 @@
     "fitsAtQuality": "選択した品質で既に収まるため（約 {{size}}）、その品質を使用します。",
     "switchUnit": "サイズを {{unit}} で表示",
     "notForSvgOrGif": "SVG と GIF はサイズを指定して圧縮できません。別の形式を選ぶか、画質で圧縮してください。",
-    "notReachedImage": "画像を小さくしすぎずに、これ以上小さくすることはできません。目標サイズは {{size}} でした。"
+    "notReachedImage": "画像を小さくしすぎずに、これ以上小さくすることはできません。目標サイズは {{size}} でした。",
+    "notReachedDocument": "ドキュメントを小さくしすぎずに、これ以上小さくすることはできません。目標サイズは {{size}} でした。"
   },
   "outputOptions": {
     "title": "その他の候補",
@@ -1247,7 +1248,8 @@
       "resetAll": "すべてリセット",
       "rangePlaceholder": "例: 1-5, 8, 12-20",
       "rangeHint": "ページ番号や範囲をカンマ区切りで入力します（例: 1-5, 8, 12-20）。Enterで適用します。",
-      "splitPages": "個別のPDFに分割"
+      "splitPages": "個別のPDFに分割",
+      "splitDisabledByMerge": "PDFを結合がオンのため、この PDF はそのまま結合されます。分割はオフです。"
     },
     "mergePdfs": {
       "label": "PDFを結合"

@@ -1123,7 +1123,8 @@
     "fitsAtQuality": "Chất lượng đã chọn đã vừa, khoảng {{size}}, nên chất lượng này được sử dụng.",
     "switchUnit": "Hiển thị kích thước theo {{unit}}",
     "notForSvgOrGif": "Không thể nén SVG và GIF theo kích thước. Hãy chọn định dạng khác hoặc nén theo chất lượng.",
-    "notReachedImage": "Không thể làm hình ảnh nhỏ hơn nữa mà không khiến nó quá nhỏ. Kích thước mục tiêu là {{size}}."
+    "notReachedImage": "Không thể làm hình ảnh nhỏ hơn nữa mà không khiến nó quá nhỏ. Kích thước mục tiêu là {{size}}.",
+    "notReachedDocument": "Không thể làm tài liệu nhỏ hơn nữa mà không khiến nó quá nhỏ. Kích thước mục tiêu là {{size}}."
   },
   "outputOptions": {
     "title": "Tùy chọn khác",
@@ -1247,7 +1248,8 @@
       "resetAll": "Đặt lại tất cả",
       "rangePlaceholder": "vd. 1-5, 8, 12-20",
       "rangeHint": "Nhập số trang hoặc phạm vi cách nhau bằng dấu phẩy (vd. 1-5, 8, 12-20). Nhấn Enter để áp dụng.",
-      "splitPages": "Tách thành các PDF riêng"
+      "splitPages": "Tách thành các PDF riêng",
+      "splitDisabledByMerge": "Gộp các PDF đang bật, nên PDF này được gộp nguyên vẹn. Tách bị tắt."
     },
     "mergePdfs": {
       "label": "Gộp các PDF"

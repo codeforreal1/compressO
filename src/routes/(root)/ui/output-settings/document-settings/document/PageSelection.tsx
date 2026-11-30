@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import Button from '@/components/Button'
 import Card from '@/components/Card'
 import Icon from '@/components/Icon'
+import InfoTooltip from '@/components/InfoTooltip'
 import ScrollShadow from '@/components/ScrollShadow'
 import Switch from '@/components/Switch'
 import TextInput from '@/components/TextInput'
@@ -83,8 +84,13 @@ function parsePageRanges(input: string, maxPage: number): number[] | null {
 
 function PageSelection({ mediaIndex }: PageSelectionProps) {
   const { t } = useTranslation()
-  const { documentItem, config, shouldDisableInput, updateConfig } =
-    useDocumentConfig(mediaIndex)
+  const {
+    documentItem,
+    config,
+    shouldDisableInput,
+    updateConfig,
+    isMergeBatch,
+  } = useDocumentConfig(mediaIndex)
 
   const pageCount = documentItem?.documentInfoRaw?.pageCount ?? 0
   const rawPreviewPage = documentItem?.currentPreviewPage ?? 1
@@ -674,11 +680,18 @@ function PageSelection({ mediaIndex }: PageSelectionProps) {
                         if (isSelected) draft.shouldUseTargetSize = false
                       })
                     }
-                    isDisabled={shouldDisableInput}
+                    isDisabled={shouldDisableInput || isMergeBatch}
                   >
                     <span className="text-xs text-gray-600 dark:text-gray-400">
                       {t('documentSettings.pageSelection.splitPages')}
                     </span>
+                    {isMergeBatch ? (
+                      <InfoTooltip
+                        content={t(
+                          'documentSettings.pageSelection.splitDisabledByMerge',
+                        )}
+                      />
+                    ) : null}
                   </Switch>
                 </div>
               ) : null}
