@@ -21,6 +21,7 @@ Enhancements:
   - Isolated per-card state subscriptions and virtualized batch grid rows (`> 24` items) to keep large drops responsive while compressing or scrolling.
 - **Reject Animated WebP Inputs**: Rejects animated `.webp` inputs on drop/import and in the background queue (while keeping static `.webp` support) to avoid grid lag and unsupported animated input processing.
 - **Local development tooling**: Added a dev-only Makefile, cargo-gc runner, and twig worktree workflow to keep local Cargo build directories small. GitHub Actions and release builds are unchanged.
+- **Background WebView Throttling Disabled**: The main, tray popover, and tool preparation windows now keep their webview timers and event handlers running while hidden, minimized, or occluded. macOS uses WKWebView's background throttling policy and Windows passes the equivalent WebView2 browser flags; Linux has no WebKitGTK equivalent, but its queue and compressions already run in Rust independently of the webview.
 
 Bug Fixes:
 

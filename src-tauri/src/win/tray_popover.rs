@@ -246,7 +246,7 @@ fn system_theme() -> Theme {
 }
 
 fn create_tray_window(app_handle: &AppHandle) -> Result<WebviewWindow, String> {
-    let window = WebviewWindowBuilder::new(
+    let builder = WebviewWindowBuilder::new(
         app_handle,
         TRAY_WINDOW_LABEL,
         WebviewUrl::App(TRAY_WINDOW_URL.into()),
@@ -270,9 +270,10 @@ fn create_tray_window(app_handle: &AppHandle) -> Result<WebviewWindow, String> {
     .visible(true)
     .focused(false)
     .inner_size(TRAY_WINDOW_WIDTH, TRAY_WINDOW_HEIGHT)
-    .theme(Some(system_theme()))
-    .build()
-    .map_err(|err| err.to_string())?;
+    .theme(Some(system_theme()));
+    let window = crate::sys::webview::disable_background_throttling(builder)
+        .build()
+        .map_err(|err| err.to_string())?;
 
     // Hidden until the tray icon is clicked; native drag & drop remains registered.
     window.hide().map_err(|err| err.to_string())?;

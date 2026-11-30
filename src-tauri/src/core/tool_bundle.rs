@@ -166,6 +166,7 @@ pub fn ensure_preparation_window(app: &AppHandle) -> Result<(), String> {
             .minimizable(true)
             .maximizable(false)
             .center();
+    let builder = crate::sys::webview::disable_background_throttling(builder);
     // A title bar blending into the window, as macOS' own small windows
     #[cfg(target_os = "macos")]
     let builder = builder

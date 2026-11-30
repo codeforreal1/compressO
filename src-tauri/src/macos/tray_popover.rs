@@ -190,7 +190,7 @@ fn use_monospaced_digits(tray: &TrayIcon) {
 }
 
 fn create_tray_window(app_handle: &AppHandle) -> Result<WebviewWindow, String> {
-    WebviewWindowBuilder::new(
+    let builder = WebviewWindowBuilder::new(
         app_handle,
         TRAY_WINDOW_LABEL,
         WebviewUrl::App(TRAY_WINDOW_URL.into()),
@@ -201,9 +201,10 @@ fn create_tray_window(app_handle: &AppHandle) -> Result<WebviewWindow, String> {
     // A pinned popover is often not the active window; the first click should still act (e.g.
     // on "Open App") instead of only activating it
     .accept_first_mouse(true)
-    .inner_size(TRAY_WINDOW_WIDTH, TRAY_WINDOW_HEIGHT)
-    .build()
-    .map_err(|err| err.to_string())
+    .inner_size(TRAY_WINDOW_WIDTH, TRAY_WINDOW_HEIGHT);
+    crate::sys::webview::disable_background_throttling(builder)
+        .build()
+        .map_err(|err| err.to_string())
 }
 
 static APP_HANDLE: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();

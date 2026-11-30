@@ -18,6 +18,7 @@ pub fn create_main_window(app_handle: &AppHandle) -> Result<WebviewWindow, Strin
     .min_inner_size(1080.0, 800.0)
     .resizable(true)
     .visible(false);
+    let builder = crate::sys::webview::disable_background_throttling(builder);
     #[cfg(not(target_os = "linux"))]
     let builder = builder.transparent(true);
     #[cfg(target_os = "linux")]
