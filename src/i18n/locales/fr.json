@@ -150,9 +150,9 @@
       "standardOutput": "Son emplacement d’enregistrement et le nommage des fichiers se règlent dans <setting>Sortie</setting>.",
       "cannotDeleteStandard": "Le préréglage Standard ne peut pas être supprimé.",
       "newFromContract": "Nouveau depuis un contrat",
-      "isDefault_document": "Default for new documents. Select to use the Standard preset instead.",
-      "setDefault_document": "Set as default for new documents",
-      "empty_document": "There are no document presets yet. Adjust the settings of a document and select the plus button next to the Preset menu to save them as a preset."
+      "isDefault_document": "Par défaut pour les nouveaux documents. Sélectionnez pour utiliser le préréglage Standard à la place.",
+      "setDefault_document": "Définir par défaut pour les nouveaux documents",
+      "empty_document": "Aucun préréglage de document pour le moment. Ajustez les réglages d'un document puis cliquez sur le bouton plus à côté du menu des préréglages pour les enregistrer."
     },
     "dropZone": {
       "turnOnTrayIcon_macos": "La zone de dépôt se trouve dans la barre des menus. Activez d’abord « <setting>Afficher l’icône dans la barre des menus</setting> » dans Général.",
@@ -172,8 +172,8 @@
         "description_video": "Réglages utilisés pour les vidéos.",
         "description_image": "Réglages utilisés pour les images.",
         "description_audio": "Réglages utilisés pour les fichiers audio.",
-        "title_document": "Document preset",
-        "description_document": "Settings used for PDF documents."
+        "title_document": "Préréglage de document",
+        "description_document": "Réglages utilisés pour les documents."
       },
       "clipboard": {
         "title": "Presse-papiers",
@@ -493,8 +493,8 @@
       "placeholder_audio": "p. ex. Podcast",
       "nameTaken": "Un préréglage portant ce nom existe déjà.",
       "hint": "Les préréglages peuvent être renommés, réorganisés et supprimés dans les Réglages, sous <setting>Préréglages</setting>.",
-      "title_document": "Save Document Preset",
-      "placeholder_document": "e.g. Ebook 150 DPI"
+      "title_document": "Enregistrer le préréglage de document",
+      "placeholder_document": "p. ex. Ebook 150 DPI"
     },
     "updated": "Le préréglage « {{name}} » a été mis à jour.",
     "saved": "Le préréglage « {{name}} » a été enregistré.",
@@ -772,7 +772,7 @@
     "addMoreTooltip": "Ajouter d’autres médias. Vous pouvez aussi déposer ou coller des fichiers.",
     "addMoreMedia": "Ajouter d’autres médias",
     "addMore": "Ajouter",
-    "compressed_documents": "Compressed Documents",
+    "compressed_documents": "Documents compressés",
     "label_documents": "Documents",
     "previewOutput": "Aperçu du résultat"
   },
@@ -994,7 +994,7 @@
       "document": "Document"
     },
     "noAudio": "Aucun audio trouvé",
-    "document": "Document Settings"
+    "document": "Réglages du document"
   },
   "quality": {
     "unsupportedAudio": "Le format ou le codec audio sélectionné ne permet pas de régler la qualité.",
@@ -1214,45 +1214,45 @@
   },
   "documentSettings": {
     "imageDpi": {
-      "label": "Image Resolution:",
+      "label": "Résolution des images :",
       "options": {
         "original": "Original (keep resolution)",
-        "printer": "300 DPI (High / Print)",
-        "ebook": "150 DPI (Balanced / Ebook)",
-        "screen": "72 DPI (Compact / Screen)"
+        "printer": "300 DPI (Élevée / Impression)",
+        "ebook": "150 DPI (Équilibrée / Ebook)",
+        "screen": "72 DPI (Compacte / Écran)"
       }
     },
     "grayscale": {
       "label": "Grayscale images",
-      "hint": "Convert embedded color images to grayscale for smaller PDFs (great for scans and documents)."
+      "hint": "Convertit les images couleur intégrées en niveaux de gris pour réduire la taille des fichiers (idéal pour les scans et documents)."
     },
     "stripExtras": {
-      "title": "Strip Extras",
+      "title": "Supprimer les extras",
       "thumbnails": "Strip page thumbnails",
       "annotations": "Strip annotations & comments",
       "bookmarks": "Strip bookmarks"
     },
     "metadata": {
-      "editTitle": "Edit Document Metadata",
+      "editTitle": "Modifier les métadonnées du document",
       "fields": {
-        "title": "Title",
-        "author": "Author",
-        "subject": "Subject",
-        "keywords": "Keywords"
+        "title": "Titre",
+        "author": "Auteur",
+        "subject": "Sujet",
+        "keywords": "Mots-clés"
       },
       "placeholders": {
-        "title": "e.g. Quarterly Report",
-        "author": "e.g. Jane Doe",
-        "subject": "e.g. Annual summary",
-        "keywords": "e.g. report, finance"
+        "title": "p. ex. Rapport trimestriel",
+        "author": "p. ex. Jean Dupont",
+        "subject": "p. ex. Synthèse annuelle",
+        "keywords": "p. ex. rapport, finance"
       }
     },
     "pageSelection": {
       "label": "Modifier les pages",
-      "selectAll": "Select all",
-      "unselectAll": "Unselect all",
-      "selectAtLeastOne": "Select at least one page.",
-      "shiftHint": "Shift + click to select a range.",
+      "selectAll": "Tout sélectionner",
+      "unselectAll": "Tout désélectionner",
+      "selectAtLeastOne": "Sélectionnez au moins une page.",
+      "shiftHint": "Maj + clic pour sélectionner une plage.",
       "rotateLeft": "Pivoter à gauche",
       "rotateRight": "Pivoter à droite",
       "resetAll": "Tout réinitialiser",
@@ -1266,16 +1266,17 @@
   },
   "documentInfo": {
     "pages": "Pages",
-    "pageSize": "Page Size",
-    "embeddedImages": "Embedded Images",
-    "pdfVersion": "PDF Version"
+    "pageSize": "Taille de page",
+    "embeddedImages": "Images intégrées",
+    "pdfVersion": "Version PDF"
   },
   "pdfViewer": {
-    "previousPage": "Previous page",
-    "nextPage": "Next page",
+    "previousPage": "Page précédente",
+    "currentPage": "Page actuelle",
+    "nextPage": "Page suivante",
     "pageOf": "{{current}} / {{total}}",
-    "zoomIn": "Zoom in",
-    "zoomOut": "Zoom out",
-    "resetZoom": "Reset zoom"
+    "zoomIn": "Zoom avant",
+    "zoomOut": "Zoom arrière",
+    "resetZoom": "Réinitialiser le zoom"
   }
 }

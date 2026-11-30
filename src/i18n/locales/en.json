@@ -172,7 +172,7 @@
         "description_video": "Settings used for videos.",
         "description_image": "Settings used for images.",
         "description_audio": "Settings used for audio files.",
-        "description_document": "Settings used for PDF documents."
+        "description_document": "Settings used for documents."
       },
       "clipboard": {
         "title": "Clipboard",
@@ -993,7 +993,7 @@
     },
     "grayscale": {
       "label": "Grayscale Images",
-      "hint": "Convert embedded color images to grayscale for smaller PDFs (great for scans and documents)."
+      "hint": "Convert embedded color images to grayscale for smaller files (great for scans and documents)."
     },
     "stripExtras": {
       "title": "Strip Extras",
@@ -1254,6 +1254,7 @@
   },
   "pdfViewer": {
     "previousPage": "Previous page",
+    "currentPage": "Current page",
     "nextPage": "Next page",
     "pageOf": "{{current}} / {{total}}",
     "zoomIn": "Zoom in",

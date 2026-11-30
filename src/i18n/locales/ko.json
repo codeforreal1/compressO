@@ -149,9 +149,9 @@
       "standardOutput": "저장 위치와 파일 이름 지정은 [<setting>출력</setting>]에서 설정합니다.",
       "cannotDeleteStandard": "표준 프리셋은 삭제할 수 없습니다.",
       "newFromContract": "계약에서 새로 만들기",
-      "isDefault_document": "Default for new documents. Select to use the Standard preset instead.",
-      "setDefault_document": "Set as default for new documents",
-      "empty_document": "There are no document presets yet. Adjust the settings of a document and select the plus button next to the Preset menu to save them as a preset."
+      "isDefault_document": "새 문서의 기본값입니다. 선택하면 대신 표준 프리셋을 사용합니다.",
+      "setDefault_document": "새 문서의 기본값으로 설정",
+      "empty_document": "아직 문서 프리셋이 없습니다. 문서 설정을 조정한 다음 프리셋 메뉴 옆의 더하기 버튼을 선택하여 프리셋으로 저장하세요."
     },
     "dropZone": {
       "turnOnTrayIcon_macos": "드롭 영역은 메뉴 막대에 있습니다. 먼저 일반에서 '<setting>메뉴 막대 아이콘 표시</setting>'를 켜십시오.",
@@ -171,8 +171,8 @@
         "description_video": "비디오에 사용되는 설정입니다.",
         "description_image": "이미지에 사용되는 설정입니다.",
         "description_audio": "오디오 파일에 사용되는 설정입니다.",
-        "title_document": "Document preset",
-        "description_document": "Settings used for PDF documents."
+        "title_document": "문서 프리셋",
+        "description_document": "문서에 사용되는 설정입니다."
       },
       "clipboard": {
         "title": "클립보드",
@@ -201,7 +201,7 @@
         "preset_video": "비디오",
         "preset_image": "이미지",
         "preset_audio": "오디오",
-        "preset_document": "Documents"
+        "preset_document": "문서"
       }
     },
     "output": {
@@ -492,8 +492,8 @@
       "placeholder_audio": "예: 팟캐스트",
       "nameTaken": "같은 이름의 프리셋이 이미 있습니다.",
       "hint": "프리셋은 설정의 <setting>프리셋</setting>에서 이름 변경, 순서 변경 및 삭제할 수 있습니다.",
-      "title_document": "Save Document Preset",
-      "placeholder_document": "e.g. Ebook 150 DPI"
+      "title_document": "문서 프리셋 저장",
+      "placeholder_document": "예: 전자책 150 DPI"
     },
     "updated": "'{{name}}' 프리셋을 업데이트했습니다.",
     "saved": "'{{name}}' 프리셋을 저장했습니다.",
@@ -765,8 +765,8 @@
     "addMoreTooltip": "미디어를 더 추가합니다. 파일을 드롭하거나 붙여넣을 수도 있습니다.",
     "addMoreMedia": "미디어 더 추가",
     "addMore": "더 추가",
-    "compressed_documents": "Compressed Documents",
-    "label_documents": "Documents",
+    "compressed_documents": "압축된 문서",
+    "label_documents": "문서",
     "previewOutput": "출력 미리보기"
   },
   "preview": {
@@ -976,10 +976,10 @@
       "video": "비디오",
       "audio": "오디오",
       "others": "기타",
-      "document": "Document"
+      "document": "문서"
     },
     "noAudio": "오디오를 찾을 수 없음",
-    "document": "Document Settings"
+    "document": "문서 설정"
   },
   "quality": {
     "unsupportedAudio": "선택한 오디오 형식이나 코덱은 품질 조절을 지원하지 않습니다.",
@@ -1196,45 +1196,45 @@
   },
   "documentSettings": {
     "imageDpi": {
-      "label": "Image Resolution:",
+      "label": "이미지 해상도:",
       "options": {
         "original": "Original (keep resolution)",
-        "printer": "300 DPI (High / Print)",
-        "ebook": "150 DPI (Balanced / Ebook)",
-        "screen": "72 DPI (Compact / Screen)"
+        "printer": "300 DPI (고품질 / 인쇄)",
+        "ebook": "150 DPI (균형 / 전자책)",
+        "screen": "72 DPI (소형 / 화면)"
       }
     },
     "grayscale": {
       "label": "Grayscale images",
-      "hint": "Convert embedded color images to grayscale for smaller PDFs (great for scans and documents)."
+      "hint": "포함된 컬러 이미지를 흑백으로 변환하여 파일 크기를 줄입니다 (스캔본과 문서에 적합)."
     },
     "stripExtras": {
-      "title": "Strip Extras",
+      "title": "추가 항목 제거",
       "thumbnails": "Strip page thumbnails",
       "annotations": "Strip annotations & comments",
       "bookmarks": "Strip bookmarks"
     },
     "metadata": {
-      "editTitle": "Edit Document Metadata",
+      "editTitle": "문서 메타데이터 편집",
       "fields": {
-        "title": "Title",
-        "author": "Author",
-        "subject": "Subject",
-        "keywords": "Keywords"
+        "title": "제목",
+        "author": "작성자",
+        "subject": "주제",
+        "keywords": "키워드"
       },
       "placeholders": {
-        "title": "e.g. Quarterly Report",
-        "author": "e.g. Jane Doe",
-        "subject": "e.g. Annual summary",
-        "keywords": "e.g. report, finance"
+        "title": "예: 분기 보고서",
+        "author": "예: 홍길동",
+        "subject": "예: 연간 요약",
+        "keywords": "예: 보고서, 재무"
       }
     },
     "pageSelection": {
       "label": "페이지 편집",
-      "selectAll": "Select all",
-      "unselectAll": "Unselect all",
-      "selectAtLeastOne": "Select at least one page.",
-      "shiftHint": "Shift + click to select a range.",
+      "selectAll": "모두 선택",
+      "unselectAll": "모두 선택 해제",
+      "selectAtLeastOne": "페이지를 한 개 이상 선택하세요.",
+      "shiftHint": "Shift + 클릭으로 범위를 선택합니다.",
       "rotateLeft": "왼쪽으로 회전",
       "rotateRight": "오른쪽으로 회전",
       "resetAll": "모두 초기화",
@@ -1247,17 +1247,18 @@
     }
   },
   "documentInfo": {
-    "pages": "Pages",
-    "pageSize": "Page Size",
-    "embeddedImages": "Embedded Images",
-    "pdfVersion": "PDF Version"
+    "pages": "페이지",
+    "pageSize": "페이지 크기",
+    "embeddedImages": "포함된 이미지",
+    "pdfVersion": "PDF 버전"
   },
   "pdfViewer": {
-    "previousPage": "Previous page",
-    "nextPage": "Next page",
+    "previousPage": "이전 페이지",
+    "currentPage": "현재 페이지",
+    "nextPage": "다음 페이지",
     "pageOf": "{{current}} / {{total}}",
-    "zoomIn": "Zoom in",
-    "zoomOut": "Zoom out",
-    "resetZoom": "Reset zoom"
+    "zoomIn": "확대",
+    "zoomOut": "축소",
+    "resetZoom": "확대/축소 초기화"
   }
 }

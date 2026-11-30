@@ -149,9 +149,9 @@
       "standardOutput": "इसका सहेजने का स्थान और फ़ाइल नामकरण <setting>आउटपुट</setting> में सेट किए जाते हैं।",
       "cannotDeleteStandard": "मानक प्रीसेट को हटाया नहीं जा सकता।",
       "newFromContract": "कॉन्ट्रैक्ट से नया बनाएँ",
-      "isDefault_document": "Default for new documents. Select to use the Standard preset instead.",
-      "setDefault_document": "Set as default for new documents",
-      "empty_document": "There are no document presets yet. Adjust the settings of a document and select the plus button next to the Preset menu to save them as a preset."
+      "isDefault_document": "नए दस्तावेज़ों के लिए डिफ़ॉल्ट। इसके बजाय मानक प्रीसेट उपयोग करने के लिए चुनें।",
+      "setDefault_document": "नए दस्तावेज़ों के लिए डिफ़ॉल्ट के रूप में सेट करें",
+      "empty_document": "अभी तक कोई दस्तावेज़ प्रीसेट नहीं है। किसी दस्तावेज़ की सेटिंग समायोजित करें और उन्हें प्रीसेट के रूप में सहेजने के लिए प्रीसेट मेनू के बगल में प्लस बटन चुनें।"
     },
     "dropZone": {
       "turnOnTrayIcon_macos": "ड्रॉप ज़ोन मेनू बार में है। पहले सामान्य में \"<setting>मेनू बार आइकन दिखाएँ</setting>\" चालू करें।",
@@ -171,8 +171,8 @@
         "description_video": "वीडियो के लिए उपयोग की जाने वाली सेटिंग्ज़।",
         "description_image": "छवियों के लिए उपयोग की जाने वाली सेटिंग्ज़।",
         "description_audio": "ऑडियो फ़ाइलों के लिए उपयोग की जाने वाली सेटिंग्ज़।",
-        "title_document": "Document preset",
-        "description_document": "Settings used for PDF documents."
+        "title_document": "दस्तावेज़ प्रीसेट",
+        "description_document": "दस्तावेज़ों के लिए उपयोग की गई सेटिंग्स।"
       },
       "clipboard": {
         "title": "क्लिपबोर्ड",
@@ -201,7 +201,7 @@
         "preset_video": "वीडियो",
         "preset_image": "इमेज",
         "preset_audio": "ऑडियो",
-        "preset_document": "Documents"
+        "preset_document": "दस्तावेज़"
       }
     },
     "output": {
@@ -492,8 +492,8 @@
       "placeholder_audio": "जैसे पॉडकास्ट",
       "nameTaken": "इस नाम का प्रीसेट पहले से मौजूद है।",
       "hint": "प्रीसेट का नाम बदलना, क्रम बदलना और हटाना सेटिंग्ज़ में, <setting>प्रीसेट</setting> के अंतर्गत किया जा सकता है।",
-      "title_document": "Save Document Preset",
-      "placeholder_document": "e.g. Ebook 150 DPI"
+      "title_document": "दस्तावेज़ प्रीसेट सहेजें",
+      "placeholder_document": "जैसे eBook 150 DPI"
     },
     "updated": "प्रीसेट \"{{name}}\" अपडेट किया गया।",
     "saved": "प्रीसेट \"{{name}}\" सहेजा गया।",
@@ -765,8 +765,8 @@
     "addMoreTooltip": "और मीडिया जोड़ें। आप फ़ाइलें ड्रॉप या पेस्ट भी कर सकते हैं।",
     "addMoreMedia": "और मीडिया जोड़ें",
     "addMore": "और जोड़ें",
-    "compressed_documents": "Compressed Documents",
-    "label_documents": "Documents",
+    "compressed_documents": "संपीड़ित दस्तावेज़",
+    "label_documents": "दस्तावेज़",
     "previewOutput": "आउटपुट पूर्वावलोकन"
   },
   "preview": {
@@ -976,10 +976,10 @@
       "video": "वीडियो",
       "audio": "ऑडियो",
       "others": "अन्य",
-      "document": "Document"
+      "document": "दस्तावेज़"
     },
     "noAudio": "कोई ऑडियो नहीं मिला",
-    "document": "Document Settings"
+    "document": "दस्तावेज़ सेटिंग्स"
   },
   "quality": {
     "unsupportedAudio": "चुना गया ऑडियो फ़ॉर्मैट या कोडेक गुणवत्ता में बदलाव का समर्थन नहीं करता।",
@@ -1196,45 +1196,45 @@
   },
   "documentSettings": {
     "imageDpi": {
-      "label": "Image Resolution:",
+      "label": "छवि रिज़ॉल्यूशन:",
       "options": {
         "original": "Original (keep resolution)",
-        "printer": "300 DPI (High / Print)",
-        "ebook": "150 DPI (Balanced / Ebook)",
-        "screen": "72 DPI (Compact / Screen)"
+        "printer": "300 DPI (उच्च / प्रिंट)",
+        "ebook": "150 DPI (संतुलित / eBook)",
+        "screen": "72 DPI (संक्षिप्त / स्क्रीन)"
       }
     },
     "grayscale": {
       "label": "Grayscale images",
-      "hint": "Convert embedded color images to grayscale for smaller PDFs (great for scans and documents)."
+      "hint": "छोटी फ़ाइलों के लिए एम्बेडेड रंगीन छवियों को ग्रेस्केल में बदलें (स्कैन और दस्तावेज़ों के लिए उत्तम)।"
     },
     "stripExtras": {
-      "title": "Strip Extras",
+      "title": "अतिरिक्त हटाएँ",
       "thumbnails": "Strip page thumbnails",
       "annotations": "Strip annotations & comments",
       "bookmarks": "Strip bookmarks"
     },
     "metadata": {
-      "editTitle": "Edit Document Metadata",
+      "editTitle": "दस्तावेज़ मेटाडेटा संपादित करें",
       "fields": {
-        "title": "Title",
-        "author": "Author",
-        "subject": "Subject",
-        "keywords": "Keywords"
+        "title": "शीर्षक",
+        "author": "लेखक",
+        "subject": "विषय",
+        "keywords": "कीवर्ड"
       },
       "placeholders": {
-        "title": "e.g. Quarterly Report",
-        "author": "e.g. Jane Doe",
-        "subject": "e.g. Annual summary",
-        "keywords": "e.g. report, finance"
+        "title": "जैसे त्रैमासिक रिपोर्ट",
+        "author": "जैसे राम शर्मा",
+        "subject": "जैसे वार्षिक सारांश",
+        "keywords": "जैसे रिपोर्ट, वित्त"
       }
     },
     "pageSelection": {
       "label": "पृष्ठ संपादित करें",
-      "selectAll": "Select all",
-      "unselectAll": "Unselect all",
-      "selectAtLeastOne": "Select at least one page.",
-      "shiftHint": "Shift + click to select a range.",
+      "selectAll": "सभी चुनें",
+      "unselectAll": "सभी का चयन हटाएँ",
+      "selectAtLeastOne": "कम से कम एक पृष्ठ चुनें।",
+      "shiftHint": "श्रेणी चुनने के लिए Shift + क्लिक करें।",
       "rotateLeft": "बाएँ घुमाएँ",
       "rotateRight": "दाएँ घुमाएँ",
       "resetAll": "सभी रीसेट करें",
@@ -1247,17 +1247,18 @@
     }
   },
   "documentInfo": {
-    "pages": "Pages",
-    "pageSize": "Page Size",
-    "embeddedImages": "Embedded Images",
-    "pdfVersion": "PDF Version"
+    "pages": "पृष्ठ",
+    "pageSize": "पृष्ठ आकार",
+    "embeddedImages": "एम्बेडेड छवियाँ",
+    "pdfVersion": "PDF संस्करण"
   },
   "pdfViewer": {
-    "previousPage": "Previous page",
-    "nextPage": "Next page",
+    "previousPage": "पिछला पृष्ठ",
+    "currentPage": "वर्तमान पृष्ठ",
+    "nextPage": "अगला पृष्ठ",
     "pageOf": "{{current}} / {{total}}",
-    "zoomIn": "Zoom in",
-    "zoomOut": "Zoom out",
-    "resetZoom": "Reset zoom"
+    "zoomIn": "ज़ूम इन",
+    "zoomOut": "ज़ूम आउट",
+    "resetZoom": "ज़ूम रीसेट करें"
   }
 }

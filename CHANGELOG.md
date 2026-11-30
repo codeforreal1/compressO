@@ -4,6 +4,9 @@
 
 Features:
 
+- **Document Compression (PDF, DOCX, PPTX, XLSX)**: Compress PDF, Word, PowerPoint and Excel files from the drop zone, watched folders, batch imports, `compresso` and MCP. PDFs get image resampling (original, 300, 150 or 72 DPI), recompression, grayscale, quality, target size, and removal of annotations, bookmarks, thumbnails and metadata. Office files keep their format and get the same quality, resolution, grayscale, comment, thumbnail, metadata and target-size controls, with live previews in the app. Document presets are available in the CLI (`--document-preset`) and MCP (`documentPreset`).
+- **PDF Page Tools**: Select page ranges, drag pages into a new order, rotate pages, and save the selection as one PDF, one PDF per page, or a merged PDF across a batch. Export pages as PNG, JPG, WebP or AVIF images, with page thumbnails and a read-only PDF viewer.
+- **Document Metadata**: Edit a document's title, author, subject and keywords, and see its page count, page size, embedded images and PDF version in its info panel.
 - **Central Rust `core` & True Headless CLI/MCP**: Presets (`presets.json`), domain settings (`settings.json`), watched folders, JSON Contract planning/validation, target-size math, naming templates, and queue execution now live centrally in the Rust `core` backend rather than inside a hidden WebView. Running `compresso` or `compresso mcp` while CompressO is closed spawns `--background` with **zero WebViews** (`WebKit` / `WebView2` / `WebKitGTK` are never loaded) and exits cleanly once idle.
 - **CLI & MCP Settings Parity**: Read and update persistent CompressO domain settings directly from `compresso settings get [<key>]` / `compresso settings set <key>=<value>...` and MCP `get_settings` / `update_settings`.
 - **Background Detach & Reattach (`active-session.json`)**: Closing the main window mid-compression tears down the WebView while `core` finishes encoding in the background. Reopening CompressO (via the Dock icon on macOS or relaunching on Windows/Linux) reattaches directly to the live session, or restores the completed Save / Compare / Clips view from `active-session.json` when Auto-Save is off. If detached work finishes while closed with unsaved outputs, the close confirmation offers **Quit** or **Open App**; trying to close after reopening prompts immediately (`Quit` / `Go Back`) without closing the window.
@@ -14,6 +17,7 @@ Features:
 
 Enhancements:
 
+- **Office Document Previews**: Word, PowerPoint and Excel previews stay light in both app themes, so spreadsheet cells and text stay readable. Spreadsheet previews hide the formula bar, and the preview controls are translated in all 16 languages.
 - **Faster Batch Import, Encoding & Target Size**:
   - Consolidated video/audio import probing into a single `ffprobe` pass (`inspect_video_for_import`) paired with bounded-concurrency batch loading (`4` workers), cached parallel hardware-encoder probing (`hardware-encoders-cache.json`), and debounced atomic `history.json` background writes.
   - Added parallel image compression (`Lane::Image`) for batches and the background drop queue (bounded by the CPU thread limit).

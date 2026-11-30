@@ -149,9 +149,9 @@
       "standardOutput": "Lokasi penyimpanan dan penamaan filenya diatur di <setting>Keluaran</setting>.",
       "cannotDeleteStandard": "Preset Standar tidak dapat dihapus.",
       "newFromContract": "Baru dari kontrak",
-      "isDefault_document": "Default for new documents. Select to use the Standard preset instead.",
-      "setDefault_document": "Set as default for new documents",
-      "empty_document": "There are no document presets yet. Adjust the settings of a document and select the plus button next to the Preset menu to save them as a preset."
+      "isDefault_document": "Default untuk dokumen baru. Pilih untuk menggunakan preset Standard sebagai gantinya.",
+      "setDefault_document": "Atur sebagai default untuk dokumen baru",
+      "empty_document": "Belum ada preset dokumen. Atur pengaturan dokumen lalu pilih tombol plus di samping menu Preset untuk menyimpannya sebagai preset."
     },
     "dropZone": {
       "turnOnTrayIcon_macos": "Zona taruh berada di bar menu. Aktifkan terlebih dahulu “<setting>Tampilkan ikon bar menu</setting>” di Umum.",
@@ -171,8 +171,8 @@
         "description_video": "Pengaturan yang digunakan untuk video.",
         "description_image": "Pengaturan yang digunakan untuk gambar.",
         "description_audio": "Pengaturan yang digunakan untuk file audio.",
-        "title_document": "Document preset",
-        "description_document": "Settings used for PDF documents."
+        "title_document": "Preset dokumen",
+        "description_document": "Pengaturan yang digunakan untuk dokumen."
       },
       "clipboard": {
         "title": "Papan klip",
@@ -201,7 +201,7 @@
         "preset_video": "Video",
         "preset_image": "Gambar",
         "preset_audio": "Audio",
-        "preset_document": "Documents"
+        "preset_document": "Dokumen"
       }
     },
     "output": {
@@ -492,8 +492,8 @@
       "placeholder_audio": "mis. Podcast",
       "nameTaken": "Preset dengan nama ini sudah ada.",
       "hint": "Preset dapat diganti namanya, diurutkan ulang, dan dihapus di Pengaturan, pada <setting>Preset</setting>.",
-      "title_document": "Save Document Preset",
-      "placeholder_document": "e.g. Ebook 150 DPI"
+      "title_document": "Simpan Preset Dokumen",
+      "placeholder_document": "mis. Ebook 150 DPI"
     },
     "updated": "Preset “{{name}}” telah diperbarui.",
     "saved": "Preset “{{name}}” telah disimpan.",
@@ -765,8 +765,8 @@
     "addMoreTooltip": "Tambahkan media lainnya. Anda juga dapat menaruh atau menempel file.",
     "addMoreMedia": "Tambahkan media lainnya",
     "addMore": "Tambah lagi",
-    "compressed_documents": "Compressed Documents",
-    "label_documents": "Documents",
+    "compressed_documents": "Dokumen Terkompresi",
+    "label_documents": "Dokumen",
     "previewOutput": "Pratinjau output"
   },
   "preview": {
@@ -976,10 +976,10 @@
       "video": "Video",
       "audio": "Audio",
       "others": "Lainnya",
-      "document": "Document"
+      "document": "Dokumen"
     },
     "noAudio": "Audio tidak ditemukan",
-    "document": "Document Settings"
+    "document": "Pengaturan Dokumen"
   },
   "quality": {
     "unsupportedAudio": "Format atau codec audio yang dipilih tidak mendukung penyesuaian kualitas.",
@@ -1196,47 +1196,47 @@
   },
   "documentSettings": {
     "imageDpi": {
-      "label": "Image Resolution:",
+      "label": "Resolusi Gambar:",
       "options": {
         "original": "Original (keep resolution)",
-        "printer": "300 DPI (High / Print)",
-        "ebook": "150 DPI (Balanced / Ebook)",
-        "screen": "72 DPI (Compact / Screen)"
+        "printer": "300 DPI (Tinggi / Cetak)",
+        "ebook": "150 DPI (Seimbang / Ebook)",
+        "screen": "72 DPI (Ringkas / Layar)"
       }
     },
     "grayscale": {
       "label": "Grayscale images",
-      "hint": "Convert embedded color images to grayscale for smaller PDFs (great for scans and documents)."
+      "hint": "Ubah gambar berwarna yang disematkan menjadi skala abu-abu agar file lebih kecil (cocok untuk hasil pindai dan dokumen)."
     },
     "stripExtras": {
-      "title": "Strip Extras",
+      "title": "Hapus Ekstra",
       "thumbnails": "Strip page thumbnails",
       "annotations": "Strip annotations & comments",
       "bookmarks": "Strip bookmarks"
     },
     "metadata": {
-      "editTitle": "Edit Document Metadata",
+      "editTitle": "Edit Metadata Dokumen",
       "fields": {
-        "title": "Title",
-        "author": "Author",
-        "subject": "Subject",
-        "keywords": "Keywords"
+        "title": "Judul",
+        "author": "Penulis",
+        "subject": "Subjek",
+        "keywords": "Kata Kunci"
       },
       "placeholders": {
-        "title": "e.g. Quarterly Report",
-        "author": "e.g. Jane Doe",
-        "subject": "e.g. Annual summary",
-        "keywords": "e.g. report, finance"
+        "title": "mis. Laporan Kuartalan",
+        "author": "mis. Budi Santoso",
+        "subject": "mis. Ringkasan tahunan",
+        "keywords": "mis. laporan, keuangan"
       }
     },
     "pageSelection": {
       "label": "Modify pages",
-      "selectAll": "Select all",
-      "unselectAll": "Unselect all",
-      "selectAtLeastOne": "Select at least one page.",
-      "shiftHint": "Shift + click to select a range.",
-      "rotateLeft": "Rotate left",
-      "rotateRight": "Rotate right",
+      "selectAll": "Pilih semua",
+      "unselectAll": "Batal pilih semua",
+      "selectAtLeastOne": "Pilih setidaknya satu halaman.",
+      "shiftHint": "Shift + klik untuk memilih rentang.",
+      "rotateLeft": "Putar ke kiri",
+      "rotateRight": "Putar ke kanan",
       "resetAll": "Reset semua",
       "rangePlaceholder": "mis. 1-5, 8, 12-20",
       "rangeHint": "Masukkan nomor atau rentang halaman yang dipisahkan koma (mis. 1-5, 8, 12-20). Tekan Enter untuk menerapkan.",
@@ -1247,17 +1247,18 @@
     }
   },
   "documentInfo": {
-    "pages": "Pages",
-    "pageSize": "Page Size",
-    "embeddedImages": "Embedded Images",
-    "pdfVersion": "PDF Version"
+    "pages": "Halaman",
+    "pageSize": "Ukuran Halaman",
+    "embeddedImages": "Gambar Tersemat",
+    "pdfVersion": "Versi PDF"
   },
   "pdfViewer": {
-    "previousPage": "Previous page",
-    "nextPage": "Next page",
+    "previousPage": "Halaman sebelumnya",
+    "currentPage": "Halaman saat ini",
+    "nextPage": "Halaman berikutnya",
     "pageOf": "{{current}} / {{total}}",
-    "zoomIn": "Zoom in",
-    "zoomOut": "Zoom out",
-    "resetZoom": "Reset zoom"
+    "zoomIn": "Perbesar",
+    "zoomOut": "Perkecil",
+    "resetZoom": "Atur ulang zoom"
   }
 }

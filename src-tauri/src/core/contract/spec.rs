@@ -29,7 +29,7 @@ pub const IMAGE_INPUT_EXTENSIONS: &[&str] = &[
 pub const AUDIO_INPUT_EXTENSIONS: &[&str] = &[
     "mp3", "m4a", "wav", "flac", "ogg", "opus", "aac", "m4b", "aiff", "aif", "wma", "oga", "mp2",
 ];
-pub const DOCUMENT_INPUT_EXTENSIONS: &[&str] = &["pdf"];
+pub const DOCUMENT_INPUT_EXTENSIONS: &[&str] = &["pdf", "docx", "pptx", "xlsx"];
 
 pub const VIDEO_CODEC_NAMES: &[&str] = &["h264", "hevc", "vp9", "av1", "mpeg4"];
 pub const AUDIO_CODEC_NAMES: &[&str] = &[

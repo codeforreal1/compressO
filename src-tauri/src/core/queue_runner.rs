@@ -59,7 +59,7 @@ const INPUT_IMAGE_EXTENSIONS: [&str; 13] = [
     "tif",
 ];
 const IMAGE_INPUT_ONLY_EXTENSIONS: [&str; 3] = ["bmp", "tiff", "tif"];
-const INPUT_DOCUMENT_EXTENSIONS: [&str; 1] = ["pdf"];
+const INPUT_DOCUMENT_EXTENSIONS: [&str; 4] = crate::core::document::EXTENSIONS;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Lane {
@@ -1636,11 +1636,15 @@ async fn prepare_document_item(
         })
         .unwrap_or_else(|| String::from("-"));
 
-    let document_output = if convert_to_ext == "-" {
-        source_ext.to_string()
-    } else {
-        convert_to_ext.clone()
-    };
+    if cli_ext.is_some() {
+        if let Some(message) =
+            crate::core::ooxml::office_conversion_error(source_ext, &convert_to_ext)
+        {
+            return Err(message);
+        }
+    }
+
+    let document_output = crate::core::document::document_output_extension(source_ext, &convert_to_ext);
 
     let is_lossless = psettings
         .and_then(|s| s.get("isLossless"))
@@ -2402,6 +2406,10 @@ mod tests {
         assert_eq!(lane_for_path("/tmp/vector.svg"), Lane::Image);
         assert_eq!(lane_for_path("/tmp/clip.mp4"), Lane::Video);
         assert_eq!(lane_for_path("/tmp/recording.M4V"), Lane::Video);
+        assert_eq!(lane_for_path("/tmp/manual.pdf"), Lane::Document);
+        assert_eq!(lane_for_path("/tmp/report.DOCX"), Lane::Document);
+        assert_eq!(lane_for_path("/tmp/deck.pptx"), Lane::Document);
+        assert_eq!(lane_for_path("/tmp/sheet.xlsx"), Lane::Document);
     }
 
     #[test]

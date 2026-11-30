@@ -1682,7 +1682,7 @@ impl DocumentCompressor {
             .and_then(|e| e.to_str())
             .unwrap_or("pdf")
             .to_ascii_lowercase();
-        let output_ext = normalize_document_extension(&config.convert_to_extension, &input_ext);
+        let output_ext = document_output_extension(&input_ext, &config.convert_to_extension);
         let output_filename = format!("{}.{}", config.document_id, output_ext);
         let output_path = self.assets_dir.join(&output_filename);
 
@@ -2270,6 +2270,15 @@ fn render_hayro_page_at_dpi(
     Ok(())
 }
 
+/// The format a document is saved in: Office files keep their own format, others follow the request
+pub fn document_output_extension(input_ext: &str, requested_ext: &str) -> String {
+    if crate::core::ooxml::is_ooxml_extension(input_ext) {
+        input_ext.trim().trim_start_matches('.').to_ascii_lowercase()
+    } else {
+        normalize_document_extension(requested_ext, input_ext)
+    }
+}
+
 fn normalize_document_extension(ext: &str, input_ext: &str) -> String {
     let trimmed = ext.trim().trim_start_matches('.').to_ascii_lowercase();
     if trimmed.is_empty() || trimmed == "-" || trimmed == "same as input" {
@@ -2734,5 +2743,24 @@ mod tests {
         merge_pdf_files(&[pdf_a, pdf_b], &merged).unwrap();
         let reloaded = Document::load(&merged).unwrap();
         assert_eq!(reloaded.get_pages().len(), 5);
+    }
+
+    #[test]
+    fn office_files_always_keep_their_own_format() {
+        for input in ["docx", "pptx", "xlsx"] {
+            assert_eq!(document_output_extension(input, "pdf"), input);
+            assert_eq!(document_output_extension(input, "png"), input);
+            assert_eq!(document_output_extension(input, "-"), input);
+            assert_eq!(document_output_extension(input, ""), input);
+        }
+        assert_eq!(document_output_extension("DOCX", "pdf"), "docx");
+    }
+
+    #[test]
+    fn pdf_requests_follow_the_requested_format() {
+        assert_eq!(document_output_extension("pdf", "pdf"), "pdf");
+        assert_eq!(document_output_extension("pdf", "-"), "pdf");
+        assert_eq!(document_output_extension("pdf", ""), "pdf");
+        assert_eq!(document_output_extension("pdf", ".PNG"), "png");
     }
 }

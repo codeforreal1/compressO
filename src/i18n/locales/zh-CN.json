@@ -149,9 +149,9 @@
       "standardOutput": "其保存位置和文件命名方式在“<setting>输出</setting>”中设置。",
       "cannotDeleteStandard": "无法删除标准预设。",
       "newFromContract": "从契约新建",
-      "isDefault_document": "Default for new documents. Select to use the Standard preset instead.",
-      "setDefault_document": "Set as default for new documents",
-      "empty_document": "There are no document presets yet. Adjust the settings of a document and select the plus button next to the Preset menu to save them as a preset."
+      "isDefault_document": "新文档的默认设置。选择后改用标准预设。",
+      "setDefault_document": "设为新文档的默认设置",
+      "empty_document": "还没有文档预设。调整文档的设置后，点击“预设”菜单旁的加号按钮，即可将其保存为预设。"
     },
     "dropZone": {
       "turnOnTrayIcon_macos": "拖放区位于菜单栏中。请先在“通用”中打开“<setting>显示菜单栏图标</setting>”。",
@@ -171,8 +171,8 @@
         "description_video": "用于视频的设置。",
         "description_image": "用于图像的设置。",
         "description_audio": "用于音频文件的设置。",
-        "title_document": "Document preset",
-        "description_document": "Settings used for PDF documents."
+        "title_document": "文档预设",
+        "description_document": "用于文档的设置。"
       },
       "clipboard": {
         "title": "剪贴板",
@@ -201,7 +201,7 @@
         "preset_video": "视频",
         "preset_image": "图片",
         "preset_audio": "音频",
-        "preset_document": "Documents"
+        "preset_document": "文档"
       }
     },
     "output": {
@@ -492,8 +492,8 @@
       "placeholder_audio": "例如：播客",
       "nameTaken": "已存在同名预设。",
       "hint": "可以在“设置”的“<setting>预设</setting>”中重命名、重新排序和删除预设。",
-      "title_document": "Save Document Preset",
-      "placeholder_document": "e.g. Ebook 150 DPI"
+      "title_document": "保存文档预设",
+      "placeholder_document": "例如：电子书 150 DPI"
     },
     "updated": "预设“{{name}}”已更新。",
     "saved": "预设“{{name}}”已保存。",
@@ -765,8 +765,8 @@
     "addMoreTooltip": "添加更多媒体。您也可以拖放或粘贴文件。",
     "addMoreMedia": "添加更多媒体",
     "addMore": "添加更多",
-    "compressed_documents": "Compressed Documents",
-    "label_documents": "Documents",
+    "compressed_documents": "已压缩的文档",
+    "label_documents": "文档",
     "previewOutput": "预览输出"
   },
   "preview": {
@@ -976,10 +976,10 @@
       "video": "视频",
       "audio": "音频",
       "others": "其他",
-      "document": "Document"
+      "document": "文档"
     },
     "noAudio": "未找到音频",
-    "document": "Document Settings"
+    "document": "文档设置"
   },
   "quality": {
     "unsupportedAudio": "所选音频格式或编解码器不支持调整质量。",
@@ -1196,45 +1196,45 @@
   },
   "documentSettings": {
     "imageDpi": {
-      "label": "Image Resolution:",
+      "label": "图像分辨率：",
       "options": {
         "original": "Original (keep resolution)",
-        "printer": "300 DPI (High / Print)",
-        "ebook": "150 DPI (Balanced / Ebook)",
-        "screen": "72 DPI (Compact / Screen)"
+        "printer": "300 DPI（高 / 打印）",
+        "ebook": "150 DPI（平衡 / 电子书）",
+        "screen": "72 DPI（紧凑 / 屏幕）"
       }
     },
     "grayscale": {
       "label": "Grayscale images",
-      "hint": "Convert embedded color images to grayscale for smaller PDFs (great for scans and documents)."
+      "hint": "将嵌入的彩色图像转换为灰度，以减小文件大小（适合扫描件和文档）。"
     },
     "stripExtras": {
-      "title": "Strip Extras",
+      "title": "去除额外内容",
       "thumbnails": "Strip page thumbnails",
       "annotations": "Strip annotations & comments",
       "bookmarks": "Strip bookmarks"
     },
     "metadata": {
-      "editTitle": "Edit Document Metadata",
+      "editTitle": "编辑文档元数据",
       "fields": {
-        "title": "Title",
-        "author": "Author",
-        "subject": "Subject",
-        "keywords": "Keywords"
+        "title": "标题",
+        "author": "作者",
+        "subject": "主题",
+        "keywords": "关键词"
       },
       "placeholders": {
-        "title": "e.g. Quarterly Report",
-        "author": "e.g. Jane Doe",
-        "subject": "e.g. Annual summary",
-        "keywords": "e.g. report, finance"
+        "title": "例如：季度报告",
+        "author": "例如：张三",
+        "subject": "例如：年度总结",
+        "keywords": "例如：报告，财务"
       }
     },
     "pageSelection": {
       "label": "修改页面",
-      "selectAll": "Select all",
-      "unselectAll": "Unselect all",
-      "selectAtLeastOne": "Select at least one page.",
-      "shiftHint": "Shift + click to select a range.",
+      "selectAll": "全选",
+      "unselectAll": "取消全选",
+      "selectAtLeastOne": "请至少选择一页。",
+      "shiftHint": "按住 Shift 并点击以选择范围。",
       "rotateLeft": "向左旋转",
       "rotateRight": "向右旋转",
       "resetAll": "全部重置",
@@ -1247,17 +1247,18 @@
     }
   },
   "documentInfo": {
-    "pages": "Pages",
-    "pageSize": "Page Size",
-    "embeddedImages": "Embedded Images",
-    "pdfVersion": "PDF Version"
+    "pages": "页数",
+    "pageSize": "页面尺寸",
+    "embeddedImages": "嵌入的图像",
+    "pdfVersion": "PDF 版本"
   },
   "pdfViewer": {
-    "previousPage": "Previous page",
-    "nextPage": "Next page",
+    "previousPage": "上一页",
+    "currentPage": "当前页",
+    "nextPage": "下一页",
     "pageOf": "{{current}} / {{total}}",
-    "zoomIn": "Zoom in",
-    "zoomOut": "Zoom out",
-    "resetZoom": "Reset zoom"
+    "zoomIn": "放大",
+    "zoomOut": "缩小",
+    "resetZoom": "重置缩放"
   }
 }

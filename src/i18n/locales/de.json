@@ -149,9 +149,9 @@
       "standardOutput": "Speicherort und Dateibenennung werden unter „<setting>Ausgabe</setting>“ festgelegt.",
       "cannotDeleteStandard": "Die Standard-Voreinstellung kann nicht gelöscht werden.",
       "newFromContract": "Neu aus Vertrag",
-      "isDefault_document": "Default for new documents. Select to use the Standard preset instead.",
-      "setDefault_document": "Set as default for new documents",
-      "empty_document": "There are no document presets yet. Adjust the settings of a document and select the plus button next to the Preset menu to save them as a preset."
+      "isDefault_document": "Standard für neue Dokumente. Auswählen, um stattdessen die Standard-Voreinstellung zu verwenden.",
+      "setDefault_document": "Als Standard für neue Dokumente festlegen",
+      "empty_document": "Noch keine Dokument-Voreinstellungen vorhanden. Passe die Einstellungen eines Dokuments an und wähle die Plus-Schaltfläche neben dem Voreinstellungsmenü, um sie als Voreinstellung zu speichern."
     },
     "dropZone": {
       "turnOnTrayIcon_macos": "Die Ablagezone befindet sich in der Menüleiste. Aktivieren Sie zuerst „<setting>Symbol in der Menüleiste anzeigen</setting>“ unter „Allgemein“.",
@@ -171,8 +171,8 @@
         "description_video": "Einstellungen für Videos.",
         "description_image": "Einstellungen für Bilder.",
         "description_audio": "Einstellungen für Audiodateien.",
-        "title_document": "Document preset",
-        "description_document": "Settings used for PDF documents."
+        "title_document": "Dokument-Voreinstellung",
+        "description_document": "Einstellungen für Dokumente."
       },
       "clipboard": {
         "title": "Zwischenablage",
@@ -201,7 +201,7 @@
         "preset_video": "Videos",
         "preset_image": "Bilder",
         "preset_audio": "Audio",
-        "preset_document": "Documents"
+        "preset_document": "Dokumente"
       }
     },
     "output": {
@@ -492,8 +492,8 @@
       "placeholder_audio": "z. B. Podcast",
       "nameTaken": "Eine Voreinstellung mit diesem Namen existiert bereits.",
       "hint": "Voreinstellungen können in den Einstellungen unter „<setting>Voreinstellungen</setting>“ umbenannt, neu angeordnet und gelöscht werden.",
-      "title_document": "Save Document Preset",
-      "placeholder_document": "e.g. Ebook 150 DPI"
+      "title_document": "Dokument-Voreinstellung speichern",
+      "placeholder_document": "z. B. E-Book 150 DPI"
     },
     "updated": "Die Voreinstellung „{{name}}“ wurde aktualisiert.",
     "saved": "Die Voreinstellung „{{name}}“ wurde gespeichert.",
@@ -765,8 +765,8 @@
     "addMoreTooltip": "Weitere Medien hinzufügen. Sie können Dateien auch ablegen oder einfügen.",
     "addMoreMedia": "Weitere Medien hinzufügen",
     "addMore": "Hinzufügen",
-    "compressed_documents": "Compressed Documents",
-    "label_documents": "Documents",
+    "compressed_documents": "Komprimierte Dokumente",
+    "label_documents": "Dokumente",
     "previewOutput": "Ausgabe vorschauen"
   },
   "preview": {
@@ -976,10 +976,10 @@
       "video": "Video",
       "audio": "Audio",
       "others": "Sonstiges",
-      "document": "Document"
+      "document": "Dokument"
     },
     "noAudio": "Kein Audio gefunden",
-    "document": "Document Settings"
+    "document": "Dokumenteinstellungen"
   },
   "quality": {
     "unsupportedAudio": "Das gewählte Audioformat oder der Codec unterstützt keine Qualitätsanpassung.",
@@ -1196,45 +1196,45 @@
   },
   "documentSettings": {
     "imageDpi": {
-      "label": "Image Resolution:",
+      "label": "Bildauflösung:",
       "options": {
         "original": "Original (keep resolution)",
-        "printer": "300 DPI (High / Print)",
-        "ebook": "150 DPI (Balanced / Ebook)",
-        "screen": "72 DPI (Compact / Screen)"
+        "printer": "300 DPI (Hoch / Druck)",
+        "ebook": "150 DPI (Ausgewogen / E-Book)",
+        "screen": "72 DPI (Kompakt / Bildschirm)"
       }
     },
     "grayscale": {
       "label": "Grayscale images",
-      "hint": "Convert embedded color images to grayscale for smaller PDFs (great for scans and documents)."
+      "hint": "Eingebettete Farbbilder in Graustufen umwandeln, für kleinere Dateien (ideal für Scans und Dokumente)."
     },
     "stripExtras": {
-      "title": "Strip Extras",
+      "title": "Zusätze entfernen",
       "thumbnails": "Strip page thumbnails",
       "annotations": "Strip annotations & comments",
       "bookmarks": "Strip bookmarks"
     },
     "metadata": {
-      "editTitle": "Edit Document Metadata",
+      "editTitle": "Dokumentmetadaten bearbeiten",
       "fields": {
-        "title": "Title",
-        "author": "Author",
-        "subject": "Subject",
-        "keywords": "Keywords"
+        "title": "Titel",
+        "author": "Autor",
+        "subject": "Thema",
+        "keywords": "Schlüsselwörter"
       },
       "placeholders": {
-        "title": "e.g. Quarterly Report",
-        "author": "e.g. Jane Doe",
-        "subject": "e.g. Annual summary",
-        "keywords": "e.g. report, finance"
+        "title": "z. B. Quartalsbericht",
+        "author": "z. B. Max Mustermann",
+        "subject": "z. B. Jahresübersicht",
+        "keywords": "z. B. Bericht, Finanzen"
       }
     },
     "pageSelection": {
       "label": "Seiten bearbeiten",
-      "selectAll": "Select all",
-      "unselectAll": "Unselect all",
-      "selectAtLeastOne": "Select at least one page.",
-      "shiftHint": "Shift + click to select a range.",
+      "selectAll": "Alle auswählen",
+      "unselectAll": "Auswahl aufheben",
+      "selectAtLeastOne": "Wähle mindestens eine Seite aus.",
+      "shiftHint": "Umschalt + Klick, um einen Bereich auszuwählen.",
       "rotateLeft": "Nach links drehen",
       "rotateRight": "Nach rechts drehen",
       "resetAll": "Alles zurücksetzen",
@@ -1247,17 +1247,18 @@
     }
   },
   "documentInfo": {
-    "pages": "Pages",
-    "pageSize": "Page Size",
-    "embeddedImages": "Embedded Images",
-    "pdfVersion": "PDF Version"
+    "pages": "Seiten",
+    "pageSize": "Seitengröße",
+    "embeddedImages": "Eingebettete Bilder",
+    "pdfVersion": "PDF-Version"
   },
   "pdfViewer": {
-    "previousPage": "Previous page",
-    "nextPage": "Next page",
+    "previousPage": "Vorherige Seite",
+    "currentPage": "Aktuelle Seite",
+    "nextPage": "Nächste Seite",
     "pageOf": "{{current}} / {{total}}",
-    "zoomIn": "Zoom in",
-    "zoomOut": "Zoom out",
-    "resetZoom": "Reset zoom"
+    "zoomIn": "Vergrößern",
+    "zoomOut": "Verkleinern",
+    "resetZoom": "Zoom zurücksetzen"
   }
 }

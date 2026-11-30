@@ -151,9 +151,9 @@
       "standardOutput": "Его место сохранения и шаблон имени файла задаются в разделе «<setting>Вывод</setting>».",
       "cannotDeleteStandard": "Стандартный пресет нельзя удалить.",
       "newFromContract": "Новый из контракта",
-      "isDefault_document": "Default for new documents. Select to use the Standard preset instead.",
-      "setDefault_document": "Set as default for new documents",
-      "empty_document": "There are no document presets yet. Adjust the settings of a document and select the plus button next to the Preset menu to save them as a preset."
+      "isDefault_document": "По умолчанию для новых документов. Выберите, чтобы использовать вместо этого пресет «Стандартный».",
+      "setDefault_document": "Сделать по умолчанию для новых документов",
+      "empty_document": "Пресетов документов пока нет. Настройте документ и нажмите кнопку «+» рядом с меню пресетов, чтобы сохранить настройки как пресет."
     },
     "dropZone": {
       "turnOnTrayIcon_macos": "Зона перетаскивания находится в строке меню. Сначала включите «<setting>Показывать значок в строке меню</setting>» в разделе «Основные».",
@@ -173,8 +173,8 @@
         "description_video": "Параметры для видео.",
         "description_image": "Параметры для изображений.",
         "description_audio": "Параметры для аудиофайлов.",
-        "title_document": "Document preset",
-        "description_document": "Settings used for PDF documents."
+        "title_document": "Пресет документов",
+        "description_document": "Настройки для документов."
       },
       "clipboard": {
         "title": "Буфер обмена",
@@ -203,7 +203,7 @@
         "preset_video": "Видео",
         "preset_image": "Изображения",
         "preset_audio": "Аудио",
-        "preset_document": "Documents"
+        "preset_document": "Документы"
       }
     },
     "output": {
@@ -494,8 +494,8 @@
       "placeholder_audio": "например, Подкаст",
       "nameTaken": "Пресет с таким названием уже существует.",
       "hint": "Пресеты можно переименовывать, упорядочивать и удалять в настройках, в разделе «<setting>Пресеты</setting>».",
-      "title_document": "Save Document Preset",
-      "placeholder_document": "e.g. Ebook 150 DPI"
+      "title_document": "Сохранить пресет документа",
+      "placeholder_document": "например, Электронная книга 150 DPI"
     },
     "updated": "Пресет «{{name}}» обновлён.",
     "saved": "Пресет «{{name}}» сохранён.",
@@ -779,8 +779,8 @@
     "addMoreTooltip": "Добавить ещё файлы. Файлы также можно перетащить или вставить.",
     "addMoreMedia": "Добавить ещё файлы",
     "addMore": "Добавить",
-    "compressed_documents": "Compressed Documents",
-    "label_documents": "Documents",
+    "compressed_documents": "Сжатые документы",
+    "label_documents": "Документы",
     "previewOutput": "Предпросмотр"
   },
   "preview": {
@@ -1006,10 +1006,10 @@
       "video": "Видео",
       "audio": "Аудио",
       "others": "Прочее",
-      "document": "Document"
+      "document": "Документ"
     },
     "noAudio": "Звук не найден",
-    "document": "Document Settings"
+    "document": "Настройки документа"
   },
   "quality": {
     "unsupportedAudio": "Выбранный аудиоформат или кодек не поддерживает настройку качества.",
@@ -1232,45 +1232,45 @@
   },
   "documentSettings": {
     "imageDpi": {
-      "label": "Image Resolution:",
+      "label": "Разрешение изображений:",
       "options": {
         "original": "Original (keep resolution)",
-        "printer": "300 DPI (High / Print)",
-        "ebook": "150 DPI (Balanced / Ebook)",
-        "screen": "72 DPI (Compact / Screen)"
+        "printer": "300 DPI (Высокое / Печать)",
+        "ebook": "150 DPI (Сбалансированное / Электронная книга)",
+        "screen": "72 DPI (Компактное / Экран)"
       }
     },
     "grayscale": {
       "label": "Grayscale images",
-      "hint": "Convert embedded color images to grayscale for smaller PDFs (great for scans and documents)."
+      "hint": "Преобразовать встроенные цветные изображения в оттенки серого для уменьшения размера файлов (подходит для сканов и документов)."
     },
     "stripExtras": {
-      "title": "Strip Extras",
+      "title": "Удалить дополнительные данные",
       "thumbnails": "Strip page thumbnails",
       "annotations": "Strip annotations & comments",
       "bookmarks": "Strip bookmarks"
     },
     "metadata": {
-      "editTitle": "Edit Document Metadata",
+      "editTitle": "Изменить метаданные документа",
       "fields": {
-        "title": "Title",
-        "author": "Author",
-        "subject": "Subject",
-        "keywords": "Keywords"
+        "title": "Название",
+        "author": "Автор",
+        "subject": "Тема",
+        "keywords": "Ключевые слова"
       },
       "placeholders": {
-        "title": "e.g. Quarterly Report",
-        "author": "e.g. Jane Doe",
-        "subject": "e.g. Annual summary",
-        "keywords": "e.g. report, finance"
+        "title": "например, Квартальный отчёт",
+        "author": "например, Иван Иванов",
+        "subject": "например, Годовой итог",
+        "keywords": "например, отчёт, финансы"
       }
     },
     "pageSelection": {
       "label": "Изменить страницы",
-      "selectAll": "Select all",
-      "unselectAll": "Unselect all",
-      "selectAtLeastOne": "Select at least one page.",
-      "shiftHint": "Shift + click to select a range.",
+      "selectAll": "Выбрать все",
+      "unselectAll": "Снять выделение со всех",
+      "selectAtLeastOne": "Выберите хотя бы одну страницу.",
+      "shiftHint": "Shift + щелчок, чтобы выбрать диапазон.",
       "rotateLeft": "Повернуть влево",
       "rotateRight": "Повернуть вправо",
       "resetAll": "Сбросить всё",
@@ -1283,17 +1283,18 @@
     }
   },
   "documentInfo": {
-    "pages": "Pages",
-    "pageSize": "Page Size",
-    "embeddedImages": "Embedded Images",
-    "pdfVersion": "PDF Version"
+    "pages": "Страницы",
+    "pageSize": "Размер страницы",
+    "embeddedImages": "Встроенные изображения",
+    "pdfVersion": "Версия PDF"
   },
   "pdfViewer": {
-    "previousPage": "Previous page",
-    "nextPage": "Next page",
+    "previousPage": "Предыдущая страница",
+    "currentPage": "Текущая страница",
+    "nextPage": "Следующая страница",
     "pageOf": "{{current}} / {{total}}",
-    "zoomIn": "Zoom in",
-    "zoomOut": "Zoom out",
-    "resetZoom": "Reset zoom"
+    "zoomIn": "Увеличить",
+    "zoomOut": "Уменьшить",
+    "resetZoom": "Сбросить масштаб"
   }
 }

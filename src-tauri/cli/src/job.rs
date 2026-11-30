@@ -253,6 +253,22 @@ fn is_file_output(path: &Path, settings: &Settings) -> bool {
         })
 }
 
+fn is_office_extension(extension: &str) -> bool {
+    matches!(extension, "docx" | "pptx" | "xlsx")
+}
+
+/// Whether `--output=` names a file in the same Office format as its single input (Office
+/// documents are saved in their own format only)
+fn is_own_office_output(path: &Path, inputs: &[PathBuf]) -> bool {
+    let Some(extension) = extension_of(path) else {
+        return false;
+    };
+    !path.is_dir()
+        && is_office_extension(&extension)
+        && inputs.len() == 1
+        && extension_of(&inputs[0]).as_deref() == Some(extension.as_str())
+}
+
 /// The folder a media would be saved in (see `saveQueueOutput` in the app)
 fn destination_folder(
     file_path: &str,
@@ -444,7 +460,10 @@ pub async fn run(
     let output_file = options
         .output
         .as_ref()
-        .filter(|path| !options.output_is_folder && is_file_output(path, &settings))
+        .filter(|path| {
+            !options.output_is_folder
+                && (is_file_output(path, &settings) || is_own_office_output(path, &options.inputs))
+        })
         .cloned();
     let mut convert_to_extension: Option<String> = None;
     if let Some(path) = &output_file {
@@ -457,11 +476,16 @@ pub async fn run(
         }
         let media_type = files[0]["mediaType"].as_str().unwrap_or("video");
         let extension = extension_of(path).unwrap_or_default();
-        let allowed = settings
-            .output_extensions
-            .get(media_type)
-            .cloned()
-            .unwrap_or_default();
+        let input_extension = extension_of(&options.inputs[0]).unwrap_or_default();
+        let allowed = if media_type == "document" && is_office_extension(&input_extension) {
+            vec![input_extension]
+        } else {
+            settings
+                .output_extensions
+                .get(media_type)
+                .cloned()
+                .unwrap_or_default()
+        };
         if !allowed.contains(&extension) {
             let media = match media_type {
                 "image" => "An image",
@@ -771,5 +795,35 @@ fn apply_item(file: &mut FileResult, item: &Value) {
     .to_string();
     if file.status == "notSaved" {
         file.error = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn office_file_outputs_keep_their_own_format() {
+        let input = vec![PathBuf::from("/tmp/report.docx")];
+        assert!(is_own_office_output(Path::new("/tmp/copy.docx"), &input));
+        assert!(!is_own_office_output(Path::new("/tmp/copy.pdf"), &input));
+        assert!(!is_own_office_output(Path::new("/tmp/copy.pptx"), &input));
+    }
+
+    #[test]
+    fn office_output_rule_needs_one_input_of_the_same_format() {
+        let two = vec![PathBuf::from("/tmp/a.docx"), PathBuf::from("/tmp/b.docx")];
+        assert!(!is_own_office_output(Path::new("/tmp/copy.docx"), &two));
+        let pdf = vec![PathBuf::from("/tmp/a.pdf")];
+        assert!(!is_own_office_output(Path::new("/tmp/copy.docx"), &pdf));
+    }
+
+    #[test]
+    fn office_extensions_are_recognized() {
+        assert!(is_office_extension("docx"));
+        assert!(is_office_extension("pptx"));
+        assert!(is_office_extension("xlsx"));
+        assert!(!is_office_extension("pdf"));
+        assert!(!is_office_extension("doc"));
     }
 }

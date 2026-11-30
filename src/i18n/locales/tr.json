@@ -149,9 +149,9 @@
       "standardOutput": "Kaydetme konumu ve dosya adlandırma <setting>Çıktı</setting> bölümünde ayarlanır.",
       "cannotDeleteStandard": "Standart ön ayar silinemez.",
       "newFromContract": "Sözleşmeden yeni",
-      "isDefault_document": "Default for new documents. Select to use the Standard preset instead.",
-      "setDefault_document": "Set as default for new documents",
-      "empty_document": "There are no document presets yet. Adjust the settings of a document and select the plus button next to the Preset menu to save them as a preset."
+      "isDefault_document": "Yeni belgeler için varsayılan. Bunun yerine Standart ön ayarı kullanmak için seçin.",
+      "setDefault_document": "Yeni belgeler için varsayılan olarak ayarla",
+      "empty_document": "Henüz belge ön ayarı yok. Bir belgenin ayarlarını düzenleyin ve bunları ön ayar olarak kaydetmek için Ön ayar menüsünün yanındaki artı düğmesine tıklayın."
     },
     "dropZone": {
       "turnOnTrayIcon_macos": "Bırakma alanı menü çubuğundadır. Önce Genel’de “<setting>Menü çubuğu simgesini göster</setting>” seçeneğini açın.",
@@ -171,8 +171,8 @@
         "description_video": "Videolar için kullanılan ayarlar.",
         "description_image": "Görüntüler için kullanılan ayarlar.",
         "description_audio": "Ses dosyaları için kullanılan ayarlar.",
-        "title_document": "Document preset",
-        "description_document": "Settings used for PDF documents."
+        "title_document": "Belge ön ayarı",
+        "description_document": "Belgeler için kullanılan ayarlar."
       },
       "clipboard": {
         "title": "Pano",
@@ -201,7 +201,7 @@
         "preset_video": "Videolar",
         "preset_image": "Görüntüler",
         "preset_audio": "Ses",
-        "preset_document": "Documents"
+        "preset_document": "Belgeler"
       }
     },
     "output": {
@@ -492,8 +492,8 @@
       "placeholder_audio": "ör. Podcast",
       "nameTaken": "Bu ada sahip bir ön ayar zaten var.",
       "hint": "Ön ayarlar, Ayarlar’da <setting>Ön Ayarlar</setting> altında yeniden adlandırılabilir, yeniden sıralanabilir ve silinebilir.",
-      "title_document": "Save Document Preset",
-      "placeholder_document": "e.g. Ebook 150 DPI"
+      "title_document": "Belge Ön Ayarını Kaydet",
+      "placeholder_document": "ör. E-kitap 150 DPI"
     },
     "updated": "“{{name}}” ön ayarı güncellendi.",
     "saved": "“{{name}}” ön ayarı kaydedildi.",
@@ -765,8 +765,8 @@
     "addMoreTooltip": "Daha fazla medya ekleyin. Dosyaları bırakabilir veya yapıştırabilirsiniz.",
     "addMoreMedia": "Daha fazla medya ekle",
     "addMore": "Daha fazla ekle",
-    "compressed_documents": "Compressed Documents",
-    "label_documents": "Documents",
+    "compressed_documents": "Sıkıştırılmış Belgeler",
+    "label_documents": "Belgeler",
     "previewOutput": "Çıktıyı önizle"
   },
   "preview": {
@@ -976,10 +976,10 @@
       "video": "Video",
       "audio": "Ses",
       "others": "Diğer",
-      "document": "Document"
+      "document": "Belge"
     },
     "noAudio": "Ses bulunamadı",
-    "document": "Document Settings"
+    "document": "Belge Ayarları"
   },
   "quality": {
     "unsupportedAudio": "Seçilen ses biçimi veya kodlayıcı kalite ayarını desteklemiyor.",
@@ -1196,45 +1196,45 @@
   },
   "documentSettings": {
     "imageDpi": {
-      "label": "Image Resolution:",
+      "label": "Görüntü Çözünürlüğü:",
       "options": {
         "original": "Original (keep resolution)",
-        "printer": "300 DPI (High / Print)",
-        "ebook": "150 DPI (Balanced / Ebook)",
-        "screen": "72 DPI (Compact / Screen)"
+        "printer": "300 DPI (Yüksek / Baskı)",
+        "ebook": "150 DPI (Dengeli / E-kitap)",
+        "screen": "72 DPI (Kompakt / Ekran)"
       }
     },
     "grayscale": {
       "label": "Grayscale images",
-      "hint": "Convert embedded color images to grayscale for smaller PDFs (great for scans and documents)."
+      "hint": "Daha küçük dosyalar için gömülü renkli görüntüleri gri tonlamaya dönüştürür (taramalar ve belgeler için idealdir)."
     },
     "stripExtras": {
-      "title": "Strip Extras",
+      "title": "Ekstraları Kaldır",
       "thumbnails": "Strip page thumbnails",
       "annotations": "Strip annotations & comments",
       "bookmarks": "Strip bookmarks"
     },
     "metadata": {
-      "editTitle": "Edit Document Metadata",
+      "editTitle": "Belge Üst Verisini Düzenle",
       "fields": {
-        "title": "Title",
-        "author": "Author",
-        "subject": "Subject",
-        "keywords": "Keywords"
+        "title": "Başlık",
+        "author": "Yazar",
+        "subject": "Konu",
+        "keywords": "Anahtar Kelimeler"
       },
       "placeholders": {
-        "title": "e.g. Quarterly Report",
-        "author": "e.g. Jane Doe",
-        "subject": "e.g. Annual summary",
-        "keywords": "e.g. report, finance"
+        "title": "ör. Üç Aylık Rapor",
+        "author": "ör. Ahmet Yılmaz",
+        "subject": "ör. Yıllık özet",
+        "keywords": "ör. rapor, finans"
       }
     },
     "pageSelection": {
       "label": "Sayfaları düzenle",
-      "selectAll": "Select all",
-      "unselectAll": "Unselect all",
-      "selectAtLeastOne": "Select at least one page.",
-      "shiftHint": "Shift + click to select a range.",
+      "selectAll": "Tümünü seç",
+      "unselectAll": "Tümünün seçimini kaldır",
+      "selectAtLeastOne": "En az bir sayfa seçin.",
+      "shiftHint": "Aralık seçmek için Shift + tıklayın.",
       "rotateLeft": "Sola döndür",
       "rotateRight": "Sağa döndür",
       "resetAll": "Tümünü sıfırla",
@@ -1247,17 +1247,18 @@
     }
   },
   "documentInfo": {
-    "pages": "Pages",
-    "pageSize": "Page Size",
-    "embeddedImages": "Embedded Images",
-    "pdfVersion": "PDF Version"
+    "pages": "Sayfalar",
+    "pageSize": "Sayfa Boyutu",
+    "embeddedImages": "Gömülü Görüntüler",
+    "pdfVersion": "PDF Sürümü"
   },
   "pdfViewer": {
-    "previousPage": "Previous page",
-    "nextPage": "Next page",
+    "previousPage": "Önceki sayfa",
+    "currentPage": "Geçerli sayfa",
+    "nextPage": "Sonraki sayfa",
     "pageOf": "{{current}} / {{total}}",
-    "zoomIn": "Zoom in",
-    "zoomOut": "Zoom out",
-    "resetZoom": "Reset zoom"
+    "zoomIn": "Yakınlaştır",
+    "zoomOut": "Uzaklaştır",
+    "resetZoom": "Yakınlaştırmayı sıfırla"
   }
 }
