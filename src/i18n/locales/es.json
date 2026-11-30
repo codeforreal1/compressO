@@ -354,6 +354,9 @@
       "missingOriginal": "El archivo original se movió o eliminó.",
       "notSaved": "Este resultado no se guardó.",
       "fileCount": "Archivos: {{count}}",
+      "pageOutputs_one": "{{count}} página",
+      "pageOutputs_other": "{{count}} páginas",
+      "pageOutputs_many": "{{count}} páginas",
       "showFiles": "Mostrar los archivos de {{name}}",
       "hideFiles": "Ocultar los archivos de {{name}}",
       "stats": {
@@ -1210,6 +1213,11 @@
       "create": "Crear preajuste",
       "invalidJson": "JSON no válido: {{message}}",
       "readFailed": "No se pudo leer el archivo del contrato."
+    },
+    "modify": {
+      "notPdf": "Este contrato cambia páginas del PDF, así que solo se puede aplicar a un PDF.",
+      "unknownPages": "No se pudieron leer las páginas del PDF, así que no se aplicaron los cambios de páginas del contrato.",
+      "pageOutOfRange": "El contrato cambia páginas que este PDF no tiene. El contrato no se aplicó."
     }
   },
   "documentSettings": {

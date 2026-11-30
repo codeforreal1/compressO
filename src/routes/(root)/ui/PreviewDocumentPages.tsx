@@ -30,6 +30,8 @@ import {
 } from '@/tauri/commands/fs'
 import type { DocumentPageOutputItem } from '@/types/app'
 import { zoomInStaggerAnimation } from '@/utils/animation'
+import { glassEdge } from '@/utils/glass'
+import { cn } from '@/utils/tailwind'
 import ExitMedia from './ExitMedia'
 import OutputSizeSummary from './OutputSizeSummary'
 import { appProxy } from '../-state'
@@ -259,7 +261,11 @@ function PreviewDocumentPages({
                       setPreviewPage(page)
                     }
                   }}
-                  className="relative min-w-0 cursor-pointer overflow-hidden rounded-xl border-1 border-primary"
+                  className={cn(
+                    'relative min-w-0 cursor-pointer overflow-hidden rounded-xl transition-colors',
+                    glassEdge,
+                    'hover:border-zinc-300 dark:hover:border-white/20',
+                  )}
                 >
                   <Card
                     className="w-full min-w-0 bg-zinc-100/5 dark:bg-zinc-900 rounded-none overflow-hidden"

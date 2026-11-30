@@ -353,6 +353,8 @@
       "missingOriginal": "元のファイルは移動または削除されました。",
       "notSaved": "この出力は保存されていません。",
       "fileCount": "ファイル：{{count}}",
+      "pageOutputs_one": "{{count}} ページ",
+      "pageOutputs_other": "{{count}} ページ",
       "showFiles": "{{name}} のファイルを表示",
       "hideFiles": "{{name}} のファイルを隠す",
       "stats": {
@@ -1192,6 +1194,11 @@
       "create": "プリセットを作成",
       "invalidJson": "無効な JSON: {{message}}",
       "readFailed": "コントラクトファイルを読み込めませんでした。"
+    },
+    "modify": {
+      "notPdf": "このコントラクトは PDF のページを変更するため、PDF にのみ適用できます。",
+      "unknownPages": "PDF のページを読み取れなかったため、コントラクトのページ変更は適用されませんでした。",
+      "pageOutOfRange": "この PDF に存在しないページがコントラクトで指定されています。コントラクトは適用されませんでした。"
     }
   },
   "documentSettings": {

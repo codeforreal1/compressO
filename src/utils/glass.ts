@@ -53,6 +53,13 @@ export const glassMenuItem = cn(
 export const glassBorder = 'border border-zinc-200 dark:border-white/10'
 
 /**
+ * A card or panel's quiet edge. The hairline is enough over the app's own background, but on the
+ * tinted window the page behind is translucent & can be any color, so `.glass-edge` (see
+ * `global.css`) gives it more contrast & a shadow there.
+ */
+export const glassEdge = cn(glassBorder, 'glass-edge')
+
+/**
  * HeroUI `classNames` with the app's look added: the app's classes per slot, then those passed (so
  * a screen's own classes still win)
  */

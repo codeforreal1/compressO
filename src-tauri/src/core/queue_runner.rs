@@ -2341,61 +2341,32 @@ async fn compress_queue_item(app_handle: &AppHandle, item: &DropQueueItem) -> bo
         }
     });
 
-    if !clips.is_empty() {
-        let entries: Vec<HistoryEntry> = clips
-            .iter()
-            .enumerate()
-            .map(|(index, clip)| HistoryEntry {
-                id: format!("{}:clip-{}:{}", item.id, clip.index, completed_at),
-                completed_at,
-                media_type: String::from("video"),
-                source: String::from(history_source),
-                watch_folder_name: item.watch_folder_name.clone(),
-                group_id: Some(item.group_id.clone()),
-                folder_name: folder_name.clone(),
-                relative_dir: if item.relative_dir.is_empty() {
-                    None
-                } else {
-                    Some(item.relative_dir.clone())
-                },
-                original_path: item.path.clone(),
-                original_size: if clip.index == 1 {
-                    Some(prepared.original_size)
-                } else {
-                    None
-                },
-                output_path: saved_paths_for_history.get(index).cloned(),
-                output_size: clip.file_metadata.as_ref().map(|m| m.size),
-                preset_name: history_preset_name.clone(),
-                contract: Some(prepared.contract.clone()),
-            })
-            .collect();
-        history::add_entries(app_handle, entries);
-    } else {
-        history::add_entries(
-            app_handle,
-            vec![HistoryEntry {
-                id: format!("{}:{}", item.id, completed_at),
-                completed_at,
-                media_type: String::from(prepared.media_type),
-                source: String::from(history_source),
-                watch_folder_name: item.watch_folder_name.clone(),
-                group_id: Some(item.group_id.clone()),
-                folder_name,
-                relative_dir: if item.relative_dir.is_empty() {
-                    None
-                } else {
-                    Some(item.relative_dir.clone())
-                },
-                original_path: item.path.clone(),
-                original_size: Some(prepared.original_size),
-                output_path: saved_paths_for_history.first().cloned(),
-                output_size: Some(output_meta.size),
-                preset_name: history_preset_name,
-                contract: Some(prepared.contract.clone()),
-            }],
-        );
-    }
+    // One entry per compression, even with many files (video clips, PDF pages): it names the first
+    // file saved, gives their total size, & counts them
+    history::add_entries(
+        app_handle,
+        vec![HistoryEntry {
+            id: format!("{}:{}", item.id, completed_at),
+            completed_at,
+            media_type: String::from(prepared.media_type),
+            source: String::from(history_source),
+            watch_folder_name: item.watch_folder_name.clone(),
+            group_id: Some(item.group_id.clone()),
+            folder_name,
+            relative_dir: if item.relative_dir.is_empty() {
+                None
+            } else {
+                Some(item.relative_dir.clone())
+            },
+            original_path: item.path.clone(),
+            original_size: Some(prepared.original_size),
+            output_path: saved_paths_for_history.first().cloned(),
+            output_size: Some(output_size),
+            output_count: output_files.len() as u32,
+            preset_name: history_preset_name,
+            contract: Some(prepared.contract.clone()),
+        }],
+    );
 
     match save_outcome {
         SaveOutcome::Saved {

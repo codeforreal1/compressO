@@ -77,6 +77,7 @@ const {
   getContractJsonSchema,
   presetToContract,
   validateAndNormalizeContract,
+  validateDocumentModifyForMedia,
   videoConfigToContract,
 } = contract
 
@@ -216,6 +217,55 @@ test('document contracts save pages as images and change pages for one PDF', () 
     { mode: 'oneShot' },
   )
   assert.equal(targetImages.ok, false, 'target size cannot be met with images')
+})
+
+test('page changes are checked against the PDF they are applied to', () => {
+  const pdf = { pageCount: 10, isPdf: true }
+  assert.deepEqual(
+    validateDocumentModifyForMedia(
+      { pages: [1, 3, 10], rotate: { 5: 90 }, split: true },
+      pdf,
+    ),
+    [],
+    'pages inside the PDF should be accepted',
+  )
+  assert.deepEqual(validateDocumentModifyForMedia({}, pdf), [])
+  assert.deepEqual(validateDocumentModifyForMedia(null, pdf), [])
+
+  const tooMany = validateDocumentModifyForMedia({ pages: [1, 11, 15] }, pdf)
+  assert.equal(tooMany.length, 2, 'each missing page should be reported')
+  assert.ok(tooMany.every((issue) => issue.code === 'pageOutOfRange'))
+  assert.equal(tooMany[0].path, '/settings/modify/pages/1')
+  assert.equal(tooMany[1].path, '/settings/modify/pages/2')
+
+  const pageZero = validateDocumentModifyForMedia({ pages: [0] }, pdf)
+  assert.equal(pageZero.length, 1, 'page 0 does not exist')
+
+  const rotated = validateDocumentModifyForMedia({ rotate: { 12: 90 } }, pdf)
+  assert.equal(rotated.length, 1)
+  assert.equal(rotated[0].path, '/settings/modify/rotate/12')
+  assert.equal(rotated[0].code, 'pageOutOfRange')
+
+  const notPdf = validateDocumentModifyForMedia(
+    { pages: [1] },
+    { pageCount: 10, isPdf: false },
+  )
+  assert.equal(notPdf[0].code, 'unsupportedMedia')
+
+  const unknown = validateDocumentModifyForMedia(
+    { split: true },
+    { pageCount: null, isPdf: true },
+  )
+  assert.equal(unknown[0].code, 'unknownPageCount')
+
+  assert.deepEqual(
+    validateDocumentModifyForMedia(
+      { pages: [] },
+      { pageCount: null, isPdf: false },
+    ),
+    [],
+    'an empty modify has nothing to check',
+  )
 })
 
 test('round-trips full custom video, image, and audio preset contracts', () => {

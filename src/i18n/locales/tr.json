@@ -353,6 +353,8 @@
       "missingOriginal": "Orijinal dosya taşındı veya silindi.",
       "notSaved": "Bu çıktı kaydedilmedi.",
       "fileCount": "Dosyalar: {{count}}",
+      "pageOutputs_one": "{{count}} sayfa",
+      "pageOutputs_other": "{{count}} sayfa",
       "showFiles": "{{name}} dosyalarını göster",
       "hideFiles": "{{name}} dosyalarını gizle",
       "stats": {
@@ -1192,6 +1194,11 @@
       "create": "Ön ayar oluştur",
       "invalidJson": "Geçersiz JSON: {{message}}",
       "readFailed": "Sözleşme dosyası okunamadı."
+    },
+    "modify": {
+      "notPdf": "Bu sözleşme PDF sayfalarını değiştiriyor, bu yüzden yalnızca bir PDF’ye uygulanabilir.",
+      "unknownPages": "PDF’nin sayfaları okunamadı, bu yüzden sözleşmenin sayfa değişiklikleri uygulanmadı.",
+      "pageOutOfRange": "Sözleşme, bu PDF’de olmayan sayfaları değiştiriyor. Sözleşme uygulanmadı."
     }
   },
   "documentSettings": {

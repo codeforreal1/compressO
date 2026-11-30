@@ -1032,73 +1032,81 @@ async fn save_session_outputs_headless(
                 continue;
             }
 
-            if let Some(clips) = cf.get_mut("clips").and_then(|v| v.as_array_mut()) {
-                if !clips.is_empty() {
-                    for clip in clips.iter_mut() {
-                        let idx = clip.get("index").and_then(|v| v.as_u64()).unwrap_or(1);
-                        let cid = format!("{}:{}:clip-{}", session.batch_id, media_id, idx);
-                        clip["historyId"] = json!(cid);
-                        history_entries.push(HistoryEntry {
-                            id: cid,
-                            completed_at,
-                            media_type: String::from("video"),
-                            source: String::from("main"),
-                            watch_folder_name: None,
-                            group_id: Some(session.batch_id.clone()),
-                            folder_name: folder_name.clone(),
-                            relative_dir: if rel_dir.is_empty() {
-                                None
-                            } else {
-                                Some(rel_dir.clone())
-                            },
-                            original_path: orig_path.clone(),
-                            original_size: if idx == 1 { orig_size } else { None },
-                            output_path: if clip.get("isSaved").and_then(|v| v.as_bool())
-                                == Some(true)
-                            {
-                                clip.get("savedPath")
-                                    .and_then(|v| v.as_str())
-                                    .map(str::to_string)
-                            } else {
-                                None
-                            },
-                            output_size: clip.get("sizeInBytes").and_then(|v| v.as_u64()),
-                            preset_name: preset_name.clone(),
-                            contract: item_contract.clone(),
-                        });
-                    }
-                    continue;
-                }
-            }
+            // Clips are one compression: the entry names the first saved clip & counts them all
+            let clip_stats = cf
+                .get("clips")
+                .and_then(|v| v.as_array())
+                .filter(|clips| !clips.is_empty())
+                .map(|clips| {
+                    let first_saved = clips.iter().find_map(|clip| {
+                        if clip.get("isSaved").and_then(|v| v.as_bool()) != Some(true) {
+                            return None;
+                        }
+                        clip.get("savedPath").and_then(|v| v.as_str()).map(str::to_string)
+                    });
+                    let output_size: u64 = clips
+                        .iter()
+                        .filter_map(|clip| clip.get("sizeInBytes").and_then(|v| v.as_u64()))
+                        .sum();
+                    (first_saved, output_size, clips.len() as u32)
+                });
 
             let hid = format!("{}:{}", session.batch_id, media_id);
-            cf.insert(String::from("historyId"), json!(hid));
-            history_entries.push(HistoryEntry {
-                id: hid,
-                completed_at,
-                media_type: String::from(mtype),
-                source: String::from("main"),
-                watch_folder_name: None,
-                group_id: Some(session.batch_id.clone()),
-                folder_name,
-                relative_dir: if rel_dir.is_empty() {
-                    None
-                } else {
-                    Some(rel_dir)
-                },
-                original_path: orig_path,
-                original_size: orig_size,
-                output_path: if cf.get("isSaved").and_then(|v| v.as_bool()) == Some(true) {
-                    cf.get("savedPath")
-                        .and_then(|v| v.as_str())
-                        .map(str::to_string)
-                } else {
-                    None
-                },
-                output_size: cf.get("sizeInBytes").and_then(|v| v.as_u64()),
-                preset_name,
-                contract: item_contract,
-            });
+            cf.insert(String::from("historyId"), json!(&hid));
+            match clip_stats {
+                Some((output_path, output_size, output_count)) => {
+                    history_entries.push(HistoryEntry {
+                        id: hid,
+                        completed_at,
+                        media_type: String::from("video"),
+                        source: String::from("main"),
+                        watch_folder_name: None,
+                        group_id: Some(session.batch_id.clone()),
+                        folder_name,
+                        relative_dir: if rel_dir.is_empty() {
+                            None
+                        } else {
+                            Some(rel_dir)
+                        },
+                        original_path: orig_path,
+                        original_size: orig_size,
+                        output_path,
+                        output_size: Some(output_size),
+                        output_count,
+                        preset_name,
+                        contract: item_contract,
+                    });
+                }
+                None => {
+                    history_entries.push(HistoryEntry {
+                        id: hid,
+                        completed_at,
+                        media_type: String::from(mtype),
+                        source: String::from("main"),
+                        watch_folder_name: None,
+                        group_id: Some(session.batch_id.clone()),
+                        folder_name,
+                        relative_dir: if rel_dir.is_empty() {
+                            None
+                        } else {
+                            Some(rel_dir)
+                        },
+                        original_path: orig_path,
+                        original_size: orig_size,
+                        output_path: if cf.get("isSaved").and_then(|v| v.as_bool()) == Some(true) {
+                            cf.get("savedPath")
+                                .and_then(|v| v.as_str())
+                                .map(str::to_string)
+                        } else {
+                            None
+                        },
+                        output_size: cf.get("sizeInBytes").and_then(|v| v.as_u64()),
+                        output_count: 1,
+                        preset_name,
+                        contract: item_contract,
+                    });
+                }
+            }
         }
     }
     if !history_entries.is_empty() {

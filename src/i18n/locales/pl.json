@@ -355,6 +355,10 @@
       "missingOriginal": "Oryginalny plik został przeniesiony lub usunięty.",
       "notSaved": "Ten wynik nie został zapisany.",
       "fileCount": "Pliki: {{count}}",
+      "pageOutputs_one": "{{count}} strona",
+      "pageOutputs_other": "{{count}} stron",
+      "pageOutputs_few": "{{count}} strony",
+      "pageOutputs_many": "{{count}} stron",
       "showFiles": "Pokaż pliki z {{name}}",
       "hideFiles": "Ukryj pliki z {{name}}",
       "stats": {
@@ -1228,6 +1232,11 @@
       "create": "Utwórz preset",
       "invalidJson": "Nieprawidłowy JSON: {{message}}",
       "readFailed": "Nie udało się odczytać pliku kontraktu."
+    },
+    "modify": {
+      "notPdf": "Ten kontrakt zmienia strony PDF, więc można go zastosować tylko do pliku PDF.",
+      "unknownPages": "Nie udało się odczytać stron PDF, więc zmiany stron z kontraktu nie zostały zastosowane.",
+      "pageOutOfRange": "Kontrakt zmienia strony, których nie ma w tym PDF. Kontrakt nie został zastosowany."
     }
   },
   "documentSettings": {

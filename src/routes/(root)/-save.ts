@@ -82,12 +82,6 @@ async function saveVideoClips(
       firstSavedPath ??= savedPath
       lastSavedPath = savedPath
       savedCount++
-      recordSavedOutput(
-        clip,
-        clip.historyId
-          ? (mediaFile?.id ?? null)
-          : `${mediaFile?.id ?? ''}:clip-${clip.index}`,
-      )
     } catch (_) {
       clip.isSaving = false
       failedCount++
@@ -102,6 +96,8 @@ async function saveVideoClips(
       clips.length > 0 && clips.every((clip) => clip.isSaved)
     currentFile.savedPath =
       clips.find((clip) => clip.savedPath)?.savedPath ?? currentFile.savedPath
+    // One history entry for the compression, pointing at its first saved clip
+    recordSavedOutput(currentFile, mediaFile?.id)
   }
 
   return { savedCount, failedCount, firstSavedPath, lastSavedPath }
@@ -159,6 +155,8 @@ async function saveDocumentPageOutputs(
       pages.length > 0 && pages.every((page) => page.isSaved)
     currentFile.savedPath =
       pages.find((page) => page.savedPath)?.savedPath ?? currentFile.savedPath
+    // One history entry for the compression, pointing at its first saved page
+    recordSavedOutput(currentFile, mediaFile?.id)
   }
 
   return { savedCount, failedCount, firstSavedPath, lastSavedPath }

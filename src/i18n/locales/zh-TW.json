@@ -353,6 +353,8 @@
       "missingOriginal": "原始檔案已被移動或刪除。",
       "notSaved": "此輸出未儲存。",
       "fileCount": "檔案：{{count}}",
+      "pageOutputs_one": "{{count}} 頁",
+      "pageOutputs_other": "{{count}} 頁",
       "showFiles": "顯示 {{name}} 中的檔案",
       "hideFiles": "隱藏 {{name}} 中的檔案",
       "stats": {
@@ -1192,6 +1194,11 @@
       "create": "建立預設",
       "invalidJson": "無效的 JSON：{{message}}",
       "readFailed": "無法讀取契約檔案。"
+    },
+    "modify": {
+      "notPdf": "此契約會變更 PDF 頁面，因此只能套用於 PDF。",
+      "unknownPages": "無法讀取 PDF 的頁面，因此未套用契約的頁面變更。",
+      "pageOutOfRange": "契約變更了此 PDF 中不存在的頁面。未套用契約。"
     }
   },
   "documentSettings": {

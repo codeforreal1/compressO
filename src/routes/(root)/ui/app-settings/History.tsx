@@ -230,7 +230,10 @@ function SizeChange({
   )
 }
 
-/** Where an entry came from, & its preset, e.g. "Drop zone · Web" */
+/**
+ * Where an entry came from & its preset, e.g. "Drop zone · Web", & how many files it produced when
+ * it made several (video clips, PDF pages): one row is one compression, not one file.
+ */
 function describeEntry(entry: HistoryEntry, date: string) {
   const source =
     entry.source === 'watchedFolder'
@@ -242,9 +245,19 @@ function describeEntry(entry: HistoryEntry, date: string) {
         : entry.source === 'commandLine'
           ? i18n.t('settings.history.source_commandLine')
           : i18n.t('settings.history.source_main')
-  return [date, source, entry.presetName ?? i18n.t('presets.standard')].join(
-    ' · ',
-  )
+  const outputCount = entry.outputCount ?? 0
+  return [
+    date,
+    source,
+    entry.presetName ?? i18n.t('presets.standard'),
+    ...(outputCount > 1
+      ? [
+          entry.mediaType === 'document'
+            ? i18n.t('settings.history.pageOutputs', { count: outputCount })
+            : i18n.t('clips.count', { count: outputCount }),
+        ]
+      : []),
+  ].join(' · ')
 }
 
 const dateFormat = () =>

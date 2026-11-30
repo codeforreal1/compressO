@@ -8,9 +8,10 @@ import {
   contractToPreset,
   documentConfigToContract,
   imageConfigToContract,
+  validateDocumentModifyForMedia,
   videoConfigToContract,
 } from '@/contract'
-import type { MediaContract } from '@/contract/types'
+import type { DocumentModifySettings, MediaContract } from '@/contract/types'
 import { t } from '@/i18n'
 import {
   deletePreset,
@@ -28,6 +29,8 @@ import {
   getBatchResolutionLongerSide,
   inputOnlyExtensions,
   isAudioExtension,
+  isDocumentImageExtension,
+  isPdfExtension,
   type PortableTransform,
   VIDEO_CODECS,
 } from '@/types/compression'
@@ -1427,6 +1430,85 @@ function describeTransform(
   return lines
 }
 
+/**
+ * Page changes of one PDF as the contract's `modify`, using the same rules as the compression
+ * request: pages are only changed when page selection is on, and split never applies to images.
+ */
+function getDocumentModifyForConfig(
+  config: DocumentConfig,
+  pageCount: number,
+): DocumentModifySettings {
+  const modify: DocumentModifySettings = {}
+  if (!config.shouldSelectPages || pageCount < 1) return modify
+
+  const order =
+    config.pageOrder && config.pageOrder.length === pageCount
+      ? config.pageOrder
+      : Array.from({ length: pageCount }, (_, i) => i + 1)
+  const selectedSet = new Set(config.selectedPages ?? order)
+  const pages = order.filter((page) => selectedSet.has(page))
+  const isIdentity =
+    pages.length === pageCount && pages.every((page, i) => page === i + 1)
+  if (!isIdentity && pages.length > 0) modify.pages = pages
+
+  const rotate: Record<string, 90 | 180 | 270> = {}
+  for (const [page, deg] of Object.entries(config.pageRotations ?? {})) {
+    const normalized = ((deg % 360) + 360) % 360
+    if (normalized === 90 || normalized === 180 || normalized === 270) {
+      rotate[page] = normalized
+    }
+  }
+  if (Object.keys(rotate).length > 0) modify.rotate = rotate
+
+  if (
+    config.splitPages &&
+    !isDocumentImageExtension(config.convertToExtension)
+  ) {
+    modify.split = true
+  }
+  return modify
+}
+
+/**
+ * Applies a contract's page changes (`modify`) to a PDF's Modify Pages settings. `pages` is the
+ * output order, so the pages it does not keep follow it in original order: filtering that order
+ * by the selection gives the contract's pages back.
+ */
+function applyDocumentModifyToConfig(
+  config: DocumentConfig,
+  modify: DocumentModifySettings,
+  pageCount: number,
+): DocumentConfig {
+  const pages = modify.pages ?? []
+  const rotate = Object.entries(modify.rotate ?? {})
+  const split =
+    modify.split === true &&
+    !isDocumentImageExtension(config.convertToExtension)
+  if (pages.length === 0 && rotate.length === 0 && !split) return config
+
+  const nextConfig: DocumentConfig = { ...config, shouldSelectPages: true }
+  if (pages.length > 0) {
+    const selected = new Set(pages)
+    nextConfig.selectedPages = [...selected].sort((a, b) => a - b)
+    const order = [
+      ...pages,
+      ...Array.from({ length: pageCount }, (_, i) => i + 1).filter(
+        (page) => !selected.has(page),
+      ),
+    ]
+    nextConfig.pageOrder = order.every((page, i) => page === i + 1)
+      ? undefined
+      : order
+  }
+  if (rotate.length > 0) {
+    nextConfig.pageRotations = Object.fromEntries(
+      rotate.map(([page, deg]) => [Number(page), deg]),
+    )
+  }
+  if (split) nextConfig.splitPages = true
+  return nextConfig
+}
+
 export function buildContractForConfig(
   mediaType: PresetMediaType,
   config: VideoConfig | ImageConfig | DocumentConfig,
@@ -1434,10 +1516,12 @@ export function buildContractForConfig(
     isBatchConfig = false,
     batchResolution,
     batchLongerSide,
+    documentPageCount,
   }: {
     isBatchConfig?: boolean
     batchResolution?: BatchResolution
     batchLongerSide?: number | null
+    documentPageCount?: number
   } = {},
 ): MediaContract {
   const preset =
@@ -1450,7 +1534,17 @@ export function buildContractForConfig(
   }
 
   if (mediaType === 'document') {
-    return documentConfigToContract(config as DocumentConfig, baseMeta)
+    const modify =
+      !isBatchConfig && documentPageCount
+        ? getDocumentModifyForConfig(
+            config as DocumentConfig,
+            documentPageCount,
+          )
+        : undefined
+    return documentConfigToContract(config as DocumentConfig, {
+      ...baseMeta,
+      modify,
+    })
   }
 
   if (mediaType === 'image') {
@@ -1502,6 +1596,7 @@ export function buildContractForMedia(media: {
   type: 'video' | 'image' | 'document'
   isAudioFile?: boolean
   config: VideoConfig | ImageConfig | DocumentConfig
+  documentInfoRaw?: { pageCount: number } | null
 }): MediaContract {
   const mediaType: PresetMediaType =
     media.type === 'image'
@@ -1519,21 +1614,24 @@ export function buildContractForMedia(media: {
     batchLongerSide:
       appProxy.state.commonConfigForBatchCompression.imageConfig
         .batchLongerSide,
+    documentPageCount: media.documentInfoRaw?.pageCount,
   })
 }
 
 /**
  * Applies a saved JSON Contract (e.g. from Compression History) onto an already-loaded `media`
  * item in `appProxy.state`, preserving preset identity when a preset of that name still exists and
- * restoring one-shot overrides (`metadata.set`, `thumbnail`, `subtitles`).
+ * restoring one-shot overrides (`metadata.set`, `thumbnail`, `subtitles`, `modify`). A PDF's page
+ * changes are rejected when they name pages the document does not have, leaving its settings as
+ * they were.
  */
 export async function applyContractToMediaFile(
   mediaIndex: number,
   contract: MediaContract,
   presetNameHint?: string | null,
-) {
+): Promise<{ ok: true } | { ok: false; error: string }> {
   const mediaFile = appProxy.state.media[mediaIndex]
-  if (!mediaFile) return
+  if (!mediaFile) return { ok: true }
   const mediaType: PresetMediaType =
     mediaFile.type === 'image'
       ? 'image'
@@ -1542,7 +1640,33 @@ export async function applyContractToMediaFile(
         : mediaFile.isAudioFile
           ? 'audio'
           : 'video'
-  if (contract.mediaType !== mediaType) return
+  if (contract.mediaType !== mediaType) return { ok: true }
+
+  let documentPageCount: number | undefined
+  if (mediaFile.type === 'document' && contract.mediaType === 'document') {
+    const pageCount = mediaFile.documentInfoRaw?.pageCount
+    const modifyIssues = validateDocumentModifyForMedia(
+      contract.settings.modify,
+      {
+        pageCount,
+        isPdf: isPdfExtension(mediaFile.extension),
+      },
+    )
+    if (modifyIssues.length > 0) {
+      const [issue] = modifyIssues
+      // Reject before touching the settings: a contract that does not fit the PDF changes nothing
+      return {
+        ok: false,
+        error:
+          issue.code === 'unsupportedMedia'
+            ? t('contract.modify.notPdf')
+            : issue.code === 'unknownPageCount'
+              ? t('contract.modify.unknownPages')
+              : t('contract.modify.pageOutOfRange'),
+      }
+    }
+    documentPageCount = pageCount
+  }
 
   const targetName = contract.name?.trim() || presetNameHint?.trim() || ''
   const matchedPreset = targetName
@@ -1570,10 +1694,18 @@ export async function applyContractToMediaFile(
     mediaFile.type === 'document' &&
     converted.mediaType === 'document'
   ) {
-    mediaFile.config = applyDocumentPresetToConfig(
+    let nextConfig = applyDocumentPresetToConfig(
       cloneDeep(documentConfigInitialState),
       converted,
     )
+    if (contract.mediaType === 'document' && documentPageCount) {
+      nextConfig = applyDocumentModifyToConfig(
+        nextConfig,
+        contract.settings.modify,
+        documentPageCount,
+      )
+    }
+    mediaFile.config = nextConfig
   } else if (
     mediaFile.type === 'video' &&
     mediaFile.isAudioFile &&
@@ -1599,7 +1731,7 @@ export async function applyContractToMediaFile(
         ? mediaFile.videoInfoRaw.audioStreams.length > 0
         : await getHasAudio(mediaIndex)
     const targetVideo = appProxy.state.media[mediaIndex]
-    if (targetVideo?.type !== 'video') return
+    if (targetVideo?.type !== 'video') return { ok: true }
     let nextConfig = applyVideoPresetToConfig(
       cloneDeep(videoConfigInitialState),
       converted,
@@ -1618,6 +1750,7 @@ export async function applyContractToMediaFile(
   if (updated?.thumbnailPathRaw) {
     updated.thumbnailPath = core.convertFileSrc(updated.thumbnailPathRaw)
   }
+  return { ok: true }
 }
 
 /**

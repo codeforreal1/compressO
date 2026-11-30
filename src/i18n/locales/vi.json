@@ -353,6 +353,8 @@
       "missingOriginal": "Tệp gốc đã bị di chuyển hoặc xóa.",
       "notSaved": "Đầu ra này chưa được lưu.",
       "fileCount": "Tệp: {{count}}",
+      "pageOutputs_one": "{{count}} trang",
+      "pageOutputs_other": "{{count}} trang",
       "showFiles": "Hiện các tệp của {{name}}",
       "hideFiles": "Ẩn các tệp của {{name}}",
       "stats": {
@@ -1192,6 +1194,11 @@
       "create": "Tạo cấu hình",
       "invalidJson": "JSON không hợp lệ: {{message}}",
       "readFailed": "Không thể đọc tệp hợp đồng."
+    },
+    "modify": {
+      "notPdf": "Hợp đồng này thay đổi các trang PDF, nên chỉ có thể áp dụng cho PDF.",
+      "unknownPages": "Không thể đọc các trang PDF, nên các thay đổi trang của hợp đồng không được áp dụng.",
+      "pageOutOfRange": "Hợp đồng thay đổi các trang không có trong PDF này. Hợp đồng không được áp dụng."
     }
   },
   "documentSettings": {

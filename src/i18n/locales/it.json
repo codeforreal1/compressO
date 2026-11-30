@@ -354,6 +354,9 @@
       "missingOriginal": "Il file originale è stato spostato o eliminato.",
       "notSaved": "Questo risultato non è stato salvato.",
       "fileCount": "File: {{count}}",
+      "pageOutputs_one": "{{count}} pagina",
+      "pageOutputs_other": "{{count}} pagine",
+      "pageOutputs_many": "{{count}} pagine",
       "showFiles": "Mostra i file di {{name}}",
       "hideFiles": "Nascondi i file di {{name}}",
       "stats": {
@@ -1210,6 +1213,11 @@
       "create": "Crea preset",
       "invalidJson": "JSON non valido: {{message}}",
       "readFailed": "Impossibile leggere il file del contratto."
+    },
+    "modify": {
+      "notPdf": "Questo contratto modifica le pagine del PDF, quindi può essere applicato solo a un PDF.",
+      "unknownPages": "Impossibile leggere le pagine del PDF, quindi le modifiche alle pagine del contratto non sono state applicate.",
+      "pageOutOfRange": "Il contratto modifica pagine che questo PDF non ha. Il contratto non è stato applicato."
     }
   },
   "documentSettings": {

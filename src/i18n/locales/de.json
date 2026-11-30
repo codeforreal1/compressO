@@ -353,6 +353,8 @@
       "missingOriginal": "Die Originaldatei wurde verschoben oder gelöscht.",
       "notSaved": "Diese Ausgabe wurde nicht gespeichert.",
       "fileCount": "Dateien: {{count}}",
+      "pageOutputs_one": "{{count}} Seite",
+      "pageOutputs_other": "{{count}} Seiten",
       "showFiles": "Dateien von {{name}} anzeigen",
       "hideFiles": "Dateien von {{name}} ausblenden",
       "stats": {
@@ -1192,6 +1194,11 @@
       "create": "Vorgabe erstellen",
       "invalidJson": "Ungültiges JSON: {{message}}",
       "readFailed": "Vertragsdatei konnte nicht gelesen werden."
+    },
+    "modify": {
+      "notPdf": "Dieser Vertrag ändert PDF-Seiten und kann daher nur auf eine PDF angewendet werden.",
+      "unknownPages": "Die Seiten der PDF konnten nicht gelesen werden, daher wurden die Seitenänderungen des Vertrags nicht angewendet.",
+      "pageOutOfRange": "Der Vertrag ändert Seiten, die diese PDF nicht enthält. Der Vertrag wurde nicht angewendet."
     }
   },
   "documentSettings": {

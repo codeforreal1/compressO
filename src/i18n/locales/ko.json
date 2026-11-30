@@ -353,6 +353,8 @@
       "missingOriginal": "원본 파일이 이동되었거나 삭제되었습니다.",
       "notSaved": "이 출력은 저장되지 않았습니다.",
       "fileCount": "파일: {{count}}",
+      "pageOutputs_one": "페이지 {{count}}개",
+      "pageOutputs_other": "페이지 {{count}}개",
       "showFiles": "{{name}}의 파일 보기",
       "hideFiles": "{{name}}의 파일 숨기기",
       "stats": {
@@ -1192,6 +1194,11 @@
       "create": "프리셋 만들기",
       "invalidJson": "잘못된 JSON: {{message}}",
       "readFailed": "계약 파일을 읽을 수 없습니다."
+    },
+    "modify": {
+      "notPdf": "이 계약은 PDF 페이지를 변경하므로 PDF에만 적용할 수 있습니다.",
+      "unknownPages": "PDF 페이지를 읽을 수 없어 계약의 페이지 변경을 적용하지 않았습니다.",
+      "pageOutOfRange": "이 PDF에 없는 페이지가 계약에 포함되어 있습니다. 계약을 적용하지 않았습니다."
     }
   },
   "documentSettings": {

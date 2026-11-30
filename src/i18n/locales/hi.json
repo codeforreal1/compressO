@@ -353,6 +353,8 @@
       "missingOriginal": "मूल फ़ाइल हटाई या कहीं और ले जाई गई है।",
       "notSaved": "यह आउटपुट सहेजा नहीं गया।",
       "fileCount": "फ़ाइलें: {{count}}",
+      "pageOutputs_one": "{{count}} पेज",
+      "pageOutputs_other": "{{count}} पेज",
       "showFiles": "{{name}} की फ़ाइलें दिखाएँ",
       "hideFiles": "{{name}} की फ़ाइलें छिपाएँ",
       "stats": {
@@ -1192,6 +1194,11 @@
       "create": "प्रीसेट बनाएँ",
       "invalidJson": "अमान्य JSON: {{message}}",
       "readFailed": "कॉन्ट्रैक्ट फ़ाइल पढ़ी नहीं जा सकी।"
+    },
+    "modify": {
+      "notPdf": "यह कॉन्ट्रैक्ट PDF पेज बदलता है, इसलिए इसे केवल PDF पर लागू किया जा सकता है।",
+      "unknownPages": "PDF के पेज पढ़े नहीं जा सके, इसलिए कॉन्ट्रैक्ट के पेज बदलाव लागू नहीं किए गए।",
+      "pageOutOfRange": "कॉन्ट्रैक्ट ऐसे पेज बदलता है जो इस PDF में नहीं हैं। कॉन्ट्रैक्ट लागू नहीं किया गया।"
     }
   },
   "documentSettings": {

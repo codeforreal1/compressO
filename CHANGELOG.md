@@ -18,6 +18,7 @@ Features:
 Enhancements:
 
 - **Office Document Previews**: Word, PowerPoint and Excel previews stay light in both app themes, so spreadsheet cells and text stay readable. Spreadsheet previews hide the formula bar, and the preview controls are translated in all 16 languages.
+- **PDF Page Preview Polish**: Page and clip cards and the Modify Pages panel use the app's glass hairline edge, strengthened over the tinted window in either theme, and the page shown in the PDF preview is marked with a small dot under its number instead of a boxed number.
 - **Faster Batch Import, Encoding & Target Size**:
   - Consolidated video/audio import probing into a single `ffprobe` pass (`inspect_video_for_import`) paired with bounded-concurrency batch loading (`4` workers), cached parallel hardware-encoder probing (`hardware-encoders-cache.json`), and debounced atomic `history.json` background writes.
   - Added parallel image compression (`Lane::Image`) for batches and the background drop queue (bounded by the CPU thread limit).
@@ -35,6 +36,8 @@ Bug Fixes:
 - Fixed Linux video previews and WebKitGTK rendering by defaulting `WEBKIT_DISABLE_DMABUF_RENDERER=1` (overridable), routing Tauri v2 `asset.localhost` URLs through the local `VideoServer`, and surfacing clear GUI/no-display diagnostics when launched from headless SSH sessions.
 - Fixed CLI `--json` progress reporting so percentage progress emits consistently during headless compressions.
 - Fixed reattached batch compressions resetting back to the home page on cancellation (preserving partial completed outputs for **Save Media** when set to **Ask every time**), ensured closing the main window prompts **Media not saved** (**Quit** / **Go Back**) whenever unsaved outputs exist across macOS, Windows, and Linux, and enforced CPU thread limits cleanly across decoding, filters, `libx265` (`pools`), `libsvtav1` (`lp`), and Target Size retries.
+- Fixed exporting and copying a single PDF's JSON contract dropping its **Modify Pages** settings: page selection, order, rotation and splitting now travel in `settings.modify`, and reopening a saved compression restores them in the Modify Pages panel. A contract whose pages do not exist in the PDF (for example page 15 of a 10-page file) is rejected instead of applying page changes to the wrong pages.
+- Fixed **Settings → History** showing one row per output file when a compression produced several: video clips and split or page-image PDFs now get a single row per compression, naming the first output and totaling its size, with a `3 clips` / `3 pages` hint; existing per-clip rows are merged when the history loads.
 
 Upgrade note:
 

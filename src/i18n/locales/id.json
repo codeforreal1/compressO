@@ -353,6 +353,8 @@
       "missingOriginal": "File asli telah dipindahkan atau dihapus.",
       "notSaved": "Hasil ini tidak disimpan.",
       "fileCount": "File: {{count}}",
+      "pageOutputs_one": "{{count}} halaman",
+      "pageOutputs_other": "{{count}} halaman",
       "showFiles": "Tampilkan file di {{name}}",
       "hideFiles": "Sembunyikan file di {{name}}",
       "stats": {
@@ -1192,6 +1194,11 @@
       "create": "Buat preset",
       "invalidJson": "JSON tidak valid: {{message}}",
       "readFailed": "Tidak dapat membaca file kontrak."
+    },
+    "modify": {
+      "notPdf": "Kontrak ini mengubah halaman PDF, jadi hanya dapat diterapkan pada PDF.",
+      "unknownPages": "Halaman PDF tidak dapat dibaca, jadi perubahan halaman dari kontrak tidak diterapkan.",
+      "pageOutOfRange": "Kontrak mengubah halaman yang tidak ada di PDF ini. Kontrak tidak diterapkan."
     }
   },
   "documentSettings": {

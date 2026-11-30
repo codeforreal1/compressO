@@ -95,4 +95,7 @@ export {
   type VideoOutputFormat,
   type VideoPresetContract,
 } from './types'
-export { validateAndNormalizeContract } from './validate'
+export {
+  validateAndNormalizeContract,
+  validateDocumentModifyForMedia,
+} from './validate'

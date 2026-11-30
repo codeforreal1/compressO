@@ -1880,6 +1880,68 @@ function validateDocumentModify(
   return hasAny ? out : {}
 }
 
+/**
+ * Checks page changes (`modify`) against the document they are applied to: only a PDF can change
+ * pages, and every selected or rotated page must exist in it.
+ */
+export function validateDocumentModifyForMedia(
+  modify: DocumentModifySettings | null | undefined,
+  media: { pageCount: number | null | undefined; isPdf: boolean },
+): ContractValidationIssue[] {
+  const issues: ContractValidationIssue[] = []
+  if (!modify) return issues
+  const pages = modify.pages ?? []
+  const rotatePages = Object.keys(modify.rotate ?? {})
+  if (pages.length === 0 && rotatePages.length === 0 && !modify.split) {
+    return issues
+  }
+  if (!media.isPdf) {
+    addError(
+      issues,
+      '/settings/modify',
+      'unsupportedMedia',
+      'Page changes (modify) apply to a PDF only.',
+    )
+    return issues
+  }
+  const pageCount = media.pageCount ?? 0
+  if (pageCount < 1) {
+    addError(
+      issues,
+      '/settings/modify',
+      'unknownPageCount',
+      "The PDF's page count is unknown, so its page changes cannot be checked.",
+    )
+    return issues
+  }
+  pages.forEach((page, i) => {
+    if (page < 1 || page > pageCount) {
+      addError(
+        issues,
+        `/settings/modify/pages/${i}`,
+        'pageOutOfRange',
+        `Page ${page} is outside the PDF's ${pageCount} pages.`,
+      )
+    }
+  })
+  for (const page of rotatePages) {
+    const pageNumber = Number(page)
+    if (
+      !Number.isInteger(pageNumber) ||
+      pageNumber < 1 ||
+      pageNumber > pageCount
+    ) {
+      addError(
+        issues,
+        `/settings/modify/rotate/${page}`,
+        'pageOutOfRange',
+        `Page ${page} is outside the PDF's ${pageCount} pages.`,
+      )
+    }
+  }
+  return issues
+}
+
 function validateDocumentSettings(
   rawSettings: unknown,
   mode: ContractValidationMode,

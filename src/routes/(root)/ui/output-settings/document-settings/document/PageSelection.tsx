@@ -13,6 +13,7 @@ import Tooltip from '@/components/Tooltip'
 import { appProxy } from '@/routes/(root)/-state'
 import { isDocumentImageExtension, isPdfExtension } from '@/types/compression'
 import { slideDownTransition } from '@/utils/animation'
+import { glassEdge } from '@/utils/glass'
 import { cn } from '@/utils/tailwind'
 import { useDocumentConfig } from '../-useDocumentConfig'
 
@@ -416,7 +417,13 @@ function PageSelection({ mediaIndex }: PageSelectionProps) {
 
       <AnimatePresence mode="wait">
         {config.shouldSelectPages ? (
-          <Card className="px-2.5 my-2 pb-3 pt-2.5 shadow-none border-1 dark:border-none">
+          <Card
+            className={cn(
+              'px-2.5 my-2 pb-3 pt-2.5 shadow-none',
+              glassEdge,
+              'dark:bg-gradient-to-b dark:from-white/[0.035] dark:to-transparent',
+            )}
+          >
             <motion.div {...slideDownTransition} className="space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1">
@@ -569,13 +576,14 @@ function PageSelection({ mediaIndex }: PageSelectionProps) {
                           }}
                           type="button"
                           disabled={shouldDisableInput}
+                          aria-current={isCurrent ? 'page' : undefined}
                           onPointerDown={(evt) =>
                             handleTilePointerDown(pageNum, evt)
                           }
                           onClick={(evt) => handleTileClick(pageNum, evt)}
                           onDoubleClick={() => handleTileDoubleClick(pageNum)}
                           className={cn(
-                            'w-full h-11 rounded-xl border text-xs font-medium tabular-nums transition-colors flex flex-col items-center justify-center',
+                            'relative w-full h-11 rounded-xl border text-xs font-medium tabular-nums transition-colors flex flex-col items-center justify-center',
                             !shouldDisableInput &&
                               (draggedPage != null
                                 ? 'cursor-grabbing'
@@ -587,18 +595,20 @@ function PageSelection({ mediaIndex }: PageSelectionProps) {
                               'opacity-50 pointer-events-none',
                           )}
                         >
-                          <span
-                            className={cn(
-                              isCurrent &&
-                                'px-1.5 py-0.5 rounded-md border border-current font-semibold leading-none',
-                            )}
-                          >
+                          <span className={cn(isCurrent && 'font-semibold')}>
                             {pageNum}
                           </span>
                           {rotation !== 0 ? (
                             <span className="text-[9px] leading-none opacity-75 mt-0.5">
                               {rotation}°
                             </span>
+                          ) : null}
+                          {/* The page shown in the preview, marked under its number */}
+                          {isCurrent ? (
+                            <span
+                              aria-hidden
+                              className="pointer-events-none absolute bottom-1 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-primary"
+                            />
                           ) : null}
                         </button>
 

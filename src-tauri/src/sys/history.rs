@@ -3,7 +3,7 @@
 //! paths are kept as they were (files may be moved or deleted later; see `paths_exist`). Kept in the
 //! app's data folder, the latest ones up to a limit, & sent to every window when it changes.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
@@ -48,6 +48,10 @@ pub struct HistoryEntry {
     pub output_path: Option<String>,
     #[serde(default)]
     pub output_size: Option<u64>,
+    /// How many files the compression produced (video clips, PDF pages), with `output_path` being
+    /// the first of them; `0`/`1` for a single output
+    #[serde(default)]
+    pub output_count: u32,
     #[serde(default)]
     pub preset_name: Option<String>,
     /// Exact JSON Contract snapshot used for compression (`None` on legacy entries)
@@ -171,10 +175,59 @@ fn update(app_handle: &AppHandle, change: impl FnOnce(&mut VecDeque<HistoryEntry
 }
 
 fn load(app_handle: &AppHandle) -> VecDeque<HistoryEntry> {
-    store_path(app_handle)
+    let entries = store_path(app_handle)
         .and_then(|path| std::fs::read_to_string(path).ok())
         .and_then(|text| serde_json::from_str::<VecDeque<HistoryEntry>>(&text).ok())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    coalesce_legacy_clip_entries(entries)
+}
+
+/// The compression a legacy entry was a clip of (`Some` for entries recorded one per clip by older
+/// versions). Clips of one compression share its batch, original & time.
+fn legacy_clip_key(entry: &HistoryEntry) -> Option<String> {
+    if !entry.id.contains(":clip-") {
+        return None;
+    }
+    Some(format!(
+        "{}\n{}\n{}",
+        entry.group_id.as_deref().unwrap_or(""),
+        entry.original_path,
+        entry.completed_at
+    ))
+}
+
+/// Older versions recorded one entry per video clip; a compression is one entry, so the entries of
+/// one compression are merged into one naming its first clip, sizing them all together.
+fn coalesce_legacy_clip_entries(entries: VecDeque<HistoryEntry>) -> VecDeque<HistoryEntry> {
+    let mut merged: VecDeque<HistoryEntry> = VecDeque::with_capacity(entries.len());
+    let mut compression_indexes: HashMap<String, usize> = HashMap::new();
+    for mut entry in entries {
+        let Some(key) = legacy_clip_key(&entry) else {
+            merged.push_back(entry);
+            continue;
+        };
+        let Some(&index) = compression_indexes.get(&key) else {
+            // The merged entry keeps the compression's id (without the clip), like new recordings
+            if let Some(clip_suffix) = entry.id.rfind(":clip-") {
+                entry.id.truncate(clip_suffix);
+            }
+            entry.output_count = 1;
+            compression_indexes.insert(key, merged.len());
+            merged.push_back(entry);
+            continue;
+        };
+        let existing = &mut merged[index];
+        existing.output_count += 1;
+        existing.output_size = match (existing.output_size, entry.output_size) {
+            (Some(total), Some(size)) => Some(total + size),
+            (total, size) => total.or(size),
+        };
+        existing.original_size = existing.original_size.or(entry.original_size);
+        if existing.output_path.is_none() {
+            existing.output_path = entry.output_path;
+        }
+    }
+    merged
 }
 
 /// Every entry, newest last
@@ -248,8 +301,9 @@ pub fn paths_exist(paths: Vec<String>) -> Vec<bool> {
 
 #[cfg(test)]
 mod tests {
-    use super::HistoryEntry;
+    use super::{coalesce_legacy_clip_entries, HistoryEntry};
     use serde_json::json;
+    use std::collections::VecDeque;
 
     #[test]
     fn legacy_entries_without_contract_deserialize_and_contract_round_trips() {
@@ -273,5 +327,55 @@ mod tests {
         let encoded = serde_json::to_string(&with_contract).unwrap();
         let decoded: HistoryEntry = serde_json::from_str(&encoded).unwrap();
         assert_eq!(decoded.contract.unwrap()["mediaType"], "video");
+    }
+
+    fn entry(id: &str, output_size: Option<u64>, output_path: Option<&str>) -> HistoryEntry {
+        HistoryEntry {
+            id: String::from(id),
+            completed_at: 1_700_000_000_000,
+            media_type: String::from("video"),
+            source: String::from("main"),
+            watch_folder_name: None,
+            group_id: Some(String::from("batch-1")),
+            folder_name: None,
+            relative_dir: None,
+            original_path: String::from("/tmp/in.mp4"),
+            original_size: Some(1000),
+            output_path: output_path.map(str::to_string),
+            output_size,
+            output_count: 0,
+            preset_name: None,
+            contract: None,
+        }
+    }
+
+    #[test]
+    fn legacy_clip_entries_merge_into_one_entry_per_compression() {
+        let merged = coalesce_legacy_clip_entries(VecDeque::from(vec![
+            entry("batch-1:media-1:clip-1", Some(100), None),
+            entry("batch-1:media-1:clip-2", Some(200), Some("/tmp/clip 2.mp4")),
+            entry("batch-1:media-1:clip-3", Some(300), Some("/tmp/clip 3.mp4")),
+        ]));
+        assert_eq!(merged.len(), 1);
+        assert_eq!(merged[0].id, "batch-1:media-1");
+        assert_eq!(merged[0].output_count, 3);
+        assert_eq!(merged[0].output_size, Some(600));
+        assert_eq!(merged[0].output_path.as_deref(), Some("/tmp/clip 2.mp4"));
+
+        // Once saved, the merged entry is not a clip entry anymore & keeps its count on reload
+        let reloaded = coalesce_legacy_clip_entries(merged.clone());
+        assert_eq!(reloaded.len(), 1);
+        assert_eq!(reloaded[0].output_count, 3);
+    }
+
+    #[test]
+    fn other_entries_are_left_alone() {
+        let merged = coalesce_legacy_clip_entries(VecDeque::from(vec![
+            entry("batch-1:media-1", Some(500), Some("/tmp/out.mp4")),
+            entry("batch-1:media-2", Some(700), None),
+        ]));
+        assert_eq!(merged.len(), 2);
+        assert_eq!(merged[0].output_count, 0);
+        assert_eq!(merged[1].output_path, None);
     }
 }

@@ -45,6 +45,7 @@ import {
   type AudioSettings,
   CONTRACT_VERSION,
   type DocumentContract,
+  type DocumentModifySettings,
   type DocumentOutputFormat,
   type DocumentPresetContract,
   type Hdr,
@@ -931,9 +932,10 @@ export function documentConfigToContract(
   options: {
     name?: string
     output?: PresetOutput | null
+    modify?: DocumentModifySettings
   } = {},
 ): DocumentContract {
-  return documentPresetSettingsToContract(
+  const contract = documentPresetSettingsToContract(
     {
       convertToExtension: config.convertToExtension,
       isLossless: config.isLossless,
@@ -945,6 +947,10 @@ export function documentConfigToContract(
     },
     { name: options.name, output: options.output ?? null },
   )
+  return {
+    ...contract,
+    settings: { ...contract.settings, modify: options.modify ?? {} },
+  }
 }
 
 /**

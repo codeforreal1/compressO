@@ -353,6 +353,8 @@
       "missingOriginal": "The original file was moved or deleted.",
       "notSaved": "This output was not saved.",
       "fileCount": "Files: {{count}}",
+      "pageOutputs_one": "{{count}} page",
+      "pageOutputs_other": "{{count}} pages",
       "showFiles": "Show the files of {{name}}",
       "hideFiles": "Hide the files of {{name}}",
       "stats": {
@@ -1250,6 +1252,11 @@
       "create": "Create preset",
       "invalidJson": "Invalid JSON: {{message}}",
       "readFailed": "Could not read the contract file."
+    },
+    "modify": {
+      "notPdf": "This contract changes PDF pages, so it can only be applied to a PDF.",
+      "unknownPages": "The PDF's pages could not be read, so the contract's page changes were not applied.",
+      "pageOutOfRange": "The contract changes pages this PDF does not have. The contract was not applied."
     }
   },
   "pdfViewer": {

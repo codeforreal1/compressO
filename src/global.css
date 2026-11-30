@@ -104,6 +104,23 @@ html.dark[data-tinted="true"] #main {
   background-color: rgb(var(--color-black1) / var(--tint-opacity, 0.5));
 }
 
+/* A card or panel's hairline edge (`glassEdge`): over the app's own background the thin zinc line
+   is enough, but the tinted window shows the desktop through the page, so the edge gets more
+   contrast & a shadow, staying visible over any wallpaper (mainly in the light theme) */
+html[data-tinted="true"] .glass-edge {
+  border-color: rgb(113 113 122 / 0.5);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.06),
+    0 10px 24px -18px rgb(0 0 0 / 0.35);
+}
+
+html.dark[data-tinted="true"] .glass-edge {
+  border-color: rgb(255 255 255 / 0.18);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.3),
+    0 10px 24px -18px rgb(0 0 0 / 0.6);
+}
+
 /* The tray popover's webview is transparent so the native popover material shows through */
 html[data-window="tray"],
 html[data-window="tray"] body,

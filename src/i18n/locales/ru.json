@@ -355,6 +355,10 @@
       "missingOriginal": "Исходный файл был перемещён или удалён.",
       "notSaved": "Этот результат не был сохранён.",
       "fileCount": "Файлов: {{count}}",
+      "pageOutputs_one": "{{count}} страница",
+      "pageOutputs_other": "{{count}} страниц",
+      "pageOutputs_few": "{{count}} страницы",
+      "pageOutputs_many": "{{count}} страниц",
       "showFiles": "Показать файлы {{name}}",
       "hideFiles": "Скрыть файлы {{name}}",
       "stats": {
@@ -1228,6 +1232,11 @@
       "create": "Создать пресет",
       "invalidJson": "Некорректный JSON: {{message}}",
       "readFailed": "Не удалось прочитать файл контракта."
+    },
+    "modify": {
+      "notPdf": "Этот контракт меняет страницы PDF, поэтому его можно применить только к PDF.",
+      "unknownPages": "Не удалось прочитать страницы PDF, поэтому изменения страниц из контракта не применены.",
+      "pageOutOfRange": "Контракт меняет страницы, которых нет в этом PDF. Контракт не применён."
     }
   },
   "documentSettings": {
