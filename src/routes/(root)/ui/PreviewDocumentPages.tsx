@@ -285,7 +285,9 @@ function PreviewDocumentPages({
                           src={
                             ext === 'PDF'
                               ? (page.thumbnailPath ?? page.path)
-                              : page.path
+                              : page.savedPath
+                                ? core.convertFileSrc(page.savedPath)
+                                : page.path
                           }
                           alt={page.fileName}
                           className="w-full max-w-[unset] h-[180px] hlg:h-[220px] object-contain drop-shadow-xl rounded-xl p-2"

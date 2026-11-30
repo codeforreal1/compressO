@@ -690,6 +690,11 @@ export function applyDocumentPresetToConfig(
   if (nextConfig.shouldSelectPages && nextConfig.splitPages) {
     nextConfig.shouldUseTargetSize = false
   }
+  // Page images have no target size or merge: a preset choosing an image format clears both
+  if (isDocumentImageExtension(nextConfig.convertToExtension)) {
+    nextConfig.shouldUseTargetSize = false
+    nextConfig.mergePdfs = false
+  }
   nextConfig.presetId = preset.id
   nextConfig.presetSkippedFields = []
   return nextConfig

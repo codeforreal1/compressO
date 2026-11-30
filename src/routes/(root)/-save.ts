@@ -135,6 +135,8 @@ async function saveDocumentPageOutputs(
         { replaceOriginal: null },
       )
       page.savedPath = savedPath
+      // The page file moved out of the cache: previews must show where it is now
+      page.path = core.convertFileSrc(savedPath)
       page.isSaving = false
       page.isSaved = true
       firstSavedPath ??= savedPath

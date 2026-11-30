@@ -19,6 +19,7 @@ import { playCompletionSound } from '@/tauri/commands/sound'
 import {
   CustomEvents,
   getBatchResolutionLongerSide,
+  isDocumentImageExtension,
   isPdfExtension,
   MediaBatchCompressionResult,
 } from '@/types/compression'
@@ -275,9 +276,11 @@ function StartCompression() {
       }
 
       // Merge PDFs takes whole PDFs: its batch ignores split (page edits still apply first)
-      const documentMergePdfs =
+      const batchDocumentConfig =
         appSnapshot.state.commonConfigForBatchCompression.documentConfig
-          .mergePdfs &&
+      const documentMergePdfs =
+        batchDocumentConfig.mergePdfs &&
+        !isDocumentImageExtension(batchDocumentConfig.convertToExtension) &&
         appSnapshot.state.media.length >= 2 &&
         appSnapshot.state.media.every(
           (m) => m.type === 'document' && isPdfExtension(m.extension),
@@ -384,6 +387,10 @@ function StartCompression() {
       if (
         appProxy.state.commonConfigForBatchCompression.documentConfig
           .mergePdfs &&
+        !isDocumentImageExtension(
+          appProxy.state.commonConfigForBatchCompression.documentConfig
+            .convertToExtension,
+        ) &&
         appProxy.state.media.length >= 2 &&
         appProxy.state.media.every((m) => m.type === 'document')
       ) {
