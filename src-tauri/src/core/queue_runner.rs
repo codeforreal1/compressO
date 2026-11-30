@@ -17,8 +17,8 @@ use tokio::sync::Mutex as AsyncMutex;
 use crate::core::contract::{spec, translate};
 use crate::core::domain::{
     AudioChannelConfig, AudioConfig, BatchMediaCompressionProgress, CustomEvents,
-    DocumentCompressionConfig, DocumentMetadataConfig, DocumentTargetSize, ImageCompressionConfig,
-    ImageTargetSize,
+    DocumentCompressionConfig, DocumentMetadataConfig, DocumentPageOutput, DocumentTargetSize,
+    ImageCompressionConfig, ImageTargetSize,
     MediaCompressionProgress, MediaCompressionResult, MediaItemConfig, MediaMetadataConfig,
     MediaTransformHistory, MonoSource, SubtitleConfig, SubtitlesConfig, SvgConfig, TargetSize,
     VideoClipsConfig, VideoCompressionConfig, VideoTrimSegment,
@@ -1820,6 +1820,36 @@ enum SaveOutcome {
     Failed,
 }
 
+/// One save entry per exported or split PDF page, named like video clips
+fn document_page_entries(pages: &[DocumentPageOutput], original_stem: &str) -> Vec<OutputFileEntry> {
+    pages
+        .iter()
+        .filter(|page| Path::new(&page.file_path).exists())
+        .map(|page| {
+            let ext = Path::new(&page.file_name)
+                .extension()
+                .and_then(|e| e.to_str())
+                .unwrap_or("")
+                .to_string();
+            let page_number = if page.original_page > 0 {
+                page.original_page
+            } else {
+                page.index
+            };
+            let suffix = if ext.is_empty() {
+                format!(" - Page {page_number}")
+            } else {
+                format!(" - Page {page_number}.{ext}")
+            };
+            OutputFileEntry {
+                path: page.file_path.clone(),
+                size: page.file_metadata.as_ref().map(|m| m.size).unwrap_or(0),
+                file_name: format!("{original_stem}{suffix}"),
+            }
+        })
+        .collect()
+}
+
 async fn save_queue_outputs(
     app_handle: &AppHandle,
     item: &DropQueueItem,
@@ -2140,10 +2170,14 @@ async fn compress_queue_item(app_handle: &AppHandle, item: &DropQueueItem) -> bo
         return false;
     };
 
-    let (output_meta, clips): (_, Vec<_>) = match &result {
-        MediaCompressionResult::Video(v) => (v.file_metadata.as_ref(), v.clips.clone()),
-        MediaCompressionResult::Image(i) => (i.file_metadata.as_ref(), Vec::new()),
-        MediaCompressionResult::Document(d) => (d.file_metadata.as_ref(), Vec::new()),
+    let (output_meta, clips, page_outputs): (_, Vec<_>, Vec<_>) = match &result {
+        MediaCompressionResult::Video(v) => (v.file_metadata.as_ref(), v.clips.clone(), Vec::new()),
+        MediaCompressionResult::Image(i) => (i.file_metadata.as_ref(), Vec::new(), Vec::new()),
+        MediaCompressionResult::Document(d) => (
+            d.file_metadata.as_ref(),
+            Vec::new(),
+            d.page_outputs.clone().unwrap_or_default(),
+        ),
     };
 
     let Some(output_meta) = output_meta else {
@@ -2162,7 +2196,16 @@ async fn compress_queue_item(app_handle: &AppHandle, item: &DropQueueItem) -> bo
     };
 
     let original_stem = planning::split_file_name(&prepared.original_name).0;
-    let output_files: Vec<OutputFileEntry> = if !clips.is_empty() {
+    let main_file_name = get_output_file_name(
+        &prepared.original_name,
+        &prepared.source_extension,
+        Some(&output_meta.extension),
+    );
+    // A PDF exported to images or split into separate PDFs saves every page, not just the first
+    let page_files = document_page_entries(&page_outputs, &original_stem);
+    let output_files: Vec<OutputFileEntry> = if !page_files.is_empty() {
+        page_files
+    } else if !clips.is_empty() {
         clips
             .iter()
             .map(|clip| {
@@ -2202,11 +2245,7 @@ async fn compress_queue_item(app_handle: &AppHandle, item: &DropQueueItem) -> bo
         vec![OutputFileEntry {
             path: output_meta.path.clone(),
             size: output_meta.size,
-            file_name: get_output_file_name(
-                &prepared.original_name,
-                &prepared.source_extension,
-                Some(&output_meta.extension),
-            ),
+            file_name: main_file_name,
         }]
     };
     let output_size: u64 = output_files.iter().map(|f| f.size).sum();
@@ -2428,6 +2467,66 @@ mod tests {
         assert_eq!(lane_for_path("/tmp/report.DOCX"), Lane::Document);
         assert_eq!(lane_for_path("/tmp/deck.pptx"), Lane::Document);
         assert_eq!(lane_for_path("/tmp/sheet.xlsx"), Lane::Document);
+    }
+
+    #[test]
+    fn document_pages_become_one_save_entry_each() {
+        let dir = std::env::temp_dir().join(format!("compresso-pages-{}", nanoid::nanoid!()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let page = |name: &str, bytes: usize| {
+            let path = dir.join(name);
+            std::fs::write(&path, vec![0u8; bytes]).unwrap();
+            path
+        };
+        let file_metadata = |path: &std::path::Path, size: u64| {
+            Some(crate::core::domain::FileMetadata {
+                path: path.to_string_lossy().into_owned(),
+                file_name: path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default(),
+                mime_type: String::from("image/png"),
+                extension: String::from("png"),
+                size,
+            })
+        };
+
+        let first = page("doc_page_1.png", 10);
+        let second = page("doc_page_2.png", 20);
+        let missing = dir.join("doc_page_3.png");
+        let outputs = vec![
+            DocumentPageOutput {
+                index: 1,
+                original_page: 1,
+                file_name: String::from("doc_page_1.png"),
+                file_path: first.to_string_lossy().into_owned(),
+                thumbnail_path: None,
+                file_metadata: file_metadata(&first, 10),
+            },
+            DocumentPageOutput {
+                index: 2,
+                original_page: 4,
+                file_name: String::from("doc_page_2.png"),
+                file_path: second.to_string_lossy().into_owned(),
+                thumbnail_path: None,
+                file_metadata: file_metadata(&second, 20),
+            },
+            DocumentPageOutput {
+                index: 3,
+                original_page: 3,
+                file_name: String::from("doc_page_3.png"),
+                file_path: missing.to_string_lossy().into_owned(),
+                thumbnail_path: None,
+                file_metadata: None,
+            },
+        ];
+
+        let entries = document_page_entries(&outputs, "live-preview-test");
+        assert_eq!(entries.len(), 2, "a page whose file is gone is skipped");
+        assert_eq!(entries[0].file_name, "live-preview-test - Page 1.png");
+        assert_eq!(entries[1].file_name, "live-preview-test - Page 4.png");
+        assert_eq!(entries[1].size, 20);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
