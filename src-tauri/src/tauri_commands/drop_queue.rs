@@ -82,6 +82,9 @@ pub struct DropQueueItem {
     pub output_size: Option<u64>,
     /// Where the outputs were saved (the first clip's path for a split video)
     pub saved_path: Option<String>,
+    /// Every saved path, when one media saved several files (clips, PDF pages)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub saved_paths: Vec<String>,
     /// Whether the original was moved to the Trash when saved ("Replace original files")
     pub replaced_original: bool,
     /// The outputs in the app's cache, when they were not saved (a split video has several);
@@ -191,6 +194,7 @@ pub struct DropQueueItemUpdate {
     pub original_size: Option<u64>,
     pub output_size: Option<u64>,
     pub saved_path: Option<String>,
+    pub saved_paths: Option<Vec<String>>,
     pub replaced_original: Option<bool>,
     pub output_paths: Option<Vec<String>>,
     pub clip_count: Option<usize>,
@@ -415,6 +419,7 @@ pub fn add_files_to_queue(
                 original_size: None,
                 output_size: None,
                 saved_path: None,
+                saved_paths: Vec::new(),
                 replaced_original: false,
                 output_paths: Vec::new(),
                 clip_count: 0,
@@ -475,6 +480,9 @@ pub fn update_item(app_handle: &AppHandle, id: &str, update: DropQueueItemUpdate
         if update.saved_path.is_some() {
             item.saved_path = update.saved_path;
         }
+        if update.saved_paths.is_some() {
+            item.saved_paths = update.saved_paths.unwrap_or_default();
+        }
         if let Some(replaced_original) = update.replaced_original {
             item.replaced_original = replaced_original;
         }
@@ -522,6 +530,7 @@ pub fn retry_drop_queue_item(app_handle: AppHandle, id: String) {
         item.progress = 0.0;
         item.output_size = None;
         item.saved_path = None;
+        item.saved_paths.clear();
         item.replaced_original = false;
         item.clip_count = 0;
         item.message = None;

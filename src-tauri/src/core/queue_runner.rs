@@ -2370,8 +2370,9 @@ async fn compress_queue_item(app_handle: &AppHandle, item: &DropQueueItem) -> bo
                     status: Some(DropQueueItemStatus::Done),
                     progress: Some(100.0),
                     output_size: Some(output_size),
-                    clip_count: Some(clips.len()),
+                    clip_count: Some(output_files.len()),
                     saved_path: saved_paths.first().cloned(),
+                    saved_paths: Some(saved_paths.clone()),
                     replaced_original: Some(replaced_original),
                     output_paths: Some(Vec::new()),
                     ..Default::default()

@@ -157,6 +157,12 @@ impl HumanOutput {
                 if !self.quiet {
                     self.clear_status_line();
                     println!("{}", describe_file(file));
+                    // A split video or a PDF saved as pages lists every file
+                    if file.saved_paths.len() > 1 {
+                        for path in &file.saved_paths {
+                            println!("    {path}");
+                        }
+                    }
                 }
                 self.show_progress_line();
             }
@@ -524,6 +530,7 @@ mod progress_tests {
             preset: "Standard".to_string(),
             status: status.to_string(),
             output: None,
+            saved_paths: Vec::new(),
             output_folder: None,
             original_size: None,
             output_size: None,

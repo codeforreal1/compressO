@@ -31,7 +31,7 @@ Enhancements:
 
 Bug Fixes:
 
-- Fixed the background queue (drop zone, watched folders, tray and CLI) saving only the first page of a PDF exported to images or split into separate PDFs; every page is now saved as its own file, named `<name> - Page <n>`.
+- Fixed the background queue (drop zone, watched folders, tray and CLI) saving only the first page of a PDF exported to images or split into separate PDFs; every page is now saved as its own file, named `<name> - Page <n>`. The CLI now reports the real number of saved files and lists each one, for PDF pages and split video clips alike.
 - Fixed Linux video previews and WebKitGTK rendering by defaulting `WEBKIT_DISABLE_DMABUF_RENDERER=1` (overridable), routing Tauri v2 `asset.localhost` URLs through the local `VideoServer`, and surfacing clear GUI/no-display diagnostics when launched from headless SSH sessions.
 - Fixed CLI `--json` progress reporting so percentage progress emits consistently during headless compressions.
 - Fixed reattached batch compressions resetting back to the home page on cancellation (preserving partial completed outputs for **Save Media** when set to **Ask every time**), ensured closing the main window prompts **Media not saved** (**Quit** / **Go Back**) whenever unsaved outputs exist across macOS, Windows, and Linux, and enforced CPU thread limits cleanly across decoding, filters, `libx265` (`pools`), `libsvtav1` (`lp`), and Target Size retries.

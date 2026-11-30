@@ -79,6 +79,9 @@ pub struct FileResult {
     pub status: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub output: Option<String>,
+    /// Every saved file when one media saved several (video clips, PDF pages)
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub saved_paths: Vec<String>,
     /// Where it would be saved (dry run)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub output_folder: Option<String>,
@@ -166,21 +169,7 @@ impl Report {
     }
 
     fn finish(&mut self) {
-        let mut summary = Summary::default();
-        for file in &self.files {
-            match file.status.as_str() {
-                "saved" => {
-                    summary.saved += 1;
-                    if let (Some(original), Some(output)) = (file.original_size, file.output_size) {
-                        summary.bytes_saved += original as i64 - output as i64;
-                    }
-                }
-                "notSaved" => summary.not_saved += 1,
-                "failed" => summary.failed += 1,
-                "cancelled" | "waiting" => summary.cancelled += 1,
-                _ => {}
-            }
-        }
+        let summary = summarize(&self.files);
         let total = self.files.len();
         self.status = if self.is_interrupted || (summary.cancelled > 0 && summary.failed == 0) {
             "cancelled"
@@ -194,6 +183,26 @@ impl Report {
         .to_string();
         self.summary = summary;
     }
+}
+
+/// Counts a media that saved several files (clips, PDF pages) once per file
+fn summarize(files: &[FileResult]) -> Summary {
+    let mut summary = Summary::default();
+    for file in files {
+        match file.status.as_str() {
+            "saved" => {
+                summary.saved += file.saved_paths.len().max(1);
+                if let (Some(original), Some(output)) = (file.original_size, file.output_size) {
+                    summary.bytes_saved += original as i64 - output as i64;
+                }
+            }
+            "notSaved" => summary.not_saved += 1,
+            "failed" => summary.failed += 1,
+            "cancelled" | "waiting" => summary.cancelled += 1,
+            _ => {}
+        }
+    }
+    summary
 }
 
 /// Inputs given relative to the current folder, made absolute (the app has another one)
@@ -624,6 +633,7 @@ pub async fn run(
             media_type,
             status: status.to_string(),
             output: None,
+            saved_paths: Vec::new(),
             output_folder: None,
             original_size: None,
             output_size: None,
@@ -783,6 +793,15 @@ fn apply_item(file: &mut FileResult, item: &Value) {
             Some(saved_path) => {
                 file.replaced_original = item["replacedOriginal"].as_bool().unwrap_or(false)
                     || saved_path == file.input;
+                file.saved_paths = item["savedPaths"]
+                    .as_array()
+                    .map(|paths| {
+                        paths
+                            .iter()
+                            .filter_map(|p| p.as_str().map(String::from))
+                            .collect()
+                    })
+                    .unwrap_or_default();
                 file.output = Some(saved_path);
                 file.error = None;
                 "saved"
@@ -816,6 +835,42 @@ mod tests {
         assert!(!is_own_office_output(Path::new("/tmp/copy.docx"), &two));
         let pdf = vec![PathBuf::from("/tmp/a.pdf")];
         assert!(!is_own_office_output(Path::new("/tmp/copy.docx"), &pdf));
+    }
+
+    fn saved_file(input: &str, saved_paths: &[&str]) -> FileResult {
+        FileResult {
+            input: input.to_string(),
+            media_type: String::from("document"),
+            preset: String::from("Standard"),
+            status: String::from("saved"),
+            output: saved_paths.first().map(|p| p.to_string()),
+            saved_paths: saved_paths.iter().map(|p| p.to_string()).collect(),
+            output_folder: None,
+            original_size: Some(1000),
+            output_size: Some(100),
+            reason: None,
+            error: None,
+            replaced_original: false,
+            id: String::from("1"),
+            progress: 100,
+        }
+    }
+
+    #[test]
+    fn a_media_saved_as_several_files_counts_each_file() {
+        let files = vec![saved_file(
+            "/tmp/report.pdf",
+            &["/tmp/report - Page 1.png", "/tmp/report - Page 2.png", "/tmp/report - Page 3.png"],
+        )];
+        let summary = summarize(&files);
+        assert_eq!(summary.saved, 3);
+        assert_eq!(summary.bytes_saved, 900);
+    }
+
+    #[test]
+    fn a_media_saved_once_still_counts_one() {
+        let summary = summarize(&[saved_file("/tmp/report.pdf", &[])]);
+        assert_eq!(summary.saved, 1);
     }
 
     #[test]
