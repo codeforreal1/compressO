@@ -1,0 +1,29 @@
+name: Plane sync label
+
+# Plane only imports issues that carry the `plane` label (there is no backfill
+# for older issues), so every new issue gets it automatically.
+# See https://docs.plane.so/integrations/github
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  issues: write
+
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ensure the plane label exists
+        run: gh label create plane --color 5C5CE0 --description "Sync this issue with Plane" --force
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+
+      - name: Add the plane label
+        run: gh issue edit "$NUMBER" --add-label plane
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
