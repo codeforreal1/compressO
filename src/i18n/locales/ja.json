@@ -1012,6 +1012,12 @@
     "splitAtCursor": "<key>C</key> キーを押してカーソル位置で分割",
     "add": "空いている場所をダブルクリックして新しいトラックを追加",
     "delete": "トラックを選択して <key>Delete</key> キーを押すと削除",
+    "jumpTo": "ジャンプ",
+    "selectedTrack": "選択中のトラック",
+    "trackStart": "開始",
+    "trackEnd": "終了",
+    "timeInputHint": "時間を入力してその位置へ移動",
+    "editTrackTimes": "トラックを選択して開始と終了を編集",
     "hideInstructions": "使い方を隠す"
   },
   "audio": {
@@ -1062,7 +1068,8 @@
   },
   "player": {
     "play": "再生",
-    "pause": "一時停止"
+    "pause": "一時停止",
+    "scrubber": "時間をスクラブ"
   },
   "update": {
     "installed": "アップデートをインストールしました。新しいバージョンを使用するにはアプリを再起動してください。",

@@ -1044,6 +1044,12 @@
     "splitAtCursor": "Naciśnij <key>C</key>, aby podzielić w miejscu kursora",
     "add": "Kliknij dwukrotnie wolny obszar, aby dodać nową ścieżkę",
     "delete": "Wybierz ścieżkę i naciśnij <key>Delete</key>, aby ją usunąć",
+    "jumpTo": "Przejdź do",
+    "selectedTrack": "Wybrana ścieżka",
+    "trackStart": "Początek",
+    "trackEnd": "Koniec",
+    "timeInputHint": "Wpisz czas, aby do niego przejść",
+    "editTrackTimes": "Wybierz ścieżkę, aby edytować jej początek i koniec",
     "hideInstructions": "Ukryj instrukcję"
   },
   "audio": {
@@ -1096,7 +1102,8 @@
   },
   "player": {
     "play": "Odtwórz",
-    "pause": "Wstrzymaj"
+    "pause": "Wstrzymaj",
+    "scrubber": "Przewiń czas"
   },
   "update": {
     "installed": "Zainstalowano aktualizację. Uruchom aplikację ponownie, aby korzystać z nowej wersji.",

@@ -1071,6 +1071,12 @@
     "splitAtCursor": "Press <key>C</key> to split at the cursor",
     "add": "Double click on a free area to add a new track",
     "delete": "Select and press <key>Delete</key> to delete a track",
+    "jumpTo": "Jump to",
+    "selectedTrack": "Selected track",
+    "trackStart": "Start",
+    "trackEnd": "End",
+    "timeInputHint": "Type a time to jump to it",
+    "editTrackTimes": "Select a track to edit its start and end times",
     "hideInstructions": "Hide Instructions"
   },
   "audio": {
@@ -1121,7 +1127,8 @@
   },
   "player": {
     "play": "Play",
-    "pause": "Pause"
+    "pause": "Pause",
+    "scrubber": "Scrub time"
   },
   "update": {
     "installed": "Update installed successfully. Restart the app to use the new version.",

@@ -1,5 +1,5 @@
 import { TimelineAction, TimelineRow } from '@xzdarcy/timeline-engine'
-import { FC } from 'react'
+import { FC, ReactNode } from 'react'
 
 import TimelineWaveform from '@/components/AudioWaveform/TimelineWaveform'
 import type { WaveformData } from '@/types/waveform'
@@ -20,7 +20,7 @@ export const BoundaryRowActionRender: FC<{
 
   return (
     <div
-      className={`relative flex justify-center items-center rounded-lg ${waveform ? 'h-6 mt-0' : 'h-[2px] mt-3'} ${
+      className={`relative flex justify-center items-center rounded-lg ${waveform ? 'h-5 mt-0' : 'h-[2px] mt-3'} ${
         isTrimmed || waveform ? 'bg-transparent' : 'bg-primary'
       }`}
     >
@@ -59,3 +59,17 @@ export const ScaleRender: FC<{
     </span>
   )
 }
+
+/**
+ * Content shown over a timeline while it is hovered or has focus (e.g. the time scrubber),
+ * without taking a row below it. The parent needs the `group` class.
+ */
+export const TimelineHoverOverlay: FC<{ children: ReactNode }> = ({
+  children,
+}) => (
+  <div className="pointer-events-none invisible absolute inset-x-0 -top-1 z-20 flex justify-center opacity-0 transition-opacity duration-150 group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100">
+    <div className="pointer-events-none w-fit group-hover:pointer-events-auto group-focus-within:pointer-events-auto">
+      {children}
+    </div>
+  </div>
+)

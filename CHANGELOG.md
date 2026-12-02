@@ -14,9 +14,13 @@ Features:
 - **History "Reopen With Same Settings"**: Compression history now records each run's JSON Contract snapshot so eligible entries in **Settings → History** can be reopened into the editor with their exact saved settings (showing a disabled button with tooltip when the original file is missing). **Reopen**, **Original**, and **Output** row actions use compact icon-only buttons.
 - **Preview Audio Mute Toggle**: Added a preview-only mute/unmute toggle button in the single-media preview header without changing compression output settings.
 - **Trim `C` Split Shortcut**: Press `C` in the video trim timeline editor to split the segment at the current cursor position, with updated timeline control instructions across all 16 languages.
+- **Compact Time Scrubber**: A pill-sized time scrubber appears over the video timeline when it is hovered or focused, in both the main video preview and the trim editor. Type a time, or drag either side of the rounded glass field to scrub with increasing speed the farther you drag. In trim, start and end fields for the selected track appear with it, and the Instructions button stays visible at the top right.
 
 Enhancements:
 
+- **Seeking While Playing**: Clicking or dragging the trim timeline, scrubbing a time field, or typing a **Jump to** time now pauses the preview for the seek and resumes playback afterwards, so the video lands at the chosen time instead of being pulled back by playback progress.
+- **Compact Timelines**: The preview player's timeline uses a shorter ruler and waveform row, and the trim editor's timeline is shorter too, with the same horizontal scale. Scrubbing stays as precise while both take less vertical space.
+- **Linux Video Previews**: When video previews are off, the main preview area no longer shows a time scrubber for a video that cannot play. The trim editor keeps its timeline and scrubber, since trimming still works without video playback.
 - **Target Size Results**: When a target size could not be reached, the reason now shows in a warning icon beside the output size instead of a line of text under the result.
 - **Batch Tabs Follow the Batch**: A batch shows the filter tabs and the batch settings only for the kinds of media it holds, and hides the tabs when there is only one kind.
 - **Office Document Previews**: Word, PowerPoint and Excel previews stay light in both app themes, so spreadsheet cells and text stay readable. Spreadsheet previews hide the formula bar, and the preview controls are translated in all 16 languages.
