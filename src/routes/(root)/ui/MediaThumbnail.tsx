@@ -26,6 +26,7 @@ import Popover, { PopoverContent, PopoverTrigger } from '@/components/Popover'
 import SettingLink from '@/components/SettingLink'
 import Spinner from '@/components/Spinner'
 import useTimelineEngine from '@/components/Timeline/useTimelineEngine'
+import TimeScrubber from '@/components/TimeScrubber'
 import Tooltip from '@/components/Tooltip'
 import VideoPlayer, { VideoPlayerRef } from '@/components/VideoPlayer'
 import { useAudioWaveform } from '@/hooks/useAudioWaveform'
@@ -59,13 +60,12 @@ type MediaThumbnailProps = {
   isMuted?: boolean
 }
 
-function MediaThumbnail({
+function MediaThumbnailContent({
   mediaIndex,
   showOriginal,
   isMuted = false,
 }: MediaThumbnailProps) {
   const { t } = useTranslation()
-  if (mediaIndex < 0) return
 
   const {
     state: { media, isCompressing, isSaving },
@@ -103,6 +103,11 @@ function MediaThumbnail({
   const playerRef = useRef<VideoPlayerRef | null>(null)
   const trimmerRef = useRef<VideoTrimmerTimelineRef | null>(null)
   const trimConfigSetDebounceRef = useRef<NodeJS.Timeout | null>(null)
+  const resumeAfterSeekTimeoutRef = useRef<NodeJS.Timeout | null>(null)
+  const resumeAfterSeekRef = useRef(false)
+  const isSyncingTimelineFromPlayerRef = useRef(false)
+  const ignorePlayerProgressRef = useRef(false)
+  const isTimelineInteractionRef = useRef(false)
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const lastPreviewSourceRef = useRef(mediaPathRaw)
   const [isAudioPlaying, setIsAudioPlaying] = useState(false)
@@ -153,16 +158,86 @@ function MediaThumbnail({
     }
   }, [mediaPathRaw, mediaIndex, t])
 
-  const seekPlayerTo = useCallback((time: number, onPausedOnly = true) => {
-    if (playerRef.current?.playerRef) {
-      const playbackState = playerRef.current.getPlaybackState()
-      if (onPausedOnly) {
-        playbackState === 'paused' && playerRef.current.playerRef.seekTo(time)
-      } else {
-        playerRef.current.playerRef.seekTo(time, 'seconds')
-      }
+  const beginTimelineInteraction = useCallback(() => {
+    if (isTimelineInteractionRef.current) return
+    isTimelineInteractionRef.current = true
+    ignorePlayerProgressRef.current = true
+    if (resumeAfterSeekTimeoutRef.current) {
+      clearTimeout(resumeAfterSeekTimeoutRef.current)
+      resumeAfterSeekTimeoutRef.current = null
+    }
+
+    const player = playerRef.current
+    if (player?.playerRef && player.getPlaybackState() === 'playing') {
+      resumeAfterSeekRef.current = true
+      player.pauseVideo()
+      // Pauses the media now, before the render that applies `pauseVideo`
+      player.getInternalPlayer()?.pause()
     }
   }, [])
+
+  const endTimelineInteraction = useCallback(() => {
+    if (!isTimelineInteractionRef.current) return
+    isTimelineInteractionRef.current = false
+    ignorePlayerProgressRef.current = false
+    if (resumeAfterSeekRef.current) {
+      resumeAfterSeekRef.current = false
+      playerRef.current?.playVideo()
+    }
+  }, [])
+
+  /**
+   * Jumps the preview to a time chosen from the trim timeline, its time field or a trim handle.
+   * Seeking while the video plays can be overridden by its progress, so playback is paused for the
+   * seek and resumed afterwards if it was playing.
+   */
+  const seekTimelinePreview = useCallback((time: number) => {
+    // The player's own progress is written to the timeline here; that must not seek it back
+    if (isSyncingTimelineFromPlayerRef.current) return
+
+    const player = playerRef.current
+    if (!player?.playerRef) return
+
+    ignorePlayerProgressRef.current = true
+    if (!isTimelineInteractionRef.current) {
+      if (player.getPlaybackState() === 'playing') {
+        resumeAfterSeekRef.current = true
+        player.pauseVideo()
+        // Pauses the media now, before the render that applies `pauseVideo`
+        player.getInternalPlayer()?.pause()
+      }
+
+      if (resumeAfterSeekTimeoutRef.current) {
+        clearTimeout(resumeAfterSeekTimeoutRef.current)
+      }
+      resumeAfterSeekTimeoutRef.current = setTimeout(() => {
+        resumeAfterSeekTimeoutRef.current = null
+        ignorePlayerProgressRef.current = false
+        if (resumeAfterSeekRef.current) {
+          resumeAfterSeekRef.current = false
+          playerRef.current?.playVideo()
+        }
+      }, 300)
+    }
+
+    player.playerRef.seekTo(time, 'seconds')
+    // Keeps the player's own timeline on the jumped time while playback is paused
+    player.setTimelineTime(time)
+  }, [])
+
+  // A queued resume or seek flag must not outlive the preview
+  useEffect(
+    () => () => {
+      if (resumeAfterSeekTimeoutRef.current) {
+        clearTimeout(resumeAfterSeekTimeoutRef.current)
+      }
+      resumeAfterSeekTimeoutRef.current = null
+      resumeAfterSeekRef.current = false
+      ignorePlayerProgressRef.current = false
+      isTimelineInteractionRef.current = false
+    },
+    [],
+  )
 
   const {
     setTime: setTimelineTime,
@@ -181,7 +256,7 @@ function MediaThumbnail({
     onEnd: () => {
       playerRef.current?.pauseVideo?.()
     },
-    onSeek: seekPlayerTo,
+    onSeek: seekTimelinePreview,
   })
 
   // Crop on the frame at the current playback time when the transform editor opens. Driven by the
@@ -336,6 +411,9 @@ function MediaThumbnail({
     ((shouldTransformVideo && isVideoTransformEditMode) ||
       (shouldTransformImage && isImageTransformEditMode)) &&
     !isProcessCompleted
+  const showMainTimelinePlayer =
+    isVideoPreviewAvailable &&
+    !(showTrimmerLayout || showTransformerLayout || isProcessCompleted)
 
   // Rendered result of the crop/rotate/flip, so the preview reflects the applied transforms
   const transformedThumbnailPreview = showOriginal
@@ -589,13 +667,7 @@ function MediaThumbnail({
                     ? (savedOutputSrc ?? compressedFile.path!)
                     : mediaPath!
                 }
-                enableTimelinePlayer={
-                  !(
-                    showTrimmerLayout ||
-                    showTransformerLayout ||
-                    isProcessCompleted
-                  )
-                }
+                enableTimelinePlayer={showMainTimelinePlayer}
                 progressInterval={10}
                 controls={false}
                 transformHistory={videoTransformHistory}
@@ -671,10 +743,17 @@ function MediaThumbnail({
                   }
                 }}
                 onProgress={({ playedSeconds }: OnProgressProps) => {
-                  if (playerRef.current?.playerRef) {
-                    setTimelineTime(playedSeconds)
-                    autoScrollCursorToCurrentTime(scales)
+                  if (
+                    !playerRef.current?.playerRef ||
+                    ignorePlayerProgressRef.current
+                  ) {
+                    return
                   }
+                  // The timeline follows the player here; this is not a seek request
+                  isSyncingTimelineFromPlayerRef.current = true
+                  setTimelineTime(playedSeconds)
+                  isSyncingTimelineFromPlayerRef.current = false
+                  autoScrollCursorToCurrentTime(scales)
                 }}
                 // ffmpeg duration is sometimes incorrect, so force set this duration to particular video
                 onDuration={(duration: number) => {
@@ -701,6 +780,18 @@ function MediaThumbnail({
                     smoothScrolling: true,
                   })
                 }}
+                timelineOverlay={
+                  showMainTimelinePlayer ? (
+                    <TimeScrubber
+                      key={mediaFile.id ?? mediaPathRaw}
+                      duration={mediaFile.videoDuration || playbackDuration}
+                      onSeek={seekTimelinePreview}
+                      onScrubStart={beginTimelineInteraction}
+                      onScrubEnd={endTimelineInteraction}
+                      isOverlay
+                    />
+                  ) : null
+                }
               />
             </motion.div>
           ) : audioOutputSrc ? (
@@ -954,25 +1045,24 @@ function MediaThumbnail({
                 waveform={waveform}
                 ref={trimmerRef}
                 duration={mediaFile.videoDuration}
+                onScrubStart={beginTimelineInteraction}
+                onScrubEnd={endTimelineInteraction}
+                onCursorDragStart={beginTimelineInteraction}
+                onCursorDragEnd={endTimelineInteraction}
+                onActionResizeStart={beginTimelineInteraction}
+                onActionResizeEnd={endTimelineInteraction}
                 {...(trimConfig
                   ? {
                       initialTrimActions: trimConfig as any,
                     }
                   : {})}
                 onActionResizing={(data) => {
-                  if (playerRef.current?.playerRef) {
-                    playerRef.current.playerRef.seekTo(
-                      data.dir === 'left' ? data.start : data.end,
-                    )
-                  }
+                  seekTimelinePreview(
+                    data.dir === 'left' ? data.start : data.end,
+                  )
                 }}
-                onCursorDrag={seekPlayerTo}
-                onClickTimeArea={(time) => {
-                  seekPlayerTo(time, false)
-                  return true
-                }}
+                onClickTimeArea={() => true}
                 onClickActionOnly={(_, { time }) => {
-                  seekPlayerTo(time, false)
                   setTimelineTime(time)
                 }}
                 onEditorDataChange={(data) => {
@@ -1006,6 +1096,11 @@ function MediaThumbnail({
       ) : null}
     </>
   )
+}
+
+function MediaThumbnail(props: MediaThumbnailProps) {
+  if (props.mediaIndex < 0) return null
+  return <MediaThumbnailContent {...props} />
 }
 
 export default MediaThumbnail

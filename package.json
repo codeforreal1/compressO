@@ -31,6 +31,7 @@
     "test:format-bytes": "node --test tests/test-format-bytes.mjs",
     "test:image-dynamic-range": "node --test tests/test-image-dynamic-range.mjs",
     "test:media-tabs": "node --test tests/test-media-tabs.mjs",
+    "test:timecode": "node --test tests/test-timecode.mjs",
     "test:video-dynamic-range": "node --test tests/test-video-dynamic-range.mjs",
     "test:watched-folders": "node --test tests/test-watched-folders.mjs",
     "tsc:check": "tsc --noEmit --skipLibCheck"

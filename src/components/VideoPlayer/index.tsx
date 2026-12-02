@@ -23,7 +23,11 @@ import { getTransformPreview } from '@/utils/transform'
 import { constructVideoUrl, isTauriAssetUrl } from '@/utils/video'
 import Button from '../Button'
 import Icon from '../Icon'
-import { BoundaryRowActionRender, ScaleRender } from '../Timeline'
+import {
+  BoundaryRowActionRender,
+  ScaleRender,
+  TimelineHoverOverlay,
+} from '../Timeline'
 import useTimelineEngine, {
   TimelineScales,
 } from '../Timeline/useTimelineEngine'
@@ -40,6 +44,7 @@ export interface VideoPlayerRef {
   playVideo: () => void
   pauseVideo: () => void
   getPlaybackState: () => 'playing' | 'paused'
+  setTimelineTime: (time: number) => void
   captureVideoFrame: () => Promise<string | null>
 }
 
@@ -67,6 +72,8 @@ export interface VideoPlayerProps extends BaseReactPlayerProps {
   /** Marks everything outside these segments as trimmed out on the timeline */
   trimSegments?: readonly { start: number; end: number }[] | null
   waveform?: WaveformData | null
+  /** Shown over the timeline while it is hovered or focused, e.g. the time scrubber */
+  timelineOverlay?: React.ReactNode
 }
 
 const scales: TimelineScales = {
@@ -103,6 +110,7 @@ const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(
       transformHistory,
       trimSegments,
       waveform,
+      timelineOverlay,
       style,
 
       ...props
@@ -414,6 +422,12 @@ const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(
           getPlaybackState() {
             return isPlaying ? 'playing' : 'paused'
           },
+          setTimelineTime: (time: number) => {
+            timelinePlayerRef.current?.setTime(time)
+            autoScrollCursorToCurrentTime(scales, {
+              onlyOnOutOfView: false,
+            })
+          },
           captureVideoFrame,
         }) satisfies VideoPlayerRef,
     )
@@ -580,69 +594,75 @@ const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(
           </div>
         ) : null}
         {enableTimelinePlayer && duration ? (
-          <Timeline
-            key={id}
-            ref={timelinePlayerRef}
-            editorData={[
-              {
-                id: 'videoPlayer',
-                actions: [
-                  {
-                    id: 'videoPlayer',
-                    start: 0,
-                    minStart: 0,
-                    end: duration,
-                    maxEnd: duration,
-                    effectId: 'videoPlayer',
-                    disable: true,
-                    movable: false,
-                    flexible: false,
-                  },
-                ],
-              },
-            ]}
-            effects={{
-              videoPlayer: { id: 'videoPlayer', name: '' },
-            }}
-            scale={scales.scale}
-            scaleWidth={scales.scaleWidth}
-            startLeft={scales.startLeft}
-            autoScroll
-            style={{
-              width: '100%',
-              height: '75px',
-              margin: '10px 0',
-            }}
-            getActionRender={(action, row) => {
-              if (action.effectId === 'videoPlayer') {
-                return (
-                  <BoundaryRowActionRender
-                    action={action}
-                    row={row}
-                    keptSegments={trimSegments}
-                    waveform={waveform}
-                  />
-                )
-              }
-            }}
-            getScaleRender={(scale) => <ScaleRender scale={scale} />}
-            onCursorDrag={(time) => {
-              if (playerRef.current) {
-                playerRef.current.seekTo(time, 'seconds')
-              }
-            }}
-            onClickTimeArea={(time) => {
-              if (playerRef.current) {
-                playerRef.current.seekTo(time, 'seconds')
-              }
-              return true
-            }}
-            onClickRow={(_, { time }) => {
-              if (playerRef.current) {
-                playerRef.current.seekTo(time, 'seconds')
-              }
-            }}
-          />
+          <div className="compact-timeline group relative">
+            <Timeline
+              key={id}
+              ref={timelinePlayerRef}
+              rowHeight={24}
+              editorData={[
+                {
+                  id: 'videoPlayer',
+                  actions: [
+                    {
+                      id: 'videoPlayer',
+                      start: 0,
+                      minStart: 0,
+                      end: duration,
+                      maxEnd: duration,
+                      effectId: 'videoPlayer',
+                      disable: true,
+                      movable: false,
+                      flexible: false,
+                    },
+                  ],
+                },
+              ]}
+              effects={{
+                videoPlayer: { id: 'videoPlayer', name: '' },
+              }}
+              scale={scales.scale}
+              scaleWidth={scales.scaleWidth}
+              startLeft={scales.startLeft}
+              autoScroll
+              style={{
+                width: '100%',
+                height: '58px',
+                margin: '8px 0',
+              }}
+              getActionRender={(action, row) => {
+                if (action.effectId === 'videoPlayer') {
+                  return (
+                    <BoundaryRowActionRender
+                      action={action}
+                      row={row}
+                      keptSegments={trimSegments}
+                      waveform={waveform}
+                    />
+                  )
+                }
+              }}
+              getScaleRender={(scale) => <ScaleRender scale={scale} />}
+              onCursorDrag={(time) => {
+                if (playerRef.current) {
+                  playerRef.current.seekTo(time, 'seconds')
+                }
+              }}
+              onClickTimeArea={(time) => {
+                if (playerRef.current) {
+                  playerRef.current.seekTo(time, 'seconds')
+                }
+                return true
+              }}
+              onClickRow={(_, { time }) => {
+                if (playerRef.current) {
+                  playerRef.current.seekTo(time, 'seconds')
+                }
+              }}
+            />
+            {timelineOverlay ? (
+              <TimelineHoverOverlay>{timelineOverlay}</TimelineHoverOverlay>
+            ) : null}
+          </div>
         ) : null}
       </div>
     )

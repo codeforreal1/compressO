@@ -1012,6 +1012,12 @@
     "splitAtCursor": "按 <key>C</key> 在光标处拆分",
     "add": "双击空白区域以添加新片段",
     "delete": "选择片段后按 <key>Delete</key> 删除",
+    "jumpTo": "跳转到",
+    "selectedTrack": "所选片段",
+    "trackStart": "开始",
+    "trackEnd": "结束",
+    "timeInputHint": "输入时间可跳转到该位置",
+    "editTrackTimes": "选择片段后可编辑其开始和结束时间",
     "hideInstructions": "隐藏说明"
   },
   "audio": {
@@ -1062,7 +1068,8 @@
   },
   "player": {
     "play": "播放",
-    "pause": "暂停"
+    "pause": "暂停",
+    "scrubber": "拖动时间"
   },
   "update": {
     "installed": "更新已安装。请重新启动应用以使用新版本。",

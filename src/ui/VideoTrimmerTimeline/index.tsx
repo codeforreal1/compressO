@@ -22,7 +22,13 @@ import {
 } from 'react'
 import { Trans } from 'react-i18next'
 
-import { BoundaryRowActionRender, ScaleRender } from '@/components/Timeline'
+import TimeInput from '@/components/TimeInput'
+import {
+  BoundaryRowActionRender,
+  ScaleRender,
+  TimelineHoverOverlay,
+} from '@/components/Timeline'
+import TimeScrubber from '@/components/TimeScrubber'
 import { t } from '@/i18n'
 import type { WaveformData } from '@/types/waveform'
 import { isOverlayOpen, isTextEntryElement } from '@/utils/keyboard'
@@ -98,7 +104,7 @@ const getDefaultEditorData = ({
   return [
     {
       id: rowIds.videoBoundary,
-      rowHeight: 25,
+      rowHeight: 22,
       actions: [
         {
           id: 'action0',
@@ -148,7 +154,7 @@ export const TrimRowActionRenderer: FC<{
 
   return (
     <div
-      className={`flex justify-center items-center h-8 rounded-lg cursor-pointer group relative bg-primary`}
+      className={`flex justify-center items-center h-7 rounded-lg cursor-pointer group relative bg-primary`}
       onClick={handleSplitClick}
     >
       <div className="text-center text-white1">{`${(
@@ -172,11 +178,18 @@ export interface VideoTrimmerTimelineProps
   waveform?: WaveformData | null
   onChange?: (data: TimelineRow[]) => void
   onEditorDataChange?: (data: TimelineRow[]) => void
+  /** A time-field scrub drag started; used to hold playback paused until it ends */
+  onScrubStart?: () => void
+  /** The time-field scrub drag ended */
+  onScrubEnd?: () => void
 }
 
 export interface VideoTrimmerTimelineRef extends TimelineState {}
 
 const TRIM_INSTRUCTIONS_HIDDEN_KEY = 'video-trimmer-instructions-hidden'
+
+/** The shortest track that can be made by typing its start or end */
+const MIN_TRACK_DURATION = 0.1
 
 const VideoTrimmerTimeline = forwardRef(
   (
@@ -188,6 +201,8 @@ const VideoTrimmerTimeline = forwardRef(
       style,
       onChange,
       onEditorDataChange,
+      onScrubStart,
+      onScrubEnd,
       ...props
     }: VideoTrimmerTimelineProps,
     forwardedRef: ForwardedRef<VideoTrimmerTimelineRef>,
@@ -235,6 +250,78 @@ const VideoTrimmerTimeline = forwardRef(
         })
       },
       [duration],
+    )
+
+    /** Brings a time into view, so a time typed far along a long video is not left off screen */
+    const revealTime = useCallback((time: number) => {
+      const timeline = timelineRef.current
+      if (!timeline?.target) return
+      const left = time * (scales.scaleWidth / scales.scale) + scales.startLeft
+      timeline.setScrollLeft(
+        Math.max(0, left - timeline.target.clientWidth / 2),
+      )
+    }, [])
+
+    const seekToTime = useCallback(
+      (time: number) => {
+        const clamped = Math.min(Math.max(time, 0), duration)
+        if (!timelineRef.current) return
+        timelineRef.current.setTime(clamped)
+        revealTime(clamped)
+      },
+      [duration, revealTime],
+    )
+
+    const selectedAction =
+      selectedActionId == null
+        ? null
+        : (editorData
+            .find((row) => row.id === rowIds.videoTrim)
+            ?.actions.find((action) => action.id === selectedActionId) ?? null)
+
+    const handleTrackBoundaryChange = useCallback(
+      (boundary: 'start' | 'end', time: number) => {
+        if (!selectedAction) return
+
+        const minStart = selectedAction.minStart ?? 0
+        const maxEnd = selectedAction.maxEnd ?? duration
+        const start =
+          boundary === 'start'
+            ? Math.min(
+                Math.max(time, minStart),
+                Math.max(minStart, selectedAction.end - MIN_TRACK_DURATION),
+              )
+            : selectedAction.start
+        const end =
+          boundary === 'end'
+            ? Math.min(
+                Math.max(
+                  time,
+                  Math.min(maxEnd, selectedAction.start + MIN_TRACK_DURATION),
+                ),
+                maxEnd,
+              )
+            : selectedAction.end
+
+        if (start === selectedAction.start && end === selectedAction.end) return
+
+        updateEditorDataWithConstraints((prevData) =>
+          prevData.map((row) =>
+            row.id === rowIds.videoTrim
+              ? {
+                  ...row,
+                  actions: row.actions.map((action) =>
+                    action.id === selectedAction.id
+                      ? { ...action, start, end }
+                      : action,
+                  ),
+                }
+              : row,
+          ),
+        )
+        seekToTime(boundary === 'start' ? start : end)
+      },
+      [duration, selectedAction, seekToTime, updateEditorDataWithConstraints],
     )
 
     const handleSplitAction = useCallback(
@@ -418,20 +505,81 @@ const VideoTrimmerTimeline = forwardRef(
       onEditorDataChange?.(editorData)
     }, [editorData, onEditorDataChange])
 
+    const instructions = !areInstructionsHidden ? (
+      <Popover showArrow backdrop="opaque" offset={10} placement="top">
+        <PopoverTrigger>
+          <Button size="sm">
+            {t('trim.instructions')}
+            <Icon name="info" />
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent>
+          <div className="p-2">
+            <p className="text-md mb-1">{t('trim.controls')}</p>
+            <p className="text-xs">- {t('trim.select')}</p>
+            <p className="text-xs">- {t('trim.timeInputHint')}</p>
+            <p className="text-xs">- {t('trim.editTrackTimes')}</p>
+            <p className="text-xs">- {t('trim.split')}</p>
+            <p className="text-xs">
+              -{' '}
+              <Trans
+                i18nKey="trim.splitAtCursor"
+                components={{
+                  key: (
+                    <Code size="sm" className="text-xs py-0 px-1">
+                      C
+                    </Code>
+                  ),
+                }}
+              />
+            </p>
+            <p className="text-xs">- {t('trim.add')}</p>
+            <p className="text-xs">
+              -{' '}
+              <Trans
+                i18nKey="trim.delete"
+                components={{
+                  key: (
+                    <Code size="sm" className="text-xs py-0 px-1">
+                      Delete
+                    </Code>
+                  ),
+                }}
+              />
+            </p>
+            <Button
+              size="sm"
+              fullWidth
+              variant="flat"
+              color="danger"
+              className="mt-2"
+              onClick={() => {
+                setAreInstructionsHidden(true)
+                localStorage.setItem(TRIM_INSTRUCTIONS_HIDDEN_KEY, 'true')
+              }}
+            >
+              {t('trim.hideInstructions')}
+            </Button>
+          </div>
+        </PopoverContent>
+      </Popover>
+    ) : null
+
     return (
-      <div className="w-full space-y-2">
+      <div className="compact-timeline group relative w-full">
         <Timeline
           key={id}
           ref={setTimelineRef}
           editorData={editorData}
           effects={effects}
           autoScroll
+          rowHeight={28}
           scaleWidth={scales.scaleWidth}
           scale={scales.scale}
           startLeft={scales.startLeft}
           style={{
             width: '100%',
-            height: '115px',
+            height: '86px',
             borderRadius: '10px',
             ...(style ?? {}),
           }}
@@ -466,64 +614,51 @@ const VideoTrimmerTimeline = forwardRef(
             updateEditorDataWithConstraints(data)
           }}
         />
-        {!areInstructionsHidden ? (
-          <div className="w-fit mx-auto">
-            <Popover showArrow backdrop="opaque" offset={10} placement="top">
-              <PopoverTrigger>
-                <Button size="sm">
-                  {t('trim.instructions')}
-                  <Icon name="info" />
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent>
-                <div className="p-2">
-                  <p className="text-md mb-1">{t('trim.controls')}</p>
-                  <p className="text-xs">- {t('trim.select')}</p>
-                  <p className="text-xs">- {t('trim.split')}</p>
-                  <p className="text-xs">
-                    -{' '}
-                    <Trans
-                      i18nKey="trim.splitAtCursor"
-                      components={{
-                        key: (
-                          <Code size="sm" className="text-xs py-0 px-1">
-                            C
-                          </Code>
-                        ),
-                      }}
-                    />
-                  </p>
-                  <p className="text-xs">- {t('trim.add')}</p>
-                  <p className="text-xs">
-                    -{' '}
-                    <Trans
-                      i18nKey="trim.delete"
-                      components={{
-                        key: (
-                          <Code size="sm" className="text-xs py-0 px-1">
-                            Delete
-                          </Code>
-                        ),
-                      }}
-                    />
-                  </p>
-                  <Button
-                    size="sm"
-                    fullWidth
-                    variant="flat"
-                    color="danger"
-                    className="mt-2"
-                    onClick={() => {
-                      setAreInstructionsHidden(true)
-                      localStorage.setItem(TRIM_INSTRUCTIONS_HIDDEN_KEY, 'true')
-                    }}
-                  >
-                    {t('trim.hideInstructions')}
-                  </Button>
-                </div>
-              </PopoverContent>
-            </Popover>
-          </div>
+        <TimelineHoverOverlay>
+          <TimeScrubber
+            duration={duration}
+            onSeek={seekToTime}
+            onScrubStart={onScrubStart}
+            onScrubEnd={onScrubEnd}
+            isOverlay
+          >
+            {selectedAction ? (
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-gray-600 dark:text-gray-400">
+                  {t('trim.selectedTrack')}
+                </span>
+                <span className="text-xs text-gray-600 dark:text-gray-400">
+                  {t('trim.trackStart')}
+                </span>
+                <TimeInput
+                  key={`${selectedAction.id}-start`}
+                  value={selectedAction.start}
+                  max={duration}
+                  onChange={(time) => handleTrackBoundaryChange('start', time)}
+                  aria-label={t('trim.trackStart')}
+                  className={duration >= 60 * 60 ? 'w-[124px]' : 'w-[108px]'}
+                  onScrubStart={onScrubStart}
+                  onScrubEnd={onScrubEnd}
+                />
+                <span className="text-xs text-gray-600 dark:text-gray-400">
+                  {t('trim.trackEnd')}
+                </span>
+                <TimeInput
+                  key={`${selectedAction.id}-end`}
+                  value={selectedAction.end}
+                  max={duration}
+                  onChange={(time) => handleTrackBoundaryChange('end', time)}
+                  aria-label={t('trim.trackEnd')}
+                  className={duration >= 60 * 60 ? 'w-[124px]' : 'w-[108px]'}
+                  onScrubStart={onScrubStart}
+                  onScrubEnd={onScrubEnd}
+                />
+              </div>
+            ) : null}
+          </TimeScrubber>
+        </TimelineHoverOverlay>
+        {instructions ? (
+          <div className="absolute right-0 top-0 z-30">{instructions}</div>
         ) : null}
       </div>
     )

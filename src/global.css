@@ -284,6 +284,16 @@ a[href] *,
 .timeline-editor {
   @apply bg-zinc-100 dark:bg-zinc-900 !important;
 }
+
+/* The preview player's timeline keeps the same horizontal scale but uses less vertical space:
+   a shorter ruler and a compact waveform row, so it takes less room below the video. */
+.compact-timeline .timeline-editor-time-area {
+  height: 26px !important;
+}
+
+.compact-timeline .timeline-editor-edit-area {
+  margin-top: 4px !important;
+}
 .timeline-editor-time-unit {
   @apply border-r-zinc-900 dark:border-r-zinc-700 !important;
 }

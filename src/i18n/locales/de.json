@@ -1012,6 +1012,12 @@
     "splitAtCursor": "<key>C</key> drücken, um am Cursor zu teilen",
     "add": "Doppelklicken Sie auf einen freien Bereich, um eine neue Spur hinzuzufügen",
     "delete": "Auswählen und <key>Entf</key> drücken, um eine Spur zu löschen",
+    "jumpTo": "Springen zu",
+    "selectedTrack": "Ausgewählte Spur",
+    "trackStart": "Start",
+    "trackEnd": "Ende",
+    "timeInputHint": "Zeit eingeben, um dorthin zu springen",
+    "editTrackTimes": "Spur auswählen, um Start und Ende zu bearbeiten",
     "hideInstructions": "Anleitung ausblenden"
   },
   "audio": {
@@ -1062,7 +1068,8 @@
   },
   "player": {
     "play": "Abspielen",
-    "pause": "Pausieren"
+    "pause": "Pausieren",
+    "scrubber": "Zeitposition ziehen"
   },
   "update": {
     "installed": "Das Update wurde installiert. Starten Sie die App neu, um die neue Version zu verwenden.",

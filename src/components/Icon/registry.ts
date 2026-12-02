@@ -15,6 +15,7 @@ import CurvedArrow from '@/assets/icons/curved-arrow.svg?react'
 import Document from '@/assets/icons/document.svg?react'
 import Download from '@/assets/icons/download.svg?react'
 import DragAndDrop from '@/assets/icons/drag-and-drop.svg?react'
+import DragHorizontal from '@/assets/icons/drag-horizontal.svg?react'
 import Dropzone from '@/assets/icons/dropzone.svg?react'
 import Error from '@/assets/icons/error.svg?react'
 import Expand from '@/assets/icons/expand.svg?react'
@@ -80,6 +81,7 @@ const registry = asRegistry({
   setting: Setting,
   trash: Trash,
   dragAndDrop: DragAndDrop,
+  dragHorizontal: DragHorizontal,
   warning: Warning,
   error: Error,
   redo: Redo,

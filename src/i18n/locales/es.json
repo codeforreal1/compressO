@@ -1028,6 +1028,12 @@
     "splitAtCursor": "Pulse <key>C</key> para dividir en el cursor",
     "add": "Haga doble clic en un área libre para añadir una pista nueva",
     "delete": "Seleccione y pulse <key>Supr</key> para eliminar una pista",
+    "jumpTo": "Ir a",
+    "selectedTrack": "Pista seleccionada",
+    "trackStart": "Inicio",
+    "trackEnd": "Fin",
+    "timeInputHint": "Escriba un tiempo para saltar a él",
+    "editTrackTimes": "Seleccione una pista para editar su inicio y fin",
     "hideInstructions": "Ocultar instrucciones"
   },
   "audio": {
@@ -1079,7 +1085,8 @@
   },
   "player": {
     "play": "Reproducir",
-    "pause": "Pausar"
+    "pause": "Pausar",
+    "scrubber": "Desplazar el tiempo"
   },
   "update": {
     "installed": "La actualización se ha instalado. Reinicie la app para usar la nueva versión.",
