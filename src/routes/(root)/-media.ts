@@ -33,7 +33,7 @@ import {
 import { CollectedFile } from '@/types/fs'
 import { formatBytes } from '@/utils/fs'
 import { withTimeout } from '@/utils/promise'
-import { isVideoPreviewAvailable } from '@/utils/video'
+import { canPreviewVideoInWebview } from '@/utils/video'
 import {
   applyDefaultPresetsToBatchConfig,
   getInitialAudioFileConfig,
@@ -210,7 +210,9 @@ export async function addMedia(selection: MediaSelection | MediaSelection[]) {
           },
           { sourceExtension: extension },
         ),
-        previewMode: isVideoPreviewAvailable ? 'video' : 'image',
+        previewMode: canPreviewVideoInWebview(extension, fileMetadata?.size)
+          ? 'video'
+          : 'image',
       }
       if (importProbe.audioStreams.length > 0) {
         audioState.videoInfoRaw = { audioStreams: importProbe.audioStreams }
@@ -245,7 +247,12 @@ export async function addMedia(selection: MediaSelection | MediaSelection[]) {
         config: cloneDeep(videoConfigInitialState),
         dynamicRangeInfo,
         // A thumbnail instead where videos cannot be played (Linux, with video previews off)
-        previewMode: isVideoPreviewAvailable ? 'video' : 'image',
+        previewMode: canPreviewVideoInWebview(
+          fileMetadata?.extension,
+          fileMetadata?.size,
+        )
+          ? 'video'
+          : 'image',
       }
 
       // input-only formats stay "Same as input" since they aren't in the extension list

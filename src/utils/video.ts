@@ -14,6 +14,73 @@ export const isVideoPreviewAvailable =
   !getPlatform().isLinux ||
   localStorage.getItem(constants.enableVideoPreviews) === 'true'
 
+/** Max file size (1 GB) for live `<video>` preview over Tauri's `asset://` scheme. */
+const MAX_ASSET_VIDEO_PREVIEW_BYTES = 1024 * 1024 * 1024
+
+const MACOS_WEBVIEW_MEDIA_EXTENSIONS = new Set([
+  'mp4',
+  'mov',
+  'm4v',
+  'mp3',
+  'm4a',
+  'wav',
+  'aac',
+  'aiff',
+  'aif',
+  'flac',
+  'caf',
+])
+
+const WINDOWS_WEBVIEW_MEDIA_EXTENSIONS = new Set([
+  'mp4',
+  'webm',
+  'mkv',
+  'mov',
+  'm4v',
+  'mp3',
+  'm4a',
+  'wav',
+  'ogg',
+  'opus',
+  'flac',
+  'aac',
+])
+
+/**
+ * Whether a specific video/audio file can be safely played inside the webview `<video>` element.
+ *
+ * macOS WKWebView (AVFoundation) cannot play Matroska (`.mkv`) or other non-Safari containers, and
+ * probing multi-GB files over Tauri's `asset://` `WKURLSchemeHandler` can freeze/OOM the WebContent
+ * process. Those files fall back to their FFmpeg-extracted static thumbnail while compression still
+ * runs normally.
+ */
+export function canPreviewVideoInWebview(
+  extension?: string | null,
+  sizeInBytes?: number | null,
+): boolean {
+  if (!isVideoPreviewAvailable) return false
+
+  const platform = getPlatform()
+  if (
+    !platform.isLinux &&
+    typeof sizeInBytes === 'number' &&
+    sizeInBytes > MAX_ASSET_VIDEO_PREVIEW_BYTES
+  ) {
+    return false
+  }
+
+  const ext = extension?.trim().replace(/^\./, '').toLowerCase()
+  if (!ext) return true
+
+  if (platform.isMacOS) {
+    return MACOS_WEBVIEW_MEDIA_EXTENSIONS.has(ext)
+  }
+  if (platform.isWindows) {
+    return WINDOWS_WEBVIEW_MEDIA_EXTENSIONS.has(ext)
+  }
+  return true
+}
+
 /** Starts Linux's video server (with video previews on) and returns its URL */
 export async function getServerUrl(): Promise<string | null> {
   if (!getPlatform().isLinux || !isVideoPreviewAvailable) {

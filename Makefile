@@ -5,9 +5,7 @@
 # Everything else — frontend, checks, tests, tool scripts — stays in package.json
 # and runs with pnpm.
 #
-# Tauri builds use scripts/cargo-gc.sh as Tauri's Cargo runner. `tauri.dev` is
-# deliberately absent: its --runner means "app binary", not Cargo, so it cannot
-# use cargo-gc.
+# Tauri dev and builds use scripts/cargo-gc.sh as Tauri's Cargo runner.
 #
 # GitHub Actions does not use this Makefile; it runs `pnpm tauri build` from
 # package.json directly, so CI stays unchanged.
@@ -23,7 +21,7 @@ $(eval $(WORKTREE_BRANCH_GOAL): ; @:)
 endif
 
 help:
-	@echo "Tauri: make tauri.build | tauri.build.debug | tauri.build.mac"
+	@echo "Tauri: make dev | build | build.debug | build.mac"
 	@echo "Rust:  make rust.check | rust.clippy | rust.test | rust.build | rust.build.release | rust.run"
 	@echo "Worktree: make worktree.new feat/x (or branch=feat/x) [dest=../compressO-feat-x]"
 	@echo "Space: make rust.gc | rust.gc.dry | rust.gc.unused"
@@ -36,24 +34,21 @@ worktree.new worktree twig.new:
 	git twig new -b "$(BRANCH)" "$(if $(dest),$(dest),../compressO-$(subst /,-,$(BRANCH)))" HEAD
 
 dev:
-	pnpm vite:dev & pnpm exec tauri dev --config src-tauri/tauri.dev.conf.json; wait
+	pnpm vite:dev & pnpm exec tauri dev --config src-tauri/tauri.dev.conf.json --runner "$$PWD/scripts/cargo-gc.sh"; wait
 
-tauri.dev:
-	pnpm exec tauri dev --config src-tauri/tauri.dev.conf.json --runner "$$PWD/scripts/cargo-gc.sh"
-
-tauri.build:
+build:
 	pnpm exec tauri build --runner "$$PWD/scripts/cargo-gc.sh"
 
-tauri.build.debug:
+build.debug:
 	pnpm exec tauri build --debug --config "$$PWD/src-tauri/tauri.dev.conf.json" --runner "$$PWD/scripts/cargo-gc.sh"
 
-tauri.build.mac.arm64:
+build.mac.arm64:
 	pnpm exec tauri build --target aarch64-apple-darwin --runner "$$PWD/scripts/cargo-gc.sh"
 
-tauri.build.mac.x64:
+build.mac.x64:
 	pnpm exec tauri build --target x86_64-apple-darwin --runner "$$PWD/scripts/cargo-gc.sh"
 
-tauri.build.mac: tauri.build.mac.arm64 tauri.build.mac.x64
+build.mac: build.mac.arm64 build.mac.x64
 
 rust.check:
 	cd src-tauri && cargo gc check
@@ -82,6 +77,6 @@ rust.gc.dry:
 rust.gc.unused:
 	cd src-tauri && cargo gc --unused
 
-.PHONY: help tauri.build tauri.build.debug tauri.build.mac.arm64 tauri.build.mac.x64 tauri.build.mac \
+.PHONY: help dev build build.debug build.mac.arm64 build.mac.x64 build.mac \
 	rust.check rust.clippy rust.test rust.build rust.build.release rust.run rust.gc rust.gc.dry rust.gc.unused \
 	worktree.new worktree twig.new

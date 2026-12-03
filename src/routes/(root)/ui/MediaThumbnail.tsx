@@ -49,7 +49,11 @@ const OfficeViewer = lazy(() => import('@/components/OfficeViewer'))
 
 import { formatDuration } from '@/utils/string'
 import { getTransformPreview, renderTransformPreview } from '@/utils/transform'
-import { constructVideoUrl, isVideoPreviewAvailable } from '@/utils/video'
+import {
+  canPreviewVideoInWebview,
+  constructVideoUrl,
+  isVideoPreviewAvailable,
+} from '@/utils/video'
 import MediaTransformer from './MediaTransformer'
 import { appProxy } from '../-state'
 
@@ -494,11 +498,22 @@ function MediaThumbnailContent({
       compressedFile?.savedPath ??
       compressedFile?.pathRaw)
     : mediaPathRaw
+  const activeVideoExtension =
+    isProcessCompleted && compressedFile?.isSuccessful
+      ? (compressedFile.extension ?? mediaFile?.extension)
+      : mediaFile?.extension
+  const activeVideoSizeInBytes =
+    isProcessCompleted && compressedFile?.isSuccessful
+      ? compressedFile.sizeInBytes
+      : mediaFile?.sizeInBytes
+  const canPreviewCurrentVideo =
+    mediaFile?.type === 'video' &&
+    canPreviewVideoInWebview(activeVideoExtension, activeVideoSizeInBytes)
+
   const isPlaybackSourceStable = !outputPreviewPending
   useEffect(() => {
     if (
       mediaFile?.type !== 'video' ||
-      !isVideoPreviewAvailable ||
       !isPlaybackSourceStable ||
       !playbackSourcePath ||
       lastPreviewSourceRef.current === playbackSourcePath
@@ -508,7 +523,18 @@ function MediaThumbnailContent({
     lastPreviewSourceRef.current = playbackSourcePath
     const current = appProxy.state.media[mediaIndex]
     if (current?.type === 'video' && current.pathRaw === mediaPathRaw) {
-      current.previewMode = 'video'
+      if (canPreviewCurrentVideo) {
+        current.previewMode = 'video'
+      } else {
+        current.previewMode = 'image'
+        if (isVideoPreviewAvailable) {
+          toast.info(
+            current.isAudioFile
+              ? t('thumbnail.audioUnplayable')
+              : t('thumbnail.switchingToImage'),
+          )
+        }
+      }
     }
   }, [
     mediaFile?.type,
@@ -516,6 +542,8 @@ function MediaThumbnailContent({
     mediaPathRaw,
     isPlaybackSourceStable,
     playbackSourcePath,
+    canPreviewCurrentVideo,
+    t,
   ])
 
   // Audio extracted from a video: show the video's thumbnail with an audio player
@@ -578,6 +606,7 @@ function MediaThumbnailContent({
       : mediaFile?.sizeInBytes,
     enabled:
       enableAudioWaveforms &&
+      canPreviewCurrentVideo &&
       !isCompressing &&
       !isSaving &&
       isPlaybackSourceStable &&
@@ -639,6 +668,7 @@ function MediaThumbnailContent({
       <div className="relative w-full">
         <div className="relative w-full px-4">
           {mediaFile?.type === 'video' &&
+          canPreviewCurrentVideo &&
           mediaFile.previewMode === 'video' &&
           mediaPath &&
           isPlaybackSourceStable &&
