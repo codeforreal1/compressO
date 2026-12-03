@@ -210,7 +210,11 @@ export async function addMedia(selection: MediaSelection | MediaSelection[]) {
           },
           { sourceExtension: extension },
         ),
-        previewMode: canPreviewVideoInWebview(extension, fileMetadata?.size)
+        previewMode: canPreviewVideoInWebview({
+          extension,
+          audioCodec: importProbe.audioStreams[0]?.codec,
+          isAudioFile: true,
+        })
           ? 'video'
           : 'image',
       }
@@ -246,11 +250,11 @@ export async function addMedia(selection: MediaSelection | MediaSelection[]) {
         extension: fileMetadata?.extension?.toLowerCase?.(),
         config: cloneDeep(videoConfigInitialState),
         dynamicRangeInfo,
-        // A thumbnail instead where videos cannot be played (Linux, with video previews off)
-        previewMode: canPreviewVideoInWebview(
-          fileMetadata?.extension,
-          fileMetadata?.size,
-        )
+        // A thumbnail instead where videos cannot be played (unsupported container/codec, or Linux previews off)
+        previewMode: canPreviewVideoInWebview({
+          extension: fileMetadata?.extension,
+          isAudioFile: false,
+        })
           ? 'video'
           : 'image',
       }

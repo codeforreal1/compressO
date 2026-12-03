@@ -114,6 +114,7 @@ function MediaThumbnailContent({
   const isTimelineInteractionRef = useRef(false)
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const lastPreviewSourceRef = useRef(mediaPathRaw)
+  const notifiedUnplayableSourceRef = useRef<string | null>(null)
   const [isAudioPlaying, setIsAudioPlaying] = useState(false)
   const [waveformPlayer, setWaveformPlayer] = useState<HTMLMediaElement | null>(
     null,
@@ -502,15 +503,54 @@ function MediaThumbnailContent({
     isProcessCompleted && compressedFile?.isSuccessful
       ? (compressedFile.extension ?? mediaFile?.extension)
       : mediaFile?.extension
-  const activeVideoSizeInBytes =
-    isProcessCompleted && compressedFile?.isSuccessful
-      ? compressedFile.sizeInBytes
-      : mediaFile?.sizeInBytes
+  const activeVideoCodec =
+    mediaFile?.type === 'video' && !isProcessCompleted
+      ? mediaFile.videoInfoRaw?.videoStreams?.find(
+          (s) => s.codec !== 'mjpeg' && s.codec !== 'png',
+        )?.codec
+      : undefined
+  const activeAudioCodec =
+    mediaFile?.type === 'video' && mediaFile.isAudioFile && !isProcessCompleted
+      ? mediaFile.videoInfoRaw?.audioStreams?.[0]?.codec
+      : undefined
   const canPreviewCurrentVideo =
     mediaFile?.type === 'video' &&
-    canPreviewVideoInWebview(activeVideoExtension, activeVideoSizeInBytes)
+    canPreviewVideoInWebview({
+      extension: activeVideoExtension,
+      videoCodec: activeVideoCodec,
+      audioCodec: activeAudioCodec,
+      isAudioFile: mediaFile.isAudioFile,
+    })
 
   const isPlaybackSourceStable = !outputPreviewPending
+  const isAudioMedia =
+    mediaFile?.type === 'video' && Boolean(mediaFile.isAudioFile)
+  useEffect(() => {
+    if (
+      mediaFile?.type !== 'video' ||
+      !isVideoPreviewAvailable ||
+      canPreviewCurrentVideo ||
+      !isPlaybackSourceStable ||
+      !playbackSourcePath ||
+      notifiedUnplayableSourceRef.current === playbackSourcePath
+    ) {
+      return
+    }
+    notifiedUnplayableSourceRef.current = playbackSourcePath
+    toast.warning(
+      isAudioMedia
+        ? t('thumbnail.audioUnplayable')
+        : t('thumbnail.switchingToImage'),
+    )
+  }, [
+    mediaFile?.type,
+    isAudioMedia,
+    canPreviewCurrentVideo,
+    isPlaybackSourceStable,
+    playbackSourcePath,
+    t,
+  ])
+
   useEffect(() => {
     if (
       mediaFile?.type !== 'video' ||
@@ -523,18 +563,7 @@ function MediaThumbnailContent({
     lastPreviewSourceRef.current = playbackSourcePath
     const current = appProxy.state.media[mediaIndex]
     if (current?.type === 'video' && current.pathRaw === mediaPathRaw) {
-      if (canPreviewCurrentVideo) {
-        current.previewMode = 'video'
-      } else {
-        current.previewMode = 'image'
-        if (isVideoPreviewAvailable) {
-          toast.info(
-            current.isAudioFile
-              ? t('thumbnail.audioUnplayable')
-              : t('thumbnail.switchingToImage'),
-          )
-        }
-      }
+      current.previewMode = canPreviewCurrentVideo ? 'video' : 'image'
     }
   }, [
     mediaFile?.type,
@@ -543,7 +572,6 @@ function MediaThumbnailContent({
     isPlaybackSourceStable,
     playbackSourcePath,
     canPreviewCurrentVideo,
-    t,
   ])
 
   // Audio extracted from a video: show the video's thumbnail with an audio player

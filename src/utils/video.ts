@@ -14,13 +14,11 @@ export const isVideoPreviewAvailable =
   !getPlatform().isLinux ||
   localStorage.getItem(constants.enableVideoPreviews) === 'true'
 
-/** Max file size (1 GB) for live `<video>` preview over Tauri's `asset://` scheme. */
-const MAX_ASSET_VIDEO_PREVIEW_BYTES = 1024 * 1024 * 1024
+const MACOS_VIDEO_CONTAINERS = new Set(['mp4', 'mov', 'm4v', 'webm'])
+const WINDOWS_VIDEO_CONTAINERS = new Set(['mp4', 'webm', 'mkv', 'mov', 'm4v'])
+const LINUX_VIDEO_CONTAINERS = new Set(['mp4', 'm4v', 'webm', 'mov'])
 
-const MACOS_WEBVIEW_MEDIA_EXTENSIONS = new Set([
-  'mp4',
-  'mov',
-  'm4v',
+const MACOS_AUDIO_CONTAINERS = new Set([
   'mp3',
   'm4a',
   'wav',
@@ -30,54 +28,80 @@ const MACOS_WEBVIEW_MEDIA_EXTENSIONS = new Set([
   'flac',
   'caf',
 ])
-
-const WINDOWS_WEBVIEW_MEDIA_EXTENSIONS = new Set([
-  'mp4',
-  'webm',
-  'mkv',
-  'mov',
-  'm4v',
+const CHROMIUM_LINUX_AUDIO_CONTAINERS = new Set([
   'mp3',
   'm4a',
   'wav',
+  'aac',
   'ogg',
   'opus',
   'flac',
-  'aac',
 ])
 
+const MACOS_VIDEO_CODECS = new Set(['h264', 'hevc', 'vp9', 'av1', 'prores'])
+const WINDOWS_VIDEO_CODECS = new Set(['h264', 'hevc', 'vp9', 'vp8', 'av1'])
+const LINUX_VIDEO_CODECS = new Set(['h264', 'hevc', 'vp9', 'vp8', 'av1'])
+
+export type VideoPreviewCheckInput = {
+  extension?: string | null
+  videoCodec?: string | null
+  audioCodec?: string | null
+  isAudioFile?: boolean
+}
+
 /**
- * Whether a specific video/audio file can be safely played inside the webview `<video>` element.
- *
- * macOS WKWebView (AVFoundation) cannot play Matroska (`.mkv`) or other non-Safari containers, and
- * probing multi-GB files over Tauri's `asset://` `WKURLSchemeHandler` can freeze/OOM the WebContent
- * process. Those files fall back to their FFmpeg-extracted static thumbnail while compression still
- * runs normally.
+ * Early compatibility check before mounting `<VideoPlayer>`: rejects containers and video codecs
+ * that the current OS WebView cannot natively decode (e.g. `.mkv`/`.avi` on macOS WKWebView or
+ * Linux WebKitGTK, or legacy codecs like `mpeg2video`/`wmv3`/`vc1`). Files that pass this check
+ * still have `<VideoPlayer>`'s `onError` fallback as a runtime safety net.
  */
-export function canPreviewVideoInWebview(
-  extension?: string | null,
-  sizeInBytes?: number | null,
-): boolean {
+export function canPreviewVideoInWebview({
+  extension,
+  videoCodec,
+  audioCodec,
+  isAudioFile,
+}: VideoPreviewCheckInput): boolean {
   if (!isVideoPreviewAvailable) return false
 
   const platform = getPlatform()
-  if (
-    !platform.isLinux &&
-    typeof sizeInBytes === 'number' &&
-    sizeInBytes > MAX_ASSET_VIDEO_PREVIEW_BYTES
-  ) {
-    return false
-  }
-
   const ext = extension?.trim().replace(/^\./, '').toLowerCase()
-  if (!ext) return true
+  const vCodec = videoCodec?.trim().toLowerCase()
+  const aCodec = audioCodec?.trim().toLowerCase()
 
-  if (platform.isMacOS) {
-    return MACOS_WEBVIEW_MEDIA_EXTENSIONS.has(ext)
+  if (isAudioFile) {
+    if (ext) {
+      const allowedAudio = platform.isMacOS
+        ? MACOS_AUDIO_CONTAINERS
+        : CHROMIUM_LINUX_AUDIO_CONTAINERS
+      if (!allowedAudio.has(ext)) return false
+    }
+    if (
+      aCodec &&
+      (aCodec.startsWith('wma') || aCodec === 'dts' || aCodec === 'truehd')
+    ) {
+      return false
+    }
+    return true
   }
-  if (platform.isWindows) {
-    return WINDOWS_WEBVIEW_MEDIA_EXTENSIONS.has(ext)
+
+  if (ext) {
+    const allowedContainers = platform.isMacOS
+      ? MACOS_VIDEO_CONTAINERS
+      : platform.isWindows
+        ? WINDOWS_VIDEO_CONTAINERS
+        : LINUX_VIDEO_CONTAINERS
+    if (!allowedContainers.has(ext)) return false
   }
+
+  if (vCodec) {
+    const allowedCodecs = platform.isMacOS
+      ? MACOS_VIDEO_CODECS
+      : platform.isWindows
+        ? WINDOWS_VIDEO_CODECS
+        : LINUX_VIDEO_CODECS
+    if (!allowedCodecs.has(vCodec)) return false
+  }
+
   return true
 }
 
