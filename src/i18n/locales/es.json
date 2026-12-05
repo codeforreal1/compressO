@@ -1295,5 +1295,36 @@
     "zoomIn": "Acercar",
     "zoomOut": "Alejar",
     "resetZoom": "Restablecer zoom"
+  },
+  "watermark": {
+    "title": "Marca de agua",
+    "select": "Seleccionar imagen de marca de agua.",
+    "selectFailed": "No se pudo seleccionar la imagen de marca de agua.",
+    "noneSelected": "Ninguna marca de agua seleccionada",
+    "choose": "Elegir",
+    "change": "Cambiar",
+    "size": "Tamaño",
+    "opacity": "Opacidad",
+    "saturation": "Saturación",
+    "bw": "B/N",
+    "dynamicTitle": "Marca de agua dinámica",
+    "dynamicDescription": "Mueve o parpadea la marca de agua por el video para que no pueda recortarse.",
+    "dynamicPattern": "Patrón",
+    "dynamicInterval": "Intervalo",
+    "dynamicSpeed": "Velocidad",
+    "reroll": "Nueva ruta aleatoria",
+    "patterns": {
+      "randomJump": "Salto aleatorio",
+      "bounce": "Rebote",
+      "cornerHop": "Salto de esquinas",
+      "pulse": "Pulso"
+    },
+    "patternDescriptions": {
+      "randomJump": "Salta a una posición aleatoria cada pocos segundos",
+      "bounce": "Se desliza suavemente y rebota en los bordes",
+      "cornerHop": "Rota aleatoriamente entre bordes y esquinas seguros",
+      "pulse": "Destella brevemente en tiempos y lugares aleatorios"
+    },
+    "startFromCenter": "Empezar desde el centro"
   }
 }

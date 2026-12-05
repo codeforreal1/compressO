@@ -22,7 +22,6 @@ import {
 } from 'react'
 import { Trans } from 'react-i18next'
 
-import TimeInput from '@/components/TimeInput'
 import {
   BoundaryRowActionRender,
   ScaleRender,
@@ -188,9 +187,6 @@ export interface VideoTrimmerTimelineRef extends TimelineState {}
 
 const TRIM_INSTRUCTIONS_HIDDEN_KEY = 'video-trimmer-instructions-hidden'
 
-/** The shortest track that can be made by typing its start or end */
-const MIN_TRACK_DURATION = 0.1
-
 const VideoTrimmerTimeline = forwardRef(
   (
     {
@@ -270,58 +266,6 @@ const VideoTrimmerTimeline = forwardRef(
         revealTime(clamped)
       },
       [duration, revealTime],
-    )
-
-    const selectedAction =
-      selectedActionId == null
-        ? null
-        : (editorData
-            .find((row) => row.id === rowIds.videoTrim)
-            ?.actions.find((action) => action.id === selectedActionId) ?? null)
-
-    const handleTrackBoundaryChange = useCallback(
-      (boundary: 'start' | 'end', time: number) => {
-        if (!selectedAction) return
-
-        const minStart = selectedAction.minStart ?? 0
-        const maxEnd = selectedAction.maxEnd ?? duration
-        const start =
-          boundary === 'start'
-            ? Math.min(
-                Math.max(time, minStart),
-                Math.max(minStart, selectedAction.end - MIN_TRACK_DURATION),
-              )
-            : selectedAction.start
-        const end =
-          boundary === 'end'
-            ? Math.min(
-                Math.max(
-                  time,
-                  Math.min(maxEnd, selectedAction.start + MIN_TRACK_DURATION),
-                ),
-                maxEnd,
-              )
-            : selectedAction.end
-
-        if (start === selectedAction.start && end === selectedAction.end) return
-
-        updateEditorDataWithConstraints((prevData) =>
-          prevData.map((row) =>
-            row.id === rowIds.videoTrim
-              ? {
-                  ...row,
-                  actions: row.actions.map((action) =>
-                    action.id === selectedAction.id
-                      ? { ...action, start, end }
-                      : action,
-                  ),
-                }
-              : row,
-          ),
-        )
-        seekToTime(boundary === 'start' ? start : end)
-      },
-      [duration, selectedAction, seekToTime, updateEditorDataWithConstraints],
     )
 
     const handleSplitAction = useCallback(
@@ -518,7 +462,6 @@ const VideoTrimmerTimeline = forwardRef(
             <p className="text-md mb-1">{t('trim.controls')}</p>
             <p className="text-xs">- {t('trim.select')}</p>
             <p className="text-xs">- {t('trim.timeInputHint')}</p>
-            <p className="text-xs">- {t('trim.editTrackTimes')}</p>
             <p className="text-xs">- {t('trim.split')}</p>
             <p className="text-xs">
               -{' '}
@@ -621,41 +564,7 @@ const VideoTrimmerTimeline = forwardRef(
             onScrubStart={onScrubStart}
             onScrubEnd={onScrubEnd}
             isOverlay
-          >
-            {selectedAction ? (
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-gray-600 dark:text-gray-400">
-                  {t('trim.selectedTrack')}
-                </span>
-                <span className="text-xs text-gray-600 dark:text-gray-400">
-                  {t('trim.trackStart')}
-                </span>
-                <TimeInput
-                  key={`${selectedAction.id}-start`}
-                  value={selectedAction.start}
-                  max={duration}
-                  onChange={(time) => handleTrackBoundaryChange('start', time)}
-                  aria-label={t('trim.trackStart')}
-                  className={duration >= 60 * 60 ? 'w-[124px]' : 'w-[108px]'}
-                  onScrubStart={onScrubStart}
-                  onScrubEnd={onScrubEnd}
-                />
-                <span className="text-xs text-gray-600 dark:text-gray-400">
-                  {t('trim.trackEnd')}
-                </span>
-                <TimeInput
-                  key={`${selectedAction.id}-end`}
-                  value={selectedAction.end}
-                  max={duration}
-                  onChange={(time) => handleTrackBoundaryChange('end', time)}
-                  aria-label={t('trim.trackEnd')}
-                  className={duration >= 60 * 60 ? 'w-[124px]' : 'w-[108px]'}
-                  onScrubStart={onScrubStart}
-                  onScrubEnd={onScrubEnd}
-                />
-              </div>
-            ) : null}
-          </TimeScrubber>
+          />
         </TimelineHoverOverlay>
         {instructions ? (
           <div className="absolute right-0 top-0 z-30">{instructions}</div>

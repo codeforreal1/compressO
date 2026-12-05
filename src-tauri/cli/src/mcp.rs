@@ -21,7 +21,7 @@ const PROTOCOL_VERSIONS: [&str; 3] = ["2024-11-05", "2025-03-26", "2025-06-18"];
 const INSTRUCTIONS: &str = "Compresses videos, images and audio files with CompressO's presets or one-shot \
 CompressO JSON contracts on this computer, as if they were dropped on the app. Use \
 get_contract_schema (for video, image or audio) to inspect every supported setting, limits, and \
-one-shot-only fields (metadata.set, video.thumbnail, subtitles), get_capabilities to inspect \
+one-shot-only fields (metadata.set, video.thumbnail, video.watermark, subtitles), get_capabilities to inspect \
 available CPU threads and hardware encoders, and inspect_media to probe files before compressing. \
 You can create_preset, update_preset, delete_preset, set_default_preset, or pass videoContract / \
 imageContract / audioContract directly to compress for one-shot compression (single file or batch). \
@@ -69,8 +69,8 @@ fn tools() -> Value {
                     "imagePreset": { "type": "string", "description": "Preset for images; the default image preset otherwise" },
                     "audioPreset": { "type": "string", "description": "Preset for audio files; the default audio preset otherwise" },
                     "documentPreset": { "type": "string", "description": "Preset for documents (PDF, DOCX, PPTX, XLSX); the default document preset otherwise" },
-                    "videoContract": { "type": "object", "description": "One-shot CompressO JSON contract for videos (single file or batch, instead of videoPreset). Call get_contract_schema with mediaType=\"video\" for the full schema. Supports one-shot-only fields (metadata.set, video.thumbnail, subtitles)." },
-                    "imageContract": { "type": "object", "description": "One-shot CompressO JSON contract for images (instead of imagePreset). Call get_contract_schema with mediaType=\"image\" for the full schema." },
+                    "videoContract": { "type": "object", "description": "One-shot CompressO JSON contract for videos (single file or batch, instead of videoPreset). Call get_contract_schema with mediaType=\"video\" for the full schema. Supports one-shot-only fields (metadata.set, video.thumbnail, video.watermark, subtitles)." },
+                    "imageContract": { "type": "object", "description": "One-shot CompressO JSON contract for images (instead of imagePreset). Call get_contract_schema with mediaType=\"image\" for the full schema. Supports one-shot-only image.watermark (static image watermark; animated GIF/WebP watermarks not supported)." },
                     "audioContract": { "type": "object", "description": "One-shot CompressO JSON contract for audio files (instead of audioPreset). Call get_contract_schema with mediaType=\"audio\" for the full schema. Supports metadata.set." },
                     "documentContract": { "type": "object", "description": "One-shot CompressO JSON contract for documents (PDF, DOCX, PPTX, XLSX) (instead of documentPreset). Saves PDF pages as images (format png, jpg, jpeg, webp or avif) and changes one PDF's pages (modify: pages, rotate, split). Call get_contract_schema with mediaType=\"document\" for the full schema." },
                     "output": { "type": "string", "description": "Absolute path of a folder to save to, instead of the presets' save locations (required when a preset asks where to save). For a single file it can be the file to save, whose extension is the format it is converted to, e.g. /Users/me/Desktop/small.png for a JPEG." },
@@ -118,7 +118,7 @@ fn tools() -> Value {
                 "type": "object",
                 "properties": {
                     "contract": { "type": "object", "description": "CompressO JSON contract (partial or full)" },
-                    "mode": { "type": "string", "enum": ["oneShot", "preset"], "description": "Validation mode: oneShot (default) allows metadata.set, video.thumbnail, and subtitles; preset rejects them." },
+                    "mode": { "type": "string", "enum": ["oneShot", "preset"], "description": "Validation mode: oneShot (default) allows metadata.set, video.thumbnail, video.watermark, and subtitles; preset rejects them." },
                     "requireName": switch("Require a non-empty preset name (not Standard)"),
                 },
                 "required": ["contract"],
@@ -140,7 +140,7 @@ fn tools() -> Value {
         {
             "name": "create_preset",
             "title": "Create a preset from a JSON contract",
-            "description": "Creates a new CompressO preset from a CompressO JSON contract (partial contracts are filled with Standard defaults). One-shot-only fields (metadata.set, video.thumbnail, subtitles) are rejected.",
+            "description": "Creates a new CompressO preset from a CompressO JSON contract (partial contracts are filled with Standard defaults). One-shot-only fields (metadata.set, video.thumbnail, video.watermark, subtitles) are rejected.",
             "inputSchema": {
                 "type": "object",
                 "properties": {

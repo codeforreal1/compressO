@@ -1276,5 +1276,36 @@
     "zoomIn": "Yakınlaştır",
     "zoomOut": "Uzaklaştır",
     "resetZoom": "Yakınlaştırmayı sıfırla"
+  },
+  "watermark": {
+    "title": "Filigran",
+    "select": "Filigran görselini seçin.",
+    "selectFailed": "Filigran görseli seçilemedi.",
+    "noneSelected": "Filigran seçilmedi",
+    "choose": "Seç",
+    "change": "Değiştir",
+    "size": "Boyut",
+    "opacity": "Opaklık",
+    "saturation": "Doygunluk",
+    "bw": "S&B",
+    "dynamicTitle": "Dinamik filigran",
+    "dynamicDescription": "Kırpılmayı veya kesilmeyi önlemek için filigranı video boyunca rastgele hareket ettirir.",
+    "dynamicPattern": "Desen",
+    "dynamicInterval": "Aralık",
+    "dynamicSpeed": "Hız",
+    "reroll": "Yeni rastgele yol",
+    "patterns": {
+      "randomJump": "Rastgele Atlama",
+      "bounce": "Sekme",
+      "cornerHop": "Köşe Değişimi",
+      "pulse": "Nabız"
+    },
+    "patternDescriptions": {
+      "randomJump": "Birkaç saniyede bir rastgele konuma atlar",
+      "bounce": "Yumuşakça kayar ve kenarlardan seker",
+      "cornerHop": "Kenar ve köşe güvenli bölgeleri arasında rastgele döner",
+      "pulse": "Rastgele zamanlarda ve konumlarda kısa süre görünür"
+    },
+    "startFromCenter": "Ortadan başla"
   }
 }

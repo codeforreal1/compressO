@@ -96,9 +96,11 @@ function ExitMedia({ className }: ExitMediaProps) {
         (mediaFile) =>
           (mediaFile.type === 'video' &&
             (mediaFile.config.isVideoTransformEditMode ||
-              mediaFile.config.isVideoTrimEditMode)) ||
+              mediaFile.config.isVideoTrimEditMode ||
+              mediaFile.config.isVideoWatermarkEditMode)) ||
           (mediaFile.type === 'image' &&
-            mediaFile.config.isImageTransformEditMode),
+            (mediaFile.config.isImageTransformEditMode ||
+              mediaFile.config.isImageWatermarkEditMode)),
       )
       if (
         isEditing ||

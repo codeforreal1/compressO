@@ -72,9 +72,11 @@ const {
   DEFAULT_VIDEO_CONTRACT,
   applyMergePatch,
   applyOneShotContractOverrides,
+  applyOneShotImageContractOverrides,
   contractToPreset,
   getContractCapabilities,
   getContractJsonSchema,
+  imageConfigToContract,
   presetToContract,
   validateAndNormalizeContract,
   validateDocumentModifyForMedia,
@@ -534,7 +536,15 @@ test('rejects one-shot-only fields in preset mode, allows them in oneShot mode',
     settings: {
       format: 'mp4',
       metadata: { mode: 'keep', set: { title: 'My Movie', artist: 'Me' } },
-      video: { thumbnail: '/Users/me/cover.jpg' },
+      video: {
+        thumbnail: '/Users/me/cover.jpg',
+        watermark: {
+          imagePath: '/Users/me/logo.png',
+          isDynamic: true,
+          dynamicMode: 'bounce',
+          dynamicInterval: 20,
+        },
+      },
       subtitles: {
         preserveExisting: true,
         tracks: [{ path: '/Users/me/subs.srt', language: 'eng' }],
@@ -550,7 +560,7 @@ test('rejects one-shot-only fields in preset mode, allows them in oneShot mode',
   assert.equal(
     presetAttempt.errors.filter((e) => e.code === 'presetDisallowedField')
       .length,
-    3,
+    4,
   )
 
   const oneShotAttempt = validateAndNormalizeContract(payload, {
@@ -561,6 +571,22 @@ test('rejects one-shot-only fields in preset mode, allows them in oneShot mode',
   assert.equal(
     oneShotAttempt.contract.settings.video.thumbnail,
     '/Users/me/cover.jpg',
+  )
+  assert.equal(
+    oneShotAttempt.contract.settings.video.watermark.imagePath,
+    '/Users/me/logo.png',
+  )
+  assert.equal(
+    oneShotAttempt.contract.settings.video.watermark.dynamicMode,
+    'bounce',
+  )
+  assert.equal(
+    oneShotAttempt.contract.settings.video.watermark.dynamicInterval,
+    20,
+  )
+  assert.equal(
+    oneShotAttempt.contract.settings.video.watermark.dynamicStartFromCenter,
+    true,
   )
   assert.equal(oneShotAttempt.contract.settings.subtitles.tracks.length, 1)
 
@@ -577,6 +603,10 @@ test('rejects one-shot-only fields in preset mode, allows them in oneShot mode',
   assert.equal(applied.shouldStripMetadata, false)
   assert.equal(applied.metadataConfig.title, 'My Movie')
   assert.equal(applied.customThumbnailPath, '/Users/me/cover.jpg')
+  assert.equal(applied.shouldWatermarkVideo, true)
+  assert.equal(applied.watermarkVideoConfig.imagePath, '/Users/me/logo.png')
+  assert.equal(applied.watermarkVideoConfig.dynamicMode, 'bounce')
+  assert.equal(applied.watermarkVideoConfig.dynamicInterval, 20)
   assert.equal(applied.subtitlesConfig.preserveExistingSubtitles, true)
   assert.equal(
     applied.subtitlesConfig.subtitles[0].subtitlePath,
@@ -590,7 +620,151 @@ test('rejects one-shot-only fields in preset mode, allows them in oneShot mode',
   })
   assert.equal(exported.settings.metadata.set.title, 'My Movie')
   assert.equal(exported.settings.video.thumbnail, '/Users/me/cover.jpg')
+  assert.equal(
+    exported.settings.video.watermark.imagePath,
+    '/Users/me/logo.png',
+  )
+  assert.equal(exported.settings.video.watermark.dynamicMode, 'bounce')
   assert.equal(exported.settings.subtitles.tracks[0].path, '/Users/me/subs.srt')
+
+  const badWatermark = validateAndNormalizeContract(
+    {
+      version: 1,
+      mediaType: 'video',
+      settings: {
+        video: { watermark: { imagePath: 'relative/logo.txt' } },
+      },
+    },
+    { mode: 'oneShot' },
+  )
+  assert.equal(badWatermark.ok, false)
+  assert.ok(badWatermark.errors.some((e) => e.code === 'relativePath'))
+})
+
+test('supports static image watermarks in oneShot mode only and rejects animated/dynamic options', () => {
+  const imagePayload = {
+    version: 1,
+    mediaType: 'image',
+    name: 'Image With Watermark',
+    settings: {
+      format: 'png',
+      image: {
+        watermark: {
+          imagePath: '/Users/me/logo.png',
+          x: 0.7,
+          y: 0.8,
+          width: 0.25,
+          opacity: 80,
+          saturation: 120,
+        },
+      },
+    },
+  }
+
+  const presetAttempt = validateAndNormalizeContract(imagePayload, {
+    mode: 'preset',
+    requireName: true,
+  })
+  assert.equal(presetAttempt.ok, false)
+  assert.ok(
+    presetAttempt.errors.some((e) => e.code === 'presetDisallowedField'),
+  )
+
+  const oneShotAttempt = validateAndNormalizeContract(imagePayload, {
+    mode: 'oneShot',
+  })
+  assert.equal(oneShotAttempt.ok, true)
+  assert.deepEqual(oneShotAttempt.contract.settings.image.watermark, {
+    imagePath: '/Users/me/logo.png',
+    x: 0.7,
+    y: 0.8,
+    width: 0.25,
+    opacity: 80,
+    saturation: 120,
+  })
+
+  const applied = applyOneShotImageContractOverrides(
+    {
+      convertToExtension: 'png',
+      isLossless: false,
+      quality: 80,
+      stripMetadata: true,
+      svgScaleFactor: 1,
+      svgConfig: {
+        filterSpeckle: 4,
+        colorPrecision: 6,
+        layerDifference: 16,
+        cornerThreshold: 60,
+        lengthThreshold: 4,
+        spliceThreshold: 45,
+        blackAndWhite: false,
+      },
+    },
+    oneShotAttempt.contract,
+  )
+  assert.equal(applied.shouldWatermarkImage, true)
+  assert.equal(applied.watermarkImageConfig.imagePath, '/Users/me/logo.png')
+  assert.equal(applied.watermarkImageConfig.isDynamic, false)
+  assert.equal(applied.watermarkImageConfig.x, 0.7)
+
+  const exported = imageConfigToContract(applied, {
+    mediaType: 'image',
+    resolution: null,
+    includeOneShot: true,
+  })
+  assert.deepEqual(exported.settings.image.watermark, {
+    imagePath: '/Users/me/logo.png',
+    x: 0.7,
+    y: 0.8,
+    width: 0.25,
+    opacity: 80,
+    saturation: 120,
+  })
+
+  const gifWatermark = validateAndNormalizeContract(
+    {
+      version: 1,
+      mediaType: 'image',
+      settings: {
+        image: { watermark: { imagePath: '/Users/me/anim.gif' } },
+      },
+    },
+    { mode: 'oneShot' },
+  )
+  assert.equal(gifWatermark.ok, false)
+  assert.ok(gifWatermark.errors.some((e) => e.code === 'unsupportedExtension'))
+
+  const dynamicFieldsRejected = validateAndNormalizeContract(
+    {
+      version: 1,
+      mediaType: 'image',
+      settings: {
+        image: {
+          watermark: {
+            imagePath: '/Users/me/logo.png',
+            isDynamic: true,
+          },
+        },
+      },
+    },
+    { mode: 'oneShot' },
+  )
+  assert.equal(dynamicFieldsRejected.ok, false)
+  assert.ok(dynamicFieldsRejected.errors.some((e) => e.code === 'unknownField'))
+
+  const svgWarn = validateAndNormalizeContract(
+    {
+      version: 1,
+      mediaType: 'image',
+      settings: {
+        format: 'svg',
+        image: { watermark: { imagePath: '/Users/me/logo.png' } },
+      },
+    },
+    { mode: 'oneShot' },
+  )
+  assert.equal(svgWarn.ok, true)
+  assert.ok(svgWarn.warnings.some((w) => w.code === 'ignoredForSvg'))
 })
 
 test('emits non-fatal warnings for same-as-input codecs, audio extraction, SVG, and ask output', () => {
@@ -636,9 +810,19 @@ test('generates schemas with x-compresso-scope annotations and capabilities', ()
     videoOneShot.properties.settings.properties.subtitles['x-compresso-scope'],
     'oneShot',
   )
+  assert.equal(
+    videoOneShot.properties.settings.properties.video.properties.watermark[
+      'x-compresso-scope'
+    ],
+    'oneShot',
+  )
   assert.equal(videoPreset.properties.settings.properties.subtitles, undefined)
   assert.equal(
     videoPreset.properties.settings.properties.video.properties.thumbnail,
+    undefined,
+  )
+  assert.equal(
+    videoPreset.properties.settings.properties.video.properties.watermark,
     undefined,
   )
 

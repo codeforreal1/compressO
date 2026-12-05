@@ -12,13 +12,14 @@ type TrimVideoProps = {
 
 function TrimVideo({ mediaIndex }: TrimVideoProps) {
   const { t } = useTranslation()
-  if (mediaIndex < 0) return
 
   const {
     state: { media, isCompressing, isProcessCompleted, isLoadingMediaFiles },
   } = useSnapshot(appProxy)
+  if (mediaIndex < 0) return null
+
   const video =
-    media.length > 0 && media[mediaIndex].type === 'video'
+    media.length > 0 && media[mediaIndex]?.type === 'video'
       ? media[mediaIndex]
       : null
   const { config } = video ?? {}
@@ -53,6 +54,7 @@ function TrimVideo({ mediaIndex }: TrimVideoProps) {
             }
 
             currentConfig.isVideoTransformEditMode = false
+            currentConfig.isVideoWatermarkEditMode = false
             appProxy.state.media[mediaIndex].isConfigDirty = true
           }
         }}
@@ -88,6 +90,9 @@ function TrimVideo({ mediaIndex }: TrimVideoProps) {
                 appProxy.state.media[
                   mediaIndex
                 ].config.isVideoTransformEditMode = false
+                appProxy.state.media[
+                  mediaIndex
+                ].config.isVideoWatermarkEditMode = false
               }
             }}
             className="h-[unset] py-1 ml-auto"

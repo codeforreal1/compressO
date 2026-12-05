@@ -1295,5 +1295,36 @@
     "zoomIn": "Ingrandisci",
     "zoomOut": "Riduci",
     "resetZoom": "Ripristina zoom"
+  },
+  "watermark": {
+    "title": "Filigrana",
+    "select": "Seleziona immagine della filigrana.",
+    "selectFailed": "Impossibile selezionare l’immagine della filigrana.",
+    "noneSelected": "Nessuna filigrana selezionata",
+    "choose": "Scegli",
+    "change": "Cambia",
+    "size": "Dimensione",
+    "opacity": "Opacità",
+    "saturation": "Saturazione",
+    "bw": "B/N",
+    "dynamicTitle": "Filigrana dinamica",
+    "dynamicDescription": "Sposta o fa lampeggiare la filigrana nel video così non può essere ritagliata.",
+    "dynamicPattern": "Modello",
+    "dynamicInterval": "Intervallo",
+    "dynamicSpeed": "Velocità",
+    "reroll": "Nuovo percorso casuale",
+    "patterns": {
+      "randomJump": "Salto casuale",
+      "bounce": "Rimbalzo",
+      "cornerHop": "Cambio angolo",
+      "pulse": "Impulso"
+    },
+    "patternDescriptions": {
+      "randomJump": "Salta in una posizione casuale ogni pochi secondi",
+      "bounce": "Scivola in modo fluido e rimbalza sui bordi",
+      "cornerHop": "Ruota casualmente tra bordi e angoli sicuri",
+      "pulse": "Appare brevemente in tempi e posizioni casuali"
+    },
+    "startFromCenter": "Inizia dal centro"
   }
 }

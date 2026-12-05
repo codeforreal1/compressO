@@ -1276,5 +1276,36 @@
     "zoomIn": "放大",
     "zoomOut": "縮小",
     "resetZoom": "重設縮放"
+  },
+  "watermark": {
+    "title": "浮水印",
+    "select": "選擇浮水印圖片。",
+    "selectFailed": "無法選擇浮水印圖片。",
+    "noneSelected": "未選擇浮水印",
+    "choose": "選擇",
+    "change": "更換",
+    "size": "大小",
+    "opacity": "不透明度",
+    "saturation": "飽和度",
+    "bw": "黑白",
+    "dynamicTitle": "動態浮水印",
+    "dynamicDescription": "在影片中隨機移動或閃爍浮水印，防止被裁切或剪輯移除。",
+    "dynamicPattern": "模式",
+    "dynamicInterval": "間隔",
+    "dynamicSpeed": "速度",
+    "reroll": "更換隨機路徑",
+    "patterns": {
+      "randomJump": "隨機跳躍",
+      "bounce": "碰撞反彈",
+      "cornerHop": "邊角輪替",
+      "pulse": "隨機閃爍"
+    },
+    "patternDescriptions": {
+      "randomJump": "每隔幾秒跳動到畫面中的隨機位置",
+      "bounce": "平滑移動並在影片邊緣反彈",
+      "cornerHop": "在邊緣與角落安全區域間隨機切換",
+      "pulse": "在隨機時間與位置短暫顯示"
+    },
+    "startFromCenter": "從中心開始"
   }
 }

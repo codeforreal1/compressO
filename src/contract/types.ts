@@ -73,6 +73,33 @@ export type SubtitleTrack = {
   title?: string | null
 }
 
+export type WatermarkDynamicMode =
+  | 'randomJump'
+  | 'bounce'
+  | 'cornerHop'
+  | 'pulse'
+
+export type StaticWatermarkSettings = {
+  /** Absolute path to a supported static image (png, jpg, jpeg, webp, svg, avif, jxl, heic, heif, bmp, tiff, tif) */
+  imagePath: string
+  x?: number
+  y?: number
+  width?: number
+  opacity?: number
+  saturation?: number
+}
+
+export type WatermarkSettings = StaticWatermarkSettings & {
+  /** Absolute path to a supported image (png, jpg, jpeg, webp, gif, svg, avif, jxl, heic, heif, bmp, tiff, tif) */
+  imagePath: string
+  isDynamic?: boolean
+  dynamicMode?: WatermarkDynamicMode
+  dynamicInterval?: number
+  dynamicSpeed?: number
+  dynamicSeed?: number
+  dynamicStartFromCenter?: boolean
+}
+
 export type SubtitlesSettings = {
   preserveExisting: boolean
   tracks: SubtitleTrack[]
@@ -176,6 +203,8 @@ export type VideoContract = ContractBase<
       hdr: Hdr
       /** One-shot only (single file or batch); rejected when saving a preset */
       thumbnail?: string | null
+      /** One-shot only (single file or batch); rejected when saving a preset */
+      watermark?: WatermarkSettings | null
     }
     audio: AudioSettings
     /** One-shot only (single file or batch); rejected when saving a preset */
@@ -207,6 +236,8 @@ export type ImageContract = ContractBase<
       resolution: Resolution
       transform: Transform
       hdr: Hdr
+      /** One-shot only (single file or batch); rejected when saving a preset */
+      watermark?: StaticWatermarkSettings | null
     }
     svg: {
       scale: number

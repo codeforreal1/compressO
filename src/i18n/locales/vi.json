@@ -1276,5 +1276,36 @@
     "zoomIn": "Phóng to",
     "zoomOut": "Thu nhỏ",
     "resetZoom": "Đặt lại thu phóng"
+  },
+  "watermark": {
+    "title": "Hình mờ",
+    "select": "Chọn ảnh hình mờ.",
+    "selectFailed": "Không thể chọn ảnh hình mờ.",
+    "noneSelected": "Chưa chọn hình mờ",
+    "choose": "Chọn",
+    "change": "Thay đổi",
+    "size": "Kích thước",
+    "opacity": "Độ mờ",
+    "saturation": "Độ bão hòa",
+    "bw": "Đ&T",
+    "dynamicTitle": "Hình mờ động",
+    "dynamicDescription": "Di chuyển hoặc nhấp nháy hình mờ trên video để không thể cắt bỏ.",
+    "dynamicPattern": "Kiểu",
+    "dynamicInterval": "Chu kỳ",
+    "dynamicSpeed": "Tốc độ",
+    "reroll": "Đường ngẫu nhiên mới",
+    "patterns": {
+      "randomJump": "Nhảy ngẫu nhiên",
+      "bounce": "Nảy cạnh",
+      "cornerHop": "Đổi góc",
+      "pulse": "Nhấp nháy"
+    },
+    "patternDescriptions": {
+      "randomJump": "Nhảy đến vị trí ngẫu nhiên sau mỗi vài giây",
+      "bounce": "Trượt mượt và nảy lại khi chạm mép video",
+      "cornerHop": "Luân phiên ngẫu nhiên giữa các vùng an toàn ở góc và cạnh",
+      "pulse": "Hiện thoáng qua ở thời điểm và vị trí ngẫu nhiên"
+    },
+    "startFromCenter": "Bắt đầu từ giữa"
   }
 }

@@ -18,6 +18,7 @@ export {
   getDocumentContractJsonSchema,
   getVideoCodecCompatibleContainers,
   IMAGE_OUTPUT_FORMATS,
+  IMAGE_WATERMARK_EXTENSIONS,
   INTERNAL_TO_AUDIO_CODEC,
   INTERNAL_TO_VIDEO_CODEC,
   METADATA_TAG_KEYS,
@@ -31,9 +32,12 @@ export {
   VIDEO_CODEC_TO_INTERNAL,
   VIDEO_CONTAINER_FORMATS,
   VIDEO_OUTPUT_FORMATS,
+  WATERMARK_DYNAMIC_MODES,
+  WATERMARK_EXTENSIONS,
 } from './spec'
 export {
   applyOneShotContractOverrides,
+  applyOneShotImageContractOverrides,
   audioPresetSettingsToContract,
   contractOutputToPresetOutput,
   contractToAudioPresetSettings,
@@ -84,6 +88,7 @@ export {
   type PresetMetadataSettings,
   type Resolution,
   type ResolutionPreset,
+  type StaticWatermarkSettings,
   type SubtitlesSettings,
   type SubtitleTrack,
   type SvgTracingSettings,
@@ -94,6 +99,8 @@ export {
   type VideoContract,
   type VideoOutputFormat,
   type VideoPresetContract,
+  type WatermarkDynamicMode,
+  type WatermarkSettings,
 } from './types'
 export {
   validateAndNormalizeContract,

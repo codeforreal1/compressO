@@ -81,6 +81,39 @@ export type SubtitlesConfig = {
   title?: string | null
 }
 
+export type WatermarkDynamicMode =
+  | 'randomJump'
+  | 'bounce'
+  | 'cornerHop'
+  | 'pulse'
+
+export type VideoWatermarkConfig = {
+  /** Path to the selected watermark image file */
+  imagePath: string | null
+  /** Normalized horizontal position (0..1 of output video width, left edge) */
+  x: number
+  /** Normalized vertical position (0..1 of output video height, top edge) */
+  y: number
+  /** Normalized width relative to output video width (0.05..1) */
+  width: number
+  /** Opacity percentage (0..100) */
+  opacity: number
+  /** Saturation percentage (0..200; 0 = black & white, 100 = original) */
+  saturation: number
+  /** Whether the watermark moves/appears dynamically over time */
+  isDynamic?: boolean
+  /** Dynamic movement/appearance pattern */
+  dynamicMode?: WatermarkDynamicMode
+  /** Seconds between jumps/hops/pulses for interval-based modes */
+  dynamicInterval?: number
+  /** Speed multiplier for bounce mode */
+  dynamicSpeed?: number
+  /** Seed for deterministic random path */
+  dynamicSeed?: number
+  /** Whether dynamic playback starts at the center of the frame */
+  dynamicStartFromCenter?: boolean
+}
+
 export type VideoConfig = {
   convertToExtension:
     | keyof typeof extensions.video
@@ -115,6 +148,9 @@ export type VideoConfig = {
     isFromPreset?: boolean
   }
   isVideoTransformEditMode?: boolean
+  shouldWatermarkVideo?: boolean
+  watermarkVideoConfig?: VideoWatermarkConfig | null
+  isVideoWatermarkEditMode?: boolean
   shouldTrimVideo?: boolean
   trimConfig?: TimelineAction[]
   isVideoTrimEditMode?: boolean
@@ -212,6 +248,8 @@ export type Video = {
   currentPreviewPage?: number
   /** One-shot request to scroll `PdfViewer` to a 1-based page (ephemeral UI state) */
   jumpToPageRequest?: { page: number; seq: number } | null
+  /** One-shot request to preview dynamic watermark playback from the start (ephemeral UI state) */
+  watermarkPreviewSeq?: number
   compressedFile?: {
     isSuccessful?: boolean
     pathRaw?: string | null
@@ -285,6 +323,9 @@ export type ImageConfig = {
     isFromPreset?: boolean
   }
   isImageTransformEditMode?: boolean
+  shouldWatermarkImage?: boolean
+  watermarkImageConfig?: VideoWatermarkConfig | null
+  isImageWatermarkEditMode?: boolean
   /**
    * Size of the longer side all images of a batch are resized to (set on the batch config only, by a
    * preset). Images with their own custom dimensions keep those; smaller images are upscaled.
@@ -322,6 +363,8 @@ export type Image = {
   currentPreviewPage?: number
   /** One-shot request to scroll `PdfViewer` to a 1-based page (ephemeral UI state) */
   jumpToPageRequest?: { page: number; seq: number } | null
+  /** One-shot request to preview dynamic watermark playback from the start (ephemeral UI state) */
+  watermarkPreviewSeq?: number
   compressedFile?: {
     isSuccessful?: boolean
     pathRaw?: string | null
@@ -426,6 +469,8 @@ export type DocumentFile = {
   currentPreviewPage?: number
   /** One-shot request to scroll `PdfViewer` to a 1-based page (ephemeral UI state) */
   jumpToPageRequest?: { page: number; seq: number } | null
+  /** One-shot request to preview dynamic watermark playback from the start (ephemeral UI state) */
+  watermarkPreviewSeq?: number
   compressedFile?: {
     isSuccessful?: boolean
     pathRaw?: string | null

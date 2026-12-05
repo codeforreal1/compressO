@@ -1314,5 +1314,36 @@
     "zoomIn": "Powiększ",
     "zoomOut": "Pomniejsz",
     "resetZoom": "Resetuj powiększenie"
+  },
+  "watermark": {
+    "title": "Znak wodny",
+    "select": "Wybierz obraz znaku wodnego.",
+    "selectFailed": "Nie udało się wybrać obrazu znaku wodnego.",
+    "noneSelected": "Nie wybrano znaku wodnego",
+    "choose": "Wybierz",
+    "change": "Zmień",
+    "size": "Rozmiar",
+    "opacity": "Krycie",
+    "saturation": "Nasycenie",
+    "bw": "Cz-B",
+    "dynamicTitle": "Dynamiczny znak wodny",
+    "dynamicDescription": "Przesuwa lub wyświetla znak wodny losowo, aby uniemożliwić jego wycięcie.",
+    "dynamicPattern": "Wzór",
+    "dynamicInterval": "Interwał",
+    "dynamicSpeed": "Prędkość",
+    "reroll": "Nowa losowa ścieżka",
+    "patterns": {
+      "randomJump": "Losowy skok",
+      "bounce": "Odbicie",
+      "cornerHop": "Skok po rogach",
+      "pulse": "Puls"
+    },
+    "patternDescriptions": {
+      "randomJump": "Przeskakuje w losowe miejsce co kilka sekund",
+      "bounce": "Płynnie przesuwa się i odbija od krawędzi",
+      "cornerHop": "Krąży losowo między bezpiecznymi strefami krawędzi i rogów",
+      "pulse": "Pojawia się krótko w losowych momentach i miejscach"
+    },
+    "startFromCenter": "Zacznij od środka"
   }
 }

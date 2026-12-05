@@ -66,6 +66,14 @@ pub const METADATA_TAG_KEYS: &[&str] = &[
 ];
 pub const THUMBNAIL_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "webp"];
 pub const SUBTITLE_EXTENSIONS: &[&str] = &["srt"];
+pub const WATERMARK_EXTENSIONS: &[&str] = &[
+    "png", "jpg", "jpeg", "webp", "gif", "svg", "avif", "jxl", "heic", "heif", "bmp", "tiff",
+    "tif",
+];
+pub const IMAGE_WATERMARK_EXTENSIONS: &[&str] = &[
+    "png", "jpg", "jpeg", "webp", "svg", "avif", "jxl", "heic", "heif", "bmp", "tiff", "tif",
+];
+pub const WATERMARK_DYNAMIC_MODES: &[&str] = &["randomJump", "bounce", "cornerHop", "pulse"];
 pub const ALLOWED_FILE_NAME_TOKENS: &[&str] = &["{name}", "{date}", "{time}", "{preset}"];
 
 pub fn video_codec_to_internal(name: &str) -> Option<&'static str> {
@@ -190,7 +198,8 @@ pub fn default_video_contract() -> Value {
                 "fps": null,
                 "transform": null,
                 "hdr": null,
-                "thumbnail": null
+                "thumbnail": null,
+                "watermark": null
             },
             "audio": {
                 "volumePercent": 100,
@@ -216,7 +225,8 @@ pub fn default_image_contract() -> Value {
             "image": {
                 "resolution": null,
                 "transform": null,
-                "hdr": null
+                "hdr": null,
+                "watermark": null
             },
             "svg": {
                 "scale": 1,
@@ -324,6 +334,16 @@ pub fn get_contract_capabilities() -> Value {
             "speed": { "min": 0.25, "max": 4 },
             "volumePercent": { "min": 0, "max": 200 },
             "hdrIntensity": { "min": 1, "max": 8 },
+            "watermark": {
+                "x": { "min": 0, "max": 1, "default": 0.05 },
+                "y": { "min": 0, "max": 1, "default": 0.05 },
+                "width": { "min": 0.02, "max": 1, "default": 0.2 },
+                "opacity": { "min": 0, "max": 100, "default": 100 },
+                "saturation": { "min": 0, "max": 200, "default": 100 },
+                "dynamicInterval": { "min": 1, "max": 30, "default": 3 },
+                "dynamicSpeed": { "min": 0.2, "max": 5, "default": 1 },
+                "dynamicSeed": { "min": 0, "max": 1000000000, "default": 1 },
+            },
             "clipsCount": { "min": 2, "max": 1440 },
             "clipsDurationSeconds": { "min": 1, "max": 86400 },
             "svgScale": { "min": 1, "max": 8 },
@@ -348,6 +368,64 @@ pub fn get_contract_capabilities() -> Value {
 
 fn nullable(schema: Value) -> Value {
     json!({ "anyOf": [schema, { "type": "null" }] })
+}
+
+fn watermark_schema(supports_dynamic: bool) -> Value {
+    let mut props = json!({
+        "imagePath": {
+            "type": "string",
+            "minLength": 1,
+            "description": if supports_dynamic {
+                "Absolute path to a supported image (png, jpg, jpeg, webp, gif, svg, avif, jxl, heic, heif, bmp, tiff, tif)."
+            } else {
+                "Absolute path to a supported static image (png, jpg, jpeg, webp, svg, avif, jxl, heic, heif, bmp, tiff, tif). Animated GIF/WebP watermarks are not supported for images."
+            }
+        },
+        "x": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.05 },
+        "y": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.05 },
+        "width": { "type": "number", "minimum": 0.02, "maximum": 1, "default": 0.2 },
+        "opacity": { "type": "number", "minimum": 0, "maximum": 100, "default": 100 },
+        "saturation": { "type": "number", "minimum": 0, "maximum": 200, "default": 100 },
+    })
+    .as_object()
+    .unwrap()
+    .clone();
+    if supports_dynamic {
+        props.insert(String::from("isDynamic"), json!({ "type": "boolean", "default": false }));
+        props.insert(
+            String::from("dynamicMode"),
+            json!({ "type": "string", "enum": WATERMARK_DYNAMIC_MODES, "default": "randomJump" }),
+        );
+        props.insert(
+            String::from("dynamicInterval"),
+            json!({ "type": "number", "minimum": 1, "maximum": 30, "default": 3 }),
+        );
+        props.insert(
+            String::from("dynamicSpeed"),
+            json!({ "type": "number", "minimum": 0.2, "maximum": 5, "default": 1 }),
+        );
+        props.insert(
+            String::from("dynamicSeed"),
+            json!({ "type": "number", "minimum": 0, "maximum": 1000000000, "default": 1 }),
+        );
+        props.insert(
+            String::from("dynamicStartFromCenter"),
+            json!({ "type": "boolean", "default": true }),
+        );
+    }
+    json!({
+        "anyOf": [
+            {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["imagePath"],
+                "properties": props
+            },
+            { "type": "null" }
+        ],
+        "x-compresso-scope": "oneShot",
+        "description": "One-shot compression only (single file or batch). Rejected when saving a preset."
+    })
 }
 
 fn resolution_schema() -> Value {
@@ -514,6 +592,17 @@ pub fn get_contract_json_schema(media_type: &str, one_shot: bool) -> Value {
 
     match media_type {
         "image" => {
+            let mut image_props = json!({
+                "resolution": resolution_schema(),
+                "transform": transform_schema(),
+                "hdr": hdr_schema(),
+            })
+            .as_object()
+            .unwrap()
+            .clone();
+            if one_shot {
+                image_props.insert(String::from("watermark"), watermark_schema(false));
+            }
             let mut root_props = base_props("image").as_object().unwrap().clone();
             root_props.insert(
                 String::from("settings"),
@@ -554,11 +643,7 @@ pub fn get_contract_json_schema(media_type: &str, one_shot: bool) -> Value {
                         "image": {
                             "type": "object",
                             "additionalProperties": false,
-                            "properties": {
-                                "resolution": resolution_schema(),
-                                "transform": transform_schema(),
-                                "hdr": hdr_schema(),
-                            }
+                            "properties": image_props
                         },
                         "svg": {
                             "type": "object",
@@ -762,6 +847,7 @@ pub fn get_contract_json_schema(media_type: &str, one_shot: bool) -> Value {
                         "description": "One-shot compression only (single file or batch). Rejected when saving a preset."
                     }),
                 );
+                video_props.insert(String::from("watermark"), watermark_schema(true));
             }
             let mut settings_props = json!({
                 "format": nullable(json!({ "type": "string", "enum": VIDEO_OUTPUT_FORMATS })),

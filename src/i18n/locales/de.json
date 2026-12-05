@@ -1276,5 +1276,36 @@
     "zoomIn": "Vergrößern",
     "zoomOut": "Verkleinern",
     "resetZoom": "Zoom zurücksetzen"
+  },
+  "watermark": {
+    "title": "Wasserzeichen",
+    "select": "Wasserzeichenbild auswählen.",
+    "selectFailed": "Wasserzeichenbild konnte nicht ausgewählt werden.",
+    "noneSelected": "Kein Wasserzeichen ausgewählt",
+    "choose": "Auswählen",
+    "change": "Ändern",
+    "size": "Größe",
+    "opacity": "Deckkraft",
+    "saturation": "Sättigung",
+    "bw": "S/W",
+    "dynamicTitle": "Dynamisches Wasserzeichen",
+    "dynamicDescription": "Bewegt oder blendet das Wasserzeichen über das Video ein, damit es nicht herausgeschnitten werden kann.",
+    "dynamicPattern": "Muster",
+    "dynamicInterval": "Intervall",
+    "dynamicSpeed": "Geschwindigkeit",
+    "reroll": "Neuer Zufallspfad",
+    "patterns": {
+      "randomJump": "Zufallssprung",
+      "bounce": "Abprallen",
+      "cornerHop": "Eckenwechsel",
+      "pulse": "Puls"
+    },
+    "patternDescriptions": {
+      "randomJump": "Springt alle paar Sekunden an eine zufällige Position",
+      "bounce": "Gleitet gleichmäßig und prallt von den Rändern ab",
+      "cornerHop": "Wechselt zufällig zwischen sicheren Rand- und Eckbereichen",
+      "pulse": "Blitzt kurz zu zufälligen Zeiten und Positionen auf"
+    },
+    "startFromCenter": "In der Mitte starten"
   }
 }

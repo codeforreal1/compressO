@@ -138,7 +138,14 @@ function ImageSettings({ mediaIndex }: ImageSettingsProps) {
           ) : null}
           {tab === 'others' ? (
             <div>
-              <Others mediaIndex={mediaIndex} />
+              <Others
+                mediaIndex={mediaIndex}
+                showWatermark={
+                  mediaIndex >= 0 &&
+                  convertToExtension !== 'svg' &&
+                  !(imageExtension === 'svg' && convertToExtension === '-')
+                }
+              />
             </div>
           ) : null}
         </div>

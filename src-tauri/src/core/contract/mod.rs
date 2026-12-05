@@ -827,7 +827,15 @@ mod tests {
             "name": "Bad Preset",
             "settings": {
                 "metadata": { "mode": "keep", "set": { "title": "Hello" } },
-                "video": { "thumbnail": "/tmp/cover.png" },
+                "video": {
+                    "thumbnail": "/tmp/cover.png",
+                    "watermark": {
+                        "imagePath": "/tmp/logo.png",
+                        "isDynamic": true,
+                        "dynamicMode": "bounce",
+                        "dynamicInterval": 20
+                    }
+                },
                 "subtitles": {
                     "preserveExisting": false,
                     "tracks": [{ "path": "/tmp/sub.srt", "language": "en" }]
@@ -838,11 +846,16 @@ mod tests {
             validate_and_normalize_contract(&one_shot_only, ValidationMode::Preset, true);
         assert!(!preset_res.ok);
         let codes: Vec<&str> = preset_res.errors.iter().map(|e| e.code.as_str()).collect();
-        assert!(codes.iter().filter(|c| **c == "presetDisallowedField").count() == 3);
+        assert!(codes.iter().filter(|c| **c == "presetDisallowedField").count() == 4);
 
         let one_shot_res =
             validate_and_normalize_contract(&one_shot_only, ValidationMode::OneShot, false);
         assert!(one_shot_res.ok, "unexpected errors: {:?}", one_shot_res.errors);
+        assert_eq!(
+            one_shot_res.contract.as_ref().unwrap()["settings"]["video"]["watermark"]
+                ["dynamicStartFromCenter"],
+            json!(true)
+        );
 
         let gif_err = validate_and_normalize_contract(
             &json!({
@@ -866,6 +879,75 @@ mod tests {
             .errors
             .iter()
             .any(|e| e.code == "clipsNotSupportedForGif"));
+    }
+
+    #[test]
+    fn enforces_static_image_watermark_rules() {
+        let img_wm = json!({
+            "version": 1,
+            "mediaType": "image",
+            "name": "Bad Image Preset",
+            "settings": {
+                "format": "png",
+                "image": {
+                    "watermark": {
+                        "imagePath": "/tmp/logo.png",
+                        "x": 0.6,
+                        "y": 0.7,
+                        "width": 0.3,
+                        "opacity": 75,
+                        "saturation": 110
+                    }
+                }
+            }
+        });
+        let preset_res = validate_and_normalize_contract(&img_wm, ValidationMode::Preset, true);
+        assert!(!preset_res.ok);
+        assert!(preset_res
+            .errors
+            .iter()
+            .any(|e| e.code == "presetDisallowedField"));
+
+        let one_shot_res = validate_and_normalize_contract(&img_wm, ValidationMode::OneShot, false);
+        assert!(one_shot_res.ok, "unexpected errors: {:?}", one_shot_res.errors);
+        assert_eq!(
+            one_shot_res.contract.as_ref().unwrap()["settings"]["image"]["watermark"]["opacity"],
+            json!(75)
+        );
+
+        let gif_wm = validate_and_normalize_contract(
+            &json!({
+                "version": 1,
+                "mediaType": "image",
+                "settings": { "image": { "watermark": { "imagePath": "/tmp/anim.gif" } } }
+            }),
+            ValidationMode::OneShot,
+            false,
+        );
+        assert!(!gif_wm.ok);
+        assert!(gif_wm
+            .errors
+            .iter()
+            .any(|e| e.code == "unsupportedExtension"));
+
+        let dynamic_wm = validate_and_normalize_contract(
+            &json!({
+                "version": 1,
+                "mediaType": "image",
+                "settings": {
+                    "image": {
+                        "watermark": {
+                            "imagePath": "/tmp/logo.png",
+                            "isDynamic": true
+                        }
+                    }
+                }
+            }),
+            ValidationMode::OneShot,
+            false,
+        );
+        assert!(!dynamic_wm.ok);
+        assert!(dynamic_wm.errors.iter().any(|e| e.code == "unknownField"));
     }
 
     #[test]

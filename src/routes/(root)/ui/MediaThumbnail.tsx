@@ -29,6 +29,7 @@ import useTimelineEngine from '@/components/Timeline/useTimelineEngine'
 import TimeScrubber from '@/components/TimeScrubber'
 import Tooltip from '@/components/Tooltip'
 import VideoPlayer, { VideoPlayerRef } from '@/components/VideoPlayer'
+import WatermarkOverlay from '@/components/WatermarkOverlay'
 import { useAudioWaveform } from '@/hooks/useAudioWaveform'
 import { useImagePreview } from '@/hooks/useImagePreview'
 import { usePlayPauseOnSpace } from '@/hooks/usePlayPauseOnSpace'
@@ -92,13 +93,21 @@ function MediaThumbnailContent({
   const {
     shouldTransformVideo,
     isVideoTransformEditMode,
+    shouldWatermarkVideo,
+    watermarkVideoConfig,
+    isVideoWatermarkEditMode,
     trimConfig,
     isVideoTrimEditMode,
     shouldTrimVideo,
   } = mediaFile?.type === 'video' ? (mediaFile?.config ?? {}) : {}
 
-  const { shouldTransformImage, isImageTransformEditMode } =
-    mediaFile?.type === 'image' ? (mediaFile?.config ?? {}) : {}
+  const {
+    shouldTransformImage,
+    isImageTransformEditMode,
+    shouldWatermarkImage,
+    watermarkImageConfig,
+    isImageWatermarkEditMode,
+  } = mediaFile?.type === 'image' ? (mediaFile?.config ?? {}) : {}
 
   const { enableAudioWaveforms: isWaveformSettingOn } =
     useSnapshot(settingsStore)
@@ -325,6 +334,27 @@ function MediaThumbnailContent({
   useEffect(() => {
     thumbnailCacheRef.current = {}
   }, [mediaIndex])
+
+  // When the user clicks "New random path", restart playback from 0s so they can watch the new
+  // dynamic trajectory across the configured interval.
+  const watermarkPreviewSeq =
+    mediaFile?.type === 'video' ? mediaFile.watermarkPreviewSeq : undefined
+  const previousWatermarkPreviewSeqRef = useRef(watermarkPreviewSeq)
+  useEffect(() => {
+    if (
+      watermarkPreviewSeq == null ||
+      watermarkPreviewSeq === previousWatermarkPreviewSeqRef.current
+    ) {
+      previousWatermarkPreviewSeqRef.current = watermarkPreviewSeq
+      return
+    }
+    previousWatermarkPreviewSeqRef.current = watermarkPreviewSeq
+    const player = playerRef.current
+    if (!player) return
+    player.playerRef?.seekTo(0, 'seconds')
+    player.setTimelineTime(0)
+    player.playVideo()
+  }, [watermarkPreviewSeq])
 
   // When the trim editor opens/closes, pause (on open) and move the timeline playhead to the
   // player's current time. Driven by the snapshot value rather than `subscribeKey` on the config
@@ -648,15 +678,121 @@ function MediaThumbnailContent({
 
   // An audio file plays like a video, over its cover art (or a music icon), as it has no picture
   const isAudioFile = mediaFile?.type === 'video' && !!mediaFile.isAudioFile
+  const isSvgImageOutput =
+    mediaFile?.type === 'image' &&
+    (mediaFile.config.convertToExtension === 'svg' ||
+      (mediaFile.extension === 'svg' &&
+        mediaFile.config.convertToExtension === '-'))
+  const isVideoWatermarkEditActive = Boolean(
+    mediaFile?.type === 'video' &&
+      !isAudioFile &&
+      !isProcessCompleted &&
+      shouldWatermarkVideo &&
+      isVideoWatermarkEditMode &&
+      watermarkVideoConfig?.imagePath,
+  )
+  const isImageWatermarkEditActive = Boolean(
+    mediaFile?.type === 'image' &&
+      !isSvgImageOutput &&
+      !isProcessCompleted &&
+      shouldWatermarkImage &&
+      isImageWatermarkEditMode &&
+      watermarkImageConfig?.imagePath,
+  )
+  const showVideoWatermarkOverlay = Boolean(
+    mediaFile?.type === 'video' &&
+      !isAudioFile &&
+      !isProcessCompleted &&
+      !showOriginal &&
+      !isAudioOutput &&
+      !isAudioExtension(mediaFile.config.convertToExtension) &&
+      shouldWatermarkVideo &&
+      watermarkVideoConfig?.imagePath,
+  )
+  const showImageWatermarkOverlay = Boolean(
+    mediaFile?.type === 'image' &&
+      !isSvgImageOutput &&
+      !isProcessCompleted &&
+      !showOriginal &&
+      shouldWatermarkImage &&
+      watermarkImageConfig?.imagePath,
+  )
+  const activeWatermarkSource = showVideoWatermarkOverlay
+    ? watermarkVideoConfig
+    : showImageWatermarkOverlay
+      ? watermarkImageConfig
+      : null
+  const activeWatermarkConfig = activeWatermarkSource
+    ? {
+        imagePath: activeWatermarkSource.imagePath,
+        x: activeWatermarkSource.x,
+        y: activeWatermarkSource.y,
+        width: activeWatermarkSource.width,
+        opacity: activeWatermarkSource.opacity,
+        saturation: activeWatermarkSource.saturation,
+        isDynamic: showVideoWatermarkOverlay
+          ? Boolean(activeWatermarkSource.isDynamic)
+          : false,
+        dynamicMode: activeWatermarkSource.dynamicMode,
+        dynamicInterval: activeWatermarkSource.dynamicInterval,
+        dynamicSpeed: activeWatermarkSource.dynamicSpeed,
+        dynamicSeed: activeWatermarkSource.dynamicSeed,
+        dynamicStartFromCenter: activeWatermarkSource.dynamicStartFromCenter,
+      }
+    : null
+  const watermarkOverlay = activeWatermarkConfig ? (
+    <WatermarkOverlay
+      config={activeWatermarkConfig}
+      isEditMode={isVideoWatermarkEditActive || isImageWatermarkEditActive}
+      mediaElement={
+        showVideoWatermarkOverlay
+          ? (waveformPlayer ??
+            (playerRef.current?.getInternalPlayer() as HTMLMediaElement | null))
+          : null
+      }
+      onChange={(updates) => {
+        const target = appProxy.state.media[mediaIndex]
+        if (target?.type === 'video' && target.config?.watermarkVideoConfig) {
+          target.config.watermarkVideoConfig.x = updates.x
+          target.config.watermarkVideoConfig.y = updates.y
+          target.config.watermarkVideoConfig.width = updates.width
+          target.isConfigDirty = true
+        } else if (
+          target?.type === 'image' &&
+          target.config?.watermarkImageConfig
+        ) {
+          target.config.watermarkImageConfig.x = updates.x
+          target.config.watermarkImageConfig.y = updates.y
+          target.config.watermarkImageConfig.width = updates.width
+          target.isConfigDirty = true
+        }
+      }}
+    />
+  ) : null
   // The source dimensions can be unknown for unusual files; 16:9 keeps the preview in a sane box
   const videoWidth =
     mediaFile?.type === 'video' ? mediaFile.dimensions?.width : undefined
   const videoHeight =
     mediaFile?.type === 'video' ? mediaFile.dimensions?.height : undefined
+  const transformedAspectRatio = useMemo(() => {
+    if (
+      isAudioFile ||
+      !videoWidth ||
+      !videoHeight ||
+      !videoTransformHistory?.length
+    ) {
+      return null
+    }
+    return (
+      getTransformPreview(videoTransformHistory, videoWidth, videoHeight)
+        ?.aspectRatio ?? null
+    )
+  }, [isAudioFile, videoWidth, videoHeight, videoTransformHistory])
   const videoAspectRatio =
-    !isAudioFile && videoWidth && videoHeight
+    transformedAspectRatio ??
+    (!isAudioFile && videoWidth && videoHeight
       ? videoWidth / videoHeight
-      : 16 / 9
+      : 16 / 9)
   const audioFileBackdrop = isAudioFile ? (
     <div className="absolute inset-0 flex items-center justify-center overflow-hidden rounded-3xl border-1 border-zinc-200 dark:border-zinc-900">
       {waveform ? (
@@ -731,6 +867,11 @@ function MediaThumbnailContent({
                 transformHistory={videoTransformHistory}
                 trimSegments={trimSegments}
                 playPauseOnSpaceKeydown={!showTransformerLayout}
+                disablePlayPauseControlAtCenter={false}
+                disablePlayPauseViaContainerClick={
+                  isVideoWatermarkEditActive && !watermarkVideoConfig?.isDynamic
+                }
+                videoOverlay={watermarkOverlay}
                 autoFocus
                 containerClassName="w-full h-full"
                 mediaContainerClassName="mx-auto overflow-hidden"
@@ -772,8 +913,11 @@ function MediaThumbnailContent({
                     forceAudio: isAudioFile,
                   },
                 }}
-                // Like the audio player after a compression
-                isPlayPauseControlAtBottom={isAudioFile}
+                // Like the audio player after a compression; also at the bottom while editing
+                // watermark so the center play button never covers the watermark
+                isPlayPauseControlAtBottom={
+                  isAudioFile || isVideoWatermarkEditActive
+                }
                 disableClosedCaptions
                 onError={(error: any) => {
                   if (error.name !== 'AbortError') {
@@ -1019,8 +1163,10 @@ function MediaThumbnailContent({
                   className="object-contain rounded-3xl max-h-[60vh] border-1 border-zinc-200 dark:border-zinc-900 min-w-[100px] min-h-[100px]"
                 />
               )}
+              {(mediaFile?.type === 'video' || mediaFile?.type === 'image') &&
+                watermarkOverlay}
               {!showTransformerLayout && mediaFile?.type !== 'document' ? (
-                <div className="absolute bottom-3 right-3 z-[10] flex items-center gap-3 bg-zinc-900/10 dark:bg-zinc-900/40 min-h-[25px] px-2 rounded-2xl">
+                <div className="absolute bottom-3 right-3 z-[20] flex items-center gap-3 bg-zinc-900/10 dark:bg-zinc-900/40 min-h-[25px] px-2 rounded-2xl">
                   {mediaFile?.type === 'video' &&
                   mediaFile?.previewMode === 'image' ? (
                     <Popover>
@@ -1147,7 +1293,7 @@ function MediaThumbnailContent({
       {showTransformerLayout ? (
         <div
           data-tint-overlay=""
-          className="absolute top-0 right-0 bottom-0 left-0 w-full h-full m-auto z-[10] p-4 bg-white1 dark:bg-black1 flex flex-col"
+          className="absolute top-0 right-0 bottom-0 left-0 w-full h-full m-auto z-[30] p-4 bg-white1 dark:bg-black1 flex flex-col"
         >
           <MediaTransformer mediaIndex={mediaIndex} />
         </div>

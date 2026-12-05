@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import React, { useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSnapshot } from 'valtio'
 
@@ -99,13 +99,16 @@ function PreviewSingleMedia({
         : null
   const { videoDuration, fps } =
     mediaFile?.type === 'video' ? (mediaFile ?? {}) : {}
-  const { isVideoTransformEditMode, isVideoTrimEditMode } =
-    mediaFile?.type === 'video' ? (mediaFile?.config ?? {}) : {}
-  const { isImageTransformEditMode } =
+  const {
+    isVideoTransformEditMode,
+    isVideoTrimEditMode,
+    isVideoWatermarkEditMode,
+  } = mediaFile?.type === 'video' ? (mediaFile?.config ?? {}) : {}
+  const { isImageTransformEditMode, isImageWatermarkEditMode } =
     mediaFile?.type === 'image' ? (mediaFile?.config ?? {}) : {}
 
-  // With a transform (crop, rotation, flip), the preview shows the edited media; this switch shows
-  // the original instead, to compare
+  // With a transform (crop, rotation, flip) or watermark, the preview shows the edited media;
+  // this switch shows the original instead, to compare
   const hasTransformPreview =
     mediaFile?.type === 'image'
       ? !!mediaFile.config.shouldTransformImage &&
@@ -114,16 +117,42 @@ function PreviewSingleMedia({
         ? !!mediaFile.config.shouldTransformVideo &&
           !!mediaFile.config.transformVideoConfig?.transformHistory?.length
         : false
+  const isSvgImageOutput =
+    mediaFile?.type === 'image' &&
+    (mediaFile.config.convertToExtension === 'svg' ||
+      (mediaFile.extension === 'svg' &&
+        mediaFile.config.convertToExtension === '-'))
+  const hasWatermarkPreview =
+    (mediaFile?.type === 'video' &&
+      !mediaFile.isAudioFile &&
+      !isAudioExtension(mediaFile.config.convertToExtension) &&
+      !!mediaFile.config.shouldWatermarkVideo &&
+      !!mediaFile.config.watermarkVideoConfig?.imagePath) ||
+    (mediaFile?.type === 'image' &&
+      !isSvgImageOutput &&
+      !!mediaFile.config.shouldWatermarkImage &&
+      !!mediaFile.config.watermarkImageConfig?.imagePath)
+  const hasEditsPreview = hasTransformPreview || hasWatermarkPreview
   // On by default; remembers the user's last choice, like Compare
   const [showOriginal, setShowOriginal] = useState(
     () => localStorage.getItem(constants.showEdits) === 'false',
   )
   // Back to the edited preview when editing again
   useEffect(() => {
-    if (isVideoTransformEditMode || isImageTransformEditMode) {
+    if (
+      isVideoTransformEditMode ||
+      isImageTransformEditMode ||
+      isVideoWatermarkEditMode ||
+      isImageWatermarkEditMode
+    ) {
       setShowOriginal(false)
     }
-  }, [isVideoTransformEditMode, isImageTransformEditMode])
+  }, [
+    isVideoTransformEditMode,
+    isImageTransformEditMode,
+    isVideoWatermarkEditMode,
+    isImageWatermarkEditMode,
+  ])
 
   // Off by default; remembers the user's last choice
   const [compareOutput, setCompareOutput] = useState(
@@ -134,8 +163,14 @@ function PreviewSingleMedia({
     isSaving,
   })
   const [mutedForPath, setMutedForPath] = useState<string | null>(null)
-  const isPreviewMuted =
-    !!mediaFile?.pathRaw && mutedForPath === mediaFile.pathRaw
+  const previewPathRaw = mediaFile?.pathRaw ?? null
+  const isPreviewMuted = !!previewPathRaw && mutedForPath === previewPathRaw
+  const togglePreviewMute = useCallback(() => {
+    if (!previewPathRaw) return
+    setMutedForPath((current) =>
+      current === previewPathRaw ? null : previewPathRaw,
+    )
+  }, [previewPathRaw])
 
   const isAudioOutput =
     !!isProcessCompleted &&
@@ -169,10 +204,16 @@ function PreviewSingleMedia({
   const isMediaTransformEditMode =
     isVideoTransformEditMode || isImageTransformEditMode
   const isMediaTrimEditMode = isVideoTrimEditMode
-  const isEditing = !!(isMediaTransformEditMode || isMediaTrimEditMode)
+  const isMediaWatermarkEditMode =
+    isVideoWatermarkEditMode || isImageWatermarkEditMode
+  const isEditing = !!(
+    isMediaTransformEditMode ||
+    isMediaTrimEditMode ||
+    isMediaWatermarkEditMode
+  )
 
-  // Escape saves the crop & trim editors, like their Save buttons (the edits are kept as they are
-  // made), back to the preview
+  // Escape saves the crop, trim & watermark editors, like their Save buttons (the edits are kept
+  // as they are made), back to the preview
   useEffect(() => {
     if (!isEditing) return
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -195,8 +236,10 @@ function PreviewSingleMedia({
       if (targetMedia.type === 'video') {
         targetMedia.config.isVideoTransformEditMode = false
         targetMedia.config.isVideoTrimEditMode = false
+        targetMedia.config.isVideoWatermarkEditMode = false
       } else if (targetMedia.type === 'image') {
         targetMedia.config.isImageTransformEditMode = false
+        targetMedia.config.isImageWatermarkEditMode = false
       }
     }
     // Capture phase, before the Escape of a media customized in a batch (its Apply)
@@ -205,6 +248,45 @@ function PreviewSingleMedia({
       window.removeEventListener('keydown', handleKeyDown, true)
     }
   }, [isEditing, mediaIndex])
+
+  // Press "m" to toggle mute/unmute on the active preview (YouTube-style)
+  useEffect(() => {
+    if (
+      !canMutePreview ||
+      !previewPathRaw ||
+      isCompressing ||
+      isMediaTransformEditMode
+    ) {
+      return
+    }
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.key.toLowerCase() !== 'm' ||
+        e.repeat ||
+        e.defaultPrevented ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey ||
+        e.shiftKey ||
+        isTextEntryElement(e.target as HTMLElement | null) ||
+        isOverlayOpen()
+      ) {
+        return
+      }
+      e.preventDefault()
+      togglePreviewMute()
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [
+    canMutePreview,
+    previewPathRaw,
+    isCompressing,
+    isMediaTransformEditMode,
+    togglePreviewMute,
+  ])
 
   // After the hooks, so they always run in the same order
   if (mediaIndex < 0) return
@@ -256,11 +338,11 @@ function PreviewSingleMedia({
             ) : null}
             {canMutePreview ? (
               <Tooltip
-                content={
+                content={`${
                   isPreviewMuted
                     ? t('preview.unmutePreview')
                     : t('preview.mutePreview')
-                }
+                } (M)`}
                 aria-label={
                   isPreviewMuted
                     ? t('preview.unmutePreview')
@@ -277,13 +359,7 @@ function PreviewSingleMedia({
                       ? t('preview.unmutePreview')
                       : t('preview.mutePreview')
                   }
-                  onPress={() =>
-                    setMutedForPath((current) =>
-                      current === mediaFile.pathRaw
-                        ? null
-                        : (mediaFile.pathRaw ?? null),
-                    )
-                  }
+                  onPress={togglePreviewMute}
                   className="h-6 w-6 min-w-6"
                 >
                   <Icon
@@ -315,7 +391,7 @@ function PreviewSingleMedia({
                 </span>
               </Switch>
             ) : null}
-            {hasTransformPreview && !isProcessCompleted && !isEditing ? (
+            {hasEditsPreview && !isProcessCompleted && !isEditing ? (
               <Switch
                 size="xs"
                 isSelected={!showOriginal}
@@ -371,7 +447,7 @@ function PreviewSingleMedia({
         ) : (
           <MediaThumbnail
             mediaIndex={mediaIndex}
-            showOriginal={hasTransformPreview && showOriginal}
+            showOriginal={hasEditsPreview && showOriginal}
             isMuted={isPreviewMuted}
           />
         )

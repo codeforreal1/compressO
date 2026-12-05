@@ -74,6 +74,8 @@ export interface VideoPlayerProps extends BaseReactPlayerProps {
   waveform?: WaveformData | null
   /** Shown over the timeline while it is hovered or focused, e.g. the time scrubber */
   timelineOverlay?: React.ReactNode
+  /** Rendered directly over the active video frame box (e.g. watermark editor) */
+  videoOverlay?: React.ReactNode
 }
 
 const scales: TimelineScales = {
@@ -111,6 +113,7 @@ const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(
       trimSegments,
       waveform,
       timelineOverlay,
+      videoOverlay,
       style,
 
       ...props
@@ -444,11 +447,23 @@ const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(
           : null,
       [transformHistory, videoSize],
     )
+    const activeAspectRatio = transformPreview
+      ? transformPreview.aspectRatio
+      : videoSize
+        ? videoSize.width / videoSize.height
+        : null
+    const useBoxWrapper = Boolean(
+      transformPreview || (videoOverlay && activeAspectRatio),
+    )
 
     return (
       <div className={cn('w-full h-full', containerClassName)}>
         <div
-          className={cn('relative w-full h-full', mediaContainerClassName)}
+          className={cn(
+            'relative w-full h-full',
+            useBoxWrapper && 'flex items-center justify-center',
+            mediaContainerClassName,
+          )}
           style={mediaContainerStyle}
           {...(!disablePlayPauseViaContainerClick
             ? {
@@ -466,16 +481,17 @@ const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(
           preview doesn't remount & reload the video */}
           <div
             className={
-              transformPreview ? 'relative overflow-hidden mx-auto' : ''
+              useBoxWrapper ? 'relative overflow-hidden mx-auto shrink-0' : ''
             }
             style={
-              transformPreview
+              useBoxWrapper && activeAspectRatio
                 ? {
-                    aspectRatio: transformPreview.aspectRatio,
+                    aspectRatio: activeAspectRatio,
                     // fit within the max height while keeping the output's aspect ratio
                     width: style?.maxHeight
-                      ? `min(100%, calc(${style.maxHeight} * ${transformPreview.aspectRatio}))`
+                      ? `min(100%, calc(${style.maxHeight} * ${activeAspectRatio}))`
                       : '100%',
+                    maxHeight: '100%',
                   }
                 : { display: 'contents' }
             }
@@ -541,6 +557,7 @@ const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(
                 {...props}
               />
             </div>
+            {videoOverlay}
           </div>
           {!disablePlayPauseControlAtCenter ? (
             isPlayPauseControlAtBottom ? (
@@ -551,7 +568,7 @@ const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(
                 isIconOnly
                 radius="full"
                 aria-label={isPlaying ? t('player.pause') : t('player.play')}
-                className="absolute bottom-4 left-1/2 -translate-x-1/2 cursor-pointer"
+                className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 cursor-pointer"
               >
                 <Icon
                   name={isPlaying ? 'pause' : 'play'}
@@ -567,7 +584,7 @@ const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(
                 isIconOnly
                 radius="full"
                 aria-label={isPlaying ? t('player.pause') : t('player.play')}
-                className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 cursor-pointer"
+                className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-20 cursor-pointer"
               >
                 <Icon
                   name={isPlaying ? 'pause' : 'play'}

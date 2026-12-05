@@ -1276,5 +1276,36 @@
     "zoomIn": "拡大",
     "zoomOut": "縮小",
     "resetZoom": "ズームをリセット"
+  },
+  "watermark": {
+    "title": "透かし",
+    "select": "透かし画像を選択。",
+    "selectFailed": "透かし画像を選択できませんでした。",
+    "noneSelected": "透かしが選択されていません",
+    "choose": "選択",
+    "change": "変更",
+    "size": "サイズ",
+    "opacity": "不透明度",
+    "saturation": "彩度",
+    "bw": "白黒",
+    "dynamicTitle": "ダイナミック透かし",
+    "dynamicDescription": "切り抜きやトリミングを防ぐため、透かしをランダムに移動・点滅させます。",
+    "dynamicPattern": "パターン",
+    "dynamicInterval": "間隔",
+    "dynamicSpeed": "速度",
+    "reroll": "新しいランダム経路",
+    "patterns": {
+      "randomJump": "ランダムジャンプ",
+      "bounce": "バウンス",
+      "cornerHop": "コーナー移動",
+      "pulse": "パルス"
+    },
+    "patternDescriptions": {
+      "randomJump": "数秒ごとにランダムな位置へ移動します",
+      "bounce": "滑らかに移動して画面の端で跳ね返ります",
+      "cornerHop": "端や四隅の安全エリアをランダムに移動します",
+      "pulse": "ランダムな時間と位置で一時的に表示します"
+    },
+    "startFromCenter": "中央から開始"
   }
 }

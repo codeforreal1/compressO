@@ -475,9 +475,9 @@ function Subtitles({ mediaIndex }: SubtitlesProps) {
                   isSelected={preserveExistingSubtitles}
                   onValueChange={handlePreserveExistingChange}
                   isDisabled={shouldDisableInput}
-                  size="sm"
+                  size="xs"
                 >
-                  <span className="text-sm text-gray-600 dark:text-gray-400">
+                  <span className="text-xs text-gray-600 dark:text-gray-400">
                     {t('subtitles.preserveExisting')}
                   </span>
                 </Switch>
@@ -540,9 +540,9 @@ function Subtitles({ mediaIndex }: SubtitlesProps) {
                           isDisabled={shouldDisableInput || isUnsupported}
                           color="danger"
                           isIconOnly
-                          className="self-end"
+                          className="self-end h-7 w-7 min-w-7"
                         >
-                          <Icon name="cross" size={20} />
+                          <Icon name="cross" size={16} />
                         </Button>
                       </div>
                     </motion.div>
@@ -556,7 +556,7 @@ function Subtitles({ mediaIndex }: SubtitlesProps) {
                 fullWidth
                 size="sm"
                 isDisabled={shouldDisableInput || isUnsupported}
-                className="mt-2"
+                className="mt-2 h-7 text-xs"
               >
                 {t('subtitles.add')}
                 <Icon name="fileExplorer" size={14} />

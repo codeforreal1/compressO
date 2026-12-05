@@ -19,6 +19,7 @@ import {
   DOCUMENT_METADATA_KEYS,
   DOCUMENT_OUTPUT_FORMATS,
   IMAGE_OUTPUT_FORMATS,
+  IMAGE_WATERMARK_EXTENSIONS,
   METADATA_TAG_KEYS,
   MONO_SOURCES,
   RESOLUTION_PRESETS,
@@ -29,6 +30,8 @@ import {
   VIDEO_CODEC_NAMES,
   VIDEO_CODEC_TO_INTERNAL,
   VIDEO_OUTPUT_FORMATS,
+  WATERMARK_DYNAMIC_MODES,
+  WATERMARK_EXTENSIONS,
 } from './spec'
 import {
   type AudioBitrateKbps,
@@ -49,6 +52,7 @@ import {
   type MetadataTags,
   type OutputSettings,
   type Resolution,
+  type StaticWatermarkSettings,
   type SubtitlesSettings,
   type SubtitleTrack,
   type SvgTracingSettings,
@@ -56,6 +60,8 @@ import {
   type VideoClips,
   type VideoCompression,
   type VideoContract,
+  type WatermarkDynamicMode,
+  type WatermarkSettings,
 } from './types'
 
 type ValidateOptions = {
@@ -665,6 +671,256 @@ function validateSubtitles(
   return { preserveExisting, tracks }
 }
 
+function validateWatermark(
+  rawValue: unknown,
+  mode: ContractValidationMode,
+  basePath: string,
+  errors: ContractValidationIssue[],
+  supportsDynamic?: true,
+): WatermarkSettings | null
+function validateWatermark(
+  rawValue: unknown,
+  mode: ContractValidationMode,
+  basePath: string,
+  errors: ContractValidationIssue[],
+  supportsDynamic: false,
+): StaticWatermarkSettings | null
+function validateWatermark(
+  rawValue: unknown,
+  mode: ContractValidationMode,
+  basePath: string,
+  errors: ContractValidationIssue[],
+  supportsDynamic = true,
+): WatermarkSettings | StaticWatermarkSettings | null {
+  if (rawValue === undefined || rawValue === null) return null
+  if (!isPlainObject(rawValue)) {
+    addError(
+      errors,
+      basePath,
+      'invalidType',
+      'watermark must be an object or null.',
+    )
+    return null
+  }
+  if (mode === 'preset') {
+    addError(
+      errors,
+      basePath,
+      'presetDisallowedField',
+      `Watermark is one-shot only (single file or batch) and cannot be saved in presets. Use --contract for one-shot compression or set ${supportsDynamic ? 'settings.video.watermark' : 'settings.image.watermark'} to null.`,
+    )
+    return null
+  }
+  const allowedKeys = supportsDynamic
+    ? [
+        'imagePath',
+        'x',
+        'y',
+        'width',
+        'opacity',
+        'saturation',
+        'isDynamic',
+        'dynamicMode',
+        'dynamicInterval',
+        'dynamicSpeed',
+        'dynamicSeed',
+        'dynamicStartFromCenter',
+      ]
+    : ['imagePath', 'x', 'y', 'width', 'opacity', 'saturation']
+  const allowedExtensions = supportsDynamic
+    ? WATERMARK_EXTENSIONS
+    : IMAGE_WATERMARK_EXTENSIONS
+  rejectUnknownKeys(rawValue, allowedKeys, basePath, errors)
+
+  let imagePath = ''
+  if (typeof rawValue.imagePath !== 'string') {
+    addError(
+      errors,
+      `${basePath}/imagePath`,
+      'invalidType',
+      'watermark.imagePath must be a non-empty file path string.',
+    )
+  } else {
+    const trimmed = rawValue.imagePath.trim()
+    if (!trimmed) {
+      addError(
+        errors,
+        `${basePath}/imagePath`,
+        'invalidValue',
+        'watermark.imagePath cannot be empty.',
+      )
+    } else if (!isAbsolutePath(trimmed)) {
+      addError(
+        errors,
+        `${basePath}/imagePath`,
+        'relativePath',
+        'watermark.imagePath must be an absolute file path.',
+      )
+    } else {
+      const ext = getExtensionLower(trimmed)
+      if (!allowedExtensions.includes(ext)) {
+        addError(
+          errors,
+          `${basePath}/imagePath`,
+          'unsupportedExtension',
+          `Unsupported watermark extension ".${ext}".`,
+          allowedExtensions,
+        )
+      }
+      imagePath = trimmed
+    }
+  }
+
+  const wmLimits = CONTRACT_LIMITS.watermark
+  const x =
+    rawValue.x === undefined
+      ? wmLimits.x.default
+      : (validateNumberRange(
+          rawValue.x,
+          wmLimits.x.min,
+          wmLimits.x.max,
+          `${basePath}/x`,
+          errors,
+        ) ?? wmLimits.x.default)
+  const y =
+    rawValue.y === undefined
+      ? wmLimits.y.default
+      : (validateNumberRange(
+          rawValue.y,
+          wmLimits.y.min,
+          wmLimits.y.max,
+          `${basePath}/y`,
+          errors,
+        ) ?? wmLimits.y.default)
+  const width =
+    rawValue.width === undefined
+      ? wmLimits.width.default
+      : (validateNumberRange(
+          rawValue.width,
+          wmLimits.width.min,
+          wmLimits.width.max,
+          `${basePath}/width`,
+          errors,
+        ) ?? wmLimits.width.default)
+  const opacity =
+    rawValue.opacity === undefined
+      ? wmLimits.opacity.default
+      : (validateNumberRange(
+          rawValue.opacity,
+          wmLimits.opacity.min,
+          wmLimits.opacity.max,
+          `${basePath}/opacity`,
+          errors,
+        ) ?? wmLimits.opacity.default)
+  const saturation =
+    rawValue.saturation === undefined
+      ? wmLimits.saturation.default
+      : (validateNumberRange(
+          rawValue.saturation,
+          wmLimits.saturation.min,
+          wmLimits.saturation.max,
+          `${basePath}/saturation`,
+          errors,
+        ) ?? wmLimits.saturation.default)
+
+  if (!supportsDynamic) {
+    return {
+      imagePath,
+      x,
+      y,
+      width,
+      opacity,
+      saturation,
+    }
+  }
+
+  let isDynamic = false
+  if (rawValue.isDynamic !== undefined) {
+    if (typeof rawValue.isDynamic !== 'boolean') {
+      addError(
+        errors,
+        `${basePath}/isDynamic`,
+        'invalidType',
+        'watermark.isDynamic must be a boolean.',
+      )
+    } else {
+      isDynamic = rawValue.isDynamic
+    }
+  }
+
+  const dynamicMode: WatermarkDynamicMode =
+    rawValue.dynamicMode === undefined
+      ? 'randomJump'
+      : (validateEnum(
+          rawValue.dynamicMode,
+          WATERMARK_DYNAMIC_MODES,
+          `${basePath}/dynamicMode`,
+          errors,
+        ) ?? 'randomJump')
+
+  const dynamicInterval =
+    rawValue.dynamicInterval === undefined
+      ? wmLimits.dynamicInterval.default
+      : (validateNumberRange(
+          rawValue.dynamicInterval,
+          wmLimits.dynamicInterval.min,
+          wmLimits.dynamicInterval.max,
+          `${basePath}/dynamicInterval`,
+          errors,
+        ) ?? wmLimits.dynamicInterval.default)
+
+  const dynamicSpeed =
+    rawValue.dynamicSpeed === undefined
+      ? wmLimits.dynamicSpeed.default
+      : (validateNumberRange(
+          rawValue.dynamicSpeed,
+          wmLimits.dynamicSpeed.min,
+          wmLimits.dynamicSpeed.max,
+          `${basePath}/dynamicSpeed`,
+          errors,
+        ) ?? wmLimits.dynamicSpeed.default)
+
+  const dynamicSeed =
+    rawValue.dynamicSeed === undefined
+      ? wmLimits.dynamicSeed.default
+      : (validateNumberRange(
+          rawValue.dynamicSeed,
+          wmLimits.dynamicSeed.min,
+          wmLimits.dynamicSeed.max,
+          `${basePath}/dynamicSeed`,
+          errors,
+        ) ?? wmLimits.dynamicSeed.default)
+
+  let dynamicStartFromCenter = true
+  if (rawValue.dynamicStartFromCenter !== undefined) {
+    if (typeof rawValue.dynamicStartFromCenter !== 'boolean') {
+      addError(
+        errors,
+        `${basePath}/dynamicStartFromCenter`,
+        'invalidType',
+        'watermark.dynamicStartFromCenter must be a boolean.',
+      )
+    } else {
+      dynamicStartFromCenter = rawValue.dynamicStartFromCenter
+    }
+  }
+
+  return {
+    imagePath,
+    x,
+    y,
+    width,
+    opacity,
+    saturation,
+    isDynamic,
+    dynamicMode,
+    dynamicInterval,
+    dynamicSpeed,
+    dynamicSeed,
+    dynamicStartFromCenter,
+  }
+}
+
 function validateOutput(
   value: unknown,
   path: string,
@@ -902,7 +1158,7 @@ function validateVideoSettings(
     fps: videoDefaults.fps,
     transform: videoDefaults.transform,
     hdr: videoDefaults.hdr,
-    ...(mode === 'oneShot' ? { thumbnail: null } : {}),
+    ...(mode === 'oneShot' ? { thumbnail: null, watermark: null } : {}),
   }
   if (rawSettings.video !== undefined) {
     if (!isPlainObject(rawSettings.video)) {
@@ -915,7 +1171,15 @@ function validateVideoSettings(
     } else {
       rejectUnknownKeys(
         rawSettings.video,
-        ['codec', 'resolution', 'fps', 'transform', 'hdr', 'thumbnail'],
+        [
+          'codec',
+          'resolution',
+          'fps',
+          'transform',
+          'hdr',
+          'thumbnail',
+          'watermark',
+        ],
         '/settings/video',
         errors,
       )
@@ -1011,13 +1275,19 @@ function validateVideoSettings(
           }
         }
       }
+      const watermark = validateWatermark(
+        rawSettings.video.watermark,
+        mode,
+        '/settings/video/watermark',
+        errors,
+      )
       video = {
         codec,
         resolution,
         fps,
         transform,
         hdr,
-        ...(mode === 'oneShot' ? { thumbnail } : {}),
+        ...(mode === 'oneShot' ? { thumbnail, watermark } : {}),
       }
     }
   }
@@ -1172,6 +1442,7 @@ function validateVideoSettings(
       video.transform !== null ||
       video.hdr !== null ||
       video.thumbnail ||
+      (video.watermark !== null && video.watermark !== undefined) ||
       subtitles !== null ||
       clips !== null
     ) {
@@ -1238,6 +1509,7 @@ function validateVideoSettings(
 
 function validateImageSettings(
   rawSettings: unknown,
+  mode: ContractValidationMode,
   errors: ContractValidationIssue[],
   warnings: ContractValidationIssue[],
 ): ImageContract['settings'] {
@@ -1345,7 +1617,12 @@ function validateImageSettings(
     }
   }
 
-  let image = { ...defaults.image }
+  let image: ImageContract['settings']['image'] = {
+    resolution: defaults.image.resolution,
+    transform: defaults.image.transform,
+    hdr: defaults.image.hdr,
+    ...(mode === 'oneShot' ? { watermark: null } : {}),
+  }
   if (rawSettings.image !== undefined) {
     if (!isPlainObject(rawSettings.image)) {
       addError(
@@ -1357,9 +1634,16 @@ function validateImageSettings(
     } else {
       rejectUnknownKeys(
         rawSettings.image,
-        ['resolution', 'transform', 'hdr'],
+        ['resolution', 'transform', 'hdr', 'watermark'],
         '/settings/image',
         errors,
+      )
+      const watermark = validateWatermark(
+        rawSettings.image.watermark,
+        mode,
+        '/settings/image/watermark',
+        errors,
+        false,
       )
       image = {
         resolution: validateResolution(
@@ -1380,6 +1664,7 @@ function validateImageSettings(
           '/settings/image/hdr',
           errors,
         ),
+        ...(mode === 'oneShot' ? { watermark } : {}),
       }
     }
   }
@@ -1507,12 +1792,16 @@ function validateImageSettings(
         'Target size compression is not supported for SVG output.',
       )
     }
-    if (image.resolution !== null || image.transform !== null) {
+    if (
+      image.resolution !== null ||
+      image.transform !== null ||
+      (image.watermark !== null && image.watermark !== undefined)
+    ) {
       addWarning(
         warnings,
         '/settings/image',
         'ignoredForSvg',
-        'Resolution and transform are ignored for SVG output (use svg.scale instead).',
+        'Resolution, transform, and watermark are ignored for SVG output (use svg.scale instead).',
       )
     }
   }
@@ -2219,7 +2508,7 @@ export function validateAndNormalizeContract(
       version: CONTRACT_VERSION,
       mediaType: 'image',
       ...(name ? { name } : {}),
-      settings: validateImageSettings(input.settings, errors, warnings),
+      settings: validateImageSettings(input.settings, mode, errors, warnings),
       output,
     }
   } else if (mediaType === 'audio') {

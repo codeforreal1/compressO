@@ -2029,6 +2029,7 @@ impl DocumentCompressor {
                 svg_config: None,
                 dimensions: None,
                 transform_history: None,
+                watermark: None,
                 target_size: None,
             };
 

@@ -671,7 +671,7 @@ function PageSelection({ mediaIndex }: PageSelectionProps) {
               {!isImageOutput ? (
                 <div className="pt-1">
                   <Switch
-                    size="sm"
+                    size="xs"
                     isSelected={Boolean(config.splitPages)}
                     onValueChange={(isSelected) =>
                       updateConfig((draft) => {

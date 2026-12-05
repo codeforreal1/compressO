@@ -384,6 +384,7 @@ function AudioChannels({ mediaIndex }: AudioChannelsProps) {
               {audioConfig?.audioChannelConfig?.channelLayout === 'stereo' ? (
                 <motion.div {...slideDownTransition} className="pt-4">
                   <Switch
+                    size="xs"
                     isSelected={
                       audioConfig?.audioChannelConfig?.stereoSwapChannels ??
                       false
@@ -391,7 +392,7 @@ function AudioChannels({ mediaIndex }: AudioChannelsProps) {
                     onValueChange={handleStereoSwapChange}
                     isDisabled={shouldDisableInput}
                   >
-                    <p className="text-gray-600 dark:text-gray-400 text-sm mr-2 w-full">
+                    <p className="text-gray-600 dark:text-gray-400 text-xs mr-2 w-full">
                       {t('audio.swapChannels')}
                     </p>
                   </Switch>

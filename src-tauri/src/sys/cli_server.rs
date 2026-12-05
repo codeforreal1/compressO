@@ -773,13 +773,25 @@ where
         return Err(());
     }
 
-    // Verify and allow-list one-shot file paths (thumbnail, subtitles)
+    // Verify and allow-list one-shot file paths (thumbnail, watermark, subtitles)
     let mut asset_paths: Vec<String> = Vec::new();
     if let Some(thumb) = normalized["settings"]["video"]["thumbnail"]
         .as_str()
         .filter(|path| !path.is_empty())
     {
         asset_paths.push(thumb.to_string());
+    }
+    if let Some(watermark_path) = normalized["settings"]["video"]["watermark"]["imagePath"]
+        .as_str()
+        .filter(|path| !path.is_empty())
+    {
+        asset_paths.push(watermark_path.to_string());
+    }
+    if let Some(watermark_path) = normalized["settings"]["image"]["watermark"]["imagePath"]
+        .as_str()
+        .filter(|path| !path.is_empty())
+    {
+        asset_paths.push(watermark_path.to_string());
     }
     if let Some(tracks) = normalized["settings"]["subtitles"]["tracks"].as_array() {
         for track in tracks {

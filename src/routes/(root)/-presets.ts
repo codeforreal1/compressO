@@ -5,6 +5,7 @@ import isEqual from 'lodash/isEqual'
 
 import {
   applyOneShotContractOverrides,
+  applyOneShotImageContractOverrides,
   contractToPreset,
   documentConfigToContract,
   imageConfigToContract,
@@ -1069,6 +1070,8 @@ export function hasChangesOutsidePreset(
         (imageConfig.shouldTransformImage &&
           !imageConfig.transformImageConfig?.isFromPreset) ||
         imageConfig.isImageTransformEditMode ||
+        imageConfig.shouldWatermarkImage ||
+        imageConfig.isImageWatermarkEditMode ||
         hasMetadataValues(imageConfig)
       )
     )
@@ -1078,6 +1081,8 @@ export function hasChangesOutsidePreset(
     (videoConfig.shouldTransformVideo &&
       !videoConfig.transformVideoConfig?.isFromPreset) ||
     videoConfig.isVideoTransformEditMode ||
+    videoConfig.shouldWatermarkVideo ||
+    videoConfig.isVideoWatermarkEditMode ||
     videoConfig.shouldTrimVideo ||
     videoConfig.isVideoTrimEditMode ||
     videoConfig.shouldEnableCustomThumbnail ||
@@ -1694,7 +1699,7 @@ export async function applyContractToMediaFile(
   )
 
   if (mediaFile.type === 'image' && converted.mediaType === 'image') {
-    mediaFile.config = applyImagePresetToConfig(
+    let nextConfig = applyImagePresetToConfig(
       cloneDeep(imageConfigInitialState),
       converted,
       {
@@ -1703,6 +1708,10 @@ export async function applyContractToMediaFile(
       },
       { isBatchConfig: false },
     )
+    if (contract.mediaType === 'image') {
+      nextConfig = applyOneShotImageContractOverrides(nextConfig, contract)
+    }
+    mediaFile.config = nextConfig
   } else if (
     mediaFile.type === 'document' &&
     converted.mediaType === 'document'

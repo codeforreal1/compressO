@@ -1295,5 +1295,36 @@
     "zoomIn": "Ampliar",
     "zoomOut": "Reduzir",
     "resetZoom": "Repor zoom"
+  },
+  "watermark": {
+    "title": "Marca d’água",
+    "select": "Selecionar imagem da marca d’água.",
+    "selectFailed": "Não foi possível selecionar a imagem da marca d’água.",
+    "noneSelected": "Nenhuma marca d’água selecionada",
+    "choose": "Escolher",
+    "change": "Alterar",
+    "size": "Tamanho",
+    "opacity": "Opacidade",
+    "saturation": "Saturação",
+    "bw": "P&B",
+    "dynamicTitle": "Marca d’água dinâmica",
+    "dynamicDescription": "Move ou pisca a marca d’água pelo vídeo para impedir que seja recortada.",
+    "dynamicPattern": "Padrão",
+    "dynamicInterval": "Intervalo",
+    "dynamicSpeed": "Velocidade",
+    "reroll": "Novo caminho aleatório",
+    "patterns": {
+      "randomJump": "Salto aleatório",
+      "bounce": "Quicar",
+      "cornerHop": "Troca de cantos",
+      "pulse": "Pulso"
+    },
+    "patternDescriptions": {
+      "randomJump": "Salta para uma posição aleatória a cada poucos segundos",
+      "bounce": "Desliza suavemente e quica nas bordas do vídeo",
+      "cornerHop": "Alterna aleatoriamente entre bordas e cantos seguros",
+      "pulse": "Pisca brevemente em momentos e posições aleatórias"
+    },
+    "startFromCenter": "Começar do centro"
   }
 }

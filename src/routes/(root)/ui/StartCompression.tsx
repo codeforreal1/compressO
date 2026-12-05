@@ -138,8 +138,10 @@ function StartCompression() {
       if (appProxy.state.media[index].type === 'video') {
         appProxy.state.media[index].config.isVideoTransformEditMode = false
         appProxy.state.media[index].config.isVideoTrimEditMode = false
+        appProxy.state.media[index].config.isVideoWatermarkEditMode = false
       } else if (appProxy.state.media[index].type === 'image') {
         appProxy.state.media[index].config.isImageTransformEditMode = false
+        appProxy.state.media[index].config.isImageWatermarkEditMode = false
       }
     }
 
@@ -173,6 +175,7 @@ function StartCompression() {
               ]?.config?.transformImageConfig?.previewUrl
           }
           appProxy.state.media[index].config.isImageTransformEditMode = false
+          appProxy.state.media[index].config.isImageWatermarkEditMode = false
         }
       }
 

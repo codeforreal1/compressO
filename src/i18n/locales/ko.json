@@ -1276,5 +1276,36 @@
     "zoomIn": "확대",
     "zoomOut": "축소",
     "resetZoom": "확대/축소 초기화"
+  },
+  "watermark": {
+    "title": "워터마크",
+    "select": "워터마크 이미지를 선택하세요.",
+    "selectFailed": "워터마크 이미지를 선택할 수 없습니다.",
+    "noneSelected": "선택된 워터마크 없음",
+    "choose": "선택",
+    "change": "변경",
+    "size": "크기",
+    "opacity": "불투명도",
+    "saturation": "채도",
+    "bw": "흑백",
+    "dynamicTitle": "동적 워터마크",
+    "dynamicDescription": "잘라내기나 트리밍을 방지하기 위해 워터마크를 무작위로 이동하거나 깜빡입니다.",
+    "dynamicPattern": "패턴",
+    "dynamicInterval": "간격",
+    "dynamicSpeed": "속도",
+    "reroll": "새 무작위 경로",
+    "patterns": {
+      "randomJump": "무작위 점프",
+      "bounce": "바운스",
+      "cornerHop": "모서리 이동",
+      "pulse": "펄스"
+    },
+    "patternDescriptions": {
+      "randomJump": "몇 초마다 무작위 위치로 이동합니다",
+      "bounce": "부드럽게 이동하며 화면 가장자리에서 튕깁니다",
+      "cornerHop": "가장자리와 모서리 안전 영역을 무작위로 순환합니다",
+      "pulse": "무작위 시간과 위치에 짧게 나타납니다"
+    },
+    "startFromCenter": "가운데에서 시작"
   }
 }

@@ -1276,5 +1276,36 @@
     "zoomIn": "放大",
     "zoomOut": "缩小",
     "resetZoom": "重置缩放"
+  },
+  "watermark": {
+    "title": "水印",
+    "select": "选择水印图片。",
+    "selectFailed": "无法选择水印图片。",
+    "noneSelected": "未选择水印",
+    "choose": "选择",
+    "change": "更换",
+    "size": "大小",
+    "opacity": "不透明度",
+    "saturation": "饱和度",
+    "bw": "黑白",
+    "dynamicTitle": "动态水印",
+    "dynamicDescription": "在视频中随机移动或闪烁水印，防止被裁剪或剪辑去除。",
+    "dynamicPattern": "模式",
+    "dynamicInterval": "间隔",
+    "dynamicSpeed": "速度",
+    "reroll": "换一条随机路径",
+    "patterns": {
+      "randomJump": "随机跳跃",
+      "bounce": "碰撞反弹",
+      "cornerHop": "边角轮换",
+      "pulse": "随机闪烁"
+    },
+    "patternDescriptions": {
+      "randomJump": "每隔几秒跳动到画面中的随机位置",
+      "bounce": "平滑移动并在视频边缘反弹",
+      "cornerHop": "在边缘与角落安全区域间随机切换",
+      "pulse": "在随机时间和位置短暂显示"
+    },
+    "startFromCenter": "从中心开始"
   }
 }

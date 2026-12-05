@@ -236,6 +236,7 @@ function VideoSettings({
                 mediaIndex={mediaIndex}
                 disableVideoOptions={isAudioOutput}
                 hideVideoOptions={isAudioFileSettings}
+                showWatermark={mediaIndex >= 0 && Boolean(dimensions)}
               />
             </>
           ) : null}

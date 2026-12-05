@@ -1295,5 +1295,36 @@
     "zoomIn": "Zoom avant",
     "zoomOut": "Zoom arrière",
     "resetZoom": "Réinitialiser le zoom"
+  },
+  "watermark": {
+    "title": "Filigrane",
+    "select": "Sélectionner une image de filigrane.",
+    "selectFailed": "Impossible de sélectionner l’image de filigrane.",
+    "noneSelected": "Aucun filigrane sélectionné",
+    "choose": "Choisir",
+    "change": "Modifier",
+    "size": "Taille",
+    "opacity": "Opacité",
+    "saturation": "Saturation",
+    "bw": "N&B",
+    "dynamicTitle": "Filigrane dynamique",
+    "dynamicDescription": "Déplace ou fait apparaître le filigrane aléatoirement pour empêcher tout recadrage ou découpe.",
+    "dynamicPattern": "Motif",
+    "dynamicInterval": "Intervalle",
+    "dynamicSpeed": "Vitesse",
+    "reroll": "Nouveau tracé aléatoire",
+    "patterns": {
+      "randomJump": "Saut aléatoire",
+      "bounce": "Rebond",
+      "cornerHop": "Saut de coins",
+      "pulse": "Impulsion"
+    },
+    "patternDescriptions": {
+      "randomJump": "Saute vers une position aléatoire à intervalle régulier",
+      "bounce": "Glisse en douceur et rebondit sur les bords",
+      "cornerHop": "Alterne aléatoirement entre les zones sûres des bords et coins",
+      "pulse": "Apparaît brièvement à des moments et positions aléatoires"
+    },
+    "startFromCenter": "Démarrer depuis le centre"
   }
 }

@@ -55,6 +55,7 @@ pub async fn compress_video(
             fps,
             video_codec,
             transform_history.as_ref(),
+            None,
             strip_metadata,
             metadata_config.as_ref(),
             custom_thumbnail_path,

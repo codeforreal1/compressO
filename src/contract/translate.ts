@@ -58,11 +58,13 @@ import {
   type PresetContract,
   type Resolution,
   type ResolutionPreset,
+  type StaticWatermarkSettings,
   type SubtitlesSettings,
   type Transform,
   type VideoContract,
   type VideoOutputFormat,
   type VideoPresetContract,
+  type WatermarkSettings,
 } from './types'
 
 /**
@@ -868,6 +870,31 @@ export function videoConfigToContract(
       ? config.customThumbnailPath.trim()
       : null
 
+  let watermark: WatermarkSettings | null = null
+  const wmImagePath = config.watermarkVideoConfig?.imagePath?.trim()
+  if (
+    includeOneShot &&
+    config.shouldWatermarkVideo &&
+    config.watermarkVideoConfig &&
+    wmImagePath
+  ) {
+    const wm = config.watermarkVideoConfig
+    watermark = {
+      imagePath: wmImagePath,
+      x: wm.x ?? 0.05,
+      y: wm.y ?? 0.05,
+      width: wm.width ?? 0.2,
+      opacity: wm.opacity ?? 100,
+      saturation: wm.saturation ?? 100,
+      isDynamic: Boolean(wm.isDynamic),
+      dynamicMode: wm.dynamicMode ?? 'randomJump',
+      dynamicInterval: wm.dynamicInterval ?? 3,
+      dynamicSpeed: wm.dynamicSpeed ?? 1,
+      dynamicSeed: wm.dynamicSeed ?? 1,
+      dynamicStartFromCenter: wm.dynamicStartFromCenter ?? true,
+    }
+  }
+
   let subtitles: SubtitlesSettings | null = null
   if (includeOneShot && config.subtitlesConfig) {
     const preserveExisting = !!config.subtitlesConfig.preserveExistingSubtitles
@@ -892,7 +919,7 @@ export function videoConfigToContract(
       metadata,
       video: {
         ...base.settings.video,
-        ...(includeOneShot ? { thumbnail } : {}),
+        ...(includeOneShot ? { thumbnail, watermark } : {}),
       },
       ...(includeOneShot ? { subtitles } : {}),
     },
@@ -906,9 +933,10 @@ export function imageConfigToContract(
     transform?: PortableTransform | null
     name?: string
     output?: PresetOutput | null
+    includeOneShot?: boolean
   },
 ): ImageContract {
-  return imagePresetSettingsToContract(
+  const base = imagePresetSettingsToContract(
     {
       dynamicRange: config.dynamicRange,
       convertToExtension: config.convertToExtension,
@@ -925,6 +953,52 @@ export function imageConfigToContract(
     },
     { name: options.name, output: options.output ?? null },
   )
+  const wmImagePath = config.watermarkImageConfig?.imagePath?.trim()
+  const watermark: StaticWatermarkSettings | null =
+    options.includeOneShot &&
+    config.shouldWatermarkImage &&
+    config.watermarkImageConfig &&
+    wmImagePath
+      ? {
+          imagePath: wmImagePath,
+          x: config.watermarkImageConfig.x ?? 0.05,
+          y: config.watermarkImageConfig.y ?? 0.05,
+          width: config.watermarkImageConfig.width ?? 0.2,
+          opacity: config.watermarkImageConfig.opacity ?? 100,
+          saturation: config.watermarkImageConfig.saturation ?? 100,
+        }
+      : null
+  return {
+    ...base,
+    settings: {
+      ...base.settings,
+      image: {
+        ...base.settings.image,
+        ...(options.includeOneShot ? { watermark } : {}),
+      },
+    },
+  }
+}
+
+export function applyOneShotImageContractOverrides(
+  config: ImageConfig,
+  contract: ImageContract,
+): ImageConfig {
+  const next = { ...config }
+  if (contract.settings.image.watermark) {
+    const wm = contract.settings.image.watermark
+    next.shouldWatermarkImage = true
+    next.watermarkImageConfig = {
+      imagePath: wm.imagePath,
+      x: wm.x ?? 0.05,
+      y: wm.y ?? 0.05,
+      width: wm.width ?? 0.2,
+      opacity: wm.opacity ?? 100,
+      saturation: wm.saturation ?? 100,
+      isDynamic: false,
+    }
+  }
+  return next
 }
 
 export function documentConfigToContract(
@@ -990,6 +1064,24 @@ export function applyOneShotContractOverrides(
     if (contract.settings.video.thumbnail) {
       next.shouldEnableCustomThumbnail = true
       next.customThumbnailPath = contract.settings.video.thumbnail
+    }
+    if (contract.settings.video.watermark) {
+      const wm = contract.settings.video.watermark
+      next.shouldWatermarkVideo = true
+      next.watermarkVideoConfig = {
+        imagePath: wm.imagePath,
+        x: wm.x ?? 0.05,
+        y: wm.y ?? 0.05,
+        width: wm.width ?? 0.2,
+        opacity: wm.opacity ?? 100,
+        saturation: wm.saturation ?? 100,
+        isDynamic: Boolean(wm.isDynamic),
+        dynamicMode: wm.dynamicMode ?? 'randomJump',
+        dynamicInterval: wm.dynamicInterval ?? 3,
+        dynamicSpeed: wm.dynamicSpeed ?? 1,
+        dynamicSeed: wm.dynamicSeed ?? 1,
+        dynamicStartFromCenter: wm.dynamicStartFromCenter ?? true,
+      }
     }
     if (contract.settings.subtitles) {
       const { preserveExisting, tracks } = contract.settings.subtitles

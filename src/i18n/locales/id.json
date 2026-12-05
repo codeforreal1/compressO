@@ -1276,5 +1276,36 @@
     "zoomIn": "Perbesar",
     "zoomOut": "Perkecil",
     "resetZoom": "Atur ulang zoom"
+  },
+  "watermark": {
+    "title": "Tanda air",
+    "select": "Pilih gambar tanda air.",
+    "selectFailed": "Tidak dapat memilih gambar tanda air.",
+    "noneSelected": "Tidak ada tanda air yang dipilih",
+    "choose": "Pilih",
+    "change": "Ubah",
+    "size": "Ukuran",
+    "opacity": "Opasitas",
+    "saturation": "Saturasi",
+    "bw": "H&P",
+    "dynamicTitle": "Tanda air dinamis",
+    "dynamicDescription": "Memindahkan atau memunculkan tanda air secara acak agar tidak dapat dipotong.",
+    "dynamicPattern": "Pola",
+    "dynamicInterval": "Interval",
+    "dynamicSpeed": "Kecepatan",
+    "reroll": "Jalur acak baru",
+    "patterns": {
+      "randomJump": "Lompatan Acak",
+      "bounce": "Memantul",
+      "cornerHop": "Pindah Sudut",
+      "pulse": "Kedip"
+    },
+    "patternDescriptions": {
+      "randomJump": "Melompat ke posisi acak setiap beberapa detik",
+      "bounce": "Meluncur halus dan memantul di tepi video",
+      "cornerHop": "Berpindah acak di area aman tepi dan sudut",
+      "pulse": "Muncul singkat pada waktu dan posisi acak"
+    },
+    "startFromCenter": "Mulai dari tengah"
   }
 }

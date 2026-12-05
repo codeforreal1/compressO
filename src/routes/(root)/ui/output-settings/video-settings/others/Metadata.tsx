@@ -377,7 +377,7 @@ function Metadata({ mediaIndex }: MetadataProps) {
                       }}
                       className="flex justify-center items-center"
                       isDisabled={shouldDisableInput}
-                      size="sm"
+                      size="xs"
                     >
                       <div className="flex justify-center items-center">
                         <span className="text-black1 dark:text-white1 block mr-2 text-xs opacity-90">

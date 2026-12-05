@@ -660,6 +660,34 @@ export function getMediaItemConfig(
               ? ((v.config.transformVideoConfig?.transformHistory ??
                   []) as MediaTransformHistory[])
               : null,
+            watermark:
+              v.config?.shouldWatermarkVideo &&
+              v.config?.watermarkVideoConfig?.imagePath?.length &&
+              !isAudioExtension(
+                v.config?.convertToExtension === '-'
+                  ? v.extension
+                  : v.config?.convertToExtension,
+              )
+                ? {
+                    imagePath: v.config.watermarkVideoConfig.imagePath,
+                    x: v.config.watermarkVideoConfig.x,
+                    y: v.config.watermarkVideoConfig.y,
+                    width: v.config.watermarkVideoConfig.width,
+                    opacity: v.config.watermarkVideoConfig.opacity,
+                    saturation: v.config.watermarkVideoConfig.saturation,
+                    isDynamic: Boolean(v.config.watermarkVideoConfig.isDynamic),
+                    dynamicMode:
+                      v.config.watermarkVideoConfig.dynamicMode ?? 'randomJump',
+                    dynamicInterval:
+                      v.config.watermarkVideoConfig.dynamicInterval ?? 3,
+                    dynamicSpeed:
+                      v.config.watermarkVideoConfig.dynamicSpeed ?? 1,
+                    dynamicSeed: v.config.watermarkVideoConfig.dynamicSeed ?? 1,
+                    dynamicStartFromCenter:
+                      v.config.watermarkVideoConfig.dynamicStartFromCenter ??
+                      true,
+                  }
+                : null,
             stripMetadata: v.config?.shouldStripMetadata,
             metadataConfig:
               !v.config?.shouldStripMetadata && v.config?.metadataConfig
@@ -736,6 +764,20 @@ export function getMediaItemConfig(
                   | MediaTransformHistory[]
                   | null)
               : null,
+            watermark:
+              v.config?.shouldWatermarkImage &&
+              v.config?.watermarkImageConfig?.imagePath?.length &&
+              imageOutput !== 'svg'
+                ? {
+                    imagePath: v.config.watermarkImageConfig.imagePath,
+                    x: v.config.watermarkImageConfig.x,
+                    y: v.config.watermarkImageConfig.y,
+                    width: v.config.watermarkImageConfig.width,
+                    opacity: v.config.watermarkImageConfig.opacity,
+                    saturation: v.config.watermarkImageConfig.saturation,
+                    isDynamic: false,
+                  }
+                : null,
             targetSize: getImageTargetSize(v, batchImageLongerSide),
           } satisfies ImageCompressionConfig)
         : undefined,
@@ -829,6 +871,7 @@ function getAudioFileForCompression(
       shouldEnableCustomFPS: false,
       shouldEnableCustomVideoCodec: false,
       shouldTransformVideo: false,
+      shouldWatermarkVideo: false,
       shouldEnableCustomThumbnail: false,
       subtitlesConfig: null,
       audioConfig: {

@@ -1276,5 +1276,36 @@
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
     "resetZoom": "Reset zoom"
+  },
+  "watermark": {
+    "title": "Watermark",
+    "select": "Select watermark image.",
+    "selectFailed": "Could not select watermark image.",
+    "noneSelected": "No watermark selected",
+    "choose": "Choose",
+    "change": "Change",
+    "size": "Size",
+    "opacity": "Opacity",
+    "saturation": "Saturation",
+    "bw": "B&W",
+    "dynamicTitle": "Dynamic watermark",
+    "dynamicDescription": "Moves or flashes the watermark across the video so it cannot be cropped or trimmed out.",
+    "dynamicPattern": "Pattern",
+    "dynamicInterval": "Interval",
+    "dynamicSpeed": "Speed",
+    "reroll": "New random path",
+    "patterns": {
+      "randomJump": "Random Jump",
+      "bounce": "Bounce",
+      "cornerHop": "Corner Hop",
+      "pulse": "Pulse"
+    },
+    "patternDescriptions": {
+      "randomJump": "Jumps to a random position every few seconds",
+      "bounce": "Glides smoothly and bounces off video edges",
+      "cornerHop": "Rotates randomly across edge & corner safe zones",
+      "pulse": "Flashes briefly at random times and positions"
+    },
+    "startFromCenter": "Start from center"
   }
 }
