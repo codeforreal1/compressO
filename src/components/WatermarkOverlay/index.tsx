@@ -2,11 +2,19 @@ import { core } from '@tauri-apps/api'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { useImagePreview } from '@/hooks/useImagePreview'
-import type { VideoWatermarkConfig } from '@/types/app'
+import type { VideoWatermarkConfig, WatermarkBounds } from '@/types/app'
 import { cn } from '@/utils/tailwind'
-import { evaluateWatermarkFrame } from '@/utils/watermark'
+import {
+  evaluateWatermarkFrame,
+  FULL_WATERMARK_BOUNDS,
+  isCustomWatermarkBounds,
+  isTimeInWatermarkRanges,
+  normalizeWatermarkBounds,
+  type WatermarkTimeRange,
+} from '@/utils/watermark'
 
 type ResizeCorner = 'nw' | 'ne' | 'sw' | 'se'
+type BoundsHandle = ResizeCorner | 'n' | 's' | 'w' | 'e'
 
 type DragSession =
   | {
@@ -31,24 +39,44 @@ type DragSession =
       containerHeight: number
       imageAspect: number
     }
+  | {
+      mode: 'moveBounds'
+      startClientX: number
+      startClientY: number
+      startBounds: WatermarkBounds
+    }
+  | {
+      mode: 'resizeBounds'
+      handle: BoundsHandle
+      startClientX: number
+      startClientY: number
+      startBounds: WatermarkBounds
+    }
 
 type WatermarkOverlayProps = {
-  config: VideoWatermarkConfig
+  config: Omit<VideoWatermarkConfig, 'timeRanges'> & {
+    timeRanges?: readonly WatermarkTimeRange[] | null
+  }
   isEditMode: boolean
   mediaElement?: HTMLMediaElement | null
-  onChange?: (updates: Pick<VideoWatermarkConfig, 'x' | 'y' | 'width'>) => void
+  onChange?: (
+    updates: Pick<VideoWatermarkConfig, 'x' | 'y' | 'width'> & {
+      dynamicBounds?: WatermarkBounds | null
+    },
+  ) => void
 }
 
 const MIN_WIDTH_RATIO = 0.05
 const MAX_WIDTH_RATIO = 1
+const MIN_BOUNDS_SIZE = 0.1
 
 function clamp(value: number, min: number, max: number) {
   return Math.min(Math.max(value, min), max)
 }
 
 /**
- * Clamps watermark width/height fractions so the scaled watermark never exceeds the cropped
- * video container vertically or horizontally (matches `ffmpeg.rs`).
+ * Clamps watermark width/height fractions so the scaled watermark never exceeds its active
+ * region (either the full video or `dynamicBounds`), matching `ffmpeg.rs`.
  */
 function getClampedWatermarkSize(
   requestedWidth: number,
@@ -56,7 +84,10 @@ function getClampedWatermarkSize(
   containerHeight: number,
   imageAspect: number | null,
   fallbackHeightFraction: number,
+  bounds?: WatermarkBounds | null,
 ) {
+  const maxWidth = bounds ? clamp(bounds.width, 0.02, 1) : 1
+  const maxHeight = bounds ? clamp(bounds.height, 0.02, 1) : 1
   const safeWidth = clamp(requestedWidth, 0.02, 1)
   if (
     containerWidth > 0 &&
@@ -65,18 +96,28 @@ function getClampedWatermarkSize(
     imageAspect > 0
   ) {
     const containerAspect = containerWidth / containerHeight
-    const maxWidthForHeight = imageAspect / containerAspect
-    const widthFraction = clamp(Math.min(safeWidth, maxWidthForHeight), 0.01, 1)
+    const maxWidthForHeight = (imageAspect / containerAspect) * maxHeight
+    const minW = Math.min(0.01, maxWidth)
+    const minH = Math.min(0.01, maxHeight)
+    const widthFraction = clamp(
+      Math.min(safeWidth, maxWidth, maxWidthForHeight),
+      minW,
+      maxWidth,
+    )
     const heightFraction = clamp(
       (widthFraction * containerAspect) / imageAspect,
-      0.01,
-      1,
+      minH,
+      maxHeight,
     )
     return { widthFraction, heightFraction }
   }
   return {
-    widthFraction: safeWidth,
-    heightFraction: clamp(fallbackHeightFraction, 0.01, 1),
+    widthFraction: Math.min(safeWidth, maxWidth),
+    heightFraction: clamp(
+      fallbackHeightFraction,
+      Math.min(0.01, maxHeight),
+      maxHeight,
+    ),
   }
 }
 
@@ -100,6 +141,7 @@ function WatermarkOverlay({
     y: number
     width: number
   } | null>(null)
+  const [boundsDraft, setBoundsDraft] = useState<WatermarkBounds | null>(null)
   const [heightFraction, setHeightFraction] = useState(0.2)
   const [containerSize, setContainerSize] = useState<{
     width: number
@@ -115,6 +157,11 @@ function WatermarkOverlay({
   const activeX = draft?.x ?? config.x
   const activeY = draft?.y ?? config.y
   const activeWidth = draft?.width ?? config.width
+  const activeBounds = normalizeWatermarkBounds(
+    boundsDraft ?? (config.isDynamic ? config.dynamicBounds : null),
+  )
+  const activeBoundsRef = useRef(activeBounds)
+  activeBoundsRef.current = activeBounds
 
   const measureGeometry = useCallback(() => {
     const container = containerRef.current
@@ -165,42 +212,68 @@ function WatermarkOverlay({
     }
   }, [])
 
-  const applyDynamicAtTime = useCallback((timeSeconds: number) => {
-    const item = itemRef.current
-    const container = containerRef.current
-    const cfg = configRef.current
-    if (!item || !container || !cfg.isDynamic) return
-    const containerRect = container.getBoundingClientRect()
-    const itemRect = item.getBoundingClientRect()
-    const img = imgRef.current
-    const liveAspect =
-      img && img.naturalWidth > 0 && img.naturalHeight > 0
-        ? img.naturalWidth / img.naturalHeight
-        : itemRect.width > 0 && itemRect.height > 0
-          ? itemRect.width / itemRect.height
-          : null
-    const fallbackH =
-      containerRect.height > 0 && itemRect.height > 0
-        ? itemRect.height / containerRect.height
-        : 0.2
-    const { widthFraction, heightFraction: clampedH } = getClampedWatermarkSize(
-      cfg.width ?? 0.2,
-      containerRect.width,
-      containerRect.height,
-      liveAspect,
-      fallbackH,
-    )
-    item.style.width = `${widthFraction * 100}%`
-    const frame = evaluateWatermarkFrame(
-      cfg,
-      timeSeconds,
-      widthFraction,
-      clampedH,
-    )
-    item.style.left = `${frame.leftFraction * 100}%`
-    item.style.top = `${frame.topFraction * 100}%`
-    item.style.visibility = frame.visible ? 'visible' : 'hidden'
-  }, [])
+  const applyTimedOverlay = useCallback(
+    (timeSeconds: number) => {
+      const item = itemRef.current
+      const container = containerRef.current
+      const cfg = configRef.current
+      if (!item || !container) return
+
+      const inTimeRange = isTimeInWatermarkRanges(timeSeconds, cfg.timeRanges)
+
+      if (!cfg.isDynamic) {
+        if (isEditMode) {
+          item.style.visibility = 'visible'
+          item.style.opacity = inTimeRange ? '1' : '0.28'
+        } else {
+          item.style.visibility = inTimeRange ? 'visible' : 'hidden'
+          item.style.opacity = '1'
+        }
+        return
+      }
+
+      const containerRect = container.getBoundingClientRect()
+      const itemRect = item.getBoundingClientRect()
+      const img = imgRef.current
+      const liveAspect =
+        img && img.naturalWidth > 0 && img.naturalHeight > 0
+          ? img.naturalWidth / img.naturalHeight
+          : itemRect.width > 0 && itemRect.height > 0
+            ? itemRect.width / itemRect.height
+            : null
+      const fallbackH =
+        containerRect.height > 0 && itemRect.height > 0
+          ? itemRect.height / containerRect.height
+          : 0.2
+      const liveBounds = activeBoundsRef.current
+      const { widthFraction, heightFraction: clampedH } =
+        getClampedWatermarkSize(
+          cfg.width ?? 0.2,
+          containerRect.width,
+          containerRect.height,
+          liveAspect,
+          fallbackH,
+          liveBounds,
+        )
+      item.style.width = `${widthFraction * 100}%`
+      const frame = evaluateWatermarkFrame(
+        { ...cfg, dynamicBounds: liveBounds },
+        timeSeconds,
+        widthFraction,
+        clampedH,
+      )
+      item.style.left = `${frame.leftFraction * 100}%`
+      item.style.top = `${frame.topFraction * 100}%`
+      if (isEditMode && !inTimeRange) {
+        item.style.visibility = 'visible'
+        item.style.opacity = '0.28'
+      } else {
+        item.style.visibility = frame.visible ? 'visible' : 'hidden'
+        item.style.opacity = '1'
+      }
+    },
+    [isEditMode],
+  )
 
   useEffect(() => {
     const container = containerRef.current
@@ -208,33 +281,39 @@ function WatermarkOverlay({
     if (!container || !item || typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(() => {
       measureGeometry()
-      if (configRef.current.isDynamic) {
-        applyDynamicAtTime(mediaElement?.currentTime ?? 0)
+      if (configRef.current.isDynamic || configRef.current.timeRanges?.length) {
+        applyTimedOverlay(mediaElement?.currentTime ?? 0)
       }
     })
     observer.observe(container)
     observer.observe(item)
     return () => observer.disconnect()
-  }, [mediaElement, measureGeometry, applyDynamicAtTime])
+  }, [mediaElement, measureGeometry, applyTimedOverlay])
 
-  // Drive smooth 60fps preview updates while playing & immediate jumps on seek/config changes
+  const hasTimeRanges = Boolean(
+    config.timeRanges && config.timeRanges.length > 0,
+  )
+  const isTimed = Boolean(config.isDynamic || hasTimeRanges)
+
+  // Drive smooth 60fps preview updates while playing & immediate visibility/position updates on seek
   useEffect(() => {
     const item = itemRef.current
-    if (!config.isDynamic) {
+    if (!isTimed) {
       if (item) {
         item.style.visibility = 'visible'
+        item.style.opacity = '1'
       }
       return
     }
 
     const currentTime = mediaElement?.currentTime ?? 0
-    applyDynamicAtTime(currentTime)
+    applyTimedOverlay(currentTime)
 
     if (!mediaElement) return
 
     let rafId: number | null = null
     const tick = () => {
-      applyDynamicAtTime(mediaElement.currentTime)
+      applyTimedOverlay(mediaElement.currentTime)
       if (!mediaElement.paused && !mediaElement.ended) {
         rafId = requestAnimationFrame(tick)
       } else {
@@ -252,10 +331,10 @@ function WatermarkOverlay({
         cancelAnimationFrame(rafId)
         rafId = null
       }
-      applyDynamicAtTime(mediaElement.currentTime)
+      applyTimedOverlay(mediaElement.currentTime)
     }
     const handleSeekOrUpdate = () => {
-      applyDynamicAtTime(mediaElement.currentTime)
+      applyTimedOverlay(mediaElement.currentTime)
     }
 
     if (!mediaElement.paused && !mediaElement.ended) {
@@ -278,30 +357,36 @@ function WatermarkOverlay({
       mediaElement.removeEventListener('seeked', handleSeekOrUpdate)
       mediaElement.removeEventListener('timeupdate', handleSeekOrUpdate)
     }
-  }, [mediaElement, config.isDynamic, applyDynamicAtTime])
+  }, [mediaElement, isTimed, applyTimedOverlay])
 
-  // Re-evaluate immediately when dynamic pattern/timing/size settings change while paused
+  // Re-evaluate immediately when dynamic settings, bounds, size, or time ranges change while paused
   useEffect(() => {
-    if (!config.isDynamic) return
+    if (!isTimed) return
     void config.dynamicMode
     void config.dynamicInterval
     void config.dynamicSpeed
     void config.dynamicSeed
     void config.dynamicStartFromCenter
+    void config.dynamicBounds
+    void boundsDraft
     void config.width
+    void config.timeRanges
     void previewSrc
-    applyDynamicAtTime(mediaElement?.currentTime ?? 0)
+    applyTimedOverlay(mediaElement?.currentTime ?? 0)
   }, [
     mediaElement,
-    config.isDynamic,
+    isTimed,
     config.dynamicMode,
     config.dynamicInterval,
     config.dynamicSpeed,
     config.dynamicSeed,
     config.dynamicStartFromCenter,
+    config.dynamicBounds,
+    boundsDraft,
     config.width,
+    config.timeRanges,
     previewSrc,
-    applyDynamicAtTime,
+    applyTimedOverlay,
   ])
 
   const startMove = useCallback(
@@ -366,10 +451,42 @@ function WatermarkOverlay({
     [isEditMode, getGeometry, activeX, activeY, activeWidth],
   )
 
+  const startBoundsMove = useCallback(
+    (e: React.PointerEvent) => {
+      if (!isEditMode || !configRef.current.isDynamic) return
+      e.preventDefault()
+      e.stopPropagation()
+      dragSessionRef.current = {
+        mode: 'moveBounds',
+        startClientX: e.clientX,
+        startClientY: e.clientY,
+        startBounds: activeBoundsRef.current,
+      }
+    },
+    [isEditMode],
+  )
+
+  const startBoundsResize = useCallback(
+    (handle: BoundsHandle, e: React.PointerEvent) => {
+      if (!isEditMode || !configRef.current.isDynamic) return
+      e.preventDefault()
+      e.stopPropagation()
+      dragSessionRef.current = {
+        mode: 'resizeBounds',
+        handle,
+        startClientX: e.clientX,
+        startClientY: e.clientY,
+        startBounds: activeBoundsRef.current,
+      }
+    },
+    [isEditMode],
+  )
+
   useEffect(() => {
     if (!isEditMode) {
       dragSessionRef.current = null
       setDraft(null)
+      setBoundsDraft(null)
       return
     }
 
@@ -378,19 +495,97 @@ function WatermarkOverlay({
       const container = containerRef.current
       if (!session || !container) return null
 
+      if (session.mode === 'moveBounds') {
+        const rect = container.getBoundingClientRect()
+        if (rect.width <= 0 || rect.height <= 0) return null
+        const dx = (clientX - session.startClientX) / rect.width
+        const dy = (clientY - session.startClientY) / rect.height
+        return {
+          kind: 'bounds' as const,
+          bounds: {
+            x: clamp(
+              session.startBounds.x + dx,
+              0,
+              Math.max(0, 1 - session.startBounds.width),
+            ),
+            y: clamp(
+              session.startBounds.y + dy,
+              0,
+              Math.max(0, 1 - session.startBounds.height),
+            ),
+            width: session.startBounds.width,
+            height: session.startBounds.height,
+          },
+        }
+      }
+
+      if (session.mode === 'resizeBounds') {
+        const rect = container.getBoundingClientRect()
+        if (rect.width <= 0 || rect.height <= 0) return null
+        const dx = (clientX - session.startClientX) / rect.width
+        const dy = (clientY - session.startClientY) / rect.height
+        const s = session.startBounds
+        let left = s.x
+        let right = s.x + s.width
+        let top = s.y
+        let bottom = s.y + s.height
+
+        if (
+          session.handle === 'w' ||
+          session.handle === 'nw' ||
+          session.handle === 'sw'
+        ) {
+          left = clamp(s.x + dx, 0, right - MIN_BOUNDS_SIZE)
+        }
+        if (
+          session.handle === 'e' ||
+          session.handle === 'ne' ||
+          session.handle === 'se'
+        ) {
+          right = clamp(s.x + s.width + dx, left + MIN_BOUNDS_SIZE, 1)
+        }
+        if (
+          session.handle === 'n' ||
+          session.handle === 'nw' ||
+          session.handle === 'ne'
+        ) {
+          top = clamp(s.y + dy, 0, bottom - MIN_BOUNDS_SIZE)
+        }
+        if (
+          session.handle === 's' ||
+          session.handle === 'sw' ||
+          session.handle === 'se'
+        ) {
+          bottom = clamp(s.y + s.height + dy, top + MIN_BOUNDS_SIZE, 1)
+        }
+
+        return {
+          kind: 'bounds' as const,
+          bounds: {
+            x: left,
+            y: top,
+            width: right - left,
+            height: bottom - top,
+          },
+        }
+      }
+
       if (session.mode === 'move') {
         const rect = container.getBoundingClientRect()
         if (rect.width <= 0 || rect.height <= 0) return null
         const dx = (clientX - session.startClientX) / rect.width
         const dy = (clientY - session.startClientY) / rect.height
         return {
-          x: clamp(session.startX + dx, 0, Math.max(0, 1 - session.width)),
-          y: clamp(
-            session.startY + dy,
-            0,
-            Math.max(0, 1 - session.heightFraction),
-          ),
-          width: session.width,
+          kind: 'watermark' as const,
+          watermark: {
+            x: clamp(session.startX + dx, 0, Math.max(0, 1 - session.width)),
+            y: clamp(
+              session.startY + dy,
+              0,
+              Math.max(0, 1 - session.heightFraction),
+            ),
+            width: session.width,
+          },
         }
       }
 
@@ -443,18 +638,25 @@ function WatermarkOverlay({
           )
         : session.startY
 
-      return { x: nextX, y: nextY, width: nextWidth }
+      return {
+        kind: 'watermark' as const,
+        watermark: { x: nextX, y: nextY, width: nextWidth },
+      }
     }
 
     const handlePointerMove = (e: PointerEvent) => {
       const next = computeNext(e.clientX, e.clientY)
       if (!next) return
-      setDraft(next)
+      if (next.kind === 'bounds') {
+        setBoundsDraft(next.bounds)
+        return
+      }
+      setDraft(next.watermark)
       if (configRef.current.isDynamic) {
         onChangeRef.current?.({
           x: configRef.current.x,
           y: configRef.current.y,
-          width: next.width,
+          width: next.watermark.width,
         })
       }
     }
@@ -464,16 +666,28 @@ function WatermarkOverlay({
       const next = computeNext(e.clientX, e.clientY)
       dragSessionRef.current = null
       setDraft(null)
-      if (next) {
-        if (configRef.current.isDynamic) {
-          onChangeRef.current?.({
-            x: configRef.current.x,
-            y: configRef.current.y,
-            width: next.width,
-          })
-        } else {
-          onChangeRef.current?.(next)
-        }
+      setBoundsDraft(null)
+      if (!next) return
+      if (next.kind === 'bounds') {
+        const cleaned = isCustomWatermarkBounds(next.bounds)
+          ? next.bounds
+          : FULL_WATERMARK_BOUNDS
+        onChangeRef.current?.({
+          x: configRef.current.x,
+          y: configRef.current.y,
+          width: configRef.current.width,
+          dynamicBounds: isCustomWatermarkBounds(cleaned) ? cleaned : null,
+        })
+        return
+      }
+      if (configRef.current.isDynamic) {
+        onChangeRef.current?.({
+          x: configRef.current.x,
+          y: configRef.current.y,
+          width: next.watermark.width,
+        })
+      } else {
+        onChangeRef.current?.(next.watermark)
       }
     }
 
@@ -481,6 +695,7 @@ function WatermarkOverlay({
       if (!dragSessionRef.current) return
       dragSessionRef.current = null
       setDraft(null)
+      setBoundsDraft(null)
     }
 
     window.addEventListener('pointermove', handlePointerMove)
@@ -504,24 +719,116 @@ function WatermarkOverlay({
       containerSize?.height ?? 0,
       imageAspect,
       heightFraction,
+      config.isDynamic ? activeBounds : null,
     )
   const clampedStaticX = clamp(activeX, 0, Math.max(0, 1 - clampedWidth))
   const clampedStaticY = clamp(activeY, 0, Math.max(0, 1 - clampedHeight))
 
+  const currentTime = mediaElement?.currentTime ?? 0
+  const inTimeRange = isTimeInWatermarkRanges(currentTime, config.timeRanges)
   const dynamicFrame = config.isDynamic
     ? evaluateWatermarkFrame(
-        config,
-        mediaElement?.currentTime ?? 0,
+        { ...config, dynamicBounds: activeBounds },
+        currentTime,
         clampedWidth,
         clampedHeight,
       )
     : null
+  const isInitialVisible =
+    isEditMode && !inTimeRange
+      ? true
+      : dynamicFrame
+        ? dynamicFrame.visible
+        : inTimeRange
+  const initialOpacity = isEditMode && !inTimeRange ? 0.28 : 1
+  const showBoundsEditor = isEditMode && Boolean(config.isDynamic)
 
   return (
     <div
       ref={containerRef}
       className="absolute inset-0 z-[15] overflow-hidden pointer-events-none"
     >
+      {showBoundsEditor ? (
+        <div
+          onPointerDown={startBoundsMove}
+          onClick={(e) => e.stopPropagation()}
+          style={{
+            left: `${activeBounds.x * 100}%`,
+            top: `${activeBounds.y * 100}%`,
+            width: `${activeBounds.width * 100}%`,
+            height: `${activeBounds.height * 100}%`,
+            boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.5)',
+          }}
+          className={cn(
+            'absolute z-[1] pointer-events-auto border border-white/40 transition-colors',
+            isCustomWatermarkBounds(activeBounds)
+              ? 'cursor-move'
+              : 'cursor-default',
+          )}
+        >
+          {/* Full-edge resize lines (matching cropper lines) */}
+          <div
+            onPointerDown={(e) => startBoundsResize('n', e)}
+            className="group/line absolute -top-1 left-2 right-2 h-2.5 cursor-ns-resize flex items-center"
+          >
+            <div className="w-full h-px bg-transparent group-hover/line:bg-white transition-colors" />
+          </div>
+          <div
+            onPointerDown={(e) => startBoundsResize('s', e)}
+            className="group/line absolute -bottom-1 left-2 right-2 h-2.5 cursor-ns-resize flex items-center"
+          >
+            <div className="w-full h-px bg-transparent group-hover/line:bg-white transition-colors" />
+          </div>
+          <div
+            onPointerDown={(e) => startBoundsResize('w', e)}
+            className="group/line absolute -left-1 top-2 bottom-2 w-2.5 cursor-ew-resize flex justify-center"
+          >
+            <div className="h-full w-px bg-transparent group-hover/line:bg-white transition-colors" />
+          </div>
+          <div
+            onPointerDown={(e) => startBoundsResize('e', e)}
+            className="group/line absolute -right-1 top-2 bottom-2 w-2.5 cursor-ew-resize flex justify-center"
+          >
+            <div className="h-full w-px bg-transparent group-hover/line:bg-white transition-colors" />
+          </div>
+
+          {/* 4 corner square handles (matching react-advanced-cropper 10x10 white squares) */}
+          <div
+            onPointerDown={(e) => startBoundsResize('nw', e)}
+            className="absolute top-0 left-0 w-2.5 h-2.5 bg-white shadow-sm cursor-nwse-resize"
+          />
+          <div
+            onPointerDown={(e) => startBoundsResize('ne', e)}
+            className="absolute top-0 right-0 w-2.5 h-2.5 bg-white shadow-sm cursor-nesw-resize"
+          />
+          <div
+            onPointerDown={(e) => startBoundsResize('sw', e)}
+            className="absolute bottom-0 left-0 w-2.5 h-2.5 bg-white shadow-sm cursor-nesw-resize"
+          />
+          <div
+            onPointerDown={(e) => startBoundsResize('se', e)}
+            className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-white shadow-sm cursor-nwse-resize"
+          />
+
+          {/* 4 edge midpoint square handles */}
+          <div
+            onPointerDown={(e) => startBoundsResize('n', e)}
+            className="absolute top-0 left-1/2 -translate-x-1/2 w-2.5 h-2.5 bg-white shadow-sm cursor-ns-resize"
+          />
+          <div
+            onPointerDown={(e) => startBoundsResize('s', e)}
+            className="absolute bottom-0 left-1/2 -translate-x-1/2 w-2.5 h-2.5 bg-white shadow-sm cursor-ns-resize"
+          />
+          <div
+            onPointerDown={(e) => startBoundsResize('w', e)}
+            className="absolute left-0 top-1/2 -translate-y-1/2 w-2.5 h-2.5 bg-white shadow-sm cursor-ew-resize"
+          />
+          <div
+            onPointerDown={(e) => startBoundsResize('e', e)}
+            className="absolute right-0 top-1/2 -translate-y-1/2 w-2.5 h-2.5 bg-white shadow-sm cursor-ew-resize"
+          />
+        </div>
+      ) : null}
       <div
         ref={itemRef}
         onPointerDown={startMove}
@@ -532,18 +839,17 @@ function WatermarkOverlay({
           left: `${(dynamicFrame?.leftFraction ?? clampedStaticX) * 100}%`,
           top: `${(dynamicFrame?.topFraction ?? clampedStaticY) * 100}%`,
           width: `${clampedWidth * 100}%`,
-          visibility:
-            dynamicFrame && !dynamicFrame.visible ? 'hidden' : 'visible',
+          visibility: isInitialVisible ? 'visible' : 'hidden',
+          opacity: initialOpacity,
         }}
         className={cn(
-          'absolute',
-          isEditMode && 'pointer-events-auto select-none',
+          'absolute z-[2]',
           isEditMode &&
             !config.isDynamic &&
-            'cursor-move outline-1 outline-dashed outline-primary',
+            'pointer-events-auto select-none cursor-move outline-1 outline-dashed outline-primary',
           isEditMode &&
             config.isDynamic &&
-            'outline-1 outline-dashed outline-primary',
+            'pointer-events-none select-none outline-1 outline-dashed outline-primary',
         )}
       >
         <img
@@ -553,8 +859,11 @@ function WatermarkOverlay({
           draggable={false}
           onLoad={() => {
             measureGeometry()
-            if (configRef.current.isDynamic) {
-              applyDynamicAtTime(mediaElement?.currentTime ?? 0)
+            if (
+              configRef.current.isDynamic ||
+              configRef.current.timeRanges?.length
+            ) {
+              applyTimedOverlay(mediaElement?.currentTime ?? 0)
             }
           }}
           className="block w-full h-auto pointer-events-none select-none"
@@ -567,19 +876,19 @@ function WatermarkOverlay({
           <>
             <div
               onPointerDown={(e) => startResize('nw', e)}
-              className="absolute -top-1.5 -left-1.5 w-3 h-3 rounded-full bg-white border-2 border-primary shadow-sm cursor-nwse-resize"
+              className="pointer-events-auto absolute -top-1.5 -left-1.5 w-3 h-3 rounded-full bg-white border-2 border-primary shadow-sm cursor-nwse-resize"
             />
             <div
               onPointerDown={(e) => startResize('ne', e)}
-              className="absolute -top-1.5 -right-1.5 w-3 h-3 rounded-full bg-white border-2 border-primary shadow-sm cursor-nesw-resize"
+              className="pointer-events-auto absolute -top-1.5 -right-1.5 w-3 h-3 rounded-full bg-white border-2 border-primary shadow-sm cursor-nesw-resize"
             />
             <div
               onPointerDown={(e) => startResize('sw', e)}
-              className="absolute -bottom-1.5 -left-1.5 w-3 h-3 rounded-full bg-white border-2 border-primary shadow-sm cursor-nesw-resize"
+              className="pointer-events-auto absolute -bottom-1.5 -left-1.5 w-3 h-3 rounded-full bg-white border-2 border-primary shadow-sm cursor-nesw-resize"
             />
             <div
               onPointerDown={(e) => startResize('se', e)}
-              className="absolute -bottom-1.5 -right-1.5 w-3 h-3 rounded-full bg-white border-2 border-primary shadow-sm cursor-nwse-resize"
+              className="pointer-events-auto absolute -bottom-1.5 -right-1.5 w-3 h-3 rounded-full bg-white border-2 border-primary shadow-sm cursor-nwse-resize"
             />
           </>
         ) : null}

@@ -1306,6 +1306,8 @@
       "cornerHop": "在边缘与角落安全区域间随机切换",
       "pulse": "在随机时间和位置短暂显示"
     },
-    "startFromCenter": "从中心开始"
+    "startFromCenter": "从中心开始",
+    "dynamicBoundaryHint": "拖动预览边框即可设置水印活动区域。",
+    "resetBoundary": "重置区域"
   }
 }

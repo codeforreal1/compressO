@@ -51,6 +51,9 @@ function TrimVideo({ mediaIndex }: TrimVideoProps) {
             } else {
               currentConfig.trimConfig = undefined
               currentConfig.isVideoTrimEditMode = false
+              if (currentConfig.watermarkVideoConfig) {
+                currentConfig.watermarkVideoConfig.timeRanges = undefined
+              }
             }
 
             currentConfig.isVideoTransformEditMode = false

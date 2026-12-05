@@ -1325,6 +1325,8 @@
       "cornerHop": "Ruota casualmente tra bordi e angoli sicuri",
       "pulse": "Appare brevemente in tempi e posizioni casuali"
     },
-    "startFromCenter": "Inizia dal centro"
+    "startFromCenter": "Inizia dal centro",
+    "dynamicBoundaryHint": "Trascina il bordo nell’anteprima per impostare l’area attiva.",
+    "resetBoundary": "Ripristina area"
   }
 }

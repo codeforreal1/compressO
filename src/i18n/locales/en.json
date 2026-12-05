@@ -1306,6 +1306,8 @@
       "cornerHop": "Rotates randomly across edge & corner safe zones",
       "pulse": "Flashes briefly at random times and positions"
     },
-    "startFromCenter": "Start from center"
+    "startFromCenter": "Start from center",
+    "dynamicBoundaryHint": "Drag the preview border to set the active area.",
+    "resetBoundary": "Reset boundary"
   }
 }

@@ -1306,6 +1306,8 @@
       "cornerHop": "Luân phiên ngẫu nhiên giữa các vùng an toàn ở góc và cạnh",
       "pulse": "Hiện thoáng qua ở thời điểm và vị trí ngẫu nhiên"
     },
-    "startFromCenter": "Bắt đầu từ giữa"
+    "startFromCenter": "Bắt đầu từ giữa",
+    "dynamicBoundaryHint": "Kéo khung trên bản xem trước để đặt vùng hoạt động.",
+    "resetBoundary": "Đặt lại vùng"
   }
 }

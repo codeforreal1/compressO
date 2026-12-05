@@ -1306,6 +1306,8 @@
       "cornerHop": "Wechselt zufällig zwischen sicheren Rand- und Eckbereichen",
       "pulse": "Blitzt kurz zu zufälligen Zeiten und Positionen auf"
     },
-    "startFromCenter": "In der Mitte starten"
+    "startFromCenter": "In der Mitte starten",
+    "dynamicBoundaryHint": "Ziehe den Vorschaurahmen, um den aktiven Bereich festzulegen.",
+    "resetBoundary": "Bereich zurücksetzen"
   }
 }

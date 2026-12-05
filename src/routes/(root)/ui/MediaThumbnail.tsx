@@ -1,4 +1,5 @@
 import { core } from '@tauri-apps/api'
+import { TimelineAction, TimelineRow } from '@xzdarcy/timeline-engine'
 import { motion } from 'framer-motion'
 import isEqual from 'lodash/isEqual'
 import {
@@ -116,6 +117,7 @@ function MediaThumbnailContent({
   const playerRef = useRef<VideoPlayerRef | null>(null)
   const trimmerRef = useRef<VideoTrimmerTimelineRef | null>(null)
   const trimConfigSetDebounceRef = useRef<NodeJS.Timeout | null>(null)
+  const pendingTimelineDataRef = useRef<TimelineRow[] | null>(null)
   const resumeAfterSeekTimeoutRef = useRef<NodeJS.Timeout | null>(null)
   const resumeAfterSeekRef = useRef(false)
   const isSyncingTimelineFromPlayerRef = useRef(false)
@@ -239,7 +241,40 @@ function MediaThumbnailContent({
     player.setTimelineTime(time)
   }, [])
 
-  // A queued resume or seek flag must not outlive the preview
+  const commitTimelineData = useCallback(
+    (data: TimelineRow[]) => {
+      const trimRow = data.find((d) => d.id === rowIds.videoTrim)
+      const watermarkRow = data.find((d) => d.id === rowIds.watermarkTrim)
+      const target = appProxy.state.media[mediaIndex]
+      if (target?.type === 'video' && target.config) {
+        if (trimRow) {
+          target.config.trimConfig = trimRow.actions
+        }
+        if (
+          target.config.shouldWatermarkVideo &&
+          target.config.watermarkVideoConfig
+        ) {
+          target.config.watermarkVideoConfig.timeRanges = watermarkRow
+            ? watermarkRow.actions
+            : undefined
+        }
+      }
+    },
+    [mediaIndex],
+  )
+
+  const flushPendingTimelineData = useCallback(() => {
+    if (trimConfigSetDebounceRef.current) {
+      clearTimeout(trimConfigSetDebounceRef.current)
+      trimConfigSetDebounceRef.current = null
+    }
+    if (pendingTimelineDataRef.current) {
+      commitTimelineData(pendingTimelineDataRef.current)
+      pendingTimelineDataRef.current = null
+    }
+  }, [commitTimelineData])
+
+  // A queued resume or seek flag must not outlive the preview; flush any pending timeline edits too
   useEffect(
     () => () => {
       if (resumeAfterSeekTimeoutRef.current) {
@@ -249,8 +284,9 @@ function MediaThumbnailContent({
       resumeAfterSeekRef.current = false
       ignorePlayerProgressRef.current = false
       isTimelineInteractionRef.current = false
+      flushPendingTimelineData()
     },
-    [],
+    [flushPendingTimelineData],
   )
 
   const {
@@ -364,6 +400,10 @@ function MediaThumbnailContent({
     if (previousTrimEditModeRef.current === isVideoTrimEditMode) return
     previousTrimEditModeRef.current = isVideoTrimEditMode
 
+    if (!isVideoTrimEditMode) {
+      flushPendingTimelineData()
+    }
+
     if (!playerRef.current) return
     if (isVideoTrimEditMode) {
       playerRef.current.pauseVideo()
@@ -379,7 +419,12 @@ function MediaThumbnailContent({
       }
     }, 100)
     return () => clearTimeout(timeoutId)
-  }, [isVideoTrimEditMode, autoScrollCursorToCurrentTime, setTimelineTime])
+  }, [
+    isVideoTrimEditMode,
+    autoScrollCursorToCurrentTime,
+    setTimelineTime,
+    flushPendingTimelineData,
+  ])
 
   const showTrimmerLayout =
     shouldTrimVideo && isVideoTrimEditMode && !isProcessCompleted
@@ -738,6 +783,22 @@ function MediaThumbnailContent({
         dynamicSpeed: activeWatermarkSource.dynamicSpeed,
         dynamicSeed: activeWatermarkSource.dynamicSeed,
         dynamicStartFromCenter: activeWatermarkSource.dynamicStartFromCenter,
+        dynamicBounds:
+          showVideoWatermarkOverlay && activeWatermarkSource.dynamicBounds
+            ? {
+                x: activeWatermarkSource.dynamicBounds.x,
+                y: activeWatermarkSource.dynamicBounds.y,
+                width: activeWatermarkSource.dynamicBounds.width,
+                height: activeWatermarkSource.dynamicBounds.height,
+              }
+            : null,
+        timeRanges:
+          showVideoWatermarkOverlay && shouldTrimVideo
+            ? activeWatermarkSource.timeRanges?.map((range) => ({
+                start: range.start,
+                end: range.end,
+              }))
+            : undefined,
       }
     : null
   const watermarkOverlay = activeWatermarkConfig ? (
@@ -756,6 +817,10 @@ function MediaThumbnailContent({
           target.config.watermarkVideoConfig.x = updates.x
           target.config.watermarkVideoConfig.y = updates.y
           target.config.watermarkVideoConfig.width = updates.width
+          if (updates.dynamicBounds !== undefined) {
+            target.config.watermarkVideoConfig.dynamicBounds =
+              updates.dynamicBounds
+          }
           target.isConfigDirty = true
         } else if (
           target?.type === 'image' &&
@@ -868,9 +933,7 @@ function MediaThumbnailContent({
                 trimSegments={trimSegments}
                 playPauseOnSpaceKeydown={!showTransformerLayout}
                 disablePlayPauseControlAtCenter={false}
-                disablePlayPauseViaContainerClick={
-                  isVideoWatermarkEditActive && !watermarkVideoConfig?.isDynamic
-                }
+                disablePlayPauseViaContainerClick={isVideoWatermarkEditActive}
                 videoOverlay={watermarkOverlay}
                 autoFocus
                 containerClassName="w-full h-full"
@@ -1255,9 +1318,21 @@ function MediaThumbnailContent({
                 onCursorDragEnd={endTimelineInteraction}
                 onActionResizeStart={beginTimelineInteraction}
                 onActionResizeEnd={endTimelineInteraction}
+                showWatermarkTrack={Boolean(
+                  shouldWatermarkVideo &&
+                    !isAudioFile &&
+                    !isAudioOutput &&
+                    !isAudioExtension(mediaFile.config.convertToExtension),
+                )}
+                {...(watermarkVideoConfig?.timeRanges
+                  ? {
+                      initialWatermarkActions:
+                        watermarkVideoConfig.timeRanges as TimelineAction[],
+                    }
+                  : {})}
                 {...(trimConfig
                   ? {
-                      initialTrimActions: trimConfig as any,
+                      initialTrimActions: trimConfig as TimelineAction[],
                     }
                   : {})}
                 onActionResizing={(data) => {
@@ -1270,20 +1345,13 @@ function MediaThumbnailContent({
                   setTimelineTime(time)
                 }}
                 onEditorDataChange={(data) => {
+                  pendingTimelineDataRef.current = data
                   if (trimConfigSetDebounceRef.current) {
                     clearTimeout(trimConfigSetDebounceRef.current)
                   }
                   trimConfigSetDebounceRef.current = setTimeout(() => {
-                    const trimRow = data.find((d) => d.id === rowIds.videoTrim)
-                    if (
-                      trimRow &&
-                      appProxy.state.media[mediaIndex].type === 'video' &&
-                      appProxy.state.media[mediaIndex]?.config
-                    ) {
-                      appProxy.state.media[mediaIndex].config.trimConfig =
-                        trimRow.actions
-                    }
-                  }, 250)
+                    flushPendingTimelineData()
+                  }, 150)
                 }}
               />
             </div>

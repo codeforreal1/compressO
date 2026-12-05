@@ -17,6 +17,7 @@ import TextInput from '@/components/TextInput'
 import type { VideoWatermarkConfig, WatermarkDynamicMode } from '@/types/app'
 import { inputExtensions } from '@/types/compression'
 import { slideDownTransition } from '@/utils/animation'
+import { isCustomWatermarkBounds } from '@/utils/watermark'
 import { appProxy, videoWatermarkConfigInitialState } from '../../-state'
 
 const DYNAMIC_MODES: readonly WatermarkDynamicMode[] = [
@@ -143,6 +144,13 @@ function WatermarkSection({ mediaIndex, mediaType }: WatermarkSectionProps) {
         ctx.slot.setEditMode(true)
       } else {
         ctx.slot.setEditMode(false)
+        if (
+          ctx.target.type === 'video' &&
+          ctx.target.config.watermarkVideoConfig
+        ) {
+          ctx.target.config.watermarkVideoConfig.timeRanges = undefined
+          ctx.target.config.watermarkVideoConfig.dynamicBounds = null
+        }
       }
       ctx.target.isConfigDirty = true
     },
@@ -201,6 +209,9 @@ function WatermarkSection({ mediaIndex, mediaType }: WatermarkSectionProps) {
   const dynamicInterval = watermarkConfig?.dynamicInterval ?? 3
   const dynamicSpeed = watermarkConfig?.dynamicSpeed ?? 1
   const dynamicStartFromCenter = watermarkConfig?.dynamicStartFromCenter ?? true
+  const hasCustomBoundary = isCustomWatermarkBounds(
+    watermarkConfig?.dynamicBounds,
+  )
 
   return (
     <div>
@@ -552,31 +563,57 @@ function WatermarkSection({ mediaIndex, mediaType }: WatermarkSectionProps) {
                           </span>
                         </Switch>
 
-                        <Button
-                          type="button"
-                          size="sm"
-                          fullWidth
-                          variant="flat"
-                          className="h-7 text-xs"
-                          isDisabled={shouldDisableInput}
-                          onPress={() => {
-                            const ctx = getMutableSlot()
-                            if (!ctx) return
-                            const wm = ctx.slot.ensureConfig()
-                            const prevSeed = wm.dynamicSeed ?? 1
-                            let nextSeed = Math.floor(Math.random() * 10000) + 1
-                            if (nextSeed === prevSeed) {
-                              nextSeed = (nextSeed % 10000) + 1
-                            }
-                            wm.dynamicSeed = nextSeed
-                            ctx.target.watermarkPreviewSeq =
-                              (ctx.target.watermarkPreviewSeq ?? 0) + 1
-                            ctx.target.isConfigDirty = true
-                          }}
-                        >
-                          <Icon name="redo" size={14} />
-                          {t('watermark.reroll')}
-                        </Button>
+                        <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                          {t('watermark.dynamicBoundaryHint')}
+                        </p>
+
+                        <div className="flex flex-col gap-2">
+                          <Button
+                            type="button"
+                            size="sm"
+                            fullWidth
+                            variant="flat"
+                            className="h-7 text-xs"
+                            isDisabled={shouldDisableInput}
+                            onPress={() => {
+                              const ctx = getMutableSlot()
+                              if (!ctx) return
+                              const wm = ctx.slot.ensureConfig()
+                              const prevSeed = wm.dynamicSeed ?? 1
+                              let nextSeed =
+                                Math.floor(Math.random() * 10000) + 1
+                              if (nextSeed === prevSeed) {
+                                nextSeed = (nextSeed % 10000) + 1
+                              }
+                              wm.dynamicSeed = nextSeed
+                              ctx.target.watermarkPreviewSeq =
+                                (ctx.target.watermarkPreviewSeq ?? 0) + 1
+                              ctx.target.isConfigDirty = true
+                            }}
+                          >
+                            <Icon name="redo" size={14} />
+                            {t('watermark.reroll')}
+                          </Button>
+                          {hasCustomBoundary ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              fullWidth
+                              variant="light"
+                              className="h-7 text-xs"
+                              isDisabled={shouldDisableInput}
+                              onPress={() => {
+                                const ctx = getMutableSlot()
+                                if (!ctx) return
+                                const wm = ctx.slot.ensureConfig()
+                                wm.dynamicBounds = null
+                                ctx.target.isConfigDirty = true
+                              }}
+                            >
+                              {t('watermark.resetBoundary')}
+                            </Button>
+                          ) : null}
+                        </div>
                       </motion.div>
                     ) : null}
                   </AnimatePresence>

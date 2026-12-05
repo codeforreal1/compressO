@@ -87,6 +87,17 @@ export type WatermarkDynamicMode =
   | 'cornerHop'
   | 'pulse'
 
+export type WatermarkBounds = {
+  /** Normalized left edge (0..1 of video width) */
+  x: number
+  /** Normalized top edge (0..1 of video height) */
+  y: number
+  /** Normalized boundary width (0.1..1 of video width) */
+  width: number
+  /** Normalized boundary height (0.1..1 of video height) */
+  height: number
+}
+
 export type VideoWatermarkConfig = {
   /** Path to the selected watermark image file */
   imagePath: string | null
@@ -112,6 +123,10 @@ export type VideoWatermarkConfig = {
   dynamicSeed?: number
   /** Whether dynamic playback starts at the center of the frame */
   dynamicStartFromCenter?: boolean
+  /** Optional source-video time ranges (`TimelineAction[]`) where the watermark appears */
+  timeRanges?: readonly TimelineAction[]
+  /** Optional normalized region (`{ x, y, width, height }`) constraining dynamic watermark movement */
+  dynamicBounds?: WatermarkBounds | null
 }
 
 export type VideoConfig = {

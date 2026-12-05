@@ -1306,6 +1306,8 @@
       "cornerHop": "端や四隅の安全エリアをランダムに移動します",
       "pulse": "ランダムな時間と位置で一時的に表示します"
     },
-    "startFromCenter": "中央から開始"
+    "startFromCenter": "中央から開始",
+    "dynamicBoundaryHint": "プレビューの枠をドラッグして表示範囲を設定します。",
+    "resetBoundary": "範囲をリセット"
   }
 }

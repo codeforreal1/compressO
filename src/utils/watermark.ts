@@ -1,9 +1,73 @@
-import type { VideoWatermarkConfig } from '@/types/app'
+import type { VideoWatermarkConfig, WatermarkBounds } from '@/types/app'
+
+export type WatermarkTimeRange = {
+  start: number
+  end: number
+}
+
+export const FULL_WATERMARK_BOUNDS: WatermarkBounds = {
+  x: 0,
+  y: 0,
+  width: 1,
+  height: 1,
+}
 
 export type DynamicWatermarkFrame = {
   leftFraction: number
   topFraction: number
   visible: boolean
+  inTimeRange: boolean
+}
+
+export function normalizeWatermarkBounds(
+  bounds?: WatermarkBounds | null,
+): WatermarkBounds {
+  if (!bounds) return FULL_WATERMARK_BOUNDS
+  const rawX = Number.isFinite(bounds.x) ? clamp(bounds.x, 0, 0.9) : 0
+  const rawY = Number.isFinite(bounds.y) ? clamp(bounds.y, 0, 0.9) : 0
+  const rawW = Number.isFinite(bounds.width)
+    ? clamp(bounds.width, 0.1, 1 - rawX)
+    : 1 - rawX
+  const rawH = Number.isFinite(bounds.height)
+    ? clamp(bounds.height, 0.1, 1 - rawY)
+    : 1 - rawY
+  return {
+    x: rawX,
+    y: rawY,
+    width: rawW,
+    height: rawH,
+  }
+}
+
+export function isCustomWatermarkBounds(
+  bounds?: WatermarkBounds | null,
+): boolean {
+  if (!bounds) return false
+  const norm = normalizeWatermarkBounds(bounds)
+  return (
+    norm.x > 0.005 ||
+    norm.y > 0.005 ||
+    norm.width < 0.995 ||
+    norm.height < 0.995
+  )
+}
+
+export function isTimeInWatermarkRanges(
+  timeSeconds: number,
+  timeRanges?: readonly WatermarkTimeRange[] | null,
+): boolean {
+  if (!timeRanges || timeRanges.length === 0) return true
+  const validRanges = timeRanges.filter(
+    (range) =>
+      Number.isFinite(range.start) &&
+      Number.isFinite(range.end) &&
+      range.end > range.start,
+  )
+  if (validRanges.length === 0) return false
+  const t = Number.isFinite(timeSeconds) ? Math.max(0, timeSeconds) : 0
+  return validRanges.some(
+    (range) => t >= range.start - 1e-4 && t <= range.end + 1e-4,
+  )
 }
 
 function clamp(value: number, min: number, max: number) {
@@ -55,24 +119,30 @@ function separatedJumpPosition(
   return { rx: 0.42 + 0.16 * ux, ry: 0.42 + 0.16 * uy }
 }
 
+export type WatermarkRenderConfig = Omit<VideoWatermarkConfig, 'timeRanges'> & {
+  timeRanges?: readonly WatermarkTimeRange[] | null
+}
+
 /**
  * Evaluates the watermark's position and visibility at `timeSeconds`.
  * Matches the FFmpeg filter expressions in `src-tauri/src/core/ffmpeg.rs`.
  */
 export function evaluateWatermarkFrame(
-  config: VideoWatermarkConfig,
+  config: WatermarkRenderConfig,
   timeSeconds: number,
   widthFraction: number,
   heightFraction: number,
 ): DynamicWatermarkFrame {
   const clampedW = clamp(widthFraction, 0.02, 1)
   const clampedH = clamp(heightFraction, 0.01, 1)
+  const inTimeRange = isTimeInWatermarkRanges(timeSeconds, config.timeRanges)
 
   if (!config.isDynamic) {
     return {
       leftFraction: clamp(config.x, 0, Math.max(0, 1 - clampedW)),
       topFraction: clamp(config.y, 0, Math.max(0, 1 - clampedH)),
-      visible: true,
+      visible: inTimeRange,
+      inTimeRange,
     }
   }
 
@@ -129,9 +199,14 @@ export function evaluateWatermarkFrame(
     visible = cycleFrac >= startFrac && cycleFrac <= startFrac + 0.35
   }
 
+  const bounds = normalizeWatermarkBounds(config.dynamicBounds)
+  const effectiveW = Math.min(clampedW, bounds.width)
+  const effectiveH = Math.min(clampedH, bounds.height)
+
   return {
-    leftFraction: rx * Math.max(0, 1 - clampedW),
-    topFraction: ry * Math.max(0, 1 - clampedH),
-    visible,
+    leftFraction: bounds.x + rx * Math.max(0, bounds.width - effectiveW),
+    topFraction: bounds.y + ry * Math.max(0, bounds.height - effectiveH),
+    visible: inTimeRange && visible,
+    inTimeRange,
   }
 }

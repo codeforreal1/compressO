@@ -1325,6 +1325,8 @@
       "cornerHop": "Alterne aléatoirement entre les zones sûres des bords et coins",
       "pulse": "Apparaît brièvement à des moments et positions aléatoires"
     },
-    "startFromCenter": "Démarrer depuis le centre"
+    "startFromCenter": "Démarrer depuis le centre",
+    "dynamicBoundaryHint": "Faites glisser le cadre dans l’aperçu pour définir la zone active.",
+    "resetBoundary": "Réinitialiser la zone"
   }
 }

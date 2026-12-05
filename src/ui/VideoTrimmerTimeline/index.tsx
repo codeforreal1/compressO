@@ -40,6 +40,7 @@ import { TimelineScales } from '../../components/Timeline/useTimelineEngine'
 export const rowIds = {
   videoBoundary: 'video-boundary',
   videoTrim: 'video-trim',
+  watermarkTrim: 'watermark-trim',
 } as const
 
 const effects = {
@@ -49,7 +50,18 @@ const effects = {
   effectVideoTrim: {
     id: rowIds.videoTrim,
   },
+  effectWatermarkTrim: {
+    id: rowIds.watermarkTrim,
+  },
 } satisfies Record<string, TimelineEffect>
+
+const isEditableTrackRowId = (rowId: string) =>
+  rowId === rowIds.videoTrim || rowId === rowIds.watermarkTrim
+
+const effectIdForRow = (rowId: string) =>
+  rowId === rowIds.watermarkTrim
+    ? effects.effectWatermarkTrim.id
+    : effects.effectVideoTrim.id
 
 const generateActionId = () =>
   `trim_action_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`
@@ -79,16 +91,18 @@ const updateActionConstraints = (
   })
 }
 
-const getDefaultEditorData = ({
-  duration,
-  trimActions,
-}: {
-  duration: number
-  trimActions?: TimelineAction[]
-}): TimelineRow[] => {
-  const defaultTrimActions =
-    trimActions && trimActions.length > 0
-      ? cloneDeep(trimActions)
+const buildTrackActions = (
+  duration: number,
+  actions: readonly TimelineAction[] | undefined,
+  effectId: string,
+): TimelineAction[] => {
+  const baseActions =
+    actions && actions.length > 0
+      ? cloneDeep(actions).map((action) => ({
+          ...action,
+          effectId,
+          movable: true,
+        }))
       : [
           {
             id: generateActionId(),
@@ -96,11 +110,35 @@ const getDefaultEditorData = ({
             minStart: 0,
             end: duration,
             maxEnd: duration,
-            effectId: effects.effectVideoTrim.id,
+            effectId,
             movable: true,
           },
         ]
-  return [
+  return updateActionConstraints(baseActions, duration)
+}
+
+const buildWatermarkRow = (
+  duration: number,
+  actions: readonly TimelineAction[] | undefined,
+): TimelineRow => ({
+  id: rowIds.watermarkTrim,
+  rowHeight: 34,
+  classNames: ['watermark-trim-row'],
+  actions: buildTrackActions(duration, actions, effects.effectWatermarkTrim.id),
+})
+
+const getDefaultEditorData = ({
+  duration,
+  trimActions,
+  showWatermarkTrack,
+  watermarkActions,
+}: {
+  duration: number
+  trimActions?: readonly TimelineAction[]
+  showWatermarkTrack?: boolean
+  watermarkActions?: readonly TimelineAction[]
+}): TimelineRow[] => {
+  const rows: TimelineRow[] = [
     {
       id: rowIds.videoBoundary,
       rowHeight: 22,
@@ -120,9 +158,19 @@ const getDefaultEditorData = ({
     },
     {
       id: rowIds.videoTrim,
-      actions: defaultTrimActions,
+      actions: buildTrackActions(
+        duration,
+        trimActions,
+        effects.effectVideoTrim.id,
+      ),
     },
   ]
+
+  if (showWatermarkTrack) {
+    rows.push(buildWatermarkRow(duration, watermarkActions))
+  }
+
+  return rows
 }
 
 export const scales: TimelineScales = {
@@ -137,7 +185,8 @@ export const TrimRowActionRenderer: FC<{
   onSplit?: (actionId: string, splitTime: number) => void
   onClick?: (actionId: string) => void
   isSelected?: boolean
-}> = ({ action, onSplit, onClick, isSelected = false }) => {
+}> = ({ action, row, onSplit, onClick, isSelected = false }) => {
+  const isWatermark = row.id === rowIds.watermarkTrim
   const handleSplitClick = (e: React.MouseEvent) => {
     e.stopPropagation()
     if (e.detail === 1) {
@@ -153,12 +202,21 @@ export const TrimRowActionRenderer: FC<{
 
   return (
     <div
-      className={`flex justify-center items-center h-7 rounded-lg cursor-pointer group relative bg-primary`}
+      className={`flex justify-center items-center h-7 rounded-lg cursor-pointer group relative ${
+        isWatermark ? 'bg-purple-600 dark:bg-purple-500' : 'bg-primary'
+      }`}
       onClick={handleSplitClick}
     >
-      <div className="text-center text-white1">{`${(
-        action.end - action.start
-      ).toFixed(2)}s`}</div>
+      <div className="flex items-center justify-center gap-1 overflow-hidden px-1 text-center text-white1 text-xs">
+        <Icon
+          name={isWatermark ? 'image' : 'video'}
+          size={12}
+          className="shrink-0 opacity-85"
+        />
+        <span className="truncate">{`${(action.end - action.start).toFixed(
+          2,
+        )}s`}</span>
+      </div>
       <div className="absolute inset-0 border-2 border-white/30 opacity-0 group-hover:opacity-100 rounded-lg pointer-events-none" />
       {isSelected ? (
         <>
@@ -173,7 +231,9 @@ export interface VideoTrimmerTimelineProps
   extends Omit<TimelineEditor, 'editorData' | 'effects'> {
   id: string
   duration: number
-  initialTrimActions?: TimelineAction[]
+  initialTrimActions?: readonly TimelineAction[]
+  showWatermarkTrack?: boolean
+  initialWatermarkActions?: readonly TimelineAction[]
   waveform?: WaveformData | null
   onChange?: (data: TimelineRow[]) => void
   onEditorDataChange?: (data: TimelineRow[]) => void
@@ -193,6 +253,8 @@ const VideoTrimmerTimeline = forwardRef(
       id,
       duration,
       initialTrimActions,
+      showWatermarkTrack = false,
+      initialWatermarkActions,
       waveform,
       style,
       onChange,
@@ -204,6 +266,8 @@ const VideoTrimmerTimeline = forwardRef(
     forwardedRef: ForwardedRef<VideoTrimmerTimelineRef>,
   ) => {
     const timelineRef = useRef<TimelineState | null>(null)
+    const initialWatermarkActionsRef = useRef(initialWatermarkActions)
+    initialWatermarkActionsRef.current = initialWatermarkActions
     const setTimelineRef = useCallback(
       (instance: TimelineState | null) => {
         timelineRef.current = instance
@@ -216,7 +280,12 @@ const VideoTrimmerTimeline = forwardRef(
       [forwardedRef],
     )
     const [editorData, setEditorData] = useState<TimelineRow[]>(() =>
-      getDefaultEditorData({ duration, trimActions: initialTrimActions }),
+      getDefaultEditorData({
+        duration,
+        trimActions: initialTrimActions,
+        showWatermarkTrack,
+        watermarkActions: initialWatermarkActions,
+      }),
     )
     const [selectedActionId, setSelectedActionId] = useState<string | null>(
       null,
@@ -235,7 +304,7 @@ const VideoTrimmerTimeline = forwardRef(
             typeof newData === 'function' ? newData(prevData) : newData
 
           return updatedData.map((row) => {
-            if (row.id === rowIds.videoTrim) {
+            if (isEditableTrackRowId(row.id)) {
               return {
                 ...row,
                 actions: updateActionConstraints(row.actions, duration),
@@ -247,6 +316,30 @@ const VideoTrimmerTimeline = forwardRef(
       },
       [duration],
     )
+
+    useEffect(() => {
+      setEditorData((prevData) => {
+        const watermarkRow = prevData.find(
+          (row) => row.id === rowIds.watermarkTrim,
+        )
+        if (showWatermarkTrack && !watermarkRow) {
+          return [
+            ...prevData,
+            buildWatermarkRow(duration, initialWatermarkActionsRef.current),
+          ]
+        }
+        if (!showWatermarkTrack && watermarkRow) {
+          if (
+            selectedActionId &&
+            watermarkRow.actions.some((a) => a.id === selectedActionId)
+          ) {
+            setSelectedActionId(null)
+          }
+          return prevData.filter((row) => row.id !== rowIds.watermarkTrim)
+        }
+        return prevData
+      })
+    }, [showWatermarkTrack, duration, selectedActionId])
 
     /** Brings a time into view, so a time typed far along a long video is not left off screen */
     const revealTime = useCallback((time: number) => {
@@ -272,38 +365,36 @@ const VideoTrimmerTimeline = forwardRef(
       (actionId: string, splitTime: number) => {
         updateEditorDataWithConstraints((prevData) =>
           prevData.map((row) => {
-            if (row.id === rowIds.videoTrim) {
-              const actionToSplit = row.actions.find((a) => a.id === actionId)
-              if (!actionToSplit) return row
+            if (!isEditableTrackRowId(row.id)) return row
+            const actionToSplit = row.actions.find((a) => a.id === actionId)
+            if (!actionToSplit) return row
 
-              const minSplitSize = 0.5
-              if (
-                splitTime - actionToSplit.start < minSplitSize ||
-                actionToSplit.end - splitTime < minSplitSize
-              ) {
-                return row
-              }
-
-              const leftAction: TimelineAction = {
-                ...actionToSplit,
-                id: generateActionId(),
-                end: splitTime,
-              }
-              const rightAction: TimelineAction = {
-                ...actionToSplit,
-                id: generateActionId(),
-                start: splitTime,
-              }
-
-              const newActions = row.actions.flatMap((action) =>
-                action.id === actionId ? [leftAction, rightAction] : [action],
-              )
-
-              setSelectedActionId(null)
-
-              return { ...row, actions: newActions }
+            const minSplitSize = 0.5
+            if (
+              splitTime - actionToSplit.start < minSplitSize ||
+              actionToSplit.end - splitTime < minSplitSize
+            ) {
+              return row
             }
-            return row
+
+            const leftAction: TimelineAction = {
+              ...actionToSplit,
+              id: generateActionId(),
+              end: splitTime,
+            }
+            const rightAction: TimelineAction = {
+              ...actionToSplit,
+              id: generateActionId(),
+              start: splitTime,
+            }
+
+            const newActions = row.actions.flatMap((action) =>
+              action.id === actionId ? [leftAction, rightAction] : [action],
+            )
+
+            setSelectedActionId(null)
+
+            return { ...row, actions: newActions }
           }),
         )
       },
@@ -314,25 +405,25 @@ const VideoTrimmerTimeline = forwardRef(
       (actionId: string) => {
         if (!actionId) return
 
-        const trimRow = editorData.find((row) => row.id === rowIds.videoTrim)
-        const canDelete = trimRow && trimRow.actions.length > 1
-
-        if (!canDelete) {
+        const targetRow = editorData.find(
+          (row) =>
+            isEditableTrackRowId(row.id) &&
+            row.actions.some((action) => action.id === actionId),
+        )
+        if (!targetRow || targetRow.actions.length <= 1) {
           return
         }
 
         updateEditorDataWithConstraints((prevData) =>
           prevData.map((row) => {
-            if (row.id === rowIds.videoTrim) {
-              if (row.actions.length > 1) {
-                const newActions = row.actions.filter(
-                  (action) => action.id !== actionId,
-                )
+            if (row.id === targetRow.id && row.actions.length > 1) {
+              const newActions = row.actions.filter(
+                (action) => action.id !== actionId,
+              )
 
-                setSelectedActionId(null)
+              setSelectedActionId(null)
 
-                return { ...row, actions: newActions }
-              }
+              return { ...row, actions: newActions }
             }
             return row
           }),
@@ -343,7 +434,7 @@ const VideoTrimmerTimeline = forwardRef(
 
     const handleInsertNewAction = useCallback(
       (row: TimelineRow, time: number) => {
-        if (row.id !== rowIds.videoTrim) return
+        if (!isEditableTrackRowId(row.id)) return
 
         const clickedAction = row.actions.find(
           (action) => time >= action.start && time <= action.end,
@@ -387,12 +478,12 @@ const VideoTrimmerTimeline = forwardRef(
         }
         updateEditorDataWithConstraints((prevData) =>
           prevData.map((r) => {
-            if (r.id === rowIds.videoTrim) {
+            if (r.id === row.id) {
               const newAction: TimelineAction = {
                 id: generateActionId(),
                 start: newActionStart,
                 end: newActionEnd,
-                effectId: effects.effectVideoTrim.id,
+                effectId: effectIdForRow(r.id),
                 movable: true,
               }
               return { ...r, actions: [...r.actions, newAction] }
@@ -408,14 +499,28 @@ const VideoTrimmerTimeline = forwardRef(
       const splitTime = timelineRef.current?.getTime?.()
       if (splitTime == null || Number.isNaN(splitTime)) return
 
-      const trimRow = editorData.find((row) => row.id === rowIds.videoTrim)
-      const actionAtCursor = trimRow?.actions.find(
-        (action) => splitTime > action.start && splitTime < action.end,
+      const editableRows = editorData.filter((row) =>
+        isEditableTrackRowId(row.id),
       )
-      if (!actionAtCursor) return
+      const selectedRow = selectedActionId
+        ? editableRows.find((row) =>
+            row.actions.some((action) => action.id === selectedActionId),
+          )
+        : undefined
+      const searchRows = selectedRow
+        ? [selectedRow, ...editableRows.filter((r) => r.id !== selectedRow.id)]
+        : editableRows
 
-      handleSplitAction(actionAtCursor.id, splitTime)
-    }, [editorData, handleSplitAction])
+      for (const row of searchRows) {
+        const actionAtCursor = row.actions.find(
+          (action) => splitTime > action.start && splitTime < action.end,
+        )
+        if (actionAtCursor) {
+          handleSplitAction(actionAtCursor.id, splitTime)
+          return
+        }
+      }
+    }, [editorData, handleSplitAction, selectedActionId])
 
     useEffect(() => {
       function handleKeyDown(evt: KeyboardEvent) {
@@ -509,65 +614,82 @@ const VideoTrimmerTimeline = forwardRef(
     ) : null
 
     return (
-      <div className="compact-timeline group relative w-full">
-        <Timeline
-          key={id}
-          ref={setTimelineRef}
-          editorData={editorData}
-          effects={effects}
-          autoScroll
-          rowHeight={28}
-          scaleWidth={scales.scaleWidth}
-          scale={scales.scale}
-          startLeft={scales.startLeft}
-          style={{
-            width: '100%',
-            height: '86px',
-            borderRadius: '10px',
-            ...(style ?? {}),
-          }}
-          getActionRender={(action, row) => {
-            if (action.effectId === effects.effectVideoBoundary.id) {
-              return (
-                <BoundaryRowActionRender
-                  action={action}
-                  row={row}
-                  waveform={waveform}
-                />
-              )
-            } else if (action.effectId === effects.effectVideoTrim.id) {
-              return (
-                <TrimRowActionRenderer
-                  action={action}
-                  row={row}
-                  onSplit={handleSplitAction}
-                  onClick={setSelectedActionId}
-                  isSelected={selectedActionId === action.id}
-                />
-              )
+      <div className="w-full">
+        <div className="compact-timeline group relative w-full">
+          <Timeline
+            key={id}
+            ref={setTimelineRef}
+            editorData={editorData}
+            effects={effects}
+            autoScroll
+            rowHeight={28}
+            scaleWidth={scales.scaleWidth}
+            scale={scales.scale}
+            startLeft={scales.startLeft}
+            style={{
+              width: '100%',
+              height: showWatermarkTrack ? '124px' : '86px',
+              borderRadius: '10px',
+              ...(style ?? {}),
+            }}
+            getActionRender={(action, row) => {
+              if (action.effectId === effects.effectVideoBoundary.id) {
+                return (
+                  <BoundaryRowActionRender
+                    action={action}
+                    row={row}
+                    waveform={waveform}
+                  />
+                )
+              } else if (
+                action.effectId === effects.effectVideoTrim.id ||
+                action.effectId === effects.effectWatermarkTrim.id
+              ) {
+                return (
+                  <TrimRowActionRenderer
+                    action={action}
+                    row={row}
+                    onSplit={handleSplitAction}
+                    onClick={setSelectedActionId}
+                    isSelected={selectedActionId === action.id}
+                  />
+                )
+              }
+            }}
+            getScaleRender={(scale) => <ScaleRender scale={scale} />}
+            {...props}
+            onDoubleClickRow={(_, { row, time }) =>
+              handleInsertNewAction(row, time)
             }
-          }}
-          getScaleRender={(scale) => <ScaleRender scale={scale} />}
-          {...props}
-          onDoubleClickRow={(_, { row, time }) =>
-            handleInsertNewAction(row, time)
-          }
-          onChange={(data) => {
-            onChange?.(data)
-            updateEditorDataWithConstraints(data)
-          }}
-        />
-        <TimelineHoverOverlay>
-          <TimeScrubber
-            duration={duration}
-            onSeek={seekToTime}
-            onScrubStart={onScrubStart}
-            onScrubEnd={onScrubEnd}
-            isOverlay
+            onChange={(data) => {
+              onChange?.(data)
+              updateEditorDataWithConstraints(data)
+            }}
           />
-        </TimelineHoverOverlay>
-        {instructions ? (
-          <div className="absolute right-0 top-0 z-30">{instructions}</div>
+          <TimelineHoverOverlay>
+            <TimeScrubber
+              duration={duration}
+              onSeek={seekToTime}
+              onScrubStart={onScrubStart}
+              onScrubEnd={onScrubEnd}
+              isOverlay
+            />
+          </TimelineHoverOverlay>
+          {instructions ? (
+            <div className="absolute right-0 top-0 z-30">{instructions}</div>
+          ) : null}
+        </div>
+        {showWatermarkTrack ? (
+          <div className="flex items-center gap-3 text-[11px] text-zinc-600 dark:text-zinc-400 mt-1.5 px-1">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-sm bg-primary inline-block" />
+              {t('outputSettings.tabs.video')}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-sm bg-purple-600 dark:bg-purple-500 inline-block" />
+              {t('watermark.title')}
+            </span>
+          </div>
         ) : null}
       </div>
     )

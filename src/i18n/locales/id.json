@@ -1306,6 +1306,8 @@
       "cornerHop": "Berpindah acak di area aman tepi dan sudut",
       "pulse": "Muncul singkat pada waktu dan posisi acak"
     },
-    "startFromCenter": "Mulai dari tengah"
+    "startFromCenter": "Mulai dari tengah",
+    "dynamicBoundaryHint": "Seret batas pratinjau untuk mengatur area aktif.",
+    "resetBoundary": "Reset batas"
   }
 }

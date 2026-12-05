@@ -1306,6 +1306,8 @@
       "cornerHop": "가장자리와 모서리 안전 영역을 무작위로 순환합니다",
       "pulse": "무작위 시간과 위치에 짧게 나타납니다"
     },
-    "startFromCenter": "가운데에서 시작"
+    "startFromCenter": "가운데에서 시작",
+    "dynamicBoundaryHint": "미리보기 테두리를 드래그해 활성 영역을 설정하세요.",
+    "resetBoundary": "영역 초기화"
   }
 }

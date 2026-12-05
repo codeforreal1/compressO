@@ -39,6 +39,7 @@ export const videoWatermarkConfigInitialState: VideoWatermarkConfig = {
   dynamicSpeed: 1,
   dynamicSeed: 1,
   dynamicStartFromCenter: true,
+  dynamicBounds: null,
 }
 
 export const videoMetadataConfigInitialState: MediaMetadataConfig = {

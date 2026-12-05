@@ -541,6 +541,13 @@ export type WatermarkDynamicMode =
   | 'cornerHop'
   | 'pulse'
 
+export type WatermarkBounds = {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
 export type VideoWatermarkConfig = {
   imagePath: string
   x: number
@@ -554,6 +561,8 @@ export type VideoWatermarkConfig = {
   dynamicSpeed?: number
   dynamicSeed?: number
   dynamicStartFromCenter?: boolean
+  timeRanges?: VideoTrimSegment[] | null
+  dynamicBounds?: WatermarkBounds | null
 }
 
 export type VideoCompressionConfig = {

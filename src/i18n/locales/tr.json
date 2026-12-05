@@ -1306,6 +1306,8 @@
       "cornerHop": "Kenar ve köşe güvenli bölgeleri arasında rastgele döner",
       "pulse": "Rastgele zamanlarda ve konumlarda kısa süre görünür"
     },
-    "startFromCenter": "Ortadan başla"
+    "startFromCenter": "Ortadan başla",
+    "dynamicBoundaryHint": "Etkin alanı belirlemek için önizleme çerçevesini sürükleyin.",
+    "resetBoundary": "Sınırı sıfırla"
   }
 }

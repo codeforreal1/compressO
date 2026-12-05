@@ -233,6 +233,11 @@ a[href] *,
   background-color: transparent !important;
 }
 
+.watermark-trim-row > .timeline-editor-action {
+  top: 6px !important;
+  height: 28px !important;
+}
+
 *::selection {
   background-color: theme("colors.primary") !important;
   color: black !important;

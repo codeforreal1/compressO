@@ -1306,6 +1306,8 @@
       "cornerHop": "在邊緣與角落安全區域間隨機切換",
       "pulse": "在隨機時間與位置短暫顯示"
     },
-    "startFromCenter": "從中心開始"
+    "startFromCenter": "從中心開始",
+    "dynamicBoundaryHint": "拖曳預覽邊框即可設定浮水印活動區域。",
+    "resetBoundary": "重設區域"
   }
 }

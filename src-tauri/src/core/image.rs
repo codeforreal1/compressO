@@ -2629,6 +2629,7 @@ impl ImageCompressor {
                     &static_wm,
                     WatermarkOverlayFormat::Rgb,
                     false,
+                    None,
                 )
             } else {
                 format!(
@@ -2641,6 +2642,7 @@ impl ImageCompressor {
                         &static_wm,
                         WatermarkOverlayFormat::Rgb,
                         false,
+                        None,
                     )
                 )
             };

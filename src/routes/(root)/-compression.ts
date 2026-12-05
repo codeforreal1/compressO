@@ -686,6 +686,31 @@ export function getMediaItemConfig(
                     dynamicStartFromCenter:
                       v.config.watermarkVideoConfig.dynamicStartFromCenter ??
                       true,
+                    dynamicBounds:
+                      v.config.watermarkVideoConfig.isDynamic &&
+                      v.config.watermarkVideoConfig.dynamicBounds
+                        ? {
+                            x: v.config.watermarkVideoConfig.dynamicBounds.x,
+                            y: v.config.watermarkVideoConfig.dynamicBounds.y,
+                            width:
+                              v.config.watermarkVideoConfig.dynamicBounds.width,
+                            height:
+                              v.config.watermarkVideoConfig.dynamicBounds
+                                .height,
+                          }
+                        : null,
+                    timeRanges:
+                      v.config.shouldTrimVideo &&
+                      v.config.watermarkVideoConfig.timeRanges?.length
+                        ? v.config.watermarkVideoConfig.timeRanges
+                            .filter((a) => a.end > a.start)
+                            .map(
+                              (action): VideoTrimSegment => ({
+                                start: action.start,
+                                end: action.end,
+                              }),
+                            )
+                        : null,
                   }
                 : null,
             stripMetadata: v.config?.shouldStripMetadata,

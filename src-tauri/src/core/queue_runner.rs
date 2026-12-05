@@ -710,6 +710,8 @@ fn parse_contract_watermark(
         } else {
             true
         },
+        time_ranges: None,
+        dynamic_bounds: None,
     })
 }
 

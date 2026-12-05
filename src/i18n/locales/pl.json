@@ -1344,6 +1344,8 @@
       "cornerHop": "Krąży losowo między bezpiecznymi strefami krawędzi i rogów",
       "pulse": "Pojawia się krótko w losowych momentach i miejscach"
     },
-    "startFromCenter": "Zacznij od środka"
+    "startFromCenter": "Zacznij od środka",
+    "dynamicBoundaryHint": "Przeciągnij ramkę na podglądzie, aby ustawić aktywny obszar.",
+    "resetBoundary": "Resetuj obszar"
   }
 }
