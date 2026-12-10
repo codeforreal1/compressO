@@ -1032,6 +1032,7 @@ dependencies = [
  "image",
  "serde",
  "serde_json",
+ "x11rb",
  "zip",
 ]
 

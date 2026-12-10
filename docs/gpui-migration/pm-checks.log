@@ -158,3 +158,11 @@ PM CHECKS LOG — 5-minute light checks (user instruction 10:10). Formal audits 
 18:17 — light check: worker RUNNING (pid 934997, v54 item3 backend release EXIT0 3m41s new sha a1d77679; deb building), load 4.19
 18:20 — light check: worker RUNNING (pid 934997, v54 item3 DONE 135 deb 114,914,612B Exec e2e 25202B; sweep#18 gpui 5/5, backend plain running), load 1.53
 18:22 — light check: worker STOPPED (v54 complete verified, item2 partial logged) -> PM commits+pushes checkpoint, relaunches v55 close-exit immediately
+18:25 — light check: worker RUNNING (pid 946494, v55 item1 quit semantics mapped (calloop stop, LastWindowClosed auto-quit); nested :99 repro with lifecycle logs timing real WM close), load 0.64
+18:27 — light check: worker RUNNING (pid 946494, v55 item1 reproduced nested: gpui-fast-linux has NO DestroyNotify handling -> destroyed window leaks, loop immortal; fix design = should_close+on_window_closed observers + x11 watchdog), load 0.92
+18:29 — light check: worker RUNNING (pid 946494, v55 item1 fix coded: shared run_close_cleanup + on_window_closed observer + exit backstop + X11 close watchdog; building/testing next), load 0.44
+18:31 — light check: worker RUNNING (pid 946494, v55 item1 run1 decoration-close EXIT 874ms backend reaped state saved; run2 xdotool destroy STILL ALIVE >6s watchdog path under investigation), load 1.88
+18:34 — light check: worker RUNNING (pid 946494, v55 item1 watchdog root cause: kwin reparents client under frame so root-list poll misses it; switching watchdog to bounded X tree walk), load 1.68
+18:36 — light check: worker RUNNING (pid 946494, v55 item1 DONE 136 close-exit both paths proven (874ms decoration, 1278ms watchdog-destroy, reap+save+restore); item2 GPUI release EXIT0 deb rebuild next), load 2.88
+18:38 — light check: worker RUNNING (pid 946494, v55 item2 extracted binary close-exit 876ms on :99 reap proven; :0 product argv auto-import proven, window resized on-screen for 137 Process e2e), load 1.14
+18:40 — light check: worker STOPPED (v55 complete verified) -> PM commits+pushes checkpoint, relaunches v56 product-default immediately

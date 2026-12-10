@@ -4225,3 +4225,79 @@ beyond concede-and-log scope). Remaining user/PM decisions:
 cutover approval, dpkg install, schema/stash, real-audio
 unmute, ErrorBoundary upstream, OfficeViewer bundling,
 window-close true-exit fix.
+- 2026-12-10 18:24 — v55 item 1 start: gpui-fast quit semantics investigated (platform.quit=calloop stop; shutdown via on_quit after loop exits; QuitMode Default=LastWindowClosed on Linux). Reproducing nested hang with lifecycle logs.
+- 2026-12-10 18:28 — v55 repro: nested WM close destroys window w/o should_close delivery; platform leaks window (no DestroyNotify handling upstream); loop immortal in epoll. Relaunching to xprop protocols + decoration-click test.
+- 2026-12-10 18:35 — v55 item 1 done (136-close-exit.png): WM-close true exit proven both paths (874ms decoration, 1278ms watchdog-destroy), reap+save first, restore verified. Next: item 2 deb refresh (gpui release rebuild; backend reuse if unchanged).
+- 2026-12-10 18:38 — v55 item 2 done (137-deb-v55.png): deb 114,951,860B (+37,248), backend reused sha a1d77679, extract Exec e2e 25202B + close-exit proof in extracted run (876ms nested decoration, 1282ms :0 watchdog). Next: sweep #19.
+
+## Report v55 — window-close true exit + deb (2026-12-10)
+
+### 1. Window-close true exit (136-close-exit.png)
+Source investigation (gpui-fast 0.1.22 local): App::quit ->
+platform.quit -> calloop LoopSignal.stop; linux run() then
+invokes on_quit -> shutdown() (on_app_quit observers under
+SHUTDOWN_TIMEOUT). QuitMode::Default on Linux =
+LastWindowClosed. x11 WM_DELETE -> should_close() ->
+window.close() -> app removal -> observers + quit_on_empty.
+Nested repro (Xvfb :99 pid 947549 + kwin_x11 947585, :0
+untouched): xdotool windowclose destroyed the main window
+but should_close NEVER ran (backend never SIGTERMed,
+lifecycle log empty, main thread idle in calloop epoll per
+gdb). Root causes: (a) gpui-fast-linux x11 client has no
+DestroyNotify handling (grep: absent) — externally destroyed
+windows leak in cx.windows, so removal/observers/quit_on_empty
+never fire; (b) kwin _NET_CLIENT_LIST empty in this nested
+session and clients reparented under frame windows
+(xwininfo-verified) — naive pid-in-root-children polling
+also never sights. (The persistent 10x10 "compressO" window
+is the spawned backend's hidden Tauri window, not gpui's.)
+Fix (gpui-app main.rs/bridge.rs; x11rb =0.13.2 direct edge,
+already locked transitive; builds EXIT 0, 0 downloads after
+one feature-name fix): LAST_BOUNDS mirror fed by the render
+poll; run_close_cleanup() once-guard (stream-kill -> reap ->
+save) invoked from on_window_should_close,
+App::on_window_closed (subscription leaked), Ctrl+Q, and a
+Linux watchdog thread (bounded tree-walk for own
+_NET_WM_PID; arms on sighting; 2 absent polls -> cleanup ->
+exit(0)). should_close/observer/Ctrl+Q then cx.quit() + 1s
+backstop thread process::exit(0) — tradeoff commented in
+code: exit skips destructors but reap+save already done;
+in all proofs the graceful quit won (backstop never fired).
+Proofs: decoration X click -> should_close -> exit 874ms,
+backend reaped SIGTERM, window-state.json saved (maximized
+1920x1039@41); xdotool destroy -> watchdog -> exit 1278ms
+(nested) with same reap+save; relaunch restored maximized
+bounds. Shot 136 = nested pre-close (kwin titlebar; Xvfb
+llvmpipe content black — timing/ps/log are evidence).
+
+### 2. Deb refresh (137-deb-v55.png)
+GPUI release rebuilt EXIT 0 sha 7e9305f6... Backend: NO
+change vs HEAD 766e5bf (git diff src-tauri clean) -> reused
+v54 release binary sha a1d77679... (identical in tree and
+target/release). Deb rebuilt: 114,951,860B (v54 114,914,612;
++37,248), 59 entries, --info/--contents logged. Extracted
+clean to /tmp/opencode/compresso-gpui-extract-v55/. Exec
+simulation (env COMPRESSO_GPUI_PRODUCT=1, PATH=extract
+usr/bin, argv /tmp/opencode/vf/tiny1s.mp4): nested :99 run
+self-spawned extracted backend, decoration close -> exit
+876ms reaped; :0 run argv auto-import probed live, Process
+-> compressO-tiny1s (10).mp4 25202B saved (shot 137), then
+xdotool windowclose -> watchdog exit 1282ms reaped. Nested
+Xvfb/kwin killed by PID, :99 lock gone, :0 Xorg (937) and
+user mcp (9429) untouched. No dpkg -i/sudo.
+
+### 3. Consolidation sweep #19
+gpui cargo test 5/5; backend cargo gc test plain 5/5.
+INDEX: v55 section (136/137), header 208; integrity
+0 missing (208 after + 32 before-real). HANDOVER v55 block
+(close-exit mechanism + tradeoff). PACKAGING v55 addendum.
+Backend diff vs HEAD inventory: NONE in src-tauri (clean);
+v55 changes = gpui-app (main.rs/bridge.rs/Cargo.toml/
+Cargo.lock) + docs/screenshots only. PM handles commits.
+
+### Stop state
+Items 1-3 DONE. Remaining supervised/user items unchanged:
+cutover approval, dpkg install, schema/stash, real-audio
+unmute, ErrorBoundary upstream, OfficeViewer bundling,
+Timeline/VideoPlayer partials. Counts FULL 50/54,
+PARTIAL 3, PLACEHOLDER 1.

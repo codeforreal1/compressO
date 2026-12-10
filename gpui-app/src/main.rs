@@ -103,6 +103,147 @@ pub fn product_mode() -> bool {
     })
 }
 
+/// v55 window-close true-exit: gpui-fast 0.1.22's loop keeps
+/// running with zero windows in this build (v52 evidence; nested
+/// repro 18:24: WM_DELETE delivers should_close, cx.quit() ->
+/// platform.quit() -> calloop stop, but an externally destroyed
+/// X window never reaches app-level removal at all — the linux
+/// x11 client has no DestroyNotify handling, so the window leaks
+/// in cx.windows and QuitMode::LastWindowClosed never fires).
+/// Cleanup therefore runs once from whichever path fires first
+/// (should_close / on_window_closed / watchdog / Ctrl+Q):
+/// stream-kill -> reap spawned backend -> save bounds, THEN
+/// cx.quit() plus a 1s backstop thread that process::exit(0)s
+/// if the loop still has not stopped. Tradeoff (accepted,
+/// documented in HANDOVER v55): exit() skips destructors, but
+/// reap+save already happened, so no orphan backend/state loss.
+static CLOSE_CLEANUP_DONE: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+fn run_close_cleanup(source: &str) -> bool {
+    if CLOSE_CLEANUP_DONE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return false;
+    }
+    eprintln!("lifecycle: close cleanup ({source})");
+    crate::stream::kill_registered_stream_child();
+    crate::bridge::reap_spawned_backend();
+    match crate::bridge::last_bounds() {
+        Some(b) => {
+            if let Err(e) = crate::bridge::save_window_state(&b) {
+                eprintln!("window-state save on close failed: {e}");
+            }
+        }
+        None => eprintln!("lifecycle: no bounds snapshot to save ({source})"),
+    }
+    true
+}
+
+fn schedule_exit_backstop() {
+    std::thread::spawn(|| {
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        eprintln!("lifecycle: exit backstop firing (loop did not stop after quit)");
+        std::process::exit(0);
+    });
+}
+
+/// v55 Linux watchdog: polls _NET_CLIENT_LIST for our own pid
+/// (kwin sets _NET_WM_PID). Covers the destroy-without-delete
+/// leak where neither should_close nor app-level window removal
+/// fires. Arms only after first sighting; exits the process
+/// (after cleanup) only after 2 consecutive absences. Inert
+/// without a WM/X11 (never arms -> thread ends after deadline).
+#[cfg(target_os = "linux")]
+fn spawn_close_watchdog() {
+    use x11rb::connection::Connection as _;
+    use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _};
+    std::thread::spawn(|| {
+        let me = std::process::id();
+        let Ok((conn, screen)) = x11rb::rust_connection::RustConnection::connect(None) else {
+            eprintln!("lifecycle: close watchdog disabled (no X11 connection)");
+            return;
+        };
+        let root = conn.setup().roots[screen].root;
+        let intern = |name: &[u8]| -> Option<u32> {
+            conn.intern_atom(false, name)
+                .ok()
+                .and_then(|h| h.reply().ok())
+                .map(|r| r.atom)
+        };
+        let Some(pid_atom) = intern(b"_NET_WM_PID") else {
+            eprintln!("lifecycle: close watchdog disabled (no _NET_WM_PID atom)");
+            return;
+        };
+        // Presence = any window in the tree carrying our
+        // _NET_WM_PID. (v55 nested evidence: kwin's
+        // _NET_CLIENT_LIST stayed empty there AND kwin
+        // reparents clients under frame windows, so a bounded
+        // tree walk is the reliable source.)
+        let present = || -> Option<bool> {
+            let mut stack: Vec<(u32, u32)> = vec![(root, 0)];
+            let mut visited = 0u32;
+            while let Some((xid, depth)) = stack.pop() {
+                visited += 1;
+                if visited > 512 {
+                    break;
+                }
+                if xid != root {
+                    if let Some(ph) = conn
+                        .get_property(false, xid, pid_atom, AtomEnum::CARDINAL, 0, 1)
+                        .ok()
+                        .and_then(|h| h.reply().ok())
+                    {
+                        if ph.value32().and_then(|mut it| it.next()) == Some(me) {
+                            return Some(true);
+                        }
+                    }
+                }
+                if depth < 4 {
+                    if let Some(tree) =
+                        conn.query_tree(xid).ok().and_then(|h| h.reply().ok())
+                    {
+                        for c in tree.children {
+                            stack.push((c, depth + 1));
+                        }
+                    }
+                }
+            }
+            Some(false)
+        };
+        let mut armed = false;
+        let mut absent = 0u32;
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            if !armed && std::time::Instant::now() > deadline {
+                eprintln!("lifecycle: close watchdog never armed (own pid never sighted)");
+                return;
+            }
+            match present() {
+                Some(true) => {
+                    armed = true;
+                    absent = 0;
+                }
+                Some(false) => {
+                    if armed {
+                        absent += 1;
+                        if absent >= 2 {
+                            eprintln!(
+                                "lifecycle: watchdog saw own windows gone (root children)"
+                            );
+                            run_close_cleanup("watchdog");
+                            std::process::exit(0);
+                        }
+                    }
+                }
+                None => {}
+            }
+        }
+    });
+}
+
+#[cfg(not(target_os = "linux"))]
+fn spawn_close_watchdog() {}
+
 /// Simulated compression state machine (v2 item 1). Transitions are driven
 /// by buttons (Compress → running; Pause/Resume toggle; Tick advances;
 /// at 100% → completed). No timer/process: dummy data only.
@@ -1425,18 +1566,15 @@ impl Render for AppView {
         // quitting never orphans them (PDEATHSIG is the backstop).
         window.on_window_should_close(cx, |window, cx| {
             eprintln!("lifecycle: on_window_should_close fired");
-            crate::stream::kill_registered_stream_child();
-            // v41: reap a backend WE spawned (reuse case is a no-op).
-            crate::bridge::reap_spawned_backend();
-            // v52: persist final window bounds on close.
-            let saved = saved_from_window_bounds(window.window_bounds());
-            if let Err(e) = crate::bridge::save_window_state(&saved) {
-                eprintln!("window-state save on close failed: {e}");
-            }
-            // v53: gpui-fast keeps the app loop alive with zero
-            // windows after close (v52 evidence) — quit explicitly
-            // so window-close exits like Ctrl+Q does.
+            // Freshest bounds into the static mirror first, then
+            // the shared once-only cleanup (v55: kill + reap +
+            // save), quit, and arm the exit backstop.
+            crate::bridge::store_last_bounds(saved_from_window_bounds(
+                window.window_bounds(),
+            ));
+            run_close_cleanup("should_close");
             cx.quit();
+            schedule_exit_backstop();
             true
         });
         // v52 window-state debounce poll: track bounds changes in
@@ -1445,6 +1583,8 @@ impl Render for AppView {
         {
             let cur = saved_from_window_bounds(window.window_bounds());
             if self.window_last.as_ref() != Some(&cur) {
+                // v55: mirror for off-loop cleanup paths.
+                crate::bridge::store_last_bounds(cur.clone());
                 self.window_last = Some(cur.clone());
                 self.window_dirty_since = Some(std::time::Instant::now());
             }
@@ -2252,10 +2392,10 @@ impl Render for AppView {
                     this.screen = Screen::Settings;
                     cx.notify();
                 } else if ctrl_or_cmd && ks.key == "q" {
-                    if let Some(b) = &this.window_last {
-                        let _ = crate::bridge::save_window_state(b);
-                    }
+                    // v55: same cleanup+quit+backstop as WM close.
+                    run_close_cleanup("ctrl+q");
                     cx.quit();
+                    schedule_exit_backstop();
                 } else if ks.key == "escape" && this.screen == Screen::Settings {
                     this.screen = Screen::Main;
                     cx.notify();
@@ -2517,6 +2657,16 @@ fn main() {
             ]);
             theme::apply(cx);
             cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
+            // v55: app-level window-closed observer (fires on
+            // app-level removal even when should_close did not);
+            // subscription leaked on purpose (drop unregisters).
+            std::mem::forget(cx.on_window_closed(|cx, _window_id| {
+                eprintln!("lifecycle: on_window_closed fired");
+                run_close_cleanup("window_closed");
+                cx.quit();
+                schedule_exit_backstop();
+            }));
+            spawn_close_watchdog();
             // gpui-kit 0.13 open_window returns Task<Result<..>> (lib.rs);
             // detach_and_log_err is the documented pattern (component example).
             // v49: sane window title in product mode only; the

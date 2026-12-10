@@ -29,6 +29,10 @@ serde = { version = "1", features = ["derive"] }
 # pin/features as the backend (src-tauri/Cargo.toml line 70); zip
 # 2.3.0 + deps already in the local cargo cache — offline build.
 zip = { version = "=2.3.0", default-features = false, features = ["deflate"] }
+# v55: X11 close watchdog (own-pid presence via _NET_CLIENT_LIST).
+# x11rb 0.13.2 already transitive via gpui-fast-linux — direct
+# edge only; rust_connection deps already in the lock tree.
+x11rb = "=0.13.2"
 # PM directive v9 item 1: image-crate Frame for in-place RenderImage
 # textures (streaming fix). image 0.25 already transitive via gpui
 # (locked 0.25.10); direct-dep delta minimal like serde_json above.

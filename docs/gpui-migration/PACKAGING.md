@@ -246,3 +246,15 @@ incl. additive checkForUpdate bridge op). Deb =
 Extract-launch Exec simulation e2e 25202B (shot
 135-deb-v54.png). Window-close step: SIGTERM cleanup
 (nested-WM proof partial — see HANDOVER v54). NOT installed.
+
+## v55 deb refresh (close-exit fix)
+
+GPUI release rebuilt (sha 7e9305f6...; close-exit fix:
+should_close/on_window_closed/watchdog cleanup -> quit +
+1s exit backstop); backend REUSED (clean vs HEAD 766e5bf,
+release sha a1d77679... identical). Deb =
+114,951,860B (v54 114,914,612; +37,248), 59 entries.
+Extract alone (/tmp/opencode/compresso-gpui-extract-v55):
+Exec e2e 25202B + window-close exit proven in extracted run
+(876ms nested decoration, 1282ms :0 watchdog-destroy).
+Still NOT installed (no dpkg -i/sudo).

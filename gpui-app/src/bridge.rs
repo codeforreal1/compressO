@@ -995,6 +995,22 @@ pub fn save_window_state(saved: &SavedWindowBounds) -> Result<(), String> {
     std::fs::write(&path, body).map_err(|e| format!("write {}: {e}", path.display()))
 }
 
+/// v55: latest window bounds mirrored from the render poll so
+/// off-loop cleanup paths (window-closed observer, X11 watchdog
+/// thread) can persist state without a Window handle.
+static LAST_BOUNDS: std::sync::Mutex<Option<SavedWindowBounds>> =
+    std::sync::Mutex::new(None);
+
+pub fn store_last_bounds(b: SavedWindowBounds) {
+    if let Ok(mut g) = LAST_BOUNDS.lock() {
+        *g = Some(b);
+    }
+}
+
+pub fn last_bounds() -> Option<SavedWindowBounds> {
+    LAST_BOUNDS.lock().ok().and_then(|g| g.clone())
+}
+
 pub fn autostart_enabled() -> bool {
     autostart_path().exists()
 }

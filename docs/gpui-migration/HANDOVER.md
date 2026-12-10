@@ -409,6 +409,45 @@ section is the audio-PTS production design doc).
   PLACEHOLDER 1 (tray popover is main-window surface, not a
   src/components mapping change).
 
+## v55 update (2026-12-10, supersedes v54 close notes)
+
+- **Window-close TRUE EXIT done (was v54 PARTIAL):** WM close
+  now exits <=5s on every path, with stream-kill + backend reap
+  + window-state save FIRST. Mechanism (main.rs, gpui-app):
+  `run_close_cleanup` runs once (AtomicBool guard) from
+  should_close / App::on_window_closed / Ctrl+Q / X11
+  watchdog; then cx.quit() plus a 1s backstop thread calling
+  process::exit(0) if the loop has not stopped. Root causes
+  (gpui-fast 0.1.22 source + nested repro): (a) zero-window
+  loop survives cx.quit() in some paths (calloop stop after
+  destroy never runs because (b) gpui-fast-linux x11 has NO
+  DestroyNotify handling — an externally destroyed X window
+  leaks in cx.windows, so QuitMode::LastWindowClosed and
+  window-closed observers never fire); kwin also keeps
+  _NET_CLIENT_LIST empty and reparents clients under frames.
+  Watchdog (Linux): bounded tree-walk for own _NET_WM_PID,
+  arms on first sighting, exits after 2 absent polls.
+  Tradeoff, accepted + commented in code: the backstop
+  process::exit skips destructors — safe because reap+save
+  already completed; in the proven runs the graceful quit
+  path won and the backstop never fired. Proofs (nested
+  Xvfb+kwin :99 + :0 run): decoration close 874ms, xdotool
+  destroy 1278ms (nested) / 1282ms (:0), extracted deb binary
+  876ms; backend reaped each time; relaunch restored saved
+  maximized bounds. Shots 136 (pre-close, llvmpipe black
+  content on Xvfb) / 137 (deb e2e completed card).
+- **Deb v55:** 114,951,860B (+37,248 vs v54), gpui release
+  sha 7e9305f6..., backend reused sha a1d77679 (clean vs
+  HEAD 766e5bf). Extract Exec e2e 25202B + close-exit proof
+  in extracted run. NOT installed.
+- **Sweep #19:** gpui test 5/5; backend plain 5/5; INDEX
+  0-missing (208+32); backend diff vs HEAD = none (v55
+  touched gpui-app + docs only).
+- Supervised items unchanged: cutover approval, dpkg
+  install, schema/stash@{0}, real-audio unmute, ErrorBoundary
+  upstream, OfficeViewer bundling, Timeline/VideoPlayer
+  partials. Counts FULL 50/54, PARTIAL 3, PLACEHOLDER 1.
+
 ## v40 update (2026-12-10, supersedes v39 office lines)
 
 - **Deb refreshed (96):** release rebuild incl. v39

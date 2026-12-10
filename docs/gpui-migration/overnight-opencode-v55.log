@@ -1,0 +1,2510 @@
+[0m
+> build · muse-ember-1.1-free
+v55 received. Checking shared state (v41–v54 happened since my last fork), current close/quit code, and the nested harness before touching anything.
+[0m$ [0mgrep -rn "should_close\|reap_spawned\|window-state\|window_state\|cx.quit\|process::exit" gpui-app/src/*.rs | head -25; echo ---; ls ~/.cargo/registry/src/*/ | grep -iE "^gpui" | head -10
+gpui-app/src/bridge.rs:932:/// window-state shares it; behavior identical).
+gpui-app/src/bridge.rs:950:/// window-state.json. Mirrors the real app's Tauri window-state.
+gpui-app/src/bridge.rs:961:pub fn window_state_path() -> std::path::PathBuf {
+gpui-app/src/bridge.rs:964:        .join("window-state.json")
+gpui-app/src/bridge.rs:967:pub fn load_window_state() -> Option<SavedWindowBounds> {
+gpui-app/src/bridge.rs:968:    let raw = std::fs::read_to_string(window_state_path()).ok()?;
+gpui-app/src/bridge.rs:985:pub fn save_window_state(saved: &SavedWindowBounds) -> Result<(), String> {
+gpui-app/src/bridge.rs:986:    let path = window_state_path();
+gpui-app/src/bridge.rs:1628:pub fn reap_spawned_backend() {
+gpui-app/src/main.rs:232:    // v52 window-state: last polled bounds + debounce bookkeeping.
+gpui-app/src/main.rs:1426:        window.on_window_should_close(cx, |window, cx| {
+gpui-app/src/main.rs:1427:            eprintln!("lifecycle: on_window_should_close fired");
+gpui-app/src/main.rs:1430:            crate::bridge::reap_spawned_backend();
+gpui-app/src/main.rs:1433:            if let Err(e) = crate::bridge::save_window_state(&saved) {
+gpui-app/src/main.rs:1434:                eprintln!("window-state save on close failed: {e}");
+gpui-app/src/main.rs:1439:            cx.quit();
+gpui-app/src/main.rs:1442:        // v52 window-state debounce poll: track bounds changes in
+gpui-app/src/main.rs:1455:                    let _ = crate::bridge::save_window_state(&cur);
+gpui-app/src/main.rs:2256:                        let _ = crate::bridge::save_window_state(b);
+gpui-app/src/main.rs:2258:                    cx.quit();
+gpui-app/src/main.rs:2532:            if let Some(saved) = crate::bridge::load_window_state() {
+gpui-app/src/timeline.rs:576:                            // v20: same kill path as on_window_should_close.
+gpui-app/src/timeline.rs:578:                            cx.quit();
+---
+gpui-base-0.13.0
+gpui-component-0.13.0
+gpui-component-macros-0.13.0
+gpui-fast-0.1.22
+gpui-fast-linux-0.1.22
+gpui-fast-macros-0.1.22
+gpui-fast-platform-0.1.22
+gpui-fast-scheduler-0.1.22
+gpui-fast-wgpu-0.1.22
+gpui-kit-0.13.0
+[0m$ [0mdate '+%H:%M:%S'; tail -5 docs/gpui-migration/pm-ledger.md; echo ---; ls docs/gpui-migration/screens/after/ | grep -E "^13[4-9]-"; ps -eo pid,etime,cmd | grep -E 'Xvfb|kwin|compresso-gpui|compress[O] --background' | grep -v grep | head -6; ls /tmp/opencode/ | grep -iE "nested|kwin|xvfb|v54|close" | head -10
+18:22:50
+- 18:12 — v54 item 2 NESTED RETEST (partial): Xephyr absent; Xvfb :99 (pid 939239) + kwin_x11 (939336) throwaway nested session (never touched :0). GPUI product mode on :99 self-spawned backend 939562 (ppid 939475). xdotool windowclose (WID 4194305) under kwin: window DESTROYED, spawned backend SIGTERM'd (<defunct> zombie — reap signal sent by on_window_should_close path), BUT GPUI process still alive >15s with zero windows — cx.quit() did NOT exit the loop <=5s (v52 zero-window hang persists in this build; eprintln lifecycle line absent in log). Close DELIVERY + cleanup signals proven under a real WM; clean-exit criterion FAILED. Cleanup by PID next; deb window-close step stays SIGTERM per directive (proof incomplete).
+18:14 — PM 15-MIN AUDIT: v54 item1 DONE (134 updater live available=false current=5.0.0 via additive checkForUpdate bridge op to existing check_update, endpoints real in tauri.conf, BEFORE-noticed 18:06). Item2 PARTIAL honest: nested Xvfb+kwin WM close destroyed window + backend reaped but GPUI alive >15s zero-windows (cx.quit insufficient), <=5s criterion not met, deb close stays SIGTERM. Item3 in flight: GPUI release EXIT0, backend release rebuilding (cargo-gc running). Gate vs HEAD 67ce43f: src-tauri diff = cli_ops +23 / cli_server +10 additive check-only op only — PASS justified. Remote verified = HEAD. Load 1.14. Next audit +15m; loop continues, sound muted.
+- 18:19 — v54 item 3 DONE (135-deb-v54.png): gpui release EXIT0 sha 6db2e1dc...; backend release rebuilt (non-test change) EXIT0 sha a1d77679...; deb rebuilt = 114,914,612B (v53 114,897,220; +17,392), 59 entries. Extract clean /tmp/opencode/compresso-gpui-extract-v54; Exec simulation (COMPRESSO_GPUI_PRODUCT=1, PATH=extract usr/bin, argv tiny1s.mp4): self-spawned extracted backend 943504, argv auto-import probed live, Process -> 1/1 = compressO-tiny1s (9).mp4 25202B saved (orig 39620B), completed card. Window-close step skipped (item 2 partial) -> SIGTERM cleanup.
+- 18:20 — v54 item 4 + sweep #18 DONE: gpui test 5/5; backend plain 5/5; INDEX v54 (134/135), header 206, 0-missing (206+32); HANDOVER v54 block; PACKAGING v54 addendum; Report v54 in progress.md. Backend diff vs HEAD = 2 files +33 (cli_ops/cli_server additive only). Session processes stopped, mcp 9429 untouched, :0 untouched. v54 COMPLETE (item 2 partial: WM-close delivery+cleanup proven, zero-window exit still broken). Stopping for PM/user; commits/pushes PM's.
+- 18:22 — PM LIGHT CHECK RELAUNCH: v54 COMPLETE verified (134 updater live available=false 5.0.0 via additive +33 checkForUpdate op; nested-WM close PARTIAL: window destroyed+backend reaped but GPUI alive >15s zero-windows cx.quit insufficient; 135 deb 114,914,612B Exec e2e 25202B; sweep#18 tests 5/5+5/5 INDEX 206+32). PM relaunched v55 (window-close true-exit fix nested proof -> conditional deb -> sweep#19). Counts FULL 50/54 held. Branch gpui-migration.
+---
+134-updater.png
+135-deb-v54.png
+ 946494       00:14 opencode run --auto --fork -s ses_da11a0821ffecivxK0hFw2SH5A -f docs/gpui-migration/pm-directive-v55-close-exit.md PM DIRECTIVE v55 WINDOW-CLOSE TRUE EXIT + DEB (18:22 light-check relaunch): execute pm-directive-v55-close-exit.md now - investigate gpui-fast quit semantics and make WM window-close actually exit <=5s with save+reap first (nested Xvfb+kwin :99 proof, :0 untouched), conditional deb refresh with extract proof, sweep 19 and report v55, in order with gates. GPUI builds from gpui-app cwd (nightly). PM handles git commits/pushes.
+backend-build-release-v54.log
+backend-build-v54.log
+backend-test-v54.log
+backend-v54.log
+compresso-gpui-extract-v54
+deb-contents-v54.txt
+gpui-build-release-v54.log
+gpui-build-v54.log
+gpui-run-v54deb.log
+gpui-run-v54.log
+> build · muse-ember-1.1-free
+[0m→ [0mRead gpui-app/src/main.rs [90m[offset=1420, limit=50][0m
+[0m$ [0msed -n '2245,2265p' gpui-app/src/main.rs; echo ===FAST===; grep -rn "pub fn quit\|fn quit" ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/*.rs ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/**/*.rs 2>/dev/null | head -10
+// binding was inert — no Quit handler existed);
+            // Esc closes the Settings screen (React overlay-Esc
+            // pattern). Bubbles from any focused pane.
+            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _w, cx| {
+                let ks = &ev.keystroke;
+                let ctrl_or_cmd = ks.modifiers.control || ks.modifiers.platform;
+                if ctrl_or_cmd && (ks.key == "," || ks.key == "comma") {
+                    this.screen = Screen::Settings;
+                    cx.notify();
+                } else if ctrl_or_cmd && ks.key == "q" {
+                    if let Some(b) = &this.window_last {
+                        let _ = crate::bridge::save_window_state(b);
+                    }
+                    cx.quit();
+                } else if ks.key == "escape" && this.screen == Screen::Settings {
+                    this.screen = Screen::Main;
+                    cx.notify();
+                }
+            }))
+            .when(!product_mode(), |d| {
+                d.child(div()
+===FAST===
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs:1479:    pub fn quit(&self) {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform.rs:404:    fn quit(&self);
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app/test_context.rs:258:    pub fn quit(&self) {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/visual_test.rs:88:    fn quit(&self) {}
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '1465,1510p' ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs; echo ===; grep -n "should_quit\|quit" ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs | head -25
+}
+
+    /// Invokes a handler when the text scale factor changes
+    pub fn on_text_scale_factor_change<F>(&self, mut callback: F) -> Subscription
+    where
+        F: 'static + FnMut(&mut App),
+    {
+        self.text_scale_factor_observers.insert(Box::new(move |cx| {
+            callback(cx);
+            true
+        }))
+    }
+
+    /// Gracefully quit the application via the platform's standard routine.
+    pub fn quit(&self) {
+        self.platform.quit();
+    }
+
+    /// Switches the platform between headless and windowed modes.
+    ///
+    /// On Linux, headless means no display server: windows opened afterwards lay out and handle
+    /// input but draw nothing. Windowed, the platform connects to the display server the
+    /// environment names. On macOS, the modes set the [`ActivationPolicy`]: headless is
+    /// `Accessory` (no Dock icon or menu bar) and windowed is `Regular`. Switching to windowed
+    /// doesn't activate the app: call [`App::activate`] for that.
+    ///
+    /// The returned task resolves once the switch has been applied. It fails if the platform is
+    /// already in the requested mode (switching to another display server means going headless
+    /// first), if the platform doesn't allow the mode or can't switch at all, if any window is
+    /// open (a window belongs to the display server that opened it), or if the display server
+    /// can't be reached.
+    pub fn request_windowing(&self, request: WindowingRequest) -> Task<anyhow::Result<()>> {
+        if !self.windows.is_empty() {
+            return Task::ready(Err(anyhow::anyhow!(
+                "cannot switch windowing modes while windows are open"
+            )));
+        }
+        self.platform.request_windowing(request)
+    }
+
+    /// The environment of the display server the platform is connected to, or `None` while
+    /// headless. Its activation token is always unset, since the connection has used it.
+    ///
+    /// Programs an app launches inherit this process's environment, which may name another
+    /// graphical session, or none if the app started headless. Pass them this one with
+    /// [`GraphicalEnvironment::apply_to`](crate::GraphicalEnvironment::apply_to).
+===
+85:/// [Context::on_app_quit] before fully quitting.
+295:    /// Configures when the application should automatically quit.
+297:    pub fn with_quit_mode(self, mode: QuitMode) -> Self {
+298:        self.0.borrow_mut().quit_mode = mode;
+532:/// Defines when the application should automatically quit.
+540:    /// Quit only when requested via [`App::quit`].
+1013:    pub(crate) quit_observers: SingleSubscriberSet<QuitHandler>,
+1072:    quit_mode: QuitMode,
+1073:    quitting: bool,
+1169:                quit_observers: SingleSubscriberSet::new(),
+1181:                quit_mode: QuitMode::default(),
+1182:                quitting: false,
+1329:        platform.on_quit(Box::new({
+1396:    /// Native applications give handlers registered with [`Context::on_app_quit`]
+1400:        // Requested first so the final hang poll overlaps with the quit
+1410:        for observer in self.quit_observers.remove() {
+1429:        self.quitting = true;
+1438:            log::error!("timed out waiting on app_will_quit");
+1443:        self.quitting = false;
+1478:    /// Gracefully quit the application via the platform's standard routine.
+1479:    pub fn quit(&self) {
+1480:        self.platform.quit();
+1780:        if self.quitting {
+1781:            return Task::ready(Err(anyhow::anyhow!("app is quitting")));
+1785:                if cx.quitting {
+> build · muse-ember-1.1-free
+[0m$ [0mF=~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs; sed -n '530,565p' $F; echo ===1320-1450===; sed -n '1320,1350p' $F; sed -n '1390,1450p' $F
+}
+
+/// Defines when the application should automatically quit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum QuitMode {
+    /// Use [`QuitMode::Explicit`] on macOS and [`QuitMode::LastWindowClosed`] on other platforms.
+    #[default]
+    Default,
+    /// Quit automatically when the last window is closed.
+    LastWindowClosed,
+    /// Quit only when requested via [`App::quit`].
+    Explicit,
+}
+
+/// Controls when GPUI hides the mouse cursor in response to keyboard input.
+///
+/// Restoration on mouse motion is handled by the platform layer; this enum
+/// only describes the policy for *triggering* a hide.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub enum CursorHideMode {
+    /// Never hide the cursor automatically.
+    Never,
+    /// Hide on character-producing key presses (typing).
+    OnTyping,
+    /// Hide on character-producing key presses, *and* when a key binding
+    /// resolves to an action that consumes the keystroke.
+    #[default]
+    OnTypingAndAction,
+}
+
+#[doc(hidden)]
+#[derive(Clone, PartialEq, Eq)]
+pub struct SystemWindowTab {
+    pub id: WindowId,
+    pub title: SharedString,
+    pub handle: AnyWindowHandle,
+===1320-1450===
+            let app = Rc::downgrade(&app);
+            move || {
+                if let Some(app) = app.upgrade() {
+                    let power_mode = app.borrow().platform.power_mode();
+                    app.borrow_mut().power_mode = power_mode;
+                }
+            }
+        }));
+
+        platform.on_quit(Box::new({
+            let cx = Rc::downgrade(&app);
+            move || {
+                let Some(cx) = cx.upgrade() else {
+                    return true;
+                };
+                match cx.try_borrow_mut() {
+                    Ok(mut cx) => {
+                        cx.shutdown();
+                        true
+                    }
+                    Err(_) => {
+                        // Quit was requested while the AppCell was borrowed, so we can't shut down synchronously.
+                        // The platform decides how to proceed.
+                        false
+                    }
+                }
+            }
+        }));
+
+        app
+    }
+    /// `GPUI_LEAK_DETECTION` when building to enable it.
+    #[cfg(all(feature = "test-support", not(any(test, gpui_leak_detection))))]
+    pub fn assert_no_new_leaks(&self, _snapshot: &LeakDetectorSnapshot) {}
+
+    /// Quit the application gracefully.
+    ///
+    /// Native applications give handlers registered with [`Context::on_app_quit`]
+    /// [`SHUTDOWN_TIMEOUT`] to complete. WebAssembly runs them asynchronously as best-effort cleanup
+    /// because its event-loop thread cannot block.
+    pub fn shutdown(&mut self) {
+        // Requested first so the final hang poll overlaps with the quit
+        // handlers. It's awaited alongside them, within `SHUTDOWN_TIMEOUT`.
+        #[cfg(all(feature = "profiler", not(target_family = "wasm")))]
+        let hang_monitor_flush = self
+            .hang_monitor
+            .as_ref()
+            .and_then(|hang_monitor| hang_monitor.request_flush());
+
+        let mut futures: Vec<LocalBoxFuture<'static, ()>> = Vec::new();
+
+        for observer in self.quit_observers.remove() {
+            futures.push(observer(self));
+        }
+
+        #[cfg(all(feature = "profiler", not(target_family = "wasm")))]
+        if let Some(flushed) = hang_monitor_flush {
+            futures.push(
+                async move {
+                    if flushed.await.is_err() {
+                        log::warn!("hang monitor exited before flushing");
+                    }
+                }
+                .boxed_local(),
+            );
+        }
+
+        self.windows.clear();
+        self.window_handles.clear();
+        self.flush_effects();
+        self.quitting = true;
+
+        let futures = futures::future::join_all(futures);
+        #[cfg(not(target_family = "wasm"))]
+        if self
+            .foreground_executor
+            .block_with_timeout(SHUTDOWN_TIMEOUT, futures)
+            .is_err()
+        {
+            log::error!("timed out waiting on app_will_quit");
+        }
+        #[cfg(target_family = "wasm")]
+        self.foreground_executor.spawn(futures).detach();
+
+        self.quitting = false;
+    }
+
+    /// Get the id of the current keyboard layout
+    pub fn keyboard_layout(&self) -> &dyn PlatformKeyboardLayout {
+        self.keyboard_layout.as_ref()
+    }
+[0m$ [0mgrep -rn "fn quit" ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-linux-0.1.22/src/*.rs ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-linux-0.1.22/src/**/*.rs 2>/dev/null | head -8; grep -rln "should_close\|on_window_should_close" ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/ ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-linux-0.1.22/src/ 2>/dev/null | head -8
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-linux-0.1.22/src/linux/platform.rs:687:    fn quit(&self) {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/test/window.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/window.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app/test_context.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-linux-0.1.22/src/linux/x11/window.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-linux-0.1.22/src/linux/x11/client.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-linux-0.1.22/src/linux/wayland/window.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-linux-0.1.22/src/linux/wayland/client.rs
+> build · muse-ember-1.1-free
+[0m$ [0mL=~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-linux-0.1.22/src/linux; sed -n '675,710p' $L/platform.rs; echo ===; grep -n "quit\|on_quit" $L/x11/client.rs | head -20; echo ===; grep -n "should_close\|on_quit" $L/x11/window.rs | head -15
+event_loop
+            .run(None, &mut (), |_| self.apply_pending_mode())
+            .log_err();
+
+        let quit = self.with_common(|common| common.callbacks.quit.take());
+        if let Some(mut fun) = quit {
+            fun();
+        }
+        #[cfg(feature = "x11")]
+        crate::linux::wait_for_clipboard_handovers();
+    }
+
+    fn quit(&self) {
+        self.with_common(|common| common.signal.stop());
+    }
+
+    fn set_initial_windowing(&self, request: WindowingRequest) {
+        *self.initial_windowing.borrow_mut() = Some(request);
+    }
+
+    fn request_windowing(&self, request: WindowingRequest) -> Task<anyhow::Result<()>> {
+        self.request_mode(request)
+    }
+
+    fn compositor_name(&self) -> &'static str {
+        self.connection.borrow().compositor_name()
+    }
+
+    fn graphical_environment(&self) -> Option<GraphicalEnvironment> {
+        self.connection.borrow().graphical_environment()
+    }
+
+    fn restart(&self, binary_path: Option<PathBuf>, arguments: Vec<std::ffi::OsString>) {
+        use std::os::unix::process::CommandExt as _;
+
+        // get the process id of the current process
+===
+===
+253:    should_close: Option<Box<dyn FnMut() -> bool>>,
+1065:    pub fn should_close(&self) -> bool {
+1067:        if let Some(mut should_close) = cb.should_close.take() {
+1068:            let result = (should_close)();
+1069:            cb.should_close = Some(should_close);
+1773:    fn on_should_close(&self, callback: Box<dyn FnMut() -> bool>) {
+1774:        self.0.callbacks.borrow_mut().should_close = Some(callback);
+> build · muse-ember-1.1-free
+[0m$ [0mA=~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs; grep -n "quit_mode\|LastWindowClosed" $A | head -12; L=~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-linux-0.1.22/src/linux; grep -rn "signal" $L/platform.rs | head -12; grep -n "should_close()" $L/x11/client.rs $L/x11/window.rs | head -8; grep -rn "struct.*Signal\|LoopSignal\|stop()" $L/platform.rs $L/x11/client.rs 2>/dev/null | head -12
+297:    pub fn with_quit_mode(self, mode: QuitMode) -> Self {
+298:        self.0.borrow_mut().quit_mode = mode;
+535:    /// Use [`QuitMode::Explicit`] on macOS and [`QuitMode::LastWindowClosed`] on other platforms.
+539:    LastWindowClosed,
+1072:    quit_mode: QuitMode,
+1181:                quit_mode: QuitMode::default(),
+2365:    pub fn set_quit_mode(&mut self, mode: QuitMode) {
+2366:        self.quit_mode = mode;
+3599:                    let quit_on_empty = match cx.quit_mode {
+3601:                        QuitMode::LastWindowClosed => true,
+101:    pub(crate) signal: LoopSignal,
+123:        signal: LoopSignal,
+152:            signal,
+277:    let mut sleep_events = proxy.receive_signal("PrepareForSleep").await?;
+337:        let (common, main_receiver, power_receiver) = LinuxCommon::new(event_loop.get_signal());
+551:        self.common.borrow().signal.wakeup();
+688:        self.with_common(|common| common.signal.stop());
+1777:        let (common, _, _) = LinuxCommon::new(event_loop.get_signal());
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-linux-0.1.22/src/linux/x11/client.rs:925:                    if window.should_close() {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-linux-0.1.22/src/linux/platform.rs:29:use calloop::{EventLoop, LoopHandle, LoopSignal, channel::Sender};
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-linux-0.1.22/src/linux/platform.rs:101:    pub(crate) signal: LoopSignal,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-linux-0.1.22/src/linux/platform.rs:123:        signal: LoopSignal,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-linux-0.1.22/src/linux/platform.rs:688:        self.with_common(|common| common.signal.stop());
+> build · muse-ember-1.1-free
+[0m$ [0mA=~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs; sed -n '3585,3630p' $A; echo ===x11client925===; L=~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-linux-0.1.22/src/linux; sed -n '905,960p' $L/x11/client.rs
+{
+                                windows.remove(&window_id);
+                            }
+                            if cx.current_window_by_entity.get(&entity_id) == Some(&window_id) {
+                                cx.current_window_by_entity.remove(&entity_id);
+                            }
+                        }
+                    }
+
+                    cx.window_closed_observers.clone().retain(|callback| {
+                        callback(cx, window_id);
+                        true
+                    });
+
+                    let quit_on_empty = match cx.quit_mode {
+                        QuitMode::Explicit => false,
+                        QuitMode::LastWindowClosed => true,
+                        QuitMode::Default => cfg!(not(target_os = "macos")),
+                    };
+
+                    if quit_on_empty && cx.windows.is_empty() {
+                        cx.quit();
+                    }
+                } else {
+                    cx.windows.get_mut(window_id)?.replace(window);
+                }
+                Some(())
+            }
+            if trail(window_id, window, cx).is_none() {
+                update(None);
+            }
+        });
+    }
+
+    #[inline(never)]
+    fn update_entity_erased(
+        &mut self,
+        handle: &AnyEntity,
+        entity_type: &str,
+        update: &mut dyn FnMut(&mut dyn Any, &mut App),
+    ) {
+        self.update(|cx| {
+            let mut lease = cx.entities.lease_erased(handle, entity_type);
+            update(lease.entity.as_deref_mut().unwrap(), cx);
+            cx.entities.end_lease_erased(handle.entity_id, lease);
+        });
+===x11client925===
+            Event::MapNotify(event) => {
+                let mut state = self.0.borrow_mut();
+                if let Some(window_ref) = state.windows.get_mut(&event.window) {
+                    window_ref.is_mapped = true;
+                }
+                handle_visibility_changed(state, event.window);
+            }
+            Event::VisibilityNotify(event) => {
+                let mut state = self.0.borrow_mut();
+                if let Some(window_ref) = state.windows.get_mut(&event.window) {
+                    window_ref.last_visibility = event.state;
+                }
+                handle_visibility_changed(state, event.window);
+            }
+            Event::ClientMessage(event) => {
+                let window = self.get_window(event.window)?;
+                let [atom, arg1, arg2, arg3, arg4] = event.data.as_data32();
+                let delete_window_atom = self.0.borrow().atoms.WM_DELETE_WINDOW;
+
+                if atom == delete_window_atom {
+                    if window.should_close() {
+                        // window "x" button clicked by user
+                        // Rest of the close logic is handled in drop_window()
+                        window.close();
+                    }
+                    return Some(());
+                }
+
+                let mut state = self.0.borrow_mut();
+                if atom == state.atoms._NET_WM_SYNC_REQUEST {
+                    window.state.borrow_mut().last_sync_counter =
+                        Some(x11rb::protocol::sync::Int64 {
+                            lo: arg2,
+                            hi: arg3 as i32,
+                        })
+                }
+
+                if event.type_ == state.atoms.XdndEnter {
+                    state.xdnd_state.other_window = atom;
+                    if (arg1 & 0x1) == 0x1 {
+                        state.xdnd_state.drag_type = xdnd_get_supported_atom(
+                            &state.xcb_connection,
+                            &state.atoms,
+                            state.xdnd_state.other_window,
+                        );
+                    } else {
+                        if let Some(atom) = [arg2, arg3, arg4]
+                            .into_iter()
+                            .find(|atom| xdnd_is_atom_supported(*atom, &state.atoms))
+                        {
+                            state.xdnd_state.drag_type = atom;
+                        }
+                    }
+                } else if event.type_ == state.atoms.XdndLeave {
+                    let position = state.xdnd_state.position;
+                    drop(state);
+> build · muse-ember-1.1-free
+Flow traced: WM_DELETE → should_close → `signal.stop()`. Suspect the dispatch blocks in reap — reading those functions.
+[0m$ [0msed -n '1620,1700p' gpui-app/src/bridge.rs; echo ===STREAMKILL===; grep -n "fn kill_registered_stream_child" -A25 gpui-app/src/stream.rs | head -35
+std::thread::sleep(std::time::Duration::from_millis(500));
+    }
+    format!("spawned pid {pid} but socket never answered in 90s")
+}
+
+/// Clean-quit reaping (v41 item 2): SIGTERM the backend WE
+/// spawned, wait up to 5s, SIGKILL fallback, reap. No-op when
+/// the backend was reused (not ours to kill).
+pub fn reap_spawned_backend() {
+    let child = match SPAWNED_BACKEND.lock() {
+        Ok(mut slot) => slot.take(),
+        Err(_) => None,
+    };
+    let Some(mut child) = child else { return };
+    let pid = child.id() as i32;
+    unsafe {
+        kill(pid, 15);
+    }
+    let waited = |child: &mut std::process::Child, rounds: u32| -> bool {
+        for _ in 0..rounds {
+            match child.try_wait() {
+                Ok(Some(_)) => return true,
+                Ok(None) => std::thread::sleep(std::time::Duration::from_millis(500)),
+                Err(_) => return true,
+            }
+        }
+        false
+    };
+    if waited(&mut child, 6) {
+        eprintln!("lifecycle: reaped spawned backend pid {pid} (SIGTERM)");
+    } else {
+        // Drop the holder: our last-client disconnect makes a
+        // --background backend quit by itself ("command line done").
+        if let Ok(mut slot) = HOLDER.lock() {
+            let _ = slot.take();
+        }
+        if waited(&mut child, 4) {
+            eprintln!("lifecycle: reaped spawned backend pid {pid} (holder drop)");
+        } else {
+            let _ = child.kill();
+            let _ = child.wait();
+            eprintln!("lifecycle: SIGKILL fallback reaped spawned backend pid {pid}");
+        }
+        return;
+    }
+    if let Ok(mut slot) = HOLDER.lock() {
+        let _ = slot.take();
+    }
+}
+
+pub fn probe_and_fetch() -> BridgeData {
+    let path = match socket_path() {
+        Some(p) => p,
+        None => {
+            return BridgeData {
+                status: "unavailable (no socket path) — DummyAdapter fallback".into(),
+                live: false,
+                history_rows: Vec::new(),
+                queue_rows: Vec::new(),
+                queue_paused: None,
+                domain_settings: None,
+                domain_typed: None,
+                presets: Vec::new(),
+                lifecycle: "no socket path".into(),
+            }
+        }
+    };
+    let lifecycle = ensure_backend(&path);
+    let fallback = |status: String| BridgeData {
+        status,
+        live: false,
+        history_rows: Vec::new(),
+        queue_rows: Vec::new(),
+        queue_paused: None,
+        domain_settings: None,
+        domain_typed: None,
+        presets: Vec::new(),
+        lifecycle: lifecycle.clone(),
+    };
+    let mut client = match BridgeClient::connect_at(&path) {
+        Ok(c) => c,
+===STREAMKILL===
+220:pub fn kill_registered_stream_child() {
+221-    for slot in [&STREAM_CHILD_PID, &STREAM_AUDIO_PID] {
+222-        let pid = slot.load(std::sync::atomic::Ordering::SeqCst);
+223-        if pid > 0 {
+224-            unsafe {
+225-                kill(pid as i32, 15);
+226-            }
+227-            slot.store(-1, std::sync::atomic::Ordering::SeqCst);
+228-        }
+229-    }
+230-}
+231-
+232-fn register_child(pid: u32) {
+233-    STREAM_CHILD_PID.store(pid as i64, std::sync::atomic::Ordering::SeqCst);
+234-}
+235-
+236-fn register_audio_child(pid: u32) {
+237-    STREAM_AUDIO_PID.store(pid as i64, std::sync::atomic::Ordering::SeqCst);
+238-}
+239-
+240-fn spawn_ffmpeg_single(
+241-    ff: &std::path::Path,
+242-    start_secs: f64,
+243-    path: &str,
+244-) -> std::io::Result<(std::process::Child, std::fs::File)> {
+245-    use std::os::unix::io::FromRawFd;
+> build · muse-ember-1.1-free
+Reap can block ≤5s in-callback, but v54 saw >15s hang + missing lifecycle line. Checking gpui-kit's quit mode and the v54 nested launch recipe.
+[0m$ [0mgrep -rn "quit_mode\|QuitMode" ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-kit-0.13.0/src/ 2>/dev/null | head -8; grep -rn "with_quit_mode\|set_quit_mode" gpui-app/src/*.rs | head -4; echo ===; grep -n "939239\|kwin_x11\|Xvfb :99\|:99" docs/gpui-migration/progress.md | head -10
+===
+4152:- 2026-12-10 18:09 — v54 item 1 done (134-updater.png): checkForUpdate bridge op (additive, BEFORE-noticed) -> existing check_update; live click: available=false current=5.0.0, UI honest status. Next: item 2 nested-WM close retest (Xvfb+kwin_x11 present, Xephyr absent).
+4153:- 2026-12-10 18:12 — v54 item 2 nested retest PARTIAL: Xvfb+kwin :99 WM close destroyed window + backend SIGTERM'd, but GPUI alive >15s zero-windows (cx.quit insufficient). Exit<=5s criterion not met — logged honestly; deb close step stays SIGTERM.
+4180:Xephyr absent on this machine; Xvfb + kwin_x11 present.
+4181:Throwaway nested session ONLY: Xvfb :99 (pid 939239) +
+4182:kwin_x11 (939336), GPUI product mode on :99 self-spawning
+4193:Cleanup: GPID/KWIN/XVFB killed by PID, :99 lock gone, :0
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '4170,4200p' docs/gpui-migration/progress.md; grep -rn "Application::" gpui-app/src/main.rs | head -6; grep -rn "quit" ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs | sed -n '1,4p'; sed -n '1181,1183p' ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs
+(check-only; no download/install bridge surface). Backend
+build EXIT 0 (cargo-gc). GPUI: BridgeOpKind::UpdateCheck +
+About button wiring (real status label, honest error path via
+bridge request() Err mapping). Live proof vs isolated backend:
+click -> endpoint fetch -> backend log "Update check:
+available=false current=5.0.0 latest=None"; UI "Up to date:
+5.0.0 is the latest version (checked via bridge)" (shot 134).
+No endpoints invented; no faked versions.
+
+### 2. Window-close retest under a real WM — PARTIAL
+Xephyr absent on this machine; Xvfb + kwin_x11 present.
+Throwaway nested session ONLY: Xvfb :99 (pid 939239) +
+kwin_x11 (939336), GPUI product mode on :99 self-spawning
+backend 939562 (ppid = GPUI 939475). kwin decorations
+rendered ("CompressO" titlebar). xdotool windowclose
+(WID 4194305): window DESTROYED; spawned backend SIGTERM'd
+(<defunct> zombie — on_window_should_close cleanup signals
+delivered: stream-kill + reap + save ran). BUT GPUI process
+remained alive >15s with zero windows: cx.quit() (v53 fix)
+does NOT exit the gpui-fast loop <=5s in this build — the
+v52 zero-window hang persists past should_close. SIGTERM
+exits in ~250ms and the zombie is then reaped by init.
+Criterion "exits <=5s" FAILED; delivery+cleanup proven.
+Cleanup: GPID/KWIN/XVFB killed by PID, :99 lock gone, :0
+Xorg (937) and user mcp (9429) untouched throughout. Deb
+window-close step therefore stayed SIGTERM (per directive).
+
+### 3. Deb refresh (135-deb-v54.png)
+GPUI release rebuilt EXIT 0 (sha256 6db2e1dc...). Backend
+release rebuilt (non-test change) EXIT 0 (sha a1d77679...).
+Deb rebuilt: 114,914,612B (v53 114,897,220; +17,392), 59
+85:/// [Context::on_app_quit] before fully quitting.
+295:    /// Configures when the application should automatically quit.
+297:    pub fn with_quit_mode(self, mode: QuitMode) -> Self {
+298:        self.0.borrow_mut().quit_mode = mode;
+                quit_mode: QuitMode::default(),
+                quitting: false,
+                cursor_hide_mode: CursorHideMode::default(),
+> build · muse-ember-1.1-free
+Reproducing the nested hang with lifecycle instrumentation. First checking product-mode backend spawn resolution.
+[0m$ [0mgrep -n "SPAWNED_BACKEND\|fn ensure_backend\|COMPRESSO_BACKEND\|product_mode" gpui-app/src/bridge.rs gpui-app/src/main.rs | head -20; sed -n "$(grep -n 'fn spawn_backend\|fn ensure_backend' gpui-app/src/bridge.rs | head -1 | cut -d: -f1),+45p" gpui-app/src/bridge.rs
+gpui-app/src/bridge.rs:1448:static SPAWNED_BACKEND: std::sync::Mutex<Option<std::process::Child>> =
+gpui-app/src/bridge.rs:1562:pub fn ensure_backend(sock: &std::path::Path) -> String {
+gpui-app/src/bridge.rs:1604:    if let Ok(mut slot) = SPAWNED_BACKEND.lock() {
+gpui-app/src/bridge.rs:1629:    let child = match SPAWNED_BACKEND.lock() {
+gpui-app/src/main.rs:96:pub fn product_mode() -> bool {
+gpui-app/src/main.rs:2264:            .when(!product_mode(), |d| {
+gpui-app/src/main.rs:2302:                    .when(!product_mode(), |d| {
+gpui-app/src/main.rs:2307:                    .when(self.prep_known && !self.prep_ready && !product_mode(), |d| {
+gpui-app/src/main.rs:2356:                    .when(product_mode() && self.screen != Screen::Main, |d| {
+gpui-app/src/main.rs:2525:            if product_mode() {
+pub fn ensure_backend(sock: &std::path::Path) -> String {
+    // First hello becomes the holder (kept open) — see HOLDER.
+    if let Some((stream, ready)) = hello_once(sock) {
+        if let Ok(mut slot) = HOLDER.lock() {
+            *slot = Some(stream);
+        }
+        if ready {
+            return "reused (already running)".to_string();
+        }
+        return if wait_until_ready(sock, 90) {
+            "reused (was starting; tools now ready)".to_string()
+        } else {
+            "reused (still starting after 90s)".to_string()
+        };
+    }
+    let Some(bin) = backend_binary() else {
+        return "unavailable (no backend binary exe-relative or dev path)".to_string();
+    };
+    use std::os::unix::process::CommandExt as _;
+    let mut cmd = std::process::Command::new(&bin);
+    unsafe {
+        cmd.arg("--background")
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .pre_exec(|| unsafe {
+                // PDEATHSIG backstop (stream.rs pattern): if the GPUI
+                // parent dies any way, kernel SIGTERMs the backend.
+                if prctl(1, 15) < 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                if getppid() == 1 {
+                    _exit(1);
+                }
+                Ok(())
+            });
+    }
+    let mut child = match cmd.spawn() {
+        Ok(c) => c,
+        Err(e) => return format!("spawn failed ({bin:?}: {e})"),
+    };
+    let pid = child.id();
+    if let Ok(mut slot) = SPAWNED_BACKEND.lock() {
+        *slot = Some(child);
+    }
+    for _ in 0..180 {
+> build · muse-ember-1.1-free
+Checkpointing v55 start; bringing up the nested Xvfb :99 + kwin harness and reproducing the hang with the current binary.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 18:24 — v55 relaunch received + read (fork; shared-state check: no v55 work started, :0 clean, mcp untouched). Source investigation (gpui-fast 0.1.22): App::quit -> platform.quit -> calloop signal.stop(); run() then invoke on_quit -> shutdown() (on_app_quit observers, SHUTDOWN_TIMEOUT). QuitMode::Default on Linux = LastWindowClosed (zero-window auto-quit also calls cx.quit()). x11 WM_DELETE -> should_close() -> window.close() -> drop -> quit_on_empty cx.quit(). Current gpui-app handler (main.rs:1426): stream-kill + reap_spawned_backend (SIGTERM, <=3s wait, holder-drop +<=2s, SIGKILL) + save + cx.quit + true. v54 zombie-backend + absent lifecycle line suggest callback/reap may not complete as assumed — reproducing in nested harness with logs before fixing.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 18:24 — v55 item 1 start: gpui-fast quit semantics investigated (platform.quit=calloop stop; shutdown via on_quit after loop exits; QuitMode Default=LastWindowClosed on Linux). Reproducing nested hang with lifecycle logs.
+EOF
+mkdir -p /tmp/opencode/xdg-run99; chmod 700 /tmp/opencode/xdg-run99; setsid nohup Xvfb :99 -screen 0 1920x1080x24 > /tmp/opencode/xvfb99.log 2>&1 < /dev/null & echo "XVFB_PID:$!"; sleep 3; DISPLAY=:99 XDG_RUNTIME_DIR=/tmp/opencode/xdg-run99 setsid nohup kwin_x11 > /tmp/opencode/kwin99.log 2>&1 < /dev/null & echo "KWIN_PID:$!"; sleep 6; DISPLAY=:99 xdotool search --onlyvisible "" 2>/dev/null | head -3; echo "wm-check-done $(date '+%H:%M:%S')"; tail -2 /tmp/opencode/kwin99.log
+18:24:12
+XVFB_PID:947549
+KWIN_PID:947585
+1293
+2097162
+wm-check-done 18:24:21
+Virtual Machine:                        no
+kwin_platform_x11_standalone: glSwapInterval is unsupported
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; rm -rf /tmp/opencode/v55-nested-xdg; mkdir -p /tmp/opencode/v55-nested-xdg; date '+%H:%M:%S'; DISPLAY=:99 XDG_RUNTIME_DIR=/tmp/opencode/xdg-run99 XDG_CURRENT_DESKTOP=KDE XDG_DATA_HOME=/tmp/opencode/v55-nested-xdg COMPRESSO_GPUI_PRODUCT=1 setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-nested-v55.log 2>&1 < /dev/null & echo "GPUI_PID:$!"; sleep 14; DISPLAY=:99 xdotool search --name "CompressO" 2>/dev/null | head -3; ps -eo pid,ppid,cmd | grep -E 'compresso-gpui-spike|target/debug/compress[O]' | grep -v grep | head -5; ls /tmp/opencode/v55-nested-xdg/com.compresso.app/ 2>/dev/null | head -6; tail -3 /tmp/opencode/gpui-nested-v55.log
+18:24:28
+GPUI_PID:947715
+8388609
+4194305
+ 947715  947706 gpui-app/target/debug/compresso-gpui-spike
+ 947771  947715 src-tauri/target/debug/compressO --background
+assets
+cli-settings.json
+cli.sock
+logs
+tools
+> build · muse-ember-1.1-free
+Product GPUI up on :99 with self-spawned backend (ppid verified). Issuing real WM close and timing exit.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; T0=$(date +%s); DISPLAY=:99 xdotool windowclose 4194305; echo "close sent"; for i in $(seq 1 40); do kill -0 947715 2>/dev/null || { echo "GPUI EXITED after $(( $(date +%s) - T0 ))s (poll $i)"; break; }; sleep 0.5; done; kill -0 947715 2>/dev/null && echo "GPUI STILL ALIVE after 20s"; ps -eo pid,ppid,stat,cmd | grep -E '947715|947771' | grep -v grep; echo ---LOG---; cat /tmp/opencode/gpui-nested-v55.log; echo ---; ls /tmp/opencode/v55-nested-xdg/com.compresso.app/window-state.json 2>/dev/null && cat /tmp/opencode/v55-nested-xdg/com.compresso.app/window-state.json; find /tmp/opencode/v55-nested-xdg -name "window-state.json" 2>/dev/null
+18:24:46
+close sent
+GPUI STILL ALIVE after 20s
+ 947715     721 Ssl  gpui-app/target/debug/compresso-gpui-spike
+ 947771  947715 Sl   src-tauri/target/debug/compressO --background
+---LOG---
+---
+> build · muse-ember-1.1-free
+Reproduced: >20s hang, backend never SIGTERMed, log empty. Inspecting window state and stuck threads.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; DISPLAY=:99 xdotool search --onlyvisible "" 2>/dev/null | while read w; do echo "WID $w name='$(DISPLAY=:99 xdotool getwindowname $w 2>/dev/null)'"; done | head -6; which gdb; cat /proc/947715/status | grep -E "Threads|State"; for t in /proc/947715/task/*; do echo "tid $(basename $t) state=$(awk '{print $3}' $t/stat 2>/dev/null) wchan=$(cat $t/wchan 2>/dev/null)"; done | head -12
+WID 1293 name=''
+WID 2097162 name=''
+/usr/bin/gdb
+State:	S (sleeping)
+Threads:	54
+tid 947715 state=S wchan=do_epoll_wait
+tid 947717 state=S wchan=__skb_wait_for_more_packets
+tid 947718 state=S wchan=futex_wait_queue
+tid 947719 state=S wchan=futex_wait_queue
+tid 947720 state=S wchan=futex_wait_queue
+tid 947721 state=S wchan=futex_wait_queue
+tid 947722 state=S wchan=futex_wait_queue
+tid 947723 state=S wchan=futex_wait_queue
+tid 947724 state=S wchan=futex_wait_queue
+tid 947725 state=S wchan=futex_wait_queue
+tid 947726 state=S wchan=do_epoll_wait
+tid 947727 state=S wchan=futex_wait_queue
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; timeout 60 gdb -p 947715 -batch -ex "set pagination off" -ex "thread apply 1 bt 18" -ex "info threads" 2>&1 | tail -45
+11   Thread 0x7f682b1f86c0 (LWP 947726) "Timer"           0x000055f93caf93ee in rustix::backend::arch::asm::syscall5 () at /home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rustix-1.1.6/src/backend/linux_raw/arch/x86_64.rs:202
+  12   Thread 0x7f682aef66c0 (LWP 947727) "smol-1"          0x00007f68309d4829 in syscall () from /lib/x86_64-linux-gnu/libc.so.6
+  13   Thread 0x7f682acf56c0 (LWP 947728) "blocking-1"      0x00007f68309d4829 in syscall () from /lib/x86_64-linux-gnu/libc.so.6
+  14   Thread 0x7f682aaf46c0 (LWP 947729) "blocking-2"      0x00007f68309d4829 in syscall () from /lib/x86_64-linux-gnu/libc.so.6
+  15   Thread 0x7f682a8f36c0 (LWP 947730) "async-io"        0x00007f68309d4829 in syscall () from /lib/x86_64-linux-gnu/libc.so.6
+  16   Thread 0x7f682a6f26c0 (LWP 947731) "zbus::Connectio" 0x00007f68309d4829 in syscall () from /lib/x86_64-linux-gnu/libc.so.6
+  17   Thread 0x7f682a4f16c0 (LWP 947732) "zbus::Connectio" 0x000055f93caf93ee in rustix::backend::arch::asm::syscall5 () at /home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rustix-1.1.6/src/backend/linux_raw/arch/x86_64.rs:202
+  18   Thread 0x7f682a2f06c0 (LWP 947733) "Clipboard"       0x000055f93af5dffe in rustix::backend::arch::asm::syscall5 () at /home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rustix-1.1.6/src/backend/linux_raw/arch/x86_64.rs:202
+  19   Thread 0x7f67d7fff6c0 (LWP 947734) "llvmpipe-0"      0x00007f6830958f16 in ?? () from /lib/x86_64-linux-gnu/libc.so.6
+  20   Thread 0x7f67d77fe6c0 (LWP 947735) "llvmpipe-1"      0x00007f6830958f16 in ?? () from /lib/x86_64-linux-gnu/libc.so.6
+  21   Thread 0x7f67d6ffd6c0 (LWP 947736) "llvmpipe-2"      0x00007f6830958f16 in ?? () from /lib/x86_64-linux-gnu/libc.so.6
+  22   Thread 0x7f67d67fc6c0 (LWP 947737) "llvmpipe-3"      0x00007f6830958f16 in ?? () from /lib/x86_64-linux-gnu/libc.so.6
+  23   Thread 0x7f67d5ffb6c0 (LWP 947738) "llvmpipe-4"      0x00007f6830958f16 in ?? () from /lib/x86_64-linux-gnu/libc.so.6
+  24   Thread 0x7f67d57fa6c0 (LWP 947739) "llvmpipe-5"      0x00007f6830958f16 in ?? () from /lib/x86_64-linux-gnu/libc.so.6
+  25   Thread 0x7f67d4ff96c0 (LWP 947740) "llvmpipe-6"      0x00007f6830958f16 in ?? () from /lib/x86_64-linux-gnu/libc.so.6
+  26   Thread 0x7f67cffff6c0 (LWP 947741) "llvmpipe-7"      0x00007f6830958f16 in ?? () from /lib/x86_64-linux-gnu/libc.so.6
+  27   Thread 0x7f67cf7fe6c0 (LWP 947742) "compresso-gpui-" 0x00007f6830958f16 in ?? () from /lib/x86_64-linux-gnu/libc.so.6
+  28   Thread 0x7f67ceffd6c0 (LWP 947743) "compresso-gpui-" 0x00007f6830958f16 in ?? () from /lib/x86_64-linux-gnu/libc.so.6
+  29   Thread 0x7f67ce7fc6c0 (LWP 947744) "compresso-gpui-" 0x00007f6830958f16 in ?? () from /lib/x86_64-linux-gnu/libc.so.6
+  30   Thread 0x7f67cdffb6c0 (LWP 947745) "compresso-gpui-" 0x00007f6830958f16 in ?? () from /lib/x86_64-linux-gnu/libc.so.6
+  31   Thread 0x7f67cd7fa6c0 (LWP 947746) "compresso-gpui-" 0x00007f6830958f16 in ?? () from /lib/x86_64-linux-gnu/libc.so.6
+  32   Thread 0x7f67ccff96c0 (LWP 947747) "compresso-gpui-" 0x00007f6830958f16 in ?? () from /lib/x86_64-linux-gnu/libc.so.6
+  33   Thread 0x7f67affff6c0 (LWP 947748) "compresso-gpui-" 0x00007f6830958f16 in ?? () from /lib/x86_64-linux-gnu/libc.so.6
+  34   Thread 0x7f67af7fe6c0 (LWP 947749) "compresso-gpui-" 0x00007f6830958f16 in ?? () from /lib/x86_64-linux-gnu/libc.so.6
+  35   Thread 0x7f67aeffd6c0 (LWP 947750) "compres:disk$0"  0x00007f6830958f16 in ?? () from /lib/x86_64-linux-gnu/libc.so.6
+  36   Thread 0x7f67ae7fc6c0 (LWP 947751) "compresso-gpui-" 0x00007f6830958f16 in ?? () from /lib/x86_64-linux-gnu/libc.so.6
+  37   Thread 0x7f67adffb6c0 (LWP 947752) "llvmpipe-0"      0x00007f6830958f16 in ?? () from /lib/x86_64-linux-gnu/libc.so.6
+  38   Thread 0x7f67ad7fa6c0 (LWP 947753) "llvmpipe-1"      0x00007f6830958f16 in ?? () from /lib/x86_64-linux-gnu/libc.so.6
+  39   Thread 0x7f67acff96c0 (LWP 947754) "llvmpipe-2"      0x00007f6830958f16 in ?? () from /lib/x86_64-linux-gnu/libc.so.6
+  40   Thread 0x7f677ffff6c0 (LWP 947755) "llvmpipe-3"      0x00007f6830958f16 in ?? () from /lib/x86_64-linux-gnu/libc.so.6
+  41   Thread 0x7f6777fff6c0 (LWP 947756) "llvmpipe-4"      0x00007f6830958f16 in ?? () from /lib/x86_64-linux-gnu/libc.so.6
+  42   Thread 0x7f676f7fe6c0 (LWP 947757) "llvmpipe-5"      0x00007f6830958f16 in ?? () from /lib/x86_64-linux-gnu/libc.so.6
+  43   Thread 0x7f676effd6c0 (LWP 947758) "llvmpipe-6"      0x00007f6830958f16 in ?? () from /lib/x86_64-linux-gnu/libc.so.6
+  44   Thread 0x7f677f7fe6c0 (LWP 947759) "llvmpipe-7"      0x00007f6830958f16 in ?? () from /lib/x86_64-linux-gnu/libc.so.6
+  45   Thread 0x7f677effd6c0 (LWP 947760) "compresso-gpui-" 0x00007f6830958f16 in ?? () from /lib/x86_64-linux-gnu/libc.so.6
+  46   Thread 0x7f677e7fc6c0 (LWP 947761) "compresso-gpui-" 0x00007f6830958f16 in ?? () from /lib/x86_64-linux-gnu/libc.so.6
+  47   Thread 0x7f677dffb6c0 (LWP 947762) "compresso-gpui-" 0x00007f6830958f16 in ?? () from /lib/x86_64-linux-gnu/libc.so.6
+  48   Thread 0x7f677d7fa6c0 (LWP 947763) "compresso-gpui-" 0x00007f6830958f16 in ?? () from /lib/x86_64-linux-gnu/libc.so.6
+  49   Thread 0x7f677cff96c0 (LWP 947764) "compresso-gpui-" 0x00007f6830958f16 in ?? () from /lib/x86_64-linux-gnu/libc.so.6
+  50   Thread 0x7f67777fe6c0 (LWP 947765) "compresso-gpui-" 0x00007f6830958f16 in ?? () from /lib/x86_64-linux-gnu/libc.so.6
+  51   Thread 0x7f6776ffd6c0 (LWP 947766) "compresso-gpui-" 0x00007f6830958f16 in ?? () from /lib/x86_64-linux-gnu/libc.so.6
+  52   Thread 0x7f67767fc6c0 (LWP 947767) "compresso-gpui-" 0x00007f6830958f16 in ?? () from /lib/x86_64-linux-gnu/libc.so.6
+  53   Thread 0x7f6775ffb6c0 (LWP 947768) "compres:disk$0"  0x00007f6830958f16 in ?? () from /lib/x86_64-linux-gnu/libc.so.6
+  54   Thread 0x7f67cc4316c0 (LWP 947770) "compresso-gpui-" 0x00007f68309d4829 in syscall () from /lib/x86_64-linux-gnu/libc.so.6
+[Inferior 1 (process 947715) detached]
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; timeout 60 gdb -p 947715 -batch -ex "set pagination off" -ex "thread 1" -ex "bt 22" > /tmp/opencode/gdb-main-v55.txt 2>&1; head -40 /tmp/opencode/gdb-main-v55.txt
+[New LWP 947717]
+[New LWP 947718]
+[New LWP 947719]
+[New LWP 947720]
+[New LWP 947721]
+[New LWP 947722]
+[New LWP 947723]
+[New LWP 947724]
+[New LWP 947725]
+[New LWP 947726]
+[New LWP 947727]
+[New LWP 947728]
+[New LWP 947729]
+[New LWP 947730]
+[New LWP 947731]
+[New LWP 947732]
+[New LWP 947733]
+[New LWP 947734]
+[New LWP 947735]
+[New LWP 947736]
+[New LWP 947737]
+[New LWP 947738]
+[New LWP 947739]
+[New LWP 947740]
+[New LWP 947741]
+[New LWP 947742]
+[New LWP 947743]
+[New LWP 947744]
+[New LWP 947745]
+[New LWP 947746]
+[New LWP 947747]
+[New LWP 947748]
+[New LWP 947749]
+[New LWP 947750]
+[New LWP 947751]
+[New LWP 947752]
+[New LWP 947753]
+[New LWP 947754]
+[New LWP 947755]
+[New LWP 947756]
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -A30 "^#0" /tmp/opencode/gdb-main-v55.txt | head -35
+#0  0x000055f93caf93ee in rustix::backend::arch::asm::syscall5 () at /home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rustix-1.1.6/src/backend/linux_raw/arch/x86_64.rs:202
+202	    asm!(
+#0  0x000055f93caf93ee in rustix::backend::arch::asm::syscall5 () at /home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rustix-1.1.6/src/backend/linux_raw/arch/x86_64.rs:202
+#1  0x000055f93caf99bd in rustix::backend::event::syscalls::epoll_wait () at /home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rustix-1.1.6/src/backend/linux_raw/arch/mod.rs:117
+#2  0x000055f93caf5b28 in rustix::event::epoll::wait<&std::os::fd::owned::OwnedFd, rustix::buffer::SpareCapacity<rustix::event::epoll::Event>> () at /home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rustix-1.1.6/src/event/epoll.rs:215
+#3  0x000055f93caf6d6e in polling::epoll::Poller::wait_deadline () at src/epoll.rs:223
+#4  0x000055f93caf82ac in polling::Poller::wait_impl () at src/lib.rs:758
+#5  0x000055f93caf817a in polling::Poller::wait () at src/lib.rs:736
+#6  0x000055f93af47713 in calloop::sys::Poll::poll () at src/sys.rs:237
+#7  0x000055f93a7246c9 in calloop::loop_logic::EventLoop::dispatch_events<()> () at /home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/calloop-0.14.5/src/loop_logic.rs:469
+#8  0x000055f93a6feaa1 in calloop::loop_logic::EventLoop::dispatch<(), core::option::Option<core::time::Duration>> () at /home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/calloop-0.14.5/src/loop_logic.rs:632
+#9  0x000055f93a6fe967 in calloop::loop_logic::EventLoop::run<(), gpui_linux::linux::platform::{impl#3}::run::{closure_env#0}, core::option::Option<core::time::Duration>> () at /home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/calloop-0.14.5/src/loop_logic.rs:669
+#10 0x000055f93a84f2e7 in gpui_linux::linux::platform::{impl#3}::run () at src/linux/platform.rs:676
+#11 0x000055f939a1f4f3 in gpui::app::Application::run<compresso_gpui_spike::main::{closure_env#0}> () at /home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs:324
+#12 0x000055f939afddf3 in compresso_gpui_spike::main () at src/main.rs:2510
+#13 0x000055f939a7b3a3 in core::ops::function::FnOnce::call_once<fn(), ()> () at /rustc/3839a756d1176bb00e7013adf66e7319e3a2e0e4/library/core/src/ops/function.rs:250
+#14 0x000055f939bf5c76 in std::sys::backtrace::__rust_begin_short_backtrace<fn(), ()> () at /rustc/3839a756d1176bb00e7013adf66e7319e3a2e0e4/library/std/src/sys/backtrace.rs:166
+#15 0x000055f9399fed59 in std::rt::lang_start::{closure#0}<()> () at /rustc/3839a756d1176bb00e7013adf66e7319e3a2e0e4/library/std/src/rt.rs:206
+#16 0x000055f93df90fc5 in core::ops::function::impls::{impl#2}::call_once<(), (dyn core::ops::function::Fn<(), Output=i32> + core::marker::Sync + core::panic::unwind_safe::RefUnwindSafe)> () at library/core/src/ops/function.rs:287
+#17 std::panicking::catch_unwind::do_call<&(dyn core::ops::function::Fn<(), Output=i32> + core::marker::Sync + core::panic::unwind_safe::RefUnwindSafe), i32> () at library/std/src/panicking.rs:583
+#18 std::panicking::catch_unwind<i32, &(dyn core::ops::function::Fn<(), Output=i32> + core::marker::Sync + core::panic::unwind_safe::RefUnwindSafe)> () at library/std/src/panicking.rs:551
+#19 std::panic::catch_unwind<&(dyn core::ops::function::Fn<(), Output=i32> + core::marker::Sync + core::panic::unwind_safe::RefUnwindSafe), i32> () at library/std/src/panic.rs:359
+#20 std::rt::lang_start_internal::{closure#0} () at library/std/src/rt.rs:175
+#21 std::panicking::catch_unwind::do_call<std::rt::lang_start_internal::{closure_env#0}, isize> () at library/std/src/panicking.rs:583
+[Inferior 1 (process 947715) detached]
+> build · muse-ember-1.1-free
+Main thread idles in calloop epoll — stop() never fired. Two windows existed at launch; checking for a surviving hidden window keeping the loop alive.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; DISPLAY=:99 xdotool search --all --onlyvisible "" 2>/dev/null | while read w; do echo "WID $w name='$(DISPLAY=:99 xdotool getwindowname $w 2>/dev/null)' geom=$(DISPLAY=:99 xdotool getwindowgeometry $w 2>/dev/null | grep -E "Position|Geometry" | tr '\n' ' ')"; done; echo ---8388609---; DISPLAY=:99 xdotool getwindowname 8388609 2>&1; DISPLAY=:99 xdotool getwindowgeometry 8388609 2>&1 | head -3; echo ---; grep -n "open_window\|preparation\|Preparation" gpui-app/src/main.rs | head -15
+WID 1293 name='' geom=  Position: 0,0 (screen: 0)   Geometry: 1920x1080 
+WID 2097162 name='' geom=  Position: -1,-1 (screen: 0)   Geometry: 1x1 
+---8388609---
+compressO
+Window 8388609
+  Position: 10,10 (screen: 0)
+  Geometry: 10x10
+---
+5://! gpui_kit::open_window(...) })`. The window content is wrapped in
+55:/// Real app has separate windows (main/tray/preparation) — spike keeps one.
+173:    /// Preparation surface (v44): latest hello tools snapshot.
+1476:        // preparation panel progress tracks the hello payload.
+2198:        // Preparation surface (v44): keep polling hello tools
+2308:                        // v44 Preparation surface: hello tools
+2520:            // gpui-kit 0.13 open_window returns Task<Result<..>> (lib.rs);
+2545:            gpui_kit::open_window(window_options, cx, |window, cx| {
+> build · muse-ember-1.1-free
+A hidden 10×10 "compressO" window survives main close — `quit_on_empty` never fires, and should_close never ran. Looking for a window-closed observer hook.
+[0m$ [0mA=~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src; grep -n "window_closed_observers\|on_window_closed\|WindowClosed" $A/app.rs $A/window.rs | head -15; echo ===; grep -rn "WM_DELETE_WINDOW\|WM_PROTOCOLS" ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-linux-0.1.22/src/linux/x11/*.rs | head -10; echo ===; grep -rn "8388609\|10x10\|new_window.*10\|hidden window\|dummy" gpui-app/src/main.rs | head -5; sed -n '2510,2560p' gpui-app/src/main.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs:471:type WindowClosedHandler = Box<dyn FnMut(&mut App, WindowId)>;
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs:535:    /// Use [`QuitMode::Explicit`] on macOS and [`QuitMode::LastWindowClosed`] on other platforms.
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs:539:    LastWindowClosed,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs:1015:    pub(crate) window_closed_observers: SingleSubscriberSet<WindowClosedHandler>,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs:1173:                window_closed_observers: SingleSubscriberSet::new(),
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs:3146:    pub fn on_window_closed(
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs:3150:        self.window_closed_observers.insert(Box::new(on_closed))
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs:3594:                    cx.window_closed_observers.clone().retain(|callback| {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs:3601:                        QuitMode::LastWindowClosed => true,
+===
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-linux-0.1.22/src/linux/x11/client.rs:922:                let delete_window_atom = self.0.borrow().atoms.WM_DELETE_WINDOW;
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-linux-0.1.22/src/linux/x11/window.rs:58:        WM_PROTOCOLS,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-linux-0.1.22/src/linux/x11/window.rs:59:        WM_DELETE_WINDOW,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-linux-0.1.22/src/linux/x11/window.rs:698:                    atoms.WM_PROTOCOLS,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-linux-0.1.22/src/linux/x11/window.rs:700:                    &[atoms.WM_DELETE_WINDOW, atoms._NET_WM_SYNC_REQUEST],
+===
+108:/// at 100% → completed). No timer/process: dummy data only.
+135:    /// empty for the built-in dummy rows).
+166:    /// proves live-app reachability or explains the dummy fallback.
+317:    /// Live preset list from the backend probe (v29); empty → dummy strip.
+453:    pub playhead: f32, // 0.0..=1.0 fraction of the dummy timeline
+        .run(move |cx| {
+            gpui_kit::init(cx);
+            // Platform menus for the AppMenuBar spike (v12 batch5):
+            // unnamed-action items reuse Quit (harmless in spike).
+            cx.set_menus(vec![
+                Menu::new("File").items(vec![MenuItem::action("Quit spike", Quit)]),
+                Menu::new("View").items(vec![MenuItem::action("About (spike)", Quit)]),
+            ]);
+            theme::apply(cx);
+            cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
+            // gpui-kit 0.13 open_window returns Task<Result<..>> (lib.rs);
+            // detach_and_log_err is the documented pattern (component example).
+            // v49: sane window title in product mode only; the
+            // default spike path keeps WindowOptions::default().
+            let mut window_options = WindowOptions::default();
+            if product_mode() {
+                if let Some(tb) = window_options.titlebar.as_mut() {
+                    tb.title = Some("CompressO".into());
+                }
+            }
+            // v52: restore last window bounds when present; with
+            // no saved state this stays WindowOptions::default().
+            if let Some(saved) = crate::bridge::load_window_state() {
+                let bounds = Bounds::new(
+                    point(px(saved.x), px(saved.y)),
+                    size(px(saved.w), px(saved.h)),
+                );
+                window_options.window_bounds = Some(if saved.fullscreen {
+                    WindowBounds::Fullscreen(bounds)
+                } else if saved.maximized {
+                    WindowBounds::Maximized(bounds)
+                } else {
+                    WindowBounds::Windowed(bounds)
+                });
+            }
+            gpui_kit::open_window(window_options, cx, |window, cx| {
+                let view = cx.new(|cx| AppView::new(window, cx, single_rx));
+                view.update(cx, |v, cx| v.start_stream_timer(cx));
+                // v52: focus root so global shortcut handler gets keys.
+                view.update(cx, |v, cx| v.root_focus.focus(window, cx));
+                cx.new(|cx| Root::new(view, window, cx))
+            })
+            .detach_and_log_err(cx);
+        });
+}
+> build · muse-ember-1.1-free
+`App::on_window_closed` exists — that's the reliable hook. First decisive test: close the surviving 10×10 window and see if the process exits.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; DISPLAY=:99 xdotool windowclose 8388609 2>&1; sleep 3; ps -p 947715 -o pid,stat,etime 2>/dev/null || echo "GPUI EXITED after closing 2nd window"; cat /tmp/opencode/gpui-nested-v55.log; ps -eo pid,ppid,stat,cmd | grep -E '947771' | grep -v grep
+18:25:59
+    PID STAT     ELAPSED
+ 947715 Ssl        01:34
+ 947771  947715 Sl   src-tauri/target/debug/compressO --background
+> build · muse-ember-1.1-free
+Still alive after closing both windows. Reading the X11 DestroyNotify/drop path to see if app-level removal ever fires.
+[0m$ [0mL=~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-linux-0.1.22/src/linux; grep -n "DestroyNotify\|UnmapNotify\|drop_window\|fn close" $L/x11/client.rs $L/x11/window.rs | head -16; sed -n "$(grep -n 'DestroyNotify' $L/x11/client.rs | head -1 | cut -d: -f1),+14p" $L/x11/client.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-linux-0.1.22/src/linux/x11/client.rs:256:    pub fn drop_window(&self, x_window: u32) {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-linux-0.1.22/src/linux/x11/client.rs:898:            Event::UnmapNotify(event) => {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-linux-0.1.22/src/linux/x11/client.rs:927:                        // Rest of the close logic is handled in drop_window()
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-linux-0.1.22/src/linux/x11/window.rs:921:        client.drop_window(self.0.x_window);
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-linux-0.1.22/src/linux/x11/window.rs:1194:    pub fn close(&self) {
+sed: -e expression #1, char 1: unknown command: `,'
+> build · muse-ember-1.1-free
+[0m$ [0mL=~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-linux-0.1.22/src/linux; sed -n '256,300p' $L/x11/client.rs; echo ===892-905===; sed -n '892,905p' $L/x11/client.rs; echo ===window1194===; sed -n '1190,1215p' $L/x11/window.rs; grep -n "Destroy" $L/x11/client.rs | head -5
+pub fn drop_window(&self, x_window: u32) {
+        let Some(client) = self.get_client() else {
+            return;
+        };
+        let mut state = client.0.borrow_mut();
+
+        if let Some(window_ref) = state.windows.remove(&x_window)
+            && let Some(RefreshState::PeriodicRefresh {
+                event_loop_token, ..
+            }) = window_ref.refresh_state
+        {
+            state.loop_handle.remove(event_loop_token);
+        }
+        if state.mouse_focused_window == Some(x_window) {
+            state.mouse_focused_window = None;
+        }
+        if state.keyboard_focused_window == Some(x_window) {
+            state.keyboard_focused_window = None;
+        }
+        if state.cursor_hidden_window == Some(x_window) {
+            state.cursor_hidden_window = None;
+        }
+        state.cursor_styles.remove(&x_window);
+    }
+
+    pub fn update_ime_position(&self, bounds: Bounds<Pixels>) {
+        let Some(client) = self.get_client() else {
+            return;
+        };
+        let mut state = client.0.borrow_mut();
+        if state.composing || state.ximc.is_none() {
+            return;
+        }
+
+        let Some(mut ximc) = state.ximc.take() else {
+            log::error!("bug: xim connection not set");
+            return;
+        };
+        let Some(xim_handler) = state.xim_handler.take() else {
+            log::error!("bug: xim handler not set");
+            state.ximc = Some(ximc);
+            return;
+        };
+        let scaled_bounds = bounds.scale(state.scale_factor);
+        let ic_attributes = ximc
+===892-905===
+            .or_else(|| crate::fast::composition::x11::input_window(win))
+    }
+
+    fn handle_event(&self, event: Event) -> Option<()> {
+        crate::fast::composition::x11::observe_stacking(&self.0.borrow().xcb_connection, &event);
+        match event {
+            Event::UnmapNotify(event) => {
+                let mut state = self.0.borrow_mut();
+                if let Some(window_ref) = state.windows.get_mut(&event.window) {
+                    window_ref.is_mapped = false;
+                }
+                handle_visibility_changed(state, event.window);
+            }
+            Event::MapNotify(event) => {
+===window1194===
+        let state = self.state.borrow();
+        !state.children.is_empty()
+    }
+
+    pub fn close(&self) {
+        let state = self.state.borrow();
+        let client = state.client.clone();
+        let children = state.children.clone();
+        drop(state);
+
+        if let Some(client) = client.get_client() {
+            for child in children {
+                if let Some(child_window) = client.get_window(child) {
+                    child_window.close();
+                }
+            }
+        }
+
+        let mut callbacks = self.callbacks.borrow_mut();
+        if let Some(fun) = callbacks.close.take() {
+            fun()
+        }
+    }
+
+    pub fn refresh(&self, mut request_frame_options: RequestFrameOptions) {
+        let callback = self.callbacks.borrow_mut().request_frame.take();
+> build · muse-ember-1.1-free
+No DestroyNotify handling upstream — externally destroyed windows leak in-app. Checking when WM_PROTOCOLS is actually set, and cleaning up the stuck pair.
+[0m$ [0mL=~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-linux-0.1.22/src/linux; sed -n '680,715p' $L/x11/window.rs; grep -n "fn new\|change_property\|WM_PROTOCOLS" $L/x11/window.rs | head -12
+// while the dialog is open).
+                check_reply(
+                    || "X11 ChangeProperty32 setting modal state for dialog window failed.",
+                    xcb.change_property32(
+                        xproto::PropMode::REPLACE,
+                        x_window,
+                        atoms._NET_WM_STATE,
+                        xproto::AtomEnum::ATOM,
+                        &[atoms._NET_WM_STATE_MODAL],
+                    ),
+                )?;
+            }
+
+            check_reply(
+                || "X11 ChangeProperty32 setting protocols failed.",
+                xcb.change_property32(
+                    xproto::PropMode::REPLACE,
+                    x_window,
+                    atoms.WM_PROTOCOLS,
+                    xproto::AtomEnum::ATOM,
+                    &[atoms.WM_DELETE_WINDOW, atoms._NET_WM_SYNC_REQUEST],
+                ),
+            )?;
+
+            get_reply(
+                || "X11 sync protocol initialize failed.",
+                sync::initialize(xcb, 3, 1),
+            )?;
+            let sync_request_counter = xcb.generate_id()?;
+            check_reply(
+                || "X11 sync CreateCounter failed.",
+                sync::create_counter(xcb, sync_request_counter, sync::Int64 { lo: 0, hi: 0 }),
+            )?;
+
+            check_reply(
+                || "X11 ChangeProperty32 setting sync request counter failed.",
+58:        WM_PROTOCOLS,
+465:    pub fn new(
+575:                xcb.change_property32(
+602:                    xcb.change_property8(
+612:                    xcb.change_property8(
+625:                    xcb.change_property32(
+643:                        xcb.change_property32(
+669:                    xcb.change_property32(
+683:                    xcb.change_property32(
+695:                xcb.change_property32(
+698:                    atoms.WM_PROTOCOLS,
+716:                xcb.change_property32(
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; kill -TERM 947715 2>/dev/null; sleep 3; ps -p 947715 -o pid,stat 2>/dev/null || echo "GPUI gone (SIGTERM)"; ps -p 947771 -o pid,ppid,stat 2>/dev/null || echo "backend gone (PDEATHSIG/reap)"; tail -3 /tmp/opencode/gpui-nested-v55.log
+PID STAT
+GPUI gone (SIGTERM)
+    PID    PPID STAT
+backend gone (PDEATHSIG/reap)
+> build · muse-ember-1.1-free
+WM_DELETE is advertised at creation, yet kwin destroyed without delivery here. Relaunching nested to xprop the protocols and try a real decoration-button click.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 18:28 — v55 item1 REPRODUCED nested (:99 kwin): xdotool windowclose destroyed main window, GPUI alive >20s, spawned backend never SIGTERMed, lifecycle log EMPTY -> on_window_should_close never ran. gdb main thread: idle in calloop epoll_wait inside platform run (stop() never called). Source: gpui-fast-linux x11 client has NO DestroyNotify handling (grep empty) -> externally destroyed X window leaks in cx.windows, quit_on_empty + observers never fire. WM_DELETE_WINDOW IS advertised (x11/window.rs WM_PROTOCOLS set in new()) yet kwin destroyed without delivery here. A second hidden 10x10 "compressO" X window exists (not only-visible). Closing it too still no exit. SIGTERM cleanup verified (backend PDEATHSIG). Next: xprop + decoration-click test; fix design = should_close + on_window_closed observers (reap+save -> backstop exit thread) + Linux watchdog polling _NET_WM_PID existence (x11rb already in tree) for the destroy-leak path.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 18:28 — v55 repro: nested WM close destroys window w/o should_close delivery; platform leaks window (no DestroyNotify handling upstream); loop immortal in epoll. Relaunching to xprop protocols + decoration-click test.
+EOF
+DISPLAY=:99 XDG_RUNTIME_DIR=/tmp/opencode/xdg-run99 XDG_CURRENT_DESKTOP=KDE XDG_DATA_HOME=/tmp/opencode/v55-nested-xdg COMPRESSO_GPUI_PRODUCT=1 setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-nested-v55b.log 2>&1 < /dev/null & echo "GPUI_PID:$!"; sleep 14; WID=$(DISPLAY=:99 xdotool search --name "CompressO" | head -1); echo "WID=$WID"; DISPLAY=:99 xdotool getwindowgeometry $WID; DISPLAY=:99 xprop -id $WID WM_PROTOCOLS _NET_WM_PID WM_NAME 2>&1 | head -8; import -display :99 -window root /tmp/opencode/v55-nested-pre.png; echo shot-pre
+18:26:54
+GPUI_PID:949512
+WID=8388609
+Window 8388609
+  Position: 10,10 (screen: 0)
+  Geometry: 10x10
+WM_PROTOCOLS(ATOM): protocols  WM_DELETE_WINDOW, WM_TAKE_FOCUS, _NET_WM_PING
+_NET_WM_PID(CARDINAL) = 949568
+WM_NAME(STRING) = "compressO"
+shot-pre
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; for w in $(DISPLAY=:99 xdotool search --name "compressO" 2>/dev/null); do echo "== WID $w"; DISPLAY=:99 xdotool getwindowgeometry $w | grep -E "Position|Geometry"; DISPLAY=:99 xprop -id $w WM_PROTOCOLS _NET_WM_PID 2>&1 | head -3; done; ps -eo pid,ppid,cmd | grep -E '9495|compresso-gpui-spike|target/debug/compress[O]' | grep -v grep | head -5
+== WID 8388609
+  Position: 10,10 (screen: 0)
+  Geometry: 10x10
+WM_PROTOCOLS(ATOM): protocols  WM_DELETE_WINDOW, WM_TAKE_FOCUS, _NET_WM_PING
+_NET_WM_PID(CARDINAL) = 949568
+== WID 4194305
+  Position: 0,41 (screen: 0)
+  Geometry: 1920x1039
+WM_PROTOCOLS(ATOM): protocols  WM_DELETE_WINDOW, _NET_WM_SYNC_REQUEST
+_NET_WM_PID(CARDINAL) = 949512
+ 949512     721 gpui-app/target/debug/compresso-gpui-spike
+ 949568  949512 src-tauri/target/debug/compressO --background
+> build · muse-ember-1.1-free
+Mystery solved: the 10×10 window is the *backend's* hidden Tauri window. Main window has correct WM_DELETE protocols. Viewing the pre-close shot to click kwin's decoration close button.
+[0m→ [0mRead /tmp/opencode/v55-nested-pre.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; T0=$(date +%s); DISPLAY=:99 xdotool mousemove 1902 19 click 1; echo "decoration X clicked"; for i in $(seq 1 40); do kill -0 949512 2>/dev/null || { echo "GPUI EXITED after $(( $(date +%s) - T0 ))s"; break; }; sleep 0.5; done; kill -0 949512 2>/dev/null && echo "GPUI STILL ALIVE after 20s"; ps -eo pid,ppid,stat,cmd | grep -E '949512|949568' | grep -v grep; echo ---LOG---; cat /tmp/opencode/gpui-nested-v55b.log; echo ---ENDLOG---
+18:27:23
+decoration X clicked
+GPUI EXITED after 2s
+---LOG---
+lifecycle: on_window_should_close fired
+lifecycle: reaped spawned backend pid 949568 (SIGTERM)
+---ENDLOG---
+> build · muse-ember-1.1-free
+Decoration click works: should_close fired, backend reaped, exit in ~2s. The xdotool `_NET_CLOSE_WINDOW` destroy path is the leak to cover. Checking window-state proof + x11rb version for the watchdog design.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; find /tmp/opencode/v55-nested-xdg -name "window-state.json" -exec cat {} \; ; echo; grep -A2 'name = "x11rb"' gpui-app/Cargo.lock | head -3; sed -n '3140,3155p' ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs; grep -n "fn window_bounds\|fn is_visible" ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/window.rs | head -4
+name = "x11rb"
+version = "0.13.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+            true
+        }))
+    }
+
+    /// Register a callback to be invoked when a window is closed
+    /// The window is no longer accessible at the point this callback is invoked.
+    pub fn on_window_closed(
+        &self,
+        on_closed: impl FnMut(&mut App, WindowId) + 'static,
+    ) -> Subscription {
+        self.window_closed_observers.insert(Box::new(on_closed))
+    }
+
+    pub(crate) fn clear_pending_keystrokes(&mut self) {
+        for window in self.windows() {
+            window
+2931:    pub fn is_visible(&self) -> bool {
+3149:    pub fn window_bounds(&self) -> WindowBounds {
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '950,970p' gpui-app/src/bridge.rs; find ~/.local/share ~/.cache /tmp/opencode/v55-nested-xdg -name "window-state.json" -newermt "2026-12-10 18:20" 2>/dev/null | head -4; ls -lt ~/.local/share/com.compresso.app/window-state.json 2>/dev/null; ls -lt ~/.cache/com.compresso.app/window-state.json 2>/dev/null
+/// window-state.json. Mirrors the real app's Tauri window-state.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SavedWindowBounds {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+    pub maximized: bool,
+    pub fullscreen: bool,
+}
+
+pub fn window_state_path() -> std::path::PathBuf {
+    xdg_config_home()
+        .join("compresso-gpui")
+        .join("window-state.json")
+}
+
+pub fn load_window_state() -> Option<SavedWindowBounds> {
+    let raw = std::fs::read_to_string(window_state_path()).ok()?;
+    let v: serde_json::Value = serde_json::from_str(&raw).ok()?;
+    let saved = SavedWindowBounds {
+> build · muse-ember-1.1-free
+[0m$ [0mls -lt ~/.config/compresso-gpui/ 2>/dev/null; cat ~/.config/compresso-gpui/window-state.json 2>/dev/null; echo; date '+%H:%M:%S'
+total 4
+-rw-r--r-- 1 niraj niraj 76 Dec 10 18:27 window-state.json
+{"x":0.0,"y":41.0,"w":1920.0,"h":1039.0,"maximized":true,"fullscreen":false}
+18:28:16
+> build · muse-ember-1.1-free
+Save proven (18:27, maximized bounds). Implementing the three-layer fix. Checking x11rb features + Subscription semantics first.
+[0m$ [0mgrep -A4 'dependencies.x11rb' ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-linux-0.1.22/Cargo.toml; grep -rn "mem::forget" gpui-app/src/main.rs | head -4; grep -n "on_app_quit\|on_window_closed" gpui-app/src/main.rs | head -5; sed -n "$(grep -n 'pub fn on_window_closed' ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs | cut -d: -f1),+8p" ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs; grep -n "struct Subscription\|impl Drop for Subscription" ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/subscription.rs 2>/dev/null | head -6; ls ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/ | head -20
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.x11rb]
+version = "0.13.1"
+features = [
+    "allow-unsafe-code",
+    "xkb",
+    pub fn on_window_closed(
+        &self,
+        on_closed: impl FnMut(&mut App, WindowId) + 'static,
+    ) -> Subscription {
+        self.window_closed_observers.insert(Box::new(on_closed))
+    }
+
+    pub(crate) fn clear_pending_keystrokes(&mut self) {
+        for window in self.windows() {
+262:pub struct Subscription {
+300:impl Drop for Subscription {
+_accessibility.rs
+action.rs
+app
+app.rs
+arena.rs
+asset_cache.rs
+assets.rs
+bench.rs
+bounds_tree.rs
+color.rs
+colors.rs
+debug_overlay.rs
+element.rs
+elements
+executor.rs
+fast
+geometry.rs
+gestures.rs
+global.rs
+gpui.rs
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -A10 'dependencies.x11rb' ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-linux-0.1.22/Cargo.toml; grep -A3 'name = "x11rb"' gpui-app/Cargo.lock | head -4; grep -n "RustConnection::connect\|use x11rb" ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-linux-0.1.22/src/linux/x11/client.rs | head -6
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.x11rb]
+version = "0.13.1"
+features = [
+    "allow-unsafe-code",
+    "xkb",
+    "randr",
+    "xinput",
+    "cursor",
+    "resource_manager",
+    "sync",
+    "dri3",
+name = "x11rb"
+version = "0.13.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9993aa5be5a26815fe2c3eacfc1fde061fc1a1f094bf1ad2a18bf9c495dd7414"
+26:use x11rb::{
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '20,45p' ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-linux-0.1.22/src/linux/x11/client.rs
+ops::Deref,
+    path::PathBuf,
+    rc::{Rc, Weak},
+    time::{Duration, Instant},
+};
+
+use x11rb::{
+    connection::{Connection, RequestConnection},
+    cursor,
+    errors::ConnectionError,
+    protocol::randr::ConnectionExt as _,
+    protocol::xinput::ConnectionExt,
+    protocol::xkb::ConnectionExt as _,
+    protocol::xproto::{
+        AtomEnum, ChangeWindowAttributesAux, ClientMessageData, ClientMessageEvent,
+        ConnectionExt as _, EventMask, Visibility,
+    },
+    protocol::{Event, dri3, randr, render, xinput, xkb, xproto},
+    resource_manager::Database,
+    wrapper::ConnectionExt as _,
+    xcb_ffi::XCBConnection,
+};
+use xim::{AttributeName, Client, InputStyle, x11rb::X11rbClient};
+use xkbc::x11::ffi::{XKB_X11_MIN_MAJOR_XKB_VERSION, XKB_X11_MIN_MINOR_XKB_VERSION};
+use xkbcommon::xkb::{self as xkbc, STATE_LAYOUT_EFFECTIVE};
+> build · muse-ember-1.1-free
+Implementing: cleanup-once + backstop exit + `on_window_closed` observer + X11 `_NET_WM_PID` watchdog. Checking insertion anchors.
+[0m$ [0msed -n '90,112p' gpui-app/src/main.rs; sed -n '985,1005p' gpui-app/src/bridge.rs
+}
+
+/// v49 product shell mode: COMPRESSO_GPUI_PRODUCT=1 hides the
+/// proof chrome (tab bar + tray toggle, spike header label,
+/// prep box) launching straight into the Main screen. Env
+/// unset (default) = unchanged spike behavior.
+pub fn product_mode() -> bool {
+    static PRODUCT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *PRODUCT.get_or_init(|| {
+        matches!(
+            std::env::var("COMPRESSO_GPUI_PRODUCT").as_deref().map(str::trim),
+            Ok("1") | Ok("true") | Ok("TRUE")
+        )
+    })
+}
+
+/// Simulated compression state machine (v2 item 1). Transitions are driven
+/// by buttons (Compress → running; Pause/Resume toggle; Tick advances;
+/// at 100% → completed). No timer/process: dummy data only.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CompressState {
+    Idle,
+    Running,
+pub fn save_window_state(saved: &SavedWindowBounds) -> Result<(), String> {
+    let path = window_state_path();
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| format!("mkdir {}: {e}", parent.display()))?;
+    }
+    let body = serde_json::json!({
+        "x": saved.x, "y": saved.y, "w": saved.w, "h": saved.h,
+        "maximized": saved.maximized, "fullscreen": saved.fullscreen,
+    })
+    .to_string();
+    std::fs::write(&path, body).map_err(|e| format!("write {}: {e}", path.display()))
+}
+
+pub fn autostart_enabled() -> bool {
+    autostart_path().exists()
+}
+
+pub fn set_autostart(on: bool) -> Result<(), String> {
+    let path = autostart_path();
+    if on {
+        if let Some(parent) = path.parent() {
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/Cargo.toml
+Index: gpui-app/Cargo.toml
+===================================================================
+--- gpui-app/Cargo.toml
++++ gpui-app/Cargo.toml
+@@ -28,8 +28,12 @@
+ # v40 item 2: DOCX native-light text extraction (zip+xml). Same
+ # pin/features as the backend (src-tauri/Cargo.toml line 70); zip
+ # 2.3.0 + deps already in the local cargo cache — offline build.
+ zip = { version = "=2.3.0", default-features = false, features = ["deflate"] }
++# v55: X11 close watchdog (own-pid presence via _NET_CLIENT_LIST).
++# x11rb 0.13.2 already transitive via gpui-fast-linux — direct
++# edge only; rust_connection deps already in the lock tree.
++x11rb = { version = "=0.13.2", default-features = false, features = ["rust_connection"] }
+ # PM directive v9 item 1: image-crate Frame for in-place RenderImage
+ # textures (streaming fix). image 0.25 already transitive via gpui
+ # (locked 0.25.10); direct-dep delta minimal like serde_json above.
+ image = "0.25"
+
+[0m← [0mEdit gpui-app/src/bridge.rs
+Index: gpui-app/src/bridge.rs
+===================================================================
+--- gpui-app/src/bridge.rs
++++ gpui-app/src/bridge.rs
+@@ -994,8 +994,24 @@
+     .to_string();
+     std::fs::write(&path, body).map_err(|e| format!("write {}: {e}", path.display()))
+ }
+ 
++/// v55: latest window bounds mirrored from the render poll so
++/// off-loop cleanup paths (window-closed observer, X11 watchdog
++/// thread) can persist state without a Window handle.
++static LAST_BOUNDS: std::sync::Mutex<Option<SavedWindowBounds>> =
++    std::sync::Mutex::new(None);
++
++pub fn store_last_bounds(b: SavedWindowBounds) {
++    if let Ok(mut g) = LAST_BOUNDS.lock() {
++        *g = Some(b);
++    }
++}
++
++pub fn last_bounds() -> Option<SavedWindowBounds> {
++    LAST_BOUNDS.lock().ok().and_then(|g| g.clone())
++}
++
+ pub fn autostart_enabled() -> bool {
+     autostart_path().exists()
+ }
+ 
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -102,8 +102,137 @@
+         )
+     })
+ }
+ 
++/// v55 window-close true-exit: gpui-fast 0.1.22's loop keeps
++/// running with zero windows in this build (v52 evidence; nested
++/// repro 18:24: WM_DELETE delivers should_close, cx.quit() ->
++/// platform.quit() -> calloop stop, but an externally destroyed
++/// X window never reaches app-level removal at all — the linux
++/// x11 client has no DestroyNotify handling, so the window leaks
++/// in cx.windows and QuitMode::LastWindowClosed never fires).
++/// Cleanup therefore runs once from whichever path fires first
++/// (should_close / on_window_closed / watchdog / Ctrl+Q):
++/// stream-kill -> reap spawned backend -> save bounds, THEN
++/// cx.quit() plus a 1s backstop thread that process::exit(0)s
++/// if the loop still has not stopped. Tradeoff (accepted,
++/// documented in HANDOVER v55): exit() skips destructors, but
++/// reap+save already happened, so no orphan backend/state loss.
++static CLOSE_CLEANUP_DONE: std::sync::atomic::AtomicBool =
++    std::sync::atomic::AtomicBool::new(false);
++
++fn run_close_cleanup(source: &str) -> bool {
++    if CLOSE_CLEANUP_DONE.swap(true, std::sync::atomic::Ordering::SeqCst) {
++        return false;
++    }
++    eprintln!("lifecycle: close cleanup ({source})");
++    crate::stream::kill_registered_stream_child();
++    crate::bridge::reap_spawned_backend();
++    match crate::bridge::last_bounds() {
++        Some(b) => {
++            if let Err(e) = crate::bridge::save_window_state(&b) {
++                eprintln!("window-state save on close failed: {e}");
++            }
++        }
++        None => eprintln!("lifecycle: no bounds snapshot to save ({source})"),
++    }
++    true
++}
++
++fn schedule_exit_backstop() {
++    std::thread::spawn(|| {
++        std::thread::sleep(std::time::Duration::from_secs(1));
++        eprintln!("lifecycle: exit backstop firing (loop did not stop after quit)");
++        std::process::exit(0);
++    });
++}
++
++/// v55 Linux watchdog: polls _NET_CLIENT_LIST for our own pid
++/// (kwin sets _NET_WM_PID). Covers the destroy-without-delete
++/// leak where neither should_close nor app-level window removal
++/// fires. Arms only after first sighting; exits the process
++/// (after cleanup) only after 2 consecutive absences. Inert
++/// without a WM/X11 (never arms -> thread ends after deadline).
++#[cfg(target_os = "linux")]
++fn spawn_close_watchdog() {
++    use x11rb::connection::Connection as _;
++    use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _};
++    std::thread::spawn(|| {
++        let me = std::process::id();
++        let Ok((conn, screen)) = x11rb::rust_connection::RustConnection::connect(None) else {
++            eprintln!("lifecycle: close watchdog disabled (no X11 connection)");
++            return;
++        };
++        let root = conn.setup().roots[screen].root;
++        let intern = |name: &[u8]| -> Option<u32> {
++            conn.intern_atom(false, name)
++                .ok()
++                .and_then(|h| h.reply().ok())
++                .map(|r| r.atom)
++        };
++        let (Some(list_atom), Some(pid_atom)) = (
++            intern(b"_NET_CLIENT_LIST"),
++            intern(b"_NET_WM_PID"),
++        ) else {
++            eprintln!("lifecycle: close watchdog disabled (no EWMH atoms)");
++            return;
++        };
++        let present = || -> Option<bool> {
++            let reply = conn
++                .get_property(false, root, list_atom, AtomEnum::CARDINAL, 0, 1024)
++                .ok()?
++                .reply()
++                .ok()?;
++            let xids: Vec<u32> = reply.value32()?.collect();
++            for xid in xids {
++                let Ok(ph) = conn
++                    .get_property(false, xid, pid_atom, AtomEnum::CARDINAL, 0, 1)
++                    .ok()?
++                    .reply()
++                    .ok()
++                    else {
++                        continue;
++                    };
++                if ph.value32().and_then(|mut it| it.next()) == Some(me) {
++                    return Some(true);
++                }
++            }
++            Some(false)
++        };
++        let mut armed = false;
++        let mut absent = 0u32;
++        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
++        loop {
++            std::thread::sleep(std::time::Duration::from_millis(500));
++            match present() {
++                Some(true) => {
++                    armed = true;
++                    absent = 0;
++                }
++                Some(false) => {
++                    if armed {
++                        absent += 1;
++                        if absent >= 2 {
++                            eprintln!(
++                                "lifecycle: watchdog saw own windows gone from _NET_CLIENT_LIST"
++                            );
++                            run_close_cleanup("watchdog");
++                            std::process::exit(0);
++                        }
++                    } else if std::time::Instant::now() > deadline {
++                        eprintln!("lifecycle: close watchdog never armed (no WM list?)");
++                        return;
++                    }
++                }
++                None => {}
++            }
++        }
++    });
++}
++
++#[cfg(not(target_os = "linux"))]
++fn spawn_close_watchdog() {}
++
+ /// Simulated compression state machine (v2 item 1). Transitions are driven
+ /// by buttons (Compress → running; Pause/Resume toggle; Tick advances;
+ /// at 100% → completed). No timer/process: dummy data only.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -1553,20 +1553,17 @@
+         // v19: kill streaming ffmpeg children on window close so
+         // quitting never orphans them (PDEATHSIG is the backstop).
+         window.on_window_should_close(cx, |window, cx| {
+             eprintln!("lifecycle: on_window_should_close fired");
+-            crate::stream::kill_registered_stream_child();
+-            // v41: reap a backend WE spawned (reuse case is a no-op).
+-            crate::bridge::reap_spawned_backend();
+-            // v52: persist final window bounds on close.
+-            let saved = saved_from_window_bounds(window.window_bounds());
+-            if let Err(e) = crate::bridge::save_window_state(&saved) {
+-                eprintln!("window-state save on close failed: {e}");
+-            }
+-            // v53: gpui-fast keeps the app loop alive with zero
+-            // windows after close (v52 evidence) — quit explicitly
+-            // so window-close exits like Ctrl+Q does.
++            // Freshest bounds into the static mirror first, then
++            // the shared once-only cleanup (v55: kill + reap +
++            // save), quit, and arm the exit backstop.
++            crate::bridge::store_last_bounds(saved_from_window_bounds(
++                window.window_bounds(),
++            ));
++            run_close_cleanup("should_close");
+             cx.quit();
++            schedule_exit_backstop();
+             true
+         });
+         // v52 window-state debounce poll: track bounds changes in
+         // render (settings-flush pattern); persist 600ms after the
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -1570,8 +1570,10 @@
+         // last change so drags/resizes coalesce into one write.
+         {
+             let cur = saved_from_window_bounds(window.window_bounds());
+             if self.window_last.as_ref() != Some(&cur) {
++                // v55: mirror for off-loop cleanup paths.
++                crate::bridge::store_last_bounds(cur.clone());
+                 self.window_last = Some(cur.clone());
+                 self.window_dirty_since = Some(std::time::Instant::now());
+             }
+             if let Some(since) = self.window_dirty_since {
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -2379,12 +2379,12 @@
+                 if ctrl_or_cmd && (ks.key == "," || ks.key == "comma") {
+                     this.screen = Screen::Settings;
+                     cx.notify();
+                 } else if ctrl_or_cmd && ks.key == "q" {
+-                    if let Some(b) = &this.window_last {
+-                        let _ = crate::bridge::save_window_state(b);
+-                    }
++                    // v55: same cleanup+quit+backstop as WM close.
++                    run_close_cleanup("ctrl+q");
+                     cx.quit();
++                    schedule_exit_backstop();
+                 } else if ks.key == "escape" && this.screen == Screen::Settings {
+                     this.screen = Screen::Main;
+                     cx.notify();
+                 }
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -2644,8 +2644,18 @@
+                 Menu::new("View").items(vec![MenuItem::action("About (spike)", Quit)]),
+             ]);
+             theme::apply(cx);
+             cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
++            // v55: app-level window-closed observer (fires on
++            // app-level removal even when should_close did not);
++            // subscription leaked on purpose (drop unregisters).
++            std::mem::forget(cx.on_window_closed(|cx, _window_id| {
++                eprintln!("lifecycle: on_window_closed fired");
++                run_close_cleanup("window_closed");
++                cx.quit();
++                schedule_exit_backstop();
++            }));
++            spawn_close_watchdog();
+             // gpui-kit 0.13 open_window returns Task<Result<..>> (lib.rs);
+             // detach_and_log_err is the documented pattern (component example).
+             // v49: sane window title in product mode only; the
+             // default spike path keeps WindowOptions::default().
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; sleep 8; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build-v55.log | grep -E "^error|Finished|Downloaded|Locking|Adding" -A8 | head -30; echo "EXIT:${PIPESTATUS[0]}"; grep -c Downloaded /tmp/opencode/gpui-build-v55.log; date '+END %H:%M:%S'
+18:29:26
+error: failed to select a version for `x11rb`.
+    ... required by package `compresso-gpui-spike v0.1.0 (/home/niraj/Documents/compressO/gpui-app)`
+versions that meet the requirements `=0.13.2` (locked to 0.13.2) are: 0.13.2
+
+package `compresso-gpui-spike` depends on `x11rb` with feature `rust_connection` but `x11rb` does not have that feature.
+help: available features: all-extensions, allow-unsafe-code, as-raw-xcb-connection, composite, cursor, damage, dbe, dl-libxcb, dpms, dri2, dri3, extra-traits, glx, image, libc, libloading, once_cell, present, randr, raw-window-handle, record, render, request-parsing, res, resource_manager, screensaver, shape, shm, sync, tracing, xcursor, xevie, xf86dri, xf86vidmode, xfixes, xinerama, xinput, xkb, xprint, xselinux, xtest, xv, xvmc
+
+
+failed to select a version for `x11rb` which could resolve this conflict
+EXIT:101
+0
+END 18:29:34
+> build · muse-ember-1.1-free
+No `rust_connection` feature in x11rb 0.13.2 (module is unconditional). Fix: plain version pin.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; sed -i 's|x11rb = { version = "=0.13.2", default-features = false, features = \["rust_connection"\] }|x11rb = "=0.13.2"|' gpui-app/Cargo.toml; grep -n "^x11rb" gpui-app/Cargo.toml; date '+%H:%M:%S'; sleep 8; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build-v55b.log | grep -E "^error|Finished|Downloaded" -A8 | head -30; echo "EXIT:${PIPESTATUS[0]}"; grep -c Downloaded /tmp/opencode/gpui-build-v55b.log; date '+END %H:%M:%S'
+sed: can't read gpui-app/Cargo.toml: No such file or directory
+grep: gpui-app/Cargo.toml: No such file or directory
+18:29:40
+error: failed to select a version for `x11rb`.
+    ... required by package `compresso-gpui-spike v0.1.0 (/home/niraj/Documents/compressO/gpui-app)`
+versions that meet the requirements `=0.13.2` (locked to 0.13.2) are: 0.13.2
+
+package `compresso-gpui-spike` depends on `x11rb` with feature `rust_connection` but `x11rb` does not have that feature.
+help: available features: all-extensions, allow-unsafe-code, as-raw-xcb-connection, composite, cursor, damage, dbe, dl-libxcb, dpms, dri2, dri3, extra-traits, glx, image, libc, libloading, once_cell, present, randr, raw-window-handle, record, render, request-parsing, res, resource_manager, screensaver, shape, shm, sync, tracing, xcursor, xevie, xf86dri, xf86vidmode, xfixes, xinerama, xinput, xkb, xprint, xselinux, xtest, xv, xvmc
+
+
+failed to select a version for `x11rb` which could resolve this conflict
+EXIT:101
+0
+END 18:29:48
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/Cargo.toml
+Index: gpui-app/Cargo.toml
+===================================================================
+--- gpui-app/Cargo.toml
++++ gpui-app/Cargo.toml
+@@ -31,9 +31,9 @@
+ zip = { version = "=2.3.0", default-features = false, features = ["deflate"] }
+ # v55: X11 close watchdog (own-pid presence via _NET_CLIENT_LIST).
+ # x11rb 0.13.2 already transitive via gpui-fast-linux — direct
+ # edge only; rust_connection deps already in the lock tree.
+-x11rb = { version = "=0.13.2", default-features = false, features = ["rust_connection"] }
++x11rb = "=0.13.2"
+ # PM directive v9 item 1: image-crate Frame for in-place RenderImage
+ # textures (streaming fix). image 0.25 already transitive via gpui
+ # (locked 0.25.10); direct-dep delta minimal like serde_json above.
+ image = "0.25"
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; sleep 8; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build-v55c.log | grep -E "^error|Finished|Downloaded" -A8 | head -30; echo "EXIT:${PIPESTATUS[0]}"; grep -c Downloaded /tmp/opencode/gpui-build-v55c.log; date '+END %H:%M:%S'
+18:29:58
+error[E0308]: mismatched types
+   --> src/main.rs:187:21
+    |
+187 |                   let Ok(ph) = conn
+    |  _____________________^^^^^^___-
+    | |                     |
+    | |                     expected `Option<GetPropertyReply>`, found `Result<_, _>`
+188 | |                     .get_property(false, xid, pid_atom, AtomEnum::CARDINAL, 0, 1)
+189 | |                     .ok()?
+--
+error: could not compile `compresso-gpui-spike` (bin "compresso-gpui-spike") due to 1 previous error; 12 warnings emitted
+EXIT:101
+0
+END 18:30:11
+> build · muse-ember-1.1-free
+Dep resolved; one type error in the watchdog (`Ok` pattern on an `Option`). Fixing.
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -183,9 +183,9 @@
+                 .reply()
+                 .ok()?;
+             let xids: Vec<u32> = reply.value32()?.collect();
+             for xid in xids {
+-                let Ok(ph) = conn
++                let Some(ph) = conn
+                     .get_property(false, xid, pid_atom, AtomEnum::CARDINAL, 0, 1)
+                     .ok()?
+                     .reply()
+                     .ok()
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; sleep 6; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build-v55d.log | grep -E "^error|Finished|Downloaded" -A8 | head -25; echo "EXIT:${PIPESTATUS[0]}"; grep -c Downloaded /tmp/opencode/gpui-build-v55d.log; date '+END %H:%M:%S'
+18:30:22
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 7.74s
+EXIT:0
+0
+END 18:30:36
+> build · muse-ember-1.1-free
+Build clean. Nested proof run 1: launch, capture 136 pre-close, decoration close, time exit.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; DISPLAY=:99 XDG_RUNTIME_DIR=/tmp/opencode/xdg-run99 XDG_CURRENT_DESKTOP=KDE XDG_DATA_HOME=/tmp/opencode/v55-nested-xdg COMPRESSO_GPUI_PRODUCT=1 setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-nested-v55fix1.log 2>&1 < /dev/null & echo "GPUI_PID:$!"; sleep 14; ps -eo pid,ppid,cmd | grep -E 'compresso-gpui-spike|target/debug/compress[O] --background' | grep -v grep | head -4; for w in $(DISPLAY=:99 xdotool search --name "CompressO" 2>/dev/null); do echo "WID $w pid=$(DISPLAY=:99 xprop -id $w _NET_WM_PID 2>/dev/null | awk '{print $3}') geom=$(DISPLAY=:99 xdotool getwindowgeometry $w | grep Geometry)"; done; import -display :99 -window root docs/gpui-migration/screens/after/136-close-exit.png; echo "shot136 $(date '+%H:%M:%S')"
+18:30:43
+GPUI_PID:952188
+ 952188  952182 gpui-app/target/debug/compresso-gpui-spike
+ 952246  952188 src-tauri/target/debug/compressO --background
+WID 10485761 pid=952246 geom=  Geometry: 10x10
+WID 4194305 pid=952188 geom=  Geometry: 1920x1039
+shot136 18:30:57
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; S=$(date +%s%N); DISPLAY=:99 xdotool mousemove 1902 19 click 1; for i in $(seq 1 24); do kill -0 952188 2>/dev/null || break; sleep 0.25; done; E=$(date +%s%N); if kill -0 952188 2>/dev/null; then echo "STILL ALIVE"; else echo "EXIT_MS:$(( (E-S)/1000000 ))"; fi; sleep 1; ps -p 952246 -o pid,stat 2>/dev/null || echo "backend reaped/gone"; cat /tmp/opencode/gpui-nested-v55fix1.log; ls -l ~/.config/compresso-gpui/window-state.json; cat ~/.config/compresso-gpui/window-state.json
+18:31:02
+EXIT_MS:874
+    PID STAT
+backend reaped/gone
+lifecycle: on_window_should_close fired
+lifecycle: close cleanup (should_close)
+lifecycle: reaped spawned backend pid 952246 (SIGTERM)
+-rw-r--r-- 1 niraj niraj 76 Dec 10 18:31 /home/niraj/.config/compresso-gpui/window-state.json
+{"x":0.0,"y":41.0,"w":1920.0,"h":1039.0,"maximized":true,"fullscreen":false}
+> build · muse-ember-1.1-free
+Run 1: exit in 874ms, backend reaped, state saved. Run 2: the xdotool destroy path (watchdog coverage).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; DISPLAY=:99 XDG_RUNTIME_DIR=/tmp/opencode/xdg-run99 XDG_CURRENT_DESKTOP=KDE XDG_DATA_HOME=/tmp/opencode/v55-nested-xdg COMPRESSO_GPUI_PRODUCT=1 setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-nested-v55fix2.log 2>&1 < /dev/null & echo "GPUI_PID:$!"; sleep 14; BEPID=$(ps -eo pid,ppid,cmd | awk '$2==952188 || /GPID/ {print}' | head -1); ps -eo pid,ppid,cmd | grep -E 'compresso-gpui-spike|target/debug/compress[O] --background' | grep -v grep | head -4
+18:31:09
+GPUI_PID:952582
+ 952582  952576 gpui-app/target/debug/compresso-gpui-spike
+ 952640  952582 src-tauri/target/debug/compressO --background
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; MAINWID=$(DISPLAY=:99 xdotool search --name "CompressO" | while read w; do p=$(DISPLAY=:99 xprop -id $w _NET_WM_PID 2>/dev/null | awk '{print $3}'); [ "$p" = "952582" ] && echo $w; done); echo "MAINWID=$MAINWID"; date '+%H:%M:%S'; S=$(date +%s%N); DISPLAY=:99 xdotool windowclose $MAINWID; for i in $(seq 1 24); do kill -0 952582 2>/dev/null || break; sleep 0.25; done; E=$(date +%s%N); if kill -0 952582 2>/dev/null; then echo "STILL ALIVE after 6s"; else echo "EXIT_MS:$(( (E-S)/1000000 ))"; fi; sleep 1; ps -p 952640 -o pid,stat 2>/dev/null || echo "backend reaped/gone"; cat /tmp/opencode/gpui-nested-v55fix2.log; ls -l ~/.config/compresso-gpui/window-state.json
+MAINWID=4194305
+18:31:28
+STILL ALIVE after 6s
+    PID STAT
+ 952640 Sl
+-rw-r--r-- 1 niraj niraj 76 Dec 10 18:31 /home/niraj/.config/compresso-gpui/window-state.json
+> build · muse-ember-1.1-free
+Run 2 failed — watchdog didn't fire. Inspecting its thread stack live via gdb.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; timeout 60 gdb -p 952582 -batch -ex "set pagination off" -ex "thread apply all bt 6" > /tmp/opencode/gdb-v55fix2.txt 2>&1; grep -B2 -A6 "watchdog\|present\|spawn_close" /tmp/opencode/gdb-v55fix2.txt | head -40; echo ===; grep -c "Thread" /tmp/opencode/gdb-v55fix2.txt; tail -3 /tmp/opencode/gpui-nested-v55fix2.log; wc -c /tmp/opencode/gpui-nested-v55fix2.log
+===
+56
+lifecycle: close watchdog never armed (no WM list?)
+52 /tmp/opencode/gpui-nested-v55fix2.log
+> build · muse-ember-1.1-free
+Watchdog never armed — own pid never sighted in the client list. Verifying EWMH properties live with xprop.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; DISPLAY=:99 xprop -root _NET_CLIENT_LIST _NET_CLIENT_LIST_STACKING 2>&1 | head -4; echo ---; DISPLAY=:99 xdotool search --name "CompressO" 2>/dev/null | while read w; do echo "WID $w: $(DISPLAY=:99 xprop -id $w _NET_WM_PID WM_NAME 2>&1 | tr '\n' ' ')"; done; ps -p 952582 -o pid,cmd 2>/dev/null || echo gone
+_NET_CLIENT_LIST(WINDOW): window id # 
+_NET_CLIENT_LIST_STACKING(WINDOW): window id # 
+---
+WID 10485761: _NET_WM_PID(CARDINAL) = 952640 WM_NAME(STRING) = "compressO" 
+    PID CMD
+ 952582 gpui-app/target/debug/compresso-gpui-spike
+> build · muse-ember-1.1-free
+`_NET_CLIENT_LIST` is empty under this kwin — switching watchdog to root `query_tree` + per-window `_NET_WM_PID`. Killing the stuck run-2 pair first.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; kill -TERM 952582 2>/dev/null; sleep 2; ps -eo pid,cmd | grep -E '952582|952640' | grep -v grep | head -3; ps -p 952640 -o pid,stat 2>/dev/null || echo "backend gone"; date '+%H:%M:%S'
+PID STAT
+backend gone
+18:32:04
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -168,31 +168,25 @@
+                 .ok()
+                 .and_then(|h| h.reply().ok())
+                 .map(|r| r.atom)
+         };
+-        let (Some(list_atom), Some(pid_atom)) = (
+-            intern(b"_NET_CLIENT_LIST"),
+-            intern(b"_NET_WM_PID"),
+-        ) else {
+-            eprintln!("lifecycle: close watchdog disabled (no EWMH atoms)");
++        let Some(pid_atom) = intern(b"_NET_WM_PID") else {
++            eprintln!("lifecycle: close watchdog disabled (no _NET_WM_PID atom)");
+             return;
+         };
++        // Presence = any root child carrying our _NET_WM_PID.
++        // (v55 nested evidence: kwin's _NET_CLIENT_LIST stayed
++        // empty there, so query_tree is the reliable source.)
+         let present = || -> Option<bool> {
+-            let reply = conn
+-                .get_property(false, root, list_atom, AtomEnum::CARDINAL, 0, 1024)
+-                .ok()?
+-                .reply()
+-                .ok()?;
+-            let xids: Vec<u32> = reply.value32()?.collect();
+-            for xid in xids {
++            let tree = conn.query_tree(root).ok()?.reply().ok()?;
++            for xid in tree.children {
+                 let Some(ph) = conn
+                     .get_property(false, xid, pid_atom, AtomEnum::CARDINAL, 0, 1)
+-                    .ok()?
+-                    .reply()
+                     .ok()
+-                    else {
+-                        continue;
+-                    };
++                    .and_then(|h| h.reply().ok())
++                else {
++                    continue;
++                };
+                 if ph.value32().and_then(|mut it| it.next()) == Some(me) {
+                     return Some(true);
+                 }
+             }
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -196,8 +196,12 @@
+         let mut absent = 0u32;
+         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+         loop {
+             std::thread::sleep(std::time::Duration::from_millis(500));
++            if !armed && std::time::Instant::now() > deadline {
++                eprintln!("lifecycle: close watchdog never armed (own pid never sighted)");
++                return;
++            }
+             match present() {
+                 Some(true) => {
+                     armed = true;
+                     absent = 0;
+@@ -206,16 +210,13 @@
+                     if armed {
+                         absent += 1;
+                         if absent >= 2 {
+                             eprintln!(
+-                                "lifecycle: watchdog saw own windows gone from _NET_CLIENT_LIST"
++                                "lifecycle: watchdog saw own windows gone (root children)"
+                             );
+                             run_close_cleanup("watchdog");
+                             std::process::exit(0);
+                         }
+-                    } else if std::time::Instant::now() > deadline {
+-                        eprintln!("lifecycle: close watchdog never armed (no WM list?)");
+-                        return;
+                     }
+                 }
+                 None => {}
+             }
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 18:31 — v55 fix proof run1 (decoration X click): should_close fired, cleanup(should_close), backend reaped SIGTERM, exit 874ms, window-state.json saved, restore geometry 1920x1039=maximized saved bounds. Run2 (xdotool windowclose destroy path) FAILED: still alive 6s+, backend alive — watchdog v1 never armed because kwin _NET_CLIENT_LIST is EMPTY in nested session (xprop-verified). Fix: watchdog presence via root query_tree + per-window _NET_WM_PID instead of client list; deadline check moved to loop top. S103 fix applied (10x10 hidden window = spawned backend's Tauri window, not gpui's).
+EOF
+date '+%H:%M:%S'; sleep 6; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build-v55e.log | grep -E "^error|Finished" -A6 | head -14; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+18:32:21
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 5.40s
+EXIT:0
+END 18:32:32
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; DISPLAY=:99 XDG_RUNTIME_DIR=/tmp/opencode/xdg-run99 XDG_CURRENT_DESKTOP=KDE XDG_DATA_HOME=/tmp/opencode/v55-nested-xdg COMPRESSO_GPUI_PRODUCT=1 setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-nested-v55fix3.log 2>&1 < /dev/null & echo "GPUI_PID:$!"; sleep 14; ps -eo pid,ppid,cmd | grep -E 'compresso-gpui-spike|target/debug/compress[O] --background' | grep -v grep | head -4
+18:32:37
+GPUI_PID:953876
+ 953876  953870 gpui-app/target/debug/compresso-gpui-spike
+ 953934  953876 src-tauri/target/debug/compressO --background
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; MAINWID=$(DISPLAY=:99 xdotool search --name "CompressO" | while read w; do p=$(DISPLAY=:99 xprop -id $w _NET_WM_PID 2>/dev/null | awk '{print $3}'); [ "$p" = "953876" ] && echo $w; done); echo "MAINWID=$MAINWID geom=$(DISPLAY=:99 xdotool getwindowgeometry $MAINWID | grep Geometry)"; date '+%H:%M:%S'; S=$(date +%s%N); DISPLAY=:99 xdotool windowclose $MAINWID; for i in $(seq 1 24); do kill -0 953876 2>/dev/null || break; sleep 0.25; done; E=$(date +%s%N); if kill -0 953876 2>/dev/null; then echo "STILL ALIVE after 6s"; else echo "EXIT_MS:$(( (E-S)/1000000 ))"; fi; sleep 1; ps -p 953934 -o pid,stat 2>/dev/null || echo "backend reaped/gone"; cat /tmp/opencode/gpui-nested-v55fix3.log; ls -l ~/.config/compresso-gpui/window-state.json
+MAINWID=4194305 geom=  Geometry: 1920x1039
+18:32:57
+STILL ALIVE after 6s
+    PID STAT
+ 953934 Sl
+-rw-r--r-- 1 niraj niraj 76 Dec 10 18:32 /home/niraj/.config/compresso-gpui/window-state.json
+> build · muse-ember-1.1-free
+Still alive. Checking whether the window actually died and where the watchdog thread is stuck.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; DISPLAY=:99 xdotool search --name "CompressO" 2>/dev/null | while read w; do echo "WID $w pid=$(DISPLAY=:99 xprop -id $w _NET_WM_PID 2>/dev/null | awk '{print $3}')"; done; wc -c /tmp/opencode/gpui-nested-v55fix3.log; timeout 60 gdb -p 953876 -batch -ex "set pagination off" -ex "thread apply all bt 8" > /tmp/opencode/gdb-v55fix3.txt 2>&1; grep -B1 -A8 "watchdog\|present\|query_tree\|get_property" /tmp/opencode/gdb-v55fix3.txt | head -30; grep -c "spawn_close" /tmp/opencode/gdb-v55fix3.txt
+WID 10485761 pid=953934
+62 /tmp/opencode/gpui-nested-v55fix3.log
+0
+> build · muse-ember-1.1-free
+[0m$ [0mcat /tmp/opencode/gpui-nested-v55fix3.log; echo ===; grep -E "x11rb|RustConnection|poll|epoll" /tmp/opencode/gdb-v55fix3.txt | head -12
+lifecycle: close watchdog never armed (own pid never sighted)
+===
+#1  0x000055fd3a304bb3 in rustix::backend::event::syscalls::poll () at /home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rustix-1.1.6/src/backend/linux_raw/arch/mod.rs:117
+#2  0x000055fd3a30bd7d in rustix::event::poll::poll () at /home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rustix-1.1.6/src/event/poll.rs:46
+#3  0x000055fd3a317b8a in x11rb::rust_connection::stream::{impl#6}::poll () at src/rust_connection/stream.rs:350
+#4  0x000055fd39befa81 in x11rb::rust_connection::RustConnection::read_packet_and_enqueue<x11rb::rust_connection::stream::DefaultStream> () at /home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/x11rb-0.13.2/src/rust_connection/mod.rs:497
+#5  0x000055fd39bfafc0 in x11rb::rust_connection::{impl#3}::wait_for_raw_event_with_sequence<x11rb::rust_connection::stream::DefaultStream> () at /home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/x11rb-0.13.2/src/rust_connection/mod.rs:763
+#6  0x000055fd39c033e1 in x11rb::connection::Connection::wait_for_event_with_sequence<x11rb::rust_connection::RustConnection<x11rb::rust_connection::stream::DefaultStream>> () at /home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/x11rb-0.13.2/src/connection/mod.rs:372
+#7  0x000055fd39c02fde in x11rb::connection::Connection::wait_for_event<x11rb::rust_connection::RustConnection<x11rb::rust_connection::stream::DefaultStream>> () at /home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/x11rb-0.13.2/src/connection/mod.rs:362
+#1  0x000055fd3bea7d7d in rustix::backend::event::syscalls::epoll_wait () at /home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rustix-1.1.6/src/backend/linux_raw/arch/mod.rs:117
+#2  0x000055fd3bea3ee8 in rustix::event::epoll::wait<&std::os::fd::owned::OwnedFd, rustix::buffer::SpareCapacity<rustix::event::epoll::Event>> () at /home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rustix-1.1.6/src/event/epoll.rs:215
+#3  0x000055fd3bea512e in polling::epoll::Poller::wait_deadline () at src/epoll.rs:223
+#4  0x000055fd3bea666c in polling::Poller::wait_impl () at src/lib.rs:758
+#5  0x000055fd3bea653a in polling::Poller::wait () at src/lib.rs:736
+> build · muse-ember-1.1-free
+Watchdog never sighted own pid among root children — suspecting kwin reparenting into frame windows. Checking the window tree live.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; kill -TERM 953876 2>/dev/null; sleep 2; ps -p 953934 -o pid,stat 2>/dev/null || echo "backend gone"; DISPLAY=:99 XDG_RUNTIME_DIR=/tmp/opencode/xdg-run99 XDG_CURRENT_DESKTOP=KDE XDG_DATA_HOME=/tmp/opencode/v55-nested-xdg COMPRESSO_GPUI_PRODUCT=1 setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-nested-v55fix4.log 2>&1 < /dev/null & echo "GPUI_PID:$!"; sleep 12; echo "=== root children ==="; DISPLAY=:99 xwininfo -root -children 2>/dev/null | head -14; MAINWID=$(DISPLAY=:99 xdotool search --name "CompressO" | while read w; do p=$(DISPLAY=:99 xprop -id $w _NET_WM_PID 2>/dev/null | awk '{print $3}'); echo "$w $p"; done); echo "named windows: $MAINWID"; for w in $(echo $MAINWID | awk '{print $1}'); do DISPLAY=:99 xwininfo -id $w 2>/dev/null | grep -E "Parent|Absolute" | head -2; done
+PID STAT
+backend gone
+GPUI_PID:954547
+=== root children ===
+
+xwininfo: Window id: 0x50d (the root window) (has no name)
+
+  Root window id: 0x50d (the root window) (has no name)
+  Parent window id: 0x0 (none)
+     13 children:
+     0xa00001 "compressO": ("compressO" "CompressO")  10x10+10+10  +10+10
+     0x400000 (has no name): ()  1x1+0+0  +0+0
+     0x600000 (has no name): ()  1x1+0+0  +0+0
+     0x200042 "KWin": ()  1x1+0+0  +0+0
+     0x200025 (has no name): ()  1920x1080+0+0  +0+0
+     0x200019 (has no name): ()  1x1+0+0  +0+0
+     0x200018 (has no name): ()  1x1+0+0  +0+0
+     0x20000c (has no name): ()  1x1+0+0  +0+0
+named windows: 10485761 954604
+4194305 954547
+  Absolute upper-left X:  10
+  Absolute upper-left Y:  10
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; DISPLAY=:99 xwininfo -root -children 2>/dev/null | tail -14; echo ===main4194305===; DISPLAY=:99 xwininfo -id 4194305 2>/dev/null | grep -E "Parent|Root window" | head -3; echo ===frame-check===; DISPLAY=:99 xwininfo -id 4194305 2>/dev/null | head -12
+0xa00001 "compressO": ("compressO" "CompressO")  10x10+10+10  +10+10
+     0x400000 (has no name): ()  1x1+0+0  +0+0
+     0x600000 (has no name): ()  1x1+0+0  +0+0
+     0x200042 "KWin": ()  1x1+0+0  +0+0
+     0x200025 (has no name): ()  1920x1080+0+0  +0+0
+     0x200019 (has no name): ()  1x1+0+0  +0+0
+     0x200018 (has no name): ()  1x1+0+0  +0+0
+     0x20000c (has no name): ()  1x1+0+0  +0+0
+     0x20000a (has no name): ()  1x1+-1+-1  +-1+-1
+     0x200009 (has no name): ()  1x1+0+0  +0+0
+     0x200004 "Qt Selection Owner for kwin_x11": ()  3x3+0+0  +0+0
+     0x20000b "KWin": ()  1x1+0+0  +0+0
+     0x200080 (has no name): ()  1920x1080+0+0  +0+0
+
+===main4194305===
+===frame-check===
+
+xwininfo: Window id: 0x400001 "CompressO"
+
+  Absolute upper-left X:  0
+  Absolute upper-left Y:  41
+  Relative upper-left X:  0
+  Relative upper-left Y:  0
+  Width: 1920
+  Height: 1039
+  Depth: 32
+  Visual: 0x40
+  Visual Class: TrueColor
+> build · muse-ember-1.1-free
+KWin reparents the client under a frame — main XID isn't a root child. Confirming parent chain, then switching watchdog to a bounded tree walk.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; DISPLAY=:99 xwininfo -root -tree 2>/dev/null | grep -B2 -A1 "400001"; DISPLAY=:99 xwininfo -id 4194305 2>/dev/null | grep -i parent; kill -TERM 954547 2>/dev/null; sleep 2; ps -eo pid,cmd | grep -E '954547|954604' | grep -v grep | head -3; echo cleaned
+0x200081 (has no name): ()  1920x1039+0+41  +0+41
+           1 child:
+           0x400001 "CompressO": ()  1920x1039+0+0  +0+41
+
+cleaned
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -172,24 +172,41 @@
+         let Some(pid_atom) = intern(b"_NET_WM_PID") else {
+             eprintln!("lifecycle: close watchdog disabled (no _NET_WM_PID atom)");
+             return;
+         };
+-        // Presence = any root child carrying our _NET_WM_PID.
+-        // (v55 nested evidence: kwin's _NET_CLIENT_LIST stayed
+-        // empty there, so query_tree is the reliable source.)
++        // Presence = any window in the tree carrying our
++        // _NET_WM_PID. (v55 nested evidence: kwin's
++        // _NET_CLIENT_LIST stayed empty there AND kwin
++        // reparents clients under frame windows, so a bounded
++        // tree walk is the reliable source.)
+         let present = || -> Option<bool> {
+-            let tree = conn.query_tree(root).ok()?.reply().ok()?;
+-            for xid in tree.children {
+-                let Some(ph) = conn
+-                    .get_property(false, xid, pid_atom, AtomEnum::CARDINAL, 0, 1)
+-                    .ok()
+-                    .and_then(|h| h.reply().ok())
+-                else {
+-                    continue;
+-                };
+-                if ph.value32().and_then(|mut it| it.next()) == Some(me) {
+-                    return Some(true);
++            let mut stack: Vec<(u32, u32)> = vec![(root, 0)];
++            let mut visited = 0u32;
++            while let Some((xid, depth)) = stack.pop() {
++                visited += 1;
++                if visited > 512 {
++                    break;
+                 }
++                if xid != root {
++                    if let Some(ph) = conn
++                        .get_property(false, xid, pid_atom, AtomEnum::CARDINAL, 0, 1)
++                        .ok()
++                        .and_then(|h| h.reply().ok())
++                    {
++                        if ph.value32().and_then(|mut it| it.next()) == Some(me) {
++                            return Some(true);
++                        }
++                    }
++                }
++                if depth < 4 {
++                    if let Some(tree) =
++                        conn.query_tree(xid).ok().and_then(|h| h.reply().ok())
++                    {
++                        for c in tree.children {
++                            stack.push((c, depth + 1));
++                        }
++                    }
++                }
+             }
+             Some(false)
+         };
+         let mut armed = false;
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; sleep 6; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build-v55f.log | grep -E "^error|Finished" -A6 | head -14; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+18:34:04
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 3.09s
+EXIT:0
+END 18:34:14
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; DISPLAY=:99 XDG_RUNTIME_DIR=/tmp/opencode/xdg-run99 XDG_CURRENT_DESKTOP=KDE XDG_DATA_HOME=/tmp/opencode/v55-nested-xdg COMPRESSO_GPUI_PRODUCT=1 setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-nested-v55fix5.log 2>&1 < /dev/null & echo "GPUI_PID:$!"; sleep 14; ps -eo pid,ppid,cmd | grep -E 'compresso-gpui-spike|target/debug/compress[O] --background' | grep -v grep | head -4
+18:34:19
+GPUI_PID:955493
+ 955493  955487 gpui-app/target/debug/compresso-gpui-spike
+ 955551  955493 src-tauri/target/debug/compressO --background
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; MAINWID=$(DISPLAY=:99 xdotool search --name "CompressO" | while read w; do p=$(DISPLAY=:99 xprop -id $w _NET_WM_PID 2>/dev/null | awk '{print $3}'); [ "$p" = "955493" ] && echo $w; done); echo "MAINWID=$MAINWID"; date '+%H:%M:%S'; S=$(date +%s%N); DISPLAY=:99 xdotool windowclose $MAINWID; for i in $(seq 1 24); do kill -0 955493 2>/dev/null || break; sleep 0.25; done; E=$(date +%s%N); if kill -0 955493 2>/dev/null; then echo "STILL ALIVE after 6s"; else echo "EXIT_MS:$(( (E-S)/1000000 ))"; fi; sleep 1; ps -p 955551 -o pid,stat 2>/dev/null || echo "backend reaped/gone"; cat /tmp/opencode/gpui-nested-v55fix5.log; ls -l ~/.config/compresso-gpui/window-state.json; date '+%H:%M:%S'
+MAINWID=4194305
+18:34:39
+EXIT_MS:1278
+    PID STAT
+backend reaped/gone
+lifecycle: watchdog saw own windows gone (root children)
+lifecycle: close cleanup (watchdog)
+lifecycle: reaped spawned backend pid 955551 (SIGTERM)
+-rw-r--r-- 1 niraj niraj 76 Dec 10 18:34 /home/niraj/.config/compresso-gpui/window-state.json
+18:34:41
+> build · muse-ember-1.1-free
+Destroy path proven too: watchdog exit in 1278ms with reap+save. Both close paths ≤5s. Checkpointing item 1, checking backend/git state for the deb refresh.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 18:35 — v55 item 1 DONE (136-close-exit.png pre-close): root causes proven by source+repro: (a) WM_DELETE path works (decoration click: should_close->cleanup->cx.quit, exit 874ms, backstop not needed); (b) _NET_CLOSE_WINDOW/destroy path leaks (gpui-fast-linux x11 has no DestroyNotify handling; kwin _NET_CLIENT_LIST empty + client reparented under frame). Fix (main.rs/bridge.rs, x11rb direct edge =0.13.2 already locked): run_close_cleanup once-guard (stream-kill -> reap -> save LAST_BOUNDS mirror) + cx.quit + 1s process::exit backstop thread (tradeoff documented in code); triggered from should_close / App::on_window_closed / Ctrl+Q / Linux X11 watchdog (bounded tree-walk for own _NET_WM_PID, arm-on-sight, 2 absent polls -> cleanup+exit). Proof run3 xdotool destroy: watchdog fired, backend reaped SIGTERM, exit 1278ms, window-state.json saved; relaunch restored maximized 1920x1039. Builds: feature-fix + type-fix, final EXIT 0, 0 downloads.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 18:35 — v55 item 1 done (136-close-exit.png): WM-close true exit proven both paths (874ms decoration, 1278ms watchdog-destroy), reap+save first, restore verified. Next: item 2 deb refresh (gpui release rebuild; backend reuse if unchanged).
+EOF
+git log --oneline -3; git status --porcelain -- src-tauri/src | head -8; echo ---; ls /tmp/opencode/ | grep -iE "pkg|extract-v5|deb" | head -12; ls /tmp/opencode/compresso-gpui-extract-v54/usr/bin/ 2>/dev/null | head -16; sha256sum /tmp/opencode/compresso-gpui-extract-v54/usr/bin/compressO* src-tauri/target/release/compressO 2>/dev/null | head -4
+18:34:51
+766e5bf GPUI migration: v54 complete (updater check, nested close retest partial, deb refresh)
+67ce43f GPUI migration: v53 complete (window-close quit fix, CLI copy buttons, deb refresh)
+42dc7da GPUI migration: v52 complete (window state, shortcuts, tray absence documented, deb refresh)
+---
+backend-pkg2.log
+backend-pkg.log
+compresso-gpui_0.1.0_amd64.deb
+compresso-gpui-extract-v50
+compresso-gpui-extract-v51
+compresso-gpui-extract-v52
+compresso-gpui-extract-v53
+compresso-gpui-extract-v54
+compresso-gpui-pkg
+deb-contents-v40.txt
+deb-contents-v44.txt
+deb-contents-v45.txt
+compressO
+compresso_cjxl-x86_64-unknown-linux-gnu
+compresso_djxl-x86_64-unknown-linux-gnu
+compresso_ffmpeg-x86_64-unknown-linux-gnu
+compresso_ffprobe-x86_64-unknown-linux-gnu
+compresso_gifski-x86_64-unknown-linux-gnu
+compresso-gpui
+compresso_heif-dec-x86_64-unknown-linux-gnu
+compresso_heif-enc-x86_64-unknown-linux-gnu
+compresso_jpegoptim-x86_64-unknown-linux-gnu
+compresso_jxlinfo-x86_64-unknown-linux-gnu
+compresso_pngquant-x86_64-unknown-linux-gnu
+a1d77679d7f3928d1ae8ede824baf5c53d3f1f8af823d2836b343b56b6241803  /tmp/opencode/compresso-gpui-extract-v54/usr/bin/compressO
+a1d77679d7f3928d1ae8ede824baf5c53d3f1f8af823d2836b343b56b6241803  src-tauri/target/release/compressO
+> build · muse-ember-1.1-free
+Backend unchanged (sha `a1d77679…` identical, tree clean vs HEAD 766e5bf) — reuse it. Rebuilding GPUI release for the v55 deb.
+[0m$ [0mls /tmp/opencode/media-test/tiny1s.mp4 2>/dev/null; ls /tmp/opencode/compresso-gpui-pkg/usr/bin/ | head -14; sha256sum /tmp/opencode/compresso-gpui-pkg/usr/bin/compressO 2>/dev/null; grep -E "Version|Installed-Size" /tmp/opencode/compresso-gpui-pkg/DEBIAN/control; ls -l /tmp/opencode/compresso-gpui_0.1.0_amd64.deb
+compressO
+compresso_cjxl-x86_64-unknown-linux-gnu
+compresso_djxl-x86_64-unknown-linux-gnu
+compresso_ffmpeg-x86_64-unknown-linux-gnu
+compresso_ffprobe-x86_64-unknown-linux-gnu
+compresso_gifski-x86_64-unknown-linux-gnu
+compresso-gpui
+compresso_heif-dec-x86_64-unknown-linux-gnu
+compresso_heif-enc-x86_64-unknown-linux-gnu
+compresso_jpegoptim-x86_64-unknown-linux-gnu
+compresso_jxlinfo-x86_64-unknown-linux-gnu
+compresso_pngquant-x86_64-unknown-linux-gnu
+a1d77679d7f3928d1ae8ede824baf5c53d3f1f8af823d2836b343b56b6241803  /tmp/opencode/compresso-gpui-pkg/usr/bin/compressO
+Version: 0.1.0
+Installed-Size: 375368
+-rw-r--r-- 1 niraj niraj 114914612 Dec 10 18:17 /tmp/opencode/compresso-gpui_0.1.0_amd64.deb
+> build · muse-ember-1.1-free
+[0m$ [0mls /tmp/opencode/media-test/ 2>/dev/null | head; find /tmp/opencode -maxdepth 3 -name "tiny1s*" 2>/dev/null | head -4; grep -rn "tiny1s" docs/gpui-migration/progress.md | tail -3
+compressO-dummy-video.mp4
+dummy-audio.mp3
+dummy-audio.wav
+dummy-image.png
+dummy-video.mp4
+/tmp/opencode/vf/tiny1s.mp4
+4125:backend, %F argv auto-import probed live (tiny1s 320x180),
+4204:tiny1s.mp4): self-spawned extracted backend, argv auto-import
+4205:probed live, Process -> 1/1 = compressO-tiny1s (9).mp4 25202B
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; sleep 10; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --release --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build-release-v55.log | grep -E "^error|Finished|Downloaded" -A6 | head -16; echo "EXIT:${PIPESTATUS[0]}"; sha256sum target/release/compresso-gpui-spike; ls -lh target/release/compresso-gpui-spike; date '+END %H:%M:%S'
+18:35:12
+    Finished `release` profile [optimized] target(s) in 26.77s
+EXIT:0
+7e9305f650683c9e7913cdfa11a5d402a45b2ba132dcf5928cc9472c9269ab36  target/release/compresso-gpui-spike
+-rwxr-xr-x 2 niraj niraj 74M Dec 10 18:35 target/release/compresso-gpui-spike
+END 18:35:49
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cp gpui-app/target/release/compresso-gpui-spike /tmp/opencode/compresso-gpui-pkg/usr/bin/compresso-gpui; SIZE_KB=$(du -sk /tmp/opencode/compresso-gpui-pkg/usr | cut -f1); sed -i "s/^Installed-Size:.*/Installed-Size: $SIZE_KB/" /tmp/opencode/compresso-gpui-pkg/DEBIAN/control; dpkg-deb --build /tmp/opencode/compresso-gpui-pkg /tmp/opencode/compresso-gpui_0.1.0_amd64.deb; echo "BUILD_EXIT:$?"; stat -c "deb v55 bytes: %s (v54 was 114914612)" /tmp/opencode/compresso-gpui_0.1.0_amd64.deb; dpkg-deb --info /tmp/opencode/compresso-gpui_0.1.0_amd64.deb | head -6; dpkg-deb --contents /tmp/opencode/compresso-gpui_0.1.0_amd64.deb > /tmp/opencode/deb-contents-v55.txt; wc -l /tmp/opencode/deb-contents-v55.txt; rm -rf /tmp/opencode/compresso-gpui-extract-v55; mkdir -p /tmp/opencode/compresso-gpui-extract-v55; dpkg-deb -x /tmp/opencode/compresso-gpui_0.1.0_amd64.deb /tmp/opencode/compresso-gpui-extract-v55; echo "EXTRACT_EXIT:$?"; sha256sum /tmp/opencode/compresso-gpui-extract-v55/usr/bin/compresso-gpui /tmp/opencode/compresso-gpui-extract-v55/usr/bin/compressO | cut -c1-80; cat /tmp/opencode/compresso-gpui-extract-v55/usr/share/applications/compresso-gpui.desktop
+18:35:54
+dpkg-deb: building package 'compresso-gpui' in '/tmp/opencode/compresso-gpui_0.1.0_amd64.deb'.
+BUILD_EXIT:0
+deb v55 bytes: 114951860 (v54 was 114914612)
+ new Debian package, version 2.0.
+ size 114951860 bytes: control archive=532 bytes.
+     472 bytes,    12 lines      control              
+ Package: compresso-gpui
+ Version: 0.1.0
+ Architecture: amd64
+59 /tmp/opencode/deb-contents-v55.txt
+EXTRACT_EXIT:0
+7e9305f650683c9e7913cdfa11a5d402a45b2ba132dcf5928cc9472c9269ab36  /tmp/opencode/
+a1d77679d7f3928d1ae8ede824baf5c53d3f1f8af823d2836b343b56b6241803  /tmp/opencode/
+[Desktop Entry]
+Type=Application
+Name=CompressO
+GenericName=Media Compressor
+Comment=Compress video, image, audio and PDF files
+Exec=env COMPRESSO_GPUI_PRODUCT=1 compresso-gpui %F
+Icon=compresso-gpui
+Categories=Graphics;AudioVideo;Utility;
+Terminal=false
+> build · muse-ember-1.1-free
+Deb v55 built (114,951,860B, +37,248). Exec-simulation launch on :99 with the tiny1s argv.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; rm -rf /tmp/opencode/v55-deb-xdg; mkdir -p /tmp/opencode/v55-deb-xdg; DISPLAY=:99 XDG_RUNTIME_DIR=/tmp/opencode/xdg-run99 XDG_CURRENT_DESKTOP=KDE XDG_DATA_HOME=/tmp/opencode/v55-deb-xdg PATH="/tmp/opencode/compresso-gpui-extract-v55/usr/bin:$PATH" setsid nohup env COMPRESSO_GPUI_PRODUCT=1 compresso-gpui /tmp/opencode/vf/tiny1s.mp4 > /tmp/opencode/gpui-deb-v55.log 2>&1 < /dev/null & echo "GPUI_PID:$!"; sleep 16; ps -eo pid,ppid,cmd | grep -E 'compresso-gpui|extract-v55/usr/bin/compress[O]' | grep -v grep | head -5; import -display :99 -window root /tmp/opencode/v55-deb-pre.png; echo shot-pre; DISPLAY=:99 xdotool search --name "CompressO" 2>/dev/null | while read w; do echo "WID $w pid=$(DISPLAY=:99 xprop -id $w _NET_WM_PID 2>/dev/null | awk '{print $3}') geom=$(DISPLAY=:99 xdotool getwindowgeometry $w | grep Geometry)"; done
+18:36:35
+GPUI_PID:956959
+ 956959  956950 compresso-gpui /tmp/opencode/vf/tiny1s.mp4
+ 957016  956959 /tmp/opencode/compresso-gpui-extract-v55/usr/bin/compressO --background
+shot-pre
+WID 10485761 pid=957016 geom=  Geometry: 10x10
+WID 4194305 pid=956959 geom=  Geometry: 1920x1039
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v55-deb-pre.png 
+> build · muse-ember-1.1-free
+Content renders black on Xvfb (llvmpipe), but the extracted run is live. Decoration-close proof here first (timed), then the visible e2e on :0 for shot 137.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; S=$(date +%s%N); DISPLAY=:99 xdotool mousemove 1907 19 click 1; for i in $(seq 1 24); do kill -0 956959 2>/dev/null || break; sleep 0.25; done; E=$(date +%s%N); if kill -0 956959 2>/dev/null; then echo "STILL ALIVE"; else echo "EXIT_MS:$(( (E-S)/1000000 ))"; fi; sleep 1; ps -p 957016 -o pid,stat 2>/dev/null || echo "extracted backend reaped/gone"; cat /tmp/opencode/gpui-deb-v55.log
+18:37:05
+EXIT_MS:876
+    PID STAT
+extracted backend reaped/gone
+lifecycle: on_window_should_close fired
+lifecycle: close cleanup (should_close)
+lifecycle: reaped spawned backend pid 957016 (SIGTERM)
+> build · muse-ember-1.1-free
+Extracted binary: close-exit 876ms on :99 with reap. Now the visible :0 e2e for shot 137.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; echo "XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR"; rm -rf /tmp/opencode/v55-deb-xdg2; mkdir -p /tmp/opencode/v55-deb-xdg2; xset -display :0 dpms force on >/dev/null 2>&1; DISPLAY=:0 XDG_CURRENT_DESKTOP=KDE XDG_DATA_HOME=/tmp/opencode/v55-deb-xdg2 PATH="/tmp/opencode/compresso-gpui-extract-v55/usr/bin:$PATH" setsid nohup env COMPRESSO_GPUI_PRODUCT=1 compresso-gpui /tmp/opencode/vf/tiny1s.mp4 > /tmp/opencode/gpui-deb-v55-0.log 2>&1 < /dev/null & echo "GPUI_PID:$!"; sleep 16; ps -eo pid,ppid,cmd | grep -E 'compresso-gpui|extract-v55/usr/bin/compress[O]' | grep -v grep | head -4; import -display :0 -window root /tmp/opencode/v55-deb0-pre.png; echo shot-pre
+18:37:13
+XDG_RUNTIME_DIR=
+GPUI_PID:957610
+ 957610  957600 compresso-gpui /tmp/opencode/vf/tiny1s.mp4
+ 957648  957610 /tmp/opencode/compresso-gpui-extract-v55/usr/bin/compressO --background
+shot-pre
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v55-deb0-pre.png 
+> build · muse-ember-1.1-free
+Argv auto-import proven on :0 (tiny1s card, live inspect). Window sits partially off-frame — moving it on-screen, then Process.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; MAINWID=$(xdotool search --name "CompressO" 2>/dev/null | while read w; do p=$(xprop -id $w _NET_WM_PID 2>/dev/null | awk '{print $3}'); [ "$p" = "957610" ] && echo $w; done); echo "MAINWID=$MAINWID geom=$(xdotool getwindowgeometry $MAINWID | tr '\n' ' ')"; xdotool windowmove $MAINWID 0 0 2>/dev/null; sleep 2; import -display :0 -window root /tmp/opencode/v55-deb0-pre2.png; echo shot2
+18:37:41
+Error: Can't open display: (null)
+Failed creating new xdo instance
+MAINWID= geom=
+shot2
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; MAINWID=$(DISPLAY=:0 xdotool search --name "CompressO" 2>/dev/null | while read w; do p=$(DISPLAY=:0 xprop -id $w _NET_WM_PID 2>/dev/null | awk '{print $3}'); [ "$p" = "957610" ] && echo $w; done); echo "MAINWID=$MAINWID"; DISPLAY=:0 xdotool getwindowgeometry $MAINWID; DISPLAY=:0 xdotool windowmove $MAINWID 0 0; sleep 2; import -display :0 -window root /tmp/opencode/v55-deb0-pre2.png; echo shot2
+MAINWID=20971521
+Window 20971521
+  Position: 2,62 (screen: 0)
+  Geometry: 2880x1559
+shot2
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; DISPLAY=:0 xdotool windowsize 20971521 1920 1080 2>/dev/null; DISPLAY=:0 xdotool windowmove 20971521 0 0 2>/dev/null; sleep 3; import -display :0 -window root /tmp/opencode/v55-deb0-pre3.png; echo shot3; DISPLAY=:0 xdotool getwindowgeometry 20971521 | grep -E "Position|Geometry"
+shot3
+  Position: 0,0 (screen: 0)
+  Geometry: 1920x1080
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v55-deb0-pre3.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; DISPLAY=:0 xdotool mousemove 1397 935 click 1; sleep 16; import -display :0 -window root docs/gpui-migration/screens/after/137-deb-v55.png; echo "shot137 $(date '+%H:%M:%S')"; ls -lt /tmp/opencode/out/ 2>/dev/null | head -3; ls -lt /tmp/opencode/vf/ | head -3; tail -2 /tmp/opencode/v55-deb-xdg2/com.compresso.app/logs/*.log 2>/dev/null | cut -c1-190 | tail -3
+18:38:11
+shot137 18:38:27
+total 39292
+-rw-r--r-- 1 niraj niraj    25202 Dec 10 18:38 compressO-tiny1s (10).mp4
+-rw-r--r-- 1 niraj niraj    25202 Dec 10 18:18 compressO-tiny1s (9).mp4
+total 43392
+-rw-r--r-- 1 niraj niraj    82168 Dec 10 09:44 portrait2s.webm
+-rw-r--r-- 1 niraj niraj  3217856 Dec 10 09:44 test720.mp4
+[2026-12-10][12:53:11][INFO][compressO::tauri_commands::media] [media] Compressed video '4LEerZdwddbx1uuw6FAb9' (25202 bytes)
+[2026-12-10][12:53:11][INFO][compressO::sys::cli_server] [cli] Completed job 6skurpNDngnExsnxThuch: 1 done, 0 failed, 0 cancelled
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/137-deb-v55.png 
+> build · muse-ember-1.1-free
+137 proven. Closing this :0 run via xdotool (watchdog destroy path on the real display), then nested cleanup.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; S=$(date +%s%N); DISPLAY=:0 xdotool windowclose 20971521; for i in $(seq 1 24); do kill -0 957610 2>/dev/null || break; sleep 0.25; done; E=$(date +%s%N); if kill -0 957610 2>/dev/null; then echo "STILL ALIVE - SIGTERM fallback"; kill -TERM 957610; sleep 2; else echo "EXIT_MS:$(( (E-S)/1000000 ))"; fi; sleep 1; ps -p 957648 -o pid,stat 2>/dev/null || echo "backend gone"; cat /tmp/opencode/gpui-deb-v55-0.log; echo ===nested-cleanup===; kill 947585 947549 2>/dev/null; sleep 3; ps -eo pid,cmd | grep -E 'Xvfb :99|kwin_x11|compresso-gpui|extract-v55' | grep -v grep | head -4; ls /tmp/.X99-lock 2>/dev/null || echo ":99 lock gone"; ps -eo pid,cmd | grep -E '^ *937 |Xorg' | grep -v grep | head -2; ps -eo pid,cmd | grep 'compresso mcp' | grep -v grep
+18:38:39
+EXIT_MS:1282
+    PID STAT
+backend gone
+error: XDG_RUNTIME_DIR is invalid or not set in the environment.
+error: XDG_RUNTIME_DIR is invalid or not set in the environment.
+lifecycle: watchdog saw own windows gone (root children)
+lifecycle: close cleanup (watchdog)
+lifecycle: reaped spawned backend pid 957648 (SIGTERM)
+===nested-cleanup===
+:99 lock gone
+    937 /usr/lib/xorg/Xorg :0 vt7 -auth /home/niraj/.Xauthority -nolisten tcp -noreset
+   9429 compresso mcp
+> build · muse-ember-1.1-free
+:0 watchdog exit 1282ms confirmed; nested cleaned by PID, :0 untouched. Sweep #19 now.
+[0m→ [0mRead docs/gpui-migration/screens/after/136-close-exit.png 
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 18:38 — v55 item 2 DONE (137-deb-v55.png): gpui release EXIT0 sha 7e9305f6...; backend REUSED (src clean vs HEAD 766e5bf, release sha a1d77679 identical to v54 deb); deb rebuilt 114,951,860B (+37,248 vs v54), 59 entries; extract clean /tmp/opencode/compresso-gpui-extract-v55. Exec simulation on nested :99: self-spawned extracted backend, decoration close -> exit 876ms reaped. Visible Exec on :0 (fresh XDG): argv tiny1s auto-import probed live, Process -> compressO-tiny1s (10).mp4 25202B saved (shot 137), then xdotool windowclose -> watchdog exit 1282ms, backend reaped. Nested Xvfb 947549/kwin 947585 killed by PID, :99 lock gone, :0 Xorg 937 + mcp 9429 untouched. No dpkg -i/sudo.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 18:38 — v55 item 2 done (137-deb-v55.png): deb 114,951,860B (+37,248), backend reused sha a1d77679, extract Exec e2e 25202B + close-exit proof in extracted run (876ms nested decoration, 1282ms :0 watchdog). Next: sweep #19.
+EOF
+echo checkpointed; sleep 8; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo test --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-test-v55.log | grep -E "test result|running [0-9]|^error" | head -5; echo "EXIT:${PIPESTATUS[0]}"
+18:38:53
+checkpointed
+running 5 tests
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+EXIT:0
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; set -o pipefail; nice -n 10 cargo gc test plain 2>&1 | tee /tmp/opencode/backend-test-v55.log | grep -E "test result|running [0-9]|^error" | head -5; echo "EXIT:${PIPESTATUS[0]}"; git diff HEAD --stat -- src-tauri/ | tail -3; git status --porcelain | head -12; date '+END %H:%M:%S'
+18:39:09
+running 5 tests
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 109 filtered out; finished in 19.15s
+EXIT:0
+ M docs/gpui-migration/overnight-opencode-v55.log
+ M docs/gpui-migration/pm-checks.log
+ M docs/gpui-migration/pm-ledger.md
+ M docs/gpui-migration/progress.md
+ M gpui-app/Cargo.lock
+ M gpui-app/Cargo.toml
+ M gpui-app/src/bridge.rs
+ M gpui-app/src/main.rs
+?? docs/gpui-migration/screens/after/136-close-exit.png
+?? docs/gpui-migration/screens/after/137-deb-v55.png
+END 18:39:32
+> build · muse-ember-1.1-free
+Tests 5/5 + 5/5; backend diff vs HEAD clean. Updating INDEX/HANDOVER/PACKAGING and writing report v55.
+[0m$ [0mgrep -n "files at v5" /home/niraj/Documents/compressO/docs/gpui-migration/INDEX.md | head -2; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/INDEX.md <<'EOF'
+
+## v55 additions (2026-12-10, window-close true exit + deb)
+
+| File(s) | Proves |
+|---|---|
+| 136-close-exit.png | Nested :99 pre-close state (kwin "CompressO" titlebar; Xvfb llvmpipe content renders black — timing/ps/log are the evidence). Decoration close -> exit 874ms, backend reaped, window-state saved; destroy path (xdotool) -> watchdog exit 1278ms |
+| 137-deb-v55.png | Fresh deb extract Exec on :0: self-spawned extracted backend, tiny1s argv auto-import, Process -> compressO-tiny1s (10).mp4 25202B saved; close-exit in extracted run proven on :99 (876ms) and :0 watchdog (1282ms) |
+EOF
+python3 - <<'PY'
+import re, os
+p='/home/niraj/Documents/compressO/docs/gpui-migration/INDEX.md'
+s=open(p).read()
+s=re.sub(r"## Screenshot map \(`screens/after/`, \d+ files at v\d+\)", "## Screenshot map (`screens/after/`, 208 files at v55)", s)
+open(p,'w').write(s)
+idx=open(p).read()
+for d in ['/home/niraj/Documents/compressO/docs/gpui-migration/screens/after','/home/niraj/Documents/compressO/docs/gpui-migration/screens/before-real']:
+    pngs=[f for f in sorted(os.listdir(d)) if f.endswith('.png')]
+    miss=[f for f in pngs if f not in idx]
+    print(d.split('/')[-1], len(pngs), "missing:", miss)
+PY
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/PACKAGING.md <<'EOF'
+
+## v55 deb refresh (close-exit fix)
+
+GPUI release rebuilt (sha 7e9305f6...; close-exit fix:
+should_close/on_window_closed/watchdog cleanup -> quit +
+1s exit backstop); backend REUSED (clean vs HEAD 766e5bf,
+release sha a1d77679... identical). Deb =
+114,951,860B (v54 114,914,612; +37,248), 59 entries.
+Extract alone (/tmp/opencode/compresso-gpui-extract-v55):
+Exec e2e 25202B + window-close exit proven in extracted run
+(876ms nested decoration, 1282ms :0 watchdog-destroy).
+Still NOT installed (no dpkg -i/sudo).
+EOF
+echo index+packaging-done
+10:## Screenshot map (`screens/after/`, 206 files at v54)
+after 208 missing: []
+before-real 32 missing: []
+index+packaging-done
+> build · muse-ember-1.1-free
+[0m← [0mEdit docs/gpui-migration/HANDOVER.md
+Index: docs/gpui-migration/HANDOVER.md
+===================================================================
+--- docs/gpui-migration/HANDOVER.md
++++ docs/gpui-migration/HANDOVER.md
+@@ -408,8 +408,47 @@
+   Component counts from v44 stand: FULL 50/54, PARTIAL 3,
+   PLACEHOLDER 1 (tray popover is main-window surface, not a
+   src/components mapping change).
+ 
++## v55 update (2026-12-10, supersedes v54 close notes)
++
++- **Window-close TRUE EXIT done (was v54 PARTIAL):** WM close
++  now exits <=5s on every path, with stream-kill + backend reap
++  + window-state save FIRST. Mechanism (main.rs, gpui-app):
++  `run_close_cleanup` runs once (AtomicBool guard) from
++  should_close / App::on_window_closed / Ctrl+Q / X11
++  watchdog; then cx.quit() plus a 1s backstop thread calling
++  process::exit(0) if the loop has not stopped. Root causes
++  (gpui-fast 0.1.22 source + nested repro): (a) zero-window
++  loop survives cx.quit() in some paths (calloop stop after
++  destroy never runs because (b) gpui-fast-linux x11 has NO
++  DestroyNotify handling — an externally destroyed X window
++  leaks in cx.windows, so QuitMode::LastWindowClosed and
++  window-closed observers never fire); kwin also keeps
++  _NET_CLIENT_LIST empty and reparents clients under frames.
++  Watchdog (Linux): bounded tree-walk for own _NET_WM_PID,
++  arms on first sighting, exits after 2 absent polls.
++  Tradeoff, accepted + commented in code: the backstop
++  process::exit skips destructors — safe because reap+save
++  already completed; in the proven runs the graceful quit
++  path won and the backstop never fired. Proofs (nested
++  Xvfb+kwin :99 + :0 run): decoration close 874ms, xdotool
++  destroy 1278ms (nested) / 1282ms (:0), extracted deb binary
++  876ms; backend reaped each time; relaunch restored saved
++  maximized bounds. Shots 136 (pre-close, llvmpipe black
++  content on Xvfb) / 137 (deb e2e completed card).
++- **Deb v55:** 114,951,860B (+37,248 vs v54), gpui release
++  sha 7e9305f6..., backend reused sha a1d77679 (clean vs
++  HEAD 766e5bf). Extract Exec e2e 25202B + close-exit proof
++  in extracted run. NOT installed.
++- **Sweep #19:** gpui test 5/5; backend plain 5/5; INDEX
++  0-missing (208+32); backend diff vs HEAD = none (v55
++  touched gpui-app + docs only).
++- Supervised items unchanged: cutover approval, dpkg
++  install, schema/stash@{0}, real-audio unmute, ErrorBoundary
++  upstream, OfficeViewer bundling, Timeline/VideoPlayer
++  partials. Counts FULL 50/54, PARTIAL 3, PLACEHOLDER 1.
++
+ ## v40 update (2026-12-10, supersedes v39 office lines)
+ 
+ - **Deb refreshed (96):** release rebuild incl. v39
+   OfficeConvert; `/tmp/opencode/compresso-gpui_0.1.0_amd64.deb`
+
+> build · muse-ember-1.1-free
+[0m$ [0mcat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+
+## Report v55 — window-close true exit + deb (2026-12-10)
+
+### 1. Window-close true exit (136-close-exit.png)
+Source investigation (gpui-fast 0.1.22 local): App::quit ->
+platform.quit -> calloop LoopSignal.stop; linux run() then
+invokes on_quit -> shutdown() (on_app_quit observers under
+SHUTDOWN_TIMEOUT). QuitMode::Default on Linux =
+LastWindowClosed. x11 WM_DELETE -> should_close() ->
+window.close() -> app removal -> observers + quit_on_empty.
+Nested repro (Xvfb :99 pid 947549 + kwin_x11 947585, :0
+untouched): xdotool windowclose destroyed the main window
+but should_close NEVER ran (backend never SIGTERMed,
+lifecycle log empty, main thread idle in calloop epoll per
+gdb). Root causes: (a) gpui-fast-linux x11 client has no
+DestroyNotify handling (grep: absent) — externally destroyed
+windows leak in cx.windows, so removal/observers/quit_on_empty
+never fire; (b) kwin _NET_CLIENT_LIST empty in this nested
+session and clients reparented under frame windows
+(xwininfo-verified) — naive pid-in-root-children polling
+also never sights. (The persistent 10x10 "compressO" window
+is the spawned backend's hidden Tauri window, not gpui's.)
+Fix (gpui-app main.rs/bridge.rs; x11rb =0.13.2 direct edge,
+already locked transitive; builds EXIT 0, 0 downloads after
+one feature-name fix): LAST_BOUNDS mirror fed by the render
+poll; run_close_cleanup() once-guard (stream-kill -> reap ->
+save) invoked from on_window_should_close,
+App::on_window_closed (subscription leaked), Ctrl+Q, and a
+Linux watchdog thread (bounded tree-walk for own
+_NET_WM_PID; arms on sighting; 2 absent polls -> cleanup ->
+exit(0)). should_close/observer/Ctrl+Q then cx.quit() + 1s
+backstop thread process::exit(0) — tradeoff commented in
+code: exit skips destructors but reap+save already done;
+in all proofs the graceful quit won (backstop never fired).
+Proofs: decoration X click -> should_close -> exit 874ms,
+backend reaped SIGTERM, window-state.json saved (maximized
+1920x1039@41); xdotool destroy -> watchdog -> exit 1278ms
+(nested) with same reap+save; relaunch restored maximized
+bounds. Shot 136 = nested pre-close (kwin titlebar; Xvfb
+llvmpipe content black — timing/ps/log are evidence).
+
+### 2. Deb refresh (137-deb-v55.png)
+GPUI release rebuilt EXIT 0 sha 7e9305f6... Backend: NO
+change vs HEAD 766e5bf (git diff src-tauri clean) -> reused
+v54 release binary sha a1d77679... (identical in tree and
+target/release). Deb rebuilt: 114,951,860B (v54 114,914,612;
++37,248), 59 entries, --info/--contents logged. Extracted
+clean to /tmp/opencode/compresso-gpui-extract-v55/. Exec
+simulation (env COMPRESSO_GPUI_PRODUCT=1, PATH=extract
+usr/bin, argv /tmp/opencode/vf/tiny1s.mp4): nested :99 run
+self-spawned extracted backend, decoration close -> exit
+876ms reaped; :0 run argv auto-import probed live, Process
+-> compressO-tiny1s (10).mp4 25202B saved (shot 137), then
+xdotool windowclose -> watchdog exit 1282ms reaped. Nested
+Xvfb/kwin killed by PID, :99 lock gone, :0 Xorg (937) and
+user mcp (9429) untouched. No dpkg -i/sudo.
+
+### 3. Consolidation sweep #19
+gpui cargo test 5/5; backend cargo gc test plain 5/5.
+INDEX: v55 section (136/137), header 208; integrity
+0 missing (208 after + 32 before-real). HANDOVER v55 block
+(close-exit mechanism + tradeoff). PACKAGING v55 addendum.
+Backend diff vs HEAD inventory: NONE in src-tauri (clean);
+v55 changes = gpui-app (main.rs/bridge.rs/Cargo.toml/
+Cargo.lock) + docs/screenshots only. PM handles commits.
+
+### Stop state
+Items 1-3 DONE. Remaining supervised/user items unchanged:
+cutover approval, dpkg install, schema/stash, real-audio
+unmute, ErrorBoundary upstream, OfficeViewer bundling,
+Timeline/VideoPlayer partials. Counts FULL 50/54,
+PARTIAL 3, PLACEHOLDER 1.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 18:40 — v55 item 3 DONE: gpui test 5/5; backend plain 5/5; INDEX v55 (136/137) header 208, 0-missing (208+32); HANDOVER v55 block (close-exit mechanism+tradeoff); PACKAGING v55 addendum; Report v55 in progress.md. Backend diff vs HEAD 766e5bf = none (gpui-app+docs only). Nested killed by PID, :0 Xorg+mcp untouched. v55 COMPLETE — stopping; commits/pushes PM's.
+EOF
+date '+%H:%M:%S'; git status --porcelain | head -14; ps -eo pid,cmd | grep -E 'Xvfb|kwin|compresso-gpui|compress[O] --background' | grep -v grep | head -4; echo "(no session leftovers above)"; ls -lh /tmp/opencode/compresso-gpui_0.1.0_amd64.deb docs/gpui-migration/screens/after/136-close-exit.png docs/gpui-migration/screens/after/137-deb-v55.png
+18:39:57
+ M docs/gpui-migration/HANDOVER.md
+ M docs/gpui-migration/INDEX.md
+ M docs/gpui-migration/PACKAGING.md
+ M docs/gpui-migration/overnight-opencode-v55.log
+ M docs/gpui-migration/pm-checks.log
+ M docs/gpui-migration/pm-ledger.md
+ M docs/gpui-migration/progress.md
+ M gpui-app/Cargo.lock
+ M gpui-app/Cargo.toml
+ M gpui-app/src/bridge.rs
+ M gpui-app/src/main.rs
+?? docs/gpui-migration/screens/after/136-close-exit.png
+?? docs/gpui-migration/screens/after/137-deb-v55.png
+ 946494 opencode run --auto --fork -s ses_da11a0821ffecivxK0hFw2SH5A -f docs/gpui-migration/pm-directive-v55-close-exit.md PM DIRECTIVE v55 WINDOW-CLOSE TRUE EXIT + DEB (18:22 light-check relaunch): execute pm-directive-v55-close-exit.md now - investigate gpui-fast quit semantics and make WM window-close actually exit <=5s with save+reap first (nested Xvfb+kwin :99 proof, :0 untouched), conditional deb refresh with extract proof, sweep 19 and report v55, in order with gates. GPUI builds from gpui-app cwd (nightly). PM handles git commits/pushes.
+(no session leftovers above)
+-rw-r--r-- 1 niraj niraj  11K Dec 10 18:30 docs/gpui-migration/screens/after/136-close-exit.png
+-rw-r--r-- 1 niraj niraj 202K Dec 10 18:38 docs/gpui-migration/screens/after/137-deb-v55.png
+-rw-r--r-- 1 niraj niraj 110M Dec 10 18:36 /tmp/opencode/compresso-gpui_0.1.0_amd64.deb
+> build · muse-ember-1.1-free
+v55 complete — all 3 items gated and checkpointed in `pm-ledger.md` + `progress.md`.
+
+**1. Window-close true exit (136-close-exit.png)** — Root causes proven from gpui-fast 0.1.22 source + nested repro + gdb: `cx.quit()` → `platform.quit()` (calloop stop) only works when WM_DELETE is delivered; externally destroyed X windows leak in `cx.windows` because gpui-fast-linux has **no DestroyNotify handling** (removal/observers/`LastWindowClosed` never fire), and kwin's `_NET_CLIENT_LIST` is empty with clients reparented under frames (the persistent 10×10 window is the backend's hidden Tauri window, not GPUI's). Fix in gpui-app: once-only cleanup (stream-kill → reap spawned backend → save bounds from a mirrored static) triggered from `on_window_should_close`, `App::on_window_closed`, Ctrl+Q, and a Linux X11 watchdog (bounded tree-walk for own `_NET_WM_PID`); then `cx.quit()` + a 1s backstop `process::exit(0)` thread — tradeoff commented in code and HANDOVER (exit skips destructors, but reap+save already completed; in all proofs graceful quit won and the backstop never fired). **Proofs: decoration close 874ms, xdotool destroy-path 1278ms (nested) / 1282ms (:0)** — backend reaped and window-state saved each time, relaunch restored maximized bounds (1920×1039). Shot 136 is the nested pre-close frame (Xvfb llvmpipe renders content black; titlebar + timing/ps/log are the evidence).
+
+**2. Deb refresh (137-deb-v55.png)** — GPUI release rebuilt (sha `7e9305f6…`); backend **reused** (clean vs HEAD `766e5bf`, sha `a1d77679…` identical). Deb **114,951,860B** (+37,248 vs v54), 59 entries. Extract-alone Exec run: self-spawned extracted backend, tiny1s argv auto-import probed live, Process → `compressO-tiny1s (10).mp4` **25202B saved**; close-exit proven inside the extracted run too (876ms nested, 1282ms :0). No `dpkg -i`/sudo. Nested Xvfb/kwin killed by PID, `:99` lock gone, `:0` Xorg + your mcp untouched.
+
+**3. Sweep #19** — gpui tests 5/5; backend plain tests 5/5; INDEX **0 missing** (208+32); HANDOVER v55 block; PACKAGING addendum; Report v55. Backend diff vs HEAD: **none** (gpui-app + docs only). No commits made (yours to handle).
+
+Stopped for supervised items: cutover approval, dpkg install, schema/stash, real-audio unmute, ErrorBoundary upstream, OfficeViewer bundling, Timeline/VideoPlayer partials.

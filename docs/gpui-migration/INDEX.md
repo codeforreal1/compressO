@@ -7,7 +7,7 @@ file maps every screenshot to what it proves and collects the
 final accounting. Canonical logs: `progress.md` (morning reports
 v12-v21 + PTS design doc) and `pm-ledger.md` (timestamped attempts).
 
-## Screenshot map (`screens/after/`, 206 files at v54)
+## Screenshot map (`screens/after/`, 208 files at v55)
 
 | File(s) | Proves |
 |---|---|
@@ -404,3 +404,10 @@ with release numbers (build 12m31s, 71MB vs ~503MB debug).
 |---|---|
 | 134-updater.png | About "Check for updates" wired to bridge checkForUpdate (additive -> existing updater::check_update): live result "Up to date: 5.0.0 is the latest version (checked via bridge)"; backend log available=false current=5.0.0 |
 | 135-deb-v54.png | Fresh deb (114,914,612B) extract Exec e2e: self-spawn, argv auto-import, compress 1/1 = 25202B saved, completed card. (Item 2 nested-WM close: partial — window destroyed + backend SIGTERM'd under kwin :99, GPUI zero-window exit >15s; no shot, log-only) |
+
+## v55 additions (2026-12-10, window-close true exit + deb)
+
+| File(s) | Proves |
+|---|---|
+| 136-close-exit.png | Nested :99 pre-close state (kwin "CompressO" titlebar; Xvfb llvmpipe content renders black — timing/ps/log are the evidence). Decoration close -> exit 874ms, backend reaped, window-state saved; destroy path (xdotool) -> watchdog exit 1278ms |
+| 137-deb-v55.png | Fresh deb extract Exec on :0: self-spawned extracted backend, tiny1s argv auto-import, Process -> compressO-tiny1s (10).mp4 25202B saved; close-exit in extracted run proven on :99 (876ms) and :0 watchdog (1282ms) |
