@@ -8,6 +8,32 @@ v8's additive `renderPdfPage` CLI message (below). Start with
 `progress.md` (per-directive morning reports v12-v25; the v19
 section is the audio-PTS production design doc).
 
+## v58 update (2026-12-10, clone-verified)
+
+- **Fresh-clone reproducibility PROVEN:** SSH clone of
+  gpui-migration @ d39832f (depth 1, /tmp/opencode/clone-v58)
+  built standalone: GPUI debug EXIT 0 (5m03s), GPUI release
+  EXIT 0 (12m56s), backend rust.check EXIT 0, backend plain
+  tests 5/5, gpui tests 5/5 — all from the clone only.
+  Tracked lists main-vs-clone identical (1275 files).
+- **One registered gap:** `src-tauri/tool-bundle/` is NOT
+  tracked (only .gitkeep) — a fresh clone must run
+  `node scripts/prepare-tools.mjs` before the backend
+  release build (build.rs hard-fails without the archive).
+  The script packs tracked sidecars deterministically
+  (manifest byte-identical in clone vs main tree).
+- **Deb from clone (145):** 114,996,136B (+8,288 vs v57),
+  clone GPUI+backend releases (shas differ from main-tree
+  builds — fresh target paths, source identical), clone
+  sidecars + clone-generated bundle. Exec extract-launch:
+  self-spawn, argv auto-import, 25202B e2e, window-close
+  exit 1536ms ps-clean. NOT installed.
+- **Sweep #22:** INDEX 0-missing (218 after + 32 before-real).
+  Backend diff vs HEAD: none (gpui-app+docs only in v58).
+- Supervised items unchanged: cutover approval, dpkg install,
+  schema/stash, real-audio unmute, ErrorBoundary upstream,
+  OfficeViewer bundling, Timeline/VideoPlayer partials.
+
 ## v57 update (2026-12-10, v56 findings CLOSED)
 
 - **Product nav fixed (141/142):** tray queue popover now has

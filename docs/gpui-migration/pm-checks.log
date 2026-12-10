@@ -177,3 +177,26 @@ PM CHECKS LOG — 5-minute light checks (user instruction 10:10). Formal audits 
 19:01 — light check: worker RUNNING (pid 967502, v57 deb BUILD_EXIT0 114,987,848B; env-unset extracted product default confirmed Inspected 1, tray popover opening), load 2.26
 19:04 — light check: worker RUNNING (pid 967502, v57 items2-3 DONE (143 env-unset acceptance PASS; 144 deb Exec e2e + close-exit 1458ms watchdog ps-clean); sweep#21 tests 5/5+5/5), load 1.08
 19:06 — light check: worker STOPPED (v57 complete verified) -> PM commits+pushes checkpoint, relaunches v58 clone-verify immediately
+19:09 — light check: worker RUNNING (pid 978481, v58 item1 SSH depth-1 clone in progress into /tmp/opencode/clone-v58; main tree clean at d39832f), load 0.39
+19:11 — light check: worker RUNNING (pid 978481, v58 item1 DONE SSH clone HEAD d39832f identical tracked 1275 files (gap: tool-bundle only .gitkeep in clone); item2 clone debug build running), load 2.08
+19:13 — light check: worker RUNNING (pid 978481, v58 item2 clone debug build still compiling in background), load 2.70
+19:16 — light check: worker RUNNING (pid 978481, v58 item2 clone GPUI release building in background), load 2.23
+19:18 — light check: worker RUNNING (pid 978481, v58 item2 clone GPUI release still compiling in background), load 2.48
+19:20 — light check: worker RUNNING (pid 978481, v58 item2 clone GPUI release still compiling), load 2.63
+19:23 — light check: worker RUNNING (pid 978481, v58 item2 clone GPUI release still compiling from fresh target dir), load 2.43
+19:25 — light check: worker RUNNING (pid 978481, v58 item2 clone GPUI release still compiling ~10m, rustc active), load 2.36
+19:27 — light check: worker RUNNING (pid 978481, v58 item2 clone GPUI release at gpui-kit compile stage), load 2.34
+19:29 — light check: worker RUNNING (pid 978481, v58 item2 clone GPUI RELEASE EXIT0 12m56s sha 94488acc; backend rust.check from clone running), load 7.32
+19:32 — light check: worker RUNNING (pid 978481, v58 item2 clone plain tests compiling/running; backend check from clone EXIT0), load 7.98
+19:34 — light check: worker RUNNING (pid 978481, v58 item2 clone plain tests still compiling main crate), load 5.40
+19:36 — light check: worker RUNNING (pid 978481, v58 item2 clone plain 5/5 + gpui test 5/5 EXIT0; backend release from clone next), load 4.20
+19:38 — light check: worker RUNNING (pid 978481, v58 item3 clone backend release building; v57 tree layout captured for replication), load 8.13
+19:41 — light check: worker RUNNING (pid 978481, v58 item3 clone backend release still compiling), load 8.20
+19:43 — light check: worker RUNNING (pid 978481, v58 item3 clone backend release finishing/transition to tool-bundle generation), load 6.26
+19:45 — light check: worker RUNNING (pid 978481, v58 item3 clone backend release FAILED build.rs missing tool archive (gap load-bearing); generating tool-bundle in-clone via prepare-tools.mjs running), load 2.11
+19:48 — light check: worker RUNNING (pid 978481, v58 item3 clone backend release attempt2 compiling main crate), load 6.23
+19:50 — light check: worker RUNNING (pid 978481, v58 item3 clone backend release EXIT0 sha 8360bf1f manifest identical; clone deb BUILD_EXIT0 114,996,136B extract Exec launch running), load 2.56
+19:52 — light check: worker RUNNING (pid 978481, v58 item3 clone deb backend tools ready from clone bundle (sha 3b3388d0) preview OFF; waiting prep-ready argv gate), load 0.62
+19:55 — light check: worker RUNNING (pid 978481, v58 item3 Exec attempt1 cold argv did NOT fire in 3min (logged, focus fix failed); attempt2 warm-backend Exec launched, inspect pending), load 0.37
+19:57 — light check: worker RUNNING (pid 978481, v58 argv anomaly ROOT CAUSE = worker typed wrong path media-test/tiny1s.mp4 (exists in vf/); nonexistent path correctly dropped. Relaunching Exec with correct path), load 1.10
+19:59 — light check: worker STOPPED (v58 complete verified) -> PM commits+pushes checkpoint, relaunches v59 final-acceptance immediately

@@ -284,3 +284,19 @@ v55/v56). Deb `/tmp/opencode/compresso-gpui_0.1.0_amd64.deb`
 = 114,987,848 bytes (v56: 114,943,752; +44,096), 59 entries.
 Extract-alone Exec e2e 25202B; window-close exit 1458ms,
 ps-clean. Still NOT installed (no dpkg -i/sudo).
+
+## v58 clone deb (reproducibility proof)
+
+Deb rebuilt ENTIRELY from a fresh SSH clone
+(/tmp/opencode/clone-v58, HEAD d39832f): clone GPUI release
+(sha 94488acc...), clone backend release (sha 8360bf1f...;
+binaries not byte-identical to main-tree builds — fresh
+target paths — source identical), clone sidecars, and
+tool-bundle GENERATED IN CLONE via
+`node scripts/prepare-tools.mjs` (manifest byte-identical to
+main tree; backend release build REQUIRES it — build.rs
+fails without the archive in a fresh clone (registered gap)).
+Deb = 114,996,136B (v57: 114,987,848; +8,288), Installed-Size
+375448, 58 entries (v57: 59; delta = tool-bundle/.gitkeep
+only). Extract-launch Exec e2e 25202B + close-exit 1536ms
+(shot 145-clone-deb.png). Still NOT installed.

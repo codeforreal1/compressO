@@ -4454,3 +4454,84 @@ Items 1-4 DONE. Supervised items untouched: cutover
 approval, dpkg install, schema/stash, real-audio unmute,
 ErrorBoundary upstream, OfficeViewer bundling,
 Timeline/VideoPlayer partials.
+- 2026-12-10 19:07 — v58 item 1 start: fresh clone attempt (SSH, depth 1) into /tmp/opencode/clone-v58; HEAD in main tree d39832f (v57).
+- 2026-12-10 19:11 — v58 item 1 done: SSH clone OK, HEAD d39832f identical, tracked lists identical (1275). One gap: clone tool-bundle/ = .gitkeep only (generated archive untracked everywhere). Next: item 2 builds from clone.
+- 2026-12-10 19:58 — v58 item 3 done (145-clone-deb.png): clone deb 114,996,136B, Exec extract e2e 25202B, close-exit 1536ms ps-clean. Next: sweep #22.
+
+## Report v58 — fresh-clone reproducibility + deb from clone (2026-12-10)
+
+Clone: `git clone --depth 1 --branch gpui-migration
+git@github.com:codeforreal1/compressO.git
+/tmp/opencode/clone-v58` over SSH (BatchMode, no auth prompt)
+EXIT 0. HEAD d39832fee7114e466d992bb85d352e2639d18c29 —
+identical to main tree. NO local-clone fallback was needed;
+the network path is proven.
+
+### 1. Clone completeness (clone-only checks)
+gpui-app sources + Cargo.lock (220K) + rust-toolchain.toml
+(nightly) present; local-libs 4 symlinks tracked, all resolve
+to /usr/lib targets; bin sidecars 10 linux-gnu present;
+HDR fixture src-tauri/tests/fixtures/image-hdr/gain-map.jpg
+present (15K); INDEX header 217 files. Tracked lists
+main-vs-clone IDENTICAL (1275 files); main tree has no
+untracked non-ignored gaps. ONE gap: src-tauri/tool-bundle/
+in clone = .gitkeep only (tools.tar.lrz/manifest/bootstrap/
+licenses are generated, untracked in main too). The gap is
+load-bearing: clone backend release build.rs hard-fails
+without the archive ("Run scripts/prepare-tools.mjs first").
+
+### 2. Builds from clone (sequential, jobs=2, nice)
+- GPUI debug (clone/gpui-app cwd, nightly 1.102.0,
+  RUSTFLAGS=-L clone local-libs): EXIT 0, 5m03s, 547MB.
+- GPUI release: EXIT 0, 12m56s, 74MB, sha 94488accaa38...
+  (main-tree v57 sha 7f14601b... differs — fresh target
+  paths embedded; source tree identical).
+- Backend `make rust.check` (clone root, cargo-gc, 1.95):
+  EXIT 0, 2m17s.
+- Backend plain tests (clone src-tauri, cargo gc test
+  plain): 5/5 EXIT 0.
+- gpui cargo test (clone): 5/5 EXIT 0.
+- Tool bundle generated IN CLONE (node
+  scripts/prepare-tools.mjs, EXIT 0): tools.tar.lrz 30M
+  (201.8MiB -> 29.4MiB), manifest byte-identical to main tree.
+- Backend release (after bundle): EXIT 0, 61MB, sha
+  8360bf1f... (v57 main-tree sha a1d77679...; same source).
+
+### 3. Deb from clone (145-clone-deb.png)
+Tree /tmp/opencode/clone-v58-pkg/: usr/bin/compresso-gpui
+(clone release) + usr/bin/compressO (clone backend release)
++ 10 clone sidecars + usr/lib/CompressO/tool-bundle (clone-
+generated) + .desktop/icons (clone assets). Deb =
+114,996,136B (v57: 114,987,848; +8,288), Installed-Size
+375448KB (v57: 375464), 58 entries (delta = .gitkeep only).
+Extract clean; Exec-simulation launch (DISPLAY/XDG_RUNTIME_
+DIR/KDE envs, COMPRESSO_GPUI_PRODUCT=1, tiny1s argv):
+self-spawned backend (attempt 1: backend child of GPUI,
+tools extracted+ready, bundle sha 3b3388d0 verified,
+preview OFF socket-verified); argv auto-import initially
+missed because THIS session passed a nonexistent path
+(/tmp/opencode/media-test/tiny1s.mp4; correct:
+vf/tiny1s.mp4) — corrected relaunch: inspect ok, Process
+1/1 done, compressO-tiny1s (15).mp4 = 25202B saved,
+completed card (shot 145). Window-close (xdotool
+windowclose on :0): exit 1536ms, both processes ps-clean.
+No dpkg -i/sudo. Clone dir stays in /tmp; outputs not
+committed (only docs + screenshot 145 to repo).
+
+### 4. Consolidation sweep #22
+Test evidence = item 2 clone counts (5/5 + 5/5, no rerun).
+INDEX: v58 section (145), header 218, integrity 0-missing
+(218 after + 32 before-real). HANDOVER: v58 block at top
+(clone-verified statement + tool-bundle gap). PACKAGING:
+v58 clone-deb addendum. Backend diff vs HEAD inventory:
+`git diff HEAD -- src-tauri gpui-app/src src` EMPTY in main
+tree (v58 touched docs + gpui-app clone builds in /tmp
+only); working tree changes = docs (INDEX/HANDOVER/
+PACKAGING/progress/ledger) + new shot 145 (+ PM logs).
+Portal services left active/untouched; user mcp untouched.
+
+### Stop state
+Items 1-4 DONE. Remaining supervised decisions unchanged:
+cutover approval, dpkg install, schema/stash, real-audio
+unmute, ErrorBoundary upstream, OfficeViewer bundling,
+Timeline/VideoPlayer partials. PM handles commits/pushes.

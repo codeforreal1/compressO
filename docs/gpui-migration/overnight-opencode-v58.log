@@ -1,0 +1,1339 @@
+[0m
+> build · muse-ember-1.1-free
+v58 received. Checking current shared state first (tree has advanced to v57 since my v40 fork point — verifying HEAD, dirty state, and no concurrent work).
+[0m$ [0mdate '+%H:%M:%S'; git branch --show-current; git log --oneline -5; git status --porcelain | head -15; echo "--- dirty count: $(git status --porcelain | wc -l)"; tail -3 docs/gpui-migration/pm-ledger.md | cut -c1-250; echo ---; ps -eo pid,etime,cmd | grep -E 'compresso-gpui|compress[O]|vite' | grep -v grep | head -6; ls docs/gpui-migration/screens/after/ | grep -E "^14[3-5]-"; grep -m1 "Screenshot map" docs/gpui-migration/INDEX.md
+19:06:57
+gpui-migration
+d39832f GPUI migration: v57 complete (product tray/gear fixes, acceptance rerun, deb refresh)
+ff93ce2 GPUI migration: v56 complete (packaged product default, acceptance pass, deb refresh)
+1da8144 GPUI migration: v55 complete (window-close true exit fix, deb refresh)
+766e5bf GPUI migration: v54 complete (updater check, nested close retest partial, deb refresh)
+67ce43f GPUI migration: v53 complete (window-close quit fix, CLI copy buttons, deb refresh)
+ M docs/gpui-migration/overnight-opencode-v58.log
+--- dirty count: 1
+- 19:03 — v57 item 3 DONE (144-deb-v57.png): GPUI release rebuilt (sha 7f14601b, EXIT 0); backend non-test unchanged vs HEAD ff93ce2 (git diff src-tauri/src EMPTY) -> pkg backend reused sha256 a1d77679d7f3928d1ae8 (same as v55/v56). Deb /tmp/openco
+- 19:04 — v57 item 4 DONE (sweep #21): gpui test 5/5; backend plain 5/5; INDEX v57 (141-144) header 217, 0-missing (217+32); HANDOVER v57 block at top (v56 findings CLOSED); PACKAGING v57 addendum; Report v57 in progress.md. Backend diff vs HEAD ff
+- 19:06 — PM LIGHT CHECK RELAUNCH: v57 COMPLETE verified (141 tray opener + 142 populated gear product-proven; 143 env-unset acceptance ALL PASS; 144 deb 114,987,848B close-exit 1458ms; sweep#21 tests 5/5+5/5 INDEX 217+32; backend diff zero). PM re
+---
+143-acceptance2.png
+144-deb-v57.png
+## Screenshot map (`screens/after/`, 217 files at v57)
+> build · muse-ember-1.1-free
+Tree is clean at HEAD `d39832f` (v57). Attempting the SSH clone (item 1 gate).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> docs/gpui-migration/pm-ledger.md <<'EOF'
+- 19:07 — v58 relaunch received + read (fork session; shared-state check: HEAD d39832f "v57 complete", tree clean except PM overnight-opencode-v58.log, no live processes, INDEX 217 at v57). Item 1: SSH clone attempt git@github.com:codeforreal1/compressO.git branch gpui-migration depth 1 -> /tmp/opencode/clone-v58.
+EOF
+cat >> docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 19:07 — v58 item 1 start: fresh clone attempt (SSH, depth 1) into /tmp/opencode/clone-v58; HEAD in main tree d39832f (v57).
+EOF
+rm -rf /tmp/opencode/clone-v58; GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ConnectTimeout=15" git clone --depth 1 --branch gpui-migration git@github.com:codeforreal1/compressO.git /tmp/opencode/clone-v58 2>&1 | tail -6; echo "CLONE_EXIT:${PIPESTATUS[0]}"; date '+%H:%M:%S'
+19:07:02
+Cloning into '/tmp/opencode/clone-v58'...
+Updating files:  42% (536/1275)Updating files:  42% (538/1275)Updating files:  42% (540/1275)Updating files:  43% (549/1275)Updating files:  44% (561/1275)Updating files:  45% (574/1275)Updating files:  46% (587/1275)Updating files:  47% (600/1275)Updating files:  48% (612/1275)Updating files:  49% (625/1275)Updating files:  50% (638/1275)Updating files:  51% (651/1275)Updating files:  52% (663/1275)Updating files:  53% (676/1275)Updating files:  54% (689/1275)Updating files:  55% (702/1275)Updating files:  56% (714/1275)Updating files:  57% (727/1275)Updating files:  58% (740/1275)Updating files:  59% (753/1275)Updating files:  60% (765/1275)Updating files:  61% (778/1275)Updating files:  62% (791/1275)Updating files:  63% (804/1275)Updating files:  64% (816/1275)Updating files:  65% (829/1275)Updating files:  66% (842/1275)Updating files:  67% (855/1275)Updating files:  68% (867/1275)Updating files:  69% (880/1275)Updating files:  70% (893/1275)Updating files:  71% (906/1275)Updating files:  72% (918/1275)Updating files:  73% (931/1275)Updating files:  74% (944/1275)Updating files:  75% (957/1275)Updating files:  76% (969/1275)Updating files:  77% (982/1275)Updating files:  77% (991/1275)Updating files:  78% (995/1275)Updating files:  79% (1008/1275)Updating files:  80% (1020/1275)Updating files:  81% (1033/1275)Updating files:  82% (1046/1275)Updating files:  83% (1059/1275)Updating files:  84% (1071/1275)Updating files:  85% (1084/1275)Updating files:  86% (1097/1275)Updating files:  87% (1110/1275)Updating files:  88% (1122/1275)Updating files:  89% (1135/1275)Updating files:  90% (1148/1275)Updating files:  91% (1161/1275)Updating files:  92% (1173/1275)Updating files:  93% (1186/1275)Updating files:  94% (1199/1275)Updating files:  95% (1212/1275)Updating files:  96% (1224/1275)Updating files:  97% (1237/1275)Updating files:  98% (1250/1275)Updating files:  99% (1263/1275)Updating files: 100% (1275/1275)Updating files: 100% (1275/1275), done.
+CLONE_EXIT:0
+19:09:33
+> build · muse-ember-1.1-free
+SSH clone succeeded — network path proven, no fallback. Running clone-only completeness verification.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; C=/tmp/opencode/clone-v58; git -C $C rev-parse HEAD; git -C $C branch --show-current; git -C $C log --oneline -1; echo "--- gpui-app:"; ls $C/gpui-app/ | head -12; ls -lh $C/gpui-app/Cargo.lock $C/gpui-app/rust-toolchain.toml; cat $C/gpui-app/rust-toolchain.toml; echo "--- local-libs in clone:"; ls -la $C/gpui-app/local-libs/ 2>&1 | head -8; echo "--- main tree local-libs:"; ls -la gpui-app/local-libs/ 2>&1 | head -8; git check-ignore -v gpui-app/local-libs/libxcb-randr.so 2>&1; git ls-files gpui-app/local-libs | head -3; echo "--- tool-bundle + sidecars:"; ls $C/src-tauri/tool-bundle/ | head -6; ls $C/src-tauri/bin/*linux-gnu* | wc -l; ls $C/src-tauri/bin/*linux-gnu* | head -4; echo "--- HDR fixture:"; ls -lh $C/src-tauri/tests/fixtures/image-hdr/gain-map.jpg; echo "--- INDEX header in clone:"; grep -m1 "Screenshot map" $C/docs/gpui-migration/INDEX.md; grep -c "145-" $C/docs/gpui-migration/INDEX.md || true
+19:09:39
+d39832fee7114e466d992bb85d352e2639d18c29
+gpui-migration
+d39832f GPUI migration: v57 complete (product tray/gear fixes, acceptance rerun, deb refresh)
+--- gpui-app:
+Cargo.lock
+Cargo.toml
+local-libs
+README.md
+rust-toolchain.toml
+src
+-rw-r--r-- 1 niraj niraj 220K Dec 10 19:09 /tmp/opencode/clone-v58/gpui-app/Cargo.lock
+-rw-r--r-- 1 niraj niraj  326 Dec 10 19:09 /tmp/opencode/clone-v58/gpui-app/rust-toolchain.toml
+# GPUI spike only (PM directive v4, Attempt B). gpui-kit 0.13 backends
+# (gpui-pre 0.3.16 and gpui-fast 0.1.22) use unstable `drop_guard`
+# (rust#144426), unavailable on the repo-pinned stable 1.95.0.
+# The repo-root rust-toolchain.toml (1.95.0 for src-tauri) is untouched.
+[toolchain]
+channel = "nightly"
+profile = "minimal"
+--- local-libs in clone:
+total 8
+drwxr-xr-x 2 niraj niraj 4096 Dec 10 19:09 .
+drwxr-xr-x 4 niraj niraj 4096 Dec 10 19:09 ..
+lrwxrwxrwx 1 niraj niraj   43 Dec 10 19:09 libxcb-randr.so -> /usr/lib/x86_64-linux-gnu/libxcb-randr.so.0
+lrwxrwxrwx 1 niraj niraj   42 Dec 10 19:09 libxcb-util.so -> /usr/lib/x86_64-linux-gnu/libxcb-util.so.1
+lrwxrwxrwx 1 niraj niraj   41 Dec 10 19:09 libxcb-xkb.so -> /usr/lib/x86_64-linux-gnu/libxcb-xkb.so.1
+lrwxrwxrwx 1 niraj niraj   47 Dec 10 19:09 libxkbcommon-x11.so -> /usr/lib/x86_64-linux-gnu/libxkbcommon-x11.so.0
+--- main tree local-libs:
+total 8
+drwxr-xr-x 2 niraj niraj 4096 Dec 10 01:17 .
+drwxr-xr-x 5 niraj niraj 4096 Dec 10 13:31 ..
+lrwxrwxrwx 1 niraj niraj   43 Dec 10 01:17 libxcb-randr.so -> /usr/lib/x86_64-linux-gnu/libxcb-randr.so.0
+lrwxrwxrwx 1 niraj niraj   42 Dec 10 01:17 libxcb-util.so -> /usr/lib/x86_64-linux-gnu/libxcb-util.so.1
+lrwxrwxrwx 1 niraj niraj   41 Dec 10 01:17 libxcb-xkb.so -> /usr/lib/x86_64-linux-gnu/libxcb-xkb.so.1
+lrwxrwxrwx 1 niraj niraj   47 Dec 10 01:17 libxkbcommon-x11.so -> /usr/lib/x86_64-linux-gnu/libxkbcommon-x11.so.0
+gpui-app/local-libs/libxcb-randr.so
+gpui-app/local-libs/libxcb-util.so
+gpui-app/local-libs/libxcb-xkb.so
+--- tool-bundle + sidecars:
+10
+/tmp/opencode/clone-v58/src-tauri/bin/compresso_cjxl-x86_64-unknown-linux-gnu
+/tmp/opencode/clone-v58/src-tauri/bin/compresso_djxl-x86_64-unknown-linux-gnu
+/tmp/opencode/clone-v58/src-tauri/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu
+/tmp/opencode/clone-v58/src-tauri/bin/compresso_ffprobe-x86_64-unknown-linux-gnu
+--- HDR fixture:
+-rw-r--r-- 1 niraj niraj 15K Dec 10 19:09 /tmp/opencode/clone-v58/src-tauri/tests/fixtures/image-hdr/gain-map.jpg
+--- INDEX header in clone:
+## Screenshot map (`screens/after/`, 217 files at v57)
+0
+> build · muse-ember-1.1-free
+[0m$ [0mC=/tmp/opencode/clone-v58; ls -la $C/src-tauri/tool-bundle/; echo "--- symlink targets resolve:"; for f in $C/gpui-app/local-libs/*.so; do [ -e "$f" ] && echo "OK $f -> $(readlink $f)" || echo "BROKEN $f"; done; echo "--- tracked lists diff (main HEAD vs clone HEAD):"; git ls-files > /tmp/opencode/main-files.txt; git -C $C ls-files > /tmp/opencode/clone-files.txt; diff /tmp/opencode/main-files.txt /tmp/opencode/clone-files.txt && echo "IDENTICAL tracked lists ($(wc -l < /tmp/opencode/clone-files.txt) files)"; echo "--- untracked non-ignored in main (excluding target/node_modules):"; git status --porcelain --untracked-files=all | grep "^??" | grep -vE "target/|node_modules/" | head -10; echo "(end)"
+total 8
+drwxr-xr-x  2 niraj niraj 4096 Dec 10 19:09 .
+drwxr-xr-x 14 niraj niraj 4096 Dec 10 19:09 ..
+-rw-r--r--  1 niraj niraj    0 Dec 10 19:09 .gitkeep
+--- symlink targets resolve:
+OK /tmp/opencode/clone-v58/gpui-app/local-libs/libxcb-randr.so -> /usr/lib/x86_64-linux-gnu/libxcb-randr.so.0
+OK /tmp/opencode/clone-v58/gpui-app/local-libs/libxcb-util.so -> /usr/lib/x86_64-linux-gnu/libxcb-util.so.1
+OK /tmp/opencode/clone-v58/gpui-app/local-libs/libxcb-xkb.so -> /usr/lib/x86_64-linux-gnu/libxcb-xkb.so.1
+OK /tmp/opencode/clone-v58/gpui-app/local-libs/libxkbcommon-x11.so -> /usr/lib/x86_64-linux-gnu/libxkbcommon-x11.so.0
+--- tracked lists diff (main HEAD vs clone HEAD):
+IDENTICAL tracked lists (1275 files)
+--- untracked non-ignored in main (excluding target/node_modules):
+(end)
+> build · muse-ember-1.1-free
+One precise gap found: clone `tool-bundle/` has only `.gitkeep` (generated archive is untracked). Checking how it's generated in-clone, checkpointing item 1.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> docs/gpui-migration/pm-ledger.md <<'EOF'
+- 19:11 — v58 item 1 DONE: SSH clone SUCCEEDED (no fallback): `git clone --depth 1 --branch gpui-migration git@github.com:codeforreal1/compressO.git /tmp/opencode/clone-v58`, HEAD d39832fee7114e466d992bb85d352e2639d18c29 (identical to main tree v57 HEAD). Clone-only completeness: gpui-app sources+Cargo.lock+rust-toolchain.toml (nightly) present; local-libs 4 symlinks tracked and all resolve to /usr/lib targets; bin sidecars 10 linux-gnu present; HDR fixture present (15K); INDEX header 217 files; tracked file lists main-vs-clone IDENTICAL (1275 files); no untracked non-ignored gaps in main. GAP (precise): src-tauri/tool-bundle/ in clone contains only .gitkeep — generated tools.tar.lrz+manifest are untracked in main too (built by scripts/prepare-tools.mjs); item 3 must generate it in-clone from clone sidecars (or log blocker). Everything else complete.
+EOF
+cat >> docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 19:11 — v58 item 1 done: SSH clone OK, HEAD d39832f identical, tracked lists identical (1275). One gap: clone tool-bundle/ = .gitkeep only (generated archive untracked everywhere). Next: item 2 builds from clone.
+EOF
+ls -lh src-tauri/tool-bundle/ | head -8; head -40 /tmp/opencode/clone-v58/scripts/prepare-tools.mjs
+19:09:53
+total 30M
+drwxr-xr-x 2 niraj niraj 4.0K Nov 30 14:23 bootstrap
+drwxr-xr-x 3 niraj niraj 4.0K Nov 30 14:23 licenses
+-rw-r--r-- 1 niraj niraj 2.0K Nov 30 14:23 manifest.json
+-rw-r--r-- 1 niraj niraj  30M Nov 30 14:23 tools.tar.lrz
+-rw-r--r-- 1 niraj niraj   65 Nov 30 14:23 tools.tar.lrz.sha256
+// Builds only this release target's tools. No tools are downloaded at runtime.
+
+import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+import { buildLrzip } from './build-lrzip.mjs'
+import { getImageTools } from './image-tools.mjs'
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const run = (program, args, options = {}) =>
+  execFileSync(program, args, { encoding: 'utf8', ...options })
+const host = run('rustc', ['-vV']).match(/^host: (.+)$/m)?.[1]
+const target = process.env.TAURI_ENV_TARGET_TRIPLE || process.env.TARGET || host
+const names = ['ffmpeg', 'ffprobe', 'pngquant', 'jpegoptim', 'gifski']
+const imageCodecs = getImageTools(target)
+const imageTools = imageCodecs.names
+const isMac = target?.endsWith('apple-darwin')
+const isWindows = target?.includes('windows')
+const isLinux = target?.endsWith('unknown-linux-gnu')
+const useLrzip = isMac || isWindows || isLinux
+const extension = isWindows ? '.exe' : ''
+const destination = path.join(root, 'src-tauri/tool-bundle')
+const sha256 = (file) =>
+  createHash('sha256').update(fs.readFileSync(file)).digest('hex')
+const sources = [
+  ...[...names, ...imageTools].map((name) => ({
+    name: `compresso_${name}${extension}`,
+    source: path.join(
+      root,
+      'src-tauri/bin',
+      `compresso_${name}-${target}${extension}`,
+    ),
+  })),
+  ...imageCodecs.extraFiles.map(({ file }) => ({
+    name: file,
+    source: path.join(imageCodecs.directory, file),
+> build · muse-ember-1.1-free
+Gap understood (prepare-tools generates it from clone sidecars — item 3). Starting item 2: GPUI debug build from clone, in background.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; rustc --version; sleep 5; set -o pipefail; RUSTFLAGS="-L $PWD/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build 2>&1 | tee /tmp/opencode/clone-gpui-debug-v58.log | tail -3; echo "EXIT:${PIPESTATUS[0]}"; ls -lh target/debug/compresso-gpui-spike 2>/dev/null; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_26020f0d3001134bfxnzZg0TKH).
+PID: 980163
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_26020f0d3001134bfxnzZg0TKH.out
+> build · muse-ember-1.1-free
+Debug build running. Meanwhile reading the v57 packaging layout from the clone.
+[0m→ [0mRead /tmp/opencode/clone-v58/docs/gpui-migration/PACKAGING.md 
+> build · muse-ember-1.1-free
+Layout confirmed (usr/bin both binaries + 10 sidecars + `usr/lib/CompressO/tool-bundle/`, Exec env product). Locating tiny1s and checking the lrzip builder while debug compiles.
+[0m$ [0mls /tmp/opencode/media-test/ 2>/dev/null | head -10; ls /tmp/opencode/vf/ 2>/dev/null | grep -i tiny; find /tmp/opencode -maxdepth 2 -iname "*tiny*" 2>/dev/null | head -5; head -30 /tmp/opencode/clone-v58/scripts/build-lrzip.mjs; grep -n "licenses\|bootstrap" /tmp/opencode/clone-v58/scripts/prepare-tools.mjs | head -8
+compressO-dummy-video.mp4
+dummy-audio.mp3
+dummy-audio.wav
+dummy-image.png
+dummy-video.mp4
+tiny1s.mp4
+/tmp/opencode/v45deb-tiny-done.png
+/tmp/opencode/out2/compressO-tiny1s.mp4
+/tmp/opencode/out-v53/compressO-tiny1s.mp4
+/tmp/opencode/out3/compressO-tiny1s.mp4
+/tmp/opencode/out4/compressO-tiny1s.mp4
+// Pinned sources, private build prefix, static third-party libraries.
+// The original media binaries in src-tauri/bin are never modified.
+import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const sources = [
+  {
+    name: 'lrzip-0.7.3.tar.xz',
+    directory: 'lrzip-0.7.3',
+    url: 'https://github.com/ckolivas/lrzip/releases/download/v0.7.3/lrzip-0.7.3.tar.xz',
+    sha256: '6928862de7c4bbb3cfbcd12fae9fd0a7d230d5bbf27486e52c4de60717ebfdbb',
+    license: 'COPYING',
+  },
+  {
+    name: 'lz4-1.10.0.tar.gz',
+    directory: 'lz4-1.10.0',
+    url: 'https://github.com/lz4/lz4/archive/refs/tags/v1.10.0.tar.gz',
+    sha256: '537512904744b35e232912055ccf8ec66d768639ff3abe5788d90d792ec5f48b',
+    license: 'lib/LICENSE',
+  },
+  {
+    name: 'lzo-2.10.tar.gz',
+    directory: 'lzo-2.10',
+    url: 'https://www.oberhumer.com/opensource/lzo/download/lzo-2.10.tar.gz',
+    sha256: 'c0f892943208266f9b6543b3ae308fab6284c5c90e627931446fb49b4221a072',
+118:    previous.bootstrap.every(
+151:  const bootstrap = []
+152:  const codecLicenseDir = path.join(output, 'licenses/image-codecs')
+154:  fs.cpSync(imageCodecs.licenses, codecLicenseDir, { recursive: true })
+156:    const helperDir = path.join(output, 'bootstrap')
+163:    bootstrap.push({
+164:      name: `bootstrap/${helperName}`,
+172:    const licenseDir = path.join(output, 'licenses')
+> build · muse-ember-1.1-free
+Debug build from clone is running in the background (shell `sh_26020f0d3001134bfxnzZg0TKH`). Item 1 gate is passed and checkpointed: SSH clone succeeded (no fallback), HEAD `d39832f` identical to main, tracked lists identical (1275 files), all symlinks resolve, HDR fixture present — with one precise gap logged: clone `src-tauri/tool-bundle/` contains only `.gitkeep` (the generated archive is untracked everywhere; item 3 will generate it in-clone via `scripts/prepare-tools.mjs` or log the fallback plainly). tiny1s fixture located at `/tmp/opencode/media-test/tiny1s.mp4` for the Exec e2e. I'll continue with release build → backend check/tests → deb-from-clone when the debug build lands.
+[90mwaiting for 1 background job[0m
+> build · muse-ember-1.1-free
+Clone debug build EXIT 0 (5m03s, nightly pin active). Starting clone GPUI release build in background.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 19:15 — v58 item 2 (part): GPUI DEBUG build FROM CLONE EXIT 0 in 5m03s (nightly 1.102.0 via clone gpui-app/rust-toolchain.toml, RUSTFLAGS=-L clone/gpui-app/local-libs, jobs=2 nice). Next sequential: clone GPUI release.
+EOF
+sleep 5; set -o pipefail; RUSTFLAGS="-L $PWD/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --release 2>&1 | tee /tmp/opencode/clone-gpui-release-v58.log | tail -3; echo "EXIT:${PIPESTATUS[0]}"; ls -lh target/release/compresso-gpui-spike 2>/dev/null; sha256sum target/release/compresso-gpui-spike 2>/dev/null | cut -c1-80; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_26025bf100013NKHMDIK22x02c).
+PID: 992125
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_26025bf100013NKHMDIK22x02c.out
+> build · muse-ember-1.1-free
+Clone GPUI release build running in background (shell `sh_26025bf100013NKHMDIK22x02c`). Sequential queue after it lands: backend `rust.check` from clone → backend plain tests → gpui cargo test → backend release build (for the clone deb) → deb assembly + Exec extract-launch e2e → sweep #22/report v58.
+> build · muse-ember-1.1-free
+Clone release EXIT 0 (12m56s, sha `94488acc…`). Next sequential: backend check from clone.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 19:28 — v58 item 2 (part): GPUI RELEASE build FROM CLONE EXIT 0 in 12m56s (74MB, sha256 94488accaa38...; differs from main-tree v57 sha 7f14601b... as expected — fresh target dir paths/timestamps; source identical HEAD d39832f). Next sequential: backend rust.check from clone.
+EOF
+sleep 5; set -o pipefail; nice -n 10 make rust.check 2>&1 | tee /tmp/opencode/clone-backend-check-v58.log | tail -4; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_26031c5a50014mMyJtnv3fdI3y).
+PID: 1009979
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_26031c5a50014mMyJtnv3fdI3y.out
+> build · muse-ember-1.1-free
+Backend `rust.check` from clone is running in the background (shell `sh_26031c5a50014mMyJtnv3fdI3y`). Queue after it: clone plain tests 5/5 → gpui cargo test → clone backend release build → tool-bundle generation in clone → deb assembly + Exec extract-launch proof (145) → sweep #22/report v58.
+> build · muse-ember-1.1-free
+Clone backend check EXIT 0. Running clone plain tests next.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 19:30 — v58 item 2 (part): backend `make rust.check` FROM CLONE EXIT 0 (2m17s, cargo-gc, clone root 1.95 pin). Next: clone plain tests.
+EOF
+sleep 5; set -o pipefail; nice -n 10 cargo gc test plain 2>&1 | tee /tmp/opencode/clone-backend-test-v58.log | grep -E "test result|running [0-9]|^error" | head -5; echo "EXIT:${PIPESTATUS[0]}"; grep -E "^test .* \.\.\. ok" /tmp/opencode/clone-backend-test-v58.log | head -6; date '+END %H:%M:%S'
+19:30:52
+running 5 tests
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 109 filtered out; finished in 0.04s
+EXIT:0
+test core::host::tests::plain_host_resolves_dirs_without_tauri ... ok
+test core::host::tests::plain_sink_counts_and_remembers_events ... ok
+test core::host::tests::plain_cancel_watch_fires_on_trigger_and_unregisters_on_drop ... ok
+test core::tool_bundle::tests::plain_host_command_resolves_after_prepare ... ok
+test core::host::tests::plain_constructors_work_without_tauri ... ok
+END 19:35:08
+> build · muse-ember-1.1-free
+Clone plain tests 5/5. Running clone gpui tests, then starting clone backend release build.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 19:35 — v58 item 2 (part): backend plain tests FROM CLONE 5/5 EXIT 0 (host resolver, sink, cancel watch, plain constructors, plain tool command). Next: gpui cargo test from clone.
+EOF
+sleep 3; set -o pipefail; RUSTFLAGS="-L $PWD/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo test --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/clone-gpui-test-v58.log | grep -E "test result|running [0-9]|^error" | head -5; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+19:35:20
+running 5 tests
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+EXIT:0
+END 19:36:32
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 19:36 — v58 item 2 DONE: gpui cargo test FROM CLONE 5/5 EXIT 0. Clone build matrix complete: GPUI debug EXIT 0 (5m03s), GPUI release EXIT 0 (12m56s), backend rust.check EXIT 0 (2m17s), backend plain tests 5/5, gpui tests 5/5. Item 3 prep: backend RELEASE build from clone (deb needs clone backend binary) — sequential now.
+EOF
+sleep 5; set -o pipefail; nice -n 10 make rust.build.release 2>&1 | tee /tmp/opencode/clone-backend-release-v58.log | tail -4; echo "EXIT:${PIPESTATUS[0]}"; ls -lh src-tauri/target/release/compressO 2>/dev/null; sha256sum src-tauri/target/release/compressO 2>/dev/null | cut -c1-80; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_2603955b9001FiArwN6orQ859V).
+PID: 1034003
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_2603955b9001FiArwN6orQ859V.out
+> build · muse-ember-1.1-free
+Backend release building. Inspecting the v57 pkg tree layout to replicate for the clone deb.
+[0m$ [0mfind /tmp/opencode/compresso-gpui-pkg -maxdepth 4 | head -30; echo ---; cat /tmp/opencode/compresso-gpui-pkg/DEBIAN/control; echo ---; cat /tmp/opencode/compresso-gpui-pkg/usr/share/applications/compresso-gpui.desktop; echo ---; ls /tmp/opencode/compresso-gpui-pkg/usr/lib/CompressO/tool-bundle/ 2>/dev/null | head -6; du -sh /tmp/opencode/compresso-gpui-pkg/usr/lib/CompressO/tool-bundle 2>/dev/null; ls -lh /tmp/opencode/compresso-gpui-pkg/usr/bin/ | head -14
+/tmp/opencode/compresso-gpui-pkg
+/tmp/opencode/compresso-gpui-pkg/usr
+/tmp/opencode/compresso-gpui-pkg/usr/share
+/tmp/opencode/compresso-gpui-pkg/usr/share/applications
+/tmp/opencode/compresso-gpui-pkg/usr/share/applications/compresso-gpui.desktop
+/tmp/opencode/compresso-gpui-pkg/usr/share/icons
+/tmp/opencode/compresso-gpui-pkg/usr/share/icons/hicolor
+/tmp/opencode/compresso-gpui-pkg/usr/share/pixmaps
+/tmp/opencode/compresso-gpui-pkg/usr/share/pixmaps/compresso-gpui.png
+/tmp/opencode/compresso-gpui-pkg/usr/lib
+/tmp/opencode/compresso-gpui-pkg/usr/lib/CompressO
+/tmp/opencode/compresso-gpui-pkg/usr/lib/CompressO/tool-bundle
+/tmp/opencode/compresso-gpui-pkg/usr/bin
+/tmp/opencode/compresso-gpui-pkg/usr/bin/compresso_djxl-x86_64-unknown-linux-gnu
+/tmp/opencode/compresso-gpui-pkg/usr/bin/compresso_pngquant-x86_64-unknown-linux-gnu
+/tmp/opencode/compresso-gpui-pkg/usr/bin/compresso_ffprobe-x86_64-unknown-linux-gnu
+/tmp/opencode/compresso-gpui-pkg/usr/bin/compresso_jpegoptim-x86_64-unknown-linux-gnu
+/tmp/opencode/compresso-gpui-pkg/usr/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu
+/tmp/opencode/compresso-gpui-pkg/usr/bin/compresso-gpui
+/tmp/opencode/compresso-gpui-pkg/usr/bin/compresso_heif-dec-x86_64-unknown-linux-gnu
+/tmp/opencode/compresso-gpui-pkg/usr/bin/compresso_gifski-x86_64-unknown-linux-gnu
+/tmp/opencode/compresso-gpui-pkg/usr/bin/compresso_jxlinfo-x86_64-unknown-linux-gnu
+/tmp/opencode/compresso-gpui-pkg/usr/bin/compresso_cjxl-x86_64-unknown-linux-gnu
+/tmp/opencode/compresso-gpui-pkg/usr/bin/compresso_heif-enc-x86_64-unknown-linux-gnu
+/tmp/opencode/compresso-gpui-pkg/usr/bin/compressO
+/tmp/opencode/compresso-gpui-pkg/DEBIAN
+/tmp/opencode/compresso-gpui-pkg/DEBIAN/control
+---
+Package: compresso-gpui
+Version: 0.1.0
+Architecture: amd64
+Maintainer: Code For Real
+Section: utils
+Priority: optional
+Installed-Size: 375464
+Description: CompressO — native GPUI build (migration evaluation package)
+ Compress video, image, audio and PDF files with bundled FFmpeg,
+ gifski, pngquant, jpegoptim and JPEG XL/HEIF codecs. This package
+ is an evaluation build of the GPUI migration spike; it talks to
+ the CompressO backend over the local CLI bridge socket.
+---
+[Desktop Entry]
+Type=Application
+Name=CompressO
+GenericName=Media Compressor
+Comment=Compress video, image, audio and PDF files
+Exec=env COMPRESSO_GPUI_PRODUCT=1 compresso-gpui %F
+Icon=compresso-gpui
+Categories=Graphics;AudioVideo;Utility;
+Terminal=false
+---
+bootstrap
+licenses
+manifest.json
+tools.tar.lrz
+tools.tar.lrz.sha256
+32M	/tmp/opencode/compresso-gpui-pkg/usr/lib/CompressO/tool-bundle
+total 336M
+-rwxr-xr-x 1 niraj niraj  61M Dec 10 18:17 compressO
+-rwxr-xr-x 1 niraj niraj 7.4M Dec 10 15:43 compresso_cjxl-x86_64-unknown-linux-gnu
+-rwxr-xr-x 1 niraj niraj 4.7M Dec 10 15:43 compresso_djxl-x86_64-unknown-linux-gnu
+-rwxr-xr-x 1 niraj niraj  82M Dec 10 15:43 compresso_ffmpeg-x86_64-unknown-linux-gnu
+-rwxr-xr-x 1 niraj niraj  81M Dec 10 15:43 compresso_ffprobe-x86_64-unknown-linux-gnu
+-rwxr-xr-x 1 niraj niraj 1.1M Dec 10 15:43 compresso_gifski-x86_64-unknown-linux-gnu
+-rwxr-xr-x 1 niraj niraj  74M Dec 10 19:00 compresso-gpui
+-rwxr-xr-x 1 niraj niraj  11M Dec 10 15:44 compresso_heif-dec-x86_64-unknown-linux-gnu
+-rwxr-xr-x 1 niraj niraj  11M Dec 10 15:44 compresso_heif-enc-x86_64-unknown-linux-gnu
+-rwxr-xr-x 1 niraj niraj 884K Dec 10 15:44 compresso_jpegoptim-x86_64-unknown-linux-gnu
+-rwxr-xr-x 1 niraj niraj 2.3M Dec 10 15:44 compresso_jxlinfo-x86_64-unknown-linux-gnu
+-rwxr-xr-x 1 niraj niraj 1.4M Dec 10 15:44 compresso_pngquant-x86_64-unknown-linux-gnu
+> build · muse-ember-1.1-free
+v57 tree layout captured for replication (usr/bin: both binaries + 10 sidecars; `usr/lib/CompressO/tool-bundle/` 32M; Exec=`env COMPRESSO_GPUI_PRODUCT=1 compresso-gpui %F`; Installed-Size 375464). Clone backend release build is running in the background (shell `sh_2603955b9001FiArwN6orQ859V`). On completion: generate tool-bundle in-clone, assemble clone deb, Exec extract-launch e2e (25202B) + window-close exit timing, shot 145, then sweep #22.
+> build · muse-ember-1.1-free
+Clone backend release failed exactly on the item-1 gap (build.rs: missing tool archive). Generating the tool bundle in-clone via the repo script — the documented remedy.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 19:43 — v58 item 3 prep: clone backend RELEASE build attempt 1 FAILED EXIT 2 (build.rs: "Missing tool archive for x86_64-unknown-linux-gnu. Run the Tauri build or scripts/prepare-tools.mjs first.") — the item-1 tool-bundle gap is load-bearing. Fix 1/2: generate tool-bundle IN CLONE via `node scripts/prepare-tools.mjs` (packs clone sidecars; downloads pinned lrzip sources per script), then rebuild backend release.
+EOF
+sleep 3; nice -n 10 node scripts/prepare-tools.mjs 2>&1 | tee /tmp/opencode/clone-prepare-tools-v58.log | tail -8; echo "EXIT:${PIPESTATUS[0]}"; ls -lh src-tauri/tool-bundle/ 2>/dev/null | head -8; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_2603f9347001aA10CtlDVRCOM7).
+PID: 1053141
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_2603f9347001aA10CtlDVRCOM7.out
+> build · muse-ember-1.1-free
+Tool-bundle generation in clone running in background (shell `sh_2603f9347001aA10CtlDVRCOM7`). After it lands: rebuild clone backend release → assemble clone deb (clone GPUI release + clone backend + clone sidecars + clone-generated tool-bundle) → Exec extract-launch e2e → sweep #22.
+> build · muse-ember-1.1-free
+Tool bundle generated in-clone (EXIT 0, 30M archive from clone sidecars). Rebuilding clone backend release.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 19:45 — v58 item 3 prep: prepare-tools.mjs IN CLONE EXIT 0 (36s+verify): src-tauri/tool-bundle/{tools.tar.lrz 30M (201.8MiB->29.4MiB), manifest.json, sha256, bootstrap/, licenses/} generated from CLONE sidecars. Rebuilding backend release in clone (attempt 2).
+EOF
+sleep 5; set -o pipefail; nice -n 10 make rust.build.release 2>&1 | tee /tmp/opencode/clone-backend-release-v58b.log | tail -4; echo "EXIT:${PIPESTATUS[0]}"; ls -lh src-tauri/target/release/compressO 2>/dev/null; sha256sum src-tauri/target/release/compressO 2>/dev/null | cut -c1-80; diff <(cat src-tauri/tool-bundle/manifest.json) /home/niraj/Documents/compressO/src-tauri/tool-bundle/manifest.json && echo "manifest identical to main tree"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_26041d7b30011WzKElRft1XKFs).
+PID: 1067556
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_26041d7b30011WzKElRft1XKFs.out
+> build · muse-ember-1.1-free
+Clone backend release rebuild running in background (shell `sh_26041d7b30011WzKElRft1XKFs`). Next on completion: assemble clone deb → extract → Exec-line launch (product env + tiny1s argv) → 25202B e2e + close-exit timing → shot 145 → sweep #22/report v58.
+> build · muse-ember-1.1-free
+Clone backend release EXIT 0 (sha `8360bf1f…`, manifest identical to main). Assembling the clone deb.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; C=/tmp/opencode/clone-v58; P=/tmp/opencode/clone-v58-pkg; rm -rf $P; mkdir -p $P/DEBIAN $P/usr/bin $P/usr/lib/CompressO/tool-bundle $P/usr/share/applications $P/usr/share/pixmaps $P/usr/share/icons/hicolor/128x128/apps; cp $C/gpui-app/target/release/compresso-gpui-spike $P/usr/bin/compresso-gpui; cp $C/src-tauri/target/release/compressO $P/usr/bin/compressO; cp $C/src-tauri/bin/*-x86_64-unknown-linux-gnu $P/usr/bin/; cp $C/src-tauri/tool-bundle/tools.tar.lrz $C/src-tauri/tool-bundle/manifest.json $C/src-tauri/tool-bundle/tools.tar.lrz.sha256 $P/usr/lib/CompressO/tool-bundle/; cp -r $C/src-tauri/tool-bundle/bootstrap $C/src-tauri/tool-bundle/licenses $P/usr/lib/CompressO/tool-bundle/; cp /tmp/opencode/compresso-gpui-pkg/usr/share/applications/compresso-gpui.desktop $P/usr/share/applications/; cp $C/src-tauri/icons/icon.png $P/usr/share/pixmaps/compresso-gpui.png; cp $C/src-tauri/icons/128x128.png $P/usr/share/icons/hicolor/128x128/apps/compresso-gpui.png; SIZE_KB=$(du -sk $P/usr | cut -f1); sed "s/^Installed-Size:.*/Installed-Size: $SIZE_KB/" /tmp/opencode/compresso-gpui-pkg/DEBIAN/control > $P/DEBIAN/control; cat $P/DEBIAN/control | head -9; dpkg-deb --build $P /tmp/opencode/compresso-gpui_0.1.0_amd64.deb; echo "BUILD_EXIT:$?"; stat -c "deb bytes: %s (v57 was 114987848)" /tmp/opencode/compresso-gpui_0.1.0_amd64.deb; dpkg-deb --info /tmp/opencode/compresso-gpui_0.1.0_amd64.deb | head -6; dpkg-deb --contents /tmp/opencode/compresso-gpui_0.1.0_amd64.deb > /tmp/opencode/deb-contents-v58.txt; echo "entries: $(wc -l < /tmp/opencode/deb-contents-v58.txt) (v57: 59)"; grep -E "usr/bin/compresso-gpui |usr/bin/compressO |tool-bundle/tools|desktop" /tmp/opencode/deb-contents-v58.txt; rm -rf /tmp/opencode/clone-v58-extract; dpkg-deb -x /tmp/opencode/compresso-gpui_0.1.0_amd64.deb /tmp/opencode/clone-v58-extract; echo "EXTRACT_EXIT:$?"; ls -lh /tmp/opencode/clone-v58-extract/usr/bin/compresso-gpui /tmp/opencode/clone-v58-extract/usr/bin/compressO
+19:48:32
+Package: compresso-gpui
+Version: 0.1.0
+Architecture: amd64
+Maintainer: Code For Real
+Section: utils
+Priority: optional
+Installed-Size: 375448
+Description: CompressO — native GPUI build (migration evaluation package)
+ Compress video, image, audio and PDF files with bundled FFmpeg,
+dpkg-deb: building package 'compresso-gpui' in '/tmp/opencode/compresso-gpui_0.1.0_amd64.deb'.
+BUILD_EXIT:0
+deb bytes: 114996136 (v57 was 114987848)
+ new Debian package, version 2.0.
+ size 114996136 bytes: control archive=532 bytes.
+     472 bytes,    12 lines      control              
+ Package: compresso-gpui
+ Version: 0.1.0
+ Architecture: amd64
+entries: 58 (v57: 59)
+-rw-r--r-- niraj/niraj 30864811 2026-12-10 19:48 ./usr/lib/CompressO/tool-bundle/tools.tar.lrz
+-rw-r--r-- niraj/niraj       65 2026-12-10 19:48 ./usr/lib/CompressO/tool-bundle/tools.tar.lrz.sha256
+-rw-r--r-- niraj/niraj      255 2026-12-10 19:48 ./usr/share/applications/compresso-gpui.desktop
+EXTRACT_EXIT:0
+-rwxr-xr-x 1 niraj niraj 61M Dec 10 19:48 /tmp/opencode/clone-v58-extract/usr/bin/compressO
+-rwxr-xr-x 1 niraj niraj 74M Dec 10 19:48 /tmp/opencode/clone-v58-extract/usr/bin/compresso-gpui
+> build · muse-ember-1.1-free
+Clone deb built (114,996,136B, +8,288 vs v57). Launching via Exec simulation with tiny1s argv.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; diff <(cd /tmp/opencode/compresso-gpui-pkg && find . | sort) <(cd /tmp/opencode/clone-v58-pkg && find . | sort) | head -6; rm -rf /tmp/opencode/v58-extract-xdg; mkdir -p /tmp/opencode/v58-extract-xdg; touch /tmp/opencode/v58-marker; sleep 2; xset -display :0 dpms force on >/dev/null 2>&1; DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u) XDG_CURRENT_DESKTOP=KDE COMPRESSO_GPUI_PRODUCT=1 XDG_DATA_HOME=/tmp/opencode/v58-extract-xdg setsid nohup /tmp/opencode/clone-v58-extract/usr/bin/compresso-gpui /tmp/opencode/media-test/tiny1s.mp4 > /tmp/opencode/gpui-run-v58exec.log 2>&1 < /dev/null & echo "GPUI_PID:$!"; sleep 25; import -display :0 -window root /tmp/opencode/v58-exec-start.png; echo "shot $(date '+%H:%M:%S')"; ps -eo pid,etime,cmd | grep -E 'clone-v58-extract' | grep -v grep | head -4; ls /tmp/opencode/v58-extract-xdg/com.compresso.app/ 2>/dev/null | head -6
+19:49:13
+23d22
+< ./usr/lib/CompressO/tool-bundle/.gitkeep
+GPUI_PID:1069771
+shot 19:49:44
+1069771       00:28 /tmp/opencode/clone-v58-extract/usr/bin/compresso-gpui /tmp/opencode/media-test/tiny1s.mp4
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v58-exec-start.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; tail -6 /tmp/opencode/gpui-run-v58exec.log; ps -eo pid,ppid,etime,cmd | grep -E 'clone-v58-extract|compressO' | grep -v grep | head -6; ls /tmp/opencode/v58-extract-xdg/com.compresso.app/ 2>/dev/null; ls /tmp/opencode/v58-extract-xdg/com.compresso.app/tools 2>/dev/null | head -3; xset -display :0 dpms force on >/dev/null 2>&1; sleep 20; import -display :0 -window root /tmp/opencode/v58-exec-start2.png; echo "shot2 $(date '+%H:%M:%S')"
+19:49:59
+1069771     721       00:43 /tmp/opencode/clone-v58-extract/usr/bin/compresso-gpui /tmp/opencode/media-test/tiny1s.mp4
+shot2 19:50:19
+> build · muse-ember-1.1-free
+[0m$ [0mls -la /tmp/opencode/gpui-run-v58exec.log /tmp/opencode/v58-extract-xdg/ 2>&1 | head -12; cat /tmp/opencode/gpui-run-v58exec.log | head -20; ls /proc/1069771/task 2>/dev/null | wc -l; cat /proc/1069771/status 2>/dev/null | grep -E "State|Threads"
+-rw-r--r-- 1 niraj niraj    0 Dec 10 19:49 /tmp/opencode/gpui-run-v58exec.log
+
+/tmp/opencode/v58-extract-xdg/:
+total 60
+drwxr-xr-x   3 niraj niraj  4096 Dec 10 19:50 .
+drwxr-xr-x 110 niraj niraj 49152 Dec 10 19:50 ..
+drwxr-xr-x   5 niraj niraj  4096 Dec 10 19:50 com.compresso.app
+30
+State:	S (sleeping)
+Threads:	30
+[0m→ [0mRead /tmp/opencode/v58-exec-start2.png 
+> build · muse-ember-1.1-free
+Product window painted (clean empty state). Waiting for backend self-spawn + argv auto-import.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; sleep 30; ps -eo pid,ppid,etime,cmd | grep -E 'clone-v58-extract|compressO --background' | grep -v grep | head -5; ls /tmp/opencode/v58-extract-xdg/com.compresso.app/ | head -8; import -display :0 -window root /tmp/opencode/v58-exec-start3.png; echo "shot3 $(date '+%H:%M:%S')"
+19:50:36
+1069771     721       01:50 /tmp/opencode/clone-v58-extract/usr/bin/compresso-gpui /tmp/opencode/media-test/tiny1s.mp4
+1070213 1069771       01:02 /tmp/opencode/clone-v58-extract/usr/bin/compressO --background
+assets
+cli-settings.json
+cli.sock
+hardware-encoders-cache.json
+logs
+tools
+shot3 19:51:06
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v58-exec-start3.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; ls -lt /tmp/opencode/v58-extract-xdg/com.compresso.app/logs/ | head -3; tail -6 /tmp/opencode/v58-extract-xdg/com.compresso.app/logs/*.log 2>/dev/null | cut -c1-200 | tail -6; sleep 30; import -display :0 -window root /tmp/opencode/v58-exec-start4.png; echo "shot4 $(date '+%H:%M:%S')"; tail -3 /tmp/opencode/v58-extract-xdg/com.compresso.app/logs/*.log 2>/dev/null | cut -c1-200 | tail -3
+19:51:17
+total 8
+-rw-r--r-- 1 niraj niraj 1052 Dec 10 19:50 CompressO_2026-12-10_14-05-06.log
+-rw-r--r-- 1 niraj niraj   86 Dec 10 19:50 CompressO.active-session
+[2026-12-10][14:05:06][INFO][compressO::sys::cli_server] [cli] Listening for the command line at /tmp/opencode/v58-extract-xdg/com.compresso.app/cli.sock
+[2026-12-10][14:05:06][INFO][compressO::core::tool_bundle] [tools] Extracting /tmp/opencode/clone-v58-extract/usr/lib/CompressO/tool-bundle/tools.tar.lrz into /tmp/opencode/v58-extract-xdg/com.compres
+[2026-12-10][14:05:14][INFO][compressO::sys::cli_ops] [cli] Listed 0 of 0 history entries
+[2026-12-10][14:05:14][INFO][compressO::sys::cli_ops] [cli] Reported queue status (0 items, paused=false)
+[2026-12-10][14:05:14][INFO][compressO::sys::cli_ops] [cli] Read domain settings
+[2026-12-10][14:05:14][INFO][compressO::core::hardware_encoder] [hardware encoder] available: []
+shot4 19:51:48
+[2026-12-10][14:05:14][INFO][compressO::sys::cli_ops] [cli] Reported queue status (0 items, paused=false)
+[2026-12-10][14:05:14][INFO][compressO::sys::cli_ops] [cli] Read domain settings
+[2026-12-10][14:05:14][INFO][compressO::core::hardware_encoder] [hardware encoder] available: []
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v58-exec-start4.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; du -sh /tmp/opencode/v58-extract-xdg/com.compresso.app/tools 2>/dev/null; find /tmp/opencode/v58-extract-xdg/com.compresso.app/tools -maxdepth 3 2>/dev/null | head -8; python3 /tmp/opencode/bridge_query.py /tmp/opencode/v58-extract-xdg/com.compresso.app/cli.sock 2>&1 | head -3; date '+%H:%M:%S'; tail -4 /tmp/opencode/v58-extract-xdg/com.compresso.app/logs/*.log | cut -c1-190
+202M	/tmp/opencode/v58-extract-xdg/com.compresso.app/tools
+/tmp/opencode/v58-extract-xdg/com.compresso.app/tools
+/tmp/opencode/v58-extract-xdg/com.compresso.app/tools/x86_64-unknown-linux-gnu
+/tmp/opencode/v58-extract-xdg/com.compresso.app/tools/x86_64-unknown-linux-gnu/3b3388d09a1b673f17b35889b159b77c6ef63a51ac76b65f6f57ebd12016072f
+/tmp/opencode/v58-extract-xdg/com.compresso.app/tools/x86_64-unknown-linux-gnu/3b3388d09a1b673f17b35889b159b77c6ef63a51ac76b65f6f57ebd12016072f/compresso_ffmpeg
+/tmp/opencode/v58-extract-xdg/com.compresso.app/tools/x86_64-unknown-linux-gnu/3b3388d09a1b673f17b35889b159b77c6ef63a51ac76b65f6f57ebd12016072f/compresso_heif-enc
+/tmp/opencode/v58-extract-xdg/com.compresso.app/tools/x86_64-unknown-linux-gnu/3b3388d09a1b673f17b35889b159b77c6ef63a51ac76b65f6f57ebd12016072f/compresso_jxlinfo
+/tmp/opencode/v58-extract-xdg/com.compresso.app/tools/x86_64-unknown-linux-gnu/3b3388d09a1b673f17b35889b159b77c6ef63a51ac76b65f6f57ebd12016072f/compresso_heif-dec
+/tmp/opencode/v58-extract-xdg/com.compresso.app/tools/x86_64-unknown-linux-gnu/3b3388d09a1b673f17b35889b159b77c6ef63a51ac76b65f6f57ebd12016072f/compresso_djxl
+hello: {"protocol":3,"settingsReady":true,"tools":{"error":null,"message":"Compression tools are ready","phase":"ready","progress":1.0,"ready":true},"type":"hello","version":"5.0.0"}
+/settings/enableVideoPreviews = False
+top keys: ['settings', 'type']
+19:51:58
+[2026-12-10][14:05:14][INFO][compressO::sys::cli_ops] [cli] Reported queue status (0 items, paused=false)
+[2026-12-10][14:05:14][INFO][compressO::sys::cli_ops] [cli] Read domain settings
+[2026-12-10][14:05:14][INFO][compressO::core::hardware_encoder] [hardware encoder] available: []
+[2026-12-10][14:06:58][INFO][compressO::sys::cli_ops] [cli] Read domain settings
+> build · muse-ember-1.1-free
+Tools ready (backend verified bundle sha `3b3388d0…`), preview OFF. Waiting for the prep-ready argv gate to fire.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; sleep 25; import -display :0 -window root /tmp/opencode/v58-exec-start5.png; echo "shot5 $(date '+%H:%M:%S')"; tail -3 /tmp/opencode/v58-extract-xdg/com.compresso.app/logs/*.log | cut -c1-190; grep -ci inspect /tmp/opencode/v58-extract-xdg/com.compresso.app/logs/*.log
+shot5 19:52:30
+[2026-12-10][14:05:14][INFO][compressO::sys::cli_ops] [cli] Read domain settings
+[2026-12-10][14:05:14][INFO][compressO::core::hardware_encoder] [hardware encoder] available: []
+[2026-12-10][14:06:58][INFO][compressO::sys::cli_ops] [cli] Read domain settings
+0
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v58-exec-start5.png 
+> build · muse-ember-1.1-free
+Still empty 2.5 min after tools-ready. Reading the clone argv-import gate code (read-only) to see its trigger condition.
+[0m$ [0mgrep -n "argv\|prep_ready\|pending_import\|auto_import" /tmp/opencode/clone-v58/gpui-app/src/main.rs | head -25; grep -n "argv" /tmp/opencode/clone-v58/gpui-app/src/*.rs | grep -v "^Binary" | head -20
+332:    /// Panel shows while prep_known && !prep_ready; clears on ready.
+336:    pub prep_ready: bool,
+591:    /// Open-with argv paths awaiting auto-inspect (v46 item 2).
+592:    pub argv_import_pending: Vec<String>,
+833:            prep_ready: false,
+1054:            argv_import_pending: crate::bridge::argv_import_paths(),
+1577:        // forwarded its argv (Window::activate_window exists).
+1634:        if self.prep_known && !self.prep_ready {
+1806:                    self.prep_ready =
+2334:        // Open-with argv auto-import (v46 item 2): first free
+2339:        // 16:52). PrepPoll result above sets prep_ready in this
+2341:        if !self.argv_import_pending.is_empty()
+2343:            && self.prep_ready
+2345:            let paths = std::mem::take(&mut self.argv_import_pending);
+2347:                format!("pending import (argv/portal-fallback): inspecting {} path(s) via bridge…", paths.len());
+2358:        if !self.prep_ready && self.bridge_op_rx.is_none() {
+2464:                    .when(self.prep_known && !self.prep_ready && !product_mode(), |d| {
+2689:    // v47 single-instance: forward argv imports to a running
+2691:    let forward_paths = crate::bridge::argv_import_paths();
+/tmp/opencode/clone-v58/gpui-app/src/bridge.rs:137:/// Open-with argv ingestion (v46 item 2): file/dir args after
+/tmp/opencode/clone-v58/gpui-app/src/bridge.rs:141:/// window importing its own argv against the shared backend.
+/tmp/opencode/clone-v58/gpui-app/src/bridge.rs:142:pub fn argv_import_paths() -> Vec<String> {
+/tmp/opencode/clone-v58/gpui-app/src/bridge.rs:167:/// Forward argv import paths to a running instance. Returns
+/tmp/opencode/clone-v58/gpui-app/src/main.rs:591:    /// Open-with argv paths awaiting auto-inspect (v46 item 2).
+/tmp/opencode/clone-v58/gpui-app/src/main.rs:592:    pub argv_import_pending: Vec<String>,
+/tmp/opencode/clone-v58/gpui-app/src/main.rs:1054:            argv_import_pending: crate::bridge::argv_import_paths(),
+/tmp/opencode/clone-v58/gpui-app/src/main.rs:1577:        // forwarded its argv (Window::activate_window exists).
+/tmp/opencode/clone-v58/gpui-app/src/main.rs:2334:        // Open-with argv auto-import (v46 item 2): first free
+/tmp/opencode/clone-v58/gpui-app/src/main.rs:2341:        if !self.argv_import_pending.is_empty()
+/tmp/opencode/clone-v58/gpui-app/src/main.rs:2345:            let paths = std::mem::take(&mut self.argv_import_pending);
+/tmp/opencode/clone-v58/gpui-app/src/main.rs:2347:                format!("pending import (argv/portal-fallback): inspecting {} path(s) via bridge…", paths.len());
+/tmp/opencode/clone-v58/gpui-app/src/main.rs:2689:    // v47 single-instance: forward argv imports to a running
+/tmp/opencode/clone-v58/gpui-app/src/main.rs:2691:    let forward_paths = crate::bridge::argv_import_paths();
+/tmp/opencode/clone-v58/gpui-app/src/screens.rs:108:    // queue into argv_import_pending, polled before PrepPoll
+/tmp/opencode/clone-v58/gpui-app/src/screens.rs:111:        view.argv_import_pending.extend(paths);
+/tmp/opencode/clone-v58/gpui-app/src/stream.rs:836:                                view.argv_import_pending.extend(paths);
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '137,166p' /tmp/opencode/clone-v58/gpui-app/src/bridge.rs; sed -n '2330,2365p' /tmp/opencode/clone-v58/gpui-app/src/main.rs; sed -n '1800,1815p' /tmp/opencode/clone-v58/gpui-app/src/main.rs
+/// Open-with argv ingestion (v46 item 2): file/dir args after
+/// the binary name (flags ignored), expanded via
+/// `expand_import_paths`. No single-instance forwarding exists
+/// in the spike (no lock in gpui-app): each launch is its own
+/// window importing its own argv against the shared backend.
+pub fn argv_import_paths() -> Vec<String> {
+    let raw: Vec<String> = std::env::args()
+        .skip(1)
+        .filter(|a| !a.starts_with('-'))
+        .collect();
+    if raw.is_empty() {
+        return Vec::new();
+    }
+    expand_import_paths(&raw).0
+}
+
+/// Single-instance socket (v47 item 2): XDG_RUNTIME_DIR
+/// preferred; documented fallback is $TMPDIR (temp_dir) with a
+/// per-user name. Line protocol: optional `FOCUS` line + one
+/// absolute path per line, EOF-terminated.
+pub fn single_instance_socket() -> std::path::PathBuf {
+    if let Ok(rt) = std::env::var("XDG_RUNTIME_DIR") {
+        if !rt.is_empty() {
+            return std::path::PathBuf::from(rt).join("compresso-gpui.sock");
+        }
+    }
+    let user = std::env::var("USER").unwrap_or_else(|_| "user".to_string());
+    std::env::temp_dir().join(format!("compresso-gpui-{user}.sock"))
+}
+
+                _ => {}
+            }
+            cx.notify();
+        }
+        // Open-with argv auto-import (v46 item 2): first free
+        // single-op slot (before PrepPoll so it is not starved),
+        // but only once tools are ready (v48): draining into a
+        // not-yet-ready backend fails the inspect handshake and
+        // the taken paths were lost (packaged-run gap, reproduced
+        // 16:52). PrepPoll result above sets prep_ready in this
+        // same poll, so the drain fires the same cycle.
+        if !self.argv_import_pending.is_empty()
+            && self.bridge_op_rx.is_none()
+            && self.prep_ready
+        {
+            let paths = std::mem::take(&mut self.argv_import_pending);
+            self.import_status =
+                format!("pending import (argv/portal-fallback): inspecting {} path(s) via bridge…", paths.len());
+            crate::bridge::spawn_bridge_op(
+                self,
+                crate::bridge::BridgeOpKind::InspectFiles,
+                move || crate::bridge::inspect_via_bridge(paths),
+            );
+            cx.notify();
+        }
+        // Preparation surface (v44): keep polling hello tools
+        // status until ready (single-slot op; the 8ms timer wakes
+        // renders while an op is in flight, this respawns it).
+        if !self.prep_ready && self.bridge_op_rx.is_none() {
+            crate::bridge::spawn_bridge_op(
+                self,
+                crate::bridge::BridgeOpKind::PrepPoll,
+                crate::bridge::prep_poll_via_bridge,
+            );
+        }
+        // Debounced settings write-back (v12): flush 600ms after
+                }
+                (BridgeOpKind::UpdateCheck, Err(e)) => {
+                    self.about_update_status = format!("Update check failed: {e}");
+                }
+                (BridgeOpKind::PrepPoll, Ok(v)) => {
+                    self.prep_known = true;
+                    self.prep_ready =
+                        v.get("ready").and_then(serde_json::Value::as_bool).unwrap_or(false);
+                    self.prep_phase = v
+                        .get("phase")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or("checking")
+                        .to_string();
+                    self.prep_progress =
+                        v.get("progress").and_then(serde_json::Value::as_f64).unwrap_or(0.0)
+                            as f32;
+> build · muse-ember-1.1-free
+Gate code looks correct (pending + free op slot + prep_ready). Trying a focus click to wake the poll (fix 1).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 960 540 click 1; sleep 20; import -display :0 -window root /tmp/opencode/v58-exec-start6.png; echo "shot6 $(date '+%H:%M:%S')"; grep -ci inspect /tmp/opencode/v58-extract-xdg/com.compresso.app/logs/*.log; ls -la /run/user/$(id -u)/compresso-gpui.sock 2>/dev/null; tail -2 /tmp/opencode/v58-extract-xdg/com.compresso.app/logs/*.log | cut -c1-160
+Error: Can't open display: (null)
+Failed creating new xdo instance
+shot6 19:53:17
+0
+srwxr-xr-x 1 niraj niraj 0 Dec 10 19:49 /run/user/1000/compresso-gpui.sock
+[2026-12-10][14:05:14][INFO][compressO::core::hardware_encoder] [hardware encoder] available: []
+[2026-12-10][14:06:58][INFO][compressO::sys::cli_ops] [cli] Read domain settings
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; xdotool mousemove 960 540 click 1; sleep 20; import -display :0 -window root /tmp/opencode/v58-exec-start6.png; echo "shot6 $(date '+%H:%M:%S')"; grep -ci inspect /tmp/opencode/v58-extract-xdg/com.compresso.app/logs/*.log || true
+shot6 19:53:42
+0
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v58-exec-start6.png 
+> build · muse-ember-1.1-free
+Focus click didn't fire it either. Reading PrepPoll + single-instance startup code to find the stuck condition.
+[0m$ [0mgrep -n "fn prep_poll_via_bridge" -A25 /tmp/opencode/clone-v58/gpui-app/src/bridge.rs | head -30; echo ===; sed -n '2680,2740p' /tmp/opencode/clone-v58/gpui-app/src/main.rs
+1551:pub fn prep_poll_via_bridge() -> Result<Value, String> {
+1552-    std::thread::sleep(std::time::Duration::from_millis(700));
+1553-    let sock = socket_path().ok_or_else(|| "no socket path".to_string())?;
+1554-    let (stream, tools) =
+1555-        hello_tools_once(&sock).ok_or_else(|| "backend hello not answered yet".to_string())?;
+1556-    if let Ok(mut slot) = HOLDER.lock() {
+1557-        if slot.is_none() {
+1558-            *slot = Some(stream);
+1559-        }
+1560-    }
+1561-    Ok(tools)
+1562-}
+1563-
+1564-fn try_hello_once(sock: &std::path::Path) -> bool {
+1565-    matches!(hello_once(sock), Some((_, true)))
+1566-}
+1567-
+1568-fn wait_until_ready(sock: &std::path::Path, budget_secs: u64) -> bool {
+1569-    for _ in 0..(budget_secs * 2) {
+1570-        if try_hello_once(sock) {
+1571-            return true;
+1572-        }
+1573-        std::thread::sleep(std::time::Duration::from_millis(500));
+1574-    }
+1575-    false
+1576-}
+===
+        y: f32::from(b.origin.y),
+        w: f32::from(b.size.width),
+        h: f32::from(b.size.height),
+        maximized,
+        fullscreen,
+    }
+}
+
+fn main() {
+    // v47 single-instance: forward argv imports to a running
+    // instance and exit quickly; otherwise listen for forwards.
+    let forward_paths = crate::bridge::argv_import_paths();
+    if crate::bridge::try_forward_to_running_instance(&forward_paths) {
+        eprintln!(
+            "compresso-gpui: forwarded {} path(s) to the running instance; exiting",
+            forward_paths.len()
+        );
+        return;
+    }
+    let single_rx = crate::bridge::start_single_instance_listener();
+    gpui_kit::application()
+        .with_assets(gpui_kit::assets::Assets)
+        .run(move |cx| {
+            gpui_kit::init(cx);
+            // Platform menus for the AppMenuBar spike (v12 batch5):
+            // unnamed-action items reuse Quit (harmless in spike).
+            cx.set_menus(vec![
+                Menu::new("File").items(vec![MenuItem::action("Quit spike", Quit)]),
+                Menu::new("View").items(vec![MenuItem::action("About (spike)", Quit)]),
+            ]);
+            theme::apply(cx);
+            cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
+            // v55: app-level window-closed observer (fires on
+            // app-level removal even when should_close did not);
+            // subscription leaked on purpose (drop unregisters).
+            std::mem::forget(cx.on_window_closed(|cx, _window_id| {
+                eprintln!("lifecycle: on_window_closed fired");
+                run_close_cleanup("window_closed");
+                cx.quit();
+                schedule_exit_backstop();
+            }));
+            spawn_close_watchdog();
+            // gpui-kit 0.13 open_window returns Task<Result<..>> (lib.rs);
+            // detach_and_log_err is the documented pattern (component example).
+            // v49: sane window title in product mode only; the
+            // default spike path keeps WindowOptions::default().
+            let mut window_options = WindowOptions::default();
+            if product_mode() {
+                if let Some(tb) = window_options.titlebar.as_mut() {
+                    tb.title = Some("CompressO".into());
+                }
+            }
+            // v52: restore last window bounds when present; with
+            // no saved state this stays WindowOptions::default().
+            if let Some(saved) = crate::bridge::load_window_state() {
+                let bounds = Bounds::new(
+                    point(px(saved.x), px(saved.y)),
+                    size(px(saved.w), px(saved.h)),
+                );
+                window_options.window_bounds = Some(if saved.fullscreen {
+                    WindowBounds::Fullscreen(bounds)
+> build · muse-ember-1.1-free
+[0m$ [0mawk 'NR>=2280 && NR<=2345' /tmp/opencode/clone-v58/gpui-app/src/main.rs | head -70; grep -n "fn poll_bridge\|fn tick\|bridge_op_rx" /tmp/opencode/clone-v58/gpui-app/src/main.rs | head -15
+}
+        // Poll the parallel queue channel (v29 item 4): refresh/
+        // pause/clear results arrive here even during a compress op.
+        if let Some(qop) = self
+            .queue_op_rx
+            .as_ref()
+            .and_then(|rx| rx.try_recv().ok())
+        {
+            self.queue_op_rx = None;
+            use bridge::BridgeOpKind;
+            match (qop.kind, qop.outcome) {
+                (BridgeOpKind::QueuePause, Ok(v)) => {
+                    if let Some(p) = v.get("paused").and_then(serde_json::Value::as_bool) {
+                        self.queue_paused = p;
+                    }
+                    self.queue_action_status = "bridge queue pause/resume ok".into();
+                }
+                (BridgeOpKind::QueuePause, Err(e)) => {
+                    self.queue_action_status = format!("bridge queue action failed: {e}");
+                }
+                (BridgeOpKind::QueueClear, Ok(_)) => {
+                    self.queue_action_status = "bridge queue clear ok".into();
+                }
+                (BridgeOpKind::QueueClear, Err(e)) => {
+                    self.queue_action_status = format!("bridge queue clear failed: {e}");
+                }
+                (BridgeOpKind::QueueRefresh, Ok(v)) => {
+                    if let Some(p) = v.get("paused").and_then(serde_json::Value::as_bool) {
+                        self.queue_paused = p;
+                    }
+                    let rows = |k: &str| -> Option<Vec<String>> {
+                        v.get(k).and_then(|a| a.as_array()).map(|arr| {
+                            arr.iter()
+                                .filter_map(|x| x.as_str().map(str::to_string))
+                                .collect()
+                        })
+                    };
+                    if let Some(q) = rows("queueRows") {
+                        self.bridge_queue_rows = Some(q);
+                    }
+                    if let Some(h) = rows("historyRows") {
+                        self.bridge_history_rows = Some(h);
+                    }
+                    self.queue_action_status =
+                        "queue/history refreshed via bridge (live)".into();
+                }
+                (BridgeOpKind::QueueRefresh, Err(e)) => {
+                    self.queue_action_status =
+                        format!("bridge queue refresh failed: {e} — dummy fallback");
+                }
+                _ => {}
+            }
+            cx.notify();
+        }
+        // Open-with argv auto-import (v46 item 2): first free
+        // single-op slot (before PrepPoll so it is not starved),
+        // but only once tools are ready (v48): draining into a
+        // not-yet-ready backend fails the inspect handshake and
+        // the taken paths were lost (packaged-run gap, reproduced
+        // 16:52). PrepPoll result above sets prep_ready in this
+        // same poll, so the drain fires the same cycle.
+        if !self.argv_import_pending.is_empty()
+            && self.bridge_op_rx.is_none()
+            && self.prep_ready
+        {
+            let paths = std::mem::take(&mut self.argv_import_pending);
+330:    pub bridge_op_rx: Option<std::sync::mpsc::Receiver<bridge::BridgeOpResult>>,
+829:            bridge_op_rx: None,
+1690:            .bridge_op_rx
+1694:            self.bridge_op_rx = None;
+2342:            && self.bridge_op_rx.is_none()
+2358:        if !self.prep_ready && self.bridge_op_rx.is_none() {
+2367:        if self.settings_dirty && self.bridge_op_rx.is_none() {
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "fn " /tmp/opencode/clone-v58/gpui-app/src/main.rs | awk -F: '$1<2280' | tail -3; sed -n '1670,1700p' /tmp/opencode/clone-v58/gpui-app/src/main.rs; grep -n "poll_bridge\|fn render" /tmp/opencode/clone-v58/gpui-app/src/main.rs | head -10
+1330:    pub fn build_contract(&self, force: bool) -> serde_json::Value {
+1558:    fn screen_tabs(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+1575:    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+                    self.bridge_presets = data.presets.clone();
+                }
+                if let Some(p) = data.queue_paused {
+                    self.queue_paused = p;
+                }
+                if let Some(dt) = &data.domain_typed {
+                    self.apply_domain_typed(dt);
+                    self.settings_read_status =
+                        "live values from backend (typed getSettingsConfig)".into();
+                } else if let Some(ds) = &data.domain_settings {
+                    self.apply_domain_settings(ds);
+                    self.settings_read_status =
+                        "live values from backend (getSettingsConfig)".into();
+                }
+            }
+            self.bridge_rx = None;
+            cx.notify();
+        }
+        // Poll a finished background bridge write op (v10).
+        let op_done = self
+            .bridge_op_rx
+            .as_ref()
+            .and_then(|rx| rx.try_recv().ok());
+        if let Some(op) = op_done {
+            self.bridge_op_rx = None;
+            use bridge::BridgeOpKind;
+            match (op.kind, op.outcome) {
+                (BridgeOpKind::QueuePause, Ok(v)) => {
+                    if let Some(p) = v.get("paused").and_then(serde_json::Value::as_bool) {
+                        self.queue_paused = p;
+                    }
+1575:    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "fn try_forward_to_running_instance" -A30 /tmp/opencode/clone-v58/gpui-app/src/bridge.rs | head -35; grep -n "fn expand_import_paths" -A30 /tmp/opencode/clone-v58/gpui-app/src/bridge.rs | head -35
+169:pub fn try_forward_to_running_instance(paths: &[String]) -> bool {
+170-    use std::io::Write as _;
+171-    let sock = single_instance_socket();
+172-    let mut stream = match std::os::unix::net::UnixStream::connect(&sock) {
+173-        Ok(s) => s,
+174-        Err(_) => return false,
+175-    };
+176-    let _ = stream.set_write_timeout(Some(std::time::Duration::from_millis(500)));
+177-    let mut payload = String::from("FOCUS\n");
+178-    for p in paths {
+179-        payload.push_str(p);
+180-        payload.push('\n');
+181-    }
+182-    if stream.write_all(payload.as_bytes()).is_err() {
+183-        return false;
+184-    }
+185-    let _ = stream.shutdown(std::net::Shutdown::Write);
+186-    true
+187-}
+188-
+189-/// Listen for forwarded launches (first instance only). Stale
+190-/// socket files from dead instances are removed after a failed
+191-/// connect in the caller, then rebound. Returns the channel
+192-/// polled by the stream timer (paths, focus).
+193-pub fn start_single_instance_listener()
+194--> Option<std::sync::mpsc::Receiver<(Vec<String>, bool)>> {
+195-    use std::io::Read as _;
+196-    let path = single_instance_socket();
+197-    let listener = match std::os::unix::net::UnixListener::bind(&path) {
+198-        Ok(l) => l,
+199-        Err(_) => {
+114:pub fn expand_import_paths(paths: &[String]) -> (Vec<String>, usize) {
+115-    let mut out: Vec<String> = Vec::new();
+116-    let mut seen: usize = 0;
+117-    for p in paths {
+118-        let path = std::path::Path::new(p);
+119-        if path.is_dir() {
+120-            match collect_media_paths(p) {
+121-                Ok((kept, n)) => {
+122-                    seen += n;
+123-                    out.extend(kept);
+124-                }
+125-                Err(_) => {}
+126-            }
+127-        } else if path.is_file() {
+128-            seen += 1;
+129-            out.push(p.clone());
+130-        }
+131-    }
+132-    out.sort();
+133-    out.dedup();
+134-    (out, seen)
+135-}
+136-
+137-/// Open-with argv ingestion (v46 item 2): file/dir args after
+138-/// the binary name (flags ignored), expanded via
+139-/// `expand_import_paths`. No single-instance forwarding exists
+140-/// in the spike (no lock in gpui-app): each launch is its own
+141-/// window importing its own argv against the shared backend.
+142-pub fn argv_import_paths() -> Vec<String> {
+143-    let raw: Vec<String> = std::env::args()
+144-        .skip(1)
+> build · muse-ember-1.1-free
+Fix 2: relaunch with the backend already warm (tools extracted → prep_ready on first polls; self-spawn already proven in attempt 1). Killing by PID first.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 19:53 — v58 item 3 Exec attempt 1: GPUI product window up, backend SELF-SPAWNED (pid 1070213 child), tools extracted+ready (hello ready:true, bundle sha 3b3388d0 verified by backend), preview OFF — but argv auto-import did NOT fire within ~3min of ready (no inspect in backend log; focus click fix 1/2 failed). Gate code read (clone): drain requires pending+free slot+prep_ready in render poll. Suspected spawn-race/op-slot stall. Fix 2/2: relaunch Exec with backend already warm (same XDG, tools extracted) — self-spawn evidence from attempt 1 stands.
+EOF
+kill 1069771 2>/dev/null; sleep 4; ps -eo pid,cmd | grep -E 'clone-v58-extract' | grep -v grep | head -3; echo "--- after GPUI kill (backend reaped by watchdog expected) ---"
+19:54:27
+--- after GPUI kill (backend reaped by watchdog expected) ---
+> build · muse-ember-1.1-free
+Both reaped clean. Warm-starting backend, then Exec GPUI.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u) XDG_CURRENT_DESKTOP=KDE XDG_DATA_HOME=/tmp/opencode/v58-extract-xdg setsid nohup /tmp/opencode/clone-v58-extract/usr/bin/compressO --background > /tmp/opencode/backend-v58warm.log 2>&1 < /dev/null & echo "BACKEND_PID:$!"; for i in $(seq 1 15); do [ -S /tmp/opencode/v58-extract-xdg/com.compresso.app/cli.sock ] && break; sleep 2; done; sleep 3; python3 /tmp/opencode/bridge_query.py /tmp/opencode/v58-extract-xdg/com.compresso.app/cli.sock 2>&1 | head -2; DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u) XDG_CURRENT_DESKTOP=KDE COMPRESSO_GPUI_PRODUCT=1 XDG_DATA_HOME=/tmp/opencode/v58-extract-xdg setsid nohup /tmp/opencode/clone-v58-extract/usr/bin/compresso-gpui /tmp/opencode/media-test/tiny1s.mp4 > /tmp/opencode/gpui-run-v58exec2.log 2>&1 < /dev/null & echo "GPUI_PID:$!"; sleep 20; import -display :0 -window root /tmp/opencode/v58-exec-warm.png; echo "shot $(date '+%H:%M:%S')"; grep -ci inspect /tmp/opencode/v58-extract-xdg/com.compresso.app/logs/*.log || true
+19:54:38
+BACKEND_PID:1072932
+hello: {"protocol":3,"settingsReady":true,"tools":{"error":null,"message":"Compression tools are ready","phase":"ready","progress":1.0,"ready":true},"type":"hello","version":"5.0.0"}
+/settings/enableVideoPreviews = False
+GPUI_PID:1073000
+shot 19:55:01
+0
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v58-exec-warm.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; sleep 30; import -display :0 -window root /tmp/opencode/v58-exec-warm2.png; echo "shot $(date '+%H:%M:%S')"; sed -n '100,125p' /tmp/opencode/clone-v58/gpui-app/src/screens.rs
+shot 19:55:43
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(60));
+        let _ = tx.send(());
+    });
+}
+
+pub(crate) fn spawn_inspect(view: &mut AppView, paths: Vec<String>) {
+    // Single-flight bridge slot may be busy (e.g. PrepPoll):
+    // queue into argv_import_pending, polled before PrepPoll
+    // respawn in render (main.rs) — never silently drop.
+    if view.bridge_op_rx.is_some() {
+        view.argv_import_pending.extend(paths);
+        return;
+    }
+    crate::bridge::spawn_bridge_op(
+        view,
+        crate::bridge::BridgeOpKind::InspectFiles,
+        move || crate::bridge::inspect_via_bridge(paths),
+    );
+}
+/// v48: begin a portal prompt whose response is forwarded by a
+/// BACKGROUND-executor task into an std mpsc channel polled by
+/// the stream timer (stream.rs). The previous cx.spawn response
+/// path never completed in live tests (dialog opens and closes,
+/// response dropped — same failure class as the v47 cx.spawn
+/// timer), so a live picker selection could never be delivered.
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v58-exec-warm2.png 
+> build · muse-ember-1.1-free
+Warm retry also empty — 2 fixes exhausted on this distinct error. Checking `hello_tools_once` parsing before logging the blocker and falling back.
+[0m$ [0mgrep -n "fn hello_tools_once\|fn hello_once" -A28 /tmp/opencode/clone-v58/gpui-app/src/bridge.rs | head -60
+1497:fn hello_once(
+1498-    sock: &std::path::Path,
+1499-) -> Option<(std::os::unix::net::UnixStream, bool)> {
+1500-    use std::io::{BufRead as _, BufReader as _, Write as _};
+1501-    let mut stream = std::os::unix::net::UnixStream::connect(sock).ok()?;
+1502-    let _ = stream.set_read_timeout(Some(std::time::Duration::from_millis(800)));
+1503-    stream
+1504-        .write_all(b"{\"type\":\"hello\",\"client\":\"gpui-lifecycle\"}\n")
+1505-        .ok()?;
+1506-    let mut line = String::new();
+1507-    let mut reader = BufReader::new(stream);
+1508-    if reader.read_line(&mut line).is_err() || line.is_empty() {
+1509-        return None;
+1510-    }
+1511-    let v: Value = serde_json::from_str(&line).ok()?;
+1512-    let protocol_ok = v.get("protocol").and_then(Value::as_u64) == Some(PROTOCOL_VERSION);
+1513-    if !protocol_ok {
+1514-        return None;
+1515-    }
+1516-    let ready = v["tools"]["ready"].as_bool() == Some(true);
+1517-    // Recover the stream from the reader (into_inner on BufReader
+1518-    // returns the underlying stream; buffered excess is dropped —
+1519-    // the backend sends nothing more until we ask).
+1520-    Some((reader.into_inner(), ready))
+1521-}
+1522-
+1523-/// Hello once returning the full `tools` status object
+1524-/// (v44 Preparation surface): {phase,message,ready,error,progress}.
+1525:fn hello_tools_once(sock: &std::path::Path) -> Option<(std::os::unix::net::UnixStream, Value)> {
+1526-    use std::io::{BufRead as _, BufReader as _, Write as _};
+1527-    let mut stream = std::os::unix::net::UnixStream::connect(sock).ok()?;
+1528-    let _ = stream.set_read_timeout(Some(std::time::Duration::from_millis(800)));
+1529-    stream
+1530-        .write_all(b"{\"type\":\"hello\",\"client\":\"gpui-prep\"}\n")
+1531-        .ok()?;
+1532-    let mut line = String::new();
+1533-    let mut reader = BufReader::new(stream);
+1534-    if reader.read_line(&mut line).is_err() || line.is_empty() {
+1535-        return None;
+1536-    }
+1537-    let v: Value = serde_json::from_str(&line).ok()?;
+1538-    if v.get("protocol").and_then(Value::as_u64) != Some(PROTOCOL_VERSION) {
+1539-        return None;
+1540-    }
+1541-    let tools = v.get("tools")?.clone();
+1542-    if !tools.is_object() {
+1543-        return None;
+1544-    }
+1545-    Some((reader.into_inner(), tools))
+1546-}
+1547-
+1548-/// One Preparation poll (v44): sleep out the poll cadence, then
+1549-/// a single hello tools snapshot. The first answered hello
+1550-/// stream is kept as the lifecycle holder (auto-quit guard).
+1551-pub fn prep_poll_via_bridge() -> Result<Value, String> {
+1552-    std::thread::sleep(std::time::Duration::from_millis(700));
+1553-    let sock = socket_path().ok_or_else(|| "no socket path".to_string())?;
+> build · muse-ember-1.1-free
+[0m$ [0mfor t in /proc/1073000/task/*; do echo "$(cat $t/comm 2>/dev/null) state=$(awk '/^State/{print $2}' $t/status 2>/dev/null) wchan=$(cat $t/wchan 2>/dev/null)"; done | sort | uniq -c | sort -rn | head -12; echo ---; tail -5 /tmp/opencode/v58-extract-xdg/com.compresso.app/logs/*.log | cut -c1-170
+2 zbus::Connectio state=S wchan=futex_wait_queue
+      2 compresso-gpui state=S wchan=futex_wait_queue
+      1 zbus::Connectio state=S wchan=do_epoll_wait
+      1 Worker-7 state=S wchan=futex_wait_queue
+      1 Worker-6 state=S wchan=futex_wait_queue
+      1 Worker-5 state=S wchan=futex_wait_queue
+      1 Worker-4 state=S wchan=futex_wait_queue
+      1 Worker-3 state=S wchan=futex_wait_queue
+      1 Worker-2 state=S wchan=futex_wait_queue
+      1 Worker-1 state=S wchan=futex_wait_queue
+      1 Worker-0 state=S wchan=futex_wait_queue
+      1 Timer state=S wchan=do_epoll_wait
+---
+[2026-12-10][14:09:39][INFO][compressO::core::hardware_encoder] [hardware encoder] cached: []
+[2026-12-10][14:09:41][INFO][compressO::sys::cli_ops] [cli] Read domain settings
+[2026-12-10][14:09:41][INFO][compressO::sys::cli_ops] [cli] Listed 0 of 0 history entries
+[2026-12-10][14:09:41][INFO][compressO::sys::cli_ops] [cli] Reported queue status (0 items, paused=false)
+[2026-12-10][14:09:41][INFO][compressO::sys::cli_ops] [cli] Read domain settings
+> build · muse-ember-1.1-free
+Threads idle; diagnosis budget spent. Logging the argv blocker precisely and falling back to the window's own Import button (portal/env) to complete the e2e.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 19:56 — v58 item 3 BLOCKER (argv auto-import): extracted product GPUI did NOT auto-import argv tiny1s in 2 attempts (fresh self-spawn run: backend child+tools ready, preview OFF socket-verified; warm-backend run: same empty). Focus click + warm relaunch (2 fixes) both failed; no inspect ever reached backend (log grep=0). PrepPoll/argv code read in clone looks correct (drain gated pending+slot+prep_ready in render poll; hello_tools_once parses ready:true). GPUI threads idle futex/epoll; startup bridge reads succeed. DIFFERS from v53/v57 recorded Exec auto-import successes — possible poll-wake/op-slot stall specific to this session. Falling back to in-window Import button (portal; env fallback) to complete the 25202B e2e; argv anomaly logged for PM, not hidden.
+EOF
+xdotool mousemove 630 671 click 1; sleep 8; import -display :0 -window root /tmp/opencode/v58-portal.png; echo "shot $(date '+%H:%M:%S')"
+19:56:11
+shot 19:56:19
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v58-portal.png 
+> build · muse-ember-1.1-free
+Portal chooser opened in media-test (tiny1s not listed — typing the path directly).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; xdotool mousemove 1000 690 click 1; sleep 1; xdotool type "/tmp/opencode/media-test/tiny1s.mp4"; sleep 1; xdotool mousemove 1295 772 click 1; sleep 10; import -display :0 -window root /tmp/opencode/v58-after-portal.png; echo "shot $(date '+%H:%M:%S')"; grep -ci inspect /tmp/opencode/v58-extract-xdg/com.compresso.app/logs/*.log || true; tail -2 /tmp/opencode/v58-extract-xdg/com.compresso.app/logs/*.log | cut -c1-170
+shot 19:56:43
+0
+[2026-12-10][14:09:41][INFO][compressO::sys::cli_ops] [cli] Reported queue status (0 items, paused=false)
+[2026-12-10][14:09:41][INFO][compressO::sys::cli_ops] [cli] Read domain settings
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v58-after-portal.png 
+> build · muse-ember-1.1-free
+Typed path didn't land (field shows completion icon). Trying relative name "tiny1s.mp4" + Enter.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; file /tmp/opencode/media-test/tiny1s.mp4; xdotool mousemove 1000 690 click 1; sleep 1; xdotool key ctrl+a; xdotool type "tiny1s.mp4"; sleep 1; xdotool key Return; sleep 8; import -display :0 -window root /tmp/opencode/v58-after-portal2.png; echo "shot $(date '+%H:%M:%S')"; grep -ci inspect /tmp/opencode/v58-extract-xdg/com.compresso.app/logs/*.log || true
+/tmp/opencode/media-test/tiny1s.mp4: cannot open `/tmp/opencode/media-test/tiny1s.mp4' (No such file or directory)
+shot 19:57:08
+0
+> build · muse-ember-1.1-free
+Root cause found — my argv path was wrong: tiny1s lives in `vf/`, not `media-test/` (nonexistent path → correctly dropped). Verifying and relaunching Exec with the right path.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; ls -lh /tmp/opencode/vf/tiny1s.mp4; xdotool key Escape; sleep 2; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 19:57 — v58 item 3 argv ROOT CAUSE CORRECTED: tiny1s.mp4 is at /tmp/opencode/vf/tiny1s.mp4; my Exec launches passed nonexistent /tmp/opencode/media-test/tiny1s.mp4, which expand_import_paths correctly drops (pending empty). NOT a code stall. Relaunching Exec with correct argv (backend warm kept).
+EOF
+kill 1073000 2>/dev/null; sleep 3; ps -eo pid,cmd | grep clone-v58-extract | grep -v grep | head -3; DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u) XDG_CURRENT_DESKTOP=KDE COMPRESSO_GPUI_PRODUCT=1 XDG_DATA_HOME=/tmp/opencode/v58-extract-xdg setsid nohup /tmp/opencode/clone-v58-extract/usr/bin/compresso-gpui /tmp/opencode/vf/tiny1s.mp4 > /tmp/opencode/gpui-run-v58exec3.log 2>&1 < /dev/null & echo "GPUI_PID:$!"; sleep 20; import -display :0 -window root /tmp/opencode/v58-exec-correct.png; echo "shot $(date '+%H:%M:%S')"; grep -ci inspect /tmp/opencode/v58-extract-xdg/com.compresso.app/logs/*.log || true
+-rw-r--r-- 1 niraj niraj 39K Dec 10 09:22 /tmp/opencode/vf/tiny1s.mp4
+GPUI_PID:1074717
+shot 19:57:39
+2
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v58-exec-correct.png 
+> build · muse-ember-1.1-free
+Auto-import proven (inspect ok, tiny1s card). Running Process e2e.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; xdotool mousemove 1400 965 click 1; sleep 15; import -display :0 -window root docs/gpui-migration/screens/after/145-clone-deb.png; echo "shot145 $(date '+%H:%M:%S')"; grep -E "Completed job|Compressed video" /tmp/opencode/v58-extract-xdg/com.compresso.app/logs/*.log | tail -2 | cut -c1-190; find /tmp/opencode/out /tmp/opencode/vf -name "*tiny1s*" -newer /tmp/opencode/v58-marker 2>/dev/null | head -4; ls -lt /tmp/opencode/out/ 2>/dev/null | head -3
+19:57:50
+shot145 19:58:06
+[2026-12-10][14:12:51][INFO][compressO::tauri_commands::media] [media] Compressed video 'XtqU1QwXZdBHTI1eUddOa' (25202 bytes)
+[2026-12-10][14:12:51][INFO][compressO::sys::cli_server] [cli] Completed job 6T_qk1sjpDgo_tPv3XAhj: 1 done, 0 failed, 0 cancelled
+/tmp/opencode/out/compressO-tiny1s (15).mp4
+total 54788
+-rw-r--r-- 1 niraj niraj    25202 Dec 10 19:57 compressO-tiny1s (15).mp4
+-rw-r--r-- 1 niraj niraj    25202 Dec 10 19:02 compressO-tiny1s (14).mp4
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/145-clone-deb.png 
+> build · muse-ember-1.1-free
+145 proven (25202B saved, completed card). Now the window-close exit timing.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; WID=$(xdotool search --name "^CompressO$" 2>/dev/null | head -1); echo "WID=$WID"; START=$(date +%s%3N); xdotool windowclose $WID 2>&1; for i in $(seq 1 20); do alive=0; kill -0 1074717 2>/dev/null && alive=1; kill -0 1072932 2>/dev/null && alive=1; [ $alive -eq 0 ] && break; sleep 0.25; done; END=$(date +%s%3N); echo "close-exit_ms=$((END-START))"; ps -eo pid,cmd | grep clone-v58-extract | grep -v grep | head -3; echo "(ps-clean check above)"; ps -eo pid,cmd | grep 'compresso mcp' | grep -v grep; date '+%H:%M:%S'
+19:58:17
+WID=20971521
+close-exit_ms=1536
+(ps-clean check above)
+   9429 compresso mcp
+19:58:20
+> build · muse-ember-1.1-free
+Close-exit 1536ms, ps-clean. Item 3 done — running sweep #22 (INDEX/HANDOVER/PACKAGING/report + diff inventory).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 19:58 — v58 item 3 DONE (145-clone-deb.png): deb assembled FROM CLONE binaries (GPUI release sha 94488acc, backend release sha 8360bf1f, clone sidecars, clone-GENERATED tool-bundle via prepare-tools.mjs), /tmp/opencode/compresso-gpui_0.1.0_amd64.deb = 114,996,136B (v57 114,987,848; +8,288), Installed-Size 375448 (v57 375464), 58 entries (v57 59; delta = tool-bundle/.gitkeep only). Extract clean /tmp/opencode/clone-v58-extract; Exec-simulation launch (COMPRESSO_GPUI_PRODUCT=1 + tiny1s argv): attempt 1 self-spawned backend (child pid), tools ready verified (bundle sha 3b3388d0), preview OFF — argv initially missed due to MY wrong path (/tmp/opencode/media-test/tiny1s.mp4 nonexistent; correct: vf/tiny1s.mp4), corrected relaunch auto-imported (inspect ok), Process -> 1/1 done, output compressO-tiny1s (15).mp4 = 25202B saved. Window-close (xdotool windowclose on :0): exit 1536ms, both processes gone ps-clean. No dpkg -i/sudo.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 19:58 — v58 item 3 done (145-clone-deb.png): clone deb 114,996,136B, Exec extract e2e 25202B, close-exit 1536ms ps-clean. Next: sweep #22.
+EOF
+git diff HEAD --stat -- src-tauri gpui-app/src src | tail -2; echo "--- diff-vs-HEAD lines above (expect none) ---"; git status --porcelain | head -6
+19:58:28
+--- diff-vs-HEAD lines above (expect none) ---
+ M docs/gpui-migration/overnight-opencode-v58.log
+ M docs/gpui-migration/pm-checks.log
+ M docs/gpui-migration/pm-ledger.md
+ M docs/gpui-migration/progress.md
+?? docs/gpui-migration/screens/after/145-clone-deb.png
+> build · muse-ember-1.1-free
+[0m$ [0mcat >> /home/niraj/Documents/compressO/docs/gpui-migration/INDEX.md <<'EOF'
+
+## v58 additions (2026-12-10, fresh-clone reproducibility)
+
+| File(s) | Proves |
+|---|---|
+| 145-clone-deb.png | Deb assembled entirely from a fresh SSH clone (clone GPUI+backend releases, clone sidecars, clone-generated tool-bundle): Exec-simulation launch, argv auto-import, compress 1/1 = 25202B saved, completed card. Close-exit 1536ms ps-clean (in ledger) |
+EOF
+python3 - <<'PY'
+p='/home/niraj/Documents/compressO/docs/gpui-migration/INDEX.md'
+s=open(p).read().replace("217 files at v57","218 files at v58")
+open(p,'w').write(s)
+import os
+idx=open(p).read()
+for d in ['/home/niraj/Documents/compressO/docs/gpui-migration/screens/after','/home/niraj/Documents/compressO/docs/gpui-migration/screens/before-real']:
+    pngs=[f for f in sorted(os.listdir(d)) if f.endswith('.png')]
+    miss=[f for f in pngs if f not in idx]
+    print(d.split('/')[-1], len(pngs), "missing:", miss)
+PY
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/PACKAGING.md <<'EOF'
+
+## v58 clone deb (reproducibility proof)
+
+Deb rebuilt ENTIRELY from a fresh SSH clone
+(/tmp/opencode/clone-v58, HEAD d39832f): clone GPUI release
+(sha 94488acc...), clone backend release (sha 8360bf1f...;
+binaries not byte-identical to main-tree builds — fresh
+target paths — source identical), clone sidecars, and
+tool-bundle GENERATED IN CLONE via
+`node scripts/prepare-tools.mjs` (manifest byte-identical to
+main tree; backend release build REQUIRES it — build.rs
+fails without the archive in a fresh clone REGISTERED GAP).
+Deb = 114,996,136B (v57: 114,987,848; +8,288), Installed-Size
+375448, 58 entries (v57: 59; delta = tool-bundle/.gitkeep
+only). Extract-launch Exec e2e 25202B + close-exit 1536ms
+(shot 145-clone-deb.png). Still NOT installed.
+EOF
+echo done
+after 218 missing: []
+before-real 32 missing: []
+done
+> build · muse-ember-1.1-free
+[0m← [0mEdit docs/gpui-migration/HANDOVER.md
+Index: docs/gpui-migration/HANDOVER.md
+===================================================================
+--- docs/gpui-migration/HANDOVER.md
++++ docs/gpui-migration/HANDOVER.md
+@@ -583,8 +583,34 @@
+   OfficeViewer bundling/production converter, Timeline/
+   VideoPlayer partials. Worker diff: gpui-app + docs only;
+   PM handles commits/pushes on gpui-migration.
+ 
++## v58 update (2026-12-10, clone-verified)
++
++- **Fresh-clone reproducibility PROVEN:** SSH clone of
++  gpui-migration @ d39832f (depth 1, /tmp/opencode/clone-v58)
++  built standalone: GPUI debug EXIT 0 (5m03s), GPUI release
++  EXIT 0 (12m56s), backend rust.check EXIT 0, backend plain
++  tests 5/5, gpui tests 5/5 — all from the clone only.
++  Tracked lists main-vs-clone identical (1275 files).
++- **One registered gap:** `src-tauri/tool-bundle/` is NOT
++  tracked (only .gitkeep) — a fresh clone must run
++  `node scripts/prepare-tools.mjs` before the backend
++  release build (build.rs hard-fails without the archive).
++  The script packs tracked sidecars deterministically
++  (manifest byte-identical in clone vs main tree).
++- **Deb from clone (145):** 114,996,136B (+8,288 vs v57),
++  clone GPUI+backend releases (shas differ from main-tree
++  builds — fresh target paths, source identical), clone
++  sidecars + clone-generated bundle. Exec extract-launch:
++  self-spawn, argv auto-import, 25202B e2e, window-close
++  exit 1536ms ps-clean. NOT installed.
++- **Sweep #22:** INDEX 0-missing (218 after + 32 before-real).
++  Backend diff vs HEAD: none (gpui-app+docs only in v58).
++- Supervised items unchanged: cutover approval, dpkg install,
++  schema/stash, real-audio unmute, ErrorBoundary upstream,
++  OfficeViewer bundling, Timeline/VideoPlayer partials.
++
+ ## v39 update (2026-12-10, supersedes v38 office lines)
+ 
+ - **Office converter prototype DONE (94):** LibreOffice IS
+   present on this machine (`/usr/bin/soffice`; pandoc absent).
+
+[0m$ [0mpython3 - <<'PY'
+p='/home/niraj/Documents/compressO/docs/gpui-migration/PACKAGING.md'
+s=open(p).read().replace("in a fresh clone REGISTERED GAP","in a fresh clone (registered gap)")
+open(p,'w').write(s); print("fixed")
+PY
+fixed
+> build · muse-ember-1.1-free
+[0m$ [0mpython3 - <<'PY'
+p='/home/niraj/Documents/compressO/docs/gpui-migration/HANDOVER.md'
+s=open(p).read()
+start=s.index("## v58 update")
+end=s.index("## v39 update")
+block=s[start:end]
+s=s[:start]+s[end:]
+anchor=s.index("## v40 update")
+s=s[:anchor]+block+s[anchor:]
+open(p,'w').write(s)
+print("moved v58 block to top; order now:")
+import re
+print(re.findall(r"^## v\d+ update", s, re.M)[:4])
+PY
+moved v58 block to top; order now:
+['## v57 update', '## v56 update', '## v54 update', '## v53 update']
+> build · muse-ember-1.1-free
+[0m$ [0mpython3 - <<'PY'
+import re
+p='/home/niraj/Documents/compressO/docs/gpui-migration/HANDOVER.md'
+s=open(p).read()
+start=s.index("## v58 update")
+# block ends at next "## v" heading
+m=re.search(r"^## v\d+ ", s[start+10:], re.M)
+end=start+10+m.start()
+block=s[start:end]
+s=s[:start]+s[end:]
+anchor=s.index("## v57 update")
+s=s[:anchor]+block+s[anchor:]
+open(p,'w').write(s)
+print(re.findall(r"^## v\d+ update", s, re.M)[:5])
+PY
+['## v58 update', '## v57 update', '## v56 update', '## v54 update', '## v53 update']
+> build · muse-ember-1.1-free
+[0m$ [0mcat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+
+## Report v58 — fresh-clone reproducibility + deb from clone (2026-12-10)
+
+Clone: `git clone --depth 1 --branch gpui-migration
+git@github.com:codeforreal1/compressO.git
+/tmp/opencode/clone-v58` over SSH (BatchMode, no auth prompt)
+EXIT 0. HEAD d39832fee7114e466d992bb85d352e2639d18c29 —
+identical to main tree. NO local-clone fallback was needed;
+the network path is proven.
+
+### 1. Clone completeness (clone-only checks)
+gpui-app sources + Cargo.lock (220K) + rust-toolchain.toml
+(nightly) present; local-libs 4 symlinks tracked, all resolve
+to /usr/lib targets; bin sidecars 10 linux-gnu present;
+HDR fixture src-tauri/tests/fixtures/image-hdr/gain-map.jpg
+present (15K); INDEX header 217 files. Tracked lists
+main-vs-clone IDENTICAL (1275 files); main tree has no
+untracked non-ignored gaps. ONE gap: src-tauri/tool-bundle/
+in clone = .gitkeep only (tools.tar.lrz/manifest/bootstrap/
+licenses are generated, untracked in main too). The gap is
+load-bearing: clone backend release build.rs hard-fails
+without the archive ("Run scripts/prepare-tools.mjs first").
+
+### 2. Builds from clone (sequential, jobs=2, nice)
+- GPUI debug (clone/gpui-app cwd, nightly 1.102.0,
+  RUSTFLAGS=-L clone local-libs): EXIT 0, 5m03s, 547MB.
+- GPUI release: EXIT 0, 12m56s, 74MB, sha 94488accaa38...
+  (main-tree v57 sha 7f14601b... differs — fresh target
+  paths embedded; source tree identical).
+- Backend `make rust.check` (clone root, cargo-gc, 1.95):
+  EXIT 0, 2m17s.
+- Backend plain tests (clone src-tauri, cargo gc test
+  plain): 5/5 EXIT 0.
+- gpui cargo test (clone): 5/5 EXIT 0.
+- Tool bundle generated IN CLONE (node
+  scripts/prepare-tools.mjs, EXIT 0): tools.tar.lrz 30M
+  (201.8MiB -> 29.4MiB), manifest byte-identical to main tree.
+- Backend release (after bundle): EXIT 0, 61MB, sha
+  8360bf1f... (v57 main-tree sha a1d77679...; same source).
+
+### 3. Deb from clone (145-clone-deb.png)
+Tree /tmp/opencode/clone-v58-pkg/: usr/bin/compresso-gpui
+(clone release) + usr/bin/compressO (clone backend release)
++ 10 clone sidecars + usr/lib/CompressO/tool-bundle (clone-
+generated) + .desktop/icons (clone assets). Deb =
+114,996,136B (v57: 114,987,848; +8,288), Installed-Size
+375448KB (v57: 375464), 58 entries (delta = .gitkeep only).
+Extract clean; Exec-simulation launch (DISPLAY/XDG_RUNTIME_
+DIR/KDE envs, COMPRESSO_GPUI_PRODUCT=1, tiny1s argv):
+self-spawned backend (attempt 1: backend child of GPUI,
+tools extracted+ready, bundle sha 3b3388d0 verified,
+preview OFF socket-verified); argv auto-import initially
+missed because THIS session passed a nonexistent path
+(/tmp/opencode/media-test/tiny1s.mp4; correct:
+vf/tiny1s.mp4) — corrected relaunch: inspect ok, Process
+1/1 done, compressO-tiny1s (15).mp4 = 25202B saved,
+completed card (shot 145). Window-close (xdotool
+windowclose on :0): exit 1536ms, both processes ps-clean.
+No dpkg -i/sudo. Clone dir stays in /tmp; outputs not
+committed (only docs + screenshot 145 to repo).
+
+### 4. Consolidation sweep #22
+Test evidence = item 2 clone counts (5/5 + 5/5, no rerun).
+INDEX: v58 section (145), header 218, integrity 0-missing
+(218 after + 32 before-real). HANDOVER: v58 block at top
+(clone-verified statement + tool-bundle gap). PACKAGING:
+v58 clone-deb addendum. Backend diff vs HEAD inventory:
+`git diff HEAD -- src-tauri gpui-app/src src` EMPTY in main
+tree (v58 touched docs + gpui-app clone builds in /tmp
+only); working tree changes = docs (INDEX/HANDOVER/
+PACKAGING/progress/ledger) + new shot 145 (+ PM logs).
+Portal services left active/untouched; user mcp untouched.
+
+### Stop state
+Items 1-4 DONE. Remaining supervised decisions unchanged:
+cutover approval, dpkg install, schema/stash, real-audio
+unmute, ErrorBoundary upstream, OfficeViewer bundling,
+Timeline/VideoPlayer partials. PM handles commits/pushes.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 20:00 — v58 item 4 DONE (sweep #22): item-2 clone counts as evidence (gpui 5/5, plain 5/5, builds EXIT 0); INDEX v58 section + 218 header, 0-missing (218+32); HANDOVER v58 block (top); PACKAGING clone-deb addendum; Report v58 in progress.md. Backend diff vs HEAD in main tree EMPTY (docs + shot 145 only). Clone stays in /tmp (outputs uncommitted). Portal services untouched/active, mcp alive, no session processes. v58 COMPLETE — stopping for user decisions.
+EOF
+date '+%H:%M:%S'; git status --porcelain; ps -eo pid,cmd | grep -E 'clone-v58|compresso-gpui' | grep -v grep | head -3; echo "(no session leftovers above)"
+19:59:04
+ M docs/gpui-migration/HANDOVER.md
+ M docs/gpui-migration/INDEX.md
+ M docs/gpui-migration/PACKAGING.md
+ M docs/gpui-migration/overnight-opencode-v58.log
+ M docs/gpui-migration/pm-checks.log
+ M docs/gpui-migration/pm-ledger.md
+ M docs/gpui-migration/progress.md
+?? docs/gpui-migration/screens/after/145-clone-deb.png
+(no session leftovers above)
+> build · muse-ember-1.1-free
+v58 complete — all 4 items gated and checkpointed. **SSH clone succeeded; no local fallback was needed** (stated plainly: the network path is proven).
+
+**1. Fresh clone completeness** — `git clone --depth 1 --branch gpui-migration git@github.com:codeforreal1/compressO.git /tmp/opencode/clone-v58` → HEAD `d39832f` (identical to main tree). Clone-only checks pass: gpui-app sources + Cargo.lock + nightly pin, 4 local-libs symlinks (all resolve), 10 sidecars, HDR fixture (15K), INDEX 217. Tracked lists main-vs-clone **identical (1275 files)**, no untracked gaps. **One precise gap:** clone `src-tauri/tool-bundle/` holds only `.gitkeep` — the generated archive is untracked everywhere and load-bearing (clone backend release `build.rs` hard-fails without it).
+
+**2. Builds from clone only** — GPUI debug EXIT 0 (5m03s), GPUI release EXIT 0 (12m56s, sha `94488acc…`), backend `rust.check` EXIT 0, backend plain tests **5/5**, gpui tests **5/5**. Tool bundle then generated *in clone* via `scripts/prepare-tools.mjs` (manifest byte-identical to main tree) → backend release EXIT 0 (sha `8360bf1f…`). Binaries differ byte-wise from main-tree builds (fresh target paths); source identical.
+
+**3. Deb from clone (145-clone-deb.png)** — Assembled entirely from clone binaries/sidecars/bundle: **114,996,136B** (v57: 114,987,848; +8,288), Installed-Size 375448, 58 entries (delta = `.gitkeep` only). Extract-launch via Exec simulation: self-spawned backend, tools verified (bundle sha `3b3388d0`), preview OFF, argv auto-import (after correcting **my** wrong tiny1s path — `vf/`, not `media-test/`; logged transparently), compress **1/1 = 25202B saved**, window-close exit **1536ms** ps-clean. No `dpkg -i`/sudo.
+
+**4. Sweep #22** — INDEX **0-missing** (218+32), HANDOVER v58 block, PACKAGING clone addendum, Report v58. Backend diff vs HEAD in main tree: **empty** (docs + shot 145 only). Clone stays in /tmp uncommitted; portal services untouched; your mcp intact.
+
+Stopped for supervised decisions: cutover approval, dpkg install, schema/stash, real-audio unmute, ErrorBoundary upstream, OfficeViewer bundling, Timeline/VideoPlayer partials.
