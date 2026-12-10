@@ -7,6 +7,7 @@
 
 pub mod button;
 pub mod input;
+pub mod select;
 pub mod slider;
 pub mod switch;
 pub mod tabs;
@@ -31,6 +32,7 @@ pub enum GalleryItem {
     Slider,
     Tabs,
     Input,
+    Select,
 }
 
 impl GalleryItem {
@@ -40,6 +42,7 @@ impl GalleryItem {
         Self::Slider,
         Self::Tabs,
         Self::Input,
+        Self::Select,
     ];
 
     pub fn from_name(name: &str) -> Self {
@@ -48,6 +51,7 @@ impl GalleryItem {
             "slider" => Self::Slider,
             "tabs" | "toggle" | "gliding" => Self::Tabs,
             "input" | "inputs" | "textinput" | "numberinput" => Self::Input,
+            "select" | "dropdown" => Self::Select,
             _ => Self::Button,
         }
     }
@@ -59,6 +63,7 @@ impl GalleryItem {
             Self::Slider => "slider",
             Self::Tabs => "tabs",
             Self::Input => "input",
+            Self::Select => "select",
         }
     }
 
@@ -69,6 +74,7 @@ impl GalleryItem {
             Self::Slider => "Slider",
             Self::Tabs => "Tabs & Toggle",
             Self::Input => "Inputs",
+            Self::Select => "Select",
         }
     }
 }
@@ -158,6 +164,7 @@ pub struct ComponentGalleryView {
     pub slider_state: slider::SliderGalleryState,
     pub tabs_state: tabs::TabsGalleryState,
     pub input_state: input::InputGalleryState,
+    pub select_state: select::SelectGalleryState,
 }
 
 impl ComponentGalleryView {
@@ -177,6 +184,7 @@ impl ComponentGalleryView {
             slider_state: slider::SliderGalleryState::default(),
             tabs_state: tabs::TabsGalleryState::default(),
             input_state: input::InputGalleryState::new(window, cx),
+            select_state: select::SelectGalleryState::default(),
         }
     }
 
@@ -317,6 +325,7 @@ impl Render for ComponentGalleryView {
             GalleryItem::Slider => slider::render_section(self, &tokens, cx),
             GalleryItem::Tabs => tabs::render_section(self, &tokens, cx),
             GalleryItem::Input => input::render_section(self, &tokens, cx),
+            GalleryItem::Select => select::render_section(self, &tokens, cx),
         };
 
         div()

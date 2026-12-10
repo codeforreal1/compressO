@@ -1,0 +1,410 @@
+//! CompressO `Select` component — 1:1 GPUI port of `src/components/Select/index.tsx`
+//! and HeroUI `Select` (`size="sm"`, `radius="md"`, `labelPlacement="outside"`).
+//!
+//! Features:
+//! - `h=32px`, `rounded-[12px]` `glassTrack` + `glassTrackHover` trigger with chevron
+//! - Outside label, placeholder, optional item descriptions, and section headers
+//! - Floating `deferred` + `anchored` popover menu (`glassBorder`, elevation shadow,
+//!   `glassMenuItem` hover wash, `Tick` checkmark on selected option)
+//! - Outside-click dismiss & native macOS arrow cursor.
+
+use std::cell::Cell;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use gpui_kit::prelude::*;
+use gpui_kit::{
+    anchored, canvas, deferred, div, point, px, App, Bounds, BoxShadow, DispatchPhase, ElementId,
+    FontWeight, IntoElement, MouseButton, MouseDownEvent, Pixels, RenderOnce, SharedString, Window,
+};
+
+use crate::ui::glass::{glass_border, glass_menu_item_hover, glass_track, glass_track_hover};
+use crate::ui::icons::{CompressoIcon, CompressoIconName};
+use crate::ui::tokens::{rgb, rgba, ThemeTokens, WHITE1, ZINC_900};
+
+#[derive(Debug, Clone)]
+pub struct SelectOption {
+    pub value: SharedString,
+    pub label: SharedString,
+    pub description: Option<SharedString>,
+    pub section: Option<SharedString>,
+    pub disabled: bool,
+}
+
+#[allow(dead_code)]
+impl SelectOption {
+    pub fn new(value: impl Into<SharedString>, label: impl Into<SharedString>) -> Self {
+        Self {
+            value: value.into(),
+            label: label.into(),
+            description: None,
+            section: None,
+            disabled: false,
+        }
+    }
+
+    pub fn description(mut self, desc: impl Into<SharedString>) -> Self {
+        self.description = Some(desc.into());
+        self
+    }
+
+    pub fn section(mut self, section: impl Into<SharedString>) -> Self {
+        self.section = Some(section.into());
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+}
+
+type SelectChangeHandler = Rc<dyn Fn(SharedString, &mut Window, &mut App) + 'static>;
+
+struct SelectOverlayState {
+    open: bool,
+    trigger_bounds: Rc<Cell<Bounds<Pixels>>>,
+    menu_bounds: Rc<Cell<Bounds<Pixels>>>,
+}
+
+#[derive(IntoElement)]
+pub struct Select {
+    id: ElementId,
+    label: Option<SharedString>,
+    placeholder: SharedString,
+    options: Vec<SelectOption>,
+    selected_value: Option<SharedString>,
+    disabled: bool,
+    force_open: bool,
+    on_change: Option<SelectChangeHandler>,
+}
+
+#[allow(dead_code)]
+impl Select {
+    pub fn new(id: impl Into<ElementId>, options: Vec<SelectOption>) -> Self {
+        Self {
+            id: id.into(),
+            label: None,
+            placeholder: "Select an option".into(),
+            options,
+            selected_value: None,
+            disabled: false,
+            force_open: false,
+            on_change: None,
+        }
+    }
+
+    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+
+    pub fn placeholder(mut self, placeholder: impl Into<SharedString>) -> Self {
+        self.placeholder = placeholder.into();
+        self
+    }
+
+    pub fn selected_value(mut self, value: impl Into<SharedString>) -> Self {
+        self.selected_value = Some(value.into());
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Gallery helper to preview the open dropdown menu deterministically.
+    pub fn force_open(mut self, open: bool) -> Self {
+        self.force_open = open;
+        self
+    }
+
+    pub fn on_change(
+        mut self,
+        handler: impl Fn(SharedString, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_change = Some(Rc::new(handler));
+        self
+    }
+}
+
+impl RenderOnce for Select {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let tokens = ThemeTokens::from_cx(cx);
+
+        let state_entity = window.use_keyed_state(
+            ElementId::NamedChild(Arc::new(self.id.clone()), "select-state".into()),
+            cx,
+            |_w, _cx| SelectOverlayState {
+                open: false,
+                trigger_bounds: Rc::new(Cell::new(Bounds::default())),
+                menu_bounds: Rc::new(Cell::new(Bounds::default())),
+            },
+        );
+
+        let (is_open_state, trigger_bounds_cell, menu_bounds_cell) = {
+            let st = state_entity.read(cx);
+            (
+                st.open,
+                st.trigger_bounds.clone(),
+                st.menu_bounds.clone(),
+            )
+        };
+        let is_open = (is_open_state || self.force_open) && !self.disabled;
+
+        let selected_label = self.selected_value.as_ref().and_then(|val| {
+            self.options
+                .iter()
+                .find(|o| &o.value == val)
+                .map(|o| o.label.clone())
+        });
+
+        let (track_bg, track_border) = glass_track(tokens.dark);
+        let track_hover = glass_track_hover(tokens.dark);
+        let fg = tokens.foreground();
+        let muted = tokens.muted_foreground();
+
+        let trigger_text = selected_label.clone().unwrap_or_else(|| self.placeholder.clone());
+        let trigger_text_color = if selected_label.is_some() { fg } else { muted };
+
+        let tb_for_canvas = trigger_bounds_cell.clone();
+        let st_outside = state_entity.clone();
+        let tb_outside = trigger_bounds_cell.clone();
+        let mb_outside = menu_bounds_cell.clone();
+        let force_open = self.force_open;
+
+        let mut trigger = div()
+            .id(self.id.clone())
+            .relative()
+            .w_full()
+            .h(px(32.0))
+            .px(px(12.0))
+            .rounded(px(12.0))
+            .border_1()
+            .border_color(track_border)
+            .bg(track_bg)
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .gap(px(8.0))
+            .font_family("Poppins")
+            .text_size(px(12.0))
+            .cursor_default()
+            // Capture trigger bounds + register outside-click dismiss when open
+            .child(
+                canvas(
+                    move |bounds, _w, _cx| {
+                        tb_for_canvas.set(bounds);
+                    },
+                    move |_bounds, (), window, _cx| {
+                        if !is_open_state || force_open {
+                            return;
+                        }
+                        let st = st_outside.clone();
+                        let tb = tb_outside.clone();
+                        let mb = mb_outside.clone();
+                        window.on_mouse_event(move |ev: &MouseDownEvent, phase, _w, cx| {
+                            if phase != DispatchPhase::Bubble || ev.button != MouseButton::Left {
+                                return;
+                            }
+                            let inside_trigger = tb.get().contains(&ev.position);
+                            let inside_menu = mb.get().contains(&ev.position);
+                            if !inside_trigger && !inside_menu && st.read(cx).open {
+                                st.update(cx, |s, cx| {
+                                    s.open = false;
+                                    cx.notify();
+                                });
+                            }
+                        });
+                    },
+                )
+                .absolute()
+                .size_full(),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_color(trigger_text_color)
+                    .child(trigger_text),
+            )
+            .child(
+                CompressoIcon::new(CompressoIconName::Chevron)
+                    .size(15.0)
+                    .color(muted),
+            );
+
+        if self.disabled {
+            trigger = trigger.opacity(0.50);
+        } else {
+            let st_toggle = state_entity.clone();
+            trigger = trigger
+                .hover(move |s| s.bg(track_hover))
+                .on_click(move |_ev, _w, cx| {
+                    st_toggle.update(cx, |s, cx| {
+                        s.open = !s.open;
+                        cx.notify();
+                    });
+                });
+        }
+
+        let mut root = div().w_full().flex().flex_col();
+
+        if let Some(label) = self.label {
+            root = root.child(
+                div()
+                    .mb(px(6.0))
+                    .font_family("Poppins")
+                    .font_weight(FontWeight::NORMAL)
+                    .text_size(px(12.0))
+                    .text_color(fg)
+                    .child(label),
+            );
+        }
+
+        root = root.child(trigger);
+
+        // Floating glass popover menu
+        if is_open {
+            let tb = trigger_bounds_cell.get();
+            let menu_w = f32::from(tb.size.width).max(160.0);
+            let menu_pos = point(tb.origin.x, tb.bottom() + px(6.0));
+            let menu_bg = if tokens.dark {
+                rgb(ZINC_900.0, ZINC_900.1, ZINC_900.2)
+            } else {
+                rgb(WHITE1.0, WHITE1.1, WHITE1.2)
+            };
+            let menu_shadow = if tokens.dark {
+                vec![BoxShadow::new(px(0.0), px(8.0), rgba(0, 0, 0, 0.50)).blur_radius(px(24.0))]
+            } else {
+                vec![BoxShadow::new(px(0.0), px(8.0), rgba(0, 0, 0, 0.14)).blur_radius(px(20.0))]
+            };
+            let item_hover_bg = glass_menu_item_hover(tokens.dark);
+
+            let mb_for_canvas = menu_bounds_cell.clone();
+            let mut menu = div()
+                .occlude()
+                .relative()
+                .w(px(menu_w))
+                .p(px(6.0))
+                .rounded(px(12.0))
+                .border_1()
+                .border_color(glass_border(tokens.dark))
+                .bg(menu_bg)
+                .shadow(menu_shadow)
+                .flex()
+                .flex_col()
+                .gap(px(2.0))
+                .font_family("Poppins")
+                .child(
+                    canvas(
+                        move |bounds, _w, _cx| {
+                            mb_for_canvas.set(bounds);
+                        },
+                        |_bounds, (), _w, _cx| {},
+                    )
+                    .absolute()
+                    .size_full(),
+                );
+
+            let mut last_section: Option<SharedString> = None;
+            for (idx, opt) in self.options.into_iter().enumerate() {
+                if let Some(ref sec) = opt.section {
+                    if last_section.as_ref() != Some(sec) {
+                        menu = menu.child(
+                            div()
+                                .px(px(8.0))
+                                .pt(px(if idx == 0 { 2.0 } else { 6.0 }))
+                                .pb(px(2.0))
+                                .text_size(px(11.0))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(muted)
+                                .child(sec.clone()),
+                        );
+                        last_section = Some(sec.clone());
+                    }
+                }
+
+                let is_selected = self.selected_value.as_ref() == Some(&opt.value);
+                let opt_val = opt.value.clone();
+                let st_pick = state_entity.clone();
+                let cb_pick = self.on_change.clone();
+
+                let mut label_col = div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .text_size(px(12.0))
+                            .text_color(fg)
+                            .whitespace_nowrap()
+                            .child(opt.label),
+                    );
+                if let Some(desc) = opt.description {
+                    label_col = label_col.child(
+                        div()
+                            .text_size(px(11.0))
+                            .text_color(muted)
+                            .whitespace_nowrap()
+                            .child(desc),
+                    );
+                }
+
+                let mut row = div()
+                    .id(ElementId::NamedChild(
+                        Arc::new(self.id.clone()),
+                        format!("opt-{idx}").into(),
+                    ))
+                    .w_full()
+                    .px(px(8.0))
+                    .py(px(6.0))
+                    .rounded(px(6.0))
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(8.0))
+                    .cursor_default()
+                    .child(label_col);
+
+                if is_selected {
+                    row = row.child(
+                        CompressoIcon::new(CompressoIconName::Tick)
+                            .size(14.0)
+                            .color(fg),
+                    );
+                }
+
+                if opt.disabled {
+                    row = row.opacity(0.45);
+                } else {
+                    row = row
+                        .hover(move |s| s.bg(item_hover_bg))
+                        .on_click(move |_ev, w, cx| {
+                            st_pick.update(cx, |s, cx| {
+                                s.open = false;
+                                cx.notify();
+                            });
+                            if let Some(ref cb) = cb_pick {
+                                cb(opt_val.clone(), w, cx);
+                            }
+                        });
+                }
+
+                menu = menu.child(row);
+            }
+
+            root = root.child(
+                deferred(anchored().position(menu_pos).child(menu)).with_priority(10),
+            );
+        }
+
+        root
+    }
+}
