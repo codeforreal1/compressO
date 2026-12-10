@@ -5,16 +5,20 @@
 //! custom-background opt-out, frosted-glass surface/tint, tactile press feedback,
 //! native arrow cursor, and Light/Dark + dynamic Accent Color reactivity.
 
+use std::sync::Arc;
+
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::Sizable;
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    div, px, AnyElement, App, Background, BoxShadow, ClickEvent, ElementId, FontWeight, Hsla,
-    IntoElement, MouseButton, MouseDownEvent, MouseUpEvent, RenderOnce, SharedString, Window,
+    div, px, AnimationExt, AnyElement, App, Background, BoxShadow, ClickEvent, ElementId,
+    FontWeight, Hsla, IntoElement, MouseButton, MouseDownEvent, MouseUpEvent, RenderOnce,
+    SharedString, Window,
 };
 
 use crate::ui::glass::{glass_surface, glass_surface_hover, glass_tint};
 use crate::ui::icons::{CompressoIcon, CompressoIconName};
+use crate::ui::motion::{anim, SMOOTH_MS};
 use crate::ui::tokens::{
     rgb, rgba, ThemeTokens, BLACK1, DANGER_RGB, RADIUS_FULL, RADIUS_LG, RADIUS_MD, RADIUS_SM,
     SUCCESS_RGB, WHITE1,
@@ -430,8 +434,17 @@ fn resolve_paint(
     }
 }
 
+#[derive(Clone)]
+struct ButtonStyleState {
+    last_variant: ButtonVariant,
+    last_color: ButtonColor,
+    prev_variant: ButtonVariant,
+    prev_color: ButtonColor,
+    gen: usize,
+}
+
 impl RenderOnce for Button {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = ThemeTokens::from_cx(cx);
         let paint = resolve_paint(
             &tokens,
@@ -441,6 +454,26 @@ impl RenderOnce for Button {
             self.custom_hover_bg,
             self.custom_text_color,
         );
+
+        let style_state_id =
+            ElementId::NamedChild(Arc::new(self.id.clone()), "btn-style-morph".into());
+        let style_state = window.use_keyed_state(style_state_id, cx, |_w, _cx| ButtonStyleState {
+            last_variant: self.variant,
+            last_color: self.color,
+            prev_variant: self.variant,
+            prev_color: self.color,
+            gen: 0,
+        });
+        let (prev_variant, prev_color, style_gen) = style_state.update(cx, |st, _cx| {
+            if st.last_variant != self.variant || st.last_color != self.color {
+                st.prev_variant = st.last_variant;
+                st.prev_color = st.last_color;
+                st.last_variant = self.variant;
+                st.last_color = self.color;
+                st.gen = st.gen.wrapping_add(1);
+            }
+            (st.prev_variant, st.prev_color, st.gen)
+        });
 
         let (height, pad_x, min_w, font_size) = match self.size {
             ButtonSize::Sm => (32.0, 12.0, 64.0, 12.0),
@@ -495,7 +528,8 @@ impl RenderOnce for Button {
         }
 
         let mut btn = div()
-            .id(self.id)
+            .id(self.id.clone())
+            .relative()
             .flex()
             .flex_row()
             .items_center()
@@ -594,6 +628,46 @@ impl RenderOnce for Button {
             if let Some(handler) = self.on_click {
                 btn = btn.on_click(move |ev, window, cx| handler(ev, window, cx));
             }
+        }
+
+        if style_gen > 0 && self.custom_bg.is_none() {
+            let prev_paint = resolve_paint(
+                &tokens,
+                prev_variant,
+                prev_color,
+                None,
+                None,
+                None,
+            );
+            let morph_id = ElementId::NamedChild(
+                Arc::new(self.id),
+                format!("btn-morph-{style_gen}").into(),
+            );
+            let mut prev_layer = div()
+                .absolute()
+                .inset_0()
+                .rounded(px(radius));
+            if let Some(bg) = prev_paint.bg {
+                prev_layer = prev_layer.bg(bg);
+            }
+            if prev_paint.border_width > 0.0 {
+                prev_layer = if prev_paint.border_width >= 2.0 {
+                    prev_layer.border_2()
+                } else {
+                    prev_layer.border_1()
+                };
+                if let Some(b) = prev_paint.border {
+                    prev_layer = prev_layer.border_color(b);
+                }
+            }
+            if !prev_paint.shadows.is_empty() {
+                prev_layer = prev_layer.shadow(prev_paint.shadows);
+            }
+            btn = btn.child(prev_layer.with_animation(
+                morph_id,
+                anim(SMOOTH_MS),
+                |el, delta| el.opacity((1.0 - delta).max(0.0)),
+            ));
         }
 
         for child in content_children {
