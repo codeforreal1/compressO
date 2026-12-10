@@ -928,15 +928,71 @@ pub fn extract_docx_paragraphs(path: &str) -> Result<Vec<String>, String> {
 /// $XDG_CONFIG_HOME/autostart/compresso-gpui.desktop with
 /// Exec=<absolute current_exe>; OFF removes it. State is read
 /// from the file's existence.
-pub fn autostart_path() -> std::path::PathBuf {
-    let base = std::env::var_os("XDG_CONFIG_HOME")
+/// XDG config base dir (v52: factored out of autostart_path so
+/// window-state shares it; behavior identical).
+pub fn xdg_config_home() -> std::path::PathBuf {
+    std::env::var_os("XDG_CONFIG_HOME")
         .filter(|v| !v.is_empty())
         .map(std::path::PathBuf::from)
         .or_else(|| {
             std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config"))
         })
-        .unwrap_or_else(|| std::path::PathBuf::from(".config"));
-    base.join("autostart").join("compresso-gpui.desktop")
+        .unwrap_or_else(|| std::path::PathBuf::from(".config"))
+}
+
+pub fn autostart_path() -> std::path::PathBuf {
+    xdg_config_home().join("autostart").join("compresso-gpui.desktop")
+}
+
+/// Window-state persistence (v52 item 1): saved window bounds
+/// (global screen coords; the restore origin implicitly encodes
+/// the last screen) in $XDG_CONFIG_HOME/compresso-gpui/
+/// window-state.json. Mirrors the real app's Tauri window-state.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SavedWindowBounds {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+    pub maximized: bool,
+    pub fullscreen: bool,
+}
+
+pub fn window_state_path() -> std::path::PathBuf {
+    xdg_config_home()
+        .join("compresso-gpui")
+        .join("window-state.json")
+}
+
+pub fn load_window_state() -> Option<SavedWindowBounds> {
+    let raw = std::fs::read_to_string(window_state_path()).ok()?;
+    let v: serde_json::Value = serde_json::from_str(&raw).ok()?;
+    let saved = SavedWindowBounds {
+        x: v.get("x")?.as_f64()? as f32,
+        y: v.get("y")?.as_f64()? as f32,
+        w: v.get("w")?.as_f64()? as f32,
+        h: v.get("h")?.as_f64()? as f32,
+        maximized: v.get("maximized").and_then(|b| b.as_bool()).unwrap_or(false),
+        fullscreen: v.get("fullscreen").and_then(|b| b.as_bool()).unwrap_or(false),
+    };
+    // Reject degenerate geometry (corrupt/hand-edited files).
+    if saved.w < 100.0 || saved.h < 100.0 || !saved.x.is_finite() || !saved.y.is_finite() {
+        return None;
+    }
+    Some(saved)
+}
+
+pub fn save_window_state(saved: &SavedWindowBounds) -> Result<(), String> {
+    let path = window_state_path();
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| format!("mkdir {}: {e}", parent.display()))?;
+    }
+    let body = serde_json::json!({
+        "x": saved.x, "y": saved.y, "w": saved.w, "h": saved.h,
+        "maximized": saved.maximized, "fullscreen": saved.fullscreen,
+    })
+    .to_string();
+    std::fs::write(&path, body).map_err(|e| format!("write {}: {e}", path.display()))
 }
 
 pub fn autostart_enabled() -> bool {

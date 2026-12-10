@@ -137,3 +137,9 @@ PM CHECKS LOG — 5-minute light checks (user instruction 10:10). Formal audits 
 17:29 — light check: worker RUNNING (pid 885199, v51 item2 DONE 125 autostart ON/OFF/load-state proven isolated (real autostart untouched); item3 GPUI release rebuilding), load 0.80
 17:31 — light check: worker RUNNING (pid 885199, v51 item3 deb BUILD_EXIT0 114,905,004B; extracted Exec launch auto-import + e2e 25202B proven, 126 captured), load 1.45
 17:34 — light check: worker STOPPED (v51 complete verified) -> PM commits+pushes checkpoint incl restored fixture, relaunches v52 window/shortcuts/tray immediately
+17:36 — light check: worker RUNNING (pid 913331, v52 item1 window-state API confirmed in gpui-fast 0.1.22; shortcut audit greps next), load 0.90
+17:39 — light check: worker RUNNING (pid 913331, v52 item1 bounds saved logical coords after resize (80,60 600x433); Ctrl+Q inert (no Quit handler, item2 will wire); windowclose removed window, process check next), load 0.69
+17:41 — light check: worker RUNNING (pid 913331, v52 item1 DONE 127 window-state persist+restore proven; item2 shortcut audit done (React Ctrl+,/PDF/Esc/VideoPlayer), wiring top gaps), load 0.83
+17:43 — light check: worker RUNNING (pid 913331, v52 item2 DONE 128 shortcuts Ctrl+,/Esc/Q+PDF paging proven; item3 tray investigation: no tray API (notifications only) documenting; item4 deb build running), load 0.65
+17:45 — light check: worker RUNNING (pid 913331, v52 item3 tray documented absence (0 hits/4 crates); item4 deb BUILD_EXIT0 114,906,568B extract product auto-import worked, Process e2e next), load 1.69
+17:48 — light check: worker STOPPED (v52 complete verified) -> PM commits+pushes checkpoint, relaunches v53 close/copy immediately

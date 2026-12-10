@@ -3935,3 +3935,129 @@ dpkg install, schema/stash, real-audio unmute,
 ErrorBoundary upstream, OfficeViewer bundling,
 Timeline/VideoPlayer partials. PM handles commits/pushes
 (fixture restoration ready to commit as test asset).
+- 2026-12-10 17:34 — v52 item 1 start: window-state persistence (API confirmed gpui-fast 0.1.22). Shortcut audit greps next (read-only), then implement.
+- 2026-12-10 17:39 — v52 item 1 done (127-window-state.png): bounds persist+restore proven (900x650@120,90 -> relaunch 900x650@122,90). Shortcut audit: React = Ctrl+, Settings (Setting.tsx:177 + macOS menu CmdOrCtrl+, app_menu.rs:68), PDF Ctrl+=/-/0 + Left/Right paging, Esc-close overlays/editors/info/clips/tray, VideoPlayer arrows seek 3s; no Ctrl+O/Delete/Enter-process globals. GPUI had cmd-q (inert), Esc tray-popover, PDF plain +/-,0 + PageUp/Down/Up/Down, timeline Space/arrows. Wiring top gaps now.
+- 2026-12-10 17:42 — v52 item 2 done (128-shortcuts.png + in-session proofs): Ctrl+,/Esc/Q wired at root; PDF Left/Right paging; Ctrl+= zoom proven step-d. Full audit table in Report v52.
+- 2026-12-10 17:43 — v52 item 3 done: no tray API in gpui-fast 0.1.22 (0 hits across 4 crates); documented absence, no hack. Item 4: GPUI release EXIT 0 (76,939,104B sha d0701d1c...), backend reused (pkg sha d1dc2add... = v51; tracked backend diff vs HEAD zero).
+- 2026-12-10 17:46 — v52 item 4 deb done (130-deb-v52.png): 114,906,568B (+1,564 vs v51), extract Exec e2e 1/1 25202B. Sweep #16 next.
+
+## Report v52 — window state + shortcuts + tray investigation (2026-12-10)
+
+### 1. Window-state persistence (127-window-state.png)
+API (gpui-fast 0.1.22 local source): WindowOptions.window_bounds
+(platform.rs:2800), WindowBounds::{Windowed,Maximized,
+Fullscreen}(Bounds<Pixels>) (platform.rs:2957),
+Window::window_bounds() (window.rs:3149). Implementation
+(bridge.rs + main.rs): SavedWindowBounds {x,y,w,h,maximized,
+fullscreen} <-> $XDG_CONFIG_HOME/compresso-gpui/
+window-state.json (xdg_config_home() factored from
+autostart_path, behavior identical). Restore in run() before
+open_window when file present+sane (w,h>=100, finite); absent =
+WindowOptions::default() unchanged. Save: debounced 600ms in
+AppView::render poll (settings-flush pattern) + synchronous
+save inside the pre-existing on_window_should_close (v19/v41).
+Bounds are global screen coords, so the last screen is encoded
+implicitly (no display-id plumbing; WindowBounds carries none).
+Proof (isolated XDG_CONFIG_HOME=/tmp/opencode/v52-cfg):
+startup saved default {0,0,1280,720} logical; xdotool resize
+900x650@120,90 (X11 px) -> file {80,60,600,433.3} (logical,
+x1.5 scale); windowclose triggered should_close save; SIGTERM;
+relaunch restored xdotool geometry 900x650@122,90 (exact size,
++2px WM frame on x). Findings: (a) cmd-q Quit binding had NO
+handler anywhere (ctrl+q inert pre-v52) — wired in item 2;
+(b) windowclose leaves gpui-fast process alive with zero
+windows (pre-existing spike behavior; SIGTERM used).
+
+### 2. Keyboard shortcuts audit + wiring (128-shortcuts.png)
+React surface (read-only grep, src/): GLOBAL Ctrl/Cmd+, ->
+showSettings (app-settings/Setting.tsx:177-185; also macOS
+menu CmdOrCtrl+, src-tauri/src/macos/app_menu.rs:68); Esc:
+editors save-and-exit (PreviewSingleMedia.tsx:184,
+ExitMedia.tsx:84, CustomizeMediaOnBatchActions.tsx:140),
+ImageInfo/VideoInfo close, PreviewClips player close,
+PreviewDocumentPages preview close, tray popover
+(webviews/tray/index.tsx:223), VideoPlayer ctx-menu;
+PdfViewer Ctrl/Cmd +=/-/0 zoom + ArrowLeft/Right paging
+(components/PdfViewer/index.tsx:360-401); OfficeViewer
+ArrowLeft/Right paging; VideoPlayer ArrowLeft/Right seek
+3s (SEEK_DURATION=3); component-local Enter/Arrows
+(StepperInput, Slider, settings search Enter-open-first
+Setting.tsx:306, SavePresetModal Enter-save, dropzone
+Enter=pick index.tsx:75). Verified ABSENT in React: Ctrl+O
+import, Delete/Backspace clear, Enter=Process, pause keys.
+GPUI before: cmd-q bound-but-inert; tray-popover Esc (tracked
+focus); PDF plain +/-/0 + PageUp/Down + ArrowUp/Down (focused
+container); Timeline Space + arrows scrub 1s/shift5s.
+WIRED (root on_key_down on AppView root div + root FocusHandle
+focused at startup; Modifiers.platform = Cmd):
+- Ctrl/Cmd+, -> Screen::Settings — PROVEN (xdotool ctrl+comma
+  from Main -> Settings General screen).
+- Esc while Settings -> Screen::Main — PROVEN.
+- Ctrl/Cmd+Q -> save bounds + cx.quit() — PROVEN (process
+  exited; previously inert). Note: Quit *action* (menus)
+  still has no registered handler — Linux menu path remains
+  spike-partial; keyboard path is the wired one.
+- PDF ArrowLeft/Right -> page prev/next — PROVEN (Right ->
+  Page 2 selected, shot 128).
+- PDF Ctrl/Cmd+=/-/0: same arms as plain keys (superset of
+  React ctrl-only; divergence documented) — ctrl+equal proven
+  360->420px in-session.
+Already mapped (unchanged): Timeline Space play/pause +
+arrows scrub (React seek step 3s vs GPUI 1s/shift5s —
+pre-existing v19 divergence); tray Esc.
+UNMAPPED (documented): Ctrl+O (no React binding), Delete
+clear (none), Enter=Process (none), pause/resume keys (none
+in React), editor Esc save-and-exit (GPUI transformer/trim
+are button-driven screens; no React edit-mode flags to map),
+ImageInfo/VideoInfo/Clips/DocPreview Esc closes (GPUI uses
+screens/tabs, not overlays — no equivalent state), settings
+search Enter-open-first (GPUI search live-filters; no
+Enter-open handler), dropzone Enter=pick (GPUI dropzone not
+focus-tracked). Fixes used: Modifiers.command nonexistent ->
+.platform (keystroke.rs:492) [1]; root focus for key delivery
+[1]. Build100 EXIT 0.
+
+### 3. System tray investigation (no shot — documented absence)
+Searched gpui-fast-0.1.22/src, gpui-fast-linux-0.1.22/src,
+gpui-fast-platform-0.1.22/src, gpui-kit-0.13.0/src and all
+Cargo.tomls for statusnotifier|tray|appindicator|system_tray|
+TrayIcon: ZERO hits. gpui-kit lib.rs:104-179 re-exports
+gpui/gpui_fast/component/assets/platform/web — no tray module
+or feature. Closest surfaces: PlatformWindow trait
+(gpui-fast platform.rs:1291, window-only) and
+gpui-fast-linux linux/system_notifications.rs = XDG desktop
+notifications via notify-rust (no icon/menu/tooltip — not a
+StatusNotifier item). Per directive: NO hand-rolled D-Bus
+watcher. The v45 in-window tray popover (header button + Esc/
+outside-click close) remains the Linux spike tray story.
+
+### 4. Deb refresh + sweep #16 (130-deb-v52.png)
+GPUI release rebuilt EXIT0 (76,939,104B, sha256 d0701d1c...;
+v51 76,943,776B/74cf6695...). Backend REUSED: pkg-tree
+compressO sha256 d1dc2add... = v51 payload; tracked backend
+diff vs HEAD = ZERO (see inventory). Deb rebuilt:
+114,906,568B (v51 114,905,004; +1,564), 59 entries,
+Installed-Size 375364. Extract clean
+/tmp/opencode/compresso-gpui-extract-v52/; Exec-simulation
+(COMPRESSO_GPUI_PRODUCT=1 + /tmp/opencode/vf/tiny1s.mp4 argv,
+isolated XDG v52-deb-xdg/cfg): self-spawned backend
+(--background sibling), argv auto-import probed live,
+Process -> "Completed job ... 1 done", compressO-tiny1s
+(8).mp4 25202B saved (36.39% smaller, shot 130). SIGTERM to
+product GPUI: spawned backend reaped, ps-clean, mcp intact.
+Sweep #16: gpui cargo test 5/5; backend cargo gc test plain
+5/5; INDEX v52 section (127/128/130 + 129-N/A note), header
+201 files, integrity script 0 missing (201 after + 32
+before-real); HANDOVER v52 block; PACKAGING.md v52 addendum.
+
+### Backend diff vs HEAD inventory
+git diff HEAD -- src-tauri/ = EMPTY; git status src-tauri/ =
+clean. v52 touched gpui-app/src/{bridge,main,pdf}.rs + docs
+only. Counts unchanged: FULL 50/54, PARTIAL 3, PLACEHOLDER 1.
+
+### Stop state
+Items 1-4 DONE (item 3 as documented-absence gate). Remaining
+supervised: cutover approval, dpkg install, schema/stash,
+real-audio unmute, ErrorBoundary upstream, OfficeViewer
+bundling, Timeline/VideoPlayer partials. Session processes
+stopped; user mcp untouched. PM handles commits/pushes.

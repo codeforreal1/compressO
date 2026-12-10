@@ -206,3 +206,17 @@ simulation from `/tmp/opencode/compresso-gpui-extract-v51/`:
 self-spawned backend, argv tiny1s auto-import, compress
 1/1 = 25202B saved, SIGTERM ps-clean (shot 126-deb-v51.png).
 No dpkg -i/sudo.
+
+## v52 deb refresh (through v52, NOT installed)
+
+GPUI release rebuilt 76,939,104B (sha256 d0701d1c...; window
+state + shortcuts); backend REUSED sha256-identical
+(d1dc2add... = v51 payload; tracked backend diff vs HEAD
+zero). Deb `/tmp/opencode/compresso-gpui_0.1.0_amd64.deb` =
+114,906,568 bytes (v51: 114,905,004; +1,564), Installed-Size
+375364, 59 entries. Extract alone via Exec simulation from
+`/tmp/opencode/compresso-gpui-extract-v52/` (product env +
+tiny1s argv): self-spawned backend, argv auto-import,
+compress 1/1 = 25202B saved, SIGTERM ps-clean (both GPUI and
+spawned backend gone; shot 130-deb-v52.png). No dpkg -i/sudo.
+Tray: no API in gpui-fast 0.1.22 (see HANDOVER v52).

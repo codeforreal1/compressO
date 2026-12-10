@@ -362,6 +362,10 @@ pub fn pdf_screen(view: &mut AppView, cx: &mut Context<AppView>) -> AnyElement {
             if idx >= this.pdf_zoom.len() {
                 return;
             }
+            // v52: React PdfViewer zoom is Ctrl/Cmd+=/-/0 — accept
+            // modified variants too (plain +/-/0 kept as superset,
+            // documented divergence). Left/Right page like React
+            // (GPUI previously only had PageUp/Down + Up/Down).
             match ev.keystroke.key.as_str() {
                 "+" | "plus" | "=" | "equals" => {
                     this.pdf_zoom[idx] = (this.pdf_zoom[idx] + 60.0).clamp(180.0, 720.0);
@@ -375,14 +379,14 @@ pub fn pdf_screen(view: &mut AppView, cx: &mut Context<AppView>) -> AnyElement {
                     this.pdf_zoom[idx] = 360.0;
                     cx.notify();
                 }
-                "pagedown" | "arrowdown" | "down" => {
+                "pagedown" | "arrowdown" | "down" | "arrowright" | "right" => {
                     let pages = page_count();
                     if this.pdf_page < pages {
                         this.pdf_page += 1;
                     }
                     cx.notify();
                 }
-                "pageup" | "arrowup" | "up" => {
+                "pageup" | "arrowup" | "up" | "arrowleft" | "left" => {
                     this.pdf_page = this.pdf_page.saturating_sub(1).max(1);
                     cx.notify();
                 }

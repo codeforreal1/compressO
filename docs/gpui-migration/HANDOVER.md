@@ -8,6 +8,44 @@ v8's additive `renderPdfPage` CLI message (below). Start with
 `progress.md` (per-directive morning reports v12-v25; the v19
 section is the audio-PTS production design doc).
 
+## v52 update (2026-12-10, supersedes v51 lines)
+
+- **Window state DONE (127):** bounds persist to
+  $XDG_CONFIG_HOME/compresso-gpui/window-state.json
+  (debounced 600ms render poll + synchronous save in
+  on_window_should_close), restored via
+  WindowOptions.window_bounds (gpui-fast
+  platform.rs:2800/2957; reporting Window::window_bounds
+  window.rs:3149). Proof: 900x650@120,90 -> relaunch
+  900x650@122,90 (2px WM frame). Global coords encode the
+  last screen implicitly. No saved file = default unchanged.
+  Found: cmd-q binding existed with NO Quit handler (inert)
+  — keyboard quit now wired (below); windowclose leaves the
+  gpui-fast process alive with zero windows (pre-existing).
+- **Shortcuts DONE (128 + session proofs):** React audit ->
+  wired Ctrl/Cmd+, Settings (Setting.tsx:177; macOS menu
+  CmdOrCtrl+,, app_menu.rs:68), Esc Settings->Main,
+  Ctrl/Cmd+Q save+quit, PDF ArrowLeft/Right paging.
+  Ctrl+= zoom proven (360->420px; plain +/- kept as
+  superset). Unmapped documented in Report v52 (no React
+  Ctrl+O/Delete/Enter-process/pause globals exist; editor
+  Escs + search-Enter + dropzone-Enter are component-local
+  without GPUI equivalents; Quit *action* still unhandled).
+- **Tray: NO API (documented absence, no 129 shot):** zero
+  statusnotifier/tray/appindicator hits in gpui-fast 0.1.22,
+  gpui-fast-linux, gpui-fast-platform, gpui-kit 0.13 source
+  + Cargo.tomls. system_notifications.rs is XDG desktop
+  notifications, not a tray item. v45 in-window popover stays.
+- **Deb v52 (130):** 114,906,568B (+1,564 vs v51), GPUI
+  release d0701d1c..., backend reused d1dc2add...,
+  extract Exec e2e 1/1 25202B, SIGTERM ps-clean.
+- **Sweep #16:** gpui 5/5, backend plain 5/5, INDEX
+  0-missing (201+32). Backend diff vs HEAD: ZERO.
+  Counts unchanged FULL 50/54, PARTIAL 3, PLACEHOLDER 1.
+- Supervised unchanged: cutover, dpkg install, schema/stash,
+  unmute, ErrorBoundary upstream, OfficeViewer bundling,
+  Timeline/VideoPlayer partials. PM handles commits/pushes.
+
 ## v51 update (2026-12-10, supersedes v50 lines)
 
 - **HDR fixture RESTORED (item 1):** the long-standing sole

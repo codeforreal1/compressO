@@ -228,6 +228,10 @@ pub struct AppView {
     pub office_status: String,
     pub office_img_path: Option<std::path::PathBuf>,
     pub office_paras: Vec<String>,
+    // v52 window-state: last polled bounds + debounce bookkeeping.
+    pub window_last: Option<crate::bridge::SavedWindowBounds>,
+    pub window_saved: Option<crate::bridge::SavedWindowBounds>,
+    pub window_dirty_since: Option<std::time::Instant>,
     pub autostart_on: bool,
     // SlidingPanels (v14)
     pub sliding_idx: usize,
@@ -441,6 +445,9 @@ pub struct AppView {
     /// header-toggle; Linux spike has no system tray icon.
     pub show_tray_queue: bool,
     pub tray_focus: gpui_kit::FocusHandle,
+    // v52: root focus so the root on_key_down shortcut handler
+    // receives keys even before any pane is clicked/focused.
+    pub root_focus: gpui_kit::FocusHandle,
     // Timeline spike (v2 item 6; v6 real-canvas state)
     pub playhead: f32, // 0.0..=1.0 fraction of the dummy timeline
     pub selected_block: usize,
@@ -705,6 +712,9 @@ impl AppView {
             office_status: String::new(),
             office_img_path: None,
             office_paras: Vec::new(),
+            window_last: None,
+            window_saved: None,
+            window_dirty_since: None,
             autostart_on: crate::bridge::autostart_enabled(),
             sliding_idx: 0,
             sliding_from: 0.0,
@@ -890,6 +900,7 @@ impl AppView {
             queue_action_status: String::new(),
             show_tray_queue: false,
             tray_focus: cx.focus_handle(),
+            root_focus: cx.focus_handle(),
             playhead: 0.25,
             selected_block: 0,
             block_starts: [0.0, 12.0, 35.0, 5.0, 55.0],
@@ -1410,12 +1421,36 @@ impl Render for AppView {
         }
         // v19: kill streaming ffmpeg children on window close so
         // quitting never orphans them (PDEATHSIG is the backstop).
-        window.on_window_should_close(cx, |_window, _cx| {
+        window.on_window_should_close(cx, |window, _cx| {
             crate::stream::kill_registered_stream_child();
             // v41: reap a backend WE spawned (reuse case is a no-op).
             crate::bridge::reap_spawned_backend();
+            // v52: persist final window bounds on close.
+            let saved = saved_from_window_bounds(window.window_bounds());
+            if let Err(e) = crate::bridge::save_window_state(&saved) {
+                eprintln!("window-state save on close failed: {e}");
+            }
             true
         });
+        // v52 window-state debounce poll: track bounds changes in
+        // render (settings-flush pattern); persist 600ms after the
+        // last change so drags/resizes coalesce into one write.
+        {
+            let cur = saved_from_window_bounds(window.window_bounds());
+            if self.window_last.as_ref() != Some(&cur) {
+                self.window_last = Some(cur.clone());
+                self.window_dirty_since = Some(std::time::Instant::now());
+            }
+            if let Some(since) = self.window_dirty_since {
+                if since.elapsed() >= std::time::Duration::from_millis(600)
+                    && self.window_saved.as_ref() != Some(&cur)
+                {
+                    let _ = crate::bridge::save_window_state(&cur);
+                    self.window_saved = Some(cur);
+                    self.window_dirty_since = None;
+                }
+            }
+        }
         // v25 frame-driven presentation: while playing, poll the
         // stream here and request the next animation frame (vsync)
         // to sustain redraws. request_animation_frame docs
@@ -2173,6 +2208,29 @@ impl Render for AppView {
             .flex()
             .flex_col()
             .bg(gpui_kit::component::Theme::global(cx).colors.background)
+            .track_focus(&self.root_focus)
+            // v52 shortcuts (React audit): Ctrl/Cmd+, → Settings
+            // (Setting.tsx SettingsDialogHost + macOS CmdOrCtrl+,);
+            // Ctrl/Cmd+Q → save window bounds + quit (the cmd-q
+            // binding was inert — no Quit handler existed);
+            // Esc closes the Settings screen (React overlay-Esc
+            // pattern). Bubbles from any focused pane.
+            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _w, cx| {
+                let ks = &ev.keystroke;
+                let ctrl_or_cmd = ks.modifiers.control || ks.modifiers.platform;
+                if ctrl_or_cmd && (ks.key == "," || ks.key == "comma") {
+                    this.screen = Screen::Settings;
+                    cx.notify();
+                } else if ctrl_or_cmd && ks.key == "q" {
+                    if let Some(b) = &this.window_last {
+                        let _ = crate::bridge::save_window_state(b);
+                    }
+                    cx.quit();
+                } else if ks.key == "escape" && this.screen == Screen::Settings {
+                    this.screen = Screen::Main;
+                    cx.notify();
+                }
+            }))
             .when(!product_mode(), |d| {
                 d.child(div()
                     .flex()
@@ -2388,6 +2446,23 @@ impl Render for AppView {
     }
 }
 
+/// Convert gpui WindowBounds to the persisted plain form (v52).
+fn saved_from_window_bounds(wb: WindowBounds) -> crate::bridge::SavedWindowBounds {
+    let (b, maximized, fullscreen) = match wb {
+        WindowBounds::Windowed(b) => (b, false, false),
+        WindowBounds::Maximized(b) => (b, true, false),
+        WindowBounds::Fullscreen(b) => (b, false, true),
+    };
+    crate::bridge::SavedWindowBounds {
+        x: f32::from(b.origin.x),
+        y: f32::from(b.origin.y),
+        w: f32::from(b.size.width),
+        h: f32::from(b.size.height),
+        maximized,
+        fullscreen,
+    }
+}
+
 fn main() {
     // v47 single-instance: forward argv imports to a running
     // instance and exit quickly; otherwise listen for forwards.
@@ -2422,9 +2497,26 @@ fn main() {
                     tb.title = Some("CompressO".into());
                 }
             }
+            // v52: restore last window bounds when present; with
+            // no saved state this stays WindowOptions::default().
+            if let Some(saved) = crate::bridge::load_window_state() {
+                let bounds = Bounds::new(
+                    point(px(saved.x), px(saved.y)),
+                    size(px(saved.w), px(saved.h)),
+                );
+                window_options.window_bounds = Some(if saved.fullscreen {
+                    WindowBounds::Fullscreen(bounds)
+                } else if saved.maximized {
+                    WindowBounds::Maximized(bounds)
+                } else {
+                    WindowBounds::Windowed(bounds)
+                });
+            }
             gpui_kit::open_window(window_options, cx, |window, cx| {
                 let view = cx.new(|cx| AppView::new(window, cx, single_rx));
                 view.update(cx, |v, cx| v.start_stream_timer(cx));
+                // v52: focus root so global shortcut handler gets keys.
+                view.update(cx, |v, cx| v.root_focus.focus(window, cx));
                 cx.new(|cx| Root::new(view, window, cx))
             })
             .detach_and_log_err(cx);

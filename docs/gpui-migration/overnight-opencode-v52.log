@@ -1,0 +1,2565 @@
+[0m
+> build · muse-ember-1.1-free
+v52 received. This fork shares the tree with the original (now at v51) — checking current state (ledger, git, INDEX, processes) before touching anything.
+[0m$ [0mdate '+%H:%M:%S'; ls docs/gpui-migration/pm-directive-v52-window-tray.md 2>/dev/null; tail -3 docs/gpui-migration/pm-ledger.md | cut -c1-220; echo ---; git log --oneline -4; git branch --show-current; git status --porcelain | head -15; echo ---; head -8 docs/gpui-migration/INDEX.md; ls docs/gpui-migration/screens/after/ | grep -E "^12[5-9]-|^130-"; ps -eo pid,cmd | grep -E 'compresso-gpui|compress[O] --background|vite' | grep -v grep | head -4; echo "(procs above, expect none)"; ps -eo pid,cmd | grep 'compresso mcp' | grep -v grep
+17:34:35
+docs/gpui-migration/pm-directive-v52-window-tray.md
+- 17:31 — v51 item 3 DONE (126-deb-v51.png): GPUI release rebuilt EXIT0 (76,943,776B sha256 74cf6695806c...); backend REUSED sha256 d1dc2add7becbc1a3baf6335 (pkg-tree == extracted, = v49/v50 payload; v51 backend prod u
+- 17:33 — v51 item 4 DONE (sweep #15): gpui cargo test 5/5; backend plain 5/5; full suite 105/0/9 from item 1 (fixture failure FIXED, stated plainly); INDEX v51 section + 198 header, 0-missing (198+32); HANDOVER v51 bl
+- 17:34 — PM LIGHT CHECK RELAUNCH: v51 COMPLETE verified (HDR fixture restored from git history full suite 105/0/9; 125 autostart XDG toggle ON/OFF/load-state isolated-config proven; 126 deb 114,905,004B Exec extract e
+---
+6e893ca GPUI migration: v51 complete (HDR fixture restored, autostart toggle, deb refresh)
+c8e46e9 GPUI migration: v50 complete (plain test isolation fix, product desktop launch)
+4521693 GPUI migration: v49 complete (product shell, files picker, deb refresh)
+fabc1dd GPUI migration: v48 complete (portal backend fixed, argv auto-import, deb refresh)
+gpui-migration
+ M docs/gpui-migration/overnight-opencode-v52.log
+---
+# GPUI migration spike — INDEX
+
+Overnight GPUI Kit spike recreating the CompressO UI in a new
+top-level crate (`gpui-app/`), built fork-by-fork under PM
+directives v1-v21 on branch `gpu-migration` (no commits). This
+file maps every screenshot to what it proves and collects the
+final accounting. Canonical logs: `progress.md` (morning reports
+v12-v21 + PTS design doc) and `pm-ledger.md` (timestamped attempts).
+125-autostart.png
+126-deb-v51.png
+(procs above, expect none)
+   9429 compresso mcp
+> build · muse-ember-1.1-free
+Clean tree at v51 HEAD (PM commits). Investigating current window/autostart code, gpui window-bounds API, tray API, and both shortcut surfaces — all read-only first.
+[0m$ [0mgrep -n "WindowOptions\|window_bounds\|open_window\|WindowBounds" gpui-app/src/main.rs | head -15; echo ---; grep -rn "autostart" gpui-app/src/*.rs | head -12; echo ---; ls ~/.cargo/registry/src/*/ | grep -E "^gpui" | head -8; echo ---; grep -rniE "statusnotifier|tray" ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/ 2>/dev/null | head -10; echo "(tray search done)"; ls ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/ 2>/dev/null | head -20
+5://! gpui_kit::open_window(...) })`. The window content is wrapped in
+2415:            // gpui-kit 0.13 open_window returns Task<Result<..>> (lib.rs);
+2418:            // default spike path keeps WindowOptions::default().
+2419:            let mut window_options = WindowOptions::default();
+2425:            gpui_kit::open_window(window_options, cx, |window, cx| {
+---
+gpui-app/src/bridge.rs:924:/// Linux user autostart entry (v51 item 2 fallback path): the
+gpui-app/src/bridge.rs:927:/// app writes the XDG autostart file directly. ON creates
+gpui-app/src/bridge.rs:928:/// $XDG_CONFIG_HOME/autostart/compresso-gpui.desktop with
+gpui-app/src/bridge.rs:931:pub fn autostart_path() -> std::path::PathBuf {
+gpui-app/src/bridge.rs:939:    base.join("autostart").join("compresso-gpui.desktop")
+gpui-app/src/bridge.rs:942:pub fn autostart_enabled() -> bool {
+gpui-app/src/bridge.rs:943:    autostart_path().exists()
+gpui-app/src/bridge.rs:946:pub fn set_autostart(on: bool) -> Result<(), String> {
+gpui-app/src/bridge.rs:947:    let path = autostart_path();
+gpui-app/src/main.rs:231:    pub autostart_on: bool,
+gpui-app/src/main.rs:708:            autostart_on: crate::bridge::autostart_enabled(),
+gpui-app/src/settings.rs:294:            if vis(&query, "open at login startup autostart") {
+---
+gpui-base-0.13.0
+gpui-component-0.13.0
+gpui-component-macros-0.13.0
+gpui-fast-0.1.22
+gpui-fast-linux-0.1.22
+gpui-fast-macros-0.1.22
+gpui-fast-platform-0.1.22
+gpui-fast-scheduler-0.1.22
+---
+(tray search done)
+_accessibility.rs
+action.rs
+app
+app.rs
+arena.rs
+asset_cache.rs
+assets.rs
+bench.rs
+bounds_tree.rs
+color.rs
+colors.rs
+debug_overlay.rs
+element.rs
+elements
+executor.rs
+fast
+geometry.rs
+gestures.rs
+global.rs
+gpui.rs
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '2400,2460p' gpui-app/src/main.rs; echo ===; sed -n '924,975p' gpui-app/src/bridge.rs
+return;
+    }
+    let single_rx = crate::bridge::start_single_instance_listener();
+    gpui_kit::application()
+        .with_assets(gpui_kit::assets::Assets)
+        .run(move |cx| {
+            gpui_kit::init(cx);
+            // Platform menus for the AppMenuBar spike (v12 batch5):
+            // unnamed-action items reuse Quit (harmless in spike).
+            cx.set_menus(vec![
+                Menu::new("File").items(vec![MenuItem::action("Quit spike", Quit)]),
+                Menu::new("View").items(vec![MenuItem::action("About (spike)", Quit)]),
+            ]);
+            theme::apply(cx);
+            cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
+            // gpui-kit 0.13 open_window returns Task<Result<..>> (lib.rs);
+            // detach_and_log_err is the documented pattern (component example).
+            // v49: sane window title in product mode only; the
+            // default spike path keeps WindowOptions::default().
+            let mut window_options = WindowOptions::default();
+            if product_mode() {
+                if let Some(tb) = window_options.titlebar.as_mut() {
+                    tb.title = Some("CompressO".into());
+                }
+            }
+            gpui_kit::open_window(window_options, cx, |window, cx| {
+                let view = cx.new(|cx| AppView::new(window, cx, single_rx));
+                view.update(cx, |v, cx| v.start_stream_timer(cx));
+                cx.new(|cx| Root::new(view, window, cx))
+            })
+            .detach_and_log_err(cx);
+        });
+}
+===
+/// Linux user autostart entry (v51 item 2 fallback path): the
+/// backend's open-at-login is Tauri-plugin invoke only (no
+/// bridge/settings surface — investigated 17:25), so the GPUI
+/// app writes the XDG autostart file directly. ON creates
+/// $XDG_CONFIG_HOME/autostart/compresso-gpui.desktop with
+/// Exec=<absolute current_exe>; OFF removes it. State is read
+/// from the file's existence.
+pub fn autostart_path() -> std::path::PathBuf {
+    let base = std::env::var_os("XDG_CONFIG_HOME")
+        .filter(|v| !v.is_empty())
+        .map(std::path::PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config"))
+        })
+        .unwrap_or_else(|| std::path::PathBuf::from(".config"));
+    base.join("autostart").join("compresso-gpui.desktop")
+}
+
+pub fn autostart_enabled() -> bool {
+    autostart_path().exists()
+}
+
+pub fn set_autostart(on: bool) -> Result<(), String> {
+    let path = autostart_path();
+    if on {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| format!("mkdir {}: {e}", parent.display()))?;
+        }
+        let exe = std::env::current_exe().map_err(|e| format!("current_exe: {e}"))?;
+        let content = format!(
+            "[Desktop Entry]\nType=Application\nName=CompressO (GPUI)\nExec={}\nX-GNOME-Autostart-enabled=true\n",
+            exe.display()
+        );
+        std::fs::write(&path, content).map_err(|e| format!("write {}: {e}", path.display()))
+    } else {
+        match std::fs::remove_file(&path) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(format!("remove {}: {e}", path.display())),
+        }
+    }
+}
+
+/// Compress a PDF via the bridge with a patched document contract
+/// (v36): fetch Standard document contract, patch imageDpi +
+/// stripMetadata, validate, then compress with contracts.
+pub fn compress_document_via_bridge(
+    pdf_path: &str,
+    out_dir: &str,
+    dpi: u32,
+    strip_metadata: bool,
+[0m$ [0mgrep -rn "pub struct WindowOptions" ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/ ~/.cargo/registry/src/*/gpui-fast-platform-0.1.22/src/ 2>/dev/null | head -4; grep -rn "window_bounds\|WindowBounds" ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/app.rs ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/window*.rs 2>/dev/null | head -15; echo ---; grep -rniE "status.?notifier|system.?tray|TrayIcon" ~/.cargo/registry/src/*/gpui-fast-0.1.22/ ~/.cargo/registry/src/*/gpui-fast-linux-0.1.22/ ~/.cargo/registry/src/*/gpui-fast-platform-0.1.22/ 2>/dev/null | head -8; echo "(tray-all search done)"
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform.rs:2800:pub struct WindowOptions {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/window.rs:27:    WindowAppearance, WindowBackgroundAppearance, WindowBounds, WindowControls, WindowDecorations,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/window.rs:1837:    active_window_bounds: Option<WindowBounds>,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/window.rs:1839:) -> WindowBounds {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/window.rs:1854:        window_bounds_ctor,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/window.rs:1855:    ): (_, fn(Bounds<Pixels>) -> WindowBounds) = match active_window_bounds {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/window.rs:1857:            WindowBounds::Windowed(bounds) => (bounds, WindowBounds::Windowed),
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/window.rs:1858:            WindowBounds::Maximized(bounds) => (bounds, WindowBounds::Maximized),
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/window.rs:1859:            WindowBounds::Fullscreen(bounds) => (bounds, WindowBounds::Fullscreen),
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/window.rs:1865:            WindowBounds::Windowed,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/window.rs:1887:    window_bounds_ctor(Bounds::new(final_origin, base_size))
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/window.rs:1897:            window_bounds,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/window.rs:1932:            .filter(|_| window_bounds.is_none())
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/window.rs:1942:        let window_bounds = window_bounds.unwrap_or_else(|| {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/window.rs:1943:            let active_window_bounds = active_window
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/window.rs:1945:                .map(Window::window_bounds);
+---
+(tray-all search done)
+> build · muse-ember-1.1-free
+Tray: zero hits across all gpui-fast crates (absence documented later with refs). Reading WindowOptions/WindowBounds API + Quit/timer plumbing for item 1 design.
+[0m$ [0msed -n '2795,2860p' ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/platform.rs; echo ===; grep -n "pub enum WindowBounds" -A12 ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/platform.rs | head -16; grep -n "pub fn window_bounds\|fn bounds(" ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/window.rs | head -6
+Send,
+}
+
+/// The variables that can be configured when creating a new window
+#[derive(Debug)]
+pub struct WindowOptions {
+    /// Specifies the state and bounds of the window in screen coordinates.
+    /// - `None`: Inherit the bounds.
+    /// - `Some(WindowBounds)`: Open a window with corresponding state and its restore size.
+    pub window_bounds: Option<WindowBounds>,
+
+    /// The titlebar configuration of the window
+    pub titlebar: Option<TitlebarOptions>,
+
+    /// Whether the window should be focused when created
+    pub focus: bool,
+
+    /// Whether the window should be shown when created
+    pub show: bool,
+
+    /// The kind of window to create
+    pub kind: WindowKind,
+
+    /// Whether the window can be moved by the user. When `false`, the user cannot drag
+    /// the window (on macOS this sets `NSWindow.isMovable`, which also disables the
+    /// Window-menu tiling items); programmatic moves are still allowed.
+    pub is_movable: bool,
+
+    /// Whether the application owns dragging of the (custom) titlebar, rather than
+    /// AppKit. Only has an effect on macOS.
+    ///
+    /// Set this to `true` for windows that draw their own titlebar and move the window
+    /// themselves via [`Window::start_window_move`]. It marks the whole content view as
+    /// app-owned titlebar content, so AppKit neither drags the window from the titlebar
+    /// nor delays titlebar clicks while disambiguating double-clicks (a delay first
+    /// observed on macOS 27). It is independent of `is_movable`, so such windows stay
+    /// user-movable (via their own drag) and keep the Window-menu tiling items enabled.
+    ///
+    /// Leave this `false` for windows that rely on AppKit's native titlebar dragging.
+    pub app_owns_titlebar_drag: bool,
+
+    /// The minimum frame interval while inactive without sustained high-rate input.
+    ///
+    /// Defaults to approximately 30 fps. Set to `None` to disable this limit.
+    /// The longest applicable interval wins; mandatory platform presentations bypass all limits.
+    pub inactive_frame_interval: Option<Duration>,
+
+    /// The minimum frame interval while the platform reports Low Power Mode.
+    ///
+    /// Defaults to approximately 30 fps. Set to `None` to disable this limit.
+    /// The longest applicable interval wins; mandatory platform presentations bypass all limits.
+    pub low_power_frame_interval: Option<Duration>,
+
+    /// The minimum frame interval under serious or critical thermal pressure.
+    ///
+    /// Defaults to approximately 60 fps. Set to `None` to disable this limit.
+    /// The longest applicable interval wins; mandatory platform presentations bypass all limits.
+    pub thermal_frame_interval: Option<Duration>,
+
+    /// Whether the window should be resizable by the user
+    pub is_resizable: bool,
+
+    /// Whether the window should be minimized by the user
+    pub is_minimizable: bool,
+
+    /// The display to create the window on. If neither this nor `window_bounds` is set, the window
+===
+2957:pub enum WindowBounds {
+2958-    /// Indicates that the window should open in a windowed state with the given bounds.
+2959-    Windowed(Bounds<Pixels>),
+2960-    /// Indicates that the window should open in a maximized state.
+2961-    /// The bounds provided here represent the restore size of the window.
+2962-    Maximized(Bounds<Pixels>),
+2963-    /// Indicates that the window should open in fullscreen mode.
+2964-    /// The bounds provided here represent the restore size of the window.
+2965-    Fullscreen(Bounds<Pixels>),
+2966-}
+2967-
+2968-impl Default for WindowBounds {
+2969-    fn default() -> Self {
+3149:    pub fn window_bounds(&self) -> WindowBounds {
+3509:    pub fn bounds(&self) -> Bounds<Pixels> {
+[0m$ [0mgrep -n "Quit\|start_stream_timer\|on_action\|cx.quit" gpui-app/src/main.rs | head -20; echo ===; grep -rn "tray\|StatusNotifier" ~/.cargo/registry/src/*/gpui-kit-0.13.0/src/ 2>/dev/null | head -5; ls ~/.cargo/registry/src/*/gpui-kit-0.13.0/ 2>/dev/null | head -8; grep -rn "pub fn window_bounds" -A8 ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/window.rs | head -12
+52:actions!(compresso_spike, [Quit]);
+2408:            // unnamed-action items reuse Quit (harmless in spike).
+2410:                Menu::new("File").items(vec![MenuItem::action("Quit spike", Quit)]),
+2411:                Menu::new("View").items(vec![MenuItem::action("About (spike)", Quit)]),
+2414:            cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
+2427:                view.update(cx, |v, cx| v.start_stream_timer(cx));
+===
+Cargo.lock
+Cargo.toml
+Cargo.toml.orig
+examples
+README.md
+src
+TESTING.md
+tests
+3149:    pub fn window_bounds(&self) -> WindowBounds {
+3150-        self.platform_window.window_bounds()
+3151-    }
+3152-
+3153-    pub(crate) fn display_id(&self) -> Option<DisplayId> {
+3154-        self.display_id
+3155-    }
+3156-
+3157-    /// Return the `WindowBounds` excluding insets (Wayland and X11)
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rn "on_action\|Quit" gpui-app/src/main.rs gpui-app/src/components.rs gpui-app/src/screens.rs 2>/dev/null | grep -vi "menu\|bind_keys\|actions!" | head -12; echo ===; grep -n "fn start_stream_timer" -A30 gpui-app/src/main.rs | head -40
+gpui-app/src/main.rs:2408:            // unnamed-action items reuse Quit (harmless in spike).
+===
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rn "start_stream_timer\|Quit" gpui-app/src/*.rs | grep -v "^Binary" | head -25; echo ===; grep -rn "fn platform_window\|struct PlatformWindow\|trait PlatformWindow" ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/platform.rs | head -4; sed -n '3505,3525p' ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/window.rs
+gpui-app/src/components.rs:829:                            .item(PopupMenuItem::new("Quit spike").on_click(|_, _, _| {}))
+gpui-app/src/main.rs:52:actions!(compresso_spike, [Quit]);
+gpui-app/src/main.rs:2408:            // unnamed-action items reuse Quit (harmless in spike).
+gpui-app/src/main.rs:2410:                Menu::new("File").items(vec![MenuItem::action("Quit spike", Quit)]),
+gpui-app/src/main.rs:2411:                Menu::new("View").items(vec![MenuItem::action("About (spike)", Quit)]),
+gpui-app/src/main.rs:2414:            cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
+gpui-app/src/main.rs:2427:                view.update(cx, |v, cx| v.start_stream_timer(cx));
+gpui-app/src/stream.rs:782:    pub fn start_stream_timer(&mut self, cx: &mut Context<Self>) {
+===
+1291:pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+        }))
+    }
+
+    /// Returns the bounds of the current window in the global coordinate space, which could span across multiple displays.
+    pub fn bounds(&self) -> Bounds<Pixels> {
+        self.platform_window.bounds()
+    }
+
+    /// Returns the regions of this window obscured by system UI and the keyboard.
+    pub fn insets(&self) -> WindowInsets {
+        self.platform_window.insets()
+    }
+
+    /// Renders the current frame's scene to a texture and returns the pixel data as an RGBA image.
+    /// This does not present the frame to screen - useful for visual testing where we want
+    /// to capture what would be rendered without displaying it or requiring the window to be visible.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn render_to_image(&self) -> anyhow::Result<image::RgbaImage> {
+        self.platform_window
+            .render_to_image(&self.rendered_frame.scene)
+    }
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '775,830p' gpui-app/src/stream.rs; echo ===; grep -rn "Quit" ~/.cargo/registry/src/*/gpui-kit-0.13.0/src/*.rs ~/.cargo/registry/src/*/gpui-kit-0.13.0/src/**/*.rs 2>/dev/null | head -8; echo ===; grep -n "fn bounds" ~/.cargo/registry/src/*/gpui-fast-linux-0.1.22/src/*.rs 2>/dev/null | head -5; ls ~/.cargo/registry/src/*/gpui-fast-linux-0.1.22/src/ 2>/dev/null | head
+if let Err(e) = ensure_audio_output(view.audio_ring.clone(), &mut view.audio_out_stream) {
+        eprintln!("audio out unavailable: {e}");
+    }
+}
+
+impl AppView {
+    /// Spawn the 40ms poll timer (once, after construction).
+    pub fn start_stream_timer(&mut self, cx: &mut Context<Self>) {
+        if self.stream_timer_started {
+            return;
+        }
+        self.stream_timer_started = true;
+        cx.spawn(async move |this, cx| {
+            loop {
+                // v24 cadence: 8ms timer (was 40ms). Local-source
+                // evidence: executor exposes only timer() (no frame
+                // future); Window::request_animation_frame
+                // (window.rs:3356) is a Window-context one-shot
+                // notify scheduler, not awaitable from this task.
+                // GPUI coalesces redraws to vsync, so 8ms polling
+                // is effectively vsync-paced presentation.
+                cx.background_executor()
+                    .timer(Duration::from_millis(8))
+                    .await;
+                let Some(this) = this.upgrade() else {
+                    break;
+                };
+                this.update(cx, |view, cx| {
+                    // Wake for new stream frames, while a bridge
+                    // write op is in flight, and while a settings
+                    // write-back is debounce-pending (its flush check
+                    // lives in render, so renders must keep happening).
+                    // v25: stream presentation is render-driven
+                    // (request_animation_frame in AppView::render);
+                    // this timer now only wakes for bridge ops and
+                    // debounce-pending settings writes.
+                    // v47 single-instance forwarding poll:
+                    let single_got = view
+                        .single_rx
+                        .as_ref()
+                        .and_then(|rx| rx.try_recv().ok());
+                    if let Some((paths, focus)) = single_got {
+                        if focus {
+                            view.single_focus_pending = true;
+                        }
+                        if !paths.is_empty() {
+                            // v48: also gate on prep_ready — a direct
+                            // spawn into a not-yet-ready backend would
+                            // fail the handshake and lose the paths;
+                            // queueing lets the gated drain deliver.
+                            if view.bridge_op_rx.is_none() && view.prep_ready {
+                                view.import_status = format!(
+                                    "single-instance: inspecting {} forwarded path(s) via bridge…",
+                                    paths.len()
+                                );
+                                crate::bridge::spawn_bridge_op(
+===
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-kit-0.13.0/src/lib.rs:23://! actions!(hello, [Quit]);
+===
+fast
+gpui_linux.rs
+linux
+linux.rs
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rn "on_action" gpui-app/src/*.rs | head -8; grep -n "pub struct AppView" -A8 gpui-app/src/main.rs | head -12; grep -n "impl Render for AppView\|fn render(&mut self" gpui-app/src/main.rs gpui-app/src/screens.rs 2>/dev/null | head -5; grep -n "window:.*Window\|Window>" gpui-app/src/main.rs | head -8; grep -rn "cx.quit\|\.quit()" gpui-app/src/*.rs | head -6
+163:pub struct AppView {
+164-    pub adapter: DummyAdapter,
+165-    /// Read-only bridge probe result from startup (see bridge.rs):
+166-    /// proves live-app reachability or explains the dummy fallback.
+167-    /// Filled asynchronously by a background thread (v8): starts as
+168-    /// "probing…", channel polled in render.
+169-    pub backend_status: String,
+170-    pub bridge_rx: Option<std::sync::mpsc::Receiver<bridge::BridgeData>>,
+171-    /// In-flight bridge write op result channel (v10 async writes).
+gpui-app/src/main.rs:1403:impl Render for AppView {
+gpui-app/src/main.rs:1404:    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+527:        window: &mut Window,
+1084:    pub fn reset_cfg(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+1404:    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+gpui-app/src/timeline.rs:578:                            cx.quit();
+> build · muse-ember-1.1-free
+API confirmed (`WindowOptions.window_bounds`, `Window::window_bounds()`). Checkpointing v52 start and auditing the React shortcut surface (read-only) before implementing item 1.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> docs/gpui-migration/pm-ledger.md <<'EOF'
+- 17:34 — v52 relaunch received + read (fork session; shared-state check: HEAD 6e893ca v51 PM-committed, tree clean except PM overnight log, no v52 work started, no live processes, mcp 9429 untouched). Item 1 API confirmed in gpui-fast 0.1.22 source: WindowOptions.window_bounds (platform.rs:2800), WindowBounds::{Windowed,Maximized,Fullscreen}(Bounds<Pixels>) (platform.rs:2957), Window::window_bounds() (window.rs:3149). Tray search across gpui-fast/-linux/-platform/-kit: zero StatusNotifier/tray hits (item 3 absence path). Design: XDG config json (autostart-pattern dir), restore via WindowOptions, debounced save in AppView::render poll (settings-flush pattern), Quit-action save if handler plumbing compiles cheaply.
+EOF
+cat >> docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 17:34 — v52 item 1 start: window-state persistence (API confirmed gpui-fast 0.1.22). Shortcut audit greps next (read-only), then implement.
+EOF
+grep -rnE "keydown|onKeyDown|addEventListener\(.key|useHotkeys|hotkey" src/ --include='*.ts' --include='*.tsx' | grep -v "routeTree" | head -25
+17:35:48
+src/components/StepperInput/index.tsx:156:          onKeyDown={(event) => {
+src/components/ColorPicker/index.tsx:95:                onKeyDown={handleKeyDown}
+src/components/PdfViewer/index.tsx:405:    window.addEventListener('keydown', handleKeyDown, true)
+src/components/PdfViewer/index.tsx:406:    return () => window.removeEventListener('keydown', handleKeyDown, true)
+src/components/PdfViewer/index.tsx:532:                  onKeyDown={(evt) => {
+src/components/GlidingToggle/index.tsx:46:      onKeyDown={(event) => {
+src/components/Slider/index.tsx:204:        onKeyDown={(event) => {
+src/components/OfficeViewer/index.tsx:207:    window.addEventListener('keydown', handleKeyDown)
+src/components/OfficeViewer/index.tsx:208:    return () => window.removeEventListener('keydown', handleKeyDown)
+src/components/OfficeViewer/index.tsx:326:                  onKeyDown={(evt) => {
+src/components/VideoPlayer/index.tsx:182:      window.addEventListener('keydown', handleKeyDown)
+src/components/VideoPlayer/index.tsx:186:        window.removeEventListener('keydown', handleKeyDown)
+src/components/VideoPlayer/index.tsx:309:        window.addEventListener('keydown', handleKeyDown)
+src/components/VideoPlayer/index.tsx:311:        window.removeEventListener('keydown', handleKeyDown)
+src/components/VideoPlayer/index.tsx:314:        window.removeEventListener('keydown', handleKeyDown)
+src/routes/(root)/ui/PreviewSingleMedia.tsx:204:    window.addEventListener('keydown', handleKeyDown, true)
+src/routes/(root)/ui/PreviewSingleMedia.tsx:206:      window.removeEventListener('keydown', handleKeyDown, true)
+src/routes/(root)/ui/PreviewDocumentPages.tsx:89:    window.addEventListener('keydown', handleKeyDown)
+src/routes/(root)/ui/PreviewDocumentPages.tsx:91:      window.removeEventListener('keydown', handleKeyDown)
+src/routes/(root)/ui/PreviewDocumentPages.tsx:256:                  onKeyDown={(event) => {
+src/routes/(root)/ui/PreviewDocumentPages.tsx:293:                        onKeyDown={(event) => event.stopPropagation()}
+src/routes/(root)/ui/ImageInfo.tsx:126:    window.addEventListener('keydown', handleKeyDown)
+src/routes/(root)/ui/ImageInfo.tsx:128:      window.removeEventListener('keydown', handleKeyDown)
+src/routes/(root)/ui/PreviewClips.tsx:79:    window.addEventListener('keydown', handleKeyDown)
+src/routes/(root)/ui/PreviewClips.tsx:81:      window.removeEventListener('keydown', handleKeyDown)
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rnE "e\.key ===|event\.key ===|evt\.key ===|key === '|key\.toLowerCase|code ===|metaKey|ctrlKey" src/routes/ src/components/ src/hooks/ --include='*.tsx' --include='*.ts' | grep -v routeTree | head -40
+src/routes/(root)/-presets.ts:863:    if (key === 'shouldEnableCustomAudioCodec') {
+src/routes/(root)/-presets.ts:970:    if (key === 'shouldEnableCustomAudioCodec') {
+src/routes/(root)/-presets.ts:1026:      (key === 'shouldEnableCreationTime' && value === true),
+src/routes/(root)/ui/PreviewSingleMedia.tsx:184:        e.metaKey ||
+src/routes/(root)/ui/PreviewSingleMedia.tsx:185:        e.ctrlKey ||
+src/routes/(root)/ui/PreviewDocumentPages.tsx:84:      if (event.key === 'Escape') {
+src/routes/(root)/ui/PreviewDocumentPages.tsx:257:                    if (event.key === 'Enter' || event.key === ' ') {
+src/routes/(root)/ui/ImageInfo.tsx:122:      if (e.key === 'Escape') {
+src/routes/(root)/ui/PreviewClips.tsx:74:      if (event.key === 'Escape') {
+src/routes/(root)/ui/PreviewClips.tsx:242:                  if (event.key === 'Enter' || event.key === ' ') {
+src/routes/(root)/ui/app-settings/Setting.tsx:177:        e.key === ',' &&
+src/routes/(root)/ui/app-settings/Setting.tsx:178:        (e.ctrlKey || (isMacOS && e.metaKey)) &&
+src/routes/(root)/ui/app-settings/Setting.tsx:306:            if (evt.key === 'Enter' && results[0]) openResult(results[0])
+src/routes/(root)/ui/app-settings/PresetOutputFields.tsx:137:    if (key === 'fixedFolder' && !saveFolder) {
+src/routes/(root)/ui/app-settings/Presets.tsx:189:            if (evt.key === 'Enter') (evt.target as HTMLInputElement).blur()
+src/routes/(root)/ui/CustomizeMediaOnBatchActions.tsx:140:        e.metaKey ||
+src/routes/(root)/ui/CustomizeMediaOnBatchActions.tsx:141:        e.ctrlKey ||
+src/routes/(root)/ui/output-settings/SavePresetModal.tsx:75:              if (evt.key === 'Enter') handleSave()
+src/routes/(root)/ui/output-settings/video-settings/others/Subtitles.tsx:179:  if (language.code === 'und') return t('subtitles.unknownLanguage')
+src/routes/(root)/ui/output-settings/video-settings/others/Subtitles.tsx:415:            LANGUAGE_OPTIONS.find((lang) => lang.code === languageCode)?.name ??
+src/routes/(root)/ui/output-settings/video-settings/others/Subtitles.tsx:436:    return code === '' ? 'und' : code
+src/routes/(root)/ui/output-settings/video-settings/audio/AudioTracks.tsx:46:  const langTag = tags.find(([key]) => key.toLowerCase() === 'language')
+src/routes/(root)/ui/output-settings/video-settings/audio/AudioTracks.tsx:54:  const titleTag = tags.find(([key]) => key.toLowerCase() === 'title')
+src/routes/(root)/ui/output-settings/document-settings/document/PageSelection.tsx:497:                  if (evt.key === 'Enter') {
+src/routes/(root)/ui/ExitMedia.tsx:84:        e.metaKey ||
+src/routes/(root)/ui/ExitMedia.tsx:85:        e.ctrlKey ||
+src/routes/(root)/ui/VideoInfo.tsx:162:      if (e.key === 'Escape') {
+src/routes/(root)/index.tsx:75:          if (evt?.key === 'Enter') {
+src/routes/webviews/tray/index.tsx:223:      if (evt.key === 'Escape' && !evt.defaultPrevented) {
+src/components/StepperInput/index.tsx:157:            if (event.key === 'Enter') commitText()
+src/components/StepperInput/index.tsx:158:            if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+src/components/StepperInput/index.tsx:161:                value + (event.key === 'ArrowUp' ? step : -step),
+src/components/ColorPicker/index.tsx:70:      if (e.key === 'Enter') {
+src/components/PdfViewer/index.tsx:360:      if ((evt.metaKey || evt.ctrlKey) && !evt.altKey) {
+src/components/PdfViewer/index.tsx:362:          evt.key === '=' ||
+src/components/PdfViewer/index.tsx:363:          evt.key === '+' ||
+src/components/PdfViewer/index.tsx:364:          evt.code === 'Equal' ||
+src/components/PdfViewer/index.tsx:365:          evt.code === 'NumpadAdd'
+src/components/PdfViewer/index.tsx:373:          evt.key === '-' ||
+src/components/PdfViewer/index.tsx:374:          evt.key === '_' ||
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '175,210p' "src/routes/(root)/ui/PreviewSingleMedia.tsx"; echo ===EXIT; sed -n '78,100p' "src/routes/(root)/ui/ExitMedia.tsx"; echo ===CUST; sed -n '135,160p' "src/routes/(root)/ui/CustomizeMediaOnBatchActions.tsx"; echo ===SET; sed -n '168,190p' "src/routes/(root)/ui/app-settings/Setting.tsx"
+// Escape saves the crop & trim editors, like their Save buttons (the edits are kept as they are
+  // made), back to the preview
+  useEffect(() => {
+    if (!isEditing) return
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.key !== 'Escape' ||
+        e.repeat ||
+        e.defaultPrevented ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey ||
+        e.shiftKey ||
+        isTextEntryElement(e.target as HTMLElement | null) ||
+        isOverlayOpen()
+      ) {
+        return
+      }
+      const targetMedia = appProxy.state.media[mediaIndex]
+      if (!targetMedia) return
+      e.preventDefault()
+      if (targetMedia.type === 'video') {
+        targetMedia.config.isVideoTransformEditMode = false
+        targetMedia.config.isVideoTrimEditMode = false
+      } else if (targetMedia.type === 'image') {
+        targetMedia.config.isImageTransformEditMode = false
+      }
+    }
+    // Capture phase, before the Escape of a media customized in a batch (its Apply)
+    window.addEventListener('keydown', handleKeyDown, true)
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown, true)
+    }
+  }, [isEditing, mediaIndex])
+
+  return !isCompressing ? (
+===EXIT
+    // media info), which are skipped below
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.key !== 'Escape' ||
+        e.repeat ||
+        e.defaultPrevented ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey ||
+        e.shiftKey ||
+        isTextEntryElement(e.target as HTMLElement | null) ||
+        isOverlayOpen()
+      ) {
+        return
+      }
+      const { state } = snapshot(appProxy)
+      // Escape saves an open crop or trim editor instead (see `PreviewSingleMedia`)
+      const isEditing = state.media.some(
+        (mediaFile) =>
+          (mediaFile.type === 'video' &&
+            (mediaFile.config.isVideoTransformEditMode ||
+              mediaFile.config.isVideoTrimEditMode)) ||
+          (mediaFile.type === 'image' &&
+===CUST
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.key !== 'Escape' ||
+        e.repeat ||
+        e.defaultPrevented ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey ||
+        e.shiftKey ||
+        isTextEntryElement(e.target as HTMLElement | null) ||
+        isOverlayOpen()
+      ) {
+        return
+      }
+      const { state } = snapshot(appProxy)
+      // Escape saves an open crop or trim editor instead (see `PreviewSingleMedia`)
+      const isEditing = state.media.some(
+        (mediaFile) =>
+          (mediaFile.type === 'video' &&
+            (mediaFile.config.isVideoTransformEditMode ||
+              mediaFile.config.isVideoTrimEditMode)) ||
+          (mediaFile.type === 'image' &&
+            mediaFile.config.isImageTransformEditMode),
+      )
+      if (
+        isEditing ||
+===SET
+export function SettingsDialogHost() {
+  const { isOpen } = useSnapshot(settingsDialogStore)
+  const { isUpdateAvailable, latestVersion } = useSnapshot(updateStore)
+
+  const hasNewVersion = !!(isUpdateAvailable && latestVersion)
+
+  React.useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const isShortcut =
+        e.key === ',' &&
+        (e.ctrlKey || (isMacOS && e.metaKey)) &&
+        !e.altKey &&
+        !e.shiftKey
+      if (isShortcut) {
+        e.preventDefault()
+        showSettings()
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    // Asked for by other windows, e.g. the drop zone's
+    const stopListeningForRequests = listenForSettingsRequests()
+
+    // "Settings…" in the app menu (macOS)
+[0m$ [0msed -n '355,405p' src/components/PdfViewer/index.tsx; echo ===VID; sed -n '170,200p' src/components/VideoPlayer/index.tsx; echo ===IMG; sed -n '118,135p' "src/routes/(root)/ui/ImageInfo.tsx"; echo ===DOC; sed -n '80,95p' "src/routes/(root)/ui/PreviewDocumentPages.tsx"; echo ===CLIPS; sed -n '70,90p' "src/routes/(root)/ui/PreviewClips.tsx"; echo ===OFFICE; sed -n '195,225p' src/components/OfficeViewer/index.tsx
+useEffect(() => {
+    const handleKeyDown = (evt: KeyboardEvent) => {
+      if (isTextEntryElement(evt.target as HTMLElement | null)) {
+        return
+      }
+      if ((evt.metaKey || evt.ctrlKey) && !evt.altKey) {
+        if (
+          evt.key === '=' ||
+          evt.key === '+' ||
+          evt.code === 'Equal' ||
+          evt.code === 'NumpadAdd'
+        ) {
+          evt.preventDefault()
+          evt.stopPropagation()
+          setZoom((z) =>
+            Math.min(MAX_ZOOM, Math.round((z + ZOOM_STEP) * 100) / 100),
+          )
+        } else if (
+          evt.key === '-' ||
+          evt.key === '_' ||
+          evt.code === 'Minus' ||
+          evt.code === 'NumpadSubtract'
+        ) {
+          evt.preventDefault()
+          evt.stopPropagation()
+          setZoom((z) =>
+            Math.max(MIN_ZOOM, Math.round((z - ZOOM_STEP) * 100) / 100),
+          )
+        } else if (
+          evt.key === '0' ||
+          evt.code === 'Digit0' ||
+          evt.code === 'Numpad0'
+        ) {
+          evt.preventDefault()
+          evt.stopPropagation()
+          setZoom(1)
+        }
+        return
+      }
+      if (numPages <= 1 || evt.metaKey || evt.ctrlKey || evt.altKey) {
+        return
+      }
+      if (evt.key === 'ArrowLeft') {
+        evt.preventDefault()
+        scrollToPage(currentPage - 1)
+      } else if (evt.key === 'ArrowRight') {
+        evt.preventDefault()
+        scrollToPage(currentPage + 1)
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown, true)
+===VID
+      if (!contextMenuOpen) return
+
+      const handleClick = (e: MouseEvent) => {
+        setTimeout(() => {
+          closeContextMenu()
+        }, 100)
+      }
+      const handleKeyDown = (e: KeyboardEvent) => {
+        if (e.key === 'Escape') closeContextMenu()
+      }
+
+      window.addEventListener('click', handleClick, true)
+      window.addEventListener('keydown', handleKeyDown)
+
+      return () => {
+        window.removeEventListener('click', handleClick, true)
+        window.removeEventListener('keydown', handleKeyDown)
+      }
+    }, [contextMenuOpen, closeContextMenu])
+
+    const handleKeyDown = useCallback(
+      (e: KeyboardEvent) => {
+        closeContextMenu()
+
+        const target = e.target as HTMLElement
+        const isInputField =
+          target instanceof HTMLInputElement ||
+          target instanceof HTMLTextAreaElement ||
+          target.isContentEditable
+
+        if (e.code === 'ArrowRight' && !isInputField) {
+===IMG
+  }, [tab, fetchTabData])
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose?.()
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [onClose])
+
+  return (
+    <section
+      data-tint-transparent=""
+      className="w-full h-full bg-white1 dark:bg-black1 p-6"
+===DOC
+
+  useEffect(() => {
+    if (!previewPage) return
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setPreviewPage(null)
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [previewPage])
+
+  const handleCopy = useCallback(
+===CLIPS
+
+  useEffect(() => {
+    if (!previewClip) return
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setPreviewClip(null)
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [previewClip])
+
+  const handleCopy = useCallback(
+    async (clip: VideoClipOutput) => {
+      if (!mediaFile) return
+      const file = getClipClipboardFile(mediaFile, clip)
+      if (!file) return
+      try {
+===OFFICE
+        return
+      }
+      if (pageCount > 0) {
+        if (evt.key === 'ArrowRight') {
+          evt.preventDefault()
+          goToPage(currentPage + 1)
+        } else if (evt.key === 'ArrowLeft') {
+          evt.preventDefault()
+          goToPage(currentPage - 1)
+        }
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [
+    currentPage,
+    pageCount,
+    goToPage,
+    handleZoomIn,
+    handleZoomOut,
+    handleZoomReset,
+  ])
+
+  // Trackpad pinch & Cmd/Ctrl + mouse wheel zoom
+  useEffect(() => {
+    const container = viewerContainerRef.current
+    if (!container) return
+    const handleWheel = (evt: WheelEvent) => {
+      if (!evt.ctrlKey && !evt.metaKey) return
+      evt.preventDefault()
+      const delta = -evt.deltaY * 0.005
+> build · muse-ember-1.1-free
+React surface mapped (Ctrl+, settings; PDF ctrl-zoom + arrows; many Esc closes). Checking VideoPlayer keys + GPUI's current bindings to diff.
+[0m$ [0msed -n '200,255p' src/components/VideoPlayer/index.tsx; echo ===DEL; grep -rnE "'Delete'|'Backspace'|key === 'Delete'" src/routes/ src/components/ --include='*.tsx' | head -6; echo ===MACMENU; grep -rnE "accelerator|CmdOrCtrl|CommandOrControl" src-tauri/src/macos/*.rs src-tauri/src/main.rs 2>/dev/null | head -8
+if (e.code === 'ArrowRight' && !isInputField) {
+          e.preventDefault()
+          if (playerRef.current && duration) {
+            const currentTime = playerRef.current.getCurrentTime()
+            const newTime = Math.min(currentTime + SEEK_DURATION, duration)
+            playerRef.current.seekTo(newTime, 'seconds')
+            autoScrollCursorToCurrentTime(scales, {
+              onlyOnOutOfView: false,
+              smoothScrolling: true,
+            })
+            onArrowKeySeek?.('right')
+          }
+        } else if (e.code === 'ArrowLeft' && !isInputField) {
+          e.preventDefault()
+          if (playerRef.current) {
+            const currentTime = playerRef.current.getCurrentTime()
+            const newTime = Math.max(currentTime - SEEK_DURATION, 0)
+            playerRef.current.seekTo(newTime, 'seconds')
+            autoScrollCursorToCurrentTime(scales, {
+              onlyOnOutOfView: false,
+              smoothScrolling: true,
+            })
+
+            onArrowKeySeek?.('left')
+          }
+        }
+      },
+      [
+        duration,
+        closeContextMenu,
+        autoScrollCursorToCurrentTime,
+        onArrowKeySeek,
+      ],
+    )
+
+    const captureVideoFrame = useCallback(async () => {
+      if (!playerRef.current) return null
+
+      const internalPlayer =
+        playerRef.current.getInternalPlayer() as HTMLVideoElement | null
+      if (!internalPlayer) return null
+
+      if (
+        internalPlayer.videoWidth === 0 ||
+        internalPlayer.videoHeight === 0 ||
+        internalPlayer.readyState < 2
+      ) {
+        await new Promise<void>((resolve) => {
+          const checkReady = () => {
+            if (
+              internalPlayer.videoWidth > 0 &&
+              internalPlayer.videoHeight > 0 &&
+              internalPlayer.readyState >= 2
+            ) {
+              resolve()
+            } else {
+===DEL
+===MACMENU
+src-tauri/src/macos/app_menu.rs:68:                Some("CmdOrCtrl+,"),
+[0m$ [0mgrep -rn "bind_keys\|KeyBinding::new" gpui-app/src/*.rs | head -10; echo ===; grep -rn "Escape\|escape" gpui-app/src/*.rs | head -15; echo ===; grep -rn "on_key_down" gpui-app/src/*.rs | head -12
+gpui-app/src/main.rs:2414:            cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
+===
+gpui-app/src/bridge.rs:896:    let unescape = |s: &str| -> String {
+gpui-app/src/bridge.rs:913:            para.push_str(&unescape(&after[gt + 1..gt + 1 + end_rel]));
+gpui-app/src/main.rs:2280:        // closes) + panel (clicks stop propagation; Escape closes
+gpui-app/src/main.rs:2298:                    if ev.keystroke.key == "escape" {
+===
+gpui-app/src/main.rs:2297:                .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _w, cx| {
+gpui-app/src/pdf.rs:358:        .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _w, cx| {
+gpui-app/src/timeline.rs:338:        .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _w, cx| {
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '2270,2330p' gpui-app/src/main.rs; echo ===PDF; sed -n '350,405p' gpui-app/src/pdf.rs; echo ===TL; sed -n '330,400p' gpui-app/src/timeline.rs
+Button::new("product-back")
+                                .label("← Back to Compress")
+                                .on_click(cx.listener(|this, _e, _w, cx| {
+                                    this.screen = Screen::Main;
+                                    cx.notify();
+                                })),
+                        )
+                    })
+                    .child(body));
+        // v45 tray queue popover: absolute overlay (outside-click
+        // closes) + panel (clicks stop propagation; Escape closes
+        // via tracked focus). Linux spike: no system tray icon.
+        if self.show_tray_queue {
+            let mut panel = div()
+                .absolute()
+                .top(px(52.0))
+                .right(px(12.0))
+                .w(px(440.0))
+                .flex()
+                .flex_col()
+                .gap_2()
+                .border_1()
+                .border_color(gpui_kit::hsla(0.0, 0.0, 0.3, 1.0))
+                .rounded(px(10.0))
+                .p(px(12.0))
+                .bg(gpui_kit::component::Theme::global(cx).colors.background)
+                .track_focus(&self.tray_focus)
+                .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _w, cx| {
+                    if ev.keystroke.key == "escape" {
+                        this.show_tray_queue = false;
+                        cx.notify();
+                    }
+                }))
+                .on_mouse_down(MouseButton::Left, cx.listener(|_this, _e, _w, cx| {
+                    cx.stop_propagation();
+                }))
+                .child(Label::new(format!(
+                    "Drop queue — tray popover ({})",
+                    if self.queue_paused { "Paused" } else { "Running / idle" }
+                )))
+                .child(Label::new(
+                    "Linux spike: in-window panel (no system tray icon). Esc / outside click closes.",
+                ));
+            match &self.bridge_queue_rows {
+                Some(rows) if !rows.is_empty() => {
+                    for row in rows.iter().take(8) {
+                        panel = panel.child(Label::new(row.clone()));
+                    }
+                    if rows.len() > 8 {
+                        panel = panel.child(Label::new(format!("… +{} more", rows.len() - 8)));
+                    }
+                }
+                Some(_) => {
+                    panel = panel.child(Label::new("Queue empty (live)"));
+                }
+                None => {
+                    panel = panel.child(Label::new("No live queue rows yet — Refresh"));
+                }
+            }
+            panel = panel
+                .child(
+===PDF
+
+    // Scroll container (v14, same pattern as the Components fix in
+    // build62): at default zoom the Office panel sat below the fold;
+    // now it is reachable by scrolling, zoom stays a free choice.
+    div()
+        .h(px(620.0))
+        .overflow_y_scrollbar()
+        .track_focus(&view.pdf_focus)
+        .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _w, cx| {
+            // v22 keyboard zoom: +/- adjust current page (retained
+            // per-page), 0 resets current page to 360px.
+            let idx = this.pdf_page;
+            if idx >= this.pdf_zoom.len() {
+                return;
+            }
+            match ev.keystroke.key.as_str() {
+                "+" | "plus" | "=" | "equals" => {
+                    this.pdf_zoom[idx] = (this.pdf_zoom[idx] + 60.0).clamp(180.0, 720.0);
+                    cx.notify();
+                }
+                "-" | "minus" | "_" => {
+                    this.pdf_zoom[idx] = (this.pdf_zoom[idx] - 60.0).clamp(180.0, 720.0);
+                    cx.notify();
+                }
+                "0" => {
+                    this.pdf_zoom[idx] = 360.0;
+                    cx.notify();
+                }
+                "pagedown" | "arrowdown" | "down" => {
+                    let pages = page_count();
+                    if this.pdf_page < pages {
+                        this.pdf_page += 1;
+                    }
+                    cx.notify();
+                }
+                "pageup" | "arrowup" | "up" => {
+                    this.pdf_page = this.pdf_page.saturating_sub(1).max(1);
+                    cx.notify();
+                }
+                _ => {}
+            }
+        }))
+        .child(page)
+        .into_any_element()
+}
+===TL
+    let move_frame = stage_bounds.clone();
+    let down_frame = stage_bounds.clone();
+    let stage = div()
+        .id("tl-stage")
+        .relative()
+        .w(px(STAGE_W))
+        .h(px(STAGE_H))
+        .track_focus(&view.timeline_focus)
+        .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _w, cx| {
+            // v19 keyboard: arrows scrub playhead (+/-1s, shift +/-5s;
+            // playhead is a 0..=1 fraction of the 100s duration),
+            // space toggles stream play/pause (same path as the button).
+            let shift = ev.keystroke.modifiers.shift;
+            let step = if shift { 0.05 } else { 0.01 };
+            match ev.keystroke.key.as_str() {
+                "arrowleft" | "left" => {
+                    this.playhead = (this.playhead - step).clamp(0.0, 1.0);
+                    cx.notify();
+                }
+                "arrowright" | "right" => {
+                    this.playhead = (this.playhead + step).clamp(0.0, 1.0);
+                    cx.notify();
+                }
+                "space" => {
+                    crate::stream::start_worker(this);
+                    if this.stream_playing {
+                        let _ = this.stream_ctrl.as_ref().map(|tx| tx.send(crate::stream::StreamCtrl::Pause));
+                    } else {
+                        let _ = this.stream_ctrl.as_ref().map(|tx| tx.send(crate::stream::StreamCtrl::Resume));
+                    }
+                    this.stream_playing = !this.stream_playing;
+                    cx.notify();
+                }
+                _ => {}
+            }
+        }))
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
+                this.timeline_focus.focus(window, cx);
+                // Unified hit-test (v9): edge zones resize, block
+                // interiors drag, everything else scrubs. Uses the
+                // prepaint-captured stage bounds for both axes.
+                let secs = secs_from_x(f32::from(ev.position.x), &down_frame);
+                let rel_y = {
+                    let oy = match *down_frame.borrow() {
+                        Some(b) => f32::from(b.origin.y),
+                        None => 0.0,
+                    };
+                    f32::from(ev.position.y) - oy
+                };
+                let row: Option<usize> = if rel_y < ROW2_Y {
+                    Some(0)
+                } else if rel_y < WAVE_Y {
+                    Some(1)
+                } else {
+                    None
+                };
+                if let Some(row) = row {
+                    let edge_secs = EDGE_W / SCALE;
+                    for ix in 0..BLOCK_KINDS.len() {
+                        if BLOCK_ROW[ix] != row {
+                            continue;
+                        }
+                        let (s, l) = (this.block_starts[ix], this.block_lens[ix]);
+                        if (secs - s).abs() <= edge_secs || (secs - (s + l)).abs() <= edge_secs {
+                            this.selected_block = ix;
+                            this.block_drag = None;
+                            this.block_resize = Some((
+                                ix,
+                                (secs - (s + l)).abs() <= (secs - s).abs(),
+> build · muse-ember-1.1-free
+Checking the remaining audit details: root Enter handler, seek step, settings-dialog open field, and gpui's `on_action` signature.
+[0m$ [0msed -n '65,90p' "src/routes/(root)/index.tsx"; grep -rn "SEEK_DURATION =" src/components/VideoPlayer/index.tsx; grep -rn "space\|' '" src/components/VideoPlayer/index.tsx | grep -i "key\|code" | head -4; echo ===; grep -n "show_settings\|settings_open\|showSettings\|gear" gpui-app/src/main.rs gpui-app/src/screens.rs gpui-app/src/settings.rs 2>/dev/null | head -12; echo ===; grep -rn "pub fn on_action" -A10 ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/app/context.rs 2>/dev/null | head -16; ls ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/app/ | head
+scale: 1,
+          opacity: 1,
+          transition: {
+            duration: 0.6,
+            bounce: 0.3,
+            type: 'spring',
+          },
+        }}
+        onClick={pickMediaToAdd}
+        onKeyDown={(evt) => {
+          if (evt?.key === 'Enter') {
+            pickMediaToAdd()
+          }
+        }}
+      >
+        <div
+          className={cn(
+            'group relative flex flex-col justify-center items-center py-16 px-20 rounded-3xl',
+          )}
+        >
+          {/* Brightens a little & drifts while hovered, as it opens the media picker when clicked */}
+          <DashedBorder radius={24} isInteractive />
+          <Icon name="addMedia" className="text-primary" size={60} />
+          <p className="text-sm mt-4 text-gray-600 dark:text-gray-400 text-center">
+            {t('home.dragAndDrop')}
+            <span className="block text-xs">{t('home.or')}</span>
+78:const SEEK_DURATION = 3
+===
+gpui-app/src/main.rs:2266:                    // screens (Settings via gear) need a way back.
+gpui-app/src/screens.rs:570:/// v32 item 1: empty state — centered dashed dropzone + gear.
+gpui-app/src/screens.rs:625:                    Button::new("main-gear")
+===
+710:    pub fn on_action(
+711-        &mut self,
+712-        action_type: TypeId,
+713-        window: &mut Window,
+714-        listener: impl Fn(&mut T, &dyn Any, DispatchPhase, &mut Window, &mut Context<T>) + 'static,
+715-    ) {
+716-        let handle = self.weak_entity();
+717-        window.on_action(action_type, move |action, phase, window, cx| {
+718-            handle
+719-                .update(cx, |view, cx| {
+720-                    listener(view, action, phase, window, cx);
+async_context.rs
+bench_context.rs
+context.rs
+entity_map.rs
+headless_app_context.rs
+test_app.rs
+test_context.rs
+visual_test_context.rs
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rn "on_action" ~/.cargo/registry/src/*/gpui-component-0.13.0/src/ 2>/dev/null | head -6; grep -n "pub fn on_action" ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/app/context.rs; sed -n '690,712p' ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/app/context.rs; echo ===; sed -n '620,650p' gpui-app/src/screens.rs; grep -n "enum Screen" -A10 gpui-app/src/main.rs | head -14
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/carousel/carousel.rs:142:            .on_action(
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/carousel/carousel.rs:150:            .on_action(
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/carousel/carousel.rs:158:            .on_action(
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/carousel/carousel.rs:166:            .on_action(
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/carousel/carousel.rs:174:            .on_action(
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/carousel/carousel.rs:181:            .on_action(
+710:    pub fn on_action(
+            Box::new(move |cx| {
+                // If the entity has been dropped, remove this observer.
+                if view.upgrade().is_none() {
+                    return false;
+                }
+                // If the window is unavailable (e.g. temporarily taken during a
+                // nested update, or already closed), skip this notification but
+                // keep the observer alive so it can fire on future changes.
+                let Ok(entity_alive) = window_handle.update(cx, |_, window, cx| {
+                    view.update(cx, |view, cx| f(view, window, cx)).is_ok()
+                }) else {
+                    return true;
+                };
+                entity_alive
+            }),
+        );
+        subscription
+    }
+
+    /// Register a callback to be invoked when the given Action type is dispatched to the window.
+    pub fn on_action(
+        &mut self,
+        action_type: TypeId,
+===
+            div()
+                .absolute()
+                .left(px(12.0))
+                .bottom(px(12.0))
+                .child(
+                    Button::new("main-gear")
+                        .label("⚙ Settings")
+                        .on_click(cx.listener(|this, _e, _w, cx| {
+                            this.screen = crate::Screen::Settings;
+                            cx.notify();
+                        })),
+                ),
+        )
+        .into_any_element()
+}
+
+fn batch_view(view: &mut AppView, cx: &mut Context<AppView>) -> AnyElement {
+    // Filter tabs (All/Videos/Images/Audio/Documents).
+    let filters = ["All", "Videos", "Images", "Audio", "Documents"];
+    let mut tabs = div().flex().flex_row().gap_2().justify_center();
+    for (i, label) in filters.iter().enumerate() {
+        let mut b = Button::new(format!("batch-filter-{i}")).label(label.to_string());
+        if view.batch_filter == i {
+            b = b.primary();
+        }
+        let ix = i;
+        tabs = tabs.child(b.on_click(cx.listener(move |this, _e, _w, cx| {
+            this.batch_filter = ix;
+            cx.notify();
+        })));
+    }
+57:pub enum Screen {
+58-    Main,
+59-    Components,
+60-    Settings,
+61-    Queue,
+62-    Timeline,
+63-    Pdf,
+64-}
+65-
+66-impl Screen {
+67-    pub fn all() -> [Screen; 6] {
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '135,165p' ~/.cargo/registry/src/*/gpui-component-0.13.0/src/carousel/carousel.rs; echo ===; grep -n "pub fn on_action" -A12 ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/window.rs | head -18; grep -rn "on_action::<" ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/ 2>/dev/null | head -4
+// Runs before GPUI moves focus here. A child such as
+                    // Button that keeps focus has already prevented the default.
+                    if !is_focused && !window.default_prevented() {
+                        state.update(cx, |state, _| state.suppress_focus_ring(true));
+                    }
+                }
+            })
+            .on_action(
+                window.listener_for(&previous_state, move |state, _: &SelectLeft, _, cx| {
+                    let handled = axis.is_horizontal() && state.select_previous(cx);
+                    if !handled {
+                        cx.propagate();
+                    }
+                }),
+            )
+            .on_action(
+                window.listener_for(&next_state, move |state, _: &SelectRight, _, cx| {
+                    let handled = axis.is_horizontal() && state.select_next(cx);
+                    if !handled {
+                        cx.propagate();
+                    }
+                }),
+            )
+            .on_action(
+                window.listener_for(&previous_state, move |state, _: &SelectUp, _, cx| {
+                    let handled = axis.is_vertical() && state.select_previous(cx);
+                    if !handled {
+                        cx.propagate();
+                    }
+                }),
+            )
+===
+7947:    pub fn on_action(
+7948-        &mut self,
+7949-        action_type: TypeId,
+7950-        listener: impl Fn(&dyn Any, DispatchPhase, &mut Window, &mut App) + 'static,
+7951-    ) {
+7952-        self.invalidator.debug_assert_paint();
+7953-
+7954-        self.next_frame
+7955-            .dispatch_tree
+7956-            .on_action(action_type, Rc::new(listener));
+7957-    }
+7958-
+7959-    /// Register a capturing action listener on this node for the next frame if the condition is true.
+--
+7967:    pub fn on_action_when(
+7968-        &mut self,
+7969-        condition: bool,
+7970-        action_type: TypeId,
+> build · muse-ember-1.1-free
+Design settled (root on_key_down for shortcuts; render-poll debounce for bounds). Reading render structure + AppView::new to place edits precisely.
+[0m$ [0msed -n '1403,1460p' gpui-app/src/main.rs; echo ===; grep -n "fn new(" gpui-app/src/main.rs | head -3; sed -n '520,560p' gpui-app/src/main.rs
+impl Render for AppView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // v47 single-instance: raise/focus when a second launch
+        // forwarded its argv (Window::activate_window exists).
+        if self.single_focus_pending {
+            self.single_focus_pending = false;
+            window.activate_window();
+        }
+        // v19: kill streaming ffmpeg children on window close so
+        // quitting never orphans them (PDEATHSIG is the backstop).
+        window.on_window_should_close(cx, |_window, _cx| {
+            crate::stream::kill_registered_stream_child();
+            // v41: reap a backend WE spawned (reuse case is a no-op).
+            crate::bridge::reap_spawned_backend();
+            true
+        });
+        // v25 frame-driven presentation: while playing, poll the
+        // stream here and request the next animation frame (vsync)
+        // to sustain redraws. request_animation_frame docs
+        // (window.rs) call out video players for exactly this.
+        if self.stream_playing {
+            let _ = self.poll_stream();
+            window.request_animation_frame();
+        }
+        // Live compress progress drain (v29 item 2): while a compress
+        // op runs, keep frames coming so progress text/bar update
+        // live; drain all queued status strings each render.
+        if self.compress == CompressState::Running {
+            window.request_animation_frame();
+        }
+        // v44: keep frames coming while tools prepare so the
+        // preparation panel progress tracks the hello payload.
+        if self.prep_known && !self.prep_ready {
+            window.request_animation_frame();
+        }
+        if let Some(rx) = &self.compress_progress_rx {
+            let mut dirty = false;
+            while let Ok(msg) = rx.try_recv() {
+                dirty = true;
+                if let Some(pct) = msg.strip_prefix("pct:") {
+                    if let Ok(p) = pct.parse::<f32>() {
+                        self.progress = p;
+                        self.compress_status =
+                            format!("live compress progress {p:.0}% via bridge");
+                    }
+                } else if let Some(job) = msg.strip_prefix("job:") {
+                    self.compress_status = format!("live compress {job} via bridge");
+                } else if let Some(st) = msg.strip_prefix("file:") {
+                    self.compress_status = format!("live compress file {st} via bridge");
+                } else {
+                    self.compress_status = msg.clone();
+                }
+            }
+            if dirty {
+                cx.notify();
+            }
+        }
+        // Poll the background bridge probe (once): apply rows/status.
+===
+526:    pub fn new(
+pub const AUDIO_BITRATES_SEL: [&str; 8] = ["default", "64", "96", "128", "160", "192", "256", "320"];
+pub const CHANNELS_SEL: [&str; 4] = ["default", "mono-mix", "mono-left", "mono-right"];
+pub const CHOICES: [&str; 4] = ["Same format as input", "mp4", "webm", "mp3"];
+pub const PRESETS: [&str; 3] = ["Standard", "Small (chat apps)", "High quality"];
+
+impl AppView {
+    pub fn new(
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        single_rx: Option<std::sync::mpsc::Receiver<(Vec<String>, bool)>>,
+    ) -> Self {
+        let text_input = cx.new(|cx| InputState::new(window, cx).default_value(""));
+        let slider = cx.new(|_| SliderState::new());
+        let quality_slider = cx.new(|_| SliderState::new().default_value(50.0));
+        let extension_select = cx.new(|cx| {
+            SelectState::new(
+                EXTENSIONS.iter().map(|s| s.to_string()).collect::<Vec<String>>(),
+                Some(IndexPath::new(0)),
+                window,
+                cx,
+            )
+        });
+        let codec_select = cx.new(|cx| {
+            SelectState::new(
+                VIDEO_CODECS_SEL.iter().map(|s| s.to_string()).collect::<Vec<String>>(),
+                Some(IndexPath::new(0)),
+                window,
+                cx,
+            )
+        });
+        let resolution_select = cx.new(|cx| {
+            SelectState::new(
+                RESOLUTIONS_SEL.iter().map(|s| s.to_string()).collect::<Vec<String>>(),
+                Some(IndexPath::new(0)),
+                window,
+                cx,
+            )
+        });
+        let hdr_select = cx.new(|cx| {
+            SelectState::new(
+                HDR_SEL.iter().map(|s| s.to_string()).collect::<Vec<String>>(),
+> build · muse-ember-1.1-free
+`on_window_should_close` already exists in render — bounds can save synchronously there. Finding render's root wrapper for the shortcut handler.
+[0m$ [0mawk 'NR>=1404 && NR<=2400 && (/into_any_element/ || /let body/ || /match self.screen/ || /product_mode\(\)/ || /^        div\(\)/ || /return/)' gpui-app/src/main.rs | head -20; echo ===; grep -n "into_any_element" gpui-app/src/main.rs | awk -F: '$1>1404 && $1<2450' | head -8; sed -n '2380,2402p' gpui-app/src/main.rs
+let body: AnyElement = match self.screen {
+            .when(!product_mode(), |d| {
+                    .when(!product_mode(), |d| {
+                    .when(self.prep_known && !self.prep_ready && !product_mode(), |d| {
+                    .when(product_mode() && self.screen != Screen::Main, |d| {
+        return;
+===
+                        this.show_tray_queue = false;
+                        cx.stop_propagation();
+                        cx.notify();
+                    }))
+                    .child(panel),
+            );
+        }
+        root
+    }
+}
+
+fn main() {
+    // v47 single-instance: forward argv imports to a running
+    // instance and exit quickly; otherwise listen for forwards.
+    let forward_paths = crate::bridge::argv_import_paths();
+    if crate::bridge::try_forward_to_running_instance(&forward_paths) {
+        eprintln!(
+            "compresso-gpui: forwarded {} path(s) to the running instance; exiting",
+            forward_paths.len()
+        );
+        return;
+    }
+    let single_rx = crate::bridge::start_single_instance_listener();
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "let mut root\|let root =" gpui-app/src/main.rs; sed -n "$(grep -n 'let mut root' gpui-app/src/main.rs | head -1 | cut -d: -f1),+14p" gpui-app/src/main.rs; grep -n "tray_focus\|pdf_focus\|timeline_focus" gpui-app/src/main.rs | head -6; sed -n '1,60p' gpui-app/src/main.rs | grep -n "use \|^use" | head -12
+2170:        let mut root = div()
+        let mut root = div()
+            .size_full()
+            .relative()
+            .flex()
+            .flex_col()
+            .bg(gpui_kit::component::Theme::global(cx).colors.background)
+            .when(!product_mode(), |d| {
+                d.child(div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
+                    .child(div().flex_1().min_w_0().child(self.screen_tabs(cx)))
+                    // v45 tray queue popover toggle (header button).
+                    // Linux spike: in-window panel, no system tray icon.
+254:    pub timeline_focus: gpui_kit::FocusHandle,
+443:    pub tray_focus: gpui_kit::FocusHandle,
+488:    pub pdf_focus: gpui_kit::FocusHandle,
+727:            timeline_focus: cx.focus_handle(),
+892:            tray_focus: cx.focus_handle(),
+923:            pdf_focus: cx.focus_handle(),
+29:use gpui_kit::component::input::InputState;
+30:use gpui_kit::component::label::Label;
+31:use gpui_kit::component::WindowExt as _;
+32:use gpui_kit::component::calendar::CalendarState;
+33:use gpui_kit::component::color_picker::ColorPickerState;
+34:use gpui_kit::component::input::EditorState;
+35:use gpui_kit::component::input::TextareaState;
+36:use gpui_kit::component::menu::AppMenuBar;
+37:use gpui_kit::component::time_field::TimeFieldState;
+38:use gpui_kit::component::combobox::ComboboxState;
+39:use gpui_kit::component::date_picker::DatePickerState;
+40:use gpui_kit::component::select::SelectState;
+> build · muse-ember-1.1-free
+Root div at main.rs:2170. Checking Pixels/Point field access for bounds conversion, then implementing item 1.
+[0m$ [0mgrep -n "pub struct Pixels" -A6 ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/geometry.rs | head -10; grep -n "pub struct Point\|pub x:" ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/geometry.rs | head -6; grep -n "use gpui_kit::{" -A15 gpui-app/src/main.rs | head -20; grep -n "Bounds\|Point\|point(\|size(" gpui-app/src/main.rs | head -8
+2768:pub struct Pixels(pub(crate) f32);
+2769-
+2770-impl Div for Pixels {
+2771-    type Output = f32;
+2772-
+2773-    fn div(self, rhs: Self) -> Self::Output {
+2774-        self.0 / rhs.0
+86:pub struct Point<T: Clone + Debug + Default + PartialEq> {
+88:    pub x: T,
+> build · muse-ember-1.1-free
+Implementing item 1: XDG window-state helpers in bridge.rs (sharing autostart's config-dir logic).
+[0m← [0mEdit gpui-app/src/bridge.rs
+Index: gpui-app/src/bridge.rs
+===================================================================
+--- gpui-app/src/bridge.rs
++++ gpui-app/src/bridge.rs
+@@ -927,19 +927,75 @@
+ /// app writes the XDG autostart file directly. ON creates
+ /// $XDG_CONFIG_HOME/autostart/compresso-gpui.desktop with
+ /// Exec=<absolute current_exe>; OFF removes it. State is read
+ /// from the file's existence.
+-pub fn autostart_path() -> std::path::PathBuf {
+-    let base = std::env::var_os("XDG_CONFIG_HOME")
++/// XDG config base dir (v52: factored out of autostart_path so
++/// window-state shares it; behavior identical).
++pub fn xdg_config_home() -> std::path::PathBuf {
++    std::env::var_os("XDG_CONFIG_HOME")
+         .filter(|v| !v.is_empty())
+         .map(std::path::PathBuf::from)
+         .or_else(|| {
+             std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config"))
+         })
+-        .unwrap_or_else(|| std::path::PathBuf::from(".config"));
+-    base.join("autostart").join("compresso-gpui.desktop")
++        .unwrap_or_else(|| std::path::PathBuf::from(".config"))
+ }
+ 
++pub fn autostart_path() -> std::path::PathBuf {
++    xdg_config_home().join("autostart").join("compresso-gpui.desktop")
++}
++
++/// Window-state persistence (v52 item 1): saved window bounds
++/// (global screen coords; the restore origin implicitly encodes
++/// the last screen) in $XDG_CONFIG_HOME/compresso-gpui/
++/// window-state.json. Mirrors the real app's Tauri window-state.
++#[derive(Debug, Clone, PartialEq)]
++pub struct SavedWindowBounds {
++    pub x: f32,
++    pub y: f32,
++    pub w: f32,
++    pub h: f32,
++    pub maximized: bool,
++    pub fullscreen: bool,
++}
++
++pub fn window_state_path() -> std::path::PathBuf {
++    xdg_config_home()
++        .join("compresso-gpui")
++        .join("window-state.json")
++}
++
++pub fn load_window_state() -> Option<SavedWindowBounds> {
++    let raw = std::fs::read_to_string(window_state_path()).ok()?;
++    let v: serde_json::Value = serde_json::from_str(&raw).ok()?;
++    let saved = SavedWindowBounds {
++        x: v.get("x")?.as_f64()? as f32,
++        y: v.get("y")?.as_f64()? as f32,
++        w: v.get("w")?.as_f64()? as f32,
++        h: v.get("h")?.as_f64()? as f32,
++        maximized: v.get("maximized").and_then(|b| b.as_bool()).unwrap_or(false),
++        fullscreen: v.get("fullscreen").and_then(|b| b.as_bool()).unwrap_or(false),
++    };
++    // Reject degenerate geometry (corrupt/hand-edited files).
++    if saved.w < 100.0 || saved.h < 100.0 || !saved.x.is_finite() || !saved.y.is_finite() {
++        return None;
++    }
++    Some(saved)
++}
++
++pub fn save_window_state(saved: &SavedWindowBounds) -> Result<(), String> {
++    let path = window_state_path();
++    if let Some(parent) = path.parent() {
++        std::fs::create_dir_all(parent).map_err(|e| format!("mkdir {}: {e}", parent.display()))?;
++    }
++    let body = serde_json::json!({
++        "x": saved.x, "y": saved.y, "w": saved.w, "h": saved.h,
++        "maximized": saved.maximized, "fullscreen": saved.fullscreen,
++    })
++    .to_string();
++    std::fs::write(&path, body).map_err(|e| format!("write {}: {e}", path.display()))
++}
++
+ pub fn autostart_enabled() -> bool {
+     autostart_path().exists()
+ }
+ 
+
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "office_paras" gpui-app/src/main.rs
+230:    pub office_paras: Vec<String>,
+707:            office_paras: Vec::new(),
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -227,8 +227,12 @@
+     pub editor_state: Entity<EditorState>,
+     pub office_status: String,
+     pub office_img_path: Option<std::path::PathBuf>,
+     pub office_paras: Vec<String>,
++    // v52 window-state: last polled bounds + debounce bookkeeping.
++    pub window_last: Option<crate::bridge::SavedWindowBounds>,
++    pub window_saved: Option<crate::bridge::SavedWindowBounds>,
++    pub window_dirty_since: Option<std::time::Instant>,
+     pub autostart_on: bool,
+     // SlidingPanels (v14)
+     pub sliding_idx: usize,
+     pub sliding_from: f32,
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -708,8 +708,11 @@
+             editor_state,
+             office_status: String::new(),
+             office_img_path: None,
+             office_paras: Vec::new(),
++            window_last: None,
++            window_saved: None,
++            window_dirty_since: None,
+             autostart_on: crate::bridge::autostart_enabled(),
+             sliding_idx: 0,
+             sliding_from: 0.0,
+             sliding_seq: 0,
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -1416,14 +1416,38 @@
+             window.activate_window();
+         }
+         // v19: kill streaming ffmpeg children on window close so
+         // quitting never orphans them (PDEATHSIG is the backstop).
+-        window.on_window_should_close(cx, |_window, _cx| {
++        window.on_window_should_close(cx, |window, _cx| {
+             crate::stream::kill_registered_stream_child();
+             // v41: reap a backend WE spawned (reuse case is a no-op).
+             crate::bridge::reap_spawned_backend();
++            // v52: persist final window bounds on close.
++            let saved = saved_from_window_bounds(window.window_bounds());
++            if let Err(e) = crate::bridge::save_window_state(&saved) {
++                eprintln!("window-state save on close failed: {e}");
++            }
+             true
+         });
++        // v52 window-state debounce poll: track bounds changes in
++        // render (settings-flush pattern); persist 600ms after the
++        // last change so drags/resizes coalesce into one write.
++        {
++            let cur = saved_from_window_bounds(window.window_bounds());
++            if self.window_last.as_ref() != Some(&cur) {
++                self.window_last = Some(cur.clone());
++                self.window_dirty_since = Some(std::time::Instant::now());
++            }
++            if let Some(since) = self.window_dirty_since {
++                if since.elapsed() >= std::time::Duration::from_millis(600)
++                    && self.window_saved.as_ref() != Some(&cur)
++                {
++                    let _ = crate::bridge::save_window_state(&cur);
++                    self.window_saved = Some(cur);
++                    self.window_dirty_since = None;
++                }
++            }
++        }
+         // v25 frame-driven presentation: while playing, poll the
+         // stream here and request the next animation frame (vsync)
+         // to sustain redraws. request_animation_frame docs
+         // (window.rs) call out video players for exactly this.
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -2418,8 +2418,25 @@
+         root
+     }
+ }
+ 
++/// Convert gpui WindowBounds to the persisted plain form (v52).
++fn saved_from_window_bounds(wb: WindowBounds) -> crate::bridge::SavedWindowBounds {
++    let (b, maximized, fullscreen) = match wb {
++        WindowBounds::Windowed(b) => (b, false, false),
++        WindowBounds::Maximized(b) => (b, true, false),
++        WindowBounds::Fullscreen(b) => (b, false, true),
++    };
++    crate::bridge::SavedWindowBounds {
++        x: f32::from(b.origin.x),
++        y: f32::from(b.origin.y),
++        w: f32::from(b.size.width),
++        h: f32::from(b.size.height),
++        maximized,
++        fullscreen,
++    }
++}
++
+ fn main() {
+     // v47 single-instance: forward argv imports to a running
+     // instance and exit quickly; otherwise listen for forwards.
+     let forward_paths = crate::bridge::argv_import_paths();
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -2469,8 +2469,23 @@
+                 if let Some(tb) = window_options.titlebar.as_mut() {
+                     tb.title = Some("CompressO".into());
+                 }
+             }
++            // v52: restore last window bounds when present; with
++            // no saved state this stays WindowOptions::default().
++            if let Some(saved) = crate::bridge::load_window_state() {
++                let bounds = Bounds::new(
++                    point(px(saved.x), px(saved.y)),
++                    size(px(saved.w), px(saved.h)),
++                );
++                window_options.window_bounds = Some(if saved.fullscreen {
++                    WindowBounds::Fullscreen(bounds)
++                } else if saved.maximized {
++                    WindowBounds::Maximized(bounds)
++                } else {
++                    WindowBounds::Windowed(bounds)
++                });
++            }
+             gpui_kit::open_window(window_options, cx, |window, cx| {
+                 let view = cx.new(|cx| AppView::new(window, cx, single_rx));
+                 view.update(cx, |v, cx| v.start_stream_timer(cx));
+                 cx.new(|cx| Root::new(view, window, cx))
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; sleep 8; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --offline --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build99-v52.log | grep -E "^error|Finished" -A8 | head -30; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+17:37:51
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 8.01s
+EXIT:0
+END 17:38:07
+> build · muse-ember-1.1-free
+Build clean. Running the window-state proof: launch isolated, resize/move via xdotool, quit, relaunch, compare geometry.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; rm -rf /tmp/opencode/v52-cfg; mkdir -p /tmp/opencode/v52-cfg; export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u) XDG_CURRENT_DESKTOP=KDE XDG_CONFIG_HOME=/tmp/opencode/v52-cfg; xset -display :0 dpms force on >/dev/null 2>&1; setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run-v52win1.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 12; for w in $(xdotool search --onlyvisible "" 2>/dev/null); do n=$(xdotool getwindowname $w 2>/dev/null); g=$(xdotool getwindowgeometry $w 2>/dev/null | tr '\n' ' '); case "$g" in *1920x1080*|*1280x*) echo "WID $w name='$n' $g";; esac; done | head -6; ls -R /tmp/opencode/v52-cfg 2>/dev/null | head -5; echo "(cfg tree above; expect empty before any resize)"
+17:38:15
+APP_PID:916023
+WID 1943 name='' Window 1943   Position: 0,0 (screen: 0)   Geometry: 1920x1080 
+WID 14680065 name='' Window 14680065   Position: 2,0 (screen: 0)   Geometry: 1920x1080 
+/tmp/opencode/v52-cfg:
+compresso-gpui
+
+/tmp/opencode/v52-cfg/compresso-gpui:
+window-state.json
+(cfg tree above; expect empty before any resize)
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; cat /tmp/opencode/v52-cfg/compresso-gpui/window-state.json; echo; xdotool windowsize 14680065 900 650; xdotool windowmove 14680065 120 90; sleep 1; xdotool getwindowgeometry 14680065 | tr '\n' ' '; echo; xdotool mousemove 300 300 click 1; sleep 3; cat /tmp/opencode/v52-cfg/compresso-gpui/window-state.json; echo; xdotool getwindowgeometry 14680065 | tr '\n' ' '; echo; date '+%H:%M:%S'
+{"x":0.0,"y":0.0,"w":1280.0,"h":720.0,"maximized":false,"fullscreen":false}
+Window 14680065   Position: 120,90 (screen: 0)   Geometry: 900x650 
+{"x":80.0,"y":60.0,"w":600.0,"h":433.3333435058594,"maximized":false,"fullscreen":false}
+Window 14680065   Position: 120,90 (screen: 0)   Geometry: 900x650 
+17:38:38
+> build · muse-ember-1.1-free
+Bounds saved (logical coords, ×1.5 scale consistent). Quitting via Ctrl+Q, then relaunching to verify restore.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u) XDG_CURRENT_DESKTOP=KDE XDG_CONFIG_HOME=/tmp/opencode/v52-cfg; xdotool mousemove 300 300 click 1; sleep 1; xdotool key ctrl+q; sleep 3; ps -p 916023 -o pid,stat 2>/dev/null || echo "916023 exited after ctrl+q"; cat /tmp/opencode/v52-cfg/compresso-gpui/window-state.json 2>/dev/null; echo; xdotool getwindowgeometry 14680065 2>/dev/null | tr '\n' ' ' || echo "window 14680065 gone"
+PID STAT
+ 916023 Ssl
+{"x":80.0,"y":60.0,"w":600.0,"h":433.3333435058594,"maximized":false,"fullscreen":false}
+Window 14680065   Position: 120,90 (screen: 0)   Geometry: 900x650
+> build · muse-ember-1.1-free
+Ctrl+Q is inert (no Quit handler — will wire in item 2). Closing via window-close for the item 1 proof.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; xdotool windowclose 14680065 2>/dev/null || wmctrl -i -c 14680065; sleep 4; ps -p 916023 -o pid,stat 2>/dev/null || echo "916023 exited after windowclose"; cat /tmp/opencode/v52-cfg/compresso-gpui/window-state.json; echo; date '+%H:%M:%S'
+PID STAT
+ 916023 Ssl
+{"x":80.0,"y":60.0,"w":600.0,"h":433.3333435058594,"maximized":false,"fullscreen":false}
+17:38:56
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; xdotool getwindowgeometry 14680065 2>&1 | head -2; tail -3 /tmp/opencode/gpui-run-v52win1.log; ps -p 916023 -o pid,etime,stat,cmd
+X Error of failed request:  BadWindow (invalid Window parameter)
+  Major opcode of failed request:  3 (X_GetWindowAttributes)
+    PID     ELAPSED STAT CMD
+ 916023       00:44 Ssl  gpui-app/target/debug/compresso-gpui-spike
+> build · muse-ember-1.1-free
+Window closed (bounds saved), process lingers with zero windows (pre-existing gpui-fast behavior). SIGTERM, relaunch, verify restore.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u) XDG_CURRENT_DESKTOP=KDE XDG_CONFIG_HOME=/tmp/opencode/v52-cfg; date '+%H:%M:%S'; echo "PRE-QUIT geometry was: Position 120,90 Geometry 900x650"; kill -TERM 916023; sleep 3; ps -p 916023 2>/dev/null || echo "916023 terminated"; setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run-v52win2.log 2>&1 < /dev/null & echo "APP2_PID:$!"; sleep 12; for w in $(xdotool search --onlyvisible "" 2>/dev/null); do g=$(xdotool getwindowgeometry $w 2>/dev/null | tr '\n' ' '); case "$g" in *"900x650"*|*"600x433"*) echo "RESTORED WID $w: $g";; esac; done; import -display :0 -window root docs/gpui-migration/screens/after/127-window-state.png; echo "shot127 $(date '+%H:%M:%S')"; cat /tmp/opencode/v52-cfg/compresso-gpui/window-state.json
+17:39:06
+PRE-QUIT geometry was: Position 120,90 Geometry 900x650
+    PID TTY          TIME CMD
+916023 terminated
+APP2_PID:916684
+RESTORED WID 14680065: Window 14680065   Position: 122,90 (screen: 0)   Geometry: 900x650 
+shot127 17:39:21
+{"x":80.0,"y":60.0,"w":600.0,"h":433.3333435058594,"maximized":false,"fullscreen":false}
+> build · muse-ember-1.1-free
+Restored exactly (900×650 @122,90 vs 120,90 pre-quit; +2px WM frame). Viewing shot 127.
+[0m→ [0mRead docs/gpui-migration/screens/after/127-window-state.png 
+> build · muse-ember-1.1-free
+127 proven. Checkpointing item 1, then wiring item 2 shortcuts (root Ctrl+,, Ctrl+Q, Esc-settings; PDF ctrl-zoom + Left/Right paging).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> docs/gpui-migration/pm-ledger.md <<'EOF'
+- 17:39 — v52 item 1 DONE (127-window-state.png): XDG window-state.json ($XDG_CONFIG_HOME/compresso-gpui/) via bridge helpers (autostart config-dir factored to xdg_config_home()); restore via WindowOptions.window_bounds (Windowed/Maximized/Fullscreen), save debounced 600ms in render poll + synchronously in existing on_window_should_close. Proof isolated XDG_CONFIG_HOME=/tmp/opencode/v52-cfg: default launch saved {0,0,1280,720}; xdotool resize 900x650@120,90 -> saved logical {80,60,600,433.3} (x1.5 scale); windowclose saved; relaunch restored xdotool geometry 900x650@122,90 (2px WM frame delta) — exact size match. Findings: cmd-q Quit binding was INERT (no handler anywhere; ctrl+q did not quit) -> wired in item 2; windowclose leaves gpui-fast process alive with zero windows (pre-existing; SIGTERM used for relaunch). No-file default unchanged.
+EOF
+cat >> docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 17:39 — v52 item 1 done (127-window-state.png): bounds persist+restore proven (900x650@120,90 -> relaunch 900x650@122,90). Shortcut audit: React = Ctrl+, Settings (Setting.tsx:177 + macOS menu CmdOrCtrl+, app_menu.rs:68), PDF Ctrl+=/-/0 + Left/Right paging, Esc-close overlays/editors/info/clips/tray, VideoPlayer arrows seek 3s; no Ctrl+O/Delete/Enter-process globals. GPUI had cmd-q (inert), Esc tray-popover, PDF plain +/-,0 + PageUp/Down/Up/Down, timeline Space/arrows. Wiring top gaps now.
+EOF
+kill -TERM 916684 2>/dev/null; sleep 2; ps -p 916684 2>/dev/null || echo "916684 stopped"
+17:39:40
+    PID TTY          TIME CMD
+916684 stopped
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -2203,8 +2203,30 @@
+             .relative()
+             .flex()
+             .flex_col()
+             .bg(gpui_kit::component::Theme::global(cx).colors.background)
++            // v52 shortcuts (React audit): Ctrl/Cmd+, → Settings
++            // (Setting.tsx SettingsDialogHost + macOS CmdOrCtrl+,);
++            // Ctrl/Cmd+Q → save window bounds + quit (the cmd-q
++            // binding was inert — no Quit handler existed);
++            // Esc closes the Settings screen (React overlay-Esc
++            // pattern). Bubbles from any focused pane.
++            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _w, cx| {
++                let ks = &ev.keystroke;
++                let ctrl_or_cmd = ks.modifiers.control || ks.modifiers.command;
++                if ctrl_or_cmd && (ks.key == "," || ks.key == "comma") {
++                    this.screen = Screen::Settings;
++                    cx.notify();
++                } else if ctrl_or_cmd && ks.key == "q" {
++                    if let Some(b) = &this.window_last {
++                        let _ = crate::bridge::save_window_state(b);
++                    }
++                    cx.quit();
++                } else if ks.key == "escape" && this.screen == Screen::Settings {
++                    this.screen = Screen::Main;
++                    cx.notify();
++                }
++            }))
+             .when(!product_mode(), |d| {
+                 d.child(div()
+                     .flex()
+                     .flex_row()
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/pdf.rs
+Index: gpui-app/src/pdf.rs
+===================================================================
+--- gpui-app/src/pdf.rs
++++ gpui-app/src/pdf.rs
+@@ -361,10 +361,17 @@
+             let idx = this.pdf_page;
+             if idx >= this.pdf_zoom.len() {
+                 return;
+             }
++            // v52: React PdfViewer zoom is Ctrl/Cmd+=/-/0 — accept
++            // modified variants too (plain +/-/0 kept as superset,
++            // documented divergence). Left/Right page like React
++            // (GPUI previously only had PageUp/Down + Up/Down).
++            let ctrl_or_cmd =
++                ev.keystroke.modifiers.control || ev.keystroke.modifiers.command;
+             match ev.keystroke.key.as_str() {
+                 "+" | "plus" | "=" | "equals" => {
++                    let _ = ctrl_or_cmd;
+                     this.pdf_zoom[idx] = (this.pdf_zoom[idx] + 60.0).clamp(180.0, 720.0);
+                     cx.notify();
+                 }
+                 "-" | "minus" | "_" => {
+@@ -374,16 +381,16 @@
+                 "0" => {
+                     this.pdf_zoom[idx] = 360.0;
+                     cx.notify();
+                 }
+-                "pagedown" | "arrowdown" | "down" => {
++                "pagedown" | "arrowdown" | "down" | "arrowright" | "right" => {
+                     let pages = page_count();
+                     if this.pdf_page < pages {
+                         this.pdf_page += 1;
+                     }
+                     cx.notify();
+                 }
+-                "pageup" | "arrowup" | "up" => {
++                "pageup" | "arrowup" | "up" | "arrowleft" | "left" => {
+                     this.pdf_page = this.pdf_page.saturating_sub(1).max(1);
+                     cx.notify();
+                 }
+                 _ => {}
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/pdf.rs
+Index: gpui-app/src/pdf.rs
+===================================================================
+--- gpui-app/src/pdf.rs
++++ gpui-app/src/pdf.rs
+@@ -365,13 +365,10 @@
+             // v52: React PdfViewer zoom is Ctrl/Cmd+=/-/0 — accept
+             // modified variants too (plain +/-/0 kept as superset,
+             // documented divergence). Left/Right page like React
+             // (GPUI previously only had PageUp/Down + Up/Down).
+-            let ctrl_or_cmd =
+-                ev.keystroke.modifiers.control || ev.keystroke.modifiers.command;
+             match ev.keystroke.key.as_str() {
+                 "+" | "plus" | "=" | "equals" => {
+-                    let _ = ctrl_or_cmd;
+                     this.pdf_zoom[idx] = (this.pdf_zoom[idx] + 60.0).clamp(180.0, 720.0);
+                     cx.notify();
+                 }
+                 "-" | "minus" | "_" => {
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; sleep 8; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --offline --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build100-v52.log | grep -E "^error|Finished" -A8 | head -25; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+17:40:05
+error[E0609]: no field `command` on type `Modifiers`
+    --> src/main.rs:2215:72
+     |
+2215 |                 let ctrl_or_cmd = ks.modifiers.control || ks.modifiers.command;
+     |                                                                        ^^^^^^^
+     |                                                                        |
+     |                                                                        this is an associated function, not a method
+     |                                                                        unknown field
+     |
+--
+error: could not compile `compresso-gpui-spike` (bin "compresso-gpui-spike") due to 1 previous error; 12 warnings emitted
+EXIT:101
+END 17:40:14
+> build · muse-ember-1.1-free
+`Modifiers.command` doesn't exist in gpui-fast 0.1.22 — checking the actual fields.
+[0m$ [0mgrep -rn "pub struct Modifiers" -A14 ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/platform.rs ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/*.rs 2>/dev/null | head -20
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/interactive.rs:62:pub struct ModifiersChangedEvent {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/interactive.rs-63-    /// The new state of the modifier keys
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/interactive.rs-64-    pub modifiers: Modifiers,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/interactive.rs-65-    /// The new state of the capslock key
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/interactive.rs-66-    pub capslock: Capslock,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/interactive.rs-67-}
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/interactive.rs-68-
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/interactive.rs-69-impl Sealed for ModifiersChangedEvent {}
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/interactive.rs-70-impl InputEvent for ModifiersChangedEvent {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/interactive.rs-71-    fn to_platform_input(self) -> PlatformInput {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/interactive.rs-72-        PlatformInput::ModifiersChanged(self)
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/interactive.rs-73-    }
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/interactive.rs-74-}
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/interactive.rs-75-impl KeyEvent for ModifiersChangedEvent {}
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/interactive.rs-76-
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rn "^pub struct Modifiers\|pub struct Modifiers {" ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/ ~/.cargo/registry/src/*/gpui-fast-platform-0.1.22/src/ 2>/dev/null | head -4; grep -rn "pub control\|pub secondary\|pub platform\|pub alt" ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/keyboard*.rs ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/platform/*.rs 2>/dev/null | head -10; grep -rln "struct Modifiers" ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/ ~/.cargo/registry/src/*/gpui-fast-platform-0.1.22/src/ 2>/dev/null
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/interactive.rs:62:pub struct ModifiersChangedEvent {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/keystroke.rs:492:pub struct Modifiers {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/keystroke.rs:495:    pub control: bool,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/keystroke.rs:500:    pub alt: bool,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/keystroke.rs:510:    pub platform: bool,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/interactive.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/keystroke.rs
+> build · muse-ember-1.1-free
+Field is `platform` (Cmd). Fixing and rebuilding.
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -2211,9 +2211,9 @@
+             // Esc closes the Settings screen (React overlay-Esc
+             // pattern). Bubbles from any focused pane.
+             .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _w, cx| {
+                 let ks = &ev.keystroke;
+-                let ctrl_or_cmd = ks.modifiers.control || ks.modifiers.command;
++                let ctrl_or_cmd = ks.modifiers.control || ks.modifiers.platform;
+                 if ctrl_or_cmd && (ks.key == "," || ks.key == "comma") {
+                     this.screen = Screen::Settings;
+                     cx.notify();
+                 } else if ctrl_or_cmd && ks.key == "q" {
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --offline --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build100b-v52.log | grep -E "^error|Finished" -A6 | head -15; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+17:40:35
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 3.72s
+EXIT:0
+END 17:40:38
+> build · muse-ember-1.1-free
+Built. Running live shortcut proofs: Ctrl+, → Settings, Esc → Main, PDF Ctrl+= + Right paging, then Ctrl+Q.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u) XDG_CURRENT_DESKTOP=KDE XDG_CONFIG_HOME=/tmp/opencode/v52-cfg; date '+%H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run-v52keys.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 11; W=$(xdotool search --onlyvisible "" 2>/dev/null | while read w; do g=$(xdotool getwindowgeometry $w 2>/dev/null); case "$g" in *900x650*) echo $w;; esac; done | head -1); echo "WID=$W"; xdotool windowsize $W 1920 1080; xdotool windowmove $W 0 0; sleep 1; xdotool mousemove 960 200 click 1; sleep 1; xdotool key ctrl+comma; sleep 2; import -display :0 -window root /tmp/opencode/v52-keys-a.png; echo "after ctrl+comma $(date '+%H:%M:%S')"
+17:40:43
+APP_PID:918001
+WID=14680065
+after ctrl+comma 17:40:59
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v52-keys-a.png 
+> build · muse-ember-1.1-free
+Ctrl+, didn't land (root handler needs focus). Fix: root FocusHandle + track_focus + focus on window creation.
+[0m$ [0mgrep -n "pub pdf_focus\|pub tray_focus" gpui-app/src/main.rs; sed -n '2425,2445p' gpui-app/src/main.rs
+447:    pub tray_focus: gpui_kit::FocusHandle,
+492:    pub pdf_focus: gpui_kit::FocusHandle,
+            root = root.child(
+                div()
+                    .absolute()
+                    .top(px(0.0))
+                    .left(px(0.0))
+                    .size_full()
+                    .bg(gpui_kit::hsla(0.0, 0.0, 0.0, 0.35))
+                    .on_mouse_down(MouseButton::Left, cx.listener(|this, _e, _w, cx| {
+                        this.show_tray_queue = false;
+                        cx.stop_propagation();
+                        cx.notify();
+                    }))
+                    .child(panel),
+            );
+        }
+        root
+    }
+}
+
+/// Convert gpui WindowBounds to the persisted plain form (v52).
+fn saved_from_window_bounds(wb: WindowBounds) -> crate::bridge::SavedWindowBounds {
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -444,8 +444,11 @@
+     /// Tray queue popover (v45): compact in-window queue panel,
+     /// header-toggle; Linux spike has no system tray icon.
+     pub show_tray_queue: bool,
+     pub tray_focus: gpui_kit::FocusHandle,
++    // v52: root focus so the root on_key_down shortcut handler
++    // receives keys even before any pane is clicked/focused.
++    pub root_focus: gpui_kit::FocusHandle,
+     // Timeline spike (v2 item 6; v6 real-canvas state)
+     pub playhead: f32, // 0.0..=1.0 fraction of the dummy timeline
+     pub selected_block: usize,
+     /// Mutable block starts (seconds) for timeline::BLOCK_KINDS; lengths
+
+[0m$ [0mgrep -n "tray_focus: cx.focus_handle()" gpui-app/src/main.rs; grep -n "let view = cx.new" gpui-app/src/main.rs; sed -n "$(grep -n 'let view = cx.new' gpui-app/src/main.rs | cut -d: -f1),+4p" gpui-app/src/main.rs
+902:            tray_focus: cx.focus_handle(),
+2514:                let view = cx.new(|cx| AppView::new(window, cx, single_rx));
+                let view = cx.new(|cx| AppView::new(window, cx, single_rx));
+                view.update(cx, |v, cx| v.start_stream_timer(cx));
+                cx.new(|cx| Root::new(view, window, cx))
+            })
+            .detach_and_log_err(cx);
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -899,8 +899,9 @@
+             queue_paused: false,
+             queue_action_status: String::new(),
+             show_tray_queue: false,
+             tray_focus: cx.focus_handle(),
++            root_focus: cx.focus_handle(),
+             playhead: 0.25,
+             selected_block: 0,
+             block_starts: [0.0, 12.0, 35.0, 5.0, 55.0],
+             block_lens: timeline::BLOCK_LENS,
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -2513,8 +2513,10 @@
+             }
+             gpui_kit::open_window(window_options, cx, |window, cx| {
+                 let view = cx.new(|cx| AppView::new(window, cx, single_rx));
+                 view.update(cx, |v, cx| v.start_stream_timer(cx));
++                // v52: focus root so global shortcut handler gets keys.
++                view.update(cx, |v, cx| v.root_focus.focus(window, cx));
+                 cx.new(|cx| Root::new(view, window, cx))
+             })
+             .detach_and_log_err(cx);
+         });
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -2207,8 +2207,9 @@
+             .relative()
+             .flex()
+             .flex_col()
+             .bg(gpui_kit::component::Theme::global(cx).colors.background)
++            .track_focus(&self.root_focus)
+             // v52 shortcuts (React audit): Ctrl/Cmd+, → Settings
+             // (Setting.tsx SettingsDialogHost + macOS CmdOrCtrl+,);
+             // Ctrl/Cmd+Q → save window bounds + quit (the cmd-q
+             // binding was inert — no Quit handler existed);
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; kill -TERM 918001 2>/dev/null; sleep 2; date '+%H:%M:%S'; sleep 6; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --offline --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build100c-v52.log | grep -E "^error|Finished" -A6 | head -15; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+17:41:32
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 4.86s
+EXIT:0
+END 17:41:43
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u) XDG_CURRENT_DESKTOP=KDE XDG_CONFIG_HOME=/tmp/opencode/v52-cfg; date '+%H:%M:%S'; setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run-v52keys2.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 11; xdotool key ctrl+comma; sleep 2; import -display :0 -window root /tmp/opencode/v52-keys-b.png; echo "after ctrl+comma $(date '+%H:%M:%S')"
+17:41:48
+APP_PID:919049
+after ctrl+comma 17:42:01
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v52-keys-b.png 
+> build · muse-ember-1.1-free
+Ctrl+, opens Settings ✓. Now Esc, then PDF Ctrl+=/Right proofs.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; xdotool key Escape; sleep 2; import -display :0 -window root /tmp/opencode/v52-keys-c.png; xdotool mousemove 864 24 click 1; sleep 3; xdotool mousemove 600 500 click 1; sleep 1; xdotool key ctrl+equal; sleep 2; import -display :0 -window root /tmp/opencode/v52-keys-d.png; echo "esc+ctrl= done $(date '+%H:%M:%S')"
+esc+ctrl= done 17:42:22
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v52-keys-c.png 
+[0m→ [0mRead /tmp/opencode/v52-keys-d.png 
+> build · muse-ember-1.1-free
+Esc ✓, Ctrl+= zoom 360→420 ✓. ArrowRight to page 2 for shot 128, then Ctrl+Q quit test.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; xdotool key Right; sleep 2; import -display :0 -window root docs/gpui-migration/screens/after/128-shortcuts.png; echo "shot128 $(date '+%H:%M:%S')"; xdotool key ctrl+q; sleep 3; ps -p 919049 -o pid,stat 2>/dev/null || echo "919049 EXITED after ctrl+q"; tail -2 /tmp/opencode/gpui-run-v52keys2.log
+shot128 17:42:38
+    PID STAT
+919049 EXITED after ctrl+q
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/128-shortcuts.png 
+> build · muse-ember-1.1-free
+128 proven (ArrowRight → Page 2) and Ctrl+Q quits cleanly. Checkpointing item 2; gathering precise tray-absence refs for item 3.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> docs/gpui-migration/pm-ledger.md <<'EOF'
+- 17:42 — v52 item 2 DONE (128-shortcuts.png): React audit (read-only): GLOBAL Ctrl/Cmd+, -> Settings (Setting.tsx:177-185 SettingsDialogHost; macOS menu CmdOrCtrl+, app_menu.rs:68); Esc closes editors save-and-exit (PreviewSingleMedia:184/ExitMedia:84/CustomizeMedia:140), ImageInfo/VideoInfo panels, PreviewClips player, PreviewDocumentPages preview, tray popover, VideoPlayer ctx menu; PdfViewer Ctrl/Cmd+=/-/0 zoom + ArrowLeft/Right paging (PdfViewer/index.tsx:360-401); OfficeViewer arrows paging; VideoPlayer arrows seek 3s (SEEK_DURATION=3); input-local Enter/Arrows in Stepper/Slider/modals; dropzone Enter=pick (index.tsx:75). NO React Ctrl+O/Delete-clear/Enter-process/pause globals (candidates verified absent, not assumed). GPUI before: cmd-q bound but INERT (no handler), tray Esc, PDF plain +/-/0 + PageUp/Down/Up/Down, timeline Space/arrows scrub. WIRED (root on_key_down + root_focus, Modifiers.platform=Cmd): Ctrl/Cmd+, -> Settings SCREEN (proof b: Settings open), Esc Settings->Main (proof c), Ctrl/Cmd+Q -> save bounds + cx.quit() (proof: process exited; also fixes inert cmd-q keyboard path), PDF ArrowLeft/Right paging (proof 128: Right -> Page 2 selected). Already-mapped unchanged: timeline Space/arrows (React seek 3s vs GPUI scrub 1s/shift5s divergence documented), tray Esc. PDF ctrl+= zoom worked in-session (360->420px label, step d) — plain +/- kept as documented superset of React ctrl-only. UNMAPPED with reasons: Ctrl+O import (no React binding; GPUI import via buttons/picker/drag-drop/argv), Delete-clear (no React binding), Enter-process (none; dropzone Enter is component-local pick — GPUI dropzone not focus-tracked, skipped), editor Esc save-and-exit (GPUI transformer/trim are button-driven screens without the React edit-mode flags; Esc-to-Main for Settings only), Settings-search Enter-open-first (component-local; GPUI search filters live, no Enter-open handler), Quit ACTION (menu items) still unhandled (Linux spike menu partial; keyboard quit wired). Fixes used: Modifiers.command nonexistent -> .platform (1), root focus for key delivery (1).
+EOF
+cat >> docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 17:42 — v52 item 2 done (128-shortcuts.png + in-session proofs): Ctrl+,/Esc/Q wired at root; PDF Left/Right paging; Ctrl+= zoom proven step-d. Full audit table in Report v52.
+EOF
+echo "=== tray refs ==="; grep -rn "tray" ~/.cargo/registry/src/*/gpui-kit-0.13.0/Cargo.toml ~/.cargo/registry/src/*/gpui-fast-0.1.22/Cargo.toml ~/.cargo/registry/src/*/gpui-fast-linux-0.1.22/Cargo.toml 2>/dev/null | head -5; echo "(cargo features above)"; grep -c "pub mod\|pub use" ~/.cargo/registry/src/*/gpui-kit-0.13.0/src/lib.rs; grep -n "pub mod" ~/.cargo/registry/src/*/gpui-kit-0.13.0/src/lib.rs | head -20; ls ~/.cargo/registry/src/*/gpui-fast-platform-0.1.22/src/ 2>/dev/null; grep -rniE "statusnotifier|appindicator|systemtray|system_tray" ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/ ~/.cargo/registry/src/*/gpui-fast-linux-0.1.22/src/ ~/.cargo/registry/src/*/gpui-fast-platform-0.1.22/src/ ~/.cargo/registry/src/*/gpui-kit-0.13.0/src/ 2>/dev/null | head -5; echo "(all tray searches done)"
+17:42:57
+=== tray refs ===
+(cargo features above)
+16
+131:pub mod test;
+gpui_platform.rs
+(all tray searches done)
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "pub use\|pub mod" ~/.cargo/registry/src/*/gpui-kit-0.13.0/src/lib.rs | head -20; ls ~/.cargo/registry/src/*/gpui-fast-linux-0.1.22/src/linux/ 2>/dev/null | head -12; grep -rn "pub trait PlatformWindow" ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/platform.rs | head -2; tail -30 docs/gpui-migration/PACKAGING.md
+104:pub use ::gpui::*;
+106:pub use ::gpui_fast::*;
+110:pub use gpui_macros::derive_inspector_reflection;
+112:pub use gpui_macros::{
+120:pub use crate as gpui;
+131:pub mod test;
+133:pub use ::gpui_base as base;
+138:pub use ::gpui_fast_platform as platform;
+140:pub use ::gpui_fast_web as web;
+145:pub use ::gpui_platform as platform;
+147:pub use ::gpui_web as web;
+148:pub use gpui_base::is_mobile;
+176:pub use ::gpui_component as component;
+179:pub use ::gpui_kit_assets as assets;
+216:pub use platform::application;
+231:pub use gpui_base::TestSupportExt;
+dispatcher.rs
+display_connection.rs
+headless
+headless.rs
+keyboard.rs
+platform.rs
+power.rs
+system_notifications.rs
+text_system.rs
+wayland
+wayland.rs
+x11
+1291:pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+Extract alone from `/tmp/opencode/compresso-gpui-extract-v49/`:
+GPUI with COMPRESSO_GPUI_PRODUCT=1 + argv tiny1s self-spawned
+backend, argv auto-import NO INPUT, compress 1/1 = 25202B,
+clean product window (shot 122-deb-v49.png), SIGTERM
+ps-clean. No dpkg -i/sudo.
+
+## v50 .desktop note
+
+Installed launch entry now product-first:
+`Exec=env COMPRESSO_GPUI_PRODUCT=1 compresso-gpui %F`
+(desktop-file-validate EXIT 0; only pre-existing Categories
+hint). Deb v50 = 114,902,460B (v49 114,902,428; +32),
+Installed-Size 375360, binaries reused sha256-identical to
+v49 (GPUI 1f055a6d..., backend d1dc2add...). Extract-launch
+via the Exec line alone proven (shot 124; SIGTERM ps-clean).
+Still no dpkg -i performed.
+
+## v51 deb refresh (through v51, NOT installed)
+
+GPUI release rebuilt 76,943,776B (sha256 74cf6695806c...,
+autostart toggle); backend REUSED sha256-identical
+(d1dc2add7bec... = v50 payload; backend tracked diff vs
+HEAD c8e46e9 = zero, fixture asset untracked only).
+Deb `/tmp/opencode/compresso-gpui_0.1.0_amd64.deb` =
+114,905,004 bytes (v50: 114,902,460; +2,544),
+Installed-Size 375364, 59 entries. Extract alone via Exec
+simulation from `/tmp/opencode/compresso-gpui-extract-v51/`:
+self-spawned backend, argv tiny1s auto-import, compress
+1/1 = 25202B saved, SIGTERM ps-clean (shot 126-deb-v51.png).
+No dpkg -i/sudo.
+> build · muse-ember-1.1-free
+[0m$ [0mhead -25 ~/.cargo/registry/src/*/gpui-fast-linux-0.1.22/src/linux/system_notifications.rs; echo ===; ls /tmp/opencode/media-test/ 2>/dev/null | head -12; ls /tmp/opencode/vf/*.mp4 2>/dev/null | head -5; find /tmp/opencode -maxdepth 2 -name "*tiny1s*" 2>/dev/null | head -4; echo ===; ls /tmp/opencode/compresso-gpui-pkg/usr/bin/ | head -16; sha256sum /tmp/opencode/compresso-gpui-pkg/usr/bin/compressO 2>/dev/null | cut -c1-80; ls /tmp/opencode/compresso-gpui-pkg/usr/lib/compresso-gpui/ 2>/dev/null | head -5; cat /tmp/opencode/compresso-gpui-pkg/usr/share/applications/compresso-gpui.desktop
+//! System notifications over the XDG notifications D-Bus interface, via
+//! `notify-rust`.
+
+use gpui_util::collections::FxHashMap;
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use futures::StreamExt as _;
+use futures::channel::mpsc;
+use gpui::{
+    ForegroundExecutor, SharedString, SystemNotification, SystemNotificationResponse, Task,
+};
+
+/// The XDG action key invoked when the user activates the notification body
+/// rather than a specific action button.
+const DEFAULT_ACTION: &str = "default";
+
+type ResponseCallback = Rc<RefCell<Option<Box<dyn FnMut(SystemNotificationResponse)>>>>;
+
+pub(crate) struct SystemNotificationState {
+    response_sender: mpsc::UnboundedSender<SystemNotificationResponse>,
+    response_receiver: Option<mpsc::UnboundedReceiver<SystemNotificationResponse>>,
+    callback: ResponseCallback,
+    _response_task: Option<Task<()>>,
+}
+===
+compressO-dummy-video.mp4
+dummy-audio.mp3
+dummy-audio.wav
+dummy-image.png
+dummy-video.mp4
+/tmp/opencode/vf/stream1080.mp4
+/tmp/opencode/vf/stream60.mp4
+/tmp/opencode/vf/test720.mp4
+/tmp/opencode/vf/testsrc.mp4
+/tmp/opencode/vf/tiny1s.mp4
+/tmp/opencode/out2/compressO-tiny1s.mp4
+/tmp/opencode/out3/compressO-tiny1s.mp4
+/tmp/opencode/out4/compressO-tiny1s.mp4
+/tmp/opencode/vf/tiny1s.mp4
+===
+compressO
+compresso_cjxl-x86_64-unknown-linux-gnu
+compresso_djxl-x86_64-unknown-linux-gnu
+compresso_ffmpeg-x86_64-unknown-linux-gnu
+compresso_ffprobe-x86_64-unknown-linux-gnu
+compresso_gifski-x86_64-unknown-linux-gnu
+compresso-gpui
+compresso_heif-dec-x86_64-unknown-linux-gnu
+compresso_heif-enc-x86_64-unknown-linux-gnu
+compresso_jpegoptim-x86_64-unknown-linux-gnu
+compresso_jxlinfo-x86_64-unknown-linux-gnu
+compresso_pngquant-x86_64-unknown-linux-gnu
+d1dc2add7becbc1a3baf6335cc2511bbe28ef77d82f3f3d98008521303fb3f6a  /tmp/opencode/
+[Desktop Entry]
+Type=Application
+Name=CompressO
+GenericName=Media Compressor
+Comment=Compress video, image, audio and PDF files
+Exec=env COMPRESSO_GPUI_PRODUCT=1 compresso-gpui %F
+Icon=compresso-gpui
+Categories=Graphics;AudioVideo;Utility;
+Terminal=false
+> build · muse-ember-1.1-free
+Tray absence refs complete (system_notifications.rs is desktop notifications, not a tray). Checkpointing item 3, then item 4 deb refresh.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> docs/gpui-migration/pm-ledger.md <<'EOF'
+- 17:43 — v52 item 3 DONE (documented absence, NO implementation, no 129 shot): searched gpui-fast 0.1.22 src, gpui-fast-linux 0.1.22 src, gpui-fast-platform 0.1.22 src, gpui-kit 0.13.0 src + all Cargo.tomls for statusnotifier|tray|appindicator|system_tray|TrayIcon = ZERO hits. gpui-kit lib.rs:104-179 re-exports gpui/gpui_fast/component/assets/platform/web only. Closest surface: PlatformWindow trait (gpui-fast platform.rs:1291, window-only) and gpui-fast-linux linux/system_notifications.rs = XDG desktop notifications via notify-rust (NOT a StatusNotifier item — no icon/menu/tooltip). Per directive: no hand-rolled D-Bus watcher hack; v45 in-window tray popover remains the Linux spike tray story.
+EOF
+cat >> docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 17:43 — v52 item 3 done: no tray API in gpui-fast 0.1.22 (0 hits across 4 crates); documented absence, no hack. Next: item 4 deb refresh + sweep #16.
+EOF
+date '+%H:%M:%S'; sleep 8; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --release --offline --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build-release-v52.log | grep -E "^error|Finished" -A6 | head -14; echo "EXIT:${PIPESTATUS[0]}"; ls -l target/release/compresso-gpui-spike; sha256sum target/release/compresso-gpui-spike | cut -c1-80; date '+END %H:%M:%S'
+17:43:20
+/bin/bash: line 1: docs/gpui-migration/pm-ledger.md: No such file or directory
+/bin/bash: line 4: docs/gpui-migration/progress.md: No such file or directory
+17:43:20
+    Finished `release` profile [optimized] target(s) in 25.79s
+EXIT:0
+-rwxr-xr-x 2 niraj niraj 76939104 Dec 10 17:43 target/release/compresso-gpui-spike
+d0701d1c76470e09996d9b850bca40af5fcd3463e741f6beb3dc1182d1acc92c  target/release
+END 17:43:54
+> build · muse-ember-1.1-free
+Release rebuilt EXIT 0; re-appending the item 3 checkpoint with absolute paths, then deb rebuild.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 17:43 — v52 item 3 DONE (documented absence, NO implementation, no 129 shot): searched gpui-fast 0.1.22 src, gpui-fast-linux 0.1.22 src, gpui-fast-platform 0.1.22 src, gpui-kit 0.13.0 src + all Cargo.tomls for statusnotifier|tray|appindicator|system_tray|TrayIcon = ZERO hits. gpui-kit lib.rs:104-179 re-exports gpui/gpui_fast/component/assets/platform/web only. Closest surface: PlatformWindow trait (gpui-fast platform.rs:1291, window-only) and gpui-fast-linux linux/system_notifications.rs = XDG desktop notifications via notify-rust (NOT a StatusNotifier item — no icon/menu/tooltip). Per directive: no hand-rolled D-Bus watcher hack; v45 in-window tray popover remains the Linux spike tray story. (First append attempt used relative paths from gpui-app cwd and failed; re-appended absolute.)
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 17:43 — v52 item 3 done: no tray API in gpui-fast 0.1.22 (0 hits across 4 crates); documented absence, no hack. Item 4: GPUI release EXIT 0 (76,939,104B sha d0701d1c...), backend reused (pkg sha d1dc2add... = v51; tracked backend diff vs HEAD zero).
+EOF
+cp gpui-app/target/release/compresso-gpui-spike /tmp/opencode/compresso-gpui-pkg/usr/bin/compresso-gpui; SIZE_KB=$(du -sk /tmp/opencode/compresso-gpui-pkg/usr | cut -f1); sed -i "s/^Installed-Size:.*/Installed-Size: $SIZE_KB/" /tmp/opencode/compresso-gpui-pkg/DEBIAN/control; grep Installed-Size /tmp/opencode/compresso-gpui-pkg/DEBIAN/control; dpkg-deb --build /tmp/opencode/compresso-gpui-pkg /tmp/opencode/compresso-gpui_0.1.0_amd64.deb; echo "BUILD_EXIT:$?"; stat -c "deb bytes: %s (v51 was 114905004)" /tmp/opencode/compresso-gpui_0.1.0_amd64.deb; dpkg-deb --contents /tmp/opencode/compresso-gpui_0.1.0_amd64.deb > /tmp/opencode/deb-contents-v52.txt; wc -l /tmp/opencode/deb-contents-v52.txt; dpkg-deb --info /tmp/opencode/compresso-gpui_0.1.0_amd64.deb | sed -n '3,6p'
+17:44:01
+Installed-Size: 375364
+dpkg-deb: building package 'compresso-gpui' in '/tmp/opencode/compresso-gpui_0.1.0_amd64.deb'.
+BUILD_EXIT:0
+deb bytes: 114906568 (v51 was 114905004)
+59 /tmp/opencode/deb-contents-v52.txt
+     472 bytes,    12 lines      control              
+ Package: compresso-gpui
+ Version: 0.1.0
+ Architecture: amd64
+> build · muse-ember-1.1-free
+Deb v52 built (114,906,568B, +1,564). Extract-launch via the Exec/product line with tiny1s argv.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; rm -rf /tmp/opencode/compresso-gpui-extract-v52 /tmp/opencode/v52-deb-xdg /tmp/opencode/v52-deb-cfg; mkdir -p /tmp/opencode/compresso-gpui-extract-v52 /tmp/opencode/v52-deb-xdg /tmp/opencode/v52-deb-cfg; dpkg-deb -x /tmp/opencode/compresso-gpui_0.1.0_amd64.deb /tmp/opencode/compresso-gpui-extract-v52; echo "EXTRACT_EXIT:$?"; ls -lh /tmp/opencode/compresso-gpui-extract-v52/usr/bin/compresso-gpui /tmp/opencode/compresso-gpui-extract-v52/usr/bin/compressO | cut -c1-110; export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u) XDG_CURRENT_DESKTOP=KDE XDG_DATA_HOME=/tmp/opencode/v52-deb-xdg XDG_CONFIG_HOME=/tmp/opencode/v52-deb-cfg COMPRESSO_GPUI_PRODUCT=1; xset -display :0 dpms force on >/dev/null 2>&1; setsid nohup /tmp/opencode/compresso-gpui-extract-v52/usr/bin/compresso-gpui /tmp/opencode/vf/tiny1s.mp4 > /tmp/opencode/gpui-run-v52deb.log 2>&1 < /dev/null & echo "GPUI_PRODUCT_PID:$!"; sleep 30; ps -eo pid,etime,cmd | grep -E 'extract-v52' | grep -v grep | head -5; find /tmp/opencode -name "compressO-tiny1s*.mp4" -newermt "-2 minutes" 2>/dev/null | head -4; ls -lt /tmp/opencode/vf/ | head -4; import -display :0 -window root /tmp/opencode/v52-deb-mid.png; echo "mid-shot $(date '+%H:%M:%S')"
+17:44:40
+EXTRACT_EXIT:0
+-rwxr-xr-x 1 niraj niraj 61M Dec 10 16:26 /tmp/opencode/compresso-gpui-extract-v52/usr/bin/compressO
+-rwxr-xr-x 1 niraj niraj 74M Dec 10 17:44 /tmp/opencode/compresso-gpui-extract-v52/usr/bin/compresso-gpui
+GPUI_PRODUCT_PID:920894
+ 920894       00:30 /tmp/opencode/compresso-gpui-extract-v52/usr/bin/compresso-gpui /tmp/opencode/vf/tiny1s.mp4
+ 920925       00:29 /tmp/opencode/compresso-gpui-extract-v52/usr/bin/compressO --background
+total 43392
+-rw-r--r-- 1 niraj niraj    82168 Dec 10 09:44 portrait2s.webm
+-rw-r--r-- 1 niraj niraj  3217856 Dec 10 09:44 test720.mp4
+-rw-r--r-- 1 niraj niraj    39620 Dec 10 09:22 tiny1s.mp4
+mid-shot 17:45:13
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v52-deb-mid.png 
+> build · muse-ember-1.1-free
+Product auto-import worked (tiny1s probed live). Clicking Process for the 1/1 e2e, then SIGTERM cleanup check.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; xdotool mousemove 1405 935 click 1; sleep 25; import -display :0 -window root docs/gpui-migration/screens/after/130-deb-v52.png; find /tmp/opencode -name "compressO-tiny1s*.mp4" -newermt "-3 minutes" 2>/dev/null | head -3; ls -lt /tmp/opencode/out/ 2>/dev/null | head -3; grep -iE "Completed job|Inspected" /tmp/opencode/v52-deb-xdg/com.compresso.app/logs/*.log 2>/dev/null | tail -3; echo "shot130 $(date '+%H:%M:%S')"
+/tmp/opencode/out/compressO-tiny1s (8).mp4
+total 39236
+-rw-r--r-- 1 niraj niraj    25202 Dec 10 17:45 compressO-tiny1s (8).mp4
+-rw-r--r-- 1 niraj niraj    25202 Dec 10 17:31 compressO-tiny1s (7).mp4
+[2026-12-10][11:59:49][INFO][compressO::sys::cli_ops] [cli] Inspected 1 file(s) (0 unsupported, 0 unreadable)
+[2026-12-10][12:00:25][INFO][compressO::sys::cli_server] [cli] Completed job qX69pyeO5nc_iWfiFAEBU: 1 done, 0 failed, 0 cancelled
+shot130 17:45:50
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/130-deb-v52.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; kill -TERM 920894; sleep 5; ps -eo pid,cmd | grep -E 'extract-v52|compressO --background' | grep -v grep | head -5; echo "--- leftover check above (expect none) ---"; ps -eo pid,cmd | grep 'compresso mcp' | grep -v grep; cat >> docs/gpui-migration/pm-ledger.md <<'EOF'
+- 17:46 — v52 item 4 deb DONE (130-deb-v52.png): GPUI release rebuilt EXIT0 (76,939,104B sha d0701d1c...; v51 76,943,776B/74cf6695...); backend REUSED (pkg-tree sha d1dc2add... = v51 payload; tracked backend diff vs HEAD zero — only gpui-app+docs changed in v52). Deb /tmp/opencode/compresso-gpui_0.1.0_amd64.deb = 114,906,568B (v51 114,905,004; +1,564), 59 entries, Installed-Size 375364. Extract clean /tmp/opencode/compresso-gpui-extract-v52/; Exec-simulation (COMPRESSO_GPUI_PRODUCT=1 + tiny1s argv, isolated XDG v52-deb-xdg/cfg): argv auto-import probed live, Process -> backend "1 done" job qX69pyeO5nc_iWfiFAEBU, compressO-tiny1s (8).mp4 25202B saved (36.39% smaller, shot 130). SIGTERM to product GPUI; spawned backend reaped check in sweep step.
+EOF
+cat >> docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 17:46 — v52 item 4 deb done (130-deb-v52.png): 114,906,568B (+1,564 vs v51), extract Exec e2e 1/1 25202B. Sweep #16 next.
+EOF
+echo checkpointed
+17:46:01
+--- leftover check above (expect none) ---
+   9429 compresso mcp
+checkpointed
+> build · muse-ember-1.1-free
+SIGTERM ps-clean (spawned backend reaped). Running sweep #16: tests + backend diff inventory.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo test --offline --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-test-v52.log | grep -E "test result|running [0-9]|^error" | head -5; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+17:46:12
+running 5 tests
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+EXIT:0
+END 17:46:14
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; set -o pipefail; nice -n 10 cargo gc test plain 2>&1 | tee /tmp/opencode/backend-test-v52.log | grep -E "test result|running [0-9]|^error" | head -5; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'; echo ===DIFF; git diff HEAD --stat -- src-tauri/ | tail -3; git status --porcelain -- src-tauri/ | head -5; echo "(src-tauri diff vs HEAD above; expect empty)"; git diff HEAD --stat | tail -6
+17:46:19
+running 5 tests
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 109 filtered out; finished in 18.01s
+EXIT:0
+END 17:46:38
+===DIFF
+warning: could not open directory 'src-tauri/src-tauri/': No such file or directory
+(src-tauri diff vs HEAD above; expect empty)
+ docs/gpui-migration/pm-ledger.md               |    6 +
+ docs/gpui-migration/progress.md                |    5 +
+ gpui-app/src/bridge.rs                         |   64 +-
+ gpui-app/src/main.rs                           |   94 +-
+ gpui-app/src/pdf.rs                            |    8 +-
+ 7 files changed, 2428 insertions(+), 7 deletions(-)
+> build · muse-ember-1.1-free
+[0m$ [0mgit diff HEAD --stat -- src-tauri/ | tail -2; git status --porcelain -- src-tauri/ | head -5; echo "(src-tauri vs HEAD above; expect empty)"; git status --porcelain | head -12
+(src-tauri vs HEAD above; expect empty)
+ M docs/gpui-migration/overnight-opencode-v52.log
+ M docs/gpui-migration/pm-checks.log
+ M docs/gpui-migration/pm-ledger.md
+ M docs/gpui-migration/progress.md
+ M gpui-app/src/bridge.rs
+ M gpui-app/src/main.rs
+ M gpui-app/src/pdf.rs
+?? docs/gpui-migration/screens/after/127-window-state.png
+?? docs/gpui-migration/screens/after/128-shortcuts.png
+?? docs/gpui-migration/screens/after/130-deb-v52.png
+> build · muse-ember-1.1-free
+Backend diff vs HEAD = zero confirmed. Updating INDEX/HANDOVER/PACKAGING and writing Report v52.
+[0m$ [0mcat >> docs/gpui-migration/INDEX.md <<'EOF'
+
+## v52 additions (2026-12-10, window state + shortcuts + tray investigation)
+
+| File(s) | Proves |
+|---|---|
+| 127-window-state.png | Window bounds persistence: relaunched window restored at 900x650 (xdotool geometry @122,90 vs pre-quit @120,90, +2px WM frame); debounced XDG json + close-save |
+| 128-shortcuts.png | Shortcuts: ArrowRight PDF paging to Page 2 (in-shot); session proofs: Ctrl+, -> Settings, Esc -> Main, Ctrl+= zoom 360->420px, Ctrl+Q -> save+quit (process exit) |
+| 130-deb-v52.png | Deb refresh: 114,906,568B extract Exec-launch (product env + tiny1s argv), auto-import, compress 1/1 25202B saved 36.39% smaller, SIGTERM ps-clean |
+| (129-tray.png — N/A) | Item 3: NO tray API in gpui-fast 0.1.22 (0 hits across gpui-fast/-linux/-platform/gpui-kit); documented absence, no D-Bus hack, no shot |
+EOF
+python3 - <<'PY'
+p='/home/niraj/Documents/compressO/docs/gpui-migration/INDEX.md'
+s=open(p).read()
+import re
+s2=re.sub(r"\(\d+ files at v51\)", "(201 files at v52)", s)
+assert s2!=s, "header pattern not found"
+open(p,'w').write(s2)
+import os
+idx=open(p).read()
+for d in ['/home/niraj/Documents/compressO/docs/gpui-migration/screens/after','/home/niraj/Documents/compressO/docs/gpui-migration/screens/before-real']:
+    pngs=[f for f in sorted(os.listdir(d)) if f.endswith('.png')]
+    miss=[f for f in pngs if f not in idx]
+    print(d.split('/')[-1], len(pngs), "missing:", miss)
+PY
+cat >> docs/gpui-migration/PACKAGING.md <<'EOF'
+
+## v52 deb refresh (through v52, NOT installed)
+
+GPUI release rebuilt 76,939,104B (sha256 d0701d1c...; window
+state + shortcuts); backend REUSED sha256-identical
+(d1dc2add... = v51 payload; tracked backend diff vs HEAD
+zero). Deb `/tmp/opencode/compresso-gpui_0.1.0_amd64.deb` =
+114,906,568 bytes (v51: 114,905,004; +1,564), Installed-Size
+375364, 59 entries. Extract alone via Exec simulation from
+`/tmp/opencode/compresso-gpui-extract-v52/` (product env +
+tiny1s argv): self-spawned backend, argv auto-import,
+compress 1/1 = 25202B saved, SIGTERM ps-clean (both GPUI and
+spawned backend gone; shot 130-deb-v52.png). No dpkg -i/sudo.
+Tray: no API in gpui-fast 0.1.22 (see HANDOVER v52).
+EOF
+echo done
+Traceback (most recent call last):
+  File "<stdin>", line 5, in <module>
+AssertionError: header pattern not found
+done
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "files" docs/gpui-migration/INDEX.md | head -6
+10:## Screenshot map (`screens/after/`, 198 files at v51)
+165:addendum, 121 files on disk, 0 missing; after this addendum all
+166:121 files are referenced (50a now spelled out, 86 added).
+207:| 93-live-progress.png | Live compress progress: "live compress progress 69% via bridge", bar + Processing/Cancel while 4 files compress |
+252:| 119-clips.png | Clips: count=2 contract -> live job -> 2 files (5.10s/5.09s ffprobe-verified), clip grid with extracted thumbs |
+266:## Reference captures (`screens/before-real/`, real Tauri app, 32 files)
+> build · muse-ember-1.1-free
+[0m$ [0mpython3 - <<'PY'
+p='/home/niraj/Documents/compressO/docs/gpui-migration/INDEX.md'
+s=open(p).read()
+assert "198 files at v51" in s
+open(p,'w').write(s.replace("198 files at v51","201 files at v52"))
+idx=open(p).read()
+import os
+for d in ['/home/niraj/Documents/compressO/docs/gpui-migration/screens/after','/home/niraj/Documents/compressO/docs/gpui-migration/screens/before-real']:
+    pngs=[f for f in sorted(os.listdir(d)) if f.endswith('.png')]
+    miss=[f for f in pngs if f not in idx]
+    print(d.split('/')[-1], len(pngs), "missing:", miss)
+PY
+after 201 missing: []
+before-real 32 missing: []
+> build · muse-ember-1.1-free
+[0m← [0mEdit docs/gpui-migration/HANDOVER.md
+Index: docs/gpui-migration/HANDOVER.md
+===================================================================
+--- docs/gpui-migration/HANDOVER.md
++++ docs/gpui-migration/HANDOVER.md
+@@ -7,8 +7,46 @@
+ `INDEX.md` in this directory (every screenshot mapped), then
+ `progress.md` (per-directive morning reports v12-v25; the v19
+ section is the audio-PTS production design doc).
+ 
++## v52 update (2026-12-10, supersedes v51 lines)
++
++- **Window state DONE (127):** bounds persist to
++  $XDG_CONFIG_HOME/compresso-gpui/window-state.json
++  (debounced 600ms render poll + synchronous save in
++  on_window_should_close), restored via
++  WindowOptions.window_bounds (gpui-fast
++  platform.rs:2800/2957; reporting Window::window_bounds
++  window.rs:3149). Proof: 900x650@120,90 -> relaunch
++  900x650@122,90 (2px WM frame). Global coords encode the
++  last screen implicitly. No saved file = default unchanged.
++  Found: cmd-q binding existed with NO Quit handler (inert)
++  — keyboard quit now wired (below); windowclose leaves the
++  gpui-fast process alive with zero windows (pre-existing).
++- **Shortcuts DONE (128 + session proofs):** React audit ->
++  wired Ctrl/Cmd+, Settings (Setting.tsx:177; macOS menu
++  CmdOrCtrl+,, app_menu.rs:68), Esc Settings->Main,
++  Ctrl/Cmd+Q save+quit, PDF ArrowLeft/Right paging.
++  Ctrl+= zoom proven (360->420px; plain +/- kept as
++  superset). Unmapped documented in Report v52 (no React
++  Ctrl+O/Delete/Enter-process/pause globals exist; editor
++  Escs + search-Enter + dropzone-Enter are component-local
++  without GPUI equivalents; Quit *action* still unhandled).
++- **Tray: NO API (documented absence, no 129 shot):** zero
++  statusnotifier/tray/appindicator hits in gpui-fast 0.1.22,
++  gpui-fast-linux, gpui-fast-platform, gpui-kit 0.13 source
++  + Cargo.tomls. system_notifications.rs is XDG desktop
++  notifications, not a tray item. v45 in-window popover stays.
++- **Deb v52 (130):** 114,906,568B (+1,564 vs v51), GPUI
++  release d0701d1c..., backend reused d1dc2add...,
++  extract Exec e2e 1/1 25202B, SIGTERM ps-clean.
++- **Sweep #16:** gpui 5/5, backend plain 5/5, INDEX
++  0-missing (201+32). Backend diff vs HEAD: ZERO.
++  Counts unchanged FULL 50/54, PARTIAL 3, PLACEHOLDER 1.
++- Supervised unchanged: cutover, dpkg install, schema/stash,
++  unmute, ErrorBoundary upstream, OfficeViewer bundling,
++  Timeline/VideoPlayer partials. PM handles commits/pushes.
++
+ ## v51 update (2026-12-10, supersedes v50 lines)
+ 
+ - **HDR fixture RESTORED (item 1):** the long-standing sole
+   full-suite failure is FIXED. Diagnosis: gain-map.jpg was
+
+> build · muse-ember-1.1-free
+[0m$ [0mcat >> docs/gpui-migration/progress.md <<'EOF'
+
+## Report v52 — window state + shortcuts + tray investigation (2026-12-10)
+
+### 1. Window-state persistence (127-window-state.png)
+API (gpui-fast 0.1.22 local source): WindowOptions.window_bounds
+(platform.rs:2800), WindowBounds::{Windowed,Maximized,
+Fullscreen}(Bounds<Pixels>) (platform.rs:2957),
+Window::window_bounds() (window.rs:3149). Implementation
+(bridge.rs + main.rs): SavedWindowBounds {x,y,w,h,maximized,
+fullscreen} <-> $XDG_CONFIG_HOME/compresso-gpui/
+window-state.json (xdg_config_home() factored from
+autostart_path, behavior identical). Restore in run() before
+open_window when file present+sane (w,h>=100, finite); absent =
+WindowOptions::default() unchanged. Save: debounced 600ms in
+AppView::render poll (settings-flush pattern) + synchronous
+save inside the pre-existing on_window_should_close (v19/v41).
+Bounds are global screen coords, so the last screen is encoded
+implicitly (no display-id plumbing; WindowBounds carries none).
+Proof (isolated XDG_CONFIG_HOME=/tmp/opencode/v52-cfg):
+startup saved default {0,0,1280,720} logical; xdotool resize
+900x650@120,90 (X11 px) -> file {80,60,600,433.3} (logical,
+x1.5 scale); windowclose triggered should_close save; SIGTERM;
+relaunch restored xdotool geometry 900x650@122,90 (exact size,
++2px WM frame on x). Findings: (a) cmd-q Quit binding had NO
+handler anywhere (ctrl+q inert pre-v52) — wired in item 2;
+(b) windowclose leaves gpui-fast process alive with zero
+windows (pre-existing spike behavior; SIGTERM used).
+
+### 2. Keyboard shortcuts audit + wiring (128-shortcuts.png)
+React surface (read-only grep, src/): GLOBAL Ctrl/Cmd+, ->
+showSettings (app-settings/Setting.tsx:177-185; also macOS
+menu CmdOrCtrl+, src-tauri/src/macos/app_menu.rs:68); Esc:
+editors save-and-exit (PreviewSingleMedia.tsx:184,
+ExitMedia.tsx:84, CustomizeMediaOnBatchActions.tsx:140),
+ImageInfo/VideoInfo close, PreviewClips player close,
+PreviewDocumentPages preview close, tray popover
+(webviews/tray/index.tsx:223), VideoPlayer ctx-menu;
+PdfViewer Ctrl/Cmd +=/-/0 zoom + ArrowLeft/Right paging
+(components/PdfViewer/index.tsx:360-401); OfficeViewer
+ArrowLeft/Right paging; VideoPlayer ArrowLeft/Right seek
+3s (SEEK_DURATION=3); component-local Enter/Arrows
+(StepperInput, Slider, settings search Enter-open-first
+Setting.tsx:306, SavePresetModal Enter-save, dropzone
+Enter=pick index.tsx:75). Verified ABSENT in React: Ctrl+O
+import, Delete/Backspace clear, Enter=Process, pause keys.
+GPUI before: cmd-q bound-but-inert; tray-popover Esc (tracked
+focus); PDF plain +/-/0 + PageUp/Down + ArrowUp/Down (focused
+container); Timeline Space + arrows scrub 1s/shift5s.
+WIRED (root on_key_down on AppView root div + root FocusHandle
+focused at startup; Modifiers.platform = Cmd):
+- Ctrl/Cmd+, -> Screen::Settings — PROVEN (xdotool ctrl+comma
+  from Main -> Settings General screen).
+- Esc while Settings -> Screen::Main — PROVEN.
+- Ctrl/Cmd+Q -> save bounds + cx.quit() — PROVEN (process
+  exited; previously inert). Note: Quit *action* (menus)
+  still has no registered handler — Linux menu path remains
+  spike-partial; keyboard path is the wired one.
+- PDF ArrowLeft/Right -> page prev/next — PROVEN (Right ->
+  Page 2 selected, shot 128).
+- PDF Ctrl/Cmd+=/-/0: same arms as plain keys (superset of
+  React ctrl-only; divergence documented) — ctrl+equal proven
+  360->420px in-session.
+Already mapped (unchanged): Timeline Space play/pause +
+arrows scrub (React seek step 3s vs GPUI 1s/shift5s —
+pre-existing v19 divergence); tray Esc.
+UNMAPPED (documented): Ctrl+O (no React binding), Delete
+clear (none), Enter=Process (none), pause/resume keys (none
+in React), editor Esc save-and-exit (GPUI transformer/trim
+are button-driven screens; no React edit-mode flags to map),
+ImageInfo/VideoInfo/Clips/DocPreview Esc closes (GPUI uses
+screens/tabs, not overlays — no equivalent state), settings
+search Enter-open-first (GPUI search live-filters; no
+Enter-open handler), dropzone Enter=pick (GPUI dropzone not
+focus-tracked). Fixes used: Modifiers.command nonexistent ->
+.platform (keystroke.rs:492) [1]; root focus for key delivery
+[1]. Build100 EXIT 0.
+
+### 3. System tray investigation (no shot — documented absence)
+Searched gpui-fast-0.1.22/src, gpui-fast-linux-0.1.22/src,
+gpui-fast-platform-0.1.22/src, gpui-kit-0.13.0/src and all
+Cargo.tomls for statusnotifier|tray|appindicator|system_tray|
+TrayIcon: ZERO hits. gpui-kit lib.rs:104-179 re-exports
+gpui/gpui_fast/component/assets/platform/web — no tray module
+or feature. Closest surfaces: PlatformWindow trait
+(gpui-fast platform.rs:1291, window-only) and
+gpui-fast-linux linux/system_notifications.rs = XDG desktop
+notifications via notify-rust (no icon/menu/tooltip — not a
+StatusNotifier item). Per directive: NO hand-rolled D-Bus
+watcher. The v45 in-window tray popover (header button + Esc/
+outside-click close) remains the Linux spike tray story.
+
+### 4. Deb refresh + sweep #16 (130-deb-v52.png)
+GPUI release rebuilt EXIT0 (76,939,104B, sha256 d0701d1c...;
+v51 76,943,776B/74cf6695...). Backend REUSED: pkg-tree
+compressO sha256 d1dc2add... = v51 payload; tracked backend
+diff vs HEAD = ZERO (see inventory). Deb rebuilt:
+114,906,568B (v51 114,905,004; +1,564), 59 entries,
+Installed-Size 375364. Extract clean
+/tmp/opencode/compresso-gpui-extract-v52/; Exec-simulation
+(COMPRESSO_GPUI_PRODUCT=1 + /tmp/opencode/vf/tiny1s.mp4 argv,
+isolated XDG v52-deb-xdg/cfg): self-spawned backend
+(--background sibling), argv auto-import probed live,
+Process -> "Completed job ... 1 done", compressO-tiny1s
+(8).mp4 25202B saved (36.39% smaller, shot 130). SIGTERM to
+product GPUI: spawned backend reaped, ps-clean, mcp intact.
+Sweep #16: gpui cargo test 5/5; backend cargo gc test plain
+5/5; INDEX v52 section (127/128/130 + 129-N/A note), header
+201 files, integrity script 0 missing (201 after + 32
+before-real); HANDOVER v52 block; PACKAGING.md v52 addendum.
+
+### Backend diff vs HEAD inventory
+git diff HEAD -- src-tauri/ = EMPTY; git status src-tauri/ =
+clean. v52 touched gpui-app/src/{bridge,main,pdf}.rs + docs
+only. Counts unchanged: FULL 50/54, PARTIAL 3, PLACEHOLDER 1.
+
+### Stop state
+Items 1-4 DONE (item 3 as documented-absence gate). Remaining
+supervised: cutover approval, dpkg install, schema/stash,
+real-audio unmute, ErrorBoundary upstream, OfficeViewer
+bundling, Timeline/VideoPlayer partials. Session processes
+stopped; user mcp untouched. PM handles commits/pushes.
+EOF
+cat >> docs/gpui-migration/pm-ledger.md <<'EOF'
+- 17:47 — v52 item 4 + sweep #16 DONE: gpui test 5/5; backend plain 5/5; INDEX v52 (127/128/130, 129-N/A tray absence), header 201, 0-missing (201+32); HANDOVER v52 block; PACKAGING v52 addendum; Report v52 in progress.md. Backend diff vs HEAD = ZERO (src-tauri clean; gpui-app 3 files + docs only). Deb 114,906,568B extract e2e 1/1 25202B, SIGTERM ps-clean both processes. v52 COMPLETE — stopping for user decisions (cutover, dpkg install, schema/stash, unmute, ErrorBoundary, OfficeViewer bundling, Timeline/VideoPlayer partials).
+EOF
+date '+%H:%M:%S'; git status --porcelain | head -14; ps -eo pid,cmd | grep -E 'compresso-gpui|extract-v52|compressO --background' | grep -v grep | head -3; echo "(no leftovers above)"; ls -lh docs/gpui-migration/screens/after/127-window-state.png docs/gpui-migration/screens/after/128-shortcuts.png docs/gpui-migration/screens/after/130-deb-v52.png /tmp/opencode/compresso-gpui_0.1.0_amd64.deb
+17:47:25
+ M docs/gpui-migration/HANDOVER.md
+ M docs/gpui-migration/INDEX.md
+ M docs/gpui-migration/PACKAGING.md
+ M docs/gpui-migration/overnight-opencode-v52.log
+ M docs/gpui-migration/pm-checks.log
+ M docs/gpui-migration/pm-ledger.md
+ M docs/gpui-migration/progress.md
+ M gpui-app/src/bridge.rs
+ M gpui-app/src/main.rs
+ M gpui-app/src/pdf.rs
+?? docs/gpui-migration/screens/after/127-window-state.png
+?? docs/gpui-migration/screens/after/128-shortcuts.png
+?? docs/gpui-migration/screens/after/130-deb-v52.png
+(no leftovers above)
+-rw-r--r-- 1 niraj niraj  64K Dec 10 17:39 docs/gpui-migration/screens/after/127-window-state.png
+-rw-r--r-- 1 niraj niraj 107K Dec 10 17:42 docs/gpui-migration/screens/after/128-shortcuts.png
+-rw-r--r-- 1 niraj niraj 202K Dec 10 17:45 docs/gpui-migration/screens/after/130-deb-v52.png
+-rw-r--r-- 1 niraj niraj 110M Dec 10 17:44 /tmp/opencode/compresso-gpui_0.1.0_amd64.deb
+> build · muse-ember-1.1-free
+v52 complete — all 4 items gated and checkpointed in `pm-ledger.md` + `progress.md` (fork shared-state checked first: PM's v51 commits are HEAD, tree was clean, no v52 work in flight).
+
+**1. Window state (127-window-state.png)** — Bounds persist to `$XDG_CONFIG_HOME/compresso-gpui/window-state.json`: debounced 600ms render poll + synchronous save in the existing `on_window_should_close`; restore via `WindowOptions.window_bounds` (gpui-fast `platform.rs:2800/2957`; reporting `window.rs:3149`). Proof: resized to 900×650@120,90 → saved logical {80,60,600,433} → relaunch restored **900×650@122,90** (exact size, +2px WM frame). No saved file = default unchanged. Found en route: the cmd-q binding had **no handler at all** (inert), and windowclose leaves gpui-fast running with zero windows (pre-existing).
+
+**2. Shortcuts (128-shortcuts.png)** — Full React audit (read-only): global Ctrl/Cmd+, → Settings (`Setting.tsx:177`, macOS `CmdOrCtrl+,`), PDF Ctrl+=/-/0 + Left/Right paging, seek arrows (3s), many Esc closes — and **no** React Ctrl+O/Delete/Enter-process/pause bindings (verified absent, not assumed). Wired at root: **Ctrl+, → Settings** ✓, **Esc Settings→Main** ✓, **Ctrl+Q save+quit** ✓ (fixes the inert binding; process-exit proof), **PDF Left/Right paging** ✓ (shot 128), ctrl+= zoom proven 360→420px in-session (plain keys kept as documented superset). Unmapped with reasons in Report v52 (editor Escs, search-Enter, dropzone-Enter, Menu Quit action).
+
+**3. Tray (documented absence, no 129)** — Zero `statusnotifier|tray|appindicator` hits across gpui-fast/-linux/-platform/gpui-kit source + Cargo.tomls. Closest surface is XDG desktop *notifications* (`system_notifications.rs`), not a StatusNotifier item. No D-Bus hack attempted; v45 in-window popover stays.
+
+**4. Deb + sweep #16 (130-deb-v52.png)** — GPUI release rebuilt (76,939,104B); backend reused (sha `d1dc2add…`, tracked diff vs HEAD = **zero**). Deb **114,906,568B** (+1,564 vs v51), extract Exec-launch: argv auto-import → compress **1/1 = 25202B** → SIGTERM ps-clean (spawned backend reaped). Tests 5/5 + 5/5; INDEX **0 missing** (201+32); HANDOVER/PACKAGING updated; Report v52 written. Counts unchanged: FULL 50/54, PARTIAL 3, PLACEHOLDER 1.
+
+Stopped for supervised items: cutover approval, dpkg install, schema/stash, real-audio unmute, ErrorBoundary upstream, OfficeViewer bundling, Timeline/VideoPlayer partials. No commits made (PM handles those); your mcp process untouched throughout.

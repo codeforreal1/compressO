@@ -7,7 +7,7 @@ file maps every screenshot to what it proves and collects the
 final accounting. Canonical logs: `progress.md` (morning reports
 v12-v21 + PTS design doc) and `pm-ledger.md` (timestamped attempts).
 
-## Screenshot map (`screens/after/`, 198 files at v51)
+## Screenshot map (`screens/after/`, 201 files at v52)
 
 | File(s) | Proves |
 |---|---|
@@ -380,3 +380,12 @@ with release numbers (build 12m31s, 71MB vs ~503MB debug).
 |---|---|
 | 125-autostart.png | Settings > General > Startup toggle ON (orange) + status "open at login: created (.../autostart/compresso-gpui.desktop)"; file validate EXIT0, OFF/later load-state also proven live |
 | 126-deb-v51.png | Deb v51 (114,905,004B) extracted, Exec-alone product launch: self-spawn backend, argv tiny1s auto-import, compress 1/1 = 25202B saved (36.39% smaller), SIGTERM ps-clean |
+
+## v52 additions (2026-12-10, window state + shortcuts + tray investigation)
+
+| File(s) | Proves |
+|---|---|
+| 127-window-state.png | Window bounds persistence: relaunched window restored at 900x650 (xdotool geometry @122,90 vs pre-quit @120,90, +2px WM frame); debounced XDG json + close-save |
+| 128-shortcuts.png | Shortcuts: ArrowRight PDF paging to Page 2 (in-shot); session proofs: Ctrl+, -> Settings, Esc -> Main, Ctrl+= zoom 360->420px, Ctrl+Q -> save+quit (process exit) |
+| 130-deb-v52.png | Deb refresh: 114,906,568B extract Exec-launch (product env + tiny1s argv), auto-import, compress 1/1 25202B saved 36.39% smaller, SIGTERM ps-clean |
+| (129-tray.png — N/A) | Item 3: NO tray API in gpui-fast 0.1.22 (0 hits across gpui-fast/-linux/-platform/gpui-kit); documented absence, no D-Bus hack, no shot |
