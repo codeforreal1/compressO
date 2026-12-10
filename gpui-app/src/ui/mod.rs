@@ -20,6 +20,7 @@ pub mod fonts;
 pub mod glass;
 pub mod gliding_toggle;
 pub mod icons;
+pub mod image;
 pub mod input;
 pub mod link;
 pub mod modal;
@@ -72,6 +73,8 @@ pub use dropdown::{render_dropdown_menu_card, Dropdown, DropdownItem, DropdownIt
 #[allow(unused_imports)]
 pub use gliding_toggle::{GlidingToggle, GlidingToggleOption};
 pub use icons::{CompressoAssets, CompressoIcon, CompressoIconName};
+#[allow(unused_imports)]
+pub use image::{Image, ImageFit, ImageRadius};
 #[allow(unused_imports)]
 pub use input::{NumberInput, TextInput};
 #[allow(unused_imports)]

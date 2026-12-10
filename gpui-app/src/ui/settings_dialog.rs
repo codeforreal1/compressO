@@ -28,6 +28,7 @@ use super::color_picker::ColorPicker;
 use super::divider::Divider;
 use super::glass::glass_border;
 use super::icons::{CompressoIcon, CompressoIconName};
+use super::image::Image;
 use super::input::TextInput;
 use super::link::SettingLink;
 use super::modal::{Modal, ModalMotion};
@@ -168,6 +169,7 @@ pub struct SettingsState {
     pub drop_watch_clipboard: bool,
     pub watch_folder_enabled: bool,
     pub cli_installed: bool,
+    pub cli_examples_open: bool,
     // About
     pub auto_check_updates: bool,
 }
@@ -205,6 +207,7 @@ impl Default for SettingsState {
             drop_watch_clipboard: false,
             watch_folder_enabled: true,
             cli_installed: true,
+            cli_examples_open: false,
             auto_check_updates: true,
         }
     }
@@ -1880,6 +1883,51 @@ impl SettingsDialog {
                 )
         };
 
+        let examples_open = st.cli_examples_open;
+        let primary = tokens.primary();
+        let s_ex = self.state.clone();
+        let caret_angle = if examples_open { -FRAC_PI_2 } else { 0.0 };
+
+        let cli_examples: &[(&str, &str)] = &[
+            (
+                "compresso ~/Movies/clip.mov",
+                "Compress one file with your default preset.",
+            ),
+            (
+                "compresso ~/Photos/vacation --image-preset=\"Web\"",
+                "Compress every supported file in a folder using a specific preset.",
+            ),
+            (
+                "compresso ~/Movies/clip.mov --output=~/Desktop",
+                "Save compressed output to a custom folder.",
+            ),
+            (
+                "compresso watch list",
+                "List, add, update, or remove watched folders.",
+            ),
+            (
+                "compresso history --limit=10",
+                "Show your most recent compression history entries.",
+            ),
+            ("compresso --help", "Show all commands and flags."),
+        ];
+
+        let mut examples_list = div().w_full().pt(px(6.0)).flex().flex_col().gap(px(10.0));
+        for (i, (cmd, desc)) in cli_examples.iter().enumerate() {
+            if i > 0 {
+                examples_list = examples_list.child(Divider::horizontal());
+            }
+            examples_list = examples_list.child(
+                div()
+                    .w_full()
+                    .flex()
+                    .flex_col()
+                    .gap(px(5.0))
+                    .child(code_block(cmd))
+                    .child(div().text_size(px(11.5)).text_color(muted).child(*desc)),
+            );
+        }
+
         let usage_block = div()
             .w_full()
             .py(px(14.0))
@@ -1897,10 +1945,31 @@ impl SettingsDialog {
                 "compresso ~/Movies/clip.mov --video-preset=\"Standard\"",
             ))
             .child(
-                div()
-                    .text_size(px(12.0))
-                    .child(SettingLink::new("set-cli-examples", "View Examples ⌄")),
+                div().flex().flex_row().items_center().child(
+                    Button::new("set-cli-examples")
+                        .size(ButtonSize::Sm)
+                        .variant(ButtonVariant::Light)
+                        .color(ButtonColor::Primary)
+                        .label("View Examples")
+                        .end_content(
+                            CompressoIcon::new(CompressoIconName::Caret)
+                                .size(14.0)
+                                .color(primary)
+                                .rotate_rad(caret_angle),
+                        )
+                        .on_click(move |_ev, _w, cx| {
+                            s_ex.update(cx, |s, cx| {
+                                s.cli_examples_open = !s.cli_examples_open;
+                                cx.notify();
+                            });
+                        }),
+                ),
             )
+            .child(CollapsibleRow::new(
+                "set-cli-examples-body",
+                examples_open,
+                examples_list.into_any_element(),
+            ))
             .into_any_element();
 
         let mcp_block = div()
@@ -2153,11 +2222,7 @@ impl SettingsDialog {
                     .items_center()
                     .gap(px(16.0))
                     .mb(px(36.0))
-                    .child(
-                        CompressoIcon::new(CompressoIconName::Compresso)
-                            .size(56.0)
-                            .color(primary),
-                    )
+                    .child(Image::asset("images/logo.png").size(56.0))
                     .child(
                         div()
                             .flex()

@@ -94,8 +94,17 @@ define_icons! {
     Zoom => "zoom.svg",
 }
 
-/// Composite GPUI `AssetSource` serving CompressO's 51 custom SVG icons first,
-/// then falling back to `gpui_kit::assets::Assets`.
+/// Embedded raster image assets (from `public/`).
+pub const EMBEDDED_IMAGES: &[(&str, &[u8])] = &[
+    ("images/logo.png", include_bytes!("../../assets/images/logo.png")),
+    (
+        "images/default-blurred.jpg",
+        include_bytes!("../../assets/images/default-blurred.jpg"),
+    ),
+];
+
+/// Composite GPUI `AssetSource` serving CompressO's 51 custom SVG icons and
+/// embedded raster images first, then falling back to `gpui_kit::assets::Assets`.
 pub struct CompressoAssets;
 
 impl AssetSource for CompressoAssets {
@@ -103,12 +112,22 @@ impl AssetSource for CompressoAssets {
         if let Some(bytes) = CompressoIconName::bytes_for_path(path) {
             return Ok(Some(Cow::Borrowed(bytes)));
         }
+        for &(img_path, bytes) in EMBEDDED_IMAGES {
+            if path == img_path {
+                return Ok(Some(Cow::Borrowed(bytes)));
+            }
+        }
         gpui_kit::assets::Assets.load(path)
     }
 
     fn list(&self, path: &str) -> gpui_kit::Result<Vec<SharedString>> {
         let mut out = gpui_kit::assets::Assets.list(path)?;
         for &p in CompressoIconName::ALL_PATHS {
+            if p.starts_with(path) {
+                out.push(SharedString::from(p));
+            }
+        }
+        for &(p, _) in EMBEDDED_IMAGES {
             if p.starts_with(path) {
                 out.push(SharedString::from(p));
             }
