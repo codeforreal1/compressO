@@ -6,6 +6,7 @@
 //! Before/After comparisons.
 
 pub mod button;
+pub mod composites;
 pub mod feedback;
 pub mod input;
 pub mod overlays;
@@ -37,6 +38,7 @@ pub enum GalleryItem {
     Select,
     Feedback,
     Overlays,
+    Composites,
 }
 
 impl GalleryItem {
@@ -49,6 +51,7 @@ impl GalleryItem {
         Self::Select,
         Self::Feedback,
         Self::Overlays,
+        Self::Composites,
     ];
 
     pub fn from_name(name: &str) -> Self {
@@ -63,6 +66,8 @@ impl GalleryItem {
             }
             "overlays" | "overlay" | "modal" | "dialog" | "alert" | "dropdown" | "popover"
             | "accordion" => Self::Overlays,
+            "composites" | "composite" | "checkbox" | "textarea" | "stepper" | "unit"
+            | "togglesection" | "code" | "shortcut" => Self::Composites,
             _ => Self::Button,
         }
     }
@@ -77,6 +82,7 @@ impl GalleryItem {
             Self::Select => "select",
             Self::Feedback => "feedback",
             Self::Overlays => "overlays",
+            Self::Composites => "composites",
         }
     }
 
@@ -90,6 +96,7 @@ impl GalleryItem {
             Self::Select => "Select",
             Self::Feedback => "Feedback & Display",
             Self::Overlays => "Overlays & Dialogs",
+            Self::Composites => "Settings Composites",
         }
     }
 }
@@ -343,6 +350,7 @@ impl Render for ComponentGalleryView {
             GalleryItem::Select => select::render_section(self, &tokens, cx),
             GalleryItem::Feedback => feedback::render_feedback_section(&tokens, window, cx),
             GalleryItem::Overlays => overlays::render_overlays_section(&tokens, window, cx),
+            GalleryItem::Composites => composites::render_composites_section(&tokens, window, cx),
         };
 
         div()
