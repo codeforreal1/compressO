@@ -9,13 +9,16 @@
 //! - Outside-click dismiss & native macOS arrow cursor.
 
 use std::cell::Cell;
+use std::f32::consts::PI;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Duration;
 
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    anchored, canvas, deferred, div, point, px, App, Bounds, BoxShadow, DispatchPhase, ElementId,
-    FontWeight, IntoElement, MouseButton, MouseDownEvent, Pixels, RenderOnce, SharedString, Window,
+    anchored, canvas, deferred, div, ease_out_quint, point, px, Animation, AnimationExt, App,
+    Bounds, BoxShadow, DispatchPhase, ElementId, FontWeight, IntoElement, MouseButton,
+    MouseDownEvent, Pixels, RenderOnce, SharedString, Window,
 };
 
 use crate::ui::glass::{glass_border, glass_menu_item_hover, glass_track, glass_track_hover};
@@ -63,6 +66,10 @@ type SelectChangeHandler = Rc<dyn Fn(SharedString, &mut Window, &mut App) + 'sta
 
 struct SelectOverlayState {
     open: bool,
+    last_open: bool,
+    from_rot: f32,
+    to_rot: f32,
+    anim_gen: usize,
     trigger_bounds: Rc<Cell<Bounds<Pixels>>>,
     menu_bounds: Rc<Cell<Bounds<Pixels>>>,
 }
@@ -138,20 +145,34 @@ impl RenderOnce for Select {
             cx,
             |_w, _cx| SelectOverlayState {
                 open: false,
+                last_open: false,
+                from_rot: 0.0,
+                to_rot: 0.0,
+                anim_gen: 0,
                 trigger_bounds: Rc::new(Cell::new(Bounds::default())),
                 menu_bounds: Rc::new(Cell::new(Bounds::default())),
             },
         );
 
-        let (is_open_state, trigger_bounds_cell, menu_bounds_cell) = {
-            let st = state_entity.read(cx);
-            (
-                st.open,
-                st.trigger_bounds.clone(),
-                st.menu_bounds.clone(),
-            )
-        };
-        let is_open = (is_open_state || self.force_open) && !self.disabled;
+        let (is_open_state, is_open, from_rot, to_rot, anim_gen, trigger_bounds_cell, menu_bounds_cell) =
+            state_entity.update(cx, |st, _cx| {
+                let effective_open = (st.open || self.force_open) && !self.disabled;
+                if effective_open != st.last_open {
+                    st.from_rot = if st.last_open { PI } else { 0.0 };
+                    st.to_rot = if effective_open { PI } else { 0.0 };
+                    st.last_open = effective_open;
+                    st.anim_gen = st.anim_gen.wrapping_add(1);
+                }
+                (
+                    st.open,
+                    effective_open,
+                    st.from_rot,
+                    st.to_rot,
+                    st.anim_gen,
+                    st.trigger_bounds.clone(),
+                    st.menu_bounds.clone(),
+                )
+            });
 
         let selected_label = self.selected_value.as_ref().and_then(|val| {
             self.options
@@ -232,11 +253,36 @@ impl RenderOnce for Select {
                     .text_color(trigger_text_color)
                     .child(trigger_text),
             )
-            .child(
+            .child(if anim_gen > 0 {
+                let chev_id = ElementId::NamedChild(
+                    Arc::new(self.id.clone()),
+                    format!("chev-{anim_gen}").into(),
+                );
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .with_animation(
+                        chev_id,
+                        Animation::new(Duration::from_millis(180)).with_easing(ease_out_quint()),
+                        move |el, delta| {
+                            let angle = from_rot + (to_rot - from_rot) * delta;
+                            el.child(
+                                CompressoIcon::new(CompressoIconName::Chevron)
+                                    .size(15.0)
+                                    .color(muted)
+                                    .rotate_rad(angle),
+                            )
+                        },
+                    )
+                    .into_any_element()
+            } else {
                 CompressoIcon::new(CompressoIconName::Chevron)
                     .size(15.0)
-                    .color(muted),
-            );
+                    .color(muted)
+                    .rotate_rad(to_rot)
+                    .into_any_element()
+            });
 
         if self.disabled {
             trigger = trigger.opacity(0.50);
@@ -400,8 +446,21 @@ impl RenderOnce for Select {
                 menu = menu.child(row);
             }
 
+            let menu_anim_id = ElementId::NamedChild(
+                Arc::new(self.id.clone()),
+                format!("menu-open-{anim_gen}").into(),
+            );
+            let animated_menu = menu.with_animation(
+                menu_anim_id,
+                Animation::new(Duration::from_millis(170)).with_easing(ease_out_quint()),
+                move |el, delta| {
+                    let y_off = -8.0 * (1.0 - delta);
+                    el.opacity(delta).mt(px(y_off))
+                },
+            );
+
             root = root.child(
-                deferred(anchored().position(menu_pos).child(menu)).with_priority(10),
+                deferred(anchored().position(menu_pos).child(animated_menu)).with_priority(10),
             );
         }
 

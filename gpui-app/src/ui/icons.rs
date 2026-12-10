@@ -6,7 +6,10 @@
 
 use std::borrow::Cow;
 
-use gpui_kit::{px, svg, AssetSource, Hsla, IntoElement, RenderOnce, SharedString, Styled};
+use gpui_kit::{
+    px, radians, svg, AssetSource, Hsla, IntoElement, RenderOnce, SharedString, Styled,
+    Transformation,
+};
 
 macro_rules! define_icons {
     ($($variant:ident => $file:literal),* $(,)?) => {
@@ -121,6 +124,7 @@ pub struct CompressoIcon {
     /// React `size` prop (default 20 -> 16px). Rendered size = `size * 0.8` px.
     size: f32,
     color: Option<Hsla>,
+    rotate_rad: Option<f32>,
 }
 
 impl CompressoIcon {
@@ -129,6 +133,7 @@ impl CompressoIcon {
             name,
             size: 20.0,
             color: None,
+            rotate_rad: None,
         }
     }
 
@@ -140,6 +145,11 @@ impl CompressoIcon {
 
     pub fn color(mut self, color: Hsla) -> Self {
         self.color = Some(color);
+        self
+    }
+
+    pub fn rotate_rad(mut self, rad: f32) -> Self {
+        self.rotate_rad = Some(rad);
         self
     }
 }
@@ -154,6 +164,9 @@ impl RenderOnce for CompressoIcon {
             .flex_shrink_0();
         if let Some(c) = self.color {
             el = el.text_color(c);
+        }
+        if let Some(rad) = self.rotate_rad {
+            el = el.with_transformation(Transformation::rotate(radians(rad)));
         }
         el
     }
