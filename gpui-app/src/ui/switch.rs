@@ -1,15 +1,19 @@
 //! CompressO `Switch` component — 1:1 GPUI port of `src/components/Switch/index.tsx`
-//! and HeroUI `Switch` styles.
+//! and HeroUI `Switch` styles + smooth toggle animation.
 //!
 //! Supports `Sm` (44×24px track, 20×16px thumb — default) and `Xs` (36×18px track,
 //! 16×12px thumb — compact), frosted glass track with vertical sheen + inner ring,
 //! dynamic `primary` accent fill when checked, glossy white thumb with drop shadow,
-//! optional right-hand label, disabled state, and native macOS arrow cursor.
+//! 180ms ease-out thumb glide + track color crossfade on toggle (zero initial-mount
+//! jump), optional right-hand label, disabled state, and native macOS arrow cursor.
+
+use std::sync::Arc;
+use std::time::Duration;
 
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    div, linear_color_stop, linear_gradient, px, App, BoxShadow, ElementId, FontWeight,
-    IntoElement, RenderOnce, SharedString, Window,
+    div, ease_out_quint, linear_color_stop, linear_gradient, px, Animation, AnimationExt, App,
+    BoxShadow, ElementId, FontWeight, Hsla, IntoElement, RenderOnce, SharedString, Window,
 };
 
 use crate::ui::tokens::{
@@ -26,6 +30,30 @@ pub enum SwitchSize {
 }
 
 type ChangeHandler = Box<dyn Fn(bool, &mut Window, &mut App) + 'static>;
+
+/// Per-instance animation tracker stored via `window.use_keyed_state` so callers
+/// stay completely stateless (`Switch::new(id).checked(val).on_change(...)`).
+struct SwitchAnimState {
+    last_checked: bool,
+    from_t: f32,
+    to_t: f32,
+    generation: usize,
+    animating: bool,
+}
+
+/// Linearly interpolate two `Hsla` colors in RGBA space for clean gray↔orange crossfades.
+fn lerp_hsla(a: Hsla, b: Hsla, t: f32) -> Hsla {
+    let t = t.clamp(0.0, 1.0);
+    let ra = a.to_rgb();
+    let rb = b.to_rgb();
+    gpui_kit::Rgba {
+        r: ra.r + (rb.r - ra.r) * t,
+        g: ra.g + (rb.g - ra.g) * t,
+        b: ra.b + (rb.b - ra.b) * t,
+        a: ra.a + (rb.a - ra.a) * t,
+    }
+    .into()
+}
 
 #[derive(IntoElement)]
 pub struct Switch {
@@ -88,7 +116,7 @@ impl Switch {
 }
 
 impl RenderOnce for Switch {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = ThemeTokens::from_cx(cx);
 
         let (track_w, track_h, pad_x, thumb_w, thumb_h, travel, font_size, label_gap) =
@@ -97,72 +125,109 @@ impl RenderOnce for Switch {
                 SwitchSize::Xs => (36.0, 18.0, 2.0, 16.0, 12.0, 16.0, 12.0, 6.0),
             };
 
-        let track_bg = if self.checked {
-            // Dynamic primary accent with frosted top sheen
-            let sheen_alpha = if tokens.dark { 0.14 } else { 0.25 };
-            let top = blend_over_rgb(tokens.primary_rgb, WHITE1, sheen_alpha);
-            let bottom = tokens.primary();
-            linear_gradient(
-                180.0,
-                linear_color_stop(top, 0.0),
-                linear_color_stop(bottom, 1.0),
-            )
-        } else if tokens.dark {
-            // dark:bg-white/[0.06] + from-white/[0.14] to-white/[0.04]
-            linear_gradient(
-                180.0,
-                linear_color_stop(rgba(255, 255, 255, 0.18), 0.0),
-                linear_color_stop(rgba(255, 255, 255, 0.08), 1.0),
+        // Track state transitions without animating on first mount
+        let checked = self.checked;
+        let state_entity = window.use_keyed_state(
+            ElementId::NamedChild(Arc::new(self.id.clone()), "switch-anim".into()),
+            cx,
+            move |_w, _cx| SwitchAnimState {
+                last_checked: checked,
+                from_t: if checked { 1.0 } else { 0.0 },
+                to_t: if checked { 1.0 } else { 0.0 },
+                generation: 0,
+                animating: false,
+            },
+        );
+
+        let (from_t, to_t, generation, animating) = state_entity.update(cx, |st, _cx| {
+            if st.last_checked != checked {
+                st.from_t = if st.last_checked { 1.0 } else { 0.0 };
+                st.to_t = if checked { 1.0 } else { 0.0 };
+                st.last_checked = checked;
+                st.generation = st.generation.wrapping_add(1);
+                st.animating = true;
+            }
+            (st.from_t, st.to_t, st.generation, st.animating)
+        });
+
+        // Precompute Off & On frosted track endpoints for smooth color crossfade
+        let (off_top, off_bot, off_ring) = if tokens.dark {
+            (
+                rgba(255, 255, 255, 0.18),
+                rgba(255, 255, 255, 0.08),
+                rgba(255, 255, 255, 0.15),
             )
         } else {
-            // bg-zinc-200 + from-white/50 to-transparent
-            linear_gradient(
-                180.0,
-                linear_color_stop(blend_over_rgb(ZINC_200, WHITE1, 0.50), 0.0),
-                linear_color_stop(rgb(ZINC_200.0, ZINC_200.1, ZINC_200.2), 1.0),
+            (
+                blend_over_rgb(ZINC_200, WHITE1, 0.50),
+                rgb(ZINC_200.0, ZINC_200.1, ZINC_200.2),
+                rgba(ZINC_300.0, ZINC_300.1, ZINC_300.2, 0.60),
             )
         };
-
-        let ring_color = if self.checked {
-            rgba(255, 255, 255, 0.18)
-        } else if tokens.dark {
-            rgba(255, 255, 255, 0.15)
-        } else {
-            rgba(ZINC_300.0, ZINC_300.1, ZINC_300.2, 0.60)
-        };
-
-        let track_shadows = vec![
-            BoxShadow::new(px(0.0), px(0.0), ring_color)
-                .spread_radius(px(1.0))
-                .inset(),
-            BoxShadow::new(px(0.0), px(1.0), rgba(255, 255, 255, 0.15)).inset(),
-        ];
+        let on_sheen = if tokens.dark { 0.14 } else { 0.25 };
+        let on_top = blend_over_rgb(tokens.primary_rgb, WHITE1, on_sheen);
+        let on_bot = tokens.primary();
+        let on_ring = rgba(255, 255, 255, 0.18);
 
         let thumb_shadows = vec![
             BoxShadow::new(px(0.0), px(1.0), rgba(255, 255, 255, 0.90)).inset(),
             BoxShadow::new(px(0.0), px(1.0), rgba(0, 0, 0, 0.30)).blur_radius(px(3.0)),
         ];
 
-        let thumb = div()
-            .w(px(thumb_w))
-            .h(px(thumb_h))
-            .rounded(px(thumb_h * 0.5))
-            .bg(rgb(WHITE1.0, WHITE1.1, WHITE1.2))
-            .shadow(thumb_shadows)
-            .ml(px(if self.checked { travel } else { 0.0 }));
+        let build_track = move |p: f32| {
+            let top = lerp_hsla(off_top, on_top, p);
+            let bot = lerp_hsla(off_bot, on_bot, p);
+            let ring = lerp_hsla(off_ring, on_ring, p);
+            let track_shadows = vec![
+                BoxShadow::new(px(0.0), px(0.0), ring)
+                    .spread_radius(px(1.0))
+                    .inset(),
+                BoxShadow::new(px(0.0), px(1.0), rgba(255, 255, 255, 0.15)).inset(),
+            ];
+            let thumb = div()
+                .w(px(thumb_w))
+                .h(px(thumb_h))
+                .rounded(px(thumb_h * 0.5))
+                .bg(rgb(WHITE1.0, WHITE1.1, WHITE1.2))
+                .shadow(thumb_shadows.clone())
+                .ml(px(travel * p));
 
-        let track = div()
-            .flex()
-            .flex_row()
-            .items_center()
-            .w(px(track_w))
-            .h(px(track_h))
-            .px(px(pad_x))
-            .rounded(px(track_h * 0.5))
-            .bg(track_bg)
-            .shadow(track_shadows)
-            .flex_shrink_0()
-            .child(thumb);
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .w(px(track_w))
+                .h(px(track_h))
+                .px(px(pad_x))
+                .rounded(px(track_h * 0.5))
+                .bg(linear_gradient(
+                    180.0,
+                    linear_color_stop(top, 0.0),
+                    linear_color_stop(bot, 1.0),
+                ))
+                .shadow(track_shadows)
+                .flex_shrink_0()
+                .child(thumb)
+        };
+
+        let track_el = if animating {
+            let anim_id = ElementId::NamedChild(
+                Arc::new(self.id.clone()),
+                format!("switch-slide-{generation}").into(),
+            );
+            div()
+                .with_animation(
+                    anim_id,
+                    Animation::new(Duration::from_millis(180)).with_easing(ease_out_quint()),
+                    move |el, delta| {
+                        let p = from_t + (to_t - from_t) * delta;
+                        el.child(build_track(p))
+                    },
+                )
+                .into_any_element()
+        } else {
+            build_track(to_t).into_any_element()
+        };
 
         let mut root = div()
             .id(self.id)
@@ -171,7 +236,7 @@ impl RenderOnce for Switch {
             .items_center()
             .gap(px(label_gap))
             .cursor_default()
-            .child(track);
+            .child(track_el);
 
         if let Some(label) = self.label {
             root = root.child(
