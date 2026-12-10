@@ -338,36 +338,22 @@ impl RenderOnce for Select {
             let item_hover_bg = glass_menu_item_hover(tokens.dark);
 
             let mb_for_canvas = menu_bounds_cell.clone();
-            let mut menu = div()
-                .occlude()
-                .relative()
-                .w(px(menu_w))
-                .p(px(6.0))
-                .rounded(px(12.0))
-                .border_1()
-                .border_color(glass_border(tokens.dark))
-                .bg(menu_bg)
-                .shadow(menu_shadow)
+            let menu_scroll_id =
+                ElementId::NamedChild(Arc::new(self.id.clone()), "menu-scroll".into());
+            let mut list = div()
+                .id(menu_scroll_id)
+                .w_full()
+                .max_h(px(260.0))
+                .overflow_y_scroll()
                 .flex()
                 .flex_col()
-                .gap(px(2.0))
-                .font_family("Poppins")
-                .child(
-                    canvas(
-                        move |bounds, _w, _cx| {
-                            mb_for_canvas.set(bounds);
-                        },
-                        |_bounds, (), _w, _cx| {},
-                    )
-                    .absolute()
-                    .inset_0(),
-                );
+                .gap(px(2.0));
 
             let mut last_section: Option<SharedString> = None;
             for (idx, opt) in self.options.into_iter().enumerate() {
                 if let Some(ref sec) = opt.section {
                     if last_section.as_ref() != Some(sec) {
-                        menu = menu.child(
+                        list = list.child(
                             div()
                                 .px(px(8.0))
                                 .pt(px(if idx == 0 { 2.0 } else { 6.0 }))
@@ -449,8 +435,31 @@ impl RenderOnce for Select {
                         });
                 }
 
-                menu = menu.child(row);
+                list = list.child(row);
             }
+
+            let menu = div()
+                .occlude()
+                .relative()
+                .w(px(menu_w))
+                .p(px(6.0))
+                .rounded(px(12.0))
+                .border_1()
+                .border_color(glass_border(tokens.dark))
+                .bg(menu_bg)
+                .shadow(menu_shadow)
+                .font_family("Poppins")
+                .child(list)
+                .child(
+                    canvas(
+                        move |bounds, _w, _cx| {
+                            mb_for_canvas.set(bounds);
+                        },
+                        |_bounds, (), _w, _cx| {},
+                    )
+                    .absolute()
+                    .inset_0(),
+                );
 
             let menu_anim_id = ElementId::NamedChild(
                 Arc::new(self.id.clone()),

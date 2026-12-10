@@ -960,12 +960,21 @@ impl SettingsDialog {
                         "set-gen-lang",
                         vec![
                             SelectOption::new("en", "English"),
+                            SelectOption::new("zh-CN", "简体中文"),
+                            SelectOption::new("zh-TW", "繁體中文"),
+                            SelectOption::new("ru", "Русский"),
                             SelectOption::new("es", "Español"),
-                            SelectOption::new("fr", "Français"),
+                            SelectOption::new("pt", "Português"),
                             SelectOption::new("de", "Deutsch"),
+                            SelectOption::new("fr", "Français"),
                             SelectOption::new("ja", "日本語"),
                             SelectOption::new("ko", "한국어"),
-                            SelectOption::new("zh-CN", "简体中文"),
+                            SelectOption::new("pl", "Polski"),
+                            SelectOption::new("tr", "Türkçe"),
+                            SelectOption::new("it", "Italiano"),
+                            SelectOption::new("id", "Bahasa Indonesia"),
+                            SelectOption::new("vi", "Tiếng Việt"),
+                            SelectOption::new("hi", "हिन्दी"),
                         ],
                     )
                     .selected_value(st.language.clone())
