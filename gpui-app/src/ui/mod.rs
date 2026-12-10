@@ -28,6 +28,7 @@ pub mod popover;
 pub mod progress;
 pub mod scroll_shadow;
 pub mod select;
+pub mod settings_dialog;
 pub mod shortcut_hint;
 pub mod slider;
 pub mod spinner;
@@ -85,6 +86,8 @@ pub use progress::{CircularProgress, CircularProgressSize, Progress, ProgressCol
 pub use scroll_shadow::ScrollShadow;
 #[allow(unused_imports)]
 pub use select::{Select, SelectOption};
+#[allow(unused_imports)]
+pub use settings_dialog::{SettingsDialog, SettingsPageId, SettingsState, SettingsTriggerButton};
 #[allow(unused_imports)]
 pub use shortcut_hint::ShortcutHint;
 #[allow(unused_imports)]

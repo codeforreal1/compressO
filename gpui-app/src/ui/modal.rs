@@ -8,8 +8,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui_kit::{
-    deferred, div, px, AnimationExt, AnyElement, BoxShadow, ElementId, InteractiveElement,
-    IntoElement, MouseButton, MouseDownEvent, ParentElement, RenderOnce, Styled, Window,
+    anchored, deferred, div, point, px, AnimationExt, AnyElement, BoxShadow, ElementId,
+    InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement, RenderOnce,
+    Styled, Window,
 };
 
 use super::motion::{anim, NORMAL_MS, SMOOTH_MS};
@@ -136,6 +137,7 @@ impl RenderOnce for Modal {
                 move |el, delta| el.opacity(delta).mt(px(slide_from * (1.0 - delta))),
             );
 
+        let vp = window.viewport_size();
         let on_close = self.on_close.clone();
         let backdrop_anim_id = ElementId::NamedChild(
             Arc::new(self.id.clone()),
@@ -147,8 +149,8 @@ impl RenderOnce for Modal {
                 "modal-backdrop".into(),
             ))
             .occlude()
-            .absolute()
-            .inset_0()
+            .w(vp.width)
+            .h(vp.height)
             .flex()
             .items_center()
             .justify_center()
@@ -165,7 +167,13 @@ impl RenderOnce for Modal {
                 |el, delta| el.opacity(delta),
             );
 
-        deferred(backdrop).with_priority(30).into_any_element()
+        deferred(
+            anchored()
+                .position(point(px(0.0), px(0.0)))
+                .child(backdrop),
+        )
+        .with_priority(30)
+        .into_any_element()
     }
 }
 

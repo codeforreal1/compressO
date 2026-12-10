@@ -19,15 +19,20 @@ pub mod utilities;
 use gpui_kit::component::{Root, ThemeMode};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    div, point, px, size, AnyElement, Bounds, Context, FontWeight, IntoElement, Render, TaskExt,
-    TitlebarOptions, Window, WindowBounds, WindowOptions,
+    actions, div, point, px, size, AnyElement, Bounds, Context, Entity, FocusHandle, FontWeight,
+    IntoElement, KeyBinding, Render, TaskExt, TitlebarOptions, Window, WindowBounds, WindowOptions,
 };
 
 use crate::ui::glass::glass_border;
 use crate::ui::tokens::{
     rgb, rgba, ThemeTokens, DEFAULT_PRIMARY_RGB, ZINC_100, ZINC_50, ZINC_600, ZINC_900,
 };
-use crate::ui::{Button, CompressoAssets, UiAccent};
+use crate::ui::{
+    Button, CompressoAssets, SettingsDialog, SettingsState, SettingsTriggerButton, ThemePreference,
+    UiAccent,
+};
+
+actions!(gallery_settings, [OpenSettings, CloseSettings]);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GalleryItem {
@@ -114,6 +119,7 @@ pub struct GalleryOpts {
     pub component: GalleryItem,
     pub dark: bool,
     pub accent: (u8, u8, u8),
+    pub open_settings: bool,
 }
 
 /// Parse `--gallery [name] [--theme light|dark] [--accent R,G,B]` from args.
@@ -121,6 +127,10 @@ pub fn parse_args() -> Option<GalleryOpts> {
     let args: Vec<String> = std::env::args().collect();
     let idx = args.iter().position(|a| a == "--gallery")?;
     let next_arg = args.get(idx + 1).map(String::as_str);
+    let open_settings = matches!(
+        next_arg.map(|s| s.to_ascii_lowercase()).as_deref(),
+        Some("settings" | "setting")
+    );
     let component = match next_arg {
         Some(name) if !name.starts_with("--") => GalleryItem::from_name(name),
         _ => GalleryItem::Button,
@@ -155,6 +165,7 @@ pub fn parse_args() -> Option<GalleryOpts> {
         component,
         dark,
         accent,
+        open_settings,
     })
 }
 
@@ -195,6 +206,8 @@ pub struct ComponentGalleryView {
     pub tabs_state: tabs::TabsGalleryState,
     pub input_state: input::InputGalleryState,
     pub select_state: select::SelectGalleryState,
+    pub settings_state: Entity<SettingsState>,
+    pub focus_handle: FocusHandle,
 }
 
 impl ComponentGalleryView {
@@ -202,9 +215,22 @@ impl ComponentGalleryView {
         active: GalleryItem,
         dark: bool,
         accent: (u8, u8, u8),
+        open_settings: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        let focus_handle = cx.focus_handle();
+        window.focus(&focus_handle, cx);
+        let settings_state = cx.new(|_cx| SettingsState {
+            is_open: open_settings,
+            theme_pref: if dark {
+                ThemePreference::Dark
+            } else {
+                ThemePreference::Light
+            },
+            accent_rgb: accent,
+            ..Default::default()
+        });
         Self {
             active,
             dark,
@@ -215,6 +241,8 @@ impl ComponentGalleryView {
             tabs_state: tabs::TabsGalleryState::default(),
             input_state: input::InputGalleryState::new(window, cx),
             select_state: select::SelectGalleryState::default(),
+            settings_state,
+            focus_handle,
         }
     }
 
@@ -302,6 +330,16 @@ impl ComponentGalleryView {
                     .flex_row()
                     .items_center()
                     .gap(px(8.0))
+                    .child({
+                        let st_open = self.settings_state.clone();
+                        SettingsTriggerButton::new(self.settings_state.read(cx).has_new_version)
+                            .on_open(move |_w, cx| {
+                                st_open.update(cx, |s, cx| {
+                                    s.is_open = true;
+                                    cx.notify();
+                                });
+                            })
+                    })
                     .child(
                         div().flex_1().child(
                             Button::new("gal-toggle-theme")
@@ -362,12 +400,34 @@ impl Render for ComponentGalleryView {
             GalleryItem::Utilities => utilities::render_utilities_section(&tokens, window, cx),
         };
 
+        let view_entity_theme = cx.entity().clone();
+        let view_entity_accent = cx.entity().clone();
+
         div()
+            .track_focus(&self.focus_handle)
+            .on_action(cx.listener(|this, _: &OpenSettings, _w, cx| {
+                this.settings_state.update(cx, |s, cx| {
+                    s.is_open = !s.is_open;
+                    cx.notify();
+                });
+                cx.notify();
+            }))
+            .on_action(cx.listener(|this, _: &CloseSettings, _w, cx| {
+                if this.settings_state.read(cx).is_open {
+                    this.settings_state.update(cx, |s, cx| {
+                        s.is_open = false;
+                        cx.notify();
+                    });
+                    cx.notify();
+                }
+            }))
+            .relative()
             .w_full()
             .h_full()
             .bg(tokens.canvas())
             .child(
                 div()
+                    .relative()
                     .w(px(1080.0))
                     .h(px(720.0))
                     .bg(tokens.canvas())
@@ -376,7 +436,22 @@ impl Render for ComponentGalleryView {
                     .flex()
                     .flex_row()
                     .child(self.render_sidebar(&tokens, cx))
-                    .child(div().flex_1().p(px(24.0)).child(content)),
+                    .child(div().flex_1().p(px(24.0)).child(content))
+                    .child(
+                        SettingsDialog::new(self.settings_state.clone())
+                            .on_theme_change(move |next_dark, _w, cx| {
+                                view_entity_theme.update(cx, |this, cx| {
+                                    this.dark = next_dark;
+                                    cx.notify();
+                                });
+                            })
+                            .on_accent_change(move |next_accent, _w, cx| {
+                                view_entity_accent.update(cx, |this, cx| {
+                                    this.accent = next_accent;
+                                    cx.notify();
+                                });
+                            }),
+                    ),
             )
     }
 }
@@ -387,6 +462,11 @@ pub fn run(opts: GalleryOpts) {
         .with_assets(CompressoAssets)
         .run(move |cx| {
             gpui_kit::init(cx);
+            cx.bind_keys([
+                KeyBinding::new("cmd-,", OpenSettings, None),
+                KeyBinding::new("ctrl-,", OpenSettings, None),
+                KeyBinding::new("escape", CloseSettings, None),
+            ]);
             crate::ui::fonts::register(cx);
             UiAccent::set(cx, opts.accent);
             crate::theme::apply_mode(
@@ -418,10 +498,18 @@ pub fn run(opts: GalleryOpts) {
             let initial_active = opts.component;
             let initial_dark = opts.dark;
             let initial_accent = opts.accent;
+            let initial_open_settings = opts.open_settings;
             cx.activate(true);
             gpui_kit::open_window(window_options, cx, move |window, cx| {
                 let view = cx.new(|cx| {
-                    ComponentGalleryView::new(initial_active, initial_dark, initial_accent, window, cx)
+                    ComponentGalleryView::new(
+                        initial_active,
+                        initial_dark,
+                        initial_accent,
+                        initial_open_settings,
+                        window,
+                        cx,
+                    )
                 });
                 cx.new(|cx| Root::new(view, window, cx))
             })
