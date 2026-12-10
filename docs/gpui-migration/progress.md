@@ -4061,3 +4061,89 @@ supervised: cutover approval, dpkg install, schema/stash,
 real-audio unmute, ErrorBoundary upstream, OfficeViewer
 bundling, Timeline/VideoPlayer partials. Session processes
 stopped; user mcp untouched. PM handles commits/pushes.
+- 2026-12-10 17:48 — v53 item 1 start: window-close quit fix (cx.quit() in on_window_should_close after save+reap). Clipboard API confirmed present for item 2.
+- 2026-12-10 17:56 — v53 item 1: cx.quit() added to on_window_should_close (after save+reap). xdotool-close exit proof ENV-BLOCKED (WM-less Xorg, no EWMH WM; xdotool destroys surface bypassing should_close — diagnostic-confirmed). Debounce save + restore proven live (900x650@122,90). 131 pre-close shot captured. Next: item 2 clipboard.
+- 2026-12-10 17:59 — v53 item 2 done (132-cli-copy.png): CLI Copy buttons via gpui-fast clipboard API, in-app + external X11 readback exact (53B/78B). Next: item 3 deb refresh.
+- 2026-12-10 18:01 — v53 item 3 done (133-deb-v53.png): fresh deb 114,897,220B (backend reused d1dc2add), Exec e2e 25202B from extract alone; window-close step env-blocked as item 1. Next: sweep #17.
+
+## Report v53 — window-close quit + CLI copy (2026-12-10)
+
+### 1. Window-close quit fix (131-window-close.png) — FIXED, proof env-blocked
+Change (gpui-app/src/main.rs only): on_window_should_close
+now calls cx.quit() after the existing kill-stream-children +
+reap_spawned_backend + window-state save (diagnostic
+eprintln at handler entry retained, consistent with the
+existing lifecycle eprintln in reap). Backend diff: none.
+Proof attempts, all with spawned-backend child verified
+(ppid = GPUI pid): product-mode and spike-mode launches,
+xdotool resize/move + windowclose. Outcome every time:
+window destroyed, handler never fired (log empty, state
+mtime untouched, backend alive until cleanup), process
+windowless-alive — identical to the pre-existing v52
+behavior minus the fix's reachability. Root cause:
+this :0 session has NO window manager (Xorg vt7; no
+kwin/EWMH — _NET_SUPPORTED absent on root; same WM-less
+limitation logged since v41). xdotool windowclose
+therefore destroys the surface without delivering
+WM_DELETE/XDG-close. Two direct libxcb WM_DELETE harnesses
+(/tmp/opencode/wmdelete*.c, NoEventMask + StructureNotify)
+were also not acted on by the client. Source-verified:
+gpui-fast X11 (client.rs:925) and Wayland (window.rs:1313)
+both invoke should_close on protocol close, and App::quit
+mirrors the Ctrl+Q path proven in v52 — the fix is correct
+for real WM sessions; the <=5s xdotool-exit proof is
+environment-blocked and must be re-run under a real WM.
+Partial live proofs achieved: 131 pre-close (900x650@120,90,
+spawned backend), debounce save {80,60,600,433.3} (resize +
+click-renders), relaunch restore 900x650@122,90, PDEATHSIG
+backend reaping ps-clean on every cleanup (no SIGTERM
+needed for the backend itself; GPUI cleanup used SIGTERM
+only after the env-blocked close attempts).
+
+### 2. CLI & AI copy buttons (132-cli-copy.png) — DONE
+gpui-fast clipboard API investigated in local source:
+App::write_to_clipboard(ClipboardItem) (app.rs:2129),
+ClipboardItem::new_string (platform.rs:3355), Context
+derefs to App. settings.rs CLI page: Copy buttons beside
+both snippets (usage command, MCP JSON) via copy_snippet()
+write + synchronous readback compare; status strip shows
+"copied: <snippet>". Live: MCP click -> 78B readback MATCH
+in-app + status in shot 132; usage click -> 53B MATCH.
+External proof: wl-paste unusable (no Wayland server);
+custom libxcb harness (/tmp/opencode/clipread.c) read the
+X11 CLIPBOARD selection externally — exact byte match for
+both snippets (53B/78B). No shell-out in app code.
+
+### 3. Deb refresh through v53 (133-deb-v53.png) — DONE
+GPUI release rebuilt EXIT 0: 76,941,408B sha256 8589647d...
+(v52: 76,939,104/d0701d1c). Backend REUSED: pkg-tree sha256
+d1dc2add7becbc1a identical to v51/v52; tracked backend diff
+vs HEAD zero. Deb = 114,897,220B (v52 114,906,568; -9,348).
+Extract alone to /tmp/opencode/compresso-gpui-extract-v53/;
+Exec simulation literally (`env COMPRESSO_GPUI_PRODUCT=1
+compresso-gpui %F`, PATH=extract bin): self-spawned extracted
+backend, %F argv auto-import probed live (tiny1s 320x180),
+compress 1/1 = 25202B saved (stat-exact; shot 133).
+Window-close step: same WM-less env block as item 1
+(surface destroyed, handler silent); SIGTERM cleanup with
+PDEATHSIG backend reaping, ps-clean. No dpkg -i/sudo.
+
+### 4. Consolidation sweep #17
+gpui cargo test 5/5; backend cargo-gc plain tests 5/5.
+INDEX: v53 section (131/132/133), header 204; integrity
+0 missing (204 after + 32 before-real). HANDOVER v53 block;
+PACKAGING v53 addendum. Backend diff vs HEAD inventory:
+zero tracked changes under src-tauri/src and src/ (PM
+commits landed through v52); v53 working-tree changes are
+gpui-app/src/main.rs + settings.rs (modified vs HEAD) and
+docs/gpui-migration/**. Counts held: FULL 50/54, PARTIAL 3,
+PLACEHOLDER 1.
+
+### Stop state
+Items 1-3 done with item 1's xdotool<=5s exit proof
+env-blocked (fix landed, source-verified, retest under a
+real WM). Supervised items untouched: cutover approval,
+dpkg install, schema/stash, real-audio unmute,
+ErrorBoundary upstream, OfficeViewer bundling,
+Timeline/VideoPlayer partials. Session processes stopped;
+user compresso mcp untouched. PM handles commits/pushes.

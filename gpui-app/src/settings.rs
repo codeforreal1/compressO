@@ -17,6 +17,28 @@ use crate::i18n::t;
 use crate::screens::{kv_row, stat_block};
 use crate::{AppView, PRESETS};
 
+/// v53 item 2: write a snippet to the platform clipboard via the
+/// gpui-fast clipboard API (App::write_to_clipboard), then read
+/// it back synchronously and log whether it matches exactly.
+fn copy_snippet(cx: &mut Context<AppView>, text: &str) {
+    cx.write_to_clipboard(ClipboardItem::new_string(text.to_string()));
+    let readback = cx.read_from_clipboard().and_then(|item| {
+        item.entries.into_iter().find_map(|e| match e {
+            ClipboardEntry::String(s) => Some(s.text),
+            _ => None,
+        })
+    });
+    eprintln!(
+        "clipboard: written {} bytes, readback {}",
+        text.len(),
+        match &readback {
+            Some(t) if t == text => "MATCH".to_string(),
+            Some(t) => format!("MISMATCH ({:?})", &t[..t.len().min(60)]),
+            None => "NONE".to_string(),
+        }
+    );
+}
+
 fn row(
     _view: &mut AppView,
     cx: &mut Context<AppView>,
@@ -586,16 +608,41 @@ pub fn settings_screen(view: &mut AppView, cx: &mut Context<AppView>) -> AnyElem
                 .child(section("Usage"))
                 .child(Label::new("Add files or folders after the command. Media is compressed with the default presets unless a preset is chosen. To see every option, run compresso --help."))
                 .child(
-                    div().p(px(8.0)).bg(gpui_kit::hsla(0.0, 0.0, 0.92, 1.0))
-                        .child(Label::new("compresso ~/Movies/clip.mov --video-preset=\"Standard\"")),
+                    div().flex().flex_row().items_center().gap_2()
+                        .child(
+                            div().p(px(8.0)).bg(gpui_kit::hsla(0.0, 0.0, 0.92, 1.0))
+                                .child(Label::new("compresso ~/Movies/clip.mov --video-preset=\"Standard\"")),
+                        )
+                        .child(
+                            Button::new("cli-copy-usage")
+                                .label("Copy")
+                                .on_click(cx.listener(|this, _e, _w, cx| {
+                                    copy_snippet(cx, "compresso ~/Movies/clip.mov --video-preset=\"Standard\"");
+                                    this.settings_write_status = "copied: compresso ~/Movies/clip.mov --video-preset=\"Standard\"".into();
+                                    cx.notify();
+                                })),
+                        ),
                 )
                 .child(Label::new("View Examples (real app links to docs; spike shows this page)"))
                 .child(section("AI Agents"))
                 .child(Label::new("MCP server"))
                 .child(Label::new("AI agents, such as Claude, can compress media with your presets. Add this server to the MCP settings of the agent."))
                 .child(
-                    div().p(px(8.0)).bg(gpui_kit::hsla(0.0, 0.0, 0.92, 1.0))
-                        .child(Label::new("{ \"mcpServers\": { \"compresso\": { \"command\": \"compresso\", \"args\": [\"mcp\"] } } }")),
+                    div().flex().flex_row().items_center().gap_2()
+                        .child(
+                            div().p(px(8.0)).bg(gpui_kit::hsla(0.0, 0.0, 0.92, 1.0))
+                                .child(Label::new("{ \"mcpServers\": { \"compresso\": { \"command\": \"compresso\", \"args\": [\"mcp\"] } } }")),
+                        )
+                        .child(
+                            Button::new("cli-copy-mcp")
+                                .primary()
+                                .label("Copy")
+                                .on_click(cx.listener(|this, _e, _w, cx| {
+                                    copy_snippet(cx, "{ \"mcpServers\": { \"compresso\": { \"command\": \"compresso\", \"args\": [\"mcp\"] } } }");
+                                    this.settings_write_status = "copied: { \"mcpServers\": { \"compresso\": { \"command\": \"compresso\", \"args\": [\"mcp\"] } } }".into();
+                                    cx.notify();
+                                })),
+                        ),
                 );
         }
         5 => {

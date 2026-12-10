@@ -143,3 +143,10 @@ PM CHECKS LOG — 5-minute light checks (user instruction 10:10). Formal audits 
 17:43 — light check: worker RUNNING (pid 913331, v52 item2 DONE 128 shortcuts Ctrl+,/Esc/Q+PDF paging proven; item3 tray investigation: no tray API (notifications only) documenting; item4 deb build running), load 0.65
 17:45 — light check: worker RUNNING (pid 913331, v52 item3 tray documented absence (0 hits/4 crates); item4 deb BUILD_EXIT0 114,906,568B extract product auto-import worked, Process e2e next), load 1.69
 17:48 — light check: worker STOPPED (v52 complete verified) -> PM commits+pushes checkpoint, relaunches v53 close/copy immediately
+17:50 — light check: worker RUNNING (pid 923245, v53 item1 windowclose reproduced: window gone but should_close handler never ran (state untouched, procs alive); investigating gpui-fast-linux close semantics), load 0.85
+17:53 — light check: worker RUNNING (pid 923245, v53 item1: no Wayland socket in session (X11/XWayland shell-forced), WM_DELETE declared but xdotool close bypasses callback; trying wmctrl/alt+F4 delivery), load 0.76
+17:55 — light check: worker RUNNING (pid 923245, v53 item1 close-delivery still unreachable via wmctrl/alt+F4; checking how v52 should_close save was actually triggered before logging blocker), load 0.58
+17:57 — light check: worker RUNNING (pid 923245, v53 item1 cx.quit added after save+reap; xdotool exit proof env-blocked WM-less Xorg diagnostic-confirmed, debounce save+restore proven; item2 clipboard copy coded build EXIT0 wire-testing), load 0.78
+17:59 — light check: worker RUNNING (pid 923245, v53 item2 DONE 132 clipboard external readback exact; item3 GPUI release building, backend sha reused), load 0.80
+18:02 — light check: worker RUNNING (pid 923245, v53 item3 DONE 133 deb 114,897,220B Exec e2e 25202B window-close env-blocked; sweep#17 gpui tests 5/5), load 1.30
+18:04 — light check: worker STOPPED (v53 complete verified) -> PM commits+pushes checkpoint, relaunches v54 updater/close-retest immediately

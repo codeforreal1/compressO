@@ -7,7 +7,7 @@ file maps every screenshot to what it proves and collects the
 final accounting. Canonical logs: `progress.md` (morning reports
 v12-v21 + PTS design doc) and `pm-ledger.md` (timestamped attempts).
 
-## Screenshot map (`screens/after/`, 201 files at v52)
+## Screenshot map (`screens/after/`, 204 files at v53)
 
 | File(s) | Proves |
 |---|---|
@@ -389,3 +389,11 @@ with release numbers (build 12m31s, 71MB vs ~503MB debug).
 | 128-shortcuts.png | Shortcuts: ArrowRight PDF paging to Page 2 (in-shot); session proofs: Ctrl+, -> Settings, Esc -> Main, Ctrl+= zoom 360->420px, Ctrl+Q -> save+quit (process exit) |
 | 130-deb-v52.png | Deb refresh: 114,906,568B extract Exec-launch (product env + tiny1s argv), auto-import, compress 1/1 25202B saved 36.39% smaller, SIGTERM ps-clean |
 | (129-tray.png — N/A) | Item 3: NO tray API in gpui-fast 0.1.22 (0 hits across gpui-fast/-linux/-platform/gpui-kit); documented absence, no D-Bus hack, no shot |
+
+## v53 additions (2026-12-10, window-close quit + CLI copy)
+
+| File(s) | Proves |
+|---|---|
+| 131-window-close.png | Pre-close state: product Main at 900x650@120,90 with spawned backend child (pid evidence in ledger); close-proof step itself env-blocked (WM-less session, see Report v53) |
+| 132-cli-copy.png | CLI & AI page Copy buttons wired via gpui-fast clipboard API: MCP Copy clicked, status strip "copied: {mcpServers...}"; external X11 readback exact 78B (usage snippet 53B too) |
+| 133-deb-v53.png | Fresh deb extract-alone Exec e2e: auto-import tiny1s via %F, compress 1/1 = 25202B saved, completed card |

@@ -8,6 +8,37 @@ v8's additive `renderPdfPage` CLI message (below). Start with
 `progress.md` (per-directive morning reports v12-v25; the v19
 section is the audio-PTS production design doc).
 
+## v53 update (2026-12-10, supersedes v52 window-close lines)
+
+- **Window-close quit fix LANDED, proof env-blocked:**
+  on_window_should_close now cx.quit() after stream-kill +
+  reap_spawned_backend + window-state save (main.rs). In
+  this WM-less Xorg session (no EWMH WM; _NET_SUPPORTED
+  absent) xdotool windowclose destroys the surface without
+  delivering protocol close, so the handler never fires
+  here (diagnostic-confirmed; direct libxcb WM_DELETE sends
+  also not acted on). Source-verified both gpui-fast
+  backends invoke should_close on protocol close (X11
+  client.rs:925, Wayland window.rs:1313) — fix is correct
+  for real WM sessions; PDEATHSIG backstop + reap hook
+  unchanged. Proven live instead: 131 pre-close shot,
+  debounce save {80,60,600,433.3}, relaunch restore
+  900x650@122,90. Re-test the <=5s exit proof under a real
+  WM session when available.
+- **CLI & AI Copy DONE (132):** both snippets have Copy
+  buttons using gpui-fast write_to_clipboard (no shell-out);
+  in-app readback MATCH + external X11 selection readback
+  exact (MCP 78B, usage 53B) via libxcb harness.
+- **Deb v53 (133):** 114,897,220B (backend reused d1dc2add);
+  extract-alone Exec e2e 25202B. NOT installed.
+- **Sweep #17:** gpui test 5/5; backend plain 5/5; INDEX
+  0-missing (204+32). Backend diff vs HEAD: zero (PM
+  commits landed); v53 touched gpui-app + docs only.
+- Supervised items unchanged: cutover approval, dpkg
+  install, schema/stash, real-audio unmute, ErrorBoundary
+  upstream, OfficeViewer bundling, Timeline/VideoPlayer
+  partials. Counts FULL 50/54, PARTIAL 3, PLACEHOLDER 1.
+
 ## v52 update (2026-12-10, supersedes v51 lines)
 
 - **Window state DONE (127):** bounds persist to

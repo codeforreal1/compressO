@@ -1421,7 +1421,8 @@ impl Render for AppView {
         }
         // v19: kill streaming ffmpeg children on window close so
         // quitting never orphans them (PDEATHSIG is the backstop).
-        window.on_window_should_close(cx, |window, _cx| {
+        window.on_window_should_close(cx, |window, cx| {
+            eprintln!("lifecycle: on_window_should_close fired");
             crate::stream::kill_registered_stream_child();
             // v41: reap a backend WE spawned (reuse case is a no-op).
             crate::bridge::reap_spawned_backend();
@@ -1430,6 +1431,10 @@ impl Render for AppView {
             if let Err(e) = crate::bridge::save_window_state(&saved) {
                 eprintln!("window-state save on close failed: {e}");
             }
+            // v53: gpui-fast keeps the app loop alive with zero
+            // windows after close (v52 evidence) — quit explicitly
+            // so window-close exits like Ctrl+Q does.
+            cx.quit();
             true
         });
         // v52 window-state debounce poll: track bounds changes in
