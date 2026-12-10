@@ -341,6 +341,29 @@ pub fn queue_action(
     }))
 }
 
+/// Additive (GPUI migration v54): check for an app update via
+/// the existing `updater::check_update` Tauri command fn (same
+/// configured endpoints/pubkey). Check-only — installing an
+/// update stays a Tauri-shell action.
+pub async fn check_for_update(
+    app_handle: &AppHandle,
+    source: &str,
+) -> Result<Value, (&'static str, String)> {
+    let info = crate::tauri_commands::updater::check_update(app_handle.clone())
+        .await
+        .map_err(|e| ("updateCheckFailed", e))?;
+    log::info!(
+        "[{source}] Update check: available={} current={} latest={:?}",
+        info.is_update_available,
+        info.current_version,
+        info.latest_version
+    );
+    Ok(json!({
+        "type": "updateCheck",
+        "update": serde_json::to_value(&info).unwrap_or(Value::Null),
+    }))
+}
+
 pub fn logs(tail: Option<usize>, source: &str) -> Result<Value, (&'static str, String)> {
     log::logger().flush();
     let path = crate::sys::logging::log_file_path()

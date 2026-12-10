@@ -150,3 +150,11 @@ PM CHECKS LOG — 5-minute light checks (user instruction 10:10). Formal audits 
 17:59 — light check: worker RUNNING (pid 923245, v53 item2 DONE 132 clipboard external readback exact; item3 GPUI release building, backend sha reused), load 0.80
 18:02 — light check: worker RUNNING (pid 923245, v53 item3 DONE 133 deb 114,897,220B Exec e2e 25202B window-close env-blocked; sweep#17 gpui tests 5/5), load 1.30
 18:04 — light check: worker STOPPED (v53 complete verified) -> PM commits+pushes checkpoint, relaunches v54 updater/close-retest immediately
+18:06 — light check: worker RUNNING (pid 934997, v54 item1 updater BEFORE-noticed additive checkForUpdate bridge op (real tauri.conf endpoints), backend building), load 1.14
+18:09 — light check: worker RUNNING (pid 934997, v54 item1 About update button coded+built EXIT0; live backend+GPUI up, navigating to About for check proof), load 0.90
+18:11 — light check: worker RUNNING (pid 934997, v54 item1 DONE 134 updater live available=false current 5.0.0; item2 nested Xvfb:99+kwin_x11 running, GPUI launching under nested WM), load 1.31
+18:13 — light check: worker RUNNING (pid 934997, v54 item2 PARTIAL honest: nested kwin close destroyed window+backend reaped but GPUI alive >15s zero-windows (cx.quit insufficient), criterion not met; item3 GPUI release EXIT0, deb next), load 1.25
+18:15 — light check: worker RUNNING (pid 934997, v54 item3 backend release building (cargo-gc rustc active); deb still v53 until it lands), load 1.94
+18:17 — light check: worker RUNNING (pid 934997, v54 item3 backend release EXIT0 3m41s new sha a1d77679; deb building), load 4.19
+18:20 — light check: worker RUNNING (pid 934997, v54 item3 DONE 135 deb 114,914,612B Exec e2e 25202B; sweep#18 gpui 5/5, backend plain running), load 1.53
+18:22 — light check: worker STOPPED (v54 complete verified, item2 partial logged) -> PM commits+pushes checkpoint, relaunches v55 close-exit immediately

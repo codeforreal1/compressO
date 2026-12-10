@@ -718,9 +718,19 @@ pub fn settings_screen(view: &mut AppView, cx: &mut Context<AppView>) -> AnyElem
                     div().flex().flex_row().gap_2().items_center().justify_between()
                         .child(div().flex().flex_col()
                             .child(Label::new("Version 5.0.0"))
-                            .child(Label::new("You are on the latest version.")))
+                            .child(Label::new("You are on the latest version."))
+                            .when(!view.about_update_status.is_empty(), |d| {
+                                d.child(Label::new(view.about_update_status.clone()))
+                            }))
                         .child(Button::new("about-updates").label("Check for updates").on_click(cx.listener(|this, _e, _w, cx| {
-                            this.settings_write_status = "updates: Tauri updater is shell-only (logged) — no check from the spike".into();
+                            // v54: real check via bridge checkForUpdate op
+                            // (existing updater::check_update in backend).
+                            this.about_update_status = "checking for updates via bridge…".into();
+                            crate::bridge::spawn_bridge_op(
+                                this,
+                                crate::bridge::BridgeOpKind::UpdateCheck,
+                                crate::bridge::check_update_via_bridge,
+                            );
                             cx.notify();
                         }))),
                 )

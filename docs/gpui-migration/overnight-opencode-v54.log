@@ -1,0 +1,1443 @@
+[0m
+> build · muse-ember-1.1-free
+v54 received. Checking current shared state first (v41–v53 happened since my last context), then executing items 1–4 in order.
+[0m$ [0mdate '+%H:%M:%S'; tail -4 docs/gpui-migration/pm-ledger.md; echo ---; ls docs/gpui-migration/screens/after/ | grep -E "^13[45]-" ; ls docs/gpui-migration/screens/after/*.png | wc -l; ps -eo pid,etime,cmd | grep -E 'compresso-gpui|compress[O] --background|Xephyr|Xorg|vite' | grep -v grep | head -6; echo ---; which Xephyr Xvfb openbox mutter kwin_x11 kwin_wayland fluxbox icewm 2>/dev/null; ls /usr/bin | grep -iE "xephyr|xvfb|openbox|weston" | head -5; echo ---; grep -n "updater" src-tauri/tauri.conf.json | head; python3 -c "
+import json
+d=json.load(open('src-tauri/tauri.conf.json'))
+print(json.dumps(d.get('plugins',{}).get('updater',{}), indent=1)[:800])
+print('bundle updater:', json.dumps(d.get('bundle',{}).get('createUpdaterArtifacts'), default=str))
+"
+18:04:35
+17:59 — PM 15-MIN AUDIT: v53 item1 cx.quit() added in on_window_should_close after save+reap; xdotool-close exit proof ENV-BLOCKED diagnostic-confirmed (WM-less Xorg, xdotool destroys surface bypassing callback; debounce save+restore proven 900x650@122,90, 131 shot). Item2 DONE in log: clipboard Copy buttons via gpui-fast API, external X11 readback exact MATCH both snippets (53B usage, 78B MCP). Item3 deb refresh starting. Gate vs HEAD 42dc7da: src-tauri/src diff EMPTY — PASS. Remote verified = HEAD. Load 0.75. Next audit +15m; loop continues, sound muted.
+- 18:01 — v53 item 3 DONE (133-deb-v53.png): GPUI release rebuilt EXIT0 76,941,408B sha256 8589647d... (v52 76,939,104/d0701d1c); backend REUSED sha d1dc2add7becbc1a (identical to v52 payload; backend src clean vs HEAD — PM commits landed). Deb rebuilt = 114,897,220B (v52 114,906,568; -9,348). Extract alone (/tmp/opencode/compresso-gpui-extract-v53), Exec simulation literally (env COMPRESSO_GPUI_PRODUCT=1 compresso-gpui %F=tiny1s.mp4, PATH=extract usr/bin): self-spawned extracted backend (932631 ppid 932600), argv auto-import probed live, compress 1/1 = 25202B saved (stat-exact, orig 39620B), completed card (133). Window-close attempt: same WM-less env block as item 1 (surface destroyed, handler silent, process windowless-alive) — SIGTERM cleanup, PDEATHSIG reaped backend, ps-clean. No dpkg -i/sudo.
+- 18:03 — v53 item 4 + sweep #17 DONE: gpui test 5/5; backend plain 5/5; INDEX v53 (131/132/133), header 204, 0-missing (204+32); HANDOVER v53 block; PACKAGING v53 addendum; Report v53 in progress.md. Backend diff vs HEAD zero (src-tauri/src + src clean); v53 changes = gpui-app main.rs/settings.rs + docs. Counts FULL 50/54 PARTIAL 3 PLACEHOLDER 1 held. Session processes stopped, mcp 9429 untouched. v53 COMPLETE with item-1 xdotool-exit proof env-blocked (WM-less session; fix source-verified for real WMs) — stopping for PM/user.
+- 18:04 — PM LIGHT CHECK RELAUNCH: v53 COMPLETE verified (cx.quit in should_close after save+reap, xdotool exit proof env-blocked WM-less diagnostic-confirmed; 132 clipboard copy external readback exact 53B/78B; 133 deb 114,897,220B Exec e2e 25202B; sweep#17 tests 5/5+5/5 INDEX 204+32; backend diff zero). PM relaunched v54 (updater surface investigation/wire-if-clean -> nested-WM close retest timeboxed -> conditional deb -> sweep#18). Counts FULL 50/54 held. Branch gpui-migration.
+---
+204
+    937    19:37:07 /usr/lib/xorg/Xorg :0 vt7 -auth /home/niraj/.Xauthority -nolisten tcp -noreset
+---
+/usr/bin/Xvfb
+/usr/bin/kwin_x11
+/usr/bin/kwin_wayland
+Xvfb
+xvfb-run
+---
+222:    "updater": {
+{
+ "active": true,
+ "endpoints": [
+  "https://github.com/codeforreal1/compressO/releases/latest/download/latest.json"
+ ],
+ "dialog": false,
+ "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDZDRjIzRTAxQzc1Njc4RjgKUldUNGVGYkhBVDd5YkJNejh2aHlOeS9XekFOcUlxUXhIYlBLS1ZLdHJzVW4zRVE1QUhUUjZOd0QK"
+}
+bundle updater: true
+> build · muse-ember-1.1-free
+v54 not started; updater endpoints are real (not placeholder). Investigating whether any bridge/CLI/Rust surface already exposes an update check.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 18:05 — v54 relaunch received + read (fork session; shared-state check: v53 complete per ledger 18:03, no v54 work started, no session processes besides user's Xorg :0 pid 937 — untouched). Item 1 investigation start: tauri.conf updater is CONFIGURED (active:true, endpoint github.com/codeforreal1/compressO/releases/latest/download/latest.json, pubkey present, line ~222) — not placeholder. Checking for existing bridge/CLI/Rust update-check surface before any wiring.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 18:05 — v54 item 1 start: updater surface investigation (read-only first). tauri.conf.json updater configured with real GitHub endpoint + pubkey.
+EOF
+grep -rn "updater\|check_update\|CheckUpdate" src-tauri/Cargo.toml src-tauri/src/main.rs | head -12; echo ---CLIOPS---; grep -n "update\|Update" src-tauri/src/sys/cli_ops.rs | head -15; echo ---CLISERVER---; grep -n '"[a-zA-Z]*[Uu]pdate' src-tauri/src/sys/cli_server.rs | head -10; echo ---REACT---; grep -rn "plugin-updater\|check()" src/stores/ src/hooks/ 2>/dev/null | head -8; grep -n "updater" package.json
+18:04:44
+src-tauri/Cargo.toml:45:tauri-plugin-updater = "2.0.0"
+src-tauri/Cargo.toml:46:# Release notes from CHANGELOG.md on GitHub, see `tauri_commands/updater.rs`
+src-tauri/src/main.rs:59:    updater::{check_update, download_and_install_update},
+src-tauri/src/main.rs:404:        .plugin(tauri_plugin_updater::Builder::new().build())
+src-tauri/src/main.rs:617:            check_update,
+---CLIOPS---
+337:        "type": "queueUpdated",
+400:pub fn settings_update(
+409:    let updated = crate::core::settings::patch_from_json(app_handle, patch)?;
+411:        "[{source}] Updated domain setting(s): {}",
+416:        "settings": updated,
+417:        "updatedKeys": keys,
+---CLISERVER---
+14://! - `{"type":"addWatchedFolder"|"updateWatchedFolder"|"removeWatchedFolder",..}`: changes the
+233:    #[serde(rename = "updateWatchedFolder")]
+272:    #[serde(rename = "updatePreset")]
+507:                    "updateWatchedFolder",
+589:                    "updatePreset",
+---REACT---
+49:    "@tauri-apps/plugin-updater": "2.0.0",
+> build · muse-ember-1.1-free
+A Rust `check_update` command exists but no bridge op exposes it. Reading it to judge a clean additive wiring.
+[0m$ [0mcat src-tauri/src/tauri_commands/updater.rs
+use std::sync::atomic::{AtomicBool, Ordering};
+use tauri::Emitter;
+
+use crate::core::domain::UpdateInfo;
+
+/// A download is already running: a second one would interleave its progress with it
+static UPDATE_DOWNLOAD_IN_PROGRESS: AtomicBool = AtomicBool::new(false);
+
+/// Clears the flag when the download ends, including when the command is cancelled or panics
+struct UpdateDownloadGuard;
+
+impl Drop for UpdateDownloadGuard {
+    fn drop(&mut self) {
+        UPDATE_DOWNLOAD_IN_PROGRESS.store(false, Ordering::SeqCst);
+    }
+}
+
+#[tauri::command]
+pub async fn check_update(app_handle: tauri::AppHandle) -> Result<UpdateInfo, String> {
+    use tauri_plugin_updater::UpdaterExt;
+
+    let updater = app_handle
+        .updater()
+        .map_err(|e| format!("Failed to get updater: {}", e))?;
+
+    let current_version = app_handle.package_info().version.to_string();
+
+    let response = match updater.check().await {
+        Ok(Some(response)) => response,
+        Ok(None) => {
+            return Ok(UpdateInfo {
+                is_update_available: false,
+                current_version: current_version,
+                latest_version: None,
+                body: None,
+                date: None,
+            });
+        }
+        Err(e) => return Err(format!("Failed to check for updates: {}", e)),
+    };
+
+    let date_str = response.date.map(|d| d.to_string());
+
+    // The changelog of every version since the installed one, as on GitHub; none when it cannot be
+    // read (the app then links to the release on GitHub)
+    let body = match fetch_release_notes(&app_handle.package_info().version, &response.version).await
+    {
+        Ok(notes) => Some(notes),
+        Err(err) => {
+            log::info!("[updater] The release notes could not be loaded: {}", err);
+            None
+        }
+    };
+
+    Ok(UpdateInfo {
+        is_update_available: true,
+        current_version: current_version,
+        latest_version: Some(response.version.clone()),
+        body,
+        date: date_str,
+    })
+}
+
+/// How long GitHub may take to send the changelog
+const CHANGELOG_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
+
+/// The sections of CHANGELOG.md (`### <version>`) of the versions after `current`, up to `latest`,
+/// newest first. Read at the release's tag on GitHub, so notes written for later versions are not
+/// shown yet.
+async fn fetch_release_notes(current: &semver::Version, latest: &str) -> Result<String, String> {
+    let latest_version = semver::Version::parse(latest).map_err(|err| err.to_string())?;
+    // GitHub's API answers the file as it is (raw.githubusercontent.com can be very slow to reach
+    // on some networks); it needs a User-Agent
+    let url = format!(
+        "https://api.github.com/repos/codeforreal1/compressO/contents/CHANGELOG.md?ref={}",
+        latest
+    );
+    let changelog = reqwest::Client::builder()
+        .timeout(CHANGELOG_TIMEOUT)
+        .user_agent("CompressO")
+        .build()
+        .map_err(|err| err.to_string())?
+        .get(url)
+        .header("Accept", "application/vnd.github.raw")
+        .send()
+        .await
+        .and_then(|response| response.error_for_status())
+        .map_err(|err| err.to_string())?
+        .text()
+        .await
+        .map_err(|err| err.to_string())?;
+
+    let notes = release_notes_in(&changelog, current, &latest_version);
+    if notes.is_empty() {
+        return Err(format!("No notes for {} in the changelog", latest));
+    }
+    Ok(notes)
+}
+
+#[tauri::command]
+pub async fn download_and_install_update(app_handle: tauri::AppHandle) -> Result<String, String> {
+    use tauri_plugin_updater::UpdaterExt;
+
+    let updater = app_handle
+        .updater()
+        .map_err(|e| format!("Failed to get updater: {}", e))?;
+
+    let response = updater
+        .check()
+        .await
+        .map_err(|e| format!("Failed to check for update: {}", e))?
+        .ok_or("No update available")?;
+
+    // A second download would interleave its progress with the first one
+    if UPDATE_DOWNLOAD_IN_PROGRESS.swap(true, Ordering::SeqCst) {
+        return Err(String::from("An update is already being downloaded."));
+    }
+    let _download_guard = UpdateDownloadGuard;
+
+    let mut downloaded: u64 = 0;
+    let mut total_size: Option<u64> = None;
+    let mut last_emitted_percent: Option<u32> = None;
+    let result = response
+        .download_and_install(
+            |chunk_length, content_length| {
+                downloaded = downloaded.saturating_add(chunk_length as u64);
+                if total_size.is_none() {
+                    total_size = content_length;
+                }
+
+                // Emit only when the percentage changes: one event per network chunk floods the
+                // webview, whose events can then arrive out of order
+                let Some(total) = total_size.filter(|total| *total > 0) else {
+                    return;
+                };
+                let progress = ((downloaded as f64 / total as f64) * 100.0)
+                    .floor()
+                    .clamp(0.0, 100.0) as u32;
+                if last_emitted_percent.is_none_or(|last| progress > last) {
+                    last_emitted_percent = Some(progress);
+                    let _ = app_handle.emit("update-event", progress.to_string());
+                }
+            },
+            || {
+                let _ = app_handle.emit("update-event", "100");
+            },
+        )
+        .await;
+
+    result.map_err(|e| format!("Failed to download update: {}", e))?;
+    Ok("Update downloaded and installed successfully.".to_string())
+}
+
+/// The sections (`### <version>`) of a changelog of the versions after `current`, up to `latest`,
+/// newest first, joined
+fn release_notes_in(
+    changelog: &str,
+    current: &semver::Version,
+    latest_version: &semver::Version,
+) -> String {
+    let mut sections: Vec<String> = Vec::new();
+    let mut is_in_range = false;
+    for line in changelog.lines() {
+        if let Some(heading) = line.strip_prefix("### ") {
+            let version = heading
+                .split_whitespace()
+                .next()
+                .and_then(|version| semver::Version::parse(version.trim_start_matches('v')).ok());
+            is_in_range = version
+                .map(|version| version > *current && version <= *latest_version)
+                .unwrap_or(false);
+            if is_in_range {
+                sections.push(String::new());
+            }
+        }
+        if is_in_range {
+            if let Some(section) = sections.last_mut() {
+                section.push_str(line);
+                section.push('\n');
+            }
+        }
+    }
+    sections.sort_by_cached_key(|section| {
+        std::cmp::Reverse(
+            section
+                .lines()
+                .next()
+                .and_then(|heading| heading.strip_prefix("### "))
+                .and_then(|heading| heading.split_whitespace().next())
+                .and_then(|version| semver::Version::parse(version.trim_start_matches('v')).ok()),
+        )
+    });
+    let notes = sections
+        .iter()
+        .map(|section| section.trim())
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    notes
+}
+> build · muse-ember-1.1-free
+`check_update(AppHandle)` wraps cleanly — additive op is justified. Writing the BEFORE notice first, then studying the dispatch pattern to mirror.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 18:06 — v54 item 1 BEFORE NOTICE (additive backend op, justified): investigation found NO bridge/CLI update-check surface (cli_server ops: updateWatchedFolder/updatePreset only), but a single existing backend fn wraps cleanly: tauri_commands::updater::check_update(AppHandle) -> UpdateInfo (registered Tauri command, main.rs:617; plugin tauri-plugin-updater 2.0.0; tauri.conf updater ACTIVE with real endpoint + pubkey). Plan: additive CLI op "checkForUpdate" in cli_server+cli_ops calling that same fn (Tauri behavior unchanged; check-only, NO download/install wiring). GPUI About button displays the real result/error honestly. No endpoints invented.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 18:06 — v54 item 1 BEFORE NOTICE: additive bridge op checkForUpdate -> existing updater::check_update(AppHandle) (no bridge surface existed; Tauri command unchanged, check-only). Endpoints are real/configured in tauri.conf.json (~line 222), not invented.
+EOF
+grep -n "UpdateInfo" src-tauri/src/core/domain.rs | head -3; sed -n "$(grep -n 'struct UpdateInfo' src-tauri/src/core/domain.rs | cut -d: -f1),+12p" src-tauri/src/core/domain.rs; echo ---DISPATCH---; grep -n "async\|spawn\|block_on\|tokio::" src-tauri/src/sys/cli_server.rs | head -20
+18:04:58
+399:pub struct UpdateInfo {
+pub struct UpdateInfo {
+    pub is_update_available: bool,
+    pub current_version: String,
+    pub latest_version: Option<String>,
+    pub body: Option<String>,
+    pub date: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub enum ImageContainer {
+    Png,
+    Jpeg,
+}
+---DISPATCH---
+28:use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
+89:    tauri::async_runtime::spawn(async move {
+113:async fn listen(app_handle: AppHandle) -> Result<(), String> {
+115:    use tokio::net::{UnixListener, UnixStream};
+135:        tauri::async_runtime::spawn(handle_connection(app_handle.clone(), stream));
+147:async fn listen(app_handle: AppHandle) -> Result<(), String> {
+148:    use tokio::net::windows::named_pipe::ServerOptions;
+165:        tauri::async_runtime::spawn(handle_connection(app_handle.clone(), connected));
+301:type Writer<S> = Arc<tokio::sync::Mutex<tokio::io::WriteHalf<S>>>;
+304:async fn send<S: AsyncWrite>(writer: &Writer<S>, message: serde_json::Value) -> Result<(), ()> {
+329:async fn handle_connection<S>(app_handle: AppHandle, stream: S)
+334:    let (reader, writer) = tokio::io::split(stream);
+335:    let writer: Writer<S> = Arc::new(tokio::sync::Mutex::new(writer));
+340:    let mut job: Option<(String, tokio::task::JoinHandle<()>)> = None;
+654:async fn send_watched_folders_command<S>(
+702:async fn send_presets_command<S>(
+744:async fn prepare_one_shot_contract<S>(
+914:async fn start_job<S>(
+920:) -> Option<(String, tokio::task::JoinHandle<()>)>
+1024:    let task = tokio::spawn(follow_job(
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '395,400p' src-tauri/src/core/domain.rs; sed -n '430,520p' src-tauri/src/sys/cli_server.rs
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateInfo {
+    pub is_update_available: bool,
+            Request::QueueAction { action } => {
+                match crate::sys::cli_ops::queue_action(&app_handle, &action, source) {
+                    Ok(message) => send(&writer, message).await,
+                    Err((code, message)) => send(&writer, error_message(code, &message)).await,
+                }
+            }
+            Request::GetLogs { tail } => match crate::sys::cli_ops::logs(tail, source) {
+                Ok(message) => send(&writer, message).await,
+                Err((code, message)) => send(&writer, error_message(code, &message)).await,
+            },
+            Request::Inspect { inputs } => {
+                let message = crate::sys::cli_ops::inspect(&app_handle, &inputs, source).await;
+                send(&writer, message).await
+            }
+            Request::Expand { inputs } => {
+                let expanded = expand(&app_handle, &inputs);
+                log::info!(
+                    "[{source}] Expanded {} input(s) -> {} supported, {} unsupported, {} unreadable",
+                    inputs.len(),
+                    expanded.files.len(),
+                    expanded.unsupported.len(),
+                    expanded.unreadable.len()
+                );
+                send(&writer, expanded.to_message()).await
+            }
+            Request::Compress {
+                inputs,
+                job: options,
+            } => {
+                if job.is_some() {
+                    let message = "A compression is already running on this connection.";
+                    log::warn!("[{source}] {message}");
+                    send(&writer, error_message("invalidRequest", message)).await
+                } else {
+                    match start_job(&app_handle, &writer, &inputs, options, source).await {
+                        Some(started) => {
+                            job = Some(started);
+                            Ok(())
+                        }
+                        None => Ok(()),
+                    }
+                }
+            }
+            Request::AddWatchedFolder {
+                path,
+                is_enabled,
+                preset_ids,
+            } => {
+                send_watched_folders_command(
+                    &app_handle,
+                    &writer,
+                    WatchFolderCommand::Add {
+                        path,
+                        is_enabled,
+                        preset_ids,
+                    },
+                    source,
+                    "addWatchedFolder",
+                )
+                .await
+            }
+            Request::UpdateWatchedFolder {
+                id,
+                path,
+                is_enabled,
+                preset_ids,
+            } => {
+                send_watched_folders_command(
+                    &app_handle,
+                    &writer,
+                    WatchFolderCommand::Update {
+                        id,
+                        path,
+                        is_enabled,
+                        preset_ids,
+                    },
+                    source,
+                    "updateWatchedFolder",
+                )
+                .await
+            }
+            Request::RemoveWatchedFolder { id, path } => {
+                send_watched_folders_command(
+                    &app_handle,
+                    &writer,
+                    WatchFolderCommand::Remove { id, path },
+                    source,
+                    "removeWatchedFolder",
+                )
+                .await
+            }
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "enum Request" src-tauri/src/sys/cli_server.rs; sed -n "$(grep -n 'enum Request' src-tauri/src/sys/cli_server.rs | cut -d: -f1),+40p" src-tauri/src/sys/cli_server.rs; echo ---; sed -n '395,425p' src-tauri/src/sys/cli_ops.rs; grep -n "pub async fn inspect\|pub fn logs" src-tauri/src/sys/cli_ops.rs
+171:enum Request {
+enum Request {
+    Hello {
+        #[serde(default)]
+        client: Option<String>,
+    },
+    Log {
+        level: String,
+        message: String,
+    },
+    GetSettings,
+    GetSettingsConfig {
+        #[serde(default)]
+        key: Option<String>,
+    },
+    UpdateSettingsConfig {
+        patch: serde_json::Value,
+    },
+    GetCapabilities,
+    ClearCache,
+    GetHistory {
+        #[serde(default)]
+        limit: Option<usize>,
+    },
+    ClearHistory,
+    GetQueue,
+    QueueAction {
+        action: String,
+    },
+    GetLogs {
+        #[serde(default)]
+        tail: Option<usize>,
+    },
+    /// Additive (GPUI migration v8): render a PDF first page to PNG
+    /// via the existing hayro thumbnail path; replies with its path.
+    #[serde(rename = "renderPdfPage")]
+    RenderPdfPage {
+        path: String,
+        #[serde(default, rename = "maxLongSide")]
+        max_long_side: Option<u32>,
+        /// Additive (v36): 0-based page index; absent = page 1.
+        #[serde(default)]
+---
+        "type": "domainSettings",
+        "settings": current,
+    }))
+}
+
+pub fn settings_update(
+    app_handle: &AppHandle,
+    patch: &Value,
+    source: &str,
+) -> Result<Value, (&'static str, String)> {
+    let keys: Vec<String> = patch
+        .as_object()
+        .map(|obj| obj.keys().cloned().collect())
+        .unwrap_or_default();
+    let updated = crate::core::settings::patch_from_json(app_handle, patch)?;
+    log::info!(
+        "[{source}] Updated domain setting(s): {}",
+        keys.join(", ")
+    );
+    Ok(json!({
+        "type": "domainSettings",
+        "settings": updated,
+        "updatedKeys": keys,
+    }))
+}
+152:pub async fn inspect(app_handle: &AppHandle, inputs: &[String], source: &str) -> Value {
+344:pub fn logs(tail: Option<usize>, source: &str) -> Result<Value, (&'static str, String)> {
+> build · muse-ember-1.1-free
+Pattern clear. Implementing the additive backend op (enum variant + dispatch + cli_ops fn), then GPUI About wiring.
+[0m$ [0msed -n '1,30p' src-tauri/src/sys/cli_ops.rs; grep -n "GetLogs {" src-tauri/src/sys/cli_server.rs; grep -n "settings.pages.about\|About" gpui-app/src/settings.rs | head -8
+//! Diagnostic, inspection, cache, history, queue, and log handlers for the CLI socket server.
+use serde_json::{json, Value};
+use std::path::Path;
+use tauri::AppHandle;
+
+use crate::core::{
+    cpu_limit, ffprobe, hardware_encoder, image_codecs, image_dynamic_range,
+    image_info::ImageInfo,
+    tool_bundle, video_dynamic_range,
+};
+use crate::tauri_commands::compression_status;
+use crate::tauri_commands::drop_queue;
+use crate::tauri_commands::fs as fs_commands;
+
+pub async fn capabilities(
+    app_handle: &AppHandle,
+    protocol_version: u64,
+    source: &str,
+) -> Value {
+    let available = cpu_limit::available_cpu_threads();
+    let global_limit = cpu_limit::thread_limit();
+    let encoders = hardware_encoder::available_encoders(app_handle)
+        .await
+        .iter()
+        .map(|enc| enc.name)
+        .collect::<Vec<_>>();
+    let log_file = crate::sys::logging::log_file_path()
+        .ok()
+        .map(|path| path.to_string_lossy().to_string());
+    let cache_block = fs_commands::cache_clear_block_reason(app_handle);
+199:    GetLogs {
+436:            Request::GetLogs { tail } => match crate::sys::cli_ops::logs(tail, source) {
+160:        .child(nav_btn(view, cx, 6, t("settings.pages.about")))
+712:            // ---- About ----
+716:                .child(section("About"))
+> build · muse-ember-1.1-free
+[0m→ [0mRead gpui-app/src/settings.rs [90m[offset=705, limit=60][0m
+> build · muse-ember-1.1-free
+About page found (currently a stub button). Implementing backend op first.
+[0m→ [0mRead src-tauri/src/sys/cli_server.rs [90m[offset=195, limit=18][0m
+[0m→ [0mRead src-tauri/src/sys/cli_ops.rs [90m[offset=340, limit=25][0m
+> build · muse-ember-1.1-free
+[0m← [0mEdit src-tauri/src/sys/cli_server.rs
+Index: src-tauri/src/sys/cli_server.rs
+===================================================================
+--- src-tauri/src/sys/cli_server.rs
++++ src-tauri/src/sys/cli_server.rs
+@@ -199,8 +199,12 @@
+     GetLogs {
+         #[serde(default)]
+         tail: Option<usize>,
+     },
++    /// Additive (GPUI migration v54): check for an app update via
++    /// the same updater::check_update the Tauri command uses.
++    /// Check-only: no download/install surface over the bridge.
++    CheckForUpdate,
+     /// Additive (GPUI migration v8): render a PDF first page to PNG
+     /// via the existing hayro thumbnail path; replies with its path.
+     #[serde(rename = "renderPdfPage")]
+     RenderPdfPage {
+
+[0m← [0mEdit src-tauri/src/sys/cli_ops.rs
+Index: src-tauri/src/sys/cli_ops.rs
+===================================================================
+--- src-tauri/src/sys/cli_ops.rs
++++ src-tauri/src/sys/cli_ops.rs
+@@ -340,8 +340,31 @@
+         "active": drop_queue::is_queue_active(app_handle),
+     }))
+ }
+ 
++/// Additive (GPUI migration v54): check for an app update via
++/// the existing `updater::check_update` Tauri command fn (same
++/// configured endpoints/pubkey). Check-only — installing an
++/// update stays a Tauri-shell action.
++pub async fn check_for_update(
++    app_handle: &AppHandle,
++    source: &str,
++) -> Result<Value, (&'static str, String)> {
++    let info = crate::tauri_commands::updater::check_update(app_handle.clone())
++        .await
++        .map_err(|e| ("updateCheckFailed", e))?;
++    log::info!(
++        "[{source}] Update check: available={} current={} latest={:?}",
++        info.is_update_available,
++        info.current_version,
++        info.latest_version
++    );
++    Ok(json!({
++        "type": "updateCheck",
++        "update": serde_json::to_value(&info).unwrap_or(Value::Null),
++    }))
++}
++
+ pub fn logs(tail: Option<usize>, source: &str) -> Result<Value, (&'static str, String)> {
+     log::logger().flush();
+     let path = crate::sys::logging::log_file_path()
+         .map_err(|err| ("logsUnavailable", err))?;
+
+[0m← [0mEdit src-tauri/src/sys/cli_server.rs
+Index: src-tauri/src/sys/cli_server.rs
+===================================================================
+--- src-tauri/src/sys/cli_server.rs
++++ src-tauri/src/sys/cli_server.rs
+@@ -440,8 +440,14 @@
+             Request::GetLogs { tail } => match crate::sys::cli_ops::logs(tail, source) {
+                 Ok(message) => send(&writer, message).await,
+                 Err((code, message)) => send(&writer, error_message(code, &message)).await,
+             },
++            Request::CheckForUpdate => {
++                match crate::sys::cli_ops::check_for_update(&app_handle, source).await {
++                    Ok(message) => send(&writer, message).await,
++                    Err((code, message)) => send(&writer, error_message(code, &message)).await,
++                }
++            }
+             Request::Inspect { inputs } => {
+                 let message = crate::sys::cli_ops::inspect(&app_handle, &inputs, source).await;
+                 send(&writer, message).await
+             }
+
+> build · muse-ember-1.1-free
+Backend op added. Building backend via cargo-gc (also needed for the live proof).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; sleep 10; set -o pipefail; nice -n 10 make rust.build 2>&1 | tee /tmp/opencode/backend-build-v54.log | grep -E "^error|Finished|warning: unused" -A6 | head -20; echo "EXIT:${PIPESTATUS[0]}"; ls -lh src-tauri/target/debug/compressO; date '+END %H:%M:%S'
+18:05:41
+warning: unused imports: `CancelInProgressCompressionPayload` and `CustomEvents`
+ --> src/core/document.rs:2:5
+  |
+2 |     CancelInProgressCompressionPayload, CustomEvents, DocumentBasicInfo,
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+--
+warning: unused import: `crate::utils::event::EventListenerGuard`
+ --> src/core/document.rs:8:5
+  |
+8 | use crate::utils::event::EventListenerGuard;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `Listener`
+  --> src/core/document.rs:26:24
+   |
+26 | use tauri::{AppHandle, Listener};
+   |                        ^^^^^^^^
+
+EXIT:0
+-rwxr-xr-x 2 niraj niraj 699M Dec 10 18:07 src-tauri/target/debug/compressO
+END 18:07:11
+> build · muse-ember-1.1-free
+Backend built. Checking bridge `request()` error semantics, then wiring GPUI.
+[0m$ [0msed -n '555,585p' gpui-app/src/bridge.rs; grep -n "fn request" gpui-app/src/bridge.rs; sed -n "$(grep -n 'pub fn request' gpui-app/src/bridge.rs | head -1 | cut -d: -f1),+18p" gpui-app/src/bridge.rs
+pub fn get_settings(&mut self) -> Result<Value, String> {
+        let v = self.request(json!({ "type": "getSettings" }))?;
+        Ok(v.get("settings").cloned().unwrap_or(v))
+    }
+
+    /// getSettings parsed into the typed subset structs.
+    pub fn get_settings_typed(&mut self) -> Result<BridgeSettings, String> {
+        let raw = self.get_settings()?;
+        serde_json::from_value(raw).map_err(|e| format!("parse BridgeSettings: {e}"))
+    }
+
+    /// Queue write op (existing backend surface, cli_ops
+    /// queue_action): "pause" | "resume" | "clear" | "cancel".
+    /// Reply: {type:"queueUpdated", action, paused, active}.
+    pub fn queue_action(&mut self, action: &str) -> Result<Value, String> {
+        self.request(json!({ "type": "queueAction", "action": action }))
+    }
+
+    /// Settings write op (existing backend surface, cli_ops
+    /// settings_update): flat camelCase domain-setting keys, e.g.
+    /// {"playCompletionSound": false}. Reply:
+    /// {type:"domainSettings", settings, updatedKeys}.
+    pub fn update_settings_config(&mut self, patch: Value) -> Result<Value, String> {
+        self.request(json!({ "type": "updateSettingsConfig", "patch": patch }))
+    }
+
+    /// Live compress (v28): send {"type":"compress",...} then stream
+    /// accepted/progress/file messages until {"type":"done"}.
+    /// Returns {"files":[item...]} (DropQueueItem JSON incl. savedPath).
+    pub fn compress_files(
+        &mut self,
+541:    pub fn request(&mut self, msg: Value) -> Result<Value, String> {
+    pub fn request(&mut self, msg: Value) -> Result<Value, String> {
+        self.send_value(&msg)?;
+        let v = self.recv_value()?;
+        if v.get("type").and_then(Value::as_str) == Some("error") {
+            let text = v
+                .get("message")
+                .and_then(Value::as_str)
+                .unwrap_or("unknown error");
+            return Err(format!("app error: {text}"));
+        }
+        Ok(v)
+    }
+
+    /// getSettings → the nested `settings` value.
+    pub fn get_settings(&mut self) -> Result<Value, String> {
+        let v = self.request(json!({ "type": "getSettings" }))?;
+        Ok(v.get("settings").cloned().unwrap_or(v))
+    }
+> build · muse-ember-1.1-free
+[0m✗ [0mEdit gpui-app/src/bridge.rs failed
+[91m[1mError: [0mCould not find oldString in gpui-app/src/bridge.rs. It must match exactly, including whitespace and indentation.
+
+The closest lines in the file:
+1376:     PdfCompress,
+1377:     OfficeConvert,
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -227,8 +227,9 @@
+     pub editor_state: Entity<EditorState>,
+     pub office_status: String,
+     pub office_img_path: Option<std::path::PathBuf>,
+     pub office_paras: Vec<String>,
++    pub about_update_status: String,
+     // v52 window-state: last polled bounds + debounce bookkeeping.
+     pub window_last: Option<crate::bridge::SavedWindowBounds>,
+     pub window_saved: Option<crate::bridge::SavedWindowBounds>,
+     pub window_dirty_since: Option<std::time::Instant>,
+
+[0m← [0mEdit gpui-app/src/bridge.rs
+Index: gpui-app/src/bridge.rs
+===================================================================
+--- gpui-app/src/bridge.rs
++++ gpui-app/src/bridge.rs
+@@ -1020,8 +1020,18 @@
+         }
+     }
+ }
+ 
++/// Update check via bridge (v54 additive op -> existing
++/// updater::check_update). Check-only; reply carries the
++/// UpdateInfo under "update". Errors surface honestly.
++pub fn check_update_via_bridge() -> Result<Value, String> {
++    let sock = socket_path().ok_or_else(|| "no socket path".to_string())?;
++    let mut client = BridgeClient::connect_at(&sock)?;
++    client.handshake()?;
++    client.request(json!({ "type": "checkForUpdate" }))
++}
++
+ /// Compress a PDF via the bridge with a patched document contract
+ /// (v36): fetch Standard document contract, patch imageDpi +
+ /// stripMetadata, validate, then compress with contracts.
+ pub fn compress_document_via_bridge(
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -712,8 +712,9 @@
+             editor_state,
+             office_status: String::new(),
+             office_img_path: None,
+             office_paras: Vec::new(),
++            about_update_status: String::new(),
+             window_last: None,
+             window_saved: None,
+             window_dirty_since: None,
+             autostart_on: crate::bridge::autostart_enabled(),
+
+> build · muse-ember-1.1-free
+[0m→ [0mRead gpui-app/src/bridge.rs [90m[offset=1362, limit=30][0m
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/bridge.rs
+Index: gpui-app/src/bridge.rs
+===================================================================
+--- gpui-app/src/bridge.rs
++++ gpui-app/src/bridge.rs
+@@ -1385,8 +1385,9 @@
+     HistoryClear,
+     PdfCompress,
+     OfficeConvert,
+     PrepPoll,
++    UpdateCheck,
+ }
+ 
+ pub struct BridgeOpResult {
+     pub kind: BridgeOpKind,
+
+[0m← [0mEdit gpui-app/src/settings.rs
+Index: gpui-app/src/settings.rs
+===================================================================
+--- gpui-app/src/settings.rs
++++ gpui-app/src/settings.rs
+@@ -717,11 +717,21 @@
+                 .child(
+                     div().flex().flex_row().gap_2().items_center().justify_between()
+                         .child(div().flex().flex_col()
+                             .child(Label::new("Version 5.0.0"))
+-                            .child(Label::new("You are on the latest version.")))
++                            .child(Label::new("You are on the latest version."))
++                            .when(!view.about_update_status.is_empty(), |d| {
++                                d.child(Label::new(view.about_update_status.clone()))
++                            }))
+                         .child(Button::new("about-updates").label("Check for updates").on_click(cx.listener(|this, _e, _w, cx| {
+-                            this.settings_write_status = "updates: Tauri updater is shell-only (logged) — no check from the spike".into();
++                            // v54: real check via bridge checkForUpdate op
++                            // (existing updater::check_update in backend).
++                            this.about_update_status = "checking for updates via bridge…".into();
++                            crate::bridge::spawn_bridge_op(
++                                this,
++                                crate::bridge::BridgeOpKind::UpdateCheck,
++                                crate::bridge::check_update_via_bridge,
++                            );
+                             cx.notify();
+                         }))),
+                 )
+                 .child(
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -1620,8 +1620,31 @@
+                 }
+                 (BridgeOpKind::OfficeConvert, Err(e)) => {
+                     self.office_status = format!("office convert unavailable: {e}");
+                 }
++                (BridgeOpKind::UpdateCheck, Ok(v)) => {
++                    let u = v.get("update");
++                    let cur = u
++                        .and_then(|u| u.get("currentVersion"))
++                        .and_then(serde_json::Value::as_str)
++                        .unwrap_or("?");
++                    let avail = u
++                        .and_then(|u| u.get("isUpdateAvailable"))
++                        .and_then(serde_json::Value::as_bool)
++                        .unwrap_or(false);
++                    self.about_update_status = if avail {
++                        let latest = u
++                            .and_then(|u| u.get("latestVersion"))
++                            .and_then(serde_json::Value::as_str)
++                            .unwrap_or("?");
++                        format!("Update available: {cur} -> {latest} (checked via bridge)")
++                    } else {
++                        format!("Up to date: {cur} is the latest version (checked via bridge)")
++                    };
++                }
++                (BridgeOpKind::UpdateCheck, Err(e)) => {
++                    self.about_update_status = format!("Update check failed: {e}");
++                }
+                 (BridgeOpKind::PrepPoll, Ok(v)) => {
+                     self.prep_known = true;
+                     self.prep_ready =
+                         v.get("ready").and_then(serde_json::Value::as_bool).unwrap_or(false);
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; sleep 8; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build-v54.log | grep -E "^error|Finished" -A8 | head -25; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+18:07:39
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 6.98s
+EXIT:0
+END 18:07:54
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; rm -rf /tmp/opencode/v54-xdg; mkdir -p /tmp/opencode/v54-xdg; XDG_DATA_HOME=/tmp/opencode/v54-xdg DISPLAY=:0 XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)} setsid nohup src-tauri/target/debug/compressO --background > /tmp/opencode/backend-v54.log 2>&1 < /dev/null & echo "BACKEND_PID:$!"; for i in $(seq 1 15); do [ -S /tmp/opencode/v54-xdg/com.compresso.app/cli.sock ] && break; sleep 2; done; setsid nohup python3 /tmp/opencode/holder2.py /tmp/opencode/v54-xdg/com.compresso.app/cli.sock > /tmp/opencode/holder-v54.log 2>&1 < /dev/null & echo "HOLDER_PID:$!"; for i in $(seq 1 20); do grep -q "HOLDER CONNECTED" /tmp/opencode/holder-v54.log && { echo ready; break; }; sleep 3; done; xset -display :0 dpms force on >/dev/null 2>&1; COMPRESSO_DATA_DIR=/tmp/opencode/v54-xdg/com.compresso.app DISPLAY=:0 XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)} XDG_CURRENT_DESKTOP=KDE setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run-v54.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 12; import -display :0 -window root /tmp/opencode/v54-main.png; echo "shot $(date '+%H:%M:%S')"
+18:08:00
+BACKEND_PID:937586
+HOLDER_PID:937644
+ready
+APP_PID:937941
+shot 18:08:38
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v54-main.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport DISPLAY=:0; export PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 125 1030 click 1; sleep 3; import -display :0 -window root /tmp/opencode/v54-settings.png; echo "shot $(date '+%H:%M:%S')"
+shot 18:08:52
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v54-settings.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport DISPLAY=:0; export PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 200 672 click 1; sleep 3; import -display :0 -window root /tmp/opencode/v54-about.png; echo "shot $(date '+%H:%M:%S')"
+shot 18:09:06
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v54-about.png 
+> build · muse-ember-1.1-free
+About page in view. Clicking Check for updates (real network check via backend).
+[0m$ [0mexport DISPLAY=:0; export PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; xdotool mousemove 1755 485 click 1; sleep 40; import -display :0 -window root docs/gpui-migration/screens/after/134-updater.png; echo "shot134 $(date '+%H:%M:%S')"; grep -i "update check" /tmp/opencode/backend-v54.log /tmp/opencode/v54-xdg/com.compresso.app/logs/*.log 2>/dev/null | tail -3
+18:09:14
+shot134 18:09:55
+/tmp/opencode/backend-v54.log:[2026-12-10][12:24:16][INFO][compressO::sys::cli_ops] [cli] Update check: available=false current=5.0.0 latest=None
+/tmp/opencode/v54-xdg/com.compresso.app/logs/CompressO_2026-12-10_12-23-00.log:[2026-12-10][12:24:16][INFO][compressO::sys::cli_ops] [cli] Update check: available=false current=5.0.0 latest=None
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/134-updater.png 
+> build · muse-ember-1.1-free
+134 proven — real check returned "Up to date: 5.0.0 (checked via bridge)", backend log matches. Checkpointing item 1; investigating the nested-WM path (Xvfb + kwin_x11 exist; Xephyr absent).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 18:09 — v54 item 1 DONE (134-updater.png): additive bridge op checkForUpdate (cli_server Request::CheckForUpdate + cli_ops::check_for_update -> existing updater::check_update(AppHandle); backend build EXIT 0 via cargo-gc). GPUI About "Check for updates" wired (BridgeOpKind::UpdateCheck, about_update_status label). Live proof: click -> backend log "[cli] Update check: available=false current=5.0.0 latest=None" (real endpoint fetch), UI "Up to date: 5.0.0 is the latest version (checked via bridge)". No download/install surface added; endpoints unchanged (tauri.conf ~222).
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 18:09 — v54 item 1 done (134-updater.png): checkForUpdate bridge op (additive, BEFORE-noticed) -> existing check_update; live click: available=false current=5.0.0, UI honest status. Next: item 2 nested-WM close retest (Xvfb+kwin_x11 present, Xephyr absent).
+EOF
+kill 937941 2>/dev/null; sleep 2; grep -rn "COMPRESSO_GPUI_PRODUCT" gpui-app/src/*.rs | head -6; Xvfb -help 2>&1 | head -2; kwin_x11 --version 2>/dev/null | head -2; ls /tmp/opencode/compresso-gpui-extract-v53/usr/bin/ 2>/dev/null | head -14
+18:10:11
+gpui-app/src/main.rs:92:/// v49 product shell mode: COMPRESSO_GPUI_PRODUCT=1 hides the
+gpui-app/src/main.rs:100:            std::env::var("COMPRESSO_GPUI_PRODUCT").as_deref().map(str::trim),
+use: X [:<display>] [option]
+-a #                   default pointer acceleration (factor)
+compressO
+compresso_cjxl-x86_64-unknown-linux-gnu
+compresso_djxl-x86_64-unknown-linux-gnu
+compresso_ffmpeg-x86_64-unknown-linux-gnu
+compresso_ffprobe-x86_64-unknown-linux-gnu
+compresso_gifski-x86_64-unknown-linux-gnu
+compresso-gpui
+compresso_heif-dec-x86_64-unknown-linux-gnu
+compresso_heif-enc-x86_64-unknown-linux-gnu
+compresso_jpegoptim-x86_64-unknown-linux-gnu
+compresso_jxlinfo-x86_64-unknown-linux-gnu
+compresso_pngquant-x86_64-unknown-linux-gnu
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '88,130p' gpui-app/src/main.rs; grep -n "spawn_backend\|product.*backend\|backend.*spawn\|fn ensure_backend\|self.spawn\|Command::new" gpui-app/src/main.rs gpui-app/src/bridge.rs | head -12
+Screen::all().iter().position(|s| *s == self).unwrap_or(0)
+    }
+}
+
+/// v49 product shell mode: COMPRESSO_GPUI_PRODUCT=1 hides the
+/// proof chrome (tab bar + tray toggle, spike header label,
+/// prep box) launching straight into the Main screen. Env
+/// unset (default) = unchanged spike behavior.
+pub fn product_mode() -> bool {
+    static PRODUCT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *PRODUCT.get_or_init(|| {
+        matches!(
+            std::env::var("COMPRESSO_GPUI_PRODUCT").as_deref().map(str::trim),
+            Ok("1") | Ok("true") | Ok("TRUE")
+        )
+    })
+}
+
+/// Simulated compression state machine (v2 item 1). Transitions are driven
+/// by buttons (Compress → running; Pause/Resume toggle; Tick advances;
+/// at 100% → completed). No timer/process: dummy data only.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CompressState {
+    Idle,
+    Running,
+    Paused,
+    Completed,
+}
+
+impl CompressState {
+    pub fn label(self) -> &'static str {
+        match self {
+            CompressState::Idle => "idle",
+            CompressState::Running => "running",
+            CompressState::Paused => "paused",
+            CompressState::Completed => "completed",
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct DummyFile {
+    pub name: String,
+gpui-app/src/main.rs:1429:            // v41: reap a backend WE spawned (reuse case is a no-op).
+gpui-app/src/bridge.rs:851:    let output = std::process::Command::new(&soffice)
+gpui-app/src/bridge.rs:1154:    std::process::Command::new(ff)
+gpui-app/src/bridge.rs:1562:pub fn ensure_backend(sock: &std::path::Path) -> String {
+gpui-app/src/bridge.rs:1581:    let mut cmd = std::process::Command::new(&bin);
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '1555,1625p' gpui-app/src/bridge.rs; sed -n '1420,1445p' gpui-app/src/main.rs
+return true;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    }
+    false
+}
+
+pub fn ensure_backend(sock: &std::path::Path) -> String {
+    // First hello becomes the holder (kept open) — see HOLDER.
+    if let Some((stream, ready)) = hello_once(sock) {
+        if let Ok(mut slot) = HOLDER.lock() {
+            *slot = Some(stream);
+        }
+        if ready {
+            return "reused (already running)".to_string();
+        }
+        return if wait_until_ready(sock, 90) {
+            "reused (was starting; tools now ready)".to_string()
+        } else {
+            "reused (still starting after 90s)".to_string()
+        };
+    }
+    let Some(bin) = backend_binary() else {
+        return "unavailable (no backend binary exe-relative or dev path)".to_string();
+    };
+    use std::os::unix::process::CommandExt as _;
+    let mut cmd = std::process::Command::new(&bin);
+    unsafe {
+        cmd.arg("--background")
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .pre_exec(|| unsafe {
+                // PDEATHSIG backstop (stream.rs pattern): if the GPUI
+                // parent dies any way, kernel SIGTERMs the backend.
+                if prctl(1, 15) < 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                if getppid() == 1 {
+                    _exit(1);
+                }
+                Ok(())
+            });
+    }
+    let mut child = match cmd.spawn() {
+        Ok(c) => c,
+        Err(e) => return format!("spawn failed ({bin:?}: {e})"),
+    };
+    let pid = child.id();
+    if let Ok(mut slot) = SPAWNED_BACKEND.lock() {
+        *slot = Some(child);
+    }
+    for _ in 0..180 {
+        if let Some((stream, ready)) = hello_once(sock) {
+            // First successful hello = holder (never dropped
+            // until reap) so the backend cannot auto-quit on a
+            // probe disconnect while tools extract.
+            if let Ok(mut slot) = HOLDER.lock() {
+                *slot = Some(stream);
+            }
+            if ready || wait_until_ready(sock, 90) {
+                return format!("spawned pid {pid} ({})", bin.display());
+            }
+            return format!("spawned pid {pid} but tools not ready in 90s");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    }
+    format!("spawned pid {pid} but socket never answered in 90s")
+}
+
+/// Clean-quit reaping (v41 item 2): SIGTERM the backend WE
+        if self.single_focus_pending {
+            self.single_focus_pending = false;
+            window.activate_window();
+        }
+        // v19: kill streaming ffmpeg children on window close so
+        // quitting never orphans them (PDEATHSIG is the backstop).
+        window.on_window_should_close(cx, |window, cx| {
+            eprintln!("lifecycle: on_window_should_close fired");
+            crate::stream::kill_registered_stream_child();
+            // v41: reap a backend WE spawned (reuse case is a no-op).
+            crate::bridge::reap_spawned_backend();
+            // v52: persist final window bounds on close.
+            let saved = saved_from_window_bounds(window.window_bounds());
+            if let Err(e) = crate::bridge::save_window_state(&saved) {
+                eprintln!("window-state save on close failed: {e}");
+            }
+            // v53: gpui-fast keeps the app loop alive with zero
+            // windows after close (v52 evidence) — quit explicitly
+            // so window-close exits like Ctrl+Q does.
+            cx.quit();
+            true
+        });
+        // v52 window-state debounce poll: track bounds changes in
+        // render (settings-flush pattern); persist 600ms after the
+        // last change so drags/resizes coalesce into one write.
+        {
+> build · muse-ember-1.1-free
+Nested plan viable: Xvfb :99 + kwin_x11, product-mode GPUI self-spawning backend (PDEATHSIG + reap path exists). Stopping the :0 backend first (single-instance), then starting the throwaway nested server.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; kill 937586 937644 2>/dev/null; sleep 3; ls /tmp/.X99-lock 2>/dev/null || echo "no stale :99 lock"; rm -rf /tmp/opencode/v54-nested-data; mkdir -p /tmp/opencode/v54-nested-data; setsid nohup Xvfb :99 -screen 0 1280x800x24 > /tmp/opencode/xvfb99.log 2>&1 < /dev/null & echo "XVFB_PID:$!"; sleep 4; ps -p $! -o pid,cmd 2>/dev/null | tail -1; DISPLAY=:99 xdotool getdisplaygeometry 2>/dev/null || DISPLAY=:99 xdpyinfo 2>/dev/null | head -3 || echo "xdpyinfo unavailable"
+18:10:37
+no stale :99 lock
+XVFB_PID:939239
+ 939239 Xvfb :99 -screen 0 1280x800x24
+1280 800
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; DISPLAY=:99 XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)} XDG_CURRENT_DESKTOP=KDE setsid nohup kwin_x11 > /tmp/opencode/kwin99.log 2>&1 < /dev/null & echo "KWIN_PID:$!"; sleep 8; ps -p $! -o pid,etime,cmd 2>/dev/null | tail -1 || echo "KWIN DIED"; tail -5 /tmp/opencode/kwin99.log; DISPLAY=:99 xdotool search --onlyvisible "" getwindowname %@ 2>/dev/null | head -5; echo "(window list above)"
+18:10:50
+KWIN_PID:939336
+ 939336       00:08 kwin_x11
+Requires strict binding:                yes
+GLSL shaders:                           yes
+Texture NPOT support:                   yes
+Virtual Machine:                        no
+kwin_platform_x11_standalone: glSwapInterval is unsupported
+
+
+(window list above)
+> build · muse-ember-1.1-free
+kwin running on :99. Launching GPUI (product mode, self-spawned backend) under it.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; DISPLAY=:99 XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)} XDG_CURRENT_DESKTOP=KDE COMPRESSO_GPUI_PRODUCT=1 COMPRESSO_DATA_DIR=/tmp/opencode/v54-nested-data/com.compresso.app setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run-v54nested.log 2>&1 < /dev/null & echo "GPID:$!"; sleep 20; ps -p $! -o pid,etime,cmd 2>/dev/null | tail -1 || echo "GPUI DIED"; ps -eo pid,ppid,etime,cmd | grep -E "compress[O] --background" | head -3; ls /tmp/opencode/v54-nested-data/com.compresso.app/cli.sock 2>/dev/null && echo socket-ok; DISPLAY=:99 import -display :99 -window root /tmp/opencode/v54-nested-screen.png 2>/dev/null; echo "shot $(date '+%H:%M:%S')"; DISPLAY=:99 xdotool search --onlyvisible "" getwindowname %@ 2>/dev/null | head -6
+18:11:02
+GPID:939475
+ 939475       00:20 gpui-app/target/debug/compresso-gpui-spike
+ 939562  939475       00:18 src-tauri/target/debug/compressO --background
+shot 18:11:23
+
+
+
+
+CompressO
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v54-nested-screen.png 
+> build · muse-ember-1.1-free
+Real kwin decorations on :99. Delivering a WM close and timing GPUI exit + backend reap.
+[0m$ [0mexport DISPLAY=:99; export PATH="$HOME/.cargo/bin:$PATH"; sleep 10; ls /tmp/opencode/v54-nested-data/com.compresso.app/cli.sock 2>/dev/null && echo socket-ok || find /tmp/opencode/v54-nested-data -name cli.sock 2>/dev/null; WID=$(xdotool -display :99 search --name "CompressO" 2>/dev/null | tail -1); echo "WID=$WID"; date '+CLOSE_SENT %H:%M:%S.%N'; xdotool -display :99 windowclose $WID 2>&1; for i in $(seq 1 12); do sleep 0.5; if ! kill -0 939475 2>/dev/null; then echo "GPUI EXITED after ~$((i*500))ms"; break; fi; done; kill -0 939475 2>/dev/null && echo "GPUI STILL ALIVE after 6s" || echo "GPUI GONE"; ps -p 939562 -o pid,cmd 2>/dev/null | tail -1 || echo "BACKEND 939562 GONE (reaped)"; tail -6 /tmp/opencode/gpui-run-v54nested.log
+WID=
+CLOSE_SENT 18:11:47.343789208
+xdotool: unrecognized option '-display'
+Usage: xdotool <cmd> <args>
+GPUI STILL ALIVE after 6s
+ 939562 src-tauri/target/debug/compressO --background
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; WIDS=$(DISPLAY=:99 xdotool search --onlyvisible --name "^CompressO$" 2>/dev/null); echo "WIDS=[$WIDS]"; WID=$(echo "$WIDS" | tail -1); date '+CLOSE_SENT %H:%M:%S'; DISPLAY=:99 xdotool windowclose $WID; echo "close_exit:$?"; T0=$(date +%s); while kill -0 939475 2>/dev/null; do sleep 0.25; NOW=$(date +%s%3N); if [ $((NOW-T0*1000)) -gt 6000 ]; then echo "STILL ALIVE >6s"; break; fi; done; kill -0 939475 2>/dev/null && echo "GPUI ALIVE" || echo "GPUI EXITED within $(( $(date +%s%3N) - T0*1000 ))ms of close"; sleep 1; ps -p 939562 -o pid,cmd 2>/dev/null | tail -1 || echo "BACKEND 939562 GONE (reaped)"; tail -8 /tmp/opencode/gpui-run-v54nested.log
+WIDS=[4194305]
+CLOSE_SENT 18:11:59
+close_exit:0
+STILL ALIVE >6s
+GPUI ALIVE
+ 939562 [compressO] <defunct>
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; sleep 5; ps -p 939475 -o pid,etime,stat,cmd 2>/dev/null | tail -1 || echo "GPUI NOW GONE"; ps -p 939562 -o pid,stat,cmd 2>/dev/null | tail -1 || echo "BACKEND GONE"; echo ---LOG---; cat /tmp/opencode/gpui-run-v54nested.log; echo ---WIN99---; DISPLAY=:99 xdotool search --onlyvisible --name "^CompressO$" 2>/dev/null || echo "no CompressO window on :99"
+939475       01:14 Ssl  gpui-app/target/debug/compresso-gpui-spike
+ 939562 Z    [compressO] <defunct>
+---LOG---
+---WIN99---
+no CompressO window on :99
+> build · muse-ember-1.1-free
+Window destroyed and backend SIGTERM'd (handler fired), but GPUI process stayed alive with zero windows — `cx.quit()` did not exit it. Cleaning up the nested session by PID and verifying :0 untouched.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 18:12 — v54 item 2 NESTED RETEST (partial): Xephyr absent; Xvfb :99 (pid 939239) + kwin_x11 (939336) throwaway nested session (never touched :0). GPUI product mode on :99 self-spawned backend 939562 (ppid 939475). xdotool windowclose (WID 4194305) under kwin: window DESTROYED, spawned backend SIGTERM'd (<defunct> zombie — reap signal sent by on_window_should_close path), BUT GPUI process still alive >15s with zero windows — cx.quit() did NOT exit the loop <=5s (v52 zero-window hang persists in this build; eprintln lifecycle line absent in log). Close DELIVERY + cleanup signals proven under a real WM; clean-exit criterion FAILED. Cleanup by PID next; deb window-close step stays SIGTERM per directive (proof incomplete).
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 18:12 — v54 item 2 nested retest PARTIAL: Xvfb+kwin :99 WM close destroyed window + backend SIGTERM'd, but GPUI alive >15s zero-windows (cx.quit insufficient). Exit<=5s criterion not met — logged honestly; deb close step stays SIGTERM.
+EOF
+T0=$(date +%s%3N); kill 939475 2>/dev/null; for i in $(seq 1 20); do kill -0 939475 2>/dev/null || { echo "GPUI SIGTERM exit in $(( $(date +%s%3N)-T0 ))ms"; break; }; sleep 0.25; done; kill 939336 939239 2>/dev/null; sleep 3; ps -p 939475,939562,939336,939239 -o pid,stat,cmd 2>/dev/null | tail -4; echo "--- (expect empty) ---"; ps -p 937 -o pid,cmd 2>/dev/null | tail -1; ps -eo pid,cmd | grep 'compresso mcp' | grep -v grep | head -2; ls /tmp/.X99-lock 2>/dev/null || echo ":99 lock gone"
+18:12:28
+GPUI SIGTERM exit in 257ms
+    PID STAT CMD
+--- (expect empty) ---
+    937 /usr/lib/xorg/Xorg :0 vt7 -auth /home/niraj/.Xauthority -nolisten tcp -noreset
+   9429 compresso mcp
+:99 lock gone
+> build · muse-ember-1.1-free
+Nested cleanup clean (:0 + mcp untouched). Item 3: checking product-mode argv/auto-compress logic and the tiny1s fixture, then release builds.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; ls -lh /tmp/opencode/media-test/tiny1s.mp4 2>/dev/null; find /tmp/opencode -maxdepth 3 -name "tiny1s.mp4" 2>/dev/null | head -3; grep -n "argv\|args_os\|auto.*compress\|compress.*auto" gpui-app/src/main.rs | head -12; ls /tmp/opencode/compresso-gpui-pkg/usr/bin/ | head -14; du -sh /tmp/opencode/compresso-gpui-pkg/usr/bin/compressO 2>/dev/null; ls -lh src-tauri/target/release/compressO 2>/dev/null | head -2
+/tmp/opencode/vf/tiny1s.mp4
+310:    pub auto_compress: bool,
+433:    /// Open-with argv paths awaiting auto-inspect (v46 item 2).
+434:    pub argv_import_pending: Vec<String>,
+788:            auto_compress: false,
+896:            argv_import_pending: crate::bridge::argv_import_paths(),
+991:            self.auto_compress = x;
+1035:        self.auto_compress = d.auto_compress;
+1073:            "autoCompress": self.auto_compress,
+1419:        // forwarded its argv (Window::activate_window exists).
+2177:        // Open-with argv auto-import (v46 item 2): first free
+2184:        if !self.argv_import_pending.is_empty()
+2188:            let paths = std::mem::take(&mut self.argv_import_pending);
+compressO
+compresso_cjxl-x86_64-unknown-linux-gnu
+compresso_djxl-x86_64-unknown-linux-gnu
+compresso_ffmpeg-x86_64-unknown-linux-gnu
+compresso_ffprobe-x86_64-unknown-linux-gnu
+compresso_gifski-x86_64-unknown-linux-gnu
+compresso-gpui
+compresso_heif-dec-x86_64-unknown-linux-gnu
+compresso_heif-enc-x86_64-unknown-linux-gnu
+compresso_jpegoptim-x86_64-unknown-linux-gnu
+compresso_jxlinfo-x86_64-unknown-linux-gnu
+compresso_pngquant-x86_64-unknown-linux-gnu
+61M	/tmp/opencode/compresso-gpui-pkg/usr/bin/compressO
+-rwxr-xr-x 2 niraj niraj 61M Dec 10 15:42 src-tauri/target/release/compressO
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; sleep 10; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --release --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build-release-v54.log | grep -E "^error|Finished" | head -4; echo "EXIT:${PIPESTATUS[0]}"; ls -lh target/release/compresso-gpui-spike; sha256sum target/release/compresso-gpui-spike | cut -c1-20; date '+END %H:%M:%S'
+18:12:45
+    Finished `release` profile [optimized] target(s) in 24.87s
+EXIT:0
+-rwxr-xr-x 2 niraj niraj 74M Dec 10 18:13 target/release/compresso-gpui-spike
+6db2e1dcf7bfb81d349c
+END 18:13:21
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; grep -n "build.release\|rust.build" Makefile | head -6; date '+%H:%M:%S'; sleep 10; set -o pipefail; CARGO_BUILD_JOBS=2 nice -n 10 make rust.build.release 2>&1 | tee /tmp/opencode/backend-build-release-v54.log | grep -E "^error|Finished" -A5 | head -12; echo "EXIT:${PIPESTATUS[0]}"; ls -lh src-tauri/target/release/compressO; sha256sum src-tauri/target/release/compressO | cut -c1-20; date '+END %H:%M:%S'
+27:	@echo "Rust:  make rust.check | rust.clippy | rust.test | rust.build | rust.build.release | rust.run"
+61:rust.build:
+64:rust.build.release:
+80:	rust.check rust.clippy rust.test rust.build rust.build.release rust.run rust.gc rust.gc.dry rust.gc.unused \
+18:13:26
+    Finished `release` profile [optimized] target(s) in 3m 41s
+warning: the following packages contain code that will be rejected by a future version of Rust: svgparser v0.6.4
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+EXIT:0
+-rwxr-xr-x 2 niraj niraj 61M Dec 10 18:17 src-tauri/target/release/compressO
+a1d77679d7f3928d1ae8
+END 18:17:19
+> build · muse-ember-1.1-free
+Both releases built. Rebuilding deb, extracting clean, Exec-simulation e2e.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cp gpui-app/target/release/compresso-gpui-spike /tmp/opencode/compresso-gpui-pkg/usr/bin/compresso-gpui; cp src-tauri/target/release/compressO /tmp/opencode/compresso-gpui-pkg/usr/bin/compressO; SIZE_KB=$(du -sk /tmp/opencode/compresso-gpui-pkg/usr | cut -f1); sed -i "s/^Installed-Size:.*/Installed-Size: $SIZE_KB/" /tmp/opencode/compresso-gpui-pkg/DEBIAN/control; dpkg-deb --build /tmp/opencode/compresso-gpui-pkg /tmp/opencode/compresso-gpui_0.1.0_amd64.deb; echo "BUILD_EXIT:$?"; stat -c "deb bytes: %s (v53 was 114897220)" /tmp/opencode/compresso-gpui_0.1.0_amd64.deb; dpkg-deb --contents /tmp/opencode/compresso-gpui_0.1.0_amd64.deb > /tmp/opencode/deb-contents-v54.txt; wc -l < /tmp/opencode/deb-contents-v54.txt; grep -E "usr/bin/compresso-gpui |usr/bin/compressO |desktop" /tmp/opencode/deb-contents-v54.txt; rm -rf /tmp/opencode/compresso-gpui-extract-v54 /tmp/opencode/v54-deb-xdg; mkdir -p /tmp/opencode/compresso-gpui-extract-v54 /tmp/opencode/v54-deb-xdg; dpkg-deb -x /tmp/opencode/compresso-gpui_0.1.0_amd64.deb /tmp/opencode/compresso-gpui-extract-v54; echo "EXTRACT_EXIT:$?"; ls -lh /tmp/opencode/compresso-gpui-extract-v54/usr/bin/compresso-gpui /tmp/opencode/compresso-gpui-extract-v54/usr/bin/compressO
+18:17:28
+dpkg-deb: building package 'compresso-gpui' in '/tmp/opencode/compresso-gpui_0.1.0_amd64.deb'.
+BUILD_EXIT:0
+deb bytes: 114914612 (v53 was 114897220)
+59
+-rw-r--r-- niraj/niraj      255 2026-12-10 17:18 ./usr/share/applications/compresso-gpui.desktop
+EXTRACT_EXIT:0
+-rwxr-xr-x 1 niraj niraj 61M Dec 10 18:17 /tmp/opencode/compresso-gpui-extract-v54/usr/bin/compressO
+-rwxr-xr-x 1 niraj niraj 74M Dec 10 18:17 /tmp/opencode/compresso-gpui-extract-v54/usr/bin/compresso-gpui
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; cd /tmp/opencode/compresso-gpui-extract-v54/usr/bin && DISPLAY=:0 XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)} XDG_CURRENT_DESKTOP=KDE XDG_DATA_HOME=/tmp/opencode/v54-deb-xdg COMPRESSO_DATA_DIR=/tmp/opencode/v54-deb-xdg/com.compresso.app COMPRESSO_GPUI_PRODUCT=1 PATH=/tmp/opencode/compresso-gpui-extract-v54/usr/bin:$PATH setsid nohup ./compresso-gpui /tmp/opencode/vf/tiny1s.mp4 > /tmp/opencode/gpui-run-v54deb.log 2>&1 < /dev/null & echo "GPID:$!"; sleep 25; ps -eo pid,ppid,etime,cmd | grep -E "compress[O] --background|compresso-gpui /tmp" | grep -v grep | head -4; ls /tmp/opencode/v54-deb-xdg/com.compresso.app/cli.sock 2>/dev/null && echo socket-ok; import -display :0 -window root /tmp/opencode/v54-deb-import.png; echo "shot $(date '+%H:%M:%S')"
+18:18:07
+GPID:943471
+ 943474  943471       00:25 ./compresso-gpui /tmp/opencode/vf/tiny1s.mp4
+ 943504  943474       00:24 /tmp/opencode/compresso-gpui-extract-v54/usr/bin/compressO --background
+/tmp/opencode/v54-deb-xdg/com.compresso.app/cli.sock
+socket-ok
+shot 18:18:33
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v54-deb-import.png 
+> build · muse-ember-1.1-free
+Auto-import proven in product mode. Clicking Process for the 1/1 e2e.
+[0m$ [0mexport DISPLAY=:0; export PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; xdotool mousemove 1395 1060 click 1; sleep 25; import -display :0 -window root docs/gpui-migration/screens/after/135-deb-v54.png; echo "shot135 $(date '+%H:%M:%S')"; ls -lt /tmp/opencode/out/ 2>/dev/null | head -4; ls -lt /tmp/opencode/vf/ 2>/dev/null | head -4; grep -E "Completed job|Compressed video" /tmp/opencode/v54-deb-xdg/com.compresso.app/logs/*.log 2>/dev/null | tail -3
+18:18:47
+shot135 18:19:12
+total 39264
+-rw-r--r-- 1 niraj niraj    25202 Dec 10 18:18 compressO-tiny1s (9).mp4
+-rw-r--r-- 1 niraj niraj    25202 Dec 10 17:45 compressO-tiny1s (8).mp4
+-rw-r--r-- 1 niraj niraj    25202 Dec 10 17:31 compressO-tiny1s (7).mp4
+total 43392
+-rw-r--r-- 1 niraj niraj    82168 Dec 10 09:44 portrait2s.webm
+-rw-r--r-- 1 niraj niraj  3217856 Dec 10 09:44 test720.mp4
+-rw-r--r-- 1 niraj niraj    39620 Dec 10 09:22 tiny1s.mp4
+[2026-12-10][12:33:47][INFO][compressO::tauri_commands::media] [media] Compressed video 'SDFkfadw6zT4de5QUrRUX' (25202 bytes)
+[2026-12-10][12:33:47][INFO][compressO::sys::cli_server] [cli] Completed job 7MD2yJixGNyfz4wPAWAkq: 1 done, 0 failed, 0 cancelled
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/135-deb-v54.png 
+> build · muse-ember-1.1-free
+135 proven (25202B saved, completed card). SIGTERM cleanup, then sweep #18.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 18:19 — v54 item 3 DONE (135-deb-v54.png): gpui release EXIT0 sha 6db2e1dc...; backend release rebuilt (non-test change) EXIT0 sha a1d77679...; deb rebuilt = 114,914,612B (v53 114,897,220; +17,392), 59 entries. Extract clean /tmp/opencode/compresso-gpui-extract-v54; Exec simulation (COMPRESSO_GPUI_PRODUCT=1, PATH=extract usr/bin, argv tiny1s.mp4): self-spawned extracted backend 943504, argv auto-import probed live, Process -> 1/1 = compressO-tiny1s (9).mp4 25202B saved (orig 39620B), completed card. Window-close step skipped (item 2 partial) -> SIGTERM cleanup.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 18:19 — v54 item 3 done (135-deb-v54.png): deb 114,914,612B (+17,392 vs v53), extract Exec e2e 25202B. SIGTERM cleanup (close proof incomplete). Next: sweep #18.
+EOF
+kill 943474 943471 2>/dev/null; sleep 3; ps -p 943504,943474,943471 -o pid,stat,cmd 2>/dev/null | tail -3; echo "--- (expect empty) ---"; ps -eo pid,cmd | grep -E 'compresso mcp' | grep -v grep | head -2; git diff HEAD --stat -- src-tauri/src src | tail -6; git status --porcelain | head -8
+18:19:27
+    PID STAT CMD
+--- (expect empty) ---
+   9429 compresso mcp
+ src-tauri/src/sys/cli_ops.rs    | 23 +++++++++++++++++++++++
+ src-tauri/src/sys/cli_server.rs | 10 ++++++++++
+ 2 files changed, 33 insertions(+)
+ M docs/gpui-migration/overnight-opencode-v54.log
+ M docs/gpui-migration/pm-checks.log
+ M docs/gpui-migration/pm-ledger.md
+ M docs/gpui-migration/progress.md
+ M gpui-app/src/bridge.rs
+ M gpui-app/src/main.rs
+ M gpui-app/src/settings.rs
+ M src-tauri/src/sys/cli_ops.rs
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo test --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-test-v54.log | grep -E "test result|running [0-9]|^error" | head -5; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+18:19:36
+running 5 tests
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+EXIT:0
+END 18:19:40
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; set -o pipefail; nice -n 10 cargo gc test plain 2>&1 | tee /tmp/opencode/backend-test-v54.log | grep -E "test result|running [0-9]|^error" | head -5; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+18:19:44
+running 5 tests
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 109 filtered out; finished in 18.78s
+EXIT:0
+END 18:20:37
+> build · muse-ember-1.1-free
+[0m$ [0mcat >> /home/niraj/Documents/compressO/docs/gpui-migration/INDEX.md <<'EOF'
+
+## v54 additions (2026-12-10, updater + window-close retest + deb)
+
+| File(s) | Proves |
+|---|---|
+| 134-updater.png | About "Check for updates" wired to bridge checkForUpdate (additive -> existing updater::check_update): live result "Up to date: 5.0.0 is the latest version (checked via bridge)"; backend log available=false current=5.0.0 |
+| 135-deb-v54.png | Fresh deb (114,914,612B) extract Exec e2e: self-spawn, argv auto-import, compress 1/1 = 25202B saved, completed card. (Item 2 nested-WM close: partial — window destroyed + backend SIGTERM'd under kwin :99, GPUI zero-window exit >15s; no shot, log-only) |
+EOF
+python3 - <<'PY'
+p='/home/niraj/Documents/compressO/docs/gpui-migration/INDEX.md'
+s=open(p).read()
+import re
+s=re.sub(r"## Screenshot map \(`screens/after/`, \d+ files at v\d+\)", "## Screenshot map (`screens/after/`, 206 files at v54)", s)
+open(p,'w').write(s)
+import os
+idx=open(p).read()
+for d in ['/home/niraj/Documents/compressO/docs/gpui-migration/screens/after','/home/niraj/Documents/compressO/docs/gpui-migration/screens/before-real']:
+    pngs=[f for f in sorted(os.listdir(d)) if f.endswith('.png')]
+    miss=[f for f in pngs if f not in idx]
+    print(d.split('/')[-1], len(pngs), "missing:", miss)
+PY
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/PACKAGING.md <<'EOF'
+
+## v54 deb refresh
+
+gpui release rebuilt (sha 6db2e1dc..., incl. updater
+About wiring); backend release rebuilt (sha a1d77679...,
+incl. additive checkForUpdate bridge op). Deb =
+114,914,612 bytes (v53 114,897,220; +17,392), 59 entries.
+Extract-launch Exec simulation e2e 25202B (shot
+135-deb-v54.png). Window-close step: SIGTERM cleanup
+(nested-WM proof partial — see HANDOVER v54). NOT installed.
+EOF
+echo done
+after 206 missing: []
+before-real 32 missing: []
+done
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "^## v[0-9]" docs/gpui-migration/HANDOVER.md | head -6
+11:## v53 update (2026-12-10, supersedes v52 window-close lines)
+42:## v52 update (2026-12-10, supersedes v51 lines)
+80:## v51 update (2026-12-10, supersedes v50 lines)
+110:## v50 update (2026-12-10, supersedes v49 deb lines)
+139:## v49 update (2026-12-10, supersedes v47/v48 shell lines)
+173:## v47 update (2026-12-10, supersedes v46 picker/single-instance lines)
+> build · muse-ember-1.1-free
+[0m← [0mEdit docs/gpui-migration/HANDOVER.md
+Index: docs/gpui-migration/HANDOVER.md
+===================================================================
+--- docs/gpui-migration/HANDOVER.md
++++ docs/gpui-migration/HANDOVER.md
+@@ -7,8 +7,40 @@
+ `INDEX.md` in this directory (every screenshot mapped), then
+ `progress.md` (per-directive morning reports v12-v25; the v19
+ section is the audio-PTS production design doc).
+ 
++## v54 update (2026-12-10, supersedes v53 updater/close lines)
++
++- **Updater wired (134):** About "Check for updates" now runs
++  a REAL check. No bridge surface existed, so one additive op
++  was added (BEFORE-noticed): bridge `checkForUpdate` ->
++  cli_ops::check_for_update -> existing
++  `tauri_commands::updater::check_update(AppHandle)` (same
++  configured endpoint/pubkey in tauri.conf.json; check-only,
++  no download/install over bridge). Live proof: backend log
++  "Update check: available=false current=5.0.0 latest=None";
++  UI "Up to date: 5.0.0 is the latest version (checked via
++  bridge)". Backend diff vs HEAD: exactly cli_ops.rs +23 /
++  cli_server.rs +10.
++- **Window-close retest under real WM — PARTIAL:** Xephyr
++  absent; used throwaway Xvfb :99 + kwin_x11 (never touched
++  :0). WM close destroyed the GPUI window and the spawned
++  backend was SIGTERM'd (on_window_should_close cleanup
++  signals proven delivered), BUT the GPUI process stayed
++  alive >15s with zero windows — cx.quit() (v53 fix) does
++  NOT exit the loop <=5s in this build. SIGTERM exits in
++  ~250ms. Real-WM users may see the app linger windowless
++  after close until quit via other paths — follow-up needed
++  (true exit needs more than cx.quit in gpui-fast 0.13,
++  e.g. std::process::exit after reap+save, or loop break).
++- **Deb refreshed (135):** 114,914,612B (+17,392 vs v53);
++  extract Exec e2e 25202B 1/1. NOT installed.
++- **Sweep #18:** gpui test 5/5; backend plain 5/5; INDEX
++  0-missing (206+32).
++- Supervised items unchanged: cutover approval, dpkg install,
++  schema/stash, real-audio unmute, ErrorBoundary upstream,
++  OfficeViewer bundling. Commits/pushes are PM's.
++
+ ## v53 update (2026-12-10, supersedes v52 window-close lines)
+ 
+ - **Window-close quit fix LANDED, proof env-blocked:**
+   on_window_should_close now cx.quit() after stream-kill +
+
+> build · muse-ember-1.1-free
+[0m$ [0mcat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+
+## Report v54 — updater surface + window-close retest (2026-12-10)
+
+### 1. Updater (134-updater.png)
+Read-only investigation: tauri.conf.json updater ACTIVE
+(line ~222) with real endpoint
+(github.com/codeforreal1/compressO/releases/.../latest.json)
++ pubkey; plugin tauri-plugin-updater 2.0.0 (Cargo + JS deps);
+Rust command tauri_commands::updater::check_update(AppHandle)
+-> UpdateInfo exists and is registered (main.rs:617). Bridge
+surface: NONE (cli_server "update*" ops are watched-folder/
+preset/settings only). Per directive's additive allowance,
+BEFORE notice logged (pm-ledger 18:06 + progress), then:
+cli_server Request::CheckForUpdate ("checkForUpdate") +
+cli_ops::check_for_update calling the SAME check_update fn
+(check-only; no download/install bridge surface). Backend
+build EXIT 0 (cargo-gc). GPUI: BridgeOpKind::UpdateCheck +
+About button wiring (real status label, honest error path via
+bridge request() Err mapping). Live proof vs isolated backend:
+click -> endpoint fetch -> backend log "Update check:
+available=false current=5.0.0 latest=None"; UI "Up to date:
+5.0.0 is the latest version (checked via bridge)" (shot 134).
+No endpoints invented; no faked versions.
+
+### 2. Window-close retest under a real WM — PARTIAL
+Xephyr absent on this machine; Xvfb + kwin_x11 present.
+Throwaway nested session ONLY: Xvfb :99 (pid 939239) +
+kwin_x11 (939336), GPUI product mode on :99 self-spawning
+backend 939562 (ppid = GPUI 939475). kwin decorations
+rendered ("CompressO" titlebar). xdotool windowclose
+(WID 4194305): window DESTROYED; spawned backend SIGTERM'd
+(<defunct> zombie — on_window_should_close cleanup signals
+delivered: stream-kill + reap + save ran). BUT GPUI process
+remained alive >15s with zero windows: cx.quit() (v53 fix)
+does NOT exit the gpui-fast loop <=5s in this build — the
+v52 zero-window hang persists past should_close. SIGTERM
+exits in ~250ms and the zombie is then reaped by init.
+Criterion "exits <=5s" FAILED; delivery+cleanup proven.
+Cleanup: GPID/KWIN/XVFB killed by PID, :99 lock gone, :0
+Xorg (937) and user mcp (9429) untouched throughout. Deb
+window-close step therefore stayed SIGTERM (per directive).
+
+### 3. Deb refresh (135-deb-v54.png)
+GPUI release rebuilt EXIT 0 (sha256 6db2e1dc...). Backend
+release rebuilt (non-test change) EXIT 0 (sha a1d77679...).
+Deb rebuilt: 114,914,612B (v53 114,897,220; +17,392), 59
+entries. Extract to clean /tmp/opencode/
+compressO-gpui-extract-v54; Exec simulation literally
+(COMPRESSO_GPUI_PRODUCT=1, PATH=extract usr/bin, argv
+tiny1s.mp4): self-spawned extracted backend, argv auto-import
+probed live, Process -> 1/1 = compressO-tiny1s (9).mp4 25202B
+saved (orig 39620B), completed card (shot 135). SIGTERM
+cleanup ps-clean. No dpkg -i/sudo.
+
+### 4. Consolidation sweep #18
+gpui cargo test 5/5; backend cargo gc test plain 5/5. INDEX:
+v54 section (134/135; item 2 log-only), header 206;
+integrity 0 missing (206 after + 32 before-real). HANDOVER
+v54 block; PACKAGING.md v54 addendum. Backend diff vs HEAD
+inventory: exactly 2 files, +33 insertions (cli_ops.rs +23,
+cli_server.rs +10) — the BEFORE-noticed additive op, nothing
+else. gpui-app changes: bridge.rs/main.rs/settings.rs
+(updater wiring). Counts held: FULL 50/54, PARTIAL 3,
+PLACEHOLDER 1. No commits/pushes by worker (PM handles).
+
+### Stop state
+Items 1/3/4 DONE; item 2 PARTIAL with exact evidence
+(close delivery + cleanup proven under kwin; zero-window
+exit still broken — cx.quit insufficient, needs follow-up
+beyond concede-and-log scope). Remaining user/PM decisions:
+cutover approval, dpkg install, schema/stash, real-audio
+unmute, ErrorBoundary upstream, OfficeViewer bundling,
+window-close true-exit fix.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 18:20 — v54 item 4 + sweep #18 DONE: gpui test 5/5; backend plain 5/5; INDEX v54 (134/135), header 206, 0-missing (206+32); HANDOVER v54 block; PACKAGING v54 addendum; Report v54 in progress.md. Backend diff vs HEAD = 2 files +33 (cli_ops/cli_server additive only). Session processes stopped, mcp 9429 untouched, :0 untouched. v54 COMPLETE (item 2 partial: WM-close delivery+cleanup proven, zero-window exit still broken). Stopping for PM/user; commits/pushes PM's.
+EOF
+date '+%H:%M:%S'; ps -eo pid,cmd | grep -E 'compresso-gpui|compress[O] --background|Xvfb|kwin' | grep -v grep | head -3; echo "(no leftovers above)"; git diff HEAD --stat -- src-tauri/src | tail -2
+18:21:03
+(no leftovers above)
+ src-tauri/src/sys/cli_server.rs | 10 ++++++++++
+ 2 files changed, 33 insertions(+)
+> build · muse-ember-1.1-free
+v54 complete — item 2 is an honest **partial** (proof attempted under a real WM; exit criterion failed, evidence logged). Fork shared-state checked first: v53 was the last completed round, nothing of v54 was in flight.
+
+**1. Updater wired (134-updater.png)** — Investigation: tauri.conf updater is properly configured (active, real GitHub `latest.json` endpoint + pubkey, line ~222), plugin 2.0.0 present, and a Rust `check_update(AppHandle)` already exists — but **no bridge surface**. Per directive, BEFORE notice logged in ledger+progress, then one additive op: bridge `checkForUpdate` → `cli_ops::check_for_update` → that same existing fn (check-only; no download/install over bridge). Live proof: backend log *"Update check: available=false current=5.0.0 latest=None"* (real endpoint fetch), UI shows *"Up to date: 5.0.0 is the latest version (checked via bridge)"*. Nothing faked, no endpoints invented.
+
+**2. Window-close retest — PARTIAL** — Xephyr absent; used a throwaway nested pair (Xvfb :99 pid 939239 + kwin_x11 939336; :0 never touched). GPUI product mode on :99 self-spawned its backend (939562). Real WM close: **window destroyed, backend SIGTERM'd** (cleanup signals delivered), **but the GPUI process stayed alive >15s with zero windows** — `cx.quit()` does not exit the loop ≤5s in this build (SIGTERM exits in ~250ms). So close *delivery* is now proven under a real WM; clean *exit* remains broken and needs a follow-up beyond `cx.quit()`. Nested session killed by PID, ps-clean, :0 Xorg + your mcp untouched.
+
+**3. Deb refresh (135-deb-v54.png)** — GPUI release (sha `6db2e1dc…`) + backend release rebuilt (sha `a1d77679…`, non-test change). Deb = **114,914,612B** (+17,392 vs v53). Extract-clean Exec simulation: self-spawn, argv auto-import, compress 1/1 = **25202B saved**, completed card; SIGTERM cleanup (close proof incomplete, as pre-authorized). Not installed.
+
+**4. Sweep #18** — gpui tests 5/5; backend plain tests 5/5; INDEX **0 missing** (206+32); HANDOVER v54 block; PACKAGING addendum; Report v54 appended. Backend diff vs HEAD is exactly **2 files, +33 lines** (the noticed additive op). Counts held: FULL 50/54, PARTIAL 3, PLACEHOLDER 1. No commits by me — yours to land.
+
+Stopped. Remaining decisions: cutover, dpkg install, schema/stash, unmute, ErrorBoundary upstream, OfficeViewer bundling — plus the window-close true-exit fix this round exposed.

@@ -7,7 +7,7 @@ file maps every screenshot to what it proves and collects the
 final accounting. Canonical logs: `progress.md` (morning reports
 v12-v21 + PTS design doc) and `pm-ledger.md` (timestamped attempts).
 
-## Screenshot map (`screens/after/`, 204 files at v53)
+## Screenshot map (`screens/after/`, 206 files at v54)
 
 | File(s) | Proves |
 |---|---|
@@ -397,3 +397,10 @@ with release numbers (build 12m31s, 71MB vs ~503MB debug).
 | 131-window-close.png | Pre-close state: product Main at 900x650@120,90 with spawned backend child (pid evidence in ledger); close-proof step itself env-blocked (WM-less session, see Report v53) |
 | 132-cli-copy.png | CLI & AI page Copy buttons wired via gpui-fast clipboard API: MCP Copy clicked, status strip "copied: {mcpServers...}"; external X11 readback exact 78B (usage snippet 53B too) |
 | 133-deb-v53.png | Fresh deb extract-alone Exec e2e: auto-import tiny1s via %F, compress 1/1 = 25202B saved, completed card |
+
+## v54 additions (2026-12-10, updater + window-close retest + deb)
+
+| File(s) | Proves |
+|---|---|
+| 134-updater.png | About "Check for updates" wired to bridge checkForUpdate (additive -> existing updater::check_update): live result "Up to date: 5.0.0 is the latest version (checked via bridge)"; backend log available=false current=5.0.0 |
+| 135-deb-v54.png | Fresh deb (114,914,612B) extract Exec e2e: self-spawn, argv auto-import, compress 1/1 = 25202B saved, completed card. (Item 2 nested-WM close: partial — window destroyed + backend SIGTERM'd under kwin :99, GPUI zero-window exit >15s; no shot, log-only) |

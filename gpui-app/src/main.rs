@@ -228,6 +228,7 @@ pub struct AppView {
     pub office_status: String,
     pub office_img_path: Option<std::path::PathBuf>,
     pub office_paras: Vec<String>,
+    pub about_update_status: String,
     // v52 window-state: last polled bounds + debounce bookkeeping.
     pub window_last: Option<crate::bridge::SavedWindowBounds>,
     pub window_saved: Option<crate::bridge::SavedWindowBounds>,
@@ -712,6 +713,7 @@ impl AppView {
             office_status: String::new(),
             office_img_path: None,
             office_paras: Vec::new(),
+            about_update_status: String::new(),
             window_last: None,
             window_saved: None,
             window_dirty_since: None,
@@ -1618,6 +1620,29 @@ impl Render for AppView {
                 }
                 (BridgeOpKind::OfficeConvert, Err(e)) => {
                     self.office_status = format!("office convert unavailable: {e}");
+                }
+                (BridgeOpKind::UpdateCheck, Ok(v)) => {
+                    let u = v.get("update");
+                    let cur = u
+                        .and_then(|u| u.get("currentVersion"))
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or("?");
+                    let avail = u
+                        .and_then(|u| u.get("isUpdateAvailable"))
+                        .and_then(serde_json::Value::as_bool)
+                        .unwrap_or(false);
+                    self.about_update_status = if avail {
+                        let latest = u
+                            .and_then(|u| u.get("latestVersion"))
+                            .and_then(serde_json::Value::as_str)
+                            .unwrap_or("?");
+                        format!("Update available: {cur} -> {latest} (checked via bridge)")
+                    } else {
+                        format!("Up to date: {cur} is the latest version (checked via bridge)")
+                    };
+                }
+                (BridgeOpKind::UpdateCheck, Err(e)) => {
+                    self.about_update_status = format!("Update check failed: {e}");
                 }
                 (BridgeOpKind::PrepPoll, Ok(v)) => {
                     self.prep_known = true;

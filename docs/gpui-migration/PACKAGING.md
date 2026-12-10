@@ -236,3 +236,13 @@ compress 1/1 = 25202B saved (shot 133-deb-v53.png).
 Window-close quit step env-blocked (WM-less session — see
 HANDOVER v53); SIGTERM cleanup ps-clean via PDEATHSIG.
 No dpkg -i/sudo.
+
+## v54 deb refresh
+
+gpui release rebuilt (sha 6db2e1dc..., incl. updater
+About wiring); backend release rebuilt (sha a1d77679...,
+incl. additive checkForUpdate bridge op). Deb =
+114,914,612 bytes (v53 114,897,220; +17,392), 59 entries.
+Extract-launch Exec simulation e2e 25202B (shot
+135-deb-v54.png). Window-close step: SIGTERM cleanup
+(nested-WM proof partial — see HANDOVER v54). NOT installed.

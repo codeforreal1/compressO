@@ -1021,6 +1021,16 @@ pub fn set_autostart(on: bool) -> Result<(), String> {
     }
 }
 
+/// Update check via bridge (v54 additive op -> existing
+/// updater::check_update). Check-only; reply carries the
+/// UpdateInfo under "update". Errors surface honestly.
+pub fn check_update_via_bridge() -> Result<Value, String> {
+    let sock = socket_path().ok_or_else(|| "no socket path".to_string())?;
+    let mut client = BridgeClient::connect_at(&sock)?;
+    client.handshake()?;
+    client.request(json!({ "type": "checkForUpdate" }))
+}
+
 /// Compress a PDF via the bridge with a patched document contract
 /// (v36): fetch Standard document contract, patch imageDpi +
 /// stripMetadata, validate, then compress with contracts.
@@ -1376,6 +1386,7 @@ pub enum BridgeOpKind {
     PdfCompress,
     OfficeConvert,
     PrepPoll,
+    UpdateCheck,
 }
 
 pub struct BridgeOpResult {

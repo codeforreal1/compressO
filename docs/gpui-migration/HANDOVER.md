@@ -8,6 +8,38 @@ v8's additive `renderPdfPage` CLI message (below). Start with
 `progress.md` (per-directive morning reports v12-v25; the v19
 section is the audio-PTS production design doc).
 
+## v54 update (2026-12-10, supersedes v53 updater/close lines)
+
+- **Updater wired (134):** About "Check for updates" now runs
+  a REAL check. No bridge surface existed, so one additive op
+  was added (BEFORE-noticed): bridge `checkForUpdate` ->
+  cli_ops::check_for_update -> existing
+  `tauri_commands::updater::check_update(AppHandle)` (same
+  configured endpoint/pubkey in tauri.conf.json; check-only,
+  no download/install over bridge). Live proof: backend log
+  "Update check: available=false current=5.0.0 latest=None";
+  UI "Up to date: 5.0.0 is the latest version (checked via
+  bridge)". Backend diff vs HEAD: exactly cli_ops.rs +23 /
+  cli_server.rs +10.
+- **Window-close retest under real WM — PARTIAL:** Xephyr
+  absent; used throwaway Xvfb :99 + kwin_x11 (never touched
+  :0). WM close destroyed the GPUI window and the spawned
+  backend was SIGTERM'd (on_window_should_close cleanup
+  signals proven delivered), BUT the GPUI process stayed
+  alive >15s with zero windows — cx.quit() (v53 fix) does
+  NOT exit the loop <=5s in this build. SIGTERM exits in
+  ~250ms. Real-WM users may see the app linger windowless
+  after close until quit via other paths — follow-up needed
+  (true exit needs more than cx.quit in gpui-fast 0.13,
+  e.g. std::process::exit after reap+save, or loop break).
+- **Deb refreshed (135):** 114,914,612B (+17,392 vs v53);
+  extract Exec e2e 25202B 1/1. NOT installed.
+- **Sweep #18:** gpui test 5/5; backend plain 5/5; INDEX
+  0-missing (206+32).
+- Supervised items unchanged: cutover approval, dpkg install,
+  schema/stash, real-audio unmute, ErrorBoundary upstream,
+  OfficeViewer bundling. Commits/pushes are PM's.
+
 ## v53 update (2026-12-10, supersedes v52 window-close lines)
 
 - **Window-close quit fix LANDED, proof env-blocked:**

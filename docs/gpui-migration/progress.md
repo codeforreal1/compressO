@@ -4147,3 +4147,81 @@ dpkg install, schema/stash, real-audio unmute,
 ErrorBoundary upstream, OfficeViewer bundling,
 Timeline/VideoPlayer partials. Session processes stopped;
 user compresso mcp untouched. PM handles commits/pushes.
+- 2026-12-10 18:05 — v54 item 1 start: updater surface investigation (read-only first). tauri.conf.json updater configured with real GitHub endpoint + pubkey.
+- 2026-12-10 18:06 — v54 item 1 BEFORE NOTICE: additive bridge op checkForUpdate -> existing updater::check_update(AppHandle) (no bridge surface existed; Tauri command unchanged, check-only). Endpoints are real/configured in tauri.conf.json (~line 222), not invented.
+- 2026-12-10 18:09 — v54 item 1 done (134-updater.png): checkForUpdate bridge op (additive, BEFORE-noticed) -> existing check_update; live click: available=false current=5.0.0, UI honest status. Next: item 2 nested-WM close retest (Xvfb+kwin_x11 present, Xephyr absent).
+- 2026-12-10 18:12 — v54 item 2 nested retest PARTIAL: Xvfb+kwin :99 WM close destroyed window + backend SIGTERM'd, but GPUI alive >15s zero-windows (cx.quit insufficient). Exit<=5s criterion not met — logged honestly; deb close step stays SIGTERM.
+- 2026-12-10 18:19 — v54 item 3 done (135-deb-v54.png): deb 114,914,612B (+17,392 vs v53), extract Exec e2e 25202B. SIGTERM cleanup (close proof incomplete). Next: sweep #18.
+
+## Report v54 — updater surface + window-close retest (2026-12-10)
+
+### 1. Updater (134-updater.png)
+Read-only investigation: tauri.conf.json updater ACTIVE
+(line ~222) with real endpoint
+(github.com/codeforreal1/compressO/releases/.../latest.json)
++ pubkey; plugin tauri-plugin-updater 2.0.0 (Cargo + JS deps);
+Rust command tauri_commands::updater::check_update(AppHandle)
+-> UpdateInfo exists and is registered (main.rs:617). Bridge
+surface: NONE (cli_server "update*" ops are watched-folder/
+preset/settings only). Per directive's additive allowance,
+BEFORE notice logged (pm-ledger 18:06 + progress), then:
+cli_server Request::CheckForUpdate ("checkForUpdate") +
+cli_ops::check_for_update calling the SAME check_update fn
+(check-only; no download/install bridge surface). Backend
+build EXIT 0 (cargo-gc). GPUI: BridgeOpKind::UpdateCheck +
+About button wiring (real status label, honest error path via
+bridge request() Err mapping). Live proof vs isolated backend:
+click -> endpoint fetch -> backend log "Update check:
+available=false current=5.0.0 latest=None"; UI "Up to date:
+5.0.0 is the latest version (checked via bridge)" (shot 134).
+No endpoints invented; no faked versions.
+
+### 2. Window-close retest under a real WM — PARTIAL
+Xephyr absent on this machine; Xvfb + kwin_x11 present.
+Throwaway nested session ONLY: Xvfb :99 (pid 939239) +
+kwin_x11 (939336), GPUI product mode on :99 self-spawning
+backend 939562 (ppid = GPUI 939475). kwin decorations
+rendered ("CompressO" titlebar). xdotool windowclose
+(WID 4194305): window DESTROYED; spawned backend SIGTERM'd
+(<defunct> zombie — on_window_should_close cleanup signals
+delivered: stream-kill + reap + save ran). BUT GPUI process
+remained alive >15s with zero windows: cx.quit() (v53 fix)
+does NOT exit the gpui-fast loop <=5s in this build — the
+v52 zero-window hang persists past should_close. SIGTERM
+exits in ~250ms and the zombie is then reaped by init.
+Criterion "exits <=5s" FAILED; delivery+cleanup proven.
+Cleanup: GPID/KWIN/XVFB killed by PID, :99 lock gone, :0
+Xorg (937) and user mcp (9429) untouched throughout. Deb
+window-close step therefore stayed SIGTERM (per directive).
+
+### 3. Deb refresh (135-deb-v54.png)
+GPUI release rebuilt EXIT 0 (sha256 6db2e1dc...). Backend
+release rebuilt (non-test change) EXIT 0 (sha a1d77679...).
+Deb rebuilt: 114,914,612B (v53 114,897,220; +17,392), 59
+entries. Extract to clean /tmp/opencode/
+compressO-gpui-extract-v54; Exec simulation literally
+(COMPRESSO_GPUI_PRODUCT=1, PATH=extract usr/bin, argv
+tiny1s.mp4): self-spawned extracted backend, argv auto-import
+probed live, Process -> 1/1 = compressO-tiny1s (9).mp4 25202B
+saved (orig 39620B), completed card (shot 135). SIGTERM
+cleanup ps-clean. No dpkg -i/sudo.
+
+### 4. Consolidation sweep #18
+gpui cargo test 5/5; backend cargo gc test plain 5/5. INDEX:
+v54 section (134/135; item 2 log-only), header 206;
+integrity 0 missing (206 after + 32 before-real). HANDOVER
+v54 block; PACKAGING.md v54 addendum. Backend diff vs HEAD
+inventory: exactly 2 files, +33 insertions (cli_ops.rs +23,
+cli_server.rs +10) — the BEFORE-noticed additive op, nothing
+else. gpui-app changes: bridge.rs/main.rs/settings.rs
+(updater wiring). Counts held: FULL 50/54, PARTIAL 3,
+PLACEHOLDER 1. No commits/pushes by worker (PM handles).
+
+### Stop state
+Items 1/3/4 DONE; item 2 PARTIAL with exact evidence
+(close delivery + cleanup proven under kwin; zero-window
+exit still broken — cx.quit insufficient, needs follow-up
+beyond concede-and-log scope). Remaining user/PM decisions:
+cutover approval, dpkg install, schema/stash, real-audio
+unmute, ErrorBoundary upstream, OfficeViewer bundling,
+window-close true-exit fix.

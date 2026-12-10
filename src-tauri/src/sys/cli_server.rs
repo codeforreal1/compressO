@@ -200,6 +200,10 @@ enum Request {
         #[serde(default)]
         tail: Option<usize>,
     },
+    /// Additive (GPUI migration v54): check for an app update via
+    /// the same updater::check_update the Tauri command uses.
+    /// Check-only: no download/install surface over the bridge.
+    CheckForUpdate,
     /// Additive (GPUI migration v8): render a PDF first page to PNG
     /// via the existing hayro thumbnail path; replies with its path.
     #[serde(rename = "renderPdfPage")]
@@ -437,6 +441,12 @@ where
                 Ok(message) => send(&writer, message).await,
                 Err((code, message)) => send(&writer, error_message(code, &message)).await,
             },
+            Request::CheckForUpdate => {
+                match crate::sys::cli_ops::check_for_update(&app_handle, source).await {
+                    Ok(message) => send(&writer, message).await,
+                    Err((code, message)) => send(&writer, error_message(code, &message)).await,
+                }
+            }
             Request::Inspect { inputs } => {
                 let message = crate::sys::cli_ops::inspect(&app_handle, &inputs, source).await;
                 send(&writer, message).await
