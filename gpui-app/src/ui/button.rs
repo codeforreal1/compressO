@@ -5,16 +5,12 @@
 //! custom-background opt-out, frosted-glass surface/tint, tactile press feedback,
 //! native arrow cursor, and Light/Dark + dynamic Accent Color reactivity.
 
-use std::sync::Arc;
-use std::time::Duration;
-
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::Sizable;
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    canvas, div, ease_out_quint, px, Animation, AnimationExt, AnyElement, App, Background,
-    BoxShadow, ClickEvent, DispatchPhase, ElementId, FontWeight, Hsla, IntoElement, MouseButton,
-    MouseDownEvent, MouseUpEvent, RenderOnce, SharedString, Window,
+    div, px, AnyElement, App, Background, BoxShadow, ClickEvent, ElementId, FontWeight, Hsla,
+    IntoElement, MouseButton, MouseDownEvent, MouseUpEvent, RenderOnce, SharedString, Window,
 };
 
 use crate::ui::glass::{glass_surface, glass_surface_hover, glass_tint};
@@ -75,16 +71,6 @@ impl ButtonRadius {
 type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 type MouseDownHandler = Box<dyn Fn(&MouseDownEvent, &mut Window, &mut App) + 'static>;
 type MouseUpHandler = Box<dyn Fn(&MouseUpEvent, &mut Window, &mut App) + 'static>;
-
-/// Tracks press state per button instance so the entire button box smoothly
-/// scales inward (~0.97x) on press and springs back on release with zero layout shift.
-struct ButtonPressState {
-    pressed: bool,
-    last_pressed: bool,
-    from_p: f32,
-    to_p: f32,
-    anim_gen: usize,
-}
 
 #[derive(IntoElement)]
 pub struct Button {
@@ -445,7 +431,7 @@ fn resolve_paint(
 }
 
 impl RenderOnce for Button {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = ThemeTokens::from_cx(cx);
         let paint = resolve_paint(
             &tokens,
@@ -463,39 +449,17 @@ impl RenderOnce for Button {
         let radius = self.radius.to_px();
         let interactive = !self.disabled && !self.loading;
 
-        let press_entity = window.use_keyed_state(
-            ElementId::NamedChild(Arc::new(self.id.clone()), "btn-press".into()),
-            cx,
-            |_w, _cx| ButtonPressState {
-                pressed: false,
-                last_pressed: false,
-                from_p: 0.0,
-                to_p: 0.0,
-                anim_gen: 0,
-            },
-        );
-
-        let (is_pressed, from_p, to_p, anim_gen) = press_entity.update(cx, |st, _cx| {
-            let active = (st.pressed || self.force_pressed) && interactive;
-            if active != st.last_pressed {
-                st.from_p = if st.last_pressed { 1.0 } else { 0.0 };
-                st.to_p = if active { 1.0 } else { 0.0 };
-                st.last_pressed = active;
-                st.anim_gen = st.anim_gen.wrapping_add(1);
-            }
-            (st.pressed, st.from_p, st.to_p, st.anim_gen)
-        });
-
         let is_icon_only = self.is_icon_only;
         let full_width = self.full_width;
         let disabled = self.disabled;
         let loading = self.loading;
         let force_hover = self.force_hover;
+        let _force_pressed = self.force_pressed;
         let text_color = paint.text_color;
         let label = self.label;
         let icon_only_glyph = self.icon_only_glyph;
 
-        // Build content slot once (moved into inner button)
+        // Build content slot once
         let mut content_children: Vec<AnyElement> = Vec::new();
         if loading {
             let spinner = Spinner::new().xsmall().color(text_color);
@@ -530,12 +494,13 @@ impl RenderOnce for Button {
             }
         }
 
-        // Visual inner button box that contracts smoothly on all 4 sides when pressed
-        let mut inner = div()
+        let mut btn = div()
+            .id(self.id)
             .flex()
             .flex_row()
             .items_center()
             .justify_center()
+            .h(px(height))
             .rounded(px(radius))
             .font_family("Poppins")
             .font_weight(FontWeight::MEDIUM)
@@ -545,8 +510,12 @@ impl RenderOnce for Button {
             .overflow_hidden()
             .cursor_default();
 
-        if !is_icon_only {
-            inner = inner.gap(px(8.0));
+        if is_icon_only {
+            btn = btn.w(px(height)).min_w(px(height)).px(px(0.0));
+        } else if full_width {
+            btn = btn.w_full().px(px(pad_x)).gap(px(8.0));
+        } else {
+            btn = btn.min_w(px(min_w)).px(px(pad_x)).gap(px(8.0));
         }
 
         let active_bg = if force_hover {
@@ -555,14 +524,14 @@ impl RenderOnce for Button {
             paint.bg.clone()
         };
         if let Some(bg) = active_bg {
-            inner = inner.bg(bg);
+            btn = btn.bg(bg);
         }
 
         if paint.border_width > 0.0 {
-            inner = if paint.border_width >= 2.0 {
-                inner.border_2()
+            btn = if paint.border_width >= 2.0 {
+                btn.border_2()
             } else {
-                inner.border_1()
+                btn.border_1()
             };
             let active_border = if force_hover {
                 paint.hover_border.or(paint.border)
@@ -570,7 +539,7 @@ impl RenderOnce for Button {
                 paint.border
             };
             if let Some(b) = active_border {
-                inner = inner.border_color(b);
+                btn = btn.border_color(b);
             }
         }
 
@@ -580,14 +549,14 @@ impl RenderOnce for Button {
             &paint.shadows
         };
         if !active_shadows.is_empty() {
-            inner = inner.shadow(active_shadows.clone());
+            btn = btn.shadow(active_shadows.clone());
         }
 
         if disabled || loading {
-            inner = inner.opacity(0.50);
+            btn = btn.opacity(0.50);
         } else if force_hover {
             if let Some(op) = paint.hover_opacity {
-                inner = inner.opacity(op);
+                btn = btn.opacity(op);
             }
         }
 
@@ -596,7 +565,7 @@ impl RenderOnce for Button {
             let h_border = paint.hover_border;
             let h_shadows = paint.hover_shadows.clone();
             let h_op = paint.hover_opacity;
-            inner = inner.hover(move |mut s| {
+            btn = btn.hover(move |mut s| {
                 if let Some(bg) = h_bg.clone() {
                     s = s.bg(bg);
                 }
@@ -611,132 +580,26 @@ impl RenderOnce for Button {
                 }
                 s
             });
+
+            if let Some(handler) = self.on_press_start {
+                btn = btn.on_mouse_down(MouseButton::Left, move |ev, window, cx| {
+                    handler(ev, window, cx);
+                });
+            }
+            if let Some(handler) = self.on_press_end {
+                btn = btn.on_mouse_up(MouseButton::Left, move |ev, window, cx| {
+                    handler(ev, window, cx);
+                });
+            }
+            if let Some(handler) = self.on_click {
+                btn = btn.on_click(move |ev, window, cx| handler(ev, window, cx));
+            }
         }
 
         for child in content_children {
-            inner = inner.child(child);
+            btn = btn.child(child);
         }
 
-        // Apply animated all-4-sides micro-contraction (HeroUI `scale-[0.97]` feel)
-        // while keeping the outer slot footprint 100% constant (zero sibling shift).
-        let apply_press_geometry = move |el: gpui_kit::Div, p: f32| -> gpui_kit::Div {
-            let dh = 2.0 * p;
-            if is_icon_only {
-                let side = height - dh;
-                el.w(px(side)).h(px(side)).min_w(px(side)).px(px(0.0))
-            } else if full_width {
-                let inset_x = 3.0 * p;
-                el.flex_1()
-                    .mx(px(inset_x))
-                    .h(px(height - dh))
-                    .px(px(pad_x))
-            } else {
-                let inset_x = 1.5 * p;
-                el.mx(px(inset_x))
-                    .h(px(height - dh))
-                    .min_w(px(min_w - 2.0 * inset_x))
-                    .px(px((pad_x - inset_x).max(0.0)))
-            }
-        };
-
-        let animated_inner = if anim_gen > 0 {
-            let anim_id = ElementId::NamedChild(
-                Arc::new(self.id.clone()),
-                format!("btn-scale-{anim_gen}").into(),
-            );
-            let dur = if to_p > from_p {
-                Duration::from_millis(110)
-            } else {
-                Duration::from_millis(140)
-            };
-            inner
-                .with_animation(anim_id, Animation::new(dur).with_easing(ease_out_quint()), move |el, delta| {
-                    let p = from_p + (to_p - from_p) * delta;
-                    apply_press_geometry(el, p)
-                })
-                .into_any_element()
-        } else {
-            apply_press_geometry(inner, to_p).into_any_element()
-        };
-
-        // Fixed outer slot preserves exact resting layout box while inner button scales
-        let mut outer = div()
-            .id(self.id)
-            .relative()
-            .flex()
-            .flex_row()
-            .items_center()
-            .justify_center()
-            .h(px(height))
-            .cursor_default()
-            .child(animated_inner);
-
-        if is_icon_only {
-            outer = outer.w(px(height)).min_w(px(height));
-        } else if full_width {
-            outer = outer.w_full();
-        }
-
-        if interactive {
-            // Window-wide MouseUp release so releasing outside the button still springs it back
-            if is_pressed {
-                let st_release = press_entity.clone();
-                outer = outer.child(
-                    canvas(
-                        |_bounds, _w, _cx| {},
-                        move |_bounds, (), window, _cx| {
-                            let st_up = st_release.clone();
-                            window.on_mouse_event(move |ev: &MouseUpEvent, phase, _w, cx| {
-                                if phase != DispatchPhase::Bubble || ev.button != MouseButton::Left {
-                                    return;
-                                }
-                                if st_up.read(cx).pressed {
-                                    st_up.update(cx, |s, cx| {
-                                        s.pressed = false;
-                                        cx.notify();
-                                    });
-                                }
-                            });
-                        },
-                    )
-                    .absolute()
-                    .size_full(),
-                );
-            }
-
-            let st_down = press_entity.clone();
-            let user_press_start = self.on_press_start;
-            outer = outer.on_mouse_down(MouseButton::Left, move |ev, window, cx| {
-                st_down.update(cx, |s, cx| {
-                    if !s.pressed {
-                        s.pressed = true;
-                        cx.notify();
-                    }
-                });
-                if let Some(ref handler) = user_press_start {
-                    handler(ev, window, cx);
-                }
-            });
-
-            let st_up_local = press_entity.clone();
-            let user_press_end = self.on_press_end;
-            outer = outer.on_mouse_up(MouseButton::Left, move |ev, window, cx| {
-                st_up_local.update(cx, |s, cx| {
-                    if s.pressed {
-                        s.pressed = false;
-                        cx.notify();
-                    }
-                });
-                if let Some(ref handler) = user_press_end {
-                    handler(ev, window, cx);
-                }
-            });
-
-            if let Some(handler) = self.on_click {
-                outer = outer.on_click(move |ev, window, cx| handler(ev, window, cx));
-            }
-        }
-
-        outer
+        btn
     }
 }
