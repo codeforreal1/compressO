@@ -6,6 +6,7 @@
 //! `InfoTooltip`, `Card`, `Code`, `SettingLink`, `AnimatedLabel`, `AnimatedNumber`).
 
 use std::cell::Cell;
+use std::collections::HashMap;
 use std::f32::consts::FRAC_PI_2;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -42,7 +43,7 @@ use super::tokens::{
 };
 use super::tooltip::{Tooltip, TooltipPlacement};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SettingsPageId {
     General,
     Output,
@@ -290,6 +291,17 @@ impl SettingsDialog {
         self.on_accent_change = Some(Rc::new(f));
         self
     }
+}
+
+#[derive(Clone)]
+struct NavGlideState {
+    last_page: SettingsPageId,
+    from_y: f32,
+    to_y: f32,
+    pill_h: f32,
+    gen: usize,
+    nav_origin_y: Rc<Cell<f32>>,
+    item_rects: HashMap<SettingsPageId, Rc<Cell<(f32, f32)>>>,
 }
 
 fn settings_section(
@@ -623,6 +635,117 @@ impl RenderOnce for SettingsDialog {
                 }
             }
         } else {
+            let nav_glide = window.use_keyed_state(
+                ElementId::Name("settings-nav-glide".into()),
+                cx,
+                |_w, _cx| {
+                    let mut rects = HashMap::new();
+                    for &p in SettingsPageId::SETTINGS_GROUP
+                        .iter()
+                        .chain(SettingsPageId::APP_GROUP.iter())
+                    {
+                        rects.insert(p, Rc::new(Cell::new((0.0, 0.0))));
+                    }
+                    NavGlideState {
+                        last_page: st.page,
+                        from_y: 0.0,
+                        to_y: 0.0,
+                        pill_h: 30.0,
+                        gen: 0,
+                        nav_origin_y: Rc::new(Cell::new(0.0)),
+                        item_rects: rects,
+                    }
+                },
+            );
+
+            let (from_y, to_y, pill_h, glide_gen, nav_origin_y_cell, item_rects) =
+                nav_glide.update(cx, |g, _cx| {
+                    let base_y = g.nav_origin_y.get();
+                    if g.last_page != st.page {
+                        let (py, ph) = g
+                            .item_rects
+                            .get(&g.last_page)
+                            .map(|c| c.get())
+                            .unwrap_or((0.0, 0.0));
+                        let (ny, nh) = g
+                            .item_rects
+                            .get(&st.page)
+                            .map(|c| c.get())
+                            .unwrap_or((0.0, 0.0));
+                        if ph > 1.0 && nh > 1.0 {
+                            g.from_y = py - base_y;
+                            g.to_y = ny - base_y;
+                            g.pill_h = nh;
+                            g.gen = g.gen.wrapping_add(1);
+                        }
+                        g.last_page = st.page;
+                    } else if let Some(c) = g.item_rects.get(&st.page) {
+                        let (ny, nh) = c.get();
+                        if nh > 1.0 {
+                            g.to_y = ny - base_y;
+                            g.pill_h = nh;
+                        }
+                    }
+                    (
+                        g.from_y,
+                        g.to_y,
+                        g.pill_h,
+                        g.gen,
+                        g.nav_origin_y.clone(),
+                        g.item_rects.clone(),
+                    )
+                });
+
+            let has_measured = item_rects
+                .get(&st.page)
+                .map(|c| c.get().1 > 1.0)
+                .unwrap_or(false);
+
+            let nav_oy_write = nav_origin_y_cell.clone();
+            nav_content = nav_content.relative().child(
+                canvas(
+                    move |bounds, _w, _cx| {
+                        nav_oy_write.set(f32::from(bounds.origin.y));
+                    },
+                    |_b, (), _w, _cx| {},
+                )
+                .absolute()
+                .inset_0(),
+            );
+
+            // Gliding vertical selection pill rendered behind the nav items
+            if has_measured {
+                let mut pill = div()
+                    .absolute()
+                    .left_0()
+                    .right_0()
+                    .h(px(pill_h))
+                    .rounded(px(8.0))
+                    .border_1()
+                    .border_color(glass_border(tokens.dark))
+                    .bg(active_nav_bg);
+                if !tokens.dark {
+                    pill = pill.shadow(vec![
+                        BoxShadow::new(px(0.0), px(1.0), rgba(0, 0, 0, 0.08))
+                            .blur_radius(px(3.0)),
+                    ]);
+                }
+
+                if glide_gen > 0 {
+                    let pill_id = ElementId::Name(format!("set-nav-pill-{glide_gen}").into());
+                    nav_content = nav_content.child(pill.with_animation(
+                        pill_id,
+                        anim(SMOOTH_MS),
+                        move |el, delta| {
+                            let cur_y = from_y + (to_y - from_y) * delta;
+                            el.top(px(cur_y))
+                        },
+                    ));
+                } else {
+                    nav_content = nav_content.child(pill.top(px(to_y)));
+                }
+            }
+
             let groups: [(&'static str, &[SettingsPageId]); 2] = [
                 ("Settings", SettingsPageId::SETTINGS_GROUP),
                 ("CompressO", SettingsPageId::APP_GROUP),
@@ -630,13 +753,13 @@ impl RenderOnce for SettingsDialog {
             for (g_idx, (group_title, pages)) in groups.into_iter().enumerate() {
                 let mut group_el = div()
                     .w_full()
-                    .mt(px(if g_idx == 0 { 14.0 } else { 20.0 }))
+                    .mt(px(if g_idx == 0 { 12.0 } else { 16.0 }))
                     .flex()
                     .flex_col()
                     .child(
                         div()
                             .px(px(12.0))
-                            .mb(px(4.0))
+                            .mb(px(3.0))
                             .text_size(px(11.5))
                             .text_color(rgb(ZINC_500.0, ZINC_500.1, ZINC_500.2))
                             .child(group_title),
@@ -646,15 +769,18 @@ impl RenderOnce for SettingsDialog {
                     let is_selected = st.page == page;
                     let st_sel = self.state.clone();
                     let icon_col = if is_selected { fg } else { inactive_nav_fg };
+                    let rect_cell = item_rects.get(&page).cloned();
 
                     let mut btn = div()
                         .id(ElementId::Name(format!("set-nav-{}", page.label()).into()))
+                        .relative()
                         .w_full()
                         .px(px(12.0))
-                        .py(px(6.0))
-                        .my(px(2.0))
+                        .py(px(4.5))
+                        .my(px(1.0))
                         .rounded(px(8.0))
                         .border_1()
+                        .border_color(rgba(0, 0, 0, 0.0))
                         .flex()
                         .flex_row()
                         .items_center()
@@ -664,25 +790,35 @@ impl RenderOnce for SettingsDialog {
                         .child(CompressoIcon::new(page.icon()).size(18.0).color(icon_col))
                         .child(div().flex_1().child(page.label()));
 
+                    if let Some(rc) = rect_cell {
+                        btn = btn.child(
+                            canvas(
+                                move |bounds, _w, _cx| {
+                                    rc.set((
+                                        f32::from(bounds.origin.y),
+                                        f32::from(bounds.size.height),
+                                    ));
+                                },
+                                |_b, (), _w, _cx| {},
+                            )
+                            .absolute()
+                            .inset_0(),
+                        );
+                    }
+
                     if page == SettingsPageId::About && st.has_new_version {
                         btn = btn.child(div().w(px(8.0)).h(px(8.0)).rounded_full().bg(primary));
                     }
 
                     if is_selected {
-                        btn = btn
-                            .bg(active_nav_bg)
-                            .border_color(glass_border(tokens.dark))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(fg);
-                        if !tokens.dark {
-                            btn = btn.shadow(vec![
-                                BoxShadow::new(px(0.0), px(1.0), rgba(0, 0, 0, 0.08))
-                                    .blur_radius(px(3.0)),
-                            ]);
+                        btn = btn.font_weight(FontWeight::MEDIUM).text_color(fg);
+                        if !has_measured {
+                            btn = btn
+                                .bg(active_nav_bg)
+                                .border_color(glass_border(tokens.dark));
                         }
                     } else {
                         btn = btn
-                            .border_color(rgba(0, 0, 0, 0.0))
                             .text_color(inactive_nav_fg)
                             .hover(move |s| s.bg(hover_nav_bg));
                     }
