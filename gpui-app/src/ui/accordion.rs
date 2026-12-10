@@ -1,16 +1,21 @@
 //! CompressO Accordion (`src/components/Accordion/index.tsx` + HeroUI `Accordion`).
 //!
-//! Expandable sections separated by `Divider::horizontal()`, with smooth `180ms`
-//! chevron rotation (`90°` pointing left when collapsed -> `0°` pointing down when expanded)
-//! and smooth content reveal animation.
+//! Expandable sections separated by `Divider::horizontal()`, with:
+//! - Smooth `220ms` `ease_out_quint` height + opacity expand AND collapse transitions
+//!   (items remain mounted while collapsing to `0px`, so closing is just as smooth as opening).
+//! - Independent per-item `180ms` chevron rotation (`90°` pointing left `<` when closed
+//!   ↔ `0°` pointing down `∨` when open), so switching items in single-expand mode
+//!   smoothly animates both the closing item and the opening item simultaneously.
 
-use std::collections::HashSet;
+use std::cell::Cell;
+use std::collections::HashMap;
 use std::f32::consts::FRAC_PI_2;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
 use gpui_kit::{
-    div, ease_out_quint, px, Animation, AnimationExt, AnyElement, ElementId, FontWeight,
+    canvas, div, ease_out_quint, px, Animation, AnimationExt, AnyElement, ElementId, FontWeight,
     InteractiveElement, IntoElement, ParentElement, RenderOnce, SharedString,
     StatefulInteractiveElement, Styled, Window,
 };
@@ -47,10 +52,16 @@ impl AccordionItem {
 }
 
 #[derive(Clone)]
+struct ItemAnimState {
+    is_open: bool,
+    was_open: bool,
+    gen: usize,
+    measured_h: Rc<Cell<f32>>,
+}
+
+#[derive(Clone)]
 struct AccordionState {
-    expanded: HashSet<SharedString>,
-    last_toggled: Option<SharedString>,
-    anim_gen: usize,
+    items: HashMap<SharedString, ItemAnimState>,
 }
 
 #[derive(IntoElement)]
@@ -76,7 +87,10 @@ impl Accordion {
         self
     }
 
-    pub fn default_expanded(mut self, keys: impl IntoIterator<Item = impl Into<SharedString>>) -> Self {
+    pub fn default_expanded(
+        mut self,
+        keys: impl IntoIterator<Item = impl Into<SharedString>>,
+    ) -> Self {
         self.default_expanded = keys.into_iter().map(Into::into).collect();
         self
     }
@@ -95,18 +109,26 @@ impl RenderOnce for Accordion {
         let muted = tokens.muted_foreground();
 
         let state_id = ElementId::NamedChild(Arc::new(self.id.clone()), "acc-state".into());
-        let init_keys = self.default_expanded.clone();
-        let state = window.use_keyed_state(state_id, cx, |_w, _cx| AccordionState {
-            expanded: init_keys.into_iter().collect(),
-            last_toggled: None,
-            anim_gen: 0,
+        let init_defaults = self.default_expanded.clone();
+        let item_keys: Vec<SharedString> = self.items.iter().map(|i| i.key.clone()).collect();
+        let state = window.use_keyed_state(state_id, cx, |_w, _cx| {
+            let mut map = HashMap::new();
+            for k in &item_keys {
+                let open = init_defaults.contains(k);
+                map.insert(
+                    k.clone(),
+                    ItemAnimState {
+                        is_open: open,
+                        was_open: open,
+                        gen: 0,
+                        measured_h: Rc::new(Cell::new(0.0)),
+                    },
+                );
+            }
+            AccordionState { items: map }
         });
 
-        let (expanded_set, last_toggled, anim_gen) = {
-            let st = state.read(cx);
-            (st.expanded.clone(), st.last_toggled.clone(), st.anim_gen)
-        };
-
+        let snapshot = state.read(cx).items.clone();
         let mut root = div().w_full().flex().flex_col().font_family("Poppins");
         let multiple = self.multiple;
 
@@ -115,8 +137,22 @@ impl RenderOnce for Accordion {
                 root = root.child(Divider::horizontal());
             }
 
-            let is_open = expanded_set.contains(&item.key);
-            let is_animating = anim_gen > 0 && last_toggled.as_ref() == Some(&item.key);
+            let entry = snapshot.get(&item.key).cloned().unwrap_or_else(|| {
+                let open = self.default_expanded.contains(&item.key);
+                ItemAnimState {
+                    is_open: open,
+                    was_open: open,
+                    gen: 0,
+                    measured_h: Rc::new(Cell::new(0.0)),
+                }
+            });
+
+            let is_open = entry.is_open;
+            let was_open = entry.was_open;
+            let gen = entry.gen;
+            let h_cell = entry.measured_h.clone();
+            let transitioned = gen > 0 && (is_open != was_open);
+
             let key_toggle = item.key.clone();
             let st_toggle = state.clone();
 
@@ -142,16 +178,13 @@ impl RenderOnce for Accordion {
             }
 
             // HeroUI chevron: pointing left (FRAC_PI_2) when closed, down (0.0) when open
-            let (from_rot, to_rot) = if is_open {
-                (FRAC_PI_2, 0.0)
-            } else {
-                (0.0, FRAC_PI_2)
-            };
+            let from_rot = if was_open { 0.0 } else { FRAC_PI_2 };
+            let to_rot = if is_open { 0.0 } else { FRAC_PI_2 };
 
-            let chevron_el = if is_animating {
+            let chevron_el = if transitioned {
                 let chev_id = ElementId::NamedChild(
                     Arc::new(self.id.clone()),
-                    format!("acc-chev-{idx}-{anim_gen}").into(),
+                    format!("acc-chev-{idx}-{gen}").into(),
                 );
                 div()
                     .flex()
@@ -159,7 +192,7 @@ impl RenderOnce for Accordion {
                     .justify_center()
                     .with_animation(
                         chev_id,
-                        Animation::new(Duration::from_millis(180)).with_easing(ease_out_quint()),
+                        Animation::new(Duration::from_millis(200)).with_easing(ease_out_quint()),
                         move |el, delta| {
                             let angle = from_rot + (to_rot - from_rot) * delta;
                             el.child(
@@ -194,16 +227,31 @@ impl RenderOnce for Accordion {
                 .cursor_default()
                 .on_click(move |_ev, _w, cx| {
                     st_toggle.update(cx, |s, cx| {
-                        if s.expanded.contains(&key_toggle) {
-                            s.expanded.remove(&key_toggle);
-                        } else {
-                            if !multiple {
-                                s.expanded.clear();
+                        let currently_open =
+                            s.items.get(&key_toggle).map(|e| e.is_open).unwrap_or(false);
+                        let target_open = !currently_open;
+
+                        if !multiple && target_open {
+                            for (k, e) in s.items.iter_mut() {
+                                if k != &key_toggle && e.is_open {
+                                    e.was_open = true;
+                                    e.is_open = false;
+                                    e.gen = e.gen.wrapping_add(1);
+                                }
                             }
-                            s.expanded.insert(key_toggle.clone());
                         }
-                        s.last_toggled = Some(key_toggle.clone());
-                        s.anim_gen = s.anim_gen.wrapping_add(1);
+
+                        let e = s.items.entry(key_toggle.clone()).or_insert_with(|| {
+                            ItemAnimState {
+                                is_open: false,
+                                was_open: false,
+                                gen: 0,
+                                measured_h: Rc::new(Cell::new(0.0)),
+                            }
+                        });
+                        e.was_open = e.is_open;
+                        e.is_open = target_open;
+                        e.gen = e.gen.wrapping_add(1);
                         cx.notify();
                     });
                 })
@@ -212,21 +260,70 @@ impl RenderOnce for Accordion {
 
             let mut section = div().w_full().flex().flex_col().child(header);
 
-            if is_open {
-                let body = div().w_full().pb(px(10.0)).child(item.content);
-                if is_animating {
-                    let body_id = ElementId::NamedChild(
-                        Arc::new(self.id.clone()),
-                        format!("acc-body-{idx}-{anim_gen}").into(),
-                    );
-                    section = section.child(body.with_animation(
-                        body_id,
-                        Animation::new(Duration::from_millis(180)).with_easing(ease_out_quint()),
-                        |el, delta| el.opacity(delta).mt(px(-4.0 * (1.0 - delta))),
-                    ));
-                } else {
-                    section = section.child(body);
-                }
+            // Inner content block with invisible bounds canvas so we always know its exact natural height
+            let h_measure = h_cell.clone();
+            let measured_body = div()
+                .relative()
+                .w_full()
+                .pb(px(10.0))
+                .child(item.content)
+                .child(
+                    canvas(
+                        move |bounds, _w, _cx| {
+                            let h = f32::from(bounds.size.height);
+                            if h > 1.0 {
+                                h_measure.set(h);
+                            }
+                        },
+                        |_b, (), _w, _cx| {},
+                    )
+                    .absolute()
+                    .inset_0(),
+                );
+
+            if is_open && !transitioned {
+                // Initially expanded (resting open): full natural height + measures height on first paint
+                section = section.child(measured_body);
+            } else if transitioned {
+                // Smoothly expanding (0 -> H) or smoothly collapsing (H -> 0)
+                let body_id = ElementId::NamedChild(
+                    Arc::new(self.id.clone()),
+                    format!("acc-body-{idx}-{gen}").into(),
+                );
+                let h_read = h_cell.clone();
+                let dur = if is_open { 220 } else { 200 };
+                section = section.child(
+                    div()
+                        .w_full()
+                        .overflow_hidden()
+                        .child(measured_body)
+                        .with_animation(
+                            body_id,
+                            Animation::new(Duration::from_millis(dur))
+                                .with_easing(ease_out_quint()),
+                            move |el, delta| {
+                                let p = if is_open { delta } else { 1.0 - delta };
+                                let natural_h = h_read.get();
+                                if natural_h > 1.0 {
+                                    // At resting open (is_open && delta >= 0.999), leave unconstrained
+                                    // so dynamic/wrapping content never clips.
+                                    if is_open && delta >= 0.999 {
+                                        el.opacity(1.0)
+                                    } else {
+                                        el.h(px(natural_h * p)).opacity(p)
+                                    }
+                                } else {
+                                    // Very first open before height was measured once:
+                                    // animate from 0 -> 48px fallback while canvas measures actual height.
+                                    if is_open && delta >= 0.999 {
+                                        el.opacity(1.0)
+                                    } else {
+                                        el.h(px(48.0 * p)).opacity(p)
+                                    }
+                                }
+                            },
+                        ),
+                );
             }
 
             root = root.child(section);
