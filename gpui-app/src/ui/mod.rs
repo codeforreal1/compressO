@@ -3,32 +3,53 @@
 //! 1:1 visual port of the Tauri/React UI (`src/utils/glass.ts`, `tailwind.config.ts`,
 //! `src/global.css`, `src/components/*`).
 
+pub mod badge;
 pub mod button;
+pub mod card;
+pub mod divider;
 pub mod fonts;
 pub mod glass;
 pub mod gliding_toggle;
 pub mod icons;
 pub mod input;
+pub mod progress;
 pub mod select;
 pub mod slider;
+pub mod spinner;
 pub mod switch;
 pub mod tabs;
+pub mod toast;
 pub mod tokens;
+pub mod tooltip;
 
 #[allow(unused_imports)]
+pub use badge::{Badge, BadgeColor, BadgePlacement, BadgeShape};
+#[allow(unused_imports)]
 pub use button::{Button, ButtonColor, ButtonRadius, ButtonSize, ButtonVariant};
+#[allow(unused_imports)]
+pub use card::{Card, CardBody, CardFooter};
+#[allow(unused_imports)]
+pub use divider::{Divider, DividerOrientation};
 #[allow(unused_imports)]
 pub use gliding_toggle::{GlidingToggle, GlidingToggleOption};
 pub use icons::{CompressoAssets, CompressoIcon, CompressoIconName};
 #[allow(unused_imports)]
 pub use input::{NumberInput, TextInput};
 #[allow(unused_imports)]
+pub use progress::{CircularProgress, CircularProgressSize, Progress, ProgressColor, ProgressSize};
+#[allow(unused_imports)]
 pub use select::{Select, SelectOption};
 #[allow(unused_imports)]
 pub use slider::{Slider, SliderMark};
+#[allow(unused_imports)]
+pub use spinner::{Spinner, SpinnerColor, SpinnerSize};
 #[allow(unused_imports)]
 pub use switch::{Switch, SwitchSize};
 #[allow(unused_imports)]
 pub use tabs::{TabItem, Tabs};
 #[allow(unused_imports)]
+pub use toast::{Toast, ToastVariant};
+#[allow(unused_imports)]
 pub use tokens::{ThemeTokens, UiAccent};
+#[allow(unused_imports)]
+pub use tooltip::{InfoTooltip, InfoTooltipVariant, Tooltip, TooltipPlacement};

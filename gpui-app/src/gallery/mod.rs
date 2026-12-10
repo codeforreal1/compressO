@@ -6,6 +6,7 @@
 //! Before/After comparisons.
 
 pub mod button;
+pub mod feedback;
 pub mod input;
 pub mod select;
 pub mod slider;
@@ -33,6 +34,7 @@ pub enum GalleryItem {
     Tabs,
     Input,
     Select,
+    Feedback,
 }
 
 impl GalleryItem {
@@ -43,6 +45,7 @@ impl GalleryItem {
         Self::Tabs,
         Self::Input,
         Self::Select,
+        Self::Feedback,
     ];
 
     pub fn from_name(name: &str) -> Self {
@@ -52,6 +55,9 @@ impl GalleryItem {
             "tabs" | "toggle" | "gliding" => Self::Tabs,
             "input" | "inputs" | "textinput" | "numberinput" => Self::Input,
             "select" | "dropdown" => Self::Select,
+            "feedback" | "card" | "progress" | "spinner" | "badge" | "tooltip" | "toast" => {
+                Self::Feedback
+            }
             _ => Self::Button,
         }
     }
@@ -64,6 +70,7 @@ impl GalleryItem {
             Self::Tabs => "tabs",
             Self::Input => "input",
             Self::Select => "select",
+            Self::Feedback => "feedback",
         }
     }
 
@@ -75,6 +82,7 @@ impl GalleryItem {
             Self::Tabs => "Tabs & Toggle",
             Self::Input => "Inputs",
             Self::Select => "Select",
+            Self::Feedback => "Feedback & Display",
         }
     }
 }
@@ -317,7 +325,7 @@ impl ComponentGalleryView {
 }
 
 impl Render for ComponentGalleryView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tokens = ThemeTokens::new(self.dark, self.accent);
         let content = match self.active {
             GalleryItem::Button => button::render_section(self, &tokens, cx),
@@ -326,6 +334,7 @@ impl Render for ComponentGalleryView {
             GalleryItem::Tabs => tabs::render_section(self, &tokens, cx),
             GalleryItem::Input => input::render_section(self, &tokens, cx),
             GalleryItem::Select => select::render_section(self, &tokens, cx),
+            GalleryItem::Feedback => feedback::render_feedback_section(&tokens, window, cx),
         };
 
         div()

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import Button from '@/components/Button'
 import { cn } from '@/utils/tailwind'
 import ButtonSection from './sections/ButtonSection'
+import FeedbackSection from './sections/FeedbackSection'
 import InputSection from './sections/InputSection'
 import SelectSection from './sections/SelectSection'
 import SliderSection from './sections/SliderSection'
@@ -17,6 +18,7 @@ type GalleryComponentId =
   | 'tabs'
   | 'input'
   | 'select'
+  | 'feedback'
 
 const ITEMS: { id: GalleryComponentId; label: string }[] = [
   { id: 'button', label: 'Button' },
@@ -25,6 +27,7 @@ const ITEMS: { id: GalleryComponentId; label: string }[] = [
   { id: 'tabs', label: 'Tabs & Toggle' },
   { id: 'input', label: 'Inputs' },
   { id: 'select', label: 'Select' },
+  { id: 'feedback', label: 'Feedback & Display' },
 ]
 
 export default function ComponentGallery() {
@@ -117,8 +120,10 @@ export default function ComponentGallery() {
             <TabsSection theme={theme} />
           ) : active === 'input' ? (
             <InputSection theme={theme} />
-          ) : (
+          ) : active === 'select' ? (
             <SelectSection theme={theme} />
+          ) : (
+            <FeedbackSection />
           )}
         </main>
       </div>

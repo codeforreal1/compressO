@@ -209,6 +209,10 @@ impl ThemeTokens {
         rgba(DANGER_RGB.0, DANGER_RGB.1, DANGER_RGB.2, alpha)
     }
 
+    pub fn warning(&self) -> Hsla {
+        rgb(245, 165, 36)
+    }
+
     pub fn danger_flat_text(&self) -> Hsla {
         let c = if self.dark {
             DANGER_DARK_TEXT_RGB
