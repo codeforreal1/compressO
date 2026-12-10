@@ -1,7 +1,7 @@
 import ReactDOM from 'react-dom/client'
 import '../global.css'
 
-import ButtonGallery from './ButtonGallery'
+import ComponentGallery from './ComponentGallery'
 
 const rootElement = document.getElementById('app')!
-ReactDOM.createRoot(rootElement).render(<ButtonGallery />)
+ReactDOM.createRoot(rootElement).render(<ComponentGallery />)

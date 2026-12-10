@@ -1,41 +1,75 @@
-//! Dev-only Component Parity Gallery:
-//! `--gallery <component> [--theme light|dark] [--accent R,G,B] [--snapshot out.png]`
+//! Dev-only Unified Component Parity Gallery:
+//! `--gallery [button|switch|...] [--theme light|dark] [--accent R,G,B]`
 //!
-//! Renders the exact same layout, spacing, labels, and variants as the React
-//! reference gallery (`src/dev/ButtonGallery.tsx`) for pixel-accurate Before/After diffs.
-//! When `--snapshot <path>` is passed, captures directly from Metal via
-//! `Window::render_to_image()` and exits cleanly.
+//! Renders a left-sidebar Component Gallery matching `src/dev/ComponentGallery.tsx`
+//! 1:1 so every ported component lives in one browsable place for Light/Dark
+//! Before/After comparisons.
 
 pub mod button;
-
-use std::path::PathBuf;
+pub mod switch;
 
 use gpui_kit::component::{Root, ThemeMode};
 use gpui_kit::prelude::*;
-use gpui_kit::{point, px, size, Bounds, TaskExt, TitlebarOptions, WindowBounds, WindowOptions};
+use gpui_kit::{
+    div, point, px, size, AnyElement, Bounds, Context, FontWeight, IntoElement, Render, TaskExt,
+    TitlebarOptions, Window, WindowBounds, WindowOptions,
+};
 
-use crate::ui::tokens::DEFAULT_PRIMARY_RGB;
-use crate::ui::{CompressoAssets, UiAccent};
+use crate::ui::glass::glass_border;
+use crate::ui::tokens::{
+    rgb, rgba, ThemeTokens, DEFAULT_PRIMARY_RGB, ZINC_100, ZINC_50, ZINC_600, ZINC_900,
+};
+use crate::ui::{Button, CompressoAssets, UiAccent};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GalleryItem {
+    Button,
+    Switch,
+}
+
+impl GalleryItem {
+    pub const ALL: &'static [Self] = &[Self::Button, Self::Switch];
+
+    pub fn from_name(name: &str) -> Self {
+        match name.to_ascii_lowercase().as_str() {
+            "switch" => Self::Switch,
+            _ => Self::Button,
+        }
+    }
+
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::Button => "button",
+            Self::Switch => "switch",
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Button => "Button",
+            Self::Switch => "Switch",
+        }
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct GalleryOpts {
-    pub component: String,
+    pub component: GalleryItem,
     pub dark: bool,
     pub accent: (u8, u8, u8),
-    pub snapshot: Option<PathBuf>,
 }
 
-/// Parse `--gallery <name> [--theme light|dark] [--accent R,G,B] [--snapshot path]` from args.
+/// Parse `--gallery [name] [--theme light|dark] [--accent R,G,B]` from args.
 pub fn parse_args() -> Option<GalleryOpts> {
     let args: Vec<String> = std::env::args().collect();
     let idx = args.iter().position(|a| a == "--gallery")?;
-    let component = args
-        .get(idx + 1)
-        .cloned()
-        .unwrap_or_else(|| "button".to_string());
+    let next_arg = args.get(idx + 1).map(String::as_str);
+    let component = match next_arg {
+        Some(name) if !name.starts_with("--") => GalleryItem::from_name(name),
+        _ => GalleryItem::Button,
+    };
     let mut dark = true;
     let mut accent = DEFAULT_PRIMARY_RGB;
-    let mut snapshot = None;
     let mut i = 1;
     while i < args.len() {
         if args[i] == "--theme" {
@@ -58,21 +92,214 @@ pub fn parse_args() -> Option<GalleryOpts> {
             i += 2;
             continue;
         }
-        if args[i] == "--snapshot" {
-            if let Some(p) = args.get(i + 1) {
-                snapshot = Some(PathBuf::from(p));
-            }
-            i += 2;
-            continue;
-        }
         i += 1;
     }
     Some(GalleryOpts {
         component,
         dark,
         accent,
-        snapshot,
     })
+}
+
+/// Shared card container used by every component gallery section.
+pub fn section_card(tokens: &ThemeTokens, title: &'static str) -> gpui_kit::Div {
+    let surface_bg = if tokens.dark {
+        rgba(ZINC_900.0, ZINC_900.1, ZINC_900.2, 0.60)
+    } else {
+        rgba(ZINC_50.0, ZINC_50.1, ZINC_50.2, 0.60)
+    };
+    div()
+        .w_full()
+        .rounded(px(12.0))
+        .border_1()
+        .border_color(tokens.border())
+        .bg(surface_bg)
+        .p(px(16.0))
+        .flex()
+        .flex_col()
+        .gap(px(12.0))
+        .child(
+            div()
+                .font_family("Poppins")
+                .font_weight(FontWeight::MEDIUM)
+                .text_size(px(12.0))
+                .text_color(tokens.muted_foreground())
+                .child(title),
+        )
+}
+
+pub struct ComponentGalleryView {
+    pub active: GalleryItem,
+    pub dark: bool,
+    pub accent: (u8, u8, u8),
+    pub button_clicks: usize,
+    pub switch_state: switch::SwitchGalleryState,
+}
+
+impl ComponentGalleryView {
+    pub fn new(active: GalleryItem, dark: bool, accent: (u8, u8, u8)) -> Self {
+        Self {
+            active,
+            dark,
+            accent,
+            button_clicks: 0,
+            switch_state: switch::SwitchGalleryState::default(),
+        }
+    }
+
+    fn render_sidebar(&self, tokens: &ThemeTokens, cx: &mut Context<Self>) -> AnyElement {
+        let mut nav = div()
+            .flex()
+            .flex_col()
+            .gap(px(4.0))
+            .child(
+                div()
+                    .px(px(10.0))
+                    .py(px(8.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_size(px(12.0))
+                    .text_color(tokens.muted_foreground())
+                    .child("COMPONENTS"),
+            );
+
+        for &item in GalleryItem::ALL {
+            let selected = item == self.active;
+            let active_bg = if tokens.dark {
+                rgb(ZINC_900.0, ZINC_900.1, ZINC_900.2)
+            } else {
+                rgb(ZINC_100.0, ZINC_100.1, ZINC_100.2)
+            };
+            let hover_bg = if tokens.dark {
+                rgba(255, 255, 255, 0.04)
+            } else {
+                rgba(ZINC_100.0, ZINC_100.1, ZINC_100.2, 0.60)
+            };
+            let inactive_text = if tokens.dark {
+                tokens.muted_foreground()
+            } else {
+                rgb(ZINC_600.0, ZINC_600.1, ZINC_600.2)
+            };
+
+            let mut btn = div()
+                .id(format!("gallery-nav-{}", item.id()))
+                .w_full()
+                .px(px(12.0))
+                .py(px(8.0))
+                .rounded(px(8.0))
+                .border_1()
+                .text_size(px(14.0))
+                .cursor_default()
+                .on_click(cx.listener(move |this, _e, _w, cx| {
+                    this.active = item;
+                    cx.notify();
+                }))
+                .child(item.label());
+
+            if selected {
+                btn = btn
+                    .bg(active_bg)
+                    .border_color(glass_border(tokens.dark))
+                    .text_color(tokens.foreground())
+                    .font_weight(FontWeight::MEDIUM);
+            } else {
+                btn = btn
+                    .border_color(rgba(0, 0, 0, 0.0))
+                    .text_color(inactive_text)
+                    .font_weight(FontWeight::NORMAL)
+                    .hover(move |s| s.bg(hover_bg));
+            }
+            nav = nav.child(btn);
+        }
+
+        div()
+            .w(px(210.0))
+            .h_full()
+            .flex_shrink_0()
+            .border_r_1()
+            .border_color(tokens.border())
+            .p(px(12.0))
+            .flex()
+            .flex_col()
+            .justify_between()
+            .child(nav)
+            .child(
+                div()
+                    .pt(px(12.0))
+                    .border_t_1()
+                    .border_color(tokens.border())
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(8.0))
+                    .child(
+                        div().flex_1().child(
+                            Button::new("gal-toggle-theme")
+                                .full_width()
+                                .sm()
+                                .flat()
+                                .label(if self.dark { "Light" } else { "Dark" })
+                                .on_click(cx.listener(|this, _e, _w, cx| {
+                                    this.dark = !this.dark;
+                                    crate::theme::apply_mode(
+                                        cx,
+                                        if this.dark {
+                                            ThemeMode::Dark
+                                        } else {
+                                            ThemeMode::Light
+                                        },
+                                    );
+                                    cx.notify();
+                                })),
+                        ),
+                    )
+                    .child(
+                        div().flex_1().child(
+                            Button::new("gal-toggle-accent")
+                                .full_width()
+                                .sm()
+                                .flat()
+                                .label("Accent")
+                                .on_click(cx.listener(|this, _e, _w, cx| {
+                                    this.accent = if this.accent == DEFAULT_PRIMARY_RGB {
+                                        (127, 70, 226)
+                                    } else {
+                                        DEFAULT_PRIMARY_RGB
+                                    };
+                                    UiAccent::set(cx, this.accent);
+                                    cx.notify();
+                                })),
+                        ),
+                    ),
+            )
+            .into_any_element()
+    }
+}
+
+impl Render for ComponentGalleryView {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let tokens = ThemeTokens::new(self.dark, self.accent);
+        let content = match self.active {
+            GalleryItem::Button => button::render_section(self, &tokens, cx),
+            GalleryItem::Switch => switch::render_section(self, &tokens, cx),
+        };
+
+        div()
+            .w_full()
+            .h_full()
+            .bg(tokens.canvas())
+            .child(
+                div()
+                    .w(px(1080.0))
+                    .h(px(720.0))
+                    .bg(tokens.canvas())
+                    .text_color(tokens.foreground())
+                    .font_family("Poppins")
+                    .flex()
+                    .flex_row()
+                    .child(self.render_sidebar(&tokens, cx))
+                    .child(div().flex_1().p(px(24.0)).child(content)),
+            )
+    }
 }
 
 /// Launch the standalone GPUI Component Parity Gallery window.
@@ -93,14 +320,14 @@ pub fn run(opts: GalleryOpts) {
             );
 
             let title = format!(
-                "CompressO Gallery — {} ({})",
-                opts.component,
+                "CompressO Component Gallery — {} ({})",
+                opts.component.label(),
                 if opts.dark { "dark" } else { "light" }
             );
             let window_options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(Bounds::new(
                     point(px(120.0), px(80.0)),
-                    size(px(880.0), px(680.0)),
+                    size(px(1080.0), px(720.0)),
                 ))),
                 titlebar: Some(TitlebarOptions {
                     title: Some(title.into()),
@@ -109,13 +336,13 @@ pub fn run(opts: GalleryOpts) {
                 ..Default::default()
             };
 
+            let initial_active = opts.component;
             let initial_dark = opts.dark;
             let initial_accent = opts.accent;
-            let snapshot_path = opts.snapshot.clone();
             cx.activate(true);
             gpui_kit::open_window(window_options, cx, move |window, cx| {
                 let view = cx.new(|_cx| {
-                    button::ButtonGalleryView::new(initial_dark, initial_accent, snapshot_path)
+                    ComponentGalleryView::new(initial_active, initial_dark, initial_accent)
                 });
                 cx.new(|cx| Root::new(view, window, cx))
             })
