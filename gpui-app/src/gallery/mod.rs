@@ -6,6 +6,7 @@
 //! Before/After comparisons.
 
 pub mod button;
+pub mod slider;
 pub mod switch;
 
 use gpui_kit::component::{Root, ThemeMode};
@@ -25,14 +26,16 @@ use crate::ui::{Button, CompressoAssets, UiAccent};
 pub enum GalleryItem {
     Button,
     Switch,
+    Slider,
 }
 
 impl GalleryItem {
-    pub const ALL: &'static [Self] = &[Self::Button, Self::Switch];
+    pub const ALL: &'static [Self] = &[Self::Button, Self::Switch, Self::Slider];
 
     pub fn from_name(name: &str) -> Self {
         match name.to_ascii_lowercase().as_str() {
             "switch" => Self::Switch,
+            "slider" => Self::Slider,
             _ => Self::Button,
         }
     }
@@ -41,6 +44,7 @@ impl GalleryItem {
         match self {
             Self::Button => "button",
             Self::Switch => "switch",
+            Self::Slider => "slider",
         }
     }
 
@@ -48,6 +52,7 @@ impl GalleryItem {
         match self {
             Self::Button => "Button",
             Self::Switch => "Switch",
+            Self::Slider => "Slider",
         }
     }
 }
@@ -134,6 +139,7 @@ pub struct ComponentGalleryView {
     pub accent: (u8, u8, u8),
     pub button_clicks: usize,
     pub switch_state: switch::SwitchGalleryState,
+    pub slider_state: slider::SliderGalleryState,
 }
 
 impl ComponentGalleryView {
@@ -144,6 +150,7 @@ impl ComponentGalleryView {
             accent,
             button_clicks: 0,
             switch_state: switch::SwitchGalleryState::default(),
+            slider_state: slider::SliderGalleryState::default(),
         }
     }
 
@@ -281,6 +288,7 @@ impl Render for ComponentGalleryView {
         let content = match self.active {
             GalleryItem::Button => button::render_section(self, &tokens, cx),
             GalleryItem::Switch => switch::render_section(self, &tokens, cx),
+            GalleryItem::Slider => slider::render_section(self, &tokens, cx),
         };
 
         div()

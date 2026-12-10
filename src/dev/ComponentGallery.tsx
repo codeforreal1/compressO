@@ -4,13 +4,15 @@ import { useEffect, useState } from 'react'
 import Button from '@/components/Button'
 import { cn } from '@/utils/tailwind'
 import ButtonSection from './sections/ButtonSection'
+import SliderSection from './sections/SliderSection'
 import SwitchSection from './sections/SwitchSection'
 
-type GalleryComponentId = 'button' | 'switch'
+type GalleryComponentId = 'button' | 'switch' | 'slider'
 
 const ITEMS: { id: GalleryComponentId; label: string }[] = [
   { id: 'button', label: 'Button' },
   { id: 'switch', label: 'Switch' },
+  { id: 'slider', label: 'Slider' },
 ]
 
 export default function ComponentGallery() {
@@ -95,8 +97,10 @@ export default function ComponentGallery() {
         <main className="flex-1 p-6">
           {active === 'button' ? (
             <ButtonSection theme={theme} />
-          ) : (
+          ) : active === 'switch' ? (
             <SwitchSection theme={theme} />
+          ) : (
+            <SliderSection theme={theme} />
           )}
         </main>
       </div>
