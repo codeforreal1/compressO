@@ -8,6 +8,36 @@ v8's additive `renderPdfPage` CLI message (below). Start with
 `progress.md` (per-directive morning reports v12-v25; the v19
 section is the audio-PTS production design doc).
 
+## v51 update (2026-12-10, supersedes v50 lines)
+
+- **HDR fixture RESTORED (item 1):** the long-standing sole
+  full-suite failure is FIXED. Diagnosis: gain-map.jpg was
+  tracked (7be3e3e), accidentally deleted 2026-11-29 in
+  278d780 "remove redundant files" (collateral with
+  .vscode/settings.json); test never updated. Restored the
+  exact blob (14,715B, sha256 bb197543...) to
+  src-tauri/tests/fixtures/image-hdr/gain-map.jpg —
+  UNTRACKED, PM to commit. Full suite now 105/0/9 EXIT0.
+  No test weakened; no backend prod code touched.
+- **Startup toggle WIRED (125):** backend open-at-login has
+  NO bridge surface (Tauri-plugin invoke only, investigated)
+  so GPUI writes the Linux user autostart file directly
+  ($XDG_CONFIG_HOME/autostart/compresso-gpui.desktop,
+  Exec=abs current_exe). ON/OFF/load-state proven live vs
+  isolated config dir; desktop-file-validate EXIT0.
+- **Deb v51 (126):** 114,905,004B (v50 +2,544), GPUI release
+  rebuilt (sha 74cf6695...), backend reused sha-identical
+  (d1dc2add...). Extract Exec-alone e2e 1/1 25202B, ps-clean.
+- **Sweep #15:** gpui 5/5; backend plain 5/5; full suite
+  105/0/9 (item 1 run). INDEX 0-missing (198+32).
+  Backend diff vs HEAD (c8e46e9): tracked = ZERO; only
+  untracked src-tauri/tests/ fixture. gpui-app diff =
+  autostart (bridge/main/settings).
+- Supervised items unchanged: cutover approval, dpkg
+  install, schema/stash, real-audio unmute, ErrorBoundary
+  upstream, OfficeViewer bundling, Timeline/VideoPlayer
+  partials. PM handles commits/pushes.
+
 ## v50 update (2026-12-10, supersedes v49 deb lines)
 
 - **Plain-host test flake FIXED (tests only):** host.rs test

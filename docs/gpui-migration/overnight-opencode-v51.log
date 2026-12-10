@@ -1,0 +1,856 @@
+[0m
+> build · muse-ember-1.1-free
+v51 received. Checking shared state first (original may be mid-v51), then executing in order.
+[0m$ [0mdate '+%H:%M:%S %F'; tail -5 docs/gpui-migration/pm-ledger.md; echo ---; tail -6 docs/gpui-migration/progress.md; echo ---; ps -eo pid,etime,cmd | grep -E 'compresso-gpui|compress[O] --background|vite|soffice|cargo' | grep -v grep | head -6; ls docs/gpui-migration/screens/after/ | grep -E "^12[56]-"; git status --porcelain | head -8; git branch --show-current
+17:23:07 2026-12-10
+- 17:17 — v50 item 1 DONE (tests-only): host.rs mod tests rewritten — single ensure_test_host() Once-install (dirs data/config/cache/local/logs, resource None) shared by resolves/sink/constructors tests; HOST_TEST_LOCK removed. Diff vs HEAD 4521693: src-tauri/src/core/host.rs test module only (29+/41-), zero production lines. Evidence: cargo gc test plain 3 consecutive runs 5/5 EXIT0 each (17:14-17:16). Broader full suite (114 tests): 104 passed, 1 failed, 9 ignored — the 1 failure is PRE-EXISTING/unrelated: image_dynamic_range_portable::gain_map_jpeg_keeps_its_sdr_rendition panics ENOENT on missing fixture src-tauri/tests/fixtures/image-hdr/gain-map.jpg (no tracked files under src-tauri/tests/ at all; single-test rerun also fails deterministically; file diff vs HEAD empty). Not caused by v50; logged for PM.
+- 17:19 — v50 item 2 DONE (123-desktop-launch.png): pkg-tree .desktop Exec -> `env COMPRESSO_GPUI_PRODUCT=1 compresso-gpui %F`; desktop-file-validate EXIT 0 (only pre-existing Categories hint). Simulated Exec from extract-v49 layout (PATH=extract usr/bin, DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 XDG_CURRENT_DESKTOP=KDE, fresh XDG=/tmp/opencode/v50-xdg, argv tiny1s.mp4): GPUI self-spawned extracted backend child (882110 ppid=882077), argv auto-import inspected 1 (row: tiny1s 00:01.00 320x180, "bridge inspect ok: 1 file(s) probed live"), product window with no proof tabs/header in shot 123. Spike default env-unset unchanged (v49 120b evidence; no gpui code touched in v50).
+- 17:20 — v50 item 3 DONE (124-deb-v50.png): binaries REUSED with sha256 evidence (GPUI 1f055a6d..., backend d1dc2add... = v49 logged hash; pkg-tree == extract-v49 byte-identical; item 1 touched tests only so reuse legitimate). Deb rebuilt 114,902,460B (v49 114,902,428; +32 = .desktop Exec), Installed-Size 375360, 58 entries. Extract clean /tmp/opencode/compresso-gpui-extract-v50 (extracted .desktop validated EXIT 0). Launched ALONE via simulated Exec (product env + %F tiny1s.mp4, fresh XDG=/tmp/opencode/v50deb-xdg): self-spawned backend child 883083 (ppid GPUI 883050), auto-import Inspected 1, Process -> Completed 1/1, compressO-tiny1s (6).mp4 25202B saved, card 36.39% smaller (124). SIGTERM -> both reaped ps-clean, mcp 9429 alive. No dpkg -i/sudo. (One xdotool DISPLAY slip + one relative-path ledger slip recovered same-minute; no work loss.)
+- 17:22 — v50 item 4 DONE (sweep #14): gpui cargo test 5/5; backend plain x3 counted in item 1 (not re-run); INDEX v50 section + 196 header, 0-missing (196+32); HANDOVER v50 block (moved to top, newest-first); PACKAGING.md .desktop note; Report v50 in progress.md. Worker-verified diff vs HEAD 4521693: src-tauri/src/core/host.rs #[cfg(test)] ONLY (29+/41-), gpui-app/src clean — nothing else to flag. Pre-existing full-suite fixture failure documented in item 1. v50 COMPLETE — stopping for supervised decisions. PM handles commits/pushes.
+- 17:22 — PM LIGHT CHECK RELAUNCH: v50 COMPLETE verified (plain-host test isolation fixed tests-only 3x5/5, full suite 104/1 pre-existing HDR fixture ENOENT; 123 .desktop Exec product+%F validated+auto-import; 124 deb 114,902,460B extract Exec e2e ps-clean; sweep#14 INDEX 196+32). PM relaunched v51 (HDR fixture diagnosis/generation-cap -> Startup autostart toggle -> conditional deb -> sweep#15). Counts FULL 50/54 held. Branch gpui-migration.
+---
+
+### Stop state
+Items 1-4 DONE. Remaining supervised: cutover approval,
+dpkg install, schema/stash, real-audio unmute,
+ErrorBoundary upstream, OfficeViewer bundling,
+Timeline/VideoPlayer partials. PM handles commits/pushes.
+---
+ 885199       00:08 opencode run --auto --fork -s ses_da11a0821ffecivxK0hFw2SH5A -f docs/gpui-migration/pm-directive-v51-fixture-autostart.md PM DIRECTIVE v51 HDR FIXTURE + AUTOSTART (17:22 light-check relaunch): execute pm-directive-v51-fixture-autostart.md now - HDR gain-map fixture diagnosis/generation attempt (max 2, else documented requirement, never weaken test), Startup autostart toggle (backend key if exists else XDG autostart file), conditional deb refresh, sweep 15 and report v51, in order with gates. GPUI builds from gpui-app cwd (nightly), backend cargo-gc 1.95. PM handles git commits/pushes.
+ M docs/gpui-migration/overnight-opencode-v51.log
+gpui-migration
+> build · muse-ember-1.1-free
+v50 complete, no v51 work started — executing here. Checkpointing, then item 1 diagnosis (git/LFS/test requirements).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> docs/gpui-migration/pm-ledger.md <<'EOF'
+- 17:23 — v51 relaunch received + read (fork session; shared-state check: v50 complete, no v51 artifacts/processes, mcp untouched). Item 1 diagnosis start: git history/ls-files/.gitignore/LFS for tests/fixtures/image-hdr/gain-map.jpg + read the failing test's exact requirements.
+EOF
+cat >> docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 17:23 — v51 item 1 start: HDR gain-map fixture diagnosis (git/LFS/test requirements, generation max 2 attempts, never weaken test).
+EOF
+cd /home/niraj/Documents/compressO; git ls-files src-tauri/tests/ | head -20; echo "--- log gain-map:"; git log --all --oneline -- src-tauri/tests/fixtures/image-hdr/gain-map.jpg tests/fixtures/image-hdr/gain-map.jpg 2>/dev/null | head -5; echo "--- log tests dir:"; git log --all --oneline -3 -- src-tauri/tests/ | head -5; echo "--- gitignore:"; grep -rn "fixture\|gain-map\|jpg" .gitignore src-tauri/.gitignore 2>/dev/null | head -8; echo "--- gitattributes/LFS:"; cat .gitattributes 2>/dev/null | head -5; git lfs ls-files 2>/dev/null | head -5; echo "--- fs:"; ls -la src-tauri/tests/fixtures/image-hdr/ 2>/dev/null || echo "dir absent"; find . -name "gain-map*" -not -path "./node_modules/*" 2>/dev/null | head -5
+17:23:17
+--- log gain-map:
+278d780 fix: remove redundant files
+7be3e3e feat: add macOS image HDR boost and Remove HDR controls
+--- log tests dir:
+278d780 fix: remove redundant files
+7be3e3e feat: add macOS image HDR boost and Remove HDR controls
+--- gitignore:
+--- gitattributes/LFS:
+--- fs:
+dir absent
+> build · muse-ember-1.1-free
+Fixture existed in history (added `7be3e3e`, removed `278d780`). Inspecting both commits and the blob.
+[0m$ [0mcd /home/niraj/Documents/compressO; git show 278d780 --stat | head -30; echo ===; git ls-tree -r 7be3e3e --name-only | grep -i "gain\|fixture" | head -10; echo ===; git ls-tree -r 278d780^ --name-only | grep -i "gain-map" ; git cat-file -s $(git rev-parse 278d780^:src-tauri/tests/fixtures/image-hdr/gain-map.jpg 2>/dev/null || git rev-parse 7be3e3e:src-tauri/tests/fixtures/image-hdr/gain-map.jpg) 2>/dev/null; git log --oneline -1 278d780; git show 278d780 --format="%H %ad %s" --no-patch
+commit 278d78073668f229205dac59bdcbcd5103fbf39a
+Author: niraj-khatiwada <nirazzz.nk@gmail.com>
+Date:   Sun Nov 29 22:35:07 2026 +0545
+
+    fix: remove redundant files
+
+ .agents/.gitkeep                                |   0
+ .vscode/settings.json                           |  57 ------------------------
+ src-tauri/tests/fixtures/image-hdr/gain-map.jpg | Bin 14715 -> 0 bytes
+ 3 files changed, 57 deletions(-)
+===
+scripts/generate-image-hdr-fixture.swift
+src-tauri/tests/fixtures/image-hdr/gain-map.jpg
+===
+src-tauri/tests/fixtures/image-hdr/gain-map.jpg
+14715
+278d780 fix: remove redundant files
+278d78073668f229205dac59bdcbcd5103fbf39a Sun Nov 29 22:35:07 2026 +0545 fix: remove redundant files
+> build · muse-ember-1.1-free
+[0m$ [0mcd /home/niraj/Documents/compressO; grep -rn "gain_map_jpeg_keeps_its_sdr_rendition" src-tauri/src/ | head -3; grep -rln "gain-map.jpg" src-tauri/src/ scripts/ 2>/dev/null | head -5; ls scripts/generate-image-hdr-fixture.swift 2>/dev/null || echo "swift generator absent in worktree"
+src-tauri/src/core/image_dynamic_range_portable.rs:587:    fn gain_map_jpeg_keeps_its_sdr_rendition() {
+src-tauri/src/core/image_dynamic_range.rs
+src-tauri/src/core/image_dynamic_range_portable.rs
+scripts/generate-image-hdr-fixture.swift
+> build · muse-ember-1.1-free
+[0m→ [0mRead src-tauri/src/core/image_dynamic_range_portable.rs [90m[offset=560, limit=80][0m
+> build · muse-ember-1.1-free
+Test requires: HDR gain-map JPEG, `has_gain_map && !supports_hdr_jpeg`, SDR-process pixel-identical at (1,1). The deleted historical blob (14,715B) is the exact original fixture — restoring it as attempt 1 and proving the test.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; cd /home/niraj/Documents/compressO; cat >> docs/gpui-migration/pm-ledger.md <<'EOF'
+- 17:24 — v51 item 1 DIAGNOSIS: fixture src-tauri/tests/fixtures/image-hdr/gain-map.jpg (14,715B) was TRACKED, added 7be3e3e (with scripts/generate-image-hdr-fixture.swift, macOS) and deleted 2026-11-29 in 278d780 "fix: remove redundant files" (same commit removed .vscode/settings.json — collateral deletion; test never updated -> pre-existing ENOENT since). No .gitignore/LFS involvement (no rules match). Test reqs (image_dynamic_range_portable.rs:587): inspect==Hdr && has_gain_map && !supports_hdr_jpeg; Sdr process -> non-HDR PNG, same dims, pixel(1,1) identical, output inspect==Sdr. Attempt 1: restore exact historical blob from 278d780^ (deterministic, stronger than regeneration).
+EOF
+mkdir -p src-tauri/tests/fixtures/image-hdr; git show 278d780^:src-tauri/tests/fixtures/image-hdr/gain-map.jpg > src-tauri/tests/fixtures/image-hdr/gain-map.jpg; ls -l src-tauri/tests/fixtures/image-hdr/gain-map.jpg; sha256sum src-tauri/tests/fixtures/image-hdr/gain-map.jpg; git rev-parse 278d780^:src-tauri/tests/fixtures/image-hdr/gain-map.jpg; nice -n 10 src-tauri/bin/compresso_ffprobe-x86_64-unknown-linux-gnu -hide_banner src-tauri/tests/fixtures/image-hdr/gain-map.jpg 2>&1 | grep -E "Stream|Duration" | head -3; git status --porcelain -- src-tauri/tests/
+-rw-r--r-- 1 niraj niraj 14715 Dec 10 17:23 src-tauri/tests/fixtures/image-hdr/gain-map.jpg
+bb1975439154baab668fbfd106542f4eca0b544d33676c1c844046f8ce48004d  src-tauri/tests/fixtures/image-hdr/gain-map.jpg
+a959d71eea28afdd9bb3993898d2b5765d677d2d
+  Duration: 00:00:00.04, start: 0.000000, bitrate: 2943 kb/s
+  Stream #0:0: Video: mjpeg (Baseline), yuvj420p(pc, bt470bg/unknown/unknown), 16x16 [SAR 300:300 DAR 1:1], 25 fps, 25 tbr, 25 tbn
+?? src-tauri/tests/
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; set -o pipefail; nice -n 10 cargo gc test gain_map_jpeg_keeps_its_sdr_rendition 2>&1 | tee /tmp/opencode/backend-test-v51-fixture.log | grep -E "test result|running [0-9]|^error|gain_map|FAILED|panicked" | head -8; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+17:23:55
+running 1 test
+test core::image_dynamic_range_portable::tests::gain_map_jpeg_keeps_its_sdr_rendition ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 113 filtered out; finished in 0.00s
+EXIT:0
+END 17:23:57
+> build · muse-ember-1.1-free
+Single test passes. Running the full suite to prove green.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; set -o pipefail; nice -n 10 cargo gc test 2>&1 | tee /tmp/opencode/backend-test-v51-full.log | grep -E "test result|^error|FAILED" | head -8; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+17:24:02
+test result: ok. 105 passed; 0 failed; 9 ignored; 0 measured; 0 filtered out; finished in 24.02s
+EXIT:0
+END 17:24:27
+> build · muse-ember-1.1-free
+Full suite green (105/0/9). Item 1 done via historical restoration. Checkpointing, then item 2 autostart investigation.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 17:24 — v51 item 1 DONE: restored exact fixture blob (14,715B, sha256 bb1975439154baab668fbfd106542f4eca0b544d33676c1c844046f8ce48004d, blob a959d71eea28afdd9bb3993898d2b5765d677d2d from 278d780^) to src-tauri/tests/fixtures/image-hdr/gain-map.jpg (untracked ?? src-tauri/tests/ — PM commits). Single test ok 1/1; FULL suite cargo gc test: 105 passed / 0 failed / 9 ignored EXIT0 (was 104/1/9). Test-asset-only change; backend production code untouched; test not weakened in any way. Generation via bundled tools unnecessary (original recovered byte-exact); requirement documented regardless: ISO gain-map JPEG, inspect==Hdr+has_gain_map+!supports_hdr_jpeg on Linux, SDR-render pixel-stable.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 17:24 — v51 item 1 done: fixture restored from git history (deleted 278d780 collateral), full suite 105/0/9 EXIT0. Next: item 2 autostart investigation.
+EOF
+cd /home/niraj/Documents/compressO; grep -rn "autostart\|openAtLogin\|open_at_login" src-tauri/src/core/settings.rs src-tauri/src/sys/cli_settings.rs src-tauri/src/main.rs src/stores/settingsStore.ts 2>/dev/null | head -20; echo ===; grep -rn "autostart" src-tauri/Cargo.toml | head -4; echo ===; grep -n "Open at login\|startup" gpui-app/src/settings.rs | head -10
+17:24:32
+src-tauri/src/main.rs:30:        get_cpu_thread_count, get_log_file_path, get_open_at_login, log_error, log_info,
+src-tauri/src/main.rs:33:        set_open_at_login, take_opened_at_login, OPENED_AT_LOGIN_ARG,
+src-tauri/src/main.rs:238:/// `--autostart` are skipped.
+src-tauri/src/main.rs:312:///   the app's own (`--autostart`, `--background`) & the system's (`-psn_…`, `-NS…`) is for the
+src-tauri/src/main.rs:385:        .plugin(tauri_plugin_autostart::init(
+src-tauri/src/main.rs:386:            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+src-tauri/src/main.rs:637:            get_open_at_login,
+src-tauri/src/main.rs:638:            set_open_at_login,
+===
+59:tauri-plugin-autostart = "2"
+===
+294:            if vis(&query, "open at login startup autostart") {
+298:                            .child(Label::new("Open at login"))
+> build · muse-ember-1.1-free
+[0m$ [0mcd /home/niraj/Documents/compressO; grep -rn "openAtLogin\|OpenAtLogin\|get_open_at_login" src-tauri/src/sys/ src-tauri/src/core/settings.rs src-tauri/src/contract/ 2>/dev/null | head -10; echo ===; sed -n '380,395p' src-tauri/src/main.rs; grep -rn "fn set_open_at_login\|fn get_open_at_login" src-tauri/src/ | head -4; echo ===; sed -n '290,335p' gpui-app/src/settings.rs
+===
+    sys::logging::log_panics();
+    tauri::Builder::default()
+        // First, so a second launch exits before anything else starts
+        .plugin(tauri_plugin_single_instance::init(on_second_instance))
+        // Opens the app at login when turned on (Settings -> General), telling it so
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec![OPENED_AT_LOGIN_ARG]),
+        ))
+        .plugin(tauri_plugin_os::init())
+        .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_shell::init())
+        .plugin(
+            // Don't restore visibility: the window starts hidden & is shown once the frontend is ready
+            tauri_plugin_window_state::Builder::default()
+src-tauri/src/tauri_commands/app.rs:86:pub fn get_open_at_login(app: AppHandle) -> Result<OpenAtLoginState, String> {
+src-tauri/src/tauri_commands/app.rs:181:pub fn set_open_at_login(app: AppHandle, enabled: bool) -> Result<(), String> {
+===
+                        ),
+                );
+            }
+            content = content.child(section("Startup"));
+            if vis(&query, "open at login startup autostart") {
+                content = content.child(
+                    div().flex().flex_row().gap_2().items_center().justify_between()
+                        .child(div().flex().flex_col()
+                            .child(Label::new("Open at login"))
+                            .child(Label::new("Open CompressO automatically when you log in to your computer."))
+                            .child(Label::new("No bridge surface (autostart is shell-only, logged).")))
+                        .child(
+                            gpui_kit::component::switch::Switch::new("set-openlogin-locked")
+                                .checked(false)
+                                .disabled(true),
+                        ),
+                );
+            }
+            content = content.child(section(t("settings.general.performance.title")));
+            if vis(&query, "hardware acceleration performance") {
+                content = content.child(row(view, cx, "set-hw", t("settings.general.performance.hardwareAcceleration.title"), t("settings.general.performance.hardwareAcceleration.description"), view.hw_accel, |v, x| v.hw_accel = x));
+            }
+            if vis(&query, "cpu cores maximum threads") {
+                content = content.child(
+                    div().flex().flex_row().gap_2().items_center().justify_between()
+                        .child(div().flex().flex_col()
+                            .child(Label::new("Maximum CPU cores"))
+                            .child(Label::new("Limits how many CPU cores FFmpeg uses when encoding on the CPU. All cores are used by default.")))
+                        .child(
+                            div().flex().flex_row().gap_2().items_center()
+                                .child(Button::new("cpu-minus").label("-").on_click(cx.listener(|this, _e, _w, cx| {
+                                    this.cfg_cpu_cores = (this.cfg_cpu_cores - 1).max(0);
+                                    this.settings_write_status = format!("max CPU cores: {} (applied to next job)", if this.cfg_cpu_cores==0 { "All".to_string() } else { this.cfg_cpu_cores.to_string() });
+                                    cx.notify();
+                                })))
+                                .child(Label::new(if view.cfg_cpu_cores == 0 { "All".to_string() } else { view.cfg_cpu_cores.to_string() }))
+                                .child(Button::new("cpu-plus").label("+").on_click(cx.listener(|this, _e, _w, cx| {
+                                    this.cfg_cpu_cores = (this.cfg_cpu_cores + 1).min(16);
+                                    this.settings_write_status = format!("max CPU cores: {} (applied to next job)", if this.cfg_cpu_cores==0 { "All".to_string() } else { this.cfg_cpu_cores.to_string() });
+                                    cx.notify();
+                                }))),
+                        ),
+                );
+            }
+            content = content.child(section(t("settings.general.sleep.title")));
+            if vis(&query, "prevent sleep while compressing") {
+> build · muse-ember-1.1-free
+No bridge/settings surface for open-at-login (Tauri-plugin invoke only) — taking the directive's XDG autostart-file path in gpui-app. Checking Switch patterns + plugin semantics.
+[0m$ [0mcd /home/niraj/Documents/compressO; sed -n '181,205p' src-tauri/src/tauri_commands/app.rs; echo ===; grep -n "Switch::new" gpui-app/src/settings.rs | head -6; grep -n "fn row(" -A22 gpui-app/src/settings.rs | head -28
+pub fn set_open_at_login(app: AppHandle, enabled: bool) -> Result<(), String> {
+    let autolaunch = app.autolaunch();
+    if enabled {
+        autolaunch.enable()
+    } else {
+        autolaunch.disable()
+    }
+    .map_err(|err| err.to_string())
+}
+
+/// Writes a frontend diagnostic message to the log file
+#[tauri::command]
+pub fn log_info(message: String) {
+    log::info!("[frontend] {}", message);
+}
+
+/// Writes a failure the frontend handled to the log file (e.g. why a dropped media could not be
+/// compressed), so it can be found later
+#[tauri::command]
+pub fn log_error(message: String) {
+    log::error!("[frontend] {}", message);
+}
+
+/// The current log file, which "Show log files" (Settings -> About) shows in the file manager
+#[tauri::command]
+===
+43:            Switch::new(id).checked(value).on_click(cx.listener(
+287:                            gpui_kit::component::switch::Switch::new("set-previews-locked")
+302:                            gpui_kit::component::switch::Switch::new("set-openlogin-locked")
+20:fn row(
+21-    _view: &mut AppView,
+22-    cx: &mut Context<AppView>,
+23-    id: &'static str,
+24-    title: &'static str,
+25-    desc: &'static str,
+26-    value: bool,
+27-    set: fn(&mut AppView, bool),
+28-) -> AnyElement {
+29-    div()
+30-        .flex()
+31-        .flex_row()
+32-        .items_center()
+33-        .justify_between()
+34-        .gap_3()
+35-        .child(
+36-            div()
+37-                .flex()
+38-                .flex_col()
+39-                .child(Label::new(title))
+40-                .child(Label::new(desc)),
+41-        )
+42-        .child(
+> build · muse-ember-1.1-free
+[0m→ [0mRead gpui-app/src/settings.rs [90m[offset=38, limit=30][0m
+> build · muse-ember-1.1-free
+Implementing the XDG autostart toggle (bridge helpers + field + enabled Switch).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 17:25 — v51 item 2 investigation: NO bridge-patchable surface exists. Backend open-at-login = Tauri invoke commands get/set_open_at_login (tauri_commands/app.rs:86/181) over tauri-plugin-autostart 2 (main.rs:385, MacosLauncher LaunchAgent); zero hits in cli_ops/contract/DomainSettings. GPUI (bridge-only) cannot call invoke -> directive fallback: gpui-app writes Linux user autostart file directly. Helpers in bridge.rs (autostart_path/enabled/set_autostart), view field init from file existence, enabled Switch in General>Startup.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 17:25 — v51 item 2: no backend bridge surface for autostart (Tauri-plugin invoke only) -> XDG user autostart file in gpui-app per directive fallback.
+EOF
+echo ok
+ok
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/bridge.rs
+Index: gpui-app/src/bridge.rs
+===================================================================
+--- gpui-app/src/bridge.rs
++++ gpui-app/src/bridge.rs
+@@ -920,8 +920,52 @@
+     }
+     Ok(out)
+ }
+ 
++/// Linux user autostart entry (v51 item 2 fallback path): the
++/// backend's open-at-login is Tauri-plugin invoke only (no
++/// bridge/settings surface — investigated 17:25), so the GPUI
++/// app writes the XDG autostart file directly. ON creates
++/// $XDG_CONFIG_HOME/autostart/compresso-gpui.desktop with
++/// Exec=<absolute current_exe>; OFF removes it. State is read
++/// from the file's existence.
++pub fn autostart_path() -> std::path::PathBuf {
++    let base = std::env::var_os("XDG_CONFIG_HOME")
++        .filter(|v| !v.is_empty())
++        .map(std::path::PathBuf::from)
++        .or_else(|| {
++            std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config"))
++        })
++        .unwrap_or_else(|| std::path::PathBuf::from(".config"));
++    base.join("autostart").join("compresso-gpui.desktop")
++}
++
++pub fn autostart_enabled() -> bool {
++    autostart_path().exists()
++}
++
++pub fn set_autostart(on: bool) -> Result<(), String> {
++    let path = autostart_path();
++    if on {
++        if let Some(parent) = path.parent() {
++            std::fs::create_dir_all(parent)
++                .map_err(|e| format!("mkdir {}: {e}", parent.display()))?;
++        }
++        let exe = std::env::current_exe().map_err(|e| format!("current_exe: {e}"))?;
++        let content = format!(
++            "[Desktop Entry]\nType=Application\nName=CompressO (GPUI)\nExec={}\nX-GNOME-Autostart-enabled=true\n",
++            exe.display()
++        );
++        std::fs::write(&path, content).map_err(|e| format!("write {}: {e}", path.display()))
++    } else {
++        match std::fs::remove_file(&path) {
++            Ok(()) => Ok(()),
++            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
++            Err(e) => Err(format!("remove {}: {e}", path.display())),
++        }
++    }
++}
++
+ /// Compress a PDF via the bridge with a patched document contract
+ /// (v36): fetch Standard document contract, patch imageDpi +
+ /// stripMetadata, validate, then compress with contracts.
+ pub fn compress_document_via_bridge(
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -227,8 +227,9 @@
+     pub editor_state: Entity<EditorState>,
+     pub office_status: String,
+     pub office_img_path: Option<std::path::PathBuf>,
+     pub office_paras: Vec<String>,
++    pub autostart_on: bool,
+     // SlidingPanels (v14)
+     pub sliding_idx: usize,
+     pub sliding_from: f32,
+     pub sliding_seq: u32,
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -704,8 +704,9 @@
+             editor_state,
+             office_status: String::new(),
+             office_img_path: None,
+             office_paras: Vec::new(),
++            autostart_on: crate::bridge::autostart_enabled(),
+             sliding_idx: 0,
+             sliding_from: 0.0,
+             sliding_seq: 0,
+             glide_from: 0.0,
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/settings.rs
+Index: gpui-app/src/settings.rs
+===================================================================
+--- gpui-app/src/settings.rs
++++ gpui-app/src/settings.rs
+@@ -296,13 +296,32 @@
+                     div().flex().flex_row().gap_2().items_center().justify_between()
+                         .child(div().flex().flex_col()
+                             .child(Label::new("Open at login"))
+                             .child(Label::new("Open CompressO automatically when you log in to your computer."))
+-                            .child(Label::new("No bridge surface (autostart is shell-only, logged).")))
++                            .child(Label::new("Linux user autostart entry (compresso-gpui.desktop). Backend autostart is Tauri-shell-only — no bridge surface.")))
+                         .child(
+-                            gpui_kit::component::switch::Switch::new("set-openlogin-locked")
+-                                .checked(false)
+-                                .disabled(true),
++                            gpui_kit::component::switch::Switch::new("set-openlogin")
++                                .checked(view.autostart_on)
++                                .on_click(cx.listener(|this, checked: &bool, _w, cx| {
++                                    // v51: XDG autostart file toggle (state
++                                    // re-read from the file after the write).
++                                    match crate::bridge::set_autostart(*checked) {
++                                        Ok(()) => {
++                                            this.autostart_on = crate::bridge::autostart_enabled();
++                                            this.settings_write_status = format!(
++                                                "open at login: {} ({})",
++                                                if this.autostart_on { "created" } else { "removed" },
++                                                crate::bridge::autostart_path().display()
++                                            );
++                                        }
++                                        Err(e) => {
++                                            this.autostart_on = crate::bridge::autostart_enabled();
++                                            this.settings_write_status =
++                                                format!("open at login unavailable: {e}");
++                                        }
++                                    }
++                                    cx.notify();
++                                })),
+                         ),
+                 );
+             }
+             content = content.child(section(t("settings.general.performance.title")));
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; sleep 8; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --offline --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build-v51.log | grep -E "^error|Finished" -A6 | head -16; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+17:25:16
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 6.24s
+EXIT:0
+END 17:25:30
+> build · muse-ember-1.1-free
+Build clean. Live proof with isolated XDG_CONFIG_HOME (user's real autostart untouched).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; rm -rf /tmp/opencode/v51-xdg /tmp/opencode/v51-autostart-config; mkdir -p /tmp/opencode/v51-xdg /tmp/opencode/v51-autostart-config; XDG_DATA_HOME=/tmp/opencode/v51-xdg setsid nohup src-tauri/target/debug/compressO --background > /tmp/opencode/backend-v51.log 2>&1 < /dev/null & echo "BACKEND_PID:$!"; for i in $(seq 1 15); do [ -S /tmp/opencode/v51-xdg/com.compresso.app/cli.sock ] && break; sleep 2; done; setsid nohup python3 /tmp/opencode/holder2.py /tmp/opencode/v51-xdg/com.compresso.app/cli.sock > /tmp/opencode/holder-v51.log 2>&1 < /dev/null & echo "HOLDER_PID:$!"; for i in $(seq 1 20); do grep -q "HOLDER CONNECTED" /tmp/opencode/holder-v51.log && { echo ready; break; }; sleep 3; done; DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 XDG_CURRENT_DESKTOP=KDE XDG_CONFIG_HOME=/tmp/opencode/v51-autostart-config COMPRESSO_DATA_DIR=/tmp/opencode/v51-xdg/com.compresso.app setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run-v51.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 10; xdotool mousemove 370 24 click 1; sleep 3; import -display :0 -window root /tmp/opencode/v51-settings.png; echo "shot $(date '+%H:%M:%S')"; ls /tmp/opencode/v51-autostart-config/ 2>/dev/null; echo "(empty config = autostart OFF initially, expected)"
+17:25:38
+BACKEND_PID:907561
+HOLDER_PID:907788
+APP_PID:908238
+Error: Can't open display: (null)
+Failed creating new xdo instance
+shot 17:27:21
+(empty config = autostart OFF initially, expected)
+> build · muse-ember-1.1-free
+xdotool lacked DISPLAY in this shell — retrying UI steps with it exported.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; ps -p 908238 -o pid,cmd 2>/dev/null | tail -1; xset dpms force on >/dev/null 2>&1; xdotool mousemove 370 24 click 1; sleep 3; import -window root /tmp/opencode/v51-settings.png; echo "shot $(date '+%H:%M:%S')"
+17:27:27
+ 908238 gpui-app/target/debug/compresso-gpui-spike
+shot 17:27:30
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v51-settings.png 
+> build · muse-ember-1.1-free
+Startup toggle visible (OFF). Clicking ON and verifying the file.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; xdotool mousemove 1835 780 click 1; sleep 3; ls -la /tmp/opencode/v51-autostart-config/autostart/ 2>/dev/null; cat /tmp/opencode/v51-autostart-config/autostart/compresso-gpui.desktop 2>/dev/null; desktop-file-validate /tmp/opencode/v51-autostart-config/autostart/compresso-gpui.desktop; echo "VALIDATE_EXIT:$?"; import -window root docs/gpui-migration/screens/after/125-autostart.png; echo "shot125 $(date '+%H:%M:%S')"
+17:27:43
+total 12
+drwxr-xr-x 2 niraj niraj 4096 Dec 10 17:27 .
+drwxr-xr-x 3 niraj niraj 4096 Dec 10 17:27 ..
+-rw-r--r-- 1 niraj niraj  166 Dec 10 17:27 compresso-gpui.desktop
+[Desktop Entry]
+Type=Application
+Name=CompressO (GPUI)
+Exec=/home/niraj/Documents/compressO/gpui-app/target/debug/compresso-gpui-spike
+X-GNOME-Autostart-enabled=true
+VALIDATE_EXIT:0
+shot125 17:27:46
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/125-autostart.png 
+> build · muse-ember-1.1-free
+ON proven in-shot. Toggling OFF to prove removal.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; xdotool mousemove 1835 780 click 1; sleep 3; ls /tmp/opencode/v51-autostart-config/autostart/compresso-gpui.desktop 2>&1; import -window root /tmp/opencode/v51-autostart-off.png; date '+%H:%M:%S'; echo "---"; kill 908238 907561 907788 2>/dev/null; sleep 3; ps -eo pid,cmd | grep -E 'compresso-gpui-spike|compress[O] --background' | grep -v grep | head -3; ps -eo pid,cmd | grep 'compresso mcp' | grep -v grep
+/tmp/opencode/v51-autostart-config/autostart/compresso-gpui.desktop
+17:28:04
+---
+   9429 compresso mcp
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v51-autostart-off.png 
+> build · muse-ember-1.1-free
+OFF click missed (status wrap shifted the row ~30px down). Relaunching — toggle should init ON from the existing file, which also proves load-state.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; XDG_DATA_HOME=/tmp/opencode/v51-xdg setsid nohup src-tauri/target/debug/compressO --background > /tmp/opencode/backend-v51b.log 2>&1 < /dev/null & echo "BACKEND_PID:$!"; for i in $(seq 1 15); do [ -S /tmp/opencode/v51-xdg/com.compresso.app/cli.sock ] && break; sleep 2; done; setsid nohup python3 /tmp/opencode/holder2.py /tmp/opencode/v51-xdg/com.compresso.app/cli.sock > /tmp/opencode/holder-v51b.log 2>&1 < /dev/null & echo "HOLDER_PID:$!"; for i in $(seq 1 20); do grep -q "HOLDER CONNECTED" /tmp/opencode/holder-v51b.log && { echo ready; break; }; sleep 3; done; DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 XDG_CURRENT_DESKTOP=KDE XDG_CONFIG_HOME=/tmp/opencode/v51-autostart-config COMPRESSO_DATA_DIR=/tmp/opencode/v51-xdg/com.compresso.app setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run-v51b.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 10; xdotool mousemove 370 24 click 1; sleep 3; import -window root /tmp/opencode/v51-relaunch.png; echo "shot $(date '+%H:%M:%S') — expect toggle ON from file"
+17:28:19
+BACKEND_PID:909267
+HOLDER_PID:909327
+ready
+APP_PID:909641
+shot 17:28:55 — expect toggle ON from file
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v51-relaunch.png 
+> build · muse-ember-1.1-free
+Load-state ON proven. Clicking OFF at the shifted position.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; xdotool mousemove 1835 842 click 1; sleep 3; ls /tmp/opencode/v51-autostart-config/autostart/compresso-gpui.desktop 2>&1; import -window root /tmp/opencode/v51-autostart-off2.png; date '+%H:%M:%S'
+ls: cannot access '/tmp/opencode/v51-autostart-config/autostart/compresso-gpui.desktop': No such file or directory
+17:29:08
+> build · muse-ember-1.1-free
+[0m$ [0mcd /home/niraj/Documents/compressO; sed -n '1,60p' docs/gpui-migration/PACKAGING.md; echo =====; grep -n "v50\|extract-v50\|tiny1s" docs/gpui-migration/PACKAGING.md | head -12
+# Packaging prep — GPUI app (v37 item C, no cutover)
+
+Inventory of everything a shipped `gpui-app` binary needs, and the
+simulated installed layout verified in `/tmp/opencode/pkg-test/`.
+No cutover: the Tauri app remains the shipping product; this is
+prep evidence only.
+
+## Runtime pieces
+
+| Piece | Source | Notes |
+|---|---|---|
+| Release binary | `gpui-app` (`cargo build --release`, nightly pin in `gpui-app/rust-toolchain.toml`) | ~71 MB (v26 measure); links X11/Wayland + ALSA via system libs |
+| Local lib symlinks (dev only) | `gpui-app/local-libs/` (`libxcb-randr.so` etc.) | Build-machine workaround via `RUSTFLAGS=-L …`; NOT shipped — release hosts provide system libs |
+| Bundled sidecars (linux x86_64) | `src-tauri/bin/compresso_*-x86_64-unknown-linux-gnu` | ffmpeg (82M), ffprobe (81M), heif-dec/enc (11M ea), cjxl (7.4M), djxl (4.7M), jxlinfo (2.3M), pngquant (1.4M), gifski (1.1M), jpegoptim (884K) — ~202 MB total |
+| Tool bundle archive | `src-tauri/tool-bundle/{tools.tar.lrz, manifest.json, licenses/, bootstrap/}` | Backend-side verified installation source; GPUI spike uses sidecars directly for spike-local ffmpeg work (thumbnails/stream) |
+| Backend (today) | Tauri app binary (dev build used in spike) | GPUI spike talks to it over the CLI bridge socket (`cli.sock`, protocol 3); a future in-process GPUI host would link core with plain host resolvers (v33/v34) |
+
+## Sidecar resolution (gpui-app)
+
+`bridge::spike_ffmpeg()` candidates, in order:
+
+1. `/home/niraj/Documents/compressO/src-tauri/bin/compresso_ffmpeg-…` (dev-machine absolute — REMOVE for packaging)
+2. `src-tauri/bin/compresso_ffmpeg-…` (repo-relative dev)
+3. *exe-relative* `compresso_ffmpeg-<target triple>` next to the
+   running binary (packaged layout — added v37)
+4. `/usr/bin/ffmpeg` (system fallback; packaging should prefer bundled)
+
+The Tauri backend resolves tools via `tool_bundle` (verified
+installation under app-local-data `tools/<target>/<sha256>/`,
+release resources from `resource_dir/tool-bundle`); the plain-host
+path (`prepare_tools_plain`) takes an explicit resource dir
+(exe-relative fallback is the caller's job) — see
+`core/host.rs` + `core/tool_bundle.rs` (v33/v34).
+
+## Data-dir layout
+
+| Mode | Identifier | Data dir |
+|---|---|---|
+| Prod (Tauri release) | `com.compresso.app` (`src-tauri/tauri.conf.json`) | `$XDG_DATA_HOME/com.compresso.app/` (socket `cli.sock`, `tools/`, `history.json`, `settings.json`, logs) |
+| Dev (Tauri dev conf) | `com.compresso.dev` (`tauri.dev.conf.json`) | `$XDG_DATA_HOME/com.compresso.dev/` |
+| Spike isolated | env `COMPRESSO_DATA_DIR` (bridge client override, `bridge.rs`) | any dir containing `cli.sock` of the target backend |
+
+Simulated install (v37): release binary + sidecars under
+`/tmp/opencode/pkg-test/`, backend + spike pointed at isolated
+`XDG_DATA_HOME=/tmp/opencode/pkg-xdg` — bridge connect and one
+UI-driven compress verified from the copy (screenshot
+`90-packaged.png` in `screens/after/`).
+
+## Known packaging gaps (honest)
+
+- Hardcoded dev-machine absolute path in `spike_ffmpeg()` (being
+  removed in favor of exe-relative + bundled layout).
+- Icons/theme: spike uses text glyphs (⚙/♪/✎) instead of shipped
+  icon assets; no `.desktop`/AppImage/deb packaging for gpui-app yet.
+- i18n embeds en+de only (v36); remaining 14 locales use the same
+  `include_str!` path per locale file (no codegen of copies).
+- Updater/autostart/menu bar remain Tauri-shell-only (v34 plugin
+  inventory); a shipped GPUI build needs its own decisions there.
+
+## v38 deb build (tmp only, NOT installed)
+=====
+167:self-spawned backend, argv tiny1s auto-imported with NO input
+180:GPUI with COMPRESSO_GPUI_PRODUCT=1 + argv tiny1s self-spawned
+185:## v50 .desktop note
+190:hint). Deb v50 = 114,902,460B (v49 114,902,428; +32),
+[0m→ [0mRead /tmp/opencode/v51-autostart-off2.png 
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/PACKAGING.md [90m[offset=120, limit=90][0m
+> build · muse-ember-1.1-free
+OFF proven. Checkpointing item 2, stopping processes, then item 3 deb refresh (gpui release rebuild; backend reuse with sha evidence).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; cat >> docs/gpui-migration/pm-ledger.md <<'EOF'
+- 17:29 — v51 item 2 DONE (125-autostart.png): GPUI XDG autostart toggle live vs isolated XDG_CONFIG_HOME=/tmp/opencode/v51-autostart-config (user real autostart untouched): ON -> compresso-gpui.desktop created (Exec=/home/niraj/.../compresso-gpui-spike abs path, X-GNOME-Autostart-enabled=true), desktop-file-validate EXIT0, status "open at login: created (...)" + toggle orange (125). Relaunch initialized toggle ON from file existence (load-state proof). OFF (after one missed click due to status-wrap row shift, relocated) -> file removed, status "removed". Backend diff: none.
+EOF
+cat >> docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 17:29 — v51 item 2 done (125-autostart.png): XDG autostart toggle ON/OFF/load-state proven, validate EXIT0. Next: item 3 deb refresh.
+EOF
+kill 909641 909267 909327 2>/dev/null; sleep 3; ps -eo pid,cmd | grep -E 'compresso-gpui|compress[O] --background' | grep -v grep | head -3; find /tmp/opencode -maxdepth 3 -name "tiny1s*" 2>/dev/null | head -4; ls /tmp/opencode/compresso-gpui-pkg/usr/bin/ | head -14; ls /tmp/opencode/compresso-gpui-pkg/usr/lib/CompressO/tool-bundle/ 2>/dev/null | head -5; sha256sum /tmp/opencode/compresso-gpui-pkg/usr/bin/compressO 2>/dev/null | cut -c1-20
+17:29:29
+/tmp/opencode/vf/tiny1s.mp4
+compressO
+compresso_cjxl-x86_64-unknown-linux-gnu
+compresso_djxl-x86_64-unknown-linux-gnu
+compresso_ffmpeg-x86_64-unknown-linux-gnu
+compresso_ffprobe-x86_64-unknown-linux-gnu
+compresso_gifski-x86_64-unknown-linux-gnu
+compresso-gpui
+compresso_heif-dec-x86_64-unknown-linux-gnu
+compresso_heif-enc-x86_64-unknown-linux-gnu
+compresso_jpegoptim-x86_64-unknown-linux-gnu
+compresso_jxlinfo-x86_64-unknown-linux-gnu
+compresso_pngquant-x86_64-unknown-linux-gnu
+bootstrap
+licenses
+manifest.json
+tools.tar.lrz
+tools.tar.lrz.sha256
+d1dc2add7becbc1a3baf
+> build · muse-ember-1.1-free
+Backend reuse sha confirmed (`d1dc2add…`). Rebuilding GPUI release.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; sleep 8; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --release --offline --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build-release-v51.log | grep -E "^error|Finished" -A5 | head -12; echo "EXIT:${PIPESTATUS[0]}"; ls -l target/release/compresso-gpui-spike; sha256sum target/release/compresso-gpui-spike | cut -c1-20; date '+END %H:%M:%S'
+17:29:39
+    Finished `release` profile [optimized] target(s) in 25.26s
+EXIT:0
+-rwxr-xr-x 2 niraj niraj 76943776 Dec 10 17:30 target/release/compresso-gpui-spike
+74cf6695806c02430068
+END 17:30:13
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cp gpui-app/target/release/compresso-gpui-spike /tmp/opencode/compresso-gpui-pkg/usr/bin/compresso-gpui; cp -r src-tauri/tool-bundle/. /tmp/opencode/compresso-gpui-pkg/usr/lib/CompressO/tool-bundle/; SIZE_KB=$(du -sk /tmp/opencode/compresso-gpui-pkg/usr | cut -f1); sed -i "s/^Installed-Size:.*/Installed-Size: $SIZE_KB/" /tmp/opencode/compresso-gpui-pkg/DEBIAN/control; grep Installed-Size /tmp/opencode/compresso-gpui-pkg/DEBIAN/control; dpkg-deb --build /tmp/opencode/compresso-gpui-pkg /tmp/opencode/compresso-gpui_0.1.0_amd64.deb; echo "BUILD_EXIT:$?"; stat -c "deb bytes: %s (v50 was 114902460)" /tmp/opencode/compresso-gpui_0.1.0_amd64.deb; dpkg-deb --info /tmp/opencode/compresso-gpui_0.1.0_amd64.deb | head -6; dpkg-deb --contents /tmp/opencode/compresso-gpui_0.1.0_amd64.deb | wc -l; rm -rf /tmp/opencode/compresso-gpui-extract-v51 /tmp/opencode/v51deb-xdg; mkdir -p /tmp/opencode/compresso-gpui-extract-v51 /tmp/opencode/v51deb-xdg; dpkg-deb -x /tmp/opencode/compresso-gpui_0.1.0_amd64.deb /tmp/opencode/compresso-gpui-extract-v51; echo "EXTRACT_EXIT:$?"; ls -lh /tmp/opencode/compresso-gpui-extract-v51/usr/bin/compresso-gpui; sha256sum /tmp/opencode/compresso-gpui-extract-v51/usr/bin/compresso-gpui /tmp/opencode/compresso-gpui-extract-v51/usr/bin/compressO | cut -c1-24; desktop-file-validate /tmp/opencode/compresso-gpui-extract-v51/usr/share/applications/compresso-gpui.desktop; echo "DESKTOP_VALIDATE_EXIT:$?"; grep Exec /tmp/opencode/compresso-gpui-extract-v51/usr/share/applications/compresso-gpui.desktop
+17:30:19
+Installed-Size: 375364
+dpkg-deb: building package 'compresso-gpui' in '/tmp/opencode/compresso-gpui_0.1.0_amd64.deb'.
+BUILD_EXIT:0
+deb bytes: 114905004 (v50 was 114902460)
+ new Debian package, version 2.0.
+ size 114905004 bytes: control archive=532 bytes.
+     472 bytes,    12 lines      control              
+ Package: compresso-gpui
+ Version: 0.1.0
+ Architecture: amd64
+59
+EXTRACT_EXIT:0
+-rwxr-xr-x 1 niraj niraj 74M Dec 10 17:30 /tmp/opencode/compresso-gpui-extract-v51/usr/bin/compresso-gpui
+74cf6695806c024300683293
+d1dc2add7becbc1a3baf6335
+/tmp/opencode/compresso-gpui-extract-v51/usr/share/applications/compresso-gpui.desktop: hint: value "Graphics;AudioVideo;Utility;" for key "Categories" in group "Desktop Entry" contains more than one main category; application might appear more than once in the application menu
+/tmp/opencode/compresso-gpui-extract-v51/usr/share/applications/compresso-gpui.desktop: hint: value "Graphics;AudioVideo;Utility;" for key "Categories" in group "Desktop Entry" contains more than one main category; application might appear more than once in the application menu
+DESKTOP_VALIDATE_EXIT:0
+Exec=env COMPRESSO_GPUI_PRODUCT=1 compresso-gpui %F
+> build · muse-ember-1.1-free
+Deb v51 built (114,905,004B). Simulating the extracted .desktop Exec alone (product env + tiny1s argv).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; xset dpms force on >/dev/null 2>&1; PATH=/tmp/opencode/compresso-gpui-extract-v51/usr/bin:$PATH DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 XDG_CURRENT_DESKTOP=KDE XDG_DATA_HOME=/tmp/opencode/v51deb-xdg setsid nohup env COMPRESSO_GPUI_PRODUCT=1 compresso-gpui /tmp/opencode/vf/tiny1s.mp4 > /tmp/opencode/gpui-exec-v51.log 2>&1 < /dev/null & echo "GPUI_PID:$!"; sleep 18; ps -eo pid,ppid,etime,cmd | grep -E 'compresso-gpui|compressO|compresso-gpui-spike' | grep -v grep | head -6; import -window root /tmp/opencode/v51-exec-import.png; echo "shot $(date '+%H:%M:%S')"; ls /tmp/opencode/v51deb-xdg/com.compresso.app/ 2>/dev/null | head -6
+17:30:59
+GPUI_PID:910996
+ 910996  910987       00:18 compresso-gpui /tmp/opencode/vf/tiny1s.mp4
+ 911027  910996       00:17 /tmp/opencode/compresso-gpui-extract-v51/usr/bin/compressO --background
+shot 17:31:17
+assets
+cli-settings.json
+cli.sock
+hardware-encoders-cache.json
+logs
+tools
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v51-exec-import.png 
+> build · muse-ember-1.1-free
+Auto-import via argv proven, no input. Clicking Process for the e2e.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; xdotool mousemove 1400 935 click 1; sleep 20; import -window root docs/gpui-migration/screens/after/126-deb-v51.png; ls -lt /tmp/opencode/out/compressO-tiny1s* 2>/dev/null | head -3; stat -c "%s %n" $(ls -t /tmp/opencode/out/compressO-tiny1s*.mp4 2>/dev/null | head -1) 2>/dev/null; grep -iE "Completed job|Inspected" /tmp/opencode/v51deb-xdg/com.compresso.app/logs/*.log 2>/dev/null | tail -2 | cut -c1-160; echo "shot126 $(date '+%H:%M:%S')"
+17:31:29
+-rw-r--r-- 1 niraj niraj 25202 Dec 10 17:31 /tmp/opencode/out/compressO-tiny1s (7).mp4
+-rw-r--r-- 1 niraj niraj 25202 Dec 10 17:20 /tmp/opencode/out/compressO-tiny1s (6).mp4
+-rw-r--r-- 1 niraj niraj 25202 Dec 10 17:10 /tmp/opencode/out/compressO-tiny1s (5).mp4
+[2026-12-10][11:46:06][INFO][compressO::sys::cli_ops] [cli] Inspected 1 file(s) (0 unsupported, 0 unreadable)
+[2026-12-10][11:46:29][INFO][compressO::sys::cli_server] [cli] Completed job 6EzWinK499JRLvWNNTWt-: 1 done, 0 failed, 0 cancelled
+shot126 17:31:49
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/126-deb-v51.png 
+> build · muse-ember-1.1-free
+126 proven. SIGTERM cleanup + checkpoint, then sweep #15.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; cat >> docs/gpui-migration/pm-ledger.md <<'EOF'
+- 17:31 — v51 item 3 DONE (126-deb-v51.png): GPUI release rebuilt EXIT0 (76,943,776B sha256 74cf6695806c...); backend REUSED sha256 d1dc2add7becbc1a3baf6335 (pkg-tree == extracted, = v49/v50 payload; v51 backend prod untouched). Deb rebuilt 114,905,004B (+2,544 vs v50), Installed-Size 375364, 59 entries, tool-bundle refreshed. Extract clean /tmp/opencode/compresso-gpui-extract-v51 (.desktop validate EXIT0, Categories hint pre-existing). Exec-alone simulation (PATH=extract/usr/bin, COMPRESSO_GPUI_PRODUCT=1, argv tiny1s, fresh XDG=/tmp/opencode/v51deb-xdg): GPUI self-spawned backend child (911027 ppid 910996 exe-relative), argv auto-import NO input, Process -> Completed 1/1, compressO-tiny1s (7).mp4 25202B saved, card 36.39% smaller. SIGTERM ps-clean next.
+EOF
+cat >> docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 17:31 — v51 item 3 done (126-deb-v51.png): deb 114,905,004B, Exec-alone extract e2e 1/1 25202B. Next: sweep #15.
+EOF
+kill -TERM 910996 2>/dev/null; sleep 4; ps -eo pid,ppid,cmd | grep -E 'compresso-gpui|extract-v51/usr/bin/compressO' | grep -v grep | head -4; echo "(expect none above)"; ps -eo pid,cmd | grep 'compresso mcp' | grep -v grep; date '+%H:%M:%S'; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo test --offline --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-test-v51.log | grep -E "test result|running [0-9]|^error" | head -5; echo "EXIT:${PIPESTATUS[0]}"
+17:32:02
+(expect none above)
+   9429 compresso mcp
+17:32:06
+error: manifest path `Cargo.toml` does not exist
+EXIT:101
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo test --offline --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-test-v51.log | grep -E "test result|running [0-9]|^error" | head -5; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+17:32:11
+running 5 tests
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+EXIT:0
+END 17:32:13
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; set -o pipefail; nice -n 10 cargo gc test plain 2>&1 | tee /tmp/opencode/backend-plain-v51.log | grep -E "test result|running [0-9]|^error" | head -5; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'; cd /home/niraj/Documents/compressO; echo "=== backend diff vs HEAD:"; git diff HEAD --stat -- src-tauri/src src-tauri/tests | tail -6; git status --porcelain -- src-tauri/ gpui-app/src gpui-app/Cargo.toml gpui-app/Cargo.lock | head -12; git rev-parse --short HEAD
+17:32:18
+running 5 tests
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 109 filtered out; finished in 21.76s
+EXIT:0
+END 17:32:41
+=== backend diff vs HEAD:
+ M gpui-app/src/bridge.rs
+ M gpui-app/src/main.rs
+ M gpui-app/src/settings.rs
+?? src-tauri/tests/
+c8e46e9
+> build · muse-ember-1.1-free
+Sweep green; backend tracked diff vs HEAD is zero (only untracked restored fixture). Updating INDEX/HANDOVER/PACKAGING and writing report v51.
+[0m$ [0mcd /home/niraj/Documents/compressO; head -12 docs/gpui-migration/HANDOVER.md; grep -n "196 files" docs/gpui-migration/INDEX.md | head -2; grep -n "^## v50" docs/gpui-migration/HANDOVER.md | head -2
+# HANDOVER — GPUI migration spike (morning of 2026-12-10)
+
+Branch `gpu-migration` (from `5.0.0`), **no commits, nothing pushed**.
+All spike work is in the untracked `gpui-app/` crate plus
+`docs/gpui-migration/`. The only intentional backend change is
+v8's additive `renderPdfPage` CLI message (below). Start with
+`INDEX.md` in this directory (every screenshot mapped), then
+`progress.md` (per-directive morning reports v12-v25; the v19
+section is the audio-PTS production design doc).
+
+## v50 update (2026-12-10, supersedes v49 deb lines)
+
+10:## Screenshot map (`screens/after/`, 196 files at v50)
+11:## v50 update (2026-12-10, supersedes v49 deb lines)
+> build · muse-ember-1.1-free
+[0m← [0mEdit docs/gpui-migration/HANDOVER.md
+Index: docs/gpui-migration/HANDOVER.md
+===================================================================
+--- docs/gpui-migration/HANDOVER.md
++++ docs/gpui-migration/HANDOVER.md
+@@ -7,8 +7,38 @@
+ `INDEX.md` in this directory (every screenshot mapped), then
+ `progress.md` (per-directive morning reports v12-v25; the v19
+ section is the audio-PTS production design doc).
+ 
++## v51 update (2026-12-10, supersedes v50 lines)
++
++- **HDR fixture RESTORED (item 1):** the long-standing sole
++  full-suite failure is FIXED. Diagnosis: gain-map.jpg was
++  tracked (7be3e3e), accidentally deleted 2026-11-29 in
++  278d780 "remove redundant files" (collateral with
++  .vscode/settings.json); test never updated. Restored the
++  exact blob (14,715B, sha256 bb197543...) to
++  src-tauri/tests/fixtures/image-hdr/gain-map.jpg —
++  UNTRACKED, PM to commit. Full suite now 105/0/9 EXIT0.
++  No test weakened; no backend prod code touched.
++- **Startup toggle WIRED (125):** backend open-at-login has
++  NO bridge surface (Tauri-plugin invoke only, investigated)
++  so GPUI writes the Linux user autostart file directly
++  ($XDG_CONFIG_HOME/autostart/compresso-gpui.desktop,
++  Exec=abs current_exe). ON/OFF/load-state proven live vs
++  isolated config dir; desktop-file-validate EXIT0.
++- **Deb v51 (126):** 114,905,004B (v50 +2,544), GPUI release
++  rebuilt (sha 74cf6695...), backend reused sha-identical
++  (d1dc2add...). Extract Exec-alone e2e 1/1 25202B, ps-clean.
++- **Sweep #15:** gpui 5/5; backend plain 5/5; full suite
++  105/0/9 (item 1 run). INDEX 0-missing (198+32).
++  Backend diff vs HEAD (c8e46e9): tracked = ZERO; only
++  untracked src-tauri/tests/ fixture. gpui-app diff =
++  autostart (bridge/main/settings).
++- Supervised items unchanged: cutover approval, dpkg
++  install, schema/stash, real-audio unmute, ErrorBoundary
++  upstream, OfficeViewer bundling, Timeline/VideoPlayer
++  partials. PM handles commits/pushes.
++
+ ## v50 update (2026-12-10, supersedes v49 deb lines)
+ 
+ - **Plain-host test flake FIXED (tests only):** host.rs test
+   module now installs one shared plain host via
+
+[0m$ [0mcd /home/niraj/Documents/compressO; cat >> docs/gpui-migration/INDEX.md <<'EOF'
+
+## v51 additions (2026-12-10, HDR fixture + autostart)
+
+| File(s) | Proves |
+|---|---|
+| 125-autostart.png | Settings > General > Startup toggle ON (orange) + status "open at login: created (.../autostart/compresso-gpui.desktop)"; file validate EXIT0, OFF/later load-state also proven live |
+| 126-deb-v51.png | Deb v51 (114,905,004B) extracted, Exec-alone product launch: self-spawn backend, argv tiny1s auto-import, compress 1/1 = 25202B saved (36.39% smaller), SIGTERM ps-clean |
+EOF
+python3 - <<'PY'
+p='docs/gpui-migration/INDEX.md'
+s=open(p).read().replace("196 files at v50","198 files at v51")
+open(p,'w').write(s)
+import os
+idx=open(p).read()
+for d in ['docs/gpui-migration/screens/after','docs/gpui-migration/screens/before-real']:
+    pngs=[f for f in sorted(os.listdir(d)) if f.endswith('.png')]
+    miss=[f for f in pngs if f not in idx]
+    print(d.split('/')[-1], len(pngs), "missing:", miss)
+PY
+cat >> docs/gpui-migration/PACKAGING.md <<'EOF'
+
+## v51 deb refresh (through v51, NOT installed)
+
+GPUI release rebuilt 76,943,776B (sha256 74cf6695806c...,
+autostart toggle); backend REUSED sha256-identical
+(d1dc2add7bec... = v50 payload; backend tracked diff vs
+HEAD c8e46e9 = zero, fixture asset untracked only).
+Deb `/tmp/opencode/compresso-gpui_0.1.0_amd64.deb` =
+114,905,004 bytes (v50: 114,902,460; +2,544),
+Installed-Size 375364, 59 entries. Extract alone via Exec
+simulation from `/tmp/opencode/compresso-gpui-extract-v51/`:
+self-spawned backend, argv tiny1s auto-import, compress
+1/1 = 25202B saved, SIGTERM ps-clean (shot 126-deb-v51.png).
+No dpkg -i/sudo.
+EOF
+echo done
+after 198 missing: []
+before-real 32 missing: []
+done
+> build · muse-ember-1.1-free
+[0m$ [0mcat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+
+## Report v51 — HDR fixture + autostart (2026-12-10)
+
+### 1. HDR gain-map fixture (restored, suite green)
+Diagnosis: src-tauri/tests/fixtures/image-hdr/gain-map.jpg
+was tracked and added in 7be3e3e (with macOS generator
+scripts/generate-image-hdr-fixture.swift), then deleted
+2026-11-29 (278d780 "fix: remove redundant files", same
+commit as .vscode/settings.json — collateral). No
+.gitignore/LFS involvement. The test
+(image_dynamic_range_portable.rs:587) requires: inspect ==
+Hdr, has_gain_map && !supports_hdr_jpeg (Linux), Sdr
+process -> non-HDR PNG same dims, pixel(1,1) identical,
+output inspect == Sdr.
+Attempt 1 (of max 2): restored the exact historical blob
+from 278d780^ — 14,715B, sha256 bb1975439154..., blob
+a959d71e...; ffprobe mjpeg 16x16. Single test ok; FULL
+suite: 105 passed / 0 failed / 9 ignored EXIT0 (was
+104/1/9). Test-asset-only; production code untouched;
+test not weakened/ignored/deleted. File is UNTRACKED
+(?? src-tauri/tests/) — PM commits. Requirement if ever
+regenerating: ISO-style gain-map JPEG satisfying the
+asserts above (bundled cjxl/cjpegli generation was not
+needed once the original was recovered byte-exact).
+
+### 2. Startup autostart toggle (125-autostart.png)
+Investigation: backend open-at-login exists ONLY as Tauri
+invoke get/set_open_at_login (tauri_commands/app.rs)
+over tauri-plugin-autostart (MacosLauncher) — zero bridge
+CLI ops, zero DomainSettings keys (grep sys/contract/
+settings). GPUI bridge cannot reach it -> directive
+fallback implemented in gpui-app: bridge::autostart_path/
+enabled/set_autostart — ON writes
+$XDG_CONFIG_HOME/autostart/compresso-gpui.desktop
+(Type=Application, Name=CompressO (GPUI),
+Exec=<abs current_exe>, X-GNOME-Autostart-enabled=true),
+OFF removes; view.autostart_on inits from file existence.
+Live proof vs isolated XDG_CONFIG_HOME=/tmp/opencode/
+v51-autostart-config (user autostart untouched): ON ->
+file created, desktop-file-validate EXIT0, status
+"open at login: created (...)" + orange toggle (125);
+relaunch -> toggle ON from file; OFF -> removed, status
+"removed". (One missed OFF click from status-wrap row
+shift — relocated, proven.) Backend diff: none.
+
+### 3. Deb refresh (126-deb-v51.png)
+GPUI release rebuilt EXIT0: 76,943,776B sha256
+74cf6695806c... Backend REUSED sha256 d1dc2add7bec...
+(pkg-tree == extracted unknown, == v49/v50 payload;
+fixture asset does not change the binary). Deb
+114,905,004B (v50 +2,544), Installed-Size 375364, 59
+entries, tool-bundle refreshed. Extract clean
+/tmp/opencode/compresso-gpui-extract-v51; .desktop
+validate EXIT0. Exec-alone simulation (PATH=extract,
+COMPRESSO_GPUI_PRODUCT=1, argv tiny1s, fresh XDG,
+DISPLAY=:0 KDE): self-spawned backend child, argv
+auto-import NO input, Process -> 1/1, compressO-tiny1s
+(7).mp4 25202B saved 36.39% smaller, SIGTERM both
+ps-clean, mcp 9429 alive. No dpkg -i/sudo.
+
+### 4. Consolidation sweep #15
+gpui cargo test 5/5 EXIT0; backend cargo-gc plain tests
+5/5 EXIT0; full suite from item 1: 105 passed / 0 failed
+/ 9 ignored (the former sole fixture failure is FIXED —
+status stated plainly: no remaining failures). INDEX:
+v51 section (125/126), header 198, integrity 0 missing
+(198 after + 32 before-real). HANDOVER v51 block (top).
+PACKAGING.md v51 addendum. Backend diff vs HEAD c8e46e9:
+tracked diff ZERO (src-tauri/src + tests tracked paths);
+only untracked src-tauri/tests/ (restored fixture) and
+gpui-app autostart edits (bridge.rs/main.rs/settings.rs).
+Counts FULL 50/54 held (autostart does not change the
+component accounting).
+
+### Stop state
+Items 1-4 DONE. Remaining supervised: cutover approval,
+dpkg install, schema/stash, real-audio unmute,
+ErrorBoundary upstream, OfficeViewer bundling,
+Timeline/VideoPlayer partials. PM handles commits/pushes
+(fixture restoration ready to commit as test asset).
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 17:33 — v51 item 4 DONE (sweep #15): gpui cargo test 5/5; backend plain 5/5; full suite 105/0/9 from item 1 (fixture failure FIXED, stated plainly); INDEX v51 section + 198 header, 0-missing (198+32); HANDOVER v51 block; PACKAGING.md v51 addendum; Report v51 in progress.md. Backend diff vs HEAD c8e46e9: tracked ZERO, untracked src-tauri/tests/ fixture only; gpui-app = autostart 3 files. Session processes ps-clean, mcp 9429 alive. v51 COMPLETE — stopping for supervised decisions. PM handles commits/pushes.
+EOF
+date '+%H:%M:%S'; git -C /home/niraj/Documents/compressO status --porcelain -- src-tauri/tests/; ps -eo pid,cmd | grep -E 'compresso-gpui|compress[O]' | grep -v grep | grep -v mcp | head -3; echo "(no session leftovers above)"
+17:33:05
+?? src-tauri/tests/
+(no session leftovers above)
+> build · muse-ember-1.1-free
+v51 complete — all 4 items gated and checkpointed (fork shared-state checked first: no v51 work was in flight).
+
+**1. HDR fixture FIXED** — Diagnosis: `gain-map.jpg` was tracked (added `7be3e3e` with a macOS Swift generator), then accidentally deleted 2026-11-29 in `278d780` "remove redundant files" (collateral alongside `.vscode/settings.json`); no gitignore/LFS involved. Attempt 1 restored the exact historical blob (14,715B, sha256 `bb197543…`) — no regeneration needed. Test requirements verified from source (`inspect==Hdr && has_gain_map && !supports_hdr_jpeg`, SDR pixel-stable). **Full suite now 105 passed / 0 failed / 9 ignored EXIT0** (was 104/1/9). Test-asset-only change; file sits untracked at `src-tauri/tests/` for PM to commit; test not weakened in any way.
+
+**2. Autostart toggle (125-autostart.png)** — Investigation: backend open-at-login exists only as Tauri-plugin invoke commands — zero bridge ops, zero settings keys. So GPUI implements the Linux-standard user file directly: ON writes `$XDG_CONFIG_HOME/autostart/compresso-gpui.desktop` (abs `current_exe` Exec), OFF removes, state initialized from file existence. Live-proven against an isolated config dir (your real autostart untouched): ON → file created + `desktop-file-validate` EXIT0 (in-shot), relaunch → toggle ON from file, OFF → removed. Backend diff: none.
+
+**3. Deb refresh (126-deb-v51.png)** — GPUI release rebuilt (76,943,776B, sha `74cf6695…`); backend reused sha-identical (`d1dc2add…`); deb **114,905,004B** (+2,544 vs v50). Extract-alone Exec simulation: self-spawned backend, argv auto-import with no input, compress 1/1 = 25,202B saved, SIGTERM ps-clean. No install.
+
+**4. Sweep #15** — gpui 5/5; backend plain 5/5; full-suite status stated plainly (105/0/9, fixture failure gone); INDEX **0 missing** (198+32); HANDOVER v51 block; PACKAGING addendum; Report v51. Backend tracked diff vs HEAD (`c8e46e9`) is **zero** — only the untracked restored fixture, plus gpui-app autostart edits.
+
+Stopped for supervised decisions: cutover approval, dpkg install, schema/stash, real-audio unmute, ErrorBoundary upstream, OfficeViewer bundling, Timeline/VideoPlayer partials.

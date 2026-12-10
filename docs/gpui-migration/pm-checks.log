@@ -132,3 +132,8 @@ PM CHECKS LOG — 5-minute light checks (user instruction 10:10). Formal audits 
 17:18 — light check: worker RUNNING (pid 858717, v50 item1 DONE 3x plain 5/5 (full suite 104/1 pre-existing HDR fixture fail, logged); item2 .desktop validated EXIT0, Exec simulation next), load 1.24
 17:20 — light check: worker RUNNING (pid 858717, v50 item2 DONE 123 Exec product+0.000000 auto-import; item3 deb BUILD_EXIT0 114,902,460B extract Exec Inspected 1, Process click retrying with DISPLAY), load 1.56
 17:23 — light check: worker STOPPED (v50 complete verified) -> PM commits+pushes checkpoint, relaunches v51 fixture/autostart immediately
+17:25 — light check: worker RUNNING (pid 885199, v51 item1 DONE fixture restored from git history full suite 105/0 EXIT0; item2 autostart XDG toggle coded (no backend surface)), load 1.06
+17:27 — light check: worker RUNNING (pid 885199, v51 item2 autostart live proof in isolated XDG_CONFIG_HOME (real autostart untouched/absent); settings shot retrying with DISPLAY), load 0.90
+17:29 — light check: worker RUNNING (pid 885199, v51 item2 DONE 125 autostart ON/OFF/load-state proven isolated (real autostart untouched); item3 GPUI release rebuilding), load 0.80
+17:31 — light check: worker RUNNING (pid 885199, v51 item3 deb BUILD_EXIT0 114,905,004B; extracted Exec launch auto-import + e2e 25202B proven, 126 captured), load 1.45
+17:34 — light check: worker STOPPED (v51 complete verified) -> PM commits+pushes checkpoint incl restored fixture, relaunches v52 window/shortcuts/tray immediately

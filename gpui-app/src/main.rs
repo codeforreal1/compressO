@@ -228,6 +228,7 @@ pub struct AppView {
     pub office_status: String,
     pub office_img_path: Option<std::path::PathBuf>,
     pub office_paras: Vec<String>,
+    pub autostart_on: bool,
     // SlidingPanels (v14)
     pub sliding_idx: usize,
     pub sliding_from: f32,
@@ -704,6 +705,7 @@ impl AppView {
             office_status: String::new(),
             office_img_path: None,
             office_paras: Vec::new(),
+            autostart_on: crate::bridge::autostart_enabled(),
             sliding_idx: 0,
             sliding_from: 0.0,
             sliding_seq: 0,

@@ -921,6 +921,50 @@ pub fn extract_docx_paragraphs(path: &str) -> Result<Vec<String>, String> {
     Ok(out)
 }
 
+/// Linux user autostart entry (v51 item 2 fallback path): the
+/// backend's open-at-login is Tauri-plugin invoke only (no
+/// bridge/settings surface — investigated 17:25), so the GPUI
+/// app writes the XDG autostart file directly. ON creates
+/// $XDG_CONFIG_HOME/autostart/compresso-gpui.desktop with
+/// Exec=<absolute current_exe>; OFF removes it. State is read
+/// from the file's existence.
+pub fn autostart_path() -> std::path::PathBuf {
+    let base = std::env::var_os("XDG_CONFIG_HOME")
+        .filter(|v| !v.is_empty())
+        .map(std::path::PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config"))
+        })
+        .unwrap_or_else(|| std::path::PathBuf::from(".config"));
+    base.join("autostart").join("compresso-gpui.desktop")
+}
+
+pub fn autostart_enabled() -> bool {
+    autostart_path().exists()
+}
+
+pub fn set_autostart(on: bool) -> Result<(), String> {
+    let path = autostart_path();
+    if on {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| format!("mkdir {}: {e}", parent.display()))?;
+        }
+        let exe = std::env::current_exe().map_err(|e| format!("current_exe: {e}"))?;
+        let content = format!(
+            "[Desktop Entry]\nType=Application\nName=CompressO (GPUI)\nExec={}\nX-GNOME-Autostart-enabled=true\n",
+            exe.display()
+        );
+        std::fs::write(&path, content).map_err(|e| format!("write {}: {e}", path.display()))
+    } else {
+        match std::fs::remove_file(&path) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(format!("remove {}: {e}", path.display())),
+        }
+    }
+}
+
 /// Compress a PDF via the bridge with a patched document contract
 /// (v36): fetch Standard document contract, patch imageDpi +
 /// stripMetadata, validate, then compress with contracts.

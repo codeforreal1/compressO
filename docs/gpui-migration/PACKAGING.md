@@ -192,3 +192,17 @@ Installed-Size 375360, binaries reused sha256-identical to
 v49 (GPUI 1f055a6d..., backend d1dc2add...). Extract-launch
 via the Exec line alone proven (shot 124; SIGTERM ps-clean).
 Still no dpkg -i performed.
+
+## v51 deb refresh (through v51, NOT installed)
+
+GPUI release rebuilt 76,943,776B (sha256 74cf6695806c...,
+autostart toggle); backend REUSED sha256-identical
+(d1dc2add7bec... = v50 payload; backend tracked diff vs
+HEAD c8e46e9 = zero, fixture asset untracked only).
+Deb `/tmp/opencode/compresso-gpui_0.1.0_amd64.deb` =
+114,905,004 bytes (v50: 114,902,460; +2,544),
+Installed-Size 375364, 59 entries. Extract alone via Exec
+simulation from `/tmp/opencode/compresso-gpui-extract-v51/`:
+self-spawned backend, argv tiny1s auto-import, compress
+1/1 = 25202B saved, SIGTERM ps-clean (shot 126-deb-v51.png).
+No dpkg -i/sudo.

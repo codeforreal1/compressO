@@ -297,11 +297,30 @@ pub fn settings_screen(view: &mut AppView, cx: &mut Context<AppView>) -> AnyElem
                         .child(div().flex().flex_col()
                             .child(Label::new("Open at login"))
                             .child(Label::new("Open CompressO automatically when you log in to your computer."))
-                            .child(Label::new("No bridge surface (autostart is shell-only, logged).")))
+                            .child(Label::new("Linux user autostart entry (compresso-gpui.desktop). Backend autostart is Tauri-shell-only — no bridge surface.")))
                         .child(
-                            gpui_kit::component::switch::Switch::new("set-openlogin-locked")
-                                .checked(false)
-                                .disabled(true),
+                            gpui_kit::component::switch::Switch::new("set-openlogin")
+                                .checked(view.autostart_on)
+                                .on_click(cx.listener(|this, checked: &bool, _w, cx| {
+                                    // v51: XDG autostart file toggle (state
+                                    // re-read from the file after the write).
+                                    match crate::bridge::set_autostart(*checked) {
+                                        Ok(()) => {
+                                            this.autostart_on = crate::bridge::autostart_enabled();
+                                            this.settings_write_status = format!(
+                                                "open at login: {} ({})",
+                                                if this.autostart_on { "created" } else { "removed" },
+                                                crate::bridge::autostart_path().display()
+                                            );
+                                        }
+                                        Err(e) => {
+                                            this.autostart_on = crate::bridge::autostart_enabled();
+                                            this.settings_write_status =
+                                                format!("open at login unavailable: {e}");
+                                        }
+                                    }
+                                    cx.notify();
+                                })),
                         ),
                 );
             }

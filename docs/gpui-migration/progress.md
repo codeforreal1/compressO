@@ -3850,3 +3850,88 @@ Items 1-4 DONE. Remaining supervised: cutover approval,
 dpkg install, schema/stash, real-audio unmute,
 ErrorBoundary upstream, OfficeViewer bundling,
 Timeline/VideoPlayer partials. PM handles commits/pushes.
+- 2026-12-10 17:23 — v51 item 1 start: HDR gain-map fixture diagnosis (git/LFS/test requirements, generation max 2 attempts, never weaken test).
+- 2026-12-10 17:24 — v51 item 1 done: fixture restored from git history (deleted 278d780 collateral), full suite 105/0/9 EXIT0. Next: item 2 autostart investigation.
+- 2026-12-10 17:25 — v51 item 2: no backend bridge surface for autostart (Tauri-plugin invoke only) -> XDG user autostart file in gpui-app per directive fallback.
+- 2026-12-10 17:29 — v51 item 2 done (125-autostart.png): XDG autostart toggle ON/OFF/load-state proven, validate EXIT0. Next: item 3 deb refresh.
+- 2026-12-10 17:31 — v51 item 3 done (126-deb-v51.png): deb 114,905,004B, Exec-alone extract e2e 1/1 25202B. Next: sweep #15.
+
+## Report v51 — HDR fixture + autostart (2026-12-10)
+
+### 1. HDR gain-map fixture (restored, suite green)
+Diagnosis: src-tauri/tests/fixtures/image-hdr/gain-map.jpg
+was tracked and added in 7be3e3e (with macOS generator
+scripts/generate-image-hdr-fixture.swift), then deleted
+2026-11-29 (278d780 "fix: remove redundant files", same
+commit as .vscode/settings.json — collateral). No
+.gitignore/LFS involvement. The test
+(image_dynamic_range_portable.rs:587) requires: inspect ==
+Hdr, has_gain_map && !supports_hdr_jpeg (Linux), Sdr
+process -> non-HDR PNG same dims, pixel(1,1) identical,
+output inspect == Sdr.
+Attempt 1 (of max 2): restored the exact historical blob
+from 278d780^ — 14,715B, sha256 bb1975439154..., blob
+a959d71e...; ffprobe mjpeg 16x16. Single test ok; FULL
+suite: 105 passed / 0 failed / 9 ignored EXIT0 (was
+104/1/9). Test-asset-only; production code untouched;
+test not weakened/ignored/deleted. File is UNTRACKED
+(?? src-tauri/tests/) — PM commits. Requirement if ever
+regenerating: ISO-style gain-map JPEG satisfying the
+asserts above (bundled cjxl/cjpegli generation was not
+needed once the original was recovered byte-exact).
+
+### 2. Startup autostart toggle (125-autostart.png)
+Investigation: backend open-at-login exists ONLY as Tauri
+invoke get/set_open_at_login (tauri_commands/app.rs)
+over tauri-plugin-autostart (MacosLauncher) — zero bridge
+CLI ops, zero DomainSettings keys (grep sys/contract/
+settings). GPUI bridge cannot reach it -> directive
+fallback implemented in gpui-app: bridge::autostart_path/
+enabled/set_autostart — ON writes
+$XDG_CONFIG_HOME/autostart/compresso-gpui.desktop
+(Type=Application, Name=CompressO (GPUI),
+Exec=<abs current_exe>, X-GNOME-Autostart-enabled=true),
+OFF removes; view.autostart_on inits from file existence.
+Live proof vs isolated XDG_CONFIG_HOME=/tmp/opencode/
+v51-autostart-config (user autostart untouched): ON ->
+file created, desktop-file-validate EXIT0, status
+"open at login: created (...)" + orange toggle (125);
+relaunch -> toggle ON from file; OFF -> removed, status
+"removed". (One missed OFF click from status-wrap row
+shift — relocated, proven.) Backend diff: none.
+
+### 3. Deb refresh (126-deb-v51.png)
+GPUI release rebuilt EXIT0: 76,943,776B sha256
+74cf6695806c... Backend REUSED sha256 d1dc2add7bec...
+(pkg-tree == extracted unknown, == v49/v50 payload;
+fixture asset does not change the binary). Deb
+114,905,004B (v50 +2,544), Installed-Size 375364, 59
+entries, tool-bundle refreshed. Extract clean
+/tmp/opencode/compresso-gpui-extract-v51; .desktop
+validate EXIT0. Exec-alone simulation (PATH=extract,
+COMPRESSO_GPUI_PRODUCT=1, argv tiny1s, fresh XDG,
+DISPLAY=:0 KDE): self-spawned backend child, argv
+auto-import NO input, Process -> 1/1, compressO-tiny1s
+(7).mp4 25202B saved 36.39% smaller, SIGTERM both
+ps-clean, mcp 9429 alive. No dpkg -i/sudo.
+
+### 4. Consolidation sweep #15
+gpui cargo test 5/5 EXIT0; backend cargo-gc plain tests
+5/5 EXIT0; full suite from item 1: 105 passed / 0 failed
+/ 9 ignored (the former sole fixture failure is FIXED —
+status stated plainly: no remaining failures). INDEX:
+v51 section (125/126), header 198, integrity 0 missing
+(198 after + 32 before-real). HANDOVER v51 block (top).
+PACKAGING.md v51 addendum. Backend diff vs HEAD c8e46e9:
+tracked diff ZERO (src-tauri/src + tests tracked paths);
+only untracked src-tauri/tests/ (restored fixture) and
+gpui-app autostart edits (bridge.rs/main.rs/settings.rs).
+Counts FULL 50/54 held (autostart does not change the
+component accounting).
+
+### Stop state
+Items 1-4 DONE. Remaining supervised: cutover approval,
+dpkg install, schema/stash, real-audio unmute,
+ErrorBoundary upstream, OfficeViewer bundling,
+Timeline/VideoPlayer partials. PM handles commits/pushes
+(fixture restoration ready to commit as test asset).

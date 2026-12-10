@@ -7,7 +7,7 @@ file maps every screenshot to what it proves and collects the
 final accounting. Canonical logs: `progress.md` (morning reports
 v12-v21 + PTS design doc) and `pm-ledger.md` (timestamped attempts).
 
-## Screenshot map (`screens/after/`, 196 files at v50)
+## Screenshot map (`screens/after/`, 198 files at v51)
 
 | File(s) | Proves |
 |---|---|
@@ -373,3 +373,10 @@ with release numbers (build 12m31s, 71MB vs ~503MB debug).
 |---|---|
 | 123-desktop-launch.png | Simulated .desktop Exec (env COMPRESSO_GPUI_PRODUCT=1 compresso-gpui %F) from extracted layout: product window (no proof tabs), argv auto-import tiny1s live-probed, self-spawned backend child |
 | 124-deb-v50.png | Deb v50 (114,902,460B) Exec-alone extract launch: auto-import, Process -> 1/1 done, compressO-tiny1s (6).mp4 25202B saved, 36.39% smaller card |
+
+## v51 additions (2026-12-10, HDR fixture + autostart)
+
+| File(s) | Proves |
+|---|---|
+| 125-autostart.png | Settings > General > Startup toggle ON (orange) + status "open at login: created (.../autostart/compresso-gpui.desktop)"; file validate EXIT0, OFF/later load-state also proven live |
+| 126-deb-v51.png | Deb v51 (114,905,004B) extracted, Exec-alone product launch: self-spawn backend, argv tiny1s auto-import, compress 1/1 = 25202B saved (36.39% smaller), SIGTERM ps-clean |
