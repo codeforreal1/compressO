@@ -17,8 +17,8 @@ use std::time::Duration;
 use gpui_kit::prelude::*;
 use gpui_kit::{
     canvas, div, ease_out_quint, px, relative, Animation, AnimationExt, App, Bounds, BoxShadow,
-    ElementId, FontWeight, Hsla, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, Pixels, RenderOnce, SharedString, Window,
+    DispatchPhase, ElementId, FontWeight, Hsla, IntoElement, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, Pixels, RenderOnce, SharedString, Window,
 };
 
 use crate::ui::glass::glass_track;
@@ -50,6 +50,8 @@ struct SliderInteractionState {
     dragging: bool,
     hovered: bool,
     last_active: bool,
+    from_p: f32,
+    to_p: f32,
     anim_gen: usize,
     bounds: Rc<Cell<Bounds<Pixels>>>,
 }
@@ -207,19 +209,30 @@ impl RenderOnce for Slider {
                 dragging: false,
                 hovered: false,
                 last_active: false,
+                from_p: 0.0,
+                to_p: 0.0,
                 anim_gen: 0,
                 bounds: Rc::new(Cell::new(Bounds::default())),
             },
         );
-        let (is_active, prev_active, anim_gen, bounds_cell) = state_entity.update(cx, |st, _cx| {
-            let active = (st.dragging || st.hovered) && !self.disabled;
-            let prev = st.last_active;
-            if active != st.last_active {
-                st.last_active = active;
-                st.anim_gen = st.anim_gen.wrapping_add(1);
-            }
-            (active, prev, st.anim_gen, st.bounds.clone())
-        });
+        let (is_dragging, is_active, from_p, to_p, anim_gen, bounds_cell) =
+            state_entity.update(cx, |st, _cx| {
+                let active = (st.dragging || st.hovered) && !self.disabled;
+                if active != st.last_active {
+                    st.from_p = if st.last_active { 1.0 } else { 0.0 };
+                    st.to_p = if active { 1.0 } else { 0.0 };
+                    st.last_active = active;
+                    st.anim_gen = st.anim_gen.wrapping_add(1);
+                }
+                (
+                    st.dragging,
+                    active,
+                    st.from_p,
+                    st.to_p,
+                    st.anim_gen,
+                    st.bounds.clone(),
+                )
+            });
 
         let (track_bg, track_border) = glass_track(tokens.dark);
         let fill_bg = if tokens.dark {
@@ -244,8 +257,6 @@ impl RenderOnce for Slider {
         } else {
             rgb(ZINC_700.0, ZINC_700.1, ZINC_700.2)
         };
-        let from_p = if prev_active { 1.0_f32 } else { 0.0_f32 };
-        let to_p = if is_active { 1.0_f32 } else { 0.0_f32 };
         let handle_el = if anim_gen > 0 {
             let handle_anim_id = ElementId::NamedChild(
                 Arc::new(self.id.clone()),
@@ -258,7 +269,7 @@ impl RenderOnce for Slider {
                 .h(px(20.0))
                 .with_animation(
                     handle_anim_id,
-                    Animation::new(Duration::from_millis(180)).with_easing(ease_out_quint()),
+                    Animation::new(Duration::from_millis(200)).with_easing(ease_out_quint()),
                     move |el, delta| {
                         let p = from_p + (to_p - from_p) * delta;
                         let h = 14.0 + 6.0 * p;
@@ -332,14 +343,62 @@ impl RenderOnce for Slider {
             bar = bar.cursor_col_resize();
         }
 
-        // Hidden bounds tracker canvas (0-cost, captures exact bar rect every frame)
+        // Bounds tracker + window-wide pointer capture while dragging
+        // (equivalent to DOM `setPointerCapture` so dragging continues smoothly
+        // even when the cursor moves outside the slider bar).
         let bounds_for_canvas = bounds_cell.clone();
+        let drag_state_for_paint = state_entity.clone();
+        let drag_cb_for_paint = self.on_change.clone();
+        let drag_disabled = self.disabled;
         bar = bar.child(
             canvas(
                 move |bounds, _w, _cx| {
                     bounds_for_canvas.set(bounds);
+                    bounds
                 },
-                |_bounds, (), _w, _cx| {},
+                move |bounds, _prepaint, window, _cx| {
+                    if !is_dragging || drag_disabled {
+                        return;
+                    }
+                    if let Some(cb) = drag_cb_for_paint.clone() {
+                        let st_move = drag_state_for_paint.clone();
+                        window.on_mouse_event(
+                            move |ev: &MouseMoveEvent, phase, w, cx| {
+                                if phase != DispatchPhase::Bubble {
+                                    return;
+                                }
+                                if !st_move.read(cx).dragging {
+                                    return;
+                                }
+                                if ev.pressed_button != Some(MouseButton::Left) {
+                                    st_move.update(cx, |s, cx| {
+                                        s.dragging = false;
+                                        cx.notify();
+                                    });
+                                    return;
+                                }
+                                let bw = f32::from(bounds.size.width).max(1.0);
+                                let frac = ((f32::from(ev.position.x) - f32::from(bounds.origin.x))
+                                    / bw)
+                                    .clamp(0.0, 1.0) as f64;
+                                let next = snap_and_clamp(min + frac * range, min, max, value_step);
+                                cb(next, w, cx);
+                            },
+                        );
+                    }
+                    let st_up = drag_state_for_paint.clone();
+                    window.on_mouse_event(move |ev: &MouseUpEvent, phase, _w, cx| {
+                        if phase != DispatchPhase::Bubble || ev.button != MouseButton::Left {
+                            return;
+                        }
+                        if st_up.read(cx).dragging {
+                            st_up.update(cx, |s, cx| {
+                                s.dragging = false;
+                                cx.notify();
+                            });
+                        }
+                    });
+                },
             )
             .absolute()
             .size_full(),
@@ -474,38 +533,6 @@ impl RenderOnce for Slider {
                         .clamp(0.0, 1.0) as f64;
                     let next = snap_and_clamp(min + frac * range, min, max, value_step);
                     cb_down(next, w, cx);
-                });
-
-                let st_move = state_entity.clone();
-                let bounds_move = bounds_cell.clone();
-                let cb_move = on_change.clone();
-                bar = bar.on_mouse_move(move |ev: &MouseMoveEvent, w, cx| {
-                    if !st_move.read(cx).dragging {
-                        return;
-                    }
-                    if ev.pressed_button != Some(MouseButton::Left) {
-                        st_move.update(cx, |s, cx| {
-                            s.dragging = false;
-                            cx.notify();
-                        });
-                        return;
-                    }
-                    let b = bounds_move.get();
-                    let bw = f32::from(b.size.width).max(1.0);
-                    let frac = ((f32::from(ev.position.x) - f32::from(b.origin.x)) / bw)
-                        .clamp(0.0, 1.0) as f64;
-                    let next = snap_and_clamp(min + frac * range, min, max, value_step);
-                    cb_move(next, w, cx);
-                });
-
-                let st_up = state_entity.clone();
-                bar = bar.on_mouse_up(MouseButton::Left, move |_ev: &MouseUpEvent, _w, cx| {
-                    if st_up.read(cx).dragging {
-                        st_up.update(cx, |s, cx| {
-                            s.dragging = false;
-                            cx.notify();
-                        });
-                    }
                 });
             }
         }
