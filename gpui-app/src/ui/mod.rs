@@ -8,6 +8,7 @@ pub mod fonts;
 pub mod glass;
 pub mod gliding_toggle;
 pub mod icons;
+pub mod input;
 pub mod slider;
 pub mod switch;
 pub mod tabs;
@@ -18,6 +19,8 @@ pub use button::{Button, ButtonColor, ButtonRadius, ButtonSize, ButtonVariant};
 #[allow(unused_imports)]
 pub use gliding_toggle::{GlidingToggle, GlidingToggleOption};
 pub use icons::{CompressoAssets, CompressoIcon, CompressoIconName};
+#[allow(unused_imports)]
+pub use input::{NumberInput, TextInput};
 #[allow(unused_imports)]
 pub use slider::{Slider, SliderMark};
 #[allow(unused_imports)]

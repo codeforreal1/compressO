@@ -6,6 +6,7 @@
 //! Before/After comparisons.
 
 pub mod button;
+pub mod input;
 pub mod slider;
 pub mod switch;
 pub mod tabs;
@@ -29,16 +30,24 @@ pub enum GalleryItem {
     Switch,
     Slider,
     Tabs,
+    Input,
 }
 
 impl GalleryItem {
-    pub const ALL: &'static [Self] = &[Self::Button, Self::Switch, Self::Slider, Self::Tabs];
+    pub const ALL: &'static [Self] = &[
+        Self::Button,
+        Self::Switch,
+        Self::Slider,
+        Self::Tabs,
+        Self::Input,
+    ];
 
     pub fn from_name(name: &str) -> Self {
         match name.to_ascii_lowercase().as_str() {
             "switch" => Self::Switch,
             "slider" => Self::Slider,
             "tabs" | "toggle" | "gliding" => Self::Tabs,
+            "input" | "inputs" | "textinput" | "numberinput" => Self::Input,
             _ => Self::Button,
         }
     }
@@ -49,6 +58,7 @@ impl GalleryItem {
             Self::Switch => "switch",
             Self::Slider => "slider",
             Self::Tabs => "tabs",
+            Self::Input => "input",
         }
     }
 
@@ -58,6 +68,7 @@ impl GalleryItem {
             Self::Switch => "Switch",
             Self::Slider => "Slider",
             Self::Tabs => "Tabs & Toggle",
+            Self::Input => "Inputs",
         }
     }
 }
@@ -146,10 +157,17 @@ pub struct ComponentGalleryView {
     pub switch_state: switch::SwitchGalleryState,
     pub slider_state: slider::SliderGalleryState,
     pub tabs_state: tabs::TabsGalleryState,
+    pub input_state: input::InputGalleryState,
 }
 
 impl ComponentGalleryView {
-    pub fn new(active: GalleryItem, dark: bool, accent: (u8, u8, u8)) -> Self {
+    pub fn new(
+        active: GalleryItem,
+        dark: bool,
+        accent: (u8, u8, u8),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         Self {
             active,
             dark,
@@ -158,6 +176,7 @@ impl ComponentGalleryView {
             switch_state: switch::SwitchGalleryState::default(),
             slider_state: slider::SliderGalleryState::default(),
             tabs_state: tabs::TabsGalleryState::default(),
+            input_state: input::InputGalleryState::new(window, cx),
         }
     }
 
@@ -297,6 +316,7 @@ impl Render for ComponentGalleryView {
             GalleryItem::Switch => switch::render_section(self, &tokens, cx),
             GalleryItem::Slider => slider::render_section(self, &tokens, cx),
             GalleryItem::Tabs => tabs::render_section(self, &tokens, cx),
+            GalleryItem::Input => input::render_section(self, &tokens, cx),
         };
 
         div()
@@ -357,8 +377,8 @@ pub fn run(opts: GalleryOpts) {
             let initial_accent = opts.accent;
             cx.activate(true);
             gpui_kit::open_window(window_options, cx, move |window, cx| {
-                let view = cx.new(|_cx| {
-                    ComponentGalleryView::new(initial_active, initial_dark, initial_accent)
+                let view = cx.new(|cx| {
+                    ComponentGalleryView::new(initial_active, initial_dark, initial_accent, window, cx)
                 });
                 cx.new(|cx| Root::new(view, window, cx))
             })
