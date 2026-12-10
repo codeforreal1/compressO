@@ -172,7 +172,7 @@ impl RenderOnce for Modal {
                 .position(point(px(0.0), px(0.0)))
                 .child(backdrop),
         )
-        .with_priority(30)
+        .with_priority(10)
         .into_any_element()
     }
 }

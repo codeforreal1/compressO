@@ -174,7 +174,7 @@ impl RenderOnce for Tooltip {
                     move |el, delta| el.opacity(delta).mt(px(slide_y * (1.0 - delta))),
                 );
 
-            root = root.child(deferred(anchored().position(pos).child(pill)).with_priority(20));
+            root = root.child(deferred(anchored().position(pos).child(pill)).with_priority(60));
         }
 
         root

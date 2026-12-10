@@ -5,13 +5,17 @@
 //! `Slider`, `TextInput`, `ThemeSwitcher`, `ColorPicker`, `Divider`, `Badge`, `Tooltip`,
 //! `InfoTooltip`, `Card`, `Code`, `SettingLink`, `AnimatedLabel`, `AnimatedNumber`).
 
+use std::cell::Cell;
+use std::f32::consts::FRAC_PI_2;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use gpui_kit::component::input::InputState;
 use gpui_kit::component::ThemeMode;
 use gpui_kit::{
-    div, px, AnyElement, BoxShadow, ElementId, Entity, FontWeight, InteractiveElement, IntoElement,
-    ParentElement, RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window,
+    canvas, div, point, px, AnimationExt, AnyElement, BoxShadow, ElementId, Entity, FontWeight,
+    InteractiveElement, IntoElement, ParentElement, PathBuilder, RenderOnce, SharedString,
+    StatefulInteractiveElement, Styled, Window,
 };
 
 use super::animated_label::AnimatedLabel;
@@ -27,6 +31,7 @@ use super::icons::{CompressoIcon, CompressoIconName};
 use super::input::TextInput;
 use super::link::SettingLink;
 use super::modal::{Modal, ModalMotion};
+use super::motion::{anim, PANEL_MS, SMOOTH_MS};
 use super::select::{Select, SelectOption};
 use super::slider::Slider;
 use super::switch::Switch;
@@ -330,6 +335,102 @@ fn settings_section(
         .into_any_element()
 }
 
+#[derive(Clone)]
+struct CollapsibleState {
+    last_visible: bool,
+    was_visible: bool,
+    gen: usize,
+    measured_h: Rc<Cell<f32>>,
+}
+
+/// Smoothly slides & fades a conditional nested settings row in and out (`340ms` / `300ms`).
+#[derive(IntoElement)]
+struct CollapsibleRow {
+    id: ElementId,
+    visible: bool,
+    child: AnyElement,
+}
+
+impl CollapsibleRow {
+    fn new(id: impl Into<ElementId>, visible: bool, child: impl IntoElement) -> Self {
+        Self {
+            id: id.into(),
+            visible,
+            child: child.into_any_element(),
+        }
+    }
+}
+
+impl RenderOnce for CollapsibleRow {
+    fn render(self, window: &mut Window, cx: &mut gpui_kit::App) -> impl IntoElement {
+        let visible = self.visible;
+        let state_id = ElementId::NamedChild(Arc::new(self.id.clone()), "col-state".into());
+        let state = window.use_keyed_state(state_id, cx, |_w, _cx| CollapsibleState {
+            last_visible: visible,
+            was_visible: visible,
+            gen: 0,
+            measured_h: Rc::new(Cell::new(0.0)),
+        });
+
+        let (was_visible, gen, h_cell) = state.update(cx, |st, _cx| {
+            if st.last_visible != visible {
+                st.was_visible = st.last_visible;
+                st.last_visible = visible;
+                st.gen = st.gen.wrapping_add(1);
+            }
+            (st.was_visible, st.gen, st.measured_h.clone())
+        });
+
+        let transitioned = gen > 0 && (visible != was_visible);
+        if !visible && !transitioned {
+            return div().into_any_element();
+        }
+
+        let h_write = h_cell.clone();
+        let measured = div()
+            .relative()
+            .w_full()
+            .child(self.child)
+            .child(
+                canvas(
+                    move |bounds, _w, _cx| {
+                        let h = f32::from(bounds.size.height);
+                        if h > 1.0 {
+                            h_write.set(h);
+                        }
+                    },
+                    |_b, (), _w, _cx| {},
+                )
+                .absolute()
+                .inset_0(),
+            );
+
+        if visible && !transitioned {
+            return measured.into_any_element();
+        }
+
+        let anim_id =
+            ElementId::NamedChild(Arc::new(self.id.clone()), format!("col-anim-{gen}").into());
+        let dur = if visible { PANEL_MS } else { SMOOTH_MS };
+        let h_read = h_cell.clone();
+        div()
+            .w_full()
+            .overflow_hidden()
+            .child(measured)
+            .with_animation(anim_id, anim(dur), move |el, delta| {
+                let p = if visible { delta } else { 1.0 - delta };
+                let target_h = h_read.get();
+                let natural_h = if target_h > 1.0 { target_h } else { 68.0 };
+                if visible && delta >= 0.999 {
+                    el.opacity(1.0)
+                } else {
+                    el.h(px(natural_h * p)).opacity(p)
+                }
+            })
+            .into_any_element()
+    }
+}
+
 fn settings_row(
     title: &'static str,
     description: &'static str,
@@ -341,6 +442,7 @@ fn settings_row(
     let muted = tokens.muted_foreground();
 
     let mut row = div()
+        .relative()
         .w_full()
         .py(px(13.0))
         .flex()
@@ -367,15 +469,38 @@ fn settings_row(
 
     if nested {
         let thread_color = if tokens.dark {
-            rgba(255, 255, 255, 0.12)
+            rgba(255, 255, 255, 0.16)
         } else {
-            rgba(0, 0, 0, 0.12)
+            rgba(0, 0, 0, 0.16)
         };
-        row = row
-            .pl(px(16.0))
-            .ml(px(6.0))
-            .border_l_2()
-            .border_color(thread_color);
+        row = row.pl(px(28.0)).pt(px(6.0)).child(
+            canvas(
+                |_b, _w, _cx| {},
+                move |bounds, (), window, _cx| {
+                    let x0 = f32::from(bounds.origin.x) + 8.0;
+                    let y0 = f32::from(bounds.origin.y);
+                    let mid_y = y0 + f32::from(bounds.size.height) * 0.42;
+                    let r = 8.0_f32.min((mid_y - y0).max(0.0));
+                    let mut pb = PathBuilder::stroke(px(1.5));
+                    pb.move_to(point(px(x0), px(y0)));
+                    pb.line_to(point(px(x0), px(mid_y - r)));
+                    // Smooth 90-degree curve turning right toward the nested row title
+                    let steps = 8usize;
+                    let cx_a = x0 + r;
+                    let cy_a = mid_y - r;
+                    for i in 1..=steps {
+                        let a = std::f32::consts::PI - FRAC_PI_2 * (i as f32 / steps as f32);
+                        pb.line_to(point(px(cx_a + r * a.cos()), px(cy_a + r * a.sin())));
+                    }
+                    pb.line_to(point(px(x0 + 18.0), px(mid_y)));
+                    if let Ok(path) = pb.build() {
+                        window.paint_path(path, thread_color);
+                    }
+                },
+            )
+            .absolute()
+            .inset_0(),
+        );
     }
 
     row.into_any_element()
@@ -675,7 +800,7 @@ impl SettingsDialog {
         let s_wave = self.state.clone();
         let s_sound = self.state.clone();
 
-        let mut appearance_rows = vec![
+        let appearance_rows = vec![
             settings_row(
                 "Language",
                 "The language of the app.",
@@ -743,155 +868,184 @@ impl SettingsDialog {
                     }
                 }),
             ),
-            settings_row(
-                "Tinted window",
-                "Let the desktop show softly through the window background.",
+            div()
+                .w_full()
+                .flex()
+                .flex_col()
+                .child(settings_row(
+                    "Tinted window",
+                    "Let the desktop show softly through the window background.",
+                    false,
+                    tokens,
+                    Switch::new("set-gen-tint")
+                        .checked(st.tinted_window)
+                        .on_change(move |v, _w, cx| {
+                            s_tint.update(cx, |s, cx| {
+                                s.tinted_window = v;
+                                cx.notify();
+                            });
+                        }),
+                ))
+                .child(CollapsibleRow::new(
+                    "col-tint-opacity",
+                    st.tinted_window,
+                    settings_row(
+                        "Tint opacity",
+                        "How much of the desktop shows through. Lower values show more of it.",
+                        true,
+                        tokens,
+                        div().w(px(220.0)).child(
+                            Slider::new("set-gen-tint-op")
+                                .min(30.0)
+                                .max(100.0)
+                                .step(5.0)
+                                .value(st.tint_opacity)
+                                .on_change(move |v, _w, cx| {
+                                    s_op.update(cx, |s, cx| {
+                                        s.tint_opacity = v;
+                                        cx.notify();
+                                    });
+                                }),
+                        ),
+                    ),
+                ))
+                .into_any_element(),
+        ];
+
+        let startup_rows = vec![div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .child(settings_row(
+                "Open at login",
+                "Open CompressO automatically when you log in to your computer.",
                 false,
                 tokens,
-                Switch::new("set-gen-tint")
-                    .checked(st.tinted_window)
+                Switch::new("set-gen-login")
+                    .checked(st.open_at_login)
                     .on_change(move |v, _w, cx| {
-                        s_tint.update(cx, |s, cx| {
-                            s.tinted_window = v;
+                        s_login.update(cx, |s, cx| {
+                            s.open_at_login = v;
                             cx.notify();
                         });
                     }),
-            ),
-        ];
-
-        if st.tinted_window {
-            appearance_rows.push(settings_row(
-                "Tint opacity",
-                "How much of the desktop shows through. Lower values show more of it.",
-                true,
-                tokens,
-                div().w(px(220.0)).child(
-                    Slider::new("set-gen-tint-op")
-                        .min(30.0)
-                        .max(100.0)
-                        .step(5.0)
-                        .value(st.tint_opacity)
+            ))
+            .child(CollapsibleRow::new(
+                "col-login-tray",
+                st.open_at_login,
+                settings_row(
+                    "Open in the menu bar only",
+                    "Do not show the main window when opened at login. Media can still be compressed from the menu bar.",
+                    true,
+                    tokens,
+                    Switch::new("set-gen-login-tray")
+                        .checked(st.open_in_menu_bar_only)
                         .on_change(move |v, _w, cx| {
-                            s_op.update(cx, |s, cx| {
-                                s.tint_opacity = v;
+                            s_login_tray.update(cx, |s, cx| {
+                                s.open_in_menu_bar_only = v;
                                 cx.notify();
                             });
                         }),
                 ),
-            ));
-        }
+            ))
+            .into_any_element()];
 
-        let mut startup_rows = vec![settings_row(
-            "Open at login",
-            "Open CompressO automatically when you log in to your computer.",
-            false,
-            tokens,
-            Switch::new("set-gen-login")
-                .checked(st.open_at_login)
-                .on_change(move |v, _w, cx| {
-                    s_login.update(cx, |s, cx| {
-                        s.open_at_login = v;
-                        cx.notify();
-                    });
-                }),
-        )];
-        if st.open_at_login {
-            startup_rows.push(settings_row(
-                "Open in the menu bar only",
-                "Do not show the main window when opened at login. Media can still be compressed from the menu bar.",
-                true,
+        let perf_rows = vec![
+            div()
+                .w_full()
+                .flex()
+                .flex_col()
+                .child(settings_row(
+                    "Use hardware acceleration",
+                    "Compress videos faster with hardware acceleration (Files can be slightly larger)",
+                    false,
+                    tokens,
+                    Switch::new("set-gen-hw")
+                        .checked(st.hardware_acceleration)
+                        .on_change(move |v, _w, cx| {
+                            s_hw.update(cx, |s, cx| {
+                                s.hardware_acceleration = v;
+                                cx.notify();
+                            });
+                        }),
+                ))
+                .child(CollapsibleRow::new(
+                    "col-retry-cpu",
+                    st.hardware_acceleration,
+                    settings_row(
+                        "Reach target sizes without acceleration",
+                        "Applies only to Target Size. When a video misses its target size, it is compressed again without hardware acceleration, which is slower but closer to the size.",
+                        true,
+                        tokens,
+                        Switch::new("set-gen-retry-cpu")
+                            .checked(st.retry_target_size_on_cpu)
+                            .on_change(move |v, _w, cx| {
+                                s_retry.update(cx, |s, cx| {
+                                    s.retry_target_size_on_cpu = v;
+                                    cx.notify();
+                                });
+                            }),
+                    ),
+                ))
+                .into_any_element(),
+            settings_row(
+                "Maximum CPU cores",
+                "Limits how many CPU cores FFmpeg uses when encoding on the CPU. All cores are used by default.",
+                false,
                 tokens,
-                Switch::new("set-gen-login-tray")
-                    .checked(st.open_in_menu_bar_only)
-                    .on_change(move |v, _w, cx| {
-                        s_login_tray.update(cx, |s, cx| {
-                            s.open_in_menu_bar_only = v;
-                            cx.notify();
-                        });
-                    }),
-            ));
-        }
-
-        let mut perf_rows = vec![settings_row(
-            "Use hardware acceleration",
-            "Compress videos faster with hardware acceleration (Files can be slightly larger)",
-            false,
-            tokens,
-            Switch::new("set-gen-hw")
-                .checked(st.hardware_acceleration)
-                .on_change(move |v, _w, cx| {
-                    s_hw.update(cx, |s, cx| {
-                        s.hardware_acceleration = v;
-                        cx.notify();
-                    });
-                }),
-        )];
-        if st.hardware_acceleration {
-            perf_rows.push(settings_row(
-                "Reach target sizes without acceleration",
-                "Applies only to Target Size. When a video misses its target size, it is compressed again without hardware acceleration, which is slower but closer to the size.",
-                true,
-                tokens,
-                Switch::new("set-gen-retry-cpu")
-                    .checked(st.retry_target_size_on_cpu)
-                    .on_change(move |v, _w, cx| {
-                        s_retry.update(cx, |s, cx| {
-                            s.retry_target_size_on_cpu = v;
-                            cx.notify();
-                        });
-                    }),
-            ));
-        }
-        perf_rows.push(settings_row(
-            "Maximum CPU cores",
-            "Limits how many CPU cores FFmpeg uses when encoding on the CPU. All cores are used by default.",
-            false,
-            tokens,
-            div().w(px(220.0)).child(
-                Slider::new("set-gen-cpu")
-                    .min(1.0)
-                    .max(12.0)
-                    .step(1.0)
-                    .value(st.cpu_thread_limit)
-                    .on_change(move |v, _w, cx| {
-                        s_cpu.update(cx, |s, cx| {
-                            s.cpu_thread_limit = v;
-                            cx.notify();
-                        });
-                    }),
+                div().w(px(220.0)).child(
+                    Slider::new("set-gen-cpu")
+                        .min(1.0)
+                        .max(12.0)
+                        .step(1.0)
+                        .value(st.cpu_thread_limit)
+                        .on_change(move |v, _w, cx| {
+                            s_cpu.update(cx, |s, cx| {
+                                s.cpu_thread_limit = v;
+                                cx.notify();
+                            });
+                        }),
+                ),
             ),
-        ));
+        ];
 
-        let mut sleep_rows = vec![settings_row(
-            "Prevent sleep while compressing",
-            "Keep the computer awake until the compression is done. The screen can still turn off. Closing the lid still puts it to sleep.",
-            false,
-            tokens,
-            Switch::new("set-gen-sleep")
-                .checked(st.prevent_sleep)
-                .on_change(move |v, _w, cx| {
-                    s_sleep.update(cx, |s, cx| {
-                        s.prevent_sleep = v;
-                        cx.notify();
-                    });
-                }),
-        )];
-        if st.prevent_sleep {
-            sleep_rows.push(settings_row(
-                "Keep the screen on",
-                "Also keep the screen from turning off while compressing.",
-                true,
+        let sleep_rows = vec![div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .child(settings_row(
+                "Prevent sleep while compressing",
+                "Keep the computer awake until the compression is done. The screen can still turn off. Closing the lid still puts it to sleep.",
+                false,
                 tokens,
-                Switch::new("set-gen-screen")
-                    .checked(st.keep_screen_on)
+                Switch::new("set-gen-sleep")
+                    .checked(st.prevent_sleep)
                     .on_change(move |v, _w, cx| {
-                        s_screen.update(cx, |s, cx| {
-                            s.keep_screen_on = v;
+                        s_sleep.update(cx, |s, cx| {
+                            s.prevent_sleep = v;
                             cx.notify();
                         });
                     }),
-            ));
-        }
+            ))
+            .child(CollapsibleRow::new(
+                "col-keep-screen",
+                st.prevent_sleep,
+                settings_row(
+                    "Keep the screen on",
+                    "Also keep the screen from turning off while compressing.",
+                    true,
+                    tokens,
+                    Switch::new("set-gen-screen")
+                        .checked(st.keep_screen_on)
+                        .on_change(move |v, _w, cx| {
+                            s_screen.update(cx, |s, cx| {
+                                s.keep_screen_on = v;
+                                cx.notify();
+                            });
+                        }),
+                ),
+            ))
+            .into_any_element()];
 
         div()
             .flex()
@@ -986,36 +1140,43 @@ impl SettingsDialog {
         let s_cpb = self.state.clone();
         let s_clr = self.state.clone();
 
-        let mut clip_rows = vec![settings_row(
-            "Copy output to clipboard",
-            "Automatically copy compressed files to the clipboard when finished",
-            false,
-            tokens,
-            Switch::new("set-out-cp")
-                .checked(st.copy_to_clipboard)
-                .on_change(move |v, _w, cx| {
-                    s_cp.update(cx, |s, cx| {
-                        s.copy_to_clipboard = v;
-                        cx.notify();
-                    });
-                }),
-        )];
-        if st.copy_to_clipboard {
-            clip_rows.push(settings_row(
-                "Include batch outputs",
-                "Also copy files when compressing multiple items at once",
-                true,
+        let clip_rows = vec![div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .child(settings_row(
+                "Copy output to clipboard",
+                "Copy the compressed media to the clipboard after each compression, so it can be pasted right away.",
+                false,
                 tokens,
-                Switch::new("set-out-cpb")
-                    .checked(st.copy_batch_to_clipboard)
+                Switch::new("set-out-cp")
+                    .checked(st.copy_to_clipboard)
                     .on_change(move |v, _w, cx| {
-                        s_cpb.update(cx, |s, cx| {
-                            s.copy_batch_to_clipboard = v;
+                        s_cp.update(cx, |s, cx| {
+                            s.copy_to_clipboard = v;
                             cx.notify();
                         });
                     }),
-            ));
-        }
+            ))
+            .child(CollapsibleRow::new(
+                "col-copy-batch",
+                st.copy_to_clipboard,
+                settings_row(
+                    "Include batch outputs",
+                    "Also copy the files when several are compressed at once.",
+                    true,
+                    tokens,
+                    Switch::new("set-out-cpb")
+                        .checked(st.copy_batch_to_clipboard)
+                        .on_change(move |v, _w, cx| {
+                            s_cpb.update(cx, |s, cx| {
+                                s.copy_batch_to_clipboard = v;
+                                cx.notify();
+                            });
+                        }),
+                ),
+            ))
+            .into_any_element()];
 
         div()
             .flex()
