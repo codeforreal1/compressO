@@ -3362,3 +3362,83 @@ upstream, OfficeViewer bundling choice.
 - 2026-12-10 15:31 — v45 item 1 done (108-tray-queue.png): tray popover live mid-job, Pause wired (backend log), Esc/outside close proven. Next: item 2 document grayscale/modify wiring.
 - 2026-12-10 15:32 — v45 item 2 BEFORE-NOTICE logged (ledger): additive backend whitespace — spec/validate/translate pass-through for document.grayscale + document.selectedPages, queue_runner selectedPages parse. Core compress untouched; absent = unchanged.
 - 2026-12-10 15:39 — v45 item 2 done (109-doc-settings.png): grayscale end-to-end (chroma 65.2 -> 0.000), modify-pages via selectedPages (1-page output proven). Hayro blank on soffice PDFs logged; gs used for pixel stats. Next: item 3 final deb.
+- 2026-12-10 15:47 — v45 item 3 done (110-deb-v44.png): final deb 114,807,080B through v45, extracted GPUI self-spawn + chapters payload + tiny e2e 1/1 (25202B), SIGTERM ps-clean x2. Next: sweep #9.
+
+## Report v45 — tray queue + document settings + final deb (2026-12-10)
+
+### 1. Tray queue popover (108-tray-queue.png)
+GPUI main window gains a header "Tray queue" toggle button and
+an absolute overlay popover (in-window panel; Linux has no
+system tray icon in this spike — post-linux skip, logged in
+panel text). Panel shows live queue rows (bridge_queue_rows),
+paused state, Pause/Resume + Refresh wired through the EXISTING
+parallel queue channel (spawn_queue_op QueuePause/QueueRefresh,
+same ops as the Queue screen). Close paths: re-click toggle,
+Escape (tracked focus), outside click (overlay; panel clicks
+stop_propagation). Live proof mid-job (stream1080 compressing,
+rows incl. "compressing (2%)", main window Processing beneath):
+Pause -> panel "(Paused)", button flips to Resume, status
+"bridge queue pause/resume ok", backend log "Paused drop queue".
+Escape close proven; outside-click close proven (click also
+reached card beneath on first proof — overlay stop_propagation
+added in the same build cycle). Shots: 108 (mid-job) + paused
+frame in /tmp/opencode/v45-tray-paused.png.
+
+### 2. Document grayscale + modify-pages (109-doc-settings.png)
+Investigation: core honors both (document.rs grayscale image
+recompression + selected_pages reorder/filter), queue_runner
+already read preset "grayscale" but hardcoded selected_pages:
+None, and contract_to_preset dropped both keys; validator
+rejected unknown document keys. BEFORE-noticed additive backend
+change (ledger 15:32): spec.rs defaults+schema (grayscale:null,
+selectedPages:null), validate.rs allowlist + type checks,
+translate.rs pass-through both directions (+describe lines),
+queue_runner selectedPages parse (absent/empty = None).
+GPUI: compress_document_via_bridge patches document.grayscale
++ document.selectedPages; toggles real (modify = keep current
+sidebar page only, labeled). Proofs vs rebuilt backend:
+- GPUI OFF sample3 compress: 1126B; ON (grayscale+modify p1):
+  648B; validateContract OK ("Validated document one-shot
+  contract" in backend log).
+- Grayscale pixel proof (embedded-raster PDF made via soffice
+  from testsrc2 PNG): mean chroma src 65.572, OFF 65.228,
+  **ON 0.000** (neutral). Caveats logged: sample3's vector
+  rectangle is unaffected by grayscale (by design — embedded
+  images only); hayro renders soffice-writer PDFs blank, so
+  pixel stats used gs renders of the same outputs.
+- Modify proof (sample3 outputs, hayro): OFF page3 renders;
+  ON page2 = error "no renderable first page"; ON page1 renders.
+
+### 3. Final deb refresh through v45 (110-deb-v44.png)
+Backend release 63,163,056B (v44 63,111,344) + GPUI release
+76,760,944B (v44 76,652,736), sequential jobs=2. Deb rebuilt:
+114,807,080B (v44 114,700,828; +106,252), Installed-Size
+375192KB; usr/bin both binaries + 10 sidecars +
+usr/lib/CompressO/tool-bundle refreshed. Extracted clean to
+/tmp/opencode/compresso-gpui-extract-v45/. GPUI ALONE
+(DISPLAY=:0, isolated XDG): self-spawned backend child
+(--background, ppid=GPUI), tools extracted from bundle
+(Preparation panel already cleared by first frame at 16s —
+fast extraction; v44 107 remains the panel-phase proof),
+chaptered.mp4 inspect via DEB backend -> Full Info Chapters
+Intro/Main Feature/Outro live (shot 110). Second extracted
+instance: tiny1s e2e 1 done = 25202B (canonical baseline).
+Both instances SIGTERM-quit ps-clean (spawned backend reaped
+each time); user mcp untouched. No dpkg -i/sudo/install.
+
+### 4. Consolidation sweep #9
+gpui cargo test 5/5; backend plain tests 5/5; backend contract
+tests 8/8 (validator/spec additive changes safe). INDEX: v45
+section (108/109/110), header 181 files; integrity 0 missing
+(181 after + 32 before-real). HANDOVER v45 block; PACKAGING.md
+v45 addendum. Backend diff inventory: v45 additive+BEFORE-
+noticed only (spec/validate/translate/queue_runner pass-through
++parse; core compress algorithms untouched); gpui-app tray
+popover + document wiring; src/ untouched; no commits; stash
+untouched; session processes stopped.
+
+### Stop state
+Items 1-4 DONE. Remaining user decisions: cutover approval,
+dpkg install, schema/stash, real-audio unmute, ErrorBoundary
+upstream, OfficeViewer bundling choice. Counts held from v44:
+FULL 50/54, PARTIAL 3, PLACEHOLDER 1.

@@ -141,6 +141,46 @@ section is the audio-PTS production design doc).
   install, schema/stash@{0}, real-audio unmute,
   ErrorBoundary upstream, OfficeViewer bundling choice.
 
+## v45 update (2026-12-10, supersedes v44 deb/office lines)
+
+- **Tray queue popover DONE (108):** header "Tray queue"
+  toggle in GPUI main window; absolute overlay panel with
+  live queue rows, paused state, Pause/Resume + Refresh on
+  the parallel queue channel. Mid-job proof (compressing %),
+  Pause -> "(Paused)" + backend "Paused drop queue", Escape
+  and outside-click close proven. Linux: in-window panel
+  only (no system tray icon — post-linux skip stands).
+- **Document settings DONE (109):** grayscale + selectedPages
+  are now real contract keys. Additive backend (BEFORE-
+  noticed 15:32): spec defaults/schema, validator allowlist+
+  type checks, translate.rs pass-through both directions,
+  queue_runner selectedPages parse (absent/empty = None =
+  unchanged). Core compress untouched. Proofs: GPUI ON
+  compress 648B vs OFF 1126B (validateContract OK); pixel
+  stats on embedded-raster PDF: OFF chroma 65.228 -> ON
+  0.000 neutral; modify: OFF page3 renders, ON (keep p1)
+  page2 absent. Caveat logged: hayro renders soffice-writer
+  PDFs blank (pixel proof used gs renders); sample3-style
+  PDFs render fine in hayro. GPUI modify semantics: keep
+  current sidebar page only (labeled; full PageSelection UI
+  is per-file real-app territory).
+- **Final deb through v45 (110):** backend release
+  63,163,056B + GPUI release 76,760,944B;
+  `/tmp/opencode/compresso-gpui_0.1.0_amd64.deb` =
+  114,807,080B, Installed-Size 375192KB. Extracted GPUI
+  alone self-spawns deb backend (tools from bundle),
+  chapters inspect live from deb payload, tiny e2e 1/1 =
+  25202B, SIGTERM ps-clean x2. NOT installed.
+- **Sweep #9:** gpui tests 5/5; backend plain tests 5/5;
+  backend contract tests 8/8 (validator/spec changes safe);
+  INDEX 0-missing (181 after + 32 before-real).
+- Supervised items unchanged: cutover approval, dpkg
+  install, schema/stash@{0}, real-audio unmute,
+  ErrorBoundary upstream, OfficeViewer bundling choice.
+  Component counts from v44 stand: FULL 50/54, PARTIAL 3,
+  PLACEHOLDER 1 (tray popover is main-window surface, not a
+  src/components mapping change).
+
 ## v40 update (2026-12-10, supersedes v39 office lines)
 
 - **Deb refreshed (96):** release rebuild incl. v39

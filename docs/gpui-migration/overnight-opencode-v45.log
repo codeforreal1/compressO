@@ -2599,3 +2599,351 @@ tools.tar.lrz.sha256
 -rwxr-xr-x 2 niraj niraj 61M Dec 10 15:06 src-tauri/target/release/compressO
 > build · muse-ember-1.1-free
 Item 3: rebuilding backend release, then GPUI release (sequential).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; sleep 8; set -o pipefail; nice -n 10 make rust.build.release 2>&1 | tee /tmp/opencode/backend-release-v45.log | grep -E "^error|Finished" -A6 | head -16; echo "EXIT:${PIPESTATUS[0]}"; ls -lh src-tauri/target/release/compressO; date '+END %H:%M:%S'
+15:39:55
+    Finished `release` profile [optimized] target(s) in 2m 44s
+warning: the following packages contain code that will be rejected by a future version of Rust: svgparser v0.6.4
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+EXIT:0
+-rwxr-xr-x 2 niraj niraj 61M Dec 10 15:42 src-tauri/target/release/compressO
+END 15:42:48
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; sleep 10; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --release --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-release-v45.log | grep -E "^error|Finished" -A6 | head -16; echo "EXIT:${PIPESTATUS[0]}"; ls -lh target/release/compresso-gpui-spike; stat -c "backend release bytes: %s" /home/niraj/Documents/compressO/src-tauri/target/release/compressO; stat -c "gpui release bytes: %s" target/release/compresso-gpui-spike; date '+END %H:%M:%S'
+15:42:53
+    Finished `release` profile [optimized] target(s) in 36.90s
+EXIT:0
+-rwxr-xr-x 2 niraj niraj 74M Dec 10 15:43 target/release/compresso-gpui-spike
+backend release bytes: 63163056
+gpui release bytes: 76760944
+END 15:43:41
+> build · muse-ember-1.1-free
+Both releases fresh. Rebuilding the deb and extracting clean.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; cp gpui-app/target/release/compresso-gpui-spike /tmp/opencode/compresso-gpui-pkg/usr/bin/compresso-gpui; cp src-tauri/target/release/compressO /tmp/opencode/compresso-gpui-pkg/usr/bin/compressO; cp src-tauri/bin/*-x86_64-unknown-linux-gnu /tmp/opencode/compresso-gpui-pkg/usr/bin/; rm -rf /tmp/opencode/compresso-gpui-pkg/usr/lib/CompressO/tool-bundle; cp -a src-tauri/tool-bundle /tmp/opencode/compresso-gpui-pkg/usr/lib/CompressO/tool-bundle; SIZE_KB=$(du -sk /tmp/opencode/compresso-gpui-pkg/usr | cut -f1); sed -i "s/^Installed-Size:.*/Installed-Size: $SIZE_KB/" /tmp/opencode/compresso-gpui-pkg/DEBIAN/control; grep Installed-Size /tmp/opencode/compresso-gpui-pkg/DEBIAN/control; dpkg-deb --build /tmp/opencode/compresso-gpui-pkg /tmp/opencode/compresso-gpui_0.1.0_amd64.deb; echo "BUILD_EXIT:$?"; stat -c "deb bytes: %s (v44 was 114700828)" /tmp/opencode/compresso-gpui_0.1.0_amd64.deb; dpkg-deb --info /tmp/opencode/compresso-gpui_0.1.0_amd64.deb | sed -n '1,12p'; dpkg-deb --contents /tmp/opencode/compresso-gpui_0.1.0_amd64.deb > /tmp/opencode/deb-contents-v45.txt; wc -l /tmp/opencode/deb-contents-v45.txt; grep -E "usr/bin/compresso-gpui |usr/bin/compressO |tool-bundle/manifest" /tmp/opencode/deb-contents-v45.txt; rm -rf /tmp/opencode/compresso-gpui-extract-v45; mkdir -p /tmp/opencode/compresso-gpui-extract-v45; dpkg-deb -x /tmp/opencode/compresso-gpui_0.1.0_amd64.deb /tmp/opencode/compresso-gpui-extract-v45; echo "EXTRACT_EXIT:$?"; ls /tmp/opencode/compresso-gpui-extract-v45/usr/bin/ | head -13; date '+%H:%M:%S'
+15:43:47
+Installed-Size: 375192
+dpkg-deb: building package 'compresso-gpui' in '/tmp/opencode/compresso-gpui_0.1.0_amd64.deb'.
+BUILD_EXIT:0
+deb bytes: 114807080 (v44 was 114700828)
+ new Debian package, version 2.0.
+ size 114807080 bytes: control archive=532 bytes.
+     472 bytes,    12 lines      control              
+ Package: compresso-gpui
+ Version: 0.1.0
+ Architecture: amd64
+ Maintainer: Code For Real
+ Section: utils
+ Priority: optional
+ Installed-Size: 375192
+ Description: CompressO — native GPUI build (migration evaluation package)
+  Compress video, image, audio and PDF files with bundled FFmpeg,
+59 /tmp/opencode/deb-contents-v45.txt
+-rw-r--r-- niraj/niraj     2024 2026-11-30 14:23 ./usr/lib/CompressO/tool-bundle/manifest.json
+EXTRACT_EXIT:0
+compressO
+compresso_cjxl-x86_64-unknown-linux-gnu
+compresso_djxl-x86_64-unknown-linux-gnu
+compresso_ffmpeg-x86_64-unknown-linux-gnu
+compresso_ffprobe-x86_64-unknown-linux-gnu
+compresso_gifski-x86_64-unknown-linux-gnu
+compresso-gpui
+compresso_heif-dec-x86_64-unknown-linux-gnu
+compresso_heif-enc-x86_64-unknown-linux-gnu
+compresso_jpegoptim-x86_64-unknown-linux-gnu
+compresso_jxlinfo-x86_64-unknown-linux-gnu
+compresso_pngquant-x86_64-unknown-linux-gnu
+15:44:37
+> build · muse-ember-1.1-free
+Deb v45 built (114,807,080B). Extract-launch alone (self-spawn) with chaptered.mp4.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; rm -rf /tmp/opencode/v45deb-xdg; mkdir -p /tmp/opencode/v45deb-xdg; xset -display :0 dpms force on >/dev/null 2>&1; DISPLAY=:0 XDG_DATA_HOME=/tmp/opencode/v45deb-xdg COMPRESSO_IMPORT_PATHS=/tmp/opencode/chaptered.mp4 COMPRESSO_OUT_DIR=/tmp/opencode/out setsid nohup /tmp/opencode/compresso-gpui-extract-v45/usr/bin/compresso-gpui > /tmp/opencode/gpui-run-v45deb.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 16; import -display :0 -window root /tmp/opencode/v45deb-prep.png; echo "prep-shot $(date '+%H:%M:%S')"; ps -eo pid,ppid,etime,cmd | grep -E 'compresso-gpui|extract-v45/usr/bin/compressO' | grep -v grep | head -5; ls /tmp/opencode/v45deb-xdg/com.compresso.app/ 2>/dev/null | head -6
+15:44:47
+APP_PID:798297
+prep-shot 15:45:03
+ 798297  798287       00:16 /tmp/opencode/compresso-gpui-extract-v45/usr/bin/compresso-gpui
+ 798331  798297       00:15 /tmp/opencode/compresso-gpui-extract-v45/usr/bin/compressO --background
+assets
+cli-settings.json
+cli.sock
+hardware-encoders-cache.json
+logs
+tools
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v45deb-prep.png 
+> build · muse-ember-1.1-free
+Self-spawn confirmed (backend child of GPUI). Importing chaptered.mp4 and opening Full Info.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; grep -iE "tools are ready|extract" /tmp/opencode/gpui-run-v45deb.log /tmp/opencode/v45deb-xdg/com.compresso.app/logs/*.log 2>/dev/null | tail -3 | cut -c1-170; xdotool mousemove 960 676 click 1; sleep 6; import -display :0 -window root /tmp/opencode/v45deb-imported.png; echo "imported-shot $(date '+%H:%M:%S')"
+/tmp/opencode/v45deb-xdg/com.compresso.app/logs/CompressO_2026-12-10_09-59-49.log:[2026-12-10][09:59:49][INFO][compressO::core::tool_bundle] [tools] Extracting /tmp/openc
+imported-shot 15:45:22
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v45deb-imported.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; xdotool mousemove 300 300 click 1; sleep 3; import -display :0 -window root /tmp/opencode/v45deb-single.png; echo "shot $(date '+%H:%M:%S')"
+shot 15:45:38
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v45deb-single.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; xdotool mousemove 698 625 click 1; sleep 3; import -display :0 -window root docs/gpui-migration/screens/after/110-deb-v44.png; echo "shot110 $(date '+%H:%M:%S')"
+shot110 15:45:52
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/110-deb-v44.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; xdotool mousemove 570 200 click 1; sleep 3; import -display :0 -window root docs/gpui-migration/screens/after/110-deb-v44.png; echo "shot110b $(date '+%H:%M:%S')"
+shot110b 15:46:07
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/110-deb-v44.png 
+> build · muse-ember-1.1-free
+110 captured (3 chapters from the deb backend). SIGTERM-quitting instance 1 and verifying the spawned backend is reaped.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; kill -TERM 798297; sleep 5; ps -eo pid,ppid,cmd | grep -E 'compresso-gpui|extract-v45/usr/bin/compressO' | grep -v grep | head -4; echo "--- (expect empty above) ---"; ps -eo pid,cmd | grep 'compresso mcp' | grep -v grep
+15:46:19
+--- (expect empty above) ---
+   9429 compresso mcp
+> build · muse-ember-1.1-free
+Instance 1 SIGTERM-clean (backend reaped). Instance 2: tiny e2e from the extracted layout.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; rm -rf /tmp/opencode/v45deb2-xdg; mkdir -p /tmp/opencode/v45deb2-xdg; DISPLAY=:0 XDG_DATA_HOME=/tmp/opencode/v45deb2-xdg COMPRESSO_IMPORT_PATHS=/tmp/opencode/vf/tiny1s.mp4 COMPRESSO_OUT_DIR=/tmp/opencode/out setsid nohup /tmp/opencode/compresso-gpui-extract-v45/usr/bin/compresso-gpui > /tmp/opencode/gpui-run-v45deb2.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 14; xdotool mousemove 960 676 click 1; sleep 5; xdotool mousemove 1400 965 click 1; sleep 12; grep -iE "Completed job|Compressed video" /tmp/opencode/v45deb2-xdg/com.compresso.app/logs/*.log 2>/dev/null | tail -2 | cut -c1-180; ls -lt /tmp/opencode/out/compressO-tiny1s*.mp4 2>/dev/null | head -2; import -display :0 -window root /tmp/opencode/v45deb-tiny-done.png; echo "shot $(date '+%H:%M:%S')"
+15:46:30
+APP_PID:799587
+[2026-12-10][10:01:49][INFO][compressO::tauri_commands::media] [media] Compressed video 'AG0UlTCJo0rqzB3MXRnZP' (25202 bytes)
+[2026-12-10][10:01:49][INFO][compressO::sys::cli_server] [cli] Completed job Cn2DyCnom0izSbs7F9qRt: 1 done, 0 failed, 0 cancelled
+-rw-r--r-- 1 niraj niraj 25202 Dec 10 15:46 /tmp/opencode/out/compressO-tiny1s (1).mp4
+-rw-r--r-- 1 niraj niraj 25202 Dec 10 09:36 /tmp/opencode/out/compressO-tiny1s.mp4
+shot 15:47:01
+> build · muse-ember-1.1-free
+Tiny e2e 1/1 = 25202B baseline. SIGTERM instance 2, verifying clean, checkpointing item 3.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; kill -TERM 799587; sleep 5; ps -eo pid,ppid,cmd | grep -E 'compresso-gpui|extract-v45/usr/bin/compressO' | grep -v grep | head -4; echo "--- (expect empty) ---"; ps -eo pid,cmd | grep 'compresso mcp' | grep -v grep; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 15:47 — v45 item 3 DONE (110-deb-v44.png): backend release 63,163,056B (v44 63,111,344) + GPUI release 76,760,944B (v44 76,652,736) sequential jobs=2; deb rebuilt /tmp/opencode/compresso-gpui_0.1.0_amd64.deb = 114,807,080B (v44 114,700,828; +106,252), Installed-Size 375192KB, usr/bin both binaries + 10 sidecars + usr/lib/CompressO/tool-bundle refreshed. Extract clean /tmp/opencode/compresso-gpui-extract-v45; GPUI ALONE (DISPLAY=:0, isolated XDG) self-spawned backend child (--background, ppid=GPUI), tools extracted from bundle (tool_bundle log line 09:59:49), Preparation panel already cleared by first screenshot (fast extraction, no panel frame captured this run — v44 107 has the panel proof). chaptered.mp4 inspect via DEB backend: Full Info Chapters = Intro/Main Feature 00:03-00:07/Outro (shot 110). Tiny e2e: second extracted instance, tiny1s compress 1 done 25202B (canonical baseline). Both instances SIGTERM-quit ps-clean (spawned backend reaped), mcp untouched. NO dpkg -i/sudo.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 15:47 — v45 item 3 done (110-deb-v44.png): final deb 114,807,080B through v45, extracted GPUI self-spawn + chapters payload + tiny e2e 1/1 (25202B), SIGTERM ps-clean x2. Next: sweep #9.
+EOF
+echo checkpointed
+--- (expect empty) ---
+   9429 compresso mcp
+15:47:12
+checkpointed
+> build · muse-ember-1.1-free
+Item 4: sweep #9 — tests, INDEX, HANDOVER, PACKAGING, report.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; sleep 8; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo test --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-test-v45.log | grep -E "test result|running [0-9]|^error" | head -5; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+15:47:19
+running 5 tests
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+EXIT:0
+END 15:47:31
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; set -o pipefail; nice -n 10 cargo gc test plain 2>&1 | tee /tmp/opencode/backend-test-v45.log | grep -E "test result|running [0-9]|^error" | head -5; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+15:47:37
+running 5 tests
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 109 filtered out; finished in 21.51s
+EXIT:0
+END 15:49:10
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; set -o pipefail; nice -n 10 cargo gc test contract 2>&1 | tee /tmp/opencode/backend-contract-test-v45.log | grep -E "test result|running [0-9]|FAILED|^error" | head -6; echo "EXIT:${PIPESTATUS[0]}"; grep -E "FAILED|failures:" /tmp/opencode/backend-contract-test-v45.log | head -4; date '+%H:%M:%S'
+running 8 tests
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 106 filtered out; finished in 0.01s
+EXIT:0
+15:49:18
+> build · muse-ember-1.1-free
+[0m$ [0mcat >> /home/niraj/Documents/compressO/docs/gpui-migration/INDEX.md <<'EOF'
+
+## v45 additions (2026-12-10, tray popover + document settings + final deb)
+
+| File(s) | Proves |
+|---|---|
+| 108-tray-queue.png | Tray queue popover mid-job: header toggle panel over Main, live rows incl. "stream1080.mp4 — compressing (2%)", Pause/Refresh controls, Processing state beneath |
+| 109-doc-settings.png | Document settings wired: Grayscale: on + Modify Pages: on (keep page 1 only) + status "(document.selectedPages)"; pixel proof in report (chroma 65.2 -> 0.000) |
+| 110-deb-v44.png | Final v45 deb extracted GPUI alone (self-spawned deb backend): Full Info Chapters tab live (Intro / Main Feature 00:03-00:07 / Outro) from deb inspect payload |
+EOF
+python3 - <<'PY'
+p='/home/niraj/Documents/compressO/docs/gpui-migration/INDEX.md'
+s=open(p).read()
+import re
+s2=re.sub(r"## Screenshot map \(`screens/after/`, \d+ files at v44\)", "## Screenshot map (`screens/after/`, 181 files at v45)", s)
+open(p,'w').write(s2)
+print("header changed:", s!=s2)
+import os
+idx=open(p).read()
+for d in ['/home/niraj/Documents/compressO/docs/gpui-migration/screens/after','/home/niraj/Documents/compressO/docs/gpui-migration/screens/before-real']:
+    pngs=[f for f in sorted(os.listdir(d)) if f.endswith('.png')]
+    miss=[f for f in pngs if f not in idx]
+    print(d.split('/')[-1], len(pngs), "missing:", miss)
+PY
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/PACKAGING.md <<'EOF'
+
+## v45 final deb (through v45, NOT installed)
+
+Rebuilt: backend release 63,163,056B + GPUI release
+76,760,944B (sequential, jobs=2). Deb:
+`/tmp/opencode/compresso-gpui_0.1.0_amd64.deb` =
+114,807,080 bytes (v44: 114,700,828; +106,252),
+Installed-Size 375192KB. Layout unchanged (usr/bin both
+binaries + 10 sidecars, usr/lib/CompressO/tool-bundle
+refreshed from repo). Extract-launch proof x2 from
+`/tmp/opencode/compresso-gpui-extract-v45/`: GPUI alone
+self-spawns backend, tools from bundle, chapters inspect
+live (110), tiny e2e 1/1 = 25202B, both SIGTERM ps-clean.
+No dpkg -i/sudo.
+EOF
+echo done
+header changed: True
+after 181 missing: []
+before-real 32 missing: []
+done
+> build · muse-ember-1.1-free
+[0m← [0mEdit docs/gpui-migration/HANDOVER.md
+Index: docs/gpui-migration/HANDOVER.md
+===================================================================
+--- docs/gpui-migration/HANDOVER.md
++++ docs/gpui-migration/HANDOVER.md
+@@ -140,8 +140,48 @@
+ - Supervised items unchanged: cutover approval, dpkg
+   install, schema/stash@{0}, real-audio unmute,
+   ErrorBoundary upstream, OfficeViewer bundling choice.
+ 
++## v45 update (2026-12-10, supersedes v44 deb/office lines)
++
++- **Tray queue popover DONE (108):** header "Tray queue"
++  toggle in GPUI main window; absolute overlay panel with
++  live queue rows, paused state, Pause/Resume + Refresh on
++  the parallel queue channel. Mid-job proof (compressing %),
++  Pause -> "(Paused)" + backend "Paused drop queue", Escape
++  and outside-click close proven. Linux: in-window panel
++  only (no system tray icon — post-linux skip stands).
++- **Document settings DONE (109):** grayscale + selectedPages
++  are now real contract keys. Additive backend (BEFORE-
++  noticed 15:32): spec defaults/schema, validator allowlist+
++  type checks, translate.rs pass-through both directions,
++  queue_runner selectedPages parse (absent/empty = None =
++  unchanged). Core compress untouched. Proofs: GPUI ON
++  compress 648B vs OFF 1126B (validateContract OK); pixel
++  stats on embedded-raster PDF: OFF chroma 65.228 -> ON
++  0.000 neutral; modify: OFF page3 renders, ON (keep p1)
++  page2 absent. Caveat logged: hayro renders soffice-writer
++  PDFs blank (pixel proof used gs renders); sample3-style
++  PDFs render fine in hayro. GPUI modify semantics: keep
++  current sidebar page only (labeled; full PageSelection UI
++  is per-file real-app territory).
++- **Final deb through v45 (110):** backend release
++  63,163,056B + GPUI release 76,760,944B;
++  `/tmp/opencode/compresso-gpui_0.1.0_amd64.deb` =
++  114,807,080B, Installed-Size 375192KB. Extracted GPUI
++  alone self-spawns deb backend (tools from bundle),
++  chapters inspect live from deb payload, tiny e2e 1/1 =
++  25202B, SIGTERM ps-clean x2. NOT installed.
++- **Sweep #9:** gpui tests 5/5; backend plain tests 5/5;
++  backend contract tests 8/8 (validator/spec changes safe);
++  INDEX 0-missing (181 after + 32 before-real).
++- Supervised items unchanged: cutover approval, dpkg
++  install, schema/stash@{0}, real-audio unmute,
++  ErrorBoundary upstream, OfficeViewer bundling choice.
++  Component counts from v44 stand: FULL 50/54, PARTIAL 3,
++  PLACEHOLDER 1 (tray popover is main-window surface, not a
++  src/components mapping change).
++
+ ## v40 update (2026-12-10, supersedes v39 office lines)
+ 
+ - **Deb refreshed (96):** release rebuild incl. v39
+   OfficeConvert; `/tmp/opencode/compresso-gpui_0.1.0_amd64.deb`
+
+> build · muse-ember-1.1-free
+[0m$ [0mcat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+
+## Report v45 — tray queue + document settings + final deb (2026-12-10)
+
+### 1. Tray queue popover (108-tray-queue.png)
+GPUI main window gains a header "Tray queue" toggle button and
+an absolute overlay popover (in-window panel; Linux has no
+system tray icon in this spike — post-linux skip, logged in
+panel text). Panel shows live queue rows (bridge_queue_rows),
+paused state, Pause/Resume + Refresh wired through the EXISTING
+parallel queue channel (spawn_queue_op QueuePause/QueueRefresh,
+same ops as the Queue screen). Close paths: re-click toggle,
+Escape (tracked focus), outside click (overlay; panel clicks
+stop_propagation). Live proof mid-job (stream1080 compressing,
+rows incl. "compressing (2%)", main window Processing beneath):
+Pause -> panel "(Paused)", button flips to Resume, status
+"bridge queue pause/resume ok", backend log "Paused drop queue".
+Escape close proven; outside-click close proven (click also
+reached card beneath on first proof — overlay stop_propagation
+added in the same build cycle). Shots: 108 (mid-job) + paused
+frame in /tmp/opencode/v45-tray-paused.png.
+
+### 2. Document grayscale + modify-pages (109-doc-settings.png)
+Investigation: core honors both (document.rs grayscale image
+recompression + selected_pages reorder/filter), queue_runner
+already read preset "grayscale" but hardcoded selected_pages:
+None, and contract_to_preset dropped both keys; validator
+rejected unknown document keys. BEFORE-noticed additive backend
+change (ledger 15:32): spec.rs defaults+schema (grayscale:null,
+selectedPages:null), validate.rs allowlist + type checks,
+translate.rs pass-through both directions (+describe lines),
+queue_runner selectedPages parse (absent/empty = None).
+GPUI: compress_document_via_bridge patches document.grayscale
++ document.selectedPages; toggles real (modify = keep current
+sidebar page only, labeled). Proofs vs rebuilt backend:
+- GPUI OFF sample3 compress: 1126B; ON (grayscale+modify p1):
+  648B; validateContract OK ("Validated document one-shot
+  contract" in backend log).
+- Grayscale pixel proof (embedded-raster PDF made via soffice
+  from testsrc2 PNG): mean chroma src 65.572, OFF 65.228,
+  **ON 0.000** (neutral). Caveats logged: sample3's vector
+  rectangle is unaffected by grayscale (by design — embedded
+  images only); hayro renders soffice-writer PDFs blank, so
+  pixel stats used gs renders of the same outputs.
+- Modify proof (sample3 outputs, hayro): OFF page3 renders;
+  ON page2 = error "no renderable first page"; ON page1 renders.
+
+### 3. Final deb refresh through v45 (110-deb-v44.png)
+Backend release 63,163,056B (v44 63,111,344) + GPUI release
+76,760,944B (v44 76,652,736), sequential jobs=2. Deb rebuilt:
+114,807,080B (v44 114,700,828; +106,252), Installed-Size
+375192KB; usr/bin both binaries + 10 sidecars +
+usr/lib/CompressO/tool-bundle refreshed. Extracted clean to
+/tmp/opencode/compresso-gpui-extract-v45/. GPUI ALONE
+(DISPLAY=:0, isolated XDG): self-spawned backend child
+(--background, ppid=GPUI), tools extracted from bundle
+(Preparation panel already cleared by first frame at 16s —
+fast extraction; v44 107 remains the panel-phase proof),
+chaptered.mp4 inspect via DEB backend -> Full Info Chapters
+Intro/Main Feature/Outro live (shot 110). Second extracted
+instance: tiny1s e2e 1 done = 25202B (canonical baseline).
+Both instances SIGTERM-quit ps-clean (spawned backend reaped
+each time); user mcp untouched. No dpkg -i/sudo/install.
+
+### 4. Consolidation sweep #9
+gpui cargo test 5/5; backend plain tests 5/5; backend contract
+tests 8/8 (validator/spec additive changes safe). INDEX: v45
+section (108/109/110), header 181 files; integrity 0 missing
+(181 after + 32 before-real). HANDOVER v45 block; PACKAGING.md
+v45 addendum. Backend diff inventory: v45 additive+BEFORE-
+noticed only (spec/validate/translate/queue_runner pass-through
++parse; core compress algorithms untouched); gpui-app tray
+popover + document wiring; src/ untouched; no commits; stash
+untouched; session processes stopped.
+
+### Stop state
+Items 1-4 DONE. Remaining user decisions: cutover approval,
+dpkg install, schema/stash, real-audio unmute, ErrorBoundary
+upstream, OfficeViewer bundling choice. Counts held from v44:
+FULL 50/54, PARTIAL 3, PLACEHOLDER 1.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 15:50 — v45 item 4 DONE: gpui cargo test 5/5; backend plain tests 5/5; contract tests 8/8; INDEX v45 section + 181 header, 0-missing (181+32); HANDOVER v45 block; PACKAGING.md v45 addendum; Report v45 in progress.md. Backend diff additive+BEFORE-noticed only (spec/validate/translate/queue_runner). Session processes stopped, mcp 9429 alive. v45 COMPLETE — stopping for user decisions.
+EOF
+date '+%H:%M:%S'; git diff --stat -- src/ | wc -l; git diff --stat -- src-tauri/src | tail -1; ps -eo pid,cmd | grep -E 'compresso-gpui|compress[O] --background|soffice' | grep -v grep | head -3; echo "(no leftovers above)"; ls -lh /tmp/opencode/compresso-gpui_0.1.0_amd64.deb /home/niraj/Documents/compressO/docs/gpui-migration/screens/after/108-tray-queue.png /home/niraj/Documents/compressO/docs/gpui-migration/screens/after/109-doc-settings.png /home/niraj/Documents/compressO/docs/gpui-migration/screens/after/110-deb-v44.png
+15:49:45
+0
+(no leftovers above)
+-rw-r--r-- 1 niraj niraj 264K Dec 10 15:30 /home/niraj/Documents/compressO/docs/gpui-migration/screens/after/108-tray-queue.png
+-rw-r--r-- 1 niraj niraj 112K Dec 10 15:37 /home/niraj/Documents/compressO/docs/gpui-migration/screens/after/109-doc-settings.png
+-rw-r--r-- 1 niraj niraj 163K Dec 10 15:46 /home/niraj/Documents/compressO/docs/gpui-migration/screens/after/110-deb-v44.png
+-rw-r--r-- 1 niraj niraj 110M Dec 10 15:44 /tmp/opencode/compresso-gpui_0.1.0_amd64.deb
+> build · muse-ember-1.1-free
+v45 complete — all 4 items gated and checkpointed (fork shared-state checked first; v44 work verified intact, no conflicts).
+
+**1. Tray queue popover (108-tray-queue.png)** — Header "Tray queue" toggle opens an absolute overlay panel in the GPUI main window: live queue rows, paused state, Pause/Resume + Refresh on the existing parallel queue channel. Mid-job proof (stream1080 compressing): Pause → panel flips to "(Paused)"/Resume, status "bridge queue pause/resume ok", backend log "Paused drop queue". Escape and outside-click close both proven; panel clicks stop propagation. Linux: in-window panel only, no system tray icon (logged in-panel).
+
+**2. Document settings (109-doc-settings.png)** — Investigation showed core already honors grayscale + `selected_pages`, but the contract path dropped both. BEFORE-noticed additive backend change: spec defaults/schema + validator allowlist/type-checks + translate pass-through (both directions) + queue_runner `selectedPages` parse — absent/null = unchanged everywhere, core compress untouched. GPUI toggles are now real (modify = keep current page only, labeled). Proofs: GPUI OFF 1126B vs ON 648B (validateContract OK); **pixel stats: OFF chroma 65.228 → ON 0.000 neutral** (embedded-raster PDF; vector fills correctly unaffected; hayro renders soffice PDFs blank — logged, gs used for stats); modify: OFF page 3 renders, ON page 2 absent/page 1 renders.
+
+**3. Final deb (110-deb-v44.png)** — Backend release 63,163,056B + GPUI release 76,760,944B sequential; deb **114,807,080B** (+106,252 vs v44), Installed-Size 375192KB. Extracted GPUI alone self-spawned the deb backend (tools from bundle, panel already cleared at first frame), chapters live in Full Info from the deb inspect payload, tiny e2e **1/1 = 25202B**, both instances SIGTERM ps-clean with backend reaped. No dpkg -i/sudo.
+
+**4. Sweep #9** — gpui tests 5/5; backend plain tests 5/5; contract tests 8/8; INDEX **0 missing** (181 + 32); HANDOVER v45 block; PACKAGING addendum; Report v45. `src/` untouched, backend diff additive only, no commits, your mcp intact.
+
+Stopped for user decisions: cutover approval, dpkg install, schema/stash, real-audio unmute, ErrorBoundary upstream, OfficeViewer bundling choice.

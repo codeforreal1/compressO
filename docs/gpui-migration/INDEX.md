@@ -7,7 +7,7 @@ file maps every screenshot to what it proves and collects the
 final accounting. Canonical logs: `progress.md` (morning reports
 v12-v21 + PTS design doc) and `pm-ledger.md` (timestamped attempts).
 
-## Screenshot map (`screens/after/`, 178 files at v44)
+## Screenshot map (`screens/after/`, 181 files at v45)
 
 | File(s) | Proves |
 |---|---|
@@ -325,3 +325,11 @@ with release numbers (build 12m31s, 71MB vs ~503MB debug).
 | 105-deb-v43.png | Deb with v43 code (114,700,828B): extracted GPUI alone self-spawns backend, tools ready from deb bundle, tiny e2e 1/1 saved |
 | 106-chapters.png | Full Info Chapters tab live: Intro/Main Feature/Outro with start-end from additive inspect chapters field |
 | 107-preparation.png | Preparation panel during fresh-XDG tool extraction: "extracting (51%)" + message + progress bar from hello ToolStatus; clears on ready (after-shot verified) |
+
+## v45 additions (2026-12-10, tray popover + document settings + final deb)
+
+| File(s) | Proves |
+|---|---|
+| 108-tray-queue.png | Tray queue popover mid-job: header toggle panel over Main, live rows incl. "stream1080.mp4 — compressing (2%)", Pause/Refresh controls, Processing state beneath |
+| 109-doc-settings.png | Document settings wired: Grayscale: on + Modify Pages: on (keep page 1 only) + status "(document.selectedPages)"; pixel proof in report (chroma 65.2 -> 0.000) |
+| 110-deb-v44.png | Final v45 deb extracted GPUI alone (self-spawned deb backend): Full Info Chapters tab live (Intro / Main Feature 00:03-00:07 / Outro) from deb inspect payload |

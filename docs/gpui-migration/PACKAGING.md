@@ -113,3 +113,17 @@ GPUI release from gpui-app cwd 76,652,736B). Deb =
 105-deb-v43.png). Note: deb backend release predates the v44
 additive chapters inspect field (debug-only live proof in
 106); absent field is safe (GPUI shows "No chapters").
+
+## v45 final deb (through v45, NOT installed)
+
+Rebuilt: backend release 63,163,056B + GPUI release
+76,760,944B (sequential, jobs=2). Deb:
+`/tmp/opencode/compresso-gpui_0.1.0_amd64.deb` =
+114,807,080 bytes (v44: 114,700,828; +106,252),
+Installed-Size 375192KB. Layout unchanged (usr/bin both
+binaries + 10 sidecars, usr/lib/CompressO/tool-bundle
+refreshed from repo). Extract-launch proof x2 from
+`/tmp/opencode/compresso-gpui-extract-v45/`: GPUI alone
+self-spawns backend, tools from bundle, chapters inspect
+live (110), tiny e2e 1/1 = 25202B, both SIGTERM ps-clean.
+No dpkg -i/sudo.
