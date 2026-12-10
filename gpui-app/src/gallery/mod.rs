@@ -8,6 +8,7 @@
 pub mod button;
 pub mod slider;
 pub mod switch;
+pub mod tabs;
 
 use gpui_kit::component::{Root, ThemeMode};
 use gpui_kit::prelude::*;
@@ -27,15 +28,17 @@ pub enum GalleryItem {
     Button,
     Switch,
     Slider,
+    Tabs,
 }
 
 impl GalleryItem {
-    pub const ALL: &'static [Self] = &[Self::Button, Self::Switch, Self::Slider];
+    pub const ALL: &'static [Self] = &[Self::Button, Self::Switch, Self::Slider, Self::Tabs];
 
     pub fn from_name(name: &str) -> Self {
         match name.to_ascii_lowercase().as_str() {
             "switch" => Self::Switch,
             "slider" => Self::Slider,
+            "tabs" | "toggle" | "gliding" => Self::Tabs,
             _ => Self::Button,
         }
     }
@@ -45,6 +48,7 @@ impl GalleryItem {
             Self::Button => "button",
             Self::Switch => "switch",
             Self::Slider => "slider",
+            Self::Tabs => "tabs",
         }
     }
 
@@ -53,6 +57,7 @@ impl GalleryItem {
             Self::Button => "Button",
             Self::Switch => "Switch",
             Self::Slider => "Slider",
+            Self::Tabs => "Tabs & Toggle",
         }
     }
 }
@@ -140,6 +145,7 @@ pub struct ComponentGalleryView {
     pub button_clicks: usize,
     pub switch_state: switch::SwitchGalleryState,
     pub slider_state: slider::SliderGalleryState,
+    pub tabs_state: tabs::TabsGalleryState,
 }
 
 impl ComponentGalleryView {
@@ -151,6 +157,7 @@ impl ComponentGalleryView {
             button_clicks: 0,
             switch_state: switch::SwitchGalleryState::default(),
             slider_state: slider::SliderGalleryState::default(),
+            tabs_state: tabs::TabsGalleryState::default(),
         }
     }
 
@@ -289,6 +296,7 @@ impl Render for ComponentGalleryView {
             GalleryItem::Button => button::render_section(self, &tokens, cx),
             GalleryItem::Switch => switch::render_section(self, &tokens, cx),
             GalleryItem::Slider => slider::render_section(self, &tokens, cx),
+            GalleryItem::Tabs => tabs::render_section(self, &tokens, cx),
         };
 
         div()

@@ -6,13 +6,15 @@ import { cn } from '@/utils/tailwind'
 import ButtonSection from './sections/ButtonSection'
 import SliderSection from './sections/SliderSection'
 import SwitchSection from './sections/SwitchSection'
+import TabsSection from './sections/TabsSection'
 
-type GalleryComponentId = 'button' | 'switch' | 'slider'
+type GalleryComponentId = 'button' | 'switch' | 'slider' | 'tabs'
 
 const ITEMS: { id: GalleryComponentId; label: string }[] = [
   { id: 'button', label: 'Button' },
   { id: 'switch', label: 'Switch' },
   { id: 'slider', label: 'Slider' },
+  { id: 'tabs', label: 'Tabs & Toggle' },
 ]
 
 export default function ComponentGallery() {
@@ -99,8 +101,10 @@ export default function ComponentGallery() {
             <ButtonSection theme={theme} />
           ) : active === 'switch' ? (
             <SwitchSection theme={theme} />
-          ) : (
+          ) : active === 'slider' ? (
             <SliderSection theme={theme} />
+          ) : (
+            <TabsSection theme={theme} />
           )}
         </main>
       </div>
