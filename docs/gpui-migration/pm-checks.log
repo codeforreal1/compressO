@@ -100,3 +100,13 @@ PM CHECKS LOG — 5-minute light checks (user instruction 10:10). Formal audits 
 16:04 — light check: worker RUNNING (pid 804745, v46 item2 DONE argv+clipboard live; item3 GPUI release EXIT0, backend reused hash-verified, deb rebuild next), load 3.41
 16:07 — light check: worker RUNNING (pid 804745, v46 sweep#10 in progress: INDEX 184+32 0-missing, PACKAGING v46 done), load 2.23
 16:09 — light check: worker STOPPED (v46 complete verified) -> PM commits+pushes checkpoint, relaunches v47 picker/single-instance immediately
+16:12 — light check: worker RUNNING (pid 814592, v47 item1 portal picker coded (ashpd API verified), nightly build running), load 0.72
+16:14 — light check: worker RUNNING (pid 814592, v47 item1 portal live test: backend+holder+spike up, xdg-desktop-portal spawned), load 0.91
+16:16 — light check: worker RUNNING (pid 814592, v47 item1 portal BLOCKED: GTK portal backend exit1 + KDE portal masked; 15s timeout->env fallback built, 114 captured), load 1.37
+16:18 — light check: worker RUNNING (pid 814592, v47 item1 portal deeper blocker: xdg-desktop-portal.service start timeout at systemd/dbus level; diag isolating click vs timer), load 1.44
+16:21 — light check: worker RUNNING (pid 814592, v47 item1 diag found+fixed bridge-slot drop bug: spawn_inspect now queues pending instead of dropping; build103 EXIT0), load 1.76
+16:23 — light check: worker RUNNING (pid 814592, v47 item1 fallback proven: portal timeout 15s -> env walk Inspected 4; root cause was worker backend missing DISPLAY, queue fix verified), load 0.59
+16:25 — light check: worker RUNNING (pid 814592, v47 items1-2 DONE (114 picker via timeout->env fallback documented gap; 115 single-instance forward+exit 30ms one process); item3 deb next), load 0.69
+16:27 — light check: worker RUNNING (pid 814592, v47 item3 deb BUILD_EXIT0 114,860,008B; extract launched alone with argv, self-spawned backend child), load 2.72
+16:30 — light check: worker RUNNING (pid 814592, v47 item3 deb proof done: extract self-spawn + e2e 25202B via button fallback, SIGTERM ps-clean; sweep#11 next), load 0.52
+16:32 — light check: worker STOPPED (v47 complete verified) -> PM commits+pushes checkpoint, relaunches v48 portal/argv immediately

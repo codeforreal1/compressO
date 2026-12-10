@@ -403,6 +403,11 @@ pub struct AppView {
     pub save_status: String,
     // Import/probe + live compress progress (v29 items 1-2)
     pub import_status: String,
+    pub portal_pick_dirs: bool,
+    pub portal_pending: bool,
+    pub portal_timeout_rx: Option<std::sync::mpsc::Receiver<()>>,
+    pub single_rx: Option<std::sync::mpsc::Receiver<(Vec<String>, bool)>>,
+    pub single_focus_pending: bool,
     /// Open-with argv paths awaiting auto-inspect (v46 item 2).
     pub argv_import_pending: Vec<String>,
     pub compress_status: String,
@@ -501,7 +506,11 @@ pub const CHOICES: [&str; 4] = ["Same format as input", "mp4", "webm", "mp3"];
 pub const PRESETS: [&str; 3] = ["Standard", "Small (chat apps)", "High quality"];
 
 impl AppView {
-    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        single_rx: Option<std::sync::mpsc::Receiver<(Vec<String>, bool)>>,
+    ) -> Self {
         let text_input = cx.new(|cx| InputState::new(window, cx).default_value(""));
         let slider = cx.new(|_| SliderState::new());
         let quality_slider = cx.new(|_| SliderState::new().default_value(50.0));
@@ -848,6 +857,11 @@ impl AppView {
             last_outputs: Vec::new(),
             save_status: String::new(),
             import_status: String::new(),
+            portal_pick_dirs: false,
+            portal_pending: false,
+            portal_timeout_rx: None,
+            single_rx,
+            single_focus_pending: false,
             argv_import_pending: crate::bridge::argv_import_paths(),
             compress_status: String::new(),
             compress_progress_rx: None,
@@ -1369,6 +1383,12 @@ impl AppView {
 
 impl Render for AppView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // v47 single-instance: raise/focus when a second launch
+        // forwarded its argv (Window::activate_window exists).
+        if self.single_focus_pending {
+            self.single_focus_pending = false;
+            window.activate_window();
+        }
         // v19: kill streaming ffmpeg children on window close so
         // quitting never orphans them (PDEATHSIG is the backstop).
         window.on_window_should_close(cx, |_window, _cx| {
@@ -2075,7 +2095,7 @@ impl Render for AppView {
         if !self.argv_import_pending.is_empty() && self.bridge_op_rx.is_none() {
             let paths = std::mem::take(&mut self.argv_import_pending);
             self.import_status =
-                format!("open-with argv: inspecting {} path(s) via bridge…", paths.len());
+                format!("pending import (argv/portal-fallback): inspecting {} path(s) via bridge…", paths.len());
             crate::bridge::spawn_bridge_op(
                 self,
                 crate::bridge::BridgeOpKind::InspectFiles,
@@ -2324,9 +2344,20 @@ impl Render for AppView {
 }
 
 fn main() {
+    // v47 single-instance: forward argv imports to a running
+    // instance and exit quickly; otherwise listen for forwards.
+    let forward_paths = crate::bridge::argv_import_paths();
+    if crate::bridge::try_forward_to_running_instance(&forward_paths) {
+        eprintln!(
+            "compresso-gpui: forwarded {} path(s) to the running instance; exiting",
+            forward_paths.len()
+        );
+        return;
+    }
+    let single_rx = crate::bridge::start_single_instance_listener();
     gpui_kit::application()
         .with_assets(gpui_kit::assets::Assets)
-        .run(|cx| {
+        .run(move |cx| {
             gpui_kit::init(cx);
             // Platform menus for the AppMenuBar spike (v12 batch5):
             // unnamed-action items reuse Quit (harmless in spike).
@@ -2339,7 +2370,7 @@ fn main() {
             // gpui-kit 0.13 open_window returns Task<Result<..>> (lib.rs);
             // detach_and_log_err is the documented pattern (component example).
             gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
-                let view = cx.new(|cx| AppView::new(window, cx));
+                let view = cx.new(|cx| AppView::new(window, cx, single_rx));
                 view.update(cx, |v, cx| v.start_stream_timer(cx));
                 cx.new(|cx| Root::new(view, window, cx))
             })

@@ -7,7 +7,7 @@ file maps every screenshot to what it proves and collects the
 final accounting. Canonical logs: `progress.md` (morning reports
 v12-v21 + PTS design doc) and `pm-ledger.md` (timestamped attempts).
 
-## Screenshot map (`screens/after/`, 184 files at v46)
+## Screenshot map (`screens/after/`, 187 files at v47)
 
 | File(s) | Proves |
 |---|---|
@@ -341,3 +341,11 @@ with release numbers (build 12m31s, 71MB vs ~503MB debug).
 | 111-folder-import.png | Recursive folder import (COMPRESSO_IMPORT_FOLDER env stand-in, labeled): nested /tmp folder -> 4 supported of 6 files inspected, batch rows (clip/photo/song/voice); backend "Inspected 4 (0 unsupported)" |
 | 112-openwith.png | Open-with argv: second GPUI launch with a file arg while first instance running (no single-instance refusal/forwarding in spike) auto-imported it against the shared backend socket |
 | 113-deb-v46.png | Fresh deb (114,804,104B) extracted alone: GPUI self-spawned backend, tiny1s e2e 1/1 = 25202B saved, SIGTERM ps-clean |
+
+## v47 additions (2026-12-10, portal picker + single-instance + deb)
+
+| File(s) | Proves |
+|---|---|
+| 114-picker.png | Portal picker primary attempted (ashpd click activates xdg-desktop-portal; journal: GTK backend exits status=1, KDE portal unit masked — no dialog possible here); 15s thread-timeout -> labeled env fallback walked the nested folder, backend "Inspected 4 file(s)", 4 rows. Documented-gap path, no fake dialog |
+| 115-single-instance.png | Single-instance forwarding: second launch (dummy-image.png argv) exited 0 in 30ms, first instance imported (backend "Inspected 1"), exactly one gpui process, forwarded row visible |
+| 116-deb-v47.png | Deb v47 (114,860,008B) extracted alone: GPUI self-spawned extracted backend, tiny1s e2e 1/1 = 25202B saved, SIGTERM reaped both ps-clean |

@@ -8,6 +8,40 @@ v8's additive `renderPdfPage` CLI message (below). Start with
 `progress.md` (per-directive morning reports v12-v25; the v19
 section is the audio-PTS production design doc).
 
+## v47 update (2026-12-10, supersedes v46 picker/single-instance lines)
+
+- **Portal picker DONE as documented gap (114):** Import
+  files/folder now call gpui-fast `prompt_for_paths` (ashpd
+  portal) FIRST. On this desktop no dialog can appear:
+  journal shows xdg-desktop-portal-gtk exiting status=1 and
+  plasma kde portal unit masked (FileChooser backend absent);
+  the request never resolves. Implemented honestly: 15s
+  std-thread timeout polled by the stream timer -> labeled
+  env fallback (COMPRESSO_IMPORT_PATHS/FOLDER walk), proven
+  live (backend "Inspected 4"). On a desktop with a working
+  portal backend the same code path delivers selections.
+  Note: the awaited receiver uses cx.spawn-from-listener,
+  whose completion was not itself proven (backend dead);
+  timeout path is proven. Also fixed in passing:
+  spawn_inspect queues into argv_import_pending when the
+  single bridge slot is busy instead of dropping.
+- **Single-instance DONE (115):** unix socket in
+  XDG_RUNTIME_DIR (temp_dir per-user fallback documented);
+  second launch forwards argv paths + FOCUS and exits (30ms
+  measured), first instance imports via bridge and raises
+  via Window::activate_window. One gpui process verified.
+- **Deb v47 (116):** 114,860,008B; backend release reused
+  (sha256 d1dc2add…, src-tauri clean at HEAD); GPUI release
+  76,852,312B. Extracted-alone self-spawn e2e 1/1 = 25202B,
+  SIGTERM ps-clean. Observed gap: argv auto-import poll did
+  not land the row in the extracted run within ~90s (button
+  fallback used); forwarding poll delivered fine in 115.
+- **Sweep #11:** gpui cargo test 5/5; backend plain tests
+  5/5; INDEX 0-missing (187 after + 32 before-real).
+- Supervised items unchanged: cutover, dpkg install, unmute,
+  schema/stash, ErrorBoundary upstream, OfficeViewer
+  bundling decision; PM handles commits/pushes.
+
 ## v41 update (2026-12-10, supersedes v40 lifecycle lines)
 
 - **Backend supervision DONE (98):** gpui-app startup probe

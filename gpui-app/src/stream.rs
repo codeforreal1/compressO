@@ -808,6 +808,49 @@ impl AppView {
                     // (request_animation_frame in AppView::render);
                     // this timer now only wakes for bridge ops and
                     // debounce-pending settings writes.
+                    // v47 single-instance forwarding poll:
+                    let single_got = view
+                        .single_rx
+                        .as_ref()
+                        .and_then(|rx| rx.try_recv().ok());
+                    if let Some((paths, focus)) = single_got {
+                        if focus {
+                            view.single_focus_pending = true;
+                        }
+                        if !paths.is_empty() {
+                            if view.bridge_op_rx.is_none() {
+                                view.import_status = format!(
+                                    "single-instance: inspecting {} forwarded path(s) via bridge…",
+                                    paths.len()
+                                );
+                                crate::bridge::spawn_bridge_op(
+                                    view,
+                                    crate::bridge::BridgeOpKind::InspectFiles,
+                                    move || crate::bridge::inspect_via_bridge(paths),
+                                );
+                            } else {
+                                view.argv_import_pending.extend(paths);
+                            }
+                        }
+                        cx.notify();
+                    }
+                    // v47 portal-picker timeout poll (thread sleeper):
+                    if view
+                        .portal_timeout_rx
+                        .as_ref()
+                        .map(|rx| rx.try_recv().is_ok())
+                        .unwrap_or(false)
+                    {
+                        view.portal_timeout_rx = None;
+                        if view.portal_pending {
+                            view.portal_pending = false;
+                            crate::screens::portal_env_fallback(
+                                view,
+                                "portal picker timed out after 15s — no backend dialog appeared (GTK portal backend exited status=1, KDE portal unit masked; journal 16:14)",
+                            );
+                            cx.notify();
+                        }
+                    }
                     if view.bridge_op_rx.is_some() || view.settings_dirty {
                         cx.notify();
                     }

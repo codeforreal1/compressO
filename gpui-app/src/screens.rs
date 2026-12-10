@@ -28,14 +28,92 @@ fn zinc(l: f32) -> Hsla {
     gpui_kit::hsla(0.0, 0.0, l, 1.0)
 }
 
-/// Import buttons (v29 item 1 stand-in for a file dialog; v46
-/// folder + clipboard): bridge `inspect` over env paths / a
-/// recursively walked folder / clipboard paths. gpui-component
-/// 0.13 ships no file picker; gpui-fast `prompt_for_paths` is
-/// portal-based (ashpd) and not headless-proven here, so the
-/// folder path is the honestly labeled env stand-in
-/// (COMPRESSO_IMPORT_FOLDER). Clipboard uses the real
+/// Import buttons (v47: portal picker primary). Files/folder
+/// import uses gpui-fast `prompt_for_paths` (Linux = ashpd
+/// portal OpenFileRequest) as the primary path; the v46 env
+/// stand-ins (COMPRESSO_IMPORT_PATHS / COMPRESSO_IMPORT_FOLDER)
+/// remain the labeled fallback when the portal errors or is
+/// unavailable. Clipboard uses the real
 /// `App::read_from_clipboard` API (v46 item 2).
+fn env_files_paths() -> Vec<String> {
+    let raw = std::env::var("COMPRESSO_IMPORT_PATHS").unwrap_or_default();
+    let mut paths: Vec<String> = raw
+        .split(':')
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+    if paths.is_empty() {
+        paths = vec!["/tmp/opencode/vf/tiny1s.mp4".to_string()];
+    }
+    paths
+}
+
+/// Labeled env fallback for the portal picker (v47 journal
+/// evidence: GTK portal backend exits status=1, KDE portal
+/// unit masked — no chooser possible on this desktop).
+pub(crate) fn portal_env_fallback(view: &mut AppView, why: &str) {
+    if view.portal_pick_dirs {
+        let root = std::env::var("COMPRESSO_IMPORT_FOLDER").unwrap_or_default();
+        if root.trim().is_empty() {
+            view.import_status = format!(
+                "portal unavailable ({why}); env fallback: set COMPRESSO_IMPORT_FOLDER=<folder>"
+            );
+        } else {
+            match crate::bridge::collect_media_paths(root.trim()) {
+                Ok((paths, seen)) => {
+                    view.import_status = format!(
+                        "portal unavailable ({why}); env fallback folder walk {}: {} supported of {} files — inspecting via bridge…",
+                        root.trim(),
+                        paths.len(),
+                        seen
+                    );
+                    if !paths.is_empty() {
+                        spawn_inspect(view, paths);
+                    }
+                }
+                Err(e) => {
+                    view.import_status = format!("folder import unavailable: {e}");
+                }
+            }
+        }
+    } else {
+        let paths = env_files_paths();
+        view.import_status = format!(
+            "portal unavailable ({why}); env fallback COMPRESSO_IMPORT_PATHS: inspecting {} path(s)…",
+            paths.len()
+        );
+        spawn_inspect(view, paths);
+    }
+}
+
+/// 15s picker timeout (v47): std-thread sleeper polled by the
+/// stream-timer loop (the cx.spawn-from-listener timer variant
+/// never completed in live tests — see ledger). On expiry the
+/// poll runs the env fallback and late portal responses are
+/// ignored via portal_pending.
+pub(crate) fn spawn_portal_timeout(view: &mut AppView) {
+    let (tx, rx) = std::sync::mpsc::channel();
+    view.portal_timeout_rx = Some(rx);
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(15));
+        let _ = tx.send(());
+    });
+}
+
+fn spawn_inspect(view: &mut AppView, paths: Vec<String>) {
+    // Single-flight bridge slot may be busy (e.g. PrepPoll):
+    // queue into argv_import_pending, polled before PrepPoll
+    // respawn in render (main.rs) — never silently drop.
+    if view.bridge_op_rx.is_some() {
+        view.argv_import_pending.extend(paths);
+        return;
+    }
+    crate::bridge::spawn_bridge_op(
+        view,
+        crate::bridge::BridgeOpKind::InspectFiles,
+        move || crate::bridge::inspect_via_bridge(paths),
+    );
+}
 fn import_button(cx: &mut Context<AppView>) -> AnyElement {
     div()
         .flex()
@@ -44,64 +122,141 @@ fn import_button(cx: &mut Context<AppView>) -> AnyElement {
         .items_center()
         .child(
             Button::new("import-inspect")
-                .label("Import via bridge inspect (COMPRESSO_IMPORT_PATHS)")
+                .label("Import files (portal picker; env fallback)")
                 .on_click(cx.listener(|this, _e, _w, cx| {
-                    let raw = std::env::var("COMPRESSO_IMPORT_PATHS").unwrap_or_default();
-                    let mut paths: Vec<String> = raw
-                        .split(':')
-                        .map(|s| s.trim().to_string())
-                        .filter(|s| !s.is_empty())
-                        .collect();
-                    if paths.is_empty() {
-                        paths = vec!["/tmp/opencode/vf/tiny1s.mp4".to_string()];
-                    }
+                    this.portal_pick_dirs = false;
+                    this.portal_pending = true;
                     this.import_status =
-                        format!("bridge inspect running for {} path(s)…", paths.len());
-                    crate::bridge::spawn_bridge_op(
-                        this,
-                        crate::bridge::BridgeOpKind::InspectFiles,
-                        move || crate::bridge::inspect_via_bridge(paths),
-                    );
+                        "portal picker opening… (env fallback if unavailable)".into();
+                    spawn_portal_timeout(this);
+                    let rx = cx.prompt_for_paths(PathPromptOptions {
+                        files: true,
+                        directories: false,
+                        multiple: true,
+                        prompt: None,
+                    });
+                    cx.spawn(async move |this, cx| {
+                        let res = rx.await;
+                        let Some(this) = this.upgrade() else { return };
+                        this.update(cx, |view, cx| {
+                            if !view.portal_pending {
+                                // Picker already timed out -> env fallback ran; ignore late response.
+                                cx.notify();
+                                return;
+                            }
+                            view.portal_pending = false;
+                            let why: Option<String> = match &res {
+                                Ok(Err(e)) => Some(e.to_string()),
+                                Err(_) => Some("channel closed".to_string()),
+                                _ => None,
+                            };
+                            match res {
+                                Ok(Ok(Some(paths))) => {
+                                    let paths: Vec<String> = paths
+                                        .iter()
+                                        .map(|p| p.to_string_lossy().into_owned())
+                                        .collect();
+                                    view.import_status = format!(
+                                        "portal picker: {} selection(s) — inspecting via bridge…",
+                                        paths.len()
+                                    );
+                                    spawn_inspect(view, paths);
+                                }
+                                Ok(Ok(None)) => {
+                                    view.import_status =
+                                        "portal picker cancelled (no selection)".into();
+                                }
+                                Ok(Err(_)) | Err(_) => {
+                                    portal_env_fallback(view, &why.unwrap_or_default());
+                                }
+                            }
+                            cx.notify();
+                        });
+                    });
                     cx.notify();
                 })),
         )
         .child(
             Button::new("import-folder")
-                .label("Import folder (COMPRESSO_IMPORT_FOLDER)")
+                .label("Import folder (portal picker; env fallback)")
                 .on_click(cx.listener(|this, _e, _w, cx| {
-                    let root = std::env::var("COMPRESSO_IMPORT_FOLDER").unwrap_or_default();
-                    if root.trim().is_empty() {
-                        this.import_status =
-                            "folder import: set COMPRESSO_IMPORT_FOLDER=<folder> (env stand-in; portal picker unproven headless — v46 evidence in ledger)".into();
-                        cx.notify();
-                        return;
-                    }
-                    match crate::bridge::collect_media_paths(root.trim()) {
-                        Ok((paths, seen)) => {
-                            this.import_status = format!(
-                                "folder walk {}: {} supported of {} files (extension-filtered) — inspecting via bridge…",
-                                root.trim(),
-                                paths.len(),
-                                seen
-                            );
-                            if paths.is_empty() {
-                                this.import_status = format!(
-                                    "folder walk {}: 0 supported media files of {} (extension-filtered)",
-                                    root.trim(),
-                                    seen
-                                );
-                            } else {
-                                crate::bridge::spawn_bridge_op(
-                                    this,
-                                    crate::bridge::BridgeOpKind::InspectFiles,
-                                    move || crate::bridge::inspect_via_bridge(paths),
-                                );
+                    this.portal_pick_dirs = true;
+                    this.portal_pending = true;
+                    this.import_status =
+                        "portal folder picker opening… (env fallback if unavailable)".into();
+                    spawn_portal_timeout(this);
+                    let rx = cx.prompt_for_paths(PathPromptOptions {
+                        files: false,
+                        directories: true,
+                        multiple: true,
+                        prompt: None,
+                    });
+                    cx.spawn(async move |this, cx| {
+                        let res = rx.await;
+                        let Some(this) = this.upgrade() else { return };
+                        this.update(cx, |view, cx| {
+                            if !view.portal_pending {
+                                // Picker already timed out -> env fallback ran; ignore late response.
+                                cx.notify();
+                                return;
                             }
-                        }
-                        Err(e) => {
-                            this.import_status = format!("folder import unavailable: {e}");
-                        }
-                    }
+                            view.portal_pending = false;
+                            let why: Option<String> = match &res {
+                                Ok(Err(e)) => Some(e.to_string()),
+                                Err(_) => Some("channel closed".to_string()),
+                                _ => None,
+                            };
+                            match res {
+                                Ok(Ok(Some(paths))) => {
+                                    let mut all: Vec<String> = Vec::new();
+                                    let mut seen = 0usize;
+                                    let mut roots: Vec<String> = Vec::new();
+                                    for p in &paths {
+                                        let s = p.to_string_lossy().into_owned();
+                                        roots.push(s.clone());
+                                        if p.is_dir() {
+                                            match crate::bridge::collect_media_paths(&s) {
+                                                Ok((some, n)) => {
+                                                    seen += n;
+                                                    all.extend(some);
+                                                }
+                                                Err(e) => {
+                                                    view.import_status =
+                                                        format!("folder walk unavailable: {e}");
+                                                }
+                                            }
+                                        } else {
+                                            seen += 1;
+                                            all.push(s);
+                                        }
+                                    }
+                                    view.import_status = format!(
+                                        "portal folder walk {}: {} supported of {} files (extension-filtered) — inspecting via bridge…",
+                                        roots.join(", "),
+                                        all.len(),
+                                        seen
+                                    );
+                                    if all.is_empty() {
+                                        view.import_status = format!(
+                                            "portal folder walk {}: 0 supported media files of {} (extension-filtered)",
+                                            roots.join(", "),
+                                            seen
+                                        );
+                                    } else {
+                                        spawn_inspect(view, all);
+                                    }
+                                }
+                                Ok(Ok(None)) => {
+                                    view.import_status =
+                                        "portal picker cancelled (no selection)".into();
+                                }
+                                Ok(Err(_)) | Err(_) => {
+                                    portal_env_fallback(view, &why.unwrap_or_default());
+                                }
+                            }
+                            cx.notify();
+                        });
+                    });
                     cx.notify();
                 })),
         )

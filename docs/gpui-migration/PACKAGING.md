@@ -139,3 +139,18 @@ Installed-Size 375192KB, tool-bundle refreshed from repo.
 Extract-launch from `/tmp/opencode/compresso-gpui-extract-v46/`:
 GPUI alone self-spawned backend, tiny e2e 1/1 = 25202B,
 SIGTERM ps-clean (shot 113-deb-v46.png). No dpkg -i/sudo.
+
+## v47 deb refresh (through v47, NOT installed)
+
+GPUI release rebuilt 76,852,312B (portal picker + single-
+instance + zip); backend release REUSED (sha256
+d1dc2add7becbc1a3baf6335cc2511bbe28ef77d82f3f3d98008521303fb3f6a
+= v46 payload; git status src-tauri = 0 lines at HEAD 9a537a4).
+Deb `/tmp/opencode/compresso-gpui_0.1.0_amd64.deb` =
+114,860,008 bytes (v46: 114,804,104; +55,904), Installed-Size
+375280KB, tool-bundle refreshed from repo. Extract-launch
+from `/tmp/opencode/compresso-gpui-extract-v47/`: GPUI alone
+self-spawned extracted backend (exe-relative), tiny e2e 1/1 =
+25202B saved, SIGTERM reaped both ps-clean (shot
+116-deb-v47.png). Single-instance socket lives in
+XDG_RUNTIME_DIR at runtime (not packaged state). No dpkg -i.

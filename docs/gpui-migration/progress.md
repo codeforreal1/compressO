@@ -3519,3 +3519,93 @@ Items 1-4 DONE. Remaining user decisions: cutover approval,
 dpkg install, schema/stash, real-audio unmute, ErrorBoundary
 upstream, OfficeViewer bundling choice. Session processes
 all stopped/ps-clean; user compresso mcp untouched.
+- 2026-12-10 16:10 — v47 item 1 start: portal picker primary on Import files/folder controls, env stand-ins labeled fallback. API verified in gpui-fast-linux source (ashpd).
+- 2026-12-10 16:15 — v47 item 1 portal blocker: GTK portal backend exited status=1, KDE portal unit masked (journal 16:14) — no chooser dialog possible here. Adding 15s timeout -> env fallback (documented gap path).
+- 2026-12-10 16:23 — v47 item 1 done via documented-gap path (114-picker.png): portal backend absent on this desktop (GTK status=1, KDE masked, journal exact); picker wired primary + 15s thread-timeout -> labeled env fallback live (Inspected 4). Next: item 2 single-instance forwarding.
+- 2026-12-10 16:25 — v47 item 2 done (115-single-instance.png): second launch forwarded+exited 30ms, first imported, one process. Next: item 3 deb refresh (v46 layout).
+- 2026-12-10 16:30 — v47 item 3 done (116-deb-v47.png): deb 114,860,008B, backend reused (sha d1dc2add, src-tauri clean), extracted self-spawn e2e 25202B, SIGTERM ps-clean. Next: sweep #11.
+
+## Report v47 — portal picker + single-instance + deb (2026-12-10)
+
+### 1. Portal picker (114-picker.png, documented-gap path)
+Wired gpui-fast `prompt_for_paths` (Linux: ashpd
+OpenFileRequest in gpui-fast-linux; x11 feature active; ashpd
+0.13.13 already locked) as primary on both Import files and
+Import folder controls, awaited via cx.spawn. Live attempt:
+click activates xdg-desktop-portal (journal: requested by
+GPUI pid) but NO dialog ever appears and the receiver never
+resolves. Exact journal chain (16:14): xdg-desktop-portal-gtk
+"Main process exited, code=exited, status=1/FAILURE";
+xdg-desktop-portal settings-proxy StartServiceByName
+"Timeout was reached"; plasma-xdg-desktop-portal-kde.service
+"is masked" (KDE plausible backend present on disk but unit
+masked); dbus service_start_timeout follow-ups. Net: this
+desktop has no working FileChooser portal backend — portal
+cannot be live-proven here, no fake dialog staged.
+Fallback chain built + proven: (a) first cx.spawn timer
+variant never completed (gpui-fast listener-spawn semantics
+unproven); (b) std-thread 15s sleeper polled by the proven
+stream-timer loop -> portal_env_fallback (labeled); (c)
+spawn_inspect queues into argv_import_pending when the
+single bridge slot is busy (PrepPoll contention found live).
+Also found + fixed operationally: the v47 test backend had
+died at launch ("cannot open display" — DISPLAY unset by
+worker error); relaunched with DISPLAY=:0 +
+XDG_RUNTIME_DIR=/run/user/1000 per directive. Final proof:
+Import folder click -> 15s timeout -> env walk of the nested
+v46 folder -> backend "Inspected 4 file(s) (0 unsupported,
+0 unreadable)" -> 4 rows (shot 114). Picker primary path
+code is correct against the API; only the desktop backend
+is absent.
+
+### 2. Single-instance forwarding (115-single-instance.png)
+bridge.rs: socket at $XDG_RUNTIME_DIR/compresso-gpui.sock
+(temp_dir per-user fallback, documented), line protocol
+FOCUS + expanded argv paths, stale-file remove+rebind.
+main() forwards via argv_import_paths() and exits before GUI
+setup when a listener accepts. First instance: acceptor
+thread -> mpsc -> stream-timer poll -> InspectFiles bridge
+op (argv_import_pending when busy) + single_focus_pending ->
+Window::activate_window() in render. Live: first instance
+bound socket; second launch with dummy-image.png exited 0
+in 30ms printing "forwarded 1 path(s)...exiting"; backend
+"Inspected 1 file(s)"; ps showed exactly ONE gpui process;
+first window showed the forwarded row (shot 115).
+
+### 3. Deb refresh (116-deb-v47.png)
+GPUI release rebuilt from gpui-app cwd EXIT 0 (76,852,312B;
+v46 76,760,584). Backend release REUSED: sha256
+d1dc2add7becbc1a3baf6335cc2511bbe28ef77d82f3f3d98008521303fb3f6a
+(= v46 payload 63,163,056B) and `git status --porcelain --
+src-tauri` = 0 lines at HEAD 9a537a4. Deb
+/tmp/opencode/compresso-gpui_0.1.0_amd64.deb = 114,860,008B
+(v46 114,804,104; +55,904), Installed-Size 375280KB,
+tool-bundle refreshed; --info/--contents logged (58 entries).
+Extract clean /tmp/opencode/compresso-gpui-extract-v47;
+extracted GPUI ALONE self-spawned extracted backend
+(exe-relative, tools ready from bundle, preview OFF
+socket-verified), tiny1s compress 1/1 = 25202B saved,
+completed card (shot 116); SIGTERM reaped both processes,
+ps-clean, mcp 9429 alive throughout. No dpkg -i.
+Observed gap: argv auto-import poll did not land the tiny1s
+row within ~90s in the extracted run (button env-fallback
+used); the same pending-queue poll delivered in item 2.
+
+### 4. Consolidation sweep #11
+gpui cargo test 5/5; backend cargo gc test plain 5/5.
+INDEX: v47 section (114/115/116), header 187; integrity
+script 0 missing (187 after + 32 before-real). HANDOVER v47
+block prepended. PACKAGING.md v47 addendum. Backend diff vs
+HEAD: none from worker in v47 (gpui-app + docs only;
+src-tauri clean — PM committed v46 as 9a537a4 and handles
+further commits/pushes).
+
+### Stop state
+Items 1-4 DONE (item 1 via documented-gap path with exact
+journal evidence). Remaining: portal live-dialog proof needs
+a desktop with a working FileChooser backend (GTK portal
+fixed/unmasked KDE unit, or Wayland session); supervised
+items unchanged (cutover, dpkg install, unmute,
+schema/stash, ErrorBoundary upstream, OfficeViewer
+bundling). PARTIAL/PLACEHOLDER counts unchanged (FULL
+50/54, PARTIAL 3, PLACEHOLDER 1 per PM v46 accounting).

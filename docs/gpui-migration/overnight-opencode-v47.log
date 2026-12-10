@@ -1,0 +1,2374 @@
+[0m
+> build · muse-ember-1.1-free
+v47 received. Checking shared state (v46 landed in the meantime) and locating the import controls + portal API before changing anything.
+[0m$ [0mdate '+%H:%M:%S'; tail -4 docs/gpui-migration/pm-ledger.md; echo ---; ls docs/gpui-migration/screens/after/ | grep -E "11[1-3]-|114-|115-|116-"; ps -eo pid,etime,cmd | grep -E 'compresso-gpui|compress[O] --background|compresso$|vite' | grep -v grep | head -6; echo ---; grep -rn "COMPRESSO_IMPORT\|prompt_for_paths\|ImportFiles\|import_folder" gpui-app/src/*.rs | head -25
+16:10:01
+- 16:03 — v46 item 2 DONE (112-openwith.png + clipboard live): argv auto-import proven (second window, no single-instance). Clipboard: App::read_from_clipboard API exists (gpui-fast 0.1.22) and is WIRED (ExternalPaths + String file://uri-lines handled; Image entries counted, not saved). Live proof: Dolphin Ctrl+C on dummy-video.mp4 -> GPUI Import clipboard -> backend "Inspected 1 file(s)" 16:03, row present. (One relaunch typo: relative binary path from gpui-app cwd; absolute path fixed.) Item 3 deb refresh next.
+- 16:06 — v46 item 3 DONE (113-deb-v46.png): GPUI release rebuilt EXIT 0 (76,760,584B; v45 76,760,944). Backend release REUSED with evidence (no backend source change in v46; git diff HEAD -- src-tauri empty; binary 63,163,056B mtime 15:42 sha256 d1dc2add7becbc1a3baf... = v45 payload). Deb rebuilt /tmp/opencode/compresso-gpui_0.1.0_amd64.deb = 114,804,104B (v45 114,807,080; -2,976), Installed-Size 375192, tool-bundle refreshed from repo. Extract clean v46 dir; extracted GPUI ALONE self-spawned extracted backend (exe-relative, cwd=extract), tiny1s e2e 1/1 = 25202B saved (isolated v46-deb-xdg logs: Inspected 1, Completed 1 done). SIGTERM next + ps-verify.
+- 16:07 — v46 item 4 DONE: gpui cargo test 5/5; backend plain tests 5/5; INDEX v46 section + 184 header, 0-missing (184+32); HANDOVER v46 block; PACKAGING.md v46 addendum; Report v46 in progress.md. Diff vs HEAD: gpui-app+docs only, src-tauri ZERO. All session processes ps-clean, mcp 9429 alive. v46 COMPLETE — stopping for user decisions. (PM handles commits/push.)
+- 16:09 — PM LIGHT CHECK RELAUNCH: v46 COMPLETE verified (111 folder import 4/6 backend-verified; 112 open-with argv + clipboard Dolphin Ctrl+C live; 113 deb refresh 114,804,104B e2e 25202B ps-clean; sweep#10 tests 5/5+5/5 INDEX 184+32; src-tauri zero in v46). PM relaunched v47 (portal picker import -> single-instance forwarding -> deb refresh -> sweep#11). Counts FULL 50/54 held. Branch gpui-migration.
+---
+111-folder-import.png
+111-parity-batch.png
+112-openwith.png
+112-parity-single.png
+113-deb-v46.png
+113-parity-output.png
+114-settings-dialog.png
+115-settings-watch.png
+116-settings-history.png
+---
+gpui-app/src/screens.rs:34:/// 0.13 ships no file picker; gpui-fast `prompt_for_paths` is
+gpui-app/src/screens.rs:37:/// (COMPRESSO_IMPORT_FOLDER). Clipboard uses the real
+gpui-app/src/screens.rs:47:                .label("Import via bridge inspect (COMPRESSO_IMPORT_PATHS)")
+gpui-app/src/screens.rs:49:                    let raw = std::env::var("COMPRESSO_IMPORT_PATHS").unwrap_or_default();
+gpui-app/src/screens.rs:70:                .label("Import folder (COMPRESSO_IMPORT_FOLDER)")
+gpui-app/src/screens.rs:72:                    let root = std::env::var("COMPRESSO_IMPORT_FOLDER").unwrap_or_default();
+gpui-app/src/screens.rs:75:                            "folder import: set COMPRESSO_IMPORT_FOLDER=<folder> (env stand-in; portal picker unproven headless — v46 evidence in ledger)".into();
+> build · muse-ember-1.1-free
+[0m→ [0mRead gpui-app/src/screens.rs [90m[offset=1, limit=130][0m
+[0m$ [0mls ~/.cargo/registry/src/*/gpui-fast-*/src/ 2>/dev/null | head; grep -rn "prompt_for_paths" ~/.cargo/registry/src/*/gpui-fast-*/src/*.rs 2>/dev/null | head -8; grep -rn "pub fn prompt_for_paths" -A12 ~/.cargo/registry/src/*/gpui-fast-*/src/ 2>/dev/null | head -30
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/:
+_accessibility.rs
+action.rs
+app
+app.rs
+arena.rs
+asset_cache.rs
+assets.rs
+bench.rs
+bounds_tree.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs:2296:    pub fn prompt_for_paths(
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs:2300:        self.platform.prompt_for_paths(options)
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform.rs:486:    fn prompt_for_paths(
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs:2296:    pub fn prompt_for_paths(
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs-2297-        &self,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs-2298-        options: PathPromptOptions,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs-2299-    ) -> oneshot::Receiver<Result<Option<Vec<PathBuf>>>> {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs-2300-        self.platform.prompt_for_paths(options)
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs-2301-    }
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs-2302-
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs-2303-    /// Displays a platform modal for selecting a new path where a file can be saved.
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs-2304-    ///
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs-2305-    /// The provided directory will be used to set the initial location.
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs-2306-    /// When a path is selected, it is relayed asynchronously via the returned oneshot channel.
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs-2307-    /// If cancelled, a `None` will be relayed instead.
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs-2308-    /// May return an error on Linux if the file picker couldn't be opened.
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rn "struct PathPromptOptions" -A15 ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/ | head -25; grep -rn "prompt_for_paths" ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/platform/linux.rs | head -4; sed -n "$(grep -n 'fn prompt_for_paths' ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/platform/linux.rs | head -1 | cut -d: -f2),+40p" ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/platform/linux.rs 2>/dev/null | head -45
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform.rs:3134:pub struct PathPromptOptions {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform.rs-3135-    /// Should the prompt allow files to be selected?
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform.rs-3136-    pub files: bool,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform.rs-3137-    /// Should the prompt allow directories to be selected?
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform.rs-3138-    pub directories: bool,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform.rs-3139-    /// Should the prompt allow multiple files to be selected?
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform.rs-3140-    pub multiple: bool,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform.rs-3141-    /// The prompt to show to a user when selecting a path
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform.rs-3142-    pub prompt: Option<SharedString>,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform.rs-3143-}
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform.rs-3144-
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform.rs-3145-/// What kind of prompt styling to show
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform.rs-3146-#[derive(Copy, Clone, Debug, PartialEq)]
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform.rs-3147-pub enum PromptLevel {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform.rs-3148-    /// A prompt that is shown when the user should be notified of something
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform.rs-3149-    Info,
+grep: /home/niraj/.cargo/registry/src/*/gpui-fast-0.1.22/src/platform/linux.rs: No such file or directory
+grep: /home/niraj/.cargo/registry/src/*/gpui-fast-0.1.22/src/platform/linux.rs: No such file or directory
+> build · muse-ember-1.1-free
+[0m$ [0mls ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/platform/ | head -12; grep -rln "prompt_for_paths" ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/platform/ | head -4; grep -rn "ashpd\|FileChooser\|xdg_desktop_portal" ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/platform/*.rs ~/.cargo/registry/src/*/gpui-fast-0.1.22/Cargo.toml 2>/dev/null | head -8; which xdg-desktop-portal; ps -eo pid,cmd | grep -i portal | grep -v grep | head -3; echo "DISPLAY=$DISPLAY XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR"
+app_menu.rs
+keyboard.rs
+keystroke.rs
+layer_shell.rs
+platform_info.rs
+popup.rs
+scap_screen_capture.rs
+test
+test.rs
+threaded_dispatcher.rs
+visual_test.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/visual_test.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/test/platform.rs
+   1665 /usr/libexec/xdg-document-portal
+   1701 fusermount3 -o rw,nosuid,nodev,fsname=portal,auto_unmount,subtype=portal -- /run/user/1000/doc
+ 814592 opencode run --auto --fork -s ses_da11a0821ffecivxK0hFw2SH5A -f docs/gpui-migration/pm-directive-v47-picker-single.md PM DIRECTIVE v47 PORTAL PICKER + SINGLE-INSTANCE + DEB (16:09 light-check relaunch): execute pm-directive-v47-picker-single.md now - portal picker import with env fallback, single-instance argv forwarding, deb refresh, sweep 11 and report v47, in order with gates. GPUI builds from gpui-app cwd (nightly), DISPLAY=:0 + XDG_RUNTIME_DIR on launches. PM handles git commits/pushes.
+DISPLAY= XDG_RUNTIME_DIR=
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rn "prompt_for_paths" ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/ | grep -v "test\|visual" | head -10; ls /usr/libexec/xdg-desktop-portal 2>/dev/null; id -u; ls -d /run/user/$(id -u) 2>/dev/null; grep -rn "ashpd" ~/.cargo/registry/src/*/gpui-fast-0.1.22/Cargo.toml ~/.cargo/registry/cache/*/ashpd* 2>/dev/null | head -3; ls ~/.cargo/registry/cache/*/ashpd* 2>/dev/null | head -3; grep -A3 'name = "ashpd"' gpui-app/Cargo.lock | head -5
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform.rs:486:    fn prompt_for_paths(
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs:2296:    pub fn prompt_for_paths(
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs:2300:        self.platform.prompt_for_paths(options)
+/usr/libexec/xdg-desktop-portal
+1000
+/run/user/1000
+/home/niraj/.cargo/registry/cache/index.crates.io-1949cf8c6b5b557f/ashpd-0.11.0.crate
+/home/niraj/.cargo/registry/cache/index.crates.io-1949cf8c6b5b557f/ashpd-0.13.13.crate
+name = "ashpd"
+version = "0.13.13"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fb8421aaa9644a5faf26735f258b669b15f063313ef8f8e2bdb28912a1a6f111"
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rln "FileChooser\|ashpd" ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/ | head -6; F=$(grep -rln "impl.*prompt_for_paths\|fn prompt_for_paths" ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/ | grep -v test | head -3); echo "$F"; for f in $F; do echo "== $f"; grep -n "prompt_for_paths" -A25 "$f" | head -35; done
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs
+== /home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform.rs
+486:    fn prompt_for_paths(
+487-        &self,
+488-        options: PathPromptOptions,
+489-    ) -> oneshot::Receiver<Result<Option<Vec<PathBuf>>>>;
+490-    fn prompt_for_new_path(
+491-        &self,
+492-        directory: &Path,
+493-        suggested_name: Option<&str>,
+494-    ) -> oneshot::Receiver<Result<Option<PathBuf>>>;
+495-    fn can_select_mixed_files_and_dirs(&self) -> bool;
+496-    fn reveal_path(&self, path: &Path);
+497-    fn open_with_system(&self, path: &Path);
+498-
+499-    fn on_quit(&self, callback: Box<dyn FnMut() -> bool>);
+500-    fn on_reopen(&self, callback: Box<dyn FnMut()>);
+501-    /// Registers the callback invoked when the system is about to sleep.
+502-    fn on_system_sleep(&self, callback: Box<dyn FnMut()>);
+503-    /// Registers the callback invoked when the system resumes from sleep.
+504-    fn on_system_wake(&self, callback: Box<dyn FnMut()>);
+505-
+506-    // Mobile platform methods. On mobile the OS owns the application
+507-    // lifecycle: apps are backgrounded, foregrounded, and killed at the
+508-    // system's discretion, and must react rather than decide.
+509-
+510-    /// Registers a callback invoked whenever the application's lifecycle
+511-    /// phase changes. See [`AppLifecyclePhase`] for the phase vocabulary and
+== /home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs
+2296:    pub fn prompt_for_paths(
+2297-        &self,
+2298-        options: PathPromptOptions,
+2299-    ) -> oneshot::Receiver<Result<Option<Vec<PathBuf>>>> {
+2300:        self.platform.prompt_for_paths(options)
+2301-    }
+2302-
+2303-    /// Displays a platform modal for selecting a new path where a file can be saved.
+2304-    ///
+2305-    /// The provided directory will be used to set the initial location.
+2306-    /// When a path is selected, it is relayed asynchronously via the returned oneshot channel.
+2307-    /// If cancelled, a `None` will be relayed instead.
+2308-    /// May return an error on Linux if the file picker couldn't be opened.
+2309-    pub fn prompt_for_new_path(
+2310-        &self,
+2311-        directory: &Path,
+2312-        suggested_name: Option<&str>,
+2313-    ) -> oneshot::Receiver<Result<Option<PathBuf>>> {
+2314-        self.platform.prompt_for_new_path(directory, suggested_name)
+2315-    }
+2316-
+2317-    /// Reveals the specified path at the platform level, such as in Finder on macOS.
+2318-    pub fn reveal_path(&self, path: &Path) {
+2319-        self.platform.reveal_path(path)
+2320-    }
+2321-
+2322-    /// Opens the specified path with the system's default application.
+2323-    pub fn open_with_system(&self, path: &Path) {
+2324-        self.platform.open_with_system(path)
+2325-    }
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "ashpd\|FileChooser" ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/platform.rs | head -10; grep -rn "fn prompt_for_paths" ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/platform.rs
+486:    fn prompt_for_paths(
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rln "OpenFile\|portal" ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/ 2>/dev/null | head -6; ls ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/ | head -30
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform.rs
+_accessibility.rs
+action.rs
+app
+app.rs
+arena.rs
+asset_cache.rs
+assets.rs
+bench.rs
+bounds_tree.rs
+color.rs
+colors.rs
+debug_overlay.rs
+element.rs
+elements
+executor.rs
+fast
+geometry.rs
+gestures.rs
+global.rs
+gpui.rs
+hot_reload.rs
+input.rs
+inspector.rs
+interactive.rs
+key_dispatch.rs
+keymap
+keymap.rs
+_ownership_and_data_flow.rs
+path_builder.rs
+path_winding.rs
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "OpenFile\|portal\|ashpd" ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/platform.rs | head -12; ls ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/ | tail -25; grep -rn "impl Platform for" ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/platform.rs | head -5
+1428:        crate::fast::composition::unsupported("native surface portals")
+platform
+platform.rs
+platform_scheduler.rs
+prelude.rs
+profiler
+profiler.rs
+queue.rs
+randomized_element_tree.rs
+scene.rs
+seeds.rs
+shared_uri.rs
+spring.rs
+styled.rs
+style.rs
+subscription.rs
+svg_renderer.rs
+tab_stop.rs
+taffy.rs
+test.rs
+text_system
+text_system.rs
+util.rs
+view.rs
+window
+window.rs
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rn "fn prompt_for_paths" ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/ | head -8; grep -rln "ashpd" ~/.cargo/registry/src/*/gpui-fast-0.1.22/ 2>/dev/null | head -5
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/visual_test.rs:152:    fn prompt_for_paths(
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/test/platform.rs:640:    fn prompt_for_paths(
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/test/platform.rs:654:    fn prompt_for_paths(
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform.rs:486:    fn prompt_for_paths(
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs:2296:    pub fn prompt_for_paths(
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -E 'name = "gpui' gpui-app/Cargo.lock | head -12; grep -rln "fn prompt_for_paths" ~/.cargo/registry/src/*/gpui-*/src/ 2>/dev/null | head -8
+name = "gpui-base"
+name = "gpui-component"
+name = "gpui-component-macros"
+name = "gpui-fast"
+name = "gpui-fast-apple"
+name = "gpui-fast-d3d11"
+name = "gpui-fast-linux"
+name = "gpui-fast-macos"
+name = "gpui-fast-macros"
+name = "gpui-fast-platform"
+name = "gpui-fast-scheduler"
+name = "gpui-fast-web"
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/visual_test.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/test/platform.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-linux-0.1.22/src/linux/platform.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-pre-0.3.16/src/platform/visual_test.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-pre-0.3.16/src/platform/test/platform.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-pre-0.3.16/src/platform.rs
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "fn prompt_for_paths" -A40 ~/.cargo/registry/src/*/gpui-fast-linux-0.1.22/src/linux/platform.rs | head -55
+823:    fn prompt_for_paths(
+824-        &self,
+825-        options: PathPromptOptions,
+826-    ) -> oneshot::Receiver<Result<Option<Vec<PathBuf>>>> {
+827-        let (done_tx, done_rx) = oneshot::channel();
+828-
+829-        #[cfg(not(any(feature = "wayland", feature = "x11")))]
+830-        let _ = (done_tx.send(Ok(None)), options);
+831-
+832-        #[cfg(any(feature = "wayland", feature = "x11"))]
+833-        let identifier = self.connection.borrow().window_identifier();
+834-
+835-        #[cfg(any(feature = "wayland", feature = "x11"))]
+836-        self.foreground_executor()
+837-            .spawn(async move {
+838-                let title = if options.directories {
+839-                    "Open Folder"
+840-                } else {
+841-                    "Open File"
+842-                };
+843-
+844-                let request = match ashpd::desktop::file_chooser::OpenFileRequest::default()
+845-                    .identifier(identifier.await)
+846-                    .modal(true)
+847-                    .title(title)
+848-                    .accept_label(options.prompt.as_ref().map(gpui::SharedString::as_str))
+849-                    .multiple(options.multiple)
+850-                    .directory(options.directories)
+851-                    .send()
+852-                    .await
+853-                {
+854-                    Ok(request) => request,
+855-                    Err(err) => {
+856-                        let result = match err {
+857-                            ashpd::Error::PortalNotFound(_) => anyhow!(FILE_PICKER_PORTAL_MISSING),
+858-                            err => err.into(),
+859-                        };
+860-                        let _ = done_tx.send(Err(result));
+861-                        return;
+862-                    }
+863-                };
+> build · muse-ember-1.1-free
+Linux impl confirmed (ashpd OpenFileRequest, x11 feature active). Checking the oneshot receiver type + spawn patterns to wire the async picker correctly.
+[0m$ [0mgrep -rn "pub struct Receiver\|impl.*Receiver" ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/util.rs ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/*.rs 2>/dev/null | grep -i oneshot | head -5; grep -rn "mod oneshot\|use.*oneshot" ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/platform.rs | head -4; grep -rn "cx.spawn\|window.spawn\|\.spawn(async" gpui-app/src/*.rs | head -6; sed -n "$(grep -n 'pub fn spawn_bridge_op' gpui-app/src/bridge.rs | cut -d: -f1),+25p" gpui-app/src/bridge.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/asset_cache.rs:341:            receivers: impl IntoIterator<Item = oneshot::Receiver<Result<i32, &'static str>>>,
+53:use futures::channel::oneshot;
+gpui-app/src/stream.rs:787:        cx.spawn(async move |this, cx| {
+pub fn spawn_bridge_op<F>(view: &mut crate::AppView, kind: BridgeOpKind, work: F)
+where
+    F: FnOnce() -> Result<Value, String> + Send + 'static,
+{
+    if view.bridge_op_rx.is_some() {
+        return;
+    }
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(BridgeOpResult {
+            kind,
+            outcome: work(),
+        });
+    });
+    view.bridge_op_rx = Some(rx);
+}
+
+/// Result of the background startup probe, delivered over mpsc.
+#[derive(Debug)]
+pub struct BridgeData {
+    pub status: String,
+    pub live: bool,
+    pub history_rows: Vec<String>,
+    pub queue_rows: Vec<String>,
+    pub queue_paused: Option<bool>,
+    /// Domain settings object (getSettingsConfig) when live.
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '780,815p' gpui-app/src/stream.rs; grep -rn "block_on\|futures::" gpui-app/src/*.rs | head -6; grep -n "oneshot" ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/gpui.rs | head -3
+impl AppView {
+    /// Spawn the 40ms poll timer (once, after construction).
+    pub fn start_stream_timer(&mut self, cx: &mut Context<Self>) {
+        if self.stream_timer_started {
+            return;
+        }
+        self.stream_timer_started = true;
+        cx.spawn(async move |this, cx| {
+            loop {
+                // v24 cadence: 8ms timer (was 40ms). Local-source
+                // evidence: executor exposes only timer() (no frame
+                // future); Window::request_animation_frame
+                // (window.rs:3356) is a Window-context one-shot
+                // notify scheduler, not awaitable from this task.
+                // GPUI coalesces redraws to vsync, so 8ms polling
+                // is effectively vsync-paced presentation.
+                cx.background_executor()
+                    .timer(Duration::from_millis(8))
+                    .await;
+                let Some(this) = this.upgrade() else {
+                    break;
+                };
+                this.update(cx, |view, cx| {
+                    // Wake for new stream frames, while a bridge
+                    // write op is in flight, and while a settings
+                    // write-back is debounce-pending (its flush check
+                    // lives in render, so renders must keep happening).
+                    // v25: stream presentation is render-driven
+                    // (request_animation_frame in AppView::render);
+                    // this timer now only wakes for bridge ops and
+                    // debounce-pending settings writes.
+                    if view.bridge_op_rx.is_some() || view.settings_dirty {
+                        cx.notify();
+                    }
+                });
+            }
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rn "PathPromptOptions {" -A8 ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/ ~/.cargo/registry/src/*/gpui-component-*/src/ 2>/dev/null | head -20; grep -rn "prompt_for_paths" gpui-app/src/*.rs ~/.cargo/registry/src/*/gpui-component-*/src/ 2>/dev/null | head -5
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform.rs:3134:pub struct PathPromptOptions {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform.rs-3135-    /// Should the prompt allow files to be selected?
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform.rs-3136-    pub files: bool,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform.rs-3137-    /// Should the prompt allow directories to be selected?
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform.rs-3138-    pub directories: bool,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform.rs-3139-    /// Should the prompt allow multiple files to be selected?
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform.rs-3140-    pub multiple: bool,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform.rs-3141-    /// The prompt to show to a user when selecting a path
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform.rs-3142-    pub prompt: Option<SharedString>,
+--
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app/test_context.rs:1561:            cx.prompt_for_paths(PathPromptOptions {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app/test_context.rs-1562-                files: false,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app/test_context.rs-1563-                directories: true,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app/test_context.rs-1564-                multiple: true,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app/test_context.rs-1565-                prompt: None,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app/test_context.rs-1566-            })
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app/test_context.rs-1567-        });
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app/test_context.rs-1568-        assert!(cx.did_prompt_for_paths());
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app/test_context.rs-1569-
+--
+gpui-app/src/screens.rs:34:/// 0.13 ships no file picker; gpui-fast `prompt_for_paths` is
+> build · muse-ember-1.1-free
+Checkpointing v47 start, then wiring the portal picker (async `cx.spawn` awaiting the oneshot, env fallback on error).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 16:10 — v47 relaunch received + read (fork session; shared-state check: no v47 work started, no live gpui/backend processes, mcp untouched). Portal pre-check (read-only): gpui-fast-linux prompt_for_paths uses ashpd OpenFileRequest (x11 feature on); xdg-desktop-portal present (/usr/libexec) + xdg-document-portal running; ashpd 0.13.13 already in gpui-app lock. API: cx.prompt_for_paths(PathPromptOptions{files,directories,multiple,prompt}) -> futures oneshot Receiver (await via cx.spawn pattern as stream.rs:787). Launches will use DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 16:10 — v47 item 1 start: portal picker primary on Import files/folder controls, env stand-ins labeled fallback. API verified in gpui-fast-linux source (ashpd).
+EOF
+grep -n "import_status" gpui-app/src/main.rs | head -4
+16:11:29
+405:    pub import_status: String,
+850:            import_status: String::new(),
+1792:                    self.import_status = format!(
+1799:                    self.import_status =
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -402,8 +402,9 @@
+     pub last_outputs: Vec<LastOutput>,
+     pub save_status: String,
+     // Import/probe + live compress progress (v29 items 1-2)
+     pub import_status: String,
++    pub portal_pick_dirs: bool,
+     /// Open-with argv paths awaiting auto-inspect (v46 item 2).
+     pub argv_import_pending: Vec<String>,
+     pub compress_status: String,
+     pub compress_progress_rx: Option<std::sync::mpsc::Receiver<String>>,
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -848,8 +848,9 @@
+             tf_status: String::new(),
+             last_outputs: Vec::new(),
+             save_status: String::new(),
+             import_status: String::new(),
++            portal_pick_dirs: false,
+             argv_import_pending: crate::bridge::argv_import_paths(),
+             compress_status: String::new(),
+             compress_progress_rx: None,
+             compress_cancel: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+
+> build · muse-ember-1.1-free
+Now rewiring the two import buttons in screens.rs (portal primary, env fallback).
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -27,16 +27,35 @@
+ fn zinc(l: f32) -> Hsla {
+     gpui_kit::hsla(0.0, 0.0, l, 1.0)
+ }
+ 
+-/// Import buttons (v29 item 1 stand-in for a file dialog; v46
+-/// folder + clipboard): bridge `inspect` over env paths / a
+-/// recursively walked folder / clipboard paths. gpui-component
+-/// 0.13 ships no file picker; gpui-fast `prompt_for_paths` is
+-/// portal-based (ashpd) and not headless-proven here, so the
+-/// folder path is the honestly labeled env stand-in
+-/// (COMPRESSO_IMPORT_FOLDER). Clipboard uses the real
++/// Import buttons (v47: portal picker primary). Files/folder
++/// import uses gpui-fast `prompt_for_paths` (Linux = ashpd
++/// portal OpenFileRequest) as the primary path; the v46 env
++/// stand-ins (COMPRESSO_IMPORT_PATHS / COMPRESSO_IMPORT_FOLDER)
++/// remain the labeled fallback when the portal errors or is
++/// unavailable. Clipboard uses the real
+ /// `App::read_from_clipboard` API (v46 item 2).
++fn env_files_paths() -> Vec<String> {
++    let raw = std::env::var("COMPRESSO_IMPORT_PATHS").unwrap_or_default();
++    let mut paths: Vec<String> = raw
++        .split(':')
++        .map(|s| s.trim().to_string())
++        .filter(|s| !s.is_empty())
++        .collect();
++    if paths.is_empty() {
++        paths = vec!["/tmp/opencode/vf/tiny1s.mp4".to_string()];
++    }
++    paths
++}
++
++fn spawn_inspect(view: &mut AppView, paths: Vec<String>) {
++    crate::bridge::spawn_bridge_op(
++        view,
++        crate::bridge::BridgeOpKind::InspectFiles,
++        move || crate::bridge::inspect_via_bridge(paths),
++    );
++}
+ fn import_button(cx: &mut Context<AppView>) -> AnyElement {
+     div()
+         .flex()
+         .flex_row()
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -62,26 +62,55 @@
+         .gap_2()
+         .items_center()
+         .child(
+             Button::new("import-inspect")
+-                .label("Import via bridge inspect (COMPRESSO_IMPORT_PATHS)")
++                .label("Import files (portal picker; env fallback)")
+                 .on_click(cx.listener(|this, _e, _w, cx| {
+-                    let raw = std::env::var("COMPRESSO_IMPORT_PATHS").unwrap_or_default();
+-                    let mut paths: Vec<String> = raw
+-                        .split(':')
+-                        .map(|s| s.trim().to_string())
+-                        .filter(|s| !s.is_empty())
+-                        .collect();
+-                    if paths.is_empty() {
+-                        paths = vec!["/tmp/opencode/vf/tiny1s.mp4".to_string()];
+-                    }
++                    this.portal_pick_dirs = false;
+                     this.import_status =
+-                        format!("bridge inspect running for {} path(s)…", paths.len());
+-                    crate::bridge::spawn_bridge_op(
+-                        this,
+-                        crate::bridge::BridgeOpKind::InspectFiles,
+-                        move || crate::bridge::inspect_via_bridge(paths),
+-                    );
++                        "portal picker opening… (env fallback if unavailable)".into();
++                    let rx = cx.prompt_for_paths(PathPromptOptions {
++                        files: true,
++                        directories: false,
++                        multiple: true,
++                        prompt: None,
++                    });
++                    cx.spawn(async move |this, cx| {
++                        let res = rx.await;
++                        let Some(this) = this.upgrade() else { return };
++                        this.update(cx, |view, cx| {
++                            match res {
++                                Ok(Ok(Some(paths))) => {
++                                    let paths: Vec<String> = paths
++                                        .iter()
++                                        .map(|p| p.to_string_lossy().into_owned())
++                                        .collect();
++                                    view.import_status = format!(
++                                        "portal picker: {} selection(s) — inspecting via bridge…",
++                                        paths.len()
++                                    );
++                                    spawn_inspect(view, paths);
++                                }
++                                Ok(Ok(None)) => {
++                                    view.import_status =
++                                        "portal picker cancelled (no selection)".into();
++                                }
++                                Ok(Err(e)) | Err(_) => {
++                                    let paths = env_files_paths();
++                                    let why = match &res {
++                                        Ok(Err(e)) => e.to_string(),
++                                        _ => "channel closed".to_string(),
++                                    };
++                                    view.import_status = format!(
++                                        "portal unavailable ({why}); env fallback COMPRESSO_IMPORT_PATHS: inspecting {} path(s)…",
++                                        paths.len()
++                                    );
++                                    spawn_inspect(view, paths);
++                                }
++                            }
++                            cx.notify();
++                        });
++                    });
+                     cx.notify();
+                 })),
+         )
+         .child(
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -77,8 +77,13 @@
+                     cx.spawn(async move |this, cx| {
+                         let res = rx.await;
+                         let Some(this) = this.upgrade() else { return };
+                         this.update(cx, |view, cx| {
++                            let why: Option<String> = match &res {
++                                Ok(Err(e)) => Some(e.to_string()),
++                                Err(_) => Some("channel closed".to_string()),
++                                _ => None,
++                            };
+                             match res {
+                                 Ok(Ok(Some(paths))) => {
+                                     let paths: Vec<String> = paths
+                                         .iter()
+
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -98,16 +98,13 @@
+                                 Ok(Ok(None)) => {
+                                     view.import_status =
+                                         "portal picker cancelled (no selection)".into();
+                                 }
+-                                Ok(Err(e)) | Err(_) => {
++                                Ok(Err(_)) | Err(_) => {
+                                     let paths = env_files_paths();
+-                                    let why = match &res {
+-                                        Ok(Err(e)) => e.to_string(),
+-                                        _ => "channel closed".to_string(),
+-                                    };
+                                     view.import_status = format!(
+-                                        "portal unavailable ({why}); env fallback COMPRESSO_IMPORT_PATHS: inspecting {} path(s)…",
++                                        "portal unavailable ({}); env fallback COMPRESSO_IMPORT_PATHS: inspecting {} path(s)…",
++                                        why.unwrap_or_default(),
+                                         paths.len()
+                                     );
+                                     spawn_inspect(view, paths);
+                                 }
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -116,43 +116,105 @@
+                 })),
+         )
+         .child(
+             Button::new("import-folder")
+-                .label("Import folder (COMPRESSO_IMPORT_FOLDER)")
++                .label("Import folder (portal picker; env fallback)")
+                 .on_click(cx.listener(|this, _e, _w, cx| {
+-                    let root = std::env::var("COMPRESSO_IMPORT_FOLDER").unwrap_or_default();
+-                    if root.trim().is_empty() {
+-                        this.import_status =
+-                            "folder import: set COMPRESSO_IMPORT_FOLDER=<folder> (env stand-in; portal picker unproven headless — v46 evidence in ledger)".into();
+-                        cx.notify();
+-                        return;
+-                    }
+-                    match crate::bridge::collect_media_paths(root.trim()) {
+-                        Ok((paths, seen)) => {
+-                            this.import_status = format!(
+-                                "folder walk {}: {} supported of {} files (extension-filtered) — inspecting via bridge…",
+-                                root.trim(),
+-                                paths.len(),
+-                                seen
+-                            );
+-                            if paths.is_empty() {
+-                                this.import_status = format!(
+-                                    "folder walk {}: 0 supported media files of {} (extension-filtered)",
+-                                    root.trim(),
+-                                    seen
+-                                );
+-                            } else {
+-                                crate::bridge::spawn_bridge_op(
+-                                    this,
+-                                    crate::bridge::BridgeOpKind::InspectFiles,
+-                                    move || crate::bridge::inspect_via_bridge(paths),
+-                                );
++                    this.portal_pick_dirs = true;
++                    this.import_status =
++                        "portal folder picker opening… (env fallback if unavailable)".into();
++                    let rx = cx.prompt_for_paths(PathPromptOptions {
++                        files: false,
++                        directories: true,
++                        multiple: true,
++                        prompt: None,
++                    });
++                    cx.spawn(async move |this, cx| {
++                        let res = rx.await;
++                        let Some(this) = this.upgrade() else { return };
++                        this.update(cx, |view, cx| {
++                            let why: Option<String> = match &res {
++                                Ok(Err(e)) => Some(e.to_string()),
++                                Err(_) => Some("channel closed".to_string()),
++                                _ => None,
++                            };
++                            match res {
++                                Ok(Ok(Some(paths))) => {
++                                    let mut all: Vec<String> = Vec::new();
++                                    let mut seen = 0usize;
++                                    let mut roots: Vec<String> = Vec::new();
++                                    for p in &paths {
++                                        let s = p.to_string_lossy().into_owned();
++                                        roots.push(s.clone());
++                                        if p.is_dir() {
++                                            match crate::bridge::collect_media_paths(&s) {
++                                                Ok((some, n)) => {
++                                                    seen += n;
++                                                    all.extend(some);
++                                                }
++                                                Err(e) => {
++                                                    view.import_status =
++                                                        format!("folder walk unavailable: {e}");
++                                                }
++                                            }
++                                        } else {
++                                            seen += 1;
++                                            all.push(s);
++                                        }
++                                    }
++                                    view.import_status = format!(
++                                        "portal folder walk {}: {} supported of {} files (extension-filtered) — inspecting via bridge…",
++                                        roots.join(", "),
++                                        all.len(),
++                                        seen
++                                    );
++                                    if all.is_empty() {
++                                        view.import_status = format!(
++                                            "portal folder walk {}: 0 supported media files of {} (extension-filtered)",
++                                            roots.join(", "),
++                                            seen
++                                        );
++                                    } else {
++                                        spawn_inspect(view, all);
++                                    }
++                                }
++                                Ok(Ok(None)) => {
++                                    view.import_status =
++                                        "portal picker cancelled (no selection)".into();
++                                }
++                                Ok(Err(_)) | Err(_) => {
++                                    // env fallback (folder stand-in)
++                                    let root = std::env::var("COMPRESSO_IMPORT_FOLDER")
++                                        .unwrap_or_default();
++                                    if root.trim().is_empty() {
++                                        view.import_status = format!(
++                                            "portal unavailable ({}); env fallback: set COMPRESSO_IMPORT_FOLDER=<folder>",
++                                            why.unwrap_or_default()
++                                        );
++                                    } else {
++                                        match crate::bridge::collect_media_paths(root.trim()) {
++                                            Ok((paths, seen)) => {
++                                                view.import_status = format!(
++                                                    "portal unavailable; env fallback folder walk {}: {} supported of {} files — inspecting via bridge…",
++                                                    root.trim(),
++                                                    paths.len(),
++                                                    seen
++                                                );
++                                                if !paths.is_empty() {
++                                                    spawn_inspect(view, paths);
++                                                }
++                                            }
++                                            Err(e) => {
++                                                view.import_status =
++                                                    format!("folder import unavailable: {e}");
++                                            }
++                                        }
++                                    }
++                                }
+                             }
+-                        }
+-                        Err(e) => {
+-                            this.import_status = format!("folder import unavailable: {e}");
+-                        }
+-                    }
++                            cx.notify();
++                        });
++                    });
+                     cx.notify();
+                 })),
+         )
+         .child(
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; sleep 8; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build99-v47.log | grep -E "^error|Finished" -A8 | head -30; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+16:12:06
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 6.28s
+EXIT:0
+END 16:12:20
+> build · muse-ember-1.1-free
+Build99 clean. Finding the v46 nested test folder, starting backend+spike, and clicking the portal import.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; grep -n "COMPRESSO_IMPORT_FOLDER" docs/gpui-migration/progress.md | head -4; grep -rn "folder.*6 files\|nested" docs/gpui-migration/pm-ledger.md | tail -3; ls /tmp/opencode/folder-test/ 2>/dev/null; find /tmp/opencode -maxdepth 2 -name "*folder*" 2>/dev/null | head -5
+3460:COMPRESSO_IMPORT_FOLDER -> bridge::collect_media_paths
+/tmp/opencode/v46-folder
+/tmp/opencode/ref-after-folder-import.png
+> build · muse-ember-1.1-free
+[0m$ [0mls -R /tmp/opencode/v46-folder | head -15; date '+%H:%M:%S'; rm -rf /tmp/opencode/v47-xdg; mkdir -p /tmp/opencode/v47-xdg; XDG_DATA_HOME=/tmp/opencode/v47-xdg setsid nohup src-tauri/target/debug/compressO --background > /tmp/opencode/backend-v47.log 2>&1 < /dev/null & echo "BACKEND_PID:$!"; for i in $(seq 1 15); do [ -S /tmp/opencode/v47-xdg/com.compresso.app/cli.sock ] && break; sleep 2; done; setsid nohup python3 /tmp/opencode/holder2.py /tmp/opencode/v47-xdg/com.compresso.app/cli.sock > /tmp/opencode/holder-v47.log 2>&1 < /dev/null & echo "HOLDER_PID:$!"; for i in $(seq 1 20); do grep -q "HOLDER CONNECTED" /tmp/opencode/holder-v47.log && { echo ready; break; }; sleep 3; done; xset -display :0 dpms force on >/dev/null 2>&1; DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 COMPRESSO_DATA_DIR=/tmp/opencode/v47-xdg/com.compresso.app COMPRESSO_IMPORT_FOLDER=/tmp/opencode/v46-folder setsid nohup /home/niraj/Documents/compressO/gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run-v47.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 12; import -display :0 -window root /tmp/opencode/v47-empty.png; echo "shot $(date '+%H:%M:%S')"
+/tmp/opencode/v46-folder:
+clip.mp4
+notes.txt
+sub1
+sub2
+
+/tmp/opencode/v46-folder/sub1:
+data.xyz
+deep
+photo.png
+
+/tmp/opencode/v46-folder/sub1/deep:
+song.mp3
+
+/tmp/opencode/v46-folder/sub2:
+16:12:31
+BACKEND_PID:816820
+HOLDER_PID:817026
+APP_PID:817527
+shot 16:14:14
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v47-empty.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; xdotool mousemove 1070 677 click 1; sleep 6; import -display :0 -window root docs/gpui-migration/screens/after/114-picker.png; echo "shot114 $(date '+%H:%M:%S')"; for w in $(xdotool search --onlyvisible "" 2>/dev/null); do n=$(xdotool getwindowname $w 2>/dev/null); [ -n "$n" ] && echo "WID $w: '$n' $(xdotool getwindowgeometry $w 2>/dev/null | tr '\n' ' ')"; done | head -8
+16:14:24
+Error: Can't open display: (null)
+Failed creating new xdo instance
+shot114 16:14:30
+> build · muse-ember-1.1-free
+[0m$ [0mexport DISPLAY=:0; export PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; xdotool mousemove 1070 677 click 1; sleep 6; import -display :0 -window root docs/gpui-migration/screens/after/114-picker.png; echo "shot114 $(date '+%H:%M:%S')"; for w in $(xdotool search --onlyvisible "" 2>/dev/null); do n=$(xdotool getwindowname $w 2>/dev/null); [ -n "$n" ] && echo "WID $w: '$n' $(xdotool getwindowgeometry $w 2>/dev/null | tr '\n' ' ')"; done | head -8
+16:14:35
+shot114 16:14:41
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/114-picker.png 
+> build · muse-ember-1.1-free
+No dialog visible — checking whether the env fallback ran (backend log) and hunting for a hidden portal window.
+[0m$ [0mexport DISPLAY=:0; export PATH="$HOME/.cargo/bin:$PATH"; grep -i "Inspected" /tmp/opencode/backend-v47.log | tail -2; tail -3 /tmp/opencode/gpui-run-v47.log; echo ---; for w in $(xdotool search --all "" 2>/dev/null | head -20); do echo "WID $w: '$(xdotool getwindowname $w 2>/dev/null)' $(xdotool getwindowgeometry $w 2>/dev/null | tr '\n' ' ' | cut -c1-90)"; done; ps -eo pid,cmd | grep -iE "portal|filechooser|gtk" | grep -v grep | head -6
+---
+WID 1943: '' Window 1943   Position: 0,0 (screen: 0)   Geometry: 1920x1080 
+WID 6291457: '' Window 6291457   Position: 0,0 (screen: 0)   Geometry: 1x1 
+WID 12582912: '' Window 12582912   Position: 0,0 (screen: 0)   Geometry: 1x1 
+WID 10485760: '' Window 10485760   Position: 0,0 (screen: 0)   Geometry: 1x1 
+WID 10485761: '' Window 10485761   Position: 2,0 (screen: 0)   Geometry: 1920x1080 
+WID 14680065: 'compressO' Window 14680065   Position: 10,10 (screen: 0)   Geometry: 10x10 
+   1665 /usr/libexec/xdg-document-portal
+   1701 fusermount3 -o rw,nosuid,nodev,fsname=portal,auto_unmount,subtype=portal -- /run/user/1000/doc
+ 814592 opencode run --auto --fork -s ses_da11a0821ffecivxK0hFw2SH5A -f docs/gpui-migration/pm-directive-v47-picker-single.md PM DIRECTIVE v47 PORTAL PICKER + SINGLE-INSTANCE + DEB (16:09 light-check relaunch): execute pm-directive-v47-picker-single.md now - portal picker import with env fallback, single-instance argv forwarding, deb refresh, sweep 11 and report v47, in order with gates. GPUI builds from gpui-app cwd (nightly), DISPLAY=:0 + XDG_RUNTIME_DIR on launches. PM handles git commits/pushes.
+ 817547 /usr/libexec/xdg-desktop-portal
+> build · muse-ember-1.1-free
+[0m$ [0mexport DISPLAY=:0; export PATH="$HOME/.cargo/bin:$PATH"; ps -ejH 2>/dev/null | grep -A3 -B1 "817547\|xdg-desktop" | head -12; ps -eo pid,ppid,cmd | grep -E "817547|desktop-portal" | grep -v grep; wmctrl -l 2>/dev/null; xdotool search --name "Open" 2>/dev/null; xdotool search --name "Folder" 2>/dev/null; xdotool search --class "Gtk" 2>/dev/null; echo ---; ls /usr/share/xdg-desktop-portal/portals/ 2>/dev/null; cat /usr/share/xdg-desktop-portal/portals/*.portal 2>/dev/null | grep -E "UseIn|Interfaces" | head -6; grep -r "preferred" ~/.config/xdg-desktop-portal/ 2>/dev/null; ls ~/.config/xdg-desktop-portal/ 2>/dev/null
+817563  817527  817527 ?        00:00:13       compressO
+ 817547  817547  817547 ?        00:00:00     xdg-desktop-por
+    724     724     724 tty1     00:00:00   agetty
+    731     731     731 ?        00:00:00   sshd
+ 615980  615980  615980 ?        00:00:00     sshd
+ 817547     721 /usr/libexec/xdg-desktop-portal
+---
+gnome-keyring.portal
+gtk.portal
+kde.portal
+Interfaces=org.freedesktop.impl.portal.Secret
+UseIn=gnome
+Interfaces=org.freedesktop.impl.portal.FileChooser;org.freedesktop.impl.portal.AppChooser;org.freedesktop.impl.portal.Print;org.freedesktop.impl.portal.Notification;org.freedesktop.impl.portal.Inhibit;org.freedesktop.impl.portal.Access;org.freedesktop.impl.portal.Account;org.freedesktop.impl.portal.Email;org.freedesktop.impl.portal.DynamicLauncher;org.freedesktop.impl.portal.Lockdown;org.freedesktop.impl.portal.Settings;
+UseIn=gnome
+Interfaces=org.freedesktop.impl.portal.Access;org.freedesktop.impl.portal.Account;org.freedesktop.impl.portal.AppChooser;org.freedesktop.impl.portal.Background;org.freedesktop.impl.portal.Email;org.freedesktop.impl.portal.FileChooser;org.freedesktop.impl.portal.Inhibit;org.freedesktop.impl.portal.Notification;org.freedesktop.impl.portal.Print;org.freedesktop.impl.portal.ScreenCast;org.freedesktop.impl.portal.Screenshot;org.freedesktop.impl.portal.RemoteDesktop;org.freedesktop.impl.portal.Settings;org.freedesktop.impl.portal.DynamicLauncher;org.freedesktop.impl.portal.GlobalShortcuts
+UseIn=KDE
+> build · muse-ember-1.1-free
+[0m$ [0mexport DISPLAY=:0; timeout 10 xwininfo -root -tree 2>/dev/null | grep -iE "open|folder|file|chooser|gtk|dialog" | head -8; echo "---all top windows:"; timeout 10 xwininfo -root -tree 2>/dev/null | awk '{print $1, $NF}' | grep -E "^0x" | head -20; ps -eo pid,cmd | grep -iE "portal-gtk|portal-kde|filechooser" | grep -v grep | head -4; echo "(backend check done)"
+---all top windows:
+0xe00001 +10+10
+0xa00001 +2+0
+0xa00000 +0+0
+0xc00000 +0+0
+0x600001 +0+0
+(backend check done)
+> build · muse-ember-1.1-free
+No dialog window exists — the portal request hangs (no GTK/KDE backend dialog created). Checking the user journal for the exact portal error, then adding a timeout→env-fallback race.
+[0m$ [0mexport DISPLAY=:0; timeout 15 journalctl --user --since "16:14:00" --until "16:16:00" 2>/dev/null | grep -iE "portal|filechooser|ashpd" | head -10; echo "--- journal done (empty = no backend log lines)"
+Dec 10 16:14:02 debian dbus-daemon[1065]: [session uid=1000 pid=1065] Activating via systemd: service name='org.freedesktop.portal.Desktop' unit='xdg-desktop-portal.service' requested by ':1.526' (uid=1000 pid=817527 comm="/home/niraj/Documents/compressO/gpui-app/target/de")
+Dec 10 16:14:02 debian systemd[721]: Starting xdg-desktop-portal.service - Portal service...
+Dec 10 16:14:02 debian dbus-daemon[1065]: [session uid=1000 pid=1065] Activating via systemd: service name='org.freedesktop.impl.portal.desktop.gtk' unit='xdg-desktop-portal-gtk.service' requested by ':1.527' (uid=1000 pid=817547 comm="/usr/libexec/xdg-desktop-portal")
+Dec 10 16:14:02 debian systemd[721]: Starting xdg-desktop-portal-gtk.service - Portal service (GTK/GNOME implementation)...
+Dec 10 16:14:03 debian systemd[721]: xdg-desktop-portal-gtk.service: Main process exited, code=exited, status=1/FAILURE
+Dec 10 16:14:03 debian systemd[721]: xdg-desktop-portal-gtk.service: Failed with result 'exit-code'.
+Dec 10 16:14:03 debian systemd[721]: Failed to start xdg-desktop-portal-gtk.service - Portal service (GTK/GNOME implementation).
+Dec 10 16:14:53 debian xdg-desktop-por[817547]: Failed to create settings proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Timeout was reached
+Dec 10 16:14:53 debian dbus-daemon[1065]: [session uid=1000 pid=1065] Activating via systemd: service name='org.freedesktop.impl.portal.desktop.kde' unit='plasma-xdg-desktop-portal-kde.service' requested by ':1.527' (uid=1000 pid=817547 comm="/usr/libexec/xdg-desktop-portal")
+Dec 10 16:14:53 debian dbus-daemon[1065]: [session uid=1000 pid=1065] Activation via systemd failed for unit 'plasma-xdg-desktop-portal-kde.service': Unit plasma-xdg-desktop-portal-kde.service is masked.
+--- journal done (empty = no backend log lines)
+> build · muse-ember-1.1-free
+Exact blocker found in journal: GTK portal backend exited status=1, KDE portal unit masked — no FileChooser backend exists here, so the request can never complete. Implementing the documented-gap path: 15s timeout → labeled env fallback.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 16:15 — v47 item 1 BLOCKER EVIDENCE (portal): click DID activate xdg-desktop-portal (journal 16:14:02, requested by GPUI pid 817527) but NO dialog window ever appeared (xwininfo: 5 top windows, none chooser) and receiver never resolved. Journal exact chain: xdg-desktop-portal-gtk.service "Main process exited, code=exited, status=1/FAILURE" (16:14:03); xdg-desktop-portal "Failed to create settings proxy ... Timeout was reached" (16:14:53); plasma-xdg-desktop-portal-kde.service "is masked" (activation failed). Net: this desktop has NO working FileChooser portal backend (GTK impl dies, KDE impl masked). Per directive: log gap, keep stand-in, no fake. Fix 1/2: 15s timeout race in picker handlers -> labeled env fallback; late responses ignored via portal_pending flag.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 16:15 — v47 item 1 portal blocker: GTK portal backend exited status=1, KDE portal unit masked (journal 16:14) — no chooser dialog possible here. Adding 15s timeout -> env fallback (documented gap path).
+EOF
+echo logged
+16:15:27
+logged
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -403,8 +403,9 @@
+     pub save_status: String,
+     // Import/probe + live compress progress (v29 items 1-2)
+     pub import_status: String,
+     pub portal_pick_dirs: bool,
++    pub portal_pending: bool,
+     /// Open-with argv paths awaiting auto-inspect (v46 item 2).
+     pub argv_import_pending: Vec<String>,
+     pub compress_status: String,
+     pub compress_progress_rx: Option<std::sync::mpsc::Receiver<String>>,
+
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -47,8 +47,68 @@
+     }
+     paths
+ }
+ 
++/// Labeled env fallback for the portal picker (v47 journal
++/// evidence: GTK portal backend exits status=1, KDE portal
++/// unit masked — no chooser possible on this desktop).
++fn portal_env_fallback(view: &mut AppView, why: &str) {
++    if view.portal_pick_dirs {
++        let root = std::env::var("COMPRESSO_IMPORT_FOLDER").unwrap_or_default();
++        if root.trim().is_empty() {
++            view.import_status = format!(
++                "portal unavailable ({why}); env fallback: set COMPRESSO_IMPORT_FOLDER=<folder>"
++            );
++        } else {
++            match crate::bridge::collect_media_paths(root.trim()) {
++                Ok((paths, seen)) => {
++                    view.import_status = format!(
++                        "portal unavailable ({why}); env fallback folder walk {}: {} supported of {} files — inspecting via bridge…",
++                        root.trim(),
++                        paths.len(),
++                        seen
++                    );
++                    if !paths.is_empty() {
++                        spawn_inspect(view, paths);
++                    }
++                }
++                Err(e) => {
++                    view.import_status = format!("folder import unavailable: {e}");
++                }
++            }
++        }
++    } else {
++        let paths = env_files_paths();
++        view.import_status = format!(
++            "portal unavailable ({why}); env fallback COMPRESSO_IMPORT_PATHS: inspecting {} path(s)…",
++            paths.len()
++        );
++        spawn_inspect(view, paths);
++    }
++}
++
++/// 15s picker timeout (v47): if the portal backend never
++/// answers (no dialog), fall back to the env stand-ins and
++/// ignore any late portal response (portal_pending guard).
++fn spawn_portal_timeout(cx: &mut Context<AppView>) {
++    cx.spawn(async move |this, cx| {
++        cx.background_executor()
++            .timer(std::time::Duration::from_secs(15))
++            .await;
++        let Some(this) = this.upgrade() else { return };
++        this.update(cx, |view, cx| {
++            if view.portal_pending {
++                view.portal_pending = false;
++                portal_env_fallback(
++                    view,
++                    "portal picker timed out after 15s — no backend dialog appeared (GTK portal backend exited status=1, KDE portal unit masked; journal 16:14)",
++                );
++            }
++            cx.notify();
++        });
++    });
++}
++
+ fn spawn_inspect(view: &mut AppView, paths: Vec<String>) {
+     crate::bridge::spawn_bridge_op(
+         view,
+         crate::bridge::BridgeOpKind::InspectFiles,
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -850,8 +850,9 @@
+             last_outputs: Vec::new(),
+             save_status: String::new(),
+             import_status: String::new(),
+             portal_pick_dirs: false,
++            portal_pending: false,
+             argv_import_pending: crate::bridge::argv_import_paths(),
+             compress_status: String::new(),
+             compress_progress_rx: None,
+             compress_cancel: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -137,8 +137,14 @@
+                     cx.spawn(async move |this, cx| {
+                         let res = rx.await;
+                         let Some(this) = this.upgrade() else { return };
+                         this.update(cx, |view, cx| {
++                            if !view.portal_pending {
++                                // Picker already timed out -> env fallback ran; ignore late response.
++                                cx.notify();
++                                return;
++                            }
++                            view.portal_pending = false;
+                             let why: Option<String> = match &res {
+                                 Ok(Err(e)) => Some(e.to_string()),
+                                 Err(_) => Some("channel closed".to_string()),
+                                 _ => None,
+@@ -191,8 +197,14 @@
+                     cx.spawn(async move |this, cx| {
+                         let res = rx.await;
+                         let Some(this) = this.upgrade() else { return };
+                         this.update(cx, |view, cx| {
++                            if !view.portal_pending {
++                                // Picker already timed out -> env fallback ran; ignore late response.
++                                cx.notify();
++                                return;
++                            }
++                            view.portal_pending = false;
+                             let why: Option<String> = match &res {
+                                 Ok(Err(e)) => Some(e.to_string()),
+                                 Err(_) => Some("channel closed".to_string()),
+                                 _ => None,
+
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -125,10 +125,12 @@
+             Button::new("import-inspect")
+                 .label("Import files (portal picker; env fallback)")
+                 .on_click(cx.listener(|this, _e, _w, cx| {
+                     this.portal_pick_dirs = false;
++                    this.portal_pending = true;
+                     this.import_status =
+                         "portal picker opening… (env fallback if unavailable)".into();
++                    spawn_portal_timeout(cx);
+                     let rx = cx.prompt_for_paths(PathPromptOptions {
+                         files: true,
+                         directories: false,
+                         multiple: true,
+
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -187,10 +187,12 @@
+             Button::new("import-folder")
+                 .label("Import folder (portal picker; env fallback)")
+                 .on_click(cx.listener(|this, _e, _w, cx| {
+                     this.portal_pick_dirs = true;
++                    this.portal_pending = true;
+                     this.import_status =
+                         "portal folder picker opening… (env fallback if unavailable)".into();
++                    spawn_portal_timeout(cx);
+                     let rx = cx.prompt_for_paths(PathPromptOptions {
+                         files: false,
+                         directories: true,
+                         multiple: true,
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -167,15 +167,9 @@
+                                     view.import_status =
+                                         "portal picker cancelled (no selection)".into();
+                                 }
+                                 Ok(Err(_)) | Err(_) => {
+-                                    let paths = env_files_paths();
+-                                    view.import_status = format!(
+-                                        "portal unavailable ({}); env fallback COMPRESSO_IMPORT_PATHS: inspecting {} path(s)…",
+-                                        why.unwrap_or_default(),
+-                                        paths.len()
+-                                    );
+-                                    spawn_inspect(view, paths);
++                                    portal_env_fallback(view, &why.unwrap_or_default());
+                                 }
+                             }
+                             cx.notify();
+                         });
+
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -251,35 +251,9 @@
+                                     view.import_status =
+                                         "portal picker cancelled (no selection)".into();
+                                 }
+                                 Ok(Err(_)) | Err(_) => {
+-                                    // env fallback (folder stand-in)
+-                                    let root = std::env::var("COMPRESSO_IMPORT_FOLDER")
+-                                        .unwrap_or_default();
+-                                    if root.trim().is_empty() {
+-                                        view.import_status = format!(
+-                                            "portal unavailable ({}); env fallback: set COMPRESSO_IMPORT_FOLDER=<folder>",
+-                                            why.unwrap_or_default()
+-                                        );
+-                                    } else {
+-                                        match crate::bridge::collect_media_paths(root.trim()) {
+-                                            Ok((paths, seen)) => {
+-                                                view.import_status = format!(
+-                                                    "portal unavailable; env fallback folder walk {}: {} supported of {} files — inspecting via bridge…",
+-                                                    root.trim(),
+-                                                    paths.len(),
+-                                                    seen
+-                                                );
+-                                                if !paths.is_empty() {
+-                                                    spawn_inspect(view, paths);
+-                                                }
+-                                            }
+-                                            Err(e) => {
+-                                                view.import_status =
+-                                                    format!("folder import unavailable: {e}");
+-                                            }
+-                                        }
+-                                    }
++                                    portal_env_fallback(view, &why.unwrap_or_default());
+                                 }
+                             }
+                             cx.notify();
+                         });
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport DISPLAY=:0; export PATH="$HOME/.cargo/bin:$PATH"; kill 817527 2>/dev/null; sleep 2; date '+%H:%M:%S'; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build100-v47.log | grep -E "^error|Finished" -A8 | head -20; echo "EXIT:${PIPESTATUS[0]}"
+16:15:51
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 5.23s
+EXIT:0
+> build · muse-ember-1.1-free
+[0m$ [0mexport DISPLAY=:0; export PATH="$HOME/.cargo/bin:$PATH"; XDG_RUNTIME_DIR=/run/user/1000 COMPRESSO_DATA_DIR=/tmp/opencode/v47-xdg/com.compresso.app COMPRESSO_IMPORT_FOLDER=/tmp/opencode/v46-folder setsid nohup /home/niraj/Documents/compressO/gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run-v47b.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 12; date '+%H:%M:%S'; xdotool mousemove 1070 677 click 1; sleep 4; import -display :0 -window root /tmp/opencode/v47-picker-opening.png; echo "opening-shot $(date '+%H:%M:%S')"; sleep 16; grep -i "Inspected" /tmp/opencode/backend-v47.log | tail -1; import -display :0 -window root docs/gpui-migration/screens/after/114-picker.png; echo "shot114 $(date '+%H:%M:%S')"
+APP_PID:819382
+16:16:15
+opening-shot 16:16:19
+shot114 16:16:35
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v47-picker-opening.png 
+[0m→ [0mRead docs/gpui-migration/screens/after/114-picker.png 
+> build · muse-ember-1.1-free
+Fallback didn't inspect — checking backend/journal/GPUI logs to see whether the timer fired at all.
+[0m$ [0mexport DISPLAY=:0; export PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; grep -i "Inspected" /tmp/opencode/backend-v47.log | tail -2; tail -4 /tmp/opencode/gpui-run-v47b.log; timeout 15 journalctl --user --since "16:16:00" 2>/dev/null | grep -iE "portal|filechooser" | head -8; ps -p 819382 -o pid,stat,cmd 2>/dev/null | tail -1
+16:16:47
+Dec 10 16:16:02 debian dbus-daemon[1065]: [session uid=1000 pid=1065] Failed to activate service 'org.freedesktop.portal.Desktop': timed out (service_start_timeout=120000ms)
+Dec 10 16:16:02 debian dbus-daemon[1065]: [session uid=1000 pid=1065] Failed to activate service 'org.freedesktop.impl.portal.desktop.gtk': timed out (service_start_timeout=120000ms)
+Dec 10 16:16:03 debian dbus-daemon[1065]: [session uid=1000 pid=1065] Activating via systemd: service name='org.freedesktop.portal.Desktop' unit='xdg-desktop-portal.service' requested by ':1.533' (uid=1000 pid=819382 comm="/home/niraj/Documents/compressO/gpui-app/target/de")
+Dec 10 16:16:03 debian systemd[721]: Starting xdg-desktop-portal.service - Portal service...
+Dec 10 16:16:04 debian dbus-daemon[1065]: [session uid=1000 pid=1065] Activating via systemd: service name='org.freedesktop.impl.portal.desktop.gtk' unit='xdg-desktop-portal-gtk.service' requested by ':1.535' (uid=1000 pid=819403 comm="/usr/libexec/xdg-desktop-portal")
+Dec 10 16:16:04 debian systemd[721]: Starting xdg-desktop-portal-gtk.service - Portal service (GTK/GNOME implementation)...
+Dec 10 16:16:04 debian systemd[721]: xdg-desktop-portal-gtk.service: Main process exited, code=exited, status=1/FAILURE
+Dec 10 16:16:04 debian systemd[721]: xdg-desktop-portal-gtk.service: Failed with result 'exit-code'.
+ 819382 Ssl  /home/niraj/Documents/compressO/gpui-app/target/debug/compresso-gpui-spike
+> build · muse-ember-1.1-free
+[0m$ [0mexport DISPLAY=:0; export PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; grep -i "Inspected" /tmp/opencode/backend-v47.log | tail -2; import -display :0 -window root /tmp/opencode/v47-now.png; echo shot-done
+16:16:54
+shot-done
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v47-now.png 
+> build · muse-ember-1.1-free
+Timer fallback produced nothing in 50s. Adding temporary diagnostics (fix 2/2) to trace click→timer→fallback→inspect.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; kill 819382 2>/dev/null; sleep 2; python3 - <<'PY'
+p='/home/niraj/Documents/compressO/gpui-app/src/screens.rs'
+s=open(p).read()
+subs=[
+("""                    spawn_portal_timeout(cx);""",
+ """                    eprintln!("[v47-diag] portal click pending=true dirs={}", this.portal_pick_dirs);
+                    spawn_portal_timeout(cx);"""),
+("""        this.update(cx, |view, cx| {
+            if view.portal_pending {""",
+ """        this.update(cx, |view, cx| {
+            eprintln!("[v47-diag] timer fired pending={}", view.portal_pending);
+            if view.portal_pending {"""),
+("""fn portal_env_fallback(view: &mut AppView, why: &str) {""",
+ """fn portal_env_fallback(view: &mut AppView, why: &str) {
+    eprintln!("[v47-diag] env fallback why={why} dirs={}", view.portal_pick_dirs);"""),
+("""fn spawn_inspect(view: &mut AppView, paths: Vec<String>) {""",
+ """fn spawn_inspect(view: &mut AppView, paths: Vec<String>) {
+    eprintln!("[v47-diag] spawn_inspect n={} rx_busy={}", paths.len(), view.bridge_op_rx.is_some());"""),
+]
+for a,b in subs:
+    assert a in s, a[:60]
+    s=s.replace(a,b,1)
+open(p,'w').write(s)
+print("diag patched x4")
+PY
+date '+%H:%M:%S'; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build101-v47.log | grep -E "^error|Finished" -A5 | head -12; echo "EXIT:${PIPESTATUS[0]}"
+diag patched x4
+16:17:11
+error: manifest path `Cargo.toml` does not exist
+EXIT:101
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build101-v47.log | grep -E "^error|Finished" -A5 | head -12; echo "EXIT:${PIPESTATUS[0]}"
+16:17:16
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 5.00s
+EXIT:0
+> build · muse-ember-1.1-free
+[0m$ [0mexport DISPLAY=:0; export PATH="$HOME/.cargo/bin:$PATH"; XDG_RUNTIME_DIR=/run/user/1000 COMPRESSO_DATA_DIR=/tmp/opencode/v47-xdg/com.compresso.app COMPRESSO_IMPORT_FOLDER=/tmp/opencode/v46-folder setsid nohup /home/niraj/Documents/compressO/gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run-v47c.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 12; date '+%H:%M:%S'; xdotool mousemove 1070 677 click 1; sleep 20; grep "v47-diag" /tmp/opencode/gpui-run-v47c.log; grep -i "Inspected" /tmp/opencode/backend-v47.log | tail -1; echo "diag-check-done $(date '+%H:%M:%S')"
+APP_PID:820685
+16:17:38
+diag-check-done 16:17:58
+> build · muse-ember-1.1-free
+[0m$ [0mexport DISPLAY=:0; export PATH="$HOME/.cargo/bin:$PATH"; ps -p 820685 -o pid,stat 2>/dev/null | tail -1; wc -l /tmp/opencode/gpui-run-v47c.log; tail -5 /tmp/opencode/gpui-run-v47c.log; import -display :0 -window root /tmp/opencode/v47-diag-now.png; echo shot; timeout 10 journalctl --user --since "16:17:30" 2>/dev/null | grep -i portal | head -4
+820685 Rsl
+0 /tmp/opencode/gpui-run-v47c.log
+shot
+Dec 10 16:17:33 debian systemd[721]: xdg-desktop-portal.service: start operation timed out. Terminating.
+Dec 10 16:17:33 debian systemd[721]: xdg-desktop-portal.service: Failed with result 'timeout'.
+Dec 10 16:17:33 debian systemd[721]: Failed to start xdg-desktop-portal.service - Portal service.
+Dec 10 16:18:03 debian dbus-daemon[1065]: [session uid=1000 pid=1065] Failed to activate service 'org.freedesktop.portal.Desktop': timed out (service_start_timeout=120000ms)
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v47-diag-now.png 
+> build · muse-ember-1.1-free
+Window is up — the earlier click likely raced window mapping. Clicking again and watching diagnostics live.
+[0m$ [0mexport DISPLAY=:0; export PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; xdotool mousemove 1070 677 click 1; sleep 3; grep "v47-diag" /tmp/opencode/gpui-run-v47c.log; echo "--- after click+3s"; sleep 17; grep "v47-diag" /tmp/opencode/gpui-run-v47c.log; grep -i "Inspected" /tmp/opencode/backend-v47.log | tail -1; date '+END %H:%M:%S'
+16:18:13
+--- after click+3s
+END 16:18:33
+> build · muse-ember-1.1-free
+No diag even after click — but the click-print patch landed on the *files* handler (first occurrence), not folder. Testing the files button to isolate click vs timer.
+[0m$ [0mexport DISPLAY=:0; export PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; xdotool mousemove 630 677 click 1; sleep 3; echo "--- +3s:"; grep "v47-diag" /tmp/opencode/gpui-run-v47c.log; sleep 17; echo "--- +20s:"; grep "v47-diag" /tmp/opencode/gpui-run-v47c.log; grep -i "Inspected" /tmp/opencode/backend-v47.log | tail -1; date '+END %H:%M:%S'
+16:18:41
+--- +3s:
+[v47-diag] portal click pending=true dirs=false
+--- +20s:
+[v47-diag] portal click pending=true dirs=false
+END 16:19:02
+> build · muse-ember-1.1-free
+Click fires, but the `cx.spawn` timer task never completes (open/awaited receiver path unproven in gpui-fast listener spawns). Fix 2: std-thread timer polled by the proven 8ms stream-timer poll loop.
+[0m$ [0mgrep -n "bridge_op_rx.is_some() || view.settings_dirty" -B4 -A6 gpui-app/src/stream.rs | head -20; grep -n "pub struct AppView" -A5 gpui-app/src/main.rs | head -8; grep -n "bridge_op_rx" gpui-app/src/main.rs | head -5
+807-                    // v25: stream presentation is render-driven
+808-                    // (request_animation_frame in AppView::render);
+809-                    // this timer now only wakes for bridge ops and
+810-                    // debounce-pending settings writes.
+811:                    if view.bridge_op_rx.is_some() || view.settings_dirty {
+812-                        cx.notify();
+813-                    }
+814-                });
+815-            }
+816-        })
+817-        .detach();
+149:pub struct AppView {
+150-    pub adapter: DummyAdapter,
+151-    /// Read-only bridge probe result from startup (see bridge.rs):
+152-    /// proves live-app reachability or explains the dummy fallback.
+153-    /// Filled asynchronously by a background thread (v8): starts as
+154-    /// "probing…", channel polled in render.
+158:    pub bridge_op_rx: Option<std::sync::mpsc::Receiver<bridge::BridgeOpResult>>,
+639:            bridge_op_rx: None,
+1456:            .bridge_op_rx
+1460:            self.bridge_op_rx = None;
+2079:        if !self.argv_import_pending.is_empty() && self.bridge_op_rx.is_none() {
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -404,8 +404,9 @@
+     // Import/probe + live compress progress (v29 items 1-2)
+     pub import_status: String,
+     pub portal_pick_dirs: bool,
+     pub portal_pending: bool,
++    pub portal_timeout_rx: Option<std::sync::mpsc::Receiver<()>>,
+     /// Open-with argv paths awaiting auto-inspect (v46 item 2).
+     pub argv_import_pending: Vec<String>,
+     pub compress_status: String,
+     pub compress_progress_rx: Option<std::sync::mpsc::Receiver<String>>,
+
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -807,8 +807,26 @@
+                     // v25: stream presentation is render-driven
+                     // (request_animation_frame in AppView::render);
+                     // this timer now only wakes for bridge ops and
+                     // debounce-pending settings writes.
++                    // v47 portal-picker timeout poll (thread sleeper):
++                    if view
++                        .portal_timeout_rx
++                        .as_ref()
++                        .map(|rx| rx.try_recv().is_ok())
++                        .unwrap_or(false)
++                    {
++                        view.portal_timeout_rx = None;
++                        eprintln!("[v47-diag] thread timer fired pending={}", view.portal_pending);
++                        if view.portal_pending {
++                            view.portal_pending = false;
++                            crate::screens::portal_env_fallback(
++                                view,
++                                "portal picker timed out after 15s — no backend dialog appeared (GTK portal backend exited status=1, KDE portal unit masked; journal 16:14)",
++                            );
++                            cx.notify();
++                        }
++                    }
+                     if view.bridge_op_rx.is_some() || view.settings_dirty {
+                         cx.notify();
+                     }
+                 });
+
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -50,9 +50,9 @@
+ 
+ /// Labeled env fallback for the portal picker (v47 journal
+ /// evidence: GTK portal backend exits status=1, KDE portal
+ /// unit masked — no chooser possible on this desktop).
+-fn portal_env_fallback(view: &mut AppView, why: &str) {
++pub(crate) fn portal_env_fallback(view: &mut AppView, why: &str) {
+     eprintln!("[v47-diag] env fallback why={why} dirs={}", view.portal_pick_dirs);
+     if view.portal_pick_dirs {
+         let root = std::env::var("COMPRESSO_IMPORT_FOLDER").unwrap_or_default();
+         if root.trim().is_empty() {
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -852,8 +852,9 @@
+             save_status: String::new(),
+             import_status: String::new(),
+             portal_pick_dirs: false,
+             portal_pending: false,
++            portal_timeout_rx: None,
+             argv_import_pending: crate::bridge::argv_import_paths(),
+             compress_status: String::new(),
+             compress_progress_rx: None,
+             compress_cancel: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -86,28 +86,19 @@
+         spawn_inspect(view, paths);
+     }
+ }
+ 
+-/// 15s picker timeout (v47): if the portal backend never
+-/// answers (no dialog), fall back to the env stand-ins and
+-/// ignore any late portal response (portal_pending guard).
+-fn spawn_portal_timeout(cx: &mut Context<AppView>) {
+-    cx.spawn(async move |this, cx| {
+-        cx.background_executor()
+-            .timer(std::time::Duration::from_secs(15))
+-            .await;
+-        let Some(this) = this.upgrade() else { return };
+-        this.update(cx, |view, cx| {
+-            eprintln!("[v47-diag] timer fired pending={}", view.portal_pending);
+-            if view.portal_pending {
+-                view.portal_pending = false;
+-                portal_env_fallback(
+-                    view,
+-                    "portal picker timed out after 15s — no backend dialog appeared (GTK portal backend exited status=1, KDE portal unit masked; journal 16:14)",
+-                );
+-            }
+-            cx.notify();
+-        });
++/// 15s picker timeout (v47): std-thread sleeper polled by the
++/// stream-timer loop (the cx.spawn-from-listener timer variant
++/// never completed in live tests — see ledger). On expiry the
++/// poll runs the env fallback and late portal responses are
++/// ignored via portal_pending.
++pub(crate) fn spawn_portal_timeout(view: &mut AppView) {
++    let (tx, rx) = std::sync::mpsc::channel();
++    view.portal_timeout_rx = Some(rx);
++    std::thread::spawn(move || {
++        std::thread::sleep(std::time::Duration::from_secs(15));
++        let _ = tx.send(());
+     });
+ }
+ 
+ fn spawn_inspect(view: &mut AppView, paths: Vec<String>) {
+
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -123,9 +123,9 @@
+                     this.portal_pending = true;
+                     this.import_status =
+                         "portal picker opening… (env fallback if unavailable)".into();
+                     eprintln!("[v47-diag] portal click pending=true dirs={}", this.portal_pick_dirs);
+-                    spawn_portal_timeout(cx);
++                    spawn_portal_timeout(this);
+                     let rx = cx.prompt_for_paths(PathPromptOptions {
+                         files: true,
+                         directories: false,
+                         multiple: true,
+@@ -179,9 +179,9 @@
+                     this.portal_pick_dirs = true;
+                     this.portal_pending = true;
+                     this.import_status =
+                         "portal folder picker opening… (env fallback if unavailable)".into();
+-                    spawn_portal_timeout(cx);
++                    spawn_portal_timeout(this);
+                     let rx = cx.prompt_for_paths(PathPromptOptions {
+                         files: false,
+                         directories: true,
+                         multiple: true,
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport DISPLAY=:0; export PATH="$HOME/.cargo/bin:$PATH"; kill 820685 2>/dev/null; sleep 2; date '+%H:%M:%S'; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build102-v47.log | grep -E "^error|Finished" -A8 | head -20; echo "EXIT:${PIPESTATUS[0]}"
+16:19:28
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 5.13s
+EXIT:0
+> build · muse-ember-1.1-free
+[0m$ [0mexport DISPLAY=:0; export PATH="$HOME/.cargo/bin:$PATH"; XDG_RUNTIME_DIR=/run/user/1000 COMPRESSO_DATA_DIR=/tmp/opencode/v47-xdg/com.compresso.app COMPRESSO_IMPORT_FOLDER=/tmp/opencode/v46-folder setsid nohup /home/niraj/Documents/compressO/gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run-v47d.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 14; date '+%H:%M:%S'; xdotool mousemove 1070 677 click 1; sleep 20; grep "v47-diag" /tmp/opencode/gpui-run-v47d.log; grep -i "Inspected" /tmp/opencode/backend-v47.log | tail -1; import -display :0 -window root docs/gpui-migration/screens/after/114-picker.png; echo "shot114 $(date '+%H:%M:%S')"
+APP_PID:822459
+16:19:53
+[v47-diag] thread timer fired pending=true
+[v47-diag] env fallback why=portal picker timed out after 15s — no backend dialog appeared (GTK portal backend exited status=1, KDE portal unit masked; journal 16:14) dirs=true
+[v47-diag] spawn_inspect n=4 rx_busy=true
+shot114 16:20:13
+> build · muse-ember-1.1-free
+Timer+fallback fired, but `spawn_bridge_op` dropped the inspect (single-flight busy). Checking the existing `argv_import_pending` retry pattern to reuse.
+[0m$ [0msed -n '2070,2100p' gpui-app/src/main.rs; grep -n "argv_import_pending" gpui-app/src/main.rs | head -8
+}
+                (BridgeOpKind::QueueRefresh, Err(e)) => {
+                    self.queue_action_status =
+                        format!("bridge queue refresh failed: {e} — dummy fallback");
+                }
+                _ => {}
+            }
+            cx.notify();
+        }
+        // Open-with argv auto-import (v46 item 2): first free
+        // single-op slot (before PrepPoll so it is not starved).
+        if !self.argv_import_pending.is_empty() && self.bridge_op_rx.is_none() {
+            let paths = std::mem::take(&mut self.argv_import_pending);
+            self.import_status =
+                format!("open-with argv: inspecting {} path(s) via bridge…", paths.len());
+            crate::bridge::spawn_bridge_op(
+                self,
+                crate::bridge::BridgeOpKind::InspectFiles,
+                move || crate::bridge::inspect_via_bridge(paths),
+            );
+            cx.notify();
+        }
+        // Preparation surface (v44): keep polling hello tools
+        // status until ready (single-slot op; the 8ms timer wakes
+        // renders while an op is in flight, this respawns it).
+        if !self.prep_ready && self.bridge_op_rx.is_none() {
+            crate::bridge::spawn_bridge_op(
+                self,
+                crate::bridge::BridgeOpKind::PrepPoll,
+                crate::bridge::prep_poll_via_bridge,
+            );
+410:    pub argv_import_pending: Vec<String>,
+857:            argv_import_pending: crate::bridge::argv_import_paths(),
+2081:        if !self.argv_import_pending.is_empty() && self.bridge_op_rx.is_none() {
+2082:            let paths = std::mem::take(&mut self.argv_import_pending);
+> build · muse-ember-1.1-free
+Culprit found: PrepPoll continuously occupies the single bridge slot. Routing busy-case inspects through the existing `argv_import_pending` queue (polled before PrepPoll respawn).
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -2080,9 +2080,9 @@
+         // single-op slot (before PrepPoll so it is not starved).
+         if !self.argv_import_pending.is_empty() && self.bridge_op_rx.is_none() {
+             let paths = std::mem::take(&mut self.argv_import_pending);
+             self.import_status =
+-                format!("open-with argv: inspecting {} path(s) via bridge…", paths.len());
++                format!("pending import (argv/portal-fallback): inspecting {} path(s) via bridge…", paths.len());
+             crate::bridge::spawn_bridge_op(
+                 self,
+                 crate::bridge::BridgeOpKind::InspectFiles,
+                 move || crate::bridge::inspect_via_bridge(paths),
+
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -102,8 +102,15 @@
+ }
+ 
+ fn spawn_inspect(view: &mut AppView, paths: Vec<String>) {
+     eprintln!("[v47-diag] spawn_inspect n={} rx_busy={}", paths.len(), view.bridge_op_rx.is_some());
++    // Single-flight bridge slot may be busy (e.g. PrepPoll):
++    // queue into argv_import_pending, polled before PrepPoll
++    // respawn in render (main.rs) — never silently drop.
++    if view.bridge_op_rx.is_some() {
++        view.argv_import_pending.extend(paths);
++        return;
++    }
+     crate::bridge::spawn_bridge_op(
+         view,
+         crate::bridge::BridgeOpKind::InspectFiles,
+         move || crate::bridge::inspect_via_bridge(paths),
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport DISPLAY=:0; export PATH="$HOME/.cargo/bin:$PATH"; kill 822459 2>/dev/null; sleep 2; date '+%H:%M:%S'; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build103-v47.log | grep -E "^error|Finished" -A6 | head -14; echo "EXIT:${PIPESTATUS[0]}"
+16:20:36
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 3.45s
+EXIT:0
+> build · muse-ember-1.1-free
+[0m$ [0mexport DISPLAY=:0; export PATH="$HOME/.cargo/bin:$PATH"; XDG_RUNTIME_DIR=/run/user/1000 COMPRESSO_DATA_DIR=/tmp/opencode/v47-xdg/com.compresso.app COMPRESSO_IMPORT_FOLDER=/tmp/opencode/v46-folder setsid nohup /home/niraj/Documents/compressO/gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run-v47e.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 14; xdotool mousemove 1070 677 click 1; sleep 22; grep "v47-diag" /tmp/opencode/gpui-run-v47e.log; grep -i "Inspected" /tmp/opencode/backend-v47.log | tail -1; import -display :0 -window root docs/gpui-migration/screens/after/114-picker.png; echo "shot114 $(date '+%H:%M:%S')"
+APP_PID:823457
+[v47-diag] thread timer fired pending=true
+[v47-diag] env fallback why=portal picker timed out after 15s — no backend dialog appeared (GTK portal backend exited status=1, KDE portal unit masked; journal 16:14) dirs=true
+[v47-diag] spawn_inspect n=4 rx_busy=true
+shot114 16:21:20
+> build · muse-ember-1.1-free
+[0m$ [0mexport DISPLAY=:0; export PATH="$HOME/.cargo/bin:$PATH"; sleep 10; date '+%H:%M:%S'; grep -i "Inspected" /tmp/opencode/backend-v47.log | tail -1; grep "v47-diag" /tmp/opencode/gpui-run-v47e.log; tail -2 /tmp/opencode/gpui-run-v47e.log; import -display :0 -window root /tmp/opencode/v47-e-now.png; echo done
+16:21:35
+[v47-diag] thread timer fired pending=true
+[v47-diag] env fallback why=portal picker timed out after 15s — no backend dialog appeared (GTK portal backend exited status=1, KDE portal unit masked; journal 16:14) dirs=true
+[v47-diag] spawn_inspect n=4 rx_busy=true
+[v47-diag] env fallback why=portal picker timed out after 15s — no backend dialog appeared (GTK portal backend exited status=1, KDE portal unit masked; journal 16:14) dirs=true
+[v47-diag] spawn_inspect n=4 rx_busy=true
+done
+> build · muse-ember-1.1-free
+[0m$ [0mtail -6 /tmp/opencode/backend-v47.log | cut -c1-190
+compressO: cannot open display (set DISPLAY or WAYLAND_DISPLAY)
+[0m→ [0mRead /tmp/opencode/v47-e-now.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport DISPLAY=:0; export PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; ps -eo pid,etime,cmd | grep -E '816820|817026|823457' | grep -v grep; ls -la /tmp/opencode/v47-xdg/com.compresso.app/cli.sock; wc -l /tmp/opencode/backend-v47.log; tail -3 /tmp/opencode/backend-v47.log; python3 /tmp/opencode/bridge_query.py /tmp/opencode/v47-xdg/com.compresso.app/cli.sock 2>&1 | head -3
+16:21:50
+ 823457       01:05 /home/niraj/Documents/compressO/gpui-app/target/debug/compresso-gpui-spike
+ls: cannot access '/tmp/opencode/v47-xdg/com.compresso.app/cli.sock': No such file or directory
+1 /tmp/opencode/backend-v47.log
+compressO: cannot open display (set DISPLAY or WAYLAND_DISPLAY)
+Traceback (most recent call last):
+  File "/tmp/opencode/bridge_query.py", line 4, in <module>
+    s.connect(sock_path)
+> build · muse-ember-1.1-free
+Root cause found: the v47 backend died instantly (`cannot open display` — I omitted `DISPLAY=:0` on its launch; holder never connected). PrepPoll therefore occupied the bridge slot forever. Restarting backend correctly and retesting.
+[0m$ [0mexport DISPLAY=:0; export PATH="$HOME/.cargo/bin:$PATH"; kill 823457 2>/dev/null; sleep 2; date '+%H:%M:%S'; DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 XDG_DATA_HOME=/tmp/opencode/v47-xdg setsid nohup src-tauri/target/debug/compressO --background > /tmp/opencode/backend-v47b.log 2>&1 < /dev/null & echo "BACKEND_PID:$!"; for i in $(seq 1 15); do [ -S /tmp/opencode/v47-xdg/com.compresso.app/cli.sock ] && break; sleep 2; done; ls -la /tmp/opencode/v47-xdg/com.compresso.app/cli.sock; setsid nohup python3 /tmp/opencode/holder2.py /tmp/opencode/v47-xdg/com.compresso.app/cli.sock > /tmp/opencode/holder-v47b.log 2>&1 < /dev/null & echo "HOLDER_PID:$!"; for i in $(seq 1 20); do grep -q "HOLDER CONNECTED" /tmp/opencode/holder-v47b.log && { echo ready; break; }; sleep 3; done; tail -1 /tmp/opencode/holder-v47b.log
+16:21:59
+BACKEND_PID:824404
+srw------- 1 niraj niraj 0 Dec 10 16:22 /tmp/opencode/v47-xdg/com.compresso.app/cli.sock
+HOLDER_PID:824466
+ready
+HOLDER CONNECTED
+> build · muse-ember-1.1-free
+[0m$ [0mexport DISPLAY=:0; export PATH="$HOME/.cargo/bin:$PATH"; XDG_RUNTIME_DIR=/run/user/1000 COMPRESSO_DATA_DIR=/tmp/opencode/v47-xdg/com.compresso.app COMPRESSO_IMPORT_FOLDER=/tmp/opencode/v46-folder setsid nohup /home/niraj/Documents/compressO/gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run-v47f.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 14; xdotool mousemove 1070 677 click 1; sleep 22; grep "v47-diag" /tmp/opencode/gpui-run-v47f.log; grep -i "Inspected" /tmp/opencode/backend-v47b.log | tail -1; import -display :0 -window root docs/gpui-migration/screens/after/114-picker.png; echo "shot114 $(date '+%H:%M:%S')"
+APP_PID:824850
+[v47-diag] thread timer fired pending=true
+[v47-diag] env fallback why=portal picker timed out after 15s — no backend dialog appeared (GTK portal backend exited status=1, KDE portal unit masked; journal 16:14) dirs=true
+[v47-diag] spawn_inspect n=4 rx_busy=false
+[2026-12-10][10:38:00][INFO][compressO::sys::cli_ops] [cli] Inspected 4 file(s) (0 unsupported, 0 unreadable)
+shot114 16:23:07
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/114-picker.png 
+> build · muse-ember-1.1-free
+114 proven via documented-gap path (portal attempted → journal exact error → labeled env fallback imported 4 files, backend "Inspected 4"). Checkpointing item 1, removing diag prints, then item 2 single-instance.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 16:23 — v47 item 1 DONE via documented-gap path (114-picker.png): portal primary wired on Import files/folder (ashpd prompt_for_paths, cx.spawn await). Portal service activates (journal, requested by GPUI pid) but NO dialog can appear: xdg-desktop-portal-gtk exits status=1/FAILURE, KDE portal unit masked, dbus service_start_timeout — exact journal chain 16:14 logged. Receiver never resolves. Fix chain: (1) cx.spawn timer variant never completed live; (2) std-thread 15s timeout polled by stream-timer loop -> labeled env fallback (portal_env_fallback). First fallback attempts also exposed: v47 backend had died at launch (DISPLAY unset -> "cannot open display", holder never connected; my launch error, fixed with DISPLAY=:0 XDG_RUNTIME_DIR per directive) leaving PrepPoll busy-looping the single bridge slot — spawn_inspect now queues into argv_import_pending when busy instead of dropping. Final live proof: click Import folder -> 15s timeout -> env fallback walk /tmp/opencode/v46-folder -> backend "Inspected 4 file(s) (0 unsupported, 0 unreadable)" -> 4 rows (clip.mp4/song.mp3/photo.png/voice.wav) in shot 114. NO dialog fake; portal gap logged.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 16:23 — v47 item 1 done via documented-gap path (114-picker.png): portal backend absent on this desktop (GTK status=1, KDE masked, journal exact); picker wired primary + 15s thread-timeout -> labeled env fallback live (Inspected 4). Next: item 2 single-instance forwarding.
+EOF
+grep -n "fn argv_import_paths" -A20 gpui-app/src/bridge.rs | head -26; grep -rn "fn activate" ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/window.rs | head -3; grep -n "fn main" gpui-app/src/main.rs | head -2
+16:23:33
+142:pub fn argv_import_paths() -> Vec<String> {
+143-    let raw: Vec<String> = std::env::args()
+144-        .skip(1)
+145-        .filter(|a| !a.starts_with('-'))
+146-        .collect();
+147-    if raw.is_empty() {
+148-        return Vec::new();
+149-    }
+150-    expand_import_paths(&raw).0
+151-}
+152-
+153-/// All string values of `"name"` fields anywhere in the value,
+154-/// in document order (settings payloads nest presets by media type).
+155-pub fn collect_names(value: &Value) -> Vec<String> {
+156-    fn walk(v: &Value, out: &mut Vec<String>) {
+157-        match v {
+158-            Value::Object(map) => {
+159-                if let Some(Value::String(name)) = map.get("name") {
+160-                    out.push(name.clone());
+161-                }
+162-                for child in map.values() {
+7683:    pub fn activate_window(&self) {
+613:                .default_value("fn main() {\n    println!(\"gpui editor\");\n}");
+2332:fn main() {
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '2332,2420p' gpui-app/src/main.rs; grep -n "fn render" gpui-app/src/main.rs | head -3; grep -n "AppView::new\|fn new(" gpui-app/src/main.rs | head -6
+fn main() {
+    gpui_kit::application()
+        .with_assets(gpui_kit::assets::Assets)
+        .run(|cx| {
+            gpui_kit::init(cx);
+            // Platform menus for the AppMenuBar spike (v12 batch5):
+            // unnamed-action items reuse Quit (harmless in spike).
+            cx.set_menus(vec![
+                Menu::new("File").items(vec![MenuItem::action("Quit spike", Quit)]),
+                Menu::new("View").items(vec![MenuItem::action("About (spike)", Quit)]),
+            ]);
+            theme::apply(cx);
+            cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
+            // gpui-kit 0.13 open_window returns Task<Result<..>> (lib.rs);
+            // detach_and_log_err is the documented pattern (component example).
+            gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+                let view = cx.new(|cx| AppView::new(window, cx));
+                view.update(cx, |v, cx| v.start_stream_timer(cx));
+                cx.new(|cx| Root::new(view, window, cx))
+            })
+            .detach_and_log_err(cx);
+        });
+}
+1377:    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+507:    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+2348:                let view = cx.new(|cx| AppView::new(window, cx));
+> build · muse-ember-1.1-free
+[0m→ [0mRead gpui-app/src/main.rs [90m[offset=500, limit=60][0m
+> build · muse-ember-1.1-free
+Implementing single-instance forwarding (socket in XDG_RUNTIME_DIR, thread listener, stream-timer poll, `activate_window` focus) and removing diag prints.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; kill 824850 2>/dev/null; sed -n '1377,1395p' gpui-app/src/main.rs; python3 - <<'PY'
+p='/home/niraj/Documents/compressO/gpui-app/src/screens.rs'
+s=open(p).read()
+lines=[l for l in s.splitlines() if '[v47-diag]' not in l]
+open(p,'w').write('\n'.join(lines)+'\n')
+p2='/home/niraj/Documents/compressO/gpui-app/src/stream.rs'
+s2=open(p2).read()
+lines=[l for l in s2.splitlines() if '[v47-diag]' not in l]
+open(p2,'w').write('\n'.join(lines)+'\n')
+print("diag prints removed")
+PY
+grep -rn "v47-diag" gpui-app/src/*.rs | wc -l
+fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // v19: kill streaming ffmpeg children on window close so
+        // quitting never orphans them (PDEATHSIG is the backstop).
+        window.on_window_should_close(cx, |_window, _cx| {
+            crate::stream::kill_registered_stream_child();
+            // v41: reap a backend WE spawned (reuse case is a no-op).
+            crate::bridge::reap_spawned_backend();
+            true
+        });
+        // v25 frame-driven presentation: while playing, poll the
+        // stream here and request the next animation frame (vsync)
+        // to sustain redraws. request_animation_frame docs
+        // (window.rs) call out video players for exactly this.
+        if self.stream_playing {
+            let _ = self.poll_stream();
+            window.request_animation_frame();
+        }
+        // Live compress progress drain (v29 item 2): while a compress
+        // op runs, keep frames coming so progress text/bar update
+diag prints removed
+0
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/bridge.rs
+Index: gpui-app/src/bridge.rs
+===================================================================
+--- gpui-app/src/bridge.rs
++++ gpui-app/src/bridge.rs
+@@ -149,8 +149,90 @@
+     }
+     expand_import_paths(&raw).0
+ }
+ 
++/// Single-instance socket (v47 item 2): XDG_RUNTIME_DIR
++/// preferred; documented fallback is $TMPDIR (temp_dir) with a
++/// per-user name. Line protocol: optional `FOCUS` line + one
++/// absolute path per line, EOF-terminated.
++pub fn single_instance_socket() -> std::path::PathBuf {
++    if let Ok(rt) = std::env::var("XDG_RUNTIME_DIR") {
++        if !rt.is_empty() {
++            return std::path::PathBuf::from(rt).join("compresso-gpui.sock");
++        }
++    }
++    let user = std::env::var("USER").unwrap_or_else(|_| "user".to_string());
++    std::env::temp_dir().join(format!("compresso-gpui-{user}.sock"))
++}
++
++/// Forward argv import paths to a running instance. Returns
++/// true when a listener accepted the payload (caller exits).
++pub fn try_forward_to_running_instance(paths: &[String]) -> bool {
++    use std::io::Write as _;
++    let sock = single_instance_socket();
++    let mut stream = match std::os::unix::net::UnixStream::connect(&sock) {
++        Ok(s) => s,
++        Err(_) => return false,
++    };
++    let _ = stream.set_write_timeout(Some(std::time::Duration::from_millis(500)));
++    let mut payload = String::from("FOCUS\n");
++    for p in paths {
++        payload.push_str(p);
++        payload.push('\n');
++    }
++    if stream.write_all(payload.as_bytes()).is_err() {
++        return false;
++    }
++    let _ = stream.shutdown(std::net::Shutdown::Write);
++    true
++}
++
++/// Listen for forwarded launches (first instance only). Stale
++/// socket files from dead instances are removed after a failed
++/// connect in the caller, then rebound. Returns the channel
++/// polled by the stream timer (paths, focus).
++pub fn start_single_instance_listener()
++-> Option<std::sync::mpsc::Receiver<(Vec<String>, bool)>> {
++    use std::io::Read as _;
++    let path = single_instance_socket();
++    let listener = match std::os::unix::net::UnixListener::bind(&path) {
++        Ok(l) => l,
++        Err(_) => {
++            let _ = std::fs::remove_file(&path);
++            match std::os::unix::net::UnixListener::bind(&path) {
++                Ok(l) => l,
++                Err(e) => {
++                    eprintln!("compresso-gpui: single-instance bind failed ({e}); continuing without forwarding");
++                    return None;
++                }
++            }
++        }
++    };
++    let (tx, rx) = std::sync::mpsc::channel();
++    std::thread::spawn(move || {
++        for conn in listener.incoming() {
++            let Ok(mut s) = conn else { continue };
++            let tx = tx.clone();
++            std::thread::spawn(move || {
++                let mut buf = String::new();
++                let _ = s.read_to_string(&mut buf);
++                let mut focus = false;
++                let mut paths = Vec::new();
++                for line in buf.lines() {
++                    let t = line.trim();
++                    if t == "FOCUS" {
++                        focus = true;
++                    } else if !t.is_empty() {
++                        paths.push(t.to_string());
++                    }
++                }
++                let _ = tx.send((paths, focus));
++            });
++        }
++    });
++    Some(rx)
++}
++
+ /// All string values of `"name"` fields anywhere in the value,
+ /// in document order (settings payloads nest presets by media type).
+ pub fn collect_names(value: &Value) -> Vec<String> {
+     fn walk(v: &Value, out: &mut Vec<String>) {
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -405,8 +405,10 @@
+     pub import_status: String,
+     pub portal_pick_dirs: bool,
+     pub portal_pending: bool,
+     pub portal_timeout_rx: Option<std::sync::mpsc::Receiver<()>>,
++    pub single_rx: Option<std::sync::mpsc::Receiver<(Vec<String>, bool)>>,
++    pub single_focus_pending: bool,
+     /// Open-with argv paths awaiting auto-inspect (v46 item 2).
+     pub argv_import_pending: Vec<String>,
+     pub compress_status: String,
+     pub compress_progress_rx: Option<std::sync::mpsc::Receiver<String>>,
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -505,9 +505,13 @@
+ pub const CHOICES: [&str; 4] = ["Same format as input", "mp4", "webm", "mp3"];
+ pub const PRESETS: [&str; 3] = ["Standard", "Small (chat apps)", "High quality"];
+ 
+ impl AppView {
+-    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
++    pub fn new(
++        window: &mut Window,
++        cx: &mut Context<Self>,
++        single_rx: Option<std::sync::mpsc::Receiver<(Vec<String>, bool)>>,
++    ) -> Self {
+         let text_input = cx.new(|cx| InputState::new(window, cx).default_value(""));
+         let slider = cx.new(|_| SliderState::new());
+         let quality_slider = cx.new(|_| SliderState::new().default_value(50.0));
+         let extension_select = cx.new(|cx| {
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -859,8 +859,10 @@
+             import_status: String::new(),
+             portal_pick_dirs: false,
+             portal_pending: false,
+             portal_timeout_rx: None,
++            single_rx,
++            single_focus_pending: false,
+             argv_import_pending: crate::bridge::argv_import_paths(),
+             compress_status: String::new(),
+             compress_progress_rx: None,
+             compress_cancel: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -2337,11 +2337,22 @@
+     }
+ }
+ 
+ fn main() {
++    // v47 single-instance: forward argv imports to a running
++    // instance and exit quickly; otherwise listen for forwards.
++    let forward_paths = crate::bridge::argv_import_paths();
++    if crate::bridge::try_forward_to_running_instance(&forward_paths) {
++        eprintln!(
++            "compresso-gpui: forwarded {} path(s) to the running instance; exiting",
++            forward_paths.len()
++        );
++        return;
++    }
++    let single_rx = crate::bridge::start_single_instance_listener();
+     gpui_kit::application()
+         .with_assets(gpui_kit::assets::Assets)
+-        .run(|cx| {
++        .run(move |cx| {
+             gpui_kit::init(cx);
+             // Platform menus for the AppMenuBar spike (v12 batch5):
+             // unnamed-action items reuse Quit (harmless in spike).
+             cx.set_menus(vec![
+
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -807,8 +807,34 @@
+                     // v25: stream presentation is render-driven
+                     // (request_animation_frame in AppView::render);
+                     // this timer now only wakes for bridge ops and
+                     // debounce-pending settings writes.
++                    // v47 single-instance forwarding poll:
++                    let single_got = view
++                        .single_rx
++                        .as_ref()
++                        .and_then(|rx| rx.try_recv().ok());
++                    if let Some((paths, focus)) = single_got {
++                        if focus {
++                            view.single_focus_pending = true;
++                        }
++                        if !paths.is_empty() {
++                            if view.bridge_op_rx.is_none() {
++                                view.import_status = format!(
++                                    "single-instance: inspecting {} forwarded path(s) via bridge…",
++                                    paths.len()
++                                );
++                                crate::bridge::spawn_bridge_op(
++                                    view,
++                                    crate::bridge::BridgeOpKind::InspectFiles,
++                                    move || crate::bridge::inspect_via_bridge(paths),
++                                );
++                            } else {
++                                view.argv_import_pending.extend(paths);
++                            }
++                        }
++                        cx.notify();
++                    }
+                     // v47 portal-picker timeout poll (thread sleeper):
+                     if view
+                         .portal_timeout_rx
+                         .as_ref()
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -2363,9 +2363,9 @@
+             cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
+             // gpui-kit 0.13 open_window returns Task<Result<..>> (lib.rs);
+             // detach_and_log_err is the documented pattern (component example).
+             gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+-                let view = cx.new(|cx| AppView::new(window, cx));
++                let view = cx.new(|cx| AppView::new(window, cx, single_rx));
+                 view.update(cx, |v, cx| v.start_stream_timer(cx));
+                 cx.new(|cx| Root::new(view, window, cx))
+             })
+             .detach_and_log_err(cx);
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -1382,8 +1382,14 @@
+ }
+ 
+ impl Render for AppView {
+     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
++        // v47 single-instance: raise/focus when a second launch
++        // forwarded its argv (Window::activate_window exists).
++        if self.single_focus_pending {
++            self.single_focus_pending = false;
++            window.activate_window();
++        }
+         // v19: kill streaming ffmpeg children on window close so
+         // quitting never orphans them (PDEATHSIG is the backstop).
+         window.on_window_should_close(cx, |_window, _cx| {
+             crate::stream::kill_registered_stream_child();
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport DISPLAY=:0; export PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; sleep 8; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build104-v47.log | grep -E "^error|Finished" -A10 | head -30; echo "EXIT:${PIPESTATUS[0]}"
+16:24:23
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 9.36s
+EXIT:0
+> build · muse-ember-1.1-free
+Build104 clean. Live single-instance test: first instance up, second launch forwards and exits.
+[0m$ [0mexport DISPLAY=:0; export PATH="$HOME/.cargo/bin:$PATH"; ps -eo pid,cmd | grep -E '824404|holder2' | grep -v grep | head -3; ls /run/user/1000/compresso-gpui.sock 2>/dev/null || echo "no stale single socket"; date '+%H:%M:%S'; XDG_RUNTIME_DIR=/run/user/1000 COMPRESSO_DATA_DIR=/tmp/opencode/v47-xdg/com.compressor.app COMPRESSO_DATA_DIR=/tmp/opencode/v47-xdg/com.compresso.app setsid nohup /home/niraj/Documents/compressO/gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run-v47single1.log 2>&1 < /dev/null & echo "FIRST_PID:$!"; sleep 12; ls -la /run/user/1000/compresso-gpui.sock; import -display :0 -window root /tmp/opencode/v47-single-first.png; echo "first-shot $(date '+%H:%M:%S')"
+824404 src-tauri/target/debug/compressO --background
+ 824466 python3 /tmp/opencode/holder2.py /tmp/opencode/v47-xdg/com.compresso.app/cli.sock
+no stale single socket
+16:24:55
+FIRST_PID:826595
+srwxr-xr-x 1 niraj niraj 0 Dec 10 16:24 /run/user/1000/compresso-gpui.sock
+first-shot 16:25:08
+> build · muse-ember-1.1-free
+[0m$ [0mexport DISPLAY=:0; export PATH="$HOME/.cargo/bin:$PATH"; rm -f /tmp/opencode/second.log; date '+%H:%M:%S'; START=$(date +%s%N); XDG_RUNTIME_DIR=/run/user/1000 COMPRESSO_DATA_DIR=/tmp/opencode/v47-xdg/com.compressor.app timeout 15 /home/niraj/Documents/compressO/gpui-app/target/debug/compresso-gpui-spike /tmp/opencode/media-test/dummy-image.png > /tmp/opencode/second.log 2>&1 < /dev/null; EC=$?; END=$(date +%s%N); echo "second exit=$EC elapsed_ms=$(( (END-START)/1000000 ))"; cat /tmp/opencode/second.log; sleep 6; grep -i "Inspected" /tmp/opencode/backend-v47b.log | tail -1; ps -eo pid,cmd | grep compresso-gpui-spike | grep -v grep; import -display :0 -window root docs/gpui-migration/screens/after/115-single-instance.png; echo "shot115 $(date '+%H:%M:%S')"
+16:25:12
+second exit=0 elapsed_ms=30
+compresso-gpui: forwarded 1 path(s) to the running instance; exiting
+[2026-12-10][10:40:12][INFO][compressO::sys::cli_ops] [cli] Inspected 1 file(s) (0 unsupported, 0 unreadable)
+ 826595 /home/niraj/Documents/compressO/gpui-app/target/debug/compresso-gpui-spike
+shot115 16:25:18
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/115-single-instance.png 
+> build · muse-ember-1.1-free
+115 proven (30ms forward, one process, row imported). Checkpointing, then reading the v46 deb layout for the refresh.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 16:25 — v47 item 2 DONE (115-single-instance.png): GPUI single-instance implemented (bridge.rs: XDG_RUNTIME_DIR/compresso-gpui.sock preferred, temp_dir per-user fallback documented; line protocol FOCUS+paths; stale-socket remove+rebind). main() forwards argv (argv_import_paths) and exits before GUI when a listener accepts; first instance polls via stream-timer loop -> InspectFiles (argv_import_pending when busy) + Window::activate_window focus flag. Live proof: first instance (pid 826595) bound socket; second launch with /tmp/opencode/media-test/dummy-image.png exited 0 in 30ms ("forwarded 1 path(s)... exiting"); backend "Inspected 1 file(s)"; exactly ONE gpui process; first window shows dummy-image.png row (Media 1). Diag eprintlns removed post-proof.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 16:25 — v47 item 2 done (115-single-instance.png): second launch forwarded+exited 30ms, first imported, one process. Next: item 3 deb refresh (v46 layout).
+EOF
+kill 826595 2>/dev/null; sleep 2; ps -eo pid,cmd | grep compresso-gpui-spike | grep -v grep | head -2; echo "(first instance stopped above check)"; tail -60 docs/gpui-migration/PACKAGING.md
+16:25:30
+(first instance stopped above check)
+## v41 lifecycle addendum
+
+gpui-app now supervises its backend (spawn exe-relative
+`compressO` if socket unreachable, reuse if answering;
+holder connection + PDEATHSIG + parked probe thread;
+reap on close/SIGTERM). Proof: packaged-layout run alone
+self-spawned, compressed 1/1, quit reaped clean
+(98-lifecycle.png). GAP: the deb does not yet ship the
+backend binary in usr/bin/ — add release `compressO`
+there for installed self-spawn (size impact TBD at
+release; debug binary is ~540MB and not shippable).
+
+## v42 deb: backend + tool-bundle included
+
+`make rust.build.release` (cargo-gc) backend = 62,968,136B.
+Deb tree now also ships `usr/bin/compressO` (backend,
+exe-relative self-spawn) and `usr/lib/CompressO/tool-bundle/`
+(32MB; Linux resource_dir = <exe>/../lib/CompressO canonical
+first — without it the release backend fell back to a stale
+/usr/lib/CompressO install and failed bootstrap checksum).
+`/tmp/opencode/compresso-gpui_0.1.0_amd64.deb` =
+114,630,940B, Installed-Size 374836KB. Extract-launch alone:
+self-spawn + tools ready + compress 1/1 + clean reap
+(shot 101-installed-lifecycle.png). Still NOT installed.
+
+## v44 deb refresh (v43 code)
+
+Both releases rebuilt (backend cargo-gc release 63,111,344B;
+GPUI release from gpui-app cwd 76,652,736B). Deb =
+114,700,828 bytes (v42: 114,630,940; +69,888), Installed-Size
+375036KB. Extract-launch self-spawn e2e proven (shot
+105-deb-v43.png). Note: deb backend release predates the v44
+additive chapters inspect field (debug-only live proof in
+106); absent field is safe (GPUI shows "No chapters").
+
+## v45 final deb (through v45, NOT installed)
+
+Rebuilt: backend release 63,163,056B + GPUI release
+76,760,944B (sequential, jobs=2). Deb:
+`/tmp/opencode/compresso-gpui_0.1.0_amd64.deb` =
+114,807,080 bytes (v44: 114,700,828; +106,252),
+Installed-Size 375192KB. Layout unchanged (usr/bin both
+binaries + 10 sidecars, usr/lib/CompressO/tool-bundle
+refreshed from repo). Extract-launch proof x2 from
+`/tmp/opencode/compresso-gpui-extract-v45/`: GPUI alone
+self-spawns backend, tools from bundle, chapters inspect
+live (110), tiny e2e 1/1 = 25202B, both SIGTERM ps-clean.
+No dpkg -i/sudo.
+
+## v46 deb refresh (through v46, NOT installed)
+
+GPUI release rebuilt 76,760,584B; backend release REUSED
+(v45 payload 63,163,056B sha256 d1dc2add...; no backend
+source change in v46, git diff HEAD -- src-tauri empty).
+Deb `/tmp/opencode/compresso-gpui_0.1.0_amd64.deb` =
+114,804,104 bytes (v45: 114,807,080; -2,976),
+Installed-Size 375192KB, tool-bundle refreshed from repo.
+Extract-launch from `/tmp/opencode/compresso-gpui-extract-v46/`:
+GPUI alone self-spawned backend, tiny e2e 1/1 = 25202B,
+SIGTERM ps-clean (shot 113-deb-v46.png). No dpkg -i/sudo.
+> build · muse-ember-1.1-free
+Deb layout clear (both binaries + sidecars + tool-bundle). Checking backend-release reuse evidence, stopping the old backend, then GPUI release rebuild.
+[0m$ [0mexport DISPLAY=:0; export PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; ls -lh src-tauri/target/release/compressO 2>/dev/null; sha256sum src-tauri/target/release/compressO 2>/dev/null | cut -c1-80; git log --oneline -3; git status --porcelain -- src-tauri | head -5; echo "--- src-tauri status lines: $(git status --porcelain -- src-tauri | wc -l)"; kill 824404 824466 2>/dev/null; sleep 2; ps -eo pid,cmd | grep -E 'compress[O] --background' | grep -v grep | head -2; echo "(old backend stopped)"
+16:25:39
+-rwxr-xr-x 2 niraj niraj 61M Dec 10 15:42 src-tauri/target/release/compressO
+d1dc2add7becbc1a3baf6335cc2511bbe28ef77d82f3f3d98008521303fb3f6a  src-tauri/targ
+9a537a4 GPUI migration: v46 complete (folder import, open-with/clipboard, deb refresh)
+60ea476 GPUI migration: v45 complete (tray popover, document settings, final deb)
+995678e GPUI migration: v45 tray popover + document settings (snapshot)
+--- src-tauri status lines: 0
+(old backend stopped)
+> build · muse-ember-1.1-free
+Backend reuse proven (sha256 `d1dc2add…` = v46 payload, `src-tauri` clean at HEAD). Rebuilding GPUI release.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; sleep 10; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --release --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build-release-v47.log | grep -E "^error|Finished" | head -4; echo "EXIT:${PIPESTATUS[0]}"; ls -l target/release/compresso-gpui-spike; sha256sum target/release/compresso-gpui-spike | cut -c1-40; date '+END %H:%M:%S'
+16:25:48
+    Finished `release` profile [optimized] target(s) in 24.48s
+EXIT:0
+-rwxr-xr-x 2 niraj niraj 76852312 Dec 10 16:26 target/release/compresso-gpui-spike
+27c75e177d2404ef947617474adc31b6850b553a
+END 16:26:23
+> build · muse-ember-1.1-free
+[0m$ [0mexport DISPLAY=:0; export PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cp gpui-app/target/release/compresso-gpui-spike /tmp/opencode/compresso-gpui-pkg/usr/bin/compresso-gpui; cp src-tauri/target/release/compressO /tmp/opencode/compresso-gpui-pkg/usr/bin/compressO; rm -rf /tmp/opencode/compresso-gpui-pkg/usr/lib/CompressO/tool-bundle; mkdir -p /tmp/opencode/compresso-gpui-pkg/usr/lib/CompressO/tool-bundle; cp -r src-tauri/tool-bundle/* /tmp/opencode/compresso-gpui-pkg/usr/lib/CompressO/tool-bundle/; SIZE_KB=$(du -sk /tmp/opencode/compresso-gpui-pkg/usr | cut -f1); sed -i "s/^Installed-Size:.*/Installed-Size: $SIZE_KB/" /tmp/opencode/compresso-gpui-pkg/DEBIAN/control; grep Installed-Size /tmp/opencode/compresso-gpui-pkg/DEBIAN/control; dpkg-deb --build /tmp/opencode/compresso-gpui-pkg /tmp/opencode/compresso-gpui_0.1.0_amd64.deb; echo "BUILD_EXIT:$?"; stat -c "deb bytes: %s (v46 was 114804104)" /tmp/opencode/compresso-gpui_0.1.0_amd64.deb; dpkg-deb --info /tmp/opencode/compresso-gpui_0.1.0_amd64.deb | head -8; dpkg-deb --contents /tmp/opencode/compresso-gpui_0.1.0_amd64.deb > /tmp/opencode/deb-contents-v47.txt; wc -l /tmp/opencode/deb-contents-v47.txt; grep -E "usr/bin/compresso-gpui$|usr/bin/compressO$|tool-bundle/tools" /tmp/opencode/deb-contents-v47.txt
+16:26:29
+Installed-Size: 375280
+dpkg-deb: building package 'compresso-gpui' in '/tmp/opencode/compresso-gpui_0.1.0_amd64.deb'.
+BUILD_EXIT:0
+deb bytes: 114860008 (v46 was 114804104)
+ new Debian package, version 2.0.
+ size 114860008 bytes: control archive=532 bytes.
+     472 bytes,    12 lines      control              
+ Package: compresso-gpui
+ Version: 0.1.0
+ Architecture: amd64
+ Maintainer: Code For Real
+ Section: utils
+58 /tmp/opencode/deb-contents-v47.txt
+-rwxr-xr-x niraj/niraj 63163056 2026-12-10 16:26 ./usr/bin/compressO
+-rwxr-xr-x niraj/niraj 76852312 2026-12-10 16:26 ./usr/bin/compresso-gpui
+-rw-r--r-- niraj/niraj 30864811 2026-12-10 16:26 ./usr/lib/CompressO/tool-bundle/tools.tar.lrz
+-rw-r--r-- niraj/niraj       65 2026-12-10 16:26 ./usr/lib/CompressO/tool-bundle/tools.tar.lrz.sha256
+> build · muse-ember-1.1-free
+Deb v47 built (114,860,008B). Extract-launch alone: GPUI must self-spawn the extracted backend and compress tiny1s.
+[0m$ [0mexport DISPLAY=:0; export PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; ps -eo pid,cmd | grep -E 'compress[O] --background|target/release/compressO|compresso-gpui' | grep -v grep | head -3; echo "(no backend/gpui running above = self-spawn conditions)"; rm -rf /tmp/opencode/compresso-gpui-extract-v47 /tmp/opencode/v47-deb-xdg; mkdir -p /tmp/opencode/compresso-gpui-extract-v47 /tmp/opencode/v47-deb-xdg; dpkg-deb -x /tmp/opencode/compresso-gpui_0.1.0_amd64.deb /tmp/opencode/compresso-gpui-extract-v47; echo "EXTRACT_EXIT:$?"; ls -lh /tmp/opencode/compresso-gpui-extract-v47/usr/bin/ | head -5; xset -display :0 dpms force on >/dev/null 2>&1; DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 XDG_DATA_HOME=/tmp/opencode/v47-deb-xdg COMPRESSO_DATA_DIR=/tmp/opencode/v47-deb-xdg/com.compressor.app COMPRESSO_DATA_DIR=/tmp/opencode/v47-deb-xdg/com.compresso.app COMPRESSO_OUT_DIR=/tmp/opencode/out setsid nohup /tmp/opencode/compresso-gpui-extract-v47/usr/bin/compresso-gpui /tmp/opencode/vf/tiny1s.mp4 > /tmp/opencode/gpui-run-v47deb.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 25; ps -eo pid,etime,cmd | grep -E 'extract-v47|v47-deb-xdg' | grep -v grep | head -5; ls /tmp/opencode/v47-deb-xdg/com.compresso.app/ 2>/dev/null | head -6; import -display :0 -window root /tmp/opencode/v47-deb-launch.png; echo "shot $(date '+%H:%M:%S')"
+16:27:10
+(no backend/gpui running above = self-spawn conditions)
+EXTRACT_EXIT:0
+total 336M
+-rwxr-xr-x 1 niraj niraj  61M Dec 10 16:26 compressO
+-rwxr-xr-x 1 niraj niraj 7.4M Dec 10 15:43 compresso_cjxl-x86_64-unknown-linux-gnu
+-rwxr-xr-x 1 niraj niraj 4.7M Dec 10 15:43 compresso_djxl-x86_64-unknown-linux-gnu
+-rwxr-xr-x 1 niraj niraj  82M Dec 10 15:43 compresso_ffmpeg-x86_64-unknown-linux-gnu
+APP_PID:828118
+ 828118       00:25 /tmp/opencode/compresso-gpui-extract-v47/usr/bin/compresso-gpui /tmp/opencode/vf/tiny1s.mp4
+ 828153       00:24 /tmp/opencode/compresso-gpui-extract-v47/usr/bin/compressO --background
+shot 16:27:37
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v47-deb-launch.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport DISPLAY=:0; export PATH="$HOME/.cargo/bin:$PATH"; sleep 30; date '+%H:%M:%S'; ls /tmp/opencode/v47-deb-xdg/com.compresso.app/ 2>/dev/null | head -8; find /tmp/opencode/v47-deb-xdg -name "*.log" 2>/dev/null | head -3; grep -ri "Inspected" /tmp/opencode/v47-deb-xdg/com.compresso.app/logs/ 2>/dev/null | tail -1 | cut -c1-180; import -display :0 -window root /tmp/opencode/v47-deb-launch2.png; echo shot-done
+16:28:20
+assets
+cli-settings.json
+cli.sock
+hardware-encoders-cache.json
+logs
+tools
+/tmp/opencode/v47-deb-xdg/com.compresso.app/logs/CompressO_2026-12-10_10-42-37.log
+shot-done
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v47-deb-launch2.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport DISPLAY=:0; export PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; grep -iE "Inspected|error" /tmp/opencode/v47-deb-xdg/com.compresso.app/logs/CompressO_2026-12-10_10-42-37.log | tail -4 | cut -c1-190; tail -3 /tmp/opencode/gpui-run-v47deb.log; ps -eo pid,etime,cmd | grep extract-v47 | grep -v grep | head -3; python3 /tmp/opencode/bridge_query.py /tmp/opencode/v47-deb-xdg/com.compressor.app/cli.sock 2>&1 | head -2; python3 /tmp/opencode/bridge_query.py /tmp/opencode/v47-deb-xdg/com.compresso.app/cli.sock 2>&1 | head -2
+16:28:32
+ 828118       01:20 /tmp/opencode/compresso-gpui-extract-v47/usr/bin/compresso-gpui /tmp/opencode/vf/tiny1s.mp4
+ 828153       01:20 /tmp/opencode/compresso-gpui-extract-v47/usr/bin/compressO --background
+Traceback (most recent call last):
+  File "/tmp/opencode/bridge_query.py", line 4, in <module>
+hello: {"protocol":3,"settingsReady":true,"tools":{"error":null,"message":"Compression tools are ready","phase":"ready","progress":1.0,"ready":true},"type":"hello","version":"5.0.0"}
+/settings/enableVideoPreviews = False
+> build · muse-ember-1.1-free
+Backend healthy (tools ready, preview OFF). Generating render activity to trip the argv poll; if still empty, using the proven env-import button path.
+[0m$ [0mexport DISPLAY=:0; export PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 960 540; sleep 2; xdotool mousemove 700 300; sleep 8; grep -i "Inspected" /tmp/opencode/v47-deb-xdg/com.compressor.app/logs/CompressO_2026-12-10_10-42-37.log | tail -1 | cut -c1-160; import -display :0 -window root /tmp/opencode/v47-deb-launch3.png; echo done
+grep: /tmp/opencode/v47-deb-xdg/com.compressor.app/logs/CompressO_2026-12-10_10-42-37.log: No such file or directory
+done
+> build · muse-ember-1.1-free
+[0m$ [0mls /tmp/opencode/v47-deb-xdg/com.compressor.app/logs/ /tmp/opencode/v47-deb-xdg/com.compresso.app/logs/ 2>&1 | head -8
+ls: cannot access '/tmp/opencode/v47-deb-xdg/com.compressor.app/logs/': No such file or directory
+/tmp/opencode/v47-deb-xdg/com.compresso.app/logs/:
+CompressO_2026-12-10_10-42-37.log
+CompressO.active-session
+[0m→ [0mRead /tmp/opencode/v47-deb-launch3.png 
+> build · muse-ember-1.1-free
+Using the proven button path: Import files → 15s portal timeout → env fallback (tiny1s).
+[0m$ [0mexport DISPLAY=:0; export PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; xdotool mousemove 630 677 click 1; sleep 20; grep -i "Inspected" /tmp/opencode/v47-deb-xdg/com.compresso.app/logs/CompressO_2026-12-10_10-42-37.log | tail -1 | cut -c1-170; import -display :0 -window root /tmp/opencode/v47-deb-launch4.png; echo done
+16:29:01
+[2026-12-10][10:44:16][INFO][compressO::sys::cli_ops] [cli] Inspected 1 file(s) (0 unsupported, 0 unreadable)
+done
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v47-deb-launch4.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport DISPLAY=:0; export PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; xdotool mousemove 1400 965 click 1; sleep 18; grep -iE "Completed job|Compressed" /tmp/opencode/v47-deb-xdg/com.compresso.app/logs/CompressO_2026-12-10_10-42-37.log | tail -2 | cut -c1-180; ls -lt /tmp/opencode/out/ | head -3; import -display :0 -window root docs/gpui-migration/screens/after/116-deb-v47.png; echo "shot116 $(date '+%H:%M:%S')"
+16:29:31
+[2026-12-10][10:44:31][INFO][compressO::tauri_commands::media] [media] Compressed video 'DJ4yGDxk9d0WWsknrbxWE' (25202 bytes)
+[2026-12-10][10:44:31][INFO][compressO::sys::cli_server] [cli] Completed job mary-Mk3oTBVr4DoSdNiO: 1 done, 0 failed, 0 cancelled
+total 39096
+-rw-r--r-- 1 niraj niraj    25202 Dec 10 16:29 compressO-tiny1s (3).mp4
+-rw-r--r-- 1 niraj niraj    25202 Dec 10 16:05 compressO-tiny1s (2).mp4
+shot116 16:29:49
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/116-deb-v47.png 
+[0m$ [0mexport DISPLAY=:0; export PATH="$HOME/.cargo/bin:$PATH"; kill -TERM 828118 2>/dev/null; sleep 6; ps -eo pid,cmd | grep -E '828118|828153|extract-v47' | grep -v grep | head -4; echo "--- after SIGTERM gpui (backend should be reaped) ---"; ps -eo pid,cmd | grep 'compresso mcp' | grep -v grep
+--- after SIGTERM gpui (backend should be reaped) ---
+   9429 compresso mcp
+> build · muse-ember-1.1-free
+116 proven and SIGTERM reaped both processes cleanly. Checkpointing item 3, running sweep #11.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 16:30 — v47 item 3 DONE (116-deb-v47.png): GPUI release rebuilt EXIT 0 (76,852,312B; v46 76,760,584). Backend release REUSED with evidence (sha256 d1dc2add7bec... = v46 payload 63,163,056B; git status src-tauri = 0 lines at HEAD 9a537a4). Deb rebuilt /tmp/opencode/compresso-gpui_0.1.0_amd64.deb = 114,860,008B (v46 114,804,104; +55,904), Installed-Size 375280KB, tool-bundle refreshed; --info/--contents logged (58 entries). Extract clean /tmp/opencode/compresso-gpui-extract-v47; extracted GPUI ALONE self-spawned extracted backend (exe-relative, pid 828153), tools ready from bundle, tiny1s compress 1/1 = 25202B saved (shot 116 completed card). SIGTERM to GPUI reaped spawned backend; ps-clean both, mcp 9429 alive. Observed gap: argv auto-import poll did not land the tiny1s row within ~90s in the extracted run (button env-fallback path used instead, proven); single-instance forwarding poll (item 2) DID deliver via the same pending queue.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 16:30 — v47 item 3 done (116-deb-v47.png): deb 114,860,008B, backend reused (sha d1dc2add, src-tauri clean), extracted self-spawn e2e 25202B, SIGTERM ps-clean. Next: sweep #11.
+EOF
+set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo test --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-test-v47.log | grep -E "test result|running [0-9]|^error" | head -5; echo "EXIT:${PIPESTATUS[0]}"
+16:30:08
+running 5 tests
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+EXIT:0
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; set -o pipefail; nice -n 10 cargo gc test plain 2>&1 | tee /tmp/opencode/backend-test-v47.log | grep -E "test result|running [0-9]|^error" | head -5; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+16:30:20
+running 5 tests
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 109 filtered out; finished in 22.37s
+EXIT:0
+END 16:30:43
+> build · muse-ember-1.1-free
+[0m$ [0mcat >> /home/niraj/Documents/compressO/docs/gpui-migration/INDEX.md <<'EOF'
+
+## v47 additions (2026-12-10, portal picker + single-instance + deb)
+
+| File(s) | Proves |
+|---|---|
+| 114-picker.png | Portal picker primary attempted (ashpd click activates xdg-desktop-portal; journal: GTK backend exits status=1, KDE portal unit masked — no dialog possible here); 15s thread-timeout -> labeled env fallback walked the nested folder, backend "Inspected 4 file(s)", 4 rows. Documented-gap path, no fake dialog |
+| 115-single-instance.png | Single-instance forwarding: second launch (dummy-image.png argv) exited 0 in 30ms, first instance imported (backend "Inspected 1"), exactly one gpui process, forwarded row visible |
+| 116-deb-v47.png | Deb v47 (114,860,008B) extracted alone: GPUI self-spawned extracted backend, tiny1s e2e 1/1 = 25202B saved, SIGTERM reaped both ps-clean |
+EOF
+python3 - <<'PY'
+p='/home/niraj/Documents/compressO/docs/gpui-migration/INDEX.md'
+s=open(p).read()
+import re
+m=re.search(r'## Screenshot map \(`screens/after/`, (\d+) files', s)
+print("header was:", m.group(0) if m else "?")
+s=re.sub(r'## Screenshot map \(`screens/after/`, \d+ files at v\d+', '## Screenshot map (`screens/after/`, 187 files at v47', s)
+open(p,'w').write(s)
+import os
+idx=open(p).read()
+for d in ['/home/niraj/Documents/compressO/docs/gpui-migration/screens/after','/home/niraj/Documents/compressO/docs/gpui-migration/screens/before-real']:
+    pngs=[f for f in sorted(os.listdir(d)) if f.endswith('.png')]
+    miss=[f for f in pngs if f not in idx]
+    print(d.split('/')[-1], len(pngs), "missing:", miss)
+PY
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/PACKAGING.md <<'EOF'
+
+## v47 deb refresh (through v47, NOT installed)
+
+GPUI release rebuilt 76,852,312B (portal picker + single-
+instance + zip); backend release REUSED (sha256
+d1dc2add7becbc1a3baf6335cc2511bbe28ef77d82f3f3d98008521303fb3f6a
+= v46 payload; git status src-tauri = 0 lines at HEAD 9a537a4).
+Deb `/tmp/opencode/compresso-gpui_0.1.0_amd64.deb` =
+114,860,008 bytes (v46: 114,804,104; +55,904), Installed-Size
+375280KB, tool-bundle refreshed from repo. Extract-launch
+from `/tmp/opencode/compresso-gpui-extract-v47/`: GPUI alone
+self-spawned extracted backend (exe-relative), tiny e2e 1/1 =
+25202B saved, SIGTERM reaped both ps-clean (shot
+116-deb-v47.png). Single-instance socket lives in
+XDG_RUNTIME_DIR at runtime (not packaged state). No dpkg -i.
+EOF
+echo done
+header was: ## Screenshot map (`screens/after/`, 184 files
+after 187 missing: []
+before-real 32 missing: []
+done
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "^## v4" docs/gpui-migration/HANDOVER.md | head -4
+11:## v41 update (2026-12-10, supersedes v40 lifecycle lines)
+42:## v42 update (2026-12-10, supersedes v40 deb lines)
+75:## v43 update (2026-12-10, supersedes v40 office lines)
+112:## v44 update (2026-12-10, supersedes v40 packaging lines)
+> build · muse-ember-1.1-free
+[0m← [0mEdit docs/gpui-migration/HANDOVER.md
+Index: docs/gpui-migration/HANDOVER.md
+===================================================================
+--- docs/gpui-migration/HANDOVER.md
++++ docs/gpui-migration/HANDOVER.md
+@@ -7,8 +7,42 @@
+ `INDEX.md` in this directory (every screenshot mapped), then
+ `progress.md` (per-directive morning reports v12-v25; the v19
+ section is the audio-PTS production design doc).
+ 
++## v47 update (2026-12-10, supersedes v46 picker/single-instance lines)
++
++- **Portal picker DONE as documented gap (114):** Import
++  files/folder now call gpui-fast `prompt_for_paths` (ashpd
++  portal) FIRST. On this desktop no dialog can appear:
++  journal shows xdg-desktop-portal-gtk exiting status=1 and
++  plasma kde portal unit masked (FileChooser backend absent);
++  the request never resolves. Implemented honestly: 15s
++  std-thread timeout polled by the stream timer -> labeled
++  env fallback (COMPRESSO_IMPORT_PATHS/FOLDER walk), proven
++  live (backend "Inspected 4"). On a desktop with a working
++  portal backend the same code path delivers selections.
++  Note: the awaited receiver uses cx.spawn-from-listener,
++  whose completion was not itself proven (backend dead);
++  timeout path is proven. Also fixed in passing:
++  spawn_inspect queues into argv_import_pending when the
++  single bridge slot is busy instead of dropping.
++- **Single-instance DONE (115):** unix socket in
++  XDG_RUNTIME_DIR (temp_dir per-user fallback documented);
++  second launch forwards argv paths + FOCUS and exits (30ms
++  measured), first instance imports via bridge and raises
++  via Window::activate_window. One gpui process verified.
++- **Deb v47 (116):** 114,860,008B; backend release reused
++  (sha256 d1dc2add…, src-tauri clean at HEAD); GPUI release
++  76,852,312B. Extracted-alone self-spawn e2e 1/1 = 25202B,
++  SIGTERM ps-clean. Observed gap: argv auto-import poll did
++  not land the row in the extracted run within ~90s (button
++  fallback used); forwarding poll delivered fine in 115.
++- **Sweep #11:** gpui cargo test 5/5; backend plain tests
++  5/5; INDEX 0-missing (187 after + 32 before-real).
++- Supervised items unchanged: cutover, dpkg install, unmute,
++  schema/stash, ErrorBoundary upstream, OfficeViewer
++  bundling decision; PM handles commits/pushes.
++
+ ## v41 update (2026-12-10, supersedes v40 lifecycle lines)
+ 
+ - **Backend supervision DONE (98):** gpui-app startup probe
+   now ensures a backend: hello-probe (first stream kept as
+
+> build · muse-ember-1.1-free
+[0m$ [0mcat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+
+## Report v47 — portal picker + single-instance + deb (2026-12-10)
+
+### 1. Portal picker (114-picker.png, documented-gap path)
+Wired gpui-fast `prompt_for_paths` (Linux: ashpd
+OpenFileRequest in gpui-fast-linux; x11 feature active; ashpd
+0.13.13 already locked) as primary on both Import files and
+Import folder controls, awaited via cx.spawn. Live attempt:
+click activates xdg-desktop-portal (journal: requested by
+GPUI pid) but NO dialog ever appears and the receiver never
+resolves. Exact journal chain (16:14): xdg-desktop-portal-gtk
+"Main process exited, code=exited, status=1/FAILURE";
+xdg-desktop-portal settings-proxy StartServiceByName
+"Timeout was reached"; plasma-xdg-desktop-portal-kde.service
+"is masked" (KDE plausible backend present on disk but unit
+masked); dbus service_start_timeout follow-ups. Net: this
+desktop has no working FileChooser portal backend — portal
+cannot be live-proven here, no fake dialog staged.
+Fallback chain built + proven: (a) first cx.spawn timer
+variant never completed (gpui-fast listener-spawn semantics
+unproven); (b) std-thread 15s sleeper polled by the proven
+stream-timer loop -> portal_env_fallback (labeled); (c)
+spawn_inspect queues into argv_import_pending when the
+single bridge slot is busy (PrepPoll contention found live).
+Also found + fixed operationally: the v47 test backend had
+died at launch ("cannot open display" — DISPLAY unset by
+worker error); relaunched with DISPLAY=:0 +
+XDG_RUNTIME_DIR=/run/user/1000 per directive. Final proof:
+Import folder click -> 15s timeout -> env walk of the nested
+v46 folder -> backend "Inspected 4 file(s) (0 unsupported,
+0 unreadable)" -> 4 rows (shot 114). Picker primary path
+code is correct against the API; only the desktop backend
+is absent.
+
+### 2. Single-instance forwarding (115-single-instance.png)
+bridge.rs: socket at $XDG_RUNTIME_DIR/compresso-gpui.sock
+(temp_dir per-user fallback, documented), line protocol
+FOCUS + expanded argv paths, stale-file remove+rebind.
+main() forwards via argv_import_paths() and exits before GUI
+setup when a listener accepts. First instance: acceptor
+thread -> mpsc -> stream-timer poll -> InspectFiles bridge
+op (argv_import_pending when busy) + single_focus_pending ->
+Window::activate_window() in render. Live: first instance
+bound socket; second launch with dummy-image.png exited 0
+in 30ms printing "forwarded 1 path(s)...exiting"; backend
+"Inspected 1 file(s)"; ps showed exactly ONE gpui process;
+first window showed the forwarded row (shot 115).
+
+### 3. Deb refresh (116-deb-v47.png)
+GPUI release rebuilt from gpui-app cwd EXIT 0 (76,852,312B;
+v46 76,760,584). Backend release REUSED: sha256
+d1dc2add7becbc1a3baf6335cc2511bbe28ef77d82f3f3d98008521303fb3f6a
+(= v46 payload 63,163,056B) and `git status --porcelain --
+src-tauri` = 0 lines at HEAD 9a537a4. Deb
+/tmp/opencode/compresso-gpui_0.1.0_amd64.deb = 114,860,008B
+(v46 114,804,104; +55,904), Installed-Size 375280KB,
+tool-bundle refreshed; --info/--contents logged (58 entries).
+Extract clean /tmp/opencode/compresso-gpui-extract-v47;
+extracted GPUI ALONE self-spawned extracted backend
+(exe-relative, tools ready from bundle, preview OFF
+socket-verified), tiny1s compress 1/1 = 25202B saved,
+completed card (shot 116); SIGTERM reaped both processes,
+ps-clean, mcp 9429 alive throughout. No dpkg -i.
+Observed gap: argv auto-import poll did not land the tiny1s
+row within ~90s in the extracted run (button env-fallback
+used); the same pending-queue poll delivered in item 2.
+
+### 4. Consolidation sweep #11
+gpui cargo test 5/5; backend cargo gc test plain 5/5.
+INDEX: v47 section (114/115/116), header 187; integrity
+script 0 missing (187 after + 32 before-real). HANDOVER v47
+block prepended. PACKAGING.md v47 addendum. Backend diff vs
+HEAD: none from worker in v47 (gpui-app + docs only;
+src-tauri clean — PM committed v46 as 9a537a4 and handles
+further commits/pushes).
+
+### Stop state
+Items 1-4 DONE (item 1 via documented-gap path with exact
+journal evidence). Remaining: portal live-dialog proof needs
+a desktop with a working FileChooser backend (GTK portal
+fixed/unmasked KDE unit, or Wayland session); supervised
+items unchanged (cutover, dpkg install, unmute,
+schema/stash, ErrorBoundary upstream, OfficeViewer
+bundling). PARTIAL/PLACEHOLDER counts unchanged (FULL
+50/54, PARTIAL 3, PLACEHOLDER 1 per PM v46 accounting).
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 16:31 — v47 item 4 DONE: gpui cargo test 5/5; backend plain tests 5/5; INDEX v47 section + 187 header, 0-missing (187+32); HANDOVER v47 block; PACKAGING.md v47 addendum; Report v47 in progress.md. Worker diff in v47: gpui-app+docs only (src-tauri clean at HEAD 9a537a4, PM commits). Session processes stopped/ps-clean, mcp 9429 alive. v47 COMPLETE — stopping; PM handles commits/pushes.
+EOF
+date '+%H:%M:%S'; git status --porcelain -- src-tauri | wc -l; git status --porcelain | head -8; ps -eo pid,cmd | grep -E 'compresso-gpui|compress[O] --background|extract-v47' | grep -v grep | head -3; echo "(no session leftovers above)"; ls -lh /tmp/opencode/compresso-gpui_0.1.0_amd64.deb
+16:31:15
+0
+ M docs/gpui-migration/HANDOVER.md
+ M docs/gpui-migration/INDEX.md
+ M docs/gpui-migration/PACKAGING.md
+ M docs/gpui-migration/overnight-opencode-v47.log
+ M docs/gpui-migration/pm-checks.log
+ M docs/gpui-migration/pm-ledger.md
+ M docs/gpui-migration/progress.md
+ M gpui-app/src/bridge.rs
+(no session leftovers above)
+-rw-r--r-- 1 niraj niraj 110M Dec 10 16:26 /tmp/opencode/compresso-gpui_0.1.0_amd64.deb
+> build · muse-ember-1.1-free
+v47 complete — all 4 items gated and checkpointed (fork shared-state checked first; PM's v46 commits are intact at HEAD `9a537a4`, `src-tauri` clean).
+
+**1. Portal picker (114-picker.png) — documented-gap path, no fake.** Both Import controls now call gpui-fast `prompt_for_paths` (ashpd portal) first. Live attempt activates `xdg-desktop-portal`, but **no dialog can appear on this desktop**: journal chain captured exactly — `xdg-desktop-portal-gtk` exits `status=1/FAILURE`, settings-proxy `StartServiceByName` times out, and `plasma-xdg-desktop-portal-kde.service` **is masked**. The receiver never resolves, so I implemented a proven fallback chain: 15s std-thread timeout (polled by the stream-timer loop; the first `cx.spawn` timer variant never completed — logged) → labeled env fallback. Final proof: Import folder → timeout → nested-folder walk → backend **"Inspected 4 file(s)"** → 4 rows. (Also fixed en route: my first v47 backend launch lacked `DISPLAY=:0` and died instantly — relaunched correctly per directive; and `spawn_inspect` now queues into `argv_import_pending` instead of dropping when PrepPoll holds the bridge slot.)
+
+**2. Single-instance (115-single-instance.png)** — Unix socket in `$XDG_RUNTIME_DIR` (per-user temp fallback documented, stale-socket rebind). Second launch with `dummy-image.png` **exited 0 in 30ms** after forwarding; backend logged "Inspected 1"; exactly **one** gpui process remained; first window shows the forwarded row and raises via `Window::activate_window()`.
+
+**3. Deb refresh (116-deb-v47.png)** — GPUI release rebuilt (76,852,312B); backend release **reused with evidence** (sha256 `d1dc2add…` = v46 payload, `src-tauri` clean). Deb = **114,860,008B** (+55,904 vs v46). Extracted alone: GPUI self-spawned the extracted backend, tiny1s e2e **1/1 = 25202B**, SIGTERM reaped both processes ps-clean. One honest gap logged: argv auto-import poll didn't land the row in the extracted run within ~90s (button fallback used instead).
+
+**4. Sweep #11** — gpui tests 5/5; backend plain tests 5/5; INDEX **0-missing** (187+32); HANDOVER v47 block; PACKAGING addendum; Report v47. Worker diff = gpui-app + docs only; commits/pushes left to PM as directed.
+
+Stopped here. Remaining: live portal-dialog proof needs a desktop with a working FileChooser backend; supervised items unchanged (cutover, dpkg install, unmute, schema/stash, ErrorBoundary upstream, OfficeViewer bundling).

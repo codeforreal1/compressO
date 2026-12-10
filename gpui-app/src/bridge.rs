@@ -150,6 +150,88 @@ pub fn argv_import_paths() -> Vec<String> {
     expand_import_paths(&raw).0
 }
 
+/// Single-instance socket (v47 item 2): XDG_RUNTIME_DIR
+/// preferred; documented fallback is $TMPDIR (temp_dir) with a
+/// per-user name. Line protocol: optional `FOCUS` line + one
+/// absolute path per line, EOF-terminated.
+pub fn single_instance_socket() -> std::path::PathBuf {
+    if let Ok(rt) = std::env::var("XDG_RUNTIME_DIR") {
+        if !rt.is_empty() {
+            return std::path::PathBuf::from(rt).join("compresso-gpui.sock");
+        }
+    }
+    let user = std::env::var("USER").unwrap_or_else(|_| "user".to_string());
+    std::env::temp_dir().join(format!("compresso-gpui-{user}.sock"))
+}
+
+/// Forward argv import paths to a running instance. Returns
+/// true when a listener accepted the payload (caller exits).
+pub fn try_forward_to_running_instance(paths: &[String]) -> bool {
+    use std::io::Write as _;
+    let sock = single_instance_socket();
+    let mut stream = match std::os::unix::net::UnixStream::connect(&sock) {
+        Ok(s) => s,
+        Err(_) => return false,
+    };
+    let _ = stream.set_write_timeout(Some(std::time::Duration::from_millis(500)));
+    let mut payload = String::from("FOCUS\n");
+    for p in paths {
+        payload.push_str(p);
+        payload.push('\n');
+    }
+    if stream.write_all(payload.as_bytes()).is_err() {
+        return false;
+    }
+    let _ = stream.shutdown(std::net::Shutdown::Write);
+    true
+}
+
+/// Listen for forwarded launches (first instance only). Stale
+/// socket files from dead instances are removed after a failed
+/// connect in the caller, then rebound. Returns the channel
+/// polled by the stream timer (paths, focus).
+pub fn start_single_instance_listener()
+-> Option<std::sync::mpsc::Receiver<(Vec<String>, bool)>> {
+    use std::io::Read as _;
+    let path = single_instance_socket();
+    let listener = match std::os::unix::net::UnixListener::bind(&path) {
+        Ok(l) => l,
+        Err(_) => {
+            let _ = std::fs::remove_file(&path);
+            match std::os::unix::net::UnixListener::bind(&path) {
+                Ok(l) => l,
+                Err(e) => {
+                    eprintln!("compresso-gpui: single-instance bind failed ({e}); continuing without forwarding");
+                    return None;
+                }
+            }
+        }
+    };
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for conn in listener.incoming() {
+            let Ok(mut s) = conn else { continue };
+            let tx = tx.clone();
+            std::thread::spawn(move || {
+                let mut buf = String::new();
+                let _ = s.read_to_string(&mut buf);
+                let mut focus = false;
+                let mut paths = Vec::new();
+                for line in buf.lines() {
+                    let t = line.trim();
+                    if t == "FOCUS" {
+                        focus = true;
+                    } else if !t.is_empty() {
+                        paths.push(t.to_string());
+                    }
+                }
+                let _ = tx.send((paths, focus));
+            });
+        }
+    });
+    Some(rx)
+}
+
 /// All string values of `"name"` fields anywhere in the value,
 /// in document order (settings payloads nest presets by media type).
 pub fn collect_names(value: &Value) -> Vec<String> {
