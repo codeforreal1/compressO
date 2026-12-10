@@ -94,3 +94,9 @@ PM CHECKS LOG — 5-minute light checks (user instruction 10:10). Formal audits 
 15:21 — light check: worker RUNNING (pid 767420, v44 item3 DONE 107-preparation verifying/extracting51%/ready-clears; sweep#8 tests 5/5+5/5 EXIT0), load 1.30
 15:24 — light check: worker STOPPED (v44 complete verified) -> PM relaunches v45 tray/doc/final-deb immediately
 15:26 — light check: worker RUNNING (pid 783782, v45 item1 tray popover coding; item2 pre-investigated grayscale+selected_pages core-ready), load 0.62
+15:58 — light check: worker RUNNING (pid 804745, v46 ingestion coding: folder env-stand-in import + clipboard read API + argv open-with), load 0.25
+16:00 — light check: worker RUNNING (pid 804745, v46 item1 DONE 111-folder-import 4/6 supported backend-verified; item2 argv second-launch proof running), load 0.71
+16:02 — light check: worker RUNNING (pid 804745, v46 item2 argv DONE 112-openwith no single-instance refusal; clipboard external test in progress, 2nd-instance launch cwd-path miss being fixed), load 0.99
+16:04 — light check: worker RUNNING (pid 804745, v46 item2 DONE argv+clipboard live; item3 GPUI release EXIT0, backend reused hash-verified, deb rebuild next), load 3.41
+16:07 — light check: worker RUNNING (pid 804745, v46 sweep#10 in progress: INDEX 184+32 0-missing, PACKAGING v46 done), load 2.23
+16:09 — light check: worker STOPPED (v46 complete verified) -> PM commits+pushes checkpoint, relaunches v47 picker/single-instance immediately

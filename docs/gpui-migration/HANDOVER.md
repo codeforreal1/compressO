@@ -306,6 +306,40 @@ section is the audio-PTS production design doc).
   schema/stash (`stash@{0}` untouched), ErrorBoundary upstream
   facility (still none in gpui 0.13), OfficeViewer converter.
 
+## v46 update (2026-12-10, supersedes v45 ingestion lines)
+
+- **Folder recursive import DONE (111):** "Import folder"
+  button = COMPRESSO_IMPORT_FOLDER env stand-in (honestly
+  labeled in UI), std-fs recursive walk in gpui-app with
+  extension filter mirroring compression.ts inputExtensions
+  (37 exts). Picker investigation: gpui-component 0.13 has
+  no file picker; gpui-fast `prompt_for_paths` exists and
+  Linux impl is ashpd-portal modal — available but not
+  headless-proven here, so the stand-in is the gated path.
+  Nested test: 4 supported of 6 files, backend-verified.
+- **Open-with argv DONE (112):** binary argv files auto-import
+  on startup (first free op slot). No single-instance
+  lock/forwarding exists in the spike (grep + live: second
+  launch opened a second window importing its arg against
+  the shared backend) — documented behavior, matches
+  "wire what is reachable".
+- **Clipboard ingestion DONE (live):** `App::read_from_
+  clipboard()` exists in gpui-fast 0.1.22 and is wired
+  (ExternalPaths + file:// string lines; Image entries
+  counted, not saved). Proven with a real Dolphin Ctrl+C
+  copy -> imported row. Watch/clipboard-watch remains
+  backend-owned (unchanged).
+- **Deb v46 (113):** GPUI release rebuilt 76,760,584B;
+  backend release reused (unchanged code, hash evidence in
+  ledger). Deb 114,804,104B, extract-alone self-spawn e2e
+  1/1 = 25202B, SIGTERM ps-clean. NOT installed.
+- **Sweep #10:** gpui 5/5, backend plain 5/5, INDEX
+  0-missing (184+32). Backend diff vs HEAD in v46: ZERO
+  (gpui-app + docs only).
+- Supervised items unchanged: cutover approval, dpkg
+  install, schema/stash, real-audio unmute, ErrorBoundary
+  upstream, OfficeViewer bundling choice.
+
 ## (a) What is proven
 
 Final accounting over the 54 components in `src/components/`:

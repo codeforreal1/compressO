@@ -403,6 +403,8 @@ pub struct AppView {
     pub save_status: String,
     // Import/probe + live compress progress (v29 items 1-2)
     pub import_status: String,
+    /// Open-with argv paths awaiting auto-inspect (v46 item 2).
+    pub argv_import_pending: Vec<String>,
     pub compress_status: String,
     pub compress_progress_rx: Option<std::sync::mpsc::Receiver<String>>,
     pub compress_cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
@@ -846,6 +848,7 @@ impl AppView {
             last_outputs: Vec::new(),
             save_status: String::new(),
             import_status: String::new(),
+            argv_import_pending: crate::bridge::argv_import_paths(),
             compress_status: String::new(),
             compress_progress_rx: None,
             compress_cancel: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
@@ -2065,6 +2068,19 @@ impl Render for AppView {
                 }
                 _ => {}
             }
+            cx.notify();
+        }
+        // Open-with argv auto-import (v46 item 2): first free
+        // single-op slot (before PrepPoll so it is not starved).
+        if !self.argv_import_pending.is_empty() && self.bridge_op_rx.is_none() {
+            let paths = std::mem::take(&mut self.argv_import_pending);
+            self.import_status =
+                format!("open-with argv: inspecting {} path(s) via bridge…", paths.len());
+            crate::bridge::spawn_bridge_op(
+                self,
+                crate::bridge::BridgeOpKind::InspectFiles,
+                move || crate::bridge::inspect_via_bridge(paths),
+            );
             cx.notify();
         }
         // Preparation surface (v44): keep polling hello tools

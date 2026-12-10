@@ -1,0 +1,1770 @@
+[0m
+> build · muse-ember-1.1-free
+v46 received. Inspecting current shared state first (v41–v45 landed since my v40 fork — need the present code shape before touching anything).
+[0m$ [0mdate '+%H:%M:%S'; git branch --show-current; git log --oneline -3; git status --porcelain | head -30; echo ---LEDGER---; tail -6 docs/gpui-migration/pm-ledger.md | cut -c1-220; echo ---PROGRESS-TAIL---; tail -5 docs/gpui-migration/progress.md | cut -c1-220; echo ---; ls gpui-app/src/; ps -eo pid,cmd | grep -E 'compresso-gpui|compress[O] --background' | grep -v grep | head -3; ls -d /tmp/opencode/compresso-gpui-extract* /tmp/opencode/pkg-test 2>/dev/null
+15:56:08
+gpui-migration
+60ea476 GPUI migration: v45 complete (tray popover, document settings, final deb)
+995678e GPUI migration: v45 tray popover + document settings (snapshot)
+2d40e82 GPUI migration spike: current status snapshot (v45 in progress)
+ M docs/gpui-migration/overnight-opencode-v46.log
+---LEDGER---
+- 15:32 — v45 item 2 BEFORE-NOTICE (backend additive, core algorithms unchanged): grayscale already honored by core (document.rs) + read by queue_runner from preset settings, but contract path drops it: (1) spec.rs def
+- 15:39 — v45 item 2 DONE (109-doc-settings.png): additive backend (BEFORE-notice 15:32): spec defaults+schema grayscale/selectedPages, validator allows+type-checks both keys, translate.rs passes both contract<->preset
+15:40 — PM 15-MIN AUDIT: v45 items1-2 DONE (108 tray queue popover live mid-job Pause wired; 109 grayscale chroma 65.2->0.000 + selectedPages 1-page output proven). Gate PASS: since snapshot 2d40e82 diff = contract spe
+- 15:47 — v45 item 3 DONE (110-deb-v44.png): backend release 63,163,056B (v44 63,111,344) + GPUI release 76,760,944B (v44 76,652,736) sequential jobs=2; deb rebuilt /tmp/opencode/compresso-gpui_0.1.0_amd64.deb = 114,80
+- 15:50 — v45 item 4 DONE: gpui cargo test 5/5; backend plain tests 5/5; contract tests 8/8; INDEX v45 section + 181 header, 0-missing (181+32); HANDOVER v45 block; PACKAGING.md v45 addendum; Report v45 in progress.md.
+15:55 — PM 15-MIN AUDIT: v45 COMPLETE verified (108 tray popover live Pause wired; 109 grayscale chroma 65.228->0.000 + selectedPages 1-page; 110 final deb 114,807,080B self-spawn e2e 25202B clean reap; sweep#9 tests 5
+---PROGRESS-TAIL---
+### Stop state
+Items 1-4 DONE. Remaining user decisions: cutover approval,
+dpkg install, schema/stash, real-audio unmute, ErrorBoundary
+upstream, OfficeViewer bundling choice. Counts held from v44:
+FULL 50/54, PARTIAL 3, PLACEHOLDER 1.
+---
+adapter.rs
+bridge.rs
+components.rs
+i18n.rs
+main.rs
+pdf.rs
+queue.rs
+screens.rs
+settings.rs
+stream.rs
+theme.rs
+timeline.rs
+/tmp/opencode/compresso-gpui-extract
+/tmp/opencode/compresso-gpui-extract-v40
+/tmp/opencode/compresso-gpui-extract-v42
+/tmp/opencode/compresso-gpui-extract-v42b
+/tmp/opencode/compresso-gpui-extract-v44
+/tmp/opencode/compresso-gpui-extract-v45
+/tmp/opencode/pkg-test
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rn "COMPRESSO_IMPORT_PATHS\|env::args\|argv\|self.spawn\|spawn_backend\|BACKEND_BIN\|--background" gpui-app/src/*.rs | head -25; echo ---CLIPBOARD---; grep -rn "clipboard" gpui-app/src/*.rs | head -12; echo ---PICKER---; grep -rniE "file.?dialog|picker|rfd|FileDialog" gpui-app/src/*.rs gpui-app/Cargo.toml | head -12
+gpui-app/src/bridge.rs:1155:/// `--background`, PDEATHSIG backstop, env inherited (so an
+gpui-app/src/bridge.rs:1181:/// Persistent holder connection (v41 fix): a --background
+gpui-app/src/bridge.rs:1295:        cmd.arg("--background")
+gpui-app/src/bridge.rs:1364:        // --background backend quit by itself ("command line done").
+gpui-app/src/screens.rs:32:/// `inspect` over COMPRESSO_IMPORT_PATHS env paths.
+gpui-app/src/screens.rs:35:        .label("Import via bridge inspect (COMPRESSO_IMPORT_PATHS)")
+gpui-app/src/screens.rs:37:            let raw = std::env::var("COMPRESSO_IMPORT_PATHS").unwrap_or_default();
+---CLIPBOARD---
+gpui-app/src/adapter.rs:154:    /// `copy_file_to_clipboard` / `copy_files_to_clipboard` / `show_item_in_file_manager`
+gpui-app/src/adapter.rs:159:    fn copy_file_to_clipboard(&self, path: &str) -> Result<(), String>;
+gpui-app/src/adapter.rs:161:    /// `read_files_from_paths` / `read_files_from_clipboard` / `get_dropped_files`
+gpui-app/src/adapter.rs:163:    fn read_files_from_clipboard(&self) -> Result<Vec<String>, String>;
+gpui-app/src/adapter.rs:187:    /// `set_auto_compress_enabled` / `set_clipboard_watch_enabled` / `is_clipboard_watch_enabled` /
+gpui-app/src/adapter.rs:190:    fn set_clipboard_watch_enabled(&self, enabled: bool) -> Result<(), String>;
+gpui-app/src/adapter.rs:191:    fn is_clipboard_watch_enabled(&self) -> Result<bool, String>;
+gpui-app/src/adapter.rs:317:    fn copy_file_to_clipboard(&self, _p: &str) -> Result<(), String> { ok(()) }
+gpui-app/src/adapter.rs:320:    fn read_files_from_clipboard(&self) -> Result<Vec<String>, String> { ok(vec![]) }
+gpui-app/src/adapter.rs:368:    fn set_clipboard_watch_enabled(&self, _e: bool) -> Result<(), String> { ok(()) }
+gpui-app/src/adapter.rs:369:    fn is_clipboard_watch_enabled(&self) -> Result<bool, String> { ok(false) }
+gpui-app/src/bridge.rs:253:    pub copy_output_to_clipboard: bool,
+---PICKER---
+gpui-app/src/components.rs:32:use gpui_kit::component::color_picker::ColorPicker;
+gpui-app/src/components.rs:34:use gpui_kit::component::date_picker::DatePicker;
+gpui-app/src/components.rs:793:        .child(Label::new("Batch3 v10: Table / AutoComplete(Combobox) / DatePicker / ColorPicker / Stepper"))
+gpui-app/src/components.rs:803:                .child(DatePicker::new(&view.date_state)),
+gpui-app/src/components.rs:807:                .child(ColorPicker::new(&view.color_state))
+gpui-app/src/i18n.rs:54:/// (code, native name) pairs for UI language pickers.
+gpui-app/src/main.rs:33:use gpui_kit::component::color_picker::ColorPickerState;
+gpui-app/src/main.rs:39:use gpui_kit::component::date_picker::DatePickerState;
+gpui-app/src/main.rs:190:    pub date_state: Entity<DatePickerState>,
+gpui-app/src/main.rs:191:    pub color_state: Entity<ColorPickerState>,
+gpui-app/src/main.rs:616:        let date_state = cx.new(|cx| DatePickerState::new(window, cx));
+gpui-app/src/main.rs:617:        let color_state = cx.new(|cx| ColorPickerState::new(window, cx));
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '1,80p' gpui-app/src/screens.rs; echo ===SOCK===; grep -n "fn socket_path\|fn spawn_backend\|COMPRESSO_DATA_DIR\|COMPRESSO_BACKEND" gpui-app/src/bridge.rs | head -12
+//! Main compression screen skeleton (Milestone 5 + v2 item 1 interactivity).
+//!
+//! Layout shape mirrors `src/routes/(root)/ui/MediaConfig.tsx` (read-only):
+//! left section = preview/dropzone + media list; right section = Output
+//! Settings title, settings controls, Compress actions pinned at bottom.
+//! Empty state mirrors `src/routes/(root)/index.tsx`: a DashedBorder
+//! (radius 24) dropzone with icon + "Drag & Drop / Or / Click to select media".
+//! Dummy data only; the `adapter` trait is a stub with no backend calls.
+
+use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::checkbox::Checkbox;
+use gpui_kit::component::label::Label;
+use gpui_kit::component::progress::Progress;
+use gpui_kit::component::select::Select;
+use gpui_kit::component::slider::Slider;
+use gpui_kit::prelude::*;
+use gpui_kit::*;
+use gpui_kit::component::WindowExt;
+
+use crate::adapter::CompressoAdapter;
+use crate::i18n::t;
+use crate::{AppView, CompressState, EXTENSIONS};
+
+/// Greyscale surface approximating Tailwind zinc (`l` ≈ lightness):
+/// zinc-800 ≈ 0.16, zinc-700 ≈ 0.25. Exact theme tokens are applied to
+/// components globally via `theme::apply`; these are for local divs only.
+fn zinc(l: f32) -> Hsla {
+    gpui_kit::hsla(0.0, 0.0, l, 1.0)
+}
+
+/// Import button (v29 item 1 stand-in for a file dialog): bridge
+/// `inspect` over COMPRESSO_IMPORT_PATHS env paths.
+fn import_button(cx: &mut Context<AppView>) -> AnyElement {
+    Button::new("import-inspect")
+        .label("Import via bridge inspect (COMPRESSO_IMPORT_PATHS)")
+        .on_click(cx.listener(|this, _e, _w, cx| {
+            let raw = std::env::var("COMPRESSO_IMPORT_PATHS").unwrap_or_default();
+            let mut paths: Vec<String> = raw
+                .split(':')
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect();
+            if paths.is_empty() {
+                paths = vec!["/tmp/opencode/vf/tiny1s.mp4".to_string()];
+            }
+            this.import_status =
+                format!("bridge inspect running for {} path(s)…", paths.len());
+            crate::bridge::spawn_bridge_op(
+                this,
+                crate::bridge::BridgeOpKind::InspectFiles,
+                move || crate::bridge::inspect_via_bridge(paths),
+            );
+            cx.notify();
+        }))
+        .into_any_element()
+}
+
+/// Config tab header button (v30 item 2).
+fn tab_btn(view: &AppView, cx: &mut Context<AppView>, idx: usize, label: &'static str) -> AnyElement {
+    let mut b = Button::new(format!("cfg-tab-{idx}")).label(label);
+    if view.cfg_tab == idx {
+        b = b.primary();
+    }
+    b.on_click(cx.listener(move |this, _e, _w, cx| {
+        this.cfg_tab = idx;
+        cx.notify();
+    }))
+    .into_any_element()
+}
+
+/// Cycle-through-options button for contract enum fields (v30).
+fn cfg_cycle(
+    cx: &mut Context<AppView>,
+    id: &'static str,
+    label: String,
+    cur: String,
+    opts: &'static [&str],
+    set: fn(&mut AppView, String),
+) -> AnyElement {
+    Button::new(id).label(label).on_click(cx.listener(move |this, _e, _w, cx| {
+===SOCK===
+25:pub fn socket_path() -> Option<PathBuf> {
+26:    let data_dir = match std::env::var_os("COMPRESSO_DATA_DIR").filter(|v| !v.is_empty()) {
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '20,60p' gpui-app/src/bridge.rs; echo ===SPAWN===; sed -n '1140,1210p' gpui-app/src/bridge.rs; echo ===EXT===; grep -n "EXTENSIONS" gpui-app/src/main.rs | head -6; grep -rn "InspectFiles" gpui-app/src/main.rs | head -4
+use std::time::Duration;
+
+pub const PROTOCOL_VERSION: u64 = 3;
+
+/// Socket path, mirroring cli/src/app.rs `socket_path` (unix branch).
+pub fn socket_path() -> Option<PathBuf> {
+    let data_dir = match std::env::var_os("COMPRESSO_DATA_DIR").filter(|v| !v.is_empty()) {
+        Some(dir) => PathBuf::from(dir),
+        None => {
+            let data_home = std::env::var_os("XDG_DATA_HOME")
+                .filter(|v| !v.is_empty())
+                .map(PathBuf::from)
+                .or_else(|| {
+                    std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share"))
+                })?;
+            data_home.join("com.compresso.app")
+        }
+    };
+    let path = data_dir.join("cli.sock");
+    if path.as_os_str().len() < 100 {
+        return Some(path);
+    }
+    Some(PathBuf::from(format!("/tmp/compresso-{}.sock", uid())))
+}
+
+fn uid() -> String {
+    if let Ok(status) = std::fs::read_to_string("/proc/self/status") {
+        for line in status.lines() {
+            if let Some(rest) = line.strip_prefix("Uid:") {
+                if let Some(first) = rest.split_whitespace().next() {
+                    return first.to_string();
+                }
+            }
+        }
+    }
+    "unknown".to_string()
+}
+
+/// All string values of `"name"` fields anywhere in the value,
+/// in document order (settings payloads nest presets by media type).
+pub fn collect_names(value: &Value) -> Vec<String> {
+===SPAWN===
+    pub domain_settings: Option<Value>,
+    /// Typed parse of the same payload (v12 full settings read).
+    pub domain_typed: Option<BridgeDomainSettings>,
+    /// Real preset list from getSettings (v29 item 3 strip).
+    pub presets: Vec<BridgePreset>,
+    /// Backend supervision decision (v41): spawned pid / reused.
+    pub lifecycle: String,
+}
+
+/// Connect + handshake + read-only fetches. Never panics; failures
+/// become `live: false` with the reason in `status` (UI fallback).
+/// Backend supervision (v41 item 1): if the bridge socket does
+/// not answer a hello, spawn the backend binary exe-relative
+/// (`compressO` beside this executable, as in the packaged
+/// layout; repo-relative dev path as fallback) with
+/// `--background`, PDEATHSIG backstop, env inherited (so an
+/// isolated XDG_DATA_HOME flows to the child). If a backend
+/// already answers, reuse it — never spawn a second. Returns
+/// the decision string for the status line. Runs only on the
+/// background probe thread; blocking here is fine.
+static SPAWNED_BACKEND: std::sync::Mutex<Option<std::process::Child>> =
+    std::sync::Mutex::new(None);
+
+extern "C" {
+    fn prctl(option: i32, arg2: u64) -> i32;
+    fn getppid() -> i32;
+    fn _exit(status: i32) -> !;
+    fn kill(pid: i32, sig: i32) -> i32;
+}
+
+fn backend_binary() -> Option<std::path::PathBuf> {
+    let mut candidates: Vec<std::path::PathBuf> = Vec::new();
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            candidates.push(dir.join("compressO"));
+        }
+    }
+    candidates.push(std::path::PathBuf::from("src-tauri/target/debug/compressO"));
+    candidates.into_iter().find(|p| p.exists())
+}
+
+/// Persistent holder connection (v41 fix): a --background
+/// backend auto-quits when its last CLI client disconnects
+/// ("The command line is done, quitting the app it started" —
+/// proven in the first lifecycle run). The FIRST hello stream
+/// we open is therefore kept for the backend's whole lifetime;
+/// only after it is established may throwaway probe hellos
+/// come and go.
+static HOLDER: std::sync::Mutex<Option<std::os::unix::net::UnixStream>> =
+    std::sync::Mutex::new(None);
+
+/// Connect + hello once. On success returns (stream, ready);
+/// the caller decides whether to keep the stream as holder.
+fn hello_once(
+    sock: &std::path::Path,
+) -> Option<(std::os::unix::net::UnixStream, bool)> {
+    use std::io::{BufRead as _, BufReader as _, Write as _};
+    let mut stream = std::os::unix::net::UnixStream::connect(sock).ok()?;
+    let _ = stream.set_read_timeout(Some(std::time::Duration::from_millis(800)));
+    stream
+        .write_all(b"{\"type\":\"hello\",\"client\":\"gpui-lifecycle\"}\n")
+        .ok()?;
+    let mut line = String::new();
+    let mut reader = BufReader::new(stream);
+    if reader.read_line(&mut line).is_err() || line.is_empty() {
+        return None;
+    }
+    let v: Value = serde_json::from_str(&line).ok()?;
+    let protocol_ok = v.get("protocol").and_then(Value::as_u64) == Some(PROTOCOL_VERSION);
+    if !protocol_ok {
+        return None;
+===EXT===
+488:pub const EXTENSIONS: [&str; 6] = ["Same as input", "mp4", "mkv", "webm", "mp3", "gif"];
+508:                EXTENSIONS.iter().map(|s| s.to_string()).collect::<Vec<String>>(),
+1140:            serde_json::Value::String(EXTENSIONS[self.extension_idx].to_string())
+1728:                (BridgeOpKind::InspectFiles, Ok(v)) => {
+1795:                (BridgeOpKind::InspectFiles, Err(e)) => {
+> build · muse-ember-1.1-free
+Self-spawn backend exists (v41) — launches are simpler now. Checking input extension list, startup-spawn pattern, and GPUI picker/clipboard APIs in the local source.
+[0m$ [0mgrep -n "export const extensions\|export const inputExtensions\|inputOnlyExtensions" -A6 src/types/compression.ts | head -30; echo ===STARTUP===; grep -n "spawn_bridge_op" gpui-app/src/main.rs | head -8; grep -n "import_status" gpui-app/src/screens.rs gpui-app/src/main.rs | head -8; echo ===GPUI-APIS===; ls ~/.cargo/registry/src/*/gpui-kit-0.13.0/src/component/ 2>/dev/null | grep -iE "file|dialog" ; grep -rn "prompt_for_paths\|fn read_clipboard\|struct ClipboardItem" ~/.cargo/registry/src/*/gpui-0*/src/*.rs ~/.cargo/registry/src/*/gpui-fast-*/src/*.rs 2>/dev/null | head -8; ls ~/.cargo/registry/src/*/ | grep -E "^gpui" | head -8; which xclip xsel; grep -rn "single_instance\|flock\|lock_file" gpui-app/src/*.rs | head -3; echo "(no single-instance refs above = none)"
+5:export const extensions = {
+6-  video: {
+7-    mp4: 'mp4',
+8-    mov: 'mov',
+9-    mkv: 'mkv',
+10-    webm: 'webm',
+11-    avi: 'avi',
+--
+45:export const inputOnlyExtensions = {
+46-  video: ['m4v', 'mts', 'm2ts'],
+47-  image: ['bmp', 'tiff', 'tif'],
+48-  audio: ['aac', 'm4b', 'aiff', 'aif', 'wma', 'oga', 'mp2'],
+49-  document: [],
+50-} as const
+51-
+52:export const inputExtensions = {
+53:  video: [...Object.keys(extensions.video), ...inputOnlyExtensions.video],
+54:  image: [...Object.keys(extensions.image), ...inputOnlyExtensions.image],
+55-  // Audio files (compressed as videos without a picture, see `Video.isAudioFile`)
+56:  audio: [...Object.keys(extensions.audio), ...inputOnlyExtensions.audio],
+57-  document: [
+58-    ...Object.keys(extensions.document),
+59:    ...inputOnlyExtensions.document,
+60-  ],
+61-}
+62-
+63-export type VideoExtension = keyof typeof extensions.video
+64-export type ImageExtension = keyof typeof extensions.image
+65-export type AudioExtension = keyof typeof extensions.audio
+===STARTUP===
+1877:                    crate::bridge::spawn_bridge_op(
+1893:                    crate::bridge::spawn_bridge_op(
+1926:                    crate::bridge::spawn_bridge_op(
+2074:            crate::bridge::spawn_bridge_op(
+2086:                    crate::bridge::spawn_bridge_op(
+gpui-app/src/screens.rs:46:            this.import_status =
+gpui-app/src/screens.rs:388:                this.import_status = format!("drag-drop: inspecting {} path(s) via bridge…", ps.len());
+gpui-app/src/screens.rs:593:                this.import_status = format!("drag-drop: inspecting {} path(s) via bridge…", ps.len());
+gpui-app/src/screens.rs:867:                this.import_status = format!("drag-drop: inspecting {} path(s) via bridge…", ps.len());
+gpui-app/src/main.rs:405:    pub import_status: String,
+gpui-app/src/main.rs:848:            import_status: String::new(),
+gpui-app/src/main.rs:1789:                    self.import_status = format!(
+gpui-app/src/main.rs:1796:                    self.import_status =
+===GPUI-APIS===
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs:2296:    pub fn prompt_for_paths(
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs:2300:        self.platform.prompt_for_paths(options)
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform.rs:486:    fn prompt_for_paths(
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform.rs:3303:pub struct ClipboardItem {
+gpui-base-0.13.0
+gpui-component-0.13.0
+gpui-component-macros-0.13.0
+gpui-fast-0.1.22
+gpui-fast-linux-0.1.22
+gpui-fast-macros-0.1.22
+gpui-fast-platform-0.1.22
+gpui-fast-scheduler-0.1.22
+(no single-instance refs above = none)
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '5,44p' src/types/compression.ts; echo ===USAGE===; grep -n "import_button(" gpui-app/src/screens.rs; echo ===PROMPT===; sed -n '2290,2310p' ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/app.rs; sed -n '480,500p' ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/platform.rs; grep -n "fn prompt_for_paths" ~/.cargo/registry/src/*/gpui-fast-linux-0.1.22/src/*.rs ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/platform/*.rs 2>/dev/null | head -4; echo ===CLIPAPI===; grep -rn "pub fn read_clipboard\|pub fn clipboard\|fn write_clipboard\|read_clipboard" ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/app.rs ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/window.rs 2>/dev/null | head -10; sed -n '3295,3340p' ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/platform.rs
+export const extensions = {
+  video: {
+    mp4: 'mp4',
+    mov: 'mov',
+    mkv: 'mkv',
+    webm: 'webm',
+    avi: 'avi',
+    ts: 'ts',
+    gif: 'gif',
+  },
+  image: {
+    png: 'png',
+    jpg: 'jpg',
+    jpeg: 'jpeg',
+    webp: 'webp',
+    gif: 'gif',
+    svg: 'svg',
+    avif: 'avif',
+    jxl: 'jxl',
+    heic: 'heic',
+    heif: 'heif',
+  },
+  // Audio extracted from a video
+  audio: {
+    mp3: 'mp3',
+    m4a: 'm4a',
+    wav: 'wav',
+    flac: 'flac',
+    ogg: 'ogg',
+    opus: 'opus',
+  },
+  document: {
+    pdf: 'pdf',
+    docx: 'docx',
+    pptx: 'pptx',
+    xlsx: 'xlsx',
+  },
+} as const
+
+// Formats that can be opened but aren't offered as an output extension
+===USAGE===
+33:fn import_button(cx: &mut Context<AppView>) -> AnyElement {
+419:                        .child(import_button(cx)),
+508:            .child(import_button(cx))
+===PROMPT===
+
+    /// Displays a platform modal for selecting paths.
+    ///
+    /// When one or more paths are selected, they'll be relayed asynchronously via the returned oneshot channel.
+    /// If cancelled, a `None` will be relayed instead.
+    /// May return an error on Linux if the file picker couldn't be opened.
+    pub fn prompt_for_paths(
+        &self,
+        options: PathPromptOptions,
+    ) -> oneshot::Receiver<Result<Option<Vec<PathBuf>>>> {
+        self.platform.prompt_for_paths(options)
+    }
+
+    /// Displays a platform modal for selecting a new path where a file can be saved.
+    ///
+    /// The provided directory will be used to set the initial location.
+    /// When a path is selected, it is relayed asynchronously via the returned oneshot channel.
+    /// If cancelled, a `None` will be relayed instead.
+    /// May return an error on Linux if the file picker couldn't be opened.
+    pub fn prompt_for_new_path(
+        &self,
+    fn on_text_scale_factor_change(&self, _callback: Box<dyn FnMut()>) {}
+
+    fn open_url(&self, url: &str);
+    fn on_open_urls(&self, callback: Box<dyn FnMut(Vec<String>)>);
+    fn register_url_scheme(&self, url: &str) -> Task<Result<()>>;
+
+    fn prompt_for_paths(
+        &self,
+        options: PathPromptOptions,
+    ) -> oneshot::Receiver<Result<Option<Vec<PathBuf>>>>;
+    fn prompt_for_new_path(
+        &self,
+        directory: &Path,
+        suggested_name: Option<&str>,
+    ) -> oneshot::Receiver<Result<Option<PathBuf>>>;
+    fn can_select_mixed_files_and_dirs(&self) -> bool;
+    fn reveal_path(&self, path: &Path);
+    fn open_with_system(&self, path: &Path);
+
+    fn on_quit(&self, callback: Box<dyn FnMut() -> bool>);
+    fn on_reopen(&self, callback: Box<dyn FnMut()>);
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/visual_test.rs:152:    fn prompt_for_paths(
+===CLIPAPI===
+
+    /// A cursor indicating that the operation will result in a context menu
+    /// corresponds to the CSS cursor value `context-menu`
+    ContextualMenu,
+}
+
+/// A clipboard item that should be copied to the clipboard
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ClipboardItem {
+    /// The entries in this clipboard item.
+    pub entries: Vec<ClipboardEntry>,
+}
+
+/// An error produced by [`Platform::read_from_clipboard_async`].
+///
+/// Callers surface these failures to users, so the variants distinguish
+/// conditions that call for different user-facing guidance.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ClipboardReadError {
+    /// The platform clipboard is not available in this context, e.g. the
+    /// browser does not expose the async clipboard API or the page is not a
+    /// secure context.
+    Unavailable,
+    /// The platform refused access, e.g. the user declined the browser's
+    /// clipboard permission prompt or paste confirmation.
+    Denied(String),
+    /// The clipboard contents could not be converted into a
+    /// [`ClipboardItem`].
+    UnsupportedContent,
+}
+
+impl std::fmt::Display for ClipboardReadError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Unavailable => formatter.write_str("the clipboard is unavailable"),
+            Self::Denied(message) => {
+                write!(formatter, "clipboard access was denied: {message}")
+            }
+            Self::UnsupportedContent => {
+                formatter.write_str("the clipboard contents are unsupported")
+            }
+        }
+    }
+}
+
+impl std::error::Error for ClipboardReadError {}
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rn "prompt_for_paths" ~/.cargo/registry/src/*/gpui-fast-linux-0.1.22/src/ 2>/dev/null | head -5; ls ~/.cargo/registry/src/*/gpui-fast-linux-0.1.22/src/ 2>/dev/null | head; echo ===; grep -rn "read_from_clipboard\|write_to_clipboard\|pub fn.*clipboard" ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/app.rs ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/window.rs ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/platform.rs 2>/dev/null | head -12; grep -rn "ClipboardEntry" ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/platform.rs | head -5; sed -n "$(grep -n 'pub enum ClipboardEntry' ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/platform.rs | cut -d: -f2 | head -1),+22p" ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/platform.rs 2>/dev/null | head -26
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-linux-0.1.22/src/linux/platform.rs:823:    fn prompt_for_paths(
+fast
+gpui_linux.rs
+linux
+linux.rs
+===
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs:2095:    pub fn read_from_clipboard(&self) -> Option<ClipboardItem> {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs:2096:        self.platform.read_from_clipboard()
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs:2102:    /// Prefer this over [`App::read_from_clipboard`] in code that can await:
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs:2106:    pub fn read_from_clipboard_async(
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs:2109:        self.platform.read_from_clipboard_async()
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs:2129:    pub fn write_to_clipboard(&self, item: ClipboardItem) {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs:2130:        self.platform.write_to_clipboard(item)
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform.rs:632:    fn read_from_clipboard(&self) -> Option<ClipboardItem>;
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform.rs:633:    fn write_to_clipboard(&self, item: ClipboardItem);
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform.rs:640:    /// platforms [`Platform::read_from_clipboard`] cannot return the clipboard
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform.rs:642:    fn read_from_clipboard_async(&self) -> Task<Result<Option<ClipboardItem>, ClipboardReadError>> {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform.rs:643:        Task::ready(Ok(self.read_from_clipboard()))
+3305:    pub entries: Vec<ClipboardEntry>,
+3344:pub enum ClipboardEntry {
+3357:            entries: vec![ClipboardEntry::String(ClipboardString::new(text))],
+3364:            entries: vec![ClipboardEntry::String(ClipboardString {
+3374:            entries: vec![ClipboardEntry::String(
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '3344,3400p' ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/platform.rs; echo ===LINUX-PROMPT===; sed -n '815,855p' ~/.cargo/registry/src/*/gpui-fast-linux-0.1.22/src/linux/platform.rs; echo ===PATHOPTS===; grep -n "pub struct PathPromptOptions" -A14 ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/platform.rs | head -18
+pub enum ClipboardEntry {
+    /// A string entry
+    String(ClipboardString),
+    /// An image entry
+    Image(Image),
+    /// A file entry
+    ExternalPaths(crate::ExternalPaths),
+}
+
+impl ClipboardItem {
+    /// Create a new ClipboardItem::String with no associated metadata
+    pub fn new_string(text: String) -> Self {
+        Self {
+            entries: vec![ClipboardEntry::String(ClipboardString::new(text))],
+        }
+    }
+
+    /// Create a new ClipboardItem::String with the given text and associated metadata
+    pub fn new_string_with_metadata(text: String, metadata: String) -> Self {
+        Self {
+            entries: vec![ClipboardEntry::String(ClipboardString {
+                text,
+                metadata: Some(metadata),
+            })],
+        }
+    }
+
+    /// Create a new ClipboardItem::String with the given text and associated metadata
+    pub fn new_string_with_json_metadata<T: Serialize>(text: String, metadata: T) -> Self {
+        Self {
+            entries: vec![ClipboardEntry::String(
+                ClipboardString::new(text).with_json_metadata(metadata),
+            )],
+        }
+    }
+
+    /// Create a new ClipboardItem::Image with the given image with no associated metadata
+    pub fn new_image(image: &Image) -> Self {
+        Self {
+            entries: vec![ClipboardEntry::Image(image.clone())],
+        }
+    }
+
+    /// Concatenates together all the ClipboardString entries in the item.
+    /// Returns None if there were no ClipboardString entries.
+    pub fn text(&self) -> Option<String> {
+        let mut answer = String::new();
+
+        for entry in self.entries.iter() {
+            if let ClipboardEntry::String(ClipboardString { text, metadata: _ }) = entry {
+                answer.push_str(text);
+            }
+        }
+
+        if answer.is_empty() {
+            for entry in self.entries.iter() {
+                if let ClipboardEntry::ExternalPaths(paths) = entry {
+===LINUX-PROMPT===
+    fn open_url(&self, url: &str) {
+        self.connection.borrow().open_uri(url);
+    }
+
+    fn on_open_urls(&self, callback: Box<dyn FnMut(Vec<String>)>) {
+        self.with_common(|common| common.callbacks.open_urls = Some(callback));
+    }
+
+    fn prompt_for_paths(
+        &self,
+        options: PathPromptOptions,
+    ) -> oneshot::Receiver<Result<Option<Vec<PathBuf>>>> {
+        let (done_tx, done_rx) = oneshot::channel();
+
+        #[cfg(not(any(feature = "wayland", feature = "x11")))]
+        let _ = (done_tx.send(Ok(None)), options);
+
+        #[cfg(any(feature = "wayland", feature = "x11"))]
+        let identifier = self.connection.borrow().window_identifier();
+
+        #[cfg(any(feature = "wayland", feature = "x11"))]
+        self.foreground_executor()
+            .spawn(async move {
+                let title = if options.directories {
+                    "Open Folder"
+                } else {
+                    "Open File"
+                };
+
+                let request = match ashpd::desktop::file_chooser::OpenFileRequest::default()
+                    .identifier(identifier.await)
+                    .modal(true)
+                    .title(title)
+                    .accept_label(options.prompt.as_ref().map(gpui::SharedString::as_str))
+                    .multiple(options.multiple)
+                    .directory(options.directories)
+                    .send()
+                    .await
+                {
+                    Ok(request) => request,
+                    Err(err) => {
+===PATHOPTS===
+3134:pub struct PathPromptOptions {
+3135-    /// Should the prompt allow files to be selected?
+3136-    pub files: bool,
+3137-    /// Should the prompt allow directories to be selected?
+3138-    pub directories: bool,
+3139-    /// Should the prompt allow multiple files to be selected?
+3140-    pub multiple: bool,
+3141-    /// The prompt to show to a user when selecting a path
+3142-    pub prompt: Option<SharedString>,
+3143-}
+3144-
+3145-/// What kind of prompt styling to show
+3146-#[derive(Copy, Clone, Debug, PartialEq)]
+3147-pub enum PromptLevel {
+3148-    /// A prompt that is shown when the user should be notified of something
+> build · muse-ember-1.1-free
+Both APIs exist: `prompt_for_paths` (portal-based on Linux) and `App::read_from_clipboard()` with ExternalPaths entries. Reading startup/import call-site code to wire folder+argv+clipboard minimally.
+[0m$ [0msed -n '1865,1945p' gpui-app/src/main.rs; echo ===SITES===; sed -n '408,425p' gpui-app/src/screens.rs; sed -n '498,515p' gpui-app/src/screens.rs
+(BridgeOpKind::QueueRefresh, Ok(_)) => {}
+                (BridgeOpKind::QueueRefresh, Err(_)) => {}
+                (BridgeOpKind::ClearCache, Ok(_)) => {
+                    self.settings_write_status =
+                        "clear cache ok via bridge (temp files freed)".into();
+                }
+                (BridgeOpKind::ClearCache, Err(e)) => {
+                    self.settings_write_status =
+                        format!("clear cache unavailable: {e}");
+                }
+                (BridgeOpKind::PresetCreate, Ok(_)) => {
+                    self.preset_detail = "duplicated preset created via bridge".into();
+                    crate::bridge::spawn_bridge_op(
+                        self,
+                        BridgeOpKind::PresetsReload,
+                        || {
+                            bridge::fetch_presets_via_bridge().map(|list| {
+                                serde_json::to_value(list)
+                                    .unwrap_or(serde_json::Value::Null)
+                            })
+                        },
+                    );
+                }
+                (BridgeOpKind::PresetCreate, Err(e)) => {
+                    self.preset_detail = format!("duplicate unavailable: {e}");
+                }
+                (BridgeOpKind::PresetDelete, Ok(_)) => {
+                    self.preset_detail = "preset deleted via bridge".into();
+                    crate::bridge::spawn_bridge_op(
+                        self,
+                        BridgeOpKind::PresetsReload,
+                        || {
+                            bridge::fetch_presets_via_bridge().map(|list| {
+                                serde_json::to_value(list)
+                                    .unwrap_or(serde_json::Value::Null)
+                            })
+                        },
+                    );
+                }
+                (BridgeOpKind::PresetDelete, Err(e)) => {
+                    self.preset_detail = format!("delete unavailable: {e}");
+                }
+                (BridgeOpKind::PresetDefault, Ok(_)) => {
+                    self.preset_detail = "default preset set via bridge".into();
+                }
+                (BridgeOpKind::PresetDefault, Err(e)) => {
+                    self.preset_detail = format!("set-default unavailable: {e}");
+                }
+                (BridgeOpKind::PresetsReload, Ok(v)) => {
+                    if let Ok(list) =
+                        serde_json::from_value::<Vec<bridge::BridgePreset>>(v.clone())
+                    {
+                        self.bridge_presets = list;
+                    }
+                }
+                (BridgeOpKind::PresetsReload, Err(e)) => {
+                    self.preset_detail = format!("preset reload unavailable: {e}");
+                }
+                (BridgeOpKind::WatchAdd, Ok(_)) => {
+                    self.settings_write_status =
+                        "watched folder added via bridge — refreshing settings…".into();
+                    crate::bridge::spawn_bridge_op(
+                        self,
+                        BridgeOpKind::SettingsRead,
+                        bridge::fetch_domain_settings_via_bridge,
+                    );
+                }
+                (BridgeOpKind::WatchAdd, Err(e)) => {
+                    self.settings_write_status =
+                        format!("add watched folder unavailable: {e}");
+                }
+                (BridgeOpKind::HistoryLoad, Ok(v)) => {
+                    self.history_entries =
+                        v.as_array().cloned().unwrap_or_default();
+                    self.hist_loaded = true;
+                }
+                (BridgeOpKind::HistoryLoad, Err(e)) => {
+                    self.hist_loaded = true;
+                    self.settings_write_status =
+                        format!("history load unavailable: {e}");
+                }
+===SITES===
+                        .border_color(zinc(0.75))
+                        .border_dashed()
+                        .p(px(40.0))
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .gap_2()
+                        .child(Label::new("+").text_size(px(28.0)))
+                        .child(Label::new(t("home.dragAndDrop")))
+                        .child(Label::new(t("home.or")))
+                        .child(Label::new(t("home.clickToSelect")))
+                        .child(import_button(cx)),
+                ),
+        )
+        .child(
+            div()
+                .absolute()
+                .left(px(12.0))
+            .child(stat_block("Size Saved", &format!("{} ({pct:.2}%)", fmt_size(saved as f64))))
+            .child(Button::new("batch-saved").primary().label("Saved"))
+            .child(Button::new("batch-folder").label("Folder").on_click(cx.listener(|this, _e, _w, cx| {
+                this.save_status = "folder: spike no-op — real app opens the save folder (logged)".into();
+                cx.notify();
+            })))
+    } else {
+        div().flex().flex_row().gap_4().items_end().mt(px(12.0))
+            .child(stat_block("Media", &view.files.len().to_string()))
+            .child(stat_block("Input Size", &fmt_size(view.files.iter().map(|f| size_bytes(&f.size)).sum())))
+            .child(import_button(cx))
+    };
+    let left = div()
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .flex_col()
+        .min_h_0()
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "impl AppView\|fn new(\|CfgLoad\|spawn_bridge_op" gpui-app/src/main.rs | head -20; sed -n "$(grep -n 'BridgeOpKind::CfgLoad' gpui-app/src/main.rs | head -1 | cut -d: -f1),+0p" gpui-app/src/main.rs; grep -n "cx.spawn\|spawn_bridge_op(this" gpui-app/src/main.rs | head -6; sed -n '2070,2100p' gpui-app/src/main.rs
+501:impl AppView {
+502:    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+1877:                    crate::bridge::spawn_bridge_op(
+1893:                    crate::bridge::spawn_bridge_op(
+1926:                    crate::bridge::spawn_bridge_op(
+1970:                (BridgeOpKind::CfgLoad, Ok(v)) => {
+1984:                (BridgeOpKind::CfgLoad, Err(e)) => {
+2074:            crate::bridge::spawn_bridge_op(
+2086:                    crate::bridge::spawn_bridge_op(
+                (BridgeOpKind::CfgLoad, Ok(v)) => {
+        // Preparation surface (v44): keep polling hello tools
+        // status until ready (single-slot op; the 8ms timer wakes
+        // renders while an op is in flight, this respawns it).
+        if !self.prep_ready && self.bridge_op_rx.is_none() {
+            crate::bridge::spawn_bridge_op(
+                self,
+                crate::bridge::BridgeOpKind::PrepPoll,
+                crate::bridge::prep_poll_via_bridge,
+            );
+        }
+        // Debounced settings write-back (v12): flush 600ms after
+        // the last toggle, on a background bridge thread.
+        if self.settings_dirty && self.bridge_op_rx.is_none() {
+            if let Some(t) = self.settings_write_at {
+                if t.elapsed() >= std::time::Duration::from_millis(600) {
+                    let patch = self.settings_patch();
+                    crate::bridge::spawn_bridge_op(
+                        self,
+                        crate::bridge::BridgeOpKind::SettingsWriteAll,
+                        move || crate::bridge::update_settings_via_bridge(patch),
+                    );
+                    self.settings_dirty = false;
+                    self.settings_write_at = None;
+                    self.settings_write_status =
+                        "bridge settings write\\u{2026} (debounced, background)".into();
+                    cx.notify();
+                }
+            }
+        }
+        let body: AnyElement = match self.screen {
+            Screen::Main => screens::main_screen(self, cx),
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "pub struct ExternalPaths\|pub struct ClipboardString" -A6 ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/platform.rs | head -20; sed -n '400,410p' gpui-app/src/main.rs; sed -n '843,855p' gpui-app/src/main.rs; grep -n "fn read_clipboard\|clipboard()" ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/window.rs | head -5
+3756:pub struct ClipboardString {
+3757-    /// The text content.
+3758-    pub text: String,
+3759-    /// Optional metadata associated with this clipboard string.
+3760-    pub metadata: Option<String>,
+3761-}
+3762-
+    pub tf_status: String,
+    // Save flows (v30 item 4)
+    pub last_outputs: Vec<LastOutput>,
+    pub save_status: String,
+    // Import/probe + live compress progress (v29 items 1-2)
+    pub import_status: String,
+    pub compress_status: String,
+    pub compress_progress_rx: Option<std::sync::mpsc::Receiver<String>>,
+    pub compress_cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// Parallel queue-op channel (v29 item 4): refresh/pause/clear
+    /// while a compress op occupies the main channel.
+            tf_drag: None,
+            tf_preview_path: String::new(),
+            tf_status: String::new(),
+            last_outputs: Vec::new(),
+            save_status: String::new(),
+            import_status: String::new(),
+            compress_status: String::new(),
+            compress_progress_rx: None,
+            compress_cancel: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            queue_op_rx: None,
+            queue_paused: false,
+            queue_action_status: String::new(),
+            show_tray_queue: false,
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rn "struct ExternalPaths" ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/ ~/.cargo/registry/src/*/gpui-fast-platform-0.1.22/src/ 2>/dev/null | head -4; grep -rn "ExternalPaths" ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/gpui.rs 2>/dev/null | head -3; ls ~/.cargo/registry/src/*/gpui-fast-0.1.22/src/ | head -20
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/interactive.rs:715:pub struct ExternalPaths(pub SmallVec<[PathBuf; 2]>);
+_accessibility.rs
+action.rs
+app
+app.rs
+arena.rs
+asset_cache.rs
+assets.rs
+bench.rs
+bounds_tree.rs
+color.rs
+colors.rs
+debug_overlay.rs
+element.rs
+elements
+executor.rs
+fast
+geometry.rs
+gestures.rs
+global.rs
+gpui.rs
+> build · muse-ember-1.1-free
+Checkpointing v46 start and checking the existing `ExternalPaths` import path before wiring.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 15:56 — v46 relaunch received + read (fork session; shared-state check: HEAD 60ea476 v45-complete pushed, tree clean except overnight log, no live processes, mcp untouched). Investigation: (1) picker — gpui-component 0.13 has NO file picker; gpui-fast App::prompt_for_paths EXISTS (Linux impl = ashpd portal modal) — headless portal driving unproven, so gated path = COMPRESSO_IMPORT_FOLDER env stand-in (honestly labeled), per directive fallback. (2) No argv parsing, no single-instance lock in gpui-app (grep empty) -> second launch = second window on shared socket (self-spawn reuse v41). (3) Clipboard API EXISTS: App::read_from_clipboard() -> Option<ClipboardItem> (String/Image/ExternalPaths entries) in gpui-fast 0.1.22 -> wire paths ingestion. Extensions mirror: src/types/compression.ts inputExtensions union (37 exts).
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 15:56 — v46 start: folder recursive import (env stand-in; portal picker exists but unproven headless), open-with argv auto-import, clipboard via read_from_clipboard API. Backend diff: none expected.
+EOF
+grep -rn "ExternalPaths" gpui-app/src/screens.rs gpui-app/src/main.rs | head -6; sed -n '2063,2078p' gpui-app/src/main.rs
+15:57:34
+gpui-app/src/screens.rs:385:        .on_drop(cx.listener(|this, paths: &gpui_kit::ExternalPaths, _w, cx| {
+gpui-app/src/screens.rs:590:        .on_drop(cx.listener(|this, paths: &gpui_kit::ExternalPaths, _w, cx| {
+gpui-app/src/screens.rs:864:        .on_drop(cx.listener(|this, paths: &gpui_kit::ExternalPaths, _w, cx| {
+                    self.queue_action_status =
+                        format!("bridge queue refresh failed: {e} — dummy fallback");
+                }
+                _ => {}
+            }
+            cx.notify();
+        }
+        // Preparation surface (v44): keep polling hello tools
+        // status until ready (single-slot op; the 8ms timer wakes
+        // renders while an op is in flight, this respawns it).
+        if !self.prep_ready && self.bridge_op_rx.is_none() {
+            crate::bridge::spawn_bridge_op(
+                self,
+                crate::bridge::BridgeOpKind::PrepPoll,
+                crate::bridge::prep_poll_via_bridge,
+            );
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/bridge.rs
+Index: gpui-app/src/bridge.rs
+===================================================================
+--- gpui-app/src/bridge.rs
++++ gpui-app/src/bridge.rs
+@@ -54,8 +54,103 @@
+     }
+     "unknown".to_string()
+ }
+ 
++/// Supported input extensions (v46): mirror of
++/// `inputExtensions` in src/types/compression.ts (output-capable
++/// keys + input-only), lowercase, dot-less.
++pub const SUPPORTED_MEDIA_EXTENSIONS: &[&str] = &[
++    // video
++    "mp4", "mov", "mkv", "webm", "avi", "ts", "gif", "m4v", "mts", "m2ts",
++    // image
++    "png", "jpg", "jpeg", "webp", "svg", "avif", "jxl", "heic", "heif", "bmp", "tiff", "tif",
++    // audio
++    "mp3", "m4a", "wav", "flac", "ogg", "opus", "aac", "m4b", "aiff", "aif", "wma", "oga", "mp2",
++    // document
++    "pdf", "docx", "pptx", "xlsx",
++];
++
++pub fn is_supported_media_path(path: &std::path::Path) -> bool {
++    match path.extension().and_then(|e| e.to_str()) {
++        Some(ext) => SUPPORTED_MEDIA_EXTENSIONS
++            .iter()
++            .any(|e| e.eq_ignore_ascii_case(ext)),
++        None => false,
++    }
++}
++
++/// Recursive folder walk (v46 item 1): supported-media files
++/// under `root` (following subdirs), sorted. Returns
++/// (kept_paths, total_files_seen). Spike-grade std::fs walk.
++pub fn collect_media_paths(root: &str) -> Result<(Vec<String>, usize), String> {
++    let root_path = std::path::Path::new(root);
++    if !root_path.is_dir() {
++        return Err(format!("not a directory: {root}"));
++    }
++    let mut kept: Vec<String> = Vec::new();
++    let mut seen: usize = 0;
++    let mut stack = vec![root_path.to_path_buf()];
++    while let Some(dir) = stack.pop() {
++        let rd = std::fs::read_dir(&dir).map_err(|e| format!("read_dir {}: {e}", dir.display()))?;
++        for entry in rd.flatten() {
++            let p = entry.path();
++            if p.is_dir() {
++                stack.push(p);
++            } else if p.is_file() {
++                seen += 1;
++                if is_supported_media_path(&p) {
++                    kept.push(p.to_string_lossy().into_owned());
++                }
++            }
++        }
++    }
++    kept.sort();
++    Ok((kept, seen))
++}
++
++/// Expand explicit import paths (v46 item 2): files pass
++/// through (extension filter applies only inside expanded
++/// directories); directories expand via the filtered walk.
++/// Nonexistent paths are dropped. Returns (paths, files_seen).
++pub fn expand_import_paths(paths: &[String]) -> (Vec<String>, usize) {
++    let mut out: Vec<String> = Vec::new();
++    let mut seen: usize = 0;
++    for p in paths {
++        let path = std::path::Path::new(p);
++        if path.is_dir() {
++            match collect_media_paths(p) {
++                Ok((kept, n)) => {
++                    seen += n;
++                    out.extend(kept);
++                }
++                Err(_) => {}
++            }
++        } else if path.is_file() {
++            seen += 1;
++            out.push(p.clone());
++        }
++    }
++    out.sort();
++    out.dedup();
++    (out, seen)
++}
++
++/// Open-with argv ingestion (v46 item 2): file/dir args after
++/// the binary name (flags ignored), expanded via
++/// `expand_import_paths`. No single-instance forwarding exists
++/// in the spike (no lock in gpui-app): each launch is its own
++/// window importing its own argv against the shared backend.
++pub fn argv_import_paths() -> Vec<String> {
++    let raw: Vec<String> = std::env::args()
++        .skip(1)
++        .filter(|a| !a.starts_with('-'))
++        .collect();
++    if raw.is_empty() {
++        return Vec::new();
++    }
++    expand_import_paths(&raw).0
++}
++
+ /// All string values of `"name"` fields anywhere in the value,
+ /// in document order (settings payloads nest presets by media type).
+ pub fn collect_names(value: &Value) -> Vec<String> {
+     fn walk(v: &Value, out: &mut Vec<String>) {
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -402,8 +402,10 @@
+     pub last_outputs: Vec<LastOutput>,
+     pub save_status: String,
+     // Import/probe + live compress progress (v29 items 1-2)
+     pub import_status: String,
++    /// Open-with argv paths awaiting auto-inspect (v46 item 2).
++    pub argv_import_pending: Vec<String>,
+     pub compress_status: String,
+     pub compress_progress_rx: Option<std::sync::mpsc::Receiver<String>>,
+     pub compress_cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+     /// Parallel queue-op channel (v29 item 4): refresh/pause/clear
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -847,8 +847,9 @@
+             tf_status: String::new(),
+             last_outputs: Vec::new(),
+             save_status: String::new(),
+             import_status: String::new(),
++            argv_import_pending: crate::bridge::argv_import_paths(),
+             compress_status: String::new(),
+             compress_progress_rx: None,
+             compress_cancel: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+             queue_op_rx: None,
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -2069,8 +2069,21 @@
+                 _ => {}
+             }
+             cx.notify();
+         }
++        // Open-with argv auto-import (v46 item 2): first free
++        // single-op slot (before PrepPoll so it is not starved).
++        if !self.argv_import_pending.is_empty() && self.bridge_op_rx.is_none() {
++            let paths = std::mem::take(&mut self.argv_import_pending);
++            self.import_status =
++                format!("open-with argv: inspecting {} path(s) via bridge…", paths.len());
++            crate::bridge::spawn_bridge_op(
++                self,
++                crate::bridge::BridgeOpKind::InspectFiles,
++                move || crate::bridge::inspect_via_bridge(paths),
++            );
++            cx.notify();
++        }
+         // Preparation surface (v44): keep polling hello tools
+         // status until ready (single-slot op; the 8ms timer wakes
+         // renders while an op is in flight, this respawns it).
+         if !self.prep_ready && self.bridge_op_rx.is_none() {
+
+> build · muse-ember-1.1-free
+Now the screens.rs import row: folder (env stand-in) + clipboard buttons beside the existing inspect button.
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -27,32 +27,141 @@
+ fn zinc(l: f32) -> Hsla {
+     gpui_kit::hsla(0.0, 0.0, l, 1.0)
+ }
+ 
+-/// Import button (v29 item 1 stand-in for a file dialog): bridge
+-/// `inspect` over COMPRESSO_IMPORT_PATHS env paths.
++/// Import buttons (v29 item 1 stand-in for a file dialog; v46
++/// folder + clipboard): bridge `inspect` over env paths / a
++/// recursively walked folder / clipboard paths. gpui-component
++/// 0.13 ships no file picker; gpui-fast `prompt_for_paths` is
++/// portal-based (ashpd) and not headless-proven here, so the
++/// folder path is the honestly labeled env stand-in
++/// (COMPRESSO_IMPORT_FOLDER). Clipboard uses the real
++/// `App::read_from_clipboard` API (v46 item 2).
+ fn import_button(cx: &mut Context<AppView>) -> AnyElement {
+-    Button::new("import-inspect")
+-        .label("Import via bridge inspect (COMPRESSO_IMPORT_PATHS)")
+-        .on_click(cx.listener(|this, _e, _w, cx| {
+-            let raw = std::env::var("COMPRESSO_IMPORT_PATHS").unwrap_or_default();
+-            let mut paths: Vec<String> = raw
+-                .split(':')
+-                .map(|s| s.trim().to_string())
+-                .filter(|s| !s.is_empty())
+-                .collect();
+-            if paths.is_empty() {
+-                paths = vec!["/tmp/opencode/vf/tiny1s.mp4".to_string()];
+-            }
+-            this.import_status =
+-                format!("bridge inspect running for {} path(s)…", paths.len());
+-            crate::bridge::spawn_bridge_op(
+-                this,
+-                crate::bridge::BridgeOpKind::InspectFiles,
+-                move || crate::bridge::inspect_via_bridge(paths),
+-            );
+-            cx.notify();
+-        }))
++    div()
++        .flex()
++        .flex_row()
++        .gap_2()
++        .items_center()
++        .child(
++            Button::new("import-inspect")
++                .label("Import via bridge inspect (COMPRESSO_IMPORT_PATHS)")
++                .on_click(cx.listener(|this, _e, _w, cx| {
++                    let raw = std::env::var("COMPRESSO_IMPORT_PATHS").unwrap_or_default();
++                    let mut paths: Vec<String> = raw
++                        .split(':')
++                        .map(|s| s.trim().to_string())
++                        .filter(|s| !s.is_empty())
++                        .collect();
++                    if paths.is_empty() {
++                        paths = vec!["/tmp/opencode/vf/tiny1s.mp4".to_string()];
++                    }
++                    this.import_status =
++                        format!("bridge inspect running for {} path(s)…", paths.len());
++                    crate::bridge::spawn_bridge_op(
++                        this,
++                        crate::bridge::BridgeOpKind::InspectFiles,
++                        move || crate::bridge::inspect_via_bridge(paths),
++                    );
++                    cx.notify();
++                })),
++        )
++        .child(
++            Button::new("import-folder")
++                .label("Import folder (COMPRESSO_IMPORT_FOLDER)")
++                .on_click(cx.listener(|this, _e, _w, cx| {
++                    let root = std::env::var("COMPRESSO_IMPORT_FOLDER").unwrap_or_default();
++                    if root.trim().is_empty() {
++                        this.import_status =
++                            "folder import: set COMPRESSO_IMPORT_FOLDER=<folder> (env stand-in; portal picker unproven headless — v46 evidence in ledger)".into();
++                        cx.notify();
++                        return;
++                    }
++                    match crate::bridge::collect_media_paths(root.trim()) {
++                        Ok((paths, seen)) => {
++                            this.import_status = format!(
++                                "folder walk {}: {} supported of {} files (extension-filtered) — inspecting via bridge…",
++                                root.trim(),
++                                paths.len(),
++                                seen
++                            );
++                            if paths.is_empty() {
++                                this.import_status = format!(
++                                    "folder walk {}: 0 supported media files of {} (extension-filtered)",
++                                    root.trim(),
++                                    seen
++                                );
++                            } else {
++                                crate::bridge::spawn_bridge_op(
++                                    this,
++                                    crate::bridge::BridgeOpKind::InspectFiles,
++                                    move || crate::bridge::inspect_via_bridge(paths),
++                                );
++                            }
++                        }
++                        Err(e) => {
++                            this.import_status = format!("folder import unavailable: {e}");
++                        }
++                    }
++                    cx.notify();
++                })),
++        )
++        .child(
++            Button::new("import-clipboard")
++                .label("Import clipboard")
++                .on_click(cx.listener(|this, _e, _w, cx| {
++                    match cx.read_from_clipboard() {
++                        None => {
++                            this.import_status =
++                                "clipboard: empty or unavailable (nothing read)".into();
++                        }
++                        Some(item) => {
++                            let mut raw: Vec<String> = Vec::new();
++                            let mut images = 0usize;
++                            for entry in &item.entries {
++                                match entry {
++                                    gpui_kit::ClipboardEntry::ExternalPaths(p) => {
++                                        raw.extend(
++                                            p.0.iter()
++                                                .map(|b| b.to_string_lossy().into_owned()),
++                                        );
++                                    }
++                                    gpui_kit::ClipboardEntry::String(s) => {
++                                        for line in s.text.lines() {
++                                            let t = line.trim();
++                                            if !t.is_empty()
++                                                && std::path::Path::new(t).exists()
++                                            {
++                                                raw.push(t.to_string());
++                                            }
++                                        }
++                                    }
++                                    gpui_kit::ClipboardEntry::Image(_) => images += 1,
++                                }
++                            }
++                            let (paths, _seen) = crate::bridge::expand_import_paths(&raw);
++                            if paths.is_empty() {
++                                this.import_status = format!(
++                                    "clipboard: no file paths ({} entries, {} image — image-entry save not wired in spike)",
++                                    item.entries.len(),
++                                    images
++                                );
++                            } else {
++                                this.import_status = format!(
++                                    "clipboard: inspecting {} path(s) via bridge…",
++                                    paths.len()
++                                );
++                                crate::bridge::spawn_bridge_op(
++                                    this,
++                                    crate::bridge::BridgeOpKind::InspectFiles,
++                                    move || crate::bridge::inspect_via_bridge(paths),
++                                );
++                            }
++                        }
++                    }
++                    cx.notify();
++                })),
++        )
+         .into_any_element()
+ }
+ 
+ /// Config tab header button (v30 item 2).
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; sleep 8; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --offline --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build99-v46.log | grep -E "^error" -A8 | head -40; echo "EXIT:${PIPESTATUS[0]}"; grep -E "^error" /tmp/opencode/gpui-build99-v46.log | head -8; date '+END %H:%M:%S'
+15:58:10
+EXIT:0
+END 15:58:27
+> build · muse-ember-1.1-free
+Build99 clean first try. Building the nested test folder and launching for the item 1 proof.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; rm -rf /tmp/opencode/v46-folder /tmp/opencode/v46-xdg; mkdir -p /tmp/opencode/v46-folder/sub1/deep /tmp/opencode/v46-folder/sub2 /tmp/opencode/v46-xdg; cp /tmp/opencode/media-test/dummy-video.mp4 /tmp/opencode/v46-folder/clip.mp4; cp /tmp/opencode/media-test/dummy-image.png /tmp/opencode/v46-folder/sub1/photo.png; cp /tmp/opencode/media-test/dummy-audio.mp3 /tmp/opencode/v46-folder/sub1/deep/song.mp3; cp /tmp/opencode/media-test/dummy-audio.wav /tmp/opencode/v46-folder/sub2/voice.wav; echo "unsupported text" > /tmp/opencode/v46-folder/notes.txt; echo "junk" > /tmp/opencode/v46-folder/sub1/data.xyz; find /tmp/opencode/v46-folder -type f | sort; xset -display :0 dpms force on >/dev/null 2>&1; DISPLAY=:0 XDG_DATA_HOME=/tmp/opencode/v46-xdg COMPRESSO_DATA_DIR=/tmp/opencode/v46-xdg/com.compresso.app COMPRESSO_IMPORT_FOLDER=/tmp/opencode/v46-folder COMPRESSO_OUT_DIR=/tmp/opencode/out setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run-v46f.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 14; import -display :0 -window root /tmp/opencode/v46-empty.png; echo "shot $(date '+%H:%M:%S')"; ps -eo pid,cmd | grep -E 'compress[O] --background' | grep -v grep | head -2
+15:58:35
+/tmp/opencode/v46-folder/clip.mp4
+/tmp/opencode/v46-folder/notes.txt
+/tmp/opencode/v46-folder/sub1/data.xyz
+/tmp/opencode/v46-folder/sub1/deep/song.mp3
+/tmp/opencode/v46-folder/sub1/photo.png
+/tmp/opencode/v46-folder/sub2/voice.wav
+APP_PID:806740
+shot 15:58:49
+ 806801 src-tauri/target/debug/compressO --background
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v46-empty.png 
+> build · muse-ember-1.1-free
+All three import buttons render. Waiting for prep, then clicking Import folder.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; for i in $(seq 1 12); do sleep 5; grep -q "Preparing" /tmp/opencode/gpui-run-v46f.log 2>/dev/null; import -display :0 -window root /tmp/opencode/v46-prep.png; python3 - <<'PY'
+from PIL import Image
+im=Image.open('/tmp/opencode/v46-prep.png').convert('L')
+# crude: check top-left card region darkness/text presence via pixel variance not reliable; skip
+print("tick")
+PY
+xdotool mousemove 1155 817 click 1 2>/dev/null; sleep 2; break; done; sleep 6; import -display :0 -window root docs/gpui-migration/screens/after/111-folder-import.png; echo "shot111 $(date '+%H:%M:%S')"; grep -i "Inspected" /tmp/opencode/v46-xdg/com.compresso.app/logs/*.log 2>/dev/null | tail -2; ls /tmp/opencode/v46-xdg/com.compresso.app/ 2>/dev/null | head -5
+Traceback (most recent call last):
+  File "<stdin>", line 1, in <module>
+ModuleNotFoundError: No module named 'PIL'
+shot111 15:59:14
+assets
+cli-settings.json
+cli.sock
+hardware-encoders-cache.json
+logs
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/111-folder-import.png 
+> build · muse-ember-1.1-free
+Prep finished; the earlier click landed during preparation. Clicking Import folder now.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 1155 677 click 1; sleep 8; import -display :0 -window root docs/gpui-migration/screens/after/111-folder-import.png; echo "shot111 $(date '+%H:%M:%S')"; grep -i "Inspected" /tmp/opencode/v46-xdg/com.compresso.app/logs/*.log 2>/dev/null | tail -2
+Error: Can't open display: (null)
+Failed creating new xdo instance
+shot111 15:59:44
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; xdotool mousemove 1155 677 click 1; sleep 8; import -display :0 -window root docs/gpui-migration/screens/after/111-folder-import.png; echo "shot111 $(date '+%H:%M:%S')"; grep -i "Inspected" /tmp/opencode/v46-xdg/com.compresso.app/logs/*.log 2>/dev/null | tail -2; tail -3 /tmp/opencode/gpui-run-v46f.log
+shot111 15:59:57
+[2026-12-10][10:14:50][INFO][compressO::sys::cli_ops] [cli] Inspected 4 file(s) (0 unsupported, 0 unreadable)
+error: XDG_RUNTIME_DIR is invalid or not set in the environment.
+error: XDG_RUNTIME_DIR is invalid or not set in the environment.
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/111-folder-import.png 
+> build · muse-ember-1.1-free
+111 proven — nested walk imported exactly the 4 supported files (backend: "Inspected 4 (0 unsupported)"). Checkpointing, checking the v45 deb layout for item 3 planning.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 15:59 — v46 item 1 DONE (111-folder-import.png): "Import folder (COMPRESSO_IMPORT_FOLDER)" button (env stand-in, labeled; portal prompt_for_paths exists but unproven headless — ashpd modal, documented not gated) + bridge::collect_media_paths recursive std-fs walk with extension filter mirroring src/types/compression.ts inputExtensions (37 exts). Nested /tmp/opencode/v46-folder (clip.mp4, sub1/photo.png, sub1/deep/song.mp3, sub2/voice.wav + notes.txt + sub1/data.xyz): backend log "Inspected 4 file(s) (0 unsupported, 0 unreadable)", batch shows 4 rows (Media 4). Build99 EXIT 0. Item 2 next.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 15:59 — v46 item 1 done (111-folder-import.png): recursive folder import, 4 supported of 6 files, backend-verified. Next: item 2 argv + clipboard.
+EOF
+ls /tmp/opencode/compresso-gpui-pkg/usr/bin/ | head -16; ls -lh src-tauri/target/release/compressO 2>/dev/null; dpkg-deb --contents /tmp/opencode/compresso-gpui_0.1.0_amd64.deb 2>/dev/null | awk '{print $NF}' | head -30
+16:00:11
+compressO
+compresso_cjxl-x86_64-unknown-linux-gnu
+compresso_djxl-x86_64-unknown-linux-gnu
+compresso_ffmpeg-x86_64-unknown-linux-gnu
+compresso_ffprobe-x86_64-unknown-linux-gnu
+compresso_gifski-x86_64-unknown-linux-gnu
+compresso-gpui
+compresso_heif-dec-x86_64-unknown-linux-gnu
+compresso_heif-enc-x86_64-unknown-linux-gnu
+compresso_jpegoptim-x86_64-unknown-linux-gnu
+compresso_jxlinfo-x86_64-unknown-linux-gnu
+compresso_pngquant-x86_64-unknown-linux-gnu
+-rwxr-xr-x 2 niraj niraj 61M Dec 10 15:42 src-tauri/target/release/compressO
+./
+./usr/
+./usr/bin/
+./usr/bin/compressO
+./usr/bin/compresso-gpui
+./usr/bin/compresso_cjxl-x86_64-unknown-linux-gnu
+./usr/bin/compresso_djxl-x86_64-unknown-linux-gnu
+./usr/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu
+./usr/bin/compresso_ffprobe-x86_64-unknown-linux-gnu
+./usr/bin/compresso_gifski-x86_64-unknown-linux-gnu
+./usr/bin/compresso_heif-dec-x86_64-unknown-linux-gnu
+./usr/bin/compresso_heif-enc-x86_64-unknown-linux-gnu
+./usr/bin/compresso_jpegoptim-x86_64-unknown-linux-gnu
+./usr/bin/compresso_jxlinfo-x86_64-unknown-linux-gnu
+./usr/bin/compresso_pngquant-x86_64-unknown-linux-gnu
+./usr/lib/
+./usr/lib/CompressO/
+./usr/lib/CompressO/tool-bundle/
+./usr/lib/CompressO/tool-bundle/.gitkeep
+./usr/lib/CompressO/tool-bundle/bootstrap/
+./usr/lib/CompressO/tool-bundle/bootstrap/lrzip
+./usr/lib/CompressO/tool-bundle/licenses/
+./usr/lib/CompressO/tool-bundle/licenses/SOURCES.json
+./usr/lib/CompressO/tool-bundle/licenses/image-codecs/
+./usr/lib/CompressO/tool-bundle/licenses/image-codecs/BUILD-METADATA.txt
+./usr/lib/CompressO/tool-bundle/licenses/image-codecs/LICENSE.apngdis
+./usr/lib/CompressO/tool-bundle/licenses/image-codecs/LICENSE.brotli
+./usr/lib/CompressO/tool-bundle/licenses/image-codecs/LICENSE.highway
+./usr/lib/CompressO/tool-bundle/licenses/image-codecs/LICENSE.jpeg-xl
+./usr/lib/CompressO/tool-bundle/licenses/image-codecs/LICENSE.libgif
+> build · muse-ember-1.1-free
+Now the argv proof: second launch with a file argument while the first instance is running.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; DISPLAY=:0 XDG_DATA_HOME=/tmp/opencode/v46-xdg COMPRESSO_DATA_DIR=/tmp/opencode/v46-xdg/com.compresso.app COMPRESSO_OUT_DIR=/tmp/opencode/out setsid nohup gpui-app/target/debug/compresso-gpui-spike /tmp/opencode/media-test/dummy-image.png > /tmp/opencode/gpui-run-v46argv.log 2>&1 < /dev/null & echo "APP2_PID:$!"; sleep 16; import -display :0 -window root /tmp/opencode/v46-argv.png; echo "shot $(date '+%H:%M:%S')"; grep -i "Inspected" /tmp/opencode/v46-xdg/com.compresso.app/logs/*.log | tail -2; ps -eo pid,etime,cmd | grep compresso-gpui-spike | grep -v grep | head -4
+16:00:18
+APP2_PID:808087
+shot 16:00:35
+[2026-12-10][10:14:50][INFO][compressO::sys::cli_ops] [cli] Inspected 4 file(s) (0 unsupported, 0 unreadable)
+[2026-12-10][10:15:19][INFO][compressO::sys::cli_ops] [cli] Inspected 1 file(s) (0 unsupported, 0 unreadable)
+ 806740       02:00 gpui-app/target/debug/compresso-gpui-spike
+ 808087       00:16 gpui-app/target/debug/compresso-gpui-spike /tmp/opencode/media-test/dummy-image.png
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v46-argv.png 
+> build · muse-ember-1.1-free
+112 proven (second instance auto-imported via argv, no refusal). Saving shot, then clipboard: first a small robustness patch (file:// URI lines), rebuild, fresh empty instance.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; cp /tmp/opencode/v46-argv.png docs/gpui-migration/screens/after/112-openwith.png; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 16:00 — v46 item 2 argv DONE (112-openwith.png): no single-instance lock/forwarding in gpui-app (grep empty + live proof): second launch (pid 808087) with /tmp/opencode/media-test/dummy-image.png arg while first instance (806740) running -> auto-import on startup (argv_import_pending -> first free op slot, before PrepPoll), backend log "Inspected 1 file(s) (0 unsupported)", row present (Media 1). Both windows share the one backend socket via v41 self-spawn reuse. Clipboard next.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 16:00 — v46 item 2 argv done (112-openwith.png): open-with auto-import live, no single-instance refusal. Clipboard API wired; external-clipboard test next (Dolphin Ctrl+C).
+EOF
+kill 808087 2>/dev/null; sleep 2; echo killed-argv-instance
+16:00:49
+killed-argv-instance
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -127,12 +127,22 @@
+                                     }
+                                     gpui_kit::ClipboardEntry::String(s) => {
+                                         for line in s.text.lines() {
+                                             let t = line.trim();
++                                            // text/uri-list form (file managers
++                                            // on X11 often expose paths only as
++                                            // URIs): strip file:// + %-decode.
++                                            let t = t
++                                                .strip_prefix("file://")
++                                                .map(|p| {
++                                                    p.replace("%20", " ")
++                                                        .replace("%23", "#")
++                                                })
++                                                .unwrap_or_else(|| t.to_string());
+                                             if !t.is_empty()
+-                                                && std::path::Path::new(t).exists()
++                                                && std::path::Path::new(&t).exists()
+                                             {
+-                                                raw.push(t.to_string());
++                                                raw.push(t);
+                                             }
+                                         }
+                                     }
+                                     gpui_kit::ClipboardEntry::Image(_) => images += 1,
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; sleep 8; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --offline --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build100-v46.log | grep -E "^error|Finished" -A5 | head -12; echo "EXIT:${PIPESTATUS[0]}"; DISPLAY=:0 XDG_DATA_HOME=/tmp/opencode/v46-xdg COMPRESSO_DATA_DIR=/tmp/opencode/v46-xdg/com.compresso.app setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run-v46clip.log 2>&1 < /dev/null & echo "APP_CLIP_PID:$!"; sleep 12; setsid nohup dolphin /tmp/opencode/media-test > /tmp/opencode/dolphin-v46.log 2>&1 < /dev/null & echo "DOLPHIN_PID:$!"; sleep 6; wmctrl -l 2>/dev/null | head -6; for w in $(xdotool search --onlyvisible "" 2>/dev/null); do n=$(xdotool getwindowname $w 2>/dev/null); case "$n" in *Dolphin*|*media-test*) echo "DOLPHIN_WID:$w name=$n";; esac; done
+16:01:04
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 4.08s
+EXIT:0
+APP_CLIP_PID:809017
+DOLPHIN_PID:809110
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; sleep 4; for w in $(xdotool search --onlyvisible "" 2>/dev/null); do echo "WID $w: '$(xdotool getwindowname $w 2>/dev/null)' $(xdotool getwindowgeometry $w 2>/dev/null | tr '\n' ' ')"; done | head -8; import -display :0 -window root /tmp/opencode/v46-dolphin.png; echo "shot $(date '+%H:%M:%S')"
+WID 1943: '' Window 1943   Position: 0,0 (screen: 0)   Geometry: 1920x1080 
+WID 10485761: '' Window 10485761   Position: 2,0 (screen: 0)   Geometry: 1920x1080 
+WID 18874374: 'media-test — Dolphin' Window 18874374   Position: 0,0 (screen: 0)   Geometry: 960x1051 
+shot 16:01:44
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; xdotool windowactivate 18874374 2>/dev/null; xdotool windowsize 18874374 900 700 2>/dev/null; xdotool windowmove 18874374 950 180 2>/dev/null; sleep 2; import -display :0 -window root /tmp/opencode/v46-dolphin2.png; echo "shot $(date '+%H:%M:%S')"
+shot 16:01:52
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v46-dolphin2.png 
+> build · muse-ember-1.1-free
+Dolphin lists the test folder. Copying `dummy-video.mp4` to the clipboard, raising the empty GPUI instance, clicking Import clipboard.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; xdotool mousemove 1350 370 click 1; sleep 1; xdotool key ctrl+c; sleep 2; W=$(xdotool search --pid 809017 2>/dev/null | head -1); echo "GPUI2_WID:$W"; xdotool windowactivate $W 2>/dev/null; sleep 2; import -display :0 -window root /tmp/opencode/v46-clip-raised.png; echo "shot $(date '+%H:%M:%S')"
+GPUI2_WID:
+shot 16:02:14
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v46-clip-raised.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; wmctrl -l -p 2>/dev/null | head -8; W2=$(wmctrl -l -p 2>/dev/null | awk '$3==809017 {print $1}'); echo "W2=$W2"; [ -n "$W2" ] && xdotool windowactivate $W2; sleep 2; import -display :0 -window root /tmp/opencode/v46-clip-empty.png; echo "shot $(date '+%H:%M:%S')"
+W2=
+shot 16:02:27
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; for w in $(xdotool search --onlyvisible "" 2>/dev/null); do echo "WID $w pid=$(xdotool getwindowpid $w 2>/dev/null) name='$(xdotool getwindowname $w 2>/dev/null)'"; done
+WID 1943 pid= name=''
+WID 10485761 pid=806740 name=''
+WID 18874374 pid=809110 name='media-test — Dolphin'
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; ps -p 809017 -o pid,stat,etime,cmd 2>/dev/null || echo "809017 NOT RUNNING"; tail -4 /tmp/opencode/gpui-run-v46clip.log; ps -eo pid,etime,cmd | grep compresso-gpui-spike | grep -v grep
+PID STAT     ELAPSED CMD
+809017 NOT RUNNING
+nohup: failed to run command 'gpui-app/target/debug/compresso-gpui-spike': No such file or directory
+ 806740       04:00 gpui-app/target/debug/compresso-gpui-spike
+> build · muse-ember-1.1-free
+Relaunch failed on a relative path (cwd was gpui-app). Relaunching with absolute path; Dolphin still owns the clipboard.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; DISPLAY=:0 XDG_DATA_HOME=/tmp/opencode/v46-xdg COMPRESSO_DATA_DIR=/tmp/opencode/v46-xdg/com.compresso.app setsid nohup /home/niraj/Documents/compressO/gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run-v46clip2.log 2>&1 < /dev/null & echo "APP2_PID:$!"; sleep 12; for w in $(xdotool search --onlyvisible "" 2>/dev/null); do p=$(xdotool getwindowpid $w 2>/dev/null); [ -n "$p" ] && echo "WID $w pid=$p"; done; ps -eo pid,cmd | grep compresso-gpui-spike | grep -v grep
+16:02:41
+APP2_PID:809963
+WID 10485761 pid=806740
+WID 18874374 pid=809110
+WID 23068673 pid=809963
+ 806740 gpui-app/target/debug/compresso-gpui-spike
+ 809963 /home/niraj/Documents/compressO/gpui-app/target/debug/compresso-gpui-spike
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; xdotool windowactivate 23068673 2>/dev/null; sleep 2; xdotool mousemove 1510 677 click 1; sleep 8; import -display :0 -window root /tmp/opencode/v46-clip-result.png; echo "shot $(date '+%H:%M:%S')"; grep -i "Inspected" /tmp/opencode/v46-xdg/com.compresso.app/logs/*.log | tail -3
+shot 16:03:12
+[2026-12-10][10:14:50][INFO][compressO::sys::cli_ops] [cli] Inspected 4 file(s) (0 unsupported, 0 unreadable)
+[2026-12-10][10:15:19][INFO][compressO::sys::cli_ops] [cli] Inspected 1 file(s) (0 unsupported, 0 unreadable)
+[2026-12-10][10:18:04][INFO][compressO::sys::cli_ops] [cli] Inspected 1 file(s) (0 unsupported, 0 unreadable)
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v46-clip-result.png 
+> build · muse-ember-1.1-free
+Clipboard ingestion proven (Dolphin-copied file imported live). Checkpointing item 2, cleaning up, and reading the v45 deb method for item 3.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 16:03 — v46 item 2 DONE (112-openwith.png + clipboard live): argv auto-import proven (second window, no single-instance). Clipboard: App::read_from_clipboard API exists (gpui-fast 0.1.22) and is WIRED (ExternalPaths + String file://uri-lines handled; Image entries counted, not saved). Live proof: Dolphin Ctrl+C on dummy-video.mp4 -> GPUI Import clipboard -> backend "Inspected 1 file(s)" 16:03, row present. (One relaunch typo: relative binary path from gpui-app cwd; absolute path fixed.) Item 3 deb refresh next.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 16:03 — v46 item 2 done: argv open-with + clipboard ingestion both live-proven. Next: item 3 deb refresh (GPUI release; backend release reused — unchanged since v45, hash evidence).
+EOF
+kill 809110 809963 806740 2>/dev/null; sleep 4; ps -eo pid,cmd | grep -E 'compress[O] --background|compresso-gpui-spike|dolphin' | grep -v grep | head -5; echo "(leftovers above; backend may self-quit after holder drop)"; grep -n "v45 item 3" -A16 docs/gpui-migration/progress.md | head -22
+16:03:33
+(leftovers above; backend may self-quit after holder drop)
+3365:- 2026-12-10 15:47 — v45 item 3 done (110-deb-v44.png): final deb 114,807,080B through v45, extracted GPUI self-spawn + chapters payload + tiny e2e 1/1 (25202B), SIGTERM ps-clean x2. Next: sweep #9.
+3366-
+3367-## Report v45 — tray queue + document settings + final deb (2026-12-10)
+3368-
+3369-### 1. Tray queue popover (108-tray-queue.png)
+3370-GPUI main window gains a header "Tray queue" toggle button and
+3371-an absolute overlay popover (in-window panel; Linux has no
+3372-system tray icon in this spike — post-linux skip, logged in
+3373-panel text). Panel shows live queue rows (bridge_queue_rows),
+3374-paused state, Pause/Resume + Refresh wired through the EXISTING
+3375-parallel queue channel (spawn_queue_op QueuePause/QueueRefresh,
+3376-same ops as the Queue screen). Close paths: re-click toggle,
+3377-Escape (tracked focus), outside click (overlay; panel clicks
+3378-stop_propagation). Live proof mid-job (stream1080 compressing,
+3379-rows incl. "compressing (2%)", main window Processing beneath):
+3380-Pause -> panel "(Paused)", button flips to Resume, status
+3381-"bridge queue pause/resume ok", backend log "Paused drop queue".
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; grep -n "v45" -A12 docs/gpui-migration/PACKAGING.md | head -30; git diff HEAD --stat -- src-tauri/ | tail -2; sha256sum src-tauri/target/release/compressO | cut -c1-20; stat -c "%s %y" src-tauri/target/release/compressO
+117:## v45 final deb (through v45, NOT installed)
+118-
+119-Rebuilt: backend release 63,163,056B + GPUI release
+120-76,760,944B (sequential, jobs=2). Deb:
+121-`/tmp/opencode/compresso-gpui_0.1.0_amd64.deb` =
+122-114,807,080 bytes (v44: 114,700,828; +106,252),
+123-Installed-Size 375192KB. Layout unchanged (usr/bin both
+124-binaries + 10 sidecars, usr/lib/CompressO/tool-bundle
+125-refreshed from repo). Extract-launch proof x2 from
+126:`/tmp/opencode/compresso-gpui-extract-v45/`: GPUI alone
+127-self-spawns backend, tools from bundle, chapters inspect
+128-live (110), tiny e2e 1/1 = 25202B, both SIGTERM ps-clean.
+129-No dpkg -i/sudo.
+d1dc2add7becbc1a3baf
+63163056 2026-12-10 15:42:47.105048889 +0545
+> build · muse-ember-1.1-free
+Backend unchanged (clean diff vs HEAD, v45 release 63,163,056B sha `d1dc2add…`) — reusing it with evidence; rebuilding GPUI release and the deb.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; sleep 8; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --release --offline --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build-release-v46.log | grep -E "^error|Finished" -A5 | head -12; echo "EXIT:${PIPESTATUS[0]}"; ls -l target/release/compresso-gpui-spike; date '+END %H:%M:%S'
+16:03:48
+    Finished `release` profile [optimized] target(s) in 27.65s
+EXIT:0
+-rwxr-xr-x 2 niraj niraj 76760584 Dec 10 16:04 target/release/compresso-gpui-spike
+END 16:04:24
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cp gpui-app/target/release/compresso-gpui-spike /tmp/opencode/compresso-gpui-pkg/usr/bin/compresso-gpui; cp src-tauri/target/release/compressO /tmp/opencode/compresso-gpui-pkg/usr/bin/compressO; rm -rf /tmp/opencode/compresso-gpui-pkg/usr/lib/CompressO/tool-bundle; mkdir -p /tmp/opencode/compresso-gpui-pkg/usr/lib/CompressO/tool-bundle; cp -r src-tauri/tool-bundle/* /tmp/opencode/compresso-gpui-pkg/usr/lib/CompressO/tool-bundle/ 2>/dev/null; ls /tmp/opencode/compresso-gpui-pkg/usr/lib/CompressO/tool-bundle/ | head -5; SIZE_KB=$(du -sk /tmp/opencode/compresso-gpui-pkg/usr | cut -f1); sed -i "s/^Installed-Size:.*/Installed-Size: $SIZE_KB/" /tmp/opencode/compresso-gpui-pkg/DEBIAN/control; grep Installed-Size /tmp/opencode/compresso-gpui-pkg/DEBIAN/control; dpkg-deb --build /tmp/opencode/compresso-gpui-pkg /tmp/opencode/compresso-gpui_0.1.0_amd64.deb; echo "BUILD_EXIT:$?"; stat -c "deb bytes: %s (v45 was 114807080)" /tmp/opencode/compresso-gpui_0.1.0_amd64.deb; dpkg-deb --info /tmp/opencode/compresso-gpui_0.1.0_amd64.deb | sed -n '1,4p'; rm -rf /tmp/opencode/compresso-gpui-extract-v46 /tmp/opencode/v46-deb-xdg; mkdir -p /tmp/opencode/compresso-gpui-extract-v46 /tmp/opencode/v46-deb-xdg; dpkg-deb -x /tmp/opencode/compresso-gpui_0.1.0_amd64.deb /tmp/opencode/compresso-gpui-extract-v46; echo "EXTRACT_EXIT:$?"; ls -lh /tmp/opencode/compresso-gpui-extract-v46/usr/bin/compresso-gpui /tmp/opencode/compresso-gpui-extract-v46/usr/bin/compressO
+16:04:31
+bootstrap
+licenses
+manifest.json
+tools.tar.lrz
+tools.tar.lrz.sha256
+Installed-Size: 375192
+dpkg-deb: building package 'compresso-gpui' in '/tmp/opencode/compresso-gpui_0.1.0_amd64.deb'.
+BUILD_EXIT:0
+deb bytes: 114804104 (v45 was 114807080)
+ new Debian package, version 2.0.
+ size 114804104 bytes: control archive=532 bytes.
+     472 bytes,    12 lines      control              
+ Package: compresso-gpui
+EXTRACT_EXIT:0
+-rwxr-xr-x 1 niraj niraj 61M Dec 10 16:04 /tmp/opencode/compresso-gpui-extract-v46/usr/bin/compressO
+-rwxr-xr-x 1 niraj niraj 74M Dec 10 16:04 /tmp/opencode/compresso-gpui-extract-v46/usr/bin/compresso-gpui
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; DISPLAY=:0 XDG_DATA_HOME=/tmp/opencode/v46-deb-xdg COMPRESSO_DATA_DIR=/tmp/opencode/v46-deb-xdg/com.compresso.app COMPRESSO_IMPORT_PATHS=/tmp/opencode/vf/tiny1s.mp4 COMPRESSO_OUT_DIR=/tmp/opencode/out setsid nohup /tmp/opencode/compresso-gpui-extract-v46/usr/bin/compresso-gpui > /tmp/opencode/gpui-run-v46deb.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 20; ps -eo pid,etime,cmd | grep -E 'extract-v46|compress[O] --background' | grep -v grep | head -4; import -display :0 -window root /tmp/opencode/v46-deb-empty.png; echo "shot $(date '+%H:%M:%S')"
+16:05:09
+APP_PID:811443
+ 811443       00:20 /tmp/opencode/compresso-gpui-extract-v46/usr/bin/compresso-gpui
+ 811484       00:19 /tmp/opencode/compresso-gpui-extract-v46/usr/bin/compressO --background
+shot 16:05:29
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v46-deb-empty.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; xdotool mousemove 605 677 click 1; sleep 6; import -display :0 -window root /tmp/opencode/v46-deb-imported.png; xdotool mousemove 1400 965 click 1; sleep 15; import -display :0 -window root docs/gpui-migration/screens/after/113-deb-v46.png; echo "shot113 $(date '+%H:%M:%S')"; ls -lt /tmp/opencode/out/ | head -4; grep -iE "Inspected|Completed job" /tmp/opencode/v46-deb-xdg/com.compresso.app/logs/*.log | tail -3
+shot113 16:06:02
+total 39068
+-rw-r--r-- 1 niraj niraj    25202 Dec 10 16:05 compressO-tiny1s (2).mp4
+-rw-r--r-- 1 niraj niraj    25202 Dec 10 15:46 compressO-tiny1s (1).mp4
+-rw-r--r-- 1 niraj niraj      648 Dec 10 15:37 compressO-sample3 (2).pdf
+[2026-12-10][10:20:40][INFO][compressO::sys::cli_ops] [cli] Inspected 1 file(s) (0 unsupported, 0 unreadable)
+[2026-12-10][10:20:46][INFO][compressO::sys::cli_server] [cli] Completed job qQHd3eq1H68pv_vQ2UBkj: 1 done, 0 failed, 0 cancelled
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/113-deb-v46.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 16:06 — v46 item 3 DONE (113-deb-v46.png): GPUI release rebuilt EXIT 0 (76,760,584B; v45 76,760,944). Backend release REUSED with evidence (no backend source change in v46; git diff HEAD -- src-tauri empty; binary 63,163,056B mtime 15:42 sha256 d1dc2add7becbc1a3baf... = v45 payload). Deb rebuilt /tmp/opencode/compresso-gpui_0.1.0_amd64.deb = 114,804,104B (v45 114,807,080; -2,976), Installed-Size 375192, tool-bundle refreshed from repo. Extract clean v46 dir; extracted GPUI ALONE self-spawned extracted backend (exe-relative, cwd=extract), tiny1s e2e 1/1 = 25202B saved (isolated v46-deb-xdg logs: Inspected 1, Completed 1 done). SIGTERM next + ps-verify.
+EOF
+kill -TERM 811443 2>/dev/null; sleep 5; ps -eo pid,cmd | grep -E 'extract-v46|compress[O] --background|compresso-gpui' | grep -v grep | head -5; echo "(ps-clean check above; backend should self-quit on holder drop)"; ps -eo pid,cmd | grep 'compresso mcp' | grep -v grep
+16:06:14
+(ps-clean check above; backend should self-quit on holder drop)
+   9429 compresso mcp
+> build · muse-ember-1.1-free
+SIGTERM ps-clean. Running sweep #10 (tests, INDEX, HANDOVER, report).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo test --offline --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-test-v46.log | grep -E "test result|running [0-9]|^error" | head -5; echo "GPUI_EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+16:06:25
+running 5 tests
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+GPUI_EXIT:0
+END 16:06:28
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; set -o pipefail; nice -n 10 cargo gc test plain 2>&1 | tee /tmp/opencode/backend-test-v46.log | grep -E "test result|running [0-9]|^error" | head -5; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'; cd /home/niraj/Documents/compressO && git diff HEAD --stat | tail -12
+16:06:32
+running 5 tests
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 109 filtered out; finished in 28.54s
+EXIT:0
+END 16:07:02
+ docs/gpui-migration/overnight-opencode-v46.log | 1547 ++++++++++++++++++++++++
+ docs/gpui-migration/pm-checks.log              |    4 +
+ docs/gpui-migration/pm-ledger.md               |    5 +
+ docs/gpui-migration/progress.md                |    4 +
+ gpui-app/src/bridge.rs                         |   95 ++
+ gpui-app/src/main.rs                           |   16 +
+ gpui-app/src/screens.rs                        |  165 ++-
+ 7 files changed, 1813 insertions(+), 23 deletions(-)
+> build · muse-ember-1.1-free
+[0m$ [0mcat >> /home/niraj/Documents/compressO/docs/gpui-migration/INDEX.md <<'EOF'
+
+## v46 additions (2026-12-10, ingestion + deb refresh)
+
+| File(s) | Proves |
+|---|---|
+| 111-folder-import.png | Recursive folder import (COMPRESSO_IMPORT_FOLDER env stand-in, labeled): nested /tmp folder -> 4 supported of 6 files inspected, batch rows (clip/photo/song/voice); backend "Inspected 4 (0 unsupported)" |
+| 112-openwith.png | Open-with argv: second GPUI launch with a file arg while first instance running (no single-instance refusal/forwarding in spike) auto-imported it against the shared backend socket |
+| 113-deb-v46.png | Fresh deb (114,804,104B) extracted alone: GPUI self-spawned backend, tiny1s e2e 1/1 = 25202B saved, SIGTERM ps-clean |
+EOF
+python3 - <<'PY'
+p='/home/niraj/Documents/compressO/docs/gpui-migration/INDEX.md'
+s=open(p).read()
+import re
+s=re.sub(r"\((\d+) files at v45\)", r"(\1 files at v46)", s)
+# header count: find current header number generically
+s=re.sub(r"## Screenshot map \(`screens/after/`, \d+ files", "## Screenshot map (`screens/after/`, 184 files", s)
+open(p,'w').write(s)
+import os
+idx=open(p).read()
+for d in ['/home/niraj/Documents/compressO/docs/gpui-migration/screens/after','/home/niraj/Documents/compressO/docs/gpui-migration/screens/before-real']:
+    pngs=[f for f in sorted(os.listdir(d)) if f.endswith('.png')]
+    miss=[f for f in pngs if f not in idx]
+    print(d.split('/')[-1], len(pngs), "missing:", miss)
+PY
+grep -n "Screenshot map" /home/niraj/Documents/compressO/docs/gpui-migration/INDEX.md | head -2; ls /home/niraj/Documents/compressO/docs/gpui-migration/screens/after/ | wc -l
+after 184 missing: []
+before-real 32 missing: []
+10:## Screenshot map (`screens/after/`, 184 files at v45)
+184
+> build · muse-ember-1.1-free
+[0m$ [0msed -i 's/184 files at v45/184 files at v46/' /home/niraj/Documents/compressO/docs/gpui-migration/INDEX.md; grep -n "^## v4" /home/niraj/Documents/compressO/docs/gpui-migration/HANDOVER.md | head -5; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/PACKAGING.md <<'EOF'
+
+## v46 deb refresh (through v46, NOT installed)
+
+GPUI release rebuilt 76,760,584B; backend release REUSED
+(v45 payload 63,163,056B sha256 d1dc2add...; no backend
+source change in v46, git diff HEAD -- src-tauri empty).
+Deb `/tmp/opencode/compresso-gpui_0.1.0_amd64.deb` =
+114,804,104 bytes (v45: 114,807,080; -2,976),
+Installed-Size 375192KB, tool-bundle refreshed from repo.
+Extract-launch from `/tmp/opencode/compresso-gpui-extract-v46/`:
+GPUI alone self-spawned backend, tiny e2e 1/1 = 25202B,
+SIGTERM ps-clean (shot 113-deb-v46.png). No dpkg -i/sudo.
+EOF
+echo done
+11:## v41 update (2026-12-10, supersedes v40 lifecycle lines)
+42:## v42 update (2026-12-10, supersedes v40 deb lines)
+75:## v43 update (2026-12-10, supersedes v40 office lines)
+112:## v44 update (2026-12-10, supersedes v40 packaging lines)
+144:## v45 update (2026-12-10, supersedes v44 deb/office lines)
+done
+> build · muse-ember-1.1-free
+[0m← [0mEdit docs/gpui-migration/HANDOVER.md
+Index: docs/gpui-migration/HANDOVER.md
+===================================================================
+--- docs/gpui-migration/HANDOVER.md
++++ docs/gpui-migration/HANDOVER.md
+@@ -305,8 +305,42 @@
+   Remaining user decisions: cutover approval, real-audio unmute,
+   schema/stash (`stash@{0}` untouched), ErrorBoundary upstream
+   facility (still none in gpui 0.13), OfficeViewer converter.
+ 
++## v46 update (2026-12-10, supersedes v45 ingestion lines)
++
++- **Folder recursive import DONE (111):** "Import folder"
++  button = COMPRESSO_IMPORT_FOLDER env stand-in (honestly
++  labeled in UI), std-fs recursive walk in gpui-app with
++  extension filter mirroring compression.ts inputExtensions
++  (37 exts). Picker investigation: gpui-component 0.13 has
++  no file picker; gpui-fast `prompt_for_paths` exists and
++  Linux impl is ashpd-portal modal — available but not
++  headless-proven here, so the stand-in is the gated path.
++  Nested test: 4 supported of 6 files, backend-verified.
++- **Open-with argv DONE (112):** binary argv files auto-import
++  on startup (first free op slot). No single-instance
++  lock/forwarding exists in the spike (grep + live: second
++  launch opened a second window importing its arg against
++  the shared backend) — documented behavior, matches
++  "wire what is reachable".
++- **Clipboard ingestion DONE (live):** `App::read_from_
++  clipboard()` exists in gpui-fast 0.1.22 and is wired
++  (ExternalPaths + file:// string lines; Image entries
++  counted, not saved). Proven with a real Dolphin Ctrl+C
++  copy -> imported row. Watch/clipboard-watch remains
++  backend-owned (unchanged).
++- **Deb v46 (113):** GPUI release rebuilt 76,760,584B;
++  backend release reused (unchanged code, hash evidence in
++  ledger). Deb 114,804,104B, extract-alone self-spawn e2e
++  1/1 = 25202B, SIGTERM ps-clean. NOT installed.
++- **Sweep #10:** gpui 5/5, backend plain 5/5, INDEX
++  0-missing (184+32). Backend diff vs HEAD in v46: ZERO
++  (gpui-app + docs only).
++- Supervised items unchanged: cutover approval, dpkg
++  install, schema/stash, real-audio unmute, ErrorBoundary
++  upstream, OfficeViewer bundling choice.
++
+ ## (a) What is proven
+ 
+ Final accounting over the 54 components in `src/components/`:
+ 
+
+> build · muse-ember-1.1-free
+[0m$ [0mcat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+
+## Report v46 — ingestion (folder + open-with + clipboard) + deb refresh (2026-12-10)
+
+### 1. Folder recursive import (111-folder-import.png)
+Picker investigation (local source): gpui-component 0.13.0 has
+no file picker (only color/date pickers in-component);
+gpui-fast 0.1.22 App::prompt_for_paths exists and the Linux
+impl (gpui-fast-linux platform.rs:823) is an ashpd
+xdg-desktop-portal modal — real, but driving a portal dialog
+headless is unproven on this desktop, so per directive the
+gated path is the honestly labeled env stand-in:
+COMPRESSO_IMPORT_FOLDER -> bridge::collect_media_paths
+recursive std-fs walk, extension filter mirroring
+src/types/compression.ts inputExtensions (37 extensions:
+video/image/audio/document incl. input-only). Nested test
+/tmp/opencode/v46-folder (clip.mp4, sub1/photo.png,
+sub1/deep/song.mp3, sub2/voice.wav, notes.txt, sub1/data.xyz):
+status "4 supported of 6 files", backend "Inspected 4 file(s)
+(0 unsupported, 0 unreadable)", 4 batch rows (shot 111).
+Backend diff: none.
+
+### 2. Open-with argv + clipboard (112-openwith.png)
+No single-instance lock/forwarding in gpui-app (grep empty;
+live-confirmed below). bridge::argv_import_paths parses
+non-flag argv, expands dirs via the filtered walk (files pass
+unfiltered, matching open-with semantics); AppView seeds
+argv_import_pending and the render poll fires InspectFiles on
+the first free single-op slot (before PrepPoll). Live proof:
+second launch with dummy-image.png arg while first instance
+running -> auto-imported (backend "Inspected 1"), row present,
+both instances alive on the shared socket via v41 self-spawn
+reuse (shot 112). Documented behavior: each launch = own
+window importing own argv (no forwarding to first instance).
+Clipboard: App::read_from_clipboard() exists in gpui-fast
+0.1.22 (ClipboardItem String/Image/ExternalPaths) and is
+wired in the new Import clipboard button (ExternalPaths +
+file:// string lines; Image entries counted in status, not
+saved). Live proof: Dolphin Ctrl+C on dummy-video.mp4 ->
+Import clipboard -> backend "Inspected 1", row present.
+Build99/100 EXIT 0 (one relaunch cwd typo, fixed; no code
+fixes needed).
+
+### 3. Deb refresh (113-deb-v46.png)
+Code changed (gpui-app) -> GPUI release rebuilt EXIT 0
+(76,760,584B). Backend release rebuilt-or-reused gate:
+backend source UNCHANGED in v46 (git diff HEAD -- src-tauri
+empty), so the v45 backend release payload is reused with
+evidence (63,163,056B, mtime 15:42, sha256 d1dc2add...).
+Deb rebuilt (tool-bundle refreshed from repo):
+/tmp/opencode/compresso-gpui_0.1.0_amd64.deb = 114,804,104B
+(v45 114,807,080; -2,976), Installed-Size 375192KB.
+Extract clean /tmp/opencode/compresso-gpui-extract-v46/;
+extracted GPUI ALONE self-spawned extracted backend
+(exe-relative, cwd=extract), tiny1s e2e 1/1 = 25202B saved
+(isolated /tmp/opencode/v46-deb-xdg logs), completed card
+shot 113. SIGTERM -> backend self-quit on holder drop,
+ps-clean verified. No install.
+
+### 4. Consolidation sweep #10
+gpui cargo test 5/5; backend cargo gc test plain 5/5. INDEX:
+v46 section (111/112/113), header 184; integrity script
+0 missing (184 after + 32 before-real). HANDOVER v46 block;
+PACKAGING.md v46 addendum. Backend diff inventory vs HEAD:
+v46 = gpui-app (bridge.rs +95, main.rs +16, screens.rs
++165/-165-ish) + docs only; src-tauri ZERO diff (additive+
+BEFORE-noticed rule trivially holds; nothing to notice).
+No commits made by worker (PM handles git).
+
+### Stop state
+Items 1-4 DONE. Remaining user decisions: cutover approval,
+dpkg install, schema/stash, real-audio unmute, ErrorBoundary
+upstream, OfficeViewer bundling choice. Session processes
+all stopped/ps-clean; user compresso mcp untouched.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 16:07 — v46 item 4 DONE: gpui cargo test 5/5; backend plain tests 5/5; INDEX v46 section + 184 header, 0-missing (184+32); HANDOVER v46 block; PACKAGING.md v46 addendum; Report v46 in progress.md. Diff vs HEAD: gpui-app+docs only, src-tauri ZERO. All session processes ps-clean, mcp 9429 alive. v46 COMPLETE — stopping for user decisions. (PM handles commits/push.)
+EOF
+date '+%H:%M:%S'; git status --porcelain | head -12; ps -eo pid,cmd | grep -E 'compresso-gpui|compress[O] --background' | grep -v grep | head -3; echo "(no leftovers above)"
+16:07:34
+ M docs/gpui-migration/HANDOVER.md
+ M docs/gpui-migration/INDEX.md
+ M docs/gpui-migration/PACKAGING.md
+ M docs/gpui-migration/overnight-opencode-v46.log
+ M docs/gpui-migration/pm-checks.log
+ M docs/gpui-migration/pm-ledger.md
+ M docs/gpui-migration/progress.md
+ M gpui-app/src/bridge.rs
+ M gpui-app/src/main.rs
+ M gpui-app/src/screens.rs
+?? docs/gpui-migration/screens/after/111-folder-import.png
+?? docs/gpui-migration/screens/after/112-openwith.png
+(no leftovers above)
+> build · muse-ember-1.1-free
+v46 complete — all 4 items gated and checkpointed (fork shared-state checked first: HEAD was v45-complete/pushed, tree clean, no processes).
+
+**1. Folder recursive import (111-folder-import.png)** — Picker investigation: gpui-component 0.13 has no file picker; gpui-fast `prompt_for_paths` exists (Linux = ashpd portal modal) but isn't headless-proven here, so the gated path is the honestly-labeled `COMPRESSO_IMPORT_FOLDER` env stand-in: std-fs recursive walk in gpui-app with extension filter mirroring `compression.ts` inputExtensions (37 exts). Nested test folder → **4 supported of 6 files**, backend log "Inspected 4 (0 unsupported)", 4 batch rows. No backend diff.
+
+**2. Open-with argv (112-openwith.png) + clipboard (live)** — No single-instance lock/forwarding exists in the spike (grep + live-confirmed): launching with a file arg while another instance runs opens a second window that auto-imports its arg against the shared backend socket. Clipboard: `App::read_from_clipboard()` **does** exist in gpui-fast 0.1.22 and is wired (ExternalPaths + `file://` lines; Image entries counted, not saved) — proven live with a real Dolphin Ctrl+C → imported row. Nothing faked.
+
+**3. Deb refresh (113-deb-v46.png)** — GPUI release rebuilt (76,760,584B). Backend release reused with evidence (no backend source change; `git diff HEAD -- src-tauri` empty; v45 payload 63,163,056B sha `d1dc2add…`). Deb = **114,804,104B** (v45: 114,807,080); extracted alone, GPUI self-spawned its backend, tiny e2e **1/1 = 25202B**, SIGTERM ps-clean. Not installed.
+
+**4. Sweep #10** — gpui tests 5/5, backend plain 5/5, INDEX **0 missing** (184+32), HANDOVER v46 block, PACKAGING addendum, Report v46. v46 diff vs HEAD: gpui-app + docs only, `src-tauri` zero. No commits made (left for PM, per directive); session processes all stopped, your mcp untouched.
+
+Stopped for user decisions: cutover approval, dpkg install, schema/stash, real-audio unmute, ErrorBoundary upstream, OfficeViewer bundling choice.

@@ -3442,3 +3442,80 @@ Items 1-4 DONE. Remaining user decisions: cutover approval,
 dpkg install, schema/stash, real-audio unmute, ErrorBoundary
 upstream, OfficeViewer bundling choice. Counts held from v44:
 FULL 50/54, PARTIAL 3, PLACEHOLDER 1.
+- 2026-12-10 15:56 — v46 start: folder recursive import (env stand-in; portal picker exists but unproven headless), open-with argv auto-import, clipboard via read_from_clipboard API. Backend diff: none expected.
+- 2026-12-10 15:59 — v46 item 1 done (111-folder-import.png): recursive folder import, 4 supported of 6 files, backend-verified. Next: item 2 argv + clipboard.
+- 2026-12-10 16:00 — v46 item 2 argv done (112-openwith.png): open-with auto-import live, no single-instance refusal. Clipboard API wired; external-clipboard test next (Dolphin Ctrl+C).
+- 2026-12-10 16:03 — v46 item 2 done: argv open-with + clipboard ingestion both live-proven. Next: item 3 deb refresh (GPUI release; backend release reused — unchanged since v45, hash evidence).
+
+## Report v46 — ingestion (folder + open-with + clipboard) + deb refresh (2026-12-10)
+
+### 1. Folder recursive import (111-folder-import.png)
+Picker investigation (local source): gpui-component 0.13.0 has
+no file picker (only color/date pickers in-component);
+gpui-fast 0.1.22 App::prompt_for_paths exists and the Linux
+impl (gpui-fast-linux platform.rs:823) is an ashpd
+xdg-desktop-portal modal — real, but driving a portal dialog
+headless is unproven on this desktop, so per directive the
+gated path is the honestly labeled env stand-in:
+COMPRESSO_IMPORT_FOLDER -> bridge::collect_media_paths
+recursive std-fs walk, extension filter mirroring
+src/types/compression.ts inputExtensions (37 extensions:
+video/image/audio/document incl. input-only). Nested test
+/tmp/opencode/v46-folder (clip.mp4, sub1/photo.png,
+sub1/deep/song.mp3, sub2/voice.wav, notes.txt, sub1/data.xyz):
+status "4 supported of 6 files", backend "Inspected 4 file(s)
+(0 unsupported, 0 unreadable)", 4 batch rows (shot 111).
+Backend diff: none.
+
+### 2. Open-with argv + clipboard (112-openwith.png)
+No single-instance lock/forwarding in gpui-app (grep empty;
+live-confirmed below). bridge::argv_import_paths parses
+non-flag argv, expands dirs via the filtered walk (files pass
+unfiltered, matching open-with semantics); AppView seeds
+argv_import_pending and the render poll fires InspectFiles on
+the first free single-op slot (before PrepPoll). Live proof:
+second launch with dummy-image.png arg while first instance
+running -> auto-imported (backend "Inspected 1"), row present,
+both instances alive on the shared socket via v41 self-spawn
+reuse (shot 112). Documented behavior: each launch = own
+window importing own argv (no forwarding to first instance).
+Clipboard: App::read_from_clipboard() exists in gpui-fast
+0.1.22 (ClipboardItem String/Image/ExternalPaths) and is
+wired in the new Import clipboard button (ExternalPaths +
+file:// string lines; Image entries counted in status, not
+saved). Live proof: Dolphin Ctrl+C on dummy-video.mp4 ->
+Import clipboard -> backend "Inspected 1", row present.
+Build99/100 EXIT 0 (one relaunch cwd typo, fixed; no code
+fixes needed).
+
+### 3. Deb refresh (113-deb-v46.png)
+Code changed (gpui-app) -> GPUI release rebuilt EXIT 0
+(76,760,584B). Backend release rebuilt-or-reused gate:
+backend source UNCHANGED in v46 (git diff HEAD -- src-tauri
+empty), so the v45 backend release payload is reused with
+evidence (63,163,056B, mtime 15:42, sha256 d1dc2add...).
+Deb rebuilt (tool-bundle refreshed from repo):
+/tmp/opencode/compresso-gpui_0.1.0_amd64.deb = 114,804,104B
+(v45 114,807,080; -2,976), Installed-Size 375192KB.
+Extract clean /tmp/opencode/compresso-gpui-extract-v46/;
+extracted GPUI ALONE self-spawned extracted backend
+(exe-relative, cwd=extract), tiny1s e2e 1/1 = 25202B saved
+(isolated /tmp/opencode/v46-deb-xdg logs), completed card
+shot 113. SIGTERM -> backend self-quit on holder drop,
+ps-clean verified. No install.
+
+### 4. Consolidation sweep #10
+gpui cargo test 5/5; backend cargo gc test plain 5/5. INDEX:
+v46 section (111/112/113), header 184; integrity script
+0 missing (184 after + 32 before-real). HANDOVER v46 block;
+PACKAGING.md v46 addendum. Backend diff inventory vs HEAD:
+v46 = gpui-app (bridge.rs +95, main.rs +16, screens.rs
++165/-165-ish) + docs only; src-tauri ZERO diff (additive+
+BEFORE-noticed rule trivially holds; nothing to notice).
+No commits made by worker (PM handles git).
+
+### Stop state
+Items 1-4 DONE. Remaining user decisions: cutover approval,
+dpkg install, schema/stash, real-audio unmute, ErrorBoundary
+upstream, OfficeViewer bundling choice. Session processes
+all stopped/ps-clean; user compresso mcp untouched.

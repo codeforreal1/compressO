@@ -28,30 +28,149 @@ fn zinc(l: f32) -> Hsla {
     gpui_kit::hsla(0.0, 0.0, l, 1.0)
 }
 
-/// Import button (v29 item 1 stand-in for a file dialog): bridge
-/// `inspect` over COMPRESSO_IMPORT_PATHS env paths.
+/// Import buttons (v29 item 1 stand-in for a file dialog; v46
+/// folder + clipboard): bridge `inspect` over env paths / a
+/// recursively walked folder / clipboard paths. gpui-component
+/// 0.13 ships no file picker; gpui-fast `prompt_for_paths` is
+/// portal-based (ashpd) and not headless-proven here, so the
+/// folder path is the honestly labeled env stand-in
+/// (COMPRESSO_IMPORT_FOLDER). Clipboard uses the real
+/// `App::read_from_clipboard` API (v46 item 2).
 fn import_button(cx: &mut Context<AppView>) -> AnyElement {
-    Button::new("import-inspect")
-        .label("Import via bridge inspect (COMPRESSO_IMPORT_PATHS)")
-        .on_click(cx.listener(|this, _e, _w, cx| {
-            let raw = std::env::var("COMPRESSO_IMPORT_PATHS").unwrap_or_default();
-            let mut paths: Vec<String> = raw
-                .split(':')
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty())
-                .collect();
-            if paths.is_empty() {
-                paths = vec!["/tmp/opencode/vf/tiny1s.mp4".to_string()];
-            }
-            this.import_status =
-                format!("bridge inspect running for {} path(s)…", paths.len());
-            crate::bridge::spawn_bridge_op(
-                this,
-                crate::bridge::BridgeOpKind::InspectFiles,
-                move || crate::bridge::inspect_via_bridge(paths),
-            );
-            cx.notify();
-        }))
+    div()
+        .flex()
+        .flex_row()
+        .gap_2()
+        .items_center()
+        .child(
+            Button::new("import-inspect")
+                .label("Import via bridge inspect (COMPRESSO_IMPORT_PATHS)")
+                .on_click(cx.listener(|this, _e, _w, cx| {
+                    let raw = std::env::var("COMPRESSO_IMPORT_PATHS").unwrap_or_default();
+                    let mut paths: Vec<String> = raw
+                        .split(':')
+                        .map(|s| s.trim().to_string())
+                        .filter(|s| !s.is_empty())
+                        .collect();
+                    if paths.is_empty() {
+                        paths = vec!["/tmp/opencode/vf/tiny1s.mp4".to_string()];
+                    }
+                    this.import_status =
+                        format!("bridge inspect running for {} path(s)…", paths.len());
+                    crate::bridge::spawn_bridge_op(
+                        this,
+                        crate::bridge::BridgeOpKind::InspectFiles,
+                        move || crate::bridge::inspect_via_bridge(paths),
+                    );
+                    cx.notify();
+                })),
+        )
+        .child(
+            Button::new("import-folder")
+                .label("Import folder (COMPRESSO_IMPORT_FOLDER)")
+                .on_click(cx.listener(|this, _e, _w, cx| {
+                    let root = std::env::var("COMPRESSO_IMPORT_FOLDER").unwrap_or_default();
+                    if root.trim().is_empty() {
+                        this.import_status =
+                            "folder import: set COMPRESSO_IMPORT_FOLDER=<folder> (env stand-in; portal picker unproven headless — v46 evidence in ledger)".into();
+                        cx.notify();
+                        return;
+                    }
+                    match crate::bridge::collect_media_paths(root.trim()) {
+                        Ok((paths, seen)) => {
+                            this.import_status = format!(
+                                "folder walk {}: {} supported of {} files (extension-filtered) — inspecting via bridge…",
+                                root.trim(),
+                                paths.len(),
+                                seen
+                            );
+                            if paths.is_empty() {
+                                this.import_status = format!(
+                                    "folder walk {}: 0 supported media files of {} (extension-filtered)",
+                                    root.trim(),
+                                    seen
+                                );
+                            } else {
+                                crate::bridge::spawn_bridge_op(
+                                    this,
+                                    crate::bridge::BridgeOpKind::InspectFiles,
+                                    move || crate::bridge::inspect_via_bridge(paths),
+                                );
+                            }
+                        }
+                        Err(e) => {
+                            this.import_status = format!("folder import unavailable: {e}");
+                        }
+                    }
+                    cx.notify();
+                })),
+        )
+        .child(
+            Button::new("import-clipboard")
+                .label("Import clipboard")
+                .on_click(cx.listener(|this, _e, _w, cx| {
+                    match cx.read_from_clipboard() {
+                        None => {
+                            this.import_status =
+                                "clipboard: empty or unavailable (nothing read)".into();
+                        }
+                        Some(item) => {
+                            let mut raw: Vec<String> = Vec::new();
+                            let mut images = 0usize;
+                            for entry in &item.entries {
+                                match entry {
+                                    gpui_kit::ClipboardEntry::ExternalPaths(p) => {
+                                        raw.extend(
+                                            p.0.iter()
+                                                .map(|b| b.to_string_lossy().into_owned()),
+                                        );
+                                    }
+                                    gpui_kit::ClipboardEntry::String(s) => {
+                                        for line in s.text.lines() {
+                                            let t = line.trim();
+                                            // text/uri-list form (file managers
+                                            // on X11 often expose paths only as
+                                            // URIs): strip file:// + %-decode.
+                                            let t = t
+                                                .strip_prefix("file://")
+                                                .map(|p| {
+                                                    p.replace("%20", " ")
+                                                        .replace("%23", "#")
+                                                })
+                                                .unwrap_or_else(|| t.to_string());
+                                            if !t.is_empty()
+                                                && std::path::Path::new(&t).exists()
+                                            {
+                                                raw.push(t);
+                                            }
+                                        }
+                                    }
+                                    gpui_kit::ClipboardEntry::Image(_) => images += 1,
+                                }
+                            }
+                            let (paths, _seen) = crate::bridge::expand_import_paths(&raw);
+                            if paths.is_empty() {
+                                this.import_status = format!(
+                                    "clipboard: no file paths ({} entries, {} image — image-entry save not wired in spike)",
+                                    item.entries.len(),
+                                    images
+                                );
+                            } else {
+                                this.import_status = format!(
+                                    "clipboard: inspecting {} path(s) via bridge…",
+                                    paths.len()
+                                );
+                                crate::bridge::spawn_bridge_op(
+                                    this,
+                                    crate::bridge::BridgeOpKind::InspectFiles,
+                                    move || crate::bridge::inspect_via_bridge(paths),
+                                );
+                            }
+                        }
+                    }
+                    cx.notify();
+                })),
+        )
         .into_any_element()
 }
 

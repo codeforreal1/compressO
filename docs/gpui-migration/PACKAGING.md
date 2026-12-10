@@ -127,3 +127,15 @@ refreshed from repo). Extract-launch proof x2 from
 self-spawns backend, tools from bundle, chapters inspect
 live (110), tiny e2e 1/1 = 25202B, both SIGTERM ps-clean.
 No dpkg -i/sudo.
+
+## v46 deb refresh (through v46, NOT installed)
+
+GPUI release rebuilt 76,760,584B; backend release REUSED
+(v45 payload 63,163,056B sha256 d1dc2add...; no backend
+source change in v46, git diff HEAD -- src-tauri empty).
+Deb `/tmp/opencode/compresso-gpui_0.1.0_amd64.deb` =
+114,804,104 bytes (v45: 114,807,080; -2,976),
+Installed-Size 375192KB, tool-bundle refreshed from repo.
+Extract-launch from `/tmp/opencode/compresso-gpui-extract-v46/`:
+GPUI alone self-spawned backend, tiny e2e 1/1 = 25202B,
+SIGTERM ps-clean (shot 113-deb-v46.png). No dpkg -i/sudo.

@@ -55,6 +55,101 @@ fn uid() -> String {
     "unknown".to_string()
 }
 
+/// Supported input extensions (v46): mirror of
+/// `inputExtensions` in src/types/compression.ts (output-capable
+/// keys + input-only), lowercase, dot-less.
+pub const SUPPORTED_MEDIA_EXTENSIONS: &[&str] = &[
+    // video
+    "mp4", "mov", "mkv", "webm", "avi", "ts", "gif", "m4v", "mts", "m2ts",
+    // image
+    "png", "jpg", "jpeg", "webp", "svg", "avif", "jxl", "heic", "heif", "bmp", "tiff", "tif",
+    // audio
+    "mp3", "m4a", "wav", "flac", "ogg", "opus", "aac", "m4b", "aiff", "aif", "wma", "oga", "mp2",
+    // document
+    "pdf", "docx", "pptx", "xlsx",
+];
+
+pub fn is_supported_media_path(path: &std::path::Path) -> bool {
+    match path.extension().and_then(|e| e.to_str()) {
+        Some(ext) => SUPPORTED_MEDIA_EXTENSIONS
+            .iter()
+            .any(|e| e.eq_ignore_ascii_case(ext)),
+        None => false,
+    }
+}
+
+/// Recursive folder walk (v46 item 1): supported-media files
+/// under `root` (following subdirs), sorted. Returns
+/// (kept_paths, total_files_seen). Spike-grade std::fs walk.
+pub fn collect_media_paths(root: &str) -> Result<(Vec<String>, usize), String> {
+    let root_path = std::path::Path::new(root);
+    if !root_path.is_dir() {
+        return Err(format!("not a directory: {root}"));
+    }
+    let mut kept: Vec<String> = Vec::new();
+    let mut seen: usize = 0;
+    let mut stack = vec![root_path.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let rd = std::fs::read_dir(&dir).map_err(|e| format!("read_dir {}: {e}", dir.display()))?;
+        for entry in rd.flatten() {
+            let p = entry.path();
+            if p.is_dir() {
+                stack.push(p);
+            } else if p.is_file() {
+                seen += 1;
+                if is_supported_media_path(&p) {
+                    kept.push(p.to_string_lossy().into_owned());
+                }
+            }
+        }
+    }
+    kept.sort();
+    Ok((kept, seen))
+}
+
+/// Expand explicit import paths (v46 item 2): files pass
+/// through (extension filter applies only inside expanded
+/// directories); directories expand via the filtered walk.
+/// Nonexistent paths are dropped. Returns (paths, files_seen).
+pub fn expand_import_paths(paths: &[String]) -> (Vec<String>, usize) {
+    let mut out: Vec<String> = Vec::new();
+    let mut seen: usize = 0;
+    for p in paths {
+        let path = std::path::Path::new(p);
+        if path.is_dir() {
+            match collect_media_paths(p) {
+                Ok((kept, n)) => {
+                    seen += n;
+                    out.extend(kept);
+                }
+                Err(_) => {}
+            }
+        } else if path.is_file() {
+            seen += 1;
+            out.push(p.clone());
+        }
+    }
+    out.sort();
+    out.dedup();
+    (out, seen)
+}
+
+/// Open-with argv ingestion (v46 item 2): file/dir args after
+/// the binary name (flags ignored), expanded via
+/// `expand_import_paths`. No single-instance forwarding exists
+/// in the spike (no lock in gpui-app): each launch is its own
+/// window importing its own argv against the shared backend.
+pub fn argv_import_paths() -> Vec<String> {
+    let raw: Vec<String> = std::env::args()
+        .skip(1)
+        .filter(|a| !a.starts_with('-'))
+        .collect();
+    if raw.is_empty() {
+        return Vec::new();
+    }
+    expand_import_paths(&raw).0
+}
+
 /// All string values of `"name"` fields anywhere in the value,
 /// in document order (settings payloads nest presets by media type).
 pub fn collect_names(value: &Value) -> Vec<String> {
