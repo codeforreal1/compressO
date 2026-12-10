@@ -8,13 +8,14 @@
 
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Duration;
 
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    div, ease_out_quint, px, relative, Animation, AnimationExt, App, ElementId, FontWeight,
-    IntoElement, RenderOnce, SharedString, Window,
+    div, px, relative, AnimationExt, App, ElementId, FontWeight, IntoElement, RenderOnce,
+    SharedString, Window,
 };
+
+use super::motion::{anim, SMOOTH_MS};
 
 use crate::ui::glass::{glass_surface, glass_track};
 use crate::ui::icons::{CompressoIcon, CompressoIconName};
@@ -175,7 +176,7 @@ impl RenderOnce for GlidingToggle {
             pill_base
                 .with_animation(
                     anim_id,
-                    Animation::new(Duration::from_millis(220)).with_easing(ease_out_quint()),
+                    anim(SMOOTH_MS),
                     move |el, delta| {
                         let cur = from_idx + (to_idx - from_idx) * delta;
                         el.left(relative(cur * slot_frac))

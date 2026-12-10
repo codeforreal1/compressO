@@ -12,12 +12,13 @@
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Duration;
 
 use gpui_kit::{
-    canvas, div, ease_out_quint, px, Animation, AnimationExt, AnyElement, ElementId, IntoElement,
-    ParentElement, RenderOnce, SharedString, Styled, Window,
+    canvas, div, px, AnimationExt, AnyElement, ElementId, IntoElement, ParentElement, RenderOnce,
+    SharedString, Styled, Window,
 };
+
+use super::motion::{anim, PANEL_MS};
 
 use super::gliding_toggle::{GlidingToggle, GlidingToggleOption};
 use super::tokens::{rgb, rgba, ThemeTokens, ZINC_200};
@@ -142,7 +143,7 @@ impl RenderOnce for SlidingPanels {
                         Arc::new(self.id.clone()),
                         format!("panel-x-{gen}").into(),
                     ),
-                    Animation::new(Duration::from_millis(240)).with_easing(ease_out_quint()),
+                    anim(PANEL_MS),
                     move |el, delta| {
                         let x_off = dir * 28.0 * (1.0 - delta);
                         el.opacity(delta).ml(px(x_off))
@@ -157,7 +158,7 @@ impl RenderOnce for SlidingPanels {
                 .children(hidden_measurers)
                 .with_animation(
                     anim_id,
-                    Animation::new(Duration::from_millis(240)).with_easing(ease_out_quint()),
+                    anim(PANEL_MS),
                     move |el, delta| {
                         let live_to = if to_h > 1.0 {
                             to_h

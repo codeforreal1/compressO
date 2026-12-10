@@ -12,13 +12,14 @@ use std::collections::HashMap;
 use std::f32::consts::FRAC_PI_2;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Duration;
 
 use gpui_kit::{
-    canvas, div, ease_out_quint, px, Animation, AnimationExt, AnyElement, ElementId, FontWeight,
-    InteractiveElement, IntoElement, ParentElement, RenderOnce, SharedString,
-    StatefulInteractiveElement, Styled, Window,
+    canvas, div, px, AnimationExt, AnyElement, ElementId, FontWeight, InteractiveElement,
+    IntoElement, ParentElement, RenderOnce, SharedString, StatefulInteractiveElement, Styled,
+    Window,
 };
+
+use super::motion::{anim, PANEL_MS, SMOOTH_MS};
 
 use super::divider::Divider;
 use super::icons::{CompressoIcon, CompressoIconName};
@@ -192,7 +193,7 @@ impl RenderOnce for Accordion {
                     .justify_center()
                     .with_animation(
                         chev_id,
-                        Animation::new(Duration::from_millis(200)).with_easing(ease_out_quint()),
+                        anim(SMOOTH_MS),
                         move |el, delta| {
                             let angle = from_rot + (to_rot - from_rot) * delta;
                             el.child(
@@ -291,7 +292,7 @@ impl RenderOnce for Accordion {
                     format!("acc-body-{idx}-{gen}").into(),
                 );
                 let h_read = h_cell.clone();
-                let dur = if is_open { 220 } else { 200 };
+                let dur = if is_open { PANEL_MS } else { SMOOTH_MS };
                 section = section.child(
                     div()
                         .w_full()
@@ -299,8 +300,7 @@ impl RenderOnce for Accordion {
                         .child(measured_body)
                         .with_animation(
                             body_id,
-                            Animation::new(Duration::from_millis(dur))
-                                .with_easing(ease_out_quint()),
+                            anim(dur),
                             move |el, delta| {
                                 let p = if is_open { delta } else { 1.0 - delta };
                                 let natural_h = h_read.get();

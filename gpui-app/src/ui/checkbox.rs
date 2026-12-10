@@ -6,12 +6,13 @@
 
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Duration;
 
 use gpui_kit::{
-    div, ease_out_quint, px, Animation, AnimationExt, ElementId, InteractiveElement, IntoElement,
-    ParentElement, RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window,
+    div, px, AnimationExt, ElementId, InteractiveElement, IntoElement, ParentElement, RenderOnce,
+    SharedString, StatefulInteractiveElement, Styled, Window,
 };
+
+use super::motion::{anim, FAST_MS};
 
 use super::icons::{CompressoIcon, CompressoIconName};
 use super::tokens::{rgb, rgba, ThemeTokens, WHITE1};
@@ -115,8 +116,7 @@ impl RenderOnce for Checkbox {
                         .child(tick)
                         .with_animation(
                             tick_id,
-                            Animation::new(Duration::from_millis(150))
-                                .with_easing(ease_out_quint()),
+                            anim(FAST_MS),
                             |el, delta| el.opacity(delta),
                         ),
                 );

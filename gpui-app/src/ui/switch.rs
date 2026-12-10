@@ -8,13 +8,14 @@
 //! jump), optional right-hand label, disabled state, and native macOS arrow cursor.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    div, ease_out_quint, linear_color_stop, linear_gradient, px, Animation, AnimationExt, App,
-    BoxShadow, ElementId, FontWeight, Hsla, IntoElement, RenderOnce, SharedString, Window,
+    div, linear_color_stop, linear_gradient, px, AnimationExt, App, BoxShadow, ElementId,
+    FontWeight, Hsla, IntoElement, RenderOnce, SharedString, Window,
 };
+
+use super::motion::{anim, NORMAL_MS};
 
 use crate::ui::tokens::{
     blend_over_rgb, rgb, rgba, ThemeTokens, WHITE1, ZINC_200, ZINC_300,
@@ -218,7 +219,7 @@ impl RenderOnce for Switch {
             div()
                 .with_animation(
                     anim_id,
-                    Animation::new(Duration::from_millis(180)).with_easing(ease_out_quint()),
+                    anim(NORMAL_MS),
                     move |el, delta| {
                         let p = from_t + (to_t - from_t) * delta;
                         el.child(build_track(p))

@@ -12,14 +12,15 @@
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Duration;
 
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    canvas, div, ease_out_quint, px, relative, Animation, AnimationExt, App, Bounds, BoxShadow,
-    DispatchPhase, ElementId, FontWeight, Hsla, IntoElement, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, Pixels, RenderOnce, SharedString, Window,
+    canvas, div, px, relative, AnimationExt, App, Bounds, BoxShadow, DispatchPhase, ElementId,
+    FontWeight, Hsla, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+    Pixels, RenderOnce, SharedString, Window,
 };
+
+use super::motion::{anim, FAST_MS};
 
 use crate::ui::glass::glass_track;
 use crate::ui::tokens::{
@@ -269,7 +270,7 @@ impl RenderOnce for Slider {
                 .h(px(20.0))
                 .with_animation(
                     handle_anim_id,
-                    Animation::new(Duration::from_millis(200)).with_easing(ease_out_quint()),
+                    anim(FAST_MS),
                     move |el, delta| {
                         let p = from_p + (to_p - from_p) * delta;
                         let h = 14.0 + 6.0 * p;

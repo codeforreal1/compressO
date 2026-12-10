@@ -12,14 +12,15 @@ use std::cell::Cell;
 use std::f32::consts::PI;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Duration;
 
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    anchored, canvas, deferred, div, ease_out_quint, point, px, Animation, AnimationExt, App,
-    Bounds, BoxShadow, DispatchPhase, ElementId, FontWeight, IntoElement, MouseButton,
-    MouseDownEvent, Pixels, RenderOnce, SharedString, Window,
+    anchored, canvas, deferred, div, point, px, AnimationExt, App, Bounds, BoxShadow,
+    DispatchPhase, ElementId, FontWeight, IntoElement, MouseButton, MouseDownEvent, Pixels,
+    RenderOnce, SharedString, Window,
 };
+
+use super::motion::{anim, NORMAL_MS, SMOOTH_MS};
 
 use crate::ui::glass::{glass_border, glass_menu_item_hover, glass_track, glass_track_hover};
 use crate::ui::icons::{CompressoIcon, CompressoIconName};
@@ -232,7 +233,7 @@ impl RenderOnce for Select {
                     .justify_center()
                     .with_animation(
                         chev_id,
-                        Animation::new(Duration::from_millis(180)).with_easing(ease_out_quint()),
+                        anim(SMOOTH_MS),
                         move |el, delta| {
                             let angle = from_rot + (to_rot - from_rot) * delta;
                             el.child(
@@ -457,7 +458,7 @@ impl RenderOnce for Select {
             );
             let animated_menu = menu.with_animation(
                 menu_anim_id,
-                Animation::new(Duration::from_millis(170)).with_easing(ease_out_quint()),
+                anim(NORMAL_MS),
                 move |el, delta| {
                     let y_off = -8.0 * (1.0 - delta);
                     el.opacity(delta).mt(px(y_off))

@@ -9,13 +9,14 @@
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Duration;
 
 use gpui_kit::{
-    anchored, canvas, deferred, div, ease_out_quint, point, px, Animation, AnimationExt,
-    AnyElement, Bounds, BoxShadow, ElementId, InteractiveElement, IntoElement, ParentElement,
-    Pixels, RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window,
+    anchored, canvas, deferred, div, point, px, AnimationExt, AnyElement, Bounds, BoxShadow,
+    ElementId, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, SharedString,
+    StatefulInteractiveElement, Styled, Window,
 };
+
+use super::motion::{anim, FAST_MS};
 
 use super::icons::{CompressoIcon, CompressoIconName};
 use super::tokens::{rgb, rgba, ThemeTokens, WHITE1, ZINC_200, ZINC_800, ZINC_900};
@@ -169,7 +170,7 @@ impl RenderOnce for Tooltip {
                 .child(self.content)
                 .with_animation(
                     anim_id,
-                    Animation::new(Duration::from_millis(140)).with_easing(ease_out_quint()),
+                    anim(FAST_MS),
                     move |el, delta| el.opacity(delta).mt(px(slide_y * (1.0 - delta))),
                 );
 

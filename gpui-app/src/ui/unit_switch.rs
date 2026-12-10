@@ -5,12 +5,13 @@
 
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Duration;
 
 use gpui_kit::{
-    div, ease_out_quint, px, Animation, AnimationExt, ElementId, InteractiveElement, IntoElement,
-    ParentElement, RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window,
+    div, px, AnimationExt, ElementId, InteractiveElement, IntoElement, ParentElement, RenderOnce,
+    SharedString, StatefulInteractiveElement, Styled, Window,
 };
+
+use super::motion::{anim, NORMAL_MS};
 
 use super::tokens::ThemeTokens;
 
@@ -93,7 +94,7 @@ impl RenderOnce for UnitSwitch {
                 .child(label)
                 .with_animation(
                     anim_id,
-                    Animation::new(Duration::from_millis(180)).with_easing(ease_out_quint()),
+                    anim(NORMAL_MS),
                     move |el, delta| el.opacity(delta).mt(px(start_y * (1.0 - delta))),
                 )
                 .into_any_element()

@@ -6,13 +6,14 @@
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Duration;
 
 use gpui_kit::{
-    anchored, canvas, deferred, div, ease_out_quint, point, px, Animation, AnimationExt,
-    AnyElement, Bounds, BoxShadow, DispatchPhase, ElementId, InteractiveElement, IntoElement,
-    MouseButton, MouseDownEvent, ParentElement, Pixels, RenderOnce, Styled, Window,
+    anchored, canvas, deferred, div, point, px, AnimationExt, AnyElement, Bounds, BoxShadow,
+    DispatchPhase, ElementId, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
+    ParentElement, Pixels, RenderOnce, Styled, Window,
 };
+
+use super::motion::{anim, NORMAL_MS};
 
 use super::glass::glass_border;
 use super::tokens::{rgb, rgba, ThemeTokens, WHITE1, ZINC_900};
@@ -168,7 +169,7 @@ impl RenderOnce for Popover {
                 )
                 .with_animation(
                     anim_id,
-                    Animation::new(Duration::from_millis(170)).with_easing(ease_out_quint()),
+                    anim(NORMAL_MS),
                     |el, delta| el.opacity(delta).mt(px(-8.0 * (1.0 - delta))),
                 );
 

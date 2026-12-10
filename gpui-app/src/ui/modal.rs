@@ -6,13 +6,13 @@
 
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Duration;
 
 use gpui_kit::{
-    deferred, div, ease_out_quint, px, Animation, AnimationExt, AnyElement, BoxShadow, ElementId,
-    InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement, RenderOnce,
-    Styled, Window,
+    deferred, div, px, AnimationExt, AnyElement, BoxShadow, ElementId, InteractiveElement,
+    IntoElement, MouseButton, MouseDownEvent, ParentElement, RenderOnce, Styled, Window,
 };
+
+use super::motion::{anim, NORMAL_MS, SMOOTH_MS};
 
 use super::tokens::{rgb, rgba, ThemeTokens, ZINC_100, ZINC_900};
 
@@ -132,7 +132,7 @@ impl RenderOnce for Modal {
             .children(self.children)
             .with_animation(
                 card_anim_id,
-                Animation::new(Duration::from_millis(200)).with_easing(ease_out_quint()),
+                anim(SMOOTH_MS),
                 move |el, delta| el.opacity(delta).mt(px(slide_from * (1.0 - delta))),
             );
 
@@ -161,7 +161,7 @@ impl RenderOnce for Modal {
             .child(card)
             .with_animation(
                 backdrop_anim_id,
-                Animation::new(Duration::from_millis(160)).with_easing(ease_out_quint()),
+                anim(NORMAL_MS),
                 |el, delta| el.opacity(delta),
             );
 

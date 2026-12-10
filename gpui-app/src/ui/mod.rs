@@ -18,6 +18,7 @@ pub mod gliding_toggle;
 pub mod icons;
 pub mod input;
 pub mod modal;
+pub mod motion;
 pub mod popover;
 pub mod progress;
 pub mod select;
