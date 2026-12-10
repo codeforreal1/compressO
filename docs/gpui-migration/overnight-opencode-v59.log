@@ -1,0 +1,554 @@
+[0m
+> build · muse-ember-1.1-free
+v59 received. This fork diverged at v37-era — the original has since run v41–v58 with PM commits/pushes. Checking current shared state (HEAD, ledger activity, processes, deb) before executing anything.
+[0m$ [0mdate '+%H:%M:%S %Z'; git branch --show-current; git log --oneline -3; git status --porcelain | head -10; echo "--- ledger tail:"; tail -5 docs/gpui-migration/pm-ledger.md; echo "--- progress tail:"; tail -5 docs/gpui-migration/progress.md; ls docs/gpui-migration/screens/after/ | grep -E "146|145" ; ls -lh /tmp/opencode/compresso-gpui_0.1.0_amd64.deb 2>/dev/null; sha256sum /tmp/opencode/compresso-gpui_0.1.0_amd64.deb 2>/dev/null | cut -c1-80; ps -eo pid,etime,cmd | grep -E 'compresso-gpui|compress[O]|vite|soffice' | grep -v grep | head -8; git remote -v | head -2; git ls-remote origin gpui-migration 2>&1 | head -2
+20:00:18 +0545
+gpui-migration
+202db8a GPUI migration: v58 complete (fresh-clone reproducibility verified, deb from clone)
+d39832f GPUI migration: v57 complete (product tray/gear fixes, acceptance rerun, deb refresh)
+ff93ce2 GPUI migration: v56 complete (packaged product default, acceptance pass, deb refresh)
+ M docs/gpui-migration/overnight-opencode-v59.log
+--- ledger tail:
+- 19:56 — v58 item 3 BLOCKER (argv auto-import): extracted product GPUI did NOT auto-import argv tiny1s in 2 attempts (fresh self-spawn run: backend child+tools ready, preview OFF socket-verified; warm-backend run: same empty). Focus click + warm relaunch (2 fixes) both failed; no inspect ever reached backend (log grep=0). PrepPoll/argv code read in clone looks correct (drain gated pending+slot+prep_ready in render poll; hello_tools_once parses ready:true). GPUI threads idle futex/epoll; startup bridge reads succeed. DIFFERS from v53/v57 recorded Exec auto-import successes — possible poll-wake/op-slot stall specific to this session. Falling back to in-window Import button (portal; env fallback) to complete the 25202B e2e; argv anomaly logged for PM, not hidden.
+- 19:57 — v58 item 3 argv ROOT CAUSE CORRECTED: tiny1s.mp4 is at /tmp/opencode/vf/tiny1s.mp4; my Exec launches passed nonexistent /tmp/opencode/media-test/tiny1s.mp4, which expand_import_paths correctly drops (pending empty). NOT a code stall. Relaunching Exec with correct argv (backend warm kept).
+- 19:58 — v58 item 3 DONE (145-clone-deb.png): deb assembled FROM CLONE binaries (GPUI release sha 94488acc, backend release sha 8360bf1f, clone sidecars, clone-GENERATED tool-bundle via prepare-tools.mjs), /tmp/opencode/compresso-gpui_0.1.0_amd64.deb = 114,996,136B (v57 114,987,848; +8,288), Installed-Size 375448 (v57 375464), 58 entries (v57 59; delta = tool-bundle/.gitkeep only). Extract clean /tmp/opencode/clone-v58-extract; Exec-simulation launch (COMPRESSO_GPUI_PRODUCT=1 + tiny1s argv): attempt 1 self-spawned backend (child pid), tools ready verified (bundle sha 3b3388d0), preview OFF — argv initially missed due to MY wrong path (/tmp/opencode/media-test/tiny1s.mp4 nonexistent; correct: vf/tiny1s.mp4), corrected relaunch auto-imported (inspect ok), Process -> 1/1 done, output compressO-tiny1s (15).mp4 = 25202B saved. Window-close (xdotool windowclose on :0): exit 1536ms, both processes gone ps-clean. No dpkg -i/sudo.
+- 20:00 — v58 item 4 DONE (sweep #22): item-2 clone counts as evidence (gpui 5/5, plain 5/5, builds EXIT 0); INDEX v58 section + 218 header, 0-missing (218+32); HANDOVER v58 block (top); PACKAGING clone-deb addendum; Report v58 in progress.md. Backend diff vs HEAD in main tree EMPTY (docs + shot 145 only). Clone stays in /tmp (outputs uncommitted). Portal services untouched/active, mcp alive, no session processes. v58 COMPLETE — stopping for user decisions.
+- 19:59 — PM LIGHT CHECK RELAUNCH: v58 COMPLETE verified (SSH clone identical HEAD d39832f 1275 tracked, gap tool-bundle .gitkeep-only; clone builds debug/release/backend-check/tests all EXIT0; clone deb 114,996,136B Exec e2e 25202B close-exit 1536ms after worker corrected its own wrong tiny1s path; sweep#22 INDEX 218+32). PM relaunched v59 FINAL acceptance + test-drive docs + standby inventory (unsupervised engineering exhausted; remaining = supervised decisions). Counts FULL 50/54 held. Branch gpui-migration.
+--- progress tail:
+### Stop state
+Items 1-4 DONE. Remaining supervised decisions unchanged:
+cutover approval, dpkg install, schema/stash, real-audio
+unmute, ErrorBoundary upstream, OfficeViewer bundling,
+Timeline/VideoPlayer partials. PM handles commits/pushes.
+145-clone-deb.png
+-rw-r--r-- 1 niraj niraj 110M Dec 10 19:49 /tmp/opencode/compresso-gpui_0.1.0_amd64.deb
+314cfc002b12c59d8c41657dafbe00f5c9b2a722a2f3503df7f85e3077a2b797  /tmp/opencode/
+github	git@github.com:codeforreal1/compressO.git (fetch)
+github	git@github.com:codeforreal1/compressO.git (push)
+995678e02668ad9d08d53bace08d50e676e118d3	refs/heads/gpui-migration
+> build · muse-ember-1.1-free
+State verified: HEAD `202db8a` (v58 committed), no v59 work started, no session processes, deb present (110M). Executing v59 here. Checkpointing start and inspecting the deb's desktop/Exec semantics + shot 145 layout.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 20:01 — v59 relaunch received + read (fork session; shared-state check: original stopped clean at v58 20:00, HEAD 202db8a "v58 complete", no v59 entries/processes, working tree clean except PM overnight-opencode-v59.log; deb /tmp/opencode/compresso-gpui_0.1.0_amd64.deb present). Item 1: final acceptance on current deb (product default unset env, %F tiny1s argv, close-exit timing, portal read-only).
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 20:01 — v59 item 1 start: final acceptance on pushed deb (extract fresh, Exec-semantics launch, auto-import, compress, close-exit <=5s, screenshot 146).
+EOF
+dpkg-deb --info /tmp/opencode/compresso-gpui_0.1.0_amd64.deb | head -12; echo "--- contents count:"; dpkg-deb --contents /tmp/opencode/compresso-gpui_0.1.0_amd64.deb | wc -l; dpkg-deb --contents /tmp/opencode/compresso-gpui_0.1.0_amd64.deb | grep -E "desktop|usr/bin/compresso-gpui$|backend|tool-bundle" | head -12; grep -rn "COMPRESSO_GPUI_PRODUCT\|product.*default\|is_product" gpui-app/src/*.rs | head -10
+20:00:32
+ new Debian package, version 2.0.
+ size 114996136 bytes: control archive=532 bytes.
+     472 bytes,    12 lines      control              
+ Package: compresso-gpui
+ Version: 0.1.0
+ Architecture: amd64
+ Maintainer: Code For Real
+ Section: utils
+ Priority: optional
+ Installed-Size: 375448
+ Description: CompressO — native GPUI build (migration evaluation package)
+  Compress video, image, audio and PDF files with bundled FFmpeg,
+--- contents count:
+58
+-rwxr-xr-x niraj/niraj 77038136 2026-12-10 19:48 ./usr/bin/compresso-gpui
+drwxr-xr-x niraj/niraj        0 2026-12-10 19:48 ./usr/lib/CompressO/tool-bundle/
+drwxr-xr-x niraj/niraj        0 2026-12-10 19:48 ./usr/lib/CompressO/tool-bundle/bootstrap/
+-rwxr-xr-x niraj/niraj  1683688 2026-12-10 19:48 ./usr/lib/CompressO/tool-bundle/bootstrap/lrzip
+drwxr-xr-x niraj/niraj        0 2026-12-10 19:48 ./usr/lib/CompressO/tool-bundle/licenses/
+-rw-r--r-- niraj/niraj      791 2026-12-10 19:48 ./usr/lib/CompressO/tool-bundle/licenses/SOURCES.json
+drwxr-xr-x niraj/niraj        0 2026-12-10 19:48 ./usr/lib/CompressO/tool-bundle/licenses/image-codecs/
+-rw-r--r-- niraj/niraj      607 2026-12-10 19:48 ./usr/lib/CompressO/tool-bundle/licenses/image-codecs/BUILD-METADATA.txt
+-rw-r--r-- niraj/niraj     1017 2026-12-10 19:48 ./usr/lib/CompressO/tool-bundle/licenses/image-codecs/LICENSE.apngdis
+-rw-r--r-- niraj/niraj     1084 2026-12-10 19:48 ./usr/lib/CompressO/tool-bundle/licenses/image-codecs/LICENSE.brotli
+-rw-r--r-- niraj/niraj    11356 2026-12-10 19:48 ./usr/lib/CompressO/tool-bundle/licenses/image-codecs/LICENSE.highway
+-rw-r--r-- niraj/niraj     1508 2026-12-10 19:48 ./usr/lib/CompressO/tool-bundle/licenses/image-codecs/LICENSE.jpeg-xl
+gpui-app/src/main.rs:92:/// v49 product shell mode: COMPRESSO_GPUI_PRODUCT=1 hides the
+gpui-app/src/main.rs:106:        match std::env::var("COMPRESSO_GPUI_PRODUCT").as_deref().map(str::trim) {
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/145-clone-deb.png 
+[0m$ [0msed -n '88,130p' gpui-app/src/main.rs; echo ---; dpkg-deb --contents /tmp/opencode/compresso-gpui_0.1.0_amd64.deb | grep -E "applications|CompressO/$|usr/bin/" | head -14
+Screen::all().iter().position(|s| *s == self).unwrap_or(0)
+    }
+}
+
+/// v49 product shell mode: COMPRESSO_GPUI_PRODUCT=1 hides the
+/// proof chrome (tab bar + tray toggle, spike header label,
+/// prep box) launching straight into the Main screen.
+///
+/// v56 packaged-layout default: an explicit env value always
+/// wins ("1"/"true" = product, "0"/"false" = spike). With the
+/// env unset, the mode defaults by exe layout: product when
+/// the exe sits in the packaged layout (a sibling `compressO`
+/// backend next to current_exe — the v41+ deb layout, where
+/// the .desktop Exec also sets the env), spike otherwise.
+/// Dev runs (target/debug, no sibling backend) are unchanged.
+pub fn product_mode() -> bool {
+    static PRODUCT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *PRODUCT.get_or_init(|| {
+        match std::env::var("COMPRESSO_GPUI_PRODUCT").as_deref().map(str::trim) {
+            Ok("1") | Ok("true") | Ok("TRUE") => true,
+            Ok("0") | Ok("false") | Ok("FALSE") => false,
+            _ => packaged_layout(),
+        }
+    })
+}
+
+/// Packaged layout = backend sibling `compressO` next to the exe.
+fn packaged_layout() -> bool {
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|d| d.join("compressO")))
+        .map(|p| p.is_file())
+        .unwrap_or(false)
+}
+
+/// v55 window-close true-exit: gpui-fast 0.1.22's loop keeps
+/// running with zero windows in this build (v52 evidence; nested
+/// repro 18:24: WM_DELETE delivers should_close, cx.quit() ->
+/// platform.quit() -> calloop stop, but an externally destroyed
+/// X window never reaches app-level removal at all — the linux
+/// x11 client has no DestroyNotify handling, so the window leaks
+/// in cx.windows and QuitMode::LastWindowClosed never fires).
+/// Cleanup therefore runs once from whichever path fires first
+---
+drwxr-xr-x niraj/niraj       0 2026-12-10 19:48 ./usr/bin/
+-rwxr-xr-x niraj/niraj 63170488 2026-12-10 19:48 ./usr/bin/compressO
+-rwxr-xr-x niraj/niraj 77038136 2026-12-10 19:48 ./usr/bin/compresso-gpui
+-rwxr-xr-x niraj/niraj  7745584 2026-12-10 19:48 ./usr/bin/compresso_cjxl-x86_64-unknown-linux-gnu
+-rwxr-xr-x niraj/niraj  4924448 2026-12-10 19:48 ./usr/bin/compresso_djxl-x86_64-unknown-linux-gnu
+-rwxr-xr-x niraj/niraj 85907240 2026-12-10 19:48 ./usr/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu
+-rwxr-xr-x niraj/niraj 84878280 2026-12-10 19:48 ./usr/bin/compresso_ffprobe-x86_64-unknown-linux-gnu
+-rwxr-xr-x niraj/niraj  1102400 2026-12-10 19:48 ./usr/bin/compresso_gifski-x86_64-unknown-linux-gnu
+-rwxr-xr-x niraj/niraj 11026776 2026-12-10 19:48 ./usr/bin/compresso_heif-dec-x86_64-unknown-linux-gnu
+-rwxr-xr-x niraj/niraj 11332280 2026-12-10 19:48 ./usr/bin/compresso_heif-enc-x86_64-unknown-linux-gnu
+-rwxr-xr-x niraj/niraj   905040 2026-12-10 19:48 ./usr/bin/compresso_jpegoptim-x86_64-unknown-linux-gnu
+-rwxr-xr-x niraj/niraj  2400184 2026-12-10 19:48 ./usr/bin/compresso_jxlinfo-x86_64-unknown-linux-gnu
+-rwxr-xr-x niraj/niraj  1373944 2026-12-10 19:48 ./usr/bin/compresso_pngquant-x86_64-unknown-linux-gnu
+drwxr-xr-x niraj/niraj        0 2026-12-10 19:48 ./usr/lib/CompressO/
+> build · muse-ember-1.1-free
+Product default confirmed (sibling backend `compressO` in deb layout). Extracting fresh and launching via Exec semantics (env unset, tiny1s argv).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; id -u; ls -d /run/user/$(id -u) 2>/dev/null; rm -rf /tmp/opencode/v59-extract /tmp/opencode/v59-xdg; mkdir -p /tmp/opencode/v59-extract /tmp/opencode/v59-xdg; dpkg-deb -x /tmp/opencode/compresso-gpui_0.1.0_amd64.deb /tmp/opencode/v59-extract; echo "EXTRACT_EXIT:$?"; find /tmp/opencode/v59-extract -name "*.desktop" -exec cat {} \; ; ls /tmp/opencode/v59-extract/usr/bin/ | head -6; ls -lh /tmp/opencode/vf/tiny1s.mp4
+20:00:54
+1000
+/run/user/1000
+EXTRACT_EXIT:0
+[Desktop Entry]
+Type=Application
+Name=CompressO
+GenericName=Media Compressor
+Comment=Compress video, image, audio and PDF files
+Exec=env COMPRESSO_GPUI_PRODUCT=1 compresso-gpui %F
+Icon=compresso-gpui
+Categories=Graphics;AudioVideo;Utility;
+Terminal=false
+compressO
+compresso_cjxl-x86_64-unknown-linux-gnu
+compresso_djxl-x86_64-unknown-linux-gnu
+compresso_ffmpeg-x86_64-unknown-linux-gnu
+compresso_ffprobe-x86_64-unknown-linux-gnu
+compresso_gifski-x86_64-unknown-linux-gnu
+-rw-r--r-- 1 niraj niraj 39K Dec 10 09:22 /tmp/opencode/vf/tiny1s.mp4
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 XDG_CURRENT_DESKTOP=KDE XDG_DATA_HOME=/tmp/opencode/v59-xdg COMPRESSO_OUT_DIR=/tmp/opencode/out setsid nohup /tmp/opencode/v59-extract/usr/bin/compresso-gpui /tmp/opencode/vf/tiny1s.mp4 > /tmp/opencode/gpui-run-v59.log 2>&1 < /dev/null & echo "GPUI_PID:$!"; for i in $(seq 1 30); do [ -S /tmp/opencode/v59-xdg/com.compresso.app/cli.sock ] && python3 /tmp/opencode/bridge_query.py /tmp/opencode/v59-xdg/com.compresso.app/cli.sock 2>/dev/null | head -1 | grep -q '"ready":true' && { echo "tools-ready after ~$((i*5))s"; break; }; sleep 5; done; date '+%H:%M:%S'; ps -eo pid,ppid,etime,cmd | grep -E 'compresso-gpui|v59-extract/usr/bin/compressO' | grep -v grep | head -5; tail -3 /tmp/opencode/gpui-run-v59.log
+20:01:03
+GPUI_PID:1077135
+tools-ready after ~15s
+20:01:13
+1077135 1077127       00:10 /tmp/opencode/v59-extract/usr/bin/compresso-gpui /tmp/opencode/vf/tiny1s.mp4
+1077168 1077135       00:09 /tmp/opencode/v59-extract/usr/bin/compressO --background
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; sleep 5; import -display :0 -window root /tmp/opencode/v59-imported.png; grep -iE "Inspected|Listening" /tmp/opencode/v59-xdg/com.compresso.app/logs/*.log 2>/dev/null | tail -3; date '+%H:%M:%S'
+[2026-12-10][14:16:03][INFO][compressO::sys::cli_server] [cli] Listening for the command line at /tmp/opencode/v59-xdg/com.compresso.app/cli.sock
+[2026-12-10][14:16:10][INFO][compressO::sys::cli_ops] [cli] Inspected 1 file(s) (0 unsupported, 0 unreadable)
+20:01:23
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v59-imported.png 
+> build · muse-ember-1.1-free
+Auto-import proven in product window. Clicking Process for the 1/1 compress.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; xdotool mousemove 1400 983 click 1; sleep 15; grep -iE "Completed job|Inspected" /tmp/opencode/v59-xdg/com.compresso.app/logs/*.log | tail -3; ls -lt /tmp/opencode/out/compressO-tiny1s* | head -3; import -display :0 -window root docs/gpui-migration/screens/after/146-final-acceptance.png; echo "shot146 $(date '+%H:%M:%S')"
+20:01:32
+Error: Can't open display: (null)
+Failed creating new xdo instance
+[2026-12-10][14:16:10][INFO][compressO::sys::cli_ops] [cli] Inspected 1 file(s) (0 unsupported, 0 unreadable)
+-rw-r--r-- 1 niraj niraj 25202 Dec 10 19:57 /tmp/opencode/out/compressO-tiny1s (15).mp4
+-rw-r--r-- 1 niraj niraj 25202 Dec 10 19:02 /tmp/opencode/out/compressO-tiny1s (14).mp4
+-rw-r--r-- 1 niraj niraj 25202 Dec 10 18:59 /tmp/opencode/out/compressO-tiny1s (13).mp4
+shot146 20:01:48
+> build · muse-ember-1.1-free
+Click missed (DISPLAY unset in shell). Retrying with DISPLAY=:0.
+[0m$ [0mexport DISPLAY=:0; export PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; xdotool mousemove 1400 983 click 1; sleep 15; grep -iE "Completed job" /tmp/opencode/v59-xdg/com.compresso.app/logs/*.log | tail -2; ls -lt /tmp/opencode/out/compressO-tiny1s* | head -2; import -display :0 -window root docs/gpui-migration/screens/after/146-final-acceptance.png; echo "shot146 $(date '+%H:%M:%S')"
+20:01:53
+[2026-12-10][14:16:54][INFO][compressO::sys::cli_server] [cli] Completed job yaKI8Nv7dnN1HXahPTCQ9: 1 done, 0 failed, 0 cancelled
+-rw-r--r-- 1 niraj niraj 25202 Dec 10 20:01 /tmp/opencode/out/compressO-tiny1s (16).mp4
+-rw-r--r-- 1 niraj niraj 25202 Dec 10 19:57 /tmp/opencode/out/compressO-tiny1s (15).mp4
+shot146 20:02:09
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/146-final-acceptance.png 
+> build · muse-ember-1.1-free
+146 captured (1/1 saved, 25202B). Measuring window-close exit time and checking portal state (read-only).
+[0m$ [0mexport DISPLAY=:0; export PATH="$HOME/.cargo/bin:$PATH"; for w in $(xdotool search --onlyvisible "" 2>/dev/null); do g=$(xdotool getwindowgeometry $w 2>/dev/null | grep Geometry); n=$(xdotool getwindowname $w 2>/dev/null); echo "WID $w name='$n' $g"; done | grep -E "1920x1080|CompressO" | head -4; WID=$(for w in $(xdotool search --onlyvisible "" 2>/dev/null); do xdotool getwindowgeometry $w 2>/dev/null | grep -q "1920x1080" && [ -z "$(xdotool getwindowname $w 2>/dev/null)" ] && echo $w && break; done); echo "GPUI_WID:$WID"; START=$(date +%s%3N); xdotool windowclose $WID 2>/dev/null; for i in $(seq 1 60); do kill -0 1077135 2>/dev/null || { kill -0 1077168 2>/dev/null || break; }; sleep 0.25; done; END=$(date +%s%3N); echo "CLOSE_EXIT_MS:$((END-START))"; kill -0 1077135 2>/dev/null && echo "GPUI STILL ALIVE" || echo "gpui gone"; kill -0 1077168 2>/dev/null && echo "BACKEND STILL ALIVE" || echo "backend gone"; ps -eo pid,cmd | grep -E 'v59-extract|compresso-gpui-spike' | grep -v grep | head -4; echo "--- portal:"; systemctl --user list-units --type=service --no-pager 2>/dev/null | grep -i portal | head -8
+WID 1943 name=''   Geometry: 1920x1080
+WID 20971521 name='CompressO'   Geometry: 1920x1080
+GPUI_WID:1943
+CLOSE_EXIT_MS:15200
+GPUI STILL ALIVE
+BACKEND STILL ALIVE
+1077135 /tmp/opencode/v59-extract/usr/bin/compresso-gpui /tmp/opencode/vf/tiny1s.mp4
+1077168 /tmp/opencode/v59-extract/usr/bin/compressO --background
+--- portal:
+> build · muse-ember-1.1-free
+Wrong WID (desktop widget). Closing the actual GPUI window (`CompressO`, 20971521) and re-timing; also re-checking portal units.
+[0m$ [0mexport DISPLAY=:0; export PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; START=$(date +%s%3N); xdotool windowclose 20971521 2>/dev/null; for i in $(seq 1 40); do kill -0 1077135 2>/dev/null || { kill -0 1077168 2>/dev/null || break; }; sleep 0.25; done; END=$(date +%s%3N); echo "CLOSE_EXIT_MS:$((END-START))"; kill -0 1077135 2>/dev/null && echo "GPUI STILL ALIVE" || echo "gpui gone"; kill -0 1077168 2>/dev/null && echo "BACKEND STILL ALIVE" || echo "backend gone"; sleep 1; ps -eo pid,cmd | grep -E 'v59-extract|ffmpeg' | grep -v grep | head -4; echo "--- portal check:"; pgrep -a -f portal | head -6; systemctl --user list-units --no-pager 2>&1 | head -4
+20:02:46
+CLOSE_EXIT_MS:1534
+gpui gone
+backend gone
+--- portal check:
+1665 /usr/libexec/xdg-document-portal
+1701 fusermount3 -o rw,nosuid,nodev,fsname=portal,auto_unmount,subtype=portal -- /run/user/1000/doc
+833336 /usr/libexec/xdg-desktop-portal-gtk
+833519 /usr/lib/x86_64-linux-gnu/libexec/xdg-desktop-portal-kde
+835364 /usr/libexec/xdg-desktop-portal
+1076403 /bin/bash -c (cd /home/niraj/Documents/compressO && setsid nohup opencode run --auto --fork -s ses_da11a0821ffecivxK0hFw2SH5A -f docs/gpui-migration/pm-directive-v59-final-acceptance.md "PM DIRECTIVE v59 FINAL ACCEPTANCE + TEST-DRIVE DOCS (19:59 light-check relaunch): execute pm-directive-v59-final-acceptance.md now - final acceptance run on current pushed deb (product default, argv auto-import, compress, close-exit), HANDOVER test-drive section with exact commands and supervised decisions as explicit options, standby inventory (processes/portal/sound/disk/git), sweep 23 and report v59, then standby (no invented feature rounds). PM handles git commits/pushes." > /home/niraj/Documents/compressO/docs/gpui-migration/overnight-opencode-v59.log 2>&1 < /dev/null &); sleep 3; ps aux | grep -E 'opencode run.*v59' | grep -v grep | head -2; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF' - 19:59 — PM LIGHT CHECK RELAUNCH: v58 COMPLETE verified (SSH clone identical HEAD d39832f 1275 tracked, gap tool-bundle .gitkeep-only; clone builds debug/release/backend-check/tests all EXIT0; clone deb 114,996,136B Exec e2e 25202B close-exit 1536ms after worker corrected its own wrong tiny1s path; sweep#22 INDEX 218+32). PM relaunched v59 FINAL acceptance + test-drive docs + standby inventory (unsupervised engineering exhausted; remaining = supervised decisions). Counts FULL 50/54 held. Branch gpui-migration. EOF printf '%s — light check: worker STOPPED (v58 complete verified) -> PM commits+pushes checkpoint, relaunches v59 final-acceptance immediately\n' "$(date '+%H:%M')" >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-checks.log; cd /home/niraj/Documents/compressO; git add -A && git commit --no-verify -m "GPUI migration: v58 complete (fresh-clone reproducibility verified, deb from clone)" 2>&1 | tail -2 && git push github gpui-migration 2>&1 | tail -3 && git ls-remote github refs/heads/gpui-migration && git rev-parse HEAD && git status --porcelain | head -6
+Failed to connect to bus: No medium found
+> build · muse-ember-1.1-free
+Close-exit **1534ms**, both processes gone ps-clean; portal processes active (bus unavailable in worker shell — pgrep evidence). Checkpointing item 1, then writing the HANDOVER test-drive section.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 20:03 — v59 item 1 DONE (146-final-acceptance.png): current deb (114,996,136B, HEAD 202db8a source) extracted clean /tmp/opencode/v59-extract; launched product-default (COMPRESSO_GPUI_PRODUCT unset, packaged-layout default) + tiny1s argv, DISPLAY/XDG_RUNTIME/KDE set, fresh XDG=/tmp/opencode/v59-xdg. Self-spawned backend child (pid 1077168), tools ready ~15s, auto-import proven (backend "Inspected 1 file(s)", UI card + "bridge inspect ok"), Process -> "1 done, 0 failed" output compressO-tiny1s (16).mp4 25202B saved (shot 146). Window-close (xdotool windowclose CompressO WID 20971521; first attempt hit desktop-widget WID 1943 — corrected): exit 1534ms, GPUI+backend both gone ps-clean. Portal processes active read-only (xdg-desktop-portal/-gtk/-kde, xdg-document-portal pids present; systemctl --user unavailable in worker shell "Failed to connect to bus" — pgrep is the evidence). Env stand-in used: COMPRESSO_OUT_DIR=/tmp/opencode/out (labeled in UI).
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 20:03 — v59 item 1 done (146-final-acceptance.png): product-default launch, auto-import, 1/1 saved 25202B, close-exit 1534ms ps-clean, portal active (read-only).
+EOF
+head -30 docs/gpui-migration/HANDOVER.md
+20:02:58
+# HANDOVER — GPUI migration spike (morning of 2026-12-10)
+
+Branch `gpu-migration` (from `5.0.0`), **no commits, nothing pushed**.
+All spike work is in the untracked `gpui-app/` crate plus
+`docs/gpui-migration/`. The only intentional backend change is
+v8's additive `renderPdfPage` CLI message (below). Start with
+`INDEX.md` in this directory (every screenshot mapped), then
+`progress.md` (per-directive morning reports v12-v25; the v19
+section is the audio-PTS production design doc).
+
+## v58 update (2026-12-10, clone-verified)
+
+- **Fresh-clone reproducibility PROVEN:** SSH clone of
+  gpui-migration @ d39832f (depth 1, /tmp/opencode/clone-v58)
+  built standalone: GPUI debug EXIT 0 (5m03s), GPUI release
+  EXIT 0 (12m56s), backend rust.check EXIT 0, backend plain
+  tests 5/5, gpui tests 5/5 — all from the clone only.
+  Tracked lists main-vs-clone identical (1275 files).
+- **One registered gap:** `src-tauri/tool-bundle/` is NOT
+  tracked (only .gitkeep) — a fresh clone must run
+  `node scripts/prepare-tools.mjs` before the backend
+  release build (build.rs hard-fails without the archive).
+  The script packs tracked sidecars deterministically
+  (manifest byte-identical in clone vs main tree).
+- **Deb from clone (145):** 114,996,136B (+8,288 vs v57),
+  clone GPUI+backend releases (shas differ from main-tree
+  builds — fresh target paths, source identical), clone
+  sidecars + clone-generated bundle. Exec extract-launch:
+  self-spawn, argv auto-import, 25202B e2e, window-close
+  exit 1536ms ps-clean. NOT installed.
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; git ls-remote github refs/heads/gpui-migration; git rev-parse HEAD; git remote -v; echo ---; grep -niE "autostart|clipboard|single-instance" docs/gpui-migration/progress.md | tail -6; grep -niE "FULL 50|50/54" docs/gpui-migration/HANDOVER.md docs/gpui-migration/progress.md | tail -4
+202db8a0b30d7ab4ce3ee9d16a09bc4d84ea1633	refs/heads/gpui-migration
+202db8a0b30d7ab4ce3ee9d16a09bc4d84ea1633
+github	git@github.com:codeforreal1/compressO.git (fetch)
+github	git@github.com:codeforreal1/compressO.git (push)
+origin	/home/niraj/compressO-5.0.0.bundle (fetch)
+origin	/home/niraj/compressO-5.0.0.bundle (push)
+---
+4114:X11 CLIPBOARD selection externally — exact byte match for
+4306:- 2026-12-10 18:47 — v56 item 2 done-with-findings (139-acceptance.png): Exec launch/auto-import/autostart-isolated/Back/Process 1/1 completed card all PASS in product mode. Findings: tray popover has no product opener; gear only in empty state (Ctrl+, works). Next: item 3 deb close-exit proof.
+4345:  ungated) opened Settings; autostart toggle ON created
+4346:  $XDG_CONFIG_HOME/autostart/compresso-gpui.desktop in the
+4420:autostart ON (isolated XDG_CONFIG_HOME file
+4421:autostart/compresso-gpui.desktop, Exec=extracted binary,
+docs/gpui-migration/progress.md:4056:only. Counts unchanged: FULL 50/54, PARTIAL 3, PLACEHOLDER 1.
+docs/gpui-migration/progress.md:4139:docs/gpui-migration/**. Counts held: FULL 50/54, PARTIAL 3,
+docs/gpui-migration/progress.md:4217:(updater wiring). Counts held: FULL 50/54, PARTIAL 3,
+docs/gpui-migration/progress.md:4302:Timeline/VideoPlayer partials. Counts FULL 50/54,
+> build · muse-ember-1.1-free
+Remote `github` HEAD == local `202db8a` ✓. Writing the HANDOVER test-drive section.
+[0m← [0mEdit docs/gpui-migration/HANDOVER.md
+Index: docs/gpui-migration/HANDOVER.md
+===================================================================
+--- docs/gpui-migration/HANDOVER.md
++++ docs/gpui-migration/HANDOVER.md
+@@ -1,14 +1,75 @@
+ # HANDOVER — GPUI migration spike (morning of 2026-12-10)
+ 
+-Branch `gpu-migration` (from `5.0.0`), **no commits, nothing pushed**.
+-All spike work is in the untracked `gpui-app/` crate plus
+-`docs/gpui-migration/`. The only intentional backend change is
+-v8's additive `renderPdfPage` CLI message (below). Start with
+-`INDEX.md` in this directory (every screenshot mapped), then
+-`progress.md` (per-directive morning reports v12-v25; the v19
+-section is the audio-PTS production design doc).
++Branch `gpu-migration` (from `5.0.0`). PM commits/pushes each
++round (HEAD `202db8a` == `github/gpui-migration` at v59).
++Start with the test-drive section below, then `INDEX.md`
++(every screenshot mapped) and `progress.md` (per-directive
++reports; v19 section = audio-PTS design doc).
+ 
++## TEST-DRIVE (v59 — for the returning user)
++
++Exact commands used for final acceptance (v59 item 1, shot
++146; replace the last path with any media file):
++
++```
++mkdir -p /tmp/opencode/v59-extract /tmp/opencode/v59-xdg
++dpkg-deb -x /tmp/opencode/compresso-gpui_0.1.0_amd64.deb /tmp/opencode/v59-extract
++DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 XDG_CURRENT_DESKTOP=KDE XDG_DATA_HOME=/tmp/opencode/v59-xdg COMPRESSO_OUT_DIR=/tmp/opencode/out /tmp/opencode/v59-extract/usr/bin/compresso-gpui /tmp/opencode/vf/tiny1s.mp4
++```
++
++What to expect: first launch self-spawns the bundled backend
++and extracts tools (~15s), opens the product window (no spike
++tab bar), auto-imports the file argument, Process compresses
++1/1 and saves (25202B for tiny1s). Closing the window exits
++app + backend (~1.5s measured). Notes: product mode is the
++packaged default (sibling-backend layout); the installed
++`.desktop` Exec is `env COMPRESSO_GPUI_PRODUCT=1 compresso-gpui %F`.
++`COMPRESSO_OUT_DIR` above is the test stand-in the UI labels
++as such (acceptance used it; unset uses backend preset save
++settings — not separately acceptance-tested in v59). Nothing
++was installed (`dpkg -i` never run).
++
++What works today (evidence in INDEX/progress, v41–v59):
++50/54 components FULL, 3 PARTIAL, 1 PLACEHOLDER. Self-contained
++deb (114,996,136B: GPUI + backend + 10 sidecars + tool-bundle),
++product mode by default, portal file/folder pickers, argv
++auto-import, single-instance handling, autostart toggle
++(isolated-XDG proven), X11 clipboard (byte-match proven),
++settings/presets/queue/history/watch-folders/PDF (incl.
++multipage hayro)/Office spike paths live against the real
++backend, preview OFF by default on Linux per your ruling.
++
++Known gaps, with reasons: OfficeViewer is placeholder-grade
++(spike converter via SYSTEM soffice + native-light text
++extraction exist; no bundled/native layout renderer — see
++decision 2). VideoPlayer is muted by construction (unity
++gain behind `COMPRESSO_AUDIO_GAIN`, default 0.0 — decision 3).
++Timeline is sustained-playback partial. ErrorBoundary has no
++upstream gpui 0.13 facility (simulated). System-tray popover
++has no gpui API surface. Window-close exit is proven on this
++:0 X11 session via xdotool (1534ms at v59 acceptance) — scope
++is this desktop/session, not every WM.
++
++Decisions awaiting you (explicit options):
++1. **Install/cutover?** `sudo dpkg -i` the deb and launch from
++   the desktop entry, or keep extract-and-run testing? The gpui
++   deb has no updater wiring; the Tauri app stays installed
++   either way.
++2. **Office route?** (a) bundle LibreOffice ≈350MB
++   (`/usr/lib/libreoffice` 275M + share 75M, before deps),
++   (b) ship native-light text extraction only (current,
++   no layout), (c) build a native layout renderer (unbuilt,
++   large), or (d) open-externally only.
++3. **Unmute audio?** Unity-gain path exists behind
++   `COMPRESSO_AUDIO_GAIN` (default muted). Ship audible
++   playback or stay muted by construction?
++4. **Schema/stash?** Generated `linux-schema.json` vs the
++   untouched `stash@{0}` — inspect-then-drop procedure in
++   section (b)2 below; never blind-pop.
++5. **ErrorBoundary?** Accept the simulated boundary, or wait
++   for an upstream gpui facility before counting it?
++
+ ## v58 update (2026-12-10, clone-verified)
+ 
+ - **Fresh-clone reproducibility PROVEN:** SSH clone of
+   gpui-migration @ d39832f (depth 1, /tmp/opencode/clone-v58)
+
+> build · muse-ember-1.1-free
+Item 2 done. Collecting standby inventory (processes, portal/v48 state, sound, disk, git).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; echo "=== session processes:"; ps -eo pid,etime,cmd | grep -E 'compresso-gpui|compress[O] --background|ffmpeg|vite|soffice' | grep -v grep | head -6; echo "(none above = clean)"; echo "=== mcp/PM launcher:"; ps -eo pid,cmd | grep -E 'compresso mcp' | grep -v grep | head -2; echo "=== sound:"; pactl get-sink-mute @DEFAULT_SINK@ 2>&1 | head -2; pactl get-sink-volume @DEFAULT_SINK@ 2>&1 | head -1; echo "=== disk:"; du -sh gpui-app/target src-tauri/target 2>/dev/null; du -sh /tmp/opencode/clone-v58 /tmp/opencode/v59-extract /tmp/opencode/compresso-gpui-pkg 2>/dev/null; echo "=== git:"; git status --porcelain | head -10; git rev-parse HEAD; git ls-remote github refs/heads/gpui-migration; echo "=== v48 portal state record:"; grep -n "set-environment\|unmask" docs/gpui-migration/HANDOVER.md | head -6; grep -n "set-environment" docs/gpui-migration/progress.md | tail -4
+20:03:32
+=== session processes:
+(none above = clean)
+=== mcp/PM launcher:
+   9429 compresso mcp
+=== sound:
+Connection failure: Connection refused
+pa_context_connect() failed: Connection refused
+Connection failure: Connection refused
+=== disk:
+19G	gpui-app/target
+13G	src-tauri/target
+15G	/tmp/opencode/clone-v58
+368M	/tmp/opencode/v59-extract
+367M	/tmp/opencode/compresso-gpui-pkg
+=== git:
+ M docs/gpui-migration/HANDOVER.md
+ M docs/gpui-migration/overnight-opencode-v59.log
+ M docs/gpui-migration/pm-checks.log
+ M docs/gpui-migration/pm-ledger.md
+ M docs/gpui-migration/progress.md
+?? docs/gpui-migration/screens/after/146-final-acceptance.png
+202db8a0b30d7ab4ce3ee9d16a09bc4d84ea1633
+202db8a0b30d7ab4ce3ee9d16a09bc4d84ea1633	refs/heads/gpui-migration
+=== v48 portal state record:
+641:  `systemctl --user unmask plasma-xdg-desktop-portal-kde.service`,
+642:  `systemctl --user set-environment DISPLAY=:0
+651:  Revert (if ever desired): unset-environment DISPLAY
+653:  plasma-xdg-desktop-portal-kde.service`. NOTE: set-environment
+3614:- 2026-12-10 16:48 — v48 item 1 done (117-picker-live.png): portal backend fixed (unmask+set-environment+restarts), GPUI poll response fix; live pick of portal-test -> Inspected 3, rows shown. Next: item 2 argv auto-import diagnosis.
+3634:systemctl --user set-environment DISPLAY=:0
+3636:unset-environment + mask); reset-failed; restart portal ->
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; XDG_RUNTIME_DIR=/run/user/1000 pactl get-sink-mute @DEFAULT_SINK@ 2>&1 | head -2; XDG_RUNTIME_DIR=/run/user/1000 pactl get-sink-volume @DEFAULT_SINK@ 2>&1 | head -1; sed -n '636,660p' docs/gpui-migration/HANDOVER.md
+Mute: yes
+Volume: front-left: 65536 / 100% / 0.00 dB,   front-right: 65536 / 100% / 0.00 dB
+  (1) GTK backend exit1 "cannot open display" — systemd --user
+  env had no DISPLAY; (2) plasma-xdg-desktop-portal-kde.service
+  user-masked (Nov 26 symlink); (3) KDE backend Qt abort (no
+  display platform); (4) main portal FileChooser proxy lost in
+  restart race. Reversible user-level fixes applied:
+  `systemctl --user unmask plasma-xdg-desktop-portal-kde.service`,
+  `systemctl --user set-environment DISPLAY=:0
+  XDG_CURRENT_DESKTOP=KDE`, reset-failed, restart
+  xdg-desktop-portal (x2). All portal units active; real
+  "Open Folder — Portal" dialog appears from GPUI Import
+  folder; pick of nested /tmp/opencode/portal-test ->
+  backend Inspected 3, rows shown. GPUI-side fixes needed:
+  picker timeout 15s->60s; response delivery moved off the
+  never-completing cx.spawn path to background-forwarder ->
+  mpsc -> stream-timer poll; import_status now rendered.
+  Revert (if ever desired): unset-environment DISPLAY
+  XDG_CURRENT_DESKTOP + `systemctl --user mask
+  plasma-xdg-desktop-portal-kde.service`. NOTE: set-environment
+  DISPLAY is session-scope — apps launched outside a desktop
+  session env still need DISPLAY=:0 in their launch env.
+- **Argv auto-import FIXED (118 + packaged in 119):** drain
+  was consumed pre-tools-ready and lost; now gated on
+  prep_ready (same for single-instance direct spawn).
+  No-input launches auto-import in debug AND extracted
+  packaged runs; single-instance re-checked (29ms forward,
+> build · muse-ember-1.1-free
+Sound muted ✓ (Mute: yes). Running sweep #23 tests.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo test --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-test-v59.log | grep -E "test result|running [0-9]|^error" | head -5; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+20:04:00
+running 5 tests
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+EXIT:0
+END 20:04:05
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; set -o pipefail; nice -n 10 cargo gc test plain 2>&1 | tee /tmp/opencode/backend-test-v59.log | grep -E "test result|running [0-9]|^error" | head -5; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+20:04:11
+running 5 tests
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 109 filtered out; finished in 21.47s
+EXIT:0
+END 20:04:39
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "218 files" docs/gpui-migration/INDEX.md | head -2; cat >> docs/gpui-migration/INDEX.md <<'EOF'
+
+## v59 additions (2026-12-10, final acceptance)
+
+| File(s) | Proves |
+|---|---|
+| 146-final-acceptance.png | Current pushed deb (HEAD 202db8a source) product-default launch: argv auto-import, compress 1/1 saved 25202B (compressO-tiny1s (16).mp4), completed card; close-exit 1534ms ps-clean verified around the shot |
+EOF
+python3 - <<'PY'
+p='/home/niraj/Documents/compressO/docs/gpui-migration/INDEX.md'
+s=open(p).read()
+s=s.replace("218 files at v58","219 files at v59").replace("218 files","219 files")
+open(p,'w').write(s)
+import os
+idx=open(p).read()
+for d in ['/home/niraj/Documents/compressO/docs/gpui-migration/screens/after','/home/niraj/Documents/compressO/docs/gpui-migration/screens/before-real']:
+    pngs=[f for f in sorted(os.listdir(d)) if f.endswith('.png')]
+    miss=[f for f in pngs if f not in idx]
+    print(d.split('/')[-1], len(pngs), "missing:", miss)
+PY
+10:## Screenshot map (`screens/after/`, 218 files at v58)
+after 219 missing: []
+before-real 32 missing: []
+> build · muse-ember-1.1-free
+Writing Report v59 (final) with the standby inventory table.
+[0m$ [0mcat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+
+## Report v59 — FINAL ACCEPTANCE + test-drive docs (2026-12-10)
+
+### 1. Final acceptance (146-final-acceptance.png)
+Current deb /tmp/opencode/compresso-gpui_0.1.0_amd64.deb
+(114,996,136B, source = pushed HEAD 202db8a) extracted to
+fresh /tmp/opencode/v59-extract, fresh XDG
+/tmp/opencode/v59-xdg. Launched with .desktop Exec semantics
+AND product env UNSET (packaged-layout default; .desktop
+Exec verbatim: `env COMPRESSO_GPUI_PRODUCT=1 compresso-gpui %F`)
++ argv /tmp/opencode/vf/tiny1s.mp4, DISPLAY=:0
+XDG_RUNTIME_DIR=/run/user/1000 XDG_CURRENT_DESKTOP=KDE,
+COMPRESSO_OUT_DIR=/tmp/opencode/out (labeled stand-in).
+Results: product window (no spike chrome), self-spawned
+backend child, tools ready ~15s, auto-import proven (backend
+log "Inspected 1 file(s)", UI "bridge inspect ok"), Process
+-> "1 done, 0 failed, 0 cancelled", output
+compressO-tiny1s (16).mp4 = 25202B saved, completed card
+(shot 146). Window-close (xdotool windowclose on the
+CompressO window; first attempt hit the unnamed desktop
+widget WID — corrected to the named window): BOTH processes
+exited in 1534ms, ps-clean. Portal processes active
+throughout (read-only check, nothing changed).
+
+### 2. HANDOVER test-drive section
+Prepended top section: exact acceptance commands verbatim,
+expected behavior, 50/54 summary, honest gaps with reasons
+(Office placeholder/bundling options, muted VideoPlayer,
+sustained-only Timeline, ErrorBoundary upstream, tray
+no-API, close-exit proof scope :0 X11 session), and the 5
+supervised decisions as explicit questions with options/
+costs (install/cutover; Office route incl. ~350MB soffice;
+unmute behind env flag; schema/stash; ErrorBoundary).
+
+### 3. Standby inventory (final machine state)
+| Item | State |
+|---|---|
+| Spike/backend/ffmpeg/vite/soffice processes | none running (ps-verified) |
+| User compresso mcp | pid 9429 alive, untouched |
+| Portal | xdg-desktop-portal/-gtk/-kde + xdg-document-portal active (pgrep); v48 state still in effect (unmask plasma-xdg-desktop-portal-kde.service + set-environment DISPLAY=:0 XDG_CURRENT_DESKTOP=KDE; revert: unset-environment + mask — HANDOVER v48 block). systemctl --user unavailable in worker shell (no bus) |
+| Sound | pactl (XDG_RUNTIME_DIR set): Mute: yes |
+| Disk (nothing deleted) | gpui-app/target 19G, src-tauri/target 13G, /tmp/opencode/clone-v58 15G, v59-extract 368M, pkg tree 367M |
+| Git | HEAD 202db8a == github/gpui-migration; dirty = v59 docs only (HANDOVER/INDEX/progress/ledger + PM logs) + untracked shot 146. Backend diff vs HEAD: none in v59 (docs only) |
+
+### 4. Consolidation sweep #23
+gpui cargo test 5/5; backend cargo gc test plain 5/5 (full
+suite status from v51: 105 passed / 0 failed / 9 ignored —
+stands, untouched). INDEX: v59 section (146), header 219;
+integrity 0 missing (219 after + 32 before-real). HANDOVER
+top test-drive section (item 2). Counts held: FULL 50/54,
+PARTIAL 3, PLACEHOLDER 1.
+
+### Stop state — STANDBY
+Final acceptance passed on the exact artifact the user will
+test. No new feature rounds invented. Remaining supervised
+decisions (unchanged, HANDOVER top section): deb install/
+cutover, Office bundling route, audio unmute, schema/stash,
+ErrorBoundary upstream. PM handles commits/pushes.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 20:05 — v59 item 3 DONE (standby inventory): no spike/backend/ffmpeg/vite/soffice processes; mcp 9429 alive; portal units active (pgrep: desktop-portal/-gtk/-kde, document-portal) with v48 unmask+set-environment still in effect (revert commands in HANDOVER v48 block); sound Mute: yes (pactl with XDG_RUNTIME_DIR); disk targets 19G+13G, clone-v58 15G (nothing deleted); git HEAD 202db8a == github/gpui-migration, dirty docs-only (v59) + shot 146 untracked.
+- 20:05 — v59 item 2+4 DONE: HANDOVER test-drive top section prepended (exact commands, works/gaps, 5 supervised decisions as options); sweep #23: gpui tests 5/5, backend plain 5/5 (v51 full-suite 105/0/9 stands); INDEX v59 section + 219 header, 0-missing (219+32); Report v59 in progress.md. Backend diff vs HEAD: none in v59. v59 COMPLETE — STANDBY, no invented rounds. PM handles commits/pushes.
+EOF
+date '+%H:%M:%S'; git status --porcelain | head -10; ps -eo pid,cmd | grep -E 'compresso-gpui|v59-extract' | grep -v grep | head -3; echo "(no session leftovers above)"
+20:04:56
+ M docs/gpui-migration/HANDOVER.md
+ M docs/gpui-migration/INDEX.md
+ M docs/gpui-migration/overnight-opencode-v59.log
+ M docs/gpui-migration/pm-checks.log
+ M docs/gpui-migration/pm-ledger.md
+ M docs/gpui-migration/progress.md
+?? docs/gpui-migration/screens/after/146-final-acceptance.png
+(no session leftovers above)
+> build · muse-ember-1.1-free
+v59 **FINAL ACCEPTANCE passed** — all 4 items gated and checkpointed; now on standby with no invented rounds. (Fork shared-state check first: original had stopped clean at v58, HEAD `202db8a`, no v59 activity — executed here. PM commits/pushes remain yours; I made no commits.)
+
+**1. Final acceptance (146-final-acceptance.png)** — The exact pushed deb (114,996,136B, source = HEAD `202db8a`) extracted fresh, launched with `.desktop` Exec semantics and **product env unset** (packaged-layout default; Exec verbatim: `env COMPRESSO_GPUI_PRODUCT=1 compresso-gpui %F`) + tiny1s argv on a fresh XDG: product window, self-spawned backend, tools ready ~15s, **auto-import proven**, Process → **1/1 saved 25202B** (`compressO-tiny1s (16).mp4`). Window-close (after correcting an initial wrong-WID click on the desktop widget): **both processes exited in 1534ms, ps-clean**. Portal untouched and active throughout.
+
+**2. HANDOVER test-drive section** — Prepended at the top: the exact acceptance commands verbatim, expected first-run behavior, what's proven (50/54 FULL, self-contained deb, portal/single-instance/autostart/clipboard), honest gaps with reasons (Office placeholder + ~350MB soffice option, muted VideoPlayer, sustained-only Timeline, ErrorBoundary upstream, tray no-API, close-exit proof scoped to this :0 session), and the **5 supervised decisions as explicit questions with options/costs**. (Stale "no commits" intro line corrected to current HEAD/remote truth.)
+
+**3. Standby inventory** — No spike/backend/ffmpeg/vite/soffice processes; your `compresso mcp` (9429) alive; portal units active with the v48 unmask + `set-environment` still in effect (revert commands cited); **sound Mute: yes**; disk: targets 19G+13G, clone-v58 15G (nothing deleted); **HEAD `202db8a` == `github/gpui-migration`**; dirty tree = v59 docs only + shot 146.
+
+**4. Sweep #23** — gpui tests 5/5; backend plain tests 5/5 (v51 full-suite 105/0/9 stands untouched); INDEX **0 missing** (219 after + 32 before-real); Report v59 appended. Backend diff vs HEAD in v59: none (docs only).
+
+Standing by for your decisions: deb install/cutover, Office bundling route, audio unmute, schema/stash, ErrorBoundary upstream.

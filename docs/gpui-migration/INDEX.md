@@ -7,7 +7,7 @@ file maps every screenshot to what it proves and collects the
 final accounting. Canonical logs: `progress.md` (morning reports
 v12-v21 + PTS design doc) and `pm-ledger.md` (timestamped attempts).
 
-## Screenshot map (`screens/after/`, 218 files at v58)
+## Screenshot map (`screens/after/`, 219 files at v59)
 
 | File(s) | Proves |
 |---|---|
@@ -436,3 +436,9 @@ with release numbers (build 12m31s, 71MB vs ~503MB debug).
 | File(s) | Proves |
 |---|---|
 | 145-clone-deb.png | Deb assembled entirely from a fresh SSH clone (clone GPUI+backend releases, clone sidecars, clone-generated tool-bundle): Exec-simulation launch, argv auto-import, compress 1/1 = 25202B saved, completed card. Close-exit 1536ms ps-clean (in ledger) |
+
+## v59 additions (2026-12-10, final acceptance)
+
+| File(s) | Proves |
+|---|---|
+| 146-final-acceptance.png | Current pushed deb (HEAD 202db8a source) product-default launch: argv auto-import, compress 1/1 saved 25202B (compressO-tiny1s (16).mp4), completed card; close-exit 1534ms ps-clean verified around the shot |

@@ -4535,3 +4535,63 @@ Items 1-4 DONE. Remaining supervised decisions unchanged:
 cutover approval, dpkg install, schema/stash, real-audio
 unmute, ErrorBoundary upstream, OfficeViewer bundling,
 Timeline/VideoPlayer partials. PM handles commits/pushes.
+- 2026-12-10 20:01 — v59 item 1 start: final acceptance on pushed deb (extract fresh, Exec-semantics launch, auto-import, compress, close-exit <=5s, screenshot 146).
+- 2026-12-10 20:03 — v59 item 1 done (146-final-acceptance.png): product-default launch, auto-import, 1/1 saved 25202B, close-exit 1534ms ps-clean, portal active (read-only).
+
+## Report v59 — FINAL ACCEPTANCE + test-drive docs (2026-12-10)
+
+### 1. Final acceptance (146-final-acceptance.png)
+Current deb /tmp/opencode/compresso-gpui_0.1.0_amd64.deb
+(114,996,136B, source = pushed HEAD 202db8a) extracted to
+fresh /tmp/opencode/v59-extract, fresh XDG
+/tmp/opencode/v59-xdg. Launched with .desktop Exec semantics
+AND product env UNSET (packaged-layout default; .desktop
+Exec verbatim: `env COMPRESSO_GPUI_PRODUCT=1 compresso-gpui %F`)
++ argv /tmp/opencode/vf/tiny1s.mp4, DISPLAY=:0
+XDG_RUNTIME_DIR=/run/user/1000 XDG_CURRENT_DESKTOP=KDE,
+COMPRESSO_OUT_DIR=/tmp/opencode/out (labeled stand-in).
+Results: product window (no spike chrome), self-spawned
+backend child, tools ready ~15s, auto-import proven (backend
+log "Inspected 1 file(s)", UI "bridge inspect ok"), Process
+-> "1 done, 0 failed, 0 cancelled", output
+compressO-tiny1s (16).mp4 = 25202B saved, completed card
+(shot 146). Window-close (xdotool windowclose on the
+CompressO window; first attempt hit the unnamed desktop
+widget WID — corrected to the named window): BOTH processes
+exited in 1534ms, ps-clean. Portal processes active
+throughout (read-only check, nothing changed).
+
+### 2. HANDOVER test-drive section
+Prepended top section: exact acceptance commands verbatim,
+expected behavior, 50/54 summary, honest gaps with reasons
+(Office placeholder/bundling options, muted VideoPlayer,
+sustained-only Timeline, ErrorBoundary upstream, tray
+no-API, close-exit proof scope :0 X11 session), and the 5
+supervised decisions as explicit questions with options/
+costs (install/cutover; Office route incl. ~350MB soffice;
+unmute behind env flag; schema/stash; ErrorBoundary).
+
+### 3. Standby inventory (final machine state)
+| Item | State |
+|---|---|
+| Spike/backend/ffmpeg/vite/soffice processes | none running (ps-verified) |
+| User compresso mcp | pid 9429 alive, untouched |
+| Portal | xdg-desktop-portal/-gtk/-kde + xdg-document-portal active (pgrep); v48 state still in effect (unmask plasma-xdg-desktop-portal-kde.service + set-environment DISPLAY=:0 XDG_CURRENT_DESKTOP=KDE; revert: unset-environment + mask — HANDOVER v48 block). systemctl --user unavailable in worker shell (no bus) |
+| Sound | pactl (XDG_RUNTIME_DIR set): Mute: yes |
+| Disk (nothing deleted) | gpui-app/target 19G, src-tauri/target 13G, /tmp/opencode/clone-v58 15G, v59-extract 368M, pkg tree 367M |
+| Git | HEAD 202db8a == github/gpui-migration; dirty = v59 docs only (HANDOVER/INDEX/progress/ledger + PM logs) + untracked shot 146. Backend diff vs HEAD: none in v59 (docs only) |
+
+### 4. Consolidation sweep #23
+gpui cargo test 5/5; backend cargo gc test plain 5/5 (full
+suite status from v51: 105 passed / 0 failed / 9 ignored —
+stands, untouched). INDEX: v59 section (146), header 219;
+integrity 0 missing (219 after + 32 before-real). HANDOVER
+top test-drive section (item 2). Counts held: FULL 50/54,
+PARTIAL 3, PLACEHOLDER 1.
+
+### Stop state — STANDBY
+Final acceptance passed on the exact artifact the user will
+test. No new feature rounds invented. Remaining supervised
+decisions (unchanged, HANDOVER top section): deb install/
+cutover, Office bundling route, audio unmute, schema/stash,
+ErrorBoundary upstream. PM handles commits/pushes.

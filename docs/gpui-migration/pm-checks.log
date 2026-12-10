@@ -200,3 +200,6 @@ PM CHECKS LOG — 5-minute light checks (user instruction 10:10). Formal audits 
 19:55 — light check: worker RUNNING (pid 978481, v58 item3 Exec attempt1 cold argv did NOT fire in 3min (logged, focus fix failed); attempt2 warm-backend Exec launched, inspect pending), load 0.37
 19:57 — light check: worker RUNNING (pid 978481, v58 argv anomaly ROOT CAUSE = worker typed wrong path media-test/tiny1s.mp4 (exists in vf/); nonexistent path correctly dropped. Relaunching Exec with correct path), load 1.10
 19:59 — light check: worker STOPPED (v58 complete verified) -> PM commits+pushes checkpoint, relaunches v59 final-acceptance immediately
+20:02 — light check: worker RUNNING (pid 1076406, v59 item1 final acceptance compress done 25202B shot146; measuring close-exit + portal state), load 0.56
+20:04 — light check: worker RUNNING (pid 1076406, v59 item1 DONE 146 close-exit 1534ms ps-clean portal active; sweep#23 tests 5/5+5/5 INDEX 219+32), load 1.17
+20:07 — light check: worker STOPPED (v59 complete verified, STANDBY) -> PM commits+pushes checkpoint, no relaunch (standby per v59)

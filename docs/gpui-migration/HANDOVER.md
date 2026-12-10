@@ -1,12 +1,73 @@
 # HANDOVER — GPUI migration spike (morning of 2026-12-10)
 
-Branch `gpu-migration` (from `5.0.0`), **no commits, nothing pushed**.
-All spike work is in the untracked `gpui-app/` crate plus
-`docs/gpui-migration/`. The only intentional backend change is
-v8's additive `renderPdfPage` CLI message (below). Start with
-`INDEX.md` in this directory (every screenshot mapped), then
-`progress.md` (per-directive morning reports v12-v25; the v19
-section is the audio-PTS production design doc).
+Branch `gpu-migration` (from `5.0.0`). PM commits/pushes each
+round (HEAD `202db8a` == `github/gpui-migration` at v59).
+Start with the test-drive section below, then `INDEX.md`
+(every screenshot mapped) and `progress.md` (per-directive
+reports; v19 section = audio-PTS design doc).
+
+## TEST-DRIVE (v59 — for the returning user)
+
+Exact commands used for final acceptance (v59 item 1, shot
+146; replace the last path with any media file):
+
+```
+mkdir -p /tmp/opencode/v59-extract /tmp/opencode/v59-xdg
+dpkg-deb -x /tmp/opencode/compresso-gpui_0.1.0_amd64.deb /tmp/opencode/v59-extract
+DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 XDG_CURRENT_DESKTOP=KDE XDG_DATA_HOME=/tmp/opencode/v59-xdg COMPRESSO_OUT_DIR=/tmp/opencode/out /tmp/opencode/v59-extract/usr/bin/compresso-gpui /tmp/opencode/vf/tiny1s.mp4
+```
+
+What to expect: first launch self-spawns the bundled backend
+and extracts tools (~15s), opens the product window (no spike
+tab bar), auto-imports the file argument, Process compresses
+1/1 and saves (25202B for tiny1s). Closing the window exits
+app + backend (~1.5s measured). Notes: product mode is the
+packaged default (sibling-backend layout); the installed
+`.desktop` Exec is `env COMPRESSO_GPUI_PRODUCT=1 compresso-gpui %F`.
+`COMPRESSO_OUT_DIR` above is the test stand-in the UI labels
+as such (acceptance used it; unset uses backend preset save
+settings — not separately acceptance-tested in v59). Nothing
+was installed (`dpkg -i` never run).
+
+What works today (evidence in INDEX/progress, v41–v59):
+50/54 components FULL, 3 PARTIAL, 1 PLACEHOLDER. Self-contained
+deb (114,996,136B: GPUI + backend + 10 sidecars + tool-bundle),
+product mode by default, portal file/folder pickers, argv
+auto-import, single-instance handling, autostart toggle
+(isolated-XDG proven), X11 clipboard (byte-match proven),
+settings/presets/queue/history/watch-folders/PDF (incl.
+multipage hayro)/Office spike paths live against the real
+backend, preview OFF by default on Linux per your ruling.
+
+Known gaps, with reasons: OfficeViewer is placeholder-grade
+(spike converter via SYSTEM soffice + native-light text
+extraction exist; no bundled/native layout renderer — see
+decision 2). VideoPlayer is muted by construction (unity
+gain behind `COMPRESSO_AUDIO_GAIN`, default 0.0 — decision 3).
+Timeline is sustained-playback partial. ErrorBoundary has no
+upstream gpui 0.13 facility (simulated). System-tray popover
+has no gpui API surface. Window-close exit is proven on this
+:0 X11 session via xdotool (1534ms at v59 acceptance) — scope
+is this desktop/session, not every WM.
+
+Decisions awaiting you (explicit options):
+1. **Install/cutover?** `sudo dpkg -i` the deb and launch from
+   the desktop entry, or keep extract-and-run testing? The gpui
+   deb has no updater wiring; the Tauri app stays installed
+   either way.
+2. **Office route?** (a) bundle LibreOffice ≈350MB
+   (`/usr/lib/libreoffice` 275M + share 75M, before deps),
+   (b) ship native-light text extraction only (current,
+   no layout), (c) build a native layout renderer (unbuilt,
+   large), or (d) open-externally only.
+3. **Unmute audio?** Unity-gain path exists behind
+   `COMPRESSO_AUDIO_GAIN` (default muted). Ship audible
+   playback or stay muted by construction?
+4. **Schema/stash?** Generated `linux-schema.json` vs the
+   untouched `stash@{0}` — inspect-then-drop procedure in
+   section (b)2 below; never blind-pop.
+5. **ErrorBoundary?** Accept the simulated boundary, or wait
+   for an upstream gpui facility before counting it?
 
 ## v58 update (2026-12-10, clone-verified)
 
