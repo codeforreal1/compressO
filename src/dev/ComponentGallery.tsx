@@ -12,6 +12,7 @@ import SelectSection from './sections/SelectSection'
 import SliderSection from './sections/SliderSection'
 import SwitchSection from './sections/SwitchSection'
 import TabsSection from './sections/TabsSection'
+import UtilitiesSection from './sections/UtilitiesSection'
 
 type GalleryComponentId =
   | 'button'
@@ -23,6 +24,7 @@ type GalleryComponentId =
   | 'feedback'
   | 'overlays'
   | 'composites'
+  | 'utilities'
 
 const ITEMS: { id: GalleryComponentId; label: string }[] = [
   { id: 'button', label: 'Button' },
@@ -34,6 +36,7 @@ const ITEMS: { id: GalleryComponentId; label: string }[] = [
   { id: 'feedback', label: 'Feedback & Display' },
   { id: 'overlays', label: 'Overlays & Dialogs' },
   { id: 'composites', label: 'Settings Composites' },
+  { id: 'utilities', label: 'Utilities' },
 ]
 
 export default function ComponentGallery() {
@@ -132,8 +135,10 @@ export default function ComponentGallery() {
             <FeedbackSection />
           ) : active === 'overlays' ? (
             <OverlaysSection />
-          ) : (
+          ) : active === 'composites' ? (
             <CompositesSection />
+          ) : (
+            <UtilitiesSection />
           )}
         </main>
       </div>

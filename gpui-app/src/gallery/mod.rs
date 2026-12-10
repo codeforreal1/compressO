@@ -14,6 +14,7 @@ pub mod select;
 pub mod slider;
 pub mod switch;
 pub mod tabs;
+pub mod utilities;
 
 use gpui_kit::component::{Root, ThemeMode};
 use gpui_kit::prelude::*;
@@ -39,6 +40,7 @@ pub enum GalleryItem {
     Feedback,
     Overlays,
     Composites,
+    Utilities,
 }
 
 impl GalleryItem {
@@ -52,6 +54,7 @@ impl GalleryItem {
         Self::Feedback,
         Self::Overlays,
         Self::Composites,
+        Self::Utilities,
     ];
 
     pub fn from_name(name: &str) -> Self {
@@ -68,6 +71,9 @@ impl GalleryItem {
             | "accordion" => Self::Overlays,
             "composites" | "composite" | "checkbox" | "textarea" | "stepper" | "unit"
             | "togglesection" | "code" | "shortcut" => Self::Composites,
+            "utilities" | "util" | "dashed" | "theme" | "color" | "scroll" | "link" => {
+                Self::Utilities
+            }
             _ => Self::Button,
         }
     }
@@ -83,6 +89,7 @@ impl GalleryItem {
             Self::Feedback => "feedback",
             Self::Overlays => "overlays",
             Self::Composites => "composites",
+            Self::Utilities => "utilities",
         }
     }
 
@@ -97,6 +104,7 @@ impl GalleryItem {
             Self::Feedback => "Feedback & Display",
             Self::Overlays => "Overlays & Dialogs",
             Self::Composites => "Settings Composites",
+            Self::Utilities => "Utilities",
         }
     }
 }
@@ -351,6 +359,7 @@ impl Render for ComponentGalleryView {
             GalleryItem::Feedback => feedback::render_feedback_section(&tokens, window, cx),
             GalleryItem::Overlays => overlays::render_overlays_section(&tokens, window, cx),
             GalleryItem::Composites => composites::render_composites_section(&tokens, window, cx),
+            GalleryItem::Utilities => utilities::render_utilities_section(&tokens, window, cx),
         };
 
         div()
