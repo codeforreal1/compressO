@@ -3,15 +3,20 @@
 //! 1:1 visual port of the Tauri/React UI (`src/utils/glass.ts`, `tailwind.config.ts`,
 //! `src/global.css`, `src/components/*`).
 
+pub mod accordion;
+pub mod alert_dialog;
 pub mod badge;
 pub mod button;
 pub mod card;
 pub mod divider;
+pub mod dropdown;
 pub mod fonts;
 pub mod glass;
 pub mod gliding_toggle;
 pub mod icons;
 pub mod input;
+pub mod modal;
+pub mod popover;
 pub mod progress;
 pub mod select;
 pub mod slider;
@@ -23,6 +28,10 @@ pub mod tokens;
 pub mod tooltip;
 
 #[allow(unused_imports)]
+pub use accordion::{Accordion, AccordionItem};
+#[allow(unused_imports)]
+pub use alert_dialog::{AlertDialogCard, AlertType};
+#[allow(unused_imports)]
 pub use badge::{Badge, BadgeColor, BadgePlacement, BadgeShape};
 #[allow(unused_imports)]
 pub use button::{Button, ButtonColor, ButtonRadius, ButtonSize, ButtonVariant};
@@ -31,10 +40,16 @@ pub use card::{Card, CardBody, CardFooter};
 #[allow(unused_imports)]
 pub use divider::{Divider, DividerOrientation};
 #[allow(unused_imports)]
+pub use dropdown::{render_dropdown_menu_card, Dropdown, DropdownItem, DropdownItemColor};
+#[allow(unused_imports)]
 pub use gliding_toggle::{GlidingToggle, GlidingToggleOption};
 pub use icons::{CompressoAssets, CompressoIcon, CompressoIconName};
 #[allow(unused_imports)]
 pub use input::{NumberInput, TextInput};
+#[allow(unused_imports)]
+pub use modal::{Modal, ModalBody, ModalFooter, ModalHeader, ModalMotion};
+#[allow(unused_imports)]
+pub use popover::Popover;
 #[allow(unused_imports)]
 pub use progress::{CircularProgress, CircularProgressSize, Progress, ProgressColor, ProgressSize};
 #[allow(unused_imports)]

@@ -6,6 +6,7 @@ import { cn } from '@/utils/tailwind'
 import ButtonSection from './sections/ButtonSection'
 import FeedbackSection from './sections/FeedbackSection'
 import InputSection from './sections/InputSection'
+import OverlaysSection from './sections/OverlaysSection'
 import SelectSection from './sections/SelectSection'
 import SliderSection from './sections/SliderSection'
 import SwitchSection from './sections/SwitchSection'
@@ -19,6 +20,7 @@ type GalleryComponentId =
   | 'input'
   | 'select'
   | 'feedback'
+  | 'overlays'
 
 const ITEMS: { id: GalleryComponentId; label: string }[] = [
   { id: 'button', label: 'Button' },
@@ -28,6 +30,7 @@ const ITEMS: { id: GalleryComponentId; label: string }[] = [
   { id: 'input', label: 'Inputs' },
   { id: 'select', label: 'Select' },
   { id: 'feedback', label: 'Feedback & Display' },
+  { id: 'overlays', label: 'Overlays & Dialogs' },
 ]
 
 export default function ComponentGallery() {
@@ -122,8 +125,10 @@ export default function ComponentGallery() {
             <InputSection theme={theme} />
           ) : active === 'select' ? (
             <SelectSection theme={theme} />
-          ) : (
+          ) : active === 'feedback' ? (
             <FeedbackSection />
+          ) : (
+            <OverlaysSection />
           )}
         </main>
       </div>

@@ -8,6 +8,7 @@
 pub mod button;
 pub mod feedback;
 pub mod input;
+pub mod overlays;
 pub mod select;
 pub mod slider;
 pub mod switch;
@@ -35,6 +36,7 @@ pub enum GalleryItem {
     Input,
     Select,
     Feedback,
+    Overlays,
 }
 
 impl GalleryItem {
@@ -46,6 +48,7 @@ impl GalleryItem {
         Self::Input,
         Self::Select,
         Self::Feedback,
+        Self::Overlays,
     ];
 
     pub fn from_name(name: &str) -> Self {
@@ -54,10 +57,12 @@ impl GalleryItem {
             "slider" => Self::Slider,
             "tabs" | "toggle" | "gliding" => Self::Tabs,
             "input" | "inputs" | "textinput" | "numberinput" => Self::Input,
-            "select" | "dropdown" => Self::Select,
+            "select" => Self::Select,
             "feedback" | "card" | "progress" | "spinner" | "badge" | "tooltip" | "toast" => {
                 Self::Feedback
             }
+            "overlays" | "overlay" | "modal" | "dialog" | "alert" | "dropdown" | "popover"
+            | "accordion" => Self::Overlays,
             _ => Self::Button,
         }
     }
@@ -71,6 +76,7 @@ impl GalleryItem {
             Self::Input => "input",
             Self::Select => "select",
             Self::Feedback => "feedback",
+            Self::Overlays => "overlays",
         }
     }
 
@@ -83,6 +89,7 @@ impl GalleryItem {
             Self::Input => "Inputs",
             Self::Select => "Select",
             Self::Feedback => "Feedback & Display",
+            Self::Overlays => "Overlays & Dialogs",
         }
     }
 }
@@ -335,6 +342,7 @@ impl Render for ComponentGalleryView {
             GalleryItem::Input => input::render_section(self, &tokens, cx),
             GalleryItem::Select => select::render_section(self, &tokens, cx),
             GalleryItem::Feedback => feedback::render_feedback_section(&tokens, window, cx),
+            GalleryItem::Overlays => overlays::render_overlays_section(&tokens, window, cx),
         };
 
         div()
