@@ -170,3 +170,10 @@ PM CHECKS LOG — 5-minute light checks (user instruction 10:10). Formal audits 
 18:45 — light check: worker RUNNING (pid 960146, v56 item2 acceptance launched product+argv Inspected 1; tray/settings/compress steps next), load 1.25
 18:48 — light check: worker RUNNING (pid 960146, v56 item2 DONE-with-findings 139 acceptance PASS flows; findings tray popover has no product opener + gear only empty-state (Ctrl+, works) -> v57 fix candidates), load 0.75
 18:50 — light check: worker STOPPED (v56 complete verified) -> PM commits+pushes checkpoint, relaunches v57 prod-nav immediately
+18:52 — light check: worker RUNNING (pid 967502, v57 item1 product tray+gear coded+built EXIT0; product proof run launching), load 0.48
+18:55 — light check: worker RUNNING (pid 967502, v57 item1 product proof: app alive socket listening, argv drain waiting prep_ready on fresh XDG), load 0.91
+18:57 — light check: worker RUNNING (pid 967502, v57 item1 backend died missing DISPLAY on launch, restarted pair correctly Inspected 1; populated product shot under review), load 0.85
+18:59 — light check: worker RUNNING (pid 967502, v57 item1 DONE 141/142 tray Pause-flip+gear proven product mode; deb rebuild next then env-unset acceptance), load 2.96
+19:01 — light check: worker RUNNING (pid 967502, v57 deb BUILD_EXIT0 114,987,848B; env-unset extracted product default confirmed Inspected 1, tray popover opening), load 2.26
+19:04 — light check: worker RUNNING (pid 967502, v57 items2-3 DONE (143 env-unset acceptance PASS; 144 deb Exec e2e + close-exit 1458ms watchdog ps-clean); sweep#21 tests 5/5+5/5), load 1.08
+19:06 — light check: worker STOPPED (v57 complete verified) -> PM commits+pushes checkpoint, relaunches v58 clone-verify immediately

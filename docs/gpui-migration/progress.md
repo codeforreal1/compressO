@@ -4381,3 +4381,76 @@ items untouched: cutover approval, dpkg install, schema/stash,
 real-audio unmute, ErrorBoundary upstream, OfficeViewer
 bundling, Timeline/VideoPlayer partials. Session processes
 stopped/ps-clean; user mcp untouched.
+- 2026-12-10 18:50 — v57 item 1 start: product tray opener + populated gear (gpui-app only). Deb rebuilt early (after fixes) per v56 precedent so acceptance runs fixed binary env-unset.
+- 2026-12-10 18:59 — v57 item 1 done (141/142): tray opener + gear work in product mode (Pause flip + backend logs, Esc close, gear->Settings->Back). Next: release+deb rebuild, then env-unset acceptance on extracted deb.
+- 2026-12-10 19:03 — v57 item 2 done (143-acceptance2.png): env-unset acceptance PASS all steps (pause-before-Process lane hold proven). Next: close-exit proof (144) on same deb.
+- 2026-12-10 19:03 — v57 item 3 done (144-deb-v57.png): deb through v57 114,987,848B, extract Exec e2e 25202B, close-exit 1458ms ps-clean. Next: sweep #21.
+
+## Report v57 — product nav + acceptance rerun (2026-12-10)
+
+### 1. Product-mode navigation fixes (141/142)
+(a) Tray opener: product header row added in main.rs root
+render (duplicate of the spike-header "Tray queue ▲/▼"
+toggle, same handler incl. queue refresh; spike header
+untouched, only one renders per mode). Popover renderer was
+already mode-independent.
+(b) Gear: absolute bottom-left "⚙ Settings" button (identical
+snippet to empty_state) added to batch_view, single_view and
+completed_single_view roots (+relative). Ctrl+, unchanged.
+Proofs (dev binary, COMPRESSO_GPUI_PRODUCT=1, argv batch):
+gear in populated Main -> Settings (live bridge status) ->
+Back (142-product-gear.png); Process -> tray popover ->
+Pause mid-job flips header to "(Paused)" + Resume button +
+"bridge queue pause/resume ok", backend log "Paused drop
+queue" -> "Resumed drop queue" -> 3/3 completed; Esc closes
+popover (141-product-tray.png). First launch attempt died on
+missing DISPLAY for the backend_tauri binary ("cannot open
+display") — relaunched with DISPLAY=:0/XDG_RUNTIME_DIR/KDE.
+
+### 2. Acceptance rerun, env-unset extracted deb (143)
+Deb rebuilt after item-1 fixes (v56 early-build precedent) so
+acceptance ran the FIXED binary; one continuous run, no
+spike fallback: Exec-form launch env UNSET (packaged-layout
+product default via sibling backend; self-spawned pid +
+"Inspected 1 file(s)" in app log) + tiny1s argv auto-import
+-> tray popover Pause BEFORE Process held the lane (tiny
+"waiting", popover "(Paused)", Processing state) -> Resume
+-> "Completed job ... 1 done", compressO-tiny1s (14).mp4
+25202B saved -> gear (completed view) -> Settings ->
+autostart ON (isolated XDG_CONFIG_HOME file
+autostart/compresso-gpui.desktop, Exec=extracted binary,
+cat-verified) -> Back -> completed card 36.39% smaller/Saved
+(143-acceptance2.png). All steps PASS in directive order;
+v56 findings (tray unreachable / gear empty-only) CLOSED.
+
+### 3. Deb refresh through v57 (144)
+GPUI release rebuilt (sha 7f14601b..., EXIT 0 from gpui-app
+nightly cwd). Backend release NOT rebuilt: git diff HEAD
+(ff93ce2) -- src-tauri/src is EMPTY; pkg backend reused
+sha256 a1d77679d7f3928d1ae8 (identical v55/v56). Deb
+/tmp/opencode/compresso-gpui_0.1.0_amd64.deb = 114,987,848B
+(v56 114,943,752; +44,096), 59 entries, --info/--contents
+logged. Extract alone to clean
+/tmp/opencode/compresso-gpui-extract-v57: Exec launch
+self-spawned backend (974993), auto-import, e2e 1/1 25202B
+(144-deb-v57.png). Window-close on :0 via xdotool
+windowclose (v55 watchdog destroy path): lifecycle
+"watchdog saw own windows gone" -> cleanup -> spawned
+backend SIGTERM reaped; exit 1458ms (<=5s), ps-clean.
+No dpkg -i/sudo.
+
+### 4. Consolidation sweep #21
+gpui cargo test 5/5; backend cargo gc test plain 5/5.
+INDEX: v57 section (141/142/143/144), header 217; integrity
+0 missing (217 after + 32 before-real). HANDOVER v57 block
+(v56 findings closed); PACKAGING v57 addendum. Backend diff
+vs HEAD (ff93ce2): src-tauri/src = NONE. Worker diff =
+gpui-app/src/main.rs (product tray row) +
+gpui-app/src/screens.rs (populated gear x3) + docs/screens
+141-144. Commits/pushes PM's.
+
+### Stop state
+Items 1-4 DONE. Supervised items untouched: cutover
+approval, dpkg install, schema/stash, real-audio unmute,
+ErrorBoundary upstream, OfficeViewer bundling,
+Timeline/VideoPlayer partials.

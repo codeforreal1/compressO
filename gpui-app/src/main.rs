@@ -2507,6 +2507,41 @@ impl Render for AppView {
                                 ),
                         )
                     })
+                    // v57 product header row: tray queue popover
+                    // opener duplicated from the spike-header toggle
+                    // above (only one of the two renders at a time;
+                    // spike header unchanged). Popover renderer +
+                    // Esc/outside-close already mode-independent.
+                    .when(product_mode(), |d| {
+                        d.child(
+                            div()
+                                .flex()
+                                .flex_row()
+                                .justify_end()
+                                .child(
+                                    Button::new("tray-queue-toggle")
+                                        .label(if self.show_tray_queue {
+                                            "Tray queue ▲"
+                                        } else {
+                                            "Tray queue ▼"
+                                        })
+                                        .on_click(cx.listener(|this, _e, window, cx| {
+                                            this.show_tray_queue = !this.show_tray_queue;
+                                            if this.show_tray_queue {
+                                                this.tray_focus.focus(window, cx);
+                                                crate::bridge::spawn_queue_op(
+                                                    this,
+                                                    crate::bridge::BridgeOpKind::QueueRefresh,
+                                                    crate::bridge::fetch_queue_via_bridge,
+                                                );
+                                                this.queue_action_status =
+                                                    "tray queue refresh… (background)".into();
+                                            }
+                                            cx.notify();
+                                        })),
+                                ),
+                        )
+                    })
                     // v49 product mode: tab bar hidden, so non-Main
                     // screens (Settings via gear) need a way back.
                     // Default mode unchanged (no back row).

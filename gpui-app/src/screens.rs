@@ -787,6 +787,7 @@ fn batch_view(view: &mut AppView, cx: &mut Context<AppView>) -> AnyElement {
         .child(compress_controls(view, cx, "batch"));
     div()
         .id("drop-batch")
+        .relative()
         .flex()
         .flex_row()
         .size_full()
@@ -806,6 +807,22 @@ fn batch_view(view: &mut AppView, cx: &mut Context<AppView>) -> AnyElement {
         }))
         .child(left)
         .child(right)
+        // v57: populated-state gear (same snippet/position as the
+        // empty-state gear) — product Main had no Settings entry.
+        .child(
+            div()
+                .absolute()
+                .left(px(12.0))
+                .bottom(px(12.0))
+                .child(
+                    Button::new("main-gear")
+                        .label("⚙ Settings")
+                        .on_click(cx.listener(|this, _e, _w, cx| {
+                            this.screen = crate::Screen::Settings;
+                            cx.notify();
+                        })),
+                ),
+        )
         .into_any_element()
 }
 
@@ -1061,6 +1078,7 @@ fn completed_single_view(view: &mut AppView, cx: &mut Context<AppView>, f: &crat
         })));
     div()
         .id("drop-single")
+        .relative()
         .flex()
         .flex_row()
         .size_full()
@@ -1080,6 +1098,21 @@ fn completed_single_view(view: &mut AppView, cx: &mut Context<AppView>, f: &crat
         }))
         .child(left)
         .child(right)
+        // v57: populated-state gear (same snippet as empty state).
+        .child(
+            div()
+                .absolute()
+                .left(px(12.0))
+                .bottom(px(12.0))
+                .child(
+                    Button::new("main-gear")
+                        .label("⚙ Settings")
+                        .on_click(cx.listener(|this, _e, _w, cx| {
+                            this.screen = crate::Screen::Settings;
+                            cx.notify();
+                        })),
+                ),
+        )
         .into_any_element()
 }
 
@@ -1426,11 +1459,27 @@ fn single_view(view: &mut AppView, cx: &mut Context<AppView>) -> AnyElement {
         )
         .child(compress_controls(view, cx, "single"));
     div()
+        .relative()
         .flex()
         .flex_row()
         .gap(px(crate::theme::GAP))
         .child(left)
         .child(right)
+        // v57: populated-state gear (same snippet as empty state).
+        .child(
+            div()
+                .absolute()
+                .left(px(12.0))
+                .bottom(px(12.0))
+                .child(
+                    Button::new("main-gear")
+                        .label("⚙ Settings")
+                        .on_click(cx.listener(|this, _e, _w, cx| {
+                            this.screen = crate::Screen::Settings;
+                            cx.notify();
+                        })),
+                ),
+        )
         .into_any_element()
 }
 

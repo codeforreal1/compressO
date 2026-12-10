@@ -1,0 +1,1401 @@
+[0m
+> build · muse-ember-1.1-free
+v57 received. Recon first: current state, product_mode/tray/gear code, v56 harness details, and any v57 work already started in the shared tree.
+[0m$ [0mdate '+%H:%M:%S'; tail -3 docs/gpui-migration/pm-ledger.md | cut -c1-220; echo ---; ls docs/gpui-migration/screens/after/ | grep -E "^14[1-4]-"; ls /tmp/opencode/*.sh /tmp/opencode/*accept* /tmp/opencode/*harness* 2>/dev/null | head; ls /tmp/opencode/ | grep -iE "deb|pkg|extract" | head; ps -eo pid,cmd | grep -E 'compresso-gpui|compress[O] --background|vite|soffice|Xvfb' | grep -v grep | head -6; echo ---; grep -n "fn product_mode\|PRODUCT" gpui-app/src/main.rs | head -10; grep -n "tray" gpui-app/src/main.rs | head -20
+18:50:44
+- 18:48 — v56 item 3 DONE (140-deb-v56.png): deb through v56 = 114,943,752B built during item 1 (backend reused sha a1d77679, gpui release bb52d59c); extract ALONE to clean /tmp/opencode/compresso-gpui-extract-v56b, Ex
+- 18:49 — v56 item 4 DONE (sweep #20): gpui test 5/5; backend plain 5/5; INDEX v56 (138/138b/138c/139/140) header 213, integrity 0-missing (213+32); HANDOVER v56 block (product-default rule, acceptance findings, deb v5
+- 18:50 — PM LIGHT CHECK RELAUNCH: v56 COMPLETE verified (138/138b/138c packaged product-default matrix PASS; 139 acceptance flows PASS with findings tray-opener-missing + gear-empty-only; 140 deb 114,943,752B close-ex
+---
+backend-pkg2.log
+backend-pkg.log
+compresso-gpui_0.1.0_amd64.deb
+compresso-gpui-extract
+compresso-gpui-extract-v40
+compresso-gpui-extract-v42
+compresso-gpui-extract-v42b
+compresso-gpui-extract-v44
+compresso-gpui-extract-v45
+compresso-gpui-extract-v46
+---
+92:/// v49 product shell mode: COMPRESSO_GPUI_PRODUCT=1 hides the
+103:pub fn product_mode() -> bool {
+104:    static PRODUCT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+105:    *PRODUCT.get_or_init(|| {
+106:        match std::env::var("COMPRESSO_GPUI_PRODUCT").as_deref().map(str::trim) {
+55:/// Real app has separate windows (main/tray/preparation) — spike keeps one.
+93:/// proof chrome (tab bar + tray toggle, spike header label,
+604:    /// header-toggle; Linux spike has no system tray icon.
+605:    pub show_tray_queue: bool,
+606:    pub tray_focus: gpui_kit::FocusHandle,
+1061:            show_tray_queue: false,
+1062:            tray_focus: cx.focus_handle(),
+2428:                    // v45 tray queue popover toggle (header button).
+2429:                    // Linux spike: in-window panel, no system tray icon.
+2431:                        Button::new("tray-queue-toggle")
+2432:                            .label(if self.show_tray_queue {
+2438:                                this.show_tray_queue = !this.show_tray_queue;
+2439:                                if this.show_tray_queue {
+2440:                                    this.tray_focus.focus(window, cx);
+2447:                                        "tray queue refresh… (background)".into();
+2524:        // v45 tray queue popover: absolute overlay (outside-click
+2526:        // via tracked focus). Linux spike: no system tray icon.
+2527:        if self.show_tray_queue {
+2541:                .track_focus(&self.tray_focus)
+2544:                        this.show_tray_queue = false;
+> build · muse-ember-1.1-free
+[0m→ [0mRead gpui-app/src/main.rs [90m[offset=88, limit=60][0m
+[0m→ [0mRead gpui-app/src/main.rs [90m[offset=2380, limit=150][0m
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "gear\|⚙\|Settings.*Button\|open-settings\|settings-gear" gpui-app/src/screens.rs | head -15; sed -n '600,680p' gpui-app/src/screens.rs
+570:/// v32 item 1: empty state — centered dashed dropzone + gear.
+625:                    Button::new("main-gear")
+626:                        .label("⚙ Settings")
+                        .rounded(px(24.0))
+                        .border_1()
+                        .border_color(zinc(0.75))
+                        .border_dashed()
+                        .p(px(40.0))
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .gap_2()
+                        .child(Label::new("+").text_size(px(28.0)))
+                        .child(Label::new(t("home.dragAndDrop")))
+                        .child(Label::new(t("home.or")))
+                        .child(Label::new(t("home.clickToSelect")))
+                        .child(import_button(cx))
+                        .when(!view.import_status.is_empty(), |d| {
+                            d.child(Label::new(view.import_status.clone()))
+                        }),
+                ),
+        )
+        .child(
+            div()
+                .absolute()
+                .left(px(12.0))
+                .bottom(px(12.0))
+                .child(
+                    Button::new("main-gear")
+                        .label("⚙ Settings")
+                        .on_click(cx.listener(|this, _e, _w, cx| {
+                            this.screen = crate::Screen::Settings;
+                            cx.notify();
+                        })),
+                ),
+        )
+        .into_any_element()
+}
+
+fn batch_view(view: &mut AppView, cx: &mut Context<AppView>) -> AnyElement {
+    // Filter tabs (All/Videos/Images/Audio/Documents).
+    let filters = ["All", "Videos", "Images", "Audio", "Documents"];
+    let mut tabs = div().flex().flex_row().gap_2().justify_center();
+    for (i, label) in filters.iter().enumerate() {
+        let mut b = Button::new(format!("batch-filter-{i}")).label(label.to_string());
+        if view.batch_filter == i {
+            b = b.primary();
+        }
+        let ix = i;
+        tabs = tabs.child(b.on_click(cx.listener(move |this, _e, _w, cx| {
+            this.batch_filter = ix;
+            cx.notify();
+        })));
+    }
+    // Cards.
+    let completed_mode = view.completed && !view.last_outputs.is_empty();
+    let mut cards = div().flex().flex_row().flex_wrap().gap_3();
+    if completed_mode {
+        // Input order like the real app (ref-15), not completion order.
+        let mut ci = 0usize;
+        for f in view.files.clone() {
+            if let Some(o) = view
+                .last_outputs
+                .iter()
+                .find(|o| o.source_path == f.path)
+            {
+                cards = cards.child(completed_card(view, cx, ci, o));
+                ci += 1;
+            }
+        }
+        for o in view.last_outputs.iter() {
+            if !view.files.iter().any(|f| f.path == o.source_path) {
+                cards = cards.child(completed_card(view, cx, ci, o));
+                ci += 1;
+            }
+        }
+    } else {
+    let mut total_bytes: f64 = 0.0;
+    for (i, f) in view.files.iter().enumerate() {
+        if view.batch_filter != 0 {
+            let want = ["", "video", "image", "audio", "document"][view.batch_filter];
+            if f.kind != want {
+                continue;
+            }
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "fn main_screen\|fn batch_view\|fn single_view\|fn empty_state" gpui-app/src/screens.rs; sed -n "$(grep -n 'fn main_screen' gpui-app/src/screens.rs | cut -d: -f1),+40p" gpui-app/src/screens.rs; echo ===BATCH-END; awk 'NR>=640 && NR<=900 && (/into_any_element/ || /fn single|fn batch/)' gpui-app/src/screens.rs | head; grep -n "into_any_element" gpui-app/src/screens.rs | head -8
+475:pub fn main_screen(view: &mut AppView, cx: &mut Context<AppView>) -> AnyElement {
+571:fn empty_state(view: &mut AppView, cx: &mut Context<AppView>) -> AnyElement {
+636:fn batch_view(view: &mut AppView, cx: &mut Context<AppView>) -> AnyElement {
+1222:fn single_view(view: &mut AppView, cx: &mut Context<AppView>) -> AnyElement {
+pub fn main_screen(view: &mut AppView, cx: &mut Context<AppView>) -> AnyElement {
+    // Real Select state is the source of truth; sync the legacy index.
+    let selected_ext = view.extension_select.read(cx).selected_value().cloned();
+    if let Some(v) = &selected_ext {
+        if let Some(p) = EXTENSIONS.iter().position(|e| *e == v) {
+            view.extension_idx = p;
+        }
+    }
+    // v42 dropdown sync (change-tracked: only user picks overwrite
+    // cfg; reset_cfg defaults are not fought by stale select display).
+    let sel_codec = view.codec_select.read(cx).selected_value().cloned();
+    if let Some(v) = sel_codec {
+        if v != view.codec_select_prev {
+            view.codec_select_prev = v.clone();
+            view.cfg_codec = v;
+            view.cfg_validated = false;
+        }
+    }
+    let sel_res = view.resolution_select.read(cx).selected_value().cloned();
+    if let Some(v) = sel_res {
+        if v != view.resolution_select_prev {
+            view.resolution_select_prev = v.clone();
+            view.cfg_resolution = v;
+            view.cfg_validated = false;
+        }
+    }
+    // v43 dropdowns-rest sync (same change-tracked pattern).
+    let sel_hdr = view.hdr_select.read(cx).selected_value().cloned();
+    if let Some(v) = sel_hdr {
+        if v != view.hdr_select_prev {
+            view.hdr_select_prev = v.clone();
+            view.cfg_hdr = v;
+            view.cfg_validated = false;
+        }
+    }
+    let sel_speed = view.speed_select.read(cx).selected_value().cloned();
+    if let Some(v) = sel_speed {
+        if v != view.speed_select_prev {
+            view.speed_select_prev = v.clone();
+            view.cfg_speed = v;
+            view.cfg_validated = false;
+===BATCH-END
+        .into_any_element()
+249:        .into_any_element()
+262:    .into_any_element()
+280:    .into_any_element()
+458:        .into_any_element()
+472:        .into_any_element()
+633:        .into_any_element()
+809:        .into_any_element()
+921:        .into_any_element()
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '540,570p' gpui-app/src/screens.rs; echo ===; sed -n '790,812p' gpui-app/src/screens.rs; echo ===; sed -n '900,925p' gpui-app/src/screens.rs
+}
+    }
+    let sel_channels = view.channels_select.read(cx).selected_value().cloned();
+    if let Some(v) = sel_channels {
+        if v != view.channels_select_prev {
+            view.channels_select_prev = v.clone();
+            view.cfg_channels = v;
+            view.cfg_validated = false;
+        }
+    }
+    // Slider -> cfg_quality sync (v32 segmented quality slider).
+    if let gpui_kit::component::slider::SliderValue::Single(v) =
+        view.quality_slider.read(cx).value()
+    {
+        let nv = (v as f32).clamp(1.0, 100.0);
+        if (nv - view.cfg_quality).abs() > 0.01 {
+            view.cfg_quality = nv;
+            view.cfg_validated = false;
+        }
+    }
+    let imported = view.files.iter().any(|f| !f.path.is_empty());
+    if !imported {
+        return empty_state(view, cx);
+    }
+    if view.single_open {
+        return single_view(view, cx);
+    }
+    batch_view(view, cx)
+}
+
+/// v32 item 1: empty state — centered dashed dropzone + gear.
+===
+        .flex()
+        .flex_row()
+        .size_full()
+        .min_h_0()
+        .gap(px(crate::theme::GAP))
+        .on_drop(cx.listener(|this, paths: &gpui_kit::ExternalPaths, _w, cx| {
+            let ps: Vec<String> = paths.0.iter().map(|p| p.to_string_lossy().to_string()).collect();
+            if !ps.is_empty() {
+                this.import_status = format!("drag-drop: inspecting {} path(s) via bridge…", ps.len());
+                crate::bridge::spawn_bridge_op(
+                    this,
+                    crate::bridge::BridgeOpKind::InspectFiles,
+                    move || crate::bridge::inspect_via_bridge(ps),
+                );
+                cx.notify();
+            }
+        }))
+        .child(left)
+        .child(right)
+        .into_any_element()
+}
+
+fn size_bytes(s: &str) -> f64 {
+===
+        .rounded(px(12.0))
+        .border_2()
+        .border_color(gpui_kit::hsla(0.08, 1.0, 0.5, 1.0))
+        .p(px(4.0))
+        .on_click(cx.listener(move |this, _e, _w, cx| {
+            if let Some(pos) = this.files.iter().position(|f| f.path == src_path) {
+                this.selected_file = Some(pos);
+            }
+            this.single_open = true;
+            this.completed_single = true;
+            this.compare_on = false;
+            cx.notify();
+        }))
+        .child(thumb)
+        .child(Label::new(name))
+        .child(Label::new(format!(
+            "{} → {} {}",
+            fmt_size(o.orig_size as f64),
+            fmt_size(o.out_size as f64),
+            pct_txt
+        )))
+        .into_any_element()
+}
+
+fn completed_single_view(view: &mut AppView, cx: &mut Context<AppView>, f: &crate::DummyFile, o: &crate::LastOutput) -> AnyElement {
+    let mut left = div()
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '571,600p' gpui-app/src/screens.rs; echo ===BATCHROOT; sed -n '760,790p' gpui-app/src/screens.rs; echo ===SINGLE; grep -n "into_any_element\|^fn \|^pub fn" gpui-app/src/screens.rs | sed -n '10,30p'
+fn empty_state(view: &mut AppView, cx: &mut Context<AppView>) -> AnyElement {
+    let _ = view;
+    div()
+        .id("drop-empty")
+        .relative()
+        .size_full()
+        .flex()
+        .flex_col()
+        .on_drop(cx.listener(|this, paths: &gpui_kit::ExternalPaths, _w, cx| {
+            let ps: Vec<String> = paths.0.iter().map(|p| p.to_string_lossy().to_string()).collect();
+            if !ps.is_empty() {
+                this.import_status = format!("drag-drop: inspecting {} path(s) via bridge…", ps.len());
+                crate::bridge::spawn_bridge_op(
+                    this,
+                    crate::bridge::BridgeOpKind::InspectFiles,
+                    move || crate::bridge::inspect_via_bridge(ps),
+                );
+                cx.notify();
+            }
+        }))
+        .child(
+            div()
+                .flex_1()
+                .w_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(
+                    div()
+                        .rounded(px(24.0))
+===BATCHROOT
+                accordions = accordions.child(Label::new(
+                    "Document settings bind per file in the single view (select the PDF card).",
+                ));
+            } else {
+                accordions = accordions.child(output_settings(view, cx, ""));
+            }
+        }
+    }
+    let right = div()
+        .w(px(360.0))
+        .flex_none()
+        .flex()
+        .flex_col()
+        .min_h_0()
+        .child(
+            div()
+                .id("batch-scroll")
+                .track_scroll(&view.batch_scroll)
+                .overflow_y_scroll()
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .child(Label::new("Batch Settings"))
+                .child(accordions),
+        )
+        .child(compress_controls(view, cx, "batch"));
+    div()
+        .id("drop-batch")
+        .flex()
+===SINGLE
+350:fn ext_of(name: &str) -> String {
+355:fn detail_parts(f: &crate::DummyFile) -> (String, String, f64) {
+372:fn fmt_dur(secs: f64) -> String {
+381:fn probe_val(f: &crate::DummyFile) -> serde_json::Value {
+385:fn gs(v: &serde_json::Value, keys: &[&str]) -> String {
+404:fn spawn_validate(this: &mut AppView) {
+426:fn open_single(this: &mut AppView, ix: usize) {
+458:        .into_any_element()
+472:        .into_any_element()
+475:pub fn main_screen(view: &mut AppView, cx: &mut Context<AppView>) -> AnyElement {
+571:fn empty_state(view: &mut AppView, cx: &mut Context<AppView>) -> AnyElement {
+633:        .into_any_element()
+636:fn batch_view(view: &mut AppView, cx: &mut Context<AppView>) -> AnyElement {
+809:        .into_any_element()
+812:fn size_bytes(s: &str) -> f64 {
+825:fn fmt_size(b: f64) -> String {
+836:fn completed_card(view: &AppView, cx: &mut Context<AppView>, i: usize, o: &crate::LastOutput) -> AnyElement {
+921:        .into_any_element()
+924:fn completed_single_view(view: &mut AppView, cx: &mut Context<AppView>, f: &crate::DummyFile, o: &crate::LastOutput) -> AnyElement {
+1083:        .into_any_element()
+1086:fn batch_card(_view: &AppView, cx: &mut Context<AppView>, i: usize, f: &crate::DummyFile) -> AnyElement {
+> build · muse-ember-1.1-free
+[0m$ [0mawk 'NR>1222 && (/^fn |^pub fn / || /into_any_element/) {print NR": "$0}' gpui-app/src/screens.rs | head -6; sed -n '1222,1260p' gpui-app/src/screens.rs
+1434:         .into_any_element()
+1437: fn info_strip(f: &crate::DummyFile) -> AnyElement {
+1483:     row.into_any_element()
+1486: fn trim_bar(view: &AppView, f: &crate::DummyFile, cx: &mut Context<AppView>) -> AnyElement {
+1600:         .into_any_element()
+1603: fn fullinfo_panel(view: &AppView, f: &crate::DummyFile, cx: &mut Context<AppView>) -> AnyElement {
+fn single_view(view: &mut AppView, cx: &mut Context<AppView>) -> AnyElement {
+    let sel = view.selected_file.and_then(|i| view.files.get(i).cloned());
+    let Some(f) = sel else {
+        view.single_open = false;
+        return batch_view(view, cx);
+    };
+    let ix = view.selected_file.unwrap_or(0);
+    if view.completed_single {
+        if let Some(o) = view
+            .last_outputs
+            .iter()
+            .find(|o| o.source_path == f.path)
+            .cloned()
+        {
+            return completed_single_view(view, cx, &f, &o);
+        }
+    }
+    let mut left = div()
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .gap_2()
+                .items_center()
+                .child(Label::new(f.name.clone()))
+                .child(
+                    Button::new("single-folder").label("Open folder").on_click(
+                        cx.listener(|this, _e, _w, cx| {
+                            this.compress_status =
+                                "open folder: real app opens Finder/Explorer — spike no-op (logged)"
+                                    .into();
+                            cx.notify();
+                        }),
+                    ),
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '1400,1436p' gpui-app/src/screens.rs; echo ===; sed -n '1060,1085p' gpui-app/src/screens.rs; echo ===v56acc; grep -n "139-acceptance\|v56 item 2\|acceptance" docs/gpui-migration/progress.md | head -6
+clips_col = clips_col.child(Button::new("clip-add").label("Add clip (+1)").on_click(cx.listener(|this, _e, _w, cx| {
+                this.cfg_clips_count = (this.cfg_clips_count + 1).min(12);
+                this.cfg_validated = false;
+                cx.notify();
+            })));
+        }
+        left = left.child(clips_col);
+    }
+    left = left.child(save_section(view, cx));
+    let right = div()
+        .w(px(360.0))
+        .flex_none()
+        .flex()
+        .flex_col()
+        .min_h_0()
+        .child(
+            div()
+                .id("single-scroll")
+                .track_scroll(&view.batch_scroll)
+                .overflow_y_scroll()
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .child(output_settings(view, cx, "Output Settings")),
+        )
+        .child(compress_controls(view, cx, "single"));
+    div()
+        .flex()
+        .flex_row()
+        .gap(px(crate::theme::GAP))
+        .child(left)
+        .child(right)
+        .into_any_element()
+}
+
+===
+            cx.notify();
+        })));
+    div()
+        .id("drop-single")
+        .flex()
+        .flex_row()
+        .size_full()
+        .min_h_0()
+        .gap(px(crate::theme::GAP))
+        .on_drop(cx.listener(|this, paths: &gpui_kit::ExternalPaths, _w, cx| {
+            let ps: Vec<String> = paths.0.iter().map(|p| p.to_string_lossy().to_string()).collect();
+            if !ps.is_empty() {
+                this.import_status = format!("drag-drop: inspecting {} path(s) via bridge…", ps.len());
+                crate::bridge::spawn_bridge_op(
+                    this,
+                    crate::bridge::BridgeOpKind::InspectFiles,
+                    move || crate::bridge::inspect_via_bridge(ps),
+                );
+                cx.notify();
+            }
+        }))
+        .child(left)
+        .child(right)
+        .into_any_element()
+}
+
+===v56acc
+4305:- 2026-12-10 18:45 — v56 item 1 done (138/138b/138c): packaged-layout product default + env override wins; 3-way matrix PASS. Deb v56 114,943,752B (backend reused). Next: item 2 acceptance pass.
+4306:- 2026-12-10 18:47 — v56 item 2 done-with-findings (139-acceptance.png): Exec launch/auto-import/autostart-isolated/Back/Process 1/1 completed card all PASS in product mode. Findings: tray popover has no product opener; gear only in empty state (Ctrl+, works). Next: item 3 deb close-exit proof.
+4309:## Report v56 — packaged product default + acceptance (2026-12-10)
+4326:### 2. Product-mode acceptance (139-acceptance.png)
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '4309,4380p' docs/gpui-migration/progress.md
+## Report v56 — packaged product default + acceptance (2026-12-10)
+
+### 1. Packaged product default (138/138b/138c)
+product_mode() rewritten (gpui-app/src/main.rs only): explicit
+COMPRESSO_GPUI_PRODUCT wins (1/true -> product, 0/false ->
+spike); env unset -> packaged_layout() = sibling `compressO`
+next to current_exe exists -> product, else spike. Debug and
+release builds EXIT 0 (release sha bb52d59c...). Deb rebuilt
+to carry it (see item 3). Proof matrix PASS: (a) extracted
+binary env-unset -> clean product window, no proof tabs/
+header, self-spawned backend (138-default-product.png);
+(b) extracted + COMPRESSO_GPUI_PRODUCT=0 -> spike tabs +
+Tray queue toggle + spike header back (138b); (c) dev
+target/debug binary env-unset -> spike unchanged incl. prep
+box (138c; dev backend spawn fallback via repo debug binary).
+Rule + override documented in HANDOVER v56 block + PACKAGING.
+
+### 2. Product-mode acceptance (139-acceptance.png)
+One continuous run on the extracted deb binary via .desktop
+Exec semantics (COMPRESSO_GPUI_PRODUCT=1 + tiny1s argv),
+fresh isolated XDG_DATA_HOME/XDG_CONFIG_HOME:
+- Launch/auto-import PASS: backend log "Inspected 1 file(s)",
+  UI "bridge inspect ok" with live thumbnail.
+- Tray popover FINDING: unreachable in product mode. The
+  toggle button sits inside the `.when(!product_mode())`
+  header row (main.rs:2404, button :2414); the popover
+  overlay renderer (main.rs:2510+) exists but has no opener
+  in product mode, and no shortcut exists. Clicking the
+  spike-mode toggle spot (top-right) was a no-op (evidence
+  shot /tmp/opencode/v56acc-2-tray.png). Pause/Resume and
+  the Queue screen are therefore not exercisable in product
+  mode today. Logged exactly; mode was NOT switched to hide it.
+- Settings PASS (via shortcut): gear-spot click in populated
+  product Main was a no-op — FINDING 2: main-gear exists only
+  in empty_state (screens.rs:625), batch/single views have no
+  gear. The documented Ctrl+, shortcut (root handler,
+  ungated) opened Settings; autostart toggle ON created
+  $XDG_CONFIG_HOME/autostart/compresso-gpui.desktop in the
+  isolated config (Exec = extracted binary path, verified by
+  cat). "← Back to Compress" row returned to Main.
+- Process PASS: 1/1 saved /tmp/opencode/out/
+  compressO-tiny1s (11).mp4 25202B, backend "Completed job
+  ... 1 done", completed card "36.39% smaller / Saved" (139).
+
+### 3. Deb refresh through v56 (140-deb-v56.png)
+GPUI release rebuilt (bb52d59c); backend non-test code
+unchanged vs HEAD 1da8144 -> reused (sha a1d77679 identical
+to v55). Deb: /tmp/opencode/compresso-gpui_0.1.0_amd64.deb
+114,943,752B (v55 114,951,860; -8,108), 59 entries; extract
+alone to clean /tmp/opencode/compresso-gpui-extract-v56b.
+Exec launch (product env + tiny1s argv): self-spawned
+backend (pid 965556), auto-import inspected, Process 1/1 =
+compressO-tiny1s (12).mp4 25202B saved (140). Close-exit on
+:0 via xdotool windowclose destroy path (v55 watchdog):
+"watchdog saw own windows gone" -> cleanup -> backend SIGTERM
+reaped -> window-state.json saved; exit 1283ms (<=5s),
+ps-clean. No dpkg -i/sudo.
+
+### 4. Consolidation sweep #20
+gpui cargo test 5/5; backend cargo gc test plain 5/5. INDEX:
+v56 section (138/138b/138c/139/140), header 213; integrity
+0 missing (213 after + 32 before-real). HANDOVER v56 block;
+PACKAGING v56 addendum. Backend diff vs HEAD (1da8144):
+src-tauri/src = NONE. Worker diff = gpui-app/src/main.rs
+(product default) + docs/screens (138-140); PM-side logs
+(overnight-opencode-v56.log, pm-checks.log) also dirty in
+tree, not worker changes. Commits/pushes PM's.
+
+### Stop state
+Items 1-4 DONE (item 2 with two logged product-mode findings:
+tray popover unreachable; gear empty-state-only). Supervised
+items untouched: cutover approval, dpkg install, schema/stash,
+> build · muse-ember-1.1-free
+Recon complete. Checkpointing v57, then implementing (a) product tray toggle and (b) populated-state gear.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 18:50 — v57 relaunch received + read (fork session; shared-state check: no v57 work started, no live session processes). Recon: tray toggle inside .when(!product_mode()) header (main.rs:2421-2453), popover renderer ungated (2527+); main-gear only in empty_state (screens.rs:625). Plan: (a) duplicate tray toggle into product-visible row (spike header untouched), (b) absolute bottom-left gear (same snippet) in batch/single/completed-single roots (+relative). Acceptance order note: deb will be rebuilt after item-1 fixes (v56 "built early" precedent) so item-2 acceptance runs the FIXED binary env-unset; item 3 then verifies that deb (release/deb unchanged since -> sha evidence). Pause-before-Process lane hold will be tested for the tiny-job acceptance sequence; fallback batch-pause logged if it races.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 18:50 — v57 item 1 start: product tray opener + populated gear (gpui-app only). Deb rebuilt early (after fixes) per v56 precedent so acceptance runs fixed binary env-unset.
+EOF
+sed -n '785,810p' gpui-app/src/screens.rs; grep -n "compressO-tiny\|tiny1s" docs/gpui-migration/progress.md | head -3; ls /tmp/opencode/media-test/ | head -12; ls /tmp/opencode/compresso-gpui-pkg/usr/bin/ 2>/dev/null | head -14; cat /tmp/opencode/compresso-gpui-pkg/usr/share/applications/compresso-gpui.desktop 2>/dev/null
+18:51:49
+                .child(accordions),
+        )
+        .child(compress_controls(view, cx, "batch"));
+    div()
+        .id("drop-batch")
+        .flex()
+        .flex_row()
+        .size_full()
+        .min_h_0()
+        .gap(px(crate::theme::GAP))
+        .on_drop(cx.listener(|this, paths: &gpui_kit::ExternalPaths, _w, cx| {
+            let ps: Vec<String> = paths.0.iter().map(|p| p.to_string_lossy().to_string()).collect();
+            if !ps.is_empty() {
+                this.import_status = format!("drag-drop: inspecting {} path(s) via bridge…", ps.len());
+                crate::bridge::spawn_bridge_op(
+                    this,
+                    crate::bridge::BridgeOpKind::InspectFiles,
+                    move || crate::bridge::inspect_via_bridge(ps),
+                );
+                cx.notify();
+            }
+        }))
+        .child(left)
+        .child(right)
+        .into_any_element()
+}
+2315:| Compress e2e | never run | LIVE: GPUI Compress button -> bridge compress -> /tmp/opencode/out/compressO-tiny1s.mp4 (25202 B, ffprobe h264 320x180 + AAC 1.02s); backend "1 done, 0 failed"; history entry recorded; queue item retained completed (91) |
+2354:- 2026-12-10 09:41 — v29 INTEGRATION DEPTH begins. Import/probe: existing `inspect` bridge op suffices (no backend change). Samples: tiny1s.mp4 (existing) + test720.mp4 (10s 720p, generating) + portrait/webm second format (generating).
+3425:instance: tiny1s e2e 1 done = 25202B (canonical baseline).
+compressO-dummy-video.mp4
+dummy-audio.mp3
+dummy-audio.wav
+dummy-image.png
+dummy-video.mp4
+compressO
+compresso_cjxl-x86_64-unknown-linux-gnu
+compresso_djxl-x86_64-unknown-linux-gnu
+compresso_ffmpeg-x86_64-unknown-linux-gnu
+compresso_ffprobe-x86_64-unknown-linux-gnu
+compresso_gifski-x86_64-unknown-linux-gnu
+compresso-gpui
+compresso_heif-dec-x86_64-unknown-linux-gnu
+compresso_heif-enc-x86_64-unknown-linux-gnu
+compresso_jpegoptim-x86_64-unknown-linux-gnu
+compresso_jxlinfo-x86_64-unknown-linux-gnu
+compresso_pngquant-x86_64-unknown-linux-gnu
+[Desktop Entry]
+Type=Application
+Name=CompressO
+GenericName=Media Compressor
+Comment=Compress video, image, audio and PDF files
+Exec=env COMPRESSO_GPUI_PRODUCT=1 compresso-gpui %F
+Icon=compresso-gpui
+Categories=Graphics;AudioVideo;Utility;
+Terminal=false
+> build · muse-ember-1.1-free
+[0m$ [0mfind /tmp/opencode -name "tiny1s.mp4" -not -path "*/node_modules/*" 2>/dev/null | head -3; ls -lh /tmp/opencode/compresso-gpui-pkg/usr/bin/compresso /tmp/opencode/compresso-gpui_0.1.0_amd64.deb
+/tmp/opencode/vf/tiny1s.mp4
+ls: cannot access '/tmp/opencode/compresso-gpui-pkg/usr/bin/compresso': No such file or directory
+-rw-r--r-- 1 niraj niraj 110M Dec 10 18:43 /tmp/opencode/compresso-gpui_0.1.0_amd64.deb
+> build · muse-ember-1.1-free
+Implementing both fixes now.
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -2506,8 +2506,43 @@
+                                         ),
+                                 ),
+                         )
+                     })
++                    // v57 product header row: tray queue popover
++                    // opener duplicated from the spike-header toggle
++                    // above (only one of the two renders at a time;
++                    // spike header unchanged). Popover renderer +
++                    // Esc/outside-close already mode-independent.
++                    .when(product_mode(), |d| {
++                        d.child(
++                            div()
++                                .flex()
++                                .flex_row()
++                                .justify_end()
++                                .child(
++                                    Button::new("tray-queue-toggle")
++                                        .label(if self.show_tray_queue {
++                                            "Tray queue ▲"
++                                        } else {
++                                            "Tray queue ▼"
++                                        })
++                                        .on_click(cx.listener(|this, _e, window, cx| {
++                                            this.show_tray_queue = !this.show_tray_queue;
++                                            if this.show_tray_queue {
++                                                this.tray_focus.focus(window, cx);
++                                                crate::bridge::spawn_queue_op(
++                                                    this,
++                                                    crate::bridge::BridgeOpKind::QueueRefresh,
++                                                    crate::bridge::fetch_queue_via_bridge,
++                                                );
++                                                this.queue_action_status =
++                                                    "tray queue refresh… (background)".into();
++                                            }
++                                            cx.notify();
++                                        })),
++                                ),
++                        )
++                    })
+                     // v49 product mode: tab bar hidden, so non-Main
+                     // screens (Settings via gear) need a way back.
+                     // Default mode unchanged (no back row).
+                     .when(product_mode() && self.screen != Screen::Main, |d| {
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -786,8 +786,9 @@
+         )
+         .child(compress_controls(view, cx, "batch"));
+     div()
+         .id("drop-batch")
++        .relative()
+         .flex()
+         .flex_row()
+         .size_full()
+         .min_h_0()
+
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -806,8 +806,24 @@
+             }
+         }))
+         .child(left)
+         .child(right)
++        // v57: populated-state gear (same snippet/position as the
++        // empty-state gear) — product Main had no Settings entry.
++        .child(
++            div()
++                .absolute()
++                .left(px(12.0))
++                .bottom(px(12.0))
++                .child(
++                    Button::new("main-gear")
++                        .label("⚙ Settings")
++                        .on_click(cx.listener(|this, _e, _w, cx| {
++                            this.screen = crate::Screen::Settings;
++                            cx.notify();
++                        })),
++                ),
++        )
+         .into_any_element()
+ }
+ 
+ fn size_bytes(s: &str) -> f64 {
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -1077,8 +1077,9 @@
+             cx.notify();
+         })));
+     div()
+         .id("drop-single")
++        .relative()
+         .flex()
+         .flex_row()
+         .size_full()
+         .min_h_0()
+
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -1097,8 +1097,23 @@
+             }
+         }))
+         .child(left)
+         .child(right)
++        // v57: populated-state gear (same snippet as empty state).
++        .child(
++            div()
++                .absolute()
++                .left(px(12.0))
++                .bottom(px(12.0))
++                .child(
++                    Button::new("main-gear")
++                        .label("⚙ Settings")
++                        .on_click(cx.listener(|this, _e, _w, cx| {
++                            this.screen = crate::Screen::Settings;
++                            cx.notify();
++                        })),
++                ),
++        )
+         .into_any_element()
+ }
+ 
+ fn batch_card(_view: &AppView, cx: &mut Context<AppView>, i: usize, f: &crate::DummyFile) -> AnyElement {
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -1458,13 +1458,29 @@
+                 .child(output_settings(view, cx, "Output Settings")),
+         )
+         .child(compress_controls(view, cx, "single"));
+     div()
++        .relative()
+         .flex()
+         .flex_row()
+         .gap(px(crate::theme::GAP))
+         .child(left)
+         .child(right)
++        // v57: populated-state gear (same snippet as empty state).
++        .child(
++            div()
++                .absolute()
++                .left(px(12.0))
++                .bottom(px(12.0))
++                .child(
++                    Button::new("main-gear")
++                        .label("⚙ Settings")
++                        .on_click(cx.listener(|this, _e, _w, cx| {
++                            this.screen = crate::Screen::Settings;
++                            cx.notify();
++                        })),
++                ),
++        )
+         .into_any_element()
+ }
+ 
+ fn info_strip(f: &crate::DummyFile) -> AnyElement {
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; sleep 8; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build-v57.log | grep -E "^error|Finished" -A8 | head -25; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+18:52:27
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 4.96s
+EXIT:0
+END 18:52:40
+> build · muse-ember-1.1-free
+Debug build clean. Item 1 proof run in product mode (dev binary, PRODUCT=1, argv dummy-video for a pausable job).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; rm -rf /tmp/opencode/v57-xdg; mkdir -p /tmp/opencode/v57-xdg; XDG_DATA_HOME=/tmp/opencode/v57-xdg setsid nohup src-tauri/target/debug/compressO --background > /tmp/opencode/backend-v57.log 2>&1 < /dev/null & echo "BACKEND_PID:$!"; for i in $(seq 1 15); do [ -S /tmp/opencode/v57-xdg/com.compresso.app/cli.sock ] && break; sleep 2; done; setsid nohup python3 /tmp/opencode/holder2.py /tmp/opencode/v57-xdg/com.compresso.app/cli.sock > /tmp/opencode/holder-v57.log 2>&1 < /dev/null & echo "HOLDER_PID:$!"; for i in $(seq 1 20); do grep -q "HOLDER CONNECTED" /tmp/opencode/holder-v57.log && { echo ready; break; }; sleep 3; done; xset -display :0 dpms force on >/dev/null 2>&1; DISPLAY=:0 XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" XDG_CURRENT_DESKTOP=KDE COMPRESSO_GPUI_PRODUCT=1 COMPRESSO_DATA_DIR=/tmp/opencode/v57-xdg/com.compresso.app COMPRESSO_OUT_DIR=/tmp/opencode/out setsid nohup gpui-app/target/debug/compresso-gpui-spike /tmp/opencode/media-test/dummy-video.mp4 > /tmp/opencode/gpui-run-v57.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 12; grep -i "Inspected" /tmp/opencode/backend-v57.log | tail -1; import -display :0 -window root /tmp/opencode/v57-product-main.png; echo "shot $(date '+%H:%M:%S')"
+18:52:47
+BACKEND_PID:969156
+HOLDER_PID:969439
+APP_PID:969903
+shot 18:54:30
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v57-product-main.png 
+> build · muse-ember-1.1-free
+Product tray toggle visible ✓, but argv auto-import didn't fire on the dev binary. Checking argv handling, then relaunching with the env-paths stand-in.
+[0m$ [0mgrep -n "args()\|argv\|auto.import\|initial_import\|env::args" gpui-app/src/main.rs gpui-app/src/bridge.rs | head -12; tail -5 /tmp/opencode/gpui-run-v57.log; grep -i "inspect" /tmp/opencode/backend-v57.log | tail -2
+gpui-app/src/main.rs:591:    /// Open-with argv paths awaiting auto-inspect (v46 item 2).
+gpui-app/src/main.rs:592:    pub argv_import_pending: Vec<String>,
+gpui-app/src/main.rs:1054:            argv_import_pending: crate::bridge::argv_import_paths(),
+gpui-app/src/main.rs:1577:        // forwarded its argv (Window::activate_window exists).
+gpui-app/src/main.rs:2334:        // Open-with argv auto-import (v46 item 2): first free
+gpui-app/src/main.rs:2341:        if !self.argv_import_pending.is_empty()
+gpui-app/src/main.rs:2345:            let paths = std::mem::take(&mut self.argv_import_pending);
+gpui-app/src/main.rs:2347:                format!("pending import (argv/portal-fallback): inspecting {} path(s) via bridge…", paths.len());
+gpui-app/src/main.rs:2689:    // v47 single-instance: forward argv imports to a running
+gpui-app/src/main.rs:2691:    let forward_paths = crate::bridge::argv_import_paths();
+gpui-app/src/bridge.rs:137:/// Open-with argv ingestion (v46 item 2): file/dir args after
+gpui-app/src/bridge.rs:141:/// window importing its own argv against the shared backend.
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '137,175p' gpui-app/src/bridge.rs; sed -n '2330,2365p' gpui-app/src/main.rs; sed -n '2685,2720p' gpui-app/src/main.rs
+/// Open-with argv ingestion (v46 item 2): file/dir args after
+/// the binary name (flags ignored), expanded via
+/// `expand_import_paths`. No single-instance forwarding exists
+/// in the spike (no lock in gpui-app): each launch is its own
+/// window importing its own argv against the shared backend.
+pub fn argv_import_paths() -> Vec<String> {
+    let raw: Vec<String> = std::env::args()
+        .skip(1)
+        .filter(|a| !a.starts_with('-'))
+        .collect();
+    if raw.is_empty() {
+        return Vec::new();
+    }
+    expand_import_paths(&raw).0
+}
+
+/// Single-instance socket (v47 item 2): XDG_RUNTIME_DIR
+/// preferred; documented fallback is $TMPDIR (temp_dir) with a
+/// per-user name. Line protocol: optional `FOCUS` line + one
+/// absolute path per line, EOF-terminated.
+pub fn single_instance_socket() -> std::path::PathBuf {
+    if let Ok(rt) = std::env::var("XDG_RUNTIME_DIR") {
+        if !rt.is_empty() {
+            return std::path::PathBuf::from(rt).join("compresso-gpui.sock");
+        }
+    }
+    let user = std::env::var("USER").unwrap_or_else(|_| "user".to_string());
+    std::env::temp_dir().join(format!("compresso-gpui-{user}.sock"))
+}
+
+/// Forward argv import paths to a running instance. Returns
+/// true when a listener accepted the payload (caller exits).
+pub fn try_forward_to_running_instance(paths: &[String]) -> bool {
+    use std::io::Write as _;
+    let sock = single_instance_socket();
+    let mut stream = match std::os::unix::net::UnixStream::connect(&sock) {
+        Ok(s) => s,
+        Err(_) => return false,
+    };
+                _ => {}
+            }
+            cx.notify();
+        }
+        // Open-with argv auto-import (v46 item 2): first free
+        // single-op slot (before PrepPoll so it is not starved),
+        // but only once tools are ready (v48): draining into a
+        // not-yet-ready backend fails the inspect handshake and
+        // the taken paths were lost (packaged-run gap, reproduced
+        // 16:52). PrepPoll result above sets prep_ready in this
+        // same poll, so the drain fires the same cycle.
+        if !self.argv_import_pending.is_empty()
+            && self.bridge_op_rx.is_none()
+            && self.prep_ready
+        {
+            let paths = std::mem::take(&mut self.argv_import_pending);
+            self.import_status =
+                format!("pending import (argv/portal-fallback): inspecting {} path(s) via bridge…", paths.len());
+            crate::bridge::spawn_bridge_op(
+                self,
+                crate::bridge::BridgeOpKind::InspectFiles,
+                move || crate::bridge::inspect_via_bridge(paths),
+            );
+            cx.notify();
+        }
+        // Preparation surface (v44): keep polling hello tools
+        // status until ready (single-slot op; the 8ms timer wakes
+        // renders while an op is in flight, this respawns it).
+        if !self.prep_ready && self.bridge_op_rx.is_none() {
+            crate::bridge::spawn_bridge_op(
+                self,
+                crate::bridge::BridgeOpKind::PrepPoll,
+                crate::bridge::prep_poll_via_bridge,
+            );
+        }
+        // Debounced settings write-back (v12): flush 600ms after
+    }
+}
+
+fn main() {
+    // v47 single-instance: forward argv imports to a running
+    // instance and exit quickly; otherwise listen for forwards.
+    let forward_paths = crate::bridge::argv_import_paths();
+    if crate::bridge::try_forward_to_running_instance(&forward_paths) {
+        eprintln!(
+            "compresso-gpui: forwarded {} path(s) to the running instance; exiting",
+            forward_paths.len()
+        );
+        return;
+    }
+    let single_rx = crate::bridge::start_single_instance_listener();
+    gpui_kit::application()
+        .with_assets(gpui_kit::assets::Assets)
+        .run(move |cx| {
+            gpui_kit::init(cx);
+            // Platform menus for the AppMenuBar spike (v12 batch5):
+            // unnamed-action items reuse Quit (harmless in spike).
+            cx.set_menus(vec![
+                Menu::new("File").items(vec![MenuItem::action("Quit spike", Quit)]),
+                Menu::new("View").items(vec![MenuItem::action("About (spike)", Quit)]),
+            ]);
+            theme::apply(cx);
+            cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
+            // v55: app-level window-closed observer (fires on
+            // app-level removal even when should_close did not);
+            // subscription leaked on purpose (drop unregisters).
+            std::mem::forget(cx.on_window_closed(|cx, _window_id| {
+                eprintln!("lifecycle: on_window_closed fired");
+                run_close_cleanup("window_closed");
+                cx.quit();
+                schedule_exit_backstop();
+            }));
+> build · muse-ember-1.1-free
+[0m$ [0mps -eo pid,etime,cmd | grep -E 'gpui-spike|compresso-gpui' | grep -v grep; echo ---; cat /tmp/opencode/gpui-run-v57.log; echo ---; ls -la "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/compresso-gpui.sock" 2>/dev/null; ss -x 2>/dev/null | grep -i gpui | head -3
+969903       00:33 gpui-app/target/debug/compresso-gpui-spike /tmp/opencode/media-test/dummy-video.mp4
+---
+---
+srwxr-xr-x 1 niraj niraj 0 Dec 10 18:54 /run/user/1000/compresso-gpui.sock
+> build · muse-ember-1.1-free
+App is alive — argv drain waits for prep_ready (fresh XDG tool extraction). Waiting and re-checking.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; for i in $(seq 1 12); do grep -q "Inspected" /tmp/opencode/backend-v57.log && break; sleep 5; done; grep -iE "Inspected|tools" /tmp/opencode/backend-v57.log | tail -3; import -display :0 -window root /tmp/opencode/v57-product-main2.png; echo "shot $(date '+%H:%M:%S')"
+shot 18:55:58
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v57-product-main2.png 
+> build · muse-ember-1.1-free
+[0m$ [0mps -eo pid,etime,cmd | grep -E 'compress[O] --background|holder2|gpui-spike' | grep -v grep; echo ---backend-log; tail -5 /tmp/opencode/backend-v57.log | cut -c1-200; echo ---holder; tail -3 /tmp/opencode/holder-v57.log; ls -la /tmp/opencode/v57-xdg/com.compresso.app/cli.sock 2>/dev/null; python3 /tmp/opencode/bridge_query.py /tmp/opencode/v57-xdg/com.compresso.app/cli.sock 2>&1 | head -3
+969439       02:55 python3 /tmp/opencode/holder2.py /tmp/opencode/v57-xdg/com.compresso.app/cli.sock
+ 969903       01:55 gpui-app/target/debug/compresso-gpui-spike /tmp/opencode/media-test/dummy-video.mp4
+---backend-log
+compressO: cannot open display (set DISPLAY or WAYLAND_DISPLAY)
+---holder
+retry: [Errno 2] No such file or directory
+retry: [Errno 2] No such file or directory
+retry: [Errno 2] No such file or directory
+Traceback (most recent call last):
+  File "/tmp/opencode/bridge_query.py", line 4, in <module>
+    s.connect(sock_path)
+> build · muse-ember-1.1-free
+Backend died — missing DISPLAY on its launch. Restarting the pair with DISPLAY=:0 on both.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; kill 969903 969439 2>/dev/null; sleep 3; rm -rf /tmp/opencode/v57-xdg; mkdir -p /tmp/opencode/v57-xdg; DISPLAY=:0 XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" XDG_CURRENT_DESKTOP=KDE XDG_DATA_HOME=/tmp/opencode/v57-xdg setsid nohup src-tauri/target/debug/compressO --background > /tmp/opencode/backend-v57b.log 2>&1 < /dev/null & echo "BACKEND_PID:$!"; for i in $(seq 1 20); do [ -S /tmp/opencode/v57-xdg/com.compresso.app/cli.sock ] && break; sleep 2; done; ls -la /tmp/opencode/v57-xdg/com.compresso.app/cli.sock 2>/dev/null; setsid nohup python3 /tmp/opencode/holder2.py /tmp/opencode/v57-xdg/com.compresso.app/cli.sock > /tmp/opencode/holder-v57b.log 2>&1 < /dev/null & echo "HOLDER_PID:$!"; for i in $(seq 1 30); do grep -q "HOLDER CONNECTED" /tmp/opencode/holder-v57b.log && { echo ready; break; }; sleep 3; done; tail -1 /tmp/opencode/holder-v57b.log; date '+%H:%M:%S'
+18:56:19
+BACKEND_PID:971329
+srw------- 1 niraj niraj 0 Dec 10 18:56 /tmp/opencode/v57-xdg/com.compresso.app/cli.sock
+HOLDER_PID:971414
+ready
+HOLDER CONNECTED
+18:56:45
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; DISPLAY=:0 XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" XDG_CURRENT_DESKTOP=KDE COMPRESSO_GPUI_PRODUCT=1 COMPRESSO_DATA_DIR=/tmp/opencode/v57-xdg/com.compresso.app COMPRESSO_OUT_DIR=/tmp/opencode/out setsid nohup gpui-app/target/debug/compresso-gpui-spike /tmp/opencode/media-test/dummy-video.mp4 > /tmp/opencode/gpui-run-v57b.log 2>&1 < /dev/null & echo "APP_PID:$!"; for i in $(seq 1 15); do grep -q "Inspected" /tmp/opencode/backend-v57b.log && break; sleep 3; done; grep -i "Inspected" /tmp/opencode/backend-v57b.log | tail -1; import -display :0 -window root /tmp/opencode/v57-product-main3.png; echo "shot $(date '+%H:%M:%S')"
+18:56:51
+APP_PID:971769
+[2026-12-10][13:11:53][INFO][compressO::sys::cli_ops] [cli] Inspected 1 file(s) (0 unsupported, 0 unreadable)
+shot 18:56:55
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v57-product-main3.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; sleep 6; import -display :0 -window root /tmp/opencode/v57-populated.png; echo "shot $(date '+%H:%M:%S')"
+shot 18:57:17
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v57-populated.png 
+> build · muse-ember-1.1-free
+Populated product Main shows both new controls. Gear proof first: click ⚙ → Settings (142).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 125 1048 click 1; sleep 4; import -display :0 -window root docs/gpui-migration/screens/after/142-product-gear.png; echo "shot142 $(date '+%H:%M:%S')"
+Error: Can't open display: (null)
+Failed creating new xdo instance
+shot142 18:57:32
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; DISPLAY=:0 xdotool mousemove 125 1048 click 1; sleep 4; import -display :0 -window root docs/gpui-migration/screens/after/142-product-gear.png; echo "shot142 $(date '+%H:%M:%S')"
+shot142 18:57:44
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/142-product-gear.png 
+> build · muse-ember-1.1-free
+142 proven. Back → Process → tray popover Pause mid-job (141).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; DISPLAY=:0 xdotool mousemove 960 108 click 1; sleep 3; DISPLAY=:0 xdotool mousemove 1400 984 click 1; sleep 3; DISPLAY=:0 xdotool mousemove 1800 60 click 1; sleep 2; import -display :0 -window root /tmp/opencode/v57-tray-open.png; echo "shot $(date '+%H:%M:%S')"; grep -i "Completed job" /tmp/opencode/backend-v57b.log | tail -1
+shot 18:58:02
+[2026-12-10][13:13:01][INFO][compressO::sys::cli_server] [cli] Completed job omd0ih5R4k21XKEMopId_: 1 done, 0 failed, 0 cancelled
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v57-tray-open.png 
+> build · muse-ember-1.1-free
+Popover opens in product ✓ (Pause at ~1305,306), but the dummy job finished before Pause. Relaunching with a 3-file batch for a reliable pause window.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; kill 971769 2>/dev/null; sleep 3; xset -display :0 dpms force on >/dev/null 2>&1; DISPLAY=:0 XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" XDG_CURRENT_DESKTOP=KDE COMPRESSO_GPUI_PRODUCT=1 COMPRESSO_DATA_DIR=/tmp/opencode/v57-xdg/com.compresso.app COMPRESSO_OUT_DIR=/tmp/opencode/out setsid nohup gpui-app/target/debug/compresso-gpui-spike /tmp/opencode/vf/stream1080.mp4 /tmp/opencode/media-test/dummy-video.mp4 /tmp/opencode/vf/tiny1s.mp4 > /tmp/opencode/gpui-run-v57c.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 14; grep -i "Inspected" /tmp/opencode/backend-v57b.log | tail -1; DISPLAY=:0 xdotool mousemove 1400 984 click 1; sleep 4; DISPLAY=:0 xdotool mousemove 1800 60 click 1; sleep 2; import -display :0 -window root /tmp/opencode/v57-tray-midjob.png; echo "shot $(date '+%H:%M:%S')"
+18:58:16
+APP_PID:972829
+[2026-12-10][13:13:20][INFO][compressO::sys::cli_ops] [cli] Inspected 3 file(s) (0 unsupported, 0 unreadable)
+shot 18:58:40
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v57-tray-midjob.png 
+> build · muse-ember-1.1-free
+Mid-job popover live. Clicking Pause now.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; DISPLAY=:0 xdotool mousemove 1305 490 click 1; sleep 4; import -display :0 -window root docs/gpui-migration/screens/after/141-product-tray.png; echo "shot141 $(date '+%H:%M:%S')"; grep -iE "paused|pause" /tmp/opencode/backend-v57b.log | tail -3
+shot141 18:58:56
+[2026-12-10][13:13:19][INFO][compressO::sys::cli_ops] [cli] Reported queue status (1 items, paused=false)
+[2026-12-10][13:13:37][INFO][compressO::sys::cli_ops] [cli] Reported queue status (4 items, paused=false)
+[2026-12-10][13:13:52][INFO][compressO::sys::cli_ops] [cli] Paused drop queue
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/141-product-tray.png 
+> build · muse-ember-1.1-free
+141 proven — (Paused) + Resume flip + backend "Paused drop queue". Resuming and Esc-closing the popover.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; DISPLAY=:0 xdotool mousemove 1315 490 click 1; sleep 3; DISPLAY=:0 xdotool key Escape; sleep 2; import -display :0 -window root /tmp/opencode/v57-after-resume.png; echo "shot $(date '+%H:%M:%S')"; grep -iE "resumed|Completed job" /tmp/opencode/backend-v57b.log | tail -3
+shot 18:59:21
+[2026-12-10][13:13:01][INFO][compressO::sys::cli_server] [cli] Completed job omd0ih5R4k21XKEMopId_: 1 done, 0 failed, 0 cancelled
+[2026-12-10][13:14:15][INFO][compressO::sys::cli_ops] [cli] Resumed drop queue
+[2026-12-10][13:14:15][INFO][compressO::sys::cli_server] [cli] Completed job 3qrHz2Eg3uoBx4_zWOYCO: 3 done, 0 failed, 0 cancelled
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v57-after-resume.png 
+> build · muse-ember-1.1-free
+Item 1 fully proven (Esc closes, 3/3 completed, tiny 36.39% canonical). Checkpointing, then release build + deb refresh.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 18:59 — v57 item 1 DONE (141-product-tray.png + 142-product-gear.png): (a) product tray toggle duplicated into product header row (main.rs, spike header untouched) — popover opens in product, Pause mid-job flips to "(Paused)"/Resume ("bridge queue pause/resume ok", backend "Paused drop queue" -> "Resumed drop queue"), Esc closes (toggle back to ▼). (b) populated gear added (batch/single/completed-single roots, same ⚙ Settings snippet/position as empty) — gear click -> Settings (live bridge status) -> Back row returns. Product-mode proof run: dev binary PRODUCT=1, argv dummy/stream1080/tiny (3 inspected), batch completed 3/3 saved (tiny 25.2kB 36.39%). Note: first backend launch died "cannot open display" (DISPLAY unset in fork shell) — relaunched with DISPLAY=:0/XDG_RUNTIME_DIR/KDE per rules. Debug build EXIT 0.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 18:59 — v57 item 1 done (141/142): tray opener + gear work in product mode (Pause flip + backend logs, Esc close, gear->Settings->Back). Next: release+deb rebuild, then env-unset acceptance on extracted deb.
+EOF
+kill 972829 2>/dev/null; sleep 2; git diff HEAD --stat -- src-tauri/src | tail -2; git rev-parse --short HEAD; sha256sum /tmp/opencode/compresso-gpui-pkg/usr/bin/compressO | cut -c1-20; ls -lh /tmp/opencode/compresso-gpui-pkg/usr/bin/compressO
+18:59:38
+ff93ce2
+a1d77679d7f3928d1ae8
+-rwxr-xr-x 1 niraj niraj 61M Dec 10 18:17 /tmp/opencode/compresso-gpui-pkg/usr/bin/compressO
+> build · muse-ember-1.1-free
+Backend unchanged vs HEAD (empty diff), pkg backend sha `a1d77679…` matches v56 — reuse. Release-building GPUI.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; sleep 8; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --release --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build-release-v57.log | grep -E "^error|Finished" | head -4; echo "EXIT:${PIPESTATUS[0]}"; sha256sum target/release/compresso-gpui-spike | cut -c1-20; ls -lh target/release/compresso-gpui-spike; date '+END %H:%M:%S'
+18:59:46
+    Finished `release` profile [optimized] target(s) in 26.19s
+EXIT:0
+7f14601bc39f320e2378
+-rwxr-xr-x 2 niraj niraj 74M Dec 10 19:00 target/release/compresso-gpui-spike
+END 19:00:21
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cp gpui-app/target/release/compresso-gpui-spike /tmp/opencode/compresso-gpui-pkg/usr/bin/compresso-gpui; SIZE_KB=$(du -sk /tmp/opencode/compresso-gpui-pkg/usr | cut -f1); sed -i "s/^Installed-Size:.*/Installed-Size: $SIZE_KB/" /tmp/opencode/compresso-gpui-pkg/DEBIAN/control; dpkg-deb --build /tmp/opencode/compresso-gpui-pkg /tmp/opencode/compresso-gpui_0.1.0_amd64.deb; echo "BUILD_EXIT:$?"; stat -c "deb bytes: %s (v56 114943752)" /tmp/opencode/compresso-gpui_0.1.0_amd64.deb; dpkg-deb --info /tmp/opencode/compresso-gpui_0.1.0_amd64.deb | sed -n '1,4p'; dpkg-deb --contents /tmp/opencode/compresso-gpui_0.1.0_amd64.deb > /tmp/opencode/deb-contents-v57.txt; wc -l < /tmp/opencode/deb-contents-v57.txt; grep -E "usr/bin/compresso(-gpui)? " /tmp/opencode/deb-contents-v57.txt; rm -rf /tmp/opencode/compresso-gpui-extract-v57; mkdir -p /tmp/opencode/compresso-gpui-extract-v57; dpkg-deb -x /tmp/opencode/compresso-gpui_0.1.0_amd64.deb /tmp/opencode/compresso-gpui-extract-v57; echo "EXTRACT_EXIT:$?"; ls /tmp/opencode/compresso-gpui-extract-v57/usr/bin/ | head -4; cat /tmp/opencode/compresso-gpui-extract-v57/usr/share/applications/compresso-gpui.desktop
+19:00:27
+dpkg-deb: building package 'compresso-gpui' in '/tmp/opencode/compresso-gpui_0.1.0_amd64.deb'.
+BUILD_EXIT:0
+deb bytes: 114987848 (v56 114943752)
+ new Debian package, version 2.0.
+ size 114987848 bytes: control archive=532 bytes.
+     472 bytes,    12 lines      control              
+ Package: compresso-gpui
+59
+EXTRACT_EXIT:0
+compressO
+compresso_cjxl-x86_64-unknown-linux-gnu
+compresso_djxl-x86_64-unknown-linux-gnu
+compresso_ffmpeg-x86_64-unknown-linux-gnu
+[Desktop Entry]
+Type=Application
+Name=CompressO
+GenericName=Media Compressor
+Comment=Compress video, image, audio and PDF files
+Exec=env COMPRESSO_GPUI_PRODUCT=1 compresso-gpui %F
+Icon=compresso-gpui
+Categories=Graphics;AudioVideo;Utility;
+Terminal=false
+> build · muse-ember-1.1-free
+Deb v57 built (114,987,848B). Item 2 acceptance: env-unset extracted launch, isolated data+config.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; kill 971329 971414 2>/dev/null; sleep 3; rm -rf /tmp/opencode/v57acc-xdg /tmp/opencode/v57acc-config; mkdir -p /tmp/opencode/v57acc-xdg /tmp/opencode/v57acc-config; xset -display :0 dpms force on >/dev/null 2>&1; DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u) XDG_CURRENT_DESKTOP=KDE XDG_DATA_HOME=/tmp/opencode/v57acc-xdg XDG_CONFIG_HOME=/tmp/opencode/v57acc-config COMPRESSO_OUT_DIR=/tmp/opencode/out setsid nohup /tmp/opencode/compresso-gpui-extract-v57/usr/bin/compresso-gpui /tmp/opencode/vf/tiny1s.mp4 > /tmp/opencode/gpui-run-v57acc.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 16; ps -eo pid,etime,cmd | grep -E 'extract-v57|compress[O]' | grep -v grep | head -5; grep -i "Inspected" /tmp/opencode/v57acc-xdg/com.compresso.app/logs/*.log 2>/dev/null | tail -1; import -display :0 -window root /tmp/opencode/v57acc-launch.png; echo "shot $(date '+%H:%M:%S')"
+19:01:07
+APP_PID:974961
+ 974961       00:16 /tmp/opencode/compresso-gpui-extract-v57/usr/bin/compresso-gpui /tmp/opencode/vf/tiny1s.mp4
+ 974993       00:15 /tmp/opencode/compresso-gpui-extract-v57/usr/bin/compressO --background
+[2026-12-10][13:16:17][INFO][compressO::sys::cli_ops] [cli] Inspected 1 file(s) (0 unsupported, 0 unreadable)
+shot 19:01:26
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v57acc-launch.png 
+> build · muse-ember-1.1-free
+Env-unset product default confirmed on extracted deb. Opening tray popover to pause before Process.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; DISPLAY=:0 xdotool mousemove 1800 60 click 1; sleep 3; import -display :0 -window root /tmp/opencode/v57acc-tray.png; echo "shot $(date '+%H:%M:%S')"
+shot 19:01:42
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v57acc-tray.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; DISPLAY=:0 xdotool mousemove 1305 277 click 1; sleep 3; DISPLAY=:0 xdotool key Escape; sleep 1; DISPLAY=:0 xdotool mousemove 1400 984 click 1; sleep 4; grep -iE "Paused|Completed job" /tmp/opencode/v57acc-xdg/com.compresso.app/logs/*.log | tail -3; DISPLAY=:0 xdotool mousemove 1800 60 click 1; sleep 2; import -display :0 -window root /tmp/opencode/v57acc-paused.png; echo "shot $(date '+%H:%M:%S')"
+[2026-12-10][13:16:17][INFO][compressO::sys::cli_ops] [cli] Reported queue status (0 items, paused=false)
+[2026-12-10][13:16:39][INFO][compressO::sys::cli_ops] [cli] Reported queue status (0 items, paused=false)
+[2026-12-10][13:16:56][INFO][compressO::sys::cli_ops] [cli] Paused drop queue
+shot 19:02:06
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v57acc-paused.png 
+> build · muse-ember-1.1-free
+Pause-before-Process holds the lane (tiny waiting, (Paused)). Resuming → completion → gear → autostart.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; DISPLAY=:0 xdotool mousemove 1315 277 click 1; sleep 2; DISPLAY=:0 xdotool key Escape; sleep 8; grep -iE "Resumed|Completed job" /tmp/opencode/v57acc-xdg/com.compresso.app/logs/*.log | tail -3; ls -lt /tmp/opencode/out/ | head -2; import -display :0 -window root /tmp/opencode/v57acc-completed.png; echo "shot $(date '+%H:%M:%S')"
+[2026-12-10][13:17:19][INFO][compressO::sys::cli_ops] [cli] Resumed drop queue
+[2026-12-10][13:17:19][INFO][compressO::sys::cli_server] [cli] Completed job e-5xcvPckO6OnyNl7Azpv: 1 done, 0 failed, 0 cancelled
+total 54760
+-rw-r--r-- 1 niraj niraj    25202 Dec 10 19:02 compressO-tiny1s (14).mp4
+shot 19:02:30
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; DISPLAY=:0 xdotool mousemove 125 1048 click 1; sleep 4; import -display :0 -window root /tmp/opencode/v57acc-settings.png; echo "shot $(date '+%H:%M:%S')"
+shot 19:02:39
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v57acc-settings.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; DISPLAY=:0 xdotool mousemove 1835 860 click 1; sleep 3; ls -la /tmp/opencode/v57acc-config/autostart/ 2>/dev/null; grep -E "^Exec" /tmp/opencode/v57acc-config/autostart/compresso-gpui.desktop 2>/dev/null; DISPLAY=:0 xdotool mousemove 960 108 click 1; sleep 3; import -display :0 -window root docs/gpui-migration/screens/after/143-acceptance2.png; echo "shot143 $(date '+%H:%M:%S')"
+total 12
+drwxr-xr-x 2 niraj niraj 4096 Dec 10 19:02 .
+drwxr-xr-x 4 niraj niraj 4096 Dec 10 19:02 ..
+-rw-r--r-- 1 niraj niraj  155 Dec 10 19:02 compresso-gpui.desktop
+Exec=/tmp/opencode/compresso-gpui-extract-v57/usr/bin/compresso-gpui
+shot143 19:02:58
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/143-acceptance2.png 
+> build · muse-ember-1.1-free
+143 acceptance PASS (all steps, directive order). Capturing 144, then window-close exit timing.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 19:03 — v57 item 2 DONE (143-acceptance2.png): env-UNSET extracted v57 deb binary (packaged-layout product default, no PRODUCT/DATA_DIR env), isolated XDG_DATA_HOME+XDG_CONFIG_HOME, Exec-form argv tiny1s: self-spawned sibling backend (pid 974993), auto-import inspected 1. Tray popover Pause BEFORE Process held lane (tiny "waiting", (Paused)) -> Resume -> Completed 1 done, compressO-tiny1s (14).mp4 25202B saved. Gear (completed view) -> Settings -> autostart ON created isolated config autostart/compresso-gpui.desktop (Exec=extracted binary) -> Back -> completed card 36.39% smaller/Saved. All steps PASS in directive order; no spike fallback. (Deb rebuilt after item-1 fixes per v56 early-build precedent, so acceptance ran the fixed binary; item 3 = close-exit verify on same deb.)
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 19:03 — v57 item 2 done (143-acceptance2.png): env-unset acceptance PASS all steps (pause-before-Process lane hold proven). Next: close-exit proof (144) on same deb.
+EOF
+import -display :0 -window root docs/gpui-migration/screens/after/144-deb-v57.png; echo "shot144 $(date '+%H:%M:%S')"; for w in $(DISPLAY=:0 xdotool search --onlyvisible "" 2>/dev/null); do echo "WID $w: name='$(DISPLAY=:0 xdotool getwindowname $w 2>/dev/null)' geom=$(DISPLAY=:0 xdotool getwindowgeometry $w 2>/dev/null | grep -E "Position|Geometry" | tr '\n' ' ')"; done | head -6
+19:03:12
+shot144 19:03:13
+WID 1943: name='' geom=  Position: 0,0 (screen: 0)   Geometry: 1920x1080 
+WID 20971521: name='CompressO' geom=  Position: 2,0 (screen: 0)   Geometry: 1920x1080
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; T0=$(date +%s%3N); DISPLAY=:0 xdotool windowclose 20971521; for i in $(seq 1 80); do kill -0 974961 2>/dev/null || break; sleep 0.1; done; T1=$(date +%s%3N); echo "gpui exit after $((T1-T0))ms"; sleep 2; ps -p 974961 -o pid,cmd 2>/dev/null | tail -1; ps -p 974993 -o pid,cmd 2>/dev/null | tail -1; ps -eo pid,cmd | grep -E 'extract-v57|compresso-gpui' | grep -v grep | head -3; echo "(no leftovers above)"; tail -4 /tmp/opencode/v57acc-xdg/com.compresso.app/logs/*.log 2>/dev/null | cut -c1-180; grep -i lifecycle /tmp/opencode/gpui-run-v57acc.log | tail -3
+gpui exit after 1458ms
+    PID CMD
+    PID CMD
+(no leftovers above)
+[2026-12-10][13:17:19][INFO][compressO::tauri_commands::media] [media] Compressing 1 media (batch e5gTWU2_1aKAKQqGO0jDL)
+[2026-12-10][13:17:19][INFO][compressO::core::ffmpeg] [ffmpeg] final command["-i", "/tmp/opencode/vf/tiny1s.mp4", "-map_metadata", "-1", "-hide_banner", "-progress", "-", "-nostats
+[2026-12-10][13:17:19][INFO][compressO::tauri_commands::media] [media] Compressed video 'e5gTWU2_1aKAKQqGO0jDL' (25202 bytes)
+[2026-12-10][13:17:19][INFO][compressO::sys::cli_server] [cli] Completed job e-5xcvPckO6OnyNl7Azpv: 1 done, 0 failed, 0 cancelled
+lifecycle: watchdog saw own windows gone (root children)
+lifecycle: close cleanup (watchdog)
+lifecycle: reaped spawned backend pid 974993 (SIGTERM)
+> build · muse-ember-1.1-free
+Close-exit 1458ms, backend reaped, ps-clean. Checkpointing item 3, running sweep #21.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 19:03 — v57 item 3 DONE (144-deb-v57.png): GPUI release rebuilt (sha 7f14601b, EXIT 0); backend non-test unchanged vs HEAD ff93ce2 (git diff src-tauri/src EMPTY) -> pkg backend reused sha256 a1d77679d7f3928d1ae8 (same as v55/v56). Deb /tmp/opencode/compresso-gpui_0.1.0_amd64.deb = 114,987,848B (v56 114,943,752; +44,096), 59 entries, --info/--contents logged. Extract alone clean /tmp/opencode/compresso-gpui-extract-v57: Exec-form launch self-spawned backend, auto-import, e2e 1/1 25202B (in acceptance run). Window-close on :0 via xdotool windowclose (v55 watchdog destroy path): exit 1458ms (<=5s), "watchdog saw own windows gone" -> cleanup -> backend SIGTERM reaped, ps-clean. No dpkg -i/sudo.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 19:03 — v57 item 3 done (144-deb-v57.png): deb through v57 114,987,848B, extract Exec e2e 25202B, close-exit 1458ms ps-clean. Next: sweep #21.
+EOF
+kill 971329 971414 2>/dev/null; sleep 2; ps -eo pid,cmd | grep 'compresso mcp' | grep -v grep; date '+%H:%M:%S'; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo test --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-test-v57.log | grep -E "test result|running [0-9]|^error" | head -5; echo "EXIT:${PIPESTATUS[0]}"
+19:03:32
+   9429 compresso mcp
+19:03:34
+running 5 tests
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+EXIT:0
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; set -o pipefail; nice -n 10 cargo gc test plain 2>&1 | tee /tmp/opencode/backend-test-v57.log | grep -E "test result|running [0-9]|^error" | head -5; echo "EXIT:${PIPESTATUS[0]}"; git diff HEAD --stat -- src-tauri/src | wc -l; date '+END %H:%M:%S'
+19:03:43
+running 5 tests
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 109 filtered out; finished in 19.36s
+EXIT:0
+0
+END 19:04:04
+> build · muse-ember-1.1-free
+[0m$ [0mcat >> /home/niraj/Documents/compressO/docs/gpui-migration/INDEX.md <<'EOF'
+
+## v57 additions (2026-12-10, product nav + acceptance rerun)
+
+| File(s) | Proves |
+|---|---|
+| 141-product-tray.png | Product-mode tray popover (new product header toggle): "(Paused)" mid-job, Resume flip, "bridge queue pause/resume ok" (backend Paused/Resumed drop queue) |
+| 142-product-gear.png | Populated product Main gear -> Settings (live bridge, Back row) |
+| 143-acceptance2.png | Env-unset extracted-deb acceptance, all steps: Exec launch/auto-import, tray Pause-before-Process lane hold, Resume, 1/1 saved 25202B, gear->Settings autostart isolated, Back -> completed card 36.39% |
+| 144-deb-v57.png | Deb through v57 (114,987,848B) extracted Exec run, completed card; close-exit 1458ms ps-clean (log) |
+EOF
+python3 - <<'PY'
+p='/home/niraj/Documents/compressO/docs/gpui-migration/INDEX.md'
+s=open(p).read().replace("213 files at v56","217 files at v57")
+open(p,'w').write(s)
+import os
+idx=open(p).read()
+for d in ['/home/niraj/Documents/compressO/docs/gpui-migration/screens/after','/home/niraj/Documents/compressO/docs/gpui-migration/screens/before-real']:
+    pngs=[f for f in sorted(os.listdir(d)) if f.endswith('.png')]
+    miss=[f for f in pngs if f not in idx]
+    print(d.split('/')[-1], len(pngs), "missing:", miss)
+PY
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/PACKAGING.md <<'EOF'
+
+## v57 deb refresh
+
+GPUI release rebuilt through v57 (sha 7f14601b...; tray
+opener + populated gear). Backend unchanged vs HEAD
+(ff93ce2) — pkg backend reused (sha256 a1d77679..., same as
+v55/v56). Deb `/tmp/opencode/compresso-gpui_0.1.0_amd64.deb`
+= 114,987,848 bytes (v56: 114,943,752; +44,096), 59 entries.
+Extract-alone Exec e2e 25202B; window-close exit 1458ms,
+ps-clean. Still NOT installed (no dpkg -i/sudo).
+EOF
+echo done
+after 217 missing: []
+before-real 32 missing: []
+done
+> build · muse-ember-1.1-free
+[0m← [0mEdit docs/gpui-migration/HANDOVER.md
+Index: docs/gpui-migration/HANDOVER.md
+===================================================================
+--- docs/gpui-migration/HANDOVER.md
++++ docs/gpui-migration/HANDOVER.md
+@@ -553,8 +553,38 @@
+   OfficeViewer bundling/production converter, Timeline/
+   VideoPlayer partials. Worker diff: gpui-app + docs only;
+   PM handles commits/pushes on gpui-migration.
+ 
++## v57 update (2026-12-10, v56 findings CLOSED)
++
++- **Product nav fixed (141/142):** tray queue popover now has
++  a product-mode opener (toggle duplicated into a product
++  header row; spike header unchanged). Populated Main
++  (batch/single/completed) has the ⚙ Settings gear (same
++  snippet/position as empty state). Both proven live in
++  product mode: Pause flips to (Paused)/Resume mid-job with
++  backend Paused/Resumed lines, Esc closes; gear -> Settings
++  -> Back. Ctrl+, unchanged.
++- **Acceptance rerun PASS (143):** extracted deb, env UNSET
++  (packaged-layout product default), isolated data+config:
++  Exec launch + tiny argv auto-import -> tray Pause BEFORE
++  Process holds the lane (tiny waiting/Paused) -> Resume ->
++  1/1 saved 25202B -> gear -> Settings autostart ON (isolated
++  config file verified) -> Back -> completed card 36.39%.
++  No spike-mode fallback; v56 findings (tray unreachable,
++  gear empty-only) are CLOSED.
++- **Deb through v57 (144):** 114,987,848B (+44,096 vs v56);
++  backend reused (unchanged vs HEAD ff93ce2, sha a1d77679).
++  Extract-alone Exec e2e + window-close exit 1458ms ps-clean.
++  NOT installed.
++- **Sweep #21:** gpui test 5/5; backend plain 5/5; INDEX
++  0-missing (217 after + 32 before-real). Backend diff vs
++  HEAD: NONE. Worker diff = gpui-app (main.rs/screens.rs) +
++  docs/screens. Commits/pushes are PM's.
++- Supervised items unchanged: cutover approval, dpkg install,
++  schema/stash, real-audio unmute, ErrorBoundary upstream,
++  OfficeViewer bundling, Timeline/VideoPlayer partials.
++
+ ## v39 update (2026-12-10, supersedes v38 office lines)
+ 
+ - **Office converter prototype DONE (94):** LibreOffice IS
+   present on this machine (`/usr/bin/soffice`; pandoc absent).
+
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "^## v" docs/gpui-migration/HANDOVER.md | head -8
+11:## v56 update (2026-12-10, supersedes v55 deb lines)
+48:## v54 update (2026-12-10, supersedes v53 updater/close lines)
+80:## v53 update (2026-12-10, supersedes v52 window-close lines)
+111:## v52 update (2026-12-10, supersedes v51 lines)
+149:## v51 update (2026-12-10, supersedes v50 lines)
+179:## v50 update (2026-12-10, supersedes v49 deb lines)
+208:## v49 update (2026-12-10, supersedes v47/v48 shell lines)
+242:## v47 update (2026-12-10, supersedes v46 picker/single-instance lines)
+> build · muse-ember-1.1-free
+[0m$ [0mpython3 - <<'PY'
+p='/home/niraj/Documents/compressO/docs/gpui-migration/HANDOVER.md'
+s=open(p).read()
+a=s.index("## v57 update")
+b=s.index("## v39 update")
+block=s[a:b]
+s=s[:a]+s[b:]
+anchor="## v56 update"
+i=s.index(anchor)
+s=s[:i]+block+s[i:]
+open(p,'w').write(s)
+print("moved; new order:")
+PY
+grep -n "^## v" docs/gpui-migration/HANDOVER.md | head -5
+moved; new order:
+11:## v57 update (2026-12-10, v56 findings CLOSED)
+41:## v56 update (2026-12-10, supersedes v55 deb lines)
+78:## v54 update (2026-12-10, supersedes v53 updater/close lines)
+110:## v53 update (2026-12-10, supersedes v52 window-close lines)
+141:## v52 update (2026-12-10, supersedes v51 lines)
+> build · muse-ember-1.1-free
+[0m$ [0mcat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+
+## Report v57 — product nav + acceptance rerun (2026-12-10)
+
+### 1. Product-mode navigation fixes (141/142)
+(a) Tray opener: product header row added in main.rs root
+render (duplicate of the spike-header "Tray queue ▲/▼"
+toggle, same handler incl. queue refresh; spike header
+untouched, only one renders per mode). Popover renderer was
+already mode-independent.
+(b) Gear: absolute bottom-left "⚙ Settings" button (identical
+snippet to empty_state) added to batch_view, single_view and
+completed_single_view roots (+relative). Ctrl+, unchanged.
+Proofs (dev binary, COMPRESSO_GPUI_PRODUCT=1, argv batch):
+gear in populated Main -> Settings (live bridge status) ->
+Back (142-product-gear.png); Process -> tray popover ->
+Pause mid-job flips header to "(Paused)" + Resume button +
+"bridge queue pause/resume ok", backend log "Paused drop
+queue" -> "Resumed drop queue" -> 3/3 completed; Esc closes
+popover (141-product-tray.png). First launch attempt died on
+missing DISPLAY for the backend_tauri binary ("cannot open
+display") — relaunched with DISPLAY=:0/XDG_RUNTIME_DIR/KDE.
+
+### 2. Acceptance rerun, env-unset extracted deb (143)
+Deb rebuilt after item-1 fixes (v56 early-build precedent) so
+acceptance ran the FIXED binary; one continuous run, no
+spike fallback: Exec-form launch env UNSET (packaged-layout
+product default via sibling backend; self-spawned pid +
+"Inspected 1 file(s)" in app log) + tiny1s argv auto-import
+-> tray popover Pause BEFORE Process held the lane (tiny
+"waiting", popover "(Paused)", Processing state) -> Resume
+-> "Completed job ... 1 done", compressO-tiny1s (14).mp4
+25202B saved -> gear (completed view) -> Settings ->
+autostart ON (isolated XDG_CONFIG_HOME file
+autostart/compresso-gpui.desktop, Exec=extracted binary,
+cat-verified) -> Back -> completed card 36.39% smaller/Saved
+(143-acceptance2.png). All steps PASS in directive order;
+v56 findings (tray unreachable / gear empty-only) CLOSED.
+
+### 3. Deb refresh through v57 (144)
+GPUI release rebuilt (sha 7f14601b..., EXIT 0 from gpui-app
+nightly cwd). Backend release NOT rebuilt: git diff HEAD
+(ff93ce2) -- src-tauri/src is EMPTY; pkg backend reused
+sha256 a1d77679d7f3928d1ae8 (identical v55/v56). Deb
+/tmp/opencode/compresso-gpui_0.1.0_amd64.deb = 114,987,848B
+(v56 114,943,752; +44,096), 59 entries, --info/--contents
+logged. Extract alone to clean
+/tmp/opencode/compresso-gpui-extract-v57: Exec launch
+self-spawned backend (974993), auto-import, e2e 1/1 25202B
+(144-deb-v57.png). Window-close on :0 via xdotool
+windowclose (v55 watchdog destroy path): lifecycle
+"watchdog saw own windows gone" -> cleanup -> spawned
+backend SIGTERM reaped; exit 1458ms (<=5s), ps-clean.
+No dpkg -i/sudo.
+
+### 4. Consolidation sweep #21
+gpui cargo test 5/5; backend cargo gc test plain 5/5.
+INDEX: v57 section (141/142/143/144), header 217; integrity
+0 missing (217 after + 32 before-real). HANDOVER v57 block
+(v56 findings closed); PACKAGING v57 addendum. Backend diff
+vs HEAD (ff93ce2): src-tauri/src = NONE. Worker diff =
+gpui-app/src/main.rs (product tray row) +
+gpui-app/src/screens.rs (populated gear x3) + docs/screens
+141-144. Commits/pushes PM's.
+
+### Stop state
+Items 1-4 DONE. Supervised items untouched: cutover
+approval, dpkg install, schema/stash, real-audio unmute,
+ErrorBoundary upstream, OfficeViewer bundling,
+Timeline/VideoPlayer partials.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 19:04 — v57 item 4 DONE (sweep #21): gpui test 5/5; backend plain 5/5; INDEX v57 (141-144) header 217, 0-missing (217+32); HANDOVER v57 block at top (v56 findings CLOSED); PACKAGING v57 addendum; Report v57 in progress.md. Backend diff vs HEAD ff93ce2: NONE (src-tauri/src empty diff). Session processes stopped/ps-clean, mcp 9429 alive. v57 COMPLETE — stopping per directive (supervised items untouched; commits PM's).
+EOF
+date '+%H:%M:%S'; git status --porcelain -- src/ src-tauri/src | wc -l; git diff HEAD --stat -- src-tauri/src | wc -l; ps -eo pid,cmd | grep -E 'compresso-gpui|compress[O] --background' | grep -v grep | head -3; echo "(no session leftovers above)"; ls -lh docs/gpui-migration/screens/after/141-product-tray.png docs/gpui-migration/screens/after/142-product-gear.png docs/gpui-migration/screens/after/143-acceptance2.png docs/gpui-migration/screens/after/144-deb-v57.png /tmp/opencode/compresso-gpui_0.1.0_amd64.deb
+19:04:41
+0
+0
+(no session leftovers above)
+-rw-r--r-- 1 niraj niraj 323K Dec 10 18:58 docs/gpui-migration/screens/after/141-product-tray.png
+-rw-r--r-- 1 niraj niraj 215K Dec 10 18:57 docs/gpui-migration/screens/after/142-product-gear.png
+-rw-r--r-- 1 niraj niraj 208K Dec 10 19:02 docs/gpui-migration/screens/after/143-acceptance2.png
+-rw-r--r-- 1 niraj niraj 208K Dec 10 19:03 docs/gpui-migration/screens/after/144-deb-v57.png
+-rw-r--r-- 1 niraj niraj 110M Dec 10 19:00 /tmp/opencode/compresso-gpui_0.1.0_amd64.deb
+> build · muse-ember-1.1-free
+v57 complete — all 4 items gated, checkpointed, and both v56 findings closed. (Fork shared-state checked first: no v57 work was in flight; session processes ps-clean, your `compresso mcp` untouched.)
+
+**1. Product nav fixes (141/142)** — (a) Tray opener: toggle duplicated into a new product-visible header row in `main.rs` (spike header untouched; only one renders per mode). Proven live in product mode: popover opens, **Pause flips to "(Paused)"/Resume mid-job** with backend `Paused drop queue` → `Resumed drop queue` lines, Esc closes. (b) Gear: identical `⚙ Settings` bottom-left snippet added to batch/single/completed-single roots in `screens.rs`. Proven: populated Main gear → Settings → Back. (One hiccup logged: first backend launch died on missing `DISPLAY` in the fork shell — relaunched with the directed env.)
+
+**2. Acceptance rerun (143) — PASS, all steps, directive order** — Env-**unset** extracted deb (packaged-layout product default, self-spawned sibling backend): Exec launch + tiny argv auto-import → tray **Pause before Process held the lane** (tiny "waiting", popover "(Paused)") → Resume → 1/1 saved, canonical **25202B** → gear → Settings → autostart ON in isolated `XDG_CONFIG_HOME` (file verified) → Back → completed card 36.39% smaller. No spike fallback. Note: I rebuilt the deb right after item-1 fixes (v56's own early-build precedent) so acceptance ran the *fixed* binary, rather than re-proving the two known failures on the v56 deb — logged in the ledger.
+
+**3. Deb refresh (144)** — GPUI release rebuilt (sha `7f14601b…`); backend unchanged vs HEAD `ff93ce2` (empty diff) → pkg backend reused (`a1d77679…`, same as v55/v56). Deb = **114,987,848B** (+44,096 vs v56), 59 entries. Extract-alone Exec e2e 25202B; xdotool window-close exit **1458ms**, watchdog cleanup, backend reaped, ps-clean. No `dpkg -i`.
+
+**4. Sweep #21** — gpui tests 5/5; backend plain tests 5/5; INDEX **0 missing** (217+32); HANDOVER v57 block (v56 findings CLOSED); PACKAGING addendum; Report v57 in `progress.md`. Backend diff vs HEAD: **none**; worker diff = `main.rs` + `screens.rs` + docs/screens only. No commits made (PM's per directive).
+
+Stopped per directive; supervised items untouched (cutover, dpkg install, schema/stash, unmute, ErrorBoundary, OfficeViewer bundling, Timeline/VideoPlayer partials).

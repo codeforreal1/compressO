@@ -8,6 +8,36 @@ v8's additive `renderPdfPage` CLI message (below). Start with
 `progress.md` (per-directive morning reports v12-v25; the v19
 section is the audio-PTS production design doc).
 
+## v57 update (2026-12-10, v56 findings CLOSED)
+
+- **Product nav fixed (141/142):** tray queue popover now has
+  a product-mode opener (toggle duplicated into a product
+  header row; spike header unchanged). Populated Main
+  (batch/single/completed) has the ⚙ Settings gear (same
+  snippet/position as empty state). Both proven live in
+  product mode: Pause flips to (Paused)/Resume mid-job with
+  backend Paused/Resumed lines, Esc closes; gear -> Settings
+  -> Back. Ctrl+, unchanged.
+- **Acceptance rerun PASS (143):** extracted deb, env UNSET
+  (packaged-layout product default), isolated data+config:
+  Exec launch + tiny argv auto-import -> tray Pause BEFORE
+  Process holds the lane (tiny waiting/Paused) -> Resume ->
+  1/1 saved 25202B -> gear -> Settings autostart ON (isolated
+  config file verified) -> Back -> completed card 36.39%.
+  No spike-mode fallback; v56 findings (tray unreachable,
+  gear empty-only) are CLOSED.
+- **Deb through v57 (144):** 114,987,848B (+44,096 vs v56);
+  backend reused (unchanged vs HEAD ff93ce2, sha a1d77679).
+  Extract-alone Exec e2e + window-close exit 1458ms ps-clean.
+  NOT installed.
+- **Sweep #21:** gpui test 5/5; backend plain 5/5; INDEX
+  0-missing (217 after + 32 before-real). Backend diff vs
+  HEAD: NONE. Worker diff = gpui-app (main.rs/screens.rs) +
+  docs/screens. Commits/pushes are PM's.
+- Supervised items unchanged: cutover approval, dpkg install,
+  schema/stash, real-audio unmute, ErrorBoundary upstream,
+  OfficeViewer bundling, Timeline/VideoPlayer partials.
+
 ## v56 update (2026-12-10, supersedes v55 deb lines)
 
 - **Packaged product default DONE (138/138b/138c):**

@@ -274,3 +274,13 @@ gpui release bb52d59c...), extract-alone Exec e2e + close-exit
 popover unreachable in product mode (toggle in spike-only
 header row); gear only in empty state (Ctrl+, reaches
 Settings). Still NOT installed.
+
+## v57 deb refresh
+
+GPUI release rebuilt through v57 (sha 7f14601b...; tray
+opener + populated gear). Backend unchanged vs HEAD
+(ff93ce2) — pkg backend reused (sha256 a1d77679..., same as
+v55/v56). Deb `/tmp/opencode/compresso-gpui_0.1.0_amd64.deb`
+= 114,987,848 bytes (v56: 114,943,752; +44,096), 59 entries.
+Extract-alone Exec e2e 25202B; window-close exit 1458ms,
+ps-clean. Still NOT installed (no dpkg -i/sudo).

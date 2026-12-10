@@ -7,7 +7,7 @@ file maps every screenshot to what it proves and collects the
 final accounting. Canonical logs: `progress.md` (morning reports
 v12-v21 + PTS design doc) and `pm-ledger.md` (timestamped attempts).
 
-## Screenshot map (`screens/after/`, 213 files at v56)
+## Screenshot map (`screens/after/`, 217 files at v57)
 
 | File(s) | Proves |
 |---|---|
@@ -421,3 +421,12 @@ with release numbers (build 12m31s, 71MB vs ~503MB debug).
 | 138c-default-dev-spike.png | Dev default: target/debug binary env-unset -> spike unchanged (tabs, prep box) |
 | 139-acceptance.png | Product acceptance completed state: Exec launch, argv auto-import, Ctrl+, Settings autostart-ON (isolated config), Back, Process 1/1 saved 25202B completed card. Tray popover + populated-gear findings in Report v56 |
 | 140-deb-v56.png | Deb v56 (114,943,752B) extract-alone Exec e2e 1/1 25202B; close-exit destroy path 1283ms ps-clean (log) |
+
+## v57 additions (2026-12-10, product nav + acceptance rerun)
+
+| File(s) | Proves |
+|---|---|
+| 141-product-tray.png | Product-mode tray popover (new product header toggle): "(Paused)" mid-job, Resume flip, "bridge queue pause/resume ok" (backend Paused/Resumed drop queue) |
+| 142-product-gear.png | Populated product Main gear -> Settings (live bridge, Back row) |
+| 143-acceptance2.png | Env-unset extracted-deb acceptance, all steps: Exec launch/auto-import, tray Pause-before-Process lane hold, Resume, 1/1 saved 25202B, gear->Settings autostart isolated, Back -> completed card 36.39% |
+| 144-deb-v57.png | Deb through v57 (114,987,848B) extracted Exec run, completed card; close-exit 1458ms ps-clean (log) |
