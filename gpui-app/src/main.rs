@@ -406,6 +406,8 @@ pub struct AppView {
     pub portal_pick_dirs: bool,
     pub portal_pending: bool,
     pub portal_timeout_rx: Option<std::sync::mpsc::Receiver<()>>,
+    pub portal_result_rx:
+        Option<std::sync::mpsc::Receiver<Result<Option<Vec<String>>, String>>>,
     pub single_rx: Option<std::sync::mpsc::Receiver<(Vec<String>, bool)>>,
     pub single_focus_pending: bool,
     /// Open-with argv paths awaiting auto-inspect (v46 item 2).
@@ -860,6 +862,7 @@ impl AppView {
             portal_pick_dirs: false,
             portal_pending: false,
             portal_timeout_rx: None,
+            portal_result_rx: None,
             single_rx,
             single_focus_pending: false,
             argv_import_pending: crate::bridge::argv_import_paths(),
@@ -2091,8 +2094,16 @@ impl Render for AppView {
             cx.notify();
         }
         // Open-with argv auto-import (v46 item 2): first free
-        // single-op slot (before PrepPoll so it is not starved).
-        if !self.argv_import_pending.is_empty() && self.bridge_op_rx.is_none() {
+        // single-op slot (before PrepPoll so it is not starved),
+        // but only once tools are ready (v48): draining into a
+        // not-yet-ready backend fails the inspect handshake and
+        // the taken paths were lost (packaged-run gap, reproduced
+        // 16:52). PrepPoll result above sets prep_ready in this
+        // same poll, so the drain fires the same cycle.
+        if !self.argv_import_pending.is_empty()
+            && self.bridge_op_rx.is_none()
+            && self.prep_ready
+        {
             let paths = std::mem::take(&mut self.argv_import_pending);
             self.import_status =
                 format!("pending import (argv/portal-fallback): inspecting {} path(s) via bridge…", paths.len());

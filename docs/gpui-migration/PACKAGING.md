@@ -154,3 +154,16 @@ self-spawned extracted backend (exe-relative), tiny e2e 1/1 =
 25202B saved, SIGTERM reaped both ps-clean (shot
 116-deb-v47.png). Single-instance socket lives in
 XDG_RUNTIME_DIR at runtime (not packaged state). No dpkg -i.
+
+## v48 deb refresh (through v48, NOT installed)
+
+GPUI release rebuilt 76,914,928B (portal response poll fix,
+prep_ready argv gate, status rendering); backend release
+REUSED (sha256 d1dc2add7bec... = v47 payload; git status
+src-tauri = 0 lines). Deb
+`/tmp/opencode/compresso-gpui_0.1.0_amd64.deb` =
+114,884,600 bytes (v47: 114,860,008; +24,592), 58 entries.
+Extract alone from `/tmp/opencode/compresso-gpui-extract-v48/`:
+self-spawned backend, argv tiny1s auto-imported with NO input
+(gap fixed), compress 1/1 = 25202B saved, SIGTERM ps-clean
+(shot 119-deb-v48.png). No dpkg -i.

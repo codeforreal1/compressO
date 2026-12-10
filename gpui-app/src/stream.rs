@@ -818,7 +818,11 @@ impl AppView {
                             view.single_focus_pending = true;
                         }
                         if !paths.is_empty() {
-                            if view.bridge_op_rx.is_none() {
+                            // v48: also gate on prep_ready — a direct
+                            // spawn into a not-yet-ready backend would
+                            // fail the handshake and lose the paths;
+                            // queueing lets the gated drain deliver.
+                            if view.bridge_op_rx.is_none() && view.prep_ready {
                                 view.import_status = format!(
                                     "single-instance: inspecting {} forwarded path(s) via bridge…",
                                     paths.len()
@@ -846,8 +850,87 @@ impl AppView {
                             view.portal_pending = false;
                             crate::screens::portal_env_fallback(
                                 view,
-                                "portal picker timed out after 15s — no backend dialog appeared (GTK portal backend exited status=1, KDE portal unit masked; journal 16:14)",
+                                "portal picker timed out after 60s — no backend response",
                             );
+                            cx.notify();
+                        }
+                    }
+                    // v48 portal response poll (background-forwarder
+                    // channel from begin_portal_prompt; replaces the
+                    // cx.spawn response path that never completed live):
+                    let mut portal_res: Option<Result<Option<Vec<String>>, String>> = None;
+                    let mut portal_dead = false;
+                    if let Some(rx) = &view.portal_result_rx {
+                        match rx.try_recv() {
+                            Ok(r) => portal_res = Some(r),
+                            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                                portal_dead = true
+                            }
+                            Err(std::sync::mpsc::TryRecvError::Empty) => {}
+                        }
+                    }
+                    if portal_dead {
+                        view.portal_result_rx = None;
+                    }
+                    if let Some(res) = portal_res {
+                        view.portal_result_rx = None;
+                        if view.portal_pending {
+                            view.portal_pending = false;
+                            view.portal_timeout_rx = None;
+                            match res {
+                                Ok(Some(paths)) if view.portal_pick_dirs => {
+                                    let mut all: Vec<String> = Vec::new();
+                                    let mut seen = 0usize;
+                                    let mut roots: Vec<String> = Vec::new();
+                                    for s in &paths {
+                                        roots.push(s.clone());
+                                        if std::path::Path::new(s).is_dir() {
+                                            match crate::bridge::collect_media_paths(s) {
+                                                Ok((some, n)) => {
+                                                    seen += n;
+                                                    all.extend(some);
+                                                }
+                                                Err(e) => {
+                                                    view.import_status =
+                                                        format!("folder walk unavailable: {e}");
+                                                }
+                                            }
+                                        } else {
+                                            seen += 1;
+                                            all.push(s.clone());
+                                        }
+                                    }
+                                    if all.is_empty() {
+                                        view.import_status = format!(
+                                            "portal folder walk {}: 0 supported media files of {} (extension-filtered)",
+                                            roots.join(", "),
+                                            seen
+                                        );
+                                    } else {
+                                        view.import_status = format!(
+                                            "portal folder walk {}: {} supported of {} files (extension-filtered) — inspecting via bridge…",
+                                            roots.join(", "),
+                                            all.len(),
+                                            seen
+                                        );
+                                        crate::screens::spawn_inspect(view, all);
+                                    }
+                                }
+                                Ok(Some(paths)) => {
+                                    view.import_status = format!(
+                                        "portal picker: {} selection(s) — inspecting via bridge…",
+                                        paths.len()
+                                    );
+                                    crate::screens::spawn_inspect(view, paths);
+                                }
+                                Ok(None) => {
+                                    view.import_status =
+                                        "portal picker cancelled (no selection)".into();
+                                }
+                                Err(why) => {
+                                    crate::screens::portal_env_fallback(view, &why);
+                                }
+                            }
                             cx.notify();
                         }
                     }

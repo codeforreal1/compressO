@@ -1,0 +1,2195 @@
+[0m
+> build · muse-ember-1.1-free
+v48 received. Checking shared state (v47 baseline, processes, extracted deb, argv/portal code) before starting item 1 diagnosis.
+[0m$ [0mdate '+%H:%M:%S'; tail -4 docs/gpui-migration/pm-ledger.md; echo ---; ls docs/gpui-migration/screens/after/ | grep -E "^11[45789]-|^11[0-9]"; ls -d /tmp/opencode/compresso-gpui-extract* /tmp/opencode/*v47* 2>/dev/null; ls -lh /tmp/opencode/*.deb 2>/dev/null; ps -eo pid,etime,cmd | grep -E 'compresso|vite' | grep -v grep | head -8; echo "--- env:"; echo "XDG_CURRENT_DESKTOP=$XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP=$XDG_SESSION_DESKTOP DESKTOP_SESSION=$DESKTOP_SESSION DISPLAY=$DISPLAY XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR"; systemctl --user show-environment 2>/dev/null | grep -iE "XDG_CURRENT|DESKTOP_SESSION|XDG_SESSION"
+16:32:46
+16:26 — PM 15-MIN AUDIT: v47 items1-2 DONE (114 portal picker wired primary, desktop portal service absent (GTK exit1/KDE masked) -> 15s timeout to labeled env fallback Inspected 4, documented gap; 115 single-instance second launch forwarded+exited 30ms, one process). Item3 in flight: backend release reused hash-evidenced (src-tauri clean at HEAD), GPUI release EXIT0 76,852,312B, dpkg-deb building at audit. Gate vs HEAD 9a537a4: src-tauri/src diff EMPTY — PASS. Remote gpui-migration verified = HEAD. Load 1.66 (deb build). Next audit +15m; loop continues, sound muted.
+- 16:30 — v47 item 3 DONE (116-deb-v47.png): GPUI release rebuilt EXIT 0 (76,852,312B; v46 76,760,584). Backend release REUSED with evidence (sha256 d1dc2add7bec... = v46 payload 63,163,056B; git status src-tauri = 0 lines at HEAD 9a537a4). Deb rebuilt /tmp/opencode/compresso-gpui_0.1.0_amd64.deb = 114,860,008B (v46 114,804,104; +55,904), Installed-Size 375280KB, tool-bundle refreshed; --info/--contents logged (58 entries). Extract clean /tmp/opencode/compresso-gpui-extract-v47; extracted GPUI ALONE self-spawned extracted backend (exe-relative, pid 828153), tools ready from bundle, tiny1s compress 1/1 = 25202B saved (shot 116 completed card). SIGTERM to GPUI reaped spawned backend; ps-clean both, mcp 9429 alive. Observed gap: argv auto-import poll did not land the tiny1s row within ~90s in the extracted run (button env-fallback path used instead, proven); single-instance forwarding poll (item 2) DID deliver via the same pending queue.
+- 16:31 — v47 item 4 DONE: gpui cargo test 5/5; backend plain tests 5/5; INDEX v47 section + 187 header, 0-missing (187+32); HANDOVER v47 block; PACKAGING.md v47 addendum; Report v47 in progress.md. Worker diff in v47: gpui-app+docs only (src-tauri clean at HEAD 9a537a4, PM commits). Session processes stopped/ps-clean, mcp 9429 alive. v47 COMPLETE — stopping; PM handles commits/pushes.
+- 16:32 — PM LIGHT CHECK RELAUNCH: v47 COMPLETE verified (114 portal documented-gap fallback Inspected 4 + spawn_inspect queue fix; 115 single-instance forward exit 30ms one process; 116 deb 114,860,008B e2e 25202B ps-clean, argv-poll gap logged; sweep#11 tests 5/5+5/5 INDEX 187+32). PM relaunched v48 (portal backend diagnosis+reversible user-level fix attempt -> argv auto-import packaged fix -> conditional deb -> sweep#12). Counts FULL 50/54 held. Branch gpui-migration.
+---
+110-deb-v44.png
+110-parity-empty.png
+111-folder-import.png
+111-parity-batch.png
+112b-parity-fullinfo.png
+112-openwith.png
+112-parity-single.png
+113-deb-v46.png
+113-parity-output.png
+114b-settings-presets.png
+114-picker.png
+114-settings-dialog.png
+115-settings-watch.png
+115-single-instance.png
+116-deb-v47.png
+116-settings-history.png
+117-completed-cards.png
+118-transformer-parity.png
+119-clips.png
+/tmp/opencode/backend-test-v47.log
+/tmp/opencode/backend-v47b.log
+/tmp/opencode/backend-v47.log
+/tmp/opencode/compresso-gpui-extract
+/tmp/opencode/compresso-gpui-extract-v40
+/tmp/opencode/compresso-gpui-extract-v42
+/tmp/opencode/compresso-gpui-extract-v42b
+/tmp/opencode/compresso-gpui-extract-v44
+/tmp/opencode/compresso-gpui-extract-v45
+/tmp/opencode/compresso-gpui-extract-v46
+/tmp/opencode/compresso-gpui-extract-v47
+/tmp/opencode/compresso-gpui-extract-v47
+/tmp/opencode/deb-contents-v47.txt
+/tmp/opencode/gpui-build100-v47.log
+/tmp/opencode/gpui-build101-v47.log
+/tmp/opencode/gpui-build102-v47.log
+/tmp/opencode/gpui-build103-v47.log
+/tmp/opencode/gpui-build104-v47.log
+/tmp/opencode/gpui-build99-v47.log
+/tmp/opencode/gpui-build-release-v47.log
+/tmp/opencode/gpui-run-v47b.log
+/tmp/opencode/gpui-run-v47c.log
+/tmp/opencode/gpui-run-v47deb.log
+/tmp/opencode/gpui-run-v47d.log
+/tmp/opencode/gpui-run-v47e.log
+/tmp/opencode/gpui-run-v47f.log
+/tmp/opencode/gpui-run-v47.log
+/tmp/opencode/gpui-run-v47single1.log
+/tmp/opencode/gpui-test-v47.log
+/tmp/opencode/holder-v47b.log
+/tmp/opencode/holder-v47.log
+/tmp/opencode/v47-deb-launch2.png
+/tmp/opencode/v47-deb-launch3.png
+/tmp/opencode/v47-deb-launch4.png
+/tmp/opencode/v47-deb-launch.png
+/tmp/opencode/v47-deb-xdg
+/tmp/opencode/v47-diag-now.png
+/tmp/opencode/v47-empty.png
+/tmp/opencode/v47-e-now.png
+/tmp/opencode/v47-now.png
+/tmp/opencode/v47-picker-opening.png
+/tmp/opencode/v47-single-first.png
+/tmp/opencode/v47-xdg
+-rw-r--r-- 1 niraj niraj 110M Dec 10 16:26 /tmp/opencode/compresso-gpui_0.1.0_amd64.deb
+   9429    17:51:56 compresso mcp
+--- env:
+XDG_CURRENT_DESKTOP= XDG_SESSION_DESKTOP= DESKTOP_SESSION= DISPLAY= XDG_RUNTIME_DIR=
+> build · muse-ember-1.1-free
+v47 baseline confirmed (187 shots, deb v47 extract exists, only mcp alive). Checkpointing v48 start, then read-only portal diagnosis.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 16:32 — v48 relaunch received + read (fork session; shared-state check: v47 complete at HEAD 9a537a4 per PM commits, gpui-app+docs worker diff, no session processes except user mcp 9429). Item 1 read-only portal diagnosis first: journalctl --user (gtk portal exit), systemctl --user unit states (kde portal masked?), XDG_CURRENT_DESKTOP worker-shell (empty) vs real session, portals.conf. Then only reversible user-level fixes.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 16:32 — v48 item 1 start: portal backend read-only diagnosis (journal + unit states + session env + portals.conf), then reversible user-level fix attempt only.
+EOF
+echo "=== units ==="; systemctl --user list-units '*portal*' --all --no-legend 2>&1 | head -10; echo "=== kde unit state ==="; systemctl --user status xdg-desktop-portal-kde.service --no-pager 2>&1 | head -6; systemctl --user is-enabled xdg-desktop-portal-kde.service 2>&1; systemctl --user is-enabled xdg-desktop-portal-gtk.service 2>&1; systemctl --user is-enabled xdg-desktop-portal.service 2>&1; echo "=== main portal status ==="; systemctl --user status xdg-desktop-portal.service --no-pager 2>&1 | head -12
+16:32:58
+=== units ===
+Failed to connect to bus: No medium found
+=== kde unit state ===
+Failed to connect to bus: No medium found
+Failed to connect to bus: No medium found
+Failed to connect to bus: No medium found
+Failed to connect to bus: No medium found
+=== main portal status ===
+Failed to connect to bus: No medium found
+> build · muse-ember-1.1-free
+User bus needs `XDG_RUNTIME_DIR` — retrying diagnosis with it set.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export XDG_RUNTIME_DIR=/run/user/$(id -u); ls -ld $XDG_RUNTIME_DIR; echo "=== units ==="; systemctl --user list-units '*portal*' --all --no-legend 2>&1 | head -10; echo "=== is-enabled kde/gtk/main ==="; for u in xdg-desktop-portal-kde.service xdg-desktop-portal-gtk.service xdg-desktop-portal.service; do printf "%s: " $u; systemctl --user is-enabled $u 2>&1; done; echo "=== kde status ==="; systemctl --user status xdg-desktop-portal-kde.service --no-pager 2>&1 | head -8; echo "=== main status ==="; systemctl --user status xdg-desktop-portal.service --no-pager 2>&1 | head -14
+drwx------ 13 niraj niraj 340 Dec 10 16:27 /run/user/1000
+=== units ===
+● xdg-desktop-portal-gtk.service               loaded failed   failed  Portal service (GTK/GNOME implementation)
+  xdg-desktop-portal-rewrite-launchers.service loaded inactive dead    Rewrite dynamic launcher portal entries
+● xdg-desktop-portal.service                   loaded failed   failed  Portal service
+  xdg-document-portal.service                  loaded active   running flatpak document portal service
+=== is-enabled kde/gtk/main ===
+xdg-desktop-portal-kde.service: Failed to get unit file state for xdg-desktop-portal-kde.service: No such file or directory
+xdg-desktop-portal-gtk.service: static
+xdg-desktop-portal.service: static
+=== kde status ===
+Unit xdg-desktop-portal-kde.service could not be found.
+=== main status ===
+× xdg-desktop-portal.service - Portal service
+     Loaded: loaded (/usr/lib/systemd/user/xdg-desktop-portal.service; static)
+     Active: failed (Result: timeout) since Thu 2026-12-10 16:30:42 +0545; 2min 20s ago
+    Process: 829482 ExecStart=/usr/libexec/xdg-desktop-portal (code=killed, signal=TERM)
+   Main PID: 829482 (code=killed, signal=TERM)
+        CPU: 64ms
+
+Dec 10 16:29:12 debian systemd[721]: Starting xdg-desktop-portal.service - Portal service...
+Dec 10 16:30:02 debian xdg-desktop-por[829482]: Failed to create settings proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Timeout was reached
+Dec 10 16:30:02 debian xdg-desktop-por[829482]: GError set over the top of a previous GError or uninitialized memory.
+                                                This indicates a bug in someone's code. You must ensure an error is NULL before it's set.
+                                                The overwriting error message was: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.kde: Unit plasma-xdg-desktop-portal-kde.service is masked.
+Dec 10 16:30:02 debian xdg-desktop-por[829482]: Failed to create settings proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Timeout was reached
+Dec 10 16:30:02 debian xdg-desktop-por[829482]: No skeleton to export
+> build · muse-ember-1.1-free
+KDE portal unit is `plasma-xdg-desktop-portal-kde.service` (masked, per journal). Gathering masked-state, gtk failure, portals.conf, and real-session env.
+[0m$ [0mexport XDG_RUNTIME_DIR=/run/user/$(id -u); echo "=== kde masked? ==="; systemctl --user is-enabled plasma-xdg-desktop-portal-kde.service 2>&1; ls -l ~/.config/systemd/user/plasma-xdg-desktop-portal-kde.service 2>&1; ls /usr/share/xdg-desktop-portal/portals/ 2>/dev/null; echo "=== user portals.conf ==="; cat ~/.config/xdg-desktop-portal/portals.conf 2>&1; echo "=== system portals.conf ==="; cat /usr/share/xdg-desktop-portal/portals.conf 2>&1 | head -20; echo "=== systemd user env XDG ==="; systemctl --user show-environment 2>&1 | grep -iE "XDG|DESKTOP"; echo "=== session procs env ==="; for p in $(pgrep -f "kwin|plasmashell" | head -3); do echo "PID $p $(cat /proc/$p/comm 2>/dev/null):"; tr '\0' '\n' < /proc/$p/environ 2>/dev/null | grep -E "^XDG_CURRENT_DESKTOP|^XDG_SESSION_DESKTOP|^DESKTOP_SESSION|^DISPLAY=" ; done
+=== kde masked? ===
+masked
+lrwxrwxrwx 1 niraj niraj 9 Nov 26 17:30 /home/niraj/.config/systemd/user/plasma-xdg-desktop-portal-kde.service -> /dev/null
+gnome-keyring.portal
+gtk.portal
+kde.portal
+=== user portals.conf ===
+cat: /home/niraj/.config/xdg-desktop-portal/portals.conf: No such file or directory
+=== system portals.conf ===
+cat: /usr/share/xdg-desktop-portal/portals.conf: No such file or directory
+=== systemd user env XDG ===
+XDG_DATA_DIRS=/home/niraj/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share/:/usr/share/
+XDG_RUNTIME_DIR=/run/user/1000
+=== session procs env ===
+PID 831943 bash:
+PID 831958 :
+/bin/bash: line 1: /proc/831958/environ: No such file or directory
+> build · muse-ember-1.1-free
+[0m$ [0mexport XDG_RUNTIME_DIR=/run/user/$(id -u); echo "=== gtk journal (recent) ==="; journalctl --user -u xdg-desktop-portal-gtk.service --no-pager -n 25 2>&1 | tail -25; echo "=== session env from kwin/plasmashell ==="; for n in kwin_wayland kwin_x11 plasmashell; do for p in $(pgrep -x $n 2>/dev/null); do echo "PID $p ($n):"; tr '\0' '\n' < /proc/$p/environ 2>/dev/null | grep -E "^XDG_CURRENT_DESKTOP=|^XDG_SESSION_DESKTOP=|^DESKTOP_SESSION=|^DISPLAY=|^WAYLAND_DISPLAY="; done; done; echo "=== sddm/session? ==="; cat ~/.config/kdedefaults/kdeglobals 2>/dev/null | head -2; ls /usr/share/wayland-sessions/ /usr/share/xsessions/ 2>/dev/null; echo "current session type:"; loginctl show-session $(loginctl | awk 'NR==2{print $1}') -p Type -p Desktop 2>&1 | head -4
+=== gtk journal (recent) ===
+Dec 10 16:18:04 debian systemd[721]: Failed to start xdg-desktop-portal-gtk.service - Portal service (GTK/GNOME implementation).
+Dec 10 16:20:04 debian systemd[721]: Starting xdg-desktop-portal-gtk.service - Portal service (GTK/GNOME implementation)...
+Dec 10 16:20:04 debian xdg-desktop-por[822747]: cannot open display: 
+Dec 10 16:20:04 debian systemd[721]: xdg-desktop-portal-gtk.service: Main process exited, code=exited, status=1/FAILURE
+Dec 10 16:20:04 debian systemd[721]: xdg-desktop-portal-gtk.service: Failed with result 'exit-code'.
+Dec 10 16:20:04 debian systemd[721]: Failed to start xdg-desktop-portal-gtk.service - Portal service (GTK/GNOME implementation).
+Dec 10 16:22:31 debian systemd[721]: Starting xdg-desktop-portal-gtk.service - Portal service (GTK/GNOME implementation)...
+Dec 10 16:22:31 debian xdg-desktop-por[824876]: cannot open display: 
+Dec 10 16:22:31 debian systemd[721]: xdg-desktop-portal-gtk.service: Main process exited, code=exited, status=1/FAILURE
+Dec 10 16:22:31 debian systemd[721]: xdg-desktop-portal-gtk.service: Failed with result 'exit-code'.
+Dec 10 16:22:31 debian systemd[721]: Failed to start xdg-desktop-portal-gtk.service - Portal service (GTK/GNOME implementation).
+Dec 10 16:24:56 debian systemd[721]: Starting xdg-desktop-portal-gtk.service - Portal service (GTK/GNOME implementation)...
+Dec 10 16:24:56 debian xdg-desktop-por[826630]: cannot open display: 
+Dec 10 16:24:56 debian systemd[721]: xdg-desktop-portal-gtk.service: Main process exited, code=exited, status=1/FAILURE
+Dec 10 16:24:56 debian systemd[721]: xdg-desktop-portal-gtk.service: Failed with result 'exit-code'.
+Dec 10 16:24:56 debian systemd[721]: Failed to start xdg-desktop-portal-gtk.service - Portal service (GTK/GNOME implementation).
+Dec 10 16:27:12 debian systemd[721]: Starting xdg-desktop-portal-gtk.service - Portal service (GTK/GNOME implementation)...
+Dec 10 16:27:12 debian systemd[721]: xdg-desktop-portal-gtk.service: Main process exited, code=exited, status=1/FAILURE
+Dec 10 16:27:12 debian systemd[721]: xdg-desktop-portal-gtk.service: Failed with result 'exit-code'.
+Dec 10 16:27:12 debian systemd[721]: Failed to start xdg-desktop-portal-gtk.service - Portal service (GTK/GNOME implementation).
+Dec 10 16:29:12 debian systemd[721]: Starting xdg-desktop-portal-gtk.service - Portal service (GTK/GNOME implementation)...
+Dec 10 16:29:12 debian xdg-desktop-por[829486]: cannot open display: 
+Dec 10 16:29:12 debian systemd[721]: xdg-desktop-portal-gtk.service: Main process exited, code=exited, status=1/FAILURE
+Dec 10 16:29:12 debian systemd[721]: xdg-desktop-portal-gtk.service: Failed with result 'exit-code'.
+Dec 10 16:29:12 debian systemd[721]: Failed to start xdg-desktop-portal-gtk.service - Portal service (GTK/GNOME implementation).
+=== session env from kwin/plasmashell ===
+=== sddm/session? ===
+[General]
+ColorScheme=BreezeDark
+/usr/share/wayland-sessions/:
+plasmawayland.desktop
+sway.desktop
+
+/usr/share/xsessions/:
+plasma.desktop
+current session type:
+Desktop=
+Type=tty
+> build · muse-ember-1.1-free
+Diagnosis chain complete: GTK backend dies "cannot open display" (no DISPLAY in systemd --user env), KDE portal unit is user-masked, no portals.conf. Attempting reversible fix: unmask KDE portal → reset-failed → restart main portal.
+[0m$ [0mexport XDG_RUNTIME_DIR=/run/user/$(id -u); date '+%H:%M:%S'; echo "== 1. unmask =="; systemctl --user unmask plasma-xdg-desktop-portal-kde.service 2>&1; echo "exit:$?"; systemctl --user is-enabled plasma-xdg-desktop-portal-kde.service 2>&1; ls -l ~/.config/systemd/user/plasma-xdg-desktop-portal-kde.service 2>&1; echo "== 2. reset-failed =="; systemctl --user reset-failed xdg-desktop-portal.service xdg-desktop-portal-gtk.service plasma-xdg-desktop-portal-kde.service 2>&1; echo "exit:$?"; echo "== 3. restart main portal =="; systemctl --user restart xdg-desktop-portal.service 2>&1; echo "exit:$?"; sleep 6; systemctl --user status xdg-desktop-portal.service --no-pager 2>&1 | head -10; systemctl --user status plasma-xdg-desktop-portal-kde.service --no-pager 2>&1 | head -8
+16:33:27
+== 1. unmask ==
+Removed "/home/niraj/.config/systemd/user/plasma-xdg-desktop-portal-kde.service".
+exit:0
+static
+ls: cannot access '/home/niraj/.config/systemd/user/plasma-xdg-desktop-portal-kde.service': No such file or directory
+== 2. reset-failed ==
+Failed to reset failed state of unit plasma-xdg-desktop-portal-kde.service: Unit plasma-xdg-desktop-portal-kde.service not loaded.
+exit:1
+== 3. restart main portal ==
+Job for xdg-desktop-portal.service failed because a timeout was exceeded.
+See "systemctl --user status xdg-desktop-portal.service" and "journalctl --user -xeu xdg-desktop-portal.service" for details.
+exit:1
+× xdg-desktop-portal.service - Portal service
+     Loaded: loaded (/usr/lib/systemd/user/xdg-desktop-portal.service; static)
+     Active: failed (Result: timeout) since Thu 2026-12-10 16:34:59 +0545; 6s ago
+    Process: 832182 ExecStart=/usr/libexec/xdg-desktop-portal (code=killed, signal=TERM)
+   Main PID: 832182 (code=killed, signal=TERM)
+        CPU: 69ms
+
+Dec 10 16:33:29 debian systemd[721]: Starting xdg-desktop-portal.service - Portal service...
+Dec 10 16:34:19 debian xdg-desktop-por[832182]: Failed to create settings proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Timeout was reached
+Dec 10 16:34:44 debian xdg-desktop-por[832182]: GError set over the top of a previous GError or uninitialized memory.
+× plasma-xdg-desktop-portal-kde.service - Xdg Desktop Portal For KDE
+     Loaded: loaded (/usr/lib/systemd/user/plasma-xdg-desktop-portal-kde.service; static)
+     Active: failed (Result: core-dump) since Thu 2026-12-10 16:34:21 +0545; 44s ago
+    Process: 832536 ExecStart=/usr/lib/x86_64-linux-gnu/libexec/xdg-desktop-portal-kde (code=dumped, signal=ABRT)
+   Main PID: 832536 (code=dumped, signal=ABRT)
+        CPU: 139ms
+
+Dec 10 16:34:19 debian systemd[721]: Starting plasma-xdg-desktop-portal-kde.service - Xdg Desktop Portal For KDE...
+> build · muse-ember-1.1-free
+KDE backend now starts but aborts (core-dump). Checking its journal for the abort reason before the next reversible step.
+[0m$ [0mexport XDG_RUNTIME_DIR=/run/user/$(id -u); journalctl --user -u plasma-xdg-desktop-portal-kde.service --no-pager -n 20 2>&1 | tail -20; echo "=== coredump hint ==="; ls /usr/lib/systemd/user/plasma-xdg-desktop-portal-kde.service && grep -E "Environment|ExecStart" /usr/lib/systemd/user/plasma-xdg-desktop-portal-kde.service; grep -E "DISPLAY|Environment" /usr/lib/systemd/user/xdg-desktop-portal.service 2>/dev/null | head -5
+Module libsystemd.so.0 from deb systemd-252.39-1~deb12u2.amd64
+                                                 Module libudev.so.1 from deb systemd-252.39-1~deb12u2.amd64
+                                                 Stack trace of thread 832536:
+                                                 #0  0x00007f7d39aa8eec n/a (libc.so.6 + 0x8aeec)
+                                                 #1  0x00007f7d39a59fb2 raise (libc.so.6 + 0x3bfb2)
+                                                 #2  0x00007f7d39a44472 abort (libc.so.6 + 0x26472)
+                                                 #3  0x00007f7d39c90c79 _ZNK14QMessageLogger5fatalEPKcz (libQt5Core.so.5 + 0x90c79)
+                                                 #4  0x00007f7d3a334543 _ZN22QGuiApplicationPrivate25createPlatformIntegrationEv (libQt5Gui.so.5 + 0x134543)
+                                                 #5  0x00007f7d3a3349f0 _ZN22QGuiApplicationPrivate21createEventDispatcherEv (libQt5Gui.so.5 + 0x1349f0)
+                                                 #6  0x00007f7d39eb7f55 _ZN23QCoreApplicationPrivate4initEv (libQt5Core.so.5 + 0x2b7f55)
+                                                 #7  0x00007f7d3a3378ac _ZN22QGuiApplicationPrivate4initEv (libQt5Gui.so.5 + 0x1378ac)
+                                                 #8  0x00007f7d3b968519 _ZN19QApplicationPrivate4initEv (libQt5Widgets.so.5 + 0x168519)
+                                                 #9  0x000055e8324c46f1 n/a (xdg-desktop-portal-kde + 0x2b6f1)
+                                                 #10 0x00007f7d39a4524a n/a (libc.so.6 + 0x2724a)
+                                                 #11 0x00007f7d39a45305 __libc_start_main (libc.so.6 + 0x27305)
+                                                 #12 0x000055e8324c49e1 n/a (xdg-desktop-portal-kde + 0x2b9e1)
+                                                 ELF object binary architecture: AMD x86-64
+Dec 10 16:34:21 debian systemd[721]: plasma-xdg-desktop-portal-kde.service: Main process exited, code=dumped, status=6/ABRT
+Dec 10 16:34:21 debian systemd[721]: plasma-xdg-desktop-portal-kde.service: Failed with result 'core-dump'.
+Dec 10 16:34:21 debian systemd[721]: Failed to start plasma-xdg-desktop-portal-kde.service - Xdg Desktop Portal For KDE.
+=== coredump hint ===
+/usr/lib/systemd/user/plasma-xdg-desktop-portal-kde.service
+ExecStart=/usr/lib/x86_64-linux-gnu/libexec/xdg-desktop-portal-kde
+> build · muse-ember-1.1-free
+KDE abort is Qt platform-integration fatal — same missing-DISPLAY root cause in the user service environment. Applying reversible session-env correction (`set-environment`), then restarting the portal.
+[0m$ [0mexport XDG_RUNTIME_DIR=/run/user/$(id -u); date '+%H:%M:%S'; echo "== set-environment =="; systemctl --user set-environment DISPLAY=:0 XDG_CURRENT_DESKTOP=KDE 2>&1; echo "exit:$?"; systemctl --user show-environment | grep -E "^DISPLAY=|^XDG_CURRENT"; echo "== reset-failed + restart =="; systemctl --user reset-failed xdg-desktop-portal.service plasma-xdg-desktop-portal-kde.service xdg-desktop-portal-gtk.service 2>&1; systemctl --user restart xdg-desktop-portal.service 2>&1; echo "restart exit:$?"; sleep 8; systemctl --user status xdg-desktop-portal.service --no-pager 2>&1 | head -8; echo "--- kde:"; systemctl --user status plasma-xdg-desktop-portal-kde.service --no-pager 2>&1 | head -8; echo "--- gtk:"; systemctl --user status xdg-desktop-portal-gtk.service --no-pager 2>&1 | head -6
+16:35:21
+== set-environment ==
+exit:0
+DISPLAY=:0
+XDG_CURRENT_DESKTOP=KDE
+== reset-failed + restart ==
+restart exit:0
+● xdg-desktop-portal.service - Portal service
+     Loaded: loaded (/usr/lib/systemd/user/xdg-desktop-portal.service; static)
+     Active: active (running) since Thu 2026-12-10 16:36:20 +0545; 8s ago
+   Main PID: 833105 (xdg-desktop-por)
+      Tasks: 5 (limit: 18891)
+     Memory: 6.5M
+        CPU: 93ms
+     CGroup: /user.slice/user-1000.slice/user@1000.service/session.slice/xdg-desktop-portal.service
+--- kde:
+● plasma-xdg-desktop-portal-kde.service - Xdg Desktop Portal For KDE
+     Loaded: loaded (/usr/lib/systemd/user/plasma-xdg-desktop-portal-kde.service; static)
+     Active: active (running) since Thu 2026-12-10 16:36:20 +0545; 8s ago
+   Main PID: 833519 (xdg-desktop-por)
+      Tasks: 10 (limit: 18891)
+     Memory: 27.0M
+        CPU: 289ms
+     CGroup: /user.slice/user-1000.slice/user@1000.service/session.slice/plasma-xdg-desktop-portal-kde.service
+--- gtk:
+● xdg-desktop-portal-gtk.service - Portal service (GTK/GNOME implementation)
+     Loaded: loaded (/usr/lib/systemd/user/xdg-desktop-portal-gtk.service; static)
+     Active: active (running) since Thu 2026-12-10 16:35:54 +0545; 33s ago
+   Main PID: 833336 (xdg-desktop-por)
+      Tasks: 4 (limit: 18891)
+     Memory: 5.1M
+> build · muse-ember-1.1-free
+Portal stack fully active (main + KDE + GTK). Preparing live picker proof: nested test folder, fresh backend, GPUI without env-paths.
+[0m→ [0mRead docs/gpui-migration/screens/after/114-picker.png 
+> build · muse-ember-1.1-free
+Import-folder button located (footer). Preparing nested test folder + fresh backend, launching GPUI with session env and no env-paths.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; mkdir -p /tmp/opencode/portal-test/nested; cp /tmp/opencode/media-test/dummy-image.png /tmp/opencode/portal-test/nested/; cp /tmp/opencode/media-test/dummy-video.mp4 /tmp/opencode/portal-test/nested/; cp /tmp/opencode/media-test/dummy-image.png /tmp/opencode/portal-test/top.png; find /tmp/opencode/portal-test -type f; rm -rf /tmp/opencode/v48-xdg; mkdir -p /tmp/opencode/v48-xdg; XDG_DATA_HOME=/tmp/opencode/v48-xdg DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 setsid nohup src-tauri/target/debug/compressO --background > /tmp/opencode/backend-v48.log 2>&1 < /dev/null & echo "BACKEND_PID:$!"; for i in $(seq 1 15); do [ -S /tmp/opencode/v48-xdg/com.compresso.app/cli.sock ] && break; sleep 2; done; setsid nohup python3 /tmp/opencode/holder2.py /tmp/opencode/v48-xdg/com.compresso.app/cli.sock > /tmp/opencode/holder-v48.log 2>&1 < /dev/null & echo "HOLDER_PID:$!"; for i in $(seq 1 20); do grep -q "HOLDER CONNECTED" /tmp/opencode/holder-v48.log && { echo ready; break; }; sleep 3; done; xset -display :0 dpms force on >/dev/null 2>&1; DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 XDG_CURRENT_DESKTOP=KDE COMPRESSO_DATA_DIR=/tmp/opencode/v48-xdg/com.compresso.app setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run-v48.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 12; import -display :0 -window root /tmp/opencode/v48-empty.png; echo "shot $(date '+%H:%M:%S')"
+16:36:46
+/tmp/opencode/portal-test/nested/dummy-video.mp4
+/tmp/opencode/portal-test/nested/dummy-image.png
+/tmp/opencode/portal-test/top.png
+BACKEND_PID:833807
+HOLDER_PID:833864
+ready
+APP_PID:834190
+shot 16:37:21
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v48-empty.png 
+> build · muse-ember-1.1-free
+Clicking Import folder and capturing the portal dialog for 117.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; xdotool mousemove 1070 680 click 1; sleep 8; xdotool search --onlyvisible "" getwindowname %@ 2>/dev/null | head -8; import -display :0 -window root docs/gpui-migration/screens/after/117-picker-live.png; echo "shot117 $(date '+%H:%M:%S')"; export XDG_RUNTIME_DIR=/run/user/$(id -u); journalctl --user -u plasma-xdg-desktop-portal-kde.service --no-pager -n 5 2>&1 | tail -5
+16:37:32
+Error: Can't open display: (null)
+Failed creating new xdo instance
+shot117 16:37:40
+Dec 10 16:34:21 debian systemd[721]: plasma-xdg-desktop-portal-kde.service: Main process exited, code=dumped, status=6/ABRT
+Dec 10 16:34:21 debian systemd[721]: plasma-xdg-desktop-portal-kde.service: Failed with result 'core-dump'.
+Dec 10 16:34:21 debian systemd[721]: Failed to start plasma-xdg-desktop-portal-kde.service - Xdg Desktop Portal For KDE.
+Dec 10 16:36:19 debian systemd[721]: Starting plasma-xdg-desktop-portal-kde.service - Xdg Desktop Portal For KDE...
+Dec 10 16:36:20 debian systemd[721]: Started plasma-xdg-desktop-portal-kde.service - Xdg Desktop Portal For KDE.
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/117-picker-live.png 
+> build · muse-ember-1.1-free
+No dialog visible — checking window list, backend log, and GPUI log to see where the request went.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000; date '+%H:%M:%S'; echo "DISPLAY=$DISPLAY"; for w in $(xdotool search --onlyvisible "" 2>/dev/null); do echo "WID $w: name='$(xdotool getwindowname $w 2>/dev/null)' geom=$(xdotool getwindowgeometry $w 2>/dev/null | grep Geometry)"; done | head -10; echo ---; grep -iE "inspected|picker|portal" /tmp/opencode/backend-v48.log | tail -3; tail -5 /tmp/opencode/gpui-run-v48.log; journalctl --user -u plasma-xdg-desktop-portal-kde.service --no-pager -n 6 2>&1 | tail -6; journalctl --user -u xdg-desktop-portal.service --no-pager --since "16:37:00" 2>&1 | tail -8
+16:38:01
+DISPLAY=:0
+WID 1943: name='' geom=  Geometry: 1920x1080
+WID 18874369: name='' geom=  Geometry: 1920x1080
+---
+                                                 ELF object binary architecture: AMD x86-64
+Dec 10 16:34:21 debian systemd[721]: plasma-xdg-desktop-portal-kde.service: Main process exited, code=dumped, status=6/ABRT
+Dec 10 16:34:21 debian systemd[721]: plasma-xdg-desktop-portal-kde.service: Failed with result 'core-dump'.
+Dec 10 16:34:21 debian systemd[721]: Failed to start plasma-xdg-desktop-portal-kde.service - Xdg Desktop Portal For KDE.
+Dec 10 16:36:19 debian systemd[721]: Starting plasma-xdg-desktop-portal-kde.service - Xdg Desktop Portal For KDE...
+Dec 10 16:36:20 debian systemd[721]: Started plasma-xdg-desktop-portal-kde.service - Xdg Desktop Portal For KDE.
+-- No entries --
+> build · muse-ember-1.1-free
+No dialog window exists — the click likely didn't land (DISPLAY unset in that shell). Re-clicking with DISPLAY explicitly set.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000; date '+%H:%M:%S'; xdotool mousemove 1070 680 click 1; echo "click exit:$?"; sleep 8; for w in $(xdotool search --onlyvisible "" 2>/dev/null); do echo "WID $w: name='$(xdotool getwindowname $w 2>/dev/null)' geom=$(xdotool getwindowgeometry $w 2>/dev/null | grep Geometry)"; done; import -display :0 -window root /tmp/opencode/v48-picker2.png; echo shot-done
+16:38:07
+click exit:0
+WID 1943: name='' geom=  Geometry: 1920x1080
+WID 18874369: name='' geom=  Geometry: 1920x1080
+shot-done
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v48-picker2.png 
+> build · muse-ember-1.1-free
+Click confirmed but no dialog — reading the v47 picker implementation for the failure mode.
+[0m$ [0mexport DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000; ls -l /run/user/1000/bus 2>&1; grep -rn "prompt_for_paths\|FileChooser\|ashpd\|open_file\|OpenDirectory\|directory" gpui-app/src/*.rs gpui-app/Cargo.toml | head -20
+srw-rw-rw- 1 niraj niraj 0 Dec  9 22:27 /run/user/1000/bus
+gpui-app/src/bridge.rs:87:        return Err(format!("not a directory: {root}"));
+gpui-app/src/screens.rs:32:/// import uses gpui-fast `prompt_for_paths` (Linux = ashpd
+gpui-app/src/screens.rs:132:                    let rx = cx.prompt_for_paths(PathPromptOptions {
+gpui-app/src/screens.rs:188:                    let rx = cx.prompt_for_paths(PathPromptOptions {
+> build · muse-ember-1.1-free
+[0m→ [0mRead gpui-app/src/screens.rs [90m[offset=25, limit=210][0m
+> build · muse-ember-1.1-free
+Picker code looks correct. Tracing live: journal-follow on portal units while clicking, and checking where `import_status` renders in empty state.
+[0m$ [0mexport DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000; grep -n "import_status" gpui-app/src/screens.rs | head -8; grep -n "on_click.*drop\|Click to select" gpui-app/src/screens.rs | head -5; (timeout 30 journalctl --user -f -u xdg-desktop-portal.service -u plasma-xdg-desktop-portal-kde.service -u xdg-desktop-portal-gtk.service --no-pager > /tmp/opencode/portal-live.log 2>&1 & echo "journal-follow started"); sleep 2; xdotool mousemove 1070 680 click 1; sleep 10; echo "=== windows ==="; for w in $(xdotool search --onlyvisible "" 2>/dev/null); do echo "WID $w: name='$(xdotool getwindowname $w 2>/dev/null)'"; done; import -display :0 -window root /tmp/opencode/v48-picker3.png; echo "=== portal journal ==="; cat /tmp/opencode/portal-live.log | head -20
+58:            view.import_status = format!(
+64:                    view.import_status = format!(
+75:                    view.import_status = format!("folder import unavailable: {e}");
+81:        view.import_status = format!(
+129:                    this.import_status =
+159:                                    view.import_status = format!(
+166:                                    view.import_status =
+185:                    this.import_status =
+7://! (radius 24) dropzone with icon + "Drag & Drop / Or / Click to select media".
+journal-follow started
+=== windows ===
+WID 1943: name=''
+WID 18874369: name=''
+=== portal journal ===
+Dec 10 16:35:54 debian systemd[721]: Starting xdg-desktop-portal-gtk.service - Portal service (GTK/GNOME implementation)...
+Dec 10 16:35:54 debian systemd[721]: Started xdg-desktop-portal-gtk.service - Portal service (GTK/GNOME implementation).
+Dec 10 16:36:19 debian xdg-desktop-por[833105]: Failed to create file chooser proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.kde: Failed to activate service 'org.freedesktop.impl.portal.desktop.kde': timed out (service_start_timeout=120000ms)
+Dec 10 16:36:19 debian xdg-desktop-por[833105]: No skeleton to export
+Dec 10 16:36:19 debian systemd[721]: Starting plasma-xdg-desktop-portal-kde.service - Xdg Desktop Portal For KDE...
+Dec 10 16:36:20 debian systemd[721]: Started plasma-xdg-desktop-portal-kde.service - Xdg Desktop Portal For KDE.
+Dec 10 16:36:20 debian xdg-desktop-portal[833105]: pw.conf: can't load config client.conf: No such file or directory
+Dec 10 16:36:20 debian xdg-desktop-portal[833105]: pw.conf: can't load default config client.conf: No such file or directory
+Dec 10 16:36:20 debian xdg-desktop-por[833105]: Failed connect to PipeWire: Couldn't create PipeWire context
+Dec 10 16:36:20 debian systemd[721]: Started xdg-desktop-portal.service - Portal service.
+> build · muse-ember-1.1-free
+Main portal lost its FileChooser proxy during the restart race ("No skeleton to export"). Restarting it now that backends are stable, then verifying the interface exists.
+[0m$ [0mexport DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000; date '+%H:%M:%S'; echo "== before: FileChooser introspect =="; busctl --user introspect org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop org.freedesktop.portal.FileChooser 2>&1 | head -6; echo "== restart main portal =="; systemctl --user restart xdg-desktop-portal.service 2>&1; echo "exit:$?"; sleep 6; systemctl --user status xdg-desktop-portal.service --no-pager 2>&1 | head -5; echo "== after: introspect =="; busctl --user introspect org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop org.freedesktop.portal.FileChooser 2>&1 | head -8
+16:39:09
+== before: FileChooser introspect ==
+NAME TYPE SIGNATURE RESULT/VALUE FLAGS
+== restart main portal ==
+exit:0
+● xdg-desktop-portal.service - Portal service
+     Loaded: loaded (/usr/lib/systemd/user/xdg-desktop-portal.service; static)
+     Active: active (running) since Thu 2026-12-10 16:39:09 +0545; 6s ago
+   Main PID: 835364 (xdg-desktop-por)
+      Tasks: 6 (limit: 18891)
+== after: introspect ==
+NAME                               TYPE      SIGNATURE RESULT/VALUE FLAGS
+.OpenFile                          method    ssa{sv}   o            -
+.SaveFile                          method    ssa{sv}   o            -
+.SaveFiles                         method    ssa{sv}   o            -
+.version                           property  u         3            emits-change
+> build · muse-ember-1.1-free
+FileChooser interface now exported (`OpenFile` present). Re-clicking Import folder — dialog should appear.
+[0m$ [0mexport DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000; date '+%H:%M:%S'; xdotool mousemove 1070 680 click 1; sleep 10; for w in $(xdotool search --onlyvisible "" 2>/dev/null); do echo "WID $w: name='$(xdotool getwindowname $w 2>/dev/null)' geom=$(xdotool getwindowgeometry $w 2>/dev/null | grep Geometry)"; done; import -display :0 -window root docs/gpui-migration/screens/after/117-picker-live.png; echo "shot117 $(date '+%H:%M:%S')"
+16:39:20
+WID 1943: name='' geom=  Geometry: 1920x1080
+WID 18874369: name='' geom=  Geometry: 1920x1080
+WID 12582927: name='Open Folder — Portal' geom=  Geometry: 980x600
+shot117 16:39:30
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/117-picker-live.png 
+> build · muse-ember-1.1-free
+Real portal dialog captured (117) — but the 15s picker timeout will ignore late picks. Closing it and redoing with fast scripted navigation inside the window.
+[0m$ [0mexport DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000; date '+%H:%M:%S'; xdotool mousemove 1385 772 click 1; sleep 2; xdotool mousemove 1070 680 click 1; sleep 4; xdotool mousemove 660 734 click 1; sleep 1; xdotool key ctrl+a; xdotool type --delay 30 "/tmp/opencode/portal-test"; sleep 1; xdotool key Return; sleep 2; import -display :0 -window root /tmp/opencode/v48-picker-nav.png; echo "nav shot $(date '+%H:%M:%S')"
+16:39:45
+nav shot 16:39:56
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v48-picker-nav.png 
+> build · muse-ember-1.1-free
+portal-test selected — clicking OK immediately (inside the 15s window).
+[0m$ [0mexport DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000; date '+%H:%M:%S'; xdotool mousemove 1295 772 click 1; sleep 8; grep -iE "inspected" /tmp/opencode/backend-v48.log | tail -2; import -display :0 -window root /tmp/opencode/v48-after-pick.png; echo "shot $(date '+%H:%M:%S')"
+16:40:05
+shot 16:40:14
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v48-after-pick.png 
+> build · muse-ember-1.1-free
+Selection landed ~3s after the 15s timeout — ignored by design. Retrying with a single fast scripted sequence (no reads in between).
+[0m$ [0mexport DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000; date '+%H:%M:%S'; xdotool mousemove 1070 680 click 1; sleep 5; xdotool mousemove 660 734 click 1; xdotool key ctrl+a; xdotool type --delay 10 "/tmp/opencode/portal-test"; xdotool key Return; sleep 1; xdotool mousemove 1295 772 click 1; sleep 8; date '+%H:%M:%S'; grep -iE "inspected" /tmp/opencode/backend-v48.log | tail -2; import -display :0 -window root /tmp/opencode/v48-after-pick2.png; echo done
+16:40:25
+16:40:39
+done
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v48-after-pick2.png 
+> build · muse-ember-1.1-free
+Still empty — checking portal journals at 16:40 to see if the request completed or the race was lost again.
+[0m$ [0mexport DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000; date '+%H:%M:%S'; echo "=== main portal since 16:40 ==="; journalctl --user -u xdg-desktop-portal.service --no-pager --since "16:40:00" 2>&1 | tail -12; echo "=== kde portal since 16:40 ==="; journalctl --user -u plasma-xdg-desktop-portal-kde.service --no-pager --since "16:40:00" 2>&1 | tail -12; echo "=== gtk portal since 16:40 ==="; journalctl --user -u xdg-desktop-portal-gtk.service --no-pager --since "16:40:00" 2>&1 | tail -8; echo "=== backend log tail ==="; tail -4 /tmp/opencode/backend-v48.log | cut -c1-190
+16:41:04
+=== main portal since 16:40 ===
+-- No entries --
+=== kde portal since 16:40 ===
+-- No entries --
+=== gtk portal since 16:40 ===
+-- No entries --
+=== backend log tail ===
+[2026-12-10][10:52:07][INFO][compressO::core::hardware_encoder] [hardware encoder] available: []
+[2026-12-10][10:52:09][INFO][compressO::sys::cli_ops] [cli] Listed 0 of 0 history entries
+[2026-12-10][10:52:09][INFO][compressO::sys::cli_ops] [cli] Reported queue status (0 items, paused=false)
+[2026-12-10][10:52:09][INFO][compressO::sys::cli_ops] [cli] Read domain settings
+> build · muse-ember-1.1-free
+Portal backends don't log requests — dialog appearance itself is the proof; the 15s GPUI timeout is now the blocker for a human-paced pick. Bumping picker timeout 15s→60s (gpui-app only, logged), rebuilding, then picking at human pace.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 16:41 — v48 item 1 diagnosis complete: (1) GTK portal backend exit1 "cannot open display" — systemd --user env has no DISPLAY; (2) plasma-xdg-desktop-portal-kde.service MASKED by user symlink (Nov 26); (3) no portals.conf; (4) KDE backend then aborted in Qt platform integration (no display); (5) main portal FileChooser proxy failed in restart race ("No skeleton"), fixed by second restart. Reversible fixes applied in order: systemctl --user unmask plasma-xdg-desktop-portal-kde.service; set-environment DISPLAY=:0 XDG_CURRENT_DESKTOP=KDE; reset-failed; restart xdg-desktop-portal (x2). Result: main+kde+gtk all active, FileChooser OpenFile exported (busctl verified), REAL dialog appeared on GPUI Import folder (117-picker-live.png, "Open Folder — Portal"). Remaining GPUI-side blocker: v47 picker timeout 15s expires before human/scripted navigation completes (selection ignored, fallback status-only). Fix (gpui-app only, logged BEFORE): spawn_portal_timeout 15s -> 60s.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 16:41 — v48 item 1: portal backend FIXED (unmask kde unit + user env DISPLAY/XDG_CURRENT_DESKTOP + portal restarts; dialog live, 117). GPUI picker timeout 15s->60s (human navigation window; tradeoff: slower env fallback when portal absent, logged).
+EOF
+kill 834190 2>/dev/null; echo killed-old-gpui
+16:41:14
+killed-old-gpui
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -85,18 +85,21 @@
+         spawn_inspect(view, paths);
+     }
+ }
+ 
+-/// 15s picker timeout (v47): std-thread sleeper polled by the
+-/// stream-timer loop (the cx.spawn-from-listener timer variant
+-/// never completed in live tests — see ledger). On expiry the
+-/// poll runs the env fallback and late portal responses are
+-/// ignored via portal_pending.
++/// 60s picker timeout (v47: 15s; v48: raised — with a WORKING
++/// portal backend a human needs >15s to navigate the dialog,
++/// and late responses were being ignored): std-thread sleeper
++/// polled by the stream-timer loop (the cx.spawn-from-listener
++/// timer variant never completed in live tests — see ledger).
++/// On expiry the poll runs the env fallback and late portal
++/// responses are ignored via portal_pending. Tradeoff: when
++/// no portal backend exists at all, env fallback now waits 60s.
+ pub(crate) fn spawn_portal_timeout(view: &mut AppView) {
+     let (tx, rx) = std::sync::mpsc::channel();
+     view.portal_timeout_rx = Some(rx);
+     std::thread::spawn(move || {
+-        std::thread::sleep(std::time::Duration::from_secs(15));
++        std::thread::sleep(std::time::Duration::from_secs(60));
+         let _ = tx.send(());
+     });
+ }
+ 
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; sleep 8; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --offline --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build99-v48.log | grep -E "^error|Finished" -A5 | head -12; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+16:41:25
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 4.41s
+EXIT:0
+END 16:41:37
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000; date '+%H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 XDG_CURRENT_DESKTOP=KDE COMPRESSO_DATA_DIR=/tmp/opencode/v48-xdg/com.compresso.app setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run-v48b.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 10; xdotool mousemove 1070 680 click 1; sleep 8; import -display :0 -window root /tmp/opencode/v48-dialog2.png; echo "shot $(date '+%H:%M:%S')"; for w in $(xdotool search --onlyvisible "" 2>/dev/null); do echo "WID $w: '$(xdotool getwindowname $w 2>/dev/null)'"; done
+16:41:43
+APP_PID:837212
+shot 16:42:01
+WID 1943: ''
+WID 18874369: ''
+WID 12583014: 'Open Folder — Portal'
+> build · muse-ember-1.1-free
+Dialog open. Navigating to portal-test and confirming.
+[0m$ [0mexport DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000; date '+%H:%M:%S'; xdotool mousemove 660 734 click 1; sleep 1; xdotool key ctrl+a; xdotool type --delay 20 "/tmp/opencode/portal-test"; xdotool key Return; sleep 2; xdotool mousemove 1295 772 click 1; sleep 8; grep -iE "inspected" /tmp/opencode/backend-v48.log | tail -2; import -display :0 -window root /tmp/opencode/v48-after-pick3.png; echo "shot $(date '+%H:%M:%S')"
+16:42:06
+shot 16:42:18
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v48-after-pick3.png 
+> build · muse-ember-1.1-free
+Dialog confirmed but no rows and status invisible in empty state. Reading the folder-response handler remainder to find the drop point.
+[0m$ [0mgrep -n "import_status" gpui-app/src/screens.rs gpui-app/src/main.rs | grep -v "format!" | head; grep -n "fn collect_media_paths" -A25 gpui-app/src/bridge.rs | head -30
+gpui-app/src/screens.rs:132:                    this.import_status =
+gpui-app/src/screens.rs:169:                                    view.import_status =
+gpui-app/src/screens.rs:188:                    this.import_status =
+gpui-app/src/screens.rs:227:                                                    view.import_status =
+gpui-app/src/screens.rs:253:                                    view.import_status =
+gpui-app/src/screens.rs:272:                            this.import_status =
+gpui-app/src/main.rs:405:    pub import_status: String,
+gpui-app/src/main.rs:859:            import_status: String::new(),
+gpui-app/src/main.rs:1819:                    self.import_status =
+gpui-app/src/main.rs:2097:            self.import_status =
+84:pub fn collect_media_paths(root: &str) -> Result<(Vec<String>, usize), String> {
+85-    let root_path = std::path::Path::new(root);
+86-    if !root_path.is_dir() {
+87-        return Err(format!("not a directory: {root}"));
+88-    }
+89-    let mut kept: Vec<String> = Vec::new();
+90-    let mut seen: usize = 0;
+91-    let mut stack = vec![root_path.to_path_buf()];
+92-    while let Some(dir) = stack.pop() {
+93-        let rd = std::fs::read_dir(&dir).map_err(|e| format!("read_dir {}: {e}", dir.display()))?;
+94-        for entry in rd.flatten() {
+95-            let p = entry.path();
+96-            if p.is_dir() {
+97-                stack.push(p);
+98-            } else if p.is_file() {
+99-                seen += 1;
+100-                if is_supported_media_path(&p) {
+101-                    kept.push(p.to_string_lossy().into_owned());
+102-                }
+103-            }
+104-        }
+105-    }
+106-    kept.sort();
+107-    Ok((kept, seen))
+108-}
+109-
+[0m→ [0mRead gpui-app/src/screens.rs [90m[offset=233, limit=45][0m
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rn "import_status" gpui-app/src/ | grep -v "this.import_status\|view.import_status\|self.import_status\|pub import_status\|import_status:" | head; sed -n '1810,1830p' gpui-app/src/main.rs; sed -n '2090,2110p' gpui-app/src/main.rs
+.map(|a| a.len())
+                        .unwrap_or(0);
+                    self.import_status = format!(
+                        "bridge inspect ok: {} file(s) probed live ({} unsupported) — dummy rows replaced",
+                        self.files.len(),
+                        unsupported
+                    );
+                }
+                (BridgeOpKind::InspectFiles, Err(e)) => {
+                    self.import_status =
+                        format!("bridge inspect unavailable: {e} — dummy rows kept");
+                }
+                (BridgeOpKind::PresetApply, Ok(v)) => {
+                    // v29 item 3: preset applied + verified by re-read.
+                    let preset = v.get("preset").cloned().unwrap_or(v.clone());
+                    let name = preset
+                        .get("name")
+                        .and_then(|n| n.as_str())
+                        .unwrap_or("(unnamed)")
+                        .to_string();
+                    let media = preset
+            }
+            cx.notify();
+        }
+        // Open-with argv auto-import (v46 item 2): first free
+        // single-op slot (before PrepPoll so it is not starved).
+        if !self.argv_import_pending.is_empty() && self.bridge_op_rx.is_none() {
+            let paths = std::mem::take(&mut self.argv_import_pending);
+            self.import_status =
+                format!("pending import (argv/portal-fallback): inspecting {} path(s) via bridge…", paths.len());
+            crate::bridge::spawn_bridge_op(
+                self,
+                crate::bridge::BridgeOpKind::InspectFiles,
+                move || crate::bridge::inspect_via_bridge(paths),
+            );
+            cx.notify();
+        }
+        // Preparation surface (v44): keep polling hello tools
+        // status until ready (single-slot op; the 8ms timer wakes
+        // renders while an op is in flight, this respawns it).
+        if !self.prep_ready && self.bridge_op_rx.is_none() {
+            crate::bridge::spawn_bridge_op(
+> build · muse-ember-1.1-free
+`import_status` is assigned everywhere but rendered nowhere — that's why outcomes are invisible. Finding the button call sites to render it.
+[0m$ [0mgrep -rn "import_button(" gpui-app/src/*.rs | head; grep -n "fn render" gpui-app/src/screens.rs | head -5; sed -n '1,24p' gpui-app/src/screens.rs
+gpui-app/src/screens.rs:120:fn import_button(cx: &mut Context<AppView>) -> AnyElement {
+gpui-app/src/screens.rs:696:                        .child(import_button(cx)),
+gpui-app/src/screens.rs:785:            .child(import_button(cx))
+//! Main compression screen skeleton (Milestone 5 + v2 item 1 interactivity).
+//!
+//! Layout shape mirrors `src/routes/(root)/ui/MediaConfig.tsx` (read-only):
+//! left section = preview/dropzone + media list; right section = Output
+//! Settings title, settings controls, Compress actions pinned at bottom.
+//! Empty state mirrors `src/routes/(root)/index.tsx`: a DashedBorder
+//! (radius 24) dropzone with icon + "Drag & Drop / Or / Click to select media".
+//! Dummy data only; the `adapter` trait is a stub with no backend calls.
+
+use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::checkbox::Checkbox;
+use gpui_kit::component::label::Label;
+use gpui_kit::component::progress::Progress;
+use gpui_kit::component::select::Select;
+use gpui_kit::component::slider::Slider;
+use gpui_kit::prelude::*;
+use gpui_kit::*;
+use gpui_kit::component::WindowExt;
+
+use crate::adapter::CompressoAdapter;
+use crate::i18n::t;
+use crate::{AppView, CompressState, EXTENSIONS};
+
+/// Greyscale surface approximating Tailwind zinc (`l` ≈ lightness):
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '680,705p' gpui-app/src/screens.rs; echo ===; sed -n '775,795p' gpui-app/src/screens.rs; grep -n "fn render_empty\|fn render_batch\|fn main_screen\|pub fn render" gpui-app/src/screens.rs | head -6
+.justify_center()
+                .child(
+                    div()
+                        .rounded(px(24.0))
+                        .border_1()
+                        .border_color(zinc(0.75))
+                        .border_dashed()
+                        .p(px(40.0))
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .gap_2()
+                        .child(Label::new("+").text_size(px(28.0)))
+                        .child(Label::new(t("home.dragAndDrop")))
+                        .child(Label::new(t("home.or")))
+                        .child(Label::new(t("home.clickToSelect")))
+                        .child(import_button(cx)),
+                ),
+        )
+        .child(
+            div()
+                .absolute()
+                .left(px(12.0))
+                .bottom(px(12.0))
+                .child(
+                    Button::new("main-gear")
+===
+            .child(stat_block("Size Saved", &format!("{} ({pct:.2}%)", fmt_size(saved as f64))))
+            .child(Button::new("batch-saved").primary().label("Saved"))
+            .child(Button::new("batch-folder").label("Folder").on_click(cx.listener(|this, _e, _w, cx| {
+                this.save_status = "folder: spike no-op — real app opens the save folder (logged)".into();
+                cx.notify();
+            })))
+    } else {
+        div().flex().flex_row().gap_4().items_end().mt(px(12.0))
+            .child(stat_block("Media", &view.files.len().to_string()))
+            .child(stat_block("Input Size", &fmt_size(view.files.iter().map(|f| size_bytes(&f.size)).sum())))
+            .child(import_button(cx))
+    };
+    let left = div()
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .flex_col()
+        .min_h_0()
+        .child(tabs)
+        .child(
+            div()
+558:pub fn main_screen(view: &mut AppView, cx: &mut Context<AppView>) -> AnyElement {
+> build · muse-ember-1.1-free
+Rendering `import_status` under the import buttons (both empty-state and batch footer) — diagnostic visibility fix.
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -692,9 +692,12 @@
+                         .child(Label::new("+").text_size(px(28.0)))
+                         .child(Label::new(t("home.dragAndDrop")))
+                         .child(Label::new(t("home.or")))
+                         .child(Label::new(t("home.clickToSelect")))
+-                        .child(import_button(cx)),
++                        .child(import_button(cx))
++                        .when(!view.import_status.is_empty(), |d| {
++                            d.child(Label::new(view.import_status.clone()))
++                        }),
+                 ),
+         )
+         .child(
+             div()
+
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -784,9 +784,17 @@
+     } else {
+         div().flex().flex_row().gap_4().items_end().mt(px(12.0))
+             .child(stat_block("Media", &view.files.len().to_string()))
+             .child(stat_block("Input Size", &fmt_size(view.files.iter().map(|f| size_bytes(&f.size)).sum())))
+-            .child(import_button(cx))
++            .child(
++                div()
++                    .flex()
++                    .flex_col()
++                    .child(import_button(cx))
++                    .when(!view.import_status.is_empty(), |d| {
++                        d.child(Label::new(view.import_status.clone()))
++                    }),
++            )
+     };
+     let left = div()
+         .flex_1()
+         .min_w_0()
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 16:43 — v48 item 1 continued: two scripted picks with working portal still produced no rows and no Inspected log; root cause invisible because import_status was assigned but never rendered. Fix (gpui-app only): render import_status under import buttons (empty dropzone + batch footer). Rebuild + repick to read the exact outcome (cancelled/err/walk).
+EOF
+kill 837212 2>/dev/null; sleep 2; sleep 6; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --offline --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build100-v48.log | grep -E "^error|Finished" -A5 | head -12; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+16:43:05
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 4.00s
+EXIT:0
+END 16:43:17
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000; date '+%H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 XDG_CURRENT_DESKTOP=KDE COMPRESSO_DATA_DIR=/tmp/opencode/v48-xdg/com.compresso.app setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run-v48c.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 10; xdotool mousemove 1070 680 click 1; sleep 8; xdotool mousemove 660 734 click 1; sleep 1; xdotool key ctrl+a; xdotool type --delay 20 "/tmp/opencode/portal-test"; xdotool key Return; sleep 2; xdotool mousemove 1295 772 click 1; sleep 8; import -display :0 -window root /tmp/opencode/v48-after-pick4.png; grep -i inspected /tmp/opencode/backend-v48.log | tail -1; echo "done $(date '+%H:%M:%S')"
+16:43:22
+APP_PID:838507
+done 16:43:52
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v48-after-pick4.png 
+> build · muse-ember-1.1-free
+Status visible now: still "picker opening…" after OK — response not delivered yet. Waiting out the 60s timeout to read the exact outcome.
+[0m$ [0mexport DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000; date '+%H:%M:%S'; sleep 45; import -display :0 -window root /tmp/opencode/v48-after-timeout.png; grep -i inspected /tmp/opencode/backend-v48.log | tail -1; echo done
+16:44:08
+done
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v48-after-timeout.png 
+> build · muse-ember-1.1-free
+Timeout fired with the hardcoded v47 reason — ashpd response never resolved in blind attempts. Retrying window-aware: poll for the dialog, activate it, click by its actual geometry.
+[0m$ [0mexport DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000; date '+%H:%M:%S'; xdotool mousemove 1070 680 click 1; WID=""; for i in $(seq 1 25); do WID=$(xdotool search --name "Open Folder" 2>/dev/null | head -1); [ -n "$WID" ] && break; sleep 1; done; echo "dialog WID=$WID after ${i}s"; if [ -n "$WID" ]; then xdotool windowactivate $WID; sleep 1; GEO=$(xdotool getwindowgeometry $WID); echo "$GEO"; X=$(echo "$GEO" | awk '/Position/{print $2}' | tr -d ','); Y=$(echo "$GEO" | awk '/Position/{print $3}'); echo "dialog at $X,$Y"; LX=$((X+200)); LY=$((Y+534)); OX=$((X+835)); OY=$((Y+572)); echo "location ($LX,$LY) OK ($OX,$OY)"; xdotool mousemove $LX $LY click 1; sleep 1; xdotool key ctrl+a; xdotool type --delay 15 "/tmp/opencode/portal-test"; xdotool key Return; sleep 2; xdotool mousemove $OX $OY click 1; sleep 8; fi; import -display :0 -window root /tmp/opencode/v48-after-pick5.png; grep -i inspected /tmp/opencode/backend-v48.log | tail -1; echo "done $(date '+%H:%M:%S')"
+16:45:09
+dialog WID=12583088 after 1s
+Your windowmanager claims not to support _NET_ACTIVE_WINDOW, so the attempt to activate the window was aborted.
+xdo_activate_window on window:12583088 reported an error
+Window 12583088
+  Position: 0,0 (screen: 0)
+  Geometry: 640x480
+dialog at 00,(screen:
+/bin/bash: line 1: (screen:: missing `)' (error token is ":")
+> build · muse-ember-1.1-free
+Geometry parse failed; checking current screen state directly.
+[0m$ [0mexport DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000; import -display :0 -window root /tmp/opencode/v48-state-now.png; for w in $(xdotool search --onlyvisible "" 2>/dev/null); do echo "WID $w: name='$(xdotool getwindowname $w 2>/dev/null)' geom=$(xdotool getwindowgeometry --shell $w 2>/dev/null | tr '\n' ' ')"; done
+WID 1943: name='' geom=WINDOW=1943 X=0 Y=0 WIDTH=1920 HEIGHT=1080 SCREEN=0 
+WID 18874369: name='' geom=WINDOW=18874369 X=2 Y=0 WIDTH=1920 HEIGHT=1080 SCREEN=0 
+WID 12583090: name='Open Folder — Portal' geom=WINDOW=12583090 X=460 Y=200 WIDTH=980 HEIGHT=600 SCREEN=0
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v48-state-now.png 
+> build · muse-ember-1.1-free
+Dialog live with ~30s of timeout left — navigating and confirming in one fast sequence.
+[0m$ [0mexport DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000; date '+%H:%M:%S'; xdotool mousemove 660 734 click 1; sleep 1; xdotool key ctrl+a; xdotool type --delay 10 "/tmp/opencode/portal-test"; xdotool key Return; sleep 2; import -display :0 -window root /tmp/opencode/v48-nav2.png; echo "nav $(date '+%H:%M:%S')"
+16:45:27
+nav 16:45:31
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v48-nav2.png 
+> build · muse-ember-1.1-free
+Selected. Clicking OK now, then checking rows + backend log.
+[0m$ [0mexport DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000; date '+%H:%M:%S'; xdotool mousemove 1295 772 click 1; sleep 10; grep -i inspected /tmp/opencode/backend-v48.log | tail -2; import -display :0 -window root /tmp/opencode/v48-after-pick6.png; echo done
+16:45:40
+done
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v48-after-pick6.png 
+> build · muse-ember-1.1-free
+Definitive: dialog confirmed with correct selection, yet GPUI never receives the response (status stuck "opening…"). Inspecting gpui-fast's `prompt_for_paths` implementation for a poll-based fix.
+[0m$ [0mls ~/.cargo/registry/src/*/gpui-fast-*/src/ 2>/dev/null | head; grep -rn "prompt_for_paths" ~/.cargo/registry/src/*/gpui-fast-*/src/ 2>/dev/null | head -8; grep -rn "fn prompt_for_paths" -A30 ~/.cargo/registry/src/*/gpui-macros-*/src/ ~/.cargo/registry/src/*/gpui-*/src/platform/*.rs 2>/dev/null | head -40
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/:
+_accessibility.rs
+action.rs
+app
+app.rs
+arena.rs
+asset_cache.rs
+assets.rs
+bench.rs
+bounds_tree.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/visual_test.rs:152:    fn prompt_for_paths(
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/test/platform.rs:314:    pub(crate) fn did_prompt_for_paths(&self) -> bool {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/test/platform.rs:640:    fn prompt_for_paths(
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/test/platform.rs:654:    fn prompt_for_paths(
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform.rs:486:    fn prompt_for_paths(
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs:2296:    pub fn prompt_for_paths(
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs:2300:        self.platform.prompt_for_paths(options)
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app/test_context.rs:419:    /// Simulates responding to a `prompt_for_paths` ("Open") dialog.
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/visual_test.rs:152:    fn prompt_for_paths(
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/visual_test.rs-153-        &self,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/visual_test.rs-154-        _options: PathPromptOptions,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/visual_test.rs-155-    ) -> oneshot::Receiver<Result<Option<Vec<PathBuf>>>> {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/visual_test.rs-156-        let (tx, rx) = oneshot::channel();
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/visual_test.rs-157-        tx.send(Ok(None)).ok();
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/visual_test.rs-158-        rx
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/visual_test.rs-159-    }
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/visual_test.rs-160-
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/visual_test.rs-161-    fn prompt_for_new_path(
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/visual_test.rs-162-        &self,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/visual_test.rs-163-        _directory: &Path,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/visual_test.rs-164-        _suggested_name: Option<&str>,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/visual_test.rs-165-    ) -> oneshot::Receiver<Result<Option<PathBuf>>> {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/visual_test.rs-166-        let (tx, rx) = oneshot::channel();
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/visual_test.rs-167-        tx.send(Ok(None)).ok();
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/visual_test.rs-168-        rx
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/visual_test.rs-169-    }
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/visual_test.rs-170-
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/visual_test.rs-171-    fn can_select_mixed_files_and_dirs(&self) -> bool {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/visual_test.rs-172-        true
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/visual_test.rs-173-    }
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/visual_test.rs-174-
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/visual_test.rs-175-    fn reveal_path(&self, path: &Path) {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/visual_test.rs-176-        self.platform.reveal_path(path)
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/visual_test.rs-177-    }
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/visual_test.rs-178-
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/visual_test.rs-179-    fn open_with_system(&self, path: &Path) {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/visual_test.rs-180-        self.platform.open_with_system(path)
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/visual_test.rs-181-    }
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/visual_test.rs-182-
+--
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-pre-0.3.16/src/platform/visual_test.rs:152:    fn prompt_for_paths(
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-pre-0.3.16/src/platform/visual_test.rs-153-        &self,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-pre-0.3.16/src/platform/visual_test.rs-154-        _options: PathPromptOptions,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-pre-0.3.16/src/platform/visual_test.rs-155-    ) -> oneshot::Receiver<Result<Option<Vec<PathBuf>>>> {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-pre-0.3.16/src/platform/visual_test.rs-156-        let (tx, rx) = oneshot::channel();
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-pre-0.3.16/src/platform/visual_test.rs-157-        tx.send(Ok(None)).ok();
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-pre-0.3.16/src/platform/visual_test.rs-158-        rx
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-pre-0.3.16/src/platform/visual_test.rs-159-    }
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rn "prompt_for_paths" ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/linux/ 2>/dev/null | head -5; grep -rln "ashpd" ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/ 2>/dev/null | head -5; grep -rn "OpenFileRequest\|open_file" ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/linux/x11/*.rs 2>/dev/null | head -8
+(no output)
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rln "prompt_for_paths" ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/ 2>/dev/null; ls ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/; grep -rn "fn prompt_for_paths" ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-pre-0.3.16/src/platform/linux/ 2>/dev/null | head -5
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/visual_test.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform/test/platform.rs
+app_menu.rs
+keyboard.rs
+keystroke.rs
+layer_shell.rs
+platform_info.rs
+popup.rs
+scap_screen_capture.rs
+test
+test.rs
+threaded_dispatcher.rs
+visual_test.rs
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rln "ashpd" ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-*/src/ 2>/dev/null | head -6; echo ---; grep -rn "prompt_for_paths" ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-pre-0.3.16/src/platform.rs 2>/dev/null | head -3; ls ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ | grep -E "^gpui" | head -10
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-base-0.13.0/src/reduce_motion.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-linux-0.1.22/src/linux/x11/client.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-linux-0.1.22/src/linux/display_connection.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-linux-0.1.22/src/linux/xdg_desktop_portal.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-linux-0.1.22/src/linux/platform.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-linux-0.1.22/src/linux/power.rs
+---
+485:    fn prompt_for_paths(
+gpui-base-0.13.0
+gpui-component-0.13.0
+gpui-component-macros-0.13.0
+gpui-fast-0.1.22
+gpui-fast-linux-0.1.22
+gpui-fast-macros-0.1.22
+gpui-fast-platform-0.1.22
+gpui-fast-scheduler-0.1.22
+gpui-fast-wgpu-0.1.22
+gpui-kit-0.13.0
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "prompt_for_paths" -A40 ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-linux-0.1.22/src/linux/platform.rs | head -55; echo ===PORTAL===; sed -n '1,80p' ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-linux-0.1.22/src/linux/xdg_desktop_portal.rs
+823:    fn prompt_for_paths(
+824-        &self,
+825-        options: PathPromptOptions,
+826-    ) -> oneshot::Receiver<Result<Option<Vec<PathBuf>>>> {
+827-        let (done_tx, done_rx) = oneshot::channel();
+828-
+829-        #[cfg(not(any(feature = "wayland", feature = "x11")))]
+830-        let _ = (done_tx.send(Ok(None)), options);
+831-
+832-        #[cfg(any(feature = "wayland", feature = "x11"))]
+833-        let identifier = self.connection.borrow().window_identifier();
+834-
+835-        #[cfg(any(feature = "wayland", feature = "x11"))]
+836-        self.foreground_executor()
+837-            .spawn(async move {
+838-                let title = if options.directories {
+839-                    "Open Folder"
+840-                } else {
+841-                    "Open File"
+842-                };
+843-
+844-                let request = match ashpd::desktop::file_chooser::OpenFileRequest::default()
+845-                    .identifier(identifier.await)
+846-                    .modal(true)
+847-                    .title(title)
+848-                    .accept_label(options.prompt.as_ref().map(gpui::SharedString::as_str))
+849-                    .multiple(options.multiple)
+850-                    .directory(options.directories)
+851-                    .send()
+852-                    .await
+853-                {
+854-                    Ok(request) => request,
+855-                    Err(err) => {
+856-                        let result = match err {
+857-                            ashpd::Error::PortalNotFound(_) => anyhow!(FILE_PICKER_PORTAL_MISSING),
+858-                            err => err.into(),
+859-                        };
+860-                        let _ = done_tx.send(Err(result));
+861-                        return;
+862-                    }
+863-                };
+===PORTAL===
+//! Provides a [calloop] event source from [XDG Desktop Portal] events
+//!
+//! This module uses the [ashpd] crate
+
+use ashpd::desktop::settings::{ColorScheme, Settings};
+use calloop::channel::{Channel, Sender};
+use calloop::{EventSource, Poll, PostAction, Readiness, Token, TokenFactory};
+use futures::future::BoxFuture;
+use smol::stream::StreamExt;
+
+use gpui::{BackgroundExecutor, Task, WindowAppearance};
+
+pub enum Event {
+    WindowAppearance(WindowAppearance),
+    #[cfg_attr(feature = "x11", allow(dead_code))]
+    CursorTheme(String),
+    #[cfg_attr(feature = "x11", allow(dead_code))]
+    CursorSize(u32),
+    ButtonLayout(String),
+    #[cfg_attr(feature = "x11", allow(dead_code))]
+    TextScaleFactor(f32),
+}
+
+/// Forwards desktop settings from the portal to the event loop.
+///
+/// Owns the task that listens to the portal, so removing the source from the loop cancels it and
+/// releases its D-Bus subscriptions.
+pub struct XDPEventSource {
+    channel: Channel<Event>,
+    _listener: Task<()>,
+}
+
+impl XDPEventSource {
+    pub fn new(executor: &BackgroundExecutor) -> Self {
+        let (sender, channel) = calloop::channel::channel();
+        let listener = executor.spawn(async move {
+            if let Err(error) = listen(sender).await {
+                log::debug!("stopped listening to desktop portal settings: {error:#}");
+            }
+        });
+        Self {
+            channel,
+            _listener: listener,
+        }
+    }
+}
+
+async fn listen(sender: Sender<Event>) -> anyhow::Result<()> {
+    let settings = Settings::new().await?;
+
+    if let Ok(initial_appearance) = settings.color_scheme().await {
+        sender.send(Event::WindowAppearance(
+            window_appearance_from_color_scheme(initial_appearance),
+        ))?;
+    }
+    if let Ok(initial_theme) = settings
+        .read::<String>("org.gnome.desktop.interface", "cursor-theme")
+        .await
+    {
+        sender.send(Event::CursorTheme(initial_theme))?;
+    }
+
+    // If u32 is used here, it throws invalid type error
+    if let Ok(initial_size) = settings
+        .read::<i32>("org.gnome.desktop.interface", "cursor-size")
+        .await
+    {
+        sender.send(Event::CursorSize(initial_size as u32))?;
+    }
+
+    if let Ok(initial_layout) = settings
+        .read::<String>("org.gnome.desktop.wm.preferences", "button-layout")
+        .await
+    {
+        sender.send(Event::ButtonLayout(initial_layout))?;
+    }
+
+    if let Ok(initial_scale) = settings
+        .read::<f64>("org.gnome.desktop.interface", "text-scaling-factor")
+        .await
+> build · muse-ember-1.1-free
+Impl uses `foreground_executor().spawn` + oneshot receiver; our `cx.spawn` completion never fires live (known v47 pattern). Checking the oneshot type path for a render-poll receiver fix.
+[0m$ [0mgrep -n "oneshot" ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-linux-0.1.22/src/linux/platform.rs | head -4; grep -rn "pub use.*oneshot\|pub mod oneshot" ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/util.rs ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/*.rs 2>/dev/null | head -5; grep -rn "mod oneshot\|use.*oneshot" ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs | head -5; sed -n '863,895p' ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-linux-0.1.22/src/linux/platform.rs
+30:use futures::channel::oneshot;
+310:    transition_waiter: RefCell<Option<oneshot::Sender<anyhow::Result<()>>>>,
+546:        let (sender, receiver) = oneshot::channel();
+649:        let (guard_tx, guard_rx) = oneshot::channel();
+20:use futures::{Future, FutureExt, channel::oneshot, future::LocalBoxFuture};
+                };
+
+                let result = match request.response() {
+                    Ok(response) => Ok(Some(
+                        response
+                            .uris()
+                            .iter()
+                            .filter_map(|uri: &ashpd::Uri| url::Url::parse(uri.as_str()).ok())
+                            .filter_map(|uri: url::Url| uri.to_file_path().ok())
+                            .collect::<Vec<_>>(),
+                    )),
+                    Err(ashpd::Error::Response(_)) => Ok(None),
+                    Err(e) => Err(e.into()),
+                };
+                let _ = done_tx.send(result);
+            })
+            .detach();
+        done_rx
+    }
+
+    fn prompt_for_new_path(
+        &self,
+        directory: &Path,
+        suggested_name: Option<&str>,
+    ) -> oneshot::Receiver<Result<Option<PathBuf>>> {
+        let (done_tx, done_rx) = oneshot::channel();
+
+        #[cfg(not(any(feature = "wayland", feature = "x11")))]
+        let _ = (done_tx.send(Ok(None)), directory, suggested_name);
+
+        #[cfg(any(feature = "wayland", feature = "x11"))]
+        let identifier = self.connection.borrow().window_identifier();
+> build · muse-ember-1.1-free
+Fix shape decided: background-executor forwarder → std mpsc → render-poll handling (same pattern as the working timeout poll). Reading the existing timeout poll site first.
+[0m$ [0mgrep -n "portal_timeout_rx\|portal_pending\|portal_pick_dirs\|portal_result" gpui-app/src/main.rs gpui-app/src/screens.rs | head -20; grep -n "portal_timeout_rx" -B3 -A18 gpui-app/src/main.rs | head -40
+gpui-app/src/main.rs:406:    pub portal_pick_dirs: bool,
+gpui-app/src/main.rs:407:    pub portal_pending: bool,
+gpui-app/src/main.rs:408:    pub portal_timeout_rx: Option<std::sync::mpsc::Receiver<()>>,
+gpui-app/src/main.rs:860:            portal_pick_dirs: false,
+gpui-app/src/main.rs:861:            portal_pending: false,
+gpui-app/src/main.rs:862:            portal_timeout_rx: None,
+gpui-app/src/screens.rs:55:    if view.portal_pick_dirs {
+gpui-app/src/screens.rs:95:/// responses are ignored via portal_pending. Tradeoff: when
+gpui-app/src/screens.rs:99:    view.portal_timeout_rx = Some(rx);
+gpui-app/src/screens.rs:130:                    this.portal_pick_dirs = false;
+gpui-app/src/screens.rs:131:                    this.portal_pending = true;
+gpui-app/src/screens.rs:145:                            if !view.portal_pending {
+gpui-app/src/screens.rs:150:                            view.portal_pending = false;
+gpui-app/src/screens.rs:186:                    this.portal_pick_dirs = true;
+gpui-app/src/screens.rs:187:                    this.portal_pending = true;
+gpui-app/src/screens.rs:201:                            if !view.portal_pending {
+gpui-app/src/screens.rs:206:                            view.portal_pending = false;
+405-    pub import_status: String,
+406-    pub portal_pick_dirs: bool,
+407-    pub portal_pending: bool,
+408:    pub portal_timeout_rx: Option<std::sync::mpsc::Receiver<()>>,
+409-    pub single_rx: Option<std::sync::mpsc::Receiver<(Vec<String>, bool)>>,
+410-    pub single_focus_pending: bool,
+411-    /// Open-with argv paths awaiting auto-inspect (v46 item 2).
+412-    pub argv_import_pending: Vec<String>,
+413-    pub compress_status: String,
+414-    pub compress_progress_rx: Option<std::sync::mpsc::Receiver<String>>,
+415-    pub compress_cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+416-    /// Parallel queue-op channel (v29 item 4): refresh/pause/clear
+417-    /// while a compress op occupies the main channel.
+418-    pub queue_op_rx: Option<std::sync::mpsc::Receiver<bridge::BridgeOpResult>>,
+419-    // Queue screen (v2 item 3)
+420-    pub queue_paused: bool,
+421-    /// Last bridge write-op result shown in the Queue header (v9).
+422-    pub queue_action_status: String,
+423-    /// Tray queue popover (v45): compact in-window queue panel,
+424-    /// header-toggle; Linux spike has no system tray icon.
+425-    pub show_tray_queue: bool,
+426-    pub tray_focus: gpui_kit::FocusHandle,
+--
+859-            import_status: String::new(),
+860-            portal_pick_dirs: false,
+861-            portal_pending: false,
+862:            portal_timeout_rx: None,
+863-            single_rx,
+864-            single_focus_pending: false,
+865-            argv_import_pending: crate::bridge::argv_import_paths(),
+866-            compress_status: String::new(),
+867-            compress_progress_rx: None,
+868-            compress_cancel: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+869-            queue_op_rx: None,
+870-            queue_paused: false,
+871-            queue_action_status: String::new(),
+872-            show_tray_queue: false,
+873-            tray_focus: cx.focus_handle(),
+874-            playhead: 0.25,
+875-            selected_block: 0,
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "portal_timeout" gpui-app/src/main.rs; sed -n "$(grep -n 'portal_timeout_rx' gpui-app/src/main.rs | grep -v 'pub \|None,$' | head -1 | cut -d: -f1),+0p" gpui-app/src/main.rs; awk '/portal_timeout_rx/{print NR": "$0}' gpui-app/src/main.rs
+408:    pub portal_timeout_rx: Option<std::sync::mpsc::Receiver<()>>,
+862:            portal_timeout_rx: None,
+sed: -e expression #1, char 1: unknown command: `,'
+408:     pub portal_timeout_rx: Option<std::sync::mpsc::Receiver<()>>,
+862:             portal_timeout_rx: None,
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rn "portal_timeout_rx\|timed out after" gpui-app/src/*.rs | head -12
+gpui-app/src/main.rs:408:    pub portal_timeout_rx: Option<std::sync::mpsc::Receiver<()>>,
+gpui-app/src/main.rs:862:            portal_timeout_rx: None,
+gpui-app/src/screens.rs:99:    view.portal_timeout_rx = Some(rx);
+gpui-app/src/stream.rs:839:                        .portal_timeout_rx
+gpui-app/src/stream.rs:844:                        view.portal_timeout_rx = None;
+gpui-app/src/stream.rs:849:                                "portal picker timed out after 15s — no backend dialog appeared (GTK portal backend exited status=1, KDE portal unit masked; journal 16:14)",
+> build · muse-ember-1.1-free
+[0m→ [0mRead gpui-app/src/stream.rs [90m[offset=820, limit=60][0m
+> build · muse-ember-1.1-free
+Poll site found (stream.rs timer, beside the timeout poll). Implementing: result channel field + `begin_portal_prompt` (background forwarder) + poll handling; removing the dead `cx.spawn` paths.
+[0m→ [0mRead gpui-app/src/screens.rs [90m[offset=117, limit=155][0m
+> build · muse-ember-1.1-free
+Implementing the poll-based portal response (field, helper, both buttons, stream poll) and fixing the stale 15s timeout text.
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -405,8 +405,10 @@
+     pub import_status: String,
+     pub portal_pick_dirs: bool,
+     pub portal_pending: bool,
+     pub portal_timeout_rx: Option<std::sync::mpsc::Receiver<()>>,
++    pub portal_result_rx:
++        Option<std::sync::mpsc::Receiver<Result<Option<Vec<String>>, String>>>,
+     pub single_rx: Option<std::sync::mpsc::Receiver<(Vec<String>, bool)>>,
+     pub single_focus_pending: bool,
+     /// Open-with argv paths awaiting auto-inspect (v46 item 2).
+     pub argv_import_pending: Vec<String>,
+
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -102,9 +102,9 @@
+         let _ = tx.send(());
+     });
+ }
+ 
+-fn spawn_inspect(view: &mut AppView, paths: Vec<String>) {
++pub(crate) fn spawn_inspect(view: &mut AppView, paths: Vec<String>) {
+     // Single-flight bridge slot may be busy (e.g. PrepPoll):
+     // queue into argv_import_pending, polled before PrepPoll
+     // respawn in render (main.rs) — never silently drop.
+     if view.bridge_op_rx.is_some() {
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -861,8 +861,9 @@
+             import_status: String::new(),
+             portal_pick_dirs: false,
+             portal_pending: false,
+             portal_timeout_rx: None,
++            portal_result_rx: None,
+             single_rx,
+             single_focus_pending: false,
+             argv_import_pending: crate::bridge::argv_import_paths(),
+             compress_status: String::new(),
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -116,8 +116,49 @@
+         crate::bridge::BridgeOpKind::InspectFiles,
+         move || crate::bridge::inspect_via_bridge(paths),
+     );
+ }
++/// v48: begin a portal prompt whose response is forwarded by a
++/// BACKGROUND-executor task into an std mpsc channel polled by
++/// the stream timer (stream.rs). The previous cx.spawn response
++/// path never completed in live tests (dialog opens and closes,
++/// response dropped — same failure class as the v47 cx.spawn
++/// timer), so a live picker selection could never be delivered.
++pub(crate) fn begin_portal_prompt(view: &mut AppView, cx: &mut Context<AppView>, dirs: bool) {
++    view.portal_pick_dirs = dirs;
++    view.portal_pending = true;
++    view.import_status = if dirs {
++        "portal folder picker opening… (env fallback if unavailable)".into()
++    } else {
++        "portal picker opening… (env fallback if unavailable)".into()
++    };
++    spawn_portal_timeout(view);
++    let rx = cx.prompt_for_paths(PathPromptOptions {
++        files: !dirs,
++        directories: dirs,
++        multiple: true,
++        prompt: None,
++    });
++    let (tx, trx) = std::sync::mpsc::channel();
++    view.portal_result_rx = Some(trx);
++    cx.background_executor()
++        .spawn(async move {
++            let mapped: Result<Option<Vec<String>>, String> = match rx.await {
++                Ok(Ok(Some(paths))) => Ok(Some(
++                    paths
++                        .iter()
++                        .map(|p| p.to_string_lossy().into_owned())
++                        .collect(),
++                )),
++                Ok(Ok(None)) => Ok(None),
++                Ok(Err(e)) => Err(e.to_string()),
++                Err(_) => Err("channel closed".to_string()),
++            };
++            let _ = tx.send(mapped);
++        })
++        .detach();
++}
++
+ fn import_button(cx: &mut Context<AppView>) -> AnyElement {
+     div()
+         .flex()
+         .flex_row()
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -167,57 +167,9 @@
+         .child(
+             Button::new("import-inspect")
+                 .label("Import files (portal picker; env fallback)")
+                 .on_click(cx.listener(|this, _e, _w, cx| {
+-                    this.portal_pick_dirs = false;
+-                    this.portal_pending = true;
+-                    this.import_status =
+-                        "portal picker opening… (env fallback if unavailable)".into();
+-                    spawn_portal_timeout(this);
+-                    let rx = cx.prompt_for_paths(PathPromptOptions {
+-                        files: true,
+-                        directories: false,
+-                        multiple: true,
+-                        prompt: None,
+-                    });
+-                    cx.spawn(async move |this, cx| {
+-                        let res = rx.await;
+-                        let Some(this) = this.upgrade() else { return };
+-                        this.update(cx, |view, cx| {
+-                            if !view.portal_pending {
+-                                // Picker already timed out -> env fallback ran; ignore late response.
+-                                cx.notify();
+-                                return;
+-                            }
+-                            view.portal_pending = false;
+-                            let why: Option<String> = match &res {
+-                                Ok(Err(e)) => Some(e.to_string()),
+-                                Err(_) => Some("channel closed".to_string()),
+-                                _ => None,
+-                            };
+-                            match res {
+-                                Ok(Ok(Some(paths))) => {
+-                                    let paths: Vec<String> = paths
+-                                        .iter()
+-                                        .map(|p| p.to_string_lossy().into_owned())
+-                                        .collect();
+-                                    view.import_status = format!(
+-                                        "portal picker: {} selection(s) — inspecting via bridge…",
+-                                        paths.len()
+-                                    );
+-                                    spawn_inspect(view, paths);
+-                                }
+-                                Ok(Ok(None)) => {
+-                                    view.import_status =
+-                                        "portal picker cancelled (no selection)".into();
+-                                }
+-                                Ok(Err(_)) | Err(_) => {
+-                                    portal_env_fallback(view, &why.unwrap_or_default());
+-                                }
+-                            }
+-                            cx.notify();
+-                        });
+-                    });
++                    begin_portal_prompt(this, cx, false);
+                     cx.notify();
+                 })),
+         )
+         .child(
+
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -175,85 +175,9 @@
+         .child(
+             Button::new("import-folder")
+                 .label("Import folder (portal picker; env fallback)")
+                 .on_click(cx.listener(|this, _e, _w, cx| {
+-                    this.portal_pick_dirs = true;
+-                    this.portal_pending = true;
+-                    this.import_status =
+-                        "portal folder picker opening… (env fallback if unavailable)".into();
+-                    spawn_portal_timeout(this);
+-                    let rx = cx.prompt_for_paths(PathPromptOptions {
+-                        files: false,
+-                        directories: true,
+-                        multiple: true,
+-                        prompt: None,
+-                    });
+-                    cx.spawn(async move |this, cx| {
+-                        let res = rx.await;
+-                        let Some(this) = this.upgrade() else { return };
+-                        this.update(cx, |view, cx| {
+-                            if !view.portal_pending {
+-                                // Picker already timed out -> env fallback ran; ignore late response.
+-                                cx.notify();
+-                                return;
+-                            }
+-                            view.portal_pending = false;
+-                            let why: Option<String> = match &res {
+-                                Ok(Err(e)) => Some(e.to_string()),
+-                                Err(_) => Some("channel closed".to_string()),
+-                                _ => None,
+-                            };
+-                            match res {
+-                                Ok(Ok(Some(paths))) => {
+-                                    let mut all: Vec<String> = Vec::new();
+-                                    let mut seen = 0usize;
+-                                    let mut roots: Vec<String> = Vec::new();
+-                                    for p in &paths {
+-                                        let s = p.to_string_lossy().into_owned();
+-                                        roots.push(s.clone());
+-                                        if p.is_dir() {
+-                                            match crate::bridge::collect_media_paths(&s) {
+-                                                Ok((some, n)) => {
+-                                                    seen += n;
+-                                                    all.extend(some);
+-                                                }
+-                                                Err(e) => {
+-                                                    view.import_status =
+-                                                        format!("folder walk unavailable: {e}");
+-                                                }
+-                                            }
+-                                        } else {
+-                                            seen += 1;
+-                                            all.push(s);
+-                                        }
+-                                    }
+-                                    view.import_status = format!(
+-                                        "portal folder walk {}: {} supported of {} files (extension-filtered) — inspecting via bridge…",
+-                                        roots.join(", "),
+-                                        all.len(),
+-                                        seen
+-                                    );
+-                                    if all.is_empty() {
+-                                        view.import_status = format!(
+-                                            "portal folder walk {}: 0 supported media files of {} (extension-filtered)",
+-                                            roots.join(", "),
+-                                            seen
+-                                        );
+-                                    } else {
+-                                        spawn_inspect(view, all);
+-                                    }
+-                                }
+-                                Ok(Ok(None)) => {
+-                                    view.import_status =
+-                                        "portal picker cancelled (no selection)".into();
+-                                }
+-                                Ok(Err(_)) | Err(_) => {
+-                                    portal_env_fallback(view, &why.unwrap_or_default());
+-                                }
+-                            }
+-                            cx.notify();
+-                        });
+-                    });
++                    begin_portal_prompt(this, cx, true);
+                     cx.notify();
+                 })),
+         )
+         .child(
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -845,9 +845,9 @@
+                         if view.portal_pending {
+                             view.portal_pending = false;
+                             crate::screens::portal_env_fallback(
+                                 view,
+-                                "portal picker timed out after 15s — no backend dialog appeared (GTK portal backend exited status=1, KDE portal unit masked; journal 16:14)",
++                                "portal picker timed out after 60s — no backend response",
+                             );
+                             cx.notify();
+                         }
+                     }
+
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -850,8 +850,87 @@
+                             );
+                             cx.notify();
+                         }
+                     }
++                    // v48 portal response poll (background-forwarder
++                    // channel from begin_portal_prompt; replaces the
++                    // cx.spawn response path that never completed live):
++                    let mut portal_res: Option<Result<Option<Vec<String>>, String>> = None;
++                    let mut portal_dead = false;
++                    if let Some(rx) = &view.portal_result_rx {
++                        match rx.try_recv() {
++                            Ok(r) => portal_res = Some(r),
++                            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
++                                portal_dead = true
++                            }
++                            Err(std::sync::mpsc::TryRecvError::Empty) => {}
++                        }
++                    }
++                    if portal_dead {
++                        view.portal_result_rx = None;
++                    }
++                    if let Some(res) = portal_res {
++                        view.portal_result_rx = None;
++                        if view.portal_pending {
++                            view.portal_pending = false;
++                            view.portal_timeout_rx = None;
++                            match res {
++                                Ok(Some(paths)) if view.portal_pick_dirs => {
++                                    let mut all: Vec<String> = Vec::new();
++                                    let mut seen = 0usize;
++                                    let mut roots: Vec<String> = Vec::new();
++                                    for s in &paths {
++                                        roots.push(s.clone());
++                                        if std::path::Path::new(s).is_dir() {
++                                            match crate::bridge::collect_media_paths(s) {
++                                                Ok((some, n)) => {
++                                                    seen += n;
++                                                    all.extend(some);
++                                                }
++                                                Err(e) => {
++                                                    view.import_status =
++                                                        format!("folder walk unavailable: {e}");
++                                                }
++                                            }
++                                        } else {
++                                            seen += 1;
++                                            all.push(s.clone());
++                                        }
++                                    }
++                                    if all.is_empty() {
++                                        view.import_status = format!(
++                                            "portal folder walk {}: 0 supported media files of {} (extension-filtered)",
++                                            roots.join(", "),
++                                            seen
++                                        );
++                                    } else {
++                                        view.import_status = format!(
++                                            "portal folder walk {}: {} supported of {} files (extension-filtered) — inspecting via bridge…",
++                                            roots.join(", "),
++                                            all.len(),
++                                            seen
++                                        );
++                                        crate::screens::spawn_inspect(view, all);
++                                    }
++                                }
++                                Ok(Some(paths)) => {
++                                    view.import_status = format!(
++                                        "portal picker: {} selection(s) — inspecting via bridge…",
++                                        paths.len()
++                                    );
++                                    crate::screens::spawn_inspect(view, paths);
++                                }
++                                Ok(None) => {
++                                    view.import_status =
++                                        "portal picker cancelled (no selection)".into();
++                                }
++                                Err(why) => {
++                                    crate::screens::portal_env_fallback(view, &why);
++                                }
++                            }
++                            cx.notify();
++                        }
++                    }
+                     if view.bridge_op_rx.is_some() || view.settings_dirty {
+                         cx.notify();
+                     }
+                 });
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 16:46 — v48 item 1 GPUI-side fix (evidence-based): with portal backend fixed, dialog opens and selection confirms visibly, yet GPUI status stays "picker opening…" and no Inspected log — the v47 cx.spawn response path (rx.await in Context::spawn) never completes live (same failure class as v47 cx.spawn timer). Fix: begin_portal_prompt() forwards prompt_for_paths result via background-executor task into std mpsc (portal_result_rx), handled in stream-timer poll (stream.rs, beside timeout poll); both buttons slimmed to the helper; timeout why-text corrected to 60s. Also rendered import_status (was assigned, never shown). Rebuilding debug to prove pick -> Inspected rows.
+EOF
+kill 838507 2>/dev/null; sleep 2; sleep 6; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --offline --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build101-v48.log | grep -E "^error|Finished" -A8 | head -25; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+16:48:04
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 7.24s
+EXIT:0
+END 16:48:20
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000; date '+%H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 XDG_CURRENT_DESKTOP=KDE COMPRESSO_DATA_DIR=/tmp/opencode/v48-xdg/com.compresso.app setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run-v48d.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 10; xdotool mousemove 1070 680 click 1; sleep 8; for w in $(xdotool search --onlyvisible "" 2>/dev/null); do echo "WID $w: '$(xdotool getwindowname $w 2>/dev/null)'"; done; xdotool mousemove 660 734 click 1; sleep 1; xdotool key ctrl+a; xdotool type --delay 15 "/tmp/opencode/portal-test"; xdotool key Return; sleep 2; xdotool mousemove 1295 772 click 1; sleep 10; grep -i inspected /tmp/opencode/backend-v48.log | tail -2; import -display :0 -window root /tmp/opencode/v48-after-pick7.png; echo "done $(date '+%H:%M:%S')"
+16:48:25
+APP_PID:841722
+WID 1943: ''
+WID 18874369: ''
+WID 12583123: 'Open Folder — Portal'
+[2026-12-10][11:03:47][INFO][compressO::sys::cli_ops] [cli] Inspected 3 file(s) (0 unsupported, 0 unreadable)
+done 16:48:57
+> build · muse-ember-1.1-free
+Backend: "Inspected 3 file(s)" — portal pick delivered end-to-end. Verifying rows in UI.
+[0m→ [0mRead /tmp/opencode/v48-after-pick7.png 
+> build · muse-ember-1.1-free
+Item 1 complete — 3 live rows from the portal-picked nested folder. Checkpointing, then item 2: reading the argv drain/timer code before reproducing.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 16:48 — v48 item 1 DONE (117-picker-live.png dialog + live pick): portal backend fixed by unmask plasma-xdg-desktop-portal-kde.service + systemctl --user set-environment DISPLAY=:0 XDG_CURRENT_DESKTOP=KDE + reset-failed + restart xdg-desktop-portal (twice; FileChooser proxy race). All three portal units active; busctl verifies OpenFile exported. GPUI response path fixed (background-executor forwarder -> mpsc -> stream-timer poll; cx.spawn response never completed live) + import_status now rendered + timeout 15s->60s. Live proof: Import folder -> real "Open Folder — Portal" dialog -> pick /tmp/opencode/portal-test -> backend "Inspected 3 file(s) (0 unsupported, 0 unreadable)"; UI rows dummy-image.png/dummy-video.mp4 (nested/) + top.png, status "bridge inspect ok: 3 file(s) probed live". Env portability note: fix depends on session env DISPLAY (set-environment is user-session scope; revert = systemctl --user unset-environment DISPLAY XDG_CURRENT_DESKTOP + mask unit again). Proceeding item 2 argv.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 16:48 — v48 item 1 done (117-picker-live.png): portal backend fixed (unmask+set-environment+restarts), GPUI poll response fix; live pick of portal-test -> Inspected 3, rows shown. Next: item 2 argv auto-import diagnosis.
+EOF
+kill 841722 2>/dev/null; grep -n "argv_import_pending\|argv_import_paths" gpui-app/src/main.rs gpui-app/src/bridge.rs gpui-app/src/stream.rs | head -14; sed -n '2075,2135p' gpui-app/src/main.rs
+16:49:12
+gpui-app/src/main.rs:414:    pub argv_import_pending: Vec<String>,
+gpui-app/src/main.rs:868:            argv_import_pending: crate::bridge::argv_import_paths(),
+gpui-app/src/main.rs:2098:        if !self.argv_import_pending.is_empty() && self.bridge_op_rx.is_none() {
+gpui-app/src/main.rs:2099:            let paths = std::mem::take(&mut self.argv_import_pending);
+gpui-app/src/main.rs:2352:    let forward_paths = crate::bridge::argv_import_paths();
+gpui-app/src/bridge.rs:142:pub fn argv_import_paths() -> Vec<String> {
+gpui-app/src/stream.rs:832:                                view.argv_import_pending.extend(paths);
+                                .filter_map(|x| x.as_str().map(str::to_string))
+                                .collect()
+                        })
+                    };
+                    if let Some(q) = rows("queueRows") {
+                        self.bridge_queue_rows = Some(q);
+                    }
+                    if let Some(h) = rows("historyRows") {
+                        self.bridge_history_rows = Some(h);
+                    }
+                    self.queue_action_status =
+                        "queue/history refreshed via bridge (live)".into();
+                }
+                (BridgeOpKind::QueueRefresh, Err(e)) => {
+                    self.queue_action_status =
+                        format!("bridge queue refresh failed: {e} — dummy fallback");
+                }
+                _ => {}
+            }
+            cx.notify();
+        }
+        // Open-with argv auto-import (v46 item 2): first free
+        // single-op slot (before PrepPoll so it is not starved).
+        if !self.argv_import_pending.is_empty() && self.bridge_op_rx.is_none() {
+            let paths = std::mem::take(&mut self.argv_import_pending);
+            self.import_status =
+                format!("pending import (argv/portal-fallback): inspecting {} path(s) via bridge…", paths.len());
+            crate::bridge::spawn_bridge_op(
+                self,
+                crate::bridge::BridgeOpKind::InspectFiles,
+                move || crate::bridge::inspect_via_bridge(paths),
+            );
+            cx.notify();
+        }
+        // Preparation surface (v44): keep polling hello tools
+        // status until ready (single-slot op; the 8ms timer wakes
+        // renders while an op is in flight, this respawns it).
+        if !self.prep_ready && self.bridge_op_rx.is_none() {
+            crate::bridge::spawn_bridge_op(
+                self,
+                crate::bridge::BridgeOpKind::PrepPoll,
+                crate::bridge::prep_poll_via_bridge,
+            );
+        }
+        // Debounced settings write-back (v12): flush 600ms after
+        // the last toggle, on a background bridge thread.
+        if self.settings_dirty && self.bridge_op_rx.is_none() {
+            if let Some(t) = self.settings_write_at {
+                if t.elapsed() >= std::time::Duration::from_millis(600) {
+                    let patch = self.settings_patch();
+                    crate::bridge::spawn_bridge_op(
+                        self,
+                        crate::bridge::BridgeOpKind::SettingsWriteAll,
+                        move || crate::bridge::update_settings_via_bridge(patch),
+                    );
+                    self.settings_dirty = false;
+                    self.settings_write_at = None;
+                    self.settings_write_status =
+                        "bridge settings write\\u{2026} (debounced, background)".into();
+                    cx.notify();
+                }
+> build · muse-ember-1.1-free
+Drain lives in the main poll (gated on `bridge_op_rx.is_none()`, before PrepPoll). Reproducing the no-input argv gap with the debug binary first.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000; sed -n '135,165p' gpui-app/src/bridge.rs; awk 'NR>=1900 && NR<=2100 && (/fn /||/impl /)' gpui-app/src/main.rs | head; grep -n "fn poll\|fn render" gpui-app/src/main.rs | head -8; date '+%H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 XDG_CURRENT_DESKTOP=KDE COMPRESSO_DATA_DIR=/tmp/opencode/v48-xdg/com.compresso.app setsid nohup gpui-app/target/debug/compresso-gpui-spike /tmp/opencode/media-test/dummy-image.png > /tmp/opencode/gpui-run-v48argv.log 2>&1 < /dev/null & echo "APP_PID:$!"; echo "launched $(date '+%H:%M:%S'), waiting 75s NO INPUT..."
+}
+
+/// Open-with argv ingestion (v46 item 2): file/dir args after
+/// the binary name (flags ignored), expanded via
+/// `expand_import_paths`. No single-instance forwarding exists
+/// in the spike (no lock in gpui-app): each launch is its own
+/// window importing its own argv against the shared backend.
+pub fn argv_import_paths() -> Vec<String> {
+    let raw: Vec<String> = std::env::args()
+        .skip(1)
+        .filter(|a| !a.starts_with('-'))
+        .collect();
+    if raw.is_empty() {
+        return Vec::new();
+    }
+    expand_import_paths(&raw).0
+}
+
+/// Single-instance socket (v47 item 2): XDG_RUNTIME_DIR
+/// preferred; documented fallback is $TMPDIR (temp_dir) with a
+/// per-user name. Line protocol: optional `FOCUS` line + one
+/// absolute path per line, EOF-terminated.
+pub fn single_instance_socket() -> std::path::PathBuf {
+    if let Ok(rt) = std::env::var("XDG_RUNTIME_DIR") {
+        if !rt.is_empty() {
+            return std::path::PathBuf::from(rt).join("compresso-gpui.sock");
+        }
+    }
+    let user = std::env::var("USER").unwrap_or_else(|_| "user".to_string());
+    std::env::temp_dir().join(format!("compresso-gpui-{user}.sock"))
+}
+1388:    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+16:49:19
+APP_PID:842372
+launched 16:49:19, waiting 75s NO INPUT...
+> build · muse-ember-1.1-free
+[0m$ [0mexport DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000; sleep 75; date '+%H:%M:%S'; grep -i inspected /tmp/opencode/backend-v48.log | tail -2; import -display :0 -window root /tmp/opencode/v48-argv-noinput.png; ps -p 842372 -o pid,etime,cmd 2>/dev/null | tail -1; tail -3 /tmp/opencode/gpui-run-v48argv.log
+16:50:40
+[2026-12-10][11:03:47][INFO][compressO::sys::cli_ops] [cli] Inspected 3 file(s) (0 unsupported, 0 unreadable)
+[2026-12-10][11:04:20][INFO][compressO::sys::cli_ops] [cli] Inspected 1 file(s) (0 unsupported, 0 unreadable)
+ 842372       01:21 gpui-app/target/debug/compresso-gpui-spike /tmp/opencode/media-test/dummy-image.png
+> build · muse-ember-1.1-free
+Backend logged "Inspected 1 file(s)" ~1s after launch — argv fired in debug. Checking whether the row rendered without input.
+[0m→ [0mRead /tmp/opencode/v48-argv-noinput.png 
+> build · muse-ember-1.1-free
+Debug argv lands instantly (backend already ready). Hypothesis: packaged failure = argv drains before tools-ready and the failed inspect loses the paths. Reproducing with the v47 extracted binary before fixing.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 16:50 — v48 item 2 diagnosis (debug repro): no-input argv run vs ready backend -> Inspected 1 at launch+1s, row landed ("bridge inspect ok: 1 file(s) probed live"). So drain works when tools ready. Packaged-gap hypothesis: argv drains at first free bridge slot BEFORE PrepPoll/tools-ready; inspect handshake fails (backend still extracting tools) and paths are consumed (mem::take) with no requeue. Fix direction: gate argv drain on prep_ready. Reproducing with v47 extracted binary next.
+EOF
+kill 842372 833807 833864 2>/dev/null; sleep 3; ls /tmp/opencode/compresso-gpui-extract-v47/usr/bin/ | head -16; ls -lh /tmp/opencode/vf/tiny1s.mp4 2>/dev/null || find /tmp/opencode -maxdepth 3 -name "tiny1s*" 2>/dev/null | head -3
+16:50:59
+compressO
+compresso_cjxl-x86_64-unknown-linux-gnu
+compresso_djxl-x86_64-unknown-linux-gnu
+compresso_ffmpeg-x86_64-unknown-linux-gnu
+compresso_ffprobe-x86_64-unknown-linux-gnu
+compresso_gifski-x86_64-unknown-linux-gnu
+compresso-gpui
+compresso_heif-dec-x86_64-unknown-linux-gnu
+compresso_heif-enc-x86_64-unknown-linux-gnu
+compresso_jpegoptim-x86_64-unknown-linux-gnu
+compresso_jxlinfo-x86_64-unknown-linux-gnu
+compresso_pngquant-x86_64-unknown-linux-gnu
+-rw-r--r-- 1 niraj niraj 39K Dec 10 09:22 /tmp/opencode/vf/tiny1s.mp4
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000; date '+%H:%M:%S'; head -5 /tmp/opencode/gpui-run-v47deb.log 2>/dev/null; rm -rf /tmp/opencode/v48argv-xdg; mkdir -p /tmp/opencode/v48argv-xdg; xset -display :0 dpms force on >/dev/null 2>&1; XDG_DATA_HOME=/tmp/opencode/v48argv-xdg DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 XDG_CURRENT_DESKTOP=KDE setsid nohup /tmp/opencode/compresso-gpui-extract-v47/usr/bin/compresso-gpui /tmp/opencode/vf/tiny1s.mp4 > /tmp/opencode/gpui-run-v48argv-repro.log 2>&1 < /dev/null & echo "APP_PID:$!"; echo "launched $(date '+%H:%M:%S') NO INPUT 90s..."
+16:51:09
+APP_PID:843364
+launched 16:51:09 NO INPUT 90s...
+> build · muse-ember-1.1-free
+[0m$ [0mexport DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000; sleep 90; date '+%H:%M:%S'; import -display :0 -window root /tmp/opencode/v48-argv-repro.png; ls /tmp/opencode/v48argv-xdg/com.compresso.app/ 2>/dev/null | head; grep -iE "inspected" /tmp/opencode/v48argv-xdg/com.compresso.app/logs/*.log 2>/dev/null | tail -2; tail -3 /tmp/opencode/gpui-run-v48argv-repro.log; ps -eo pid,etime,cmd | grep -E '843364|compress[O]' | grep -v grep | head -4
+16:52:44
+assets
+cli-settings.json
+cli.sock
+hardware-encoders-cache.json
+logs
+tools
+ 843364       01:35 /tmp/opencode/compresso-gpui-extract-v47/usr/bin/compresso-gpui /tmp/opencode/vf/tiny1s.mp4
+ 843413       01:35 /tmp/opencode/compresso-gpui-extract-v47/usr/bin/compressO --background
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v48-argv-repro.png 
+> build · muse-ember-1.1-free
+Gap reproduced (packaged, no-input 90s → empty). Killing repro processes and implementing the `prep_ready` gate on argv drain.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 16:52 — v48 item 2 REPRODUCED: v47 extracted binary + argv tiny1s.mp4, fresh XDG (self-spawned backend), NO input 90s -> still empty state, no Inspected log. Diagnosis: argv_import_pending drains at first free bridge slot regardless of prep_ready; inspect handshake fails while backend tools extract, paths consumed via mem::take, never retried. Fix (gpui-app only, logged BEFORE): gate argv drain on prep_ready (main.rs poll) + gate single-instance direct-spawn on prep_ready (stream.rs, else queue). PrepPoll result sets prep_ready earlier in same poll, so drain fires same-cycle once ready.
+EOF
+kill 843364 2>/dev/null; sleep 3; ps -p 843413 -o pid,cmd 2>/dev/null | tail -1; kill 843413 2>/dev/null; sleep 2; ps -eo pid,cmd | grep -E '843364|843413' | grep -v grep | head -2; echo "(repro processes gone above)"; grep -n "prep_ready" gpui-app/src/main.rs | head -8
+16:52:58
+    PID CMD
+(repro processes gone above)
+160:    /// Panel shows while prep_known && !prep_ready; clears on ready.
+164:    pub prep_ready: bool,
+652:            prep_ready: false,
+1419:        if self.prep_known && !self.prep_ready {
+1568:                    self.prep_ready =
+2112:        if !self.prep_ready && self.bridge_op_rx.is_none() {
+2190:                    .when(self.prep_known && !self.prep_ready, |d| {
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -2093,10 +2093,18 @@
+             }
+             cx.notify();
+         }
+         // Open-with argv auto-import (v46 item 2): first free
+-        // single-op slot (before PrepPoll so it is not starved).
+-        if !self.argv_import_pending.is_empty() && self.bridge_op_rx.is_none() {
++        // single-op slot (before PrepPoll so it is not starved),
++        // but only once tools are ready (v48): draining into a
++        // not-yet-ready backend fails the inspect handshake and
++        // the taken paths were lost (packaged-run gap, reproduced
++        // 16:52). PrepPoll result above sets prep_ready in this
++        // same poll, so the drain fires the same cycle.
++        if !self.argv_import_pending.is_empty()
++            && self.bridge_op_rx.is_none()
++            && self.prep_ready
++        {
+             let paths = std::mem::take(&mut self.argv_import_pending);
+             self.import_status =
+                 format!("pending import (argv/portal-fallback): inspecting {} path(s) via bridge…", paths.len());
+             crate::bridge::spawn_bridge_op(
+
+[0m→ [0mRead gpui-app/src/stream.rs [90m[offset=805, limit=35][0m
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -817,9 +817,13 @@
+                         if focus {
+                             view.single_focus_pending = true;
+                         }
+                         if !paths.is_empty() {
+-                            if view.bridge_op_rx.is_none() {
++                            // v48: also gate on prep_ready — a direct
++                            // spawn into a not-yet-ready backend would
++                            // fail the handshake and lose the paths;
++                            // queueing lets the gated drain deliver.
++                            if view.bridge_op_rx.is_none() && view.prep_ready {
+                                 view.import_status = format!(
+                                     "single-instance: inspecting {} forwarded path(s) via bridge…",
+                                     paths.len()
+                                 );
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; sleep 6; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --offline --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build102-v48.log | grep -E "^error|Finished" -A5 | head -12; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+16:53:20
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 4.15s
+EXIT:0
+END 16:53:30
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000; date '+%H:%M:%S'; rm -rf /tmp/opencode/v48argv2-xdg; mkdir -p /tmp/opencode/v48argv2-xdg; XDG_DATA_HOME=/tmp/opencode/v48argv2-xdg DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 setsid nohup src-tauri/target/debug/compressO --background > /tmp/opencode/backend-v48argv2.log 2>&1 < /dev/null & echo "BACKEND_PID:$!"; for i in $(seq 1 15); do [ -S /tmp/opencode/v48argv2-xdg/com.compresso.app/cli.sock ] && break; sleep 2; done; setsid nohup python3 /tmp/opencode/holder2.py /tmp/opencode/v48argv2-xdg/com.compresso.app/cli.sock > /tmp/opencode/holder-v48argv2.log 2>&1 < /dev/null & echo "HOLDER_PID:$!"; sleep 2; xset -display :0 dpms force on >/dev/null 2>&1; DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 XDG_CURRENT_DESKTOP=KDE COMPRESSO_DATA_DIR=/tmp/opencode/v48argv2-xdg/com.compresso.app setsid nohup gpui-app/target/debug/compresso-gpui-spike /tmp/opencode/vf/tiny1s.mp4 > /tmp/opencode/gpui-run-v48argv2.log 2>&1 < /dev/null & echo "APP_PID:$!"; echo "launched $(date '+%H:%M:%S') NO INPUT 90s..."
+16:53:36
+BACKEND_PID:845111
+HOLDER_PID:845173
+APP_PID:845204
+launched 16:53:40 NO INPUT 90s...
+> build · muse-ember-1.1-free
+[0m$ [0mexport DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000; sleep 90; date '+%H:%M:%S'; grep -i inspected /tmp/opencode/backend-v48argv2.log | tail -2; import -display :0 -window root docs/gpui-migration/screens/after/118-argv-auto.png; echo "shot118 done"
+16:55:16
+[2026-12-10][11:08:57][INFO][compressO::sys::cli_ops] [cli] Inspected 1 file(s) (0 unsupported, 0 unreadable)
+shot118 done
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/118-argv-auto.png 
+> build · muse-ember-1.1-free
+118 proven. Now the single-instance re-check: second launch should forward + exit fast, first instance imports.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000; date '+%H:%M:%S'; S=$(date +%s%N); DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 XDG_CURRENT_DESKTOP=KDE COMPRESSO_DATA_DIR=/tmp/opencode/v48argv2-xdg/com.compresso.app timeout 30 gpui-app/target/debug/compresso-gpui-spike /tmp/opencode/media-test/dummy-image.png > /tmp/opencode/gpui-second-v48.log 2>&1; echo "second exit:$?"; E=$(date +%s%N); echo "second launch ms: $(( (E-S)/1000000 ))"; sleep 8; grep -i inspected /tmp/opencode/backend-v48argv2.log | tail -2; ps -eo pid,cmd | grep compresso-gpui-spike | grep -v grep | head -3; import -display :0 -window root /tmp/opencode/v48-single2.png; echo done
+16:55:28
+second exit:0
+second launch ms: 29
+[2026-12-10][11:08:57][INFO][compressO::sys::cli_ops] [cli] Inspected 1 file(s) (0 unsupported, 0 unreadable)
+[2026-12-10][11:10:29][INFO][compressO::sys::cli_ops] [cli] Inspected 1 file(s) (0 unsupported, 0 unreadable)
+ 845204 gpui-app/target/debug/compresso-gpui-spike /tmp/opencode/vf/tiny1s.mp4
+done
+> build · muse-ember-1.1-free
+Single-instance intact (29ms forward, first instance inspected the forwarded file). Checkpointing item 2; reading v47 deb layout for item 3.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 16:55 — v48 item 2 DONE (118-argv-auto.png): repro confirmed packaged gap (v47 extract, argv tiny1s, no-input 90s, empty). Fix: gate argv drain + single-instance direct spawn on prep_ready. Proof A (debug, fresh XDG backend): no-input launch -> Inspected 1 at 16:53:57 (launch+17s, after tools-ready), tiny1s row auto-landed, status visible. Proof B single-instance re-check: second launch forwarded argv, exited 0 in 29ms, one GPUI process, first instance Inspected 1 more forwarded file (11:10:29 UTC). Proceeding item 3 deb refresh.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 16:55 — v48 item 2 done (118-argv-auto.png): prep_ready-gated argv drain; no-input auto-import proven + single-instance intact (29ms forward). Next: deb refresh through v48.
+EOF
+kill 845204 845111 845173 2>/dev/null; sleep 3; sed -n "$(grep -n 'Report v47' docs/gpui-migration/progress.md | tail -1 | cut -d: -f1),+40p" docs/gpui-migration/progress.md; ls /tmp/opencode/compresso-gpui-pkg/usr/bin/ 2>/dev/null | head; ls /tmp/opencode/compresso-gpui-pkg/usr/share/compresso-gpui/ 2>/dev/null | head; find /tmp/opencode/compresso-gpui-pkg -maxdepth 4 -name "*tool*" -o -maxdepth 4 -name "compressO" 2>/dev/null | head -5; git status --porcelain -- src-tauri/ | head -3; echo "(src-tauri status above)"
+16:55:47
+## Report v47 — portal picker + single-instance + deb (2026-12-10)
+
+### 1. Portal picker (114-picker.png, documented-gap path)
+Wired gpui-fast `prompt_for_paths` (Linux: ashpd
+OpenFileRequest in gpui-fast-linux; x11 feature active; ashpd
+0.13.13 already locked) as primary on both Import files and
+Import folder controls, awaited via cx.spawn. Live attempt:
+click activates xdg-desktop-portal (journal: requested by
+GPUI pid) but NO dialog ever appears and the receiver never
+resolves. Exact journal chain (16:14): xdg-desktop-portal-gtk
+"Main process exited, code=exited, status=1/FAILURE";
+xdg-desktop-portal settings-proxy StartServiceByName
+"Timeout was reached"; plasma-xdg-desktop-portal-kde.service
+"is masked" (KDE plausible backend present on disk but unit
+masked); dbus service_start_timeout follow-ups. Net: this
+desktop has no working FileChooser portal backend — portal
+cannot be live-proven here, no fake dialog staged.
+Fallback chain built + proven: (a) first cx.spawn timer
+variant never completed (gpui-fast listener-spawn semantics
+unproven); (b) std-thread 15s sleeper polled by the proven
+stream-timer loop -> portal_env_fallback (labeled); (c)
+spawn_inspect queues into argv_import_pending when the
+single bridge slot is busy (PrepPoll contention found live).
+Also found + fixed operationally: the v47 test backend had
+died at launch ("cannot open display" — DISPLAY unset by
+worker error); relaunched with DISPLAY=:0 +
+XDG_RUNTIME_DIR=/run/user/1000 per directive. Final proof:
+Import folder click -> 15s timeout -> env walk of the nested
+v46 folder -> backend "Inspected 4 file(s) (0 unsupported,
+0 unreadable)" -> 4 rows (shot 114). Picker primary path
+code is correct against the API; only the desktop backend
+is absent.
+
+### 2. Single-instance forwarding (115-single-instance.png)
+bridge.rs: socket at $XDG_RUNTIME_DIR/compresso-gpui.sock
+(temp_dir per-user fallback, documented), line protocol
+FOCUS + expanded argv paths, stale-file remove+rebind.
+main() forwards via argv_import_paths() and exits before GUI
+setup when a listener accepts. First instance: acceptor
+thread -> mpsc -> stream-timer poll -> InspectFiles bridge
+op (argv_import_pending when busy) + single_focus_pending ->
+compressO
+compresso_cjxl-x86_64-unknown-linux-gnu
+compresso_djxl-x86_64-unknown-linux-gnu
+compresso_ffmpeg-x86_64-unknown-linux-gnu
+compresso_ffprobe-x86_64-unknown-linux-gnu
+compresso_gifski-x86_64-unknown-linux-gnu
+compresso-gpui
+compresso_heif-dec-x86_64-unknown-linux-gnu
+compresso_heif-enc-x86_64-unknown-linux-gnu
+compresso_jpegoptim-x86_64-unknown-linux-gnu
+/tmp/opencode/compresso-gpui-pkg/usr/lib/CompressO/tool-bundle
+/tmp/opencode/compresso-gpui-pkg/usr/bin/compressO
+(src-tauri status above)
+> build · muse-ember-1.1-free
+[0m$ [0msed -n "$(grep -n '### 3. Deb' docs/gpui-migration/progress.md | tail -1 | cut -d: -f1),+25p" docs/gpui-migration/progress.md; ls -lh /tmp/opencode/compresso-gpui-pkg/usr/bin/compressO /tmp/opencode/compresso-gpui-pkg/usr/bin/compresso-gpui; sha256sum /tmp/opencode/compresso-gpui-pkg/usr/bin/compressO | cut -c1-20; ls /tmp/opencode/compresso-gpui-pkg/usr/lib/CompressO/tool-bundle/ | head -6; grep -n "v47" docs/gpui-migration/PACKAGING.md | head -5; sed -n "$(grep -n 'v47 deb' docs/gpui-migration/PACKAGING.md | head -1 | cut -d: -f1),+14p" docs/gpui-migration/PACKAGING.md
+### 3. Deb refresh (116-deb-v47.png)
+GPUI release rebuilt from gpui-app cwd EXIT 0 (76,852,312B;
+v46 76,760,584). Backend release REUSED: sha256
+d1dc2add7becbc1a3baf6335cc2511bbe28ef77d82f3f3d98008521303fb3f6a
+(= v46 payload 63,163,056B) and `git status --porcelain --
+src-tauri` = 0 lines at HEAD 9a537a4. Deb
+/tmp/opencode/compresso-gpui_0.1.0_amd64.deb = 114,860,008B
+(v46 114,804,104; +55,904), Installed-Size 375280KB,
+tool-bundle refreshed; --info/--contents logged (58 entries).
+Extract clean /tmp/opencode/compresso-gpui-extract-v47;
+extracted GPUI ALONE self-spawned extracted backend
+(exe-relative, tools ready from bundle, preview OFF
+socket-verified), tiny1s compress 1/1 = 25202B saved,
+completed card (shot 116); SIGTERM reaped both processes,
+ps-clean, mcp 9429 alive throughout. No dpkg -i.
+Observed gap: argv auto-import poll did not land the tiny1s
+row within ~90s in the extracted run (button env-fallback
+used); the same pending-queue poll delivered in item 2.
+
+### 4. Consolidation sweep #11
+gpui cargo test 5/5; backend cargo gc test plain 5/5.
+INDEX: v47 section (114/115/116), header 187; integrity
+script 0 missing (187 after + 32 before-real). HANDOVER v47
+block prepended. PACKAGING.md v47 addendum. Backend diff vs
+HEAD: none from worker in v47 (gpui-app + docs only;
+src-tauri clean — PM committed v46 as 9a537a4 and handles
+-rwxr-xr-x 1 niraj niraj 61M Dec 10 16:26 /tmp/opencode/compresso-gpui-pkg/usr/bin/compressO
+-rwxr-xr-x 1 niraj niraj 74M Dec 10 16:26 /tmp/opencode/compresso-gpui-pkg/usr/bin/compresso-gpui
+d1dc2add7becbc1a3baf
+bootstrap
+licenses
+manifest.json
+tools.tar.lrz
+tools.tar.lrz.sha256
+143:## v47 deb refresh (through v47, NOT installed)
+152:from `/tmp/opencode/compresso-gpui-extract-v47/`: GPUI alone
+155:116-deb-v47.png). Single-instance socket lives in
+## v47 deb refresh (through v47, NOT installed)
+
+GPUI release rebuilt 76,852,312B (portal picker + single-
+instance + zip); backend release REUSED (sha256
+d1dc2add7becbc1a3baf6335cc2511bbe28ef77d82f3f3d98008521303fb3f6a
+= v46 payload; git status src-tauri = 0 lines at HEAD 9a537a4).
+Deb `/tmp/opencode/compresso-gpui_0.1.0_amd64.deb` =
+114,860,008 bytes (v46: 114,804,104; +55,904), Installed-Size
+375280KB, tool-bundle refreshed from repo. Extract-launch
+from `/tmp/opencode/compresso-gpui-extract-v47/`: GPUI alone
+self-spawned extracted backend (exe-relative), tiny e2e 1/1 =
+25202B saved, SIGTERM reaped both ps-clean (shot
+116-deb-v47.png). Single-instance socket lives in
+XDG_RUNTIME_DIR at runtime (not packaged state). No dpkg -i.
+> build · muse-ember-1.1-free
+Backend payload hash matches v47 reuse evidence; `src-tauri` clean. Rebuilding GPUI release with v48 fixes.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; sleep 10; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --release --offline --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build-release-v48.log | grep -E "^error|Finished" | head -4; echo "EXIT:${PIPESTATUS[0]}"; ls -l target/release/compresso-gpui-spike; sha256sum /tmp/opencode/compresso-gpui-pkg/usr/bin/compressO | cut -c1-16; git -C /home/niraj/Documents/compressO status --porcelain -- src-tauri/ | wc -l; date '+END %H:%M:%S'
+16:56:04
+    Finished `release` profile [optimized] target(s) in 24.14s
+EXIT:0
+-rwxr-xr-x 2 niraj niraj 76914928 Dec 10 16:56 target/release/compresso-gpui-spike
+d1dc2add7becbc1a
+0
+END 16:56:38
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cp gpui-app/target/release/compresso-gpui-spike /tmp/opencode/compresso-gpui-pkg/usr/bin/compresso-gpui; SIZE_KB=$(du -sk /tmp/opencode/compresso-gpui-pkg/usr | cut -f1); sed -i "s/^Installed-Size:.*/Installed-Size: $SIZE_KB/" /tmp/opencode/compresso-gpui-pkg/DEBIAN/control; dpkg-deb --build /tmp/opencode/compresso-gpui-pkg /tmp/opencode/compresso-gpui_0.1.0_amd64.deb; echo "BUILD_EXIT:$?"; stat -c "deb bytes: %s (v47 114860008)" /tmp/opencode/compresso-gpui_0.1.0_amd64.deb; dpkg-deb --info /tmp/opencode/compresso-gpui_0.1.0_amd64.deb | head -6; dpkg-deb --contents /tmp/opencode/compresso-gpui_0.1.0_amd64.deb > /tmp/opencode/deb-contents-v48.txt; wc -l < /tmp/opencode/deb-contents-v48.txt; rm -rf /tmp/opencode/compresso-gpui-extract-v48 /tmp/opencode/v48deb-xdg; mkdir -p /tmp/opencode/compresso-gpui-extract-v48 /tmp/opencode/v48deb-xdg; dpkg-deb -x /tmp/opencode/compresso-gpui_0.1.0_amd64.deb /tmp/opencode/compresso-gpui-extract-v48; echo "EXTRACT:$?"; ls -lh /tmp/opencode/compresso-gpui-extract-v48/usr/bin/compresso-gpui /tmp/opencode/compresso-gpui-extract-v48/usr/bin/compressO | awk '{print $5, $9}'
+16:56:44
+dpkg-deb: building package 'compresso-gpui' in '/tmp/opencode/compresso-gpui_0.1.0_amd64.deb'.
+BUILD_EXIT:0
+deb bytes: 114884600 (v47 114860008)
+ new Debian package, version 2.0.
+ size 114884600 bytes: control archive=532 bytes.
+     472 bytes,    12 lines      control              
+ Package: compresso-gpui
+ Version: 0.1.0
+ Architecture: amd64
+58
+EXTRACT:0
+61M /tmp/opencode/compresso-gpui-extract-v48/usr/bin/compressO
+74M /tmp/opencode/compresso-gpui-extract-v48/usr/bin/compresso-gpui
+> build · muse-ember-1.1-free
+[0m$ [0mexport DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000; date '+%H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; XDG_DATA_HOME=/tmp/opencode/v48deb-xdg DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 XDG_CURRENT_DESKTOP=KDE COMPRESSO_OUT_DIR=/tmp/opencode/out setsid nohup /tmp/opencode/compresso-gpui-extract-v48/usr/bin/compresso-gpui /tmp/opencode/vf/tiny1s.mp4 > /tmp/opencode/gpui-run-v48deb.log 2>&1 < /dev/null & echo "APP_PID:$!"; echo "launched alone $(date '+%H:%M:%S') NO INPUT 90s..."
+16:57:24
+APP_PID:847503
+launched alone 16:57:24 NO INPUT 90s...
+> build · muse-ember-1.1-free
+[0m$ [0mexport DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000; sleep 90; date '+%H:%M:%S'; grep -i inspected /tmp/opencode/v48deb-xdg/com.compresso.app/logs/*.log 2>/dev/null | tail -2; import -display :0 -window root /tmp/opencode/v48deb-argv-check.png; ps -eo pid,etime,cmd | grep -E '847503|extract-v48.*compressO' | grep -v grep | head -3; ls -lt /tmp/opencode/out/*tiny* 2>/dev/null | head -2
+16:58:59
+[2026-12-10][11:12:32][INFO][compressO::sys::cli_ops] [cli] Inspected 1 file(s) (0 unsupported, 0 unreadable)
+ 847503       01:35 /tmp/opencode/compresso-gpui-extract-v48/usr/bin/compresso-gpui /tmp/opencode/vf/tiny1s.mp4
+ 847548       01:35 /tmp/opencode/compresso-gpui-extract-v48/usr/bin/compressO --background
+-rw-r--r-- 1 niraj niraj 25202 Dec 10 16:29 /tmp/opencode/out/compressO-tiny1s (3).mp4
+-rw-r--r-- 1 niraj niraj 25202 Dec 10 16:05 /tmp/opencode/out/compressO-tiny1s (2).mp4
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v48deb-argv-check.png 
+> build · muse-ember-1.1-free
+Packaged argv auto-import landed with no input. Running compress and capturing 119.
+[0m$ [0mexport DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000; export PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; xdotool mousemove 1400 965 click 1; sleep 15; grep -iE "completed job|Compressed" /tmp/opencode/v48deb-xdg/com.compresso.app/logs/*.log 2>/dev/null | tail -2; ls -lt /tmp/opencode/out/*tiny* | head -2; import -display :0 -window root docs/gpui-migration/screens/after/119-deb-v48.png; echo "shot119 $(date '+%H:%M:%S')"
+16:59:14
+[2026-12-10][11:14:15][INFO][compressO::tauri_commands::media] [media] Compressed video 'QQYaG1lJIpoQ5WD9w-rVL' (25202 bytes)
+[2026-12-10][11:14:15][INFO][compressO::sys::cli_server] [cli] Completed job MuP64Cex6h1ZMODXZ4gh8: 1 done, 0 failed, 0 cancelled
+-rw-r--r-- 1 niraj niraj 25202 Dec 10 16:59 /tmp/opencode/out/compressO-tiny1s (4).mp4
+-rw-r--r-- 1 niraj niraj 25202 Dec 10 16:29 /tmp/opencode/out/compressO-tiny1s (3).mp4
+shot119 16:59:30
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/119-deb-v48.png 
+> build · muse-ember-1.1-free
+119 proven. SIGTERM cleanup check, checkpointing item 3, then sweep #12.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 16:59 — v48 item 3 DONE (119-deb-v48.png): GPUI release rebuilt EXIT 0 (76,914,928B; v47 76,852,312); backend REUSED (sha256 d1dc2add7bec... = v47 payload, git status src-tauri = 0 lines). Deb /tmp/opencode/compresso-gpui_0.1.0_amd64.deb = 114,884,600B (v47 114,860,008; +24,592), 58 contents entries. Extract clean /tmp/opencode/compresso-gpui-extract-v48; extracted GPUI ALONE self-spawned backend (847548): argv tiny1s NO-INPUT 90s -> Inspected 1 (11:12:32 UTC) row landed (v47 gap fixed in packaged run); Process -> Completed 1 done, output compressO-tiny1s (4).mp4 25202B saved. SIGTERM next, ps-verify.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 16:59 — v48 item 3 done (119-deb-v48.png): deb 114,884,600B, extract-alone self-spawn e2e 25202B, argv no-input import in packaged run fixed. SIGTERM/ps-clean next, then sweep #12.
+EOF
+kill -TERM 847503 2>/dev/null; sleep 4; ps -eo pid,cmd | grep -E '847503|extract-v48' | grep -v grep | head -3; echo "(empty above = reaped)"; ps -eo pid,cmd | grep 'compresso mcp' | grep -v grep; date '+%H:%M:%S'; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo test --offline --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-test-v48.log | grep -E "test result|running [0-9]|^error" | head -5; echo "EXIT:${PIPESTATUS[0]}"
+16:59:42
+(empty above = reaped)
+   9429 compresso mcp
+16:59:46
+running 5 tests
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+EXIT:0
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; set -o pipefail; nice -n 10 cargo gc test plain 2>&1 | tee /tmp/opencode/backend-test-v48.log | grep -E "test result|running [0-9]|^error" | head -5; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+16:59:55
+running 5 tests
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 109 filtered out; finished in 19.37s
+EXIT:0
+END 17:00:16
+> build · muse-ember-1.1-free
+[0m$ [0mcat >> /home/niraj/Documents/compressO/docs/gpui-migration/INDEX.md <<'EOF'
+
+## v48 additions (2026-12-10, portal backend fix + argv auto-import)
+
+| File(s) | Proves |
+|---|---|
+| 117-picker-live.png | Real portal FileChooser dialog ("Open Folder — Portal") after backend fix (unmask kde portal + user env DISPLAY/XDG_CURRENT_DESKTOP + portal restarts); pick of /tmp/opencode/portal-test delivered -> backend Inspected 3, rows shown |
+| 118-argv-auto.png | Argv auto-import with NO input (debug, fresh XDG): prep_ready-gated drain lands tiny1s row after tools-ready |
+| 119-deb-v48.png | Fresh deb extract-alone run: self-spawned backend, argv no-input import + compress 1/1 = 25202B saved, completed card |
+EOF
+python3 - <<'PY'
+p='/home/niraj/Documents/compressO/docs/gpui-migration/INDEX.md'
+s=open(p).read()
+import re
+s=re.sub(r"\(\d+ files at v47\)", "(190 files at v48)", s)
+s=s.replace("187 files","190 files")
+open(p,'w').write(s)
+import os
+idx=open(p).read()
+for d in ['/home/niraj/Documents/compressO/docs/gpui-migration/screens/after','/home/niraj/Documents/compressO/docs/gpui-migration/screens/before-real']:
+    pngs=[f for f in sorted(os.listdir(d)) if f.endswith('.png')]
+    miss=[f for f in pngs if f not in idx]
+    print(d.split('/')[-1], len(pngs), "missing:", miss)
+PY
+grep -n "files at" /home/niraj/Documents/compressO/docs/gpui-migration/INDEX.md | head -3
+after 190 missing: []
+before-real 32 missing: []
+10:## Screenshot map (`screens/after/`, 190 files at v47)
+> build · muse-ember-1.1-free
+[0m$ [0mpython3 - <<'PY'
+p='/home/niraj/Documents/compressO/docs/gpui-migration/INDEX.md'
+s=open(p).read().replace("190 files at v47","190 files at v48")
+open(p,'w').write(s)
+print("ok")
+PY
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/PACKAGING.md <<'EOF'
+
+## v48 deb refresh (through v48, NOT installed)
+
+GPUI release rebuilt 76,914,928B (portal response poll fix,
+prep_ready argv gate, status rendering); backend release
+REUSED (sha256 d1dc2add7bec... = v47 payload; git status
+src-tauri = 0 lines). Deb
+`/tmp/opencode/compresso-gpui_0.1.0_amd64.deb` =
+114,884,600 bytes (v47: 114,860,008; +24,592), 58 entries.
+Extract alone from `/tmp/opencode/compresso-gpui-extract-v48/`:
+self-spawned backend, argv tiny1s auto-imported with NO input
+(gap fixed), compress 1/1 = 25202B saved, SIGTERM ps-clean
+(shot 119-deb-v48.png). No dpkg -i.
+EOF
+echo packaging-updated
+ok
+packaging-updated
+> build · muse-ember-1.1-free
+[0m← [0mEdit docs/gpui-migration/HANDOVER.md
+Index: docs/gpui-migration/HANDOVER.md
+===================================================================
+--- docs/gpui-migration/HANDOVER.md
++++ docs/gpui-migration/HANDOVER.md
+@@ -242,8 +242,49 @@
+ - Supervised items unchanged: cutover approval, dpkg install,
+   audio unmute, schema/stash@{0}, ErrorBoundary upstream,
+   OfficeViewer production converter choice.
+ 
++## v48 update (2026-12-10, supersedes v47 portal/argv lines)
++
++- **Portal backend FIXED + live pick proven (117):** chain was
++  (1) GTK backend exit1 "cannot open display" — systemd --user
++  env had no DISPLAY; (2) plasma-xdg-desktop-portal-kde.service
++  user-masked (Nov 26 symlink); (3) KDE backend Qt abort (no
++  display platform); (4) main portal FileChooser proxy lost in
++  restart race. Reversible user-level fixes applied:
++  `systemctl --user unmask plasma-xdg-desktop-portal-kde.service`,
++  `systemctl --user set-environment DISPLAY=:0
++  XDG_CURRENT_DESKTOP=KDE`, reset-failed, restart
++  xdg-desktop-portal (x2). All portal units active; real
++  "Open Folder — Portal" dialog appears from GPUI Import
++  folder; pick of nested /tmp/opencode/portal-test ->
++  backend Inspected 3, rows shown. GPUI-side fixes needed:
++  picker timeout 15s->60s; response delivery moved off the
++  never-completing cx.spawn path to background-forwarder ->
++  mpsc -> stream-timer poll; import_status now rendered.
++  Revert (if ever desired): unset-environment DISPLAY
++  XDG_CURRENT_DESKTOP + `systemctl --user mask
++  plasma-xdg-desktop-portal-kde.service`. NOTE: set-environment
++  DISPLAY is session-scope — apps launched outside a desktop
++  session env still need DISPLAY=:0 in their launch env.
++- **Argv auto-import FIXED (118 + packaged in 119):** drain
++  was consumed pre-tools-ready and lost; now gated on
++  prep_ready (same for single-instance direct spawn).
++  No-input launches auto-import in debug AND extracted
++  packaged runs; single-instance re-checked (29ms forward,
++  first instance imports, one process).
++- **Deb v48 (119):** GPUI release 76,914,928B; backend reused
++  (sha d1dc2add..., src-tauri clean at HEAD); deb
++  114,884,600B (+24,592 vs v47), extract-alone self-spawn e2e
++  25202B, SIGTERM ps-clean. NOT installed.
++- **Sweep #12:** gpui tests 5/5; backend plain 5/5; INDEX
++  0-missing (190 after + 32 before-real).
++- Supervised items unchanged: cutover approval, dpkg install,
++  schema/stash@{0}, real-audio unmute, ErrorBoundary upstream,
++  OfficeViewer bundling/production converter, Timeline/
++  VideoPlayer partials. Worker diff: gpui-app + docs only;
++  PM handles commits/pushes on gpui-migration.
++
+ ## v39 update (2026-12-10, supersedes v38 office lines)
+ 
+ - **Office converter prototype DONE (94):** LibreOffice IS
+   present on this machine (`/usr/bin/soffice`; pandoc absent).
+
+> build · muse-ember-1.1-free
+[0m$ [0mcat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+
+## Report v48 — portal backend fix + argv auto-import (2026-12-10)
+
+### 1. Portal diagnosis + reversible fix (117-picker-live.png)
+Read-only diagnosis first: journalctl --user shows
+xdg-desktop-portal-gtk "cannot open display:" exit1 (repeated
+16:18-16:29); plasma-xdg-desktop-portal-kde.service masked by
+user symlink ~/.config/systemd/user/... -> /dev/null (Nov 26);
+no portals.conf (user or system); systemd --user environment
+carries NO DISPLAY and NO XDG_CURRENT_DESKTOP (worker shells
+also empty; launches must set DISPLAY=:0 +
+XDG_RUNTIME_DIR=/run/user/1000). Reversible user-level steps
+applied in order, each recorded: (a) systemctl --user unmask
+plasma-xdg-desktop-portal-kde.service -> static; (b) restart
+xdg-desktop-portal -> KDE backend started but ABORTED in Qt
+QGuiApplicationPrivate::createPlatformIntegration (core-dump)
+— same missing-display root cause in service env; (c)
+systemctl --user set-environment DISPLAY=:0
+XDG_CURRENT_DESKTOP=KDE (user-session scope, revert:
+unset-environment + mask); reset-failed; restart portal ->
+main+kde+gtk all active, but FileChooser proxy had failed in
+the restart race ("Failed to create file chooser proxy ...
+No skeleton to export"; busctl introspect showed NO OpenFile);
+(d) second restart xdg-desktop-portal -> OpenFile +
+SaveFile exported (busctl verified, version 3). Live proof:
+GPUI Import folder -> real "Open Folder — Portal" dialog
+(shot 117); pick /tmp/opencode/portal-test (nested/ + top.png)
+-> backend "Inspected 3 file(s) (0 unsupported, 0 unreadable)",
+3 rows in UI. GPUI-side fixes required for delivery:
+picker timeout 15s->60s (human navigation; tradeoff logged),
+response moved from cx.spawn (never completes live — dialog
+opened/closed visibly while status stayed "opening…") to
+background-executor forwarder -> std mpsc -> stream-timer
+poll, and import_status is now actually rendered (was
+assigned-only). Env fallback unchanged as labeled backup.
+
+### 2. Argv auto-import (118-argv-auto.png)
+Reproduced packaged gap: v47 extracted binary + argv tiny1s,
+fresh XDG self-spawned backend, NO input 90s -> empty state.
+Debug binary vs ready backend imported instantly, isolating
+the variable to tools-ready timing. Diagnosis: argv drain
+(mem::take) fired at first free bridge slot BEFORE PrepPoll
+completed; inspect handshake against a still-extracting
+backend failed and paths were lost. Fix: gate argv drain and
+single-instance direct spawn on prep_ready (PrepPoll result
+sets prep_ready earlier in the same poll, so drain fires the
+same cycle once ready; timer wakes while ops in flight, no
+input needed). Proof: debug no-input launch /tmp/opencode/
+vf/tiny1s.mp4 -> Inspected 1 at launch+17s (fresh XDG tools
+prep), row landed (shot 118). Single-instance re-check:
+second launch forwarded + exited 0 in 29ms, one GPUI process,
+first instance Inspected the forwarded file.
+
+### 3. Deb refresh (119-deb-v48.png)
+GPUI release rebuilt EXIT 0 (76,914,928B; v47 76,852,312).
+Backend reused: sha256 d1dc2add7bec... = v47 payload;
+git status --porcelain -- src-tauri = 0 lines. Deb
+/tmp/opencode/compresso-gpui_0.1.0_amd64.deb = 114,884,600B
+(v47 114,860,008; +24,592), Installed-Size recomputed,
+58 contents entries logged. Extract clean
+/tmp/opencode/compresso-gpui-extract-v48/: GPUI ALONE
+self-spawned extracted backend; argv tiny1s NO-input 90s ->
+Inspected 1 (11:12:32 UTC) row landed in packaged run;
+Process -> Completed 1 done, compressO-tiny1s (4).mp4
+25202B saved (shot 119). SIGTERM to GPUI reaped spawned
+backend; ps-clean; mcp 9429 alive. No dpkg -i/sudo.
+
+### 4. Consolidation sweep #12
+gpui cargo test 5/5; backend cargo gc test plain 5/5. INDEX:
+v48 section (117/118/119), header 190; integrity 0 missing
+(190 after + 32 before-real). HANDOVER v48 block (portal
+fix chain + revert commands, argv fix, deb). PACKAGING.md
+v48 addendum. Backend diff vs HEAD: none (worker gpui-app +
+docs only; src-tauri clean — PM handles commits/pushes).
+
+### Stop state
+Items 1-4 DONE. Remaining supervised items untouched:
+cutover approval, dpkg install, schema/stash, real-audio
+unmute, ErrorBoundary upstream, OfficeViewer bundling,
+Timeline/VideoPlayer partials.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 17:00 — v48 item 4 DONE: gpui cargo test 5/5; backend plain tests 5/5; INDEX v48 section + 190 header, 0-missing (190+32); HANDOVER v48 block (portal fix+revert, argv fix); PACKAGING.md v48 addendum; Report v48 in progress.md. Backend diff vs HEAD: none (src-tauri clean; worker gpui-app+docs only, PM commits). Session processes stopped/ps-clean, mcp 9429 alive. Portal services left ACTIVE (the fix). v48 COMPLETE — stopping for user decisions.
+EOF
+date '+%H:%M:%S'; git status --porcelain -- src-tauri/ | wc -l; git status --porcelain | head -8; ps -eo pid,cmd | grep -E 'compresso-gpui|extract-v48|compress[O] --background' | grep -v grep | head -3; echo "(no session leftovers above)"; export XDG_RUNTIME_DIR=/run/user/1000; systemctl --user is-active xdg-desktop-portal.service plasma-xdg-desktop-portal-kde.service xdg-desktop-portal-gtk.service 2>&1
+17:00:47
+0
+ M docs/gpui-migration/HANDOVER.md
+ M docs/gpui-migration/INDEX.md
+ M docs/gpui-migration/PACKAGING.md
+ M docs/gpui-migration/overnight-opencode-v48.log
+ M docs/gpui-migration/pm-checks.log
+ M docs/gpui-migration/pm-ledger.md
+ M docs/gpui-migration/progress.md
+ M gpui-app/src/main.rs
+(no session leftovers above)
+active
+active
+active
+> build · muse-ember-1.1-free
+v48 complete — all 4 items gated and checkpointed (fork shared-state checked first; v47 baseline verified at HEAD per PM commits).
+
+**1. Portal backend fixed + live pick (117-picker-live.png)** — Diagnosis chain: GTK backend died "cannot open display" (no `DISPLAY` in systemd --user env) → KDE portal unit user-masked since Nov 26 → after unmask, KDE backend aborted in Qt platform integration (same missing display) → main portal's FileChooser proxy lost in the restart race. Reversible user-level fixes applied in order: `systemctl --user unmask plasma-xdg-desktop-portal-kde.service`, `set-environment DISPLAY=:0 XDG_CURRENT_DESKTOP=KDE`, reset-failed + portal restarts (×2). All three units now **active**; `busctl` verifies `OpenFile` exported. Real "Open Folder — Portal" dialog appears from GPUI; picking nested `/tmp/opencode/portal-test` → backend **"Inspected 3 file(s)"**, rows shown. Two GPUI-side fixes were also required: picker timeout 15s→60s, and response delivery moved off the never-completing `cx.spawn` path to background-forwarder → mpsc → stream-timer poll (plus `import_status` is finally rendered). Revert commands recorded in HANDOVER.
+
+**2. Argv auto-import fixed (118-argv-auto.png)** — Reproduced the packaged gap (v47 extract, no-input 90s, empty), isolated the cause (argv drained before tools-ready, failed handshake consumed the paths), gated drain + single-instance spawn on `prep_ready`. Proof: no-input debug launch auto-imported at tools-ready+17s; **single-instance re-check intact** (29ms forward-exit, first instance inspected the forwarded file).
+
+**3. Deb refresh (119-deb-v48.png)** — GPUI release 76,914,928B; backend reused (sha256 `d1dc2add…`, `src-tauri` clean); deb **114,884,600B** (+24,592 vs v47). Extract-alone: self-spawned backend, argv imported **with no input in the packaged run**, compress 1/1 = 25202B saved. SIGTERM ps-clean; no install.
+
+**4. Sweep #12** — Tests 5/5 + 5/5; INDEX **0 missing** (190 after + 32 before-real); HANDOVER v48 block; PACKAGING addendum; Report v48. Worker diff is gpui-app + docs only — commits/pushes left to PM as directed.
+
+Stopped for user decisions: cutover approval, dpkg install, schema/stash, real-audio unmute, ErrorBoundary upstream, OfficeViewer bundling, Timeline/VideoPlayer partials.

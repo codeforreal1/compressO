@@ -86,21 +86,24 @@ pub(crate) fn portal_env_fallback(view: &mut AppView, why: &str) {
     }
 }
 
-/// 15s picker timeout (v47): std-thread sleeper polled by the
-/// stream-timer loop (the cx.spawn-from-listener timer variant
-/// never completed in live tests — see ledger). On expiry the
-/// poll runs the env fallback and late portal responses are
-/// ignored via portal_pending.
+/// 60s picker timeout (v47: 15s; v48: raised — with a WORKING
+/// portal backend a human needs >15s to navigate the dialog,
+/// and late responses were being ignored): std-thread sleeper
+/// polled by the stream-timer loop (the cx.spawn-from-listener
+/// timer variant never completed in live tests — see ledger).
+/// On expiry the poll runs the env fallback and late portal
+/// responses are ignored via portal_pending. Tradeoff: when
+/// no portal backend exists at all, env fallback now waits 60s.
 pub(crate) fn spawn_portal_timeout(view: &mut AppView) {
     let (tx, rx) = std::sync::mpsc::channel();
     view.portal_timeout_rx = Some(rx);
     std::thread::spawn(move || {
-        std::thread::sleep(std::time::Duration::from_secs(15));
+        std::thread::sleep(std::time::Duration::from_secs(60));
         let _ = tx.send(());
     });
 }
 
-fn spawn_inspect(view: &mut AppView, paths: Vec<String>) {
+pub(crate) fn spawn_inspect(view: &mut AppView, paths: Vec<String>) {
     // Single-flight bridge slot may be busy (e.g. PrepPoll):
     // queue into argv_import_pending, polled before PrepPoll
     // respawn in render (main.rs) — never silently drop.
@@ -114,6 +117,47 @@ fn spawn_inspect(view: &mut AppView, paths: Vec<String>) {
         move || crate::bridge::inspect_via_bridge(paths),
     );
 }
+/// v48: begin a portal prompt whose response is forwarded by a
+/// BACKGROUND-executor task into an std mpsc channel polled by
+/// the stream timer (stream.rs). The previous cx.spawn response
+/// path never completed in live tests (dialog opens and closes,
+/// response dropped — same failure class as the v47 cx.spawn
+/// timer), so a live picker selection could never be delivered.
+pub(crate) fn begin_portal_prompt(view: &mut AppView, cx: &mut Context<AppView>, dirs: bool) {
+    view.portal_pick_dirs = dirs;
+    view.portal_pending = true;
+    view.import_status = if dirs {
+        "portal folder picker opening… (env fallback if unavailable)".into()
+    } else {
+        "portal picker opening… (env fallback if unavailable)".into()
+    };
+    spawn_portal_timeout(view);
+    let rx = cx.prompt_for_paths(PathPromptOptions {
+        files: !dirs,
+        directories: dirs,
+        multiple: true,
+        prompt: None,
+    });
+    let (tx, trx) = std::sync::mpsc::channel();
+    view.portal_result_rx = Some(trx);
+    cx.background_executor()
+        .spawn(async move {
+            let mapped: Result<Option<Vec<String>>, String> = match rx.await {
+                Ok(Ok(Some(paths))) => Ok(Some(
+                    paths
+                        .iter()
+                        .map(|p| p.to_string_lossy().into_owned())
+                        .collect(),
+                )),
+                Ok(Ok(None)) => Ok(None),
+                Ok(Err(e)) => Err(e.to_string()),
+                Err(_) => Err("channel closed".to_string()),
+            };
+            let _ = tx.send(mapped);
+        })
+        .detach();
+}
+
 fn import_button(cx: &mut Context<AppView>) -> AnyElement {
     div()
         .flex()
@@ -124,55 +168,7 @@ fn import_button(cx: &mut Context<AppView>) -> AnyElement {
             Button::new("import-inspect")
                 .label("Import files (portal picker; env fallback)")
                 .on_click(cx.listener(|this, _e, _w, cx| {
-                    this.portal_pick_dirs = false;
-                    this.portal_pending = true;
-                    this.import_status =
-                        "portal picker opening… (env fallback if unavailable)".into();
-                    spawn_portal_timeout(this);
-                    let rx = cx.prompt_for_paths(PathPromptOptions {
-                        files: true,
-                        directories: false,
-                        multiple: true,
-                        prompt: None,
-                    });
-                    cx.spawn(async move |this, cx| {
-                        let res = rx.await;
-                        let Some(this) = this.upgrade() else { return };
-                        this.update(cx, |view, cx| {
-                            if !view.portal_pending {
-                                // Picker already timed out -> env fallback ran; ignore late response.
-                                cx.notify();
-                                return;
-                            }
-                            view.portal_pending = false;
-                            let why: Option<String> = match &res {
-                                Ok(Err(e)) => Some(e.to_string()),
-                                Err(_) => Some("channel closed".to_string()),
-                                _ => None,
-                            };
-                            match res {
-                                Ok(Ok(Some(paths))) => {
-                                    let paths: Vec<String> = paths
-                                        .iter()
-                                        .map(|p| p.to_string_lossy().into_owned())
-                                        .collect();
-                                    view.import_status = format!(
-                                        "portal picker: {} selection(s) — inspecting via bridge…",
-                                        paths.len()
-                                    );
-                                    spawn_inspect(view, paths);
-                                }
-                                Ok(Ok(None)) => {
-                                    view.import_status =
-                                        "portal picker cancelled (no selection)".into();
-                                }
-                                Ok(Err(_)) | Err(_) => {
-                                    portal_env_fallback(view, &why.unwrap_or_default());
-                                }
-                            }
-                            cx.notify();
-                        });
-                    });
+                    begin_portal_prompt(this, cx, false);
                     cx.notify();
                 })),
         )
@@ -180,83 +176,7 @@ fn import_button(cx: &mut Context<AppView>) -> AnyElement {
             Button::new("import-folder")
                 .label("Import folder (portal picker; env fallback)")
                 .on_click(cx.listener(|this, _e, _w, cx| {
-                    this.portal_pick_dirs = true;
-                    this.portal_pending = true;
-                    this.import_status =
-                        "portal folder picker opening… (env fallback if unavailable)".into();
-                    spawn_portal_timeout(this);
-                    let rx = cx.prompt_for_paths(PathPromptOptions {
-                        files: false,
-                        directories: true,
-                        multiple: true,
-                        prompt: None,
-                    });
-                    cx.spawn(async move |this, cx| {
-                        let res = rx.await;
-                        let Some(this) = this.upgrade() else { return };
-                        this.update(cx, |view, cx| {
-                            if !view.portal_pending {
-                                // Picker already timed out -> env fallback ran; ignore late response.
-                                cx.notify();
-                                return;
-                            }
-                            view.portal_pending = false;
-                            let why: Option<String> = match &res {
-                                Ok(Err(e)) => Some(e.to_string()),
-                                Err(_) => Some("channel closed".to_string()),
-                                _ => None,
-                            };
-                            match res {
-                                Ok(Ok(Some(paths))) => {
-                                    let mut all: Vec<String> = Vec::new();
-                                    let mut seen = 0usize;
-                                    let mut roots: Vec<String> = Vec::new();
-                                    for p in &paths {
-                                        let s = p.to_string_lossy().into_owned();
-                                        roots.push(s.clone());
-                                        if p.is_dir() {
-                                            match crate::bridge::collect_media_paths(&s) {
-                                                Ok((some, n)) => {
-                                                    seen += n;
-                                                    all.extend(some);
-                                                }
-                                                Err(e) => {
-                                                    view.import_status =
-                                                        format!("folder walk unavailable: {e}");
-                                                }
-                                            }
-                                        } else {
-                                            seen += 1;
-                                            all.push(s);
-                                        }
-                                    }
-                                    view.import_status = format!(
-                                        "portal folder walk {}: {} supported of {} files (extension-filtered) — inspecting via bridge…",
-                                        roots.join(", "),
-                                        all.len(),
-                                        seen
-                                    );
-                                    if all.is_empty() {
-                                        view.import_status = format!(
-                                            "portal folder walk {}: 0 supported media files of {} (extension-filtered)",
-                                            roots.join(", "),
-                                            seen
-                                        );
-                                    } else {
-                                        spawn_inspect(view, all);
-                                    }
-                                }
-                                Ok(Ok(None)) => {
-                                    view.import_status =
-                                        "portal picker cancelled (no selection)".into();
-                                }
-                                Ok(Err(_)) | Err(_) => {
-                                    portal_env_fallback(view, &why.unwrap_or_default());
-                                }
-                            }
-                            cx.notify();
-                        });
-                    });
+                    begin_portal_prompt(this, cx, true);
                     cx.notify();
                 })),
         )
@@ -690,7 +610,10 @@ fn empty_state(view: &mut AppView, cx: &mut Context<AppView>) -> AnyElement {
                         .child(Label::new(t("home.dragAndDrop")))
                         .child(Label::new(t("home.or")))
                         .child(Label::new(t("home.clickToSelect")))
-                        .child(import_button(cx)),
+                        .child(import_button(cx))
+                        .when(!view.import_status.is_empty(), |d| {
+                            d.child(Label::new(view.import_status.clone()))
+                        }),
                 ),
         )
         .child(
@@ -779,7 +702,15 @@ fn batch_view(view: &mut AppView, cx: &mut Context<AppView>) -> AnyElement {
         div().flex().flex_row().gap_4().items_end().mt(px(12.0))
             .child(stat_block("Media", &view.files.len().to_string()))
             .child(stat_block("Input Size", &fmt_size(view.files.iter().map(|f| size_bytes(&f.size)).sum())))
-            .child(import_button(cx))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .child(import_button(cx))
+                    .when(!view.import_status.is_empty(), |d| {
+                        d.child(Label::new(view.import_status.clone()))
+                    }),
+            )
     };
     let left = div()
         .flex_1()

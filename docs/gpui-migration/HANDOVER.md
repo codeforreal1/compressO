@@ -243,6 +243,47 @@ section is the audio-PTS production design doc).
   audio unmute, schema/stash@{0}, ErrorBoundary upstream,
   OfficeViewer production converter choice.
 
+## v48 update (2026-12-10, supersedes v47 portal/argv lines)
+
+- **Portal backend FIXED + live pick proven (117):** chain was
+  (1) GTK backend exit1 "cannot open display" — systemd --user
+  env had no DISPLAY; (2) plasma-xdg-desktop-portal-kde.service
+  user-masked (Nov 26 symlink); (3) KDE backend Qt abort (no
+  display platform); (4) main portal FileChooser proxy lost in
+  restart race. Reversible user-level fixes applied:
+  `systemctl --user unmask plasma-xdg-desktop-portal-kde.service`,
+  `systemctl --user set-environment DISPLAY=:0
+  XDG_CURRENT_DESKTOP=KDE`, reset-failed, restart
+  xdg-desktop-portal (x2). All portal units active; real
+  "Open Folder — Portal" dialog appears from GPUI Import
+  folder; pick of nested /tmp/opencode/portal-test ->
+  backend Inspected 3, rows shown. GPUI-side fixes needed:
+  picker timeout 15s->60s; response delivery moved off the
+  never-completing cx.spawn path to background-forwarder ->
+  mpsc -> stream-timer poll; import_status now rendered.
+  Revert (if ever desired): unset-environment DISPLAY
+  XDG_CURRENT_DESKTOP + `systemctl --user mask
+  plasma-xdg-desktop-portal-kde.service`. NOTE: set-environment
+  DISPLAY is session-scope — apps launched outside a desktop
+  session env still need DISPLAY=:0 in their launch env.
+- **Argv auto-import FIXED (118 + packaged in 119):** drain
+  was consumed pre-tools-ready and lost; now gated on
+  prep_ready (same for single-instance direct spawn).
+  No-input launches auto-import in debug AND extracted
+  packaged runs; single-instance re-checked (29ms forward,
+  first instance imports, one process).
+- **Deb v48 (119):** GPUI release 76,914,928B; backend reused
+  (sha d1dc2add..., src-tauri clean at HEAD); deb
+  114,884,600B (+24,592 vs v47), extract-alone self-spawn e2e
+  25202B, SIGTERM ps-clean. NOT installed.
+- **Sweep #12:** gpui tests 5/5; backend plain 5/5; INDEX
+  0-missing (190 after + 32 before-real).
+- Supervised items unchanged: cutover approval, dpkg install,
+  schema/stash@{0}, real-audio unmute, ErrorBoundary upstream,
+  OfficeViewer bundling/production converter, Timeline/
+  VideoPlayer partials. Worker diff: gpui-app + docs only;
+  PM handles commits/pushes on gpui-migration.
+
 ## v39 update (2026-12-10, supersedes v38 office lines)
 
 - **Office converter prototype DONE (94):** LibreOffice IS

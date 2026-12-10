@@ -110,3 +110,16 @@ PM CHECKS LOG — 5-minute light checks (user instruction 10:10). Formal audits 
 16:27 — light check: worker RUNNING (pid 814592, v47 item3 deb BUILD_EXIT0 114,860,008B; extract launched alone with argv, self-spawned backend child), load 2.72
 16:30 — light check: worker RUNNING (pid 814592, v47 item3 deb proof done: extract self-spawn + e2e 25202B via button fallback, SIGTERM ps-clean; sweep#11 next), load 0.52
 16:32 — light check: worker STOPPED (v47 complete verified) -> PM commits+pushes checkpoint, relaunches v48 portal/argv immediately
+16:34 — light check: worker RUNNING (pid 831505, v48 item1 diagnosis complete: GTK portal dies no-DISPLAY in systemd env, KDE unit masked, no portals.conf; reversible unmask+restart attempt running), load 0.52
+16:37 — light check: worker RUNNING (pid 831505, v48 item1 portal FIXED: user env DISPLAY+KDE set, unmask+restart -> main/KDE/GTK all active; live picker proof preparing), load 1.11
+16:39 — light check: worker RUNNING (pid 831505, v48 item1 FileChooser interface now exported after portal restart; re-clicking Import folder for live dialog proof), load 0.51
+16:41 — light check: worker RUNNING (pid 831505, v48 item1 PORTAL LIVE: real Open Folder dialog appeared 117; raising picker timeout 15s->60s for human navigation), load 0.23
+16:43 — light check: worker RUNNING (pid 831505, v48 item1 scripted picks produced no rows; import_status now rendered in UI to expose outcome, build100 EXIT0, repick next), load 0.46
+16:46 — light check: worker RUNNING (pid 831505, v48 item1 dialog live at 460,200; typed portal-test path + OK clicked, verifying rows/Inspected), load 0.53
+16:48 — light check: worker RUNNING (pid 831505, v48 item1 portal response handling being hardened: status for walk/selection/cancelled/error paths; spike killed for rebuild), load 0.36
+16:50 — light check: worker RUNNING (pid 831505, v48 item1 DONE 117 live pick Inspected 3 rows shown; item2 reproducing no-input argv gap with debug binary), load 0.47
+16:52 — light check: worker RUNNING (pid 831505, v48 item2 debug argv lands instantly when ready; hypothesis packaged gap = drain before tools-ready loses paths; reproducing with v47 extracted binary no-input), load 0.26
+16:54 — light check: worker RUNNING (pid 831505, v48 item2 fix applied: prep_ready gate on argv/single-instance drain, build102 EXIT0; no-input fresh-backend verification running), load 0.43
+16:57 — light check: worker RUNNING (pid 831505, v48 item2 DONE 118-argv-auto no-input proven+single-instance intact; item3 GPUI release EXIT0, deb rebuild next), load 2.52
+16:59 — light check: worker RUNNING (pid 831505, v48 item3 extracted argv auto-import landed NO INPUT (Inspected 1); compress+119 in progress), load 1.01
+17:01 — light check: worker STOPPED (v48 complete verified) -> PM commits+pushes checkpoint, relaunches v49 product-shell immediately

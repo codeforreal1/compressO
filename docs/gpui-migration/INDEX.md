@@ -7,7 +7,7 @@ file maps every screenshot to what it proves and collects the
 final accounting. Canonical logs: `progress.md` (morning reports
 v12-v21 + PTS design doc) and `pm-ledger.md` (timestamped attempts).
 
-## Screenshot map (`screens/after/`, 187 files at v47)
+## Screenshot map (`screens/after/`, 190 files at v48)
 
 | File(s) | Proves |
 |---|---|
@@ -349,3 +349,11 @@ with release numbers (build 12m31s, 71MB vs ~503MB debug).
 | 114-picker.png | Portal picker primary attempted (ashpd click activates xdg-desktop-portal; journal: GTK backend exits status=1, KDE portal unit masked — no dialog possible here); 15s thread-timeout -> labeled env fallback walked the nested folder, backend "Inspected 4 file(s)", 4 rows. Documented-gap path, no fake dialog |
 | 115-single-instance.png | Single-instance forwarding: second launch (dummy-image.png argv) exited 0 in 30ms, first instance imported (backend "Inspected 1"), exactly one gpui process, forwarded row visible |
 | 116-deb-v47.png | Deb v47 (114,860,008B) extracted alone: GPUI self-spawned extracted backend, tiny1s e2e 1/1 = 25202B saved, SIGTERM reaped both ps-clean |
+
+## v48 additions (2026-12-10, portal backend fix + argv auto-import)
+
+| File(s) | Proves |
+|---|---|
+| 117-picker-live.png | Real portal FileChooser dialog ("Open Folder — Portal") after backend fix (unmask kde portal + user env DISPLAY/XDG_CURRENT_DESKTOP + portal restarts); pick of /tmp/opencode/portal-test delivered -> backend Inspected 3, rows shown |
+| 118-argv-auto.png | Argv auto-import with NO input (debug, fresh XDG): prep_ready-gated drain lands tiny1s row after tools-ready |
+| 119-deb-v48.png | Fresh deb extract-alone run: self-spawned backend, argv no-input import + compress 1/1 = 25202B saved, completed card |

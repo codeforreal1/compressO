@@ -3609,3 +3609,88 @@ items unchanged (cutover, dpkg install, unmute,
 schema/stash, ErrorBoundary upstream, OfficeViewer
 bundling). PARTIAL/PLACEHOLDER counts unchanged (FULL
 50/54, PARTIAL 3, PLACEHOLDER 1 per PM v46 accounting).
+- 2026-12-10 16:32 — v48 item 1 start: portal backend read-only diagnosis (journal + unit states + session env + portals.conf), then reversible user-level fix attempt only.
+- 2026-12-10 16:41 — v48 item 1: portal backend FIXED (unmask kde unit + user env DISPLAY/XDG_CURRENT_DESKTOP + portal restarts; dialog live, 117). GPUI picker timeout 15s->60s (human navigation window; tradeoff: slower env fallback when portal absent, logged).
+- 2026-12-10 16:48 — v48 item 1 done (117-picker-live.png): portal backend fixed (unmask+set-environment+restarts), GPUI poll response fix; live pick of portal-test -> Inspected 3, rows shown. Next: item 2 argv auto-import diagnosis.
+- 2026-12-10 16:55 — v48 item 2 done (118-argv-auto.png): prep_ready-gated argv drain; no-input auto-import proven + single-instance intact (29ms forward). Next: deb refresh through v48.
+- 2026-12-10 16:59 — v48 item 3 done (119-deb-v48.png): deb 114,884,600B, extract-alone self-spawn e2e 25202B, argv no-input import in packaged run fixed. SIGTERM/ps-clean next, then sweep #12.
+
+## Report v48 — portal backend fix + argv auto-import (2026-12-10)
+
+### 1. Portal diagnosis + reversible fix (117-picker-live.png)
+Read-only diagnosis first: journalctl --user shows
+xdg-desktop-portal-gtk "cannot open display:" exit1 (repeated
+16:18-16:29); plasma-xdg-desktop-portal-kde.service masked by
+user symlink ~/.config/systemd/user/... -> /dev/null (Nov 26);
+no portals.conf (user or system); systemd --user environment
+carries NO DISPLAY and NO XDG_CURRENT_DESKTOP (worker shells
+also empty; launches must set DISPLAY=:0 +
+XDG_RUNTIME_DIR=/run/user/1000). Reversible user-level steps
+applied in order, each recorded: (a) systemctl --user unmask
+plasma-xdg-desktop-portal-kde.service -> static; (b) restart
+xdg-desktop-portal -> KDE backend started but ABORTED in Qt
+QGuiApplicationPrivate::createPlatformIntegration (core-dump)
+— same missing-display root cause in service env; (c)
+systemctl --user set-environment DISPLAY=:0
+XDG_CURRENT_DESKTOP=KDE (user-session scope, revert:
+unset-environment + mask); reset-failed; restart portal ->
+main+kde+gtk all active, but FileChooser proxy had failed in
+the restart race ("Failed to create file chooser proxy ...
+No skeleton to export"; busctl introspect showed NO OpenFile);
+(d) second restart xdg-desktop-portal -> OpenFile +
+SaveFile exported (busctl verified, version 3). Live proof:
+GPUI Import folder -> real "Open Folder — Portal" dialog
+(shot 117); pick /tmp/opencode/portal-test (nested/ + top.png)
+-> backend "Inspected 3 file(s) (0 unsupported, 0 unreadable)",
+3 rows in UI. GPUI-side fixes required for delivery:
+picker timeout 15s->60s (human navigation; tradeoff logged),
+response moved from cx.spawn (never completes live — dialog
+opened/closed visibly while status stayed "opening…") to
+background-executor forwarder -> std mpsc -> stream-timer
+poll, and import_status is now actually rendered (was
+assigned-only). Env fallback unchanged as labeled backup.
+
+### 2. Argv auto-import (118-argv-auto.png)
+Reproduced packaged gap: v47 extracted binary + argv tiny1s,
+fresh XDG self-spawned backend, NO input 90s -> empty state.
+Debug binary vs ready backend imported instantly, isolating
+the variable to tools-ready timing. Diagnosis: argv drain
+(mem::take) fired at first free bridge slot BEFORE PrepPoll
+completed; inspect handshake against a still-extracting
+backend failed and paths were lost. Fix: gate argv drain and
+single-instance direct spawn on prep_ready (PrepPoll result
+sets prep_ready earlier in the same poll, so drain fires the
+same cycle once ready; timer wakes while ops in flight, no
+input needed). Proof: debug no-input launch /tmp/opencode/
+vf/tiny1s.mp4 -> Inspected 1 at launch+17s (fresh XDG tools
+prep), row landed (shot 118). Single-instance re-check:
+second launch forwarded + exited 0 in 29ms, one GPUI process,
+first instance Inspected the forwarded file.
+
+### 3. Deb refresh (119-deb-v48.png)
+GPUI release rebuilt EXIT 0 (76,914,928B; v47 76,852,312).
+Backend reused: sha256 d1dc2add7bec... = v47 payload;
+git status --porcelain -- src-tauri = 0 lines. Deb
+/tmp/opencode/compresso-gpui_0.1.0_amd64.deb = 114,884,600B
+(v47 114,860,008; +24,592), Installed-Size recomputed,
+58 contents entries logged. Extract clean
+/tmp/opencode/compresso-gpui-extract-v48/: GPUI ALONE
+self-spawned extracted backend; argv tiny1s NO-input 90s ->
+Inspected 1 (11:12:32 UTC) row landed in packaged run;
+Process -> Completed 1 done, compressO-tiny1s (4).mp4
+25202B saved (shot 119). SIGTERM to GPUI reaped spawned
+backend; ps-clean; mcp 9429 alive. No dpkg -i/sudo.
+
+### 4. Consolidation sweep #12
+gpui cargo test 5/5; backend cargo gc test plain 5/5. INDEX:
+v48 section (117/118/119), header 190; integrity 0 missing
+(190 after + 32 before-real). HANDOVER v48 block (portal
+fix chain + revert commands, argv fix, deb). PACKAGING.md
+v48 addendum. Backend diff vs HEAD: none (worker gpui-app +
+docs only; src-tauri clean — PM handles commits/pushes).
+
+### Stop state
+Items 1-4 DONE. Remaining supervised items untouched:
+cutover approval, dpkg install, schema/stash, real-audio
+unmute, ErrorBoundary upstream, OfficeViewer bundling,
+Timeline/VideoPlayer partials.
