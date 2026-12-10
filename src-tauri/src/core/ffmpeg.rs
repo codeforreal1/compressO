@@ -37,7 +37,7 @@ struct PreProbedInput {
 }
 
 pub struct FFMPEG {
-    app: AppHandle,
+    app: Option<AppHandle>,
     assets_dir: PathBuf,
     owner_window: Option<String>,
     /// Only this part of the input is read (its start & length in seconds), see `with_input_range`
@@ -161,7 +161,7 @@ fn format_ffmpeg_duration(seconds: f64) -> String {
 }
 
 fn build_ffmpeg_progress_callback(
-    app: AppHandle,
+    app: Option<AppHandle>,
     video_id: String,
     batch_id: String,
 ) -> crate::core::media_process::StdoutCallback {
@@ -169,7 +169,7 @@ fn build_ffmpeg_progress_callback(
 }
 
 fn build_ffmpeg_progress_callback_with_pass(
-    app: AppHandle,
+    app: Option<AppHandle>,
     video_id: String,
     batch_id: String,
     scale: f64,
@@ -194,7 +194,8 @@ fn build_ffmpeg_progress_callback_with_pass(
                 batch_id: batch_id.clone(),
                 current_duration: duration,
             };
-            let _ = app.emit(
+            crate::core::host::emit_opt(
+                app.as_ref(),
                 CustomEvents::VideoCompressionProgress.as_ref(),
                 video_progress,
             );
@@ -245,10 +246,14 @@ fn clip_ranges(duration: f64, clip_length: f64) -> Vec<(f64, f64)> {
 static FFMPEG_ENCODERS: tokio::sync::OnceCell<String> = tokio::sync::OnceCell::const_new();
 
 /// Whether the bundled ffmpeg has an encoder (builds differ, e.g. not all have SVT-AV1)
-async fn has_encoder(app: &AppHandle, name: &str) -> bool {
+async fn has_encoder(app: Option<&AppHandle>, name: &str) -> bool {
     let encoders = FFMPEG_ENCODERS
         .get_or_init(|| async {
-            let Ok(mut command) = super::tool_bundle::command(app, "ffmpeg").map(tokio::process::Command::from) else {
+            let resolved = match app {
+                Some(app) => super::tool_bundle::command(app, "ffmpeg"),
+                None => super::tool_bundle::command_plain("ffmpeg"),
+            };
+            let Ok(mut command) = resolved.map(tokio::process::Command::from) else {
                 return String::new();
             };
             command
@@ -270,7 +275,7 @@ impl FFMPEG {
         let assets_dir = ensure_assets_dir(app)?;
 
         Ok(Self {
-            app: app.to_owned(),
+            app: Some(app.to_owned()),
             assets_dir,
             owner_window: None,
             input_range: None,
@@ -278,6 +283,69 @@ impl FFMPEG {
             cpu_thread_limit: None,
             pre_probed: None,
         })
+    }
+
+    /// Plain-host constructor (v34): no AppHandle — tool
+    /// resolution via `command_plain`, emits via the installed
+    /// event sink, process execution via the plain builder.
+    /// Requires `host::init_plain_host` + `prepare_tools_plain`.
+    pub fn new_plain() -> Result<Self, String> {
+        let data_dir = crate::core::host::host_paths()
+            .and_then(|h| h.app_data_dir())
+            .ok_or_else(|| "plain host not installed: call host::init_plain_host first".to_string())?;
+        let assets_dir = data_dir.join("assets");
+        std::fs::create_dir_all(&assets_dir).map_err(|e| e.to_string())?;
+        Ok(Self {
+            app: None,
+            assets_dir,
+            owner_window: None,
+            input_range: None,
+            hardware_acceleration: None,
+            cpu_thread_limit: None,
+            pre_probed: None,
+        })
+    }
+
+    fn tool_command(&self, tool: &str) -> Result<std::process::Command, String> {
+        match &self.app {
+            Some(app) => super::tool_bundle::command(app, tool),
+            None => super::tool_bundle::command_plain(tool),
+        }
+    }
+
+    fn probe(&self) -> Result<FFPROBE, String> {
+        match &self.app {
+            Some(app) => FFPROBE::new(app),
+            None => FFPROBE::new_plain(),
+        }
+    }
+
+    fn executor_builder(&self) -> MediaProcessExecutorBuilder {
+        match &self.app {
+            Some(app) => MediaProcessExecutorBuilder::new(app.clone()),
+            None => MediaProcessExecutorBuilder::new_plain(),
+        }
+    }
+
+    fn new_like(&self) -> Result<Self, String> {
+        match &self.app {
+            Some(app) => Self::new(app).map(|f| f.with_owner_window_opt(self.owner_window.as_deref())),
+            None => Self::new_plain().map(|f| f.with_owner_window_opt(self.owner_window.as_deref())),
+        }
+    }
+
+    fn image_compressor(&self) -> Result<super::image::ImageCompressor, String> {
+        match &self.app {
+            Some(app) => super::image::ImageCompressor::new(app),
+            None => super::image::ImageCompressor::new_plain(),
+        }
+    }
+
+    fn window_missing(&self, label: &str) -> bool {
+        match &self.app {
+            Some(app) => app.get_webview_window(label).is_none(),
+            None => true,
+        }
     }
 
     fn with_pre_probed(mut self, pre_probed: Option<PreProbedInput>) -> Self {
@@ -321,7 +389,7 @@ impl FFMPEG {
     }
 
     pub fn get_ffmpeg_command(&self) -> Result<Command, String> {
-        super::tool_bundle::command(&self.app, "ffmpeg")
+        self.tool_command("ffmpeg")
             .map_err(|e| format!("Failed to create ffmpeg command: {}", e))
     }
 
@@ -329,7 +397,7 @@ impl FFMPEG {
     /// The bitrate of a video's picture, in bits per second (or the whole file's, when its
     /// picture's is not known), `None` when neither is
     async fn source_video_bitrate(&self, video_path: &str) -> Option<u64> {
-        let mut ffprobe = FFPROBE::new(&self.app)
+        let mut ffprobe = self.probe()
             .ok()?
             .with_owner_window_opt(self.owner_window.as_deref());
         let stream_bitrate = ffprobe
@@ -402,7 +470,7 @@ impl FFMPEG {
                         .sum(),
                 )
             } else {
-                let mut ffprobe = FFPROBE::new(&self.app)?.with_owner_window_opt(self.owner_window.as_deref());
+                let mut ffprobe = self.probe()?.with_owner_window_opt(self.owner_window.as_deref());
                 ffprobe
                     .get_video_basic_info(video_path)
                     .await
@@ -428,7 +496,7 @@ impl FFMPEG {
         {
             streams
         } else {
-            let mut ffprobe = FFPROBE::new(&self.app)?.with_owner_window_opt(self.owner_window.as_deref());
+            let mut ffprobe = self.probe()?.with_owner_window_opt(self.owner_window.as_deref());
             ffprobe.get_audio_streams(video_path).await?
         };
         let has_audio_stream = !audio_streams.is_empty();
@@ -472,7 +540,7 @@ impl FFMPEG {
             if let Some(subs_config) = subtitles_config {
                 let preserve = subs_config.preserve_existing_subtitles.unwrap_or(false);
                 if preserve {
-                    let mut ffprobe = FFPROBE::new(&self.app)?.with_owner_window_opt(self.owner_window.as_deref());
+                    let mut ffprobe = self.probe()?.with_owner_window_opt(self.owner_window.as_deref());
                     let streams = ffprobe.get_subtitle_streams(video_path).await?;
                     let count = streams.len();
                     (count, streams)
@@ -609,7 +677,7 @@ impl FFMPEG {
         {
             cached
         } else {
-            let mut ffprobe = FFPROBE::new(&self.app)?.with_owner_window_opt(self.owner_window.as_deref());
+            let mut ffprobe = self.probe()?.with_owner_window_opt(self.owner_window.as_deref());
             ffprobe
                 .get_video_color(video_path)
                 .await
@@ -656,7 +724,7 @@ impl FFMPEG {
             } else {
                 if preset_name.is_none() {
                     let source_streams = {
-                        let mut ffprobe = FFPROBE::new(&self.app)?.with_owner_window_opt(self.owner_window.as_deref());
+                        let mut ffprobe = self.probe()?.with_owner_window_opt(self.owner_window.as_deref());
                         ffprobe.get_video_streams(video_path).await?
                     };
 
@@ -698,7 +766,7 @@ impl FFMPEG {
         // AV1 (chosen, or kept from an AV1 source): SVT-AV1 when this ffmpeg build has it, as it is
         // many times faster than libaom-av1 for a similar quality
         let output_codec = if output_codec.contains("av1") {
-            if has_encoder(&self.app, "libsvtav1").await {
+            if has_encoder(self.app.as_ref(), "libsvtav1").await {
                 "libsvtav1".to_string()
             } else {
                 "libaom-av1".to_string()
@@ -756,7 +824,7 @@ impl FFMPEG {
         // An attached audio file stands in for the video's own when it has none
         let external_audio_stream: Option<crate::core::domain::AudioStream> =
             if let Some(path) = external_audio_paths.first() {
-                let mut ffprobe = FFPROBE::new(&self.app)?.with_owner_window_opt(self.owner_window.as_deref());
+                let mut ffprobe = self.probe()?.with_owner_window_opt(self.owner_window.as_deref());
                 ffprobe
                     .get_audio_streams(path)
                     .await
@@ -1008,7 +1076,7 @@ impl FFMPEG {
                         .sum(),
                 )
             } else {
-                let mut ffprobe = FFPROBE::new(&self.app)?.with_owner_window_opt(self.owner_window.as_deref());
+                let mut ffprobe = self.probe()?.with_owner_window_opt(self.owner_window.as_deref());
                 ffprobe
                     .get_video_basic_info(video_path)
                     .await
@@ -1507,7 +1575,7 @@ impl FFMPEG {
             }
         }
         let hardware_encoder = if preset_name.is_some() && !is_gif_target && !is_audio_target {
-            hardware_encoder::encoder_for(&self.app, &output_codec, self.hardware_acceleration).await
+            hardware_encoder::encoder_for_opt(self.app.as_ref(), &output_codec, self.hardware_acceleration).await
         } else {
             None
         };
@@ -1608,9 +1676,9 @@ impl FFMPEG {
                     on_cpu,
                 };
                 if let Some(label) = self.owner_window.as_deref() {
-                    let _ = self.app.emit_to(label, TARGET_SIZE_RETRY_EVENT, retry_payload);
+                    crate::core::host::emit_to_window_opt(self.app.as_ref(), label, TARGET_SIZE_RETRY_EVENT, retry_payload);
                 } else {
-                    let _ = self.app.emit(TARGET_SIZE_RETRY_EVENT, retry_payload);
+                    crate::core::host::emit_opt(self.app.as_ref(), TARGET_SIZE_RETRY_EVENT, retry_payload);
                 }
             }
 
@@ -1647,7 +1715,7 @@ impl FFMPEG {
                                     .map(|segment| (segment.end - segment.start).max(0.0))
                                     .sum(),
                             )
-                        } else if let Ok(mut ffprobe) = FFPROBE::new(&self.app)
+                        } else if let Ok(mut ffprobe) = self.probe()
                             .map(|p| p.with_owner_window_opt(self.owner_window.as_deref()))
                         {
                             ffprobe
@@ -1674,7 +1742,7 @@ impl FFMPEG {
                             pass1_cmd.current_dir(&self.assets_dir);
                         }
                         pass1_cmd.args(pass1_args);
-                        let pass1_exec = MediaProcessExecutorBuilder::new(self.app.clone())
+                        let pass1_exec = self.executor_builder()
                             .owner_window_opt(self.owner_window.as_deref())
                             .command(pass1_cmd)
                             .with_cancel_support(
@@ -1727,7 +1795,7 @@ impl FFMPEG {
                         batch_id_for_progress.clone(),
                     ),
                 };
-                let executor = MediaProcessExecutorBuilder::new(self.app.clone())
+                let executor = self.executor_builder()
                     .owner_window_opt(self.owner_window.as_deref())
                     .command(ffmpeg_cmd)
                     .with_cancel_support(
@@ -1759,7 +1827,7 @@ impl FFMPEG {
                 if self
                     .owner_window
                     .as_deref()
-                    .is_some_and(|label| self.app.get_webview_window(label).is_none())
+                    .is_some_and(|label| self.window_missing(label))
                 {
                     remove_candidates(&candidates);
                     return Err(error);
@@ -2032,7 +2100,7 @@ impl FFMPEG {
         let pre_probed = if parts.len() > 1 {
             let probe_audio = async {
                 let mut ffprobe =
-                    FFPROBE::new(&self.app).ok()?.with_owner_window_opt(self.owner_window.as_deref());
+                    self.probe().ok()?.with_owner_window_opt(self.owner_window.as_deref());
                 ffprobe.get_audio_streams(&config.video_path).await.ok()
             };
             let probe_color = async {
@@ -2041,7 +2109,7 @@ impl FFMPEG {
                     return Some(None);
                 }
                 let mut ffprobe =
-                    FFPROBE::new(&self.app).ok()?.with_owner_window_opt(self.owner_window.as_deref());
+                    self.probe().ok()?.with_owner_window_opt(self.owner_window.as_deref());
                 let color = ffprobe
                     .get_video_color(&config.video_path)
                     .await
@@ -2086,7 +2154,10 @@ impl FFMPEG {
                 let estimate_id = estimate_id.to_string();
                 let pre_probed = pre_probed.clone();
                 running.spawn(async move {
-                    let result = FFMPEG::new(&app)?
+                    let result = match &app {
+                        Some(a) => FFMPEG::new(a)?,
+                        None => FFMPEG::new_plain()?,
+                    }
                         .with_owner_window_opt(owner_window.as_deref())
                         .with_hardware_acceleration(config.use_hardware_acceleration)
                         .with_cpu_thread_limit(config.cpu_threads)
@@ -2175,9 +2246,10 @@ impl FFMPEG {
 
             // Removed again once this media is done (see `EventListenerGuard`)
             // Progress of the whole app (from any window)
-            let _progress_listener = {
-                let window = app_clone.clone();
-                let event_id = app_clone.listen_any(
+            let _progress_listener = match &app_clone {
+                Some(app) => {
+                let window = app.clone();
+                let event_id = app.listen_any(
                     CustomEvents::VideoCompressionProgress.as_ref(),
                     move |evt| {
                         if let Ok(progress) =
@@ -2190,7 +2262,8 @@ impl FFMPEG {
                                     total_count,
                                     video_progress: progress,
                                 };
-                                let _ = window.emit(
+                                crate::core::host::emit_to(
+                                    &window,
                                     CustomEvents::BatchVideoCompressionProgress.as_ref(),
                                     batch_progress,
                                 );
@@ -2198,10 +2271,12 @@ impl FFMPEG {
                         }
                     },
                 );
-                EventListenerGuard::for_app(app_clone.clone(), event_id)
+                Some(EventListenerGuard::for_app(app.clone(), event_id))
+                }
+                None => None,
             };
 
-            let mut ffmpeg_instance = match FFMPEG::new(&self.app).map(|f| f.with_owner_window_opt(self.owner_window.as_deref())) {
+            let mut ffmpeg_instance = match self.new_like().map(|f| f.with_owner_window_opt(self.owner_window.as_deref())) {
                 Ok(f) => f,
                 Err(e) => return Err(format!("Failed to create ffmpeg instance: {}", e)),
             };
@@ -2264,7 +2339,8 @@ impl FFMPEG {
                                     batch_id: batch_id_clone2,
                                     result: result,
                                 };
-                            let _ = window.emit(
+                            crate::core::host::emit_opt(
+                                window.as_ref(),
                                 CustomEvents::BatchVideoIndividualCompressionCompletion.as_ref(),
                                 individual_compression_result,
                             );
@@ -2297,7 +2373,7 @@ impl FFMPEG {
             .to_str()
             .ok_or_else(|| String::from("Invalid output path."))?;
         let duration = {
-            let mut ffprobe = FFPROBE::new(&self.app)?.with_owner_window_opt(self.owner_window.as_deref());
+            let mut ffprobe = self.probe()?.with_owner_window_opt(self.owner_window.as_deref());
             ffprobe
                 .get_video_basic_info(output_path)
                 .await?
@@ -2367,7 +2443,7 @@ impl FFMPEG {
                 Some(batch_id) => vec![video_id.to_string(), batch_id.to_string()],
                 None => vec![video_id.to_string()],
             };
-            let executor = MediaProcessExecutorBuilder::new(self.app.clone())
+            let executor = self.executor_builder()
                 .owner_window_opt(self.owner_window.as_deref())
                 .command(ffmpeg_cmd)
                 .with_cancel_support(cancel_ids, Some(cancel_callback))
@@ -2412,7 +2488,7 @@ impl FFMPEG {
         // FFmpeg, whose failure would fill the log
         // (when it cannot be read, FFmpeg is still tried)
         let video_streams = {
-            let mut ffprobe = FFPROBE::new(&self.app)?.with_owner_window_opt(self.owner_window.as_deref());
+            let mut ffprobe = self.probe()?.with_owner_window_opt(self.owner_window.as_deref());
             ffprobe.get_video_streams(video_path).await
         };
         if video_streams
@@ -2479,7 +2555,7 @@ impl FFMPEG {
             "-y",
         ]);
 
-        let executor = MediaProcessExecutorBuilder::new(self.app.clone())
+        let executor = self.executor_builder()
             .owner_window_opt(self.owner_window.as_deref())
             .command(ffmpeg_cmd)
             .build()?;
@@ -2517,7 +2593,7 @@ impl FFMPEG {
             }
         }
 
-        let mut ffprobe = FFPROBE::new(&self.app)?.with_owner_window_opt(self.owner_window.as_deref());
+        let mut ffprobe = self.probe()?.with_owner_window_opt(self.owner_window.as_deref());
         let subtitle_streams = ffprobe.get_subtitle_streams(video_path).await?;
 
         let target_stream = match subtitle_streams.iter().find(|s| s.index == stream_index) {
@@ -2562,7 +2638,7 @@ impl FFMPEG {
             .arg(&output_path_buf)
             .arg("-y");
 
-        let executor = MediaProcessExecutorBuilder::new(self.app.clone())
+        let executor = self.executor_builder()
             .owner_window_opt(self.owner_window.as_deref())
             .command(ffmpeg_cmd)
             .build()?;
@@ -2604,7 +2680,7 @@ impl FFMPEG {
             .to_string();
 
         let video_duration_seconds = {
-            let mut ffprobe = FFPROBE::new(&self.app)?.with_owner_window_opt(self.owner_window.as_deref());
+            let mut ffprobe = self.probe()?.with_owner_window_opt(self.owner_window.as_deref());
             let video_info = ffprobe.get_video_basic_info(video_path).await?;
             video_info.duration.unwrap_or(0.0)
         };
@@ -2649,7 +2725,7 @@ impl FFMPEG {
 
         let gifski_args_refs: Vec<&str> = gifski_args.iter().map(|s| s.as_str()).collect();
 
-        let image_compressor = ImageCompressor::new(&self.app)?.with_owner_window_opt(self.owner_window.as_deref());
+        let image_compressor = self.image_compressor()?.with_owner_window_opt(self.owner_window.as_deref());
         let mut gifski_cmd = image_compressor
             .get_gifski_command()
             .map_err(|e| format!("Gifski command error: {}", e))?;
@@ -2694,12 +2770,11 @@ impl FFMPEG {
                             {
                                 // To the whole app (any window can be compressing)
                                 let window = app_clone.clone();
-                                window
-                                    .emit(
-                                        CustomEvents::VideoCompressionProgress.as_ref(),
-                                        video_progress,
-                                    )
-                                    .ok();
+                                crate::core::host::emit_opt(
+                                    window.as_ref(),
+                                    CustomEvents::VideoCompressionProgress.as_ref(),
+                                    video_progress,
+                                );
                             }
                         }
                     }
@@ -2707,7 +2782,7 @@ impl FFMPEG {
             }
         });
 
-        let executor = MediaProcessExecutorBuilder::new(self.app.clone())
+        let executor = self.executor_builder()
             .owner_window_opt(self.owner_window.as_deref())
             .commands(vec![ffmpeg_cmd, gifski_cmd])
             .with_piped()

@@ -1,0 +1,3024 @@
+[0m
+> build · muse-ember-1.1-free
+v43 received. Checking shared state (v41/v42 landed in the original since my v40 fork) before touching code.
+[0m$ [0mdate '+%H:%M:%S'; tail -4 docs/gpui-migration/pm-ledger.md | cut -c1-220; echo ---; ls docs/gpui-migration/screens/after/ | grep -E "^10[234]-"; ls docs/gpui-migration/screens/after/ | wc -l; ps -eo pid,etime,cmd | grep -E 'compresso-gpui|compress[O] --background|vite|soffice' | grep -v grep | head -5; ls /tmp/opencode/ | grep -E "v42|dual|66|pkg" | head; ls -lh /tmp/opencode/*.deb 2>/dev/null
+14:37:58
+- 14:28 — v42 item 3 tools gap (fix 1): extracted release backend self-spawned (ppid-verified child of GPUI) but tools verification failed "Checksum mismatch: bootstrap/lrzip": Linux resource_dir = <exe>/../lib/Compres
+- 14:34 — v42 item 3 DONE (101-installed-lifecycle.png): backend RELEASE built via cargo-gc (make rust.build.release, EXIT 0, 4m32s, 62,968,136B vs debug 698MB); gpui release rebuilt incl items 1-2 (EXIT 0, 74MB; first
+- 14:37 — v42 item 4 DONE: gpui cargo test 5/5; backend plain tests 5/5; INDEX v42 section + 172 header, 0-missing (172+32); HANDOVER v42 block; PACKAGING.md backend-in-deb addendum; Report v42 in progress.md. Backend 
+- 14:37 — PM LIGHT CHECK RELAUNCH: v42 COMPLETE verified (99 trimmer ffprobe 5.000000s additive trimSegments; 100 dropdowns hevc+720p live; 101 backend-in-deb 114,630,940B self-contained extracted self-spawn e2e1/1 cle
+---
+102-output-settings.png
+103-transformer.png
+104-saveflows.png
+172
+backend-build-v42.log
+backend-check-v42.log
+backend-pkg2.log
+backend-pkg.log
+backend-release-v42.log
+backend-test-v42.log
+backend-v42b.log
+backend-v42c.log
+backend-v42.log
+compresso-gpui-extract-v42
+-rw-r--r-- 1 niraj niraj 110M Dec 10 14:30 /tmp/opencode/compresso-gpui_0.1.0_amd64.deb
+> build · muse-ember-1.1-free
+No v43 work in flight — safe to execute. Exploring the v42 dropdown/reset code and remaining cycle buttons.
+[0m$ [0mgrep -rn "SelectState\|reset_cfg\|fn reset" gpui-app/src/ --include="*.rs" | head -25; echo ---; ls gpui-app/src/screens/ gpui-app/src/ 2>/dev/null | head -30; echo ---; grep -rln "HDR Boost\|hdr_boost\|Speed\|FPS" gpui-app/src/ | head -8
+gpui-app/src/screens.rs:290:    // cfg; reset_cfg defaults are not fought by stale select display).
+gpui-app/src/screens.rs:1816:                    this.reset_cfg();
+gpui-app/src/main.rs:40:use gpui_kit::component::select::SelectState;
+gpui-app/src/main.rs:242:    pub choice_select: Entity<SelectState<Vec<String>>>,
+gpui-app/src/main.rs:244:    pub extension_select: Entity<SelectState<Vec<String>>>,
+gpui-app/src/main.rs:247:    pub codec_select: Entity<SelectState<Vec<String>>>,
+gpui-app/src/main.rs:248:    pub resolution_select: Entity<SelectState<Vec<String>>>,
+gpui-app/src/main.rs:469:            SelectState::new(
+gpui-app/src/main.rs:477:            SelectState::new(
+gpui-app/src/main.rs:485:            SelectState::new(
+gpui-app/src/main.rs:493:            SelectState::new(
+gpui-app/src/main.rs:940:    pub fn reset_cfg(&mut self) {
+gpui-app/src/components.rs:3://! the real `SelectState` delegate was not risked blind), Dialog opener,
+---
+gpui-app/src/:
+adapter.rs
+bridge.rs
+components.rs
+i18n.rs
+main.rs
+pdf.rs
+queue.rs
+screens.rs
+settings.rs
+stream.rs
+theme.rs
+timeline.rs
+---
+gpui-app/src/screens.rs
+gpui-app/src/stream.rs
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '460,510p' gpui-app/src/main.rs; echo ===RESET===; sed -n '935,985p' gpui-app/src/main.rs
+pub const CHOICES: [&str; 4] = ["Same format as input", "mp4", "webm", "mp3"];
+pub const PRESETS: [&str; 3] = ["Standard", "Small (chat apps)", "High quality"];
+
+impl AppView {
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let text_input = cx.new(|cx| InputState::new(window, cx).default_value(""));
+        let slider = cx.new(|_| SliderState::new());
+        let quality_slider = cx.new(|_| SliderState::new().default_value(50.0));
+        let extension_select = cx.new(|cx| {
+            SelectState::new(
+                EXTENSIONS.iter().map(|s| s.to_string()).collect::<Vec<String>>(),
+                Some(IndexPath::new(0)),
+                window,
+                cx,
+            )
+        });
+        let codec_select = cx.new(|cx| {
+            SelectState::new(
+                VIDEO_CODECS_SEL.iter().map(|s| s.to_string()).collect::<Vec<String>>(),
+                Some(IndexPath::new(0)),
+                window,
+                cx,
+            )
+        });
+        let resolution_select = cx.new(|cx| {
+            SelectState::new(
+                RESOLUTIONS_SEL.iter().map(|s| s.to_string()).collect::<Vec<String>>(),
+                Some(IndexPath::new(0)),
+                window,
+                cx,
+            )
+        });
+        let choice_select = cx.new(|cx| {
+            SelectState::new(
+                CHOICES.iter().map(|s| s.to_string()).collect::<Vec<String>>(),
+                Some(IndexPath::new(0)),
+                window,
+                cx,
+            )
+        });
+        let table_state = cx.new(|cx| {
+            TableState::new(
+                components::BatchTableDelegate::default(),
+                window,
+                cx,
+            )
+        });
+        let combo_state = cx.new(|cx| {
+            ComboboxState::new(
+                CHOICES.iter().map(|s| s.to_string()).collect::<Vec<String>>(),
+                vec![IndexPath::new(0)],
+===RESET===
+        patch
+    }
+
+    /// Reset per-file config to (v32) preset defaults; the reset
+    /// icon in Output Settings calls this.
+    pub fn reset_cfg(&mut self) {
+        self.cfg_quality = 50.0;
+        self.cfg_target = false;
+        self.cfg_target_mb = 5.0;
+        self.cfg_codec = "default".into();
+        self.cfg_resolution = "default".into();
+        self.cfg_fps = "default".into();
+        self.cfg_hdr = "keep".into();
+        self.cfg_audio_codec = "default".into();
+        self.cfg_audio_bitrate = "default".into();
+        self.cfg_volume = 100;
+        self.cfg_speed = "default".into();
+        self.cfg_metadata = "strip".into();
+        self.cfg_clips = "none".into();
+        self.cfg_channels = "default".into();
+        self.cfg_lossless = false;
+        self.cfg_trim_on = false;
+        self.cfg_subs_preserve = false;
+        self.cfg_thumbnail = false;
+        self.feat_codec = false;
+        self.feat_hdr = false;
+        self.feat_res = false;
+        self.feat_speed = false;
+        self.feat_fps = false;
+        self.feat_acodec = false;
+        self.feat_abitrate = false;
+        self.feat_channels = false;
+        self.tf_rotate = 0;
+        self.tf_fliph = false;
+        self.tf_flipv = false;
+        self.tf_crop_idx = 0;
+        self.tf_rect = (0.1, 0.1, 0.8, 0.8);
+        self.tf_preview_path = String::new();
+        self.cfg_validated = false;
+        self.cfg_status = "config reset to preset defaults".into();
+    }
+
+    /// Fold per-file config UI state (v30 item 2) into the fetched
+    /// base preset contract for the selected file's media type.
+    /// Returns {} when nothing validated — the job then uses
+    /// preset defaults exactly as before.
+    pub fn job_contracts(&self) -> serde_json::Value {
+        self.build_contract(false)
+    }
+
+    /// force=true builds regardless of validation state (used by
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "cfg_hdr\|cfg_speed\|cfg_fps\|cfg_audio_codec\|cfg_audio_bitrate\|cfg_codec\|cfg_resolution\|VIDEO_CODECS_SEL\|RESOLUTIONS_SEL\|HDR_\|SPEED_\|FPS_" gpui-app/src/main.rs gpui-app/src/screens.rs | head -50
+gpui-app/src/main.rs:246:    /// change-tracked sync into cfg_codec/cfg_resolution.
+gpui-app/src/main.rs:339:    pub cfg_codec: String,
+gpui-app/src/main.rs:340:    pub cfg_resolution: String,
+gpui-app/src/main.rs:341:    pub cfg_fps: String,
+gpui-app/src/main.rs:342:    pub cfg_hdr: String,
+gpui-app/src/main.rs:343:    pub cfg_audio_codec: String,
+gpui-app/src/main.rs:344:    pub cfg_audio_bitrate: String,
+gpui-app/src/main.rs:346:    pub cfg_speed: String,
+gpui-app/src/main.rs:458:pub const VIDEO_CODECS_SEL: [&str; 6] = ["default", "h264", "hevc", "vp9", "av1", "mpeg4"];
+gpui-app/src/main.rs:459:pub const RESOLUTIONS_SEL: [&str; 6] = ["default", "480p", "720p", "1080p", "2k", "4k"];
+gpui-app/src/main.rs:478:                VIDEO_CODECS_SEL.iter().map(|s| s.to_string()).collect::<Vec<String>>(),
+gpui-app/src/main.rs:486:                RESOLUTIONS_SEL.iter().map(|s| s.to_string()).collect::<Vec<String>>(),
+gpui-app/src/main.rs:700:            cfg_codec: "default".into(),
+gpui-app/src/main.rs:701:            cfg_resolution: "default".into(),
+gpui-app/src/main.rs:702:            cfg_fps: "default".into(),
+gpui-app/src/main.rs:703:            cfg_hdr: "keep".into(),
+gpui-app/src/main.rs:704:            cfg_audio_codec: "default".into(),
+gpui-app/src/main.rs:705:            cfg_audio_bitrate: "default".into(),
+gpui-app/src/main.rs:707:            cfg_speed: "default".into(),
+gpui-app/src/main.rs:944:        self.cfg_codec = "default".into();
+gpui-app/src/main.rs:945:        self.cfg_resolution = "default".into();
+gpui-app/src/main.rs:946:        self.cfg_fps = "default".into();
+gpui-app/src/main.rs:947:        self.cfg_hdr = "keep".into();
+gpui-app/src/main.rs:948:        self.cfg_audio_codec = "default".into();
+gpui-app/src/main.rs:949:        self.cfg_audio_bitrate = "default".into();
+gpui-app/src/main.rs:951:        self.cfg_speed = "default".into();
+gpui-app/src/main.rs:1034:                        null_or(&self.cfg_codec)
+gpui-app/src/main.rs:1042:                        null_or(&self.cfg_resolution)
+gpui-app/src/main.rs:1050:                        self.cfg_fps
+gpui-app/src/main.rs:1058:                let hdr = match self.cfg_hdr.as_str() {
+gpui-app/src/main.rs:1145:                    null_or(&self.cfg_audio_codec)
+gpui-app/src/main.rs:1153:                    self.cfg_audio_bitrate
+gpui-app/src/main.rs:1181:                self.cfg_speed
+gpui-app/src/screens.rs:295:            view.cfg_codec = v;
+gpui-app/src/screens.rs:303:            view.cfg_resolution = v;
+gpui-app/src/screens.rs:1932:                    col = col.child(cfg_cycle(cx, "cfg-hdr", format!("HDR: {}", view.cfg_hdr), view.cfg_hdr.clone(), &["keep", "boost", "remove"], |v, x| v.cfg_hdr = x));
+gpui-app/src/screens.rs:1956:                    col = col.child(cfg_cycle(cx, "cfg-speed", format!("Speed: {}", view.cfg_speed), view.cfg_speed.clone(), &["default", "0.5", "1.5", "2"], |v, x| v.cfg_speed = x));
+gpui-app/src/screens.rs:1961:                    col = col.child(cfg_cycle(cx, "cfg-fps", format!("FPS: {}", view.cfg_fps), view.cfg_fps.clone(), &["default", "24", "30", "60"], |v, x| v.cfg_fps = x));
+gpui-app/src/screens.rs:1973:                col = col.child(cfg_cycle(cx, "cfg-acodec", format!("Audio codec: {}", view.cfg_audio_codec), view.cfg_audio_codec.clone(), &["default", "aac", "mp3", "opus", "vorbis", "ac3", "alac", "flac", "pcm"], |v, x| v.cfg_audio_codec = x));
+gpui-app/src/screens.rs:1983:                col = col.child(cfg_cycle(cx, "cfg-abitrate", format!("Bitrate kbps: {}", view.cfg_audio_bitrate), view.cfg_audio_bitrate.clone(), &["default", "64", "96", "128", "160", "192", "256", "320"], |v, x| v.cfg_audio_bitrate = x));
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '270,330p' gpui-app/src/screens.rs; echo ====; sed -n '1880,2000p' gpui-app/src/screens.rs
+.flex_row()
+        .justify_between()
+        .gap_3()
+        .py(px(6.0))
+        .border_b_1()
+        .border_color(zinc(0.88))
+        .child(Label::new(label.to_string()))
+        .child(Label::new(if value.is_empty() { "—".into() } else { value.to_string() }))
+        .into_any_element()
+}
+
+pub fn main_screen(view: &mut AppView, cx: &mut Context<AppView>) -> AnyElement {
+    // Real Select state is the source of truth; sync the legacy index.
+    let selected_ext = view.extension_select.read(cx).selected_value().cloned();
+    if let Some(v) = &selected_ext {
+        if let Some(p) = EXTENSIONS.iter().position(|e| *e == v) {
+            view.extension_idx = p;
+        }
+    }
+    // v42 dropdown sync (change-tracked: only user picks overwrite
+    // cfg; reset_cfg defaults are not fought by stale select display).
+    let sel_codec = view.codec_select.read(cx).selected_value().cloned();
+    if let Some(v) = sel_codec {
+        if v != view.codec_select_prev {
+            view.codec_select_prev = v.clone();
+            view.cfg_codec = v;
+            view.cfg_validated = false;
+        }
+    }
+    let sel_res = view.resolution_select.read(cx).selected_value().cloned();
+    if let Some(v) = sel_res {
+        if v != view.resolution_select_prev {
+            view.resolution_select_prev = v.clone();
+            view.cfg_resolution = v;
+            view.cfg_validated = false;
+        }
+    }
+    // Slider -> cfg_quality sync (v32 segmented quality slider).
+    if let gpui_kit::component::slider::SliderValue::Single(v) =
+        view.quality_slider.read(cx).value()
+    {
+        let nv = (v as f32).clamp(1.0, 100.0);
+        if (nv - view.cfg_quality).abs() > 0.01 {
+            view.cfg_quality = nv;
+            view.cfg_validated = false;
+        }
+    }
+    let imported = view.files.iter().any(|f| !f.path.is_empty());
+    if !imported {
+        return empty_state(view, cx);
+    }
+    if view.single_open {
+        return single_view(view, cx);
+    }
+    batch_view(view, cx)
+}
+
+/// v32 item 1: empty state — centered dashed dropzone + gear.
+fn empty_state(view: &mut AppView, cx: &mut Context<AppView>) -> AnyElement {
+    let _ = view;
+    div()
+====
+                                if !view.cfg_target { b = b.primary(); }
+                                b.on_click(cx.listener(|this, _e, _w, cx| {
+                                    this.cfg_target = false;
+                                    this.cfg_validated = false;
+                                    cx.notify();
+                                }))
+                            })
+                            .child({
+                                let mut b = Button::new("cfg-mode-t").label("Target Size");
+                                if view.cfg_target { b = b.primary(); }
+                                b.on_click(cx.listener(|this, _e, _w, cx| {
+                                    this.cfg_target = true;
+                                    this.cfg_validated = false;
+                                    cx.notify();
+                                }))
+                            }),
+                    )
+                    .child(feature_row(cx, "feat-lossless", "Lossless Compression", view.cfg_lossless, false, |v, x| v.cfg_lossless = x));
+                if view.cfg_lossless {
+                    col = col.child(Label::new("lossless = quality 100% (no lossless contract key — logged)"));
+                } else if view.cfg_target {
+                    col = col.child(
+                        div().flex().flex_row().gap_2().items_center()
+                            .child(Button::new("cfg-t-minus").label("Target -").on_click(cx.listener(|this, _e, _w, cx| {
+                                this.cfg_target_mb = (this.cfg_target_mb - 0.5).max(0.5);
+                                this.cfg_validated = false;
+                                cx.notify();
+                            })))
+                            .child(Label::new(format!("{:.1} MB", view.cfg_target_mb)))
+                            .child(Button::new("cfg-t-plus").label("Target +").on_click(cx.listener(|this, _e, _w, cx| {
+                                this.cfg_target_mb += 0.5;
+                                this.cfg_validated = false;
+                                cx.notify();
+                            }))),
+                    );
+                } else {
+                    col = col
+                        .child(Slider::new(&view.quality_slider))
+                        .child(Label::new(format!("Quality {:.0}%  (Low · Medium · High)", view.cfg_quality)));
+                }
+                col = col
+                    .child(feature_row(cx, "feat-codec", "Codec", view.feat_codec, view.feat_codec && !view.cfg_validated, |v, x| v.feat_codec = x));
+                if view.feat_codec {
+                    col = col.child(
+                        div().flex().flex_row().gap_2().items_center()
+                            .child(Label::new("Video codec:"))
+                            .child(Select::new(&view.codec_select).w(px(190.0))),
+                    );
+                }
+                col = col
+                    .child(feature_row(cx, "feat-hdr", "HDR Boost", view.feat_hdr, view.feat_hdr && !view.cfg_validated, |v, x| v.feat_hdr = x));
+                if view.feat_hdr {
+                    col = col.child(cfg_cycle(cx, "cfg-hdr", format!("HDR: {}", view.cfg_hdr), view.cfg_hdr.clone(), &["keep", "boost", "remove"], |v, x| v.cfg_hdr = x));
+                }
+                col = col
+                    .child(feature_row(cx, "feat-res", "Resolution", view.feat_res, view.feat_res && !view.cfg_validated, |v, x| v.feat_res = x));
+                if view.feat_res {
+                    col = col.child(
+                        div().flex().flex_row().gap_2().items_center()
+                            .child(Label::new("Resolution:"))
+                            .child(Select::new(&view.resolution_select).w(px(190.0))),
+                    );
+                }
+                col = col
+                    .child(feature_row(cx, "feat-transform", "Transform", view.tf_open, (view.tf_open || view.tf_rotate != 0 || view.tf_fliph || view.tf_flipv || view.tf_crop_idx != 0) && !view.cfg_validated, |v, x| v.tf_open = x));
+                if view.tf_open {
+                    col = col.child(Label::new("canvas in preview (drag rect; Apply there validates)"));
+                }
+                col = col
+                    .child(feature_row(cx, "feat-trim", "Trim", view.cfg_trim_on, view.cfg_trim_on && !view.cfg_validated, |v, x| v.cfg_trim_on = x));
+                if view.cfg_trim_on {
+                    col = col.child(Label::new("trim bar under preview"));
+                }
+                col = col
+                    .child(feature_row(cx, "feat-speed", "Speed", view.feat_speed, view.feat_speed && !view.cfg_validated, |v, x| v.feat_speed = x));
+                if view.feat_speed {
+                    col = col.child(cfg_cycle(cx, "cfg-speed", format!("Speed: {}", view.cfg_speed), view.cfg_speed.clone(), &["default", "0.5", "1.5", "2"], |v, x| v.cfg_speed = x));
+                }
+                col = col
+                    .child(feature_row(cx, "feat-fps", "FPS", view.feat_fps, view.feat_fps && !view.cfg_validated, |v, x| v.feat_fps = x));
+                if view.feat_fps {
+                    col = col.child(cfg_cycle(cx, "cfg-fps", format!("FPS: {}", view.cfg_fps), view.cfg_fps.clone(), &["default", "24", "30", "60"], |v, x| v.cfg_fps = x));
+                }
+            } else {
+                col = col.child(Label::new(
+                    "Video settings apply to video files — select a video (base contract loads on select).",
+                ));
+            }
+        }
+        1 => {
+            col = col
+                .child(feature_row(cx, "feat-acodec", "Codec", view.feat_acodec, view.feat_acodec && !view.cfg_validated, |v, x| v.feat_acodec = x));
+            if view.feat_acodec {
+                col = col.child(cfg_cycle(cx, "cfg-acodec", format!("Audio codec: {}", view.cfg_audio_codec), view.cfg_audio_codec.clone(), &["default", "aac", "mp3", "opus", "vorbis", "ac3", "alac", "flac", "pcm"], |v, x| v.cfg_audio_codec = x));
+            }
+            col = col
+                .child(feature_row(cx, "feat-channels", "Channels", view.feat_channels, view.feat_channels && !view.cfg_validated, |v, x| v.feat_channels = x));
+            if view.feat_channels {
+                col = col.child(cfg_cycle(cx, "cfg-channels", format!("Channels: {}", view.cfg_channels), view.cfg_channels.clone(), &["default", "mono-mix", "mono-left", "mono-right"], |v, x| v.cfg_channels = x));
+            }
+            col = col
+                .child(feature_row(cx, "feat-abitrate", "Bitrate", view.feat_abitrate, view.feat_abitrate && !view.cfg_validated, |v, x| v.feat_abitrate = x));
+            if view.feat_abitrate {
+                col = col.child(cfg_cycle(cx, "cfg-abitrate", format!("Bitrate kbps: {}", view.cfg_audio_bitrate), view.cfg_audio_bitrate.clone(), &["default", "64", "96", "128", "160", "192", "256", "320"], |v, x| v.cfg_audio_bitrate = x));
+            }
+            col = col.child(
+                div().flex().flex_row().gap_2().items_center()
+                    .child(Button::new("cfg-vol-minus").label("Volume -").on_click(cx.listener(|this, _e, _w, cx| {
+                        this.cfg_volume = (this.cfg_volume - 10).clamp(0, 200);
+                        this.cfg_validated = false;
+                        cx.notify();
+                    })))
+                    .child(Label::new(format!("Volume {}%", view.cfg_volume)))
+                    .child(Button::new("cfg-vol-plus").label("Volume +").on_click(cx.listener(|this, _e, _w, cx| {
+                        this.cfg_volume = (this.cfg_volume + 10).clamp(0, 200);
+                        this.cfg_validated = false;
+                        cx.notify();
+                    }))),
+            );
+            col = col.child(Label::new(
+                "Tracks: stream selection from probe — not editable in spike (logged)",
+> build · muse-ember-1.1-free
+Pattern clear. Checkpointing v43 start; checking the SelectState reset API, ref-02/ref-08b, and the Tracks contract surface.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 14:38 — v43 relaunch received + read (fork session; shared-state check: v42 complete in original, no v43 work started, no live processes, deb=110M backend-in-deb). Item 1 plan: add SelectState triples (hdr/speed/fps/audio-codec/audio-bitrate + channels) mirroring codec/resolution pattern (change-tracked sync in main_screen), replace cfg_cycle rows, fix reset_cfg to also reset SelectState displays (+prev trackers). gpui builds from gpui-app cwd (nightly pin).
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 14:38 — v43 item 1 start: dropdown selects rest (HDR/Speed/FPS/audio) + reset_cfg SelectState sync. Backend diff expected none.
+EOF
+ls ~/.cargo/registry/src/*/gpui-kit-0.13.0/src/component/ 2>/dev/null | head; grep -rn "pub fn set_selected\|pub fn selected_value\|fn set_value" ~/.cargo/registry/src/*/gpui-kit-0.13.0/src/component/select.rs 2>/dev/null | head -8; grep -rn "codec_select_prev\|resolution_select_prev" gpui-app/src/main.rs | head -6
+14:38:35
+249:    pub codec_select_prev: String,
+250:    pub resolution_select_prev: String,
+620:            codec_select_prev: "default".into(),
+621:            resolution_select_prev: "default".into(),
+> build · muse-ember-1.1-free
+[0m$ [0mls ~/.cargo/registry/src/ 2>/dev/null; find ~/.cargo/registry/src -maxdepth 2 -name "gpui-kit-*" 2>/dev/null | head -3; grep -rn "selected_value" gpui-app/src/screens.rs | head -3; grep -rn "impl SelectState\|pub fn.*selected" $(find ~/.cargo/registry/src -path "*gpui*select*" -name "*.rs" 2>/dev/null | head -3) 2>/dev/null | head -10
+index.crates.io-1949cf8c6b5b557f
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-kit-assets-0.13.0
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-kit-0.13.0
+283:    let selected_ext = view.extension_select.read(cx).selected_value().cloned();
+291:    let sel_codec = view.codec_select.read(cx).selected_value().cloned();
+299:    let sel_res = view.resolution_select.read(cx).selected_value().cloned();
+> build · muse-ember-1.1-free
+[0m$ [0mfind ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-kit-0.13.0 -name "*select*" | head -5; grep -rn "pub fn set_selected\|pub fn selected_value\|pub fn set_value\|selected_index" ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-kit-0.13.0/src/component/select/ 2>/dev/null | head -12
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-kit-0.13.0/tests/integration/touch_selection.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-kit-0.13.0/tests/integration/text_selection.rs
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rln "struct SelectState" ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-kit-0.13.0/src/ | head -3; F=$(grep -rln "struct SelectState" ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-kit-0.13.0/src/ | head -1); echo "FILE:$F"; grep -n "pub fn " "$F" | head -25
+FILE:
+grep: : No such file or directory
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rln "pub struct SelectState" ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ 2>/dev/null | head -4
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/select.rs
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "pub fn " ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/select.rs | head -20; grep -n "fn set_selected\|selected_value\|fn set_value" ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/select.rs | head -12
+50:    pub fn new(size: Size) -> Self {
+55:    pub fn text_color(mut self, color: Hsla) -> Self {
+159:    pub fn new(
+311:    pub fn searchable(mut self, searchable: bool) -> Self {
+317:    pub fn set_selected_index(
+345:    pub fn set_selected_value(
+365:    pub fn set_items(&mut self, items: D, window: &mut Window, cx: &mut Context<Self>)
+400:    pub fn selected_index(&self, cx: &App) -> Option<IndexPath> {
+405:    pub fn selected_value(&self) -> Option<&<D::Item as SearchableListItem>::Value> {
+410:    pub fn focus(&self, window: &mut Window, cx: &mut App) {
+700:    pub fn new(state: &Entity<SelectState<D>>) -> Self {
+710:    pub fn id(mut self, id: impl Into<ElementId>) -> Self {
+716:    pub fn menu_width(mut self, width: impl Into<Length>) -> Self {
+722:    pub fn menu_max_h(mut self, max_h: impl Into<Length>) -> Self {
+728:    pub fn placeholder(mut self, placeholder: impl Into<SharedString>) -> Self {
+737:    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
+743:    pub fn icon(mut self, icon: impl Into<Icon>) -> Self {
+751:    pub fn title_prefix(mut self, prefix: impl Into<SharedString>) -> Self {
+757:    pub fn cleanable(mut self, cleanable: bool) -> Self {
+767:    pub fn highlight_matches(mut self, highlight: bool) -> Self {
+317:    pub fn set_selected_index(
+345:    pub fn set_selected_value(
+347:        selected_value: &<D::Item as SearchableListItem>::Value,
+359:            .position(selected_value);
+376:            // `set_selected_value` does, rather than kept at an index that
+405:    pub fn selected_value(&self) -> Option<&<D::Item as SearchableListItem>::Value> {
+1262:            assert_eq!(state.read(cx).selected_value(), Some(&"Go"));
+1279:            assert_eq!(state.read(cx).selected_value(), Some(&"Blueberry"));
+1284:    fn test_select_set_selected_value_clears_search_query(cx: &mut TestAppContext) {
+1296:                state.set_selected_value(&"Go", window, cx);
+1299:            assert_eq!(state.read(cx).selected_value(), Some(&"Go"));
+1306:    fn test_select_set_selected_value_clears_grouped_search_query(cx: &mut TestAppContext) {
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '1800,1830p' gpui-app/src/screens.rs; F=$(grep -rln "pub struct SliderState" ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/ | head -1); echo "SLIDER:$F"; grep -n "pub fn set_value\|pub fn value" "$F" | head -6; sed -n '317,365p' ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/select.rs
+row.into_any_element()
+}
+
+fn output_settings(view: &mut AppView, cx: &mut Context<AppView>, title: &str) -> AnyElement {
+    let sel_kind = view
+        .selected_file
+        .and_then(|i| view.files.get(i))
+        .map(|f| f.kind.clone())
+        .unwrap_or_default();
+    let touched = view.cfg_base.is_some() && !view.cfg_validated;
+    let mut col = div().flex().flex_col().gap_2();
+    if !title.is_empty() {
+        let mut head = div().flex().flex_row().gap_2().items_center().child(Label::new(title.to_string()));
+        if touched {
+            head = head.child(
+                Button::new("cfg-reset").label("Reset").on_click(cx.listener(|this, _e, _w, cx| {
+                    this.reset_cfg();
+                    cx.notify();
+                })),
+            );
+        }
+        col = col.child(head);
+    }
+    // Preset row: current preset label-button (cycles same-type presets).
+    let preset_name = view
+        .bridge_presets
+        .iter()
+        .find(|p| {
+            view.selected_preset_id.as_deref() == Some(p.id.as_str())
+                && view.selected_preset_media.as_deref() == Some(p.media_type.as_str())
+        })
+SLIDER:
+grep: : No such file or directory
+    pub fn set_selected_index(
+        &mut self,
+        selected_index: Option<IndexPath>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.state.list.update(cx, |list, cx| {
+            list._set_selected_index(selected_index, window, cx);
+        });
+
+        let item = selected_index
+            .and_then(|ix| self.state.list.read(cx).delegate().delegate.item(ix))
+            .map(|i| i.clone());
+
+        self.state.selection = match (selected_index, item) {
+            (Some(ix), Some(item)) => vec![(ix, item)],
+            _ => vec![],
+        };
+        self.state.sync_snapshot(cx);
+    }
+
+    /// Set selected value for the select.
+    ///
+    /// Looks up the position from the delegate and sets the selected index accordingly.
+    /// Passes `None` when the value is not found.
+    ///
+    /// The delegate looks the value up in its matched items, so an active search query is
+    /// cleared first to get an index into the full item list.
+    pub fn set_selected_value(
+        &mut self,
+        selected_value: &<D::Item as SearchableListItem>::Value,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.state.clear_query(window, cx);
+
+        let selected_index = self
+            .state
+            .list
+            .read(cx)
+            .delegate()
+            .delegate
+            .position(selected_value);
+
+        self.set_selected_index(selected_index, window, cx);
+    }
+
+    /// Replace the delegate (item data) for the select state.
+    pub fn set_items(&mut self, items: D, window: &mut Window, cx: &mut Context<Self>)
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rln "pub struct SliderState" ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-kit-0.13.0/src/ ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/ 2>/dev/null | head -2; grep -rn "struct SliderState" ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/slider.rs 2>/dev/null | head -2; ls ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/ | grep -i slider
+slider.rs
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "pub fn " ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/slider.rs | head -15
+115:    pub fn new(state: &Entity<SliderState>) -> Self {
+129:    pub fn horizontal(mut self) -> Self {
+135:    pub fn vertical(mut self) -> Self {
+141:    pub fn disabled(mut self, disabled: bool) -> Self {
+147:    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
+153:    pub fn tab_stop(mut self, tab_stop: bool) -> Self {
+159:    pub fn tab_index(mut self, tab_index: isize) -> Self {
+173:    pub fn reverse(mut self) -> Self {
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rn "SliderState" ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/slider.rs | head -5; grep -rn "impl SliderState" -A30 ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/slider.rs | grep "pub fn" | head -8; grep -rn "pub fn set_value\|pub fn value" ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/input/*.rs 2>/dev/null | head -3; grep -rln "struct SliderState" ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/ | head -2
+6:pub use gpui_base::slider::{SliderEvent, SliderScale, SliderState, SliderValue};
+103:    state: Entity<SliderState>,
+114:    /// Create a new [`Slider`] element bind to the [`SliderState`].
+115:    pub fn new(state: &Entity<SliderState>) -> Self {
+387:        state: Entity<SliderState>,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/input/state.rs:354:    pub fn value(&self, cx: &App) -> SharedString {
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rn "pub fn set_value\|impl SliderState" ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-base-0.13.0/src/slider.rs 2>/dev/null | head -8; ls -d ~/.cargo/registry/src/index.crates.io-*/gpui-base-* 2>/dev/null
+189:impl SliderState {
+302:    pub fn set_value(
+1171:impl SliderState {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-base-0.13.0
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '302,320p' ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-base-0.13.0/src/slider.rs
+pub fn set_value(
+        &mut self,
+        value: impl Into<SliderValue>,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.value = value.into();
+        self.update_thumb_pos();
+        cx.notify();
+    }
+
+    /// Update the minimum value after construction, such as when the length
+    /// of a media file becomes known after its seek bar is made. See
+    /// [`Self::min`].
+    ///
+    /// The thumb moves to its value's place in the new range. A value outside
+    /// the range stays as it is and its thumb stands at the nearer end, as
+    /// with [`Self::set_value`]. Emits no event.
+    ///
+> build · muse-ember-1.1-free
+Reset API confirmed (`set_selected_value`, slider `set_value`). Viewing ref-02/ref-08b for item 3 targets.
+[0m→ [0mRead docs/gpui-migration/screens/before-real/ref-08b-batch-video-settings.png 
+[0m→ [0mRead docs/gpui-migration/screens/before-real/ref-02-single-video.png 
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "audioTrack\|trackIndex\|selectedAudio\|audioStream\|streamIndex" src-tauri/src/core/*.rs src/types/*.ts 2>/dev/null | head -15; echo ---; grep -n "audio" src/types/preset.ts | head -20; echo ---; grep -n "struct VideoCompressionConfig" -A40 src-tauri/src/core/domain.rs 2>/dev/null | grep -iE "audio|track|stream" | head -12; grep -rn "audio_tracks\|audioTracks" src/ --include="*.ts" --include="*.tsx" | head -8
+src/types/app.ts:54:  selectedAudioTracks?: readonly number[] | null
+src/types/app.ts:129:  selectedAudioTracks?: number[]
+src/types/app.ts:256:    audioStreams?: AudioStream[]
+---
+12: * single file (trim, crop, subtitles, custom thumbnail, audio tracks, metadata values) are never
+31:  'audioConfig',
+43:  'audioConfig'
+45:  audioConfig: Pick<
+47:    'volume' | 'audioCodec' | 'audioChannelConfig' | 'bitrate'
+93: * Settings of an audio file that a preset holds (see `Video.isAudioFile`): the format, quality,
+94: * speed & audio settings of a video preset, without those of the picture. Trim & metadata values
+97:export const audioFilePresetFields = [
+108:  'audioConfig',
+111:export type AudioPresetField = (typeof audioFilePresetFields)[number]
+115:  'audioConfig'
+117:  audioConfig: Pick<
+119:    'volume' | 'audioCodec' | 'audioChannelConfig' | 'bitrate'
+188:  mediaType: 'audio'
+---
+174-    pub audio_config: AudioConfig,
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rn "selected_audio\|selectedAudioTracks" src-tauri/src/ gpui-app/src/ | head -12; echo ---; grep -n "audioStreams\|streams" gpui-app/src/bridge.rs | head -12; echo ---; sed -n '45,60p' src/types/app.ts; grep -n "selectedAudioTracks" src/routes/\(root\)/-compression.ts src/routes/\(root\)/-state.ts 2>/dev/null | head -6
+src-tauri/src/core/domain.rs:285:    pub selected_audio_tracks: Option<Vec<usize>>,
+src-tauri/src/core/ffmpeg.rs:529:        let selected_audio_tracks: Option<Vec<usize>> = if is_audio_target {
+src-tauri/src/core/ffmpeg.rs:531:                .selected_audio_tracks
+src-tauri/src/core/ffmpeg.rs:536:            audio_config.selected_audio_tracks.clone()
+src-tauri/src/core/ffmpeg.rs:836:        let source_audio = selected_audio_tracks
+src-tauri/src/core/ffmpeg.rs:1158:                        if let Some(ref selected_tracks) = selected_audio_tracks {
+src-tauri/src/core/ffmpeg.rs:1277:                if let Some(ref selected_tracks) = selected_audio_tracks {
+src-tauri/src/core/ffmpeg.rs:1295:            if let Some(ref selected_tracks) = selected_audio_tracks {
+src-tauri/src/core/ffmpeg.rs:1339:                if let Some(ref selected_tracks) = selected_audio_tracks {
+src-tauri/src/core/queue_runner.rs:653:            selected_audio_tracks: None,
+---
+150:        .get("audioStreams")
+420:    /// Live compress with UI progress (v29): streams short status
+870:/// basicInfo/streams/container (existing core ffprobe path).
+---
+  creationTimeRaw?: DateValue | null
+  shouldEnableCreationTime?: boolean
+}
+
+export type AudioConfig = {
+  volume: number
+  audioChannelConfig?: AudioChannelConfig | null
+  bitrate?: number | null
+  audioCodec?: string | null
+  selectedAudioTracks?: readonly number[] | null
+  /**
+   * Audio files attached to the video, from its beginning (see
+   * `VideoConfig.externalAudioTracks`)
+   */
+  externalAudioPaths?: readonly string[] | null
+}
+src/routes/(root)/-compression.ts:243:      : (config.shouldEnableAudioTrackSelection && config.selectedAudioTracks
+src/routes/(root)/-compression.ts:244:          ? config.selectedAudioTracks.length
+src/routes/(root)/-compression.ts:291:    ? (media.config.selectedAudioTracks?.[0] ?? 0)
+src/routes/(root)/-compression.ts:572:              selectedAudioTracks:
+src/routes/(root)/-compression.ts:575:                  ? (v.config?.selectedAudioTracks ?? null)
+> build · muse-ember-1.1-free
+Contract key exists (`selectedAudioTracks`, domain.rs:285) and bridge inspect already reads `audioStreams` — item 3c is wireable. Now implementing item 1 (new Selects + reset sync).
+[0m$ [0msed -n '240,260p' gpui-app/src/main.rs; echo ---; sed -n '455,462p' gpui-app/src/main.rs; echo ---; sed -n '615,632p' gpui-app/src/main.rs; grep -n "codec_select:\|resolution_select:\|codec_select_prev:\|resolution_select_prev:" gpui-app/src/main.rs
+/// Real gpui-component Select state for the components proof page
+    /// (choices list). Selection read back via selected_value() in render.
+    pub choice_select: Entity<SelectState<Vec<String>>>,
+    /// Real Select state for the main screen's Extension control.
+    pub extension_select: Entity<SelectState<Vec<String>>>,
+    /// Real dropdowns (v42 item 2) for single-view Codec/Resolution;
+    /// change-tracked sync into cfg_codec/cfg_resolution.
+    pub codec_select: Entity<SelectState<Vec<String>>>,
+    pub resolution_select: Entity<SelectState<Vec<String>>>,
+    pub codec_select_prev: String,
+    pub resolution_select_prev: String,
+    pub progress: f32, // 0..100 for Progress::value
+    // Main screen (Milestone 5 + v2 item 1)
+    pub files: Vec<DummyFile>,
+    pub selected_file: Option<usize>,
+    pub extension_idx: usize,
+    pub quality_slider: Entity<SliderState>,
+    pub compress: CompressState,
+    // Settings screen (v2 item 2; v29 item 3: ALL DomainSettings
+    // switches live, not just the original five)
+    pub hw_accel: bool,
+---
+}
+
+pub const EXTENSIONS: [&str; 6] = ["Same as input", "mp4", "mkv", "webm", "mp3", "gif"];
+pub const VIDEO_CODECS_SEL: [&str; 6] = ["default", "h264", "hevc", "vp9", "av1", "mpeg4"];
+pub const RESOLUTIONS_SEL: [&str; 6] = ["default", "480p", "720p", "1080p", "2k", "4k"];
+pub const CHOICES: [&str; 4] = ["Same format as input", "mp4", "webm", "mp3"];
+pub const PRESETS: [&str; 3] = ["Standard", "Small (chat apps)", "High quality"];
+
+---
+            dashed_flow: false,
+            choice_select,
+            extension_select,
+            codec_select,
+            resolution_select,
+            codec_select_prev: "default".into(),
+            resolution_select_prev: "default".into(),
+            progress: 35.0,
+            files: vec![
+                DummyFile { name: "clip.mp4".into(), kind: "video".into(), size: "42.0 MB".into(), checked: true, path: String::new(), detail: String::new(), thumb_path: String::new(), probe_json: String::new() },
+                DummyFile { name: "portrait.mp4".into(), kind: "video".into(), size: "18.5 MB".into(), checked: true, path: String::new(), detail: String::new(), thumb_path: String::new(), probe_json: String::new() },
+                DummyFile { name: "photo.jpg".into(), kind: "image".into(), size: "6.2 MB".into(), checked: false, path: String::new(), detail: String::new(), thumb_path: String::new(), probe_json: String::new() },
+                DummyFile { name: "song.mp3".into(), kind: "audio".into(), size: "3.1 MB".into(), checked: false, path: String::new(), detail: String::new(), thumb_path: String::new(), probe_json: String::new() },
+                DummyFile { name: "report.pdf".into(), kind: "document".into(), size: "1.4 MB".into(), checked: false, path: String::new(), detail: String::new(), thumb_path: String::new(), probe_json: String::new() },
+            ],
+            selected_file: Some(0),
+            extension_idx: 0,
+            quality_slider,
+247:    pub codec_select: Entity<SelectState<Vec<String>>>,
+248:    pub resolution_select: Entity<SelectState<Vec<String>>>,
+249:    pub codec_select_prev: String,
+250:    pub resolution_select_prev: String,
+620:            codec_select_prev: "default".into(),
+621:            resolution_select_prev: "default".into(),
+> build · muse-ember-1.1-free
+[0m$ [0mpython3 - <<'PY'
+def sub(path, old, new, cnt=1):
+    s=open(path).read()
+    assert s.count(old)==cnt, (path, old[:70], s.count(old))
+    s=s.replace(old,new,cnt)
+    open(path,'w').write(s)
+    print("OK:", old[:60].replace("\n"," "))
+
+M="/home/niraj/Documents/compressO/gpui-app/src/main.rs"
+S="/home/niraj/Documents/compressO/gpui-app/src/screens.rs"
+
+# 1 consts
+sub(M, '''pub const RESOLUTIONS_SEL: [&str; 6] = ["default", "480p", "720p", "1080p", "2k", "4k"];''',
+'''pub const RESOLUTIONS_SEL: [&str; 6] = ["default", "480p", "720p", "1080p", "2k", "4k"];
+// v43 item 1: remaining dropdown selects (mirror v42 pattern).
+pub const HDR_SEL: [&str; 3] = ["keep", "boost", "remove"];
+pub const SPEED_SEL: [&str; 4] = ["default", "0.5", "1.5", "2"];
+pub const FPS_SEL: [&str; 4] = ["default", "24", "30", "60"];
+pub const AUDIO_CODECS_SEL: [&str; 9] = ["default", "aac", "mp3", "opus", "vorbis", "ac3", "alac", "flac", "pcm"];
+pub const AUDIO_BITRATES_SEL: [&str; 8] = ["default", "64", "96", "128", "160", "192", "256", "320"];
+pub const CHANNELS_SEL: [&str; 4] = ["default", "mono-mix", "mono-left", "mono-right"];''')
+
+# 2 fields
+sub(M, '''    pub codec_select_prev: String,
+    pub resolution_select_prev: String,''',
+'''    pub codec_select_prev: String,
+    pub resolution_select_prev: String,
+    pub hdr_select: Entity<SelectState<Vec<String>>>,
+    pub speed_select: Entity<SelectState<Vec<String>>>,
+    pub fps_select: Entity<SelectState<Vec<String>>>,
+    pub audio_codec_select: Entity<SelectState<Vec<String>>>,
+    pub audio_bitrate_select: Entity<SelectState<Vec<String>>>,
+    pub channels_select: Entity<SelectState<Vec<String>>>,
+    pub hdr_select_prev: String,
+    pub speed_select_prev: String,
+    pub fps_select_prev: String,
+    pub audio_codec_select_prev: String,
+    pub audio_bitrate_select_prev: String,
+    pub channels_select_prev: String,''')
+
+# 3 creations in new()
+sub(M, '''        let choice_select = cx.new(|cx| {''',
+'''        let hdr_select = cx.new(|cx| {
+            SelectState::new(
+                HDR_SEL.iter().map(|s| s.to_string()).collect::<Vec<String>>(),
+                Some(IndexPath::new(0)),
+                window,
+                cx,
+            )
+        });
+        let speed_select = cx.new(|cx| {
+            SelectState::new(
+                SPEED_SEL.iter().map(|s| s.to_string()).collect::<Vec<String>>(),
+                Some(IndexPath::new(0)),
+                window,
+                cx,
+            )
+        });
+        let fps_select = cx.new(|cx| {
+            SelectState::new(
+                FPS_SEL.iter().map(|s| s.to_string()).collect::<Vec<String>>(),
+                Some(IndexPath::new(0)),
+                window,
+                cx,
+            )
+        });
+        let audio_codec_select = cx.new(|cx| {
+            SelectState::new(
+                AUDIO_CODECS_SEL.iter().map(|s| s.to_string()).collect::<Vec<String>>(),
+                Some(IndexPath::new(0)),
+                window,
+                cx,
+            )
+        });
+        let audio_bitrate_select = cx.new(|cx| {
+            SelectState::new(
+                AUDIO_BITRATES_SEL.iter().map(|s| s.to_string()).collect::<Vec<String>>(),
+                Some(IndexPath::new(0)),
+                window,
+                cx,
+            )
+        });
+        let channels_select = cx.new(|cx| {
+            SelectState::new(
+                CHANNELS_SEL.iter().map(|s| s.to_string()).collect::<Vec<String>>(),
+                Some(IndexPath::new(0)),
+                window,
+                cx,
+            )
+        });
+        let choice_select = cx.new(|cx| {''')
+
+# 4 struct init fields
+sub(M, '''            codec_select_prev: "default".into(),
+            resolution_select_prev: "default".into(),''',
+'''            codec_select_prev: "default".into(),
+            resolution_select_prev: "default".into(),
+            hdr_select,
+            speed_select,
+            fps_select,
+            audio_codec_select,
+            audio_bitrate_select,
+            channels_select,
+            hdr_select_prev: "keep".into(),
+            speed_select_prev: "default".into(),
+            fps_select_prev: "default".into(),
+            audio_codec_select_prev: "default".into(),
+            audio_bitrate_select_prev: "default".into(),
+            channels_select_prev: "default".into(),''')
+
+# 5 reset_cfg signature + select/slider sync
+sub(M, '''    pub fn reset_cfg(&mut self) {''',
+'''    pub fn reset_cfg(&mut self, window: &mut Window, cx: &mut Context<Self>) {''')
+
+sub(M, '''        self.cfg_validated = false;
+        self.cfg_status = "config reset to preset defaults".into();
+    }''',
+'''        self.cfg_validated = false;
+        self.cfg_status = "config reset to preset defaults".into();
+        // v43 fix: also move the Select displays (and prev trackers,
+        // and the quality slider) back to defaults, so the visible
+        // dropdowns match the reset cfg.
+        let resets: [(Entity<SelectState<Vec<String>>>, &str, &mut String); 8] = [
+            (self.codec_select.clone(), "default", &mut self.codec_select_prev),
+            (self.resolution_select.clone(), "default", &mut self.resolution_select_prev),
+            (self.hdr_select.clone(), "keep", &mut self.hdr_select_prev),
+            (self.speed_select.clone(), "default", &mut self.speed_select_prev),
+            (self.fps_select.clone(), "default", &mut self.fps_select_prev),
+            (self.audio_codec_select.clone(), "default", &mut self.audio_codec_select_prev),
+            (self.audio_bitrate_select.clone(), "default", &mut self.audio_bitrate_select_prev),
+            (self.channels_select.clone(), "default", &mut self.channels_select_prev),
+        ];
+        for (entity, default, prev) in resets {
+            *prev = default.to_string();
+            let value = default.to_string();
+            entity.update(cx, |s, cx| {
+                s.set_selected_value(&value, window, cx);
+            });
+        }
+        self.quality_slider.update(cx, |s, cx| {
+            s.set_value(
+                gpui_kit::component::slider::SliderValue::Single(50.0),
+                window,
+                cx,
+            );
+        });
+    }''')
+
+print("main.rs patched")
+PY
+OK: pub const RESOLUTIONS_SEL: [&str; 6] = ["default", "480p", "
+OK:     pub codec_select_prev: String,     pub resolution_select
+OK:         let choice_select = cx.new(|cx| {
+OK:             codec_select_prev: "default".into(),            
+OK:     pub fn reset_cfg(&mut self) {
+OK:         self.cfg_validated = false;         self.cfg_status 
+main.rs patched
+> build · muse-ember-1.1-free
+[0m$ [0mpython3 - <<'PY'
+def sub(path, old, new, cnt=1):
+    s=open(path).read()
+    assert s.count(old)==cnt, (path, old[:70], s.count(old))
+    s=s.replace(old,new,cnt)
+    open(path,'w').write(s)
+    print("OK:", old[:60].replace("\n"," "))
+
+S="/home/niraj/Documents/compressO/gpui-app/src/screens.rs"
+
+# reset call site: pass window
+sub(S, '''                Button::new("cfg-reset").label("Reset").on_click(cx.listener(|this, _e, _w, cx| {
+                    this.reset_cfg();''',
+'''                Button::new("cfg-reset").label("Reset").on_click(cx.listener(|this, _e, w, cx| {
+                    this.reset_cfg(w, cx);''')
+
+# sync blocks after resolution sync
+sub(S, '''    let sel_res = view.resolution_select.read(cx).selected_value().cloned();
+    if let Some(v) = sel_res {
+        if v != view.resolution_select_prev {
+            view.resolution_select_prev = v.clone();
+            view.cfg_resolution = v;
+            view.cfg_validated = false;
+        }
+    }''',
+'''    let sel_res = view.resolution_select.read(cx).selected_value().cloned();
+    if let Some(v) = sel_res {
+        if v != view.resolution_select_prev {
+            view.resolution_select_prev = v.clone();
+            view.cfg_resolution = v;
+            view.cfg_validated = false;
+        }
+    }
+    // v43 dropdowns-rest sync (same change-tracked pattern).
+    let sel_hdr = view.hdr_select.read(cx).selected_value().cloned();
+    if let Some(v) = sel_hdr {
+        if v != view.hdr_select_prev {
+            view.hdr_select_prev = v.clone();
+            view.cfg_hdr = v;
+            view.cfg_validated = false;
+        }
+    }
+    let sel_speed = view.speed_select.read(cx).selected_value().cloned();
+    if let Some(v) = sel_speed {
+        if v != view.speed_select_prev {
+            view.speed_select_prev = v.clone();
+            view.cfg_speed = v;
+            view.cfg_validated = false;
+        }
+    }
+    let sel_fps = view.fps_select.read(cx).selected_value().cloned();
+    if let Some(v) = sel_fps {
+        if v != view.fps_select_prev {
+            view.fps_select_prev = v.clone();
+            view.cfg_fps = v;
+            view.cfg_validated = false;
+        }
+    }
+    let sel_acodec = view.audio_codec_select.read(cx).selected_value().cloned();
+    if let Some(v) = sel_acodec {
+        if v != view.audio_codec_select_prev {
+            view.audio_codec_select_prev = v.clone();
+            view.cfg_audio_codec = v;
+            view.cfg_validated = false;
+        }
+    }
+    let sel_abitrate = view.audio_bitrate_select.read(cx).selected_value().cloned();
+    if let Some(v) = sel_abitrate {
+        if v != view.audio_bitrate_select_prev {
+            view.audio_bitrate_select_prev = v.clone();
+            view.cfg_audio_bitrate = v;
+            view.cfg_validated = false;
+        }
+    }
+    let sel_channels = view.channels_select.read(cx).selected_value().cloned();
+    if let Some(v) = sel_channels {
+        if v != view.channels_select_prev {
+            view.channels_select_prev = v.clone();
+            view.cfg_channels = v;
+            view.cfg_validated = false;
+        }
+    }''')
+
+# row replacements: HDR
+sub(S, '''                    col = col.child(cfg_cycle(cx, "cfg-hdr", format!("HDR: {}", view.cfg_hdr), view.cfg_hdr.clone(), &["keep", "boost", "remove"], |v, x| v.cfg_hdr = x));''',
+'''                    col = col.child(
+                        div().flex().flex_row().gap_2().items_center()
+                            .child(Label::new("HDR:"))
+                            .child(Select::new(&view.hdr_select).w(px(190.0))),
+                    );''')
+# Speed
+sub(S, '''                    col = col.child(cfg_cycle(cx, "cfg-speed", format!("Speed: {}", view.cfg_speed), view.cfg_speed.clone(), &["default", "0.5", "1.5", "2"], |v, x| v.cfg_speed = x));''',
+'''                    col = col.child(
+                        div().flex().flex_row().gap_2().items_center()
+                            .child(Label::new("Speed:"))
+                            .child(Select::new(&view.speed_select).w(px(190.0))),
+                    );''')
+# FPS
+sub(S, '''                    col = col.child(cfg_cycle(cx, "cfg-fps", format!("FPS: {}", view.cfg_fps), view.cfg_fps.clone(), &["default", "24", "30", "60"], |v, x| v.cfg_fps = x));''',
+'''                    col = col.child(
+                        div().flex().flex_row().gap_2().items_center()
+                            .child(Label::new("FPS:"))
+                            .child(Select::new(&view.fps_select).w(px(190.0))),
+                    );''')
+# Audio codec
+sub(S, '''                col = col.child(cfg_cycle(cx, "cfg-acodec", format!("Audio codec: {}", view.cfg_audio_codec), view.cfg_audio_codec.clone(), &["default", "aac", "mp3", "opus", "vorbis", "ac3", "alac", "flac", "pcm"], |v, x| v.cfg_audio_codec = x));''',
+'''                col = col.child(
+                    div().flex().flex_row().gap_2().items_center()
+                        .child(Label::new("Audio codec:"))
+                        .child(Select::new(&view.audio_codec_select).w(px(190.0))),
+                );''')
+# Channels
+sub(S, '''                col = col.child(cfg_cycle(cx, "cfg-channels", format!("Channels: {}", view.cfg_channels), view.cfg_channels.clone(), &["default", "mono-mix", "mono-left", "mono-right"], |v, x| v.cfg_channels = x));''',
+'''                col = col.child(
+                    div().flex().flex_row().gap_2().items_center()
+                        .child(Label::new("Channels:"))
+                        .child(Select::new(&view.channels_select).w(px(190.0))),
+                );''')
+# Audio bitrate
+sub(S, '''                col = col.child(cfg_cycle(cx, "cfg-abitrate", format!("Bitrate kbps: {}", view.cfg_audio_bitrate), view.cfg_audio_bitrate.clone(), &["default", "64", "96", "128", "160", "192", "256", "320"], |v, x| v.cfg_audio_bitrate = x));''',
+'''                col = col.child(
+                    div().flex().flex_row().gap_2().items_center()
+                        .child(Label::new("Bitrate kbps:"))
+                        .child(Select::new(&view.audio_bitrate_select).w(px(190.0))),
+                );''')
+print("screens.rs patched")
+PY
+grep -n "cfg_cycle" gpui-app/src/screens.rs | head -8
+OK:                 Button::new("cfg-reset").label("Reset").on_c
+OK:     let sel_res = view.resolution_select.read(cx).selected_v
+OK:                     col = col.child(cfg_cycle(cx, "cfg-hdr",
+OK:                     col = col.child(cfg_cycle(cx, "cfg-speed
+OK:                     col = col.child(cfg_cycle(cx, "cfg-fps",
+OK:                 col = col.child(cfg_cycle(cx, "cfg-acodec", 
+OK:                 col = col.child(cfg_cycle(cx, "cfg-channels"
+OK:                 col = col.child(cfg_cycle(cx, "cfg-abitrate"
+screens.rs patched
+72:fn cfg_cycle(
+2080:                .child(cfg_cycle(cx, "cfg-clips", format!("Clips: {}", view.cfg_clips), view.cfg_clips.clone(), &["none", "count", "duration"], |v, x| v.cfg_clips = x))
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; sleep 8; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build99-v43.log | grep -E "^error" -A8 | head -40; echo "EXIT:${PIPESTATUS[0]}"; grep -E "Finished" /tmp/opencode/gpui-build99-v43.log; date '+END %H:%M:%S'
+14:41:22
+EXIT:0
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 9.00s
+END 14:41:39
+> build · muse-ember-1.1-free
+Build99 clean. Live test: isolated backend + GPUI single view.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; rm -rf /tmp/opencode/v43-xdg; mkdir -p /tmp/opencode/v43-xdg; XDG_DATA_HOME=/tmp/opencode/v43-xdg setsid nohup src-tauri/target/debug/compressO --background > /tmp/opencode/backend-v43.log 2>&1 < /dev/null & echo "BACKEND_PID:$!"; for i in $(seq 1 15); do [ -S /tmp/opencode/v43-xdg/com.compresso.app/cli.sock ] && break; sleep 2; done; setsid nohup python3 /tmp/opencode/holder2.py /tmp/opencode/v43-xdg/com.compresso.app/cli.sock > /tmp/opencode/holder-v43.log 2>&1 < /dev/null & echo "HOLDER_PID:$!"; for i in $(seq 1 20); do grep -q "HOLDER CONNECTED" /tmp/opencode/holder-v43.log && { echo ready; break; }; sleep 3; done; xset -display :0 dpms force on >/dev/null 2>&1; COMPRESSO_DATA_DIR=/tmp/opencode/v43-xdg/com.compresso.app COMPRESSO_IMPORT_PATHS=/tmp/opencode/media-test/dummy-video.mp4:/tmp/opencode/media-test/dummy-image.png:/tmp/opencode/media-test/dummy-audio.wav:/tmp/opencode/media-test/dummy-audio.mp3 COMPRESSO_OUT_DIR=/tmp/opencode/out setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run-v43.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 12; xdotool mousemove 960 676 click 1; sleep 5; xdotool mousemove 300 300 click 1; sleep 4; import -display :0 -window root /tmp/opencode/v43-single.png; echo "shot $(date '+%H:%M:%S')"
+14:41:45
+BACKEND_PID:753285
+HOLDER_PID:753533
+APP_PID:754017
+Error: Can't open display: (null)
+Failed creating new xdo instance
+Error: Can't open display: (null)
+Failed creating new xdo instance
+shot 14:43:37
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; xdotool mousemove 960 676 click 1; sleep 5; grep -i Inspected /tmp/opencode/backend-v43.log | tail -1; xdotool mousemove 300 300 click 1; sleep 4; import -display :0 -window root /tmp/opencode/v43-single.png; echo "shot $(date '+%H:%M:%S')"
+14:43:43
+shot 14:43:52
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v43-single.png 
+> build · muse-ember-1.1-free
+Display asleep — waking and re-shooting.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; xset -display :0 dpms force on >/dev/null 2>&1; xdotool mousemove 960 500; sleep 3; import -display :0 -window root /tmp/opencode/v43-single.png; echo "shot $(date '+%H:%M:%S')"; ps -p 754017 -o pid,stat,cmd 2>/dev/null | tail -1; grep -iE "Inspected|error" /tmp/opencode/backend-v43.log | tail -2; tail -3 /tmp/opencode/gpui-run-v43.log
+shot 14:44:07
+ 754017 Ssl  gpui-app/target/debug/compresso-gpui-spike
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v43-single.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; xset -display :0 q 2>&1 | grep -A2 -i "dpms\|monitor"; for w in $(xdotool search --onlyvisible "" 2>/dev/null); do echo "WID $w: '$(xdotool getwindowname $w 2>/dev/null)' $(xdotool getwindowgeometry $w 2>/dev/null | tr '\n' ' ')"; done | head -6; xdotool mousemove 960 500 click 1; sleep 2; xset -display :0 dpms force on; sleep 2; import -display :0 -window root /tmp/opencode/v43-single2.png; echo done
+DPMS (Energy Star):
+  Standby: 60    Suspend: 60    Off: 60
+  DPMS is Disabled
+WID 1943: '' Window 1943   Position: 0,0 (screen: 0)   Geometry: 1920x1080 
+done
+> build · muse-ember-1.1-free
+GPUI launched without DISPLAY in env — window never mapped. Relaunching with DISPLAY=:0.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; kill 754017 2>/dev/null; sleep 2; date '+%H:%M:%S'; DISPLAY=:0 COMPRESSO_DATA_DIR=/tmp/opencode/v43-xdg/com.compresso.app COMPRESSO_IMPORT_PATHS=/tmp/opencode/media-test/dummy-video.mp4:/tmp/opencode/media-test/dummy-image.png:/tmp/opencode/media-test/dummy-audio.wav:/tmp/opencode/media-test/dummy-audio.mp3 COMPRESSO_OUT_DIR=/tmp/opencode/out setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run-v43b.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 12; export DISPLAY=:0; xset -display :0 dpms force on >/dev/null 2>&1; xdotool mousemove 960 676 click 1; sleep 5; grep -i Inspected /tmp/opencode/backend-v43.log | tail -1; xdotool mousemove 300 300 click 1; sleep 4; import -display :0 -window root /tmp/opencode/v43-single.png; echo "shot $(date '+%H:%M:%S')"
+14:44:34
+APP_PID:754847
+shot 14:44:56
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v43-single.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; xdotool mousemove 960 676 click 1; sleep 6; grep -i Inspected /tmp/opencode/backend-v43.log | tail -1; xdotool mousemove 300 300 click 1; sleep 4; import -display :0 -window root /tmp/opencode/v43-single.png; echo "shot $(date '+%H:%M:%S')"
+shot 14:45:18
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v43-single.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; tail -4 /tmp/opencode/backend-v43.log | cut -c1-200; echo ---GPUI---; tail -6 /tmp/opencode/gpui-run-v43b.log; ps -p 753285 -o pid,stat 2>/dev/null | tail -1; ls -la /tmp/opencode/v43-xdg/com.compresso.app/cli.sock 2>/dev/null; xdotool search --onlyvisible "" 2>/dev/null | head -4; xdotool getmouselocation
+compressO: cannot open display (set DISPLAY or WAYLAND_DISPLAY)
+---GPUI---
+error: XDG_RUNTIME_DIR is invalid or not set in the environment.
+error: XDG_RUNTIME_DIR is invalid or not set in the environment.
+    PID STAT
+1943
+10485761
+x:300 y:300 screen:0 window:10485761
+> build · muse-ember-1.1-free
+Backend also died (no DISPLAY at its launch). Restarting backend + holder with DISPLAY=:0.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; ps -eo pid,cmd | grep -E 'holder2|compress[O]' | grep -v grep | head -4; kill 753533 2>/dev/null; sleep 1; DISPLAY=:0 XDG_DATA_HOME=/tmp/opencode/v43-xdg setsid nohup src-tauri/target/debug/compressO --background > /tmp/opencode/backend-v43b.log 2>&1 < /dev/null & echo "BACKEND_PID:$!"; for i in $(seq 1 15); do [ -S /tmp/opencode/v43-xdg/com.compresso.app/cli.sock ] && break; sleep 2; done; setsid nohup python3 /tmp/opencode/holder2.py /tmp/opencode/v43-xdg/com.compresso.app/cli.sock > /tmp/opencode/holder-v43b.log 2>&1 < /dev/null & echo "HOLDER_PID:$!"; for i in $(seq 1 20); do grep -q "HOLDER CONNECTED" /tmp/opencode/holder-v43b.log && { echo ready; break; }; sleep 3; done; tail -2 /tmp/opencode/holder-v43b.log; xdotool mousemove 960 676 click 1; sleep 6; grep -i Inspected /tmp/opencode/backend-v43b.log | tail -1
+14:45:36
+ 753533 python3 /tmp/opencode/holder2.py /tmp/opencode/v43-xdg/com.compresso.app/cli.sock
+ 754876 src-tauri/target/debug/compressO --background
+BACKEND_PID:755581
+HOLDER_PID:755637
+ready
+HOLDER CONNECTED
+[2026-12-10][09:01:01][INFO][compressO::sys::cli_ops] [cli] Inspected 4 file(s) (0 unsupported, 0 unreadable)
+> build · muse-ember-1.1-free
+Import worked (Inspected 4). Opening single video view.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; xdotool mousemove 300 300 click 1; sleep 4; import -display :0 -window root /tmp/opencode/v43-single.png; echo "shot $(date '+%H:%M:%S')"
+shot 14:46:15
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v43-single.png 
+> build · muse-ember-1.1-free
+Single view live. Enabling HDR Boost to reach its new Select.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; xdotool mousemove 1373 583 click 1; sleep 2; import -display :0 -window root /tmp/opencode/v43-hdr-on.png; echo "shot $(date '+%H:%M:%S')"
+shot 14:46:27
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v43-hdr-on.png 
+> build · muse-ember-1.1-free
+HDR Select live showing "keep". Opening it and picking "boost".
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; xdotool mousemove 1555 655 click 1; sleep 2; import -display :0 -window root /tmp/opencode/v43-hdr-open.png; echo "shot $(date '+%H:%M:%S')"
+shot 14:46:42
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v43-hdr-open.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; xdotool mousemove 1460 762 click 1; sleep 2; xdotool mousemove 1373 829 click 1; sleep 2; import -display :0 -window root /tmp/opencode/v43-speed-on.png; echo "shot $(date '+%H:%M:%S')"
+shot 14:47:00
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v43-speed-on.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; xdotool mousemove 1575 900 click 1; sleep 2; import -display :0 -window root /tmp/opencode/v43-speed-open.png; echo "shot $(date '+%H:%M:%S')"
+shot 14:47:13
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v43-speed-open.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; xdotool mousemove 1465 789 click 1; sleep 2; xdotool mousemove 1618 1058 click 1; sleep 4; import -display :0 -window root /tmp/opencode/v43-validated1.png; echo "shot $(date '+%H:%M:%S')"; grep -iE "validate" /tmp/opencode/backend-v43b.log | tail -2
+shot 14:47:31
+[2026-12-10][09:02:26][INFO][compressO::sys::cli_server] [cli] Preset command validateContract succeeded
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v43-validated1.png 
+> build · muse-ember-1.1-free
+Boost+1.5 validated live. Touching FPS to surface Reset, then resetting and checking displays return to defaults.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; xdotool mousemove 1373 896 click 1; sleep 2; xdotool mousemove 1578 137 click 1; sleep 3; import -display :0 -window root /tmp/opencode/v43-after-reset.png; echo "shot $(date '+%H:%M:%S')"
+shot 14:47:47
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v43-after-reset.png 
+> build · muse-ember-1.1-free
+Reset applied. Re-enabling HDR/Speed to prove displays returned to defaults, then validating again for shot 102.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; xdotool mousemove 1373 583 click 1; sleep 1; xdotool mousemove 1373 753 click 1; sleep 2; xdotool mousemove 1618 903 click 1; sleep 4; import -display :0 -window root docs/gpui-migration/screens/after/102-dropdowns-rest.png; echo "shot102 $(date '+%H:%M:%S')"; grep -c "validateContract succeeded" /tmp/opencode/backend-v43b.log
+shot102 14:48:05
+1
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/102-dropdowns-rest.png 
+> build · muse-ember-1.1-free
+HDR display back to "keep" ✓. Second click hit Transform instead of Speed — enabling Speed properly now.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; xdotool mousemove 1373 920 click 1; sleep 2; xdotool mousemove 1618 1062 click 1; sleep 4; grep -c "validateContract succeeded" /tmp/opencode/backend-v43b.log; import -display :0 -window root docs/gpui-migration/screens/after/102-dropdowns-rest.png; echo "shot102 $(date '+%H:%M:%S')"
+1
+shot102 14:48:23
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/102-dropdowns-rest.png 
+> build · muse-ember-1.1-free
+Speed back to "default" ✓. Closing Transform, scrolling to Validate for the second validation + clean 102.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; xdotool mousemove 1373 756 click 1; sleep 2; xdotool mousemove 1600 600; for i in 1 2 3; do xdotool click 5; sleep 1; done; import -display :0 -window root /tmp/opencode/v43-pre-validate2.png; echo "shot $(date '+%H:%M:%S')"
+shot 14:48:41
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v43-pre-validate2.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; xdotool mousemove 1618 1060 click 1; sleep 4; grep -c "validateContract succeeded" /tmp/opencode/backend-v43b.log; import -display :0 -window root docs/gpui-migration/screens/after/102-dropdowns-rest.png; echo "shot102 $(date '+%H:%M:%S')"
+2
+shot102 14:48:56
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/102-dropdowns-rest.png 
+> build · muse-ember-1.1-free
+102 proven (2 validates, displays reset). Quick check that Audio-tab selects render too.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; xdotool mousemove 1485 279 click 1; sleep 2; xdotool mousemove 1373 337 click 1; sleep 2; import -display :0 -window root /tmp/opencode/v43-audio-sel.png; echo "shot $(date '+%H:%M:%S')"
+shot 14:49:13
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v43-audio-sel.png 
+> build · muse-ember-1.1-free
+Audio Select renders ✓. Checkpointing item 1; implementing item 2 (hayro default + GS fallback toggle).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 14:49 — v43 item 1 DONE (102-dropdowns-rest.png): HDR/Speed/FPS/audio-codec/audio-bitrate/channels cycle buttons replaced with real Selects (change-tracked sync mirroring v42 codec/resolution); reset_cfg now takes window/cx and resets all 8 SelectState displays + prev trackers + quality slider to defaults. Live vs isolated backend: picked HDR=boost + Speed=1.5 -> Validate "contract valid via bridge" (backend log validateContract succeeded x1); Reset -> re-enable toggles shows keep/default; Validate again (x2). Audio-tab codec Select verified rendering. Env note: first launches in this fork lacked DISPLAY (backend+GPUI died/window unmapped) — relaunched with DISPLAY=:0 (fix 1, no code change); GPUI self-spawned backend also observed (754876, v42 feature).
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 14:49 — v43 item 1 done (102-dropdowns-rest.png): dropdown selects rest + reset sync live-validated twice. Next: PDF tab hayro default.
+EOF
+grep -n "PDF spike" gpui-app/src/main.rs | head -4; grep -n "pub fn pdf_screen\|fn pdf_screen" gpui-app/src/pdf.rs; sed -n '175,215p' gpui-app/src/pdf.rs
+14:49:26
+83:            Screen::Pdf => "PDF spike",
+459:    // PDF spike (v8 item 4): hayro-rendered page path + button status
+45:pub fn pdf_screen(view: &mut AppView, cx: &mut Context<AppView>) -> AnyElement {
+                });
+                cx.notify();
+            }))),
+    );
+
+    let page_file = gs_page_path(view.pdf_page);
+    let hayro_matches = view.pdf_hayro_path.is_some()
+        && view.pdf_hayro_page + 1 == view.pdf_page as u32;
+    if hayro_matches {
+        if let Some(hayro_path) = &view.pdf_hayro_path {
+            main_col = main_col.child(Label::new(format!(
+                "Hayro render page {} (backend core via bridge):",
+                view.pdf_page
+            )));
+            main_col = main_col.child(img(hayro_path.clone()).w(px(zoom_w)));
+        }
+    } else if view.pdf_page == 1 {
+        if let Some(hayro_path) = &view.pdf_hayro_path {
+            main_col = main_col.child(Label::new("Hayro render (backend core via bridge):"));
+            main_col = main_col.child(img(hayro_path.clone()).w(px(zoom_w)));
+        } else if std::path::Path::new(&page_file).exists() {
+            main_col = main_col
+                .child(Label::new("Spike render: system Ghostscript (production: hayro button above)."));
+            main_col = main_col.child(img(std::path::PathBuf::from(&page_file)).w(px(zoom_w)));
+        } else {
+            main_col = main_col.child(Label::new(format!(
+                "No rendered page at {page_file} yet — see progress.md PDF plan."
+            )));
+        }
+    } else if std::path::Path::new(&page_file).exists() {
+        main_col = main_col
+            .child(Label::new("Spike render: system Ghostscript (production: hayro button above)."));
+        main_col = main_col.child(img(std::path::PathBuf::from(&page_file)).w(px(zoom_w)));
+    } else {
+        main_col = main_col.child(Label::new(format!(
+            "Page {} not rendered in this spike (production: hayro per page).",
+            view.pdf_page
+        )));
+    }
+
+    let page = div()
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "pub fn spawn_bridge_op" -A8 gpui-app/src/bridge.rs; sed -n '434,442p' gpui-app/src/main.rs; grep -n "pdf_hayro_path: None\|pdf_hayro_page: 0" gpui-app/src/main.rs; sed -n '105,130p' gpui-app/src/pdf.rs
+1105:pub fn spawn_bridge_op<F>(view: &mut crate::AppView, kind: BridgeOpKind, work: F)
+1106-where
+1107-    F: FnOnce() -> Result<Value, String> + Send + 'static,
+1108-{
+1109-    if view.bridge_op_rx.is_some() {
+1110-        return;
+1111-    }
+1112-    let (tx, rx) = std::sync::mpsc::channel();
+1113-    std::thread::spawn(move || {
+    pub stream_drift_ms: f64,
+    /// Stage-2 visual counters (v17): segment drift extremes + audio chunks.
+    pub stream_drift_min: f64,
+    pub stream_drift_max: f64,
+    pub stream_audio_chunks: u64,
+    /// v21 audio-out position (OUT_FRAMES/device rate), seconds.
+    pub stream_out_secs: f64,
+    /// v21 out-position value at last segment-loop boundary.
+    pub stream_out_epoch: f64,
+795:            pdf_hayro_page: 0,
+869:            pdf_hayro_path: None,
+        .child(
+            div().flex().flex_row().gap_2().items_center()
+                .child(
+                    Button::new("pdf-hayro")
+                        .primary()
+                        .label("Render via hayro (bridge)")
+                        .on_click(cx.listener(|this, _e, _w, cx| {
+                            // Background bridge op (v10): result applied
+                            // by the render poll (pdf_status/path).
+                            let page0 = (this.pdf_page.max(1) - 1) as u32;
+                            this.pdf_hayro_pending = page0;
+                            this.pdf_status =
+                                format!("hayro: rendering page {} via bridge… (background)", this.pdf_page);
+                            crate::bridge::spawn_bridge_op(
+                                this,
+                                crate::bridge::BridgeOpKind::PdfHayro,
+                                move || {
+                                    crate::bridge::render_page_via_bridge_page(PDF_SRC, page0).map(|p| {
+                                        serde_json::json!({ "path": p.to_string_lossy() })
+                                    })
+                                },
+                            );
+                            cx.notify();
+                        })),
+                )
+                .child(Label::new(view.pdf_status.clone()))
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '455,470p' gpui-app/src/main.rs; python3 - <<'PY'
+def sub(path, old, new, cnt=1):
+    s=open(path).read()
+    assert s.count(old)==cnt, (path, old[:70], s.count(old))
+    s=s.replace(old,new,cnt); open(path,'w').write(s); print("OK:", old[:60].replace("\n"," "))
+
+M="/home/niraj/Documents/compressO/gpui-app/src/main.rs"
+P="/home/niraj/Documents/compressO/gpui-app/src/pdf.rs"
+
+sub(M, '''    pub pdf_hayro_path: Option<std::path::PathBuf>,''',
+'''    pub pdf_hayro_path: Option<std::path::PathBuf>,
+    /// v43 item 2: hayro is the PDF-tab default (auto-requested
+    /// once); GS spike render only via explicit fallback toggle.
+    pub pdf_hayro_auto: bool,
+    pub pdf_show_gs: bool,''')
+
+sub(M, '''            pdf_hayro_path: None,''',
+'''            pdf_hayro_path: None,
+            pdf_hayro_auto: false,
+            pdf_show_gs: false,''')
+
+# auto-request hayro once (before hayro_matches computation)
+sub(P, '''    let page_file = gs_page_path(view.pdf_page);
+    let hayro_matches = view.pdf_hayro_path.is_some()''',
+'''    let page_file = gs_page_path(view.pdf_page);
+    // v43 item 2: backend hayro is the default view — request it
+    // once automatically instead of defaulting to the GS spike.
+    if !view.pdf_hayro_auto && view.pdf_hayro_path.is_none() && !view.pdf_show_gs {
+        view.pdf_hayro_auto = true;
+        let page0 = (view.pdf_page.max(1) - 1) as u32;
+        view.pdf_hayro_pending = page0;
+        view.pdf_status =
+            format!("hayro: rendering page {} via bridge… (default, background)", view.pdf_page);
+        crate::bridge::spawn_bridge_op(
+            view,
+            crate::bridge::BridgeOpKind::PdfHayro,
+            move || {
+                crate::bridge::render_page_via_bridge_page(PDF_SRC, page0).map(|p| {
+                    serde_json::json!({ "path": p.to_string_lossy() })
+                })
+            },
+        );
+    }
+    let hayro_matches = view.pdf_hayro_path.is_some()''')
+
+# GS fallback gating
+sub(P, '''    if hayro_matches {''',
+'''    if hayro_matches && !view.pdf_show_gs {''')
+sub(P, '''    } else if view.pdf_page == 1 {''',
+'''    } else if view.pdf_page == 1 && !view.pdf_show_gs {''')
+
+# GS labels (2 sites, same text)
+s=open(P).read()
+old='''            main_col = main_col
+                .child(Label::new("Spike render: system Ghostscript (production: hayro button above)."));'''
+assert s.count(old)==1, s.count(old)
+s=s.replace(old, '''            main_col = main_col
+                .child(Label::new("GS spike render (fallback only — default is backend hayro)."));''')
+old2='''        main_col = main_col
+            .child(Label::new("Spike render: system Ghostscript (production: hayro button above)."));'''
+assert s.count(old2)==1, s.count(old2)
+s=s.replace(old2, '''        main_col = main_col
+            .child(Label::new("GS spike render (fallback only — default is backend hayro)."));''')
+open(P,'w').write(s); print("OK: GS labels")
+
+# GS toggle button next to Render button
+sub(P, '''                .child(Label::new(view.pdf_status.clone()))''',
+'''                .child(
+                    Button::new("pdf-gs-toggle")
+                        .label(if view.pdf_show_gs { "GS fallback: ON" } else { "GS fallback: off" })
+                        .on_click(cx.listener(|this, _e, _w, cx| {
+                            this.pdf_show_gs = !this.pdf_show_gs;
+                            cx.notify();
+                        })),
+                )
+                .child(Label::new(view.pdf_status.clone()))''')
+print("pdf.rs patched")
+PY
+pub stream_last_present: Option<std::time::Instant>,
+    pub stream_error: Option<String>,
+    pub stream_rx: Option<std::sync::mpsc::Receiver<stream::StreamMsg>>,
+    pub stream_ctrl: Option<std::sync::mpsc::Sender<stream::StreamCtrl>>,
+    // PDF spike (v8 item 4): hayro-rendered page path + button status
+    pub pdf_hayro_path: Option<std::path::PathBuf>,
+    pub pdf_status: String,
+    /// PDF tab sidebar/zoom state (v9 item 4): selected page
+    /// (1-based) and rendered-page display width in px.
+    pub pdf_page: usize,
+    /// Per-page zoom widths (v12): index by 1-based page (slot 0 unused).
+    pub pdf_zoom: [f32; 4],
+}
+
+pub const EXTENSIONS: [&str; 6] = ["Same as input", "mp4", "mkv", "webm", "mp3", "gif"];
+pub const VIDEO_CODECS_SEL: [&str; 6] = ["default", "h264", "hevc", "vp9", "av1", "mpeg4"];
+OK:     pub pdf_hayro_path: Option<std::path::PathBuf>,
+OK:             pdf_hayro_path: None,
+OK:     let page_file = gs_page_path(view.pdf_page);     let hay
+OK:     if hayro_matches {
+OK:     } else if view.pdf_page == 1 {
+OK: GS labels
+OK:                 .child(Label::new(view.pdf_status.clone()))
+pdf.rs patched
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; sleep 8; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build100-v43.log | grep -E "^error" -A8 | head -30; echo "EXIT:${PIPESTATUS[0]}"; grep Finished /tmp/opencode/gpui-build100-v43.log; date '+END %H:%M:%S'
+14:49:52
+EXIT:0
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 5.18s
+END 14:50:05
+> build · muse-ember-1.1-free
+Build100 clean. Relaunching and opening PDF tab with no button press — hayro should auto-render.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; kill 754847 2>/dev/null; sleep 2; md5sum ~/.cache/com.compresso.app/gpui-hayro-preview.png; DISPLAY=:0 COMPRESSO_DATA_DIR=/tmp/opencode/v43-xdg/com.compresso.app setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run-v43b2.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 12; xset -display :0 dpms force on >/dev/null 2>&1; xdotool mousemove 864 24 click 1; sleep 8; import -display :0 -window root /tmp/opencode/v43-pdf-auto1.png; echo "shot $(date '+%H:%M:%S')"; ls -lt ~/.cache/com.compresso.app/gpui-hayro-preview*.png | head -3
+14:50:12
+d21d1d0dae1fdb5289c8a784eb1808e8  /home/niraj/.cache/com.compresso.app/gpui-hayro-preview.png
+APP_PID:759011
+shot 14:50:35
+-rw-r--r-- 1 niraj niraj 25244 Dec 10 14:50 /home/niraj/.cache/com.compresso.app/gpui-hayro-preview.png
+-rw-r--r-- 1 niraj niraj 25725 Dec 10 13:14 /home/niraj/.cache/com.compresso.app/gpui-hayro-preview-p2.png
+-rw-r--r-- 1 niraj niraj 25471 Dec 10 13:13 /home/niraj/.cache/com.compresso.app/gpui-hayro-preview-p1.png
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v43-pdf-auto1.png 
+> build · muse-ember-1.1-free
+Hayro auto-rendered on tab open. Selecting Page 2 for shot 103, then verifying the GS fallback toggle.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; xdotool mousemove 160 285 click 1; sleep 6; import -display :0 -window root docs/gpui-migration/screens/after/103-pdf-hayro-default.png; echo "shot103 $(date '+%H:%M:%S')"; md5sum ~/.cache/com.compresso.app/gpui-hayro-preview-p1.png; ls -lt ~/.cache/com.compresso.app/gpui-hayro-preview-p1.png; xdotool mousemove 699 186 click 1; sleep 3; import -display :0 -window root /tmp/opencode/v43-gs-fallback.png; echo "gs shot $(date '+%H:%M:%S')"
+shot103 14:50:54
+660ca000f83a0280830f0cf7fefdc511  /home/niraj/.cache/com.compresso.app/gpui-hayro-preview-p1.png
+-rw-r--r-- 1 niraj niraj 25471 Dec 10 14:50 /home/niraj/.cache/com.compresso.app/gpui-hayro-preview-p1.png
+gs shot 14:50:57
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v43-gs-fallback.png 
+[0m→ [0mRead docs/gpui-migration/screens/after/103-pdf-hayro-default.png 
+> build · muse-ember-1.1-free
+103 proven + GS fallback works. Checkpointing item 2; exploring item 3 surfaces (Full Info, customize, Tracks wiring).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 14:51 — v43 item 2 DONE (103-pdf-hayro-default.png): PDF tab auto-requests backend hayro once on open (pdf_hayro_auto guard; no button press needed), sidebar pages re-render live, GS demoted to labeled fallback toggle (pdf_show_gs; verified ON shows "GS spike render (fallback only — default is backend hayro)"). Live vs isolated backend: open -> page1 hayro fresh (preview.png mtime 14:50), sidebar Page 2 -> preview-p1.png md5 660ca000 fresh, distinct (103). Accounting call: default-path proof is clean -> PdfViewer PARTIAL->FULL candidate (FULL 50/54, PARTIAL 3); caveat: document-settings grayscale/modify-pages stubs remain (no contract key, v36) — those are compress options, not viewer rendering. PM to confirm.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 14:51 — v43 item 2 done (103-pdf-hayro-default.png): hayro default on tab open, page2 distinct, GS fallback toggle. PdfViewer FULL candidate (see ledger). Next: single-view polish.
+EOF
+xdotool mousemove 699 186 click 1; grep -n "View Full Info\|full_info\|Full Info" gpui-app/src/screens.rs | head -8; grep -n "customize\|single_open\|Close" gpui-app/src/screens.rs | head -20
+14:51:15
+1122:                    .label("View Full Info")
+234:    this.single_open = true;
+370:    if view.single_open {
+666:            this.single_open = true;
+703:            this.single_open = true;
+730:                .child(Button::new("done-close").label("Close").on_click(cx.listener(|this, _e, _w, cx| {
+731:                    this.single_open = false;
+928:                            this.single_open = false;
+1020:        view.single_open = false;
+1059:                    Button::new("single-close").label("Close").on_click(
+1061:                            this.single_open = false;
+2186:                            if this.single_open && this.cfg_trim_on {
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '1090,1145p' gpui-app/src/screens.rs; echo ===; sed -n '650,740p' gpui-app/src/screens.rs
+"document" => {
+                    if !f.thumb_path.is_empty() {
+                        left = left.child(
+                            img(std::path::PathBuf::from(f.thumb_path.clone()))
+                                .w(px(480.0))
+                                .h(px(270.0)),
+                        );
+                    } else {
+                        left = left.child(Label::new(
+                            "PDF document — page preview lives on the PDF tab (real app renders pages here)",
+                        ));
+                    }
+                }
+                _ => {
+                    if !f.thumb_path.is_empty() {
+                        left = left.child(
+                            img(std::path::PathBuf::from(f.thumb_path.clone()))
+                                .w(px(480.0))
+                                .h(px(270.0)),
+                        );
+                    }
+                }
+            }
+        }
+        if view.cfg_trim_on {
+            left = left.child(trim_bar(view, &f, cx));
+        } else {
+            left = left.child(info_strip(&f));
+        }
+        if !view.info_open {
+            left = left.child(
+                Button::new("single-fullinfo")
+                    .label("View Full Info")
+                    .on_click(cx.listener(|this, _e, _w, cx| {
+                        this.info_open = true;
+                        this.info_tab = 0;
+                        cx.notify();
+                    })),
+            );
+        }
+    }
+    let _ = ix;
+    // Clips ranges (v36): derived from count/duration settings;
+    // thumbs are spike-local extractions (labeled).
+    if view.cfg_clips != "none" && f.kind == "video" {
+        let dur = detail_parts(&f).2;
+        let ranges: Vec<(f64, f64)> = if view.cfg_clips == "count" {
+            let n = view.cfg_clips_count.max(2) as f64;
+            (0..view.cfg_clips_count.max(2))
+                .map(|i| (i as f64 * dur / n, (i + 1) as f64 * dur / n))
+                .collect()
+        } else {
+            let step = view.cfg_clips_seconds.max(1.0) as f64;
+            let mut v = Vec::new();
+            let mut s0 = 0.0;
+            while s0 < dur - 0.01 {
+===
+        thumb = thumb.child(
+            img(std::path::PathBuf::from(thumb_path)).w(px(340.0)).h(px(190.0)),
+        );
+    }
+    let src_path = o.source_path.clone();
+    let src_path_cmp = src_path.clone();
+    let mut icons = div().absolute().top(px(6.0)).left(px(6.0)).flex().flex_row().gap_1();
+    icons = icons
+        .child(Button::new(format!("done-copy-{i}")).label("Copy").on_click(cx.listener(|this, _e, _w, cx| {
+            this.save_status = "copy output: spike no-op — real app copies via clipboard (logged)".into();
+            cx.notify();
+        })))
+        .child(Button::new(format!("done-compare-{i}")).label("Compare").on_click(cx.listener(move |this, _e, _w, cx| {
+            if let Some(pos) = this.files.iter().position(|f| f.path == src_path_cmp) {
+                this.selected_file = Some(pos);
+            }
+            this.single_open = true;
+            this.completed_single = true;
+            this.compare_on = true;
+            if this.compare_x <= 0.0 {
+                this.compare_x = 50.0;
+            }
+            cx.notify();
+        })))
+        .child(Button::new(format!("done-folder-{i}")).label("Folder").on_click(cx.listener(|this, _e, _w, cx| {
+            this.save_status = "folder: spike no-op — real app opens the save folder (logged)".into();
+            cx.notify();
+        })));
+    thumb = thumb.child(icons);
+    let pct_txt = if !o.saved && o.larger {
+        " · UNSAVED larger".to_string()
+    } else if o.orig_size > o.out_size && o.orig_size > 0 {
+        format!(" · {:.2}% smaller", (o.orig_size - o.out_size) as f64 / o.orig_size as f64 * 100.0)
+    } else {
+        String::new()
+    };
+    let name = src.map(|f| f.name.clone()).unwrap_or_else(|| o.name.clone());
+    let ix = i;
+    let _ = ix;
+    div()
+        .id(("done-card", i))
+        .w(px(340.0))
+        .flex()
+        .flex_col()
+        .gap_1()
+        .rounded(px(12.0))
+        .border_2()
+        .border_color(gpui_kit::hsla(0.08, 1.0, 0.5, 1.0))
+        .p(px(4.0))
+        .on_click(cx.listener(move |this, _e, _w, cx| {
+            if let Some(pos) = this.files.iter().position(|f| f.path == src_path) {
+                this.selected_file = Some(pos);
+            }
+            this.single_open = true;
+            this.completed_single = true;
+            this.compare_on = false;
+            cx.notify();
+        }))
+        .child(thumb)
+        .child(Label::new(name))
+        .child(Label::new(format!(
+            "{} → {} {}",
+            fmt_size(o.orig_size as f64),
+            fmt_size(o.out_size as f64),
+            pct_txt
+        )))
+        .into_any_element()
+}
+
+fn completed_single_view(view: &mut AppView, cx: &mut Context<AppView>, f: &crate::DummyFile, o: &crate::LastOutput) -> AnyElement {
+    let mut left = div()
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .child(
+            div().flex().flex_row().gap_2().items_center()
+                .child(Label::new(f.name.clone()))
+                .child(div().flex_1())
+                .child(Button::new("done-close").label("Close").on_click(cx.listener(|this, _e, _w, cx| {
+                    this.single_open = false;
+                    this.completed_single = false;
+                    this.compare_on = false;
+                    cx.notify();
+                }))),
+        );
+    if view.compare_on {
+        // Compare slider: output thumb clipped over source thumb.
+        let pct = view.compare_x.clamp(0.0, 100.0);
+        let mut stage = div()
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "fn info_strip" -A22 gpui-app/src/screens.rs; sed -n '1045,1090p' gpui-app/src/screens.rs; echo ===DUMMYFILE===; grep -n "pub struct DummyFile" -A16 gpui-app/src/main.rs; echo ===INSPECT===; sed -n '140,175p' gpui-app/src/bridge.rs
+1213:fn info_strip(f: &crate::DummyFile) -> AnyElement {
+1214-    let (dims, _codec, dur) = detail_parts(f);
+1215-    let ext = ext_of(&f.name);
+1216-    let pv = probe_val(f);
+1217-    let mut row = div().flex().flex_row().gap_4().items_end();
+1218-    row = row.child(stat_block("Size", &f.size));
+1219-    row = row.child(stat_block("Extension", &ext));
+1220-    match f.kind.as_str() {
+1221-        "video" => {
+1222-            let fps = pv
+1223-                .get("videoStreams")
+1224-                .and_then(|a| a.as_array())
+1225-                .and_then(|a| a.first())
+1226-                .map(|s| {
+1227-                    let r = gs(s, &["avg_frame_rate", "avgFrameRate", "r_frame_rate", "rFrameRate"]);
+1228-                    let parts: Vec<&str> = r.split('/').collect();
+1229-                    if parts.len() == 2 {
+1230-                        let n: f64 = parts[0].parse().unwrap_or(0.0);
+1231-                        let d: f64 = parts[1].parse().unwrap_or(1.0);
+1232-                        if d > 0.0 && n > 0.0 {
+1233-                            format!("{:.0}", n / d)
+1234-                        } else {
+1235-                            r
+                .items_center()
+                .child(Label::new(f.name.clone()))
+                .child(
+                    Button::new("single-folder").label("Open folder").on_click(
+                        cx.listener(|this, _e, _w, cx| {
+                            this.compress_status =
+                                "open folder: real app opens Finder/Explorer — spike no-op (logged)"
+                                    .into();
+                            cx.notify();
+                        }),
+                    ),
+                )
+                .child(div().flex_1())
+                .child(
+                    Button::new("single-close").label("Close").on_click(
+                        cx.listener(|this, _e, _w, cx| {
+                            this.single_open = false;
+                            this.info_open = false;
+                            this.tf_open = false;
+                            cx.notify();
+                        }),
+                    ),
+                ),
+        );
+    if view.info_open {
+        left = left.child(fullinfo_panel(view, &f, cx));
+    } else {
+        // Poster preview (still image; preview OFF parity) or transformer canvas.
+        if view.tf_open && (f.kind == "video" || f.kind == "image") {
+            left = left.child(transformer_block(view, cx, &f));
+        } else {
+            match f.kind.as_str() {
+                "audio" => {
+                    left = left.child(
+                        div()
+                            .w(px(480.0))
+                            .h(px(270.0))
+                            .rounded(px(16.0))
+                            .bg(zinc(0.94))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(Label::new("♪").text_size(px(72.0))),
+                    );
+                }
+                "document" => {
+===DUMMYFILE===
+114:pub struct DummyFile {
+115-    pub name: String,
+116-    pub kind: String, // video | image | audio | document
+117-    pub size: String,
+118-    pub checked: bool,
+119-    /// Real filesystem path (v29: filled by bridge inspect import;
+120-    /// empty for the built-in dummy rows).
+121-    pub path: String,
+122-    /// Probe summary from bridge inspect (v29), e.g. "320x180 · h264 · 1.0s".
+123-    pub detail: String,
+124-    /// Spike-local thumbnail PNG from inspect extraction (v30).
+125-    pub thumb_path: String,
+126-    /// Serialized bridge-inspect file object (v32 full-info panel).
+127-    pub probe_json: String,
+128-}
+129-
+130-/// One finished job output tracked for the save-flow UI (v30 item 4).
+===INSPECT===
+    }
+    let basic = file.get("basicInfo").cloned().unwrap_or(Value::Null);
+    let v0 = file
+        .get("videoStreams")
+        .and_then(Value::as_array)
+        .and_then(|a| a.first())
+        .cloned()
+        .unwrap_or(Value::Null);
+    let cont = file.get("container").cloned().unwrap_or(Value::Null);
+    let a0 = file
+        .get("audioStreams")
+        .and_then(Value::as_array)
+        .and_then(|a| a.first())
+        .cloned()
+        .unwrap_or(Value::Null);
+    let dims = file.get("dimensions").cloned().unwrap_or(Value::Null);
+    let w = num(&dims, &["width"])
+        .or_else(|| num(&basic, &["width"]))
+        .or_else(|| num(&v0, &["width"]));
+    let h = num(&dims, &["height"])
+        .or_else(|| num(&basic, &["height"]))
+        .or_else(|| num(&v0, &["height"]));
+    let codec = txt(&v0, &["codecName", "codec_name", "codec"])
+        .or_else(|| txt(&basic, &["codecName", "codec_name", "codec"]))
+        .or_else(|| txt(&a0, &["codecName", "codec_name", "codec"]));
+    let dur = num(&basic, &["durationSecs", "duration_secs", "duration"])
+        .or_else(|| num(&cont, &["duration"]));
+    let mut parts: Vec<String> = Vec::new();
+    if let (Some(w), Some(h)) = (w, h) {
+        parts.push(format!("{w:.0}x{h:.0}"));
+    }
+    if let Some(c) = codec {
+        parts.push(c);
+    }
+    if let Some(d) = dur {
+        if d > 0.0 {
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '1125,1210p' gpui-app/src/main.rs; echo ===; grep -n "fn probe_val" -A8 gpui-app/src/screens.rs; sed -n '1990,2015p' gpui-app/src/screens.rs
+} else {
+            serde_json::json!({ "mode": "quality", "quality": self.cfg_quality })
+        };
+        settings.insert("compression".into(), comp);
+        // video.* (present on video contracts; harmless elsewhere —
+        // validator would flag unknown keys, so gate by kind)
+        if kind == "video" {
+            let v = settings
+                .entry("video")
+                .or_insert_with(|| serde_json::json!({}));
+            if let Some(vo) = v.as_object_mut() {
+                let null_or = |s: &str| {
+                    if s == "default" {
+                        serde_json::Value::Null
+                    } else {
+                        serde_json::Value::String(s.to_string())
+                    }
+                };
+                vo.insert(
+                    "codec".into(),
+                    if self.feat_codec {
+                        null_or(&self.cfg_codec)
+                    } else {
+                        serde_json::Value::Null
+                    },
+                );
+                vo.insert(
+                    "resolution".into(),
+                    if self.feat_res {
+                        null_or(&self.cfg_resolution)
+                    } else {
+                        serde_json::Value::Null
+                    },
+                );
+                vo.insert(
+                    "fps".into(),
+                    if self.feat_fps {
+                        self.cfg_fps
+                            .parse::<i64>()
+                            .map(serde_json::Value::from)
+                            .unwrap_or(serde_json::Value::Null)
+                    } else {
+                        serde_json::Value::Null
+                    },
+                );
+                let hdr = match self.cfg_hdr.as_str() {
+                    _ if !self.feat_hdr => serde_json::Value::Null,
+                    "boost" => serde_json::json!({ "mode": "boost", "intensity": 2 }),
+                    "remove" => serde_json::json!({ "mode": "remove" }),
+                    _ => serde_json::Value::Null,
+                };
+                vo.insert("hdr".into(), hdr);
+                // transform (item 3): only when touched
+                if self.tf_rotate != 0 || self.tf_fliph || self.tf_flipv || self.tf_crop_idx != 0 {
+                    const CROPS: [&str; 11] = [
+                        "", "1:1", "16:9", "9:16", "4:3", "3:4", "4:5", "5:4", "3:2",
+                        "2:3", "21:9",
+                    ];
+                    let crop = CROPS[self.tf_crop_idx % CROPS.len()];
+                    vo.insert(
+                        "transform".into(),
+                        serde_json::json!({
+                            "rotate": self.tf_rotate,
+                            "flipHorizontal": self.tf_fliph,
+                            "flipVertical": self.tf_flipv,
+                            "crop": if crop.is_empty() {
+                                serde_json::Value::Null
+                            } else {
+                                serde_json::Value::String(crop.to_string())
+                            },
+                        }),
+                    );
+                }
+                // custom thumbnail (one-shot contract key)
+                let thumb = if self.cfg_thumbnail {
+                    self.files
+                        .get(self.selected_file.unwrap_or(0))
+                        .map(|f| f.thumb_path.clone())
+                        .unwrap_or_default()
+                } else {
+                    String::new()
+                };
+                vo.insert(
+                    "thumbnail".into(),
+                    if thumb.is_empty() {
+                        serde_json::Value::Null
+===
+187:fn probe_val(f: &crate::DummyFile) -> serde_json::Value {
+188-    serde_json::from_str(&f.probe_json).unwrap_or(serde_json::Value::Null)
+189-}
+190-
+191-fn gs(v: &serde_json::Value, keys: &[&str]) -> String {
+192-    for k in keys {
+193-        if let Some(x) = v.get(*k) {
+194-            if let Some(s) = x.as_str() {
+195-                if !s.is_empty() {
+                    col = col.child(
+                        div().flex().flex_row().gap_2().items_center()
+                            .child(Label::new("Resolution:"))
+                            .child(Select::new(&view.resolution_select).w(px(190.0))),
+                    );
+                }
+                col = col
+                    .child(feature_row(cx, "feat-transform", "Transform", view.tf_open, (view.tf_open || view.tf_rotate != 0 || view.tf_fliph || view.tf_flipv || view.tf_crop_idx != 0) && !view.cfg_validated, |v, x| v.tf_open = x));
+                if view.tf_open {
+                    col = col.child(Label::new("canvas in preview (drag rect; Apply there validates)"));
+                }
+                col = col
+                    .child(feature_row(cx, "feat-trim", "Trim", view.cfg_trim_on, view.cfg_trim_on && !view.cfg_validated, |v, x| v.cfg_trim_on = x));
+                if view.cfg_trim_on {
+                    col = col.child(Label::new("trim bar under preview"));
+                }
+                col = col
+                    .child(feature_row(cx, "feat-speed", "Speed", view.feat_speed, view.feat_speed && !view.cfg_validated, |v, x| v.feat_speed = x));
+                if view.feat_speed {
+                    col = col.child(
+                        div().flex().flex_row().gap_2().items_center()
+                            .child(Label::new("Speed:"))
+                            .child(Select::new(&view.speed_select).w(px(190.0))),
+                    );
+                }
+                col = col
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "audioConfig\|\"audio\"" gpui-app/src/main.rs | head -10; sed -n '1225,1290p' gpui-app/src/main.rs
+710:                DummyFile { name: "song.mp3".into(), kind: "audio".into(), size: "3.1 MB".into(), checked: false, path: String::new(), detail: String::new(), thumb_path: String::new(), probe_json: String::new() },
+1246:        if let Some(ao) = settings.get_mut("audio").and_then(|a| a.as_object_mut()) {
+                let im = settings
+                    .entry("image")
+                    .or_insert_with(|| serde_json::json!({}));
+                if let Some(io) = im.as_object_mut() {
+                    io.insert(
+                        "transform".into(),
+                        serde_json::json!({
+                            "rotate": self.tf_rotate,
+                            "flipHorizontal": self.tf_fliph,
+                            "flipVertical": self.tf_flipv,
+                            "crop": if crop.is_empty() {
+                                serde_json::Value::Null
+                            } else {
+                                serde_json::Value::String(crop.to_string())
+                            },
+                        }),
+                    );
+                }
+            }
+        }
+        // audio.*
+        if let Some(ao) = settings.get_mut("audio").and_then(|a| a.as_object_mut()) {
+            let null_or = |s: &str| {
+                if s == "default" {
+                    serde_json::Value::Null
+                } else {
+                    serde_json::Value::String(s.to_string())
+                }
+            };
+            ao.insert(
+                "codec".into(),
+                if self.feat_acodec {
+                    null_or(&self.cfg_audio_codec)
+                } else {
+                    serde_json::Value::Null
+                },
+            );
+            ao.insert(
+                "bitrateKbps".into(),
+                if self.feat_abitrate {
+                    self.cfg_audio_bitrate
+                        .parse::<i64>()
+                        .map(serde_json::Value::from)
+                        .unwrap_or(serde_json::Value::Null)
+                } else {
+                    serde_json::Value::Null
+                },
+            );
+            let channels = if self.feat_channels {
+                match self.cfg_channels.as_str() {
+                    "mono-mix" => serde_json::json!({ "layout": "mono", "source": "mix" }),
+                    "mono-left" => serde_json::json!({ "layout": "mono", "source": "left" }),
+                    "mono-right" => serde_json::json!({ "layout": "mono", "source": "right" }),
+                    _ => serde_json::Value::Null,
+                }
+            } else {
+                serde_json::Value::Null
+            };
+            ao.insert("channels".into(), channels);
+            ao.insert(
+                "volumePercent".into(),
+                serde_json::Value::from(self.cfg_volume),
+            );
+        }
+        // speed / metadata / clips / subtitles
+        settings.insert(
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '270,295p' src-tauri/src/core/domain.rs; sed -n '525,540p' src-tauri/src/core/ffmpeg.rs; sed -n '565,582p' "src/routes/(root)/-compression.ts"
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct AudioChannelConfig {
+    pub channel_layout: Option<String>,
+    pub mono_source: Option<MonoSource>,
+    pub stereo_swap_channels: Option<bool>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct AudioConfig {
+    pub volume: u16,
+    pub audio_channel_config: Option<AudioChannelConfig>,
+    pub bitrate: Option<u32>,
+    pub audio_codec: Option<String>,
+    pub selected_audio_tracks: Option<Vec<usize>>,
+    /// Audio files attached to the video, played from its beginning
+    #[serde(default)]
+    pub external_audio_paths: Option<Vec<String>>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoStream {
+    pub codec: String,
+    pub codec_long_name: String,
+        let is_silent_audio = is_audio_target && audio_config.volume == 0;
+        let keeps_audio = audio_config.volume > 0 || is_silent_audio;
+
+        // Audio formats hold a single audio stream, so only the first selected track is extracted
+        let selected_audio_tracks: Option<Vec<usize>> = if is_audio_target {
+            Some(vec![audio_config
+                .selected_audio_tracks
+                .as_ref()
+                .and_then(|tracks| tracks.first().copied())
+                .unwrap_or(0)])
+        } else {
+            audio_config.selected_audio_tracks.clone()
+        };
+
+        let (existing_subtitle_count, existing_subtitle_streams): (usize, Vec<SubtitleStream>) = {
+            if let Some(subs_config) = subtitles_config {
+                    null)
+                  : null,
+              audioCodec:
+                v.config?.shouldEnableCustomAudioCodec &&
+                v.config.audioConfig?.audioCodec !== '-'
+                  ? (v.config?.audioConfig?.audioCodec ?? null)
+                  : null,
+              selectedAudioTracks:
+                v.config?.shouldEnableAudioTrackSelection &&
+                (v.config?.audioConfig?.volume ?? 100) !== 0
+                  ? (v.config?.selectedAudioTracks ?? null)
+                  : null,
+              externalAudioPaths:
+                v.config?.externalAudioTracks
+                  ?.map((track) => track.path)
+                  .filter((path) => path.length > 0) ?? null,
+            },
+            dimensions: sizePlan?.isResolutionLowered
+> build · muse-ember-1.1-free
+Implementing 3a (Full Info pill) + 3c (Tracks toggles → `selectedAudioTracks`).
+[0m$ [0mgrep -n "cfg_volume" gpui-app/src/main.rs | head -6; sed -n '340,350p' gpui-app/src/main.rs; python3 - <<'PY'
+def sub(path, old, new, cnt=1):
+    s=open(path).read()
+    assert s.count(old)==cnt, (path, old[:70], s.count(old))
+    s=s.replace(old,new,cnt); open(path,'w').write(s); print("OK:", old[:60].replace("\n"," "))
+
+M="/home/niraj/Documents/compressO/gpui-app/src/main.rs"
+S="/home/niraj/Documents/compressO/gpui-app/src/screens.rs"
+
+# cfg_tracks field + init + reset + contract
+sub(M, '''    pub cfg_volume: i32,''',
+'''    pub cfg_volume: i32,
+    /// v43 item 3c: explicit audio-track selection (indexes into
+    /// probed audioStreams); None = default (all tracks).
+    pub cfg_tracks: Option<Vec<usize>>,''')
+sub(M, '''            cfg_volume: 100,''',
+'''            cfg_volume: 100,
+            cfg_tracks: None,''')
+sub(M, '''        self.cfg_volume = 100;''',
+'''        self.cfg_volume = 100;
+        self.cfg_tracks = None;''')
+sub(M, '''            ao.insert(
+                "volumePercent".into(),
+                serde_json::Value::from(self.cfg_volume),
+            );''',
+'''            ao.insert(
+                "volumePercent".into(),
+                serde_json::Value::from(self.cfg_volume),
+            );
+            // v43 item 3c: real contract key (AudioConfig.
+            // selected_audio_tracks); React gates on volume != 0.
+            ao.insert(
+                "selectedAudioTracks".into(),
+                if self.cfg_volume == 0 {
+                    serde_json::Value::Null
+                } else {
+                    match &self.cfg_tracks {
+                        Some(tracks) => serde_json::json!(tracks),
+                        None => serde_json::Value::Null,
+                    }
+                },
+            );''')
+
+# (a) Full Info pill inline with info strip
+sub(S, '''        if view.cfg_trim_on {
+            left = left.child(trim_bar(view, &f, cx));
+        } else {
+            left = left.child(info_strip(&f));
+        }
+        if !view.info_open {
+            left = left.child(
+                Button::new("single-fullinfo")
+                    .label("View Full Info")
+                    .on_click(cx.listener(|this, _e, _w, cx| {
+                        this.info_open = true;
+                        this.info_tab = 0;
+                        cx.notify();
+                    })),
+            );
+        }''',
+'''        if view.cfg_trim_on {
+            left = left.child(trim_bar(view, &f, cx));
+            if !view.info_open {
+                left = left.child(
+                    Button::new("single-fullinfo")
+                        .label("View Full Info")
+                        .on_click(cx.listener(|this, _e, _w, cx| {
+                            this.info_open = true;
+                            this.info_tab = 0;
+                            cx.notify();
+                        })),
+                );
+            }
+        } else {
+            // v43 item 3a: pill in the metadata row (ref-02 parity),
+            // not a full-width button below it.
+            let mut info_row = div()
+                .flex()
+                .flex_row()
+                .gap_3()
+                .items_end()
+                .child(info_strip(&f));
+            if !view.info_open {
+                info_row = info_row.child(
+                    Button::new("single-fullinfo")
+                        .label("View Full Info")
+                        .on_click(cx.listener(|this, _e, _w, cx| {
+                            this.info_open = true;
+                            this.info_tab = 0;
+                            cx.notify();
+                        })),
+                );
+            }
+            left = left.child(info_row);
+        }''')
+
+# (c) Tracks row -> toggles over probed audio streams
+sub(S, '''            col = col.child(Label::new(
+                "Tracks: stream selection from probe — not editable in spike (logged)",
+            ));''',
+'''            // Tracks (v43 item 3c): toggles over probed audio
+            // streams -> settings.audio.selectedAudioTracks.
+            let track_streams: Vec<serde_json::Value> = view
+                .selected_file
+                .and_then(|i| view.files.get(i))
+                .map(|f| {
+                    probe_val(f)
+                        .get("audioStreams")
+                        .and_then(|a| a.as_array())
+                        .cloned()
+                        .unwrap_or_default()
+                })
+                .unwrap_or_default();
+            if track_streams.is_empty() {
+                col = col.child(Label::new("Tracks: no audio streams in probe"));
+            } else {
+                col = col.child(Label::new("Tracks (selectedAudioTracks):"));
+                let n_tracks = track_streams.len();
+                let all_tracks: Vec<usize> = (0..n_tracks).collect();
+                let current_tracks = view.cfg_tracks.clone().unwrap_or(all_tracks);
+                for (i, s) in track_streams.iter().enumerate() {
+                    let codec = gs(s, &["codecName", "codec_name", "codec"]);
+                    let sr = gs(s, &["sampleRate", "sample_rate"]);
+                    let ch = gs(s, &["channels"]);
+                    let mut b = Button::new(format!("cfg-track-{i}")).label(format!(
+                        "Track {}: {} · {}Hz · {}ch",
+                        i + 1,
+                        if codec.is_empty() { "?" } else { &codec },
+                        if sr.is_empty() { "?" } else { &sr },
+                        if ch.is_empty() { "?" } else { &ch }
+                    ));
+                    if current_tracks.contains(&i) {
+                        b = b.primary();
+                    }
+                    col = col.child(b.on_click(cx.listener(move |this, _e, _w, cx| {
+                        let all: Vec<usize> = (0..n_tracks).collect();
+                        let mut cur = this.cfg_tracks.clone().unwrap_or_else(|| all.clone());
+                        if cur.contains(&i) {
+                            cur.retain(|&x| x != i);
+                        } else {
+                            cur.push(i);
+                            cur.sort_unstable();
+                        }
+                        this.cfg_tracks = if cur == all { None } else { Some(cur) };
+                        this.cfg_validated = false;
+                        cx.notify();
+                    })));
+                }
+            }''')
+print("patched item3")
+PY
+357:    pub cfg_volume: i32,
+789:            cfg_volume: 100,
+1035:        self.cfg_volume = 100;
+1286:                serde_json::Value::from(self.cfg_volume),
+    pub feat_res: bool,
+    pub feat_speed: bool,
+    pub feat_fps: bool,
+    pub feat_acodec: bool,
+    pub feat_abitrate: bool,
+    pub feat_channels: bool,
+    pub cfg_channels: String,
+    pub cfg_tab: usize,
+    pub cfg_quality: f32,
+    pub cfg_target: bool,
+    pub cfg_target_mb: f32,
+OK:     pub cfg_volume: i32,
+OK:             cfg_volume: 100,
+OK:         self.cfg_volume = 100;
+OK:             ao.insert(                 "volumePercent".into(
+OK:         if view.cfg_trim_on {             left = left.child(
+OK:             col = col.child(Label::new(                 "Tra
+patched item3
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; sleep 8; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build101-v43.log | grep -E "^error" -A8 | head -30; echo "EXIT:${PIPESTATUS[0]}"; grep Finished /tmp/opencode/gpui-build101-v43.log; date '+END %H:%M:%S'
+14:52:11
+EXIT:0
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 7.45s
+END 14:52:26
+> build · muse-ember-1.1-free
+Build101 clean. Checking the probe's audioStreams shape, then relaunching for item 3 live test.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; cat > /tmp/opencode/bridge_inspect.py <<'EOF'
+import socket, json, sys
+s=socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.settimeout(30); s.connect(sys.argv[1])
+f=s.makefile("rw")
+f.write(json.dumps({"type":"hello","client":"v43-checker"})+"\n"); f.flush(); f.readline()
+f.write(json.dumps({"type":"inspect","paths":["/tmp/opencode/media-test/dummy-video.mp4"]})+"\n"); f.flush()
+v=json.loads(f.readline())
+files=v.get("files") or v.get("results") or []
+if files:
+    au=files[0].get("audioStreams") or []
+    print("audioStreams:", json.dumps(au)[:600])
+else:
+    print("keys:", list(v.keys())[:10], str(v)[:300])
+s.close()
+EOF
+python3 /tmp/opencode/bridge_inspect.py /tmp/opencode/v43-xdg/com.compresso.app/cli.sock; kill 759011 2>/dev/null; sleep 2; DISPLAY=:0 COMPRESSO_DATA_DIR=/tmp/opencode/v43-xdg/com.compresso.app COMPRESSO_IMPORT_PATHS=/tmp/opencode/media-test/dummy-video.mp4 COMPRESSO_OUT_DIR=/tmp/opencode/out setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run-v43c.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 12; xset -display :0 dpms force on >/dev/null 2>&1; xdotool mousemove 960 676 click 1; sleep 6; xdotool mousemove 300 300 click 1; sleep 4; import -display :0 -window root /tmp/opencode/v43-pill.png; echo "shot $(date '+%H:%M:%S')"
+keys: ['code', 'message', 'type'] {'code': 'invalidRequest', 'message': 'Invalid request: missing field `inputs`', 'type': 'error'}
+APP_PID:760659
+shot 14:52:58
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v43-pill.png 
+[0m$ [0msed -i 's/"paths":/"inputs":/' /tmp/opencode/bridge_inspect.py; python3 /tmp/opencode/bridge_inspect.py /tmp/opencode/v43-xdg/com.compresso.app/cli.sock
+audioStreams: [{"bitRate": "69293", "bitsPerSample": 0, "channelLayout": "mono", "channels": "1", "codec": "aac", "codecLongName": "AAC (Advanced Audio Coding)", "codecType": "audio", "duration": "10.000000", "language": "und", "profile": "LC", "sampleFmt": "fltp", "sampleRate": "48000", "tags": [["language", "und"]]}]
+> build · muse-ember-1.1-free
+Pill matches ref-02; probe has 1 AAC track. Exercising the Track toggle + validate.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; xdotool mousemove 1485 299 click 1; sleep 2; import -display :0 -window root /tmp/opencode/v43-audio-tracks.png; echo "shot $(date '+%H:%M:%S')"
+shot 14:53:14
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v43-audio-tracks.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; xdotool mousemove 1618 589 click 1; sleep 2; xdotool mousemove 1618 707 click 1; sleep 4; grep -c "validateContract succeeded" /tmp/opencode/backend-v43b.log; import -display :0 -window root docs/gpui-migration/screens/after/104-single-polish.png; echo "shot104 $(date '+%H:%M:%S')"
+2
+shot104 14:53:31
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/104-single-polish.png 
+> build · muse-ember-1.1-free
+Exact blocker: validator says `settings/audio/selectedAudioTracks` is an unknown field. Checking where the real contract actually carries it.
+[0m$ [0msed -n '530,600p' "src/routes/(root)/-compression.ts"; echo ===SPEC===; grep -rn "selectedAudioTracks" src/contract/ | head -10
+? getOutputDuration(v) /
+          1000 /
+          Math.max(2, Math.floor(v.config.clipCount ?? 2))
+        : (v.config?.clipLengthInSeconds ?? 60)
+      : 0
+  return {
+    videoConfig:
+      v.type === 'video'
+        ? ({
+            videoId: v.id!,
+            videoPath: v.pathRaw!,
+            convertToExtension: (v.config?.convertToExtension === '-'
+              ? v.extension
+              : v.config.convertToExtension)!,
+            // The backend compresses (CRF from the quality) when a preset is set, and keeps
+            // the source codec otherwise (lossless)
+            presetName:
+              targetPlan || audioPlan || !v.config?.shouldDisableCompression
+                ? 'ironclad'
+                : null,
+            quality:
+              targetPlan || audioPlan || !v.config?.shouldDisableCompression
+                ? (v.config?.quality as number)
+                : 101,
+            audioConfig: {
+              volume: v.config?.audioConfig?.volume ?? 100,
+              audioChannelConfig:
+                (v.config?.audioConfig?.volume ?? 100) !== 0
+                  ? (v.config?.audioConfig?.audioChannelConfig ?? null)
+                  : null,
+              bitrate:
+                (v.config?.audioConfig?.volume ?? 100) !== 0
+                  ? (audioPlan?.bitrate ??
+                    sizePlan?.audioBitrate ??
+                    v.config?.audioConfig?.bitrate ??
+                    null)
+                  : null,
+              audioCodec:
+                v.config?.shouldEnableCustomAudioCodec &&
+                v.config.audioConfig?.audioCodec !== '-'
+                  ? (v.config?.audioConfig?.audioCodec ?? null)
+                  : null,
+              selectedAudioTracks:
+                v.config?.shouldEnableAudioTrackSelection &&
+                (v.config?.audioConfig?.volume ?? 100) !== 0
+                  ? (v.config?.selectedAudioTracks ?? null)
+                  : null,
+              externalAudioPaths:
+                v.config?.externalAudioTracks
+                  ?.map((track) => track.path)
+                  .filter((path) => path.length > 0) ?? null,
+            },
+            dimensions: sizePlan?.isResolutionLowered
+              ? sizePlan.dimensions
+              : v.config?.shouldEnableCustomDimensions &&
+                  v.config.customDimensions
+                ? ([
+                    Math.round(v.config.customDimensions[0]),
+                    Math.round(v.config.customDimensions[1]),
+                  ] as [number, number])
+                : v.dimensions
+                  ? getLongerSideDimensions(
+                      getTransformedDimensions(
+                        v.dimensions,
+                        v.config?.shouldTransformVideo
+                          ? v.config.transformVideoConfig?.transformHistory
+                          : null,
+                      ),
+                      batchVideoLongerSide,
+                    )
+                  : null,
+===SPEC===
+> build · muse-ember-1.1-free
+The key lives in `videoConfig.audioConfig` (per-item job config), not preset-contract `settings.audio`. Checking GPUI job assembly + queue_runner merge to wire it at the right layer.
+[0m$ [0mgrep -n "trimSegments\|trim_segments" gpui-app/src/*.rs src-tauri/src/sys/queue_runner.rs src-tauri/src/sys/cli_ops.rs 2>/dev/null | head -14; echo ---; grep -n "fn compress_files\|\"contracts\"\|job_contracts\|build_contract" gpui-app/src/bridge.rs gpui-app/src/main.rs | head -14
+gpui-app/src/screens.rs:1284:    // Values feed job.trimSegments (additive CliJob field) on
+gpui-app/src/screens.rs:1391:                        "Trim: drag the orange bar edges to set start/end; Process compresses only the selected range (job trimSegments)".into();
+gpui-app/src/screens.rs:2249:                            // selected file and send trimSegments when
+gpui-app/src/screens.rs:2266:                                        job["trimSegments"] =
+---
+gpui-app/src/bridge.rs:407:    pub fn compress_files(
+gpui-app/src/bridge.rs:426:    pub fn compress_files_streaming(
+gpui-app/src/bridge.rs:778:        "contracts": { "document": contract },
+gpui-app/src/main.rs:319:    // are spike UI state; job_contracts() folds them into the
+gpui-app/src/main.rs:1098:    pub fn job_contracts(&self) -> serde_json::Value {
+gpui-app/src/main.rs:1099:        self.build_contract(false)
+gpui-app/src/main.rs:1104:    pub fn build_contract(&self, force: bool) -> serde_json::Value {
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '2235,2290p' gpui-app/src/screens.rs; echo ===QR===; grep -n "trim_segments\|TrimSegments" src-tauri/src/sys/*.rs src-tauri/src/core/*.rs | head -8
+(Some(id), Some(m)) if m == "video" => serde_json::json!({ "video": id }),
+                                _ => serde_json::json!({}),
+                            };
+                            let mut job = serde_json::json!({
+                                "presetIds": preset_ids,
+                                "outputFolder": out_dir,
+                                "skipLargerOutputs": this.skip_larger,
+                            });
+                            // CPU-core limit from Settings (v35):
+                            // 0 = all cores (key omitted).
+                            if this.cfg_cpu_cores > 0 {
+                                job["cpuThreads"] = serde_json::json!(this.cfg_cpu_cores);
+                            }
+                            // Single-view trimmer (v42): restrict to the
+                            // selected file and send trimSegments when
+                            // the range is a strict sub-range.
+                            if this.single_open && this.cfg_trim_on {
+                                if let Some(sf) = this
+                                    .selected_file
+                                    .and_then(|i| this.files.get(i).cloned())
+                                {
+                                    let sdur = detail_parts(&sf).2;
+                                    let sdur = if sdur > 0.0 { sdur } else { 10.0 };
+                                    let s0 = this.trim_start.clamp(0.0, sdur);
+                                    let s1 = if this.trim_end <= 0.0 {
+                                        sdur
+                                    } else {
+                                        this.trim_end.clamp(0.0, sdur)
+                                    };
+                                    inputs = vec![sf.path.clone()];
+                                    if s1 - s0 > 0.05 && s1 - s0 < sdur - 0.01 {
+                                        job["trimSegments"] =
+                                            serde_json::json!([{ "start": s0, "end": s1 }]);
+                                    }
+                                }
+                            }
+                            let contracts = this.job_contracts();
+                            if contracts.as_object().map(|o| !o.is_empty()).unwrap_or(false) {
+                                job["contracts"] = contracts;
+                            }
+                            this.compress_status =
+                                format!("live compress starting ({} file(s)) via bridge…", inputs.len());
+                            let (ptx, prx) = std::sync::mpsc::channel::<String>();
+                            this.compress_progress_rx = Some(prx);
+                            this.compress_cancel.store(false, std::sync::atomic::Ordering::SeqCst);
+                            let cancel = std::sync::Arc::clone(&this.compress_cancel);
+                            crate::bridge::spawn_bridge_op(
+                                this,
+                                crate::bridge::BridgeOpKind::CompressFile,
+                                move || {
+                                    let path = crate::bridge::socket_path()
+                                        .ok_or_else(|| "no socket path".to_string())?;
+                                    let mut client =
+                                        crate::bridge::BridgeClient::connect_at(&path)?;
+                                    client.handshake()?;
+                                    client.compress_files_streaming(inputs, job, &ptx, &cancel)
+===QR===
+src-tauri/src/core/domain.rs:184:    pub trim_segments: Option<Vec<VideoTrimSegment>>,
+src-tauri/src/core/ffmpeg.rs:438:        trim_segments: Option<&Vec<VideoTrimSegment>>,
+src-tauri/src/core/ffmpeg.rs:464:                trim_segments.filter(|segments| !segments.is_empty())
+src-tauri/src/core/ffmpeg.rs:1070:            } else if let Some(segments) = trim_segments.filter(|segments| !segments.is_empty())
+src-tauri/src/core/ffmpeg.rs:1096:        if let Some(segments) = trim_segments.filter(|_| !is_audio_target) {
+src-tauri/src/core/ffmpeg.rs:1153:            if let Some(segments) = trim_segments {
+src-tauri/src/core/ffmpeg.rs:1431:        if let Some(segments) = trim_segments {
+src-tauri/src/core/ffmpeg.rs:1710:                            trim_segments.filter(|segments| !segments.is_empty())
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '165,200p' src-tauri/src/core/domain.rs; grep -n "trim_segments" src-tauri/src/sys/queue_runner.rs | head -6; grep -n "selected_audio_tracks: None" src-tauri/src/sys/queue_runner.rs | head -3; sed -n '640,665p' src-tauri/src/sys/queue_runner.rs
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoCompressionConfig {
+    pub video_id: String,
+    pub video_path: String,
+    pub convert_to_extension: String,
+    pub preset_name: Option<String>,
+    pub audio_config: AudioConfig,
+    pub quality: u16,
+    pub dimensions: Option<(f64, f64)>,
+    pub fps: Option<String>,
+    pub video_codec: Option<String>,
+    pub transform_history: Option<MediaTransformHistory>,
+    pub strip_metadata: Option<bool>,
+    pub metadata_config: Option<MediaMetadataConfig>,
+    pub custom_thumbnail_path: Option<String>,
+    pub should_enable_custom_thumbnail: Option<bool>,
+    pub trim_segments: Option<Vec<VideoTrimSegment>>,
+    pub subtitles_config: Option<SubtitlesConfig>,
+    pub speed: Option<f32>,
+    /// Compresses to (just under) a file size instead of a quality, see `TargetSize`
+    pub target_size: Option<TargetSize>,
+    /// HDR Boost or Remove HDR, applied when it matches the source (see `video_dynamic_range`)
+    #[serde(default)]
+    pub dynamic_range: Option<super::image_dynamic_range::ImageDynamicRangeConfig>,
+    /// Encodes on the graphics card or not, whatever the setting is (e.g. chosen on the command
+    /// line); `None` follows the setting
+    #[serde(default)]
+    pub use_hardware_acceleration: Option<bool>,
+    /// Maximum CPU threads for CPU encoding (`None` follows global limit, `0` uses all threads)
+    #[serde(default)]
+    pub cpu_threads: Option<usize>,
+    /// Splits the compressed video into clips of this length, after compressing it
+    #[serde(default)]
+grep: src-tauri/src/sys/queue_runner.rs: No such file or directory
+grep: src-tauri/src/sys/queue_runner.rs: No such file or directory
+sed: can't read src-tauri/src/sys/queue_runner.rs: No such file or directory
+> build · muse-ember-1.1-free
+[0m$ [0mfind src-tauri/src -name "*queue*" | head -5; grep -rn "trim_segments" src-tauri/src/sys/ src-tauri/src/core/session.rs src-tauri/src/tauri_commands/ 2>/dev/null | grep -v "core/ffmpeg\|core/domain" | head -8; grep -rn "struct CliJob" src-tauri/src/ | head -3
+src-tauri/src/tauri_commands/drop_queue.rs
+src-tauri/src/core/queue_runner.rs
+src-tauri/src/tauri_commands/ffmpeg.rs:27:    trim_segments: Option<Vec<VideoTrimSegment>>,
+src-tauri/src/tauri_commands/ffmpeg.rs:61:            trim_segments.as_ref(),
+src-tauri/src/tauri_commands/drop_queue.rs:155:    pub trim_segments: Option<Vec<crate::core::domain::VideoTrimSegment>>,
+src-tauri/src/tauri_commands/media.rs:352:                    config.trim_segments.as_ref(),
+src-tauri/src/tauri_commands/drop_queue.rs:116:pub struct CliJob {
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '110,175p' src-tauri/src/tauri_commands/drop_queue.rs; grep -n "trim_segments\|selected_audio_tracks" src-tauri/src/core/queue_runner.rs | head -10
+pub error: Option<String>,
+}
+
+/// A command line job's choices (see `cli_server`): each setting left out follows the app
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct CliJob {
+    #[serde(default)]
+    pub job_id: String,
+    /// The preset of each media type, by id; a media type without one uses its default preset
+    #[serde(default)]
+    pub preset_ids: CliPresetIds,
+    /// Saved here instead of the preset's save location
+    #[serde(default)]
+    pub output_folder: Option<String>,
+    /// For a single file: the exact name it is saved under in `output_folder` (no prefix; a
+    /// numbered name when it exists)
+    #[serde(default)]
+    pub output_file_name: Option<String>,
+    /// The format it is converted to instead of the preset's (from `output_file_name`)
+    #[serde(default)]
+    pub convert_to_extension: Option<String>,
+    #[serde(default)]
+    pub skip_larger_outputs: Option<bool>,
+    #[serde(default)]
+    pub preserve_folder_structure: Option<bool>,
+    #[serde(default)]
+    pub replace_original_files: Option<bool>,
+    #[serde(default)]
+    pub file_name_prefix: Option<String>,
+    #[serde(default)]
+    pub file_name_template: Option<String>,
+    #[serde(default)]
+    pub use_hardware_acceleration: Option<bool>,
+    #[serde(default)]
+    pub reach_target_sizes_without_acceleration: Option<bool>,
+    #[serde(default)]
+    pub cpu_threads: Option<usize>,
+    /// One-shot CompressO JSON contracts per media type (validated before queuing)
+    #[serde(default)]
+    pub contracts: CliContracts,
+    /// Per-file trim segments (additive v42 for GPUI/CLI hosts; the
+    /// main-window per-file path already carries trimSegments on
+    /// MediaItemConfig). Absent = no trim (existing behavior).
+    #[serde(default)]
+    pub trim_segments: Option<Vec<crate::core::domain::VideoTrimSegment>>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct CliContracts {
+    #[serde(default)]
+    pub video: Option<serde_json::Value>,
+    #[serde(default)]
+    pub image: Option<serde_json::Value>,
+    #[serde(default)]
+    pub audio: Option<serde_json::Value>,
+    #[serde(default)]
+    pub document: Option<serde_json::Value>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct CliPresetIds {
+    #[serde(default)]
+    pub video: Option<String>,
+653:            selected_audio_tracks: None,
+985:                trim_segments: item.cli_job.as_ref().and_then(|job| job.trim_segments.clone()),
+1313:                trim_segments: item.cli_job.as_ref().and_then(|job| job.trim_segments.clone()),
+1394:                trim_segments: item.cli_job.as_ref().and_then(|job| job.trim_segments.clone()),
+> build · muse-ember-1.1-free
+Exact additive pattern found (CliJob.trimSegments, v42). Checking the queue_runner construction sites, then BEFORE-noticing the backend addition.
+[0m$ [0msed -n '640,665p' src-tauri/src/core/queue_runner.rs; echo ===; sed -n '970,1000p' src-tauri/src/core/queue_runner.rs
+.and_then(|a| a.get("bitrate"))
+            .and_then(|v| v.as_u64())
+            .map(|b| b as u32)
+    } else {
+        None
+    };
+
+    (
+        AudioConfig {
+            volume,
+            audio_channel_config: channel_config,
+            bitrate,
+            audio_codec,
+            selected_audio_tracks: None,
+            external_audio_paths: None,
+        },
+        audio_codec_skipped,
+    )
+}
+
+fn parse_one_shot_metadata_and_assets(
+    contract: &Value,
+    strip_metadata: &mut bool,
+    metadata_config: &mut Option<MediaMetadataConfig>,
+    custom_thumbnail_path: &mut Option<String>,
+    should_enable_custom_thumbnail: &mut Option<bool>,
+===
+            video_config: Some(VideoCompressionConfig {
+                video_id: item.id.clone(),
+                video_path: item.path.clone(),
+                convert_to_extension: output_ext,
+                preset_name: Some(String::from("ironclad")),
+                audio_config,
+                quality,
+                dimensions: None,
+                fps: None,
+                video_codec: None,
+                transform_history: None,
+                strip_metadata: Some(strip_metadata),
+                metadata_config,
+                custom_thumbnail_path: None,
+                should_enable_custom_thumbnail: None,
+                trim_segments: item.cli_job.as_ref().and_then(|job| job.trim_segments.clone()),
+                subtitles_config: None,
+                speed,
+                target_size,
+                dynamic_range: None,
+                use_hardware_acceleration: Some(hw_accel),
+                cpu_threads,
+                clips: None,
+            }),
+            image_config: None,
+            document_config: None,
+        },
+        original_name: metadata.file_name.clone(),
+        source_extension: source_ext.to_string(),
+        original_size: metadata.size,
+        output_duration_ms,
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "fn parse_one_shot_audio\|fn .*audio_config\|audio_config =" src-tauri/src/core/queue_runner.rs | head -8; sed -n '1300,1325p' src-tauri/src/core/queue_runner.rs; echo ===; sed -n '1380,1405p' src-tauri/src/core/queue_runner.rs
+569:fn parse_audio_config_fields(
+                video_path: item.path.clone(),
+                convert_to_extension: convert_to_ext.clone(),
+                preset_name: Some(String::from("ironclad")),
+                audio_config: audio_config.clone(),
+                quality,
+                dimensions: final_dimensions,
+                fps: final_fps.clone(),
+                video_codec: video_codec.clone(),
+                transform_history: transform_history.clone(),
+                strip_metadata: Some(strip_metadata),
+                metadata_config: metadata_config.clone(),
+                custom_thumbnail_path: custom_thumbnail_path.clone(),
+                should_enable_custom_thumbnail,
+                trim_segments: item.cli_job.as_ref().and_then(|job| job.trim_segments.clone()),
+                subtitles_config: subtitles_config.clone(),
+                speed,
+                target_size: None,
+                dynamic_range: dynamic_range.clone(),
+                use_hardware_acceleration: Some(hw_accel),
+                cpu_threads,
+                clips: None,
+            };
+            let est_size = estimate_quality_size_cached(
+                app_handle,
+                &quality_cfg,
+                dur,
+===
+                video_id: item.id.clone(),
+                video_path: item.path.clone(),
+                convert_to_extension: convert_to_ext,
+                preset_name: effective_preset_name,
+                audio_config,
+                quality: effective_quality,
+                dimensions: final_dimensions,
+                fps: final_fps,
+                video_codec,
+                transform_history,
+                strip_metadata: Some(strip_metadata),
+                metadata_config,
+                custom_thumbnail_path,
+                should_enable_custom_thumbnail,
+                trim_segments: item.cli_job.as_ref().and_then(|job| job.trim_segments.clone()),
+                subtitles_config,
+                speed,
+                target_size,
+                dynamic_range,
+                use_hardware_acceleration: Some(hw_accel),
+                cpu_threads,
+                clips,
+            }),
+            image_config: None,
+            document_config: None,
+        },
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '569,600p' src-tauri/src/core/queue_runner.rs; grep -n "parse_audio_config_fields" src-tauri/src/core/queue_runner.rs
+fn parse_audio_config_fields(
+    preset_settings: Option<&Value>,
+    has_audio: Option<bool>,
+    container: Option<&str>,
+) -> (AudioConfig, bool) {
+    let skip_all_audio = has_audio == Some(false);
+    let audio_val = preset_settings.and_then(|s| s.get("audioConfig"));
+    let custom_codec_enabled = !skip_all_audio
+        && preset_settings
+            .and_then(|s| s.get("shouldEnableCustomAudioCodec"))
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+    let mut audio_codec = if custom_codec_enabled {
+        audio_val
+            .and_then(|a| a.get("audioCodec"))
+            .and_then(|v| v.as_str())
+            .filter(|s| *s != "-" && !s.is_empty())
+            .map(str::to_string)
+    } else {
+        None
+    };
+    let mut audio_codec_skipped = false;
+    if let (Some(cont), Some(codec)) = (container, audio_codec.as_deref()) {
+        if let Some(public_codec) = spec::internal_to_audio_codec(codec) {
+            if !spec::is_audio_codec_compatible(public_codec, cont) {
+                audio_codec = None;
+                audio_codec_skipped = true;
+            }
+        }
+    }
+
+    let volume = if skip_all_audio {
+569:fn parse_audio_config_fields(
+896:    let (mut audio_config, _) = parse_audio_config_fields(psettings, None, Some(&output_ext));
+1169:    let (mut audio_config, _) = parse_audio_config_fields(psettings, has_audio, Some(&container));
+> build · muse-ember-1.1-free
+Wiring plan set (additive CliJob field, mirroring trimSegments). Logging BEFORE notice, then backend + GPUI edits.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 14:54 — v43 item 3c BEFORE notice (backend additive, justified): GPUI Tracks toggles emit settings.audio.selectedAudioTracks, but live validateContract rejects it: "Unknown field selectedAudioTracks" (/settings/audio/selectedAudioTracks) — preset-contract spec (src/contract) has no such field anywhere. Real contract key exists only on MediaItemConfig.videoConfig.audioConfig.selectedAudioTracks (AudioConfig, domain.rs:285; ffmpeg core consumes it). Additive fix mirroring v42 trimSegments exactly: (1) CliJob.selected_audio_tracks: Option<Vec<usize>> serde-default field (drop_queue.rs, absent = existing behavior); (2) queue_runner parse_audio_config_fields gains cli_job tracks param (preset audioConfig.selectedAudioTracks parsed as fallback) applied at its 2 call sites. No core algorithm/behavior change; default None everywhere. GPUI: drop the settings.audio insert, send job.selectedAudioTracks in single-open when explicitly toggled (volume!=0 gate like React).
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 14:54 — v43 3c BEFORE notice: preset-contract rejects selectedAudioTracks (live validator evidence); additive CliJob.selectedAudioTracks (mirror trimSegments) justified + logged. Implementing backend additive + GPUI job field.
+EOF
+sed -n '890,900p' src-tauri/src/core/queue_runner.rs; sed -n '1163,1175p' src-tauri/src/core/queue_runner.rs
+14:54:48
+        None
+    };
+    let mut strip_metadata = psettings
+        .and_then(|s| s.get("shouldStripMetadata"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true);
+    let (mut audio_config, _) = parse_audio_config_fields(psettings, None, Some(&output_ext));
+    let mut metadata_config = None;
+    let mut unused_thumb = None;
+    let mut unused_thumb_flag = None;
+    let mut unused_subs = None;
+        .filter(|r| *r > 0.0);
+    let out_dims_after_transform =
+        dims.map(|d| transformed_dimensions(d, transform_history.as_deref()));
+    let mut final_dimensions = preset_resolution
+        .and_then(|res| out_dims_after_transform.and_then(|d| longer_side_dimensions(d, res)));
+
+    let (mut audio_config, _) = parse_audio_config_fields(psettings, has_audio, Some(&container));
+
+    let mut metadata_config = None;
+    let mut custom_thumbnail_path = None;
+    let mut should_enable_custom_thumbnail = None;
+    let mut subtitles_config = None;
+    if let Some(c) = &contract {
+> build · muse-ember-1.1-free
+[0m$ [0mawk 'NR>=800 && NR<=897 && (/^fn |^pub fn |item:|item\)|&item|cli_job/)' src-tauri/src/core/queue_runner.rs | head -8; grep -n "cli_job" src-tauri/src/core/queue_runner.rs | head -8; sed -n '840,865p' src-tauri/src/core/queue_runner.rs
+item: &DropQueueItem,
+    let basic_info = probe.get_video_basic_info(&item.path).await.ok();
+368:    item.cli_job.as_ref().and_then(|job| match media_type {
+383:    if let Some(job) = &item.cli_job {
+751:        .cli_job
+756:        .cli_job
+760:    let cpu_threads = item.cli_job.as_ref().and_then(|j| j.cpu_threads);
+762:        .cli_job
+985:                trim_segments: item.cli_job.as_ref().and_then(|job| job.trim_segments.clone()),
+1313:                trim_segments: item.cli_job.as_ref().and_then(|job| job.trim_segments.clone()),
+    let preset: Option<StoredPreset> = if let Some(c) = &contract {
+        Some(translate::contract_to_preset(String::from("cli-contract"), c))
+    } else if preset_id != "standard" {
+        presets.presets.iter().find(|p| p.id == preset_id).cloned()
+    } else {
+        None
+    };
+
+    let mut probe = FFPROBE::new(app_handle)?;
+    let basic_info = probe.get_video_basic_info(&item.path).await.ok();
+    let duration = basic_info.as_ref().and_then(|i| i.duration);
+
+    let psettings = preset.as_ref().map(|p| &p.settings);
+    let mut output_ext = cli_ext
+        .map(str::to_string)
+        .or_else(|| {
+            psettings
+                .and_then(|s| s.get("convertToExtension"))
+                .and_then(|v| v.as_str())
+                .filter(|s| *s != "-")
+                .map(str::to_string)
+        })
+        .unwrap_or_else(|| get_audio_file_output_extension(source_ext).to_string());
+    if !is_audio_output_ext(&output_ext) {
+        output_ext = get_audio_file_output_extension(source_ext).to_string();
+    }
+> build · muse-ember-1.1-free
+[0m$ [0mpython3 - <<'PY'
+def sub(path, old, new, cnt=1):
+    s=open(path).read()
+    assert s.count(old)==cnt, (path, old[:70], s.count(old))
+    s=s.replace(old,new,cnt); open(path,'w').write(s); print("OK:", old[:60].replace("\n"," "))
+
+D="/home/niraj/Documents/compressO/src-tauri/src/tauri_commands/drop_queue.rs"
+Q="/home/niraj/Documents/compressO/src-tauri/src/core/queue_runner.rs"
+M="/home/niraj/Documents/compressO/gpui-app/src/main.rs"
+S="/home/niraj/Documents/compressO/gpui-app/src/screens.rs"
+
+sub(D, '''    pub trim_segments: Option<Vec<crate::core::domain::VideoTrimSegment>>,
+}''',
+'''    pub trim_segments: Option<Vec<crate::core::domain::VideoTrimSegment>>,
+    /// Per-file audio-track selection (additive v43 for GPUI/CLI
+    /// hosts, mirroring trimSegments; the main-window path carries
+    /// it on MediaItemConfig.audioConfig). Absent = all tracks
+    /// (existing behavior). Indexes probed audio streams.
+    #[serde(default)]
+    pub selected_audio_tracks: Option<Vec<usize>>,
+}''')
+
+sub(Q, '''fn parse_audio_config_fields(
+    preset_settings: Option<&Value>,
+    has_audio: Option<bool>,
+    container: Option<&str>,
+) -> (AudioConfig, bool) {''',
+'''fn parse_audio_config_fields(
+    preset_settings: Option<&Value>,
+    has_audio: Option<bool>,
+    container: Option<&str>,
+    cli_job_tracks: Option<Vec<usize>>,
+) -> (AudioConfig, bool) {''')
+
+sub(Q, '''            selected_audio_tracks: None,''',
+'''            selected_audio_tracks: cli_job_tracks.or_else(|| {
+                audio_val
+                    .and_then(|a| a.get("selectedAudioTracks"))
+                    .and_then(|v| v.as_array())
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|x| x.as_u64().map(|n| n as usize))
+                            .collect()
+                    })
+            }),''')
+
+sub(Q, '''    let (mut audio_config, _) = parse_audio_config_fields(psettings, None, Some(&output_ext));''',
+'''    let (mut audio_config, _) = parse_audio_config_fields(
+        psettings,
+        None,
+        Some(&output_ext),
+        item.cli_job.as_ref().and_then(|j| j.selected_audio_tracks.clone()),
+    );''')
+
+sub(Q, '''    let (mut audio_config, _) = parse_audio_config_fields(psettings, has_audio, Some(&container));''',
+'''    let (mut audio_config, _) = parse_audio_config_fields(
+        psettings,
+        has_audio,
+        Some(&container),
+        item.cli_job.as_ref().and_then(|j| j.selected_audio_tracks.clone()),
+    );''')
+
+# GPUI: remove settings.audio insert (validator rejects there)
+sub(M, '''            // v43 item 3c: real contract key (AudioConfig.
+            // selected_audio_tracks); React gates on volume != 0.
+            ao.insert(
+                "selectedAudioTracks".into(),
+                if self.cfg_volume == 0 {
+                    serde_json::Value::Null
+                } else {
+                    match &self.cfg_tracks {
+                        Some(tracks) => serde_json::json!(tracks),
+                        None => serde_json::Value::Null,
+                    }
+                },
+            );''',
+'''            // v43 item 3c: selectedAudioTracks is NOT a preset-
+            // contract field (validator: Unknown field) — it rides
+            // the job as CliJob.selectedAudioTracks instead (see
+            // screens.rs job assembly).''')
+
+# GPUI job field (single-open, after trim block)
+sub(S, '''                            let contracts = this.job_contracts();''',
+'''                            // v43 item 3c: explicit track selection
+                            // rides the additive CliJob field (the
+                            // preset contract rejects the key).
+                            if this.single_open && this.cfg_volume != 0 {
+                                if let Some(tracks) = &this.cfg_tracks {
+                                    job["selectedAudioTracks"] =
+                                        serde_json::json!(tracks);
+                                }
+                            }
+                            let contracts = this.job_contracts();''')
+print("patched backend+gpui")
+PY
+OK:     pub trim_segments: Option<Vec<crate::core::domain::Video
+OK: fn parse_audio_config_fields(     preset_settings: Option<&V
+OK:             selected_audio_tracks: None,
+OK:     let (mut audio_config, _) = parse_audio_config_fields(ps
+OK:     let (mut audio_config, _) = parse_audio_config_fields(ps
+OK:             // v43 item 3c: real contract key (AudioConfig. 
+OK:                             let contracts = this.job_contrac
+patched backend+gpui
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; grep -n "^rust.build" Makefile | head -3; date '+%H:%M:%S'; set -o pipefail; nice -n 10 make rust.build 2>&1 | tee /tmp/opencode/backend-build-v43.log | grep -E "^error" -A8 | head -30; echo "EXIT:${PIPESTATUS[0]}"; grep Finished /tmp/opencode/backend-build-v43.log; date '+END %H:%M:%S'
+61:rust.build:
+64:rust.build.release:
+14:55:10
+EXIT:0
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 41.39s
+END 14:55:53
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; sleep 8; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build102-v43.log | grep -E "^error" -A8 | head -30; echo "EXIT:${PIPESTATUS[0]}"; grep Finished /tmp/opencode/gpui-build102-v43.log; date '+END %H:%M:%S'
+14:55:59
+EXIT:0
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 5.59s
+END 14:56:14
+> build · muse-ember-1.1-free
+Both builds clean. Restarting on the new backend binary for the tracks e2e (track-off → no-audio output proof).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; ps -eo pid,cmd | grep -E 'compress[O] --background|compresso-gpui|holder2' | grep -v grep | head -6; kill 760659 755581 754876 755637 2>/dev/null; sleep 3; rm -rf /tmp/opencode/v43b-xdg; mkdir -p /tmp/opencode/v43b-xdg; DISPLAY=:0 XDG_DATA_HOME=/tmp/opencode/v43b-xdg setsid nohup src-tauri/target/debug/compressO --background > /tmp/opencode/backend-v43c.log 2>&1 < /dev/null & echo "BACKEND_PID:$!"; for i in $(seq 1 15); do [ -S /tmp/opencode/v43b-xdg/com.compresso.app/cli.sock ] && break; sleep 2; done; setsid nohup python3 /tmp/opencode/holder2.py /tmp/opencode/v43b-xdg/com.compresso.app/cli.sock > /tmp/opencode/holder-v43c.log 2>&1 < /dev/null & echo "HOLDER_PID:$!"; for i in $(seq 1 20); do grep -q "HOLDER CONNECTED" /tmp/opencode/holder-v43c.log && { echo ready; break; }; sleep 3; done; ls -lt /tmp/opencode/out/ | head -2
+14:56:22
+ 755581 src-tauri/target/debug/compressO --background
+ 755637 python3 /tmp/opencode/holder2.py /tmp/opencode/v43-xdg/com.compresso.app/cli.sock
+ 760659 gpui-app/target/debug/compresso-gpui-spike
+BACKEND_PID:763617
+HOLDER_PID:763707
+grep: /tmp/opencode/holder-v43c.log: No such file or directory
+ready
+total 21716
+-rw-r--r-- 1 niraj niraj 1363890 Dec 10 14:33 compressO-dummy-video (11).mp4
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; DISPLAY=:0 COMPRESSO_DATA_DIR=/tmp/opencode/v43b-xdg/com.compresso.app COMPRESSO_IMPORT_PATHS=/tmp/opencode/media-test/dummy-video.mp4 COMPRESSO_OUT_DIR=/tmp/opencode/out setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run-v43d.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 12; xset -display :0 dpms force on >/dev/null 2>&1; xdotool mousemove 960 676 click 1; sleep 6; xdotool mousemove 300 300 click 1; sleep 4; xdotool mousemove 1485 299 click 1; sleep 2; xdotool mousemove 1618 589 click 1; sleep 2; import -display :0 -window root /tmp/opencode/v43-track-off.png; echo "shot $(date '+%H:%M:%S')"
+14:57:03
+APP_PID:764111
+shot 14:57:30
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v43-track-off.png 
+> build · muse-ember-1.1-free
+Track deselected. Running Process and ffprobing the output for audio streams.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; xdotool mousemove 1400 828 click 1; sleep 25; grep -E "Completed job" /tmp/opencode/backend-v43c.log | tail -1; ls -lt /tmp/opencode/out/ | head -3; F=$(ls -t /tmp/opencode/out/compressO-dummy-video*.mp4 | head -1); echo "OUT:$F"; nice -n 10 src-tauri/bin/compresso_ffprobe-x86_64-unknown-linux-gnu -hide_banner -show_entries stream=codec_type,codec_name -of csv "$F" 2>/dev/null
+14:57:42
+[2026-12-10][09:12:46][INFO][compressO::sys::cli_server] [cli] Completed job kNYAcOL5uPaqe5b0rWg2l: 1 done, 0 failed, 0 cancelled
+total 22960
+-rw-r--r-- 1 niraj niraj 1272475 Dec 10 14:57 compressO-dummy-video (12).mp4
+-rw-r--r-- 1 niraj niraj 1363890 Dec 10 14:33 compressO-dummy-video (11).mp4
+OUT:/tmp/opencode/out/compressO-dummy-video (12).mp4
+stream,h264,video
+> build · muse-ember-1.1-free
+Track-off output has video only — no audio stream. Verifying the reverse (track back on → audio present).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; xdotool mousemove 1618 589 click 1; sleep 2; xdotool mousemove 1400 828 click 1; sleep 25; grep -E "Completed job" /tmp/opencode/backend-v43c.log | tail -1; F=$(ls -t /tmp/opencode/out/compressO-dummy-video*.mp4 | head -1); echo "OUT:$F"; nice -n 10 src-tauri/bin/compresso_ffprobe-x86_64-unknown-linux-gnu -hide_banner -show_entries stream=codec_type,codec_name -of csv "$F" 2>/dev/null; import -display :0 -window root /tmp/opencode/v43-track-on-done.png; echo "shot $(date '+%H:%M:%S')"
+[2026-12-10][09:13:20][INFO][compressO::sys::cli_server] [cli] Completed job d0hTfaFZzT09YO55qHaBZ: 1 done, 0 failed, 0 cancelled
+OUT:/tmp/opencode/out/compressO-dummy-video (13).mp4
+stream,h264,video
+stream,aac,audio
+shot 14:58:42
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v43-track-on-done.png 
+> build · muse-ember-1.1-free
+Both directions proven. Capturing 104 with the track deselected state.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; xdotool mousemove 1618 589 click 1; sleep 2; import -display :0 -window root docs/gpui-migration/screens/after/104-single-polish.png; echo "shot104 $(date '+%H:%M:%S')"
+shot104 14:58:59
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/104-single-polish.png 
+> build · muse-ember-1.1-free
+104 proven. Checkpointing item 3, stopping processes, running sweep #7.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 14:59 — v43 item 3 DONE (104-single-polish.png): (a) View Full Info is now a small pill inline in the metadata row (ref-02 parity; was full-width below), trim branch unchanged. (b) Batch-customize Reset/Apply: ref-08b (batch) and ref-02 (single/customize) show NO Reset/Apply chrome — Close (X) only; ours already Close-only in the single header (cfg Reset lives in Output Settings head, matching ref-02 corner icon) — no change, documented. (c) Tracks WIRED via additive CliJob.selectedAudioTracks (BEFORE 14:54): preset-contract placement was rejected by live validator ("Unknown field selectedAudioTracks" at /settings/audio/); job-level field applied in queue_runner parse_audio_config_fields (cli_job param + preset audioConfig fallback). Live e2e both directions with ffprobe: track OFF -> compressO-dummy-video (12).mp4 video-only (h264, NO audio); track ON -> (13).mp4 h264+aac. Backend rust.build EXIT 0 (41s); gpui build102 EXIT 0. Env note: backends/GPUI in this fork need DISPLAY=:0 in launch env (first attempts died silently).
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 14:59 — v43 item 3 done (104-single-polish.png): pill + Close-only documented + Tracks wired additive (ffprobe-verified both directions). Next: sweep #7.
+EOF
+kill 764111 763617 763707 2>/dev/null; sleep 3; ps -eo pid,cmd | grep -E 'compresso-gpui|compress[O] --background|holder2' | grep -v grep | head -4; ps -eo pid,cmd | grep 'compresso mcp' | grep -v grep; date '+%H:%M:%S'; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo test --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-test-v43.log | grep -E "test result|running [0-9]|^error" | head -5; echo "EXIT:${PIPESTATUS[0]}"
+14:59:14
+   9429 compresso mcp
+14:59:18
+running 5 tests
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+EXIT:0
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; set -o pipefail; nice -n 10 cargo gc test plain 2>&1 | tee /tmp/opencode/backend-test-v43.log | grep -E "test result|running [0-9]|^error" | head -5; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+14:59:30
+running 5 tests
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 109 filtered out; finished in 20.07s
+EXIT:0
+END 15:00:18
+> build · muse-ember-1.1-free
+[0m$ [0mcat >> /home/niraj/Documents/compressO/docs/gpui-migration/INDEX.md <<'EOF'
+
+## v43 additions (2026-12-10, parity polish)
+
+| File(s) | Proves |
+|---|---|
+| 102-dropdowns-rest.png | HDR/Speed real Selects post-reset (keep/default), second validateContract succeeded live; picks boost+1.5 validated before reset (backend log x2) |
+| 103-pdf-hayro-default.png | PDF tab default = backend hayro: auto-render on open (page 1), sidebar Page 2 distinct PNG (md5 660ca000); GS is labeled fallback toggle |
+| 104-single-polish.png | Single polish: View Full Info pill inline (ref-02), Tracks toggle deselected (selectedAudioTracks=[] via additive CliJob field; ffprobe-verified no-audio output (12), audio output (13) on re-enable) |
+EOF
+python3 - <<'PY'
+p='/home/niraj/Documents/compressO/docs/gpui-migration/INDEX.md'
+s=open(p).read()
+import re
+s2=re.sub(r"## Screenshot map \(`screens/after/`, \d+ files at v\d+\)", "## Screenshot map (`screens/after/`, 175 files at v43)", s)
+assert s2!=s
+open(p,'w').write(s2)
+import os
+idx=open(p).read()
+for d in ['/home/niraj/Documents/compressO/docs/gpui-migration/screens/after','/home/niraj/Documents/compressO/docs/gpui-migration/screens/before-real']:
+    pngs=[f for f in sorted(os.listdir(d)) if f.endswith('.png')]
+    miss=[f for f in pngs if f not in idx]
+    print(d.split('/')[-1], len(pngs), "missing:", miss)
+PY
+after 175 missing: []
+before-real 32 missing: []
+> build · muse-ember-1.1-free
+[0m← [0mEdit docs/gpui-migration/HANDOVER.md
+Index: docs/gpui-migration/HANDOVER.md
+===================================================================
+--- docs/gpui-migration/HANDOVER.md
++++ docs/gpui-migration/HANDOVER.md
+@@ -71,8 +71,45 @@
+ - Supervised items unchanged: cutover approval, dpkg install,
+   audio unmute, schema/stash@{0}, ErrorBoundary upstream,
+   OfficeViewer bundling choice.
+ 
++## v43 update (2026-12-10, supersedes v40 office lines)
++
++- **Dropdowns rest DONE (102):** HDR/Speed/FPS/audio-codec/
++  audio-bitrate/channels are real Selects (change-tracked sync,
++  v42 pattern); reset_cfg now also resets every SelectState
++  display + prev trackers + quality slider. Live: boost+1.5
++  validated, reset, displays back to keep/default, validated
++  again (backend log x2).
++- **PDF tab default = hayro DONE (103):** opening the tab
++  auto-requests the backend render (once, guarded); sidebar
++  page switches re-render live; GS spike render survives only
++  behind the labeled "GS fallback" toggle. **Accounting:**
++  with the default-path live proof clean (fresh PNGs p1/p2,
++  distinct), PdfViewer moves PARTIAL -> FULL (now FULL 50/54,
++  PARTIAL 3, PLACEHOLDER 1) — PM to confirm. Remaining PDF
++  caveat is outside the viewer: document grayscale/modify
++  toggles are honest stubs (no contract key, v36).
++- **Single polish DONE (104):** View Full Info pill inline in
++  metadata row (ref-02); batch-customize is Close-only per
++  ref-08b/ref-02 (no Reset/Apply chrome — documented, no
++  change); **Tracks wired**: preset-contract placement was
++  rejected live ("Unknown field selectedAudioTracks"), so an
++  additive CliJob.selectedAudioTracks (BEFORE-noticed 14:54,
++  mirrors v42 trimSegments; queue_runner applies it in
++  parse_audio_config_fields) carries the toggle. ffprobe
++  proof both directions (off = video-only mp4, on = aac back).
++- **Sweep #7:** gpui test 5/5; backend plain tests 5/5;
++  backend rust.build EXIT 0 (additive change); INDEX
++  0-missing (175 + 32). Backend diff: additive-only (CliJob
++  field + queue_runner param/wiring), justified above.
++- Supervised items unchanged: cutover, dpkg install, unmute,
++  schema/stash@{0}, ErrorBoundary upstream, OfficeViewer
++  bundling choice.
++- Env note for future runs: in this shell environment,
++  backends/GPUI must be launched with DISPLAY=:0 set, else
++  they die/windowless silently.
++
+ ## v40 update (2026-12-10, supersedes v39 office lines)
+ 
+ - **Deb refreshed (96):** release rebuild incl. v39
+   OfficeConvert; `/tmp/opencode/compresso-gpui_0.1.0_amd64.deb`
+
+> build · muse-ember-1.1-free
+[0m$ [0mcat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+
+## Report v43 — parity polish (2026-12-10)
+
+### 1. Dropdown selects rest (102-dropdowns-rest.png)
+HDR (keep/boost/remove), Speed (default/0.5/1.5/2), FPS
+(default/24/30/60), audio codec (9), audio bitrate (8) and
+channels (4) cycle buttons replaced with gpui-component
+Selects, same change-tracked sync into cfg_* as v42
+codec/resolution. reset_cfg now takes window/cx and resets
+all 8 SelectState displays via set_selected_value, their prev
+trackers, and the quality slider (SliderState::set_value) —
+fixing the v42 logged differ (stale dropdown display).
+Live vs isolated backend: HDR=boost + Speed=1.5 picked ->
+Validate "contract valid via bridge" (backend log
+validateContract succeeded); Reset -> toggles off, status
+"config reset to preset defaults"; re-enable shows keep/
+default; Validate again (log x2). Audio-tab codec Select
+render verified. Build99 EXIT 0 (gpui-app cwd, nightly pin).
+
+### 2. PDF tab default = live hayro (103-pdf-hayro-default.png)
+pdf_screen auto-requests renderPdfPage once on first open
+(pdf_hayro_auto guard; spawn in render, bridge-op guarded),
+sidebar selection re-renders live per page (existing v36
+path), and the GS page renders only behind the new
+"GS fallback" toggle with a fallback-only label. Live:
+tab open (no button press) -> page 1 hayro fresh PNG;
+sidebar Page 2 -> preview-p1.png md5 660ca000 fresh, in-shot
+103; GS toggle ON verified (labeled fallback view).
+Accounting judgment: default-path proof clean -> PdfViewer
+PARTIAL -> FULL requested (FULL 50/54, PARTIAL 3:
+ErrorBoundary/Timeline/VideoPlayer, PLACEHOLDER 1
+OfficeViewer). Caveat kept visible: document grayscale/
+modify-pages remain honest stubs (no contract key, v36) —
+compress options, not viewer rendering. Build100 EXIT 0.
+
+### 3. Single-view polish (104-single-polish.png)
+(a) View Full Info: full-width button replaced by a small
+pill inline in the metadata row, ref-02 parity.
+(b) Batch-customize Reset/Apply: ref-08b (batch) and ref-02
+(single/customize analog) show no Reset/Apply chrome —
+Close only. Ours was already Close-only in the single
+header (cfg Reset sits in the Output Settings head, matching
+ref-02's corner icon); no change made, documented here.
+(c) Tracks: the real key (AudioConfig.selectedAudioTracks,
+domain.rs:285) is NOT in the preset-contract spec — live
+validator rejected settings.audio placement ("Unknown field
+selectedAudioTracks"). Additive backend wiring (BEFORE notice
+14:54, mirroring v42 trimSegments): CliJob.
+selected_audio_tracks (serde-default) + queue_runner
+parse_audio_config_fields cli_job param (preset audioConfig
+fallback parsed too), applied at both call sites; GPUI sends
+job.selectedAudioTracks only in single-open when explicitly
+toggled and volume != 0 (React's gate). E2E ffprobe proof
+both directions: track deselected -> output (12).mp4 =
+h264 video ONLY; re-enabled -> (13).mp4 = h264 + aac.
+Backend rust.build EXIT 0 (41s), gpui build102 EXIT 0.
+
+### 4. Consolidation sweep #7
+gpui cargo test 5/5; backend cargo gc test plain 5/5.
+INDEX v43 section (102/103/104), header 175; integrity
+0 missing (175 after + 32 before-real). HANDOVER v43 block.
+Backend diff in v43: additive CliJob field + queue_runner
+wiring only (justified above); gpui-app + docs otherwise.
+src/ untouched; no commits; stash untouched; session
+processes stopped (mcp 9429 alive). Env note: this fork's
+shells needed DISPLAY=:0 explicitly at process launches.
+
+### Stop state
+Items 1-4 DONE. Remaining user decisions: cutover approval,
+dpkg install, real-audio unmute, schema/stash, ErrorBoundary
+upstream facility, OfficeViewer bundling choice; PM to
+confirm PdfViewer FULL upgrade (50/54).
+EOF
+export PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 15:00 — v43 item 4 DONE: gpui cargo test 5/5; backend plain tests 5/5 (backend rust.build EXIT 0 earlier for additive change); INDEX v43 section + 175 header, 0-missing (175+32); HANDOVER v43 block (PdfViewer FULL 50/54 judgment, tracks contract evidence); Report v43 in progress.md. Backend diff v43 = additive CliJob.selected_audio_tracks + queue_runner wiring only (BEFORE-noticed). Session processes stopped, mcp 9429 alive. v43 COMPLETE — stopping for user decisions + PM confirm on PdfViewer accounting.
+EOF
+git diff --stat -- src/ | wc -l; git diff --stat -- src-tauri/src | tail -1; ps -eo pid,cmd | grep -E 'compresso-gpui|compress[O] --background|holder2' | grep -v grep | head -3; echo "(no session leftovers above)"
+15:00:44
+0
+ 24 files changed, 777 insertions(+), 296 deletions(-)
+(no session leftovers above)
+> build · muse-ember-1.1-free
+v43 complete — all 4 items gated, checkpointed, builds from `gpui-app` cwd (nightly pin). One env note: this fork's shells needed `DISPLAY=:0` explicitly at launches (first backend/GPUI attempts died silently without it; fixed by relaunch, no code impact).
+
+**1. Dropdowns rest (102)** — HDR, Speed, FPS, audio codec/bitrate (+channels) are now real Selects with the v42 change-tracked sync. `reset_cfg` now resets all 8 SelectState displays + prev-trackers + quality slider — fixing the v42 stale-display differ. Live: picked HDR=boost + Speed=1.5 → validated; Reset → displays back to keep/default; validated again (backend log ×2).
+
+**2. PDF hayro default (103)** — Opening the tab auto-requests the backend render; sidebar pages re-render live; GS survives only behind a labeled fallback toggle (verified ON/OFF). Page 2 distinct fresh PNG in-shot. **Accounting call: PdfViewer PARTIAL → FULL** (now 50/54 FULL, 3 PARTIAL) since the default-path proof is clean — flagged for PM confirmation; grayscale/modify stubs remain documented as compress-option gaps, not viewer gaps.
+
+**3. Single polish (104)** — (a) "View Full Info" is now a small pill inline in the metadata row, ref-02 parity. (b) Batch-customize: ref-08b/ref-02 show Close-only chrome (no Reset/Apply) — ours already matches; documented, no change. (c) Tracks: the preset contract *rejects* `selectedAudioTracks` (live validator: "Unknown field"), so I wired it additively exactly like v42's trimSegments — `CliJob.selectedAudioTracks` (BEFORE-noticed) applied in queue_runner. **ffprobe proof both directions:** track off → output is video-only (h264, no audio); track on → h264+aac restored.
+
+**4. Sweep #7** — gpui tests 5/5; backend plain tests 5/5; backend build EXIT 0; INDEX **0 missing** (175 + 32); HANDOVER v43 block; Report v43 appended. Backend diff in v43 is the additive tracks wiring only; `src/` untouched, no commits, stash untouched, processes stopped, your mcp intact.
+
+Stopped for user decisions (cutover, dpkg install, unmute, schema/stash, ErrorBoundary upstream, OfficeViewer bundling) and PM confirmation of the PdfViewer FULL upgrade.

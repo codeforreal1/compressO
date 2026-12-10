@@ -97,10 +97,8 @@ pub fn start(app_handle: &AppHandle) {
 /// folder when that path is too long for a socket), as `compresso` finds it
 #[cfg(unix)]
 fn socket_path(app_handle: &AppHandle) -> Result<PathBuf, String> {
-    let directory = app_handle
-        .path()
-        .app_data_dir()
-        .map_err(|err| err.to_string())?;
+    let directory = crate::core::host::app_data_dir(app_handle)
+        .ok_or_else(|| "app data dir unavailable (host resolver)".to_string())?;
     let path = directory.join("cli.sock");
     // Socket paths are limited to about 104 bytes
     if path.as_os_str().len() < 100 {
@@ -201,6 +199,17 @@ enum Request {
     GetLogs {
         #[serde(default)]
         tail: Option<usize>,
+    },
+    /// Additive (GPUI migration v8): render a PDF first page to PNG
+    /// via the existing hayro thumbnail path; replies with its path.
+    #[serde(rename = "renderPdfPage")]
+    RenderPdfPage {
+        path: String,
+        #[serde(default, rename = "maxLongSide")]
+        max_long_side: Option<u32>,
+        /// Additive (v36): 0-based page index; absent = page 1.
+        #[serde(default)]
+        page: Option<u32>,
     },
     Inspect {
         inputs: Vec<String>,
@@ -393,6 +402,19 @@ where
                 Ok(message) => send(&writer, message).await,
                 Err((code, message)) => send(&writer, error_message(code, &message)).await,
             },
+            Request::RenderPdfPage {
+                path,
+                max_long_side,
+                page,
+            } => {
+                let message = crate::sys::cli_ops::render_pdf_page(
+                    &app_handle,
+                    &path,
+                    max_long_side,
+                    page,
+                );
+                send(&writer, message).await
+            }
             Request::GetHistory { limit } => {
                 let message = crate::sys::cli_ops::history_list(&app_handle, limit, source);
                 send(&writer, message).await

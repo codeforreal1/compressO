@@ -148,6 +148,17 @@ pub struct CliJob {
     /// One-shot CompressO JSON contracts per media type (validated before queuing)
     #[serde(default)]
     pub contracts: CliContracts,
+    /// Per-file trim segments (additive v42 for GPUI/CLI hosts; the
+    /// main-window per-file path already carries trimSegments on
+    /// MediaItemConfig). Absent = no trim (existing behavior).
+    #[serde(default)]
+    pub trim_segments: Option<Vec<crate::core::domain::VideoTrimSegment>>,
+    /// Per-file audio-track selection (additive v43 for GPUI/CLI
+    /// hosts, mirroring trimSegments; the main-window path carries
+    /// it on MediaItemConfig.audioConfig). Absent = all tracks
+    /// (existing behavior). Indexes probed audio streams.
+    #[serde(default)]
+    pub selected_audio_tracks: Option<Vec<usize>>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]

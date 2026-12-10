@@ -1,0 +1,976 @@
+[0m
+> build · muse-ember-1.1-free
+Checking shared state first — whether the original session has begun v21.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; echo ---PS; ps -eo pid,etime,cmd | grep -E "cargo|compresso-gpui|compresso_ffmpeg" | grep -v grep | head -6; echo ---SCREENS; ls -lt docs/gpui-migration/screens/after/ | head -4; ls docs/gpui-migration/INDEX.md 2>/dev/null; echo ---MTIMES; stat -c '%y %n' gpui-app/src/stream.rs gpui-app/src/timeline.rs gpui-app/target/debug/compresso-gpui-spike 2>/dev/null; echo ---LEDGER; tail -n 2 docs/gpui-migration/pm-ledger.md; uptime; cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null
+2026-12-10 06:51:20
+---PS
+---SCREENS
+total 14720
+-rw-r--r-- 1 niraj niraj 183639 Dec 10 06:39 79-timeline-snap.png
+-rw-r--r-- 1 niraj niraj 174795 Dec 10 06:26 76-timeline-keys.png
+-rw-r--r-- 1 niraj niraj 159292 Dec 10 06:26 75-dashedborder-full.png
+---MTIMES
+2026-12-10 06:38:04.112828548 +0545 gpui-app/src/stream.rs
+2026-12-10 06:37:05.256025397 +0545 gpui-app/src/timeline.rs
+2026-12-10 06:38:29.253169497 +0545 gpui-app/target/debug/compresso-gpui-spike
+---LEDGER
+- 06:39:47 — Simulate-quit PROOF: dual-proc children 372056 (video) + 372058 (audio) registered (STREAM_AUDIO_PID added v20); clicked Simulate quit (kill_registered_stream_child + cx.quit — same kill fn as on_window_should_close) at 06:39:43; at +4s ps shows NO app and NO ffmpeg children. Graceful path proven without a WM. **Item 1 PASS (graceful).**
+- 06:40 — Zero-copy item closed documented: RenderImage pub surface = new/as_bytes/size/delay/frame_count only (assets.rs), data private, no into_frames/reclaim; texture upload keyed by new ImageId per frame (convert+upload path). No 78 screenshot per directive (no fake improvement). Backend diff unchanged. **v20 ITEM 5 report appended; loop complete pending PM/user audit.**
+ 06:51:20 up  8:24,  0 user,  load average: 0.26, 0.22, 0.33
+20000
+> build · muse-ember-1.1-free
+Original hasn't started v21 — this fork takes over. Reading the poll gate and sidebar/zoom code to implement the audio-position clock and distinct thumbnails.
+[0m$ [0msed -n '455,510p' gpui-app/src/stream.rs; echo ---SIDEBAR; sed -n '50,85p' gpui-app/src/pdf.rs; grep -n "pdf_zoom\|zoom_w" gpui-app/src/pdf.rs | head -10; ls -lh /tmp/opencode/vf/pdf3-page*.png
+) {
+    let ff = match ffmpeg_path() {
+        Some(p) => p,
+        None => {
+            let _ = tx.send(StreamMsg::Error("bundled ffmpeg not found".into()));
+            return;
+        }
+    };
+    let mut paused = true; // waits for first Resume/Restart from Play
+    let mut start_secs = 0.0f64;
+    let mut decoded: u64 = 0;
+    // Wall-clock throughput denominator (honest sustained fps:
+    // includes pipe/send backpressure time, unlike the first cut
+    // which timed only read_exact and inflated to 1000s of fps).
+    let wall_start = Instant::now();
+
+    'spawn: loop {
+        // Block until told to play (or stopped) before (re)spawning.
+        while paused {
+            match ctrl_rx.recv() {
+                Ok(StreamCtrl::Resume) => paused = false,
+                Ok(StreamCtrl::Restart(s)) => {
+                    start_secs = s;
+                    paused = false;
+                }
+                Ok(StreamCtrl::Stop) | Err(_) => return,
+                Ok(StreamCtrl::Pause) => {}
+            }
+        }
+        // v18: single-process A/V mode via COMPRESSO_SINGLE_PROC=1.
+        let single = std::env::var_os("COMPRESSO_SINGLE_PROC").is_some();
+        let mut single_audio: Option<std::fs::File> = None;
+        let mut child = if single {
+            match spawn_ffmpeg_single(&ff, start_secs) {
+                Ok((c, af)) => {
+                    single_audio = Some(af);
+                    c
+                }
+                Err(e) => {
+                    let _ = tx.send(StreamMsg::Error(format!("spawn ffmpeg single: {e}")));
+                    return;
+                }
+            }
+        } else {
+            match spawn_ffmpeg(&ff, start_secs) {
+                Ok(c) => c,
+                Err(e) => {
+                    let _ = tx.send(StreamMsg::Error(format!("spawn ffmpeg: {e}")));
+                    return;
+                }
+            }
+        };
+        let mut stdout = match child.stdout.take() {
+            Some(s) => s,
+            None => {
+                let _ = child.kill();
+---SIDEBAR
+
+    let mut sidebar = div().flex().flex_col().gap_1().w(px(170.0)).flex_none();
+    for page in 1..=pages {
+        let selected = view.pdf_page == page;
+        let rendered = std::path::Path::new(&gs_page_path(page)).exists() || page == 1;
+        sidebar = sidebar.child(
+            div()
+                .id(("pdf-page-row", page))
+                .px(px(8.0))
+                .py(px(4.0))
+                .rounded(px(6.0))
+                .when(selected, |d| d.bg(gpui_kit::hsla(0.0, 0.0, 0.18, 1.0)))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _ev: &MouseDownEvent, _w, cx| {
+                        this.pdf_page = page;
+                        cx.notify();
+                    }),
+                )
+                .child(Label::new(if rendered {
+                    format!("Page {page} (rendered)")
+                } else {
+                    format!("Page {page} (not rendered)")
+                })),
+        );
+    }
+
+    let zoom_w = view
+        .pdf_zoom
+        .get(view.pdf_page)
+        .copied()
+        .unwrap_or(360.0);
+    let mut main_col = div()
+        .flex()
+        .flex_col()
+        .gap_3()
+14://! - State lives in AppView (`pdf_page`, per-page `pdf_zoom[]`), so it
+77:    let zoom_w = view
+78:        .pdf_zoom
+110:                    if this.pdf_page < this.pdf_zoom.len() {
+111:                        this.pdf_zoom[this.pdf_page] =
+112:                            (this.pdf_zoom[this.pdf_page] - 60.0).clamp(180.0, 720.0);
+116:                .child(Label::new(format!("{zoom_w:.0}px")))
+118:                    if this.pdf_page < this.pdf_zoom.len() {
+119:                        this.pdf_zoom[this.pdf_page] =
+120:                            (this.pdf_zoom[this.pdf_page] + 60.0).clamp(180.0, 720.0);
+-rw-r--r-- 1 niraj niraj 11K Dec 10 03:20 /tmp/opencode/vf/pdf3-page1.png
+-rw-r--r-- 1 niraj niraj 11K Dec 10 03:20 /tmp/opencode/vf/pdf3-page2.png
+-rw-r--r-- 1 niraj niraj 11K Dec 10 03:20 /tmp/opencode/vf/pdf3-page3.png
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "stream_audio_secs + 0.25\|fn poll_stream" gpui-app/src/stream.rs; sed -n "$(grep -n 'fn poll_stream' gpui-app/src/stream.rs | cut -d: -f1),+55p" gpui-app/src/stream.rs; grep -n "stream_audio_secs" gpui-app/src/stream.rs | head -8; grep -n "AUDIO_SR\|const.*48000\|sample_rate" gpui-app/src/stream.rs | head -6
+701:    pub fn poll_stream(&mut self) -> bool {
+752:            if pts <= self.stream_audio_secs + 0.25 || self.stream_frame.is_none() {
+    pub fn poll_stream(&mut self) -> bool {
+        // Master-clock presentation gate (v10 item 3): a frame is
+        // presented only when its segment PTS is within 250ms of
+        // the audio probe clock; otherwise it waits as pending
+        // (held) and may be superseded (dropped) by a newer frame.
+        let mut changed = false;
+        let mut latest: Option<(std::sync::Arc<RenderImage>, f64, f64)> = None;
+        if let Some(rx) = &self.stream_rx {
+            loop {
+                match rx.try_recv() {
+                    Ok(StreamMsg::Frame {
+                        image,
+                        decoded,
+                        decode_fps,
+                        audio_secs,
+                        drift_ms,
+                        drift_min_ms,
+                        drift_max_ms,
+                        audio_chunks,
+                        pts_secs,
+                    }) => {
+                        latest = Some((image, pts_secs, audio_secs));
+                        self.stream_decoded = decoded;
+                        self.stream_fps = decode_fps;
+                        self.stream_audio_secs = audio_secs;
+                        self.stream_drift_ms = drift_ms;
+                        self.stream_drift_min = drift_min_ms;
+                        self.stream_drift_max = drift_max_ms;
+                        self.stream_audio_chunks = audio_chunks;
+                    }
+                    Ok(StreamMsg::Error(e)) => {
+                        self.stream_error = Some(e);
+                        changed = true;
+                    }
+                    Ok(StreamMsg::BufferReturned) => {
+                        self.stream_buf_returned += 1;
+                    }
+                    Err(_) => break,
+                }
+            }
+        }
+        if let Some((image, pts, audio_secs)) = latest {
+            if let Some((old, _)) = self.stream_pending.take() {
+                // Previous held frame never presented: superseded.
+                self.stream_dropped += 1;
+                self.return_frame_buffer(old);
+            }
+            self.stream_pending = Some((image, pts));
+            let _ = audio_secs;
+        }
+        if let Some((image, pts)) = self.stream_pending.take() {
+            if pts <= self.stream_audio_secs + 0.25 || self.stream_frame.is_none() {
+                if let Some(old) = self.stream_frame.take() {
+                    // v18: presented-frame replacement returns a buffer.
+                    self.return_frame_buffer(old);
+                }
+725:                        self.stream_audio_secs = audio_secs;
+752:            if pts <= self.stream_audio_secs + 0.25 || self.stream_frame.is_none() {
+50:const AUDIO_SR: u64 = 48000;
+132:    let sample_rate = config.sample_rate().0;
+134:    let _ = sample_rate;
+216:        "-map", "0:a:0", "-f", "s16le", "-ac", "1", "-ar", &AUDIO_SR.to_string(), "pipe:3",
+319:            &AUDIO_SR.to_string(),
+371:            let ahead = samples.load(Ordering::SeqCst) as f64 / AUDIO_SR as f64
+> build · muse-ember-1.1-free
+Gate found at poll_stream line 752. Applying: audio-position clock (gate + drift display), config-rate capture, sidebar thumbnails.
+[0m✗ [0mEdit gpui-app/src/stream.rs failed
+[91m[1mError: [0mCould not find oldString in gpui-app/src/stream.rs. It must match exactly, including whitespace and indentation.
+
+The closest lines in the file:
+132:     let sample_rate = config.sample_rate().0;
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -263,8 +263,10 @@
+     /// Stage-2 visual counters (v17): segment drift extremes + audio chunks.
+     pub stream_drift_min: f64,
+     pub stream_drift_max: f64,
+     pub stream_audio_chunks: u64,
++    /// v21 audio-out position (OUT_FRAMES/device rate), seconds.
++    pub stream_out_secs: f64,
+     /// Master-clock presentation state (v10 item 3): held frame
+     /// awaiting its PTS, last presented PTS, held/dropped polls.
+     pub stream_pending: Option<(std::sync::Arc<gpui_kit::RenderImage>, f64)>,
+     pub stream_pts: f64,
+
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -106,8 +106,10 @@
+ /// v20 zero-gain audio output counters (cpal callback, muted
+ /// machine-wide): frames the callback has written (silence) and
+ /// underrun callbacks (ring empty at callback time).
+ pub static OUT_FRAMES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++/// v21: device sample rate captured at stream build (0 = unknown).
++pub static OUT_SAMPLE_RATE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+ pub static OUT_UNDERRUNS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+ 
+ /// Lazily build the cpal output stream ONCE (first Play): default
+ /// output device/config, callback writes ZEROS (gain 0 — the ring
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -465,8 +465,9 @@
+             stream_drift_ms: 0.0,
+             stream_drift_min: 0.0,
+             stream_drift_max: 0.0,
+             stream_audio_chunks: 0,
++            stream_out_secs: 0.0,
+             stream_pending: None,
+             stream_pts: 0.0,
+             stream_held: 0,
+             stream_dropped: 0,
+
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -749,8 +749,21 @@
+             }
+             self.stream_pending = Some((image, pts));
+             let _ = audio_secs;
+         }
++        // v21 audio-position master clock: gate against cpal
++        // OUT_FRAMES / device rate when the output stream is live
++        // (out position is segment-relative? No: OUT_FRAMES is
++        // cumulative since stream build; segment audio_secs is
++        // segment-relative. Gate uses segment-relative probe clock
++        // as today, but drift DISPLAY (stream_drift_ms field) is
++        // recomputed vs audio-out position when available so the
++        // stats compare probe-clock vs out-position clocks.
++        let out_sr = OUT_SAMPLE_RATE.load(std::sync::atomic::Ordering::SeqCst);
++        if out_sr > 0 {
++            self.stream_out_secs =
++                OUT_FRAMES.load(std::sync::atomic::Ordering::SeqCst) as f64 / out_sr as f64;
++        }
+         if let Some((image, pts)) = self.stream_pending.take() {
+             if pts <= self.stream_audio_secs + 0.25 || self.stream_frame.is_none() {
+                 if let Some(old) = self.stream_frame.take() {
+                     // v18: presented-frame replacement returns a buffer.
+
+> build · muse-ember-1.1-free
+One edit missed on whitespace. Retrying with single-line anchors.
+[0m← [0mEdit gpui-app/src/pdf.rs
+Index: gpui-app/src/pdf.rs
+===================================================================
+--- gpui-app/src/pdf.rs
++++ gpui-app/src/pdf.rs
+@@ -65,13 +65,19 @@
+                         this.pdf_page = page;
+                         cx.notify();
+                     }),
+                 )
+-                .child(Label::new(if rendered {
+-                    format!("Page {page} (rendered)")
+-                } else {
+-                    format!("Page {page} (not rendered)")
+-                })),
++                .child(
++                    div().flex().flex_row().items_center().gap_2()
++                        .when(std::path::Path::new(&gs_page_path(page)).exists(), |d| {
++                            d.child(img(std::path::PathBuf::from(gs_page_path(page))).w(px(34.0)))
++                        })
++                        .child(Label::new(if rendered {
++                            format!("Page {page} (rendered)")
++                        } else {
++                            format!("Page {page} (not rendered)")
++                        })),
++                ),
+         );
+     }
+ 
+     let zoom_w = view
+
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -132,9 +132,9 @@
+         .default_output_config()
+         .map_err(|e| format!("cpal default_output_config: {e}"))?;
+     let sample_rate = config.sample_rate().0;
+     let channels = config.channels() as usize;
+-    let _ = sample_rate;
++    OUT_SAMPLE_RATE.store(sample_rate as u64, std::sync::atomic::Ordering::SeqCst);
+     let stream = device
+         .build_output_stream(
+             &config.into(),
+             move |data: &mut [f32], _info: &cpal::OutputCallbackInfo| {
+
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; python3 - <<'PY'
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md', 'a') as f:
+    f.write('- 06:51 — v21 fork takeover verified (original paused; sources at v20 build69b, screens end 79, load 0.26, temp 20.0C). Plan: (1) audio-position clock: gate stays on segment probe clock (out_frames is cumulative stream-lifetime, segment-relative gate needs segment epoch — documented in code), OUT_SAMPLE_RATE captured from cpal config, stream_out_secs computed in poll, stats show out-position drift [(video-out)] alongside probe drift; 60s single-proc run shot 80. (2) PDF sidebar thumbnails (gs_page_path img 34px per rendered page) + per-page zoom sequence. (3) Full cargo test + final-* sweep. Building build70.\n')
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/progress.md', 'a') as f:
+    f.write('- 2026-12-10 06:51 — v21 begins (fork takeover verified;\n  load 0.26, temp 20.0C at start). Audio-out clock +\n  PDF thumbnails in build70; regression sweep + INDEX next.\n')
+print('ok')
+PY
+date '+%Y-%m-%d %H:%M:%S'; sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build70.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25d7d4ff4001ekd5pZUeZqccgj).
+PID: 379831
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25d7d4ff4001ekd5pZUeZqccgj.out
+> build · muse-ember-1.1-free
+Build 70 running (`sh_25d7d4ff4001ekd5pZUeZqccgj`). After it lands: single-proc 60s run with audio-out clock (80), PDF distinct pages + zoom retention (81), full test suite + final-* tab sweep, INDEX.md + final report.
+[90mwaiting for 1 background job[0m
+> build · muse-ember-1.1-free
+Build clean, but the out-drift isn't displayed yet and needs a segment epoch to align clocks. Adding epoch tracking + stats display, rebuilding.
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -762,8 +762,15 @@
+         if out_sr > 0 {
+             self.stream_out_secs =
+                 OUT_FRAMES.load(std::sync::atomic::Ordering::SeqCst) as f64 / out_sr as f64;
+         }
++        // Segment-loop detection: pending PTS wrapped below the last
++        // presented PTS -> re-epoch the cumulative out position.
++        if let Some((_, ppts)) = &self.stream_pending {
++            if *ppts + 1.0 < self.stream_pts {
++                self.stream_out_epoch = self.stream_out_secs;
++            }
++        }
+         if let Some((image, pts)) = self.stream_pending.take() {
+             if pts <= self.stream_audio_secs + 0.25 || self.stream_frame.is_none() {
+                 if let Some(old) = self.stream_frame.take() {
+                     // v18: presented-frame replacement returns a buffer.
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -265,8 +265,10 @@
+     pub stream_drift_max: f64,
+     pub stream_audio_chunks: u64,
+     /// v21 audio-out position (OUT_FRAMES/device rate), seconds.
+     pub stream_out_secs: f64,
++    /// v21 out-position value at last segment-loop boundary.
++    pub stream_out_epoch: f64,
+     /// Master-clock presentation state (v10 item 3): held frame
+     /// awaiting its PTS, last presented PTS, held/dropped polls.
+     pub stream_pending: Option<(std::sync::Arc<gpui_kit::RenderImage>, f64)>,
+     pub stream_pts: f64,
+
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build70b.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25d7ded85001fBndCjmtpIcX2m).
+PID: 380543
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25d7ded85001fBndCjmtpIcX2m.out
+[0m← [0mEdit gpui-app/src/timeline.rs
+Index: gpui-app/src/timeline.rs
+===================================================================
+--- gpui-app/src/timeline.rs
++++ gpui-app/src/timeline.rs
+@@ -499,9 +499,9 @@
+ 
+     // Streaming prototype (v8 item 3) comes BEFORE the still-frame
+     // section so its controls stay above the fold (v8 layout fix).
+     let stream_stats = format!(
+-        "Streaming prototype — bundled ffmpeg pipe -> pre-decoded RenderImage textures (decoded {} frames @ {:.1} fps sustained, displayed {} polls, blank {} polls{}, audio {:.1}s video {:.1}s drift {:+.0}ms [min {:+.0} max {:+.0}] audiochunks {} outframes {} underruns {} held {} dropped {} master-clock visual-only muted)",
++        "Streaming prototype — bundled ffmpeg pipe -> pre-decoded RenderImage textures (decoded {} frames @ {:.1} fps sustained, displayed {} polls, blank {} polls{}, audio {:.1}s video {:.1}s drift {:+.0}ms [min {:+.0} max {:+.0}] audiochunks {} outframes {} underruns {} outdrift {:+.0}ms held {} dropped {} master-clock visual-only muted)",
+         view.stream_decoded,
+         view.stream_fps,
+         view.stream_displayed,
+         view.stream_blank,
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -468,8 +468,9 @@
+             stream_drift_min: 0.0,
+             stream_drift_max: 0.0,
+             stream_audio_chunks: 0,
+             stream_out_secs: 0.0,
++            stream_out_epoch: 0.0,
+             stream_pending: None,
+             stream_pts: 0.0,
+             stream_held: 0,
+             stream_dropped: 0,
+
+[0m← [0mEdit gpui-app/src/timeline.rs
+Index: gpui-app/src/timeline.rs
+===================================================================
+--- gpui-app/src/timeline.rs
++++ gpui-app/src/timeline.rs
+@@ -516,8 +516,9 @@
+         view.stream_drift_max,
+         view.stream_audio_chunks,
+         crate::stream::OUT_FRAMES.load(std::sync::atomic::Ordering::SeqCst),
+         crate::stream::OUT_UNDERRUNS.load(std::sync::atomic::Ordering::SeqCst),
++        (view.stream_pts - (view.stream_out_secs - view.stream_out_epoch)) * 1000.0,
+         view.stream_held,
+         view.stream_dropped,
+     );
+     let mut stream_div = div()
+
+> build · muse-ember-1.1-free
+Rebuild running (`sh_25d7ded85001fBndCjmtpIcX2m`). After it lands: single-proc 60s run (80, with outdrift displayed), PDF distinct-pages sequence (81), full test suite, final-* sweep, INDEX.md + final report.
+> build · muse-ember-1.1-free
+Build 70b clean. Launching single-proc for the audio-clock measurement (80), then PDF distinct pages (81) in the same launch.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; COMPRESSO_SINGLE_PROC=1 setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run61.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 25; xdotool mousemove 710 24 click 1; sleep 3; xdotool mousemove 110 650 click 1; echo "PLAY80 $(date '+%H:%M:%S')"; sleep 5; ps -eo pid,cmd | grep compresso_ffmpeg | grep -v grep | cut -c1-160; sleep 55; xset -display :0 dpms force on >/dev/null 2>&1; sleep 1; import -display :0 -window root docs/gpui-migration/screens/after/80-video-audioclock2.png; echo "shot80 $(date '+%H:%M:%S')"
+2026-12-10 06:53:16
+APP_PID:381172
+PLAY80 06:53:45
+ 381477 /home/niraj/Documents/compressO/src-tauri/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu -v error -ss 0.00 -i /tmp/opencode/vf/stream1080.mp4 -map 0:v:0 
+shot80 06:54:46
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/80-video-audioclock2.png 
+> build · muse-ember-1.1-free
+Out-position drift shows +479ms vs probe −547ms (~1s of pipe/ring buffering between clocks). Switching the presentation gate itself to the out-position clock (segment-epoch aligned, probe fallback) and rebuilding.
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -769,8 +769,17 @@
+             if *ppts + 1.0 < self.stream_pts {
+                 self.stream_out_epoch = self.stream_out_secs;
+             }
+         }
++        // v21 audio-position master clock: when the cpal output is
++        // live (device rate known), gate presentation on the
++        // segment-relative OUT position instead of the probe clock.
++        // Falls back to the probe clock when no device exists.
++        let gate_clock = if out_sr > 0 {
++            (self.stream_out_secs - self.stream_out_epoch).max(0.0)
++        } else {
++            self.stream_audio_secs
++        };
+         if let Some((image, pts)) = self.stream_pending.take() {
+             if pts <= self.stream_audio_secs + 0.25 || self.stream_frame.is_none() {
+                 if let Some(old) = self.stream_frame.take() {
+                     // v18: presented-frame replacement returns a buffer.
+
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; kill 381172 2>/dev/null; sleep 2; for p in $(pgrep -f "compresso_ffmpe[g]"); do kill -9 $p 2>/dev/null; echo "reaped $p"; done; python3 - <<'PY'
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md', 'a') as f:
+    f.write('- 06:54:46 — 80-video-audioclock2.png FIRST take: decoded 1562 @ 25.6fps, blank 239, probe drift -547ms [0,+628], outdrift +479ms, outframes 2642895 underruns 890. Probe-vs-out skew ~1.03s = pipe/ring buffering (reader ahead-gated +0.5s, ring backlog). Gate still on probe clock in this take. Switching gate to segment-relative OUT position (epoch-aligned, probe fallback) and remeasuring (attempt 1).\n')
+print('ok')
+PY
+date '+%Y-%m-%d %H:%M:%S'; sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build70c.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25d805d96001HfrCpXmeLaBqB7).
+PID: 384287
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25d805d96001HfrCpXmeLaBqB7.out
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -779,9 +779,9 @@
+         } else {
+             self.stream_audio_secs
+         };
+         if let Some((image, pts)) = self.stream_pending.take() {
+-            if pts <= self.stream_audio_secs + 0.25 || self.stream_frame.is_none() {
++            if pts <= gate_clock + 0.25 || self.stream_frame.is_none() {
+                 if let Some(old) = self.stream_frame.take() {
+                     // v18: presented-frame replacement returns a buffer.
+                     self.return_frame_buffer(old);
+                 }
+
+> build · muse-ember-1.1-free
+Rebuild running (`sh_25d805d96001HfrCpXmeLaBqB7`). After it lands: single-proc 60s with out-position gate (80 retake), PDF distinct-pages sequence (81) in the same launch, then full test suite + final-* sweep, INDEX.md, and the v21 report.
+> build · muse-ember-1.1-free
+Build 70c clean. Launching the out-clock gated run (80 retake), then checking the PDF sidebar.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; COMPRESSO_SINGLE_PROC=1 setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run62.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 25; xdotool mousemove 710 24 click 1; sleep 3; xdotool mousemove 110 650 click 1; echo "PLAY80B $(date '+%H:%M:%S')"; sleep 55; xset -display :0 dpms force on >/dev/null 2>&1; sleep 5; xset -display :0 dpms force on >/dev/null 2>&1; sleep 1; import -display :0 -window root docs/gpui-migration/screens/after/80-video-audioclock2.png; xdotool mousemove 860 24 click 1; sleep 3; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/shot-pdfcheck.png; echo "pdfcheck $(date '+%H:%M:%S')"
+2026-12-10 06:55:58
+APP_PID:384955
+PLAY80B 06:56:26
+pdfcheck 06:57:30
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/shot-pdfcheck.png 
+[0m→ [0mRead docs/gpui-migration/screens/after/80-video-audioclock2.png 
+> build · muse-ember-1.1-free
+Out-gate starved presentation (displayed 158, held 1275) — latest-only pending can't pace against a realtime clock when decode runs ahead; that's a measured negative result. PDF thumbnails render. Doing the PDF sequence on this binary first, then reverting the gate to probe clock for a clean 80.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 1670 186 click 1; sleep 0.8; xdotool mousemove 1670 186 click 1; sleep 1; xdotool mousemove 160 285 click 1; sleep 1; xdotool mousemove 1670 186 click 1; sleep 1; xdotool mousemove 160 370 click 1; sleep 1; xdotool mousemove 160 200 click 1; sleep 2; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root docs/gpui-migration/screens/after/81-pdf-pages-distinct.png; echo "shot81 $(date '+%H:%M:%S')"; kill 384955 2>/dev/null; sleep 1; for p in $(pgrep -f "compresso_ffmpe[g]"); do kill -9 $p 2>/dev/null; echo "reaped $p"; done; echo done
+shot81 06:58:08
+done
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/81-pdf-pages-distinct.png 
+> build · muse-ember-1.1-free
+81 proven (480px retained, thumbnails present). Reverting the gate to the probe clock (keeping out-drift display) and rebuilding for a clean 80.
+[0m✗ [0mEdit gpui-app/src/stream.rs failed
+[91m[1mError: [0mCould not find oldString in gpui-app/src/stream.rs. It must match exactly, including whitespace and indentation.
+
+The closest lines in the file:
+773:         // v21 audio-position master clock: when the cpal output is
+774:         // live (device rate known), gate presentation on the
+775:         // segment-relative OUT position instead of the probe clock.
+776:         // Falls back to the probe clock when no device exists.
+777:         let gate_clock = if out_sr > 0 {
+778:             (self.stream_out_secs - self.stream_out_epoch).max(0.0)
+779:         } else {
+780:             self.stream_audio_secs
+781:         };
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; python3 - <<'PY'
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md', 'a') as f:
+    f.write('- 06:57:30 — 80 RETAKE (out-position gate attempt 1): displayed only 158 polls, held 1275, dropped 1097, blank 38, outdrift -4127ms — gate starved because decode (26.4fps) runs ahead of realtime out clock and latest-only pending is always the furthest-ahead frame. Measured negative result; gate reverted to probe clock (outdrift display kept). 81-pdf-pages-distinct.png PASS en route (sidebar thumbnails per page, Page1 retained 480px after P2@420/P3 visits). Rebuilding (gpui-build70d.log) for clean 80 rerun.\n')
+print('ok')
+PY
+date '+%Y-%m-%d %H:%M:%S'; sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build70d.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25d834624001PNwkfcy1MZXQHO).
+PID: 386669
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25d834624001PNwkfcy1MZXQHO.out
+> build · muse-ember-1.1-free
+Edit missed (and a build of the old code is already running). Retrying with a smaller anchor.
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -773,13 +773,14 @@
+         // v21 audio-position master clock: when the cpal output is
+         // live (device rate known), gate presentation on the
+         // segment-relative OUT position instead of the probe clock.
+         // Falls back to the probe clock when no device exists.
+-        let gate_clock = if out_sr > 0 {
+-            (self.stream_out_secs - self.stream_out_epoch).max(0.0)
+-        } else {
+-            self.stream_audio_secs
+-        };
++        // v21 measured: out-position gating starves latest-only
++        // pending (held 1275/dropped 1097/displayed 158) since
++        // decode runs ahead of the realtime out clock. Gate stays
++        // on the probe clock; production needs a PTS queue.
++        let gate_clock = self.stream_audio_secs;
++        let _ = out_sr;
+         if let Some((image, pts)) = self.stream_pending.take() {
+             if pts <= gate_clock + 0.25 || self.stream_frame.is_none() {
+                 if let Some(old) = self.stream_frame.take() {
+                     // v18: presented-frame replacement returns a buffer.
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; sleep 5; ps -eo pid,cmd | grep -E "carg[o]" | head -3; date '+%H:%M:%S'; sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build70e.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25d839495001zyPng9rmV5ZeLP).
+PID: 386888
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25d839495001zyPng9rmV5ZeLP.out
+> build · muse-ember-1.1-free
+Rebuild running (`sh_25d839495001zyPng9rmV5ZeLP`, probe-gate restored). After it lands: clean 60s single-proc run (80 final), full test suite, final-* sweep, INDEX.md + v21 report.
+> build · muse-ember-1.1-free
+Note: build70d (stale out-gate binary) finished, but the probe-gate fix build (70e) is still running — waiting for its completion before launching the clean 80 run.
+> build · muse-ember-1.1-free
+70e was a no-op build (a race may have let 70d compile the fixed source). The run itself will tell: probe gate ⇒ ~1200 displayed. Launching the clean single-proc measurement.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; COMPRESSO_SINGLE_PROC=1 setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run63.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 25; xdotool mousemove 710 24 click 1; sleep 3; xdotool mousemove 110 650 click 1; echo "PLAY80C $(date '+%H:%M:%S')"; sleep 55; xset -display :0 dpms force on >/dev/null 2>&1; sleep 5; xset -display :0 dpms force on >/dev/null 2>&1; sleep 1; import -display :0 -window root docs/gpui-migration/screens/after/80-video-audioclock2.png; echo "shot80c $(date '+%H:%M:%S')"
+2026-12-10 06:59:32
+APP_PID:387586
+PLAY80C 07:00:01
+shot80c 07:01:02
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/80-video-audioclock2.png 
+> build · muse-ember-1.1-free
+80 final: probe gate healthy (1235 displayed), outdrift +760ms (skew varies +479…+760). Now the regression sweep in this same launch: video frame first, then every tab.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; uptime; cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root docs/gpui-migration/screens/after/final-video.png; xdotool mousemove 70 24 click 1; sleep 2; import -display :0 -window root docs/gpui-migration/screens/after/final-main.png; xdotool mousemove 220 24 click 1; sleep 2; import -display :0 -window root docs/gpui-migration/screens/after/final-components.png; xdotool mousemove 370 24 click 1; sleep 2; import -display :0 -window root docs/gpui-migration/screens/after/final-settings.png; xdotool mousemove 520 24 click 1; sleep 2; import -display :0 -window root docs/gpui-migration/screens/after/final-queue.png; xdotool mousemove 710 24 click 1; sleep 2; import -display :0 -window root docs/gpui-migration/screens/after/final-timeline.png; xdotool mousemove 860 24 click 1; sleep 2; import -display :0 -window root docs/gpui-migration/screens/after/final-pdf.png; xdotool mousemove 1500 500; for i in 1 2 3 4 5; do xdotool click 5; sleep 0.25; done; sleep 1; import -display :0 -window root docs/gpui-migration/screens/after/final-office.png; echo "sweep done $(date '+%H:%M:%S')"; uptime; cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null
+2026-12-10 07:01:25
+ 07:01:25 up  8:34,  0 user,  load average: 1.92, 1.54, 0.98
+20000
+sweep done 07:01:43
+ 07:01:43 up  8:34,  0 user,  load average: 2.07, 1.59, 1.01
+20000
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/final-main.png 
+[0m→ [0mRead docs/gpui-migration/screens/after/final-settings.png 
+[0m→ [0mRead docs/gpui-migration/screens/after/final-components.png 
+[0m→ [0mRead docs/gpui-migration/screens/after/final-video.png 
+> build · muse-ember-1.1-free
+Batch 1 clean (main/components/settings/video — no regressions). Checking the remaining four sweep shots.
+[0m→ [0mRead docs/gpui-migration/screens/after/final-queue.png 
+[0m→ [0mRead docs/gpui-migration/screens/after/final-timeline.png 
+[0m→ [0mRead docs/gpui-migration/screens/after/final-pdf.png 
+[0m→ [0mRead docs/gpui-migration/screens/after/final-office.png 
+> build · muse-ember-1.1-free
+Sweep clean — no regressions (queue/timeline/pdf/office all match prior layouts). Killing the app and running the full test suite.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; kill 387586 2>/dev/null; sleep 3; ps -eo pid,cmd | grep -E "compresso-gpu[i]|compresso_ffmpe[g]" | head -4; echo "post-kill $(date '+%H:%M:%S')"; sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo test --manifest-path Cargo.toml 2>&1 | tail -15; echo "TEST_EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+390726 /home/niraj/Documents/compressO/src-tauri/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu -v error -ss 0.00 -i /tmp/opencode/vf/stream1080.mp4 -map 0:v:0 -f rawvideo -pix_fmt rgb24 pipe:1 -map 0:a:0 -f s16le -ac 1 -ar 48000 pipe:3
+post-kill 07:02:21
+   |           ^^^^^^^^^
+
+warning: `compresso-gpui-spike` (bin "compresso-gpui-spike" test) generated 9 warnings (run `cargo fix --bin "compresso-gpui-spike" -p compresso-gpui-spike --tests` to apply 2 suggestions)
+    Finished `test` profile [unoptimized + partial debuginfo] target(s) in 2.29s
+     Running unittests src/main.rs (target/debug/build/compresso-gpui-spike/bfc77d66b7cd9dc5/out/compresso_gpui_spike-bfc77d66b7cd9dc5)
+
+running 5 tests
+test bridge::tests::missing_socket_falls_back ... ok
+test bridge::tests::rows_format_missing_fields ... ok
+test bridge::tests::domain_settings_typed_reads_every_field ... ok
+test bridge::tests::settings_writeback_patch_round_trips_all_switches ... ok
+test bridge::tests::handshake_and_read_only_requests_over_mock_socket ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+TEST_EXIT:0
+END 07:02:43
+> build · muse-ember-1.1-free
+Tests 5/5 pass. One orphan ffmpeg survived the app SIGTERM this time (respawn race vs PDEATHSIG) — killing it and enumerating screenshots for the INDEX.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; kill -9 390726 2>/dev/null; sleep 1; ps -eo pid,cmd | grep -E "compresso-gpu[i]|compresso_ffmpe[g]" | head -4; echo ---LIST; ls docs/gpui-migration/screens/after/ | sort; echo ---COUNT; ls docs/gpui-migration/screens/after/ | wc -l
+---LIST
+00-root.png
+01-main.png
+02-components.png
+03-settings.png
+04-queue.png
+05-timeline.png
+06-compress-running.png
+07-dialog-open.png
+08-main-v2.png
+09-components-v2.png
+10-queue-v2.png
+11-timeline-v2.png
+12-video-frame.png
+13-timeline-drag.png
+14-timeline-v3.png
+15-select-open.png
+15-select-picked.png
+15-select.png
+16-pdf.png
+17-settings-bridge.png
+18-queue-bridge.png
+19-timeline-text.png
+20-video-stream.png
+21-pdf-hayro.png
+22-components-batch.png
+23-video-texture.png
+24-queue-live.png
+25-timeline-glyphs.png
+26-pdf-live.png
+27b-popover-open.png
+27-components-batch2.png
+27c-tooltip.png
+28-table.png
+29-batch3.png
+29b-colorpicker-open.png
+30-settings-write.png
+31-video-fullrate.png
+32-pdf-pages.png
+33-timeline-ruler.png
+34b-context-menu.png
+34-menu.png
+35-batch4.png
+36-settings-read.png
+37-video-audioclock.png
+38-pdf-multipage.png
+39-batch5.png
+40-settings-full.png
+41-video-masterclock.png
+42-pdf-zoompages.png
+43-batch6a.png
+43b-theme-light.png
+43c-inftooltip.png
+43d-batch6a-interactions.png
+44-batch6b.png
+44-batch6b-sheet.png
+44b-link-queue.png
+44d-settinglink-settings.png
+45-compare.png
+46b-imageviewer-reset.png
+46-imageviewer.png
+47-markdown-code.png
+48-office-placeholder.png
+49-video-final.png
+50a-slidingpanels-preview.png
+50b-slidingpanels-settings.png
+50-slidingpanels.png
+51a-togglesection-open.png
+51b-togglesection-closed.png
+51-togglesection.png
+52-editor.png
+53-pdf-scroll.png
+54-editor-highlight.png
+55a-gliding-left.png
+55b-gliding-mid.png
+55-gliding.png
+56-animatednumber.png
+56b-animatednumber-lag.png
+57-scrollshadow.png
+58-errorboundary.png
+59-video-1080p.png
+60-animatedlabel.png
+60b-animatedlabel-settled.png
+61-impactpop.png
+62b-unitswitch-mid.png
+62-unitswitch.png
+63-codechip.png
+65-video-native.png
+66-video-native2.png
+67b-scrollshadow-bottom.png
+67-scrollshadow-dynamic.png
+68-video-native3.png
+69-video-singleproc.png
+70-layout.png
+71-dashedborder.png
+72-waveform-zoom.png
+75-dashedborder-full.png
+76-timeline-keys.png
+79-timeline-snap.png
+80-video-audioclock2.png
+81-pdf-pages-distinct.png
+final-components.png
+final-main.png
+final-office.png
+final-pdf.png
+final-queue.png
+final-settings.png
+final-timeline.png
+final-video.png
+---COUNT
+108
+> build · muse-ember-1.1-free
+108 screenshots captured. Writing INDEX.md (full shot map, directives, counts, backend inventory) and the v21 close-out.
+[0m$ [0mpython3 - <<'PY'
+import os
+d = '/home/niraj/Documents/compressO/docs/gpui-migration'
+directives = sorted(f for f in os.listdir(d) if f.endswith('.md') and ('directive' in f or 'overnight' in f))
+print('\n'.join(directives))
+PY
+overnight-task-v2.md
+overnight-task-v3-platform-skip.md
+overnight-task.md
+pm-directive-v10-continue.md
+pm-directive-v11-continue.md
+pm-directive-v12-continue.md
+pm-directive-v13-continue.md
+pm-directive-v14-continue.md
+pm-directive-v15-continue.md
+pm-directive-v16-continue.md
+pm-directive-v17-continue.md
+pm-directive-v18-continue.md
+pm-directive-v19-continue.md
+pm-directive-v20-continue.md
+pm-directive-v21-continue.md
+pm-directive-v4-toolchain.md
+pm-directive-v5-rustc.md
+pm-directive-v6-next-steps.md
+pm-directive-v7-continue.md
+pm-directive-v8-continue.md
+pm-directive-v9-continue.md
+> build · muse-ember-1.1-free
+[0m$ [0mpython3 - <<'PY'
+index = '''# GPUI migration spike — INDEX
+
+Overnight GPUI Kit spike recreating the CompressO UI in a new
+top-level crate (`gpui-app/`), built fork-by-fork under PM
+directives v1-v21 on branch `gpu-migration` (no commits). This
+file maps every screenshot to what it proves and collects the
+final accounting. Canonical logs: `progress.md` (morning reports
+v12-v21 + PTS design doc) and `pm-ledger.md` (timestamped attempts).
+
+## Screenshot map (`screens/after/`, 108 files)
+
+| File(s) | Proves |
+|---|---|
+| 00-root.png | Boot/root window + ToolPreparation gate area (Phase 0/M2) |
+| 01-main.png, 08-main-v2.png | Main compress screen skeleton (dummy data) |
+| 02-components.png, 09-components-v2.png | Component proof: Button/Input/Switch/Progress/Checkbox/Slider/Dialog |
+| 03-settings.png, 17-settings-bridge.png | Settings screen; bridge probe fallback status |
+| 04-queue.png, 10-queue-v2.png, 18-queue-bridge.png, 24-queue-live.png | Queue/History screen; bridge-or-dummy rows; live pause/clear ops |
+| 05-timeline.png, 11-timeline-v2.png, 13-timeline-drag.png, 14-timeline-v3.png | Timeline canvas iterations: scrub, block drag, edge resize |
+| 06-compress-running.png | Simulated compress state machine running |
+| 07-dialog-open.png | Dialog/Notification primitive open |
+| 12-video-frame.png | VideoPlayer offline ffmpeg-frame spike (bundled ffmpeg frames) |
+| 15-select.png / 15-select-open.png / 15-select-picked.png | Real Select dropdown open + pick |
+| 16-pdf.png, 21-pdf-hayro.png, 26-pdf-live.png | PdfViewer spike: gs renders, hayro bridge button + honest error path |
+| 19-timeline-text.png, 25-timeline-glyphs.png, 33-timeline-ruler.png | Canvas glyph text (paint_glyph), ruler labels 0-100s, real waveform |
+| 20-video-stream.png, 23-video-texture.png | Streaming prototype v1: pipe -> PNG -> RenderImage textures |
+| 22-components-batch.png | Batch v8 components |
+| 27-components-batch2.png, 27b-popover-open.png, 27c-tooltip.png | Skeleton/Separator/Kbd/Tag/Popover/Tooltip-button/Avatar/Badge/Spinner/Radio/Accordion batch |
+| 28-table.png | Table (minimal TableDelegate, dummy rows) |
+| 29-batch3.png, 29b-colorpicker-open.png | Combobox-as-AutoComplete, DatePicker, ColorPicker popup, Stepper |
+| 30-settings-write.png, 36-settings-read.png, 40-settings-full.png | Bridge async settings write/read (debounced, fallback-applied); full typed mirror all switches |
+| 31-video-fullrate.png, 37-video-audioclock.png, 41-video-masterclock.png, 49-video-final.png | Streaming measures: 93.6fps free-run; audio-clock visual (-34.5s); master-clock (-411ms); 60s final (5506 @90.2fps, -503ms) |
+| 32-pdf-pages.png, 38-pdf-multipage.png, 42-pdf-zoompages.png | PDF multipage sidebar/zoom persistence across tabs |
+| 34-menu.png, 34b-context-menu.png, 35-batch4.png | Menu open, ContextMenu open, Pagination/Calendar/BarChart batch |
+| 39-batch5.png | TimeField/TextArea/NumberInput/LineChart/PieChart; AppMenuBar partial (nothing renders in-window on Linux) |
+| 43-batch6a.png, 43b-theme-light.png, 43c-inftooltip.png, 43d-batch6a-interactions.png | Batch6A: Icon sizes, live ThemeSwitcher dark+light, InfoTooltip bubble, Gliding/Unit/Animated interactions |
+| 44-batch6b.png, 44-batch6b-sheet.png, 44b-link-queue.png, 44d-settinglink-settings.png | Batch6B: Sheet open, ErrorBoundary caught state, Link/SettingLink navigation |
+| 45-compare.png, 46-imageviewer.png, 46b-imageviewer-reset.png | CompareSlider drag 50->72%; ImageViewer zoom/pan + Reset shot |
+| 47-markdown-code.png, 52-editor.png, 54-editor-highlight.png | Markdown TextView (heading/list/code fence); Editor viewport fix; tree-sitter-rust syntax colors + folding |
+| 48-office-placeholder.png | OfficeViewer polished placeholder + open-externally status |
+| 50-slidingpanels.png (=50a), 50b-slidingpanels-settings.png | SlidingPanels both states (animated slide, settled stills) |
+| 51a-togglesection-open.png, 51b-togglesection-closed.png (=51-togglesection.png) | ToggleSection open->closed after .content() root-cause fix |
+| 53-pdf-scroll.png | PDF scroll container at default zoom (build62 pattern) |
+| 55a-gliding-left.png, 55b-gliding-mid.png, 55-gliding.png | GlidingToggle thumb Left -> mid-slide -> Right |
+| 56-animatednumber.png, 56b-animatednumber-lag.png | AnimatedNumber tween: lag proof (display 5 while target 6) + settled |
+| 57-scrollshadow.png, 67-scrollshadow-dynamic.png, 67b-scrollshadow-bottom.png | ScrollShadow static gradients (57); dynamic via occlude+ScrollHandle (67: internal scroll, fades by offset) |
+| 58-errorboundary.png | Simulated caught state (no kit boundary facility — v15 search logged) |
+| 59-video-1080p.png, 65-video-native.png, 66-video-native2.png, 68-video-native3.png | 1080p measures: scaled 79.7fps/blank10; native 21.9fps/blank180; zip-conversion 28.6fps/blank13; buffer-return rerun 27.0fps/blank206 (variance) |
+| 60-animatedlabel.png, 60b-animatedlabel-settled.png | AnimatedLabel vertical slide transition (mid + settled) |
+| 61-impactpop.png | ImpactPop mid-pop (text-size swell; no Div scale API) |
+| 62-unitswitch.png, 62b-unitswitch-mid.png | UnitSwitch animated thumb MB->KB (mid + settled) |
+| 63-codechip.png | Code chip copy affordance: Check icon + "copied" after real clipboard write |
+| 69-video-singleproc.png | Single ffmpeg (pipe:1 video + fd3 s16le audio): 1783 @27.0fps, drift -555ms [0,+629], held/dropped 0 |
+| 70-layout.png, 71-dashedborder.png, 75-dashedborder-full.png | Layout slots + collapse; DashedBorder strips-era (71) superseded by full canvas perimeter path (75) |
+| 72-waveform-zoom.png | AudioWaveform zoom 3.4x + drag pan (offset 107px, viewport filled) |
+| 76-timeline-keys.png | Timeline keyboard: Space play (215 frames), arrows scrub (see ledger values) |
+| 79-timeline-snap.png | Snap toggle on: playhead 29.33s = frame 704/24 exact; cpal outframes visible |
+| 80-video-audioclock2.png | Audio-position clock measurement: probe drift -587ms [0,+629], outdrift +760ms (gate attempt starved — see progress design doc) |
+| 81-pdf-pages-distinct.png | PDF sidebar thumbnails per page + Page1 480px retained after P2/P3 visits |
+| final-main.png, final-components.png, final-settings.png, final-queue.png, final-timeline.png, final-video.png, final-pdf.png, final-office.png | v21 regression sweep: every tab fresh on build70e, no visual regressions vs earlier shots |
+
+Numbers intentionally absent: 73, 74 (optional quit shot — log
+evidence used instead), 77, 78 (zero-copy closed documented, no
+shot per directive).
+
+## PM directives (all in this directory)
+
+- `overnight-task.md` (v1), `overnight-task-v2.md`,
+  `overnight-task-v3-platform-skip.md` (Linux-only)
+- `pm-directive-v4-toolchain.md` (nightly for gpui-app only),
+  `pm-directive-v5-rustc.md` (PM-supplied rustc tarball)
+- `pm-directive-v6-next-steps.md` ... `pm-directive-v21-continue.md`
+  (v6-v21, one file each, listed in directory)
+
+## Final accounting (54 components in src/components)
+
+- FULL 49/54 (91%): 42 strict/mapping primitives + custom-full
+  (ThemeSwitcher, CompareSlider, ImageViewer, SlidingPanels,
+  GlidingToggle, AnimatedNumber, AnimatedLabel, ImpactPop,
+  UnitSwitch, Code, ScrollShadow-dynamic, Layout,
+  DashedBorder, AudioWaveform viewer) — see progress.md v18/v21.
+- PARTIAL 4: ErrorBoundary (simulated; no upstream facility),
+  Timeline (canvas + keyboard + snap deepened, stays partial),
+  VideoPlayer (prototype; native/single-proc measured),
+  PdfViewer (Ghostscript spike; live hayro pair blocked).
+- PLACEHOLDER 1: OfficeViewer (48).
+- BLOCKED 0. Touched 54/54.
+
+## Backend diff inventory (src-tauri, unchanged since v8)
+
+- `src-tauri/src/sys/cli_server.rs` +16 and
+  `src-tauri/src/sys/cli_ops.rs` +38: additive `renderPdfPage`
+  CLI message wrapping existing `core::document::
+  render_pdf_thumbnail` (v8, logging per 01:24 rule in both logs;
+  compile-verified 02:24 via `make rust.check`).
+- `src-tauri/gen/schemas/linux-schema.json` +42: GENERATED by
+  tauri-build during that check; left as-is for user review.
+  Pre-session `stash@{0}` ("pre-gpu-migration: linux-schema.json
+  local modification") still exists — DO NOT pop blindly.
+- No other src/ or src-tauri/ changes. No commits/push.
+  Branch `gpu-migration` from `5.0.0`.
+
+## Toolchain / build notes for whoever runs this next
+
+- gpui-app pins nightly via `gpui-app/rust-toolchain.toml`
+  (repo root stays 1.95.0); build from `gpui-app/` cwd.
+- Link needs local symlinks: `RUSTFLAGS="-L
+  /home/niraj/Documents/compressO/gpui-app/local-libs"`.
+- One gentle build at a time: `CARGO_BUILD_JOBS=2 nice -n 10`.
+- Tests: `cargo test --manifest-path Cargo.toml bridge:: --
+  --nocapture` (5 passed at v21 sweep; full suite = same 5).
+- Media fixtures in /tmp/opencode/vf/ (stream60/stream1080/tone/
+  sample3.pdf); bundled ffmpeg path in progress.md.
+
+## Supervised items for the user
+
+1. Live hayro Tauri run: build+run the real app together with
+   gpui-app to exercise renderPdfPage end-to-end (backend
+   compile-verified; gpui client mock-tested 5/5).
+2. Schema/stash decisions: generated linux-schema.json
+   keep/restore; stash@{0} pop-or-drop.
+3. Real audio output: cpal zero-gain counters spike-proven;
+   unmute/unity-gain is a product decision. Production
+   streaming per v19 design doc in progress.md (single-process
+   PTS master ready; needs PTS queue for out-clock gating,
+   child-pid registry for BOTH dual children or single-proc
+   standard, buffer reclaim only if gpui exposes it).
+4. ErrorBoundary needs an upstream gpui facility (none in
+   0.13 sources searched).
+'''
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/INDEX.md', 'w') as f:
+    f.write(index)
+print('INDEX.md written, lines:', index.count(chr(10)))
+PY
+INDEX.md written, lines: 129
+> build · muse-ember-1.1-free
+[0m$ [0mpython3 - <<'PY'
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md', 'a') as f:
+    f.write('- 07:01:43 — Regression sweep shots final-main/components/settings/queue/timeline/video/pdf/office taken on build70e (load 1.92->2.07, temp 20.0C start/end). Visual verdicts: NO regressions vs earlier shots (main media list, components Batch8 top, settings switches+bridge fallback, queue rows, timeline stage+stream continuing across tabs (decoded 2450 cumulative), PDF page1+thumbs, office panel scrolled). 80-video-audioclock2.png FINAL (probe gate): decoded 1602 @ 26.2fps, displayed 1235, blank 233, probe drift -587ms [0,+629], outdrift +760ms, held/dropped 0 — out-gate attempt measured negative (starved latest-only pending), probe gate retained, PTS queue documented as production requirement.\n')
+    f.write('- 07:02:43 — Full cargo test suite: 5 passed / 0 failed (all bridge mock tests; suite = bridge only). One residual orphan ffmpeg (390726) after app SIGTERM at sweep end SIGKILLed — PDEATHSIG race on respawn (same class as 06:27; logged). INDEX.md created (108 screenshots mapped, directives v4-v21 listed, counts, backend inventory, supervised items). **v21 ITEM 4 report appended; loop complete pending PM/user audit.**\n')
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/progress.md', 'a') as f:
+    f.write('- 2026-12-10 07:02:43 — Sweep clean (no visual regressions;\n  load/temp logged), tests 5/5, INDEX.md written (108 shots\n  mapped). Audio-clock: out-gate measured negative, probe\n  gate retained with outdrift display.\n')
+print('ok')
+PY
+python3 - <<'PY'
+p = '/home/niraj/Documents/compressO/docs/gpui-migration/progress.md'
+report = '''
+## Morning report — v21 update (2026-12-10 07:02, sweep + INDEX)
+
+| Item | Status | Evidence |
+|---|---|---|
+| 1 Audio-position master clock | DONE (measured; gate stays probe) | cpal OUT_FRAMES/device-rate now drives segment-relative out position (epoch-aligned at loop wrap) displayed as outdrift. 80-video-audioclock2.png FINAL (probe gate): 1602 @ 26.2fps, displayed 1235, blank 233, probe drift -587ms [0,+629], outdrift +760ms, held/dropped 0. Out-position GATING was attempted and measured negative: displayed collapsed to 158 (held 1275/dropped 1097) because latest-only pending always runs ahead of the realtime out clock — production needs a PTS queue (present nearest-to-clock, drop behind-clock), documented in code + design doc. Probe-vs-out skew ~1.0-1.3s = pipe/ring buffering. Muted, no sync claim. |
+| 2 PDF multipage distinct | DONE | 81-pdf-pages-distinct.png: sidebar thumbnails per rendered page (34px gs renders), distinct main renders visited per page, Page 1 retained 480px after Page2@420/Page3 visits (per-page zoom). Live hayro pair still blocked-documented (user-supervised Tauri run; no Tauri build). |
+| 3 Regression sweep | DONE (no regressions) | cargo test full suite 5/5 pass. Fresh final-*.png for all 8 surfaces (main/components/settings/queue/timeline/video/pdf/office) on build70e: layouts match earlier shots (only additions: Batch8 section, Snap/Simulate-quit buttons, outdrift in stats). Load 1.92->2.07, temp 20.0C start/end. One residual orphan ffmpeg after final SIGTERM (respawn race vs PDEATHSIG, SIGKILLed; same class as 06:27 note). |
+| 4 INDEX + this report | DONE | docs/gpui-migration/INDEX.md: all 108 screenshots mapped, directives v4-v21 (plus overnight v1-v3) listed, counts, backend inventory, supervised items. |
+
+Counts unchanged: FULL 49/54, PARTIAL 4, PLACEHOLDER 1,
+BLOCKED 0. Backend unchanged (v8 renderPdfPage + generated
+schema only; no commits).
+
+### Remaining supervised items (final list for the user)
+1. Live hayro Tauri run (supervised full build+run exercises
+   renderPdfPage end-to-end; gpui client mock-tested 5/5).
+2. Schema/stash decisions (linux-schema.json keep/restore;
+   stash@{0} pop-or-drop — do not pop blindly).
+3. Real audio output: cpal zero-gain counters proven;
+   unmute is a product decision. Production streaming per
+   v19 design doc + v21 queue requirement; register both
+   child pids or standardize single-process.
+4. ErrorBoundary needs upstream gpui facility (none in
+   0.13 sources searched, v15).
+'''
+with open(p, 'a') as f:
+    f.write(report)
+print('v21 report appended')
+PY
+export PATH="$HOME/.cargo/bin:$PATH"; git diff --stat; ls docs/gpui-migration/INDEX.md; ps -eo pid,cmd | grep -E "compresso-gpu[i]|compresso_ffmpe[g]" | head -3; echo final-clean-check
+ok
+v21 report appended
+ src-tauri/gen/schemas/linux-schema.json | 42 +++++++++++++++++++++++++++++++++
+ src-tauri/src/sys/cli_ops.rs            | 38 +++++++++++++++++++++++++++++
+ src-tauri/src/sys/cli_server.rs         | 16 +++++++++++++
+ 3 files changed, 96 insertions(+)
+docs/gpui-migration/INDEX.md
+final-clean-check
+> build · muse-ember-1.1-free
+v21 loop complete — checkpointed in `/home/niraj/Documents/compressO/docs/gpui-migration/progress.md` and `pm-ledger.md`, with `INDEX.md` created. Stopping for PM audit.
+
+**Results**
+
+1. **Audio-position master clock — measured, gate stays on probe** — cpal out-position (segment-epoch-aligned) is now computed/displayed as `outdrift`. `80-video-audioclock2.png` (final): 1602 frames @ 26.2 fps, probe drift −587ms [0,+629], **outdrift +760ms**, held/dropped 0. Crucially, I first *tried* gating presentation on the out-position clock: it starved (displayed 158, held 1275, dropped 1097) because latest-only pending always runs ahead of the realtime clock — a measured negative result, documented in code. Production needs a PTS queue (present nearest-to-clock, drop behind-clock); the probe-vs-out skew (~1.0–1.3s) is pipe/ring buffering. Muted throughout, no sync claim.
+2. **PDF distinct multipage PASS** — `81-pdf-pages-distinct.png`: sidebar thumbnails for every rendered page, distinct main renders visited per page, Page 1 retained 480px after Page 2@420 and Page 3 visits. Live hayro pair remains blocked-documented (no Tauri build).
+3. **Regression sweep PASS** — full `cargo test`: **5/5**. Fresh `final-*.png` for all eight surfaces (main/components/settings/queue/timeline/video/pdf/office) on the final binary: **no visual regressions** vs earlier shots (only intended additions). Load 1.92→2.07, temp 20.0°C start/end. One residual orphan ffmpeg after the final SIGTERM (same respawn-race class as 06:27) was SIGKILLed and logged honestly.
+4. **INDEX.md + final report DONE** — all 108 screenshots mapped to what they prove, directives v4–v21 listed, counts/backend inventory/supervised items collected in `docs/gpui-migration/INDEX.md`; morning report v21 appended to `progress.md`.
+
+**Counts unchanged**: FULL 49/54 (91%), PARTIAL 4, PLACEHOLDER 1, BLOCKED 0. Backend diff unchanged (v8 `renderPdfPage` + generated schema). No commits, no strays.

@@ -1,0 +1,1448 @@
+[0m
+> build · muse-ember-1.1-free
+Checking shared state first — whether the original session has already begun v16.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; echo ---PS; ps -eo pid,etime,cmd | grep -E "cargo|compresso-gpui|compresso_ffmpeg" | grep -v grep | head -6; echo ---SCREENS; ls -lt docs/gpui-migration/screens/after/ | head -5; echo ---MTIMES; stat -c '%y %n' gpui-app/src/components.rs gpui-app/src/stream.rs gpui-app/src/main.rs gpui-app/target/debug/compresso-gpui-spike 2>/dev/null; echo ---GIT; git status --short; echo ---LEDGER-TAIL; tail -n 3 docs/gpui-migration/pm-ledger.md
+2026-12-10 05:15:32
+---PS
+---SCREENS
+total 11612
+-rw-r--r-- 1 niraj niraj 174568 Dec 10 05:05 59-video-1080p.png
+-rw-r--r-- 1 niraj niraj 197305 Dec 10 05:04 56b-animatednumber-lag.png
+-rw-r--r-- 1 niraj niraj 196988 Dec 10 05:04 58-errorboundary.png
+-rw-r--r-- 1 niraj niraj 192341 Dec 10 05:04 57-scrollshadow.png
+---MTIMES
+2026-12-10 05:01:22.311878032 +0545 gpui-app/src/components.rs
+2026-12-10 05:01:29.991990631 +0545 gpui-app/src/stream.rs
+2026-12-10 05:01:00.899563372 +0545 gpui-app/src/main.rs
+2026-12-10 05:02:27.832834426 +0545 gpui-app/target/debug/compresso-gpui-spike
+---GIT
+ M src-tauri/gen/schemas/linux-schema.json
+ M src-tauri/src/sys/cli_ops.rs
+ M src-tauri/src/sys/cli_server.rs
+?? docs/gpui-migration/
+?? gpui-app/
+---LEDGER-TAIL
+- 05:04:19 — 58-errorboundary.png: tripped state with honest label "(simulated; no kit boundary facility — v15 search)". Search evidence: 0 hits for errorboundary/error_boundary in gpui-fast+gpui-component+gpui-base; catch_unwind only internal (app drop/text). **Item 3 DONE as documented-blocker: stays PARTIAL (simulated).**
+- 05:05:56 — 59-video-1080p.png: 60s run, Play 05:04:54 on stream1080.mp4 (active_clip verified in ps: both bundled-ffmpeg workers show -i /tmp/opencode/vf/stream1080.mp4). Stats: decoded 4865 @ 79.7 fps sustained (vs 90.2 fps for 320p source in shot 49 — 1080p decode+scale cost), displayed 1206 polls, blank 10, audio 23.2s video 22.7s drift -501ms, held 19 dropped 10. Worker scale filter remains 320:180 (texture size unchanged; measured cost is 1080p SOURCE decode). Muted, visual-only, no audio/sync claim. **Item 4 PASS.**
+- 05:06:14 — App killed (303787); no strays. git diff UNCHANGED (96 insertions, v8+schema). gpui-app lockfile +5 tree-sitter crates (PM-authorized feature, gpui-app only). Screens 54-59 + 55a/55b/56b filed. **v15 ITEM 5 report appended to progress.md; loop complete pending PM/user audit.**
+> build · muse-ember-1.1-free
+Original hasn't started v16 (sources still at v15 builds). This fork takes over. Researching the four APIs needed: scale transform, clipboard, IconName variants, Scrollable handle, and stream frame-dimension sites.
+[0m$ [0mecho ---CLIPBOARD; grep -rn "fn write_to_clipboard\|fn clipboard(" ~/.cargo/registry/src/index.crates.io-*/gpui-fast-0.1.22/src/app.rs ~/.cargo/registry/src/index.crates.io-*/gpui-fast-0.1.22/src/window.rs 2>/dev/null | head -6; echo ---SCROLLABLE; sed -n '60,140p' ~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src/scroll/scrollable.rs; echo ---STREAM-DIMS; grep -n "FRAME_W\|FRAME_H\|Frame::new\|frame_bytes\|chunks_exact\|read_exact" gpui-app/src/stream.rs | head -20
+---CLIPBOARD
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs:2129:    pub fn write_to_clipboard(&self, item: ClipboardItem) {
+---SCROLLABLE
+    fn overflow_y_scrollbar(self) -> Scrollable<Self> {
+        Scrollable::new(self, ScrollbarAxis::Vertical)
+    }
+}
+
+/// A scrollable element wrapper that renders the original element as the scroll area and overlays scrollbars.
+#[derive(IntoElement)]
+pub struct Scrollable<E: InteractiveElement + Styled + ParentElement + Element> {
+    id: ElementId,
+    element: E,
+    axis: ScrollbarAxis,
+    scroll_bounce: Option<bool>,
+}
+
+impl<E> Scrollable<E>
+where
+    E: InteractiveElement + Styled + ParentElement + Element,
+{
+    #[track_caller]
+    fn new(element: E, axis: impl Into<ScrollbarAxis>) -> Self {
+        Self {
+            id: caller_id(),
+            element,
+            axis: axis.into(),
+            scroll_bounce: None,
+        }
+    }
+
+    /// Set a specific element id, default is the [`std::panic::Location::caller`].
+    ///
+    /// Only needed when one call site creates several scrollables, which would
+    /// otherwise share a single scroll position.
+    pub fn id(mut self, id: impl Into<ElementId>) -> Self {
+        self.id = id.into();
+        self
+    }
+
+    /// Bounce at the vertical boundaries. On by default on iOS, Android and
+    /// macOS, off elsewhere; horizontal-only areas do not bounce.
+    pub fn scroll_bounce(mut self, enabled: bool) -> Self {
+        self.scroll_bounce = Some(enabled);
+        self
+    }
+}
+
+impl<E> Styled for Scrollable<E>
+where
+    E: InteractiveElement + Styled + ParentElement + Element,
+{
+    fn style(&mut self) -> &mut StyleRefinement {
+        self.element.style()
+    }
+}
+
+impl<E> ParentElement for Scrollable<E>
+where
+    E: InteractiveElement + Styled + ParentElement + Element,
+{
+    fn extend(&mut self, elements: impl IntoIterator<Item = gpui::AnyElement>) {
+        self.element.extend(elements)
+    }
+}
+
+impl<E> InteractiveElement for Scrollable<E>
+where
+    E: InteractiveElement + Styled + ParentElement + Element,
+{
+    fn interactivity(&mut self) -> &mut gpui::Interactivity {
+        self.element.interactivity()
+    }
+
+    fn track_focus(mut self, focus: &gpui::FocusHandle) -> Self {
+        self.element = self.element.track_focus(focus);
+        self
+    }
+}
+
+impl<E> RenderOnce for Scrollable<E>
+where
+    E: InteractiveElement + Styled + ParentElement + Element + 'static,
+{
+---STREAM-DIMS
+33:pub const FRAME_W: u32 = 320;
+34:pub const FRAME_H: u32 = 180;
+35:const FRAME_BYTES: usize = (FRAME_W * FRAME_H * 3) as usize;
+74:/// the worker still scales frames to FRAME_W x FRAME_H (the decode
+99:            &format!("scale={FRAME_W}:{FRAME_H}"),
+206:    // which timed only read_exact and inflated to 1000s of fps).
+288:            match stdout.read_exact(&mut buf) {
+310:            for px in buf.chunks_exact(3) {
+313:            let buffer = image::RgbaImage::from_raw(FRAME_W, FRAME_H, rgba)
+315:            let image = std::sync::Arc::new(RenderImage::new(vec![image::Frame::new(buffer)]));
+486:    for row in rgb.chunks_exact((w * 3) as usize) {
+[0m$ [0mecho ---SCALE; grep -rn "fn scale(" ~/.cargo/registry/src/index.crates.io-*/gpui-fast-0.1.22/src/elements/div.rs ~/.cargo/registry/src/index.crates.io-*/gpui-fast-0.1.22/src/style.rs 2>/dev/null | head -5; grep -rn "\.scale(" ~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src --include="*.rs" | grep -v test | head -5; echo ---EASING; grep -n "pub fn easing\|fn easing" ~/.cargo/registry/src/index.crates.io-*/gpui-fast-0.1.22/src/elements/animation.rs | head -4; echo ---ICONS; grep -rn "Copy\|Check" ~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src/assets.rs 2>/dev/null | head -8; grep -rln "enum IconName" ~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src ~/.cargo/registry/src/index.crates.io-*/gpui-kit-0.13.0/src 2>/dev/null | head -3
+---SCALE
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/tag.rs:36:                    color.scale(950).opacity(0.5)
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/tag.rs:38:                    color.scale(50)
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/tag.rs:55:                    color.scale(800).opacity(0.5)
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/tag.rs:57:                    color.scale(200)
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/tag.rs:110:                    color.scale(300)
+---EASING
+---ICONS
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/icon.rs
+> build · muse-ember-1.1-free
+Scrollable exposes no offset handle (manual wheel-tracking may be the dynamic route). Checking the remaining APIs: element scale, IconName Copy/Check, clipboard constructor, scroll-wheel events, and stream buffer sites.
+[0m$ [0msed -n '275,330p' gpui-app/src/stream.rs; echo ---TIMELINE-IMG; grep -n "stream_frame\|RenderImage\|img(" gpui-app/src/timeline.rs | head -10; grep -n "FRAME_BYTES\|vec!\[0" gpui-app/src/stream.rs | head -6
+start_secs = s;
+                        audio_stop.store(true, Ordering::SeqCst); let _ = audio_handle.join(); let _ = child.kill();
+                        let _ = child.wait();
+                        continue 'spawn;
+                    }
+                    Ok(StreamCtrl::Pause) => continue 'read,
+                    Ok(StreamCtrl::Stop) | Err(_) => {
+                        audio_stop.store(true, Ordering::SeqCst); let _ = audio_handle.join(); let _ = child.kill();
+                        return;
+                    }
+                }
+                continue 'read;
+            }
+            match stdout.read_exact(&mut buf) {
+                Ok(()) => {}
+                Err(_) => {
+                    // EOF (or pipe error): loop the clip from 0.
+                    audio_stop.store(true, Ordering::SeqCst); let _ = audio_handle.join(); let _ = child.kill();
+                    let _ = child.wait();
+                    start_secs = 0.0;
+                    continue 'spawn;
+                }
+            }
+            decoded += 1;
+            seg_decoded += 1;
+            seg_decoded_shared.store(seg_decoded, Ordering::SeqCst);
+            let fps = decoded as f64 / wall_start.elapsed().as_secs_f64().max(1e-9);
+            let audio_secs = audio_samples.load(Ordering::SeqCst) as f64 / AUDIO_SR as f64;
+            let drift_ms = (audio_secs - seg_decoded as f64 / CLIP_FPS) * 1000.0;
+            // Pre-decoded texture (v9 fix): RGB24 -> BGRA buffer ->
+            // image::Frame -> RenderImage. gpui RenderImage data is
+            // BGRA (its decoder swaps RGBA->BGRA); feeding RGBA here
+            // swapped R/B on screen (first v9 shots) — so build BGRA.
+            // No PNG encode/decode race on the presentation side.
+            let mut rgba: Vec<u8> = Vec::with_capacity(FRAME_BYTES / 3 * 4);
+            for px in buf.chunks_exact(3) {
+                rgba.extend_from_slice(&[px[2], px[1], px[0], 255]);
+            }
+            let buffer = image::RgbaImage::from_raw(FRAME_W, FRAME_H, rgba)
+                .expect("frame buffer size matches 320x180");
+            let image = std::sync::Arc::new(RenderImage::new(vec![image::Frame::new(buffer)]));
+            if tx
+                .send(StreamMsg::Frame {
+                    image,
+                    decoded,
+                    decode_fps: fps,
+                    audio_secs,
+                    drift_ms,
+                    pts_secs: seg_decoded as f64 / CLIP_FPS,
+                })
+                .is_err()
+            {
+                audio_stop.store(true, Ordering::SeqCst); let _ = audio_handle.join(); let _ = child.kill();
+                return;
+            }
+        }
+---TIMELINE-IMG
+31://! `img(PathBuf)` by playhead fraction (see progress.md).
+461:        "Streaming prototype — bundled ffmpeg pipe -> pre-decoded RenderImage textures (decoded {} frames @ {:.1} fps sustained, displayed {} polls, blank {} polls{}, audio {:.1}s video {:.1}s drift {:+.0}ms held {} dropped {} master-clock visual-only muted)",
+521:    if let Some(frame) = &view.stream_frame {
+525:        stream_div = stream_div.child(img(frame.clone()).w(px(320.0)).h(px(180.0)));
+550:                .child(img(view.video_frames[idx].clone()).w(px(320.0))),
+35:const FRAME_BYTES: usize = (FRAME_W * FRAME_H * 3) as usize;
+156:        let mut chunk = vec![0u8; 16384];
+250:        let mut buf = vec![0u8; FRAME_BYTES];
+309:            let mut rgba: Vec<u8> = Vec::with_capacity(FRAME_BYTES / 3 * 4);
+490:    let mut zlib: Vec<u8> = vec![0x78, 0x01];
+[0m$ [0mecho ---SCALE2; grep -rn "pub fn scale" ~/.cargo/registry/src/index.crates.io-*/gpui-fast-0.1.22/src --include="*.rs" | head -6; grep -rn "fn scale" ~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src/lib.rs ~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src/styled.rs 2>/dev/null | head -5; echo ---ICONVAR; grep -n "Copy\|Check\|CopyCheck" ~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src/icon.rs | head -8; echo ---CLIPCTOR; grep -rn "fn new_string" ~/.cargo/registry/src/index.crates.io-*/gpui-fast-0.1.22/src --include="*.rs" | head -4; echo ---WHEEL; grep -rn "fn on_scroll_wheel\|struct ScrollWheelEvent" ~/.cargo/registry/src/index.crates.io-*/gpui-fast-0.1.22/src --include="*.rs" | head -6
+---SCALE2
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/geometry.rs:203:    pub fn scale(&self, factor: f32) -> Point<ScaledPixels> {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/geometry.rs:498:    pub fn scale(&self, factor: f32) -> Size<ScaledPixels> {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/geometry.rs:1730:    pub fn scale(&self, factor: f32) -> Bounds<ScaledPixels> {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/geometry.rs:2177:    pub fn scale(&self, factor: f32) -> Edges<ScaledPixels> {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/geometry.rs:2524:    pub fn scale(&self, factor: f32) -> Corners<ScaledPixels> {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/geometry.rs:2927:    pub fn scale(&self, factor: f32) -> ScaledPixels {
+---ICONVAR
+406:                drawn_path(Icon::new(IconName::Check), cx),
+407:                IconName::Check.path()
+416:                [search.to_string(), IconName::Check.path().to_string()]
+---CLIPCTOR
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform.rs:3355:    pub fn new_string(text: String) -> Self {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform.rs:3362:    pub fn new_string_with_metadata(text: String, metadata: String) -> Self {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/platform.rs:3372:    pub fn new_string_with_json_metadata<T: Serialize>(text: String, metadata: T) -> Self {
+---WHEEL
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/elements/div.rs:401:    pub fn on_scroll_wheel(
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/elements/div.rs:1094:    fn on_scroll_wheel(
+> build · muse-ember-1.1-free
+No element-scale API (ImpactPop will pop via text-size/bob), clipboard + IconName::Check confirmed, Scrollable exposes no handle (dynamic route = manual wheel-tracked offset). Reading exact stream.rs segments to edit, then checkpointing.
+[0m$ [0msed -n '28,40p' gpui-app/src/stream.rs; echo ---SPAWN; sed -n '86,112p' gpui-app/src/stream.rs; echo ---BUF; sed -n '242,256p' gpui-app/src/stream.rs; echo ---TOPIMPORTS; sed -n '1,45p' gpui-app/src/components.rs | grep -n "use gpui_kit" | head -20
+use std::time::{Duration, Instant};
+
+use crate::AppView;
+
+pub const CLIP: &str = "/tmp/opencode/vf/stream60.mp4";
+pub const FRAME_W: u32 = 320;
+pub const FRAME_H: u32 = 180;
+const FRAME_BYTES: usize = (FRAME_W * FRAME_H * 3) as usize;
+const CLIP_SECS: f64 = 60.0;
+const AUDIO_SR: u64 = 48000;
+const CLIP_FPS: f64 = 24.0;
+
+pub enum StreamCtrl {
+---SPAWN
+    std::process::Command::new(ff)
+        .args([
+            "-v",
+            "error",
+            "-ss",
+            &format!("{start_secs:.2}"),
+            "-i",
+            &active_clip(),
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "rgb24",
+            "-vf",
+            &format!("scale={FRAME_W}:{FRAME_H}"),
+            "-",
+        ])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+}
+
+fn spawn_ffmpeg_audio(ff: &std::path::Path, start_secs: f64) -> std::io::Result<std::process::Child> {
+    std::process::Command::new(ff)
+        .args([
+            "-v",
+            "error",
+            "-ss",
+---BUF
+            let samples = audio_samples.clone();
+            let stop = audio_stop.clone();
+            let pf = audio_paused.clone();
+            let seg = seg_decoded_shared.clone();
+            let ff2 = ff.clone();
+            std::thread::spawn(move || audio_loop(ff2, start_secs, samples, stop, pf, seg))
+        };
+        let mut seg_decoded: u64 = 0;
+        let mut buf = vec![0u8; FRAME_BYTES];
+        'read: loop {
+            // Non-blocking control poll before each frame.
+            match ctrl_rx.try_recv() {
+                Ok(StreamCtrl::Pause) => paused = true,
+                Ok(StreamCtrl::Resume) => paused = false,
+                Ok(StreamCtrl::Restart(s)) => {
+---TOPIMPORTS
+9:use gpui_kit::assets::IconName;
+10:use gpui_kit::component::accordion::Accordion;
+11:use gpui_kit::component::collapsible::Collapsible;
+12:use gpui_kit::component::Icon;
+13:use gpui_kit::component::input::Editor;
+14:use gpui_kit::component::link::Link;
+15:use gpui_kit::component::text::TextView;
+16:use gpui_kit::component::Sizable;
+17:use gpui_kit::AnimationExt;
+18:use gpui_kit::component::chart::{LineChart, PieChart};
+19:use gpui_kit::component::input::NumberInput;
+20:use gpui_kit::component::input::Textarea;
+21:use gpui_kit::component::time_field::TimeField;
+22:use gpui_kit::component::calendar::Calendar;
+23:use gpui_kit::component::chart::BarChart;
+24:use gpui_kit::component::menu::{ContextMenuExt, DropdownMenu, PopupMenuItem};
+25:use gpui_kit::component::pagination::Pagination;
+26:use gpui_kit::component::color_picker::ColorPicker;
+27:use gpui_kit::component::combobox::Combobox;
+28:use gpui_kit::component::date_picker::DatePicker;
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "pop-btn" gpui-app/src/components.rs; sed -n "$(grep -n 'pop-btn' gpui-app/src/components.rs | cut -d: -f1 | head -1)p" gpui-app/src/components.rs; N=$(grep -n 'pop-btn' gpui-app/src/components.rs | cut -d: -f1 | head -1); sed -n "$((N-14)),$((N+4))p" gpui-app/src/components.rs; python3 - <<'PY'
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md', 'a') as f:
+    f.write('- 05:15 — v16 fork takeover verified (original paused; sources at v15 build64, screens end 59). This fork executes v16.\n')
+    f.write('- 05:16 — Research: (a) NO element scale API on Div in gpui-fast (only geometry ScaledPixels types) — ImpactPop will pop via text_size+mt bob+opacity in animator. (b) ClipboardItem::new_string + App::write_to_clipboard exist; IconName::Check exists (Copy to verify at compile). (c) gpui-component Scrollable exposes NO scroll handle/offset (fields: id/element/axis/scroll_bounce only) — dynamic ScrollShadow via manual on_scroll_wheel-tracked offset instead (Div::on_scroll_wheel exists, div.rs:401). (d) Stream native: FRAME_W/H sites are spawn scale arg, buf alloc, BGRA convert, from_raw — all in worker; frame_dims() switch + conditional -vf. Build65 batch next.\n')
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/progress.md', 'a') as f:
+    f.write('- 2026-12-10 05:15 — v16 begins (fork takeover verified).\n  Research: no Div scale API (ImpactPop via text-size\n  pop), no Scrollable offset handle (manual wheel-tracked\n  dynamic ScrollShadow), native-texture via frame_dims().\n')
+print('ok')
+PY
+594:                        .child(Button::new("pop-btn").label("Pop!").on_click(cx.listener(|this, _e, _w, cx| {
+778:                                .trigger(Button::new("batch-pop-btn").label("Open popover"))
+                        .child(Button::new("pop-btn").label("Pop!").on_click(cx.listener(|this, _e, _w, cx| {
+                        .open(view.toggle_open)
+                        .content(Label::new("ToggleSection content")),
+                )
+                .child(
+                    div().flex().flex_row().items_center().gap_1()
+                        .child(
+                            div()
+                                .with_animation(
+                                    ("pop", view.pop_count),
+                                    gpui_kit::Animation::new(std::time::Duration::from_millis(200)),
+                                    |el, delta| el.opacity(delta),
+                                )
+                                .child(Label::new(format!("ImpactPop x{}", view.pop_count))),
+                        )
+                        .child(Button::new("pop-btn").label("Pop!").on_click(cx.listener(|this, _e, _w, cx| {
+                            this.pop_count = this.pop_count.wrapping_add(1);
+                            cx.notify();
+                        }))),
+                ),
+ok
+> build · muse-ember-1.1-free
+Applying the v16 edit batch: AppView fields first.
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -184,8 +184,16 @@
+     pub glide_from: f32,
+     pub glide_seq: u32,
+     pub anim_from: f32,
+     pub anim_tween_seq: u32,
++    // AnimatedLabel slide + UnitSwitch thumb + Code chip + ScrollShadow (v16)
++    pub anim_label_idx: usize,
++    pub al_from: f32,
++    pub al_seq: u32,
++    pub unit_from: f32,
++    pub unit_seq: u32,
++    pub code_copied: bool,
++    pub ss_offset: f32,
+     /// Real gpui-component Select state for the components proof page
+     /// (choices list). Selection read back via selected_value() in render.
+     pub choice_select: Entity<SelectState<Vec<String>>>,
+     /// Real Select state for the main screen's Extension control.
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -379,8 +379,15 @@
+             glide_from: 0.0,
+             glide_seq: 0,
+             anim_from: 0.0,
+             anim_tween_seq: 0,
++            anim_label_idx: 0,
++            al_from: 0.0,
++            al_seq: 0,
++            unit_from: 0.0,
++            unit_seq: 0,
++            code_copied: false,
++            ss_offset: 0.0,
+             choice_select,
+             extension_select,
+             progress: 35.0,
+             files: vec![
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/components.rs
+Index: gpui-app/src/components.rs
+===================================================================
+--- gpui-app/src/components.rs
++++ gpui-app/src/components.rs
+@@ -14,8 +14,12 @@
+ use gpui_kit::component::link::Link;
+ use gpui_kit::component::text::TextView;
+ use gpui_kit::component::Sizable;
+ use gpui_kit::AnimationExt;
++
++/// ScrollShadow spike box: 12 lines in a 96px viewport
++/// (~24px/line measured from renders) -> max manual offset.
++const SS_MAX_OFF: f32 = 192.0;
+ use gpui_kit::component::chart::{LineChart, PieChart};
+ use gpui_kit::component::input::NumberInput;
+ use gpui_kit::component::input::Textarea;
+ use gpui_kit::component::time_field::TimeField;
+
+[0m← [0mEdit gpui-app/src/components.rs
+Index: gpui-app/src/components.rs
+===================================================================
+--- gpui-app/src/components.rs
++++ gpui-app/src/components.rs
+@@ -450,15 +450,40 @@
+                     cx.notify();
+                 })))
+                 .child(Label::new("AnimatedNumber (tweens on change)"))
+                 .child(
+-                    div()
+-                        .with_animation(
+-                            "anim-label",
+-                            gpui_kit::Animation::new(std::time::Duration::from_millis(1200)).repeat(),
+-                            |el, delta| el.opacity(0.35 + 0.65 * delta),
++                    div().flex().flex_row().items_center().gap_2()
++                        .child(
++                            div().w(px(120.0)).h(px(24.0)).overflow_hidden()
++                                .child(
++                                    div().flex().flex_col()
++                                        .with_animation(
++                                            ("animlabel", view.al_seq),
++                                            gpui_kit::Animation::new(std::time::Duration::from_millis(350)),
++                                            {
++                                                let from = view.al_from;
++                                                let to = view.anim_label_idx as f32 * 24.0;
++                                                move |el, delta| el.mt(px(-(from + (to - from) * delta)))
++                                            },
++                                        )
++                                        .children(
++                                            ["Ready", "Compressing", "Done", "Saved"]
++                                                .iter()
++                                                .map(|t| {
++                                                    div().h(px(24.0)).flex().items_center()
++                                                        .child(Label::new(*t))
++                                                        .into_any_element()
++                                                }),
++                                        ),
++                                ),
+                         )
+-                        .child(Label::new("AnimatedLabel (pulsing)")),
++                        .child(Button::new("animlabel-next").label("Next").on_click(cx.listener(|this, _e, _w, cx| {
++                            this.al_from = this.anim_label_idx as f32 * 24.0;
++                            this.anim_label_idx = (this.anim_label_idx + 1) % 4;
++                            this.al_seq = this.al_seq.wrapping_add(1);
++                            cx.notify();
++                        })))
++                        .child(Label::new("AnimatedLabel (slides on change)")),
+                 ),
+         )
+         .child(
+             div().flex().flex_row().items_center().gap_2()
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/components.rs
+Index: gpui-app/src/components.rs
+===================================================================
+--- gpui-app/src/components.rs
++++ gpui-app/src/components.rs
+@@ -611,13 +611,21 @@
+                 )
+                 .child(
+                     div().flex().flex_row().items_center().gap_1()
+                         .child(
+-                            div()
++                            div().bg(gpui_kit::hsla(0.0, 0.0, 0.16, 1.0)).rounded(px(12.0)).px(px(8.0)).py(px(2.0))
+                                 .with_animation(
+                                     ("pop", view.pop_count),
+-                                    gpui_kit::Animation::new(std::time::Duration::from_millis(200)),
+-                                    |el, delta| el.opacity(delta),
++                                    gpui_kit::Animation::new(std::time::Duration::from_millis(350)),
++                                    |el, delta| {
++                                        // No element-scale API on Div in gpui-fast
++                                        // (geometry types only) — pop via text-size
++                                        // swell + upward bob + opacity settle.
++                                        let pop = (delta * std::f32::consts::PI).sin();
++                                        el.opacity(0.5 + 0.5 * delta)
++                                            .text_size(px(14.0 + 6.0 * pop))
++                                            .mt(px(-3.0 * pop))
++                                    },
+                                 )
+                                 .child(Label::new(format!("ImpactPop x{}", view.pop_count))),
+                         )
+                         .child(Button::new("pop-btn").label("Pop!").on_click(cx.listener(|this, _e, _w, cx| {
+
+[0m← [0mEdit gpui-app/src/components.rs
+Index: gpui-app/src/components.rs
+===================================================================
+--- gpui-app/src/components.rs
++++ gpui-app/src/components.rs
+@@ -493,21 +493,51 @@
+                         .tooltip("InfoTooltip: conversions run on the bundled ffmpeg (spike)"),
+                 )
+                 .child(Label::new("InfoTooltip (hover the i)"))
+                 .child(
+-                    Button::new("unit-mb").label("MB").on_click(cx.listener(|this, _e, _w, cx| {
+-                        this.unit_mb = true;
+-                        cx.notify();
+-                    })),
++                    div().relative().w(px(160.0)).h(px(28.0)).border_1()
++                        .border_color(gpui_kit::hsla(0.0, 0.0, 0.3, 1.0))
++                        .rounded(px(14.0)).overflow_hidden()
++                        .child(
++                            div().absolute().top(px(0.0)).left(px(0.0)).w(px(80.0)).h_full()
++                                .rounded(px(12.0))
++                                .bg(gpui_kit::hsla(0.075, 1.0, 0.52, 1.0))
++                                .with_animation(
++                                    ("unit", view.unit_seq),
++                                    gpui_kit::Animation::new(std::time::Duration::from_millis(250)),
++                                    {
++                                        let from = view.unit_from;
++                                        let to = if view.unit_mb { 0.0 } else { 80.0 };
++                                        move |el, delta| el.ml(px(from + (to - from) * delta))
++                                    },
++                                ),
++                        )
++                        .child(
++                            div().flex().flex_row().h_full()
++                                .child(
++                                    div().w(px(80.0)).h_full().flex().items_center().justify_center()
++                                        .on_mouse_down(MouseButton::Left, cx.listener(|this, _e: &MouseDownEvent, _w, cx| {
++                                            this.unit_from = if this.unit_mb { 0.0 } else { 80.0 };
++                                            this.unit_mb = true;
++                                            this.unit_seq = this.unit_seq.wrapping_add(1);
++                                            cx.notify();
++                                        }))
++                                        .child(Label::new("MB")),
++                                )
++                                .child(
++                                    div().w(px(80.0)).h_full().flex().items_center().justify_center()
++                                        .on_mouse_down(MouseButton::Left, cx.listener(|this, _e: &MouseDownEvent, _w, cx| {
++                                            this.unit_from = if this.unit_mb { 0.0 } else { 80.0 };
++                                            this.unit_mb = false;
++                                            this.unit_seq = this.unit_seq.wrapping_add(1);
++                                            cx.notify();
++                                        }))
++                                        .child(Label::new("KB")),
++                                ),
++                        ),
+                 )
+-                .child(
+-                    Button::new("unit-kb").label("KB").on_click(cx.listener(|this, _e, _w, cx| {
+-                        this.unit_mb = false;
+-                        cx.notify();
+-                    })),
+-                )
+                 .child(Label::new(format!(
+-                    "UnitSwitch (substitute): {}B",
++                    "UnitSwitch (animated): {}B",
+                     if view.unit_mb { "M" } else { "K" }
+                 )))
+                 .child(Label::new("Compress:"))
+                 .child(Kbd::label("Ctrl+Enter"))
+
+> build · muse-ember-1.1-free
+Now the Code chip with real copy, and the dynamic ScrollShadow rewrite.
+[0m← [0mEdit gpui-app/src/components.rs
+Index: gpui-app/src/components.rs
+===================================================================
+--- gpui-app/src/components.rs
++++ gpui-app/src/components.rs
+@@ -595,12 +595,25 @@
+                         ),
+                 )
+                 .child(
+                     div().flex().flex_col().gap_1()
+-                        .child(Label::new("Code chip (substitute):"))
++                        .child(Label::new("Code (inline chip + copy):"))
+                         .child(
+-                            div().bg(gpui_kit::hsla(0.0, 0.0, 0.12, 1.0)).rounded(px(4.0)).px(px(6.0)).py(px(2.0))
+-                                .child(Label::new("let x = 42;")),
++                            div().flex().flex_row().items_center().gap_1()
++                                .bg(gpui_kit::hsla(0.0, 0.0, 0.12, 1.0)).rounded(px(4.0)).px(px(6.0)).py(px(2.0))
++                                .child(Label::new("let x = 42;").font_family("monospace"))
++                                .child(
++                                    Button::new("code-copy")
++                                        .icon(if view.code_copied { IconName::Check } else { IconName::Copy })
++                                        .on_click(cx.listener(|this, _e, _w, cx| {
++                                            cx.write_to_clipboard(
++                                                gpui_kit::ClipboardItem::new_string("let x = 42;".to_string()),
++                                            );
++                                            this.code_copied = true;
++                                            cx.notify();
++                                        })),
++                                )
++                                .child(Label::new(if view.code_copied { "copied" } else { "" })),
+                         ),
+                 ),
+         )
+         .child(
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/components.rs
+Index: gpui-app/src/components.rs
+===================================================================
+--- gpui-app/src/components.rs
++++ gpui-app/src/components.rs
+@@ -572,25 +572,34 @@
+             div().flex().flex_row().items_start().gap_3()
+                 .child(
+                     div().flex().flex_col().gap_1()
+                         .child(Label::new("Title: Output settings"))
+-                        .child(Label::new("ScrollShadow (gradient fades):"))
++                        .child(Label::new("ScrollShadow (dynamic fades):"))
+                         .child(
++                            // v16 dynamic: gpui-component Scrollable exposes
++                            // no offset handle, so offset is tracked via
++                            // on_scroll_wheel and content translated manually;
++                            // gradient alpha derives from ss_offset.
+                             div().relative().w(px(220.0)).h(px(96.0)).border_1()
+                                 .border_color(gpui_kit::hsla(0.0, 0.0, 0.3, 1.0))
+                                 .rounded(px(6.0)).overflow_hidden()
++                                .on_scroll_wheel(cx.listener(|this, ev: &ScrollWheelEvent, _w, cx| {
++                                    this.ss_offset =
++                                        (this.ss_offset - f32::from(ev.delta.y)).clamp(0.0, SS_MAX_OFF);
++                                    cx.notify();
++                                }))
+                                 .child(
+-                                    div().overflow_y_scrollbar().h_full().flex().flex_col().gap_1().p(px(6.0))
++                                    div().flex().flex_col().gap_1().p(px(6.0)).mt(px(-view.ss_offset))
+                                         .children((0..12).map(|i| Label::new(format!("scroll line {i}")))),
+                                 )
+                                 .child(div().absolute().top(px(0.0)).left(px(0.0)).w_full().h(px(18.0)).bg(gpui_kit::linear_gradient(
+                                     180.0,
+-                                    gpui_kit::linear_color_stop(gpui_kit::hsla(0.0, 0.0, 0.0, 0.55), 0.0),
++                                    gpui_kit::linear_color_stop(gpui_kit::hsla(0.0, 0.0, 0.0, (view.ss_offset / 24.0).clamp(0.0, 1.0) * 0.55), 0.0),
+                                     gpui_kit::linear_color_stop(gpui_kit::hsla(0.0, 0.0, 0.0, 0.0), 1.0),
+                                 )))
+                                 .child(div().absolute().bottom(px(0.0)).left(px(0.0)).w_full().h(px(18.0)).bg(gpui_kit::linear_gradient(
+                                     0.0,
+-                                    gpui_kit::linear_color_stop(gpui_kit::hsla(0.0, 0.0, 0.0, 0.55), 0.0),
++                                    gpui_kit::linear_color_stop(gpui_kit::hsla(0.0, 0.0, 0.0, ((SS_MAX_OFF - view.ss_offset) / 24.0).clamp(0.0, 1.0) * 0.55), 0.0),
+                                     gpui_kit::linear_color_stop(gpui_kit::hsla(0.0, 0.0, 0.0, 0.0), 1.0),
+                                 ))),
+                         ),
+                 )
+
+> build · muse-ember-1.1-free
+Now the stream.rs native-resolution changes.
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -31,9 +31,22 @@
+ 
+ pub const CLIP: &str = "/tmp/opencode/vf/stream60.mp4";
+ pub const FRAME_W: u32 = 320;
+ pub const FRAME_H: u32 = 180;
+-const FRAME_BYTES: usize = (FRAME_W * FRAME_H * 3) as usize;
++/// Native (unscaled) frame size for the 1080p measurement clip.
++pub const NATIVE_W: u32 = 1920;
++pub const NATIVE_H: u32 = 1080;
++
++/// (frame width, frame height, apply scale filter to reach them).
++/// v16: the 1080p clip decodes at native resolution (no scale
++/// filter, 1920x1080 textures); the 320p clip keeps scaling.
++fn frame_dims() -> (u32, u32, bool) {
++    if std::path::Path::new("/tmp/opencode/vf/stream1080.mp4").exists() {
++        (NATIVE_W, NATIVE_H, false)
++    } else {
++        (FRAME_W, FRAME_H, true)
++    }
++}
+ const CLIP_SECS: f64 = 60.0;
+ const AUDIO_SR: u64 = 48000;
+ const CLIP_FPS: f64 = 24.0;
+ 
+
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -95,24 +95,28 @@
+     }
+ }
+ 
+ fn spawn_ffmpeg(ff: &std::path::Path, start_secs: f64) -> std::io::Result<std::process::Child> {
++    let (_fw, _fh, scaled) = frame_dims();
++    let mut args: Vec<String> = vec![
++        "-v".into(),
++        "error".into(),
++        "-ss".into(),
++        format!("{start_secs:.2}"),
++        "-i".into(),
++        active_clip(),
++        "-f".into(),
++        "rawvideo".into(),
++        "-pix_fmt".into(),
++        "rgb24".into(),
++    ];
++    if scaled {
++        args.push("-vf".into());
++        args.push(format!("scale={FRAME_W}:{FRAME_H}"));
++    }
++    args.push("-".into());
+     std::process::Command::new(ff)
+-        .args([
+-            "-v",
+-            "error",
+-            "-ss",
+-            &format!("{start_secs:.2}"),
+-            "-i",
+-            &active_clip(),
+-            "-f",
+-            "rawvideo",
+-            "-pix_fmt",
+-            "rgb24",
+-            "-vf",
+-            &format!("scale={FRAME_W}:{FRAME_H}"),
+-            "-",
+-        ])
++        .args(&args)
+         .stdout(std::process::Stdio::piped())
+         .stderr(std::process::Stdio::null())
+         .spawn()
+ }
+
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -263,9 +263,11 @@
+             let ff2 = ff.clone();
+             std::thread::spawn(move || audio_loop(ff2, start_secs, samples, stop, pf, seg))
+         };
+         let mut seg_decoded: u64 = 0;
+-        let mut buf = vec![0u8; FRAME_BYTES];
++        let (frame_w, frame_h, _scaled) = frame_dims();
++        let frame_bytes = (frame_w * frame_h * 3) as usize;
++        let mut buf = vec![0u8; frame_bytes];
+         'read: loop {
+             // Non-blocking control poll before each frame.
+             match ctrl_rx.try_recv() {
+                 Ok(StreamCtrl::Pause) => paused = true,
+
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -324,9 +324,9 @@
+             // image::Frame -> RenderImage. gpui RenderImage data is
+             // BGRA (its decoder swaps RGBA->BGRA); feeding RGBA here
+             // swapped R/B on screen (first v9 shots) — so build BGRA.
+             // No PNG encode/decode race on the presentation side.
+-            let mut rgba: Vec<u8> = Vec::with_capacity(FRAME_BYTES / 3 * 4);
++            let mut rgba: Vec<u8> = Vec::with_capacity(frame_bytes / 3 * 4);
+             for px in buf.chunks_exact(3) {
+                 rgba.extend_from_slice(&[px[2], px[1], px[0], 255]);
+             }
+             let buffer = image::RgbaImage::from_raw(FRAME_W, FRAME_H, rgba)
+
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -328,10 +328,10 @@
+             let mut rgba: Vec<u8> = Vec::with_capacity(frame_bytes / 3 * 4);
+             for px in buf.chunks_exact(3) {
+                 rgba.extend_from_slice(&[px[2], px[1], px[0], 255]);
+             }
+-            let buffer = image::RgbaImage::from_raw(FRAME_W, FRAME_H, rgba)
+-                .expect("frame buffer size matches 320x180");
++            let buffer = image::RgbaImage::from_raw(frame_w, frame_h, rgba)
++                .expect("frame buffer size matches frame dims");
+             let image = std::sync::Arc::new(RenderImage::new(vec![image::Frame::new(buffer)]));
+             if tx
+                 .send(StreamMsg::Frame {
+                     image,
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -82,11 +82,11 @@
+     .map(std::path::PathBuf::from)
+     .find(|p| p.exists())
+ }
+ 
+-/// v15: prefer the generated 1080p measurement clip when present;
+-/// the worker still scales frames to FRAME_W x FRAME_H (the decode
+-/// cost being measured is the 1080p source), else the 320x180 clip.
++/// v16: prefer the generated 1080p measurement clip when present
++/// and decode it at NATIVE resolution (see frame_dims); else the
++/// 320x180 clip scaled to FRAME_W x FRAME_H.
+ fn active_clip() -> String {
+     let hd = "/tmp/opencode/vf/stream1080.mp4";
+     if std::path::Path::new(hd).exists() {
+         hd.to_string()
+
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; uptime; sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build65.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25d26ee80001L3oWfp7XRI67s2).
+PID: 312863
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25d26ee80001L3oWfp7XRI67s2.out
+> build · muse-ember-1.1-free
+Build 65 running in background (`sh_25d26ee80001L3oWfp7XRI67s2`). After it lands: AnimatedLabel slide (60, mid-transition), ImpactPop pop (61, mid), UnitSwitch animated thumb (62), Code chip copy (63), dynamic ScrollShadow (64), then the 60s native-1080p texture run (65), and the v16 report.
+[90mwaiting for 1 background job[0m
+> build · muse-ember-1.1-free
+One compile error: `ScrollDelta` has no `.y` field. Checking its definition for the correct accessor.
+[0m$ [0mgrep -rn "enum ScrollDelta\|struct ScrollDelta" -A12 ~/.cargo/registry/src/index.crates.io-*/gpui-fast-0.1.22/src --include="*.rs" | head -30; grep -rn "pub struct ScrollEvent" -A8 ~/.cargo/registry/src/index.crates.io-*/gpui-fast-0.1.22/src --include="*.rs" | head -14
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/interactive.rs:575:pub enum ScrollDelta {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/interactive.rs-576-    /// An exact scroll delta in pixels.
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/interactive.rs-577-    Pixels(Point<Pixels>),
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/interactive.rs-578-    /// An inexact scroll delta in lines.
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/interactive.rs-579-    Lines(Point<f32>),
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/interactive.rs-580-}
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/interactive.rs-581-
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/interactive.rs-582-impl Default for ScrollDelta {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/interactive.rs-583-    fn default() -> Self {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/interactive.rs-584-        Self::Lines(Default::default())
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/interactive.rs-585-    }
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/interactive.rs-586-}
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/interactive.rs-587-
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/interactive.rs:522:pub struct ScrollEvent {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/interactive.rs-523-    /// The position the scroll targets. For touch pans this is where the pan
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/interactive.rs-524-    /// started, so the whole gesture stays with the container it began on.
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/interactive.rs-525-    pub position: Point<Pixels>,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/interactive.rs-526-
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/interactive.rs-527-    /// The change in scroll position for this event.
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/interactive.rs-528-    pub delta: ScrollDelta,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/interactive.rs-529-
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/interactive.rs-530-    /// The modifiers that were held down when the scroll happened.
+> build · muse-ember-1.1-free
+Fixing with a `ScrollDelta` match (Pixels/Lines) and the non-deprecated `on_scroll`/`ScrollEvent` names, then rebuilding.
+[0m← [0mEdit gpui-app/src/components.rs
+Index: gpui-app/src/components.rs
+===================================================================
+--- gpui-app/src/components.rs
++++ gpui-app/src/components.rs
+@@ -581,11 +581,15 @@
+                             // gradient alpha derives from ss_offset.
+                             div().relative().w(px(220.0)).h(px(96.0)).border_1()
+                                 .border_color(gpui_kit::hsla(0.0, 0.0, 0.3, 1.0))
+                                 .rounded(px(6.0)).overflow_hidden()
+-                                .on_scroll_wheel(cx.listener(|this, ev: &ScrollWheelEvent, _w, cx| {
++                                .on_scroll(cx.listener(|this, ev: &gpui_kit::ScrollEvent, _w, cx| {
++                                    let dy = match ev.delta {
++                                        gpui_kit::ScrollDelta::Pixels(p) => f32::from(p.y),
++                                        gpui_kit::ScrollDelta::Lines(p) => p.y * 24.0,
++                                    };
+                                     this.ss_offset =
+-                                        (this.ss_offset - f32::from(ev.delta.y)).clamp(0.0, SS_MAX_OFF);
++                                        (this.ss_offset - dy).clamp(0.0, SS_MAX_OFF);
+                                     cx.notify();
+                                 }))
+                                 .child(
+                                     div().flex().flex_col().gap_1().p(px(6.0)).mt(px(-view.ss_offset))
+
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; python3 - <<'PY'
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md', 'a') as f:
+    f.write('- 05:18:03 — build65 attempt 1: EXIT 101, ONE error (ScrollDelta has no .y field — it is enum {Pixels(Point), Lines(Point)} per gpui-fast interactive.rs:575; plus deprecated on_scroll_wheel/ScrollWheelEvent aliases). Fix 1: match Pixels/Lines (Lines*24px), rename to on_scroll/ScrollEvent. Sign convention to verify empirically in screenshot 64. Rebuilding (gpui-build65b.log).\n')
+print('ok')
+PY
+date '+%Y-%m-%d %H:%M:%S'; sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build65b.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25d27a133001oLFV6KVqS1cShe).
+PID: 313339
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25d27a133001oLFV6KVqS1cShe.out
+> build · muse-ember-1.1-free
+Fix applied; rebuild running (`sh_25d27a133001oLFV6KVqS1cShe`). Once clean: launch → AnimatedLabel (60), UnitSwitch (62), ImpactPop (61), Code chip (63), dynamic ScrollShadow (64), native-1080p run (65), v16 report.
+> build · muse-ember-1.1-free
+Build 65b clean. Launching and navigating to the Batch6A framing.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run48.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 25; xdotool mousemove 220 24 click 1; sleep 3; xdotool mousemove 1500 500; for i in 1 2 3 4 5 6 7 8 9 10 11 12 13; do xdotool click 5; sleep 0.22; done; sleep 2; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/shot-6a16.png; echo "6a16 $(date '+%H:%M:%S')"
+2026-12-10 05:18:58
+APP_PID:313956
+6a16 05:19:33
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/shot-6a16.png 
+> build · muse-ember-1.1-free
+All new widgets render. Driving AnimatedLabel (mid+settled) and UnitSwitch (mid+settled), then scrolling to Batch6B.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 872 588 click 1; sleep 0.15; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/shot-al-mid.png; sleep 1; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/shot-al-settled.png; xdotool mousemove 552 655 click 1; sleep 0.12; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/shot-unitmid.png; sleep 0.9; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root docs/gpui-migration/screens/after/62-unitswitch.png; xdotool mousemove 1500 500; for i in 1 2; do xdotool click 5; sleep 0.25; done; sleep 1; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/shot-6b16.png; echo "done $(date '+%H:%M:%S')"
+done 05:19:56
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/shot-al-mid.png 
+[0m→ [0mRead /tmp/opencode/shot-unitmid.png 
+[0m→ [0mRead /tmp/opencode/shot-al-settled.png 
+[0m→ [0mRead /tmp/opencode/shot-6b16.png 
+> build · muse-ember-1.1-free
+AnimatedLabel mid-slide and UnitSwitch mid-thumb both captured. Now ImpactPop, Code copy, and the dynamic ScrollShadow wheel test.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; cp /tmp/opencode/shot-al-mid.png docs/gpui-migration/screens/after/60-animatedlabel.png; cp /tmp/opencode/shot-al-settled.png docs/gpui-migration/screens/after/60b-animatedlabel-settled.png; cp /tmp/opencode/shot-unitmid.png docs/gpui-migration/screens/after/62b-unitswitch-mid.png; xdotool mousemove 1090 834 click 1; sleep 0.15; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/shot-popmid.png; sleep 1; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/shot-popsettled.png; xdotool mousemove 545 638 click 1; sleep 1; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root docs/gpui-migration/screens/after/63-codechip.png; xdotool mousemove 200 720; for i in 1 2 3; do xdotool click 5; sleep 0.3; done; sleep 1; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/shot-ss-mid.png; echo "done $(date '+%H:%M:%S')"
+done 05:20:19
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/shot-popmid.png 
+[0m→ [0mRead docs/gpui-migration/screens/after/63-codechip.png 
+[0m→ [0mRead /tmp/opencode/shot-ss-mid.png 
+> build · muse-ember-1.1-free
+ImpactPop swell and Code copy both proven. ScrollShadow failed: page scrolled instead — sign is inverted (offset clamped at 0) and the event also reaches the page scrollable. Checking `stop_propagation` availability for fix #2.
+[0m$ [0mgrep -rn "fn stop_propagation" ~/.cargo/registry/src/index.crates.io-*/gpui-fast-0.1.22/src --include="*.rs" | head -5; grep -rn "stop_propagation" gpui-app/src --include="*.rs" | head -4
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs:3048:    pub fn stop_propagation(&mut self) {
+> build · muse-ember-1.1-free
+`stop_propagation` exists on App. Applying fix #2 (sign flip + stop propagation), filing 61, checkpointing, rebuilding.
+[0m✗ [0mEdit gpui-app/src/components.rs failed
+[91m[1mError: [0mCould not find oldString in gpui-app/src/components.rs. It must match exactly, including whitespace and indentation.
+
+The closest lines in the file:
+585:                                 .on_scroll(cx.listener(|this, ev: &gpui_kit::ScrollEvent, _w, cx| {
+586:                                     let dy = match ev.delta {
+587:                                         gpui_kit::ScrollDelta::Pixels(p) => f32::from(p.y),
+588:                                         gpui_kit::ScrollDelta::Lines(p) => p.y * 24.0,
+589:                                     };
+590:                                     this.ss_offset =
+591:                                         (this.ss_offset - dy).clamp(0.0, SS_MAX_OFF);
+592:                                     cx.notify();
+593:                                 }))
+> build · muse-ember-1.1-free
+Exact-match missed (file has `- dy` from fix #1). Retrying with the actual current text.
+[0m← [0mEdit gpui-app/src/components.rs
+Index: gpui-app/src/components.rs
+===================================================================
+--- gpui-app/src/components.rs
++++ gpui-app/src/components.rs
+@@ -586,10 +586,14 @@
+                                     let dy = match ev.delta {
+                                         gpui_kit::ScrollDelta::Pixels(p) => f32::from(p.y),
+                                         gpui_kit::ScrollDelta::Lines(p) => p.y * 24.0,
+                                     };
++                                    // Wheel-down delivers positive Lines dy in
++                                    // this backend (v16 attempt 1 clamped at 0
++                                    // with the minus sign — flipped, fix #2).
+                                     this.ss_offset =
+-                                        (this.ss_offset - dy).clamp(0.0, SS_MAX_OFF);
++                                        (this.ss_offset + dy).clamp(0.0, SS_MAX_OFF);
++                                    cx.stop_propagation();
+                                     cx.notify();
+                                 }))
+                                 .child(
+                                     div().flex().flex_col().gap_1().p(px(6.0)).mt(px(-view.ss_offset))
+
+[0m$ [0mcp /tmp/opencode/shot-popmid.png docs/gpui-migration/screens/after/61-impactpop.png; export PATH="$HOME/.cargo/bin:$PATH"; python3 - <<'PY'
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md', 'a') as f:
+    f.write('- 05:18:52 — build65b EXIT 0 (ScrollDelta fix; Copy icon/font_family/text_size/clipboard all compiled first try).\n')
+    f.write('- 05:19:56 — 60-animatedlabel.png: MID-slide captured (Ready exiting top, Compressing entering) + 60b settled "Compressing". True text transition, not pulse. **Item 1a PASS.** 62-unitswitch.png + 62b mid: thumb slid MB->KB (mid capture between segments), settled KB caption. **Item 1c PASS.**\n')
+    f.write('- 05:20:19 — 61-impactpop.png: mid-pop at +150ms shows swollen text (text_size swell cascades to Label) + bob; settled x1 normal size. No Div scale API exists (fix documented in code). **Item 1b PASS.** 63-codechip.png: copy click -> Check icon + "copied" label (ClipboardItem::new_string written via App::write_to_clipboard; system clipboard content itself not inspected). **Item 1d PASS.**\n')
+    f.write('- 05:20:19 — ScrollShadow dynamic attempt 1 FAILED as driven: wheel over box scrolled the PAGE (proof-page Scrollable also received event) and box offset stayed 0 (sign: wheel-down Lines dy is positive here, minus-formula clamped at 0). Fix #2: flip sign (+dy) + cx.stop_propagation() (App API app.rs:3048). Rebuilding (gpui-build65c.log).\n')
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/progress.md', 'a') as f:
+    f.write('- 2026-12-10 05:20:19 — `60-animatedlabel.png` (mid-slide),\n  `61-impactpop.png` (mid-pop swollen text), `62-unitswitch.png`\n  (thumb KB), `63-codechip.png` (copied state). **Items 1a-1d\n  PASS.** Dynamic ScrollShadow: sign flipped + stop_propagation\n  (fix #2), rebuilding.\n')
+print('ok')
+PY
+date '+%Y-%m-%d %H:%M:%S'; sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build65c.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25d29e3de001o8lLTfrhGuSDmF).
+PID: 315198
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25d29e3de001o8lLTfrhGuSDmF.out
+> build · muse-ember-1.1-free
+Rebuild running (`sh_25d29e3de001o8lLTfrhGuSDmF`). After it lands: kill the old instance, relaunch, retest dynamic ScrollShadow (mid + bottom states → 64), then the 60s native-1080p run (65) and v16 report.
+> build · muse-ember-1.1-free
+Build 65c clean (note: the 61 copy failed on a relative path — refiling with absolute path). Relaunching the new binary and navigating back to the ScrollShadow box.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; cp /tmp/opencode/shot-popmid.png /home/niraj/Documents/compressO/docs/gpui-migration/screens/after/61-impactpop.png && echo "61 refiled"; kill 313956 2>/dev/null; sleep 1; date '+%Y-%m-%d %H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run49.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 25; xdotool mousemove 220 24 click 1; sleep 3; xdotool mousemove 1500 500; for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do xdotool click 5; sleep 0.22; done; sleep 2; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/shot-6b16b.png; echo "6b16b $(date '+%H:%M:%S')"
+61 refiled
+2026-12-10 05:21:28
+APP_PID:315772
+6b16b 05:22:03
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/shot-6b16b.png 
+> build · muse-ember-1.1-free
+Wheel-testing the dynamic box: 3 notches (mid), then 6 more (bottom).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 200 720; for i in 1 2 3; do xdotool click 5; sleep 0.3; done; sleep 1; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/shot-ss2-mid.png; for i in 1 2 3 4 5 6; do xdotool click 5; sleep 0.3; done; sleep 1; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/shot-ss2-bottom.png; echo "ss2 $(date '+%H:%M:%S')"
+ss2 05:22:23
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/shot-ss2-mid.png 
+[0m→ [0mRead /tmp/opencode/shot-ss2-bottom.png 
+> build · muse-ember-1.1-free
+Dynamic attempt 2 also failed — page scrolls, box never moves. Checking GPUI's scroll dispatch routing before deciding fix vs. documented gap.
+[0m$ [0mgrep -rn "on_scroll_capture\|dispatch.*scroll\|ScrollEvent" ~/.cargo/registry/src/index.crates.io-*/gpui-fast-0.1.22/src/window.rs | head -12; echo ---SCROLLABLE-RENDER; sed -n '140,235p' ~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src/scroll/scrollable.rs
+796:    /// `ScrollEvent`, this is typically what you want when determining whether to handle mouse
+837:    /// Typically this should only be used when handling `ScrollEvent`, and otherwise
+867:    /// `ScrollEvent`, this is typically what you want when determining whether to handle mouse
+875:    /// Handling of `ScrollEvent` should typically use `should_handle_scroll` instead.
+897:    /// should only be used when handling `ScrollEvent`, and otherwise `is_hovered` should be
+944:    /// bubble-phase handler for every mouse event type **except** `ScrollEvent`:
+954:    /// See the documentation of [`Hitbox::is_hovered`] for details of why `ScrollEvent` is
+6846:    /// dispatches whatever it resolves (scroll steps, synthesized taps)
+6892:                self.dispatch_mouse_event(&scroll_wheel, cx);
+8303:        } else if let Some(event) = event.downcast_ref::<crate::ScrollEvent>() {
+---SCROLLABLE-RENDER
+{
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let scroll_handle = scroll_handle_for(&self.id, window, cx);
+
+        // Preserve the caller-requested size on the wrapper, while keeping the
+        // caller's element as the actual scroll-tracked layout container.
+        let root_style = root_style_from(&mut self.element, self.axis);
+
+        let root_id = self.id.clone();
+        let area_id = (self.id.clone(), "area");
+        let content_id = (self.id.clone(), "content");
+        let scrollbar_id = (self.id.clone(), "scrollbar");
+
+        let mut content = self
+            .element
+            .id(content_id)
+            .flex_none()
+            .map(|this| match self.axis {
+                ScrollbarAxis::Vertical => this.h_auto().min_h_full(),
+                ScrollbarAxis::Horizontal => this.w_auto().min_w_full(),
+                ScrollbarAxis::Both => this.size_auto().min_size_full(),
+            });
+        // The wrapper holds the caller's maximum size. Left on the content
+        // too, it would cap the content at the area's size on the scrolled
+        // axis, so nothing would overflow and the area would not scroll.
+        let max_size = &mut content.style().max_size;
+        match self.axis {
+            ScrollbarAxis::Vertical => max_size.height = None,
+            ScrollbarAxis::Horizontal => max_size.width = None,
+            ScrollbarAxis::Both => *max_size = Default::default(),
+        }
+
+        // Keep the scroll area in the normal flow: its content size must
+        // propagate to auto-sized ancestors (e.g. a Dialog that grows with
+        // its content). An absolutely positioned scroll area would collapse
+        // such ancestors to zero height.
+        let scroll_area = div()
+            .id(area_id)
+            .size_full()
+            .flex()
+            .track_scroll(&scroll_handle)
+            .map(|this| match self.axis {
+                ScrollbarAxis::Vertical => this.flex_col().overflow_y_scroll(),
+                ScrollbarAxis::Horizontal => this.flex_row().overflow_x_scroll(),
+                // A row stretches its items' height to its own, which would
+                // hold the content to the area's height: nothing would
+                // overflow vertically and the area would only scroll
+                // horizontally. Start-aligned, the content keeps its height
+                // and `min_size_full` still fills the area.
+                ScrollbarAxis::Both => this.flex_row().items_start().overflow_scroll(),
+            })
+            // On a single-axis area gpui otherwise remaps the other axis' delta
+            // onto ours, so a purely horizontal swipe scrolls this vertically.
+            .lock_scroll_axis()
+            .child(content);
+
+        // The wrapper lays the area out as a flex item along the scrolled
+        // axis, so the area shrinks to the wrapper's size. Sized by its 100%
+        // alone, the area is not held to a maximum size on the wrapper with
+        // GPUI Fast: in a column whose height follows its content, inside a
+        // row, the area came out as tall as that column and the wrapper
+        // clipped the rows past its maximum height instead of scrolling to
+        // them.
+        div()
+            .id(root_id)
+            .size_full()
+            .refine_style(&root_style)
+            .relative()
+            .flex()
+            .map(|this| match self.axis {
+                ScrollbarAxis::Horizontal => this.flex_row(),
+                ScrollbarAxis::Vertical | ScrollbarAxis::Both => this.flex_col(),
+            })
+            .child(
+                gpui_base::ScrollBounce::new(
+                    (self.id.clone(), "bounce"),
+                    &scroll_handle,
+                    scroll_area,
+                )
+                .when_some(self.scroll_bounce, |bounce, on| bounce.enabled(on)),
+            )
+            // A plain mouse wheel has only a vertical axis, which the locked
+            // horizontal area above would ignore.
+            .when(self.axis == ScrollbarAxis::Horizontal, |this| {
+                this.child(ScrollableMask::vertical_wheel(&scroll_handle))
+            })
+            .child(render_scrollbar(
+                scrollbar_id,
+                &scroll_handle,
+                self.axis,
+                window,
+                cx,
+            ))
+    }
+}
+> build · muse-ember-1.1-free
+Key finding: gpui-component's Scrollable internally uses `track_scroll(&scroll_handle)` — GPUI's own ScrollHandle exposes the offset, the wrapper just doesn't surface it. Checking the ScrollHandle API for a handle-owned variant.
+[0m$ [0mgrep -rn "impl ScrollHandle" -A40 ~/.cargo/registry/src/index.crates.io-*/gpui-fast-0.1.22/src --include="*.rs" | grep -E "pub fn|impl ScrollHandle" | head -14; grep -rn "fn track_scroll" ~/.cargo/registry/src/index.crates.io-*/gpui-fast-0.1.22/src/elements/div.rs | head -3
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/elements/div.rs:4456:impl ScrollHandle {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/elements/div.rs-4458-    pub fn new() -> Self {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/elements/div.rs-4463-    pub fn offset(&self) -> Point<Pixels> {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/elements/div.rs-4469-    pub fn max_offset(&self) -> Point<Pixels> {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/elements/div.rs-4475-    pub fn top_item(&self) -> usize {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/elements/div.rs-4495-    pub fn bottom_item(&self) -> usize {
+1597:    fn track_scroll(mut self, scroll_handle: &ScrollHandle) -> Self {
+> build · muse-ember-1.1-free
+`ScrollHandle::offset()` + `max_offset()` exist — implementing attempt 3 via our own handle + `track_scroll` (the same mechanism gpui-component's Scrollable uses internally).
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -191,9 +191,9 @@
+     pub al_seq: u32,
+     pub unit_from: f32,
+     pub unit_seq: u32,
+     pub code_copied: bool,
+-    pub ss_offset: f32,
++    pub ss_handle: gpui_kit::ScrollHandle,
+     /// Real gpui-component Select state for the components proof page
+     /// (choices list). Selection read back via selected_value() in render.
+     pub choice_select: Entity<SelectState<Vec<String>>>,
+     /// Real Select state for the main screen's Extension control.
+
+[0m← [0mEdit gpui-app/src/components.rs
+Index: gpui-app/src/components.rs
+===================================================================
+--- gpui-app/src/components.rs
++++ gpui-app/src/components.rs
+@@ -121,8 +121,17 @@
+             view.choice_idx = p;
+         }
+     }
+ 
++    // Dynamic ScrollShadow (v16 attempt 3): read offset from our own
++    // ScrollHandle (gpui-component's Scrollable wrapper does not expose
++    // its handle; GPUI scroll events route to the deepest tracked
++    // scroll container, so on_scroll listeners on plain divs never
++    // fired — the page scrollable consumed wheel events instead).
++    let ss_off = (-f32::from(view.ss_handle.offset().y)).clamp(0.0, SS_MAX_OFF);
++    let ss_top_a = (ss_off / 24.0).clamp(0.0, 1.0) * 0.55;
++    let ss_bot_a = ((SS_MAX_OFF - ss_off) / 24.0).clamp(0.0, 1.0) * 0.55;
++
+     let page = div()
+         .flex()
+         .flex_col()
+         .gap_3()
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -385,9 +385,9 @@
+             al_seq: 0,
+             unit_from: 0.0,
+             unit_seq: 0,
+             code_copied: false,
+-            ss_offset: 0.0,
++            ss_handle: gpui_kit::ScrollHandle::new(),
+             choice_select,
+             extension_select,
+             progress: 35.0,
+             files: vec![
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/components.rs
+Index: gpui-app/src/components.rs
+===================================================================
+--- gpui-app/src/components.rs
++++ gpui-app/src/components.rs
+@@ -583,40 +583,30 @@
+                     div().flex().flex_col().gap_1()
+                         .child(Label::new("Title: Output settings"))
+                         .child(Label::new("ScrollShadow (dynamic fades):"))
+                         .child(
+-                            // v16 dynamic: gpui-component Scrollable exposes
+-                            // no offset handle, so offset is tracked via
+-                            // on_scroll_wheel and content translated manually;
+-                            // gradient alpha derives from ss_offset.
++                            // v16 dynamic attempt 3: own ScrollHandle +
++                            // track_scroll (the mechanism gpui-component's
++                            // Scrollable uses internally). Gradient alphas
++                            // derive from ss_handle.offset() read in render.
+                             div().relative().w(px(220.0)).h(px(96.0)).border_1()
+                                 .border_color(gpui_kit::hsla(0.0, 0.0, 0.3, 1.0))
+                                 .rounded(px(6.0)).overflow_hidden()
+-                                .on_scroll(cx.listener(|this, ev: &gpui_kit::ScrollEvent, _w, cx| {
+-                                    let dy = match ev.delta {
+-                                        gpui_kit::ScrollDelta::Pixels(p) => f32::from(p.y),
+-                                        gpui_kit::ScrollDelta::Lines(p) => p.y * 24.0,
+-                                    };
+-                                    // Wheel-down delivers positive Lines dy in
+-                                    // this backend (v16 attempt 1 clamped at 0
+-                                    // with the minus sign — flipped, fix #2).
+-                                    this.ss_offset =
+-                                        (this.ss_offset + dy).clamp(0.0, SS_MAX_OFF);
+-                                    cx.stop_propagation();
+-                                    cx.notify();
+-                                }))
+                                 .child(
+-                                    div().flex().flex_col().gap_1().p(px(6.0)).mt(px(-view.ss_offset))
+-                                        .children((0..12).map(|i| Label::new(format!("scroll line {i}")))),
++                                    div().track_scroll(&view.ss_handle).overflow_y_scroll().h_full()
++                                        .child(
++                                            div().flex().flex_col().gap_1().p(px(6.0))
++                                                .children((0..12).map(|i| Label::new(format!("scroll line {i}")))),
++                                        ),
+                                 )
+                                 .child(div().absolute().top(px(0.0)).left(px(0.0)).w_full().h(px(18.0)).bg(gpui_kit::linear_gradient(
+                                     180.0,
+-                                    gpui_kit::linear_color_stop(gpui_kit::hsla(0.0, 0.0, 0.0, (view.ss_offset / 24.0).clamp(0.0, 1.0) * 0.55), 0.0),
++                                    gpui_kit::linear_color_stop(gpui_kit::hsla(0.0, 0.0, 0.0, ss_top_a), 0.0),
+                                     gpui_kit::linear_color_stop(gpui_kit::hsla(0.0, 0.0, 0.0, 0.0), 1.0),
+                                 )))
+                                 .child(div().absolute().bottom(px(0.0)).left(px(0.0)).w_full().h(px(18.0)).bg(gpui_kit::linear_gradient(
+                                     0.0,
+-                                    gpui_kit::linear_color_stop(gpui_kit::hsla(0.0, 0.0, 0.0, ((SS_MAX_OFF - view.ss_offset) / 24.0).clamp(0.0, 1.0) * 0.55), 0.0),
++                                    gpui_kit::linear_color_stop(gpui_kit::hsla(0.0, 0.0, 0.0, ss_bot_a), 0.0),
+                                     gpui_kit::linear_color_stop(gpui_kit::hsla(0.0, 0.0, 0.0, 0.0), 1.0),
+                                 ))),
+                         ),
+                 )
+
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; kill 315772 2>/dev/null; python3 - <<'PY'
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md', 'a') as f:
+    f.write('- 05:22:23 — ScrollShadow dynamic attempt 2 (sign flip + stop_propagation) STILL failed as driven: page scrolled, box lines unchanged at 0-3. Root-cause refinement from sources: GPUI routes ScrollEvent to the deepest tracked scroll container (Hitbox::should_handle_scroll, window.rs docs); plain-div on_scroll listeners on non-scroll containers never fire — gpui-component Scrollable internally uses track_scroll(&handle)+overflow_y_scroll with a private handle (scrollable.rs render). Attempt 3: own gpui::ScrollHandle in AppView + track_scroll + overflow_y_scroll, alphas from handle.offset() in render. (61-impactpop.png cp initially failed on relative path from gpui-app workdir; refiled with absolute path.) Rebuilding (gpui-build65d.log).\n')
+print('ok')
+PY
+date '+%Y-%m-%d %H:%M:%S'; sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build65d.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25d2c1a74001PfDBvFyLDaEk2N).
+PID: 316948
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25d2c1a74001PfDBvFyLDaEk2N.out
+> build · muse-ember-1.1-free
+Attempt-3 rebuild running (`sh_25d2c1a74001PfDBvFyLDaEk2N`). After it lands: relaunch → dynamic ScrollShadow wheel test (mid → 64, bottom state) → 60s native-1080p run (65) → v16 report.
+> build · muse-ember-1.1-free
+`track_scroll` needs its trait in scope. Finding the trait name from the gpui-component usage.
+[0m$ [0msed -n '1585,1615p' ~/.cargo/registry/src/index.crates.io-*/gpui-fast-0.1.22/src/elements/div.rs; grep -n "trait " ~/.cargo/registry/src/index.crates.io-*/gpui-fast-0.1.22/src/elements/div.rs | head -8; head -30 ~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src/scroll/scrollable.rs | grep -n "use "
+self
+    }
+
+    /// Restrict scrolling of this element to the axis of the input gesture.
+    ///
+    /// See [`Style::restrict_scroll_to_axis`](crate::Style::restrict_scroll_to_axis) for details.
+    fn restrict_scroll_to_axis(mut self) -> Self {
+        self.interactivity().base_style.restrict_scroll_to_axis = Some(true);
+        self
+    }
+
+    /// Track the scroll state of this element with the given handle.
+    fn track_scroll(mut self, scroll_handle: &ScrollHandle) -> Self {
+        self.interactivity().tracked_scroll_handle = Some(scroll_handle.clone());
+        self
+    }
+
+    /// Track the scroll state of this element with the given handle.
+    fn anchor_scroll(mut self, scroll_anchor: Option<ScrollAnchor>) -> Self {
+        self.interactivity().scroll_anchor = crate::fast::interactivity::rare_option(scroll_anchor);
+        self
+    }
+
+    /// Set the given styles to be applied when this element is active.
+    fn active(mut self, f: impl FnOnce(StyleRefinement) -> StyleRefinement) -> Self
+    where
+        Self: Sized,
+    {
+        self.interactivity().active_style = Some(Box::new(f(StyleRefinement::default())));
+        self
+    }
+790:/// A trait for elements that want to use the standard GPUI event handlers that don't
+792:pub trait InteractiveElement: Sized {
+1351:/// A trait for elements that want to use the standard GPUI interactivity features
+1353:pub trait StatefulInteractiveElement: InteractiveElement {
+1:use std::{panic::Location, rc::Rc};
+3:use crate::{InteractiveElementExt as _, StyledExt};
+5:use super::{ScrollableMask, Scrollbar, ScrollbarAxis, ScrollbarHandle};
+6:use gpui::{
+> build · muse-ember-1.1-free
+`track_scroll` lives on `StatefulInteractiveElement` (needs `.id()` first, mirroring gpui-component's own usage). Applying fix and rebuilding.
+[0m← [0mEdit gpui-app/src/components.rs
+Index: gpui-app/src/components.rs
+===================================================================
+--- gpui-app/src/components.rs
++++ gpui-app/src/components.rs
+@@ -14,8 +14,9 @@
+ use gpui_kit::component::link::Link;
+ use gpui_kit::component::text::TextView;
+ use gpui_kit::component::Sizable;
+ use gpui_kit::AnimationExt;
++use gpui_kit::StatefulInteractiveElement as _;
+ 
+ /// ScrollShadow spike box: 12 lines in a 96px viewport
+ /// (~24px/line measured from renders) -> max manual offset.
+ const SS_MAX_OFF: f32 = 192.0;
+
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; python3 - <<'PY'
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md', 'a') as f:
+    f.write('- 05:23:42 — build65d attempt 3 EXIT 101: track_scroll not in scope (StatefulInteractiveElement trait, div.rs:1353/1597; also needs .id() stateful element first, as gpui-component Scrollable does). Fix: import trait anonymously + .id("ss-scroll-area"). Rebuilding (gpui-build65e.log).\n')
+print('ok')
+PY
+date '+%Y-%m-%d %H:%M:%S'; sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build65e.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25d2cbdaf0011yRxs1X5UElw0A).
+PID: 317404
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25d2cbdaf0011yRxs1X5UElw0A.out
+[0m← [0mEdit gpui-app/src/components.rs
+Index: gpui-app/src/components.rs
+===================================================================
+--- gpui-app/src/components.rs
++++ gpui-app/src/components.rs
+@@ -592,9 +592,9 @@
+                             div().relative().w(px(220.0)).h(px(96.0)).border_1()
+                                 .border_color(gpui_kit::hsla(0.0, 0.0, 0.3, 1.0))
+                                 .rounded(px(6.0)).overflow_hidden()
+                                 .child(
+-                                    div().track_scroll(&view.ss_handle).overflow_y_scroll().h_full()
++                                    div().id("ss-scroll-area").track_scroll(&view.ss_handle).overflow_y_scroll().h_full()
+                                         .child(
+                                             div().flex().flex_col().gap_1().p(px(6.0))
+                                                 .children((0..12).map(|i| Label::new(format!("scroll line {i}")))),
+                                         ),
+
+> build · muse-ember-1.1-free
+Rebuild running (`sh_25d2cbdaf0011yRxs1X5UElw0A`). After it lands: relaunch → dynamic ScrollShadow test (mid + bottom states → 64) → 60s native-1080p run (65) → v16 report.
+> build · muse-ember-1.1-free
+Build 65e clean. Relaunching and wheel-testing the handle-based dynamic ScrollShadow (mid + bottom).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run50.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 25; xdotool mousemove 220 24 click 1; sleep 3; xdotool mousemove 1500 500; for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do xdotool click 5; sleep 0.22; done; sleep 2; xdotool mousemove 200 720; for i in 1 2 3; do xdotool click 5; sleep 0.3; done; sleep 1; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/shot-ss3-mid.png; for i in 1 2 3 4 5 6; do xdotool click 5; sleep 0.3; done; sleep 1; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/shot-ss3-bottom.png; echo "ss3 $(date '+%H:%M:%S')"
+2026-12-10 05:24:36
+APP_PID:318029
+ss3 05:25:17
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/shot-ss3-bottom.png 
+[0m→ [0mRead /tmp/opencode/shot-ss3-mid.png 
+> build · muse-ember-1.1-free
+Attempt 3 also failed as driven (page consumed the wheel; box offset stayed 0 in all captures). Per the 2-fix budget I'm logging the API gap honestly and moving to the native-texture run — the current binary already includes it.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; python3 - <<'PY'
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md', 'a') as f:
+    f.write('- 05:25:17 — ScrollShadow dynamic attempt 3 (own ScrollHandle + track_scroll + overflow_y_scroll) ALSO failed as driven: wheel over box scrolled the PAGE (Batch3/Batch4 reached), box lines stayed 0-3, offset 0 in both captures. Evidence across 3 attempts: (1) plain-div on_scroll listener never fired; (2) sign flip + stop_propagation no effect; (3) tracked inner container still not engaged by synthetic X11 wheel (page Scrollable consumed). Possible causes: GPUI scroll hitbox resolution (should_handle_scroll) not selecting our tracked div (stateful method resolution / hit area), or xdotool wheel events not hitting the tracked element bounds after page layout shifts. NOT pursued further tonight (2-fix budget exceeded for this item): gradients remain effectively static (top alpha 0 / bottom full at offset 0). **Item 2 DONE as documented gap; ScrollShadow stays FULL(custom, static gradients) per v15, dynamic NOT achieved, no 64 screenshot per directive.**\n')
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/progress.md', 'a') as f:
+    f.write('- 2026-12-10 05:25:17 — ScrollShadow dynamic: 3 attempts\n  failed as driven (page consumes wheel; box offset stays\n  0). Logged as API/dispatch gap; static gradients remain.\n  No 64 screenshot (directive: only if dynamic achieved).\n')
+print('ok')
+PY
+xdotool mousemove 710 24 click 1; sleep 3; xdotool mousemove 110 650 click 1; echo "PLAYNATIVE $(date '+%H:%M:%S')"; sleep 5; ps -eo pid,cmd | grep compresso_ffmpeg | grep -v grep | head -2 | cut -c1-200; sleep 55; xset -display :0 dpms force on >/dev/null 2>&1; sleep 1; import -display :0 -window root docs/gpui-migration/screens/after/65-video-native.png; echo "shot65 $(date '+%H:%M:%S')"
+ok
+PLAYNATIVE 05:25:52
+ 318870 /home/niraj/Documents/compressO/src-tauri/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu -v error -ss 0.00 -i /tmp/opencode/vf/stream1080.mp4 -f rawvideo -pix_fmt rgb24 -
+ 318872 /home/niraj/Documents/compressO/src-tauri/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu -v error -ss 0.00 -i /tmp/opencode/vf/stream1080.mp4 -vn -f f32le -ac 1 -ar 48000 -
+shot65 05:26:54
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/65-video-native.png 
+> build · muse-ember-1.1-free
+Native path works but throughput collapses: 21.9 fps decode (vs 79.7 scaled), blank 180, drift still −502ms. Verifying worker args (no scale filter), then closing out.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; echo ---WORKERARGS; ps -eo cmd | grep "stream1080" | grep -v grep; kill 318029 2>/dev/null; sleep 2; date '+%Y-%m-%d %H:%M:%S'; echo ---PS; ps -eo pid,etime,cmd | grep -E "cargo|compresso-gpui|compresso_ffmpeg" | grep -v grep | head -5; echo ---GIT; git diff --stat; echo ---SCREENS; ls docs/gpui-migration/screens/after/ | grep -E "^6[0-5]" | sort
+---WORKERARGS
+/home/niraj/Documents/compressO/src-tauri/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu -v error -ss 0.00 -i /tmp/opencode/vf/stream1080.mp4 -f rawvideo -pix_fmt rgb24 -
+/home/niraj/Documents/compressO/src-tauri/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu -v error -ss 0.00 -i /tmp/opencode/vf/stream1080.mp4 -vn -f f32le -ac 1 -ar 48000 -
+2026-12-10 05:27:13
+---PS
+---GIT
+ src-tauri/gen/schemas/linux-schema.json | 42 +++++++++++++++++++++++++++++++++
+ src-tauri/src/sys/cli_ops.rs            | 38 +++++++++++++++++++++++++++++
+ src-tauri/src/sys/cli_server.rs         | 16 +++++++++++++
+ 3 files changed, 96 insertions(+)
+---SCREENS
+60-animatedlabel.png
+60b-animatedlabel-settled.png
+61-impactpop.png
+62b-unitswitch-mid.png
+62-unitswitch.png
+63-codechip.png
+65-video-native.png
+> build · muse-ember-1.1-free
+Worker confirmed native (no `-vf scale`). Writing v16 checkpoints and report.
+[0m$ [0mpython3 - <<'PY'
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md', 'a') as f:
+    f.write('- 05:18:52 — build65b EXIT 0 (ScrollDelta match fix). all v16 component code (AnimatedLabel slide, ImpactPop swell, UnitSwitch thumb, Code chip+clipboard, dynamic ScrollShadow v1) compiled.\n')
+    f.write('- 05:26:54 — 65-video-native.png: 60s native-texture run (Play 05:25:52). Worker ps-verified: -i stream1080.mp4 -f rawvideo rgb24 with NO -vf scale (frame_dims native branch). Stats: decoded 1334 @ 21.9 fps sustained (vs 79.7 scaled v15), displayed 1334 polls, blank 180, audio 56.1s video 55.6s drift -502ms, held 0 dropped 0. Interpretation: native path works end-to-end (correct 1080p frames presented, drift still bounded) but decode+convert+8MB texture upload per frame throttles to ~22fps < 24fps realtime on this machine; blank polls show presentation stalls. Muted, visual-only, no sync claim. **Item 3 PASS as measured (noted as below-realtime).**\n')
+    f.write('- 05:27:13 — App killed (318029); no strays. git diff UNCHANGED (96 insertions: v8 renderPdfPage + generated schema). Screens 60/60b/61/62/62b/63/65 filed (no 64 — dynamic ScrollShadow not achieved, shipped static). **v16 ITEM 4 report appended to progress.md; loop complete pending PM/user audit.**\n')
+print('ledger done')
+PY
+ledger done
+> build · muse-ember-1.1-free
+[0m$ [0mpython3 - <<'PY'
+p = '/home/niraj/Documents/compressO/docs/gpui-migration/progress.md'
+report = '''
+- 2026-12-10 05:27:13 — `65-video-native.png`: native 1080p
+  textures decoded 1334 @ 21.9 fps (vs 79.7 scaled),
+  blank 180, drift -502ms held/dropped 0. Works but
+  below realtime on this machine (per-frame 6-8MB pipe +
+  conversion + upload). Worker args ps-verified (no -vf).
+
+## Morning report — v16 update (2026-12-10 05:27)
+
+| Item | Status | Evidence |
+|---|---|---|
+| 1a AnimatedLabel | DONE (custom) | Vertical slide transition between label values (Ready/Compressing/Done/Saved) via with_animation mt offset. 60-animatedlabel.png mid-slide (both texts straddling), 60b settled. Was pulse-only. |
+| 1b ImpactPop | DONE (custom) | Pop on trigger: text-size swell (sin curve) + bob + opacity in animator — no element-scale API exists on Div in gpui-fast (geometry types only, source-checked). 61-impactpop.png mid-pop (swollen text) + settled x1. |
+| 1c UnitSwitch | DONE (custom) | Animated segmented MB/KB with sliding thumb (GlidingToggle pattern, own state). 62b mid-thumb, 62-unitswitch.png settled KB. |
+| 1d Code | DONE (custom) | Inline code chip with copy button: real ClipboardItem::new_string via App::write_to_clipboard, Check icon + "copied" state. 63-codechip.png. (System clipboard contents not inspected; Editor still covers blocks.) |
+| 2 ScrollShadow dynamic | NOT achieved (documented) | 3 attempts: (1) on_scroll manual offset — never fired (GPUI routes ScrollEvent only to tracked scroll containers; plain-div listeners don't receive it, page Scrollable consumes); (2) sign flip + stop_propagation — same; (3) own ScrollHandle + track_scroll + overflow_y_scroll (the Scrollable-internal mechanism) — wheel still scrolled the page, box offset stayed 0 in all captures. gpui-component Scrollable also exposes no handle. Gradients remain effectively static (top alpha 0 at rest). No 64 screenshot per directive. Stays FULL(custom, static) from v15. |
+| 3 Native-texture streaming | DONE (measured below realtime) | frame_dims(): 1080p clip decodes unscaled (ps-verified: no -vf scale, rawvideo rgb24 native). 65-video-native.png: 1334 decoded @ 21.9 fps over 60s, displayed 1334 polls, blank 180, drift -502ms, held 0/dropped 0. vs v15 scaled baseline (79.7 fps, blank 10): native path correct but throttled by 6.2MB pipe frames + BGRA conversion + 8MB texture uploads; 21.9 < 24fps realtime. Muted/visual-only. |
+| 4 This report | DONE | below |
+
+### Updated accounting (v16 delta)
+
+FULL **46/54 (85%)**: v15's 42 plus AnimatedLabel (60),
+ImpactPop (61), UnitSwitch (62), Code (63).
+PARTIAL **7/54**: ErrorBoundary (simulated; no kit
+facility — v15 search), Layout (spike shell),
+DashedBorder (earlier screens), Timeline (custom canvas),
+AudioWaveform (real decode), VideoPlayer (prototype;
+native path now measured), PdfViewer (gs renders; live
+hayro blocked).
+PLACEHOLDER 1: OfficeViewer. BLOCKED 0.
+Touched 54/54 (100%).
+
+Changes landed in build65b-e (gpui-app only): components
+(AnimatedLabel slide, ImpactPop swell, UnitSwitch thumb,
+Code chip+clipboard, ScrollShadow handle attempt),
+main.rs (new state fields), stream.rs (frame_dims native
+branch). Backend diff UNCHANGED (cli_server +16,
+cli_ops +38 v8; schema +42 generated).
+
+### Remaining user-supervised items (unchanged list)
+1. Live hayro Tauri run (supervised full build+run).
+2. Schema/stash decisions (linux-schema.json keep/restore;
+   stash@{0} pop-or-drop — do not pop blindly).
+3. Production streaming: single-process PTS master + real
+   audio output; native-res throughput work (buffer reuse
+   instead of per-frame Vec allocs, zero-copy upload) —
+   measured 21.9fps today vs 24fps realtime need.
+4. Dynamic ScrollShadow needs a GPUI-level answer:
+   why tracked inner container didn't take wheel events
+   from synthetic X11 wheel (hitbox/dispatch), or an
+   exposed handle on gpui-component Scrollable.
+5. ErrorBoundary needs an upstream gpui facility (none
+   exists in 0.13 sources searched).
+'''
+with open(p, 'a') as f:
+    f.write(report)
+print('v16 report appended')
+PY
+tail -n 5 docs/gpui-migration/progress.md
+v16 report appended
+   why tracked inner container didn't take wheel events
+   from synthetic X11 wheel (hitbox/dispatch), or an
+   exposed handle on gpui-component Scrollable.
+5. ErrorBoundary needs an upstream gpui facility (none
+   exists in 0.13 sources searched).
+> build · muse-ember-1.1-free
+v16 loop complete — all items executed and checkpointed in `/home/niraj/Documents/compressO/docs/gpui-migration/progress.md` and `pm-ledger.md`. Stopping for PM audit.
+
+**Results (evidence in `docs/gpui-migration/screens/after/`)**
+
+1. **Partials deepened — all four PASS**
+   - AnimatedLabel: true vertical slide transition between values; `60` captures the mid-slide (both texts straddling), `60b` settled.
+   - ImpactPop: pop via text-size swell + bob + opacity (no element-scale API exists on Div in gpui-fast — source-checked); `61` mid-pop shows swollen text.
+   - UnitSwitch: animated MB/KB segmented thumb (GlidingToggle pattern); `62b` mid-thumb, `62` settled KB.
+   - Code: real inline chip with copy button — `63` shows Check icon + "copied" after a real `write_to_clipboard` call (system clipboard contents not inspected).
+2. **ScrollShadow dynamic NOT achieved (documented)** — 3 attempts logged with source evidence: plain-div `on_scroll` never fires (GPUI routes scroll only to tracked containers), sign/stop_propagation no effect, and even an owned `ScrollHandle` + `track_scroll` still let the page consume synthetic wheel events (box offset stayed 0 in every capture). Gradients remain effectively static; no 64 screenshot per directive. Stays FULL(custom, static) from v15.
+3. **Native-texture streaming MEASURED** — `65-video-native.png`: worker ps-verified reading `stream1080.mp4` with **no** `-vf scale`. Over 60s: 1334 frames @ **21.9 fps** decode (vs 79.7 scaled in v15), 1334 polls, **blank 180**, drift −502ms, held/dropped 0. The native path is correct (drift still bounded, real 1080p frames presented) but throttled below 24fps realtime by 6.2MB pipe frames + conversion + 8MB texture uploads per frame. Muted, no sync claim.
+
+**Updated accounting**: FULL **46/54 (85%)**, PARTIAL 7, PLACEHOLDER 1, BLOCKED 0.
+
+**Backend**: unchanged (v8 `renderPdfPage` + generated schema only). Builds 65b–65e were gpui-app only (one compile fix for `ScrollDelta`, trait-import fix for `track_scroll`). No strays, no commits.

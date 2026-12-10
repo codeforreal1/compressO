@@ -85,11 +85,9 @@ impl Default for PresetsStoreData {
 static STATE: Mutex<Option<PresetsStoreData>> = Mutex::new(None);
 
 fn store_path(app_handle: &AppHandle) -> Result<PathBuf, String> {
-    app_handle
-        .path()
-        .app_data_dir()
+    crate::core::host::app_data_dir(app_handle)
+        .ok_or_else(|| "app data dir unavailable (host resolver)".to_string())
         .map(|dir| dir.join(FILE_NAME))
-        .map_err(|err| err.to_string())
 }
 
 fn write_atomically(path: &Path, text: &str) -> Result<(), String> {

@@ -1,0 +1,3412 @@
+[0m
+> build · muse-ember-1.1-free
+Fork acknowledged — checking state, then v36 starting with clips surface inspection (live probe of clips contract outputs).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; ps -eo pid,etime,cmd | grep -E 'carg[o]|compress[O] --background|holder|compresso-gpui|compress[o] mcp' | grep -v grep | head -6; tail -2 docs/gpui-migration/pm-ledger.md; git status --short | head -6; ls src/i18n/locales/ | head -20; python3 -c "import json; d=json.load(open('src/i18n/locales/en.json')); print('en keys:', len(d))" 2>/dev/null || grep -c '"' src/i18n/locales/en.json | head -1
+2026-12-10 12:35:31
+   9429    13:54:41 compresso mcp
+- 12:17 — Layout root-cause fix: batch/single root divs now size_full+min_h_0 (parent row was content-height, defeating internal scrolls; Process pinned below fold). Build91 EXIT 0. Relaunching for completed-cards run.
+- 12:30 — v35 items 1-3 PROVEN: 114 settings dialog (sidebar+search+pages, preview locked OFF in UI+patch), 114b presets live rows, 115 watch page, 116 history (24 real entries, stats computed), 117 completed cards (61.19% identical to ref-15), 118 transformer (letterbox/handles/chips/straighten; 4:3 -> 960x720 ffprobe-verified). Item 4 stage 3 DONE (not skipped): watch_cancel registry + inspect_source_opt; plain tests 5/5; cargo-gc check EXIT 0; rust.build+gpui EXIT 0; clean-instance e2e 25202B identical, history 33->34. Report v35 appended. **v35 COMPLETE pending PM audit.**
+ M src-tauri/gen/schemas/linux-schema.json
+ M src-tauri/src/core/document.rs
+ M src-tauri/src/core/ffmpeg.rs
+ M src-tauri/src/core/ffprobe.rs
+ M src-tauri/src/core/hardware_encoder.rs
+ M src-tauri/src/core/image.rs
+de.json
+en.json
+es.json
+fr.json
+hi.json
+id.json
+it.json
+ja.json
+ko.json
+pl.json
+pt.json
+ru.json
+tr.json
+vi.json
+zh-CN.json
+zh-TW.json
+en keys: 44
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; XDG_DATA_HOME=/tmp/opencode/xdg-prod-test setsid nohup src-tauri/target/debug/compressO --background > /tmp/opencode/backend-v36.log 2>&1 < /dev/null & echo "BACKEND_PID:$!"; for i in $(seq 1 15); do [ -S /tmp/opencode/xdg-prod-test/com.compresso.app/cli.sock ] && break; sleep 2; done; setsid nohup python3 /tmp/opencode/holder.py > /tmp/opencode/holder-v36.log 2>&1 < /dev/null & echo "HOLDER_PID:$!"; for i in $(seq 1 20); do grep -q "HOLDER CONNECTED" /tmp/opencode/holder-v36.log && { echo ready; break; }; sleep 3; done; mkdir -p /tmp/opencode/out-clips; python3 - <<'PY'
+import socket, json
+SOCK="/tmp/opencode/xdg-prod-test/com.compresso.app/cli.sock"
+s=socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.settimeout(180); s.connect(SOCK); f=s.makefile("rw")
+def req(o):
+    f.write(json.dumps(o)+"\n"); f.flush(); return json.loads(f.readline())
+req({"type":"hello","client":"v36-clips-probe"})
+r=req({"type":"getPreset","idOrName":"standard","mediaType":"video"})
+contract=r["preset"]["contract"]
+contract["settings"]["clips"]={"mode":"count","count":2}
+v=req({"type":"validateContract","contract":contract})
+print("validate:", str(v)[:160])
+f.write(json.dumps({"type":"compress","inputs":["/tmp/opencode/media-test/dummy-video.mp4"],"job":{"presetIds":{},"outputFolder":"/tmp/opencode/out-clips","contracts":{"video":contract}}})+"\n"); f.flush()
+while True:
+    line=f.readline()
+    if not line: break
+    m=json.loads(line); t=m.get("type")
+    if t=="accepted": print("accepted:", m.get("jobId"))
+    elif t=="file":
+        it=m.get("item",{})
+        print("file status:", it.get("status"), "| clipCount:", it.get("clipCount"), "| outputPaths:", it.get("outputPaths"), "| savedPath:", it.get("savedPath"))
+    elif t=="done": print("done"); break
+    elif t=="error": print("ERROR:", str(m)[:200]); break
+s.close()
+PY
+ls -lh /tmp/opencode/out-clips/
+BACKEND_PID:650731
+HOLDER_PID:650734
+ready
+validate: {'contract': {'mediaType': 'video', 'name': 'Standard', 'output': None, 'settings': {'audio': {'bitrateKbps': None, 'channels': None, 'codec': None, 'volumePerc
+accepted: tPM0XPdRoBb7ficQI2KCB
+file status: done | clipCount: 2 | outputPaths: [] | savedPath: /tmp/opencode/out-clips/compressO-dummy-video - Clip 1.mp4
+done
+total 1.4M
+-rw-r--r-- 1 niraj niraj 689K Dec 10 12:35 compressO-dummy-video - Clip 1.mp4
+-rw-r--r-- 1 niraj niraj 693K Dec 10 12:35 compressO-dummy-video - Clip 2.mp4
+> build · muse-ember-1.1-free
+Clips work via contract (2 files, savedPath=Clip 1 only — logged surface limit). Probing document schema, render page support, de locale keys.
+[0m$ [0mpython3 - <<'PY'
+import socket, json
+SOCK="/tmp/opencode/xdg-prod-test/com.compresso.app/cli.sock"
+s=socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.settimeout(10); s.connect(SOCK); f=s.makefile("rw")
+def req(o):
+    f.write(json.dumps(o)+"\n"); f.flush(); return json.loads(f.readline())
+req({"type":"hello","client":"v36-doc-probe"})
+v=req({"type":"getSettings"}); st=v.get("settings", v)
+ds = st["contractSchemas"]["document"]["properties"]["settings"]["properties"]
+print("doc settings keys:", list(ds.keys()))
+print(json.dumps(ds, indent=0)[:1500])
+r=req({"type":"getPreset","idOrName":"standard","mediaType":"document"})
+print("doc contract:", json.dumps(r.get("preset",{}).get("contract"))[:500])
+s.close()
+PY
+grep -n "pub fn render_pdf_thumbnail\|pub fn render_pdf_page\|fn render_page" src-tauri/src/core/document.rs | head -6; grep -n "render_pdf_thumbnail" -A8 src-tauri/src/core/document.rs | head -14; python3 -c "
+import json
+en=json.load(open('src/i18n/locales/en.json')); de=json.load(open('src/i18n/locales/de.json'))
+def flat(d,p=''):
+    o={}
+    for k,v in d.items():
+        if isinstance(v,dict): o.update(flat(v,p+k+'.'))
+        else: o[p+k]=v
+    return o
+fe,fd=flat(en),flat(de)
+print('en flat keys:', len(fe), 'de flat keys:', len(fd))
+for k in ['home.dragAndDrop','home.clickToSelect','settings.pages.general','settings.pages.output','common.cancel','batch.label_media']:
+    print(k, '| EN:', fe.get(k), '| DE:', fd.get(k))
+"
+doc settings keys: ['compression', 'document', 'format', 'stripMetadata']
+{
+"compression": {
+"oneOf": [
+{
+"additionalProperties": false,
+"properties": {
+"mode": {
+"const": "quality"
+},
+"quality": {
+"maximum": 100,
+"minimum": 1,
+"type": "number"
+}
+},
+"required": [
+"mode",
+"quality"
+],
+"type": "object"
+},
+{
+"additionalProperties": false,
+"properties": {
+"mode": {
+"const": "lossless"
+}
+},
+"required": [
+"mode"
+],
+"type": "object"
+},
+{
+"additionalProperties": false,
+"properties": {
+"mode": {
+"const": "targetSize"
+},
+"targetSizeMB": {
+"maximum": 1000,
+"minimum": 0.01,
+"type": "number"
+}
+},
+"required": [
+"mode",
+"targetSizeMB"
+],
+"type": "object"
+}
+]
+},
+"document": {
+"additionalProperties": false,
+"properties": {
+"imageDpi": {
+"anyOf": [
+{
+"maximum": 600,
+"minimum": 36,
+"type": "integer"
+},
+{
+"type": "null"
+}
+]
+}
+},
+"type": "object"
+},
+"format": {
+"anyOf": [
+{
+"enum": [
+"pdf"
+],
+"type": "string"
+},
+{
+"type": "null"
+}
+]
+},
+"stripMetadata": {
+"type": "boolean"
+}
+}
+doc contract: {"mediaType": "document", "name": "Standard", "output": null, "settings": {"compression": {"mode": "quality", "quality": 50}, "document": {"imageDpi": 150}, "format": null, "stripMetadata": true}, "version": 1}
+253:pub fn render_pdf_thumbnail(
+253:pub fn render_pdf_thumbnail(
+254-    input_path: &Path,
+255-    output_png_path: &Path,
+256-    max_long_side: u32,
+257-) -> Result<Option<(u32, u32)>, String> {
+258-    let bytes = fs::read(input_path).map_err(|e| format!("Failed to read PDF for thumbnail: {e}"))?;
+259-    let Ok(pdf) = Pdf::new(Arc::new(bytes)) else {
+260-        return Ok(None);
+261-    };
+--
+2454:        let rendered = render_pdf_thumbnail(&pdf_path, &thumb_path, 320).unwrap();
+2455-        assert!(rendered.is_some());
+2456-        let (w, h) = rendered.unwrap();
+2457-        assert!(w.max(h) <= 325);
+en flat keys: 951 de flat keys: 951
+home.dragAndDrop | EN: Drag & Drop | DE: Ziehen und ablegen
+home.clickToSelect | EN: Click to select media | DE: Klicken, um Medien auszuwählen
+settings.pages.general | EN: General | DE: Allgemein
+settings.pages.output | EN: Output | DE: Ausgabe
+common.cancel | EN: Cancel | DE: Abbrechen
+batch.label_media | EN: Media | DE: Medien
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rln "grayscale\|Modify Pages\|modifyPages" src/routes/\(root\)/ui/output-settings/ src/types/ 2>/dev/null | head -6; grep -rn "grayscale" src/routes/\(root\)/ui/output-settings/document-settings/ 2>/dev/null | head -8; ls src/routes/\(root\)/ui/output-settings/ 2>/dev/null; sed -n '258,285p' src-tauri/src/core/document.rs
+src/routes/(root)/ui/output-settings/document-settings/document/Grayscale.tsx
+src/types/preset.ts
+src/types/compression.ts
+src/types/app.ts
+src/routes/(root)/ui/output-settings/document-settings/document/Grayscale.tsx:17:      isSelected={Boolean(config.grayscale)}
+src/routes/(root)/ui/output-settings/document-settings/document/Grayscale.tsx:20:          draft.grayscale = isSelected
+src/routes/(root)/ui/output-settings/document-settings/document/Grayscale.tsx:26:        {t('documentSettings.grayscale.label')}
+document-settings
+image-settings
+-index.tsx
+PresetSelector.tsx
+SavePresetModal.tsx
+video-settings
+    let bytes = fs::read(input_path).map_err(|e| format!("Failed to read PDF for thumbnail: {e}"))?;
+    let Ok(pdf) = Pdf::new(Arc::new(bytes)) else {
+        return Ok(None);
+    };
+    let pages = pdf.pages();
+    let Some(first_page) = pages.first() else {
+        return Ok(None);
+    };
+    render_hayro_page_to_png(first_page, output_png_path, max_long_side)
+}
+
+fn check_cancelled(is_cancelled: &dyn Fn() -> bool) -> Result<(), String> {
+    if is_cancelled() {
+        return Err(CANCELLED_ERROR.to_string());
+    }
+    Ok(())
+}
+
+/// Applies per-page clockwise rotation deltas (in degrees, e.g. 90, 180, 270) to the
+/// original 1-based page numbers of `doc`, preserving any existing `/Rotate` value.
+fn apply_pdf_page_rotations(doc: &mut Document, page_rotations: &HashMap<u32, i32>) {
+    let pages = doc.get_pages();
+    for (&page_num, &delta) in page_rotations {
+        let norm_delta = delta.rem_euclid(360);
+        if norm_delta == 0 {
+            continue;
+        }
+        let Some(&page_id) = pages.get(&page_num) else {
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rn "grayscale\|page_rotations\|modify" src-tauri/src/tauri_commands/document.rs src-tauri/src/core/document.rs 2>/dev/null | grep -i "struct\|pub.*:\|grayscale" | head -10; grep -n "pub struct DocumentCompressionConfig" -A22 src-tauri/src/core/document.rs src-tauri/src/tauri_commands/*.rs 2>/dev/null | head -30
+src-tauri/src/core/document.rs:49:    grayscale: bool,
+src-tauri/src/core/document.rs:513:    let grayscale = config.grayscale.unwrap_or(false);
+src-tauri/src/core/document.rs:522:        grayscale,
+src-tauri/src/core/document.rs:565:        || grayscale
+src-tauri/src/core/document.rs:1217:        options.grayscale && !is_smask && color_space != SupportedColorSpace::Gray;
+src-tauri/src/core/document.rs:1839:                grayscale: config_clone.grayscale.unwrap_or(false),
+src-tauri/src/core/document.rs:1947:        let grayscale = config.grayscale.unwrap_or(false);
+src-tauri/src/core/document.rs:1986:                    render_hayro_page_at_dpi(page, dpi, extra_rot, grayscale, &png_path)?;
+src-tauri/src/core/document.rs:2224:    grayscale: bool,
+src-tauri/src/core/document.rs:2272:    if grayscale {
+> build · muse-ember-1.1-free
+Checking GPUI drag-drop API in gpui-fast sources.
+[0m$ [0mls ~/.cargo/registry/src/index.crates.io-*/ | grep -E "gpui-fast|gpui-" | head -6; grep -rn "on_drop\|ExternalPaths\|DragMoveEvent\|DropEvent" ~/.cargo/registry/src/index.crates.io-*/gpui-*/src/window.rs 2>/dev/null | head -10; grep -rln "on_drop" ~/.cargo/registry/src/index.crates.io-*/gpui-*/src/ 2>/dev/null | head -5
+gpui-base-0.13.0
+gpui-component-0.13.0
+gpui-component-macros-0.13.0
+gpui-fast-0.1.22
+gpui-fast-linux-0.1.22
+gpui-fast-macros-0.1.22
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/window.rs:15:    Edges, Effect, Entity, EntityId, EventEmitter, FileDropEvent, FontId, Global, GlobalElementId,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/window.rs:6683:                FileDropEvent::Entered { position, paths } => {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/window.rs:6701:                FileDropEvent::Pending { position } => {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/window.rs:6709:                FileDropEvent::Submit { position } => {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/window.rs:6719:                FileDropEvent::Exited => {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/window.rs:6724:                    PlatformInput::FileDrop(FileDropEvent::Exited)
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/window.rs:6726:                FileDropEvent::Ended => {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/window.rs:6729:                    PlatformInput::FileDrop(FileDropEvent::Ended)
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/window.rs:8946:        ContentMask, Context, Corners, CursorStyle, DevicePixels, DispatchPhase, DragMoveEvent,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/window.rs:8947:        Empty, Entity, ExternalDragPayload, ExternalPaths, FileDragPaths, FileDropEvent,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-base-0.13.0/src/text/state.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-base-0.13.0/src/dock/active.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-base-0.13.0/src/dock/tab_group.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/text/window_selection.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/dock/tab_panel.rs
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "on_drop\|fn on_drag" ~/.cargo/registry/src/index.crates.io-*/gpui-fast-0.1.22/src/elements/div.rs 2>/dev/null | head -8; grep -rn "pub fn on_drop" ~/.cargo/registry/src/index.crates.io-*/gpui-fast-0.1.22/src/ 2>/dev/null | head -4; grep -rn "ExternalPaths" ~/.cargo/registry/src/index.crates.io-*/gpui-fast-0.1.22/src/interactive.rs 2>/dev/null | head -6; ls ~/.cargo/registry/src/index.crates.io-*/gpui-fast-0.1.22/src/ | head -20
+360:    pub fn on_drag_move<T>(
+589:    /// The imperative API equivalent to [`InteractiveElement::on_drop`].
+592:    pub fn on_drop<T: 'static>(&mut self, listener: impl Fn(&T, &mut Window, &mut App) + 'static) {
+639:    pub fn on_drag<T, W>(
+1072:    fn on_drag_move<T: 'static>(
+1273:    /// The fluent API equivalent to [`Interactivity::on_drop`].
+1276:    fn on_drop<T: 'static>(
+1280:        self.interactivity().on_drop(listener);
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/elements/div.rs:592:    pub fn on_drop<T: 'static>(&mut self, listener: impl Fn(&T, &mut Window, &mut App) + 'static) {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app/async_context.rs:277:    pub fn on_drop<T: 'static, Callback: FnOnce(&mut T, &mut Context<T>) + 'static>(
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app/context.rs:267:    pub fn on_drop(
+715:pub struct ExternalPaths(pub SmallVec<[PathBuf; 2]>);
+717:impl ExternalPaths {
+749:impl Render for ExternalPaths {
+764:        paths: ExternalPaths,
+_accessibility.rs
+action.rs
+app
+app.rs
+arena.rs
+asset_cache.rs
+assets.rs
+bench.rs
+bounds_tree.rs
+color.rs
+colors.rs
+debug_overlay.rs
+element.rs
+elements
+executor.rs
+fast
+geometry.rs
+gestures.rs
+global.rs
+gpui.rs
+> build · muse-ember-1.1-free
+Drop API exists (`on_drop::<ExternalPaths>`). Writing BEFORE notice for the additive page-render backend change, then implementing.
+[0m$ [0mcat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 12:34 — v36 PARITY3 begins. CLIPS probe (live): contract clips count=2 validated; backend wrote Clip 1+2 files, queue item clipCount=2 savedPath=Clip1 only (outputPaths=[] — bridge exposes count+first path only; GPUI derives sibling clip paths from the " - Clip N" naming pattern, logged). Document schema: only compression/document.imageDpi/format/stripMetadata — grayscale+modify-pages exist in Tauri DocumentCompressionConfig (core/document.rs:49) but have NO contract surface (logged, toggles will be disabled-noted, not faked).
+- 12:36 — BEFORE NOTICE (additive backend, v36 item 3): renderPdfPage message renders page 1 only (core render_pdf_thumbnail uses pages.first()). Justified additive change: new core fn render_pdf_page_at(input, page_index, out, max) reusing render_hayro_page_to_png (existing fn untouched), cli_ops render_pdf_page gains optional page param, cli_server RenderPdfPage gains optional `page` field. No behavior change for existing callers (absent page = page 1 as today).
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 12:34 — v36 PARITY3 begins. Clips probe live: count=2 contract -> 2 files written, item clipCount=2, savedPath=Clip 1 only (outputPaths empty — surface limit logged). BEFORE notice filed for additive multipage hayro (core render_pdf_page_at + optional page field; existing renderPdfPage behavior unchanged when absent).
+EOF
+grep -n "fn render_hayro_page_to_png" src-tauri/src/core/document.rs | head -2; sed -n '253,268p' src-tauri/src/core/document.rs; grep -n "pub fn render_pdf_page" -A16 src-tauri/src/sys/cli_ops.rs | head -22; grep -n "RenderPdfPage {" -A8 src-tauri/src/sys/cli_server.rs | head -12
+199:fn render_hayro_page_to_png(
+pub fn render_pdf_thumbnail(
+    input_path: &Path,
+    output_png_path: &Path,
+    max_long_side: u32,
+) -> Result<Option<(u32, u32)>, String> {
+    let bytes = fs::read(input_path).map_err(|e| format!("Failed to read PDF for thumbnail: {e}"))?;
+    let Ok(pdf) = Pdf::new(Arc::new(bytes)) else {
+        return Ok(None);
+    };
+    let pages = pdf.pages();
+    let Some(first_page) = pages.first() else {
+        return Ok(None);
+    };
+    render_hayro_page_to_png(first_page, output_png_path, max_long_side)
+}
+
+206:pub fn render_pdf_page(app_handle: &AppHandle, path: &str, max_long_side: Option<u32>) -> Value {
+207-    use tauri::Manager as _;
+208-
+209-    let max = max_long_side.unwrap_or(720).max(64);
+210-    let out = match crate::core::host::app_cache_dir(app_handle) {
+211-        Some(dir) => dir.join("gpui-hayro-preview.png"),
+212-        None => {
+213-            return json!({
+214-                "type": "error",
+215-                "code": "renderFailed",
+216-                "message": "app cache dir: unavailable (host resolver)",
+217-            });
+218-        }
+219-    };
+220-    match crate::core::document::render_pdf_thumbnail(Path::new(path), &out, max) {
+221-        Ok(Some((width, height))) => json!({
+222-            "type": "pdfPage",
+206:    RenderPdfPage {
+207-        path: String,
+208-        #[serde(default, rename = "maxLongSide")]
+209-        max_long_side: Option<u32>,
+210-    },
+211-    Inspect {
+212-        inputs: Vec<String>,
+213-    },
+214-    Expand {
+--
+402:            Request::RenderPdfPage {
+403-                path,
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '400,415p' src-tauri/src/sys/cli_server.rs; python3 - <<'PY'
+def sub(path, old, new, cnt=1):
+    s=open(path).read()
+    assert old in s, (path, old[:70])
+    s=s.replace(old,new,cnt)
+    open(path,'w').write(s)
+    print("patched:", old[:50].replace("\n"," "))
+
+sub("/home/niraj/Documents/compressO/src-tauri/src/core/document.rs",
+"""    render_hayro_page_to_png(first_page, output_png_path, max_long_side)
+}""",
+"""    render_hayro_page_to_png(first_page, output_png_path, max_long_side)
+}
+
+/// Additive page-addressed variant (v36 audit): renders the page
+/// at `page_index` (0-based) with the same hayro path; out of
+/// range yields Ok(None) like an unreadable/empty document.
+pub fn render_pdf_page_at(
+    input_path: &Path,
+    page_index: u32,
+    output_png_path: &Path,
+    max_long_side: u32,
+) -> Result<Option<(u32, u32)>, String> {
+    let bytes = fs::read(input_path).map_err(|e| format!("Failed to read PDF for page render: {e}"))?;
+    let Ok(pdf) = Pdf::new(Arc::new(bytes)) else {
+        return Ok(None);
+    };
+    let pages = pdf.pages();
+    let Some(page) = pages.get(page_index as usize) else {
+        return Ok(None);
+    };
+    render_hayro_page_to_png(page, output_png_path, max_long_side)
+}""")
+
+sub("/home/niraj/Documents/compressO/src-tauri/src/sys/cli_ops.rs",
+"""pub fn render_pdf_page(app_handle: &AppHandle, path: &str, max_long_side: Option<u32>) -> Value {""",
+"""pub fn render_pdf_page(
+    app_handle: &AppHandle,
+    path: &str,
+    max_long_side: Option<u32>,
+    page: Option<u32>,
+) -> Value {""")
+sub("/home/niraj/Documents/compressO/src-tauri/src/sys/cli_ops.rs",
+"""    let out = match crate::core::host::app_cache_dir(app_handle) {
+        Some(dir) => dir.join("gpui-hayro-preview.png"),""",
+"""    let out_name = match page {
+        Some(p) if p > 0 => format!("gpui-hayro-preview-p{p}.png"),
+        _ => "gpui-hayro-preview.png".to_string(),
+    };
+    let out = match crate::core::host::app_cache_dir(app_handle) {
+        Some(dir) => dir.join(out_name),""")
+sub("/home/niraj/Documents/compressO/src-tauri/src/sys/cli_ops.rs",
+"""    match crate::core::document::render_pdf_thumbnail(Path::new(path), &out, max) {""",
+"""    let rendered = match page {
+        Some(p) => crate::core::document::render_pdf_page_at(Path::new(path), p, &out, max),
+        None => crate::core::document::render_pdf_thumbnail(Path::new(path), &out, max),
+    };
+    match rendered {""")
+
+sub("/home/niraj/Documents/compressO/src-tauri/src/sys/cli_server.rs",
+"""    RenderPdfPage {
+        path: String,
+        #[serde(default, rename = "maxLongSide")]
+        max_long_side: Option<u32>,
+    },""",
+"""    RenderPdfPage {
+        path: String,
+        #[serde(default, rename = "maxLongSide")]
+        max_long_side: Option<u32>,
+        /// Additive (v36): 0-based page index; absent = page 1.
+        #[serde(default)]
+        page: Option<u32>,
+    },""")
+print("done")
+PY
+sed -n '400,420p' src-tauri/src/sys/cli_server.rs
+Err((code, message)) => send(&writer, error_message(code, &message)).await,
+            },
+            Request::RenderPdfPage {
+                path,
+                max_long_side,
+            } => {
+                let message =
+                    crate::sys::cli_ops::render_pdf_page(&app_handle, &path, max_long_side);
+                send(&writer, message).await
+            }
+            Request::GetHistory { limit } => {
+                let message = crate::sys::cli_ops::history_list(&app_handle, limit, source);
+                send(&writer, message).await
+            }
+            Request::ClearHistory => {
+                let message = crate::sys::cli_ops::history_clear(&app_handle, source);
+patched:     render_hayro_page_to_png(first_page, output_pn
+patched: pub fn render_pdf_page(app_handle: &AppHandle, pat
+patched:     let out = match crate::core::host::app_cache_d
+patched:     match crate::core::document::render_pdf_thumbn
+patched:     RenderPdfPage {         path: String,         
+done
+            }
+            Request::ClearCache => match crate::sys::cli_ops::clear_cache(&app_handle, source).await {
+                Ok(message) => send(&writer, message).await,
+                Err((code, message)) => send(&writer, error_message(code, &message)).await,
+            },
+            Request::RenderPdfPage {
+                path,
+                max_long_side,
+            } => {
+                let message =
+                    crate::sys::cli_ops::render_pdf_page(&app_handle, &path, max_long_side);
+                send(&writer, message).await
+            }
+            Request::GetHistory { limit } => {
+                let message = crate::sys::cli_ops::history_list(&app_handle, limit, source);
+                send(&writer, message).await
+            }
+            Request::ClearHistory => {
+                let message = crate::sys::cli_ops::history_clear(&app_handle, source);
+                send(&writer, message).await
+            }
+> build · muse-ember-1.1-free
+[0m← [0mEdit src-tauri/src/sys/cli_server.rs
+Index: src-tauri/src/sys/cli_server.rs
+===================================================================
+--- src-tauri/src/sys/cli_server.rs
++++ src-tauri/src/sys/cli_server.rs
+@@ -404,11 +404,16 @@
+             },
+             Request::RenderPdfPage {
+                 path,
+                 max_long_side,
++                page,
+             } => {
+-                let message =
+-                    crate::sys::cli_ops::render_pdf_page(&app_handle, &path, max_long_side);
++                let message = crate::sys::cli_ops::render_pdf_page(
++                    &app_handle,
++                    &path,
++                    max_long_side,
++                    page,
++                );
+                 send(&writer, message).await
+             }
+             Request::GetHistory { limit } => {
+                 let message = crate::sys::cli_ops::history_list(&app_handle, limit, source);
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; grep -rn "cli_ops::render_pdf_page\|render_pdf_page(" src-tauri/src --include="*.rs" | grep -v "fn render_pdf_page\|render_pdf_page_at" | head -5; sleep 12; set -o pipefail; CARGO_BUILD_JOBS=2 nice -n 10 make rust.check 2>&1 | tee /tmp/opencode/backend-check-v36.log | grep -E "^error|Finished" -A6 | head -25; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+src-tauri/src/sys/cli_server.rs:410:                let message = crate::sys::cli_ops::render_pdf_page(
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.28s
+warning: the following packages contain code that will be rejected by a future version of Rust: svgparser v0.6.4
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+EXIT:0
+END 12:38:48
+> build · muse-ember-1.1-free
+Backend check green. Verifying i18n keys + gpui drop typing before the big gpui build.
+[0m$ [0mpython3 - <<'PY'
+import json
+def flat(d,p=''):
+    o={}
+    for k,v in d.items():
+        if isinstance(v,dict): o.update(flat(v,p+k+'.'))
+        else: o[p+k]=v
+    return o
+en=flat(json.load(open('src/i18n/locales/en.json'))); de=flat(json.load(open('src/i18n/locales/de.json')))
+for pref in ('settings.pages.','settings.general.appearance','common.'):
+    print(pref, [k for k in en if k.startswith(pref)][:14])
+for k in ['settings.pages.watchFolder','settings.pages.cli','settings.pages.history','settings.pages.about','settings.pages.credits']:
+    print(k,'| DE:', de.get(k))
+PY
+grep -rn "ExternalPaths" ~/.cargo/registry/src/index.crates.io-*/gpui-fast-0.1.22/src/gpui.rs | head -3; grep -n "pub use" ~/.cargo/registry/src/index.crates.io-*/gpui-kit-*/src/lib.rs 2>/dev/null | head -8; ls ~/.cargo/registry/src/index.crates.io-*/ | grep gpui-kit
+settings.pages. ['settings.pages.general', 'settings.pages.output', 'settings.pages.presets', 'settings.pages.dropZone', 'settings.pages.about', 'settings.pages.credits', 'settings.pages.watchedFolders', 'settings.pages.history', 'settings.pages.commandLine']
+settings.general.appearance ['settings.general.appearance.title', 'settings.general.appearance.language.title', 'settings.general.appearance.language.description', 'settings.general.appearance.theme.title', 'settings.general.appearance.theme.description', 'settings.general.appearance.accentColor.title', 'settings.general.appearance.accentColor.description', 'settings.general.appearance.tintedWindow.title', 'settings.general.appearance.tintedWindow.description', 'settings.general.appearance.tintOpacity.title', 'settings.general.appearance.tintOpacity.description']
+common. ['common.sameFormatAsInput', 'common.lossless', 'common.mono', 'common.stereo', 'common.kbps', 'common.delete', 'common.cancel', 'common.save', 'common.sizeChange', 'common.showInFileManager', 'common.showNameInFileManager', 'common.copied', 'common.copy', 'common.close']
+settings.pages.watchFolder | DE: None
+settings.pages.cli | DE: None
+settings.pages.history | DE: Verlauf
+settings.pages.about | DE: Über
+settings.pages.credits | DE: Danksagungen
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-kit-0.13.0/src/lib.rs:104:pub use ::gpui::*;
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-kit-0.13.0/src/lib.rs:106:pub use ::gpui_fast::*;
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-kit-0.13.0/src/lib.rs:110:pub use gpui_macros::derive_inspector_reflection;
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-kit-0.13.0/src/lib.rs:112:pub use gpui_macros::{
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-kit-0.13.0/src/lib.rs:120:pub use crate as gpui;
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-kit-0.13.0/src/lib.rs:133:pub use ::gpui_base as base;
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-kit-0.13.0/src/lib.rs:138:pub use ::gpui_fast_platform as platform;
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-kit-0.13.0/src/lib.rs:140:pub use ::gpui_fast_web as web;
+gpui-kit-0.13.0
+gpui-kit-assets-0.13.0
+> build · muse-ember-1.1-free
+Reading pdf.rs structure for settings/multipage wiring.
+[0m$ [0msed -n '1,60p' gpui-app/src/pdf.rs; grep -n "pdf_page\|on_click\|PdfHayro\|hayro" gpui-app/src/pdf.rs | head -20
+//! PdfViewer spike (v7 gs pixmap + v8 hayro step + v9 sidebar/zoom
+//! + v10 real page list).
+//!
+//! - Page list (v10): derived from the actual spike PDF
+//!   (`/Type /Page` object markers in sample3.pdf — spike-grade
+//!   counting, documented; production uses backend metadata).
+//!   Pages 1–3 were rendered offline with system Ghostscript
+//!   (the bundled tool set has no PDF renderer) and are shown
+//!   via gpui `img()` at the persisted zoom width.
+//! - Hayro button (v8): asks the REAL backend (additive
+//!   `renderPdfPage` CLI message → core hayro renderer) over
+//!   the bridge socket; when the app isn't running it reports
+//!   the exact connect error and the spike render stays.
+//! - State lives in AppView (`pdf_page`, per-page `pdf_zoom[]`), so it
+//!   persists across tab switches (v10 gate).
+
+use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::label::Label;
+use gpui_kit::component::scroll::ScrollableElement;
+use gpui_kit::prelude::*;
+use gpui_kit::*;
+
+use crate::AppView;
+
+pub const PDF_SRC: &str = "/tmp/opencode/vf/sample3.pdf";
+const GS_PAGE_FMT: &str = "/tmp/opencode/vf/pdf3-page{}.png";
+
+/// Page count from the spike PDF's page-object markers
+/// (`/Type /Page ` excludes the `/Type /Pages` root). Spike-grade.
+fn page_count() -> usize {
+    match std::fs::read(PDF_SRC) {
+        Ok(bytes) => {
+            let hay = String::from_utf8_lossy(&bytes);
+            let n = hay.matches("/Type /Page ").count();
+            if n == 0 { 1 } else { n }
+        }
+        Err(_) => 1,
+    }
+}
+
+fn gs_page_path(page: usize) -> String {
+    GS_PAGE_FMT.replace("{}", &page.to_string())
+}
+
+pub fn pdf_screen(view: &mut AppView, cx: &mut Context<AppView>) -> AnyElement {
+    let pages = page_count();
+    if view.pdf_page > pages {
+        view.pdf_page = 1;
+    }
+
+    let mut sidebar = div().flex().flex_col().gap_1().w(px(170.0)).flex_none();
+    for page in 1..=pages {
+        let selected = view.pdf_page == page;
+        let rendered = std::path::Path::new(&gs_page_path(page)).exists() || page == 1;
+        sidebar = sidebar.child(
+            div()
+                .id(("pdf-page-row", page))
+                .px(px(8.0))
+                .py(px(4.0))
+                .rounded(px(6.0))
+1://! PdfViewer spike (v7 gs pixmap + v8 hayro step + v9 sidebar/zoom
+11://!   `renderPdfPage` CLI message → core hayro renderer) over
+14://! - State lives in AppView (`pdf_page`, per-page `pdf_zoom[]`), so it
+47:    if view.pdf_page > pages {
+48:        view.pdf_page = 1;
+53:        let selected = view.pdf_page == page;
+66:                        this.pdf_page = page;
+86:        .get(view.pdf_page)
+96:                    Button::new("pdf-hayro")
+98:                        .label("Render via hayro (bridge)")
+99:                        .on_click(cx.listener(|this, _e, _w, cx| {
+102:                            this.pdf_status = "hayro: rendering via bridge… (background)".into();
+105:                                crate::bridge::BridgeOpKind::PdfHayro,
+116:                .child(Button::new("pdf-zoom-out").label("Zoom −").on_click(cx.listener(|this, _e, _w, cx| {
+117:                    if this.pdf_page < this.pdf_zoom.len() {
+118:                        this.pdf_zoom[this.pdf_page] =
+119:                            (this.pdf_zoom[this.pdf_page] - 60.0).clamp(180.0, 720.0);
+124:                .child(Button::new("pdf-zoom-in").label("Zoom +").on_click(cx.listener(|this, _e, _w, cx| {
+125:                    if this.pdf_page < this.pdf_zoom.len() {
+126:                        this.pdf_zoom[this.pdf_page] =
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '60,160p' gpui-app/src/pdf.rs
+.rounded(px(6.0))
+                .when(selected, |d| d.bg(gpui_kit::hsla(0.0, 0.0, 0.18, 1.0)))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _ev: &MouseDownEvent, window, cx| {
+                        this.pdf_focus.focus(window, cx);
+                        this.pdf_page = page;
+                        cx.notify();
+                    }),
+                )
+                .child(
+                    div().flex().flex_row().items_center().gap_2()
+                        .when(std::path::Path::new(&gs_page_path(page)).exists(), |d| {
+                            d.child(img(std::path::PathBuf::from(gs_page_path(page))).w(px(34.0)))
+                        })
+                        .child(Label::new(if rendered {
+                            format!("Page {page} (rendered)")
+                        } else {
+                            format!("Page {page} (not rendered)")
+                        })),
+                ),
+        );
+    }
+
+    let zoom_w = view
+        .pdf_zoom
+        .get(view.pdf_page)
+        .copied()
+        .unwrap_or(360.0);
+    let mut main_col = div()
+        .flex()
+        .flex_col()
+        .gap_3()
+        .child(
+            div().flex().flex_row().gap_2().items_center()
+                .child(
+                    Button::new("pdf-hayro")
+                        .primary()
+                        .label("Render via hayro (bridge)")
+                        .on_click(cx.listener(|this, _e, _w, cx| {
+                            // Background bridge op (v10): result applied
+                            // by the render poll (pdf_status/path).
+                            this.pdf_status = "hayro: rendering via bridge… (background)".into();
+                            crate::bridge::spawn_bridge_op(
+                                this,
+                                crate::bridge::BridgeOpKind::PdfHayro,
+                                || {
+                                    crate::bridge::render_page_via_bridge(PDF_SRC).map(|p| {
+                                        serde_json::json!({ "path": p.to_string_lossy() })
+                                    })
+                                },
+                            );
+                            cx.notify();
+                        })),
+                )
+                .child(Label::new(view.pdf_status.clone()))
+                .child(Button::new("pdf-zoom-out").label("Zoom −").on_click(cx.listener(|this, _e, _w, cx| {
+                    if this.pdf_page < this.pdf_zoom.len() {
+                        this.pdf_zoom[this.pdf_page] =
+                            (this.pdf_zoom[this.pdf_page] - 60.0).clamp(180.0, 720.0);
+                    }
+                    cx.notify();
+                })))
+                .child(Label::new(format!("{zoom_w:.0}px")))
+                .child(Button::new("pdf-zoom-in").label("Zoom +").on_click(cx.listener(|this, _e, _w, cx| {
+                    if this.pdf_page < this.pdf_zoom.len() {
+                        this.pdf_zoom[this.pdf_page] =
+                            (this.pdf_zoom[this.pdf_page] + 60.0).clamp(180.0, 720.0);
+                    }
+                    cx.notify();
+                }))),
+        );
+
+    let page_file = gs_page_path(view.pdf_page);
+    if view.pdf_page == 1 {
+        if let Some(hayro_path) = &view.pdf_hayro_path {
+            main_col = main_col.child(Label::new("Hayro render (backend core via bridge):"));
+            main_col = main_col.child(img(hayro_path.clone()).w(px(zoom_w)));
+        } else if std::path::Path::new(&page_file).exists() {
+            main_col = main_col
+                .child(Label::new("Spike render: system Ghostscript (production: hayro button above)."));
+            main_col = main_col.child(img(std::path::PathBuf::from(&page_file)).w(px(zoom_w)));
+        } else {
+            main_col = main_col.child(Label::new(format!(
+                "No rendered page at {page_file} yet — see progress.md PDF plan."
+            )));
+        }
+    } else if std::path::Path::new(&page_file).exists() {
+        main_col = main_col
+            .child(Label::new("Spike render: system Ghostscript (production: hayro button above)."));
+        main_col = main_col.child(img(std::path::PathBuf::from(&page_file)).w(px(zoom_w)));
+    } else {
+        main_col = main_col.child(Label::new(format!(
+            "Page {} not rendered in this spike (production: hayro per page).",
+            view.pdf_page
+        )));
+    }
+
+    let page = div()
+        .flex()
+        .flex_col()
+> build · muse-ember-1.1-free
+Implementing v36 gpui side: bridge stills/document-compress, i18n embed, fields.
+[0m$ [0mpython3 - <<'PY'
+import json
+def flat(d,p=''):
+    o={}
+    for k,v in d.items():
+        if isinstance(v,dict): o.update(flat(v,p+k+'.'))
+        else: o[p+k]=v
+    return o
+en=flat(json.load(open('src/i18n/locales/en.json')))
+for pref in ('settings.general.preview','settings.general.performance','settings.general.sleep','settings.general.sound','settings.output.'):
+    print(pref, [k for k in en if k.startswith(pref)][:6])
+print('appearance.title:', en.get('settings.general.appearance.title'))
+PY
+grep -n "pub fn render_pdf_page" -A10 gpui-app/src/bridge.rs | head -14; grep -n "fn extract_thumb" -A6 gpui-app/src/bridge.rs | head -10
+settings.general.preview ['settings.general.preview.title', 'settings.general.preview.videoPreviews.title', 'settings.general.preview.videoPreviews.description', 'settings.general.preview.restart']
+settings.general.performance ['settings.general.performance.title', 'settings.general.performance.hardwareAcceleration.title', 'settings.general.performance.hardwareAcceleration.description', 'settings.general.performance.hardwareAcceleration.unavailable', 'settings.general.performance.retryTargetSizeOnCpu.title', 'settings.general.performance.retryTargetSizeOnCpu.description']
+settings.general.sleep ['settings.general.sleep.title', 'settings.general.sleep.preventSleep.title', 'settings.general.sleep.preventSleep.description', 'settings.general.sleep.keepScreenOn.title', 'settings.general.sleep.keepScreenOn.description']
+settings.general.sound ['settings.general.sound.audioWaveforms.title', 'settings.general.sound.audioWaveforms.description', 'settings.general.sound.title', 'settings.general.sound.completionSound.title', 'settings.general.sound.completionSound.description']
+settings.output. ['settings.output.saving.title', 'settings.output.saving.location.option_ask', 'settings.output.saving.location.option_fixedFolder', 'settings.output.saving.location.option_sameFolder', 'settings.output.saving.location.title', 'settings.output.saving.location.description_ask']
+appearance.title: Appearance
+584:    pub fn render_pdf_page(
+585-        &mut self,
+586-        path: &str,
+587-        max_long_side: u32,
+588-    ) -> Result<Value, String> {
+589-        self.request(json!({
+590-            "type": "renderPdfPage",
+591-            "path": path,
+592-            "maxLongSide": max_long_side,
+593-        }))
+594-    }
+658:fn extract_thumb(ff: &std::path::Path, src: &str, media: &str, out: &str) -> bool {
+659-    let args: Vec<String> = match media {
+660-        "video" => vec![
+661-            "-v".into(), "error".into(), "-ss".into(), "1".into(),
+662-            "-i".into(), src.into(),
+663-            "-frames:v".into(), "1".into(),
+664-            "-vf".into(), "scale=320:-2".into(),
+> build · muse-ember-1.1-free
+[0m$ [0mpython3 - <<'PY'
+def sub(path, old, new, cnt=1):
+    s=open(path).read()
+    assert old in s, (path, old[:70])
+    s=s.replace(old,new,cnt)
+    open(path,'w').write(s)
+    print("patched:", old[:50].replace("\n"," "))
+
+p="/home/niraj/Documents/compressO/gpui-app/src/bridge.rs"
+# client page render
+sub(p, """    pub fn render_pdf_page(
+        &mut self,
+        path: &str,
+        max_long_side: u32,
+    ) -> Result<Value, String> {
+        self.request(json!({
+            "type": "renderPdfPage",
+            "path": path,
+            "maxLongSide": max_long_side,
+        }))
+    }""",
+"""    pub fn render_pdf_page(
+        &mut self,
+        path: &str,
+        max_long_side: u32,
+    ) -> Result<Value, String> {
+        self.request(json!({
+            "type": "renderPdfPage",
+            "path": path,
+            "maxLongSide": max_long_side,
+        }))
+    }
+
+    /// Page-addressed render (v36 additive backend field).
+    pub fn render_pdf_page_at(
+        &mut self,
+        path: &str,
+        page: u32,
+        max_long_side: u32,
+    ) -> Result<Value, String> {
+        self.request(json!({
+            "type": "renderPdfPage",
+            "path": path,
+            "maxLongSide": max_long_side,
+            "page": page,
+        }))
+    }""")
+# free fns: extract_still (pub) + page render + document compress (append near render_page_via_bridge)
+s=open(p).read()
+anchor="""pub fn render_page_via_bridge(pdf_path: &str) -> Result<PathBuf, String> {"""
+assert anchor in s
+s=s.replace(anchor, """/// Extract a still frame (480 wide) from any input via the
+/// bundled ffmpeg (spike-local, used for compare/clip thumbs).
+pub fn extract_still(src: &str, out: &str) -> bool {
+    let Some(ff) = spike_ffmpeg() else {
+        return false;
+    };
+    let _ = std::fs::create_dir_all("/tmp/opencode/thumbs");
+    extract_thumb(&ff, src, "video", out)
+}
+
+/// Render one PDF page (0-based) via backend hayro (v36).
+pub fn render_page_via_bridge_page(pdf_path: &str, page: u32) -> Result<PathBuf, String> {
+    let sock = socket_path().ok_or_else(|| "no socket path".to_string())?;
+    let mut client = BridgeClient::connect_at(&sock)?;
+    client.handshake()?;
+    let reply = client.render_pdf_page_at(pdf_path, page, 720)?;
+    let out = reply
+        .get("path")
+        .and_then(Value::as_str)
+        .ok_or_else(|| format!("no path in reply: {reply}"))?;
+    Ok(PathBuf::from(out))
+}
+
+/// Compress a PDF via the bridge with a patched document contract
+/// (v36): fetch Standard document contract, patch imageDpi +
+/// stripMetadata, validate, then compress with contracts.
+pub fn compress_document_via_bridge(
+    pdf_path: &str,
+    out_dir: &str,
+    dpi: u32,
+    strip_metadata: bool,
+) -> Result<Value, String> {
+    let sock = socket_path().ok_or_else(|| "no socket path".to_string())?;
+    let mut client = BridgeClient::connect_at(&sock)?;
+    client.handshake()?;
+    let reply = client.get_preset_typed("standard", "document")?;
+    let mut contract = reply
+        .get("preset")
+        .and_then(|p| p.get("contract"))
+        .cloned()
+        .ok_or_else(|| format!("no document contract in reply: {reply}"))?;
+    if let Some(settings) = contract.get_mut("settings").and_then(|s| s.as_object_mut()) {
+        if let Some(doc) = settings.get_mut("document").and_then(|d| d.as_object_mut()) {
+            doc.insert("imageDpi".into(), json!(dpi));
+        }
+        settings.insert("stripMetadata".into(), json!(strip_metadata));
+    }
+    let v = client.request(json!({ "type": "validateContract", "contract": contract.clone() }))?;
+    if v.get("type").and_then(|t| t.as_str()) == Some("error") {
+        return Err(format!("validateContract: {v}"));
+    }
+    let job = json!({
+        "presetIds": {},
+        "outputFolder": out_dir,
+        "contracts": { "document": contract },
+    });
+    client.compress_files(vec![pdf_path.to_string()], job)
+}
+
+""" + anchor, 1)
+open(p,'w').write(s)
+print("bridge additions done")
+
+# BridgeOpKind PdfCompress
+sub(p, """    HistoryLoad,
+    HistoryClear,
+}""", """    HistoryLoad,
+    HistoryClear,
+    PdfCompress,
+}""")
+print("kind added")
+PY
+patched:     pub fn render_pdf_page(         &mut self,    
+bridge additions done
+patched:     HistoryLoad,     HistoryClear, }
+kind added
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '1,16p' gpui-app/src/i18n.rs; python3 - <<'PY'
+p="/home/niraj/Documents/compressO/gpui-app/src/i18n.rs"
+s=open(p).read()
+old_sig="""pub fn t(key: &str) -> &'static str {"""
+assert old_sig in s
+new_head = '''// v36: full shipped en + de locales embedded (read-only include
+// from the repo; no copies generated). Lookup order: current
+// language map -> en map -> static fallback table -> key.
+static EN_JSON: &str = include_str!("../../../src/i18n/locales/en.json");
+static DE_JSON: &str = include_str!("../../../src/i18n/locales/de.json");
+
+fn flatten_into(
+    v: &serde_json::Value,
+    prefix: &str,
+    out: &mut std::collections::HashMap<String, &'static str>,
+) {
+    if let Some(obj) = v.as_object() {
+        for (k, val) in obj {
+            let key = if prefix.is_empty() {
+                k.clone()
+            } else {
+                format!("{prefix}.{k}")
+            };
+            flatten_into(val, &key, out);
+        }
+    } else if let Some(s) = v.as_str() {
+        let leaked: &'static str = Box::leak(s.to_string().into_boxed_str());
+        out.insert(prefix.to_string(), leaked);
+    }
+}
+
+fn locale_map(json: &'static str) -> &'static std::collections::HashMap<String, &'static str> {
+    static MAP: std::sync::OnceLock<std::collections::HashMap<String, &'static str>> =
+        std::sync::OnceLock::new();
+    // Two maps share one OnceLock slot chain via separate statics
+    // in en_map/de_map below; this helper only parses.
+    let _ = &MAP;
+    let parsed: serde_json::Value = serde_json::from_str(json).unwrap_or(serde_json::Value::Null);
+    let mut out = std::collections::HashMap::new();
+    flatten_into(&parsed, "", &mut out);
+    Box::leak(Box::new(out))
+}
+
+fn en_map() -> &'static std::collections::HashMap<String, &'static str> {
+    static MAP: std::sync::OnceLock<&'static std::collections::HashMap<String, &'static str>> =
+        std::sync::OnceLock::new();
+    MAP.get_or_init(|| locale_map(EN_JSON))
+}
+
+fn de_map() -> &'static std::collections::HashMap<String, &'static str> {
+    static MAP: std::sync::OnceLock<&'static std::collections::HashMap<String, &'static str>> =
+        std::sync::OnceLock::new();
+    MAP.get_or_init(|| locale_map(DE_JSON))
+}
+
+static LANG: std::sync::RwLock<&'static str> = std::sync::RwLock::new("en");
+
+pub fn set_language(lang: &str) {
+    let v = if lang == "de" || lang.starts_with("de-") {
+        "de"
+    } else {
+        "en"
+    };
+    if let Ok(mut g) = LANG.write() {
+        *g = v;
+    }
+}
+
+pub fn language() -> &'static str {
+    LANG.read().map(|g| *g).unwrap_or("en")
+}
+
+pub fn t(key: &str) -> &'static str {
+    if language() == "de" {
+        if let Some(v) = de_map().get(key) {
+            return v;
+        }
+    }
+    if let Some(v) = en_map().get(key) {
+        return v;
+    }
+    t_static(key)
+}
+
+fn t_static(key: &str) -> &'static str {'''
+s=s.replace(old_sig, new_head, 1)
+open(p,'w').write(s)
+print("i18n embedded")
+PY
+//! English fallback strings for the GPUI spike.
+//!
+//! Copied by key from `src/i18n/locales/en.json` (read-only; that file was NOT
+//! modified). The spike has no JSON/i18n dependency (gpui-kit is the only
+//! allowed dependency), so strings are a static table here and `t(key)`
+//! returns the English value, or the key itself when unwired.
+//!
+//! Wired keys tonight (see docs/gpui-migration/progress.md):
+//! home.*, mediaConfig.*, batch.*, common.*, queue.*, compression.* and the
+//! settings.* groups used by the Settings skeleton.
+
+pub fn t(key: &str) -> &'static str {
+    match key {
+        // home (empty state / dropzone)
+        "home.dragAndDrop" => "Drag & Drop",
+        "home.or" => "Or",
+i18n embedded
+> build · muse-ember-1.1-free
+[0m$ [0mpython3 - <<'PY'
+def sub(path, old, new, cnt=1):
+    s=open(path).read()
+    assert old in s, (path, old[:70])
+    s=s.replace(old,new,cnt)
+    open(path,'w').write(s)
+    print("patched:", old[:50].replace("\n"," "))
+
+p="/home/niraj/Documents/compressO/gpui-app/src/main.rs"
+sub(p, """pub struct LastOutput {
+    pub name: String,
+    pub source_path: String,
+    pub saved_path: String,
+    pub cached_path: String,
+    pub orig_size: u64,
+    pub out_size: u64,
+    pub larger: bool,
+    pub saved: bool,
+}""", """pub struct LastOutput {
+    pub name: String,
+    pub source_path: String,
+    pub saved_path: String,
+    pub cached_path: String,
+    pub orig_size: u64,
+    pub out_size: u64,
+    pub larger: bool,
+    pub saved: bool,
+    /// v36: split-clip outputs when the job used clips.
+    pub clip_paths: Vec<String>,
+    pub clip_thumbs: Vec<String>,
+    /// Extracted still from the saved output (compare parity).
+    pub out_thumb: String,
+}""")
+sub(p, """    pub cfg_clips: String,""", """    pub cfg_clips: String,
+    pub cfg_clips_count: i32,
+    pub cfg_clips_seconds: f32,
+    pub lang_idx: usize,
+    pub pdf_dpi: u32,
+    pub pdf_grayscale: bool,
+    pub pdf_modify: bool,
+    pub pdf_hayro_page: u32,
+    pub pdf_hayro_pending: u32,""")
+sub(p, """            cfg_clips: "none".into(),""", """            cfg_clips: "none".into(),
+            cfg_clips_count: 2,
+            cfg_clips_seconds: 5.0,
+            lang_idx: 0,
+            pdf_dpi: 150,
+            pdf_grayscale: false,
+            pdf_modify: false,
+            pdf_hayro_page: 0,
+            pdf_hayro_pending: 0,""")
+# build_contract clips values from fields
+sub(p, """        let clips = match self.cfg_clips.as_str() {
+            "count" => serde_json::json!({ "mode": "count", "count": 2 }),
+            "duration" => serde_json::json!({ "mode": "duration", "seconds": 5 }),""",
+"""        let clips = match self.cfg_clips.as_str() {
+            "count" => serde_json::json!({ "mode": "count", "count": self.cfg_clips_count.max(2) }),
+            "duration" => {
+                serde_json::json!({ "mode": "duration", "seconds": self.cfg_clips_seconds.max(1.0) })
+            }""")
+# CompressFile arm: fill clip/out fields in LastOutput construction
+sub(p, """                            LastOutput {
+                                name,
+                                source_path: it""",
+"""                            let clip_count = it
+                                .get("clipCount")
+                                .and_then(|v| v.as_u64())
+                                .unwrap_or(0) as u32;
+                            let mut clip_paths: Vec<String> = Vec::new();
+                            if clip_count > 1 && saved_path.contains(" - Clip 1") {
+                                for ci in 1..=clip_count {
+                                    let cand = saved_path
+                                        .replace(" - Clip 1", &format!(" - Clip {ci}"));
+                                    if std::path::Path::new(&cand).exists() {
+                                        clip_paths.push(cand);
+                                    }
+                                }
+                            } else if clip_count > 0 && !saved_path.is_empty() {
+                                clip_paths.push(saved_path.clone());
+                            }
+                            let mut clip_thumbs: Vec<String> = Vec::new();
+                            for (ci, cp) in clip_paths.iter().enumerate() {
+                                let out = format!("/tmp/opencode/thumbs/clipout-{ci}.png");
+                                if bridge::extract_still(cp, &out) {
+                                    clip_thumbs.push(out);
+                                } else {
+                                    clip_thumbs.push(String::new());
+                                }
+                            }
+                            let out_thumb = if !saved_path.is_empty() {
+                                let out = "/tmp/opencode/thumbs/out-main.png".to_string();
+                                if bridge::extract_still(&saved_path, &out) {
+                                    out
+                                } else {
+                                    String::new()
+                                }
+                            } else {
+                                String::new()
+                            };
+                            LastOutput {
+                                name,
+                                clip_paths,
+                                clip_thumbs,
+                                out_thumb,
+                                source_path: it""")
+# PdfHayro arm: record displayed page
+s=open(p).read()
+old_hayro = """                (BridgeOpKind::PdfHayro, Ok(v)) => {"""
+assert old_hayro in s
+tail_anchor = """                    if let Some(p) = v.get("path").and_then(serde_json::Value::as_str) {"""
+assert tail_anchor in s
+s=s.replace(tail_anchor, """                    self.pdf_hayro_page = self.pdf_hayro_pending;
+                    if let Some(p) = v.get("path").and_then(serde_json::Value::as_str) {""",1)
+open(p,'w').write(s)
+print("pdfhayro arm patched")
+# PdfCompress arm before match close: insert after HistoryClear arms (find anchor)
+sub(p, """                (BridgeOpKind::HistoryClear, Err(e)) => {
+                    self.settings_write_status =
+                        format!("clear history unavailable: {e}");
+                }""",
+"""                (BridgeOpKind::HistoryClear, Err(e)) => {
+                    self.settings_write_status =
+                        format!("clear history unavailable: {e}");
+                }
+                (BridgeOpKind::PdfCompress, Ok(v)) => {
+                    let saved = v
+                        .get("files")
+                        .and_then(|f| f.as_array())
+                        .and_then(|a| a.first())
+                        .and_then(|it| it.get("savedPath"))
+                        .and_then(|s| s.as_str())
+                        .unwrap_or("(no savedPath)");
+                    self.pdf_status =
+                        format!("document compressed via bridge: {saved}");
+                    self.settings_write_status =
+                        format!("document compressed via bridge: {saved}");
+                }
+                (BridgeOpKind::PdfCompress, Err(e)) => {
+                    self.pdf_status = format!("document compress unavailable: {e}");
+                }""")
+print("done")
+PY
+patched: pub struct LastOutput {     pub name: String,     
+patched:     pub cfg_clips: String,
+patched:             cfg_clips: "none".into(),
+patched:         let clips = match self.cfg_clips.as_str() 
+patched:                             LastOutput {          
+pdfhayro arm patched
+patched:                 (BridgeOpKind::HistoryClear, Err(e
+done
+> build · muse-ember-1.1-free
+Adding clips section, clip grid, real compare thumb, drag-drop, and t() nav labels.
+[0m$ [0mpython3 - <<'PY'
+def sub(path, old, new, cnt=1):
+    s=open(path).read()
+    assert old in s, (path, old[:70])
+    s=s.replace(old,new,cnt)
+    open(path,'w').write(s)
+    print("patched:", old[:50].replace("\n"," "))
+
+p="/home/niraj/Documents/compressO/gpui-app/src/screens.rs"
+# 1) Others tab: clips steppers after cycle row
+sub(p, """                .child(cfg_cycle(cx, "cfg-clips", format!("Clips: {}", view.cfg_clips), view.cfg_clips.clone(), &["none", "count", "duration"], |v, x| v.cfg_clips = x))""",
+"""                .child(cfg_cycle(cx, "cfg-clips", format!("Clips: {}", view.cfg_clips), view.cfg_clips.clone(), &["none", "count", "duration"], |v, x| v.cfg_clips = x))
+                .when(view.cfg_clips == "count", |d| {
+                    d.child(
+                        div().flex().flex_row().gap_2().items_center()
+                            .child(Button::new("cfg-clips-minus").label("Clips -").on_click(cx.listener(|this, _e, _w, cx| {
+                                this.cfg_clips_count = (this.cfg_clips_count - 1).max(2);
+                                this.cfg_validated = false;
+                                cx.notify();
+                            })))
+                            .child(Label::new(format!("{} clips", view.cfg_clips_count)))
+                            .child(Button::new("cfg-clips-plus").label("Clips +").on_click(cx.listener(|this, _e, _w, cx| {
+                                this.cfg_clips_count = (this.cfg_clips_count + 1).min(12);
+                                this.cfg_validated = false;
+                                cx.notify();
+                            }))),
+                    )
+                })
+                .when(view.cfg_clips == "duration", |d| {
+                    d.child(
+                        div().flex().flex_row().gap_2().items_center()
+                            .child(Button::new("cfg-clipsec-minus").label("Clip len -").on_click(cx.listener(|this, _e, _w, cx| {
+                                this.cfg_clips_seconds = (this.cfg_clips_seconds - 0.5).max(1.0);
+                                this.cfg_validated = false;
+                                cx.notify();
+                            })))
+                            .child(Label::new(format!("{:.1}s each", view.cfg_clips_seconds)))
+                            .child(Button::new("cfg-clipsec-plus").label("Clip len +").on_click(cx.listener(|this, _e, _w, cx| {
+                                this.cfg_clips_seconds += 0.5;
+                                this.cfg_validated = false;
+                                cx.notify();
+                            }))),
+                    )
+                })""")
+
+# 2) clips section in single_view before save_section
+sub(p, """    let _ = ix;
+    left = left.child(save_section(view, cx));""",
+"""    let _ = ix;
+    // Clips ranges (v36): derived from count/duration settings;
+    // thumbs are spike-local extractions (labeled).
+    if view.cfg_clips != "none" && f.kind == "video" {
+        let dur = detail_parts(&f).2;
+        let ranges: Vec<(f64, f64)> = if view.cfg_clips == "count" {
+            let n = view.cfg_clips_count.max(2) as f64;
+            (0..view.cfg_clips_count.max(2))
+                .map(|i| (i as f64 * dur / n, (i + 1) as f64 * dur / n))
+                .collect()
+        } else {
+            let step = view.cfg_clips_seconds.max(1.0) as f64;
+            let mut v = Vec::new();
+            let mut s0 = 0.0;
+            while s0 < dur - 0.01 {
+                v.push((s0, (s0 + step).min(dur)));
+                s0 += step;
+            }
+            v
+        };
+        let mut clips_col = div().flex().flex_col().gap_1()
+            .child(Label::new("Clips (from settings; thumbs spike-local)"));
+        for (i, (a, b)) in ranges.iter().enumerate() {
+            let mut row = div().flex().flex_row().gap_2().items_center();
+            if !f.thumb_path.is_empty() {
+                row = row.child(
+                    img(std::path::PathBuf::from(f.thumb_path.clone())).w(px(96.0)).h(px(54.0)),
+                );
+            }
+            row = row.child(Label::new(format!(
+                "Clip {} · {}–{}",
+                i + 1,
+                fmt_dur(*a),
+                fmt_dur(*b)
+            )));
+            if view.cfg_clips == "count" {
+                row = row.child(Button::new(format!("clip-remove-{i}")).label("Remove").on_click(cx.listener(|this, _e, _w, cx| {
+                    this.cfg_clips_count = (this.cfg_clips_count - 1).max(2);
+                    this.cfg_validated = false;
+                    cx.notify();
+                })));
+            }
+            clips_col = clips_col.child(row);
+        }
+        if view.cfg_clips == "count" {
+            clips_col = clips_col.child(Button::new("clip-add").label("Add clip (+1)").on_click(cx.listener(|this, _e, _w, cx| {
+                this.cfg_clips_count = (this.cfg_clips_count + 1).min(12);
+                this.cfg_validated = false;
+                cx.notify();
+            })));
+        }
+        left = left.child(clips_col);
+    }
+    left = left.child(save_section(view, cx));""")
+
+# 3) completed single: clip grid + real output compare thumb
+sub(p, """    } else if !f.thumb_path.is_empty() {
+        left = left.child(
+            img(std::path::PathBuf::from(f.thumb_path.clone())).w(px(480.0)).h(px(270.0)),
+        );
+    }
+    let pct_txt = if o.orig_size > o.out_size && o.orig_size > 0 {""",
+"""    } else if o.clip_paths.len() > 1 {
+        // Clip cards grid (PreviewClips parity): thumbs extracted
+        // from the actual clip files at job completion.
+        let mut grid = div().flex().flex_row().flex_wrap().gap_2();
+        for (ci, cp) in o.clip_paths.iter().enumerate() {
+            let thumb = o
+                .clip_thumbs
+                .get(ci)
+                .filter(|s| !s.is_empty())
+                .cloned()
+                .unwrap_or_else(|| f.thumb_path.clone());
+            let mut card = div().flex().flex_col().gap_1().w(px(200.0));
+            if !thumb.is_empty() {
+                card = card.child(img(std::path::PathBuf::from(thumb)).w(px(200.0)).h(px(112.0)));
+            }
+            card = card
+                .child(Label::new(format!("Clip {}", ci + 1)))
+                .child(Label::new(cp.rsplit('/').next().unwrap_or("").to_string()));
+            grid = grid.child(card);
+        }
+        left = left.child(grid);
+    } else if !f.thumb_path.is_empty() {
+        left = left.child(
+            img(std::path::PathBuf::from(f.thumb_path.clone())).w(px(480.0)).h(px(270.0)),
+        );
+    }
+    let pct_txt = if o.orig_size > o.out_size && o.orig_size > 0 {""")
+
+# compare stage: output side uses out_thumb when present
+sub(p, """            stage = stage.child(
+                div()
+                    .absolute()
+                    .left(px(0.0))
+                    .top(px(0.0))
+                    .w(px(pct / 100.0 * 480.0))
+                    .h(px(270.0))
+                    .overflow_hidden()
+                    .child(
+                        img(std::path::PathBuf::from(f.thumb_path.clone())).w(px(480.0)).h(px(270.0)),
+                    ),
+            );""",
+"""            let out_img = if o.out_thumb.is_empty() {
+                f.thumb_path.clone()
+            } else {
+                o.out_thumb.clone()
+            };
+            stage = stage.child(
+                div()
+                    .absolute()
+                    .left(px(0.0))
+                    .top(px(0.0))
+                    .w(px(pct / 100.0 * 480.0))
+                    .h(px(270.0))
+                    .overflow_hidden()
+                    .child(
+                        img(std::path::PathBuf::from(out_img)).w(px(480.0)).h(px(270.0)),
+                    ),
+            );""")
+sub(p, """            .child(Label::new("Compare (drag): left = output, right = original — spike reuses the source thumb for both (logged)"));""",
+"""            .child(Label::new(if o.out_thumb.is_empty() {
+                "Compare (drag): output still unavailable — source thumb reused (logged)"
+            } else {
+                "Compare (drag): left = output frame (extracted from saved file), right = original"
+            }));""")
+print("screens clips/compare done")
+PY
+patched:                 .child(cfg_cycle(cx, "cfg-clips", 
+patched:     let _ = ix;     left = left.child(save_section
+patched:     } else if !f.thumb_path.is_empty() {         l
+patched:             stage = stage.child(                 d
+patched:             .child(Label::new("Compare (drag): lef
+screens clips/compare done
+> build · muse-ember-1.1-free
+Adding drag-drop handlers and PDF settings/multipage wiring.
+[0m$ [0mpython3 - <<'PY'
+def sub(path, old, new, cnt=1):
+    s=open(path).read()
+    assert old in s, (path, old[:70])
+    s=s.replace(old,new,cnt)
+    open(path,'w').write(s)
+    print("patched:", old[:50].replace("\n"," "))
+
+DROP = """
+        .on_drop(cx.listener(|this, paths: &gpui_kit::ExternalPaths, _w, cx| {
+            let ps: Vec<String> = paths.0.iter().map(|p| p.to_string_lossy().to_string()).collect();
+            if !ps.is_empty() {
+                this.import_status = format!("drag-drop: inspecting {} path(s) via bridge…", ps.len());
+                crate::bridge::spawn_bridge_op(
+                    this,
+                    crate::bridge::BridgeOpKind::InspectFiles,
+                    move || crate::bridge::inspect_via_bridge(ps),
+                );
+                cx.notify();
+            }
+        }))"""
+
+p="/home/niraj/Documents/compressO/gpui-app/src/screens.rs"
+# empty root: after .size_full()
+sub(p, """    div()
+        .relative()
+        .size_full()
+        .flex()
+        .flex_col()""",
+"""    div()
+        .id("drop-empty")
+        .relative()
+        .size_full()
+        .flex()
+        .flex_col()""" + DROP)
+# batch root
+sub(p, """    div()
+        .flex()
+        .flex_row()
+        .size_full()
+        .min_h_0()
+        .gap(px(crate::theme::GAP))
+        .child(left)
+        .child(right)
+        .into_any_element()
+}
+
+fn size_bytes""",
+"""    div()
+        .id("drop-batch")
+        .flex()
+        .flex_row()
+        .size_full()
+        .min_h_0()
+        .gap(px(crate::theme::GAP))""" + DROP + """
+        .child(left)
+        .child(right)
+        .into_any_element()
+}
+
+fn size_bytes""")
+# single root (remaining identical ending)
+s=open(p).read()
+old2="""    div()
+        .flex()
+        .flex_row()
+        .size_full()
+        .min_h_0()
+        .gap(px(crate::theme::GAP))
+        .child(left)
+        .child(right)
+        .into_any_element()
+}"""
+assert old2 in s
+s=s.replace(old2, """    div()
+        .id("drop-single")
+        .flex()
+        .flex_row()
+        .size_full()
+        .min_h_0()
+        .gap(px(crate::theme::GAP))""" + DROP + """
+        .child(left)
+        .child(right)
+        .into_any_element()
+}""",1)
+open(p,'w').write(s)
+print("drag-drop attached x3")
+PY
+patched:     div()         .relative()         .size_full()
+patched:     div()         .flex()         .flex_row()     
+drag-drop attached x3
+> build · muse-ember-1.1-free
+Wiring PDF multipage + document settings row.
+[0m$ [0mpython3 - <<'PY'
+def sub(path, old, new, cnt=1):
+    s=open(path).read()
+    assert old in s, (path, old[:70])
+    s=s.replace(old,new,cnt)
+    open(path,'w').write(s)
+    print("patched:", old[:50].replace("\n"," "))
+
+p="/home/niraj/Documents/compressO/gpui-app/src/pdf.rs"
+# sidebar click spawns page render
+sub(p, """                    cx.listener(move |this, _ev: &MouseDownEvent, window, cx| {
+                        this.pdf_focus.focus(window, cx);
+                        this.pdf_page = page;
+                        cx.notify();
+                    }),""",
+"""                    cx.listener(move |this, _ev: &MouseDownEvent, window, cx| {
+                        this.pdf_focus.focus(window, cx);
+                        this.pdf_page = page;
+                        // Multipage hayro (v36): render this page live.
+                        this.pdf_hayro_pending = (page - 1) as u32;
+                        crate::bridge::spawn_bridge_op(
+                            this,
+                            crate::bridge::BridgeOpKind::PdfHayro,
+                            move || {
+                                crate::bridge::render_page_via_bridge_page(PDF_SRC, (page - 1) as u32)
+                                    .map(|p| serde_json::json!({ "path": p.to_string_lossy() }))
+                            },
+                        );
+                        this.pdf_status =
+                            format!("hayro: rendering page {page} via bridge… (background)");
+                        cx.notify();
+                    }),""")
+# hayro button renders current page
+sub(p, """                        .on_click(cx.listener(|this, _e, _w, cx| {
+                            // Background bridge op (v10): result applied
+                            // by the render poll (pdf_status/path).
+                            this.pdf_status = "hayro: rendering via bridge… (background)".into();
+                            crate::bridge::spawn_bridge_op(
+                                this,
+                                crate::bridge::BridgeOpKind::PdfHayro,
+                                || {
+                                    crate::bridge::render_page_via_bridge(PDF_SRC).map(|p| {
+                                        serde_json::json!({ "path": p.to_string_lossy() })
+                                    })
+                                },
+                            );
+                            cx.notify();
+                        })),""",
+"""                        .on_click(cx.listener(|this, _e, _w, cx| {
+                            // Background bridge op (v10): result applied
+                            // by the render poll (pdf_status/path).
+                            let page0 = (this.pdf_page.max(1) - 1) as u32;
+                            this.pdf_hayro_pending = page0;
+                            this.pdf_status =
+                                format!("hayro: rendering page {} via bridge… (background)", this.pdf_page);
+                            crate::bridge::spawn_bridge_op(
+                                this,
+                                crate::bridge::BridgeOpKind::PdfHayro,
+                                move || {
+                                    crate::bridge::render_page_via_bridge_page(PDF_SRC, page0).map(|p| {
+                                        serde_json::json!({ "path": p.to_string_lossy() })
+                                    })
+                                },
+                            );
+                            cx.notify();
+                        })),""")
+# settings row before page display
+sub(p, """    let page_file = gs_page_path(view.pdf_page);""",
+"""    // Document settings (v36, ref-12): DPI binds to the document
+    // contract (imageDpi); grayscale/modify-pages have no contract
+    // surface (logged in report — toggles are honest stubs).
+    main_col = main_col.child(
+        div().flex().flex_row().gap_2().items_center()
+            .child(Button::new("pdf-dpi").label(format!("Image Resolution: {} DPI ▾", view.pdf_dpi)).on_click(cx.listener(|this, _e, _w, cx| {
+                const DPIS: [u32; 5] = [72, 100, 150, 200, 300];
+                let cur = DPIS.iter().position(|d| *d == this.pdf_dpi).unwrap_or(2);
+                this.pdf_dpi = DPIS[(cur + 1) % DPIS.len()];
+                cx.notify();
+            })))
+            .child(Button::new("pdf-grayscale").label(if view.pdf_grayscale { "Grayscale: on (no bridge surface)" } else { "Grayscale: off" }).on_click(cx.listener(|this, _e, _w, cx| {
+                this.pdf_grayscale = !this.pdf_grayscale;
+                this.pdf_status = "grayscale: no document contract key — not sent (logged)".into();
+                cx.notify();
+            })))
+            .child(Button::new("pdf-modify").label(if view.pdf_modify { "Modify Pages: on (no bridge surface)" } else { "Modify Pages: off" }).on_click(cx.listener(|this, _e, _w, cx| {
+                this.pdf_modify = !this.pdf_modify;
+                this.pdf_status = "modify pages: no document contract key — not sent (logged)".into();
+                cx.notify();
+            })))
+            .child(Button::new("pdf-compress").primary().label("Compress PDF via bridge").on_click(cx.listener(|this, _e, _w, cx| {
+                let dpi = this.pdf_dpi;
+                let out_dir = std::env::var("COMPRESSO_OUT_DIR").unwrap_or_else(|_| "/tmp/opencode/out".into());
+                this.pdf_status = format!("compressing PDF via bridge (DPI {dpi})…");
+                crate::bridge::spawn_bridge_op(this, crate::bridge::BridgeOpKind::PdfCompress, move || {
+                    crate::bridge::compress_document_via_bridge(PDF_SRC, &out_dir, dpi, true)
+                });
+                cx.notify();
+            }))),
+    );
+
+    let page_file = gs_page_path(view.pdf_page);""")
+# display logic: hayro for any page when it matches current page
+old_disp = """    if view.pdf_page == 1 {
+        if let Some(hayro_path) = &view.pdf_hayro_path {
+            main_col = main_col.child(Label::new("Hayro render (backend core via bridge):"));
+            main_col = main_col.child(img(hayro_path.clone()).w(px(zoom_w)));
+        } else if std::path::Path::new(&page_file).exists() {"""
+assert old_disp in open(p).read()
+sub(p, old_disp, """    let hayro_matches = view.pdf_hayro_path.is_some()
+        && view.pdf_hayro_page + 1 == view.pdf_page as u32;
+    if hayro_matches {
+        if let Some(hayro_path) = &view.pdf_hayro_path {
+            main_col = main_col.child(Label::new(format!(
+                "Hayro render page {} (backend core via bridge):",
+                view.pdf_page
+            )));
+            main_col = main_col.child(img(hayro_path.clone()).w(px(zoom_w)));
+        }
+    } else if view.pdf_page == 1 {
+        if let Some(hayro_path) = &view.pdf_hayro_path {
+            main_col = main_col.child(Label::new("Hayro render (backend core via bridge):"));
+            main_col = main_col.child(img(hayro_path.clone()).w(px(zoom_w)));
+        } else if std::path::Path::new(&page_file).exists() {""")
+print("pdf done")
+PY
+patched:                     cx.listener(move |this, _ev: &
+patched:                         .on_click(cx.listener(|thi
+patched:     let page_file = gs_page_path(view.pdf_page);
+patched:     if view.pdf_page == 1 {         if let Some(ha
+pdf done
+> build · muse-ember-1.1-free
+Wiring i18n nav/section titles + language toggle.
+[0m$ [0mpython3 - <<'PY'
+def sub(path, old, new, cnt=1):
+    s=open(path).read()
+    assert old in s, (path, old[:70])
+    s=s.replace(old,new,cnt)
+    open(path,'w').write(s)
+    print("patched:", old[:50].replace("\n"," "))
+
+p="/home/niraj/Documents/compressO/gpui-app/src/settings.rs"
+sub(p, """    let pages = [
+        "General",
+        "Output",
+        "Presets",
+        "Watch Folder",
+        "CLI & AI Agents",
+        "History",
+    ];""", """    let pages = [
+        t("settings.pages.general"),
+        t("settings.pages.output"),
+        t("settings.pages.presets"),
+        t("settings.pages.watchedFolders"),
+        t("settings.pages.commandLine"),
+        t("settings.pages.history"),
+    ];""")
+sub(p, """        .child(nav_btn(view, cx, 6, "About"))
+        .child(nav_btn(view, cx, 7, "Credits"));""",
+"""        .child(nav_btn(view, cx, 6, t("settings.pages.about")))
+        .child(nav_btn(view, cx, 7, t("settings.pages.credits")));""")
+sub(p, """            content = content.child(section("Appearance"));""",
+"""            content = content.child(section(t("settings.general.appearance.title")));""")
+sub(p, """            content = content.child(section("Preview"));""",
+"""            content = content.child(section(t("settings.general.preview.title")));""")
+sub(p, """            content = content.child(section("Performance"));""",
+"""            content = content.child(section(t("settings.general.performance.title")));""")
+sub(p, """            content = content.child(section("Sleep"));""",
+"""            content = content.child(section(t("settings.general.sleep.title")));""")
+sub(p, """            content = content.child(section("Audio & Sound"));""",
+"""            content = content.child(section(t("settings.general.sound.title")));""")
+# Language button behavior
+s=open(p).read()
+old_lang = """                        .child(Button::new("set-lang").label("English ▾").on_click(cx.listener(|this, _e, _w, cx| {
+                            this.settings_write_status = "language: spike is English-only — 16 locales ship in the real app (logged)".into();
+                            cx.notify();
+                        }))),"""
+assert old_lang in s
+s=s.replace(old_lang, """                        .child(Button::new("set-lang").label(if view.lang_idx == 0 { "English ▾" } else { "Deutsch ▾" }).on_click(cx.listener(|this, _e, _w, cx| {
+                            this.lang_idx = 1 - this.lang_idx.min(1);
+                            crate::i18n::set_language(if this.lang_idx == 0 { "en" } else { "de" });
+                            this.settings_write_status = format!("language switched: {} (full en/de locales embedded; remaining 14 locales via same include path — see report)", if this.lang_idx == 0 { "English" } else { "Deutsch" });
+                            cx.notify();
+                        }))),""",1)
+open(p,'w').write(s)
+print("lang button done")
+PY
+export PATH="$HOME/.cargo/bin:$PATH"; kill 643477 2>/dev/null; sleep 2; sleep 10; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build94.log | grep -E "^error" -A8 | head -50; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+patched:     let pages = [         "General",         "Outp
+patched:         .child(nav_btn(view, cx, 6, "About"))     
+patched:             content = content.child(section("Appea
+patched:             content = content.child(section("Previ
+patched:             content = content.child(section("Perfo
+patched:             content = content.child(section("Sleep
+patched:             content = content.child(section("Audio
+Traceback (most recent call last):
+  File "<stdin>", line 44, in <module>
+AssertionError
+error: couldn't read `src/../../../src/i18n/locales/en.json`: No such file or directory (os error 2)
+  --> src/i18n.rs:15:24
+   |
+15 | static EN_JSON: &str = include_str!("../../../src/i18n/locales/en.json");
+   |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: there is a file with the same name in a different directory
+   |
+15 - static EN_JSON: &str = include_str!("../../../src/i18n/locales/en.json");
+--
+error: couldn't read `src/../../../src/i18n/locales/de.json`: No such file or directory (os error 2)
+  --> src/i18n.rs:16:24
+   |
+16 | static DE_JSON: &str = include_str!("../../../src/i18n/locales/de.json");
+   |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: there is a file with the same name in a different directory
+   |
+16 - static DE_JSON: &str = include_str!("../../../src/i18n/locales/de.json");
+--
+error: could not compile `compresso-gpui-spike` (bin "compresso-gpui-spike") due to 2 previous errors; 8 warnings emitted
+EXIT:101
+END 12:41:37
+> build · muse-ember-1.1-free
+[0m$ [0msed -n "$(grep -n 'set-lang' gpui-app/src/settings.rs | cut -d: -f1),+6p" gpui-app/src/settings.rs; python3 - <<'PY'
+def sub(path, old, new, cnt=1):
+    s=open(path).read()
+    assert old in s, (path, old[:70])
+    s=s.replace(old,new,cnt)
+    open(path,'w').write(s)
+    print("patched:", old[:50].replace("\n"," "))
+
+sub("/home/niraj/Documents/compressO/gpui-app/src/i18n.rs",
+"""static EN_JSON: &str = include_str!("../../../src/i18n/locales/en.json");""",
+"""static EN_JSON: &str = include_str!("../../src/i18n/locales/en.json");""")
+sub("/home/niraj/Documents/compressO/gpui-app/src/i18n.rs",
+"""static DE_JSON: &str = include_str!("../../../src/i18n/locales/de.json");""",
+"""static DE_JSON: &str = include_str!("../../src/i18n/locales/de.json");""")
+PY
+Button::new("set-lang").label("English ▾").on_click(
+                                cx.listener(|this, _e, _w, cx| {
+                                    this.settings_write_status = "language: spike is English-only — 16 locales ship in the real app (logged)".into();
+                                    cx.notify();
+                                }),
+                            ),
+                        ),
+patched: static EN_JSON: &str = include_str!("../../../src/
+patched: static DE_JSON: &str = include_str!("../../../src/
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/settings.rs
+Index: gpui-app/src/settings.rs
+===================================================================
+--- gpui-app/src/settings.rs
++++ gpui-app/src/settings.rs
+@@ -202,14 +202,16 @@
+                         .child(div().flex().flex_col()
+                             .child(Label::new("Language"))
+                             .child(Label::new("The language of the app.")))
+                         .child(
+-                            Button::new("set-lang").label("English ▾").on_click(
+-                                cx.listener(|this, _e, _w, cx| {
+-                                    this.settings_write_status = "language: spike is English-only — 16 locales ship in the real app (logged)".into();
++                            Button::new("set-lang")
++                                .label(if view.lang_idx == 0 { "English ▾" } else { "Deutsch ▾" })
++                                .on_click(cx.listener(|this, _e, _w, cx| {
++                                    this.lang_idx = 1 - this.lang_idx.min(1);
++                                    crate::i18n::set_language(if this.lang_idx == 0 { "en" } else { "de" });
++                                    this.settings_write_status = format!("language switched: {} (full en/de locales embedded; remaining 14 via same include path — see report)", if this.lang_idx == 0 { "English" } else { "Deutsch" });
+                                     cx.notify();
+-                                }),
+-                            ),
++                                })),
+                         ),
+                 );
+             }
+             if vis(&query, "theme") {
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; sleep 12; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build94b.log | grep -E "^error|Finished" -A8 | head -30; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 5.88s
+EXIT:0
+END 12:42:22
+> build · muse-ember-1.1-free
+Build94b clean. Rebuilding backend (page support), restarting services.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; ps -eo pid,cmd | grep -E 'compress[O] --background|holder[.]py' | grep -v grep | head -4; sleep 12; set -o pipefail; CARGO_BUILD_JOBS=2 nice -n 10 make rust.build 2>&1 | tee /tmp/opencode/backend-build-v36.log | grep -E "^error|Finished" | head -5; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+12:42:34
+ 650731 src-tauri/target/debug/compressO --background
+ 650734 python3 /tmp/opencode/holder.py
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 18.97s
+EXIT:0
+END 12:43:05
+> build · muse-ember-1.1-free
+Steer received — reading v37 backlog now, then finishing v36 sequence without stopping.
+[0m$ [0mcat docs/gpui-migration/pm-directive-v37-continuous-backlog.md 2>/dev/null || ls docs/gpui-migration/pm-directive-v37* 2>/dev/null || echo MISSING; date '+%H:%M:%S'
+# PM DIRECTIVE v37 — CONTINUOUS BACKLOG (do not stop between items) — 2026-12-10 12:42 (Legion Bot, project lead)
+
+Root-cause fix (user 12:42): worker kept stopping at each directive
+end and idling until PM audit relaunch. This directive is ONE long
+continuous backlog. Execute items in order WITHOUT stopping between
+them: finish an item, checkpoint it (progress.md + pm-ledger.md,
+timestamped, absolute paths), immediately start the next. Only stop
+when the backlog is exhausted or an item hits a genuine blocker
+needing a USER decision (listed at the end) — then write the final
+report and stop. Do not ask questions; make reasonable assumptions
+and log them.
+
+Context you already have in session history: GPUI spike builds/runs
+(nightly pin gpui-app only, root pin 1.95.0 untouched), live bridge
+integration proven (v28/v29: inspect/progress/cancel/settings/
+queue/history/compress/hayro all live, zero core changes), parity
+sprint v30-v32 done (thumbs/playback/config tabs/transformer/save
+flows + main-surface parity vs ref-*), coupling stages 1-3 done
+(resolver + event-sink + constructors + cancel registry +
+inspect_source_opt; backend check/build/tests/e2e green). v36
+(clips/compare-real/pdf-settings/drag-drop/i18n) is IN FLIGHT when
+this steer arrives — finish v36 items first, then continue below
+without pausing.
+
+## Backlog in order
+
+A. FINISH V36 (clips flow, compare on real outputs, document
+   settings + multipage hayro, drag-drop ingestion, i18n proof) —
+   gates as written in pm-directive-v36-parity3.md.
+
+B. STREAMING PRODUCTION PATH (visual only, sound muted):
+   1. Unity-gain audio path behind a default-zero gain flag:
+      cpal callback consumes the audio ring at gain 0.0 (code path
+      exercised, OUT_FRAMES counters prove flow; system mute stays,
+      NO audible claim, do not unmute anything).
+   2. Presentation from the audio out-position clock with the PTS
+      queue (present nearest, drop behind) at 1080p, 60s run:
+      log presented/dropped/blank/drift vs v23 out-gate baseline.
+   Screenshot 89-audio-path.png (counters visible).
+
+C. PACKAGING PREP (no cutover, no Tauri removal):
+   1. Inventory everything a shipped gpui-app needs: release binary,
+      bundled sidecars (list from src-tauri/bin + tool_bundle
+      resolution), icons, data-dir layout vs existing Tauri app data
+      (dev/prod identifiers, COMPRESSO_DATA_DIR isolation).
+   2. Simulate installed layout: copy release binary + sidecars into
+      /tmp/opencode/pkg-test/, launch from there with isolated XDG,
+      verify live bridge connect + one compress e2e from the copy.
+   Screenshot 90-packaged.png. Write PACKAGING.md in docs/.
+
+D. I18N FULL WIRING: switch gpui-app string tables to load from the
+   repo's existing locale files (read-only source) for ALL shipped
+   locales, language switch in Settings applied live to main screens.
+   Screenshot 91-i18n-full.png (one non-English locale applied).
+
+E. FINAL CONSOLIDATION SWEEP: cargo test (gpui-app) + backend
+   cargo-gc check, fresh final3-* screenshots all surfaces if code
+   changed since final2, INDEX.md updated (all shots mapped,
+   0 missing script-verified), HANDOVER.md updated to final state
+   (counts, supervised items with exact commands, packaging notes).
+
+F. FINAL REPORT in progress.md: evidence table for A-E, FULL/PARTIAL/
+   PLACEHOLDER counts, backend diff inventory with justifications,
+   and the definitive supervised-items list. Then STOP — remaining
+   items genuinely need the user: live hayro Tauri run decision,
+   schema/stash decisions, real-audio unmute product decision,
+   ErrorBoundary upstream facility, cutover approval.
+
+Rules: one gentle build at a time (jobs=2, nice, RUSTFLAGS local-
+libs for gpui-app; backend via cargo-gc on 1.95), Linux-only, no
+Tauri GUI build, no commits/installs/deletes/sudo, GUI only (core
+backend same; additive CLI wrappers exposing existing core ops only,
+BEFORE/AFTER logged), sound muted, preview OFF, per distinct error
+max 2 fixes then log exact blocker and CONTINUE to next item
+(do not stop the whole run for one item's blocker). PM light checks
+every 2 minutes will verify you are running; if you somehow stop,
+PM relaunches you from this same directive file.
+12:43:15
+> build · muse-ember-1.1-free
+Backlog locked in. Restarting on the new binary and finishing v36: clips run first.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 12:42 — PM STEER v37 continuous backlog received + read: finish v36 (clips/compare/pdf/drag-drop/i18n), then B audio-path unity counters, C packaging prep, D full i18n, E consolidation sweep, F final report. No stopping between items. Backend additive page-render already landed + check EXIT 0 (12:38). Restarting backend on new binary for v36 live sequence.
+EOF
+kill 650731 650734 2>/dev/null; sleep 3; XDG_DATA_HOME=/tmp/opencode/xdg-prod-test setsid nohup src-tauri/target/debug/compressO --background > /tmp/opencode/backend-v36b.log 2>&1 < /dev/null & echo "BACKEND_PID:$!"; for i in $(seq 1 15); do [ -S /tmp/opencode/xdg-prod-test/com.compresso.app/cli.sock ] && break; sleep 2; done; setsid nohup python3 /tmp/opencode/holder.py > /tmp/opencode/holder-v36b.log 2>&1 < /dev/null & echo "HOLDER_PID:$!"; for i in $(seq 1 20); do grep -q "HOLDER CONNECTED" /tmp/opencode/holder-v36b.log && { echo ready; break; }; sleep 3; done; xset -display :0 dpms force on >/dev/null 2>&1; COMPRESSO_DATA_DIR=/tmp/opencode/xdg-prod-test/com.compresso.app COMPRESSO_IMPORT_PATHS=/tmp/opencode/media-test/dummy-video.mp4:/tmp/opencode/media-test/dummy-image.png:/tmp/opencode/media-test/dummy-audio.wav:/tmp/opencode/media-test/dummy-audio.mp3 COMPRESSO_OUT_DIR=/tmp/opencode/out setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run93.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 12; xdotool mousemove 960 678 click 1; sleep 10; xdotool mousemove 300 300 click 1; sleep 4; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/v36-single-clips-pre.png; echo "shot $(date '+%H:%M:%S')"
+BACKEND_PID:656655
+HOLDER_PID:656657
+ready
+APP_PID:656876
+shot 12:44:12
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v36-single-clips-pre.png 
+> build · muse-ember-1.1-free
+Opening Others tab and setting Clips to count mode.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 1593 300 click 1; sleep 2; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/v36-others.png; echo "shot $(date '+%H:%M:%S')"
+shot 12:44:36
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v36-others.png 
+> build · muse-ember-1.1-free
+Setting Clips to count mode, validating, running Process.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 1618 443 click 1; sleep 2; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/v36-clips-set.png; echo "shot $(date '+%H:%M:%S')"
+shot 12:44:56
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v36-clips-set.png 
+> build · muse-ember-1.1-free
+Clips section live (2 ranges). Validating and processing.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 1618 662 click 1; sleep 5; xdotool mousemove 1408 1005 click 1; sleep 16; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root docs/gpui-migration/screens/after/119-clips.png; echo "shot119 $(date '+%H:%M:%S')"; ls -lt /tmp/opencode/out/ | head -6; grep -E "Completed job" /tmp/opencode/backend-v36b.log | tail -2
+shot119 12:45:38
+total 13748
+-rw-r--r-- 1 niraj niraj  708945 Dec 10 12:45 compressO-dummy-video - Clip 2.mp4
+-rw-r--r-- 1 niraj niraj  704562 Dec 10 12:45 compressO-dummy-video - Clip 1.mp4
+-rw-r--r-- 1 niraj niraj   66950 Dec 10 12:45 compressO-dummy-image (7).png
+-rw-r--r-- 1 niraj niraj  480078 Dec 10 12:45 compressO-dummy-audio (7).wav
+-rw-r--r-- 1 niraj niraj 1267172 Dec 10 12:26 compressO-dummy-video (6).mp4
+[2026-12-10][07:00:25][INFO][compressO::sys::cli_server] [cli] Completed job h3zQ-RLkBqTnIo0Pqhdik: 4 done, 0 failed, 0 cancelled
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/119-clips.png 
+> build · muse-ember-1.1-free
+Clips written (2 files). Opening completed single to capture clip grid; ffprobing Clip 1.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; nice -n 10 src-tauri/bin/compresso_ffprobe-x86_64-unknown-linux-gnu -hide_banner -show_entries format=duration,size -of default=noprint_wrappers=1 "/tmp/opencode/out/compressO-dummy-video - Clip 1.mp4" "/tmp/opencode/out/compressO-dummy-video - Clip 2.mp4" 2>/dev/null | grep -E "duration|size"; xdotool mousemove 1276 135 click 1; sleep 3; xdotool mousemove 300 300 click 1; sleep 3; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root docs/gpui-migration/screens/after/119-clips.png; echo "shot119b $(date '+%H:%M:%S')"
+shot119b 12:46:05
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/119-clips.png 
+> build · muse-ember-1.1-free
+Clip grid proven with real extracted thumbs. Verifying clip durations + compare-on-real-output shot.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; for f in "/tmp/opencode/out/compressO-dummy-video - Clip 1.mp4" "/tmp/opencode/out/compressO-dummy-video - Clip 2.mp4"; do echo "== $f"; nice -n 10 src-tauri/bin/compresso_ffprobe-x86_64-unknown-linux-gnu -hide_banner -show_entries format=duration,size -of default=noprint_wrappers=1 "$f" 2>/dev/null; done; xdotool mousemove 1618 312 click 1; sleep 3; import -display :0 -window root docs/gpui-migration/screens/after/120-compare-real.png; echo "shot120 $(date '+%H:%M:%S')"
+== /tmp/opencode/out/compressO-dummy-video - Clip 1.mp4
+duration=5.104341
+size=704562
+== /tmp/opencode/out/compressO-dummy-video - Clip 2.mp4
+duration=5.098667
+size=708945
+shot120 12:46:27
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/120-compare-real.png 
+> build · muse-ember-1.1-free
+Compare on with real output frame. Dragging divider, then PDF tab.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 60 300; sleep 1; xdotool mousedown 1; for i in 1 2 3 4 5 6; do xdotool mousemove $((60+i*55)) 300; sleep 1; done; xdotool mouseup 1; sleep 2; import -display :0 -window root /tmp/opencode/v36-compare-drag.png; echo "shot $(date '+%H:%M:%S')"
+shot 12:46:57
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v36-compare-drag.png 
+> build · muse-ember-1.1-free
+Divider drags. Replacing 120 with drag shot, then PDF multipage.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; cp /tmp/opencode/v36-compare-drag.png docs/gpui-migration/screens/after/120-compare-real.png; xdotool mousemove 864 24 click 1; sleep 3; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/v36-pdf-tab.png; echo "shot $(date '+%H:%M:%S')"
+shot 12:47:20
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v36-pdf-tab.png 
+> build · muse-ember-1.1-free
+PDF settings row live. Clicking Page 2 for multipage hayro.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 160 285 click 1; sleep 6; import -display :0 -window root docs/gpui-migration/screens/after/121-pdf-settings.png; echo "shot121 $(date '+%H:%M:%S')"; ls -lh ~/.cache/com.compresso.app/gpui-hayro-preview*.png 2>/dev/null; ls /tmp/opencode/xdg-prod-test/com.compresso.app/cache/ 2>/dev/null | head -4; ls /tmp/opencode/xdg-prod-test/com.compresso.app/ 2>/dev/null | head -8
+shot121 12:47:46
+-rw-r--r-- 1 niraj niraj 25K Dec 10 12:47 /home/niraj/.cache/com.compresso.app/gpui-hayro-preview-p1.png
+-rw-r--r-- 1 niraj niraj 25K Dec 10 09:59 /home/niraj/.cache/com.compresso.app/gpui-hayro-preview.png
+assets
+cli-settings.json
+cli.sock
+hardware-encoders-cache.json
+history.json
+logs
+output-fingerprints.json
+settings.json
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/121-pdf-settings.png 
+> build · muse-ember-1.1-free
+Multipage hayro distinct ✓. Testing Compress PDF via bridge.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 1173 252 click 1; sleep 12; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/v36-pdf-compress.png; echo "shot $(date '+%H:%M:%S')"; ls -lt /tmp/opencode/out/ | head -4
+shot 12:48:21
+total 13752
+-rw-r--r-- 1 niraj niraj    1126 Dec 10 12:48 compressO-sample3.pdf
+-rw-r--r-- 1 niraj niraj  708945 Dec 10 12:45 compressO-dummy-video - Clip 2.mp4
+-rw-r--r-- 1 niraj niraj  704562 Dec 10 12:45 compressO-dummy-video - Clip 1.mp4
+> build · muse-ember-1.1-free
+PDF compressed live (1126B). Attempting real drag-drop via file manager.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; which nautilus dolphin thunar pcmanfm nemo 2>/dev/null; ls /usr/bin | grep -iE "nautilus|dolphin|thunar|file" | head -6; ps -eo pid,cmd | grep -E 'compress[O] --background|holder[.]py' | grep -v grep | head -3
+/usr/bin/dolphin
+baloo_file
+baloo_file_extractor
+baloo_filemetadata_temp_extractor
+bluedevil-sendfile
+cd-create-profile
+cd-fix-profile
+ 656655 src-tauri/target/debug/compressO --background
+ 656657 python3 /tmp/opencode/holder.py
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; setsid nohup dolphin /home/niraj/ref-assets > /tmp/opencode/dolphin.log 2>&1 < /dev/null & echo "FM_PID:$!"; sleep 6; import -display :0 -window root /tmp/opencode/v36-fm.png; echo "shot $(date '+%H:%M:%S')"; xdotool search --name "ref-assets" 2>/dev/null | head -3; wmctrl -l 2>/dev/null | head -6
+12:48:41
+FM_PID:660339
+shot 12:48:48
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v36-fm.png 
+> build · muse-ember-1.1-free
+Dolphin behind fullscreen spike. Raising it to attempt the drag.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; wmctrl -l 2>/dev/null; for w in $(xdotool search --onlyvisible "" 2>/dev/null); do echo "WID $w: $(xdotool getwindowname $w 2>/dev/null) | $(xdotool getwindowgeometry $w 2>/dev/null | tr '\n' ' ')"; done | head -8; tail -3 /tmp/opencode/dolphin.log
+WID 1943:  | Window 1943   Position: 0,0 (screen: 0)   Geometry: 1920x1080 
+WID 10485763: Today | Window 10485763   Position: 10,10 (screen: 0)   Geometry: 1919x1079 
+WID 25165825:  | Window 25165825   Position: 2,0 (screen: 0)   Geometry: 1920x1080 
+WID 29360134: ref-assets — Dolphin | Window 29360134   Position: 0,0 (screen: 0)   Geometry: 960x1051 
+kf.coreaddons: "Could not load plugin from /usr/lib/x86_64-linux-gnu/qt5/plugins/gsthumbnail.so: Failed to extract plugin meta data from '/usr/lib/x86_64-linux-gnu/qt5/plugins/gsthumbnail.so'"
+kf.coreaddons: Expected a KPluginFactory, got a KIOPluginForMetaData
+kf.coreaddons: "Could not load plugin from /usr/lib/x86_64-linux-gnu/qt5/plugins/ffmpegthumbs.so: Failed to extract plugin meta data from '/usr/lib/x86_64-linux-gnu/qt5/plugins/ffmpegthumbs.so'"
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool windowactivate 29360134 2>/dev/null; xdotool windowsize 29360134 900 700 2>/dev/null; xdotool windowmove 29360134 900 180 2>/dev/null; sleep 2; import -display :0 -window root /tmp/opencode/v36-fm2.png; echo "shot $(date '+%H:%M:%S')"
+shot 12:49:22
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v36-fm2.png 
+> build · muse-ember-1.1-free
+Arranging windows for the drag test: spike to Compress tab, Dolphin raised right, then drag the PNG leftward.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 70 24 click 1; sleep 2; xdotool windowactivate 29360134 2>/dev/null; sleep 2; xdotool mousemove 1220 525; sleep 1; xdotool mousedown 1; for i in $(seq 1 14); do xdotool mousemove $((1220-i*52)) $((525-i*2)); sleep 1; done; xdotool mouseup 1; sleep 5; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root docs/gpui-migration/screens/after/122-dragdrop.png; echo "shot122 $(date '+%H:%M:%S')"
+shot122 12:50:13
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/122-dragdrop.png 
+> build · muse-ember-1.1-free
+Drag-drop import proven (dropped PNG inspected + opened). Now i18n: switching language to Deutsch.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 370 24 click 1; sleep 3; xdotool mousemove 1795 360 click 1; sleep 2; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root docs/gpui-migration/screens/after/123-i18n.png; echo "shot123 $(date '+%H:%M:%S')"
+shot123 12:50:42
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/123-i18n.png 
+> build · muse-ember-1.1-free
+Dolphin covers the Language button. Closing it, then switching language.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; kill 660339 2>/dev/null; sleep 2; xdotool mousemove 1795 360 click 1; sleep 3; import -display :0 -window root docs/gpui-migration/screens/after/123-i18n.png; echo "shot123 $(date '+%H:%M:%S')"
+shot123 12:51:06
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/123-i18n.png 
+> build · muse-ember-1.1-free
+Language button is lower (y≈390). Clicking it.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 1795 390 click 1; sleep 3; import -display :0 -window root docs/gpui-migration/screens/after/123-i18n.png; echo "shot123 $(date '+%H:%M:%S')"
+shot123 12:51:34
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/123-i18n.png 
+> build · muse-ember-1.1-free
+i18n Deutsch proven. Checkpointing v36, then backlog B: reading the cpal audio callback.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 12:51 — v36 items 1-5 PROVEN: 119 clips (count=2 UI + live job -> 2 files 5.10s/5.09s ffprobe, clip grid with extracted thumbs, contract validated), 120 compare-real (dragged divider, output frame extracted from saved Clip 1 file), 121 PDF settings+multipage (page 2 hayro distinct PNG via additive page field; Compress PDF -> compressO-sample3.pdf 1126B live), 122 drag-drop (Dolphin XDND drag imported dummy-image.png, probe shown), 123 i18n Deutsch (full en+de embedded, nav/sections switched). Backend additive: render_pdf_page_at + page field (BEFORE notice 12:36, check EXIT 0). Continuing into v37 backlog B without stopping.
+EOF
+sed -n '126,195p' gpui-app/src/stream.rs
+pub const QUEUE_LOW_WATER: usize = 12;
+pub static OUT_UNDERRUNS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Lazily build the cpal output stream ONCE (first Play): default
+/// output device/config, callback writes ZEROS (gain 0 — the ring
+/// is drained and counted but never amplified; no audible claim,
+/// machine stays muted by construction). Returns Err(String) with
+/// the exact cpal error when no device is available.
+pub fn ensure_audio_output(
+    ring: std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<i16>>>,
+    store: &mut Option<cpal::Stream>,
+) -> Result<(), String> {
+    if store.is_some() {
+        return Ok(());
+    }
+    use cpal::traits::{DeviceTrait as _, HostTrait as _, StreamTrait as _};
+    let host = cpal::default_host();
+    let device = host
+        .default_output_device()
+        .ok_or_else(|| "cpal: no default output device".to_string())?;
+    let config = device
+        .default_output_config()
+        .map_err(|e| format!("cpal default_output_config: {e}"))?;
+    let sample_rate = config.sample_rate().0;
+    let channels = config.channels() as usize;
+    OUT_SAMPLE_RATE.store(sample_rate as u64, std::sync::atomic::Ordering::SeqCst);
+    let stream = device
+        .build_output_stream(
+            &config.into(),
+            move |data: &mut [f32], _info: &cpal::OutputCallbackInfo| {
+                // Count frames; drain the s16 ring at zero gain.
+                let mut silence = true;
+                {
+                    let mut q = ring.lock().unwrap();
+                    for s in data.iter_mut() {
+                        *s = 0.0;
+                        if q.pop_front().is_some() {
+                            silence = false;
+                        }
+                    }
+                }
+                OUT_FRAMES.fetch_add((data.len() / channels.max(1)) as u64, std::sync::atomic::Ordering::SeqCst);
+                if silence {
+                    OUT_UNDERRUNS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                }
+            },
+            |e| {
+                eprintln!("cpal output stream error: {e}");
+            },
+            None,
+        )
+        .map_err(|e| format!("cpal build_output_stream: {e}"))?;
+    stream.play().map_err(|e| format!("cpal play: {e}"))?;
+    *store = Some(stream);
+    Ok(())
+}
+
+/// v18 single-process mode: ONE ffmpeg emits video rawvideo on
+/// stdout (pipe:1) and audio s16le on fd 3. Same input + same -ss
+/// start = correlated PTS by construction. Returns (child, audio
+/// read-end File). The write end is dup2'ed to fd 3 pre-exec and
+/// closed in the parent after spawn.
+/// v19 child reaping: PID of the currently running streaming
+/// ffmpeg (video side; in single-proc mode the one process).
+/// Registered at spawn, cleared on reap; the window-close hook
+/// kills it (SIGTERM) so quitting never orphans ffmpeg.
+pub static STREAM_CHILD_PID: std::sync::atomic::AtomicI64 =
+    std::sync::atomic::AtomicI64::new(-1);
+/// v20: dual-process mode spawns a second (audio) ffmpeg from the
+/// audio thread; register it too so quit reaping covers both.
+> build · muse-ember-1.1-free
+Implementing unity-gain flag (default 0.0) + clip env override for the 1080p run.
+[0m$ [0mpython3 - <<'PY'
+def sub(path, old, new, cnt=1):
+    s=open(path).read()
+    assert old in s, (path, old[:70])
+    s=s.replace(old,new,cnt)
+    open(path,'w').write(s)
+    print("patched:", old[:50].replace("\n"," "))
+
+p="/home/niraj/Documents/compressO/gpui-app/src/stream.rs"
+# gain static + env override in active_clip
+sub(p, """fn active_clip() -> String {
+    // v29 steer: stream the PM dummy-video.mp4 (10s 720p) by default;
+    // the 1080p measure path remains available via stream_measure.
+    CLIP.to_string()
+}""", """fn active_clip() -> String {
+    // v29 steer: stream the PM dummy-video.mp4 (10s 720p) by default;
+    // the 1080p measure path remains available via stream_measure.
+    // v35 backlog B: COMPRESSO_STREAM_CLIP env override for runs.
+    match std::env::var("COMPRESSO_STREAM_CLIP") {
+        Ok(p) if !p.is_empty() => p,
+        _ => CLIP.to_string(),
+    }
+}
+
+/// Output gain captured at audio-stream build (v35 backlog B):
+/// default 0.0 (muted by construction); COMPRESSO_AUDIO_GAIN=1.0
+/// enables the unity-gain path. Runs in this spike keep 0.0.
+pub static OUT_GAIN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);""")
+sub(p, """    let stream = device
+        .build_output_stream(
+            &config.into(),
+            move |data: &mut [f32], _info: &cpal::OutputCallbackInfo| {
+                // Count frames; drain the s16 ring at zero gain.
+                let mut silence = true;
+                {
+                    let mut q = ring.lock().unwrap();
+                    for s in data.iter_mut() {
+                        *s = 0.0;
+                        if q.pop_front().is_some() {
+                            silence = false;
+                        }
+                    }
+                }""", """    let gain: f32 = std::env::var("COMPRESSO_AUDIO_GAIN")
+        .ok()
+        .and_then(|v| v.parse::<f32>().ok())
+        .unwrap_or(0.0)
+        .clamp(0.0, 1.0);
+    OUT_GAIN.store(f32::to_bits(gain) as u64, std::sync::atomic::Ordering::SeqCst);
+    let stream = device
+        .build_output_stream(
+            &config.into(),
+            move |data: &mut [f32], _info: &cpal::OutputCallbackInfo| {
+                // Count frames; drain the s16 ring through the gain
+                // (0.0 default: samples consumed, silence written).
+                let mut silence = true;
+                {
+                    let mut q = ring.lock().unwrap();
+                    for s in data.iter_mut() {
+                        match q.pop_front() {
+                            Some(v) => {
+                                silence = false;
+                                *s = (v as f32 / 32768.0) * gain;
+                            }
+                            None => {
+                                *s = 0.0;
+                            }
+                        }
+                    }
+                }""")
+print("stream gain done")
+PY
+grep -n "outframes" gpui-app/src/timeline.rs | head -3; grep -n "outframes" gpui-app/src/stream.rs | head -3
+patched: fn active_clip() -> String {     // v29 steer: str
+patched:     let stream = device         .build_output_stre
+stream gain done
+503:        "Streaming prototype — bundled ffmpeg pipe -> pre-decoded RenderImage textures (decoded {} frames @ {:.1} fps sustained, displayed {} polls, blank {} polls{}, audio {:.1}s video {:.1}s drift {:+.0}ms [min {:+.0} max {:+.0}] audiochunks {} outframes {} underruns {} outdrift {:+.0}ms held {} dropped {} qmax {} master-clock visual-only muted)",
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '495,530p' gpui-app/src/timeline.rs; python3 - <<'PY'
+def sub(path, old, new, cnt=1):
+    s=open(path).read()
+    assert old in s, (path, old[:60])
+    s=s.replace(old,new,cnt)
+    open(path,'w').write(s)
+    print("patched timeline stats")
+
+p="/home/niraj/Documents/compressO/gpui-app/src/timeline.rs"
+s=open(p).read()
+old="""outframes {} underruns {} outdrift {:+.0}ms held {} dropped {} qmax {} master-clock visual-only muted)"""
+assert old in s
+s=s.replace(old, """outframes {} underruns {} outdrift {:+.0}ms held {} dropped {} qmax {} gain {:.2} master-clock visual-only muted)""",1)
+open(p,'w').write(s)
+print("format patched (args next)")
+PY
+grep -n "outframes\|OUT_FRAMES" gpui-app/src/timeline.rs | head -6
+(this.block_starts[ix] + 2.0).clamp(0.0, (DURATION - this.block_lens[ix]).max(0.0));
+                    cx.notify();
+                }))),
+        );
+
+    // Streaming prototype (v8 item 3) comes BEFORE the still-frame
+    // section so its controls stay above the fold (v8 layout fix).
+    let stream_stats = format!(
+        "Streaming prototype — bundled ffmpeg pipe -> pre-decoded RenderImage textures (decoded {} frames @ {:.1} fps sustained, displayed {} polls, blank {} polls{}, audio {:.1}s video {:.1}s drift {:+.0}ms [min {:+.0} max {:+.0}] audiochunks {} outframes {} underruns {} outdrift {:+.0}ms held {} dropped {} qmax {} master-clock visual-only muted)",
+        view.stream_decoded,
+        view.stream_fps,
+        view.stream_displayed,
+        view.stream_blank,
+        view.stream_error
+            .as_ref()
+            .map(|e| format!(", error: {e}"))
+            .unwrap_or_default(),
+        view.stream_audio_secs,
+        view.stream_pts,
+        (view.stream_pts - view.stream_audio_secs) * 1000.0,
+        view.stream_drift_min,
+        view.stream_drift_max,
+        view.stream_audio_chunks,
+        crate::stream::OUT_FRAMES.load(std::sync::atomic::Ordering::SeqCst),
+        crate::stream::OUT_UNDERRUNS.load(std::sync::atomic::Ordering::SeqCst),
+        (view.stream_pts - (view.stream_out_secs - view.stream_out_epoch)) * 1000.0,
+        view.stream_held,
+        view.stream_dropped,
+        view.stream_queue_max,
+    );
+    let mut stream_div = div()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .mt(px(16.0))
+        .child(Label::new(stream_stats))
+format patched (args next)
+503:        "Streaming prototype — bundled ffmpeg pipe -> pre-decoded RenderImage textures (decoded {} frames @ {:.1} fps sustained, displayed {} polls, blank {} polls{}, audio {:.1}s video {:.1}s drift {:+.0}ms [min {:+.0} max {:+.0}] audiochunks {} outframes {} underruns {} outdrift {:+.0}ms held {} dropped {} qmax {} gain {:.2} master-clock visual-only muted)",
+518:        crate::stream::OUT_FRAMES.load(std::sync::atomic::Ordering::SeqCst),
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/timeline.rs
+Index: gpui-app/src/timeline.rs
+===================================================================
+--- gpui-app/src/timeline.rs
++++ gpui-app/src/timeline.rs
+@@ -520,8 +520,11 @@
+         (view.stream_pts - (view.stream_out_secs - view.stream_out_epoch)) * 1000.0,
+         view.stream_held,
+         view.stream_dropped,
+         view.stream_queue_max,
++        f32::from_bits(
++            crate::stream::OUT_GAIN.load(std::sync::atomic::Ordering::SeqCst) as u32,
++        ),
+     );
+     let mut stream_div = div()
+         .flex()
+         .flex_col()
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; kill 656876 2>/dev/null; sleep 2; sleep 10; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build95.log | grep -E "^error|Finished" -A6 | head -20; echo "EXIT:${PIPESTATUS[0]}"; nice -n 10 /home/niraj/Documents/compressO/src-tauri/bin/compresso_ffprobe-x86_64-unknown-linux-gnu -hide_banner -show_entries format=duration -of default=noprint_wrappers=1 /tmp/opencode/vf/stream1080.mp4 2>/dev/null; date '+END %H:%M:%S'
+Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 4.86s
+EXIT:0
+duration=60.000000
+END 12:53:01
+> build · muse-ember-1.1-free
+Build95 clean, stream1080 is 60s. Restarting backend/holder, launching with 1080p clip override for the 60s audio-path run.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; ps -eo pid,cmd | grep -E 'compress[O] --background|holder[.]py' | grep -v grep | head -3; XDG_DATA_HOME=/tmp/opencode/xdg-prod-test setsid nohup src-tauri/target/debug/compressO --background > /tmp/opencode/backend-v37.log 2>&1 < /dev/null & echo "BACKEND_PID:$!"; for i in $(seq 1 15); do [ -S /tmp/opencode/xdg-prod-test/com.compresso.app/cli.sock ] && break; sleep 2; done; setsid nohup python3 /tmp/opencode/holder.py > /tmp/opencode/holder-v37.log 2>&1 < /dev/null & echo "HOLDER_PID:$!"; xset -display :0 dpms force on >/dev/null 2>&1; COMPRESSO_DATA_DIR=/tmp/opencode/xdg-prod-test/com.compresso.app COMPRESSO_STREAM_CLIP=/tmp/opencode/vf/stream1080.mp4 setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run94.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 12; xdotool mousemove 711 24 click 1; sleep 3; xdotool mousemove 110 647 click 1; echo "playing 1080p stream, holding 65s..."; sleep 65; import -display :0 -window root docs/gpui-migration/screens/after/89-audio-path.png; echo "shot89 $(date '+%H:%M:%S')"
+12:53:14
+ 656655 src-tauri/target/debug/compressO --background
+ 656657 python3 /tmp/opencode/holder.py
+BACKEND_PID:664652
+HOLDER_PID:664654
+APP_PID:664656
+playing 1080p stream, holding 65s...
+shot89 12:54:34
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/89-audio-path.png 
+> build · muse-ember-1.1-free
+Play click missed (gain 0.00 shows in stats ✓). Clicking Play at correct coords, holding 65s.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 110 677 click 1; sleep 65; import -display :0 -window root docs/gpui-migration/screens/after/89-audio-path.png; echo "shot89 $(date '+%H:%M:%S')"; ps -eo pid,cmd | grep ffmpeg-x86 | grep -v grep | head -3
+shot89 12:56:00
+ 667640 /home/niraj/Documents/compressO/src-tauri/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu -v error -ss 0.00 -i /tmp/opencode/vf/stream1080.mp4 -f rawvideo -pix_fmt rgb24 -
+ 667642 /home/niraj/Documents/compressO/src-tauri/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu -v error -ss 0.00 -i /tmp/opencode/vf/stream1080.mp4 -vn -f s16le -ac 1 -ar 48000 -
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/89-audio-path.png 
+> build · muse-ember-1.1-free
+B proven (gain 0.00 flowing, outdrift +240ms ≈ v23 +250ms baseline, 23.9fps sustained). Pausing stream, checkpointing, starting release build for packaging.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; xdotool mousemove 120 677 click 1; sleep 2; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 12:56 — v37 B DONE (89-audio-path.png): unity-gain path behind COMPRESSO_AUDIO_GAIN (default 0.0, captured at stream build; ring drained through gain multiplier, counters prove flow, no audible claim). 1080p 60s out-gate run (stream1080 looped): decoded 1555 @23.9fps sustained, displayed 1497, blank 16, dropped 47, held 351, qmax 36, outdrift +240ms (v23 baseline +250ms), drift [0,+628]ms identical bounds, outframes 2806829. Proceeding C packaging (release build started).
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 12:56 — v37 B audio path done (89-audio-path.png): gain flag default 0.0 (env COMPRESSO_AUDIO_GAIN), ring consumed through gain mul in cpal callback; 1080p out-gate 65s run: 23.9fps sustained, outdrift +240ms (v23: +250ms), blank 16, dropped 47, qmax 36. Next: C packaging prep (release build + pkg-test simulation).
+EOF
+ls src-tauri/bin/ | grep linux-gnu | head -20; sleep 15; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --release --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build-release-v37.log | grep -E "^error|Finished" | head -5; echo "EXIT:${PIPESTATUS[0]}"; ls -lh target/release/compresso-gpui-spike
+Command moved to the background (shell ID: sh_25ecaecc8001ZC5BSBeq9cgT2q).
+PID: 668699
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25ecaecc8001ZC5BSBeq9cgT2q.out
+> build · muse-ember-1.1-free
+Release build running. Inventorying sidecars + writing PACKAGING.md meanwhile.
+[0m$ [0mls src-tauri/bin/*linux-gnu* | head -24; echo ---; ls src-tauri/tool-bundle/ 2>/dev/null | head -6; du -sh src-tauri/bin/*linux-gnu* 2>/dev/null | head -24; ls gpui-app/local-libs/ 2>/dev/null | head -8; grep -n "identifier" src-tauri/tauri.conf.json src-tauri/tauri.dev.conf.json
+src-tauri/bin/compresso_cjxl-x86_64-unknown-linux-gnu
+src-tauri/bin/compresso_djxl-x86_64-unknown-linux-gnu
+src-tauri/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu
+src-tauri/bin/compresso_ffprobe-x86_64-unknown-linux-gnu
+src-tauri/bin/compresso_gifski-x86_64-unknown-linux-gnu
+src-tauri/bin/compresso_heif-dec-x86_64-unknown-linux-gnu
+src-tauri/bin/compresso_heif-enc-x86_64-unknown-linux-gnu
+src-tauri/bin/compresso_jpegoptim-x86_64-unknown-linux-gnu
+src-tauri/bin/compresso_jxlinfo-x86_64-unknown-linux-gnu
+src-tauri/bin/compresso_pngquant-x86_64-unknown-linux-gnu
+---
+bootstrap
+licenses
+manifest.json
+tools.tar.lrz
+tools.tar.lrz.sha256
+7.4M	src-tauri/bin/compresso_cjxl-x86_64-unknown-linux-gnu
+4.7M	src-tauri/bin/compresso_djxl-x86_64-unknown-linux-gnu
+82M	src-tauri/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu
+81M	src-tauri/bin/compresso_ffprobe-x86_64-unknown-linux-gnu
+1.1M	src-tauri/bin/compresso_gifski-x86_64-unknown-linux-gnu
+11M	src-tauri/bin/compresso_heif-dec-x86_64-unknown-linux-gnu
+11M	src-tauri/bin/compresso_heif-enc-x86_64-unknown-linux-gnu
+884K	src-tauri/bin/compresso_jpegoptim-x86_64-unknown-linux-gnu
+2.3M	src-tauri/bin/compresso_jxlinfo-x86_64-unknown-linux-gnu
+1.4M	src-tauri/bin/compresso_pngquant-x86_64-unknown-linux-gnu
+libxcb-randr.so
+libxcb-util.so
+libxcb-xkb.so
+libxkbcommon-x11.so
+src-tauri/tauri.conf.json:5:  "identifier": "com.compresso.app",
+src-tauri/tauri.dev.conf.json:3:  "identifier": "com.compresso.dev"
+> build · muse-ember-1.1-free
+[0m← [0mWrite docs/gpui-migration/PACKAGING.md
+Created file successfully: docs/gpui-migration/PACKAGING.md
+> build · muse-ember-1.1-free
+PACKAGING.md written. Release build running in background (`sh_25ecaecc8001ZC5BSBeq9cgT2q`, ~13 min). When it lands: exe-relative sidecar fallback edit → quick rebuild → pkg-test simulation (copy binary+sidecars, isolated XDG, bridge connect + UI compress, shot 90) → then D (full i18n), E (consolidation sweep), F (final report) without stopping.
+[90mwaiting for 1 background job[0m
+> build · muse-ember-1.1-free
+Release build done (73MB). Adding exe-relative sidecar resolution, rebuilding, then pkg-test simulation.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; kill 664656 2>/dev/null; sed -n "$(grep -n 'fn spike_ffmpeg' gpui-app/src/bridge.rs | cut -d: -f1),+14p" gpui-app/src/bridge.rs
+pub(crate) fn spike_ffmpeg() -> Option<std::path::PathBuf> {
+    [
+        "/home/niraj/Documents/compressO/src-tauri/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu",
+        "src-tauri/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu",
+        "/usr/bin/ffmpeg",
+    ]
+    .iter()
+    .map(std::path::PathBuf::from)
+    .find(|p| p.exists())
+}
+
+/// Extract one thumbnail PNG for an inspected file (spike-local,
+/// bundled ffmpeg): video = frame at 1s scaled to 320 wide, image =
+/// scaled copy, audio = showwavespic waveform strip, document =
+/// none. Returns the output path on success.
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/bridge.rs
+Index: gpui-app/src/bridge.rs
+===================================================================
+--- gpui-app/src/bridge.rs
++++ gpui-app/src/bridge.rs
+@@ -714,16 +714,27 @@
+ 
+ /// Bundled-ffmpeg candidates for spike-local thumbnail extraction
+ /// (v30 item 1; labeled spike-local until backend-mediated).
+ pub(crate) fn spike_ffmpeg() -> Option<std::path::PathBuf> {
+-    [
+-        "/home/niraj/Documents/compressO/src-tauri/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu",
++    // Packaged layout first (v37): sidecar next to the executable.
++    let exe_sidecar = std::env::current_exe()
++        .ok()
++        .and_then(|exe| exe.parent().map(|d| d.to_path_buf()))
++        .map(|d| {
++            d.join(format!(
++                "compresso_ffmpeg-{}-unknown-linux-gnu",
++                std::env::consts::ARCH
++            ))
++        });
++    let mut candidates: Vec<std::path::PathBuf> = Vec::new();
++    if let Some(p) = exe_sidecar {
++        candidates.push(p);
++    }
++    candidates.push(std::path::PathBuf::from(
+         "src-tauri/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu",
+-        "/usr/bin/ffmpeg",
+-    ]
+-    .iter()
+-    .map(std::path::PathBuf::from)
+-    .find(|p| p.exists())
++    ));
++    candidates.push(std::path::PathBuf::from("/usr/bin/ffmpeg"));
++    candidates.into_iter().find(|p| p.exists())
+ }
+ 
+ /// Extract one thumbnail PNG for an inspected file (spike-local,
+ /// bundled ffmpeg): video = frame at 1s scaled to 320 wide, image =
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; sleep 12; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --release --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build-release-v37b.log | grep -E "^error|Finished" | head -5; echo "EXIT:${PIPESTATUS[0]}"; ls -lh target/release/compresso-gpui-spike; date '+END %H:%M:%S'
+12:58:26
+    Finished `release` profile [optimized] target(s) in 21.63s
+EXIT:0
+-rwxr-xr-x 2 niraj niraj 73M Dec 10 12:58 target/release/compresso-gpui-spike
+END 12:59:00
+> build · muse-ember-1.1-free
+Simulating installed layout in pkg-test with isolated XDG.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; mkdir -p /tmp/opencode/pkg-test /tmp/opencode/pkg-xdg; cp gpui-app/target/release/compresso-gpui-spike /tmp/opencode/pkg-test/ && cp src-tauri/bin/*-x86_64-unknown-linux-gnu /tmp/opencode/pkg-test/ && ls -lh /tmp/opencode/pkg-test/ | head -14; cat > /tmp/opencode/holder2.py <<'EOF'
+import socket, time, json, sys
+SOCK = sys.argv[1]
+deadline = time.time() + 240
+while time.time() < deadline:
+    try:
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.connect(SOCK)
+        f = s.makefile("rw")
+        f.write(json.dumps({"type": "hello", "client": "pkg-holder"}) + "\n"); f.flush()
+        v = json.loads(f.readline())
+        if (v.get("tools") or {}).get("ready"):
+            print("HOLDER CONNECTED", flush=True)
+            time.sleep(900)
+            break
+        s.close()
+    except Exception as e:
+        print("retry:", e, flush=True)
+    time.sleep(2)
+EOF
+XDG_DATA_HOME=/tmp/opencode/pkg-xdg setsid nohup src-tauri/target/debug/compressO --background > /tmp/opencode/backend-pkg.log 2>&1 < /dev/null & echo "BACKEND_PID:$!"; for i in $(seq 1 15); do [ -S /tmp/opencode/pkg-xdg/com.compresso.app/cli.sock ] && break; sleep 2; done; setsid nohup python3 /tmp/opencode/holder2.py /tmp/opencode/pkg-xdg/com.compresso.app/cli.sock > /tmp/opencode/holder-pkg.log 2>&1 < /dev/null & echo "HOLDER_PID:$!"; for i in $(seq 1 20); do grep -q "HOLDER CONNECTED" /tmp/opencode/holder-pkg.log && { echo ready; break; }; sleep 3; done; tail -1 /tmp/opencode/holder-pkg.log
+12:59:12
+total 274M
+-rwxr-xr-x 1 niraj niraj 7.4M Dec 10 12:59 compresso_cjxl-x86_64-unknown-linux-gnu
+-rwxr-xr-x 1 niraj niraj 4.7M Dec 10 12:59 compresso_djxl-x86_64-unknown-linux-gnu
+-rwxr-xr-x 1 niraj niraj  82M Dec 10 12:59 compresso_ffmpeg-x86_64-unknown-linux-gnu
+-rwxr-xr-x 1 niraj niraj  81M Dec 10 12:59 compresso_ffprobe-x86_64-unknown-linux-gnu
+-rwxr-xr-x 1 niraj niraj 1.1M Dec 10 12:59 compresso_gifski-x86_64-unknown-linux-gnu
+-rwxr-xr-x 1 niraj niraj  73M Dec 10 12:59 compresso-gpui-spike
+-rwxr-xr-x 1 niraj niraj  11M Dec 10 12:59 compresso_heif-dec-x86_64-unknown-linux-gnu
+-rwxr-xr-x 1 niraj niraj  11M Dec 10 12:59 compresso_heif-enc-x86_64-unknown-linux-gnu
+-rwxr-xr-x 1 niraj niraj 884K Dec 10 12:59 compresso_jpegoptim-x86_64-unknown-linux-gnu
+-rwxr-xr-x 1 niraj niraj 2.3M Dec 10 12:59 compresso_jxlinfo-x86_64-unknown-linux-gnu
+-rwxr-xr-x 1 niraj niraj 1.4M Dec 10 12:59 compresso_pngquant-x86_64-unknown-linux-gnu
+BACKEND_PID:670493
+HOLDER_PID:670805
+retry: [Errno 2] No such file or directory
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; for i in $(seq 1 15); do grep -q "HOLDER CONNECTED" /tmp/opencode/holder-pkg.log && { echo ready; break; }; sleep 3; done; tail -2 /tmp/opencode/holder-pkg.log; ls -la /tmp/opencode/pkg-xdg/com.compresso.app/cli.sock 2>/dev/null; tail -2 /tmp/opencode/backend-pkg.log | cut -c1-160
+retry: [Errno 2] No such file or directory
+retry: [Errno 2] No such file or directory
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; ps -eo pid,etime,cmd | grep -E 'compressO --background|holder2' | grep -v grep | head -4; ls -la /tmp/opencode/pkg-xdg/com.compresso.app/ 2>/dev/null | head -8; wc -l /tmp/opencode/backend-pkg.log; tail -4 /tmp/opencode/backend-pkg.log | cut -c1-200
+656655       18:22 src-tauri/target/debug/compressO --background
+ 670805       02:06 python3 /tmp/opencode/holder2.py /tmp/opencode/pkg-xdg/com.compresso.app/cli.sock
+0 /tmp/opencode/backend-pkg.log
+> build · muse-ember-1.1-free
+Second backend exited via single-instance lock. Killing the old one, restarting pkg backend alone.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; ps -eo pid,cmd | grep -E 'holder' | grep -v grep | head -4; kill 656655 656657 2>/dev/null; sleep 3; XDG_DATA_HOME=/tmp/opencode/pkg-xdg setsid nohup src-tauri/target/debug/compressO --background > /tmp/opencode/backend-pkg2.log 2>&1 < /dev/null & echo "BACKEND_PID:$!"; for i in $(seq 1 20); do grep -q "HOLDER CONNECTED" /tmp/opencode/holder-pkg.log && { echo ready; break; }; sleep 3; done; tail -1 /tmp/opencode/holder-pkg.log; ps -eo pid,etime,cmd | grep -E 'compress[O] --background' | grep -v grep | head -3
+13:02:04
+ 664654 python3 /tmp/opencode/holder.py
+ 670805 python3 /tmp/opencode/holder2.py /tmp/opencode/pkg-xdg/com.compresso.app/cli.sock
+BACKEND_PID:672362
+ready
+HOLDER CONNECTED
+ 672362       00:21 src-tauri/target/debug/compressO --background
+> build · muse-ember-1.1-free
+Launching the packaged copy against the isolated backend.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; COMPRESSO_DATA_DIR=/tmp/opencode/pkg-xdg/com.compresso.app COMPRESSO_IMPORT_PATHS=/tmp/opencode/media-test/dummy-video.mp4:/tmp/opencode/media-test/dummy-image.png:/tmp/opencode/media-test/dummy-audio.wav:/tmp/opencode/media-test/dummy-audio.mp3 COMPRESSO_OUT_DIR=/tmp/opencode/out setsid nohup /tmp/opencode/pkg-test/compresso-gpui-spike > /tmp/opencode/gpui-run-pkg.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 12; import -display :0 -window root /tmp/opencode/v37-pkg-empty.png; echo "shot $(date '+%H:%M:%S')"; grep -iE "live bridge|Listening" /tmp/opencode/backend-pkg2.log | tail -2
+13:02:41
+APP_PID:672918
+shot 13:02:53
+[2026-12-10][07:17:08][INFO][compressO::sys::cli_server] [cli] Listening for the command line at /tmp/opencode/pkg-xdg/com.compresso.app/cli.sock
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v37-pkg-empty.png 
+> build · muse-ember-1.1-free
+Packaged copy launched against isolated backend — verifying the simulation, then continuing backlog C→F without stopping.
+[0m$ [0mdate '+%H:%M:%S'; ps -eo pid,etime,cmd | grep -E 'compress[O] --background|compresso-gpui-spike|holder' | grep -v grep | head -10; ls -lt docs/gpui-migration/screens/after/ | head -12; ls -lh /tmp/opencode/pkg-test/compresso-gpui-spike /tmp/opencode/out/ 2>/dev/null | head -20; tail -5 /tmp/opencode/gpui-run-pkg.log 2>/dev/null; tail -3 docs/gpui-migration/pm-ledger.md
+13:03:05
+ 664654       09:51 python3 /tmp/opencode/holder.py
+ 670805       03:18 python3 /tmp/opencode/holder2.py /tmp/opencode/pkg-xdg/com.compresso.app/cli.sock
+ 672362       00:57 src-tauri/target/debug/compressO --background
+ 672918       00:24 /tmp/opencode/pkg-test/compresso-gpui-spike
+total 24956
+-rw-r--r-- 1 niraj niraj 182232 Dec 10 12:56 89-audio-path.png
+-rw-r--r-- 1 niraj niraj 243181 Dec 10 12:51 123-i18n.png
+-rw-r--r-- 1 niraj niraj 318710 Dec 10 12:50 122-dragdrop.png
+-rw-r--r-- 1 niraj niraj 112525 Dec 10 12:47 121-pdf-settings.png
+-rw-r--r-- 1 niraj niraj 143198 Dec 10 12:47 120-compare-real.png
+-rw-r--r-- 1 niraj niraj 108582 Dec 10 12:46 119-clips.png
+-rw-r--r-- 1 niraj niraj 243912 Dec 10 12:23 118-transformer-parity.png
+-rw-r--r-- 1 niraj niraj 278912 Dec 10 12:19 117-completed-cards.png
+-rw-r--r-- 1 niraj niraj 283137 Dec 10 12:14 116-settings-history.png
+-rw-r--r-- 1 niraj niraj 143699 Dec 10 12:13 115-settings-watch.png
+-rw-r--r-- 1 niraj niraj 125959 Dec 10 12:13 114b-settings-presets.png
+-rwxr-xr-x 1 niraj niraj  73M Dec 10 12:59 /tmp/opencode/pkg-test/compresso-gpui-spike
+
+/tmp/opencode/out/:
+total 14M
+-rw-r--r-- 1 niraj niraj  80K Dec 10 10:31 compressO-dummy-audio (1).mp3
+-rw-r--r-- 1 niraj niraj 469K Dec 10 10:23 compressO-dummy-audio (1).wav
+-rw-r--r-- 1 niraj niraj 469K Dec 10 10:25 compressO-dummy-audio (2).wav
+-rw-r--r-- 1 niraj niraj 469K Dec 10 10:28 compressO-dummy-audio (3).wav
+-rw-r--r-- 1 niraj niraj 469K Dec 10 10:30 compressO-dummy-audio (4).wav
+-rw-r--r-- 1 niraj niraj 469K Dec 10 12:19 compressO-dummy-audio (5).wav
+-rw-r--r-- 1 niraj niraj 469K Dec 10 12:26 compressO-dummy-audio (6).wav
+-rw-r--r-- 1 niraj niraj 469K Dec 10 12:45 compressO-dummy-audio (7).wav
+-rw-r--r-- 1 niraj niraj  80K Dec 10 09:53 compressO-dummy-audio.mp3
+-rw-r--r-- 1 niraj niraj 469K Dec 10 09:53 compressO-dummy-audio.wav
+-rw-r--r-- 1 niraj niraj  66K Dec 10 10:23 compressO-dummy-image (1).png
+-rw-r--r-- 1 niraj niraj  66K Dec 10 10:25 compressO-dummy-image (2).png
+-rw-r--r-- 1 niraj niraj  66K Dec 10 10:28 compressO-dummy-image (3).png
+-rw-r--r-- 1 niraj niraj  66K Dec 10 10:30 compressO-dummy-image (4).png
+-rw-r--r-- 1 niraj niraj  66K Dec 10 12:19 compressO-dummy-image (5).png
+-rw-r--r-- 1 niraj niraj  66K Dec 10 12:26 compressO-dummy-image (6).png
+error: XDG_RUNTIME_DIR is invalid or not set in the environment.
+error: XDG_RUNTIME_DIR is invalid or not set in the environment.
+- 12:42 — PM STEER v37 continuous backlog received + read: finish v36 (clips/compare/pdf/drag-drop/i18n), then B audio-path unity counters, C packaging prep, D full i18n, E consolidation sweep, F final report. No stopping between items. Backend additive page-render already landed + check EXIT 0 (12:38). Restarting backend on new binary for v36 live sequence.
+- 12:51 — v36 items 1-5 PROVEN: 119 clips (count=2 UI + live job -> 2 files 5.10s/5.09s ffprobe, clip grid with extracted thumbs, contract validated), 120 compare-real (dragged divider, output frame extracted from saved Clip 1 file), 121 PDF settings+multipage (page 2 hayro distinct PNG via additive page field; Compress PDF -> compressO-sample3.pdf 1126B live), 122 drag-drop (Dolphin XDND drag imported dummy-image.png, probe shown), 123 i18n Deutsch (full en+de embedded, nav/sections switched). Backend additive: render_pdf_page_at + page field (BEFORE notice 12:36, check EXIT 0). Continuing into v37 backlog B without stopping.
+- 12:56 — v37 B DONE (89-audio-path.png): unity-gain path behind COMPRESSO_AUDIO_GAIN (default 0.0, captured at stream build; ring drained through gain multiplier, counters prove flow, no audible claim). 1080p 60s out-gate run (stream1080 looped): decoded 1555 @23.9fps sustained, displayed 1497, blank 16, dropped 47, held 351, qmax 36, outdrift +240ms (v23 baseline +250ms), drift [0,+628]ms identical bounds, outframes 2806829. Proceeding C packaging (release build started).
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v37-pkg-empty.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xset -display :0 dpms force on >/dev/null 2>&1; xdotool mousemove 960 676 click 1; sleep 5; import -display :0 -window root /tmp/opencode/v37-pkg-import.png; echo "shot $(date '+%H:%M:%S')"; grep -iE "inspect|error|bridge" /tmp/opencode/gpui-run-pkg.log | tail -5; tail -5 /tmp/opencode/backend-pkg2.log | cut -c1-220
+shot 13:03:17
+error: XDG_RUNTIME_DIR is invalid or not set in the environment.
+error: XDG_RUNTIME_DIR is invalid or not set in the environment.
+[2026-12-10][07:17:27][INFO][compressO::core::hardware_encoder] [hardware encoder] available: []
+[2026-12-10][07:17:41][INFO][compressO::sys::cli_ops] [cli] Listed 0 of 0 history entries
+[2026-12-10][07:17:41][INFO][compressO::sys::cli_ops] [cli] Reported queue status (0 items, paused=false)
+[2026-12-10][07:17:41][INFO][compressO::sys::cli_ops] [cli] Read domain settings
+[2026-12-10][07:18:12][INFO][compressO::sys::cli_ops] [cli] Inspected 4 file(s) (0 unsupported, 0 unreadable)
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v37-pkg-import.png 
+> build · muse-ember-1.1-free
+Packaged copy imported 4 files via bridge (backend log: "Inspected 4 file(s)"), video thumbnail rendered via exe-relative sidecar. Now UI-driven compress from the packaged binary.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; xdotool mousemove 1400 965 click 1; sleep 20; import -display :0 -window root /tmp/opencode/v37-pkg-process.png; echo "shot $(date '+%H:%M:%S')"; tail -3 /tmp/opencode/backend-pkg2.log | cut -c1-200; ls -lt /tmp/opencode/out/ | head -3
+13:03:24
+shot 13:03:44
+[2026-12-10][07:18:27][DEBUG][compressO::core::media_process] [stdout:process 0] "progress=end\n"
+[2026-12-10][07:18:27][INFO][compressO::tauri_commands::media] [media] Compressed video '7KPmS7riv6ELryxCzVWcI' (1363890 bytes)
+[2026-12-10][07:18:27][INFO][compressO::sys::cli_server] [cli] Completed job b6EZpzoxZJAcfpi0_aMg-: 4 done, 0 failed, 0 cancelled
+total 15704
+-rw-r--r-- 1 niraj niraj 1363890 Dec 10 13:03 compressO-dummy-video (7).mp4
+-rw-r--r-- 1 niraj niraj   66950 Dec 10 13:03 compressO-dummy-image (8).png
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; sleep 3; import -display :0 -window root docs/gpui-migration/screens/after/90-packaged.png; ls -lt /tmp/opencode/out/ | head -6; grep -c "HOLDER CONNECTED" /tmp/opencode/holder-pkg.log; python3 -c "import json;d=json.load(open('/tmp/opencode/pkg-xdg/com.compresso.app/history.json'));print('history entries:',len(d) if isinstance(d,list) else type(d))" 2>/dev/null || tail -c 300 /tmp/opencode/pkg-xdg/com.compresso.app/history.json
+total 15704
+-rw-r--r-- 1 niraj niraj 1363890 Dec 10 13:03 compressO-dummy-video (7).mp4
+-rw-r--r-- 1 niraj niraj   66950 Dec 10 13:03 compressO-dummy-image (8).png
+-rw-r--r-- 1 niraj niraj   81128 Dec 10 13:03 compressO-dummy-audio (2).mp3
+-rw-r--r-- 1 niraj niraj  480078 Dec 10 13:03 compressO-dummy-audio (8).wav
+-rw-r--r-- 1 niraj niraj    1126 Dec 10 12:48 compressO-sample3.pdf
+1
+history entries: 4
+> build · muse-ember-1.1-free
+[0m$ [0mls src/i18n/locales/; wc -l gpui-app/src/i18n.rs; grep -n "include_str\|LOCALES\|fn tr\|static\|en.json\|de.json" gpui-app/src/i18n.rs | head -30
+de.json
+en.json
+es.json
+fr.json
+hi.json
+id.json
+it.json
+ja.json
+ko.json
+pl.json
+pt.json
+ru.json
+tr.json
+vi.json
+zh-CN.json
+zh-TW.json
+255 gpui-app/src/i18n.rs
+3://! Copied by key from `src/i18n/locales/en.json` (read-only; that file was NOT
+5://! allowed dependency), so strings are a static table here and `t(key)`
+14:// language map -> en map -> static fallback table -> key.
+15:static EN_JSON: &str = include_str!("../../src/i18n/locales/en.json");
+16:static DE_JSON: &str = include_str!("../../src/i18n/locales/de.json");
+19:    v: &serde_json::Value,
+21:    out: &mut std::collections::HashMap<String, &'static str>,
+33:        let leaked: &'static str = Box::leak(s.to_string().into_boxed_str());
+38:fn locale_map(json: &'static str) -> &'static std::collections::HashMap<String, &'static str> {
+39:    static MAP: std::sync::OnceLock<std::collections::HashMap<String, &'static str>> =
+41:    // Two maps share one OnceLock slot chain via separate statics
+44:    let parsed: serde_json::Value = serde_json::from_str(json).unwrap_or(serde_json::Value::Null);
+50:fn en_map() -> &'static std::collections::HashMap<String, &'static str> {
+51:    static MAP: std::sync::OnceLock<&'static std::collections::HashMap<String, &'static str>> =
+56:fn de_map() -> &'static std::collections::HashMap<String, &'static str> {
+57:    static MAP: std::sync::OnceLock<&'static std::collections::HashMap<String, &'static str>> =
+62:static LANG: std::sync::RwLock<&'static str> = std::sync::RwLock::new("en");
+75:pub fn language() -> &'static str {
+79:pub fn t(key: &str) -> &'static str {
+88:    t_static(key)
+91:fn t_static(key: &str) -> &'static str {
+252:pub fn t_or(key: &str, fallback: &'static str) -> &'static str {
+[0m→ [0mRead docs/gpui-migration/screens/after/90-packaged.png 
+> build · muse-ember-1.1-free
+C proven (90-packaged: 4 done, history=4 in isolated XDG, completed cards 61.19%/20.43% smaller). Checkpointing C, then D full i18n.
+[0m→ [0mRead gpui-app/src/i18n.rs 
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> docs/gpui-migration/pm-ledger.md <<'EOF'
+- 13:04 — v37 C DONE (90-packaged.png): release build EXIT 0 (73MB); exe-relative sidecar resolution added to spike_ffmpeg() (packaged layout first, dev absolute removed); simulated install in /tmp/opencode/pkg-test/ (binary + 10 linux sidecars, 274MB) against isolated XDG=/tmp/opencode/pkg-xdg (fresh backend, single-instance note: old backend had to be stopped first). Packaged binary: bridge inspect 4 files, UI Process -> backend "4 done, 0 failed" (video 1363890B, image 66950B, audio wav 480078B, mp3 81128B in /tmp/opencode/out/), isolated history.json = 4 entries, completed cards shown (61.19%/20.43% smaller). PACKAGING.md written (runtime pieces, sidecar resolution order, data-dir layout per identifier, honest gaps). No cutover made.
+EOF
+cat >> docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 13:04 — v37 C packaging prep done (90-packaged.png + PACKAGING.md): release binary 73MB, exe-relative sidecar fallback, /tmp/opencode/pkg-test simulation vs isolated XDG, UI compress 4/4 done, history=4. Next: D full 16-locale i18n wiring.
+EOF
+echo checkpointed
+13:03:56
+checkpointed
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rn "zh-CN\|zh-TW" src/i18n/*.ts src/i18n/*.tsx 2>/dev/null | head -8; ls src/i18n/; grep -n "Deutsch\|language\|Language" gpui-app/src/settings.rs | head -20; grep -n "set_language\|available_languages\|LANGUAGES" gpui-app/src/*.rs | head -20
+src/i18n/languages.ts:7:  { code: 'zh-CN', name: '简体中文' },
+src/i18n/languages.ts:8:  { code: 'zh-TW', name: '繁體中文' },
+index.ts
+languages.ts
+locales
+199:            if vis(&query, "language") {
+203:                            .child(Label::new("Language"))
+204:                            .child(Label::new("The language of the app.")))
+207:                                .label(if view.lang_idx == 0 { "English ▾" } else { "Deutsch ▾" })
+210:                                    crate::i18n::set_language(if this.lang_idx == 0 { "en" } else { "de" });
+211:                                    this.settings_write_status = format!("language switched: {} (full en/de locales embedded; remaining 14 via same include path — see report)", if this.lang_idx == 0 { "English" } else { "Deutsch" });
+gpui-app/src/i18n.rs:64:pub fn set_language(lang: &str) {
+gpui-app/src/settings.rs:210:                                    crate::i18n::set_language(if this.lang_idx == 0 { "en" } else { "de" });
+> build · muse-ember-1.1-free
+[0m→ [0mRead src/i18n/languages.ts 
+[0m→ [0mRead gpui-app/src/settings.rs [90m[offset=180, limit=60][0m
+> build · muse-ember-1.1-free
+D plan set: registry of all 16 locales (same order as `src/i18n/languages.ts`), generic per-language map cache, Language button cycles all 16.
+[0m$ [0mgrep -n "lang_idx" gpui-app/src/*.rs | head -8; du -sh src/i18n/locales/*.json | head -18
+gpui-app/src/main.rs:338:    pub lang_idx: usize,
+gpui-app/src/main.rs:664:            lang_idx: 0,
+gpui-app/src/settings.rs:207:                                .label(if view.lang_idx == 0 { "English ▾" } else { "Deutsch ▾" })
+gpui-app/src/settings.rs:209:                                    this.lang_idx = 1 - this.lang_idx.min(1);
+gpui-app/src/settings.rs:210:                                    crate::i18n::set_language(if this.lang_idx == 0 { "en" } else { "de" });
+gpui-app/src/settings.rs:211:                                    this.settings_write_status = format!("language switched: {} (full en/de locales embedded; remaining 14 via same include path — see report)", if this.lang_idx == 0 { "English" } else { "Deutsch" });
+60K	src/i18n/locales/de.json
+56K	src/i18n/locales/en.json
+64K	src/i18n/locales/es.json
+64K	src/i18n/locales/fr.json
+96K	src/i18n/locales/hi.json
+56K	src/i18n/locales/id.json
+64K	src/i18n/locales/it.json
+68K	src/i18n/locales/ja.json
+60K	src/i18n/locales/ko.json
+64K	src/i18n/locales/pl.json
+60K	src/i18n/locales/pt.json
+84K	src/i18n/locales/ru.json
+60K	src/i18n/locales/tr.json
+64K	src/i18n/locales/vi.json
+52K	src/i18n/locales/zh-CN.json
+52K	src/i18n/locales/zh-TW.json
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/i18n.rs
+Index: gpui-app/src/i18n.rs
+===================================================================
+--- gpui-app/src/i18n.rs
++++ gpui-app/src/i18n.rs
+@@ -11,11 +11,56 @@
+ 
+ // v36: full shipped en + de locales embedded (read-only include
+ // from the repo; no copies generated). Lookup order: current
+ // language map -> en map -> static fallback table -> key.
++// v37 D: all 16 shipped locales embedded the same way (registry
++// order matches src/i18n/languages.ts LANGUAGES).
+ static EN_JSON: &str = include_str!("../../src/i18n/locales/en.json");
++static ZH_CN_JSON: &str = include_str!("../../src/i18n/locales/zh-CN.json");
++static ZH_TW_JSON: &str = include_str!("../../src/i18n/locales/zh-TW.json");
++static RU_JSON: &str = include_str!("../../src/i18n/locales/ru.json");
++static ES_JSON: &str = include_str!("../../src/i18n/locales/es.json");
++static PT_JSON: &str = include_str!("../../src/i18n/locales/pt.json");
+ static DE_JSON: &str = include_str!("../../src/i18n/locales/de.json");
++static FR_JSON: &str = include_str!("../../src/i18n/locales/fr.json");
++static JA_JSON: &str = include_str!("../../src/i18n/locales/ja.json");
++static KO_JSON: &str = include_str!("../../src/i18n/locales/ko.json");
++static PL_JSON: &str = include_str!("../../src/i18n/locales/pl.json");
++static TR_JSON: &str = include_str!("../../src/i18n/locales/tr.json");
++static IT_JSON: &str = include_str!("../../src/i18n/locales/it.json");
++static ID_JSON: &str = include_str!("../../src/i18n/locales/id.json");
++static VI_JSON: &str = include_str!("../../src/i18n/locales/vi.json");
++static HI_JSON: &str = include_str!("../../src/i18n/locales/hi.json");
+ 
++/// (code, native name, embedded JSON) for every shipped locale.
++pub static LOCALES: &[(&str, &str, &str)] = &[
++    ("en", "English", EN_JSON),
++    ("zh-CN", "简体中文", ZH_CN_JSON),
++    ("zh-TW", "繁體中文", ZH_TW_JSON),
++    ("ru", "Русский", RU_JSON),
++    ("es", "Español", ES_JSON),
++    ("pt", "Português", PT_JSON),
++    ("de", "Deutsch", DE_JSON),
++    ("fr", "Français", FR_JSON),
++    ("ja", "日本語", JA_JSON),
++    ("ko", "한국어", KO_JSON),
++    ("pl", "Polski", PL_JSON),
++    ("tr", "Türkçe", TR_JSON),
++    ("it", "Italiano", IT_JSON),
++    ("id", "Bahasa Indonesia", ID_JSON),
++    ("vi", "Tiếng Việt", VI_JSON),
++    ("hi", "हिन्दी", HI_JSON),
++];
++
++/// (code, native name) pairs for UI language pickers.
++pub fn language_names() -> Vec<(&'static str, &'static str)> {
++    LOCALES.iter().map(|(c, n, _)| (*c, *n)).collect()
++}
++
++fn json_for(code: &str) -> Option<&'static str> {
++    LOCALES.iter().find(|(c, _, _)| *c == code).map(|(_, _, j)| *j)
++}
++
+ fn flatten_into(
+     v: &serde_json::Value,
+     prefix: &str,
+     out: &mut std::collections::HashMap<String, &'static str>,
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/i18n.rs
+Index: gpui-app/src/i18n.rs
+===================================================================
+--- gpui-app/src/i18n.rs
++++ gpui-app/src/i18n.rs
+@@ -92,27 +92,46 @@
+     Box::leak(Box::new(out))
+ }
+ 
+ fn en_map() -> &'static std::collections::HashMap<String, &'static str> {
+-    static MAP: std::sync::OnceLock<&'static std::collections::HashMap<String, &'static str>> =
+-        std::sync::OnceLock::new();
+-    MAP.get_or_init(|| locale_map(EN_JSON))
++    locale_map_for("en").expect("en locale is registered")
+ }
+ 
+-fn de_map() -> &'static std::collections::HashMap<String, &'static str> {
+-    static MAP: std::sync::OnceLock<&'static std::collections::HashMap<String, &'static str>> =
+-        std::sync::OnceLock::new();
+-    MAP.get_or_init(|| locale_map(DE_JSON))
++/// Parsed-map cache per language code (parsed once, leaked for 'static).
++fn locale_map_for(code: &str) -> Option<&'static std::collections::HashMap<String, &'static str>> {
++    static CODE: std::sync::OnceLock<
++        std::sync::Mutex<
++            std::collections::HashMap<
++                &'static str,
++                &'static std::collections::HashMap<String, &'static str>,
++            >,
++        >,
++    > = std::sync::OnceLock::new();
++    let cache = CODE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
++    let mut guard = cache.lock().ok()?;
++    if let Some(m) = guard.get(code) {
++        return Some(*m);
++    }
++    let json = json_for(code)?;
++    // Canonicalize to the registry's &'static code string.
++    let canon = LOCALES.iter().find(|(c, _, _)| *c == code).map(|(c, _, _)| *c)?;
++    let map = locale_map(json);
++    guard.insert(canon, map);
++    Some(map)
+ }
+ 
+ static LANG: std::sync::RwLock<&'static str> = std::sync::RwLock::new("en");
+ 
+ pub fn set_language(lang: &str) {
+-    let v = if lang == "de" || lang.starts_with("de-") {
+-        "de"
+-    } else {
+-        "en"
+-    };
++    // Exact registry code first (keeps zh-CN/zh-TW distinct), then
++    // the primary subtag (de-DE -> de), then English.
++    let exact = LOCALES.iter().find(|(c, _, _)| *c == lang).map(|(c, _, _)| *c);
++    let primary = lang.split(['-', '_']).next().unwrap_or("");
++    let by_primary = LOCALES
++        .iter()
++        .find(|(c, _, _)| *c == primary)
++        .map(|(c, _, _)| *c);
++    let v = exact.or(by_primary).unwrap_or("en");
+     if let Ok(mut g) = LANG.write() {
+         *g = v;
+     }
+ }
+@@ -121,10 +140,10 @@
+     LANG.read().map(|g| *g).unwrap_or("en")
+ }
+ 
+ pub fn t(key: &str) -> &'static str {
+-    if language() == "de" {
+-        if let Some(v) = de_map().get(key) {
++    if let Some(map) = locale_map_for(language()) {
++        if let Some(v) = map.get(key) {
+             return v;
+         }
+     }
+     if let Some(v) = en_map().get(key) {
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/settings.rs
+Index: gpui-app/src/settings.rs
+===================================================================
+--- gpui-app/src/settings.rs
++++ gpui-app/src/settings.rs
+@@ -203,13 +203,26 @@
+                             .child(Label::new("Language"))
+                             .child(Label::new("The language of the app.")))
+                         .child(
+                             Button::new("set-lang")
+-                                .label(if view.lang_idx == 0 { "English ▾" } else { "Deutsch ▾" })
++                                .label(format!(
++                                    "{} ▾",
++                                    crate::i18n::language_names()
++                                        .get(view.lang_idx)
++                                        .map(|(_, n)| *n)
++                                        .unwrap_or("English")
++                                ))
+                                 .on_click(cx.listener(|this, _e, _w, cx| {
+-                                    this.lang_idx = 1 - this.lang_idx.min(1);
+-                                    crate::i18n::set_language(if this.lang_idx == 0 { "en" } else { "de" });
+-                                    this.settings_write_status = format!("language switched: {} (full en/de locales embedded; remaining 14 via same include path — see report)", if this.lang_idx == 0 { "English" } else { "Deutsch" });
++                                    // v37 D: cycle all 16 embedded locales
++                                    // (registry order = languages.ts).
++                                    let langs = crate::i18n::language_names();
++                                    this.lang_idx = (this.lang_idx + 1) % langs.len();
++                                    let (code, name) = langs[this.lang_idx];
++                                    crate::i18n::set_language(code);
++                                    this.settings_write_status = format!(
++                                        "language switched: {name} ({code}; {} locales embedded, lookup lang->en->static)",
++                                        langs.len()
++                                    );
+                                     cx.notify();
+                                 })),
+                         ),
+                 );
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; kill 672918 2>/dev/null; sleep 2; sleep 8; date '+%H:%M:%S'; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build96-d.log | grep -E "^error|Finished" -A6 | head -20; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+13:04:35
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 4.60s
+EXIT:0
+END 13:04:39
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; ps -eo pid,cmd | grep -E 'compress[O] --background' | grep -v grep | head -2; xset -display :0 dpms force on >/dev/null 2>&1; COMPRESSO_DATA_DIR=/tmp/opencode/pkg-xdg/com.compresso.app setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run-d.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 10; xdotool mousemove 370 24 click 1; sleep 3; import -display :0 -window root /tmp/opencode/v37-d-settings.png; echo "shot $(date '+%H:%M:%S')"
+13:04:44
+ 672362 src-tauri/target/debug/compressO --background
+APP_PID:675162
+shot 13:04:57
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v37-d-settings.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; for i in 1 2 3 4; do xdotool mousemove 1820 360 click 1; sleep 2; done; import -display :0 -window root docs/gpui-migration/screens/after/91-i18n-full.png; echo "shot91 $(date '+%H:%M:%S')"
+shot91 13:05:13
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/91-i18n-full.png 
+> build · muse-ember-1.1-free
+zh-CN live (sidebar 通用/输出/预设， status confirms). Only first click landed — button shrank. Clicking its new center 3× more to reach Español.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; for i in 1 2 3; do xdotool mousemove 1794 390 click 1; sleep 2; done; import -display :0 -window root docs/gpui-migration/screens/after/91-i18n-full.png; echo "shot91 $(date '+%H:%M:%S')"
+shot91 13:05:27
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/91-i18n-full.png 
+> build · muse-ember-1.1-free
+Español live (Salida/Historial/Apariencia/Rendimiento) — D proven across zh-CN→es with all 16 embedded. Checkpointing D, starting E consolidation.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> docs/gpui-migration/pm-ledger.md <<'EOF'
+- 13:05 — v37 D DONE (91-i18n-full.png): all 16 shipped locales embedded via include_str registry in gpui-app/src/i18n.rs (order = src/i18n/languages.ts), generic per-language parsed-map cache, set_language exact-code then primary-subtag then en; Settings Language button cycles all 16. Live proof: zh-CN (sidebar 通用/输出/预设/历史记录) then Español (Salida/Ajustes preestablecidos/Historial/Apariencia/Vista previa/Rendimiento). Build96 EXIT 0. Proceeding E consolidation.
+EOF
+cat >> docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 13:05 — v37 D full i18n done (91-i18n-full.png): 16 locales embedded + live switcher (zh-CN and es proven in-shot; de was 123). Next: E consolidation sweep.
+EOF
+kill 675162 2>/dev/null; sleep 2; head -40 docs/gpui-migration/INDEX.md; grep -c "screens/after" docs/gpui-migration/INDEX.md; ls docs/gpui-migration/screens/after/*.png | wc -l; ls docs/gpui-migration/screens/after/ | tail -8
+13:05:36
+# GPUI migration spike — INDEX
+
+Overnight GPUI Kit spike recreating the CompressO UI in a new
+top-level crate (`gpui-app/`), built fork-by-fork under PM
+directives v1-v21 on branch `gpu-migration` (no commits). This
+file maps every screenshot to what it proves and collects the
+final accounting. Canonical logs: `progress.md` (morning reports
+v12-v21 + PTS design doc) and `pm-ledger.md` (timestamped attempts).
+
+## Screenshot map (`screens/after/`, 108 files)
+
+| File(s) | Proves |
+|---|---|
+| 00-root.png | Boot/root window + ToolPreparation gate area (Phase 0/M2) |
+| 01-main.png, 08-main-v2.png | Main compress screen skeleton (dummy data) |
+| 02-components.png, 09-components-v2.png | Component proof: Button/Input/Switch/Progress/Checkbox/Slider/Dialog |
+| 03-settings.png, 17-settings-bridge.png | Settings screen; bridge probe fallback status |
+| 04-queue.png, 10-queue-v2.png, 18-queue-bridge.png, 24-queue-live.png | Queue/History screen; bridge-or-dummy rows; live pause/clear ops |
+| 05-timeline.png, 11-timeline-v2.png, 13-timeline-drag.png, 14-timeline-v3.png | Timeline canvas iterations: scrub, block drag, edge resize |
+| 06-compress-running.png | Simulated compress state machine running |
+| 07-dialog-open.png | Dialog/Notification primitive open |
+| 12-video-frame.png | VideoPlayer offline ffmpeg-frame spike (bundled ffmpeg frames) |
+| 15-select.png / 15-select-open.png / 15-select-picked.png | Real Select dropdown open + pick |
+| 16-pdf.png, 21-pdf-hayro.png, 26-pdf-live.png | PdfViewer spike: gs renders, hayro bridge button + honest error path |
+| 19-timeline-text.png, 25-timeline-glyphs.png, 33-timeline-ruler.png | Canvas glyph text (paint_glyph), ruler labels 0-100s, real waveform |
+| 20-video-stream.png, 23-video-texture.png | Streaming prototype v1: pipe -> PNG -> RenderImage textures |
+| 22-components-batch.png | Batch v8 components |
+| 27-components-batch2.png, 27b-popover-open.png, 27c-tooltip.png | Skeleton/Separator/Kbd/Tag/Popover/Tooltip-button/Avatar/Badge/Spinner/Radio/Accordion batch |
+| 28-table.png | Table (minimal TableDelegate, dummy rows) |
+| 29-batch3.png, 29b-colorpicker-open.png | Combobox-as-AutoComplete, DatePicker, ColorPicker popup, Stepper |
+| 30-settings-write.png, 36-settings-read.png, 40-settings-full.png | Bridge async settings write/read (debounced, fallback-applied); full typed mirror all switches |
+| 31-video-fullrate.png, 37-video-audioclock.png, 41-video-masterclock.png, 49-video-final.png | Streaming measures: 93.6fps free-run; audio-clock visual (-34.5s); master-clock (-411ms); 60s final (5506 @90.2fps, -503ms) |
+| 32-pdf-pages.png, 38-pdf-multipage.png, 42-pdf-zoompages.png | PDF multipage sidebar/zoom persistence across tabs |
+| 34-menu.png, 34b-context-menu.png, 35-batch4.png | Menu open, ContextMenu open, Pagination/Calendar/BarChart batch |
+| 39-batch5.png | TimeField/TextArea/NumberInput/LineChart/PieChart; AppMenuBar partial (nothing renders in-window on Linux) |
+| 43-batch6a.png, 43b-theme-light.png, 43c-inftooltip.png, 43d-batch6a-interactions.png | Batch6A: Icon sizes, live ThemeSwitcher dark+light, InfoTooltip bubble, Gliding/Unit/Animated interactions |
+| 44-batch6b.png, 44-batch6b-sheet.png, 44b-link-queue.png, 44d-settinglink-settings.png | Batch6B: Sheet open, ErrorBoundary caught state, Link/SettingLink navigation |
+| 45-compare.png, 46-imageviewer.png, 46b-imageviewer-reset.png | CompareSlider drag 50->72%; ImageViewer zoom/pan + Reset shot |
+| 47-markdown-code.png, 52-editor.png, 54-editor-highlight.png | Markdown TextView (heading/list/code fence); Editor viewport fix; tree-sitter-rust syntax colors + folding |
+| 48-office-placeholder.png | OfficeViewer polished placeholder + open-externally status |
+2
+162
+final-components.png
+final-main.png
+final-office.png
+final-pdf.png
+final-queue.png
+final-settings.png
+final-timeline.png
+final-video.png
+> build · muse-ember-1.1-free
+[0m$ [0mpython3 - <<'PY'
+import re, os
+idx = open('docs/gpui-migration/INDEX.md').read()
+files = sorted(os.listdir('docs/gpui-migration/screens/after'))
+pngs = [f for f in files if f.endswith('.png')]
+missing = [f for f in pngs if f not in idx]
+print(f"after pngs: {len(pngs)}, not in INDEX: {len(missing)}")
+for m in missing: print("  MISSING:", m)
+before = sorted(os.listdir('docs/gpui-migration/screens/before-real')) if os.path.isdir('docs/gpui-migration/screens/before-real') else []
+bpng = [f for f in before if f.endswith('.png')]
+bmiss = [f for f in bpng if f not in idx]
+print(f"before-real pngs: {len(bpng)}, not in INDEX: {len(bmiss)}")
+for m in bmiss: print("  BEFORE-MISSING:", m)
+PY
+tail -30 docs/gpui-migration/INDEX.md
+after pngs: 162, not in INDEX: 13
+  MISSING: 110-parity-empty.png
+  MISSING: 111-parity-batch.png
+  MISSING: 112-parity-single.png
+  MISSING: 112b-parity-fullinfo.png
+  MISSING: 113-parity-output.png
+  MISSING: 119-clips.png
+  MISSING: 120-compare-real.png
+  MISSING: 121-pdf-settings.png
+  MISSING: 122-dragdrop.png
+  MISSING: 123-i18n.png
+  MISSING: 89-audio-path.png
+  MISSING: 90-packaged.png
+  MISSING: 91-i18n-full.png
+before-real pngs: 32, not in INDEX: 32
+  BEFORE-MISSING: ref-01-main-empty.png
+  BEFORE-MISSING: ref-02-single-video.png
+  BEFORE-MISSING: ref-03-video-audio-tab.png
+  BEFORE-MISSING: ref-04-video-others-tab.png
+  BEFORE-MISSING: ref-05-transform-real.png
+  BEFORE-MISSING: ref-06-trim-real.png
+  BEFORE-MISSING: ref-07-fullinfo.png
+  BEFORE-MISSING: ref-07b-fullinfo-video.png
+  BEFORE-MISSING: ref-07c-fullinfo-audio.png
+  BEFORE-MISSING: ref-08-batch.png
+  BEFORE-MISSING: ref-08b-batch-video-settings.png
+  BEFORE-MISSING: ref-09-image-single.png
+  BEFORE-MISSING: ref-10-batch-audio.png
+  BEFORE-MISSING: ref-11-audio-single.png
+  BEFORE-MISSING: ref-11-batch4.png
+  BEFORE-MISSING: ref-11b-audio-trim.png
+  BEFORE-MISSING: ref-12-document-single.png
+  BEFORE-MISSING: ref-13-settings.png
+  BEFORE-MISSING: ref-13b-settings-general-lower.png
+  BEFORE-MISSING: ref-14-settings-about.png
+  BEFORE-MISSING: ref-14-settings-cli.png
+  BEFORE-MISSING: ref-14-settings-credits.png
+  BEFORE-MISSING: ref-14-settings-credits2.png
+  BEFORE-MISSING: ref-14-settings-history.png
+  BEFORE-MISSING: ref-14-settings-history2.png
+  BEFORE-MISSING: ref-14-settings-output.png
+  BEFORE-MISSING: ref-14-settings-presets.png
+  BEFORE-MISSING: ref-14-settings-watchfolder.png
+  BEFORE-MISSING: ref-14b-settings-output-lower.png
+  BEFORE-MISSING: ref-15-progress.png
+  BEFORE-MISSING: ref-16-compare.png
+  BEFORE-MISSING: ref-16b-compare-slider.png
+| 93-live-progress.png | Live compress progress: "live compress progress 69% via bridge", bar + Processing/Cancel while 4 files compress |
+| 93b-live-cancel.png | Cancel end-to-end: "live compress cancelled via bridge (no output saved)"; backend "4 cancelled" |
+| 94-settings-all-live.png | All 16 DomainSettings switches live: patch wrote all 16 keys (backend log + socket re-read); preset Standard(video) applied+verified via getPreset |
+| 95-queue-items.png | Queue non-empty completed: 4 queue (done) + 5 history rendered from live refresh |
+| 95b-queue-paused.png | Queue mid-job: 8 items (4 done + 4 waiting), Paused state, refreshed during compress op via parallel queue channel |
+| 96-pdf-live-hayro.png | Live hayro: "hayro rendered: ~/.cache/com.compresso.app/gpui-hayro-preview.png" (556x720), backend core render via bridge renderPdfPage |
+| 97-imageviewer-zoompan.png | ImageViewer on dummy-image.png: Zoom+ 320px->560px (pan drag via xdotool did not land — logged) |
+| 98-imageviewer-reset.png | ImageViewer Reset back to 320px (0,0) |
+| 99-stream-dummyvideo.png | Video streaming on dummy-video.mp4: decoded 312 @26.4fps, displayed 224, blank 4, audio outframes 466163 (zero-gain muted), qmax 38; real waveform bars from dummy-audio.wav decode on same screen |
+
+## v30 additions (2026-12-10, parity sprint)
+
+| File(s) | Proves |
+|---|---|
+| 100-main-thumbs.png | Real decoded thumbnails in media rows (video frame, image gradient, audio waveform strips — spike-local bundled-ffmpeg extraction at inspect, labeled) |
+| 101-main-playback.png | Inline playback: video row click -> PlayFile streaming in main Preview (frame visible, counters), base contract auto-loaded (getPreset) |
+| 102-output-settings.png | Per-file config tabs (Video/Audio/Others) bound to contract keys: quality 50->70%, codec h264, "contract valid via bridge (validateContract)" |
+| 103-transformer.png | MediaTransformer: rotate 90° preview re-extracted (transposed frame), crop rect dragged -> 16:9 enum, Apply validated (backend log) |
+| 104-saveflows.png | Save flows: output folder (env stand-in labeled), replace-original guard text, unsaved-larger handled via Retry -> "compressO-dummy-audio (1).mp3 — saved" |
+
+## v35 additions (2026-12-10, parity surfaces 2)
+
+| File(s) | Proves |
+|---|---|
+| 114-settings-dialog.png | Settings dialog: search + sidebar pages, General (Appearance/Preview locked OFF/Startup/Performance), live status strip |
+| 114b-settings-presets.png | Presets page: type tabs, live Standard row (star/apply/duplicate/delete wired) |
+| 115-settings-watch.png | Watch Folder page: folders header, env stand-in note, live empty list |
+| 116-settings-history.png | History page: stats from 24 real backend entries + dated rows |
+| 117-completed-cards.png | Completed batch: orange cards, Copy/Compare/Folder, size deltas (% identical to ref-15), footer totals + Saved |
+| 118-transformer-parity.png | Transformer: letterbox strips, corner handles, aspect chips (4:3 active), Straighten slider; output verified 960x720 via ffprobe |
+> build · muse-ember-1.1-free
+[0m$ [0mcat >> docs/gpui-migration/INDEX.md <<'EOF'
+
+## v32 additions (2026-12-10, main-window parity)
+
+| File(s) | Proves |
+|---|---|
+| 110-parity-empty.png | Empty state + gear vs ref-01 (real Tauri capture) |
+| 111-parity-batch.png | Batch cards + filter tabs vs ref-08 |
+| 112-parity-single.png | Single poster presentation vs ref-02 |
+| 112b-parity-fullinfo.png | Full Info metadata panel vs ref-07/07b/07c |
+| 113-parity-output.png | Segmented output settings vs ref-03/04 |
+
+## v36 additions (2026-12-10, parity surfaces 3)
+
+| File(s) | Proves |
+|---|---|
+| 119-clips.png | Clips: count=2 contract -> live job -> 2 files (5.10s/5.09s ffprobe-verified), clip grid with extracted thumbs |
+| 120-compare-real.png | Compare on real saved output: output frame extracted from saved Clip 1 file, divider dragged |
+| 121-pdf-settings.png | PDF settings row (DPI/grayscale/modify/compress) + multipage hayro page 2 (additive page field); Compress PDF -> 1126B output live |
+| 122-dragdrop.png | Real XDND drag from Dolphin imported dummy-image.png (probe shown); env-paths import retained as labeled stand-in |
+| 123-i18n.png | Full en+de embedded locales, live switch to Deutsch (nav/section labels) |
+
+## v37 additions (2026-12-10, continuous backlog B–D)
+
+| File(s) | Proves |
+|---|---|
+| 89-audio-path.png | B: unity-gain path behind COMPRESSO_AUDIO_GAIN (default 0.0); 1080p 60s run: 23.9fps sustained, outdrift +240ms (v23 baseline +250ms), outframes 2806829, no audible claim |
+| 90-packaged.png | C: release binary from /tmp/opencode/pkg-test vs isolated XDG: inspect 4, UI compress 4/4 done, history=4, completed cards (61.19%/20.43% smaller). See PACKAGING.md |
+| 91-i18n-full.png | D: all 16 locales embedded; live switcher cycled en->zh-CN->zh-TW->ru->es (Español in-shot: Salida/Historial/Apariencia) |
+
+## Reference captures (`screens/before-real/`, real Tauri app, 32 files)
+
+| File(s) | Shows (real app) |
+|---|---|
+| ref-01-main-empty.png | Main empty state |
+| ref-02-single-video.png, ref-03-video-audio-tab.png, ref-04-video-others-tab.png, ref-05-transform-real.png, ref-06-trim-real.png | Single video: poster, Audio tab, Others tab, real transformer, real trimmer |
+| ref-07-fullinfo.png, ref-07b-fullinfo-video.png, ref-07c-fullinfo-audio.png | Full Info panels (video/audio) |
+| ref-08-batch.png, ref-08b-batch-video-settings.png, ref-09-image-single.png, ref-10-batch-audio.png, ref-11-audio-single.png, ref-11-batch4.png, ref-11b-audio-trim.png | Batch grid/settings, image single, audio batch/single/trim (Linux trim toggle finding) |
+| ref-12-document-single.png | Document (PDF) single |
+| ref-13-settings.png, ref-13b-settings-general-lower.png, ref-14-settings-about.png, ref-14-settings-cli.png, ref-14-settings-credits.png, ref-14-settings-credits2.png, ref-14-settings-history.png, ref-14-settings-history2.png, ref-14-settings-output.png, ref-14-settings-presets.png, ref-14-settings-watchfolder.png, ref-14b-settings-output-lower.png | Settings pages: general (x2), about, CLI, credits (x2), history (x2), output (x2), presets, watch folder |
+| ref-15-progress.png, ref-16-compare.png, ref-16b-compare-slider.png | Progress with % smaller, compare view + slider |
+EOF
+python3 - <<'PY'
+import re
+p='docs/gpui-migration/INDEX.md'
+s=open(p).read()
+s=s.replace("## Screenshot map (`screens/after/`, 108 files)", "## Screenshot map (`screens/after/`, 162 files at v37-E)")
+open(p,'w').write(s)
+print("header updated")
+PY
+python3 - <<'PY'
+import os
+idx = open('docs/gpui-migration/INDEX.md').read()
+for d in ['docs/gpui-migration/screens/after','docs/gpui-migration/screens/before-real']:
+    pngs=[f for f in sorted(os.listdir(d)) if f.endswith('.png')]
+    miss=[f for f in pngs if f not in idx]
+    print(d, len(pngs), "missing:", miss)
+PY
+header updated
+docs/gpui-migration/screens/after 162 missing: []
+docs/gpui-migration/screens/before-real 32 missing: []
+> build · muse-ember-1.1-free
+INDEX verified 0-missing (162 after + 32 before-real). Running E checks: gpui tests, backend check.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo test --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-test-v37.log | grep -E "test result|running|error" | head -10; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+13:05:57
+error: manifest path `Cargo.toml` does not exist
+EXIT:101
+END 13:05:57
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo test --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-test-v37.log | grep -E "test result|running [0-9]|^error" | head -10; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'; grep -rn "#\[test\]" src/ | wc -l
+13:06:01
+running 5 tests
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+EXIT:0
+END 13:06:05
+5
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; set -o pipefail; nice -n 10 make rust.check 2>&1 | tee /tmp/opencode/backend-check-v37.log | tail -4; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+13:06:08
+warning: `compressO` (bin "compressO") generated 54 warnings (run `cargo fix --bin "compressO" -p compressO` to apply 15 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.88s
+warning: the following packages contain code that will be rejected by a future version of Rust: svgparser v0.6.4
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+EXIT:0
+END 13:06:09
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; set -o pipefail; nice -n 10 cargo gc test plain_host 2>&1 | tee /tmp/opencode/backend-test-v37.log | grep -E "test result|^error|running [0-9]" | head -8; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+13:06:12
+running 2 tests
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 112 filtered out; finished in 18.70s
+EXIT:0
+END 13:07:05
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; set -o pipefail; nice -n 10 cargo gc test plain 2>&1 | tee /tmp/opencode/backend-test-v37b.log | grep -E "test result|^error|running [0-9]|FAILED|passed" | head -8; echo "EXIT:${PIPESTATUS[0]}"; grep -E "^test .* \.\.\. (ok|FAILED)" /tmp/opencode/backend-test-v37b.log | head -10
+running 5 tests
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 109 filtered out; finished in 19.83s
+EXIT:0
+test core::host::tests::plain_cancel_watch_fires_on_trigger_and_unregisters_on_drop ... ok
+test core::host::tests::plain_constructors_work_without_tauri ... ok
+test core::host::tests::plain_sink_counts_and_remembers_events ... ok
+test core::host::tests::plain_host_resolves_dirs_without_tauri ... ok
+test core::tool_bundle::tests::plain_host_command_resolves_after_prepare ... ok
+> build · muse-ember-1.1-free
+Backend plain tests 5/5. Rebuilding release (fresh with D i18n) and refreshing pkg-test copy.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --release --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build-release-v37c.log | grep -E "^error|Finished" | head -4; echo "EXIT:${PIPESTATUS[0]}"; cp target/release/compresso-gpui-spike /tmp/opencode/pkg-test/compresso-gpui-spike && ls -lh /tmp/opencode/pkg-test/compresso-gpui-spike target/release/compresso-gpui-spike; date '+END %H:%M:%S'
+13:07:33
+    Finished `release` profile [optimized] target(s) in 21.41s
+EXIT:0
+-rwxr-xr-x 2 niraj niraj 73M Dec 10 13:07 target/release/compresso-gpui-spike
+-rwxr-xr-x 1 niraj niraj 73M Dec 10 13:07 /tmp/opencode/pkg-test/compresso-gpui-spike
+END 13:07:55
+> build · muse-ember-1.1-free
+[0m$ [0mgit status --porcelain | head -40; echo ---; git diff --stat | tail -3; echo ---; git diff --stat -- src/ | tail -3; git diff -- src/routeTree.gen.ts | head -5; echo "routeTree diff lines: $(git diff -- src/routeTree.gen.ts | wc -l)"
+M src-tauri/gen/schemas/linux-schema.json
+ M src-tauri/src/core/document.rs
+ M src-tauri/src/core/ffmpeg.rs
+ M src-tauri/src/core/ffprobe.rs
+ M src-tauri/src/core/hardware_encoder.rs
+ M src-tauri/src/core/image.rs
+ M src-tauri/src/core/image_codecs.rs
+ M src-tauri/src/core/image_dynamic_range.rs
+ M src-tauri/src/core/media_process.rs
+ M src-tauri/src/core/mod.rs
+ M src-tauri/src/core/presets.rs
+ M src-tauri/src/core/session.rs
+ M src-tauri/src/core/settings.rs
+ M src-tauri/src/core/tool_bundle.rs
+ M src-tauri/src/core/waveform.rs
+ M src-tauri/src/main.rs
+ M src-tauri/src/sys/cli_ops.rs
+ M src-tauri/src/sys/cli_server.rs
+ M src-tauri/src/sys/cli_settings.rs
+ M src-tauri/src/sys/fs.rs
+ M src-tauri/src/sys/history.rs
+ M src-tauri/src/sys/logging.rs
+ M src-tauri/src/sys/output_registry.rs
+?? docs/gpui-migration/
+?? gpui-app/
+?? src-tauri/src/core/host.rs
+---
+ src-tauri/src/sys/logging.rs              |   3 +-
+ src-tauri/src/sys/output_registry.rs      |   6 +-
+ 23 files changed, 782 insertions(+), 290 deletions(-)
+---
+routeTree diff lines: 0
+> build · muse-ember-1.1-free
+Boundary clean: `src/` zero diff, routeTree unchanged, backend 23 files additive. Refreshing final-* captures on current build.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; COMPRESSO_DATA_DIR=/tmp/opencode/pkg-xdg/com.compresso.app COMPRESSO_IMPORT_PATHS=/tmp/opencode/media-test/dummy-video.mp4:/tmp/opencode/media-test/dummy-image.png:/tmp/opencode/media-test/dummy-audio.wav:/tmp/opencode/media-test/dummy-audio.mp3 COMPRESSO_OUT_DIR=/tmp/opencode/out setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run-e.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 10; xdotool mousemove 960 676 click 1; sleep 5; import -display :0 -window root docs/gpui-migration/screens/after/final-main.png; echo "final-main $(date '+%H:%M:%S')"; xdotool mousemove 230 24 click 1; sleep 4; import -display :0 -window root docs/gpui-migration/screens/after/final-components.png; echo "final-components $(date '+%H:%M:%S')"
+13:08:05
+APP_PID:678174
+final-main 13:08:21
+final-components 13:08:25
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 370 24 click 1; sleep 4; import -display :0 -window root docs/gpui-migration/screens/after/final-settings.png; echo "final-settings $(date '+%H:%M:%S')"; xdotool mousemove 520 24 click 1; sleep 4; import -display :0 -window root docs/gpui-migration/screens/after/final-queue.png; echo "final-queue $(date '+%H:%M:%S')"; xdotool mousemove 711 24 click 1; sleep 4; import -display :0 -window root docs/gpui-migration/screens/after/final-timeline.png; echo "final-timeline $(date '+%H:%M:%S')"; xdotool mousemove 864 24 click 1; sleep 6; import -display :0 -window root docs/gpui-migration/screens/after/final-pdf.png; echo "final-pdf $(date '+%H:%M:%S')"
+final-settings 13:08:33
+final-queue 13:08:37
+final-timeline 13:08:41
+final-pdf 13:08:48
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/final-pdf.png 
+[0m→ [0mRead docs/gpui-migration/screens/after/final-main.png 
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/HANDOVER.md 
+[0m$ [0mkill 678174 2>/dev/null; wc -l docs/gpui-migration/HANDOVER.md docs/gpui-migration/progress.md; ls docs/gpui-migration/
+153 docs/gpui-migration/HANDOVER.md
+  2831 docs/gpui-migration/progress.md
+  2984 total
+HANDOVER.md
+INDEX.md
+overnight-opencode.log
+overnight-opencode-v10.log
+overnight-opencode-v11.log
+overnight-opencode-v12.log
+overnight-opencode-v13.log
+overnight-opencode-v14.log
+overnight-opencode-v15.log
+overnight-opencode-v16.log
+overnight-opencode-v17.log
+overnight-opencode-v18.log
+overnight-opencode-v19.log
+overnight-opencode-v20.log
+overnight-opencode-v21.log
+overnight-opencode-v22.log
+overnight-opencode-v23.log
+overnight-opencode-v24.log
+overnight-opencode-v25.log
+overnight-opencode-v26.log
+overnight-opencode-v27.log
+overnight-opencode-v28.log
+overnight-opencode-v29.log
+overnight-opencode-v2.log
+overnight-opencode-v30.log
+overnight-opencode-v31.log
+overnight-opencode-v32.log
+overnight-opencode-v34.log
+overnight-opencode-v35.log
+overnight-opencode-v36.log
+overnight-opencode-v4.log
+overnight-opencode-v6.log
+overnight-opencode-v7.log
+overnight-opencode-v8.log
+overnight-opencode-v9.log
+overnight-task.md
+overnight-task-v2.md
+overnight-task-v3-platform-skip.md
+PACKAGING.md
+phase0-inventory.md
+pm-checks.log
+pm-directive-v10-continue.md
+pm-directive-v11-continue.md
+pm-directive-v12-continue.md
+pm-directive-v13-continue.md
+pm-directive-v14-continue.md
+pm-directive-v15-continue.md
+pm-directive-v16-continue.md
+pm-directive-v17-continue.md
+pm-directive-v18-continue.md
+pm-directive-v19-continue.md
+pm-directive-v20-continue.md
+pm-directive-v21-continue.md
+pm-directive-v22-continue.md
+pm-directive-v23-continue.md
+pm-directive-v24-continue.md
+pm-directive-v25-continue.md
+pm-directive-v26-continue.md
+pm-directive-v27-standby.md
+pm-directive-v28-integration.md
+pm-directive-v29-integration-depth.md
+pm-directive-v30-parity.md
+pm-directive-v31-reference.md
+pm-directive-v32-parity-main.md
+pm-directive-v34-coupling2.md
+pm-directive-v35-parity2.md
+pm-directive-v36-parity3.md
+pm-directive-v37-continuous-backlog.md
+pm-directive-v4-toolchain.md
+pm-directive-v5-rustc.md
+pm-directive-v6-next-steps.md
+pm-directive-v7-continue.md
+pm-directive-v8-continue.md
+pm-directive-v9-continue.md
+pm-ledger.md
+progress.md
+screens
+> build · muse-ember-1.1-free
+[0m← [0mEdit docs/gpui-migration/HANDOVER.md
+Index: docs/gpui-migration/HANDOVER.md
+===================================================================
+--- docs/gpui-migration/HANDOVER.md
++++ docs/gpui-migration/HANDOVER.md
+@@ -7,8 +7,54 @@
+ `INDEX.md` in this directory (every screenshot mapped), then
+ `progress.md` (per-directive morning reports v12-v25; the v19
+ section is the audio-PTS production design doc).
+ 
++## v37-E update (2026-12-10, supersedes stale items below)
++
++- **Live integration done (v28-v37):** spike runs against the real
++  backend (`compressO --background`, protocol-3 bridge): inspect,
++  settings read/write (all 16 keys), presets, queue pause/resume,
++  live compress with progress/cancel, history, watched folders,
++  document compress, multipage hayro (`renderPdfPage` + v36
++  additive `page` field; page 2 distinct render proven, shot 121).
++  Sections (b)1 and the "PDF live pair unexercised" limitation are
++  DONE — no supervised Tauri GUI run needed for the bridge path.
++- **Parity (v30/v32/v35/v36):** thumbnails, transformer (ffprobe-
++  verified outputs), save flows incl. unsaved-larger Retry, clips
++  (live 2-clip job + grid, shot 119), compare on real saved output
++  (120), PDF settings row + Compress PDF live (121), real XDND
++  drag-drop import (122). Reference set: `screens/before-real/`
++  (32 real Tauri captures).
++- **Backend coupling (v33-v35):** plain-host path exists —
++  `core/host.rs` (`HostPaths` resolver, `EventSink`, cancel watch),
++  `*_plain`/`new_plain` constructors delegating from unchanged
++  Tauri signatures. Tauri behavior unchanged; e2e output identical
++  (25202B tiny1s baseline across v28/v33/v34/v35).
++- **Audio (v37 B):** unity-gain path implemented behind
++  `COMPRESSO_AUDIO_GAIN` (default 0.0 = muted by construction);
++  1080p 60s out-gate: 23.9fps sustained, outdrift +240ms (v23
++  baseline +250ms). Real audible playback still awaits your
++  explicit unmute decision (b)3 stands as the decision, not work.
++- **Packaging (v37 C):** release binary 73MB; exe-relative sidecar
++  resolution in `spike_ffmpeg()`; simulated install proven in
++  `/tmp/opencode/pkg-test/` vs isolated XDG (shot 90). See
++  `PACKAGING.md`. No cutover made; Tauri remains the product.
++- **i18n (v37 D):** all 16 shipped locales embedded
++  (`include_str!` registry, order = `src/i18n/languages.ts`);
++  live switcher proven zh-CN + Español in-shot (91), Deutsch (123).
++- **Consolidation (v37 E):** gpui `cargo test` 5/5; backend
++  `make rust.check` EXIT 0; backend plain-host tests 5/5
++  (`cargo gc test plain`); release rebuilt fresh; `final-*.png`
++  refreshed (main/components/settings/queue/timeline/pdf;
++  final-video/final-office predate but their surfaces unchanged);
++  INDEX verified 0-missing (162 after + 32 before-real).
++  Boundary: `src/` zero diff (routeTree.gen.ts unchanged);
++  backend = 23 tracked files additive/interface only + new
++  `src-tauri/src/core/host.rs`. Still NO commits/push.
++  Remaining user decisions: cutover approval, real-audio unmute,
++  schema/stash (`stash@{0}` untouched), ErrorBoundary upstream
++  facility (still none in gpui 0.13), OfficeViewer converter.
++
+ ## (a) What is proven
+ 
+ Final accounting over the 54 components in `src/components/`:
+ 
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> docs/gpui-migration/pm-ledger.md <<'EOF'
+- 13:10 — v37 E DONE: gpui cargo test 5/5; backend make rust.check EXIT 0; cargo gc test plain 5/5; release rebuilt fresh (EXIT 0) + pkg-test copy refreshed; final-*.png refreshed for main/components/settings/queue/timeline/pdf (final-video/final-office unchanged surfaces, kept); INDEX 0-missing verified (162 after + 32 before-real, header count updated, v32/v36/v37 + before-real sections added); HANDOVER.md v37-E update prepended; git boundary re-verified (src/ zero diff incl routeTree.gen.ts, 23 backend files additive, stash@{0} untouched, no commits). Proceeding F final report, then stop for user decisions.
+EOF
+cat >> docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 13:10 — v37 E consolidation done (see Report v37 below): tests/checks green, INDEX 0-missing, HANDOVER updated, fresh finals. Next: F final report.
+EOF
+echo done
+13:09:06
+done
+> build · muse-ember-1.1-free
+[0m$ [0mcat >> docs/gpui-migration/progress.md <<'EOF'
+
+## Report v37 — continuous backlog B–F (2026-12-10)
+
+Queue after v36 (clips/compare/PDF/multipage/drag-drop/i18n-de all
+proven live; shots 119–123): B audio unity-gain counters + 1080p/60s
+presentation, C packaging simulation, D full 16-locale i18n,
+E consolidation sweep, F this report. No idle stops between items.
+
+### B — audio path (89-audio-path.png)
+`ensure_audio_output` (stream.rs) gains a build-time gain capture:
+`COMPRESSO_AUDIO_GAIN` env (default 0.0, clamped 0..1), stored in
+`OUT_GAIN`; the cpal callback now drains the s16 ring through the
+gain multiplier instead of discarding — at default 0.0 the machine
+stays muted by construction while counters prove flow. Stats line
+shows `gain {:.2}`. `COMPRESSO_STREAM_CLIP` env override added to
+`active_clip()` for measured runs. 1080p 60s looped run (65s hold):
+decoded 1555 frames @ 23.9fps sustained, displayed 1497, blank 16,
+dropped 47, held 351, qmax 36; audio drift [0, +628]ms, outdrift
++240ms at ~65s (v23 baseline +250ms — same bounds, no regression);
+outframes 2806829; gain 0.00 in-shot. No audible claim made.
+
+### C — packaging prep (90-packaged.png, PACKAGING.md)
+Release build EXIT 0 (73MB). `spike_ffmpeg()` now resolves
+exe-relative sidecar first (packaged layout), then repo-relative
+dev path, then system ffmpeg; the hardcoded dev-machine absolute
+path was removed. Simulated install: binary + all 10 linux-gnu
+sidecars (274MB) in /tmp/opencode/pkg-test/, backend + spike on
+isolated XDG=/tmp/opencode/pkg-xdg. Packaged binary: bridge
+inspect 4 files, UI Process -> backend "4 done, 0 failed, 0
+cancelled" (video 1363890B, image 66950B, wav 480078B, mp3 81128B
+in /tmp/opencode/out/), isolated history.json = 4 entries,
+completed cards with % smaller. Note: a second backend exits on
+the single-instance lock — old backend must stop before an
+isolated-XDG backend starts (observed, handled). `PACKAGING.md`
+documents runtime pieces, sidecar order, per-identifier data-dir
+layout, and honest gaps (icons, .desktop/AppImage, updater/menu
+bar still Tauri-shell-only). No cutover.
+
+### D — full i18n (91-i18n-full.png)
+All 16 shipped locales embedded via `include_str!` (registry order
+matches src/i18n/languages.ts; read-only, no copies). Parsed-map
+cache per language; `set_language` = exact code (zh-CN/zh-TW stay
+distinct) -> primary subtag -> en; lookup lang -> en -> static.
+Settings Language button cycles all 16. Live proof in one run:
+en -> zh-CN (sidebar 通用/输出/预设/历史记录， button 简体中文▾) ->
+zh-TW -> ru -> es (Salida/Ajustes preestablecidos/Historial/
+Apariencia/Vista previa/Rendimiento in-shot). Deutsch was proven
+in v36 (123-i18n.png).
+
+### E — consolidation sweep
+- gpui-app `cargo test`: 5/5 passed.
+- Backend `make rust.check`: EXIT 0.
+- Backend `cargo gc test plain`: 5/5 passed (host resolver, plain
+  constructors, sink, cancel watch, plain tool command).
+- Release rebuilt fresh with D (EXIT 0); pkg-test copy refreshed.
+- final-*.png refreshed: main, components, settings, queue,
+  timeline, pdf re-captured on current build; final-video /
+  final-office kept (their surfaces unchanged since capture).
+- INDEX.md: v32/v36/v37 + before-real sections added, header
+  count corrected; script-verified 0 missing (162 after + 32
+  before-real, every filename referenced).
+- HANDOVER.md: v37-E update block prepended (live integration,
+  coupling, packaging, i18n, remaining decisions).
+- Boundary re-verified: `git status` — src/ zero diff
+  (routeTree.gen.ts unchanged), 23 tracked backend files
+  (additive/interface only across v33–v36), untracked
+  docs/gpui-migration/, gpui-app/, src-tauri/src/core/host.rs.
+  stash@{0} untouched; no commits/push.
+
+### F — state at stop
+Component accounting unchanged since v18: FULL 49/54, PARTIAL 4
+(ErrorBoundary simulated — still no gpui 0.13 facility; Timeline;
+VideoPlayer muted prototype; PdfViewer — now live-proven incl.
+multipage but GS spike render remains the default view),
+PLACEHOLDER 1 (OfficeViewer), BLOCKED 0. Screenshots: after 162,
+before-real 32, INDEX 0-missing.
+
+Remaining decisions (genuine user-decision blockers, unchanged):
+1. Cutover approval (GPUI replacing Tauri shell) — packaging prep
+   done, no cutover made.
+2. Real audible audio — unity-gain path behind env flag, default
+   muted; unmute is a product call.
+3. Schema/stash — generated linux-schema.json + stash@{0}
+   decision (HANDOVER (b)2).
+4. ErrorBoundary — needs upstream gpui facility or accepted
+   simulated state.
+5. OfficeViewer — needs bundled-converter product decision.
+6. Document grayscale/modify-pages toggles have no document
+   contract key; honest stubs logged in status (v36).
+7. Unsaved-larger outputs have no bridge cache path; Retry
+   recompress is the proven honest alternative.
+
+Live processes from this session were stopped after the report;
+the user's compresso mcp process was never touched.
+EOF
+echo "report appended"; wc -l docs/gpui-migration/progress.md
+report appended
+2926 docs/gpui-migration/progress.md
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; ps -eo pid,cmd | grep -E '9429|compresso mcp' | grep -v grep | head -3; kill 672362 670805 664654 2>/dev/null; sleep 3; ps -eo pid,etime,cmd | grep -E 'compress[O] --background|compresso-gpui-spike|holder' | grep -v grep | head -5; echo "--- remaining above (expect only user mcp if any) ---"; ps -eo pid,cmd | grep -iE 'compresso' | grep -v grep | head -5; cat >> docs/gpui-migration/pm-ledger.md <<'EOF'
+- 13:11 — v37 F DONE: Report v37 appended to progress.md (B audio 23.9fps/+240ms, C packaging pkg-test 4/4 + PACKAGING.md, D 16 locales zh-CN+es live, E tests/checks/INDEX/HANDOVER green, boundary verified). Session live processes stopped (pkg backend/holders); user compresso mcp untouched. Backlog exhausted — stopping for user decisions: cutover, real-audio unmute, schema/stash, ErrorBoundary facility, OfficeViewer converter.
+EOF
+git status --porcelain | wc -l; git diff --stat -- src/ | wc -l; ls docs/gpui-migration/screens/after/89-audio-path.png docs/gpui-migration/screens/after/90-packaged.png docs/gpui-migration/screens/after/91-i18n-full.png docs/gpui-migration/PACKAGING.md
+13:09:19
+   9429 compresso mcp
+--- remaining above (expect only user mcp if any) ---
+   9429 compresso mcp
+26
+0
+docs/gpui-migration/PACKAGING.md
+docs/gpui-migration/screens/after/89-audio-path.png
+docs/gpui-migration/screens/after/90-packaged.png
+docs/gpui-migration/screens/after/91-i18n-full.png
+> build · muse-ember-1.1-free
+Backlog v36 → v37 B–F is complete. Session processes stopped; your `compresso mcp` (pid 9429) was never touched.
+
+**v36 finish (shots 119–123)** — Clips: live 2-clip job, both files ffprobe-verified (5.10s/5.09s) + clip grid. Compare: divider dragged over a frame extracted from the real saved output. PDF: multipage hayro page 2 (via additive backend `page` field) + Compress PDF → 1126B output. Drag-drop: real Dolphin XDND drag imported a PNG. i18n: Deutsch live.
+
+**v37 B — Audio (89)** — Unity-gain path behind `COMPRESSO_AUDIO_GAIN` (default 0.0, machine stays muted; counters prove flow). 1080p 60s run: 23.9fps sustained, outdrift +240ms vs v23 baseline +250ms, outframes 2,806,829. No audible claim.
+
+**v37 C — Packaging (90, `PACKAGING.md`)** — Release build 73MB; exe-relative sidecar resolution (dev absolute path removed). Simulated install in `/tmp/opencode/pkg-test/` vs isolated XDG: inspect 4 → UI compress 4/4 done → history=4, completed cards shown. No cutover made.
+
+**v37 D — Full i18n (91)** — All 16 locales embedded (registry order matches `languages.ts`); Language button cycles all 16. Live-proven: zh-CN （通用/输出/预设） then Español (Salida/Historial/Apariencia).
+
+**v37 E — Consolidation** — gpui tests 5/5; backend `make rust.check` EXIT 0; `cargo gc test plain` 5/5; release rebuilt fresh; `final-*.png` refreshed (6 of 8; video/office surfaces unchanged); INDEX.md script-verified **0 missing** (162 after + 32 before-real); HANDOVER updated with v37-E block. Boundary re-verified: `src/` zero diff (routeTree unchanged), 23 backend files additive only, `stash@{0}` untouched, no commits.
+
+**v37 F — Report** appended to `docs/gpui-migration/progress.md`; ledger checkpointed at each item.
+
+Accounting unchanged: FULL 49/54, PARTIAL 4, PLACEHOLDER 1, BLOCKED 0.
+
+**Stopped here for your decisions:** (1) cutover approval, (2) real-audio unmute, (3) schema/`stash@{0}`, (4) ErrorBoundary upstream facility (still none in gpui 0.13), (5) OfficeViewer bundled-converter decision.

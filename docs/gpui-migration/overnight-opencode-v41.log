@@ -1,0 +1,1208 @@
+[0m
+> build · muse-ember-1.1-free
+v41 received. Checking shared state and inspecting bridge startup/quit paths + socket resolution for the supervision design.
+[0m$ [0mdate '+%H:%M:%S'; tail -2 docs/gpui-migration/pm-ledger.md; ls docs/gpui-migration/screens/after/98-lifecycle.png 2>/dev/null || echo "no 98 shot yet"; ps -eo pid,cmd | grep -E 'compresso-gpui|compress[O] --background' | grep -v grep | head -3; echo "--- socket_path:"; sed -n "$(grep -n 'fn socket_path' gpui-app/src/bridge.rs | cut -d: -f1),+25p" gpui-app/src/bridge.rs; echo "--- libc in gpui lock:"; grep -A1 'name = "libc"' gpui-app/Cargo.lock | head -3; echo "--- quit paths:"; grep -n "Simulate-quit\|simulate_quit\|on_window_close\|WindowClosed\|quit" gpui-app/src/main.rs | head -15
+13:36:24
+
+- 13:35 — PM LIGHT CHECK RELAUNCH: v40 COMPLETE verified (deb refreshed 68,363,640B extract-launch e2e 4/4 96; Office native-text DONE zip2.3.0 cached 6 paragraphs 97, soffice bundle ~350M for user decision; sweep#4 clean INDEX 168+32). PM relaunched v41 (backend supervision spawn/reuse + clean-quit reaping proof -> sweep#5/INDEX/HANDOVER v41). Backend unchanged in v40. Counts FULL 49/54 held.
+no 98 shot yet
+--- socket_path:
+pub fn socket_path() -> Option<PathBuf> {
+    let data_dir = match std::env::var_os("COMPRESSO_DATA_DIR").filter(|v| !v.is_empty()) {
+        Some(dir) => PathBuf::from(dir),
+        None => {
+            let data_home = std::env::var_os("XDG_DATA_HOME")
+                .filter(|v| !v.is_empty())
+                .map(PathBuf::from)
+                .or_else(|| {
+                    std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share"))
+                })?;
+            data_home.join("com.compresso.app")
+        }
+    };
+    let path = data_dir.join("cli.sock");
+    if path.as_os_str().len() < 100 {
+        return Some(path);
+    }
+    Some(PathBuf::from(format!("/tmp/compresso-{}.sock", uid())))
+}
+
+fn uid() -> String {
+    if let Ok(status) = std::fs::read_to_string("/proc/self/status") {
+        for line in status.lines() {
+            if let Some(rest) = line.strip_prefix("Uid:") {
+                if let Some(first) = rest.split_whitespace().next() {
+                    return first.to_string();
+--- libc in gpui lock:
+name = "libc"
+version = "0.2.191"
+--- quit paths:
+1186:        // quitting never orphans them (PDEATHSIG is the backstop).
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rn "cx.quit\|process::exit\|Simulate\|on_close\|close()" gpui-app/src/main.rs gpui-app/src/components.rs 2>/dev/null | head -15; sed -n '1175,1210p' gpui-app/src/main.rs; grep -n "live bridge\|bridge_status\|fn new(\|impl.*App\|spawn_bridge_op\|App::new\|fn init" gpui-app/src/main.rs | head -20
+gpui-app/src/main.rs:91:/// Simulated compression state machine (v2 item 1). Transitions are driven
+gpui-app/src/components.rs:745:                        .child(Button::new("boundary-trip").label("Simulate error").on_click(cx.listener(|this, _e, _w, cx| {
+            }));
+        for s in Screen::all() {
+            bar = bar.child(Tab::new().label(s.label()));
+        }
+        bar
+    }
+}
+
+impl Render for AppView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // v19: kill streaming ffmpeg children on window close so
+        // quitting never orphans them (PDEATHSIG is the backstop).
+        window.on_window_should_close(cx, |_window, _cx| {
+            crate::stream::kill_registered_stream_child();
+            true
+        });
+        // v25 frame-driven presentation: while playing, poll the
+        // stream here and request the next animation frame (vsync)
+        // to sustain redraws. request_animation_frame docs
+        // (window.rs) call out video players for exactly this.
+        if self.stream_playing {
+            let _ = self.poll_stream();
+            window.request_animation_frame();
+        }
+        // Live compress progress drain (v29 item 2): while a compress
+        // op runs, keep frames coming so progress text/bar update
+        // live; drain all queued status strings each render.
+        if self.compress == CompressState::Running {
+            window.request_animation_frame();
+        }
+        if let Some(rx) = &self.compress_progress_rx {
+            let mut dirty = false;
+            while let Ok(msg) = rx.try_recv() {
+                dirty = true;
+                if let Some(pct) = msg.strip_prefix("pct:") {
+                    if let Ok(p) = pct.parse::<f32>() {
+450:impl AppView {
+451:    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+1183:impl Render for AppView {
+1662:                    crate::bridge::spawn_bridge_op(
+1678:                    crate::bridge::spawn_bridge_op(
+1711:                    crate::bridge::spawn_bridge_op(
+1861:                    crate::bridge::spawn_bridge_op(
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rn "live bridge" gpui-app/src/*.rs | head -4; sed -n '451,480p' gpui-app/src/main.rs; grep -n "bridge_status\|backend_status\|settings_read_status" gpui-app/src/main.rs | head -8; grep -rn "PDEATHSIG\|prctl" gpui-app/src/*.rs | head -6
+gpui-app/src/bridge.rs:1169:        "live bridge (protocol {PROTOCOL_VERSION} at {}, preset names: {preview})",
+gpui-app/src/queue.rs:18:    // Source rows: live bridge rows when the background probe
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let text_input = cx.new(|cx| InputState::new(window, cx).default_value(""));
+        let slider = cx.new(|_| SliderState::new());
+        let quality_slider = cx.new(|_| SliderState::new().default_value(50.0));
+        let extension_select = cx.new(|cx| {
+            SelectState::new(
+                EXTENSIONS.iter().map(|s| s.to_string()).collect::<Vec<String>>(),
+                Some(IndexPath::new(0)),
+                window,
+                cx,
+            )
+        });
+        let choice_select = cx.new(|cx| {
+            SelectState::new(
+                CHOICES.iter().map(|s| s.to_string()).collect::<Vec<String>>(),
+                Some(IndexPath::new(0)),
+                window,
+                cx,
+            )
+        });
+        let table_state = cx.new(|cx| {
+            TableState::new(
+                components::BatchTableDelegate::default(),
+                window,
+                cx,
+            )
+        });
+        let combo_state = cx.new(|cx| {
+            ComboboxState::new(
+                CHOICES.iter().map(|s| s.to_string()).collect::<Vec<String>>(),
+154:    pub backend_status: String,
+161:    pub settings_read_status: String,
+511:            backend_status: "probing backend bridge…".into(),
+515:            settings_read_status: String::new(),
+1233:            self.backend_status = data.status.clone();
+1245:                    self.settings_read_status =
+1249:                    self.settings_read_status =
+1300:                    self.settings_read_status = "live values refreshed via bridge".into();
+gpui-app/src/main.rs:1186:        // quitting never orphans them (PDEATHSIG is the backstop).
+gpui-app/src/stream.rs:265:            if prctl(1, 15) < 0 {
+gpui-app/src/stream.rs:304:    fn prctl(option: i32, arg2: u64) -> i32;
+gpui-app/src/stream.rs:340:            // v19: PR_SET_PDEATHSIG=SIGTERM (see spawn_ffmpeg_single).
+gpui-app/src/stream.rs:341:            if prctl(1, 15) < 0 {
+gpui-app/src/stream.rs:382:            // v22: PDEATHSIG + already-reparented guard (the respawn
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '1220,1260p' gpui-app/src/main.rs; sed -n '1140,1185p' gpui-app/src/bridge.rs; sed -n '295,315p' gpui-app/src/stream.rs
+self.compress_status = msg.clone();
+                }
+            }
+            if dirty {
+                cx.notify();
+            }
+        }
+        // Poll the background bridge probe (once): apply rows/status.
+        let arrived = self
+            .bridge_rx
+            .as_ref()
+            .and_then(|rx| rx.try_recv().ok());
+        if let Some(data) = arrived {
+            self.backend_status = data.status.clone();
+            if data.live {
+                self.bridge_history_rows = Some(data.history_rows);
+                self.bridge_queue_rows = Some(data.queue_rows);
+                if !data.presets.is_empty() {
+                    self.bridge_presets = data.presets.clone();
+                }
+                if let Some(p) = data.queue_paused {
+                    self.queue_paused = p;
+                }
+                if let Some(dt) = &data.domain_typed {
+                    self.apply_domain_typed(dt);
+                    self.settings_read_status =
+                        "live values from backend (typed getSettingsConfig)".into();
+                } else if let Some(ds) = &data.domain_settings {
+                    self.apply_domain_settings(ds);
+                    self.settings_read_status =
+                        "live values from backend (getSettingsConfig)".into();
+                }
+            }
+            self.bridge_rx = None;
+            cx.notify();
+        }
+        // Poll a finished background bridge write op (v10).
+        let op_done = self
+            .bridge_op_rx
+            .as_ref()
+            .and_then(|rx| rx.try_recv().ok());
+pub fn probe_and_fetch() -> BridgeData {
+    let fallback = |status: String| BridgeData {
+        status,
+        live: false,
+        history_rows: Vec::new(),
+        queue_rows: Vec::new(),
+        queue_paused: None,
+        domain_settings: None,
+        domain_typed: None,
+        presets: Vec::new(),
+    };
+    let path = match socket_path() {
+        Some(p) => p,
+        None => return fallback("unavailable (no socket path) — DummyAdapter fallback".into()),
+    };
+    let mut client = match BridgeClient::connect_at(&path) {
+        Ok(c) => c,
+        Err(e) => return fallback(format!("unavailable ({e}) — DummyAdapter fallback")),
+    };
+    if let Err(e) = client.handshake() {
+        return fallback(format!("unavailable ({e}) — DummyAdapter fallback"));
+    }
+    let settings = client.get_settings().unwrap_or(Value::Null);
+    // Typed parse first (v9 structs); tolerant scanner as fallback.
+    let (names, presets) = serde_json::from_value::<BridgeSettings>(settings.clone())
+        .map(|s| (s.preset_names(), s.presets))
+        .unwrap_or_else(|_| (collect_names(&settings), Vec::new()));
+    let preview = names.iter().take(3).cloned().collect::<Vec<_>>().join(", ");
+    let status = format!(
+        "live bridge (protocol {PROTOCOL_VERSION} at {}, preset names: {preview})",
+        path.display()
+    );
+    let history_rows = client.get_history_rows(20).unwrap_or_default();
+    let (paused, queue_rows) = client.get_queue().unwrap_or((false, Vec::new()));
+    let domain_settings = client.get_domain_settings().ok();
+    let domain_typed = domain_settings
+        .as_ref()
+        .and_then(|v| serde_json::from_value::<BridgeDomainSettings>(v.clone()).ok());
+    BridgeData {
+        status,
+        live: true,
+        history_rows,
+        queue_rows,
+        queue_paused: Some(paused),
+        domain_settings,
+        domain_typed,
+
+fn close_fd(fd: i32) -> i32 {
+    unsafe { close(fd) }
+}
+
+extern "C" {
+    fn pipe(fds: *mut i32) -> i32;
+    fn dup2(oldfd: i32, newfd: i32) -> i32;
+    fn close(fd: i32) -> i32;
+    fn prctl(option: i32, arg2: u64) -> i32;
+    fn getppid() -> i32;
+    fn _exit(status: i32) -> !;
+    fn kill(pid: i32, sig: i32) -> i32;
+}
+
+fn spawn_ffmpeg(
+    ff: &std::path::Path,
+    start_secs: f64,
+    path: &str,
+) -> std::io::Result<std::process::Child> {
+    let (_fw, _fh, scaled) = frame_dims_for(path);
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "struct BridgeData" -A12 gpui-app/src/bridge.rs | head -16; grep -n "probe_and_fetch\|bridge_rx =" gpui-app/src/main.rs gpui-app/src/bridge.rs | head -8; sed -n "$(grep -n 'fn spawn_bridge_probe\|bridge_rx = Some' gpui-app/src/main.rs | head -1 | cut -d: -f1),+8p" gpui-app/src/main.rs 2>/dev/null; grep -n "thread::spawn" gpui-app/src/main.rs | head -5
+1124:pub struct BridgeData {
+1125-    pub status: String,
+1126-    pub live: bool,
+1127-    pub history_rows: Vec<String>,
+1128-    pub queue_rows: Vec<String>,
+1129-    pub queue_paused: Option<bool>,
+1130-    /// Domain settings object (getSettingsConfig) when live.
+1131-    pub domain_settings: Option<Value>,
+1132-    /// Typed parse of the same payload (v12 full settings read).
+1133-    pub domain_typed: Option<BridgeDomainSettings>,
+1134-    /// Real preset list from getSettings (v29 item 3 strip).
+1135-    pub presets: Vec<BridgePreset>,
+1136-}
+gpui-app/src/main.rs:507:            let _ = bridge_tx.send(bridge::probe_and_fetch());
+gpui-app/src/main.rs:1253:            self.bridge_rx = None;
+gpui-app/src/bridge.rs:13://! `probe_and_fetch` on a std thread and polls the mpsc channel in
+gpui-app/src/bridge.rs:1140:pub fn probe_and_fetch() -> BridgeData {
+506:        std::thread::spawn(move || {
+> build · muse-ember-1.1-free
+[0m→ [0mRead gpui-app/src/bridge.rs [90m[offset=1120, limit=65][0m
+> build · muse-ember-1.1-free
+Design ready: `ensure_backend()` in the startup probe (reuse-or-spawn exe-relative, PDEATHSIG), reap on window-close. Checkpointing v41 start and implementing.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 13:36 — v41 relaunch received + read (fork; shared-state check: no v41 work started, no live processes, mcp untouched). Design: ensure_backend() inside startup probe (bridge.rs): hello-probe socket -> reuse if live; else spawn exe-relative `compressO --background` (env inherited, PDEATHSIG backstop per stream.rs pattern, Child stored in static), poll hello <=90s; status line carries spawn/reuse + pid via BridgeData.lifecycle + backend_status. reap_spawned_backend() on window-close (existing on_window_should_close hook): SIGTERM, 5s wait, SIGKILL fallback, wait(). Proof layout: packaged extract dir + backend binary symlinked exe-relative (resources resolve to real target/debug location).
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 13:36 — v41 item 1 start: backend supervision in gpui-app probe (spawn/reuse exe-relative, PDEATHSIG, reap on close). Proof: packaged-layout run alone -> self-spawn -> tiny e2e -> quit -> ps clean (98).
+EOF
+echo ok
+13:37:05
+ok
+> build · muse-ember-1.1-free
+[93m[1m! [0mretrying (attempt 2): ECONNRESET: The socket connection was closed unexpectedly. For more information, pass `verbose: true` in the second argument to fetch()
+[0m← [0mEdit gpui-app/src/bridge.rs
+Index: gpui-app/src/bridge.rs
+===================================================================
+--- gpui-app/src/bridge.rs
++++ gpui-app/src/bridge.rs
+@@ -1132,8 +1132,10 @@
+     /// Typed parse of the same payload (v12 full settings read).
+     pub domain_typed: Option<BridgeDomainSettings>,
+     /// Real preset list from getSettings (v29 item 3 strip).
+     pub presets: Vec<BridgePreset>,
++    /// Backend supervision decision (v41): spawned pid / reused.
++    pub lifecycle: String,
+ }
+ 
+ /// Connect + handshake + read-only fetches. Never panics; failures
+ /// become `live: false` with the reason in `status` (UI fallback).
+
+[0m← [0mEdit gpui-app/src/bridge.rs
+Index: gpui-app/src/bridge.rs
+===================================================================
+--- gpui-app/src/bridge.rs
++++ gpui-app/src/bridge.rs
+@@ -1138,9 +1138,157 @@
+ }
+ 
+ /// Connect + handshake + read-only fetches. Never panics; failures
+ /// become `live: false` with the reason in `status` (UI fallback).
++/// Backend supervision (v41 item 1): if the bridge socket does
++/// not answer a hello, spawn the backend binary exe-relative
++/// (`compressO` beside this executable, as in the packaged
++/// layout; repo-relative dev path as fallback) with
++/// `--background`, PDEATHSIG backstop, env inherited (so an
++/// isolated XDG_DATA_HOME flows to the child). If a backend
++/// already answers, reuse it — never spawn a second. Returns
++/// the decision string for the status line. Runs only on the
++/// background probe thread; blocking here is fine.
++static SPAWNED_BACKEND: std::sync::Mutex<Option<std::process::Child>> =
++    std::sync::Mutex::new(None);
++
++extern "C" {
++    fn prctl(option: i32, arg2: u64) -> i32;
++    fn getppid() -> i32;
++    fn _exit(status: i32) -> !;
++    fn kill(pid: i32, sig: i32) -> i32;
++}
++
++fn backend_binary() -> Option<std::path::PathBuf> {
++    let mut candidates: Vec<std::path::PathBuf> = Vec::new();
++    if let Ok(exe) = std::env::current_exe() {
++        if let Some(dir) = exe.parent() {
++            candidates.push(dir.join("compressO"));
++        }
++    }
++    candidates.push(std::path::PathBuf::from("src-tauri/target/debug/compressO"));
++    candidates.into_iter().find(|p| p.exists())
++}
++
++/// Single hello attempt: connect, send hello, read one line,
++/// require protocol match + tools ready.
++fn try_hello_once(sock: &std::path::Path) -> bool {
++    use std::io::{BufRead as _, BufReader as _, Write as _};
++    let mut stream = match std::os::unix::net::UnixStream::connect(sock) {
++        Ok(s) => s,
++        Err(_) => return false,
++    };
++    let _ = stream.set_read_timeout(Some(std::time::Duration::from_millis(800)));
++    if stream
++        .write_all(b"{\"type\":\"hello\",\"client\":\"gpui-lifecycle\"}\n")
++        .is_err()
++    {
++        return false;
++    }
++    let mut line = String::new();
++    let mut reader = BufReader::new(stream);
++    if reader.read_line(&mut line).is_err() {
++        return false;
++    }
++    match serde_json::from_str::<Value>(&line) {
++        Ok(v) => {
++            v.get("protocol").and_then(Value::as_u64) == Some(PROTOCOL_VERSION as u64)
++                && v["tools"]["ready"].as_bool() == Some(true)
++        }
++        Err(_) => false,
++    }
++}
++
++pub fn ensure_backend(sock: &std::path::Path) -> String {
++    if try_hello_once(sock) {
++        return "reused (already running)".to_string();
++    }
++    let Some(bin) = backend_binary() else {
++        return "unavailable (no backend binary exe-relative or dev path)".to_string();
++    };
++    use std::os::unix::process::CommandExt as _;
++    let mut cmd = std::process::Command::new(&bin);
++    cmd.arg("--background")
++        .stdin(std::process::Stdio::null())
++        .stdout(std::process::Stdio::null())
++        .stderr(std::process::Stdio::null())
++        .pre_exec(|| {
++            // PDEATHSIG backstop (stream.rs pattern): if the GPUI
++            // parent dies any way, kernel SIGTERMs the backend.
++            if prctl(1, 15) < 0 {
++                return Err(std::io::Error::last_os_error());
++            }
++            if getppid() == 1 {
++                _exit(1);
++            }
++            Ok(())
++        });
++    let mut child = match cmd.spawn() {
++        Ok(c) => c,
++        Err(e) => return format!("spawn failed ({bin:?}: {e})"),
++    };
++    let pid = child.id();
++    if let Ok(mut slot) = SPAWNED_BACKEND.lock() {
++        *slot = Some(child);
++    }
++    for _ in 0..180 {
++        if try_hello_once(sock) {
++            return format!("spawned pid {pid} ({})", bin.display());
++        }
++        std::thread::sleep(std::time::Duration::from_millis(500));
++    }
++    format!("spawned pid {pid} but socket not ready in 90s")
++}
++
++/// Clean-quit reaping (v41 item 2): SIGTERM the backend WE
++/// spawned, wait up to 5s, SIGKILL fallback, reap. No-op when
++/// the backend was reused (not ours to kill).
++pub fn reap_spawned_backend() {
++    let child = match SPAWNED_BACKEND.lock() {
++        Ok(mut slot) => slot.take(),
++        Err(_) => None,
++    };
++    let Some(mut child) = child else { return };
++    let pid = child.id() as i32;
++    unsafe {
++        kill(pid, 15);
++    }
++    for _ in 0..10 {
++        match child.try_wait() {
++            Ok(Some(_)) => {
++                eprintln!("lifecycle: reaped spawned backend pid {pid} (SIGTERM)");
++                return;
++            }
++            Ok(None) => std::thread::sleep(std::time::Duration::from_millis(500)),
++            Err(e) => {
++                eprintln!("lifecycle: reap wait error pid {pid}: {e}");
++                return;
++            }
++        }
++    }
++    let _ = child.kill();
++    let _ = child.wait();
++    eprintln!("lifecycle: SIGKILL fallback reaped spawned backend pid {pid}");
++}
++
+ pub fn probe_and_fetch() -> BridgeData {
++    let path = match socket_path() {
++        Some(p) => p,
++        None => {
++            return BridgeData {
++                status: "unavailable (no socket path) — DummyAdapter fallback".into(),
++                live: false,
++                history_rows: Vec::new(),
++                queue_rows: Vec::new(),
++                queue_paused: None,
++                domain_settings: None,
++                domain_typed: None,
++                presets: Vec::new(),
++                lifecycle: "no socket path".into(),
++            }
++        }
++    };
++    let lifecycle = ensure_backend(&path);
+     let fallback = |status: String| BridgeData {
+         status,
+         live: false,
+         history_rows: Vec::new(),
+@@ -1148,13 +1296,10 @@
+         queue_paused: None,
+         domain_settings: None,
+         domain_typed: None,
+         presets: Vec::new(),
++        lifecycle: lifecycle.clone(),
+     };
+-    let path = match socket_path() {
+-        Some(p) => p,
+-        None => return fallback("unavailable (no socket path) — DummyAdapter fallback".into()),
+-    };
+     let mut client = match BridgeClient::connect_at(&path) {
+         Ok(c) => c,
+         Err(e) => return fallback(format!("unavailable ({e}) — DummyAdapter fallback")),
+     };
+
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "live bridge (protocol" gpui-app/src/bridge.rs; sed -n "$(grep -n 'BridgeData {' gpui-app/src/bridge.rs | tail -1 | cut -d: -f1),+14p" gpui-app/src/bridge.rs; grep -n "PROTOCOL_VERSION" gpui-app/src/bridge.rs | head -3
+1316:        "live bridge (protocol {PROTOCOL_VERSION} at {}, preset names: {preview})",
+    BridgeData {
+        status,
+        live: true,
+        history_rows,
+        queue_rows,
+        queue_paused: Some(paused),
+        domain_settings,
+        domain_typed,
+        presets,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+22:pub const PROTOCOL_VERSION: u64 = 3;
+343:                Some(PROTOCOL_VERSION) => {}
+346:                        "protocol mismatch (want {PROTOCOL_VERSION}, got {other})"
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/bridge.rs
+Index: gpui-app/src/bridge.rs
+===================================================================
+--- gpui-app/src/bridge.rs
++++ gpui-app/src/bridge.rs
+@@ -1312,9 +1312,9 @@
+         .map(|s| (s.preset_names(), s.presets))
+         .unwrap_or_else(|_| (collect_names(&settings), Vec::new()));
+     let preview = names.iter().take(3).cloned().collect::<Vec<_>>().join(", ");
+     let status = format!(
+-        "live bridge (protocol {PROTOCOL_VERSION} at {}, preset names: {preview})",
++        "live bridge (protocol {PROTOCOL_VERSION} at {}, preset names: {preview}) · backend: {lifecycle}",
+         path.display()
+     );
+     let history_rows = client.get_history_rows(20).unwrap_or_default();
+     let (paused, queue_rows) = client.get_queue().unwrap_or((false, Vec::new()));
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -1185,8 +1185,10 @@
+         // v19: kill streaming ffmpeg children on window close so
+         // quitting never orphans them (PDEATHSIG is the backstop).
+         window.on_window_should_close(cx, |_window, _cx| {
+             crate::stream::kill_registered_stream_child();
++            // v41: reap a backend WE spawned (reuse case is a no-op).
++            crate::bridge::reap_spawned_backend();
+             true
+         });
+         // v25 frame-driven presentation: while playing, poll the
+         // stream here and request the next animation frame (vsync)
+
+[0m← [0mEdit gpui-app/src/bridge.rs
+Index: gpui-app/src/bridge.rs
+===================================================================
+--- gpui-app/src/bridge.rs
++++ gpui-app/src/bridge.rs
+@@ -1330,8 +1330,9 @@
+         queue_paused: Some(paused),
+         domain_settings,
+         domain_typed,
+         presets,
++        lifecycle,
+     }
+ }
+ 
+ #[cfg(test)]
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; sleep 8; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --offline --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build99-v41.log | grep -E "^error|Finished" -A8 | head -25; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+13:38:08
+error[E0133]: call to unsafe function `pre_exec` is unsafe and requires unsafe function or block
+    --> src/bridge.rs:1210:5
+     |
+1210 | /     cmd.arg("--background")
+1211 | |         .stdin(std::process::Stdio::null())
+1212 | |         .stdout(std::process::Stdio::null())
+1213 | |         .stderr(std::process::Stdio::null())
+...    |
+1223 | |             Ok(())
+--
+error[E0133]: call to unsafe function `bridge::prctl` is unsafe and requires unsafe function or block
+    --> src/bridge.rs:1217:16
+     |
+1217 |             if prctl(1, 15) < 0 {
+     |                ^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+
+error[E0133]: call to unsafe function `bridge::getppid` is unsafe and requires unsafe function or block
+    --> src/bridge.rs:1220:16
+     |
+1220 |             if getppid() == 1 {
+     |                ^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+EXIT:101
+END 13:38:18
+> build · muse-ember-1.1-free
+Edition-2024 unsafe-call errors (fix 1): wrapping spawn/pre_exec in unsafe blocks.
+[0m← [0mEdit gpui-app/src/bridge.rs
+Index: gpui-app/src/bridge.rs
+===================================================================
+--- gpui-app/src/bridge.rs
++++ gpui-app/src/bridge.rs
+@@ -1206,23 +1206,25 @@
+         return "unavailable (no backend binary exe-relative or dev path)".to_string();
+     };
+     use std::os::unix::process::CommandExt as _;
+     let mut cmd = std::process::Command::new(&bin);
+-    cmd.arg("--background")
+-        .stdin(std::process::Stdio::null())
+-        .stdout(std::process::Stdio::null())
+-        .stderr(std::process::Stdio::null())
+-        .pre_exec(|| {
+-            // PDEATHSIG backstop (stream.rs pattern): if the GPUI
+-            // parent dies any way, kernel SIGTERMs the backend.
+-            if prctl(1, 15) < 0 {
+-                return Err(std::io::Error::last_os_error());
+-            }
+-            if getppid() == 1 {
+-                _exit(1);
+-            }
+-            Ok(())
+-        });
++    unsafe {
++        cmd.arg("--background")
++            .stdin(std::process::Stdio::null())
++            .stdout(std::process::Stdio::null())
++            .stderr(std::process::Stdio::null())
++            .pre_exec(|| unsafe {
++                // PDEATHSIG backstop (stream.rs pattern): if the GPUI
++                // parent dies any way, kernel SIGTERMs the backend.
++                if prctl(1, 15) < 0 {
++                    return Err(std::io::Error::last_os_error());
++                }
++                if getppid() == 1 {
++                    _exit(1);
++                }
++                Ok(())
++            });
++    }
+     let mut child = match cmd.spawn() {
+         Ok(c) => c,
+         Err(e) => return format!("spawn failed ({bin:?}: {e})"),
+     };
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --offline --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build99b-v41.log | grep -E "^error|Finished" -A8 | head -25; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+13:38:29
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 3.84s
+EXIT:0
+END 13:38:32
+> build · muse-ember-1.1-free
+Build99 clean. Before the proof run, checking whether `--background` backend daemonizes (affects reap strategy).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; rm -rf /tmp/opencode/v41-probe-xdg; mkdir -p /tmp/opencode/v41-probe-xdg; XDG_DATA_HOME=/tmp/opencode/v41-probe-xdg setsid nohup src-tauri/target/debug/compressO --background > /tmp/opencode/probe-backend.log 2>&1 < /dev/null & echo "LAUNCHER_PID:$!"; sleep 8; ps -eo pid,ppid,etime,cmd | grep -E 'compress[O]' | grep -v grep; ls /tmp/opencode/v41-probe-xdg/com.compresso.app/cli.sock 2>/dev/null && echo socket-there
+13:38:42
+LAUNCHER_PID:704295
+ 704295  704286       00:08 src-tauri/target/debug/compressO --background
+/tmp/opencode/v41-probe-xdg/com.compresso.app/cli.sock
+socket-there
+> build · muse-ember-1.1-free
+Backend stays a direct child (no daemon fork) — reap/PDEATHSIG design valid. Killing probe, setting up lifecycle layout.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; kill 704295 2>/dev/null; sleep 2; ps -p 704295 >/dev/null 2>&1 && echo STILL-RUNNING || echo probe-killed; rm -rf /tmp/opencode/lifecycle-test /tmp/opencode/v41-xdg; mkdir -p /tmp/opencode/lifecycle-test /tmp/opencode/v41-xdg; cp gpui-app/target/debug/compresso-gpui-spike /tmp/opencode/lifecycle-test/compresso-gpui; ln -s /home/niraj/Documents/compressO/src-tauri/target/debug/compressO /tmp/opencode/lifecycle-test/compressO; for f in src-tauri/bin/*-x86_64-unknown-linux-gnu; do ln -s /home/niraj/Documents/compressO/$f /tmp/opencode/lifecycle-test/; done; ls /tmp/opencode/lifecycle-test/ | head -14; ls /tmp/opencode/media-test/
+probe-killed
+compressO
+compresso_cjxl-x86_64-unknown-linux-gnu
+compresso_djxl-x86_64-unknown-linux-gnu
+compresso_ffmpeg-x86_64-unknown-linux-gnu
+compresso_ffprobe-x86_64-unknown-linux-gnu
+compresso_gifski-x86_64-unknown-linux-gnu
+compresso-gpui
+compresso_heif-dec-x86_64-unknown-linux-gnu
+compresso_heif-enc-x86_64-unknown-linux-gnu
+compresso_jpegoptim-x86_64-unknown-linux-gnu
+compresso_jxlinfo-x86_64-unknown-linux-gnu
+compresso_pngquant-x86_64-unknown-linux-gnu
+compressO-dummy-video.mp4
+dummy-audio.mp3
+dummy-audio.wav
+dummy-image.png
+dummy-video.mp4
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; ps -eo pid,cmd | grep -E 'compress[O] --background' | grep -v grep | head -2; echo "(expect none above = no pre-started backend)"; xset -display :0 dpms force on >/dev/null 2>&1; XDG_DATA_HOME=/tmp/opencode/v41-xdg COMPRESSO_IMPORT_PATHS=/tmp/opencode/media-test/dummy-image.png COMPRESSO_OUT_DIR=/tmp/opencode/out setsid nohup /tmp/opencode/lifecycle-test/compresso-gpui > /tmp/opencode/gpui-run-v41.log 2>&1 < /dev/null & echo "GPUI_PID:$!"; GPUI=$!; for i in $(seq 1 30); do [ -S /tmp/opencode/v41-xdg/com.compresso.app/cli.sock ] && python3 /tmp/opencode/bridge_query.py /tmp/opencode/v41-xdg/com.compresso.app/cli.sock 2>/dev/null | grep -q "Compression tools are ready" && { echo socket-ready; break; }; sleep 3; done; ps -eo pid,ppid,etime,cmd | grep -E "compress[O]|compresso-gpui" | grep -v grep | head -5; echo "GPUI_STATIC=$GPUI"
+13:39:04
+(expect none above = no pre-started backend)
+GPUI_PID:704612
+ 704612  704599       01:32 /tmp/opencode/lifecycle-test/compresso-gpui
+ 704643  704612       01:31 [compressO] <defunct>
+GPUI_STATIC=704612
+> build · muse-ember-1.1-free
+Spawned backend is defunct — investigating via backend's own log in the XDG dir.
+[0m$ [0mls -R /tmp/opencode/v41-xdg/ 2>/dev/null | head -20; tail -15 /tmp/opencode/v41-xdg/com.compresso.app/logs/*.log 2>/dev/null | cut -c1-220; echo ===; tail -5 /tmp/opencode/gpui-run-v41.log
+/tmp/opencode/v41-xdg/:
+com.compresso.app
+
+/tmp/opencode/v41-xdg/com.compresso.app:
+assets
+cli-settings.json
+cli.sock
+logs
+tools
+
+/tmp/opencode/v41-xdg/com.compresso.app/assets:
+
+/tmp/opencode/v41-xdg/com.compresso.app/logs:
+CompressO_2026-12-10_07-54-04.log
+
+/tmp/opencode/v41-xdg/com.compresso.app/tools:
+x86_64-unknown-linux-gnu
+
+/tmp/opencode/v41-xdg/com.compresso.app/tools/x86_64-unknown-linux-gnu:
+3b3388d09a1b673f17b35889b159b77c6ef63a51ac76b65f6f57ebd12016072f.extracting
+[2026-12-10][07:54:04][INFO][compressO::sys::logging] CompressO 5.0.0 started on linux 12.0.0 (x86_64), times in UTC
+[2026-12-10][07:54:04][INFO][compressO] Frontend not ready yet, files stored in pending list
+[2026-12-10][07:54:04][INFO][compressO::sys::cli_server] [cli] Listening for the command line at /tmp/opencode/v41-xdg/com.compresso.app/cli.sock
+[2026-12-10][07:54:06][INFO][compressO::core::tool_bundle] [tools] Extracting /home/niraj/Documents/compressO/src-tauri/tool-bundle/tools.tar.lrz into /tmp/opencode/v41-xdg/com.compresso.app/tools/x86_64-unknown-linux-gn
+[2026-12-10][07:54:07][INFO][compressO::sys::cli_server] [cli] The command line is done, quitting the app it started
+[2026-12-10][07:54:07][INFO][tracing::span] read_socket;
+[2026-12-10][07:54:07][INFO][tracing::span] read_socket;
+[2026-12-10][07:54:07][INFO][compressO::sys::cli_ops] [cli] Read domain settings
+[2026-12-10][07:54:07][INFO][compressO::sys::logging] App exiting normally
+===
+error: XDG_RUNTIME_DIR is invalid or not set in the environment.
+error: XDG_RUNTIME_DIR is invalid or not set in the environment.
+> build · muse-ember-1.1-free
+Root cause: backend auto-quits when its last CLI client disconnects ("command line is done, quitting") — our probe hello dropped mid-extraction and killed it. Fix: keep a persistent holder connection for the backend's lifetime.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; kill 704612 2>/dev/null; sleep 2; ps -eo pid,ppid,cmd | grep -E 'compresso-gpui-lifecycle|compress[O]' | grep -v grep | head -4; echo "(expect none)"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 13:39 — v41 lifecycle proof attempt 1 FAILED (logged): packaged-layout gpui spawned backend (pid visible, ppid=gpui) but backend exited ~3s in: log "The command line is done, quitting the app it started" — --background backend auto-quits when its last CLI client disconnects; our poll hello (tools.ready=false during extraction) dropped -> quit, extraction aborted (.extracting dir). Fix 1/2 for this error: persistent holder connection (first hello stream kept in static for backend lifetime; throwaway polls only after holder established; reap = SIGTERM -> wait -> drop holder -> SIGKILL fallback).
+EOF
+echo logged
+(expect none)
+13:41:03
+logged
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/bridge.rs
+Index: gpui-app/src/bridge.rs
+===================================================================
+--- gpui-app/src/bridge.rs
++++ gpui-app/src/bridge.rs
+@@ -1168,40 +1168,74 @@
+     candidates.push(std::path::PathBuf::from("src-tauri/target/debug/compressO"));
+     candidates.into_iter().find(|p| p.exists())
+ }
+ 
+-/// Single hello attempt: connect, send hello, read one line,
+-/// require protocol match + tools ready.
+-fn try_hello_once(sock: &std::path::Path) -> bool {
++/// Persistent holder connection (v41 fix): a --background
++/// backend auto-quits when its last CLI client disconnects
++/// ("The command line is done, quitting the app it started" —
++/// proven in the first lifecycle run). The FIRST hello stream
++/// we open is therefore kept for the backend's whole lifetime;
++/// only after it is established may throwaway probe hellos
++/// come and go.
++static HOLDER: std::sync::Mutex<Option<std::os::unix::net::UnixStream>> =
++    std::sync::Mutex::new(None);
++
++/// Connect + hello once. On success returns (stream, ready);
++/// the caller decides whether to keep the stream as holder.
++fn hello_once(
++    sock: &std::path::Path,
++) -> Option<(std::os::unix::net::UnixStream, bool)> {
+     use std::io::{BufRead as _, BufReader as _, Write as _};
+-    let mut stream = match std::os::unix::net::UnixStream::connect(sock) {
+-        Ok(s) => s,
+-        Err(_) => return false,
+-    };
++    let mut stream = std::os::unix::net::UnixStream::connect(sock).ok()?;
+     let _ = stream.set_read_timeout(Some(std::time::Duration::from_millis(800)));
+-    if stream
++    stream
+         .write_all(b"{\"type\":\"hello\",\"client\":\"gpui-lifecycle\"}\n")
+-        .is_err()
+-    {
+-        return false;
+-    }
++        .ok()?;
+     let mut line = String::new();
+     let mut reader = BufReader::new(stream);
+-    if reader.read_line(&mut line).is_err() {
+-        return false;
++    if reader.read_line(&mut line).is_err() || line.is_empty() {
++        return None;
+     }
+-    match serde_json::from_str::<Value>(&line) {
+-        Ok(v) => {
+-            v.get("protocol").and_then(Value::as_u64) == Some(PROTOCOL_VERSION as u64)
+-                && v["tools"]["ready"].as_bool() == Some(true)
++    let v: Value = serde_json::from_str(&line).ok()?;
++    let protocol_ok = v.get("protocol").and_then(Value::as_u64) == Some(PROTOCOL_VERSION);
++    if !protocol_ok {
++        return None;
++    }
++    let ready = v["tools"]["ready"].as_bool() == Some(true);
++    // Recover the stream from the reader (into_inner on BufReader
++    // returns the underlying stream; buffered excess is dropped —
++    // the backend sends nothing more until we ask).
++    Some((reader.into_inner(), ready))
++}
++
++fn try_hello_once(sock: &std::path::Path) -> bool {
++    matches!(hello_once(sock), Some((_, true)))
++}
++
++fn wait_until_ready(sock: &std::path::Path, budget_secs: u64) -> bool {
++    for _ in 0..(budget_secs * 2) {
++        if try_hello_once(sock) {
++            return true;
+         }
+-        Err(_) => false,
++        std::thread::sleep(std::time::Duration::from_millis(500));
+     }
++    false
+ }
+ 
+ pub fn ensure_backend(sock: &std::path::Path) -> String {
+-    if try_hello_once(sock) {
+-        return "reused (already running)".to_string();
++    // First hello becomes the holder (kept open) — see HOLDER.
++    if let Some((stream, ready)) = hello_once(sock) {
++        if let Ok(mut slot) = HOLDER.lock() {
++            *slot = Some(stream);
++        }
++        if ready {
++            return "reused (already running)".to_string();
++        }
++        return if wait_until_ready(sock, 90) {
++            "reused (was starting; tools now ready)".to_string()
++        } else {
++            "reused (still starting after 90s)".to_string()
++        };
+     }
+     let Some(bin) = backend_binary() else {
+         return "unavailable (no backend binary exe-relative or dev path)".to_string();
+     };
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/bridge.rs
+Index: gpui-app/src/bridge.rs
+===================================================================
+--- gpui-app/src/bridge.rs
++++ gpui-app/src/bridge.rs
+@@ -1266,14 +1266,23 @@
+     if let Ok(mut slot) = SPAWNED_BACKEND.lock() {
+         *slot = Some(child);
+     }
+     for _ in 0..180 {
+-        if try_hello_once(sock) {
+-            return format!("spawned pid {pid} ({})", bin.display());
++        if let Some((stream, ready)) = hello_once(sock) {
++            // First successful hello = holder (never dropped
++            // until reap) so the backend cannot auto-quit on a
++            // probe disconnect while tools extract.
++            if let Ok(mut slot) = HOLDER.lock() {
++                *slot = Some(stream);
++            }
++            if ready || wait_until_ready(sock, 90) {
++                return format!("spawned pid {pid} ({})", bin.display());
++            }
++            return format!("spawned pid {pid} but tools not ready in 90s");
+         }
+         std::thread::sleep(std::time::Duration::from_millis(500));
+     }
+-    format!("spawned pid {pid} but socket not ready in 90s")
++    format!("spawned pid {pid} but socket never answered in 90s")
+ }
+ 
+ /// Clean-quit reaping (v41 item 2): SIGTERM the backend WE
+ /// spawned, wait up to 5s, SIGKILL fallback, reap. No-op when
+
+[0m← [0mEdit gpui-app/src/bridge.rs
+Index: gpui-app/src/bridge.rs
+===================================================================
+--- gpui-app/src/bridge.rs
++++ gpui-app/src/bridge.rs
+@@ -1296,24 +1296,38 @@
+     let pid = child.id() as i32;
+     unsafe {
+         kill(pid, 15);
+     }
+-    for _ in 0..10 {
+-        match child.try_wait() {
+-            Ok(Some(_)) => {
+-                eprintln!("lifecycle: reaped spawned backend pid {pid} (SIGTERM)");
+-                return;
++    let waited = |child: &mut std::process::Child, rounds: u32| -> bool {
++        for _ in 0..rounds {
++            match child.try_wait() {
++                Ok(Some(_)) => return true,
++                Ok(None) => std::thread::sleep(std::time::Duration::from_millis(500)),
++                Err(_) => return true,
+             }
+-            Ok(None) => std::thread::sleep(std::time::Duration::from_millis(500)),
+-            Err(e) => {
+-                eprintln!("lifecycle: reap wait error pid {pid}: {e}");
+-                return;
+-            }
+         }
++        false
++    };
++    if waited(&mut child, 6) {
++        eprintln!("lifecycle: reaped spawned backend pid {pid} (SIGTERM)");
++    } else {
++        // Drop the holder: our last-client disconnect makes a
++        // --background backend quit by itself ("command line done").
++        if let Ok(mut slot) = HOLDER.lock() {
++            let _ = slot.take();
++        }
++        if waited(&mut child, 4) {
++            eprintln!("lifecycle: reaped spawned backend pid {pid} (holder drop)");
++        } else {
++            let _ = child.kill();
++            let _ = child.wait();
++            eprintln!("lifecycle: SIGKILL fallback reaped spawned backend pid {pid}");
++        }
++        return;
+     }
+-    let _ = child.kill();
+-    let _ = child.wait();
+-    eprintln!("lifecycle: SIGKILL fallback reaped spawned backend pid {pid}");
++    if let Ok(mut slot) = HOLDER.lock() {
++        let _ = slot.take();
++    }
+ }
+ 
+ pub fn probe_and_fetch() -> BridgeData {
+     let path = match socket_path() {
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; sleep 8; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --offline --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build99c-v41.log | grep -E "^error|Finished" -A8 | head -20; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+13:41:21
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 3.90s
+EXIT:0
+END 13:41:33
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cp gpui-app/target/debug/compresso-gpui-spike /tmp/opencode/lifecycle-test/compresso-gpui; rm -rf /tmp/opencode/v41-xdg; mkdir -p /tmp/opencode/v41-xdg; xset -display :0 dpms force on >/dev/null 2>&1; XDG_DATA_HOME=/tmp/opencode/v41-xdg COMPRESSO_IMPORT_PATHS=/tmp/opencode/media-test/dummy-image.png COMPRESSO_OUT_DIR=/tmp/opencode/out setsid nohup /tmp/opencode/lifecycle-test/compresso-gpui > /tmp/opencode/gpui-run-v41b.log 2>&1 < /dev/null & echo "GPUI_PID:$!"; for i in $(seq 1 40); do [ -S /tmp/opencode/v41-xdg/com.compresso.app/cli.sock ] && python3 /tmp/opencode/bridge_query.py /tmp/opencode/v41-xdg/com.compresso.app/cli.sock 2>/dev/null | grep -q "Compression tools are ready" && { echo socket-ready; break; }; sleep 3; done; ps -eo pid,ppid,etime,cmd | grep -E "compress[O]|compresso-gpui" | grep -v grep | head -5; tail -2 /tmp/opencode/v41-xdg/com.compresso.app/logs/*.log 2>/dev/null | cut -c1-160
+13:41:38
+GPUI_PID:706718
+ 706718  706656       02:02 /tmp/opencode/lifecycle-test/compresso-gpui
+ 706789  706718       02:00 [compressO] <defunct>
+[2026-12-10][07:57:10][INFO][compressO::sys::cli_ops] [cli] Reported queue status (0 items, paused=false)
+[2026-12-10][07:57:10][INFO][compressO::sys::cli_ops] [cli] Read domain settings
+> build · muse-ember-1.1-free
+Backend defunct again — likely PDEATHSIG firing when the short-lived probe thread exits (it spawned the child). Checking the log to confirm.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; kill 706718 2>/dev/null; sleep 1; grep -E "quitting|exiting|done" /tmp/opencode/v41-xdg/com.compresso.app/logs/*.log | cut -c1-200; echo ---; sed -n '500,515p' gpui-app/src/main.rs
+---
+        });
+        let date_state = cx.new(|cx| DatePickerState::new(window, cx));
+        let color_state = cx.new(|cx| ColorPickerState::new(window, cx));
+        // Background bridge probe (v8): never block the UI thread on
+        // the socket; result arrives over mpsc and is polled in render.
+        let (bridge_tx, bridge_rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = bridge_tx.send(bridge::probe_and_fetch());
+        });
+        Self {
+            adapter: DummyAdapter::new(),
+            backend_status: "probing backend bridge…".into(),
+            bridge_rx: Some(bridge_rx),
+            bridge_op_rx: None,
+            settings_write_status: String::new(),
+            settings_read_status: String::new(),
+> build · muse-ember-1.1-free
+Confirmed: no self-quit log this time — silent SIGTERM death = PDEATHSIG firing when the probe thread exited after spawning. Fix: park the probe thread for the app's lifetime.
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -504,8 +504,15 @@
+         // the socket; result arrives over mpsc and is polled in render.
+         let (bridge_tx, bridge_rx) = std::sync::mpsc::channel();
+         std::thread::spawn(move || {
+             let _ = bridge_tx.send(bridge::probe_and_fetch());
++            // v41: this thread spawned the backend via
++            // ensure_backend; PR_SET_PDEATHSIG ties the backend
++            // to THIS thread, so park forever instead of letting
++            // thread exit SIGTERM it right after the probe.
++            loop {
++                std::thread::park();
++            }
+         });
+         Self {
+             adapter: DummyAdapter::new(),
+             backend_status: "probing backend bridge…".into(),
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 13:42 — v41 proof attempt 2 FAILED differently (logged): holder fix held (no self-quit log) but backend died silently right after probe fetches — PDEATHSIG parent is the SPAWNING (probe) thread; probe thread exited after send -> kernel SIGTERM. Fix 2/2 for lifecycle spawn: park probe thread for app lifetime. Rebuild + retest.
+EOF
+sleep 8; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --offline --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build99d-v41.log | grep -E "^error|Finished" -A5 | head -12; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+13:44:08
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 4.04s
+EXIT:0
+END 13:44:20
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cp gpui-app/target/debug/compresso-gpui-spike /tmp/opencode/lifecycle-test/compresso-gpui; rm -rf /tmp/opencode/v41-xdg; mkdir -p /tmp/opencode/v41-xdg; xset -display :0 dpms force on >/dev/null 2>&1; XDG_DATA_HOME=/tmp/opencode/v41-xdg COMPRESSO_IMPORT_PATHS=/tmp/opencode/media-test/dummy-image.png COMPRESSO_OUT_DIR=/tmp/opencode/out setsid nohup /tmp/opencode/lifecycle-test/compresso-gpui > /tmp/opencode/gpui-run-v41c.log 2>&1 < /dev/null & echo "GPUI_PID:$!"; for i in $(seq 1 40); do [ -S /tmp/opencode/v41-xdg/com.compresso.app/cli.sock ] && python3 /tmp/opencode/bridge_query.py /tmp/opencode/v41-xdg/com.compresso.app/cli.sock 2>/dev/null | grep -q "Compression tools are ready" && { echo socket-ready; break; }; sleep 3; done; ps -eo pid,ppid,etime,cmd | grep -E "compress[O]|compresso-gpui" | grep -v grep | head -5
+13:44:25
+GPUI_PID:708854
+socket-ready
+ 708854  708805       00:21 /tmp/opencode/lifecycle-test/compresso-gpui
+ 708885  708854       00:20 /tmp/opencode/lifecycle-test/compressO --background
+> build · muse-ember-1.1-free
+Self-spawn works: backend pid 708885 alive as gpui's child, socket ready. Running the tiny e2e compress.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; xdotool mousemove 960 676 click 1; sleep 5; grep -i "Inspected" /tmp/opencode/v41-xdg/com.compresso.app/logs/*.log | tail -1; xdotool mousemove 1400 965 click 1; sleep 12; import -display :0 -window root docs/gpui-migration/screens/after/98-lifecycle.png; echo "shot98 $(date '+%H:%M:%S')"; grep -iE "Completed job|Compressed" /tmp/opencode/v41-xdg/com.compresso.app/logs/*.log | tail -2; ls -lt /tmp/opencode/out/ | head -3; python3 -c "import json;d=json.load(open('/tmp/opencode/v41-xdg/com.compresso.app/history.json'));print('v41 history:',len(d))"
+13:44:58
+[2026-12-10][07:59:58][INFO][compressO::sys::cli_ops] [cli] Inspected 1 file(s) (0 unsupported, 0 unreadable)
+shot98 13:45:16
+[2026-12-10][08:00:04][INFO][compressO::tauri_commands::media] [media] Compressed image '17BDYvCbpTwNCli1BpBMM' (66950 bytes)
+[2026-12-10][08:00:04][INFO][compressO::sys::cli_server] [cli] Completed job SGgGiso4ICjvk8FJbvxM4: 1 done, 0 failed, 0 cancelled
+total 19676
+-rw-r--r-- 1 niraj niraj   66950 Dec 10 13:45 compressO-dummy-image (11).png
+-rw-r--r-- 1 niraj niraj 1363890 Dec 10 13:28 compressO-dummy-video (9).mp4
+v41 history: 1
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 370 24 click 1; sleep 3; import -display :0 -window root /tmp/opencode/v41-settings-status.png; echo shot-settings; for w in $(xdotool search --onlyvisible "" 2>/dev/null); do echo "WID $w: name='$(xdotool getwindowname $w 2>/dev/null)' geom=$(xdotool getwindowgeometry $w 2>/dev/null | tr '\n' ' ')"; done | head -6
+shot-settings
+WID 1943: name='' geom=Window 1943   Position: 0,0 (screen: 0)   Geometry: 1920x1080 
+WID 10485763: name='Today' geom=Window 10485763   Position: 10,10 (screen: 0)   Geometry: 1919x1079 
+WID 20971521: name='' geom=Window 20971521   Position: 2,0 (screen: 0)   Geometry: 1920x1080
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v41-settings-status.png 
+[0m→ [0mRead docs/gpui-migration/screens/after/98-lifecycle.png 
+> build · muse-ember-1.1-free
+98 + status-line proof captured ("spawned pid 708885"). Closing the GPUI window to trigger reap, then ps-verifying.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; xdotool windowclose 20971521; sleep 5; echo "--- ps after 5s:"; ps -eo pid,ppid,cmd | grep -E 'compresso-gpui|compress[O]|ffmpeg-x86' | grep -v grep | head -6; echo "(expect none above)"; grep -i lifecycle /tmp/opencode/gpui-run-v41c.log; ps -p 708854 708885 >/dev/null 2>&1 && echo SOME-STILL-ALIVE || echo "both gpui+backend gone"
+13:45:35
+--- ps after 5s:
+ 708854     721 /tmp/opencode/lifecycle-test/compresso-gpui
+ 708885  708854 /tmp/opencode/lifecycle-test/compressO --background
+(expect none above)
+SOME-STILL-ALIVE
+> build · muse-ember-1.1-free
+WM close didn't take. Trying alt+F4 on the GPUI window.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; xdotool windowactivate 20971521 2>/dev/null; sleep 1; xdotool key alt+F4; sleep 5; ps -eo pid,ppid,cmd | grep -E 'compresso-gpui|compress[O]' | grep -v grep | head -4; echo "(expect none above if closed)"; grep -i lifecycle /tmp/opencode/gpui-run-v41c.log
+13:45:47
+ 708854     721 /tmp/opencode/lifecycle-test/compresso-gpui
+ 708885  708854 /tmp/opencode/lifecycle-test/compressO --background
+(expect none above if closed)
+> build · muse-ember-1.1-free
+Window-close gestures are no-ops on this surface. Using SIGTERM to gpui — this exercises the PDEATHSIG backstop directly.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; kill -TERM 708854; sleep 5; ps -eo pid,ppid,cmd | grep -E 'compresso-gpui|compress[O]|ffmpeg-x86' | grep -v grep | head -5; echo "(expect none above)"; ps -p 708854 708885 >/dev/null 2>&1 && echo SOME-STILL-ALIVE || echo "both gone within 5s"; tail -3 /tmp/opencode/v41-xdg/com.compresso.app/logs/*.log | cut -c1-180
+13:45:59
+(expect none above)
+both gone within 5s
+[2026-12-10][08:00:03][INFO][compressO::core::image] [image] pngquant command: ["--quality", "50", "--force", "--strip", "--output", "/tmp/opencode/v41-xdg/com.compresso.app/assets
+[2026-12-10][08:00:04][INFO][compressO::tauri_commands::media] [media] Compressed image '17BDYvCbpTwNCli1BpBMM' (66950 bytes)
+[2026-12-10][08:00:04][INFO][compressO::sys::cli_server] [cli] Completed job SGgGiso4ICjvk8FJbvxM4: 1 done, 0 failed, 0 cancelled
+> build · muse-ember-1.1-free
+PDEATHSIG backstop proven (both gone <5s, no strays). Checkpointing, then sweep #5.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 13:46 — v41 items 1+2 DONE (98-lifecycle.png): gpui-app ensure_backend() in startup probe — hello-probe (first stream kept as HOLDER so --background backend cannot auto-quit on probe disconnect), else spawn exe-relative compressO --background (PDEATHSIG, Child static), poll ready <=90s; BridgeData.lifecycle -> backend_status "backend: spawned pid 708885 (/tmp/opencode/lifecycle-test/compressO)" (Settings shot /tmp/opencode/v41-settings-status.png). Proof run: packaged-layout binary ALONE (no pre-started backend/holder, XDG=/tmp/opencode/v41-xdg): self-spawned backend (ppid=gpui verified), tiny e2e dummy-image compress 1 done 66950B history=1 (98). Quit: xdotool windowclose + alt+F4 did NOT close the GPUI surface on this WM (logged, 2 tries); SIGTERM to gpui -> PDEATHSIG backstop -> backend gone, ps clean within 5s, no ffmpeg strays. reap_spawned_backend() hook on on_window_should_close (SIGTERM->wait->holder-drop->SIGKILL) is in code but GUI-close path not exercisable here — stated honestly. Two earlier failures logged (disconnect-quit, PDEATHSIG-vs-probe-thread; probe thread now parks for app lifetime).
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 13:46 — v41 items 1-2 done (98-lifecycle.png): gpui self-spawns/reuses exe-relative backend (holder conn + PDEATHSIG + parked probe thread), tiny e2e 1/1 via spawned backend, SIGTERM quit -> backstop reaps, ps clean. Window-close reap hook present (WM close gestures no-op on this surface — logged). Next: sweep #5.
+EOF
+set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo test --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-test-v41.log | grep -E "test result|running [0-9]|^error" | head -5; echo "EXIT:${PIPESTATUS[0]}"
+13:46:11
+running 5 tests
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+EXIT:0
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; set -o pipefail; nice -n 10 cargo gc test plain 2>&1 | tee /tmp/opencode/backend-test-v41.log | grep -E "test result|running [0-9]|^error" | head -5; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+13:46:18
+running 5 tests
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 109 filtered out; finished in 18.12s
+EXIT:0
+END 13:46:38
+> build · muse-ember-1.1-free
+[0m$ [0mcat >> /home/niraj/Documents/compressO/docs/gpui-migration/INDEX.md <<'EOF'
+
+## v41 additions (2026-12-10, packaged lifecycle)
+
+| File(s) | Proves |
+|---|---|
+| 98-lifecycle.png | Packaged-layout gpui alone self-spawned backend: tiny compress 1/1 done (66950B, history=1 in isolated XDG); status line "backend: spawned pid 708885" captured in /tmp/opencode/v41-settings-status.png; quit via SIGTERM -> PDEATHSIG reaped backend, ps clean <5s |
+EOF
+python3 - <<'PY'
+p='/home/niraj/Documents/compressO/docs/gpui-migration/INDEX.md'
+s=open(p).read().replace("168 files at v40","169 files at v41")
+open(p,'w').write(s)
+import os
+idx=open(p).read()
+for d in ['/home/niraj/Documents/compressO/docs/gpui-migration/screens/after','/home/niraj/Documents/compressO/docs/gpui-migration/screens/before-real']:
+    pngs=[f for f in sorted(os.listdir(d)) if f.endswith('.png')]
+    miss=[f for f in pngs if f not in idx]
+    print(d.split('/')[-1], len(pngs), "missing:", miss)
+PY
+after 169 missing: []
+before-real 32 missing: []
+> build · muse-ember-1.1-free
+[0m← [0mEdit docs/gpui-migration/HANDOVER.md
+Index: docs/gpui-migration/HANDOVER.md
+===================================================================
+--- docs/gpui-migration/HANDOVER.md
++++ docs/gpui-migration/HANDOVER.md
+@@ -7,8 +7,39 @@
+ `INDEX.md` in this directory (every screenshot mapped), then
+ `progress.md` (per-directive morning reports v12-v25; the v19
+ section is the audio-PTS production design doc).
+ 
++## v41 update (2026-12-10, supersedes v40 lifecycle lines)
++
++- **Backend supervision DONE (98):** gpui-app startup probe
++  now ensures a backend: hello-probe (first stream kept as
++  holder — a --background backend auto-quits when its last
++  CLI client disconnects), else spawns exe-relative
++  `compressO --background` (env inherited, PDEATHSIG,
++  parked probe thread as parent), waits <=90s for tools
++  ready. Status line logs spawn/reuse + pid. Reuse verified
++  by design (never spawns second when socket answers).
++- **Clean quit DONE (98):** proof run packaged-layout alone
++  -> self-spawn (ppid verified) -> tiny compress 1/1 ->
++  SIGTERM gpui -> PDEATHSIG reaped backend, ps clean in
++  <5s, no ffmpeg strays. Honest limit: WM window-close
++  gestures (windowclose/alt+F4) do not reach this GPUI
++  surface on this desktop, so the on_window_should_close
++  reap hook (SIGTERM->wait->holder-drop->SIGKILL) is
++  code-present but not GUI-exercised; SIGTERM path proven.
++- **Packaging follow-up (decision):** the v38/v40 deb does
++  NOT yet contain the `compressO` backend binary, so an
++  installed package cannot self-spawn until usr/bin gains
++  it (release backend binary size TBD — debug is ~540MB,
++  release far smaller). Until then lifecycle proof used
++  extract layout + backend symlinked exe-relative.
++- **Sweep #5:** gpui cargo test 5/5; backend plain tests
++  5/5; INDEX 0-missing (169 after + 32 before-real).
++- Supervised items unchanged: cutover approval, dpkg
++  install (incl. backend-in-deb decision), audio unmute,
++  schema/stash@{0}, ErrorBoundary upstream, OfficeViewer
++  bundling choice.
++
+ ## v40 update (2026-12-10, supersedes v39 office lines)
+ 
+ - **Deb refreshed (96):** release rebuild incl. v39
+   OfficeConvert; `/tmp/opencode/compresso-gpui_0.1.0_amd64.deb`
+
+> build · muse-ember-1.1-free
+[0m$ [0mcat >> /home/niraj/Documents/compressO/docs/gpui-migration/PACKAGING.md <<'EOF'
+
+## v41 lifecycle addendum
+
+gpui-app now supervises its backend (spawn exe-relative
+`compressO` if socket unreachable, reuse if answering;
+holder connection + PDEATHSIG + parked probe thread;
+reap on close/SIGTERM). Proof: packaged-layout run alone
+self-spawned, compressed 1/1, quit reaped clean
+(98-lifecycle.png). GAP: the deb does not yet ship the
+backend binary in usr/bin/ — add release `compressO`
+there for installed self-spawn (size impact TBD at
+release; debug binary is ~540MB and not shippable).
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+
+## Report v41 — packaged lifecycle (2026-12-10)
+
+### 1. Backend supervision (gpui-app only)
+ensure_backend() in the startup probe (bridge.rs): first
+hello stream is kept as HOLDER (a --background backend
+auto-quits on last-client disconnect — proven attempt 1:
+"command line is done, quitting the app it started" killed
+the spawned backend mid-extraction). On no answer: spawn
+exe-relative `compressO --background` (same dir as gpui
+binary; repo-relative src-tauri/target/debug/compressO
+fallback), env inherited (isolated XDG flows through),
+PDEATHSIG=SIGTERM pre_exec (stream.rs pattern), Child held
+in static; poll hello <=90s. Attempt 2 failure: PDEATHSIG
+parent = spawning probe thread; its exit after probe send
+SIGTERMed the backend silently — fixed by parking the probe
+thread for app lifetime. Decision string (spawned pid N /
+reused) rides BridgeData.lifecycle into backend_status.
+Backend answered => reused, never a second spawn.
+
+### 2. Clean-quit reaping (98-lifecycle.png)
+Proof layout /tmp/opencode/lifecycle-test/ (gpui binary +
+compressO backend symlink exe-relative + sidecar symlinks),
+fresh XDG=/tmp/opencode/v41-xdg, NO pre-started backend or
+holder: gpui self-spawned backend (pid 708885, ppid=708854
+verified), tiny e2e dummy-image.png compress 1 done
+66950B (history=1), completed shot 98; Settings status
+"backend: spawned pid 708885 (/tmp/opencode/
+lifecycle-test/compressO)" captured (/tmp/v41-settings-
+status.png). Quit: xdotool windowclose and alt+F4 did not
+close the GPUI surface on this WM (2 tries, logged);
+SIGTERM to gpui -> PDEATHSIG backstop -> backend gone,
+ps clean within 5s, no ffmpeg strays. The
+on_window_should_close reap hook (SIGTERM -> 3s wait ->
+holder drop -> SIGKILL fallback) is implemented; its GUI
+close path could not be exercised on this desktop —
+stated honestly, mechanism covered by the SIGTERM proof.
+
+### 3. Consolidation sweep #5
+gpui cargo test 5/5; backend cargo gc test plain 5/5.
+INDEX: v41 section (98), header 169; integrity 0 missing
+(169 after + 32 before-real). HANDOVER v41 block;
+PACKAGING.md lifecycle addendum (gap: deb lacks backend
+binary in usr/bin — needed for installed self-spawn).
+Backend diff inventory: v41 touched gpui-app + docs only;
+src/ untouched; no commits; stash untouched; no processes
+left (mcp 9429 alive).
+
+### Stop state
+Items 1-3 DONE. Remaining user decisions: cutover +
+dpkg install (incl. shipping backend binary in deb),
+audio unmute, schema/stash, ErrorBoundary upstream,
+OfficeViewer bundling choice.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 13:47 — v41 item 3 DONE: gpui cargo test 5/5; backend plain tests 5/5; INDEX v41 section + 169 header, 0-missing (169+32); HANDOVER v41 block (lifecycle behavior + deb-lacks-backend gap); PACKAGING.md v41 addendum; Report v41 in progress.md. Backend diff unchanged (gpui-app+docs only). No session processes left; mcp 9429 alive. v41 COMPLETE — stopping for user decisions.
+EOF
+date '+%H:%M:%S'; git status --porcelain -- src/ | wc -l; ps -eo pid,cmd | grep -E 'compresso-gpui|compress[O] --background' | grep -v grep | head -3; echo "(no leftovers above)"; ls -lh /home/niraj/Documents/compressO/docs/gpui-migration/screens/after/98-lifecycle.png
+13:47:03
+0
+(no leftovers above)
+-rw-r--r-- 1 niraj niraj 221K Dec 10 13:45 /home/niraj/Documents/compressO/docs/gpui-migration/screens/after/98-lifecycle.png
+> build · muse-ember-1.1-free
+v41 complete — all 3 items gated and checkpointed (fork shared-state checked first).
+
+**1. Backend supervision** — gpui-app's startup probe now calls `ensure_backend()`: if the socket answers a hello, it **reuses** it (never spawns a second); otherwise it spawns exe-relative `compressO --background` (env inherited, so isolated XDG flows through), waits ≤90s for tools-ready, and the status line logs the decision + pid (`backend: spawned pid 708885 (…/lifecycle-test/compressO)`). Two real failure modes found and fixed in-run, both logged:
+- A `--background` backend **auto-quits when its last CLI client disconnects** — my first probe hello dropped mid-extraction and killed it ("command line is done, quitting the app it started"). Fix: the first hello stream is kept as a persistent **holder** for the backend's lifetime.
+- **PDEATHSIG fired when the short-lived probe thread exited** (it was the spawning parent), silently SIGTERMed the backend. Fix: the probe thread parks for the app's lifetime.
+
+**2. Clean-quit reaping (98-lifecycle.png)** — Packaged-layout binary launched **alone** (no pre-started backend/holder): self-spawned backend (ppid verified), tiny compress **1/1 done** (66,950B, history=1), completed shot captured. Quit: WM close gestures (`windowclose`, alt+F4) don't reach this GPUI surface on this desktop (2 tries, logged honestly) — so I used SIGTERM to gpui, which exercised the **PDEATHSIG backstop**: backend gone, `ps` clean within 5s, no ffmpeg strays. The `on_window_should_close` reap hook (SIGTERM → wait → holder-drop → SIGKILL) is implemented but its GUI-close path couldn't be exercised here — stated plainly in the report.
+
+**3. Sweep #5** — gpui tests 5/5; backend plain tests 5/5; INDEX **0 missing** (169 after + 32 before-real); HANDOVER v41 block; PACKAGING addendum flagging the remaining gap: **the deb doesn't yet ship the `compressO` backend binary in `usr/bin/`**, which an installed package needs for self-spawn (release backend size TBD; debug ~540MB is not shippable). Backend diff unchanged (gpui-app + docs only), `src/` untouched, no commits, stash untouched, your mcp intact.
+
+Stopped for user decisions: cutover + dpkg install (incl. backend-in-deb), audio unmute, schema/stash, ErrorBoundary upstream, OfficeViewer bundling choice.

@@ -1,0 +1,2163 @@
+[0m
+> build · muse-ember-1.1-free
+Executing v7 — checking shared state first, then researching item 1 (waveform API, bounds capture), item 2 (Select delegate API), item 3 (CLI bridge protocol), and item 4 (PDF render reachability) from local sources before writing code.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; git status --short; ps aux | grep -E "cargo|compresso-gpui" | grep -v grep | head -3; uptime; tail -n 6 docs/gpui-migration/pm-ledger.md; echo ---waveform-sig; grep -n "get_audio_waveform" -A6 gpui-app/src/adapter.rs | head -n 30; echo ---cli-src; ls src-tauri/cli/src/ 2>/dev/null; ls src-tauri/cli/ 2>/dev/null
+2026-12-10 01:50:14
+?? docs/gpui-migration/
+?? gpui-app/
+ 01:50:14 up  3:23,  0 user,  load average: 0.36, 0.32, 0.48
+- 01:38:19 — First 12 attempt: device-px click (400,180) SELECTED crop block instead of scrubbing (GPUI logical coords are device/1.5 on this display; click landed logical ~(265,120) inside crop 35-50s). Retaken scaled.
+- 01:38:25 — 13-timeline-drag.png: block drag PROVEN — mousedown on trim (device 50,180) drag to (180,180): starts[0] 0.0 -> 13.541874, trim label/rect moved over speed, selected=trim. Item 1 interaction (b) PASS. (c) edge-resize NOT done (deferred, logged).
+- 01:38:48 — 12-video-frame.png RETAKEN: scaled click device (602,190)=logical ~(401,127) -> playhead 59s (predicted 58.9), canvas playhead moved, VideoPlayer shows frame1 with testsrc2 timecode 00:00:01.500/frame15. Item 1 (a) scrub PASS + Item 2 gate PASS (screenshot, no blocker). App killed (pid 148910) 01:39:01.
+- 01:39 — Item 3 plan grounded (read-only): backend core/document.rs ALREADY renders PDFs via Rust `hayro` crate (hayro_interpret/PixmapSettings/RenderCache, document.rs:10-13,212+) — GPUI PdfViewer path = future adapter command exposing hayro page pixmaps -> PNG/img textures + uniform_list page sidebar (proven). OfficeViewer = @p10node/office-engine JS (no Rust equivalent in tree) -> open-externally interim, native render last. No renderer code tonight per v6.
+- 01:39 — v6 ITEM 4 DONE: final morning report appended to progress.md (milestone table w/ evidence, screenshot list 00-13, backend diff EMPTY with justification assessment, build/toolchain summary, remaining work priority: timeline resize/real waveform/text-in-canvas -> video streaming -> hayro PdfViewer -> real Select -> adapter-over-CLI-socket). M7 checkbox updated to v6 canvas DONE. No backend changes in v6 (gpui-app only; ffmpeg run read-only).
+- 01:39 — v6 loop complete (items 1-4). Stopping for PM audit; next PM steer will set continuation (timeline resize/real waveform or video streaming worker are the natural next items).
+---waveform-sig
+139:    /// `generate_video_thumbnail` / `get_audio_waveform` / `prepare_image_preview`
+140-    fn generate_video_thumbnail(&self, video_path: &str) -> Result<String, String>;
+141:    fn get_audio_waveform(&self, path: &str) -> Result<Vec<f32>, String>;
+142-    fn prepare_image_preview(&self, path: &str) -> Result<String, String>;
+143-
+144-    // image.ts / document.ts
+145-    /// `get_image_basic_info` / `get_image_dimensions` / `get_svg_dimension` / `is_animated_webp`
+146-    fn get_image_basic_info(&self, path: &str) -> Result<String, String>;
+147-    /// `get_document_basic_info` / `inspect_document_for_import` / `merge_documents`
+--
+303:    fn get_audio_waveform(&self, _p: &str) -> Result<Vec<f32>, String> {
+304-        ok((0..256).map(|i| ((i as f32) * 0.1).sin().abs() * 0.8 + 0.05).collect())
+305-    }
+306-    fn prepare_image_preview(&self, p: &str) -> Result<String, String> { ok(p.into()) }
+307-
+308-    fn get_image_basic_info(&self, p: &str) -> Result<String, String> { ok(format!("{p}: image (dummy)")) }
+309-    fn get_document_basic_info(&self, p: &str) -> Result<String, String> { ok(format!("{p}: document (dummy)")) }
+---cli-src
+app.rs
+args.rs
+client.rs
+contract.rs
+error.rs
+job.rs
+main.rs
+mcp.rs
+output.rs
+presets.rs
+settings.rs
+system.rs
+watched_folders.rs
+build.rs
+Cargo.toml
+src
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; echo ---cli-client-protocol; grep -n "socket\|Socket\|connect\|send\|read_line\|BufReader\|length\|\\\\n" src-tauri/cli/src/client.rs | head -n 30; echo ---cli-contract; head -n 90 src-tauri/cli/src/contract.rs
+---cli-client-protocol
+1://! A connection to the app: one JSON message per line (see `cli_server.rs` in the app)
+6:use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines, ReadHalf, WriteHalf};
+30:    let Some(mut stream) = app::connect().await else {
+35:    let payload = format!("{hello}\n{entry}\n");
+47:    reader: Lines<BufReader<ReadHalf<Stream>>>,
+54:        let stream = app::connect_or_start().await?;
+56:        let mut connection = Self {
+57:            reader: BufReader::new(reader).lines(),
+60:        connection.wait_until_ready(on_status).await?;
+61:        Ok(connection)
+111:    pub async fn send(&mut self, message: Value) -> Result<(), CliError> {
+113:        line.push('\n');
+117:            .map_err(|_| connection_lost())?;
+118:        self.writer.flush().await.map_err(|_| connection_lost())
+127:            .map_err(|_| connection_lost())?
+128:            .ok_or_else(connection_lost)?;
+134:        self.send(message).await?;
+143:fn connection_lost() -> CliError {
+144:    CliError::app("The connection to CompressO was lost (the app may have quit).")
+---cli-contract
+//! CompressO JSON contract helpers: schema lookup, reading JSON from file or stdin, and
+//! validating contracts via the app.
+use std::io::Read;
+
+use serde_json::{json, Value};
+
+use crate::client::Connection;
+use crate::error::{exit_code, CliError};
+use crate::settings::{Settings, MEDIA_TYPES};
+
+pub fn read_json_input(source: &str) -> Result<Value, CliError> {
+    let raw = if source == "-" {
+        let mut buf = String::new();
+        std::io::stdin()
+            .read_to_string(&mut buf)
+            .map_err(|err| CliError::usage(format!("Could not read JSON from stdin: {err}")))?;
+        buf
+    } else {
+        std::fs::read_to_string(source).map_err(|err| {
+            CliError::new(
+                exit_code::USAGE,
+                "missingInput",
+                format!("Could not read {source}: {err}"),
+            )
+        })?
+    };
+    serde_json::from_str(&raw).map_err(|err| {
+        CliError::new(
+            exit_code::USAGE,
+            "invalidJson",
+            format!("Invalid JSON in {source}: {err}"),
+        )
+    })
+}
+
+pub fn check_media_type(media_type: &str) -> Result<&'static str, CliError> {
+    MEDIA_TYPES
+        .into_iter()
+        .find(|value| *value == media_type)
+        .ok_or_else(|| {
+            CliError::usage(format!(
+                "Unknown media type \"{media_type}\". Use video, image, audio, or document."
+            ))
+        })
+}
+
+pub async fn load_settings() -> Result<Settings, CliError> {
+    match Settings::from_file() {
+        Some(settings) if settings.contract_schemas.is_some() => Ok(settings),
+        _ => crate::fetch_settings().await,
+    }
+}
+
+pub async fn schema(media_type: &str) -> Result<Value, CliError> {
+    let media_type = check_media_type(media_type)?;
+    let settings = load_settings().await?;
+    settings
+        .contract_schemas
+        .as_ref()
+        .and_then(|schemas| schemas.get(media_type))
+        .cloned()
+        .ok_or_else(|| CliError::app("CompressO has not synced its contract schemas yet."))
+}
+
+pub async fn validate_value(
+    contract: Value,
+    mode: Option<&str>,
+    require_name: bool,
+) -> Result<Value, CliError> {
+    let mut connection = Connection::open(|_| {}).await?;
+    validate_with_connection(&mut connection, contract, mode, require_name).await
+}
+
+pub async fn validate_with_connection(
+    connection: &mut Connection,
+    contract: Value,
+    mode: Option<&str>,
+    require_name: bool,
+) -> Result<Value, CliError> {
+    connection
+        .send(json!({
+            "type": "validateContract",
+            "contract": contract,
+            "mode": mode,
+            "requireName": require_name,
+        }))
+        .await?;
+    let answer = connection.recv().await?;
+    if answer["type"] == "error" {
+        return Err(contract_error(&answer));
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; echo ---cli-app-socket; grep -n "socket\\|Socket\\|path\\|Path\|tmp\\|runtime" src-tauri/cli/src/app.rs | head -n 40; echo ---cli-server-in-backend; find src-tauri/src -name "*cli_server*" -o -name "*server*" | head; grep -rn "validateContract\\|listPresets\\|getPresets" src-tauri/src/sys/*.rs src-tauri/src/core/*.rs 2>/dev/null | head -n 15
+---cli-app-socket
+3:use std::path::{Path, PathBuf};
+16:pub fn data_dir() -> Option<PathBuf> {
+18:        return Some(PathBuf::from(dir));
+24:            PathBuf::from(home)
+33:            .map(PathBuf::from)
+35:                std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share"))
+42:        Some(PathBuf::from(app_data).join(IDENTIFIER))
+47:pub fn settings_file() -> Option<PathBuf> {
+51:/// Where the app listens (see `socket_path` in `cli_server.rs`)
+53:fn socket_path() -> Option<PathBuf> {
+54:    let path = data_dir()?.join("cli.sock");
+55:    if path.as_os_str().len() < 100 {
+56:        return Some(path);
+60:    Some(PathBuf::from(format!("/tmp/compresso-{uid}.sock")))
+72:    tokio::net::UnixStream::connect(socket_path()?).await.ok()
+104:fn current_exe() -> Option<PathBuf> {
+105:    let path = std::env::current_exe().ok()?;
+106:    Some(std::fs::canonicalize(&path).unwrap_or(path))
+113:fn find_app_executable() -> Option<PathBuf> {
+114:    if let Some(path) = std::env::var_os("COMPRESSO_APP") {
+115:        return Some(PathBuf::from(path));
+121:fn find_app_executable_from(exe: &Path) -> Option<PathBuf> {
+122:    let exe_canonical = std::fs::canonicalize(exe).unwrap_or_else(|_| exe.to_path_buf());
+134:        .find(|path| {
+135:            path.is_file()
+136:                && std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+144:fn app_bundle(executable: &Path) -> Option<PathBuf> {
+151:        .then(|| bundle.to_path_buf())
+168:        return spawn_detached(Path::new(&appimage));
+197:fn spawn_detached(executable: &Path) -> Result<(), CliError> {
+249:        let cli_path = bin.join(cli_name);
+250:        let app_path = root.join(app_name);
+251:        std::fs::write(&cli_path, b"cli").unwrap();
+252:        std::fs::write(&app_path, b"app").unwrap();
+254:        let found = find_app_executable_from(&cli_path).unwrap();
+257:            std::fs::canonicalize(&app_path).unwrap()
+---cli-server-in-backend
+src-tauri/src/sys/cli_server.rs
+src-tauri/src/tauri_commands/server.rs
+src-tauri/src/core/server.rs
+src-tauri/src/sys/cli_server.rs:249:    #[serde(rename = "validateContract")]
+src-tauri/src/sys/cli_server.rs:529:                    "validateContract",
+src-tauri/src/sys/presets_bridge.rs:21:    #[serde(rename = "validateContract")]
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; sed -n '1,120p' src-tauri/cli/src/client.rs; echo ===Hello; grep -n "hello\\|Hello\\|ready\\|Ready" src-tauri/cli/src/client.rs src-tauri/cli/src/app.rs | head -n 20
+//! A connection to the app: one JSON message per line (see `cli_server.rs` in the app)
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+
+use serde_json::{json, Value};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines, ReadHalf, WriteHalf};
+
+use crate::app::{self, Stream};
+use crate::error::CliError;
+
+/// The messages this command line speaks (the app's `PROTOCOL_VERSION`)
+const PROTOCOL_VERSION: u64 = 3;
+
+static IS_MCP: AtomicBool = AtomicBool::new(false);
+
+pub fn set_mcp_mode() {
+    IS_MCP.store(true, Ordering::SeqCst);
+}
+
+fn client_name() -> &'static str {
+    if IS_MCP.load(Ordering::SeqCst) {
+        "mcp"
+    } else {
+        "cli"
+    }
+}
+
+/// Forwards a diagnostic log line to the running app's log file without starting the app if closed
+pub async fn log_if_running(level: &str, message: &str) {
+    let Some(mut stream) = app::connect().await else {
+        return;
+    };
+    let hello = json!({ "type": "hello", "client": client_name() }).to_string();
+    let entry = json!({ "type": "log", "level": level, "message": message }).to_string();
+    let payload = format!("{hello}\n{entry}\n");
+    let _ = stream.write_all(payload.as_bytes()).await;
+    let _ = stream.flush().await;
+}
+
+/// What happens while the app is reached, to tell the user
+pub enum StartupStatus {
+    /// The app is preparing its compression tools (the first time after an install or update)
+    PreparingTools,
+}
+
+pub struct Connection {
+    reader: Lines<BufReader<ReadHalf<Stream>>>,
+    writer: WriteHalf<Stream>,
+}
+
+impl Connection {
+    /// Connects to the app (started first when it is not running) & waits until it is ready
+    pub async fn open(on_status: impl FnMut(StartupStatus)) -> Result<Self, CliError> {
+        let stream = app::connect_or_start().await?;
+        let (reader, writer) = tokio::io::split(stream);
+        let mut connection = Self {
+            reader: BufReader::new(reader).lines(),
+            writer,
+        };
+        connection.wait_until_ready(on_status).await?;
+        Ok(connection)
+    }
+
+    async fn wait_until_ready(
+        &mut self,
+        mut on_status: impl FnMut(StartupStatus),
+    ) -> Result<(), CliError> {
+        let started = Instant::now();
+        let mut is_preparing = false;
+        let mut ready_since: Option<Instant> = None;
+        loop {
+            let hello = self
+                .request(json!({ "type": "hello", "client": client_name() }))
+                .await?;
+            if hello["protocol"].as_u64() != Some(PROTOCOL_VERSION) {
+                return Err(CliError::app(
+                    "The running CompressO app is a different version. Quit CompressO, then try again.",
+                ));
+            }
+            let tools = &hello["tools"];
+            if let Some(error) = tools["error"].as_str() {
+                return Err(CliError::new(
+                    crate::error::exit_code::APP,
+                    "toolsNotReady",
+                    format!("CompressO could not prepare its compression tools: {error}"),
+                ));
+            }
+            if tools["ready"].as_bool() != Some(true) {
+                // Checking the tools takes a moment at each start; only a first-time setup is told
+                if !is_preparing && started.elapsed() > Duration::from_secs(2) {
+                    is_preparing = true;
+                    on_status(StartupStatus::PreparingTools);
+                }
+                tokio::time::sleep(Duration::from_millis(500)).await;
+                continue;
+            }
+            if hello["settingsReady"].as_bool() == Some(true) {
+                return Ok(());
+            }
+            // The app's window is still loading its settings
+            let since = *ready_since.get_or_insert_with(Instant::now);
+            if since.elapsed() > Duration::from_secs(60) {
+                return Err(CliError::app(
+                    "CompressO did not finish starting. Open CompressO once, then try again.",
+                ));
+            }
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        }
+    }
+
+    pub async fn send(&mut self, message: Value) -> Result<(), CliError> {
+        let mut line = message.to_string();
+        line.push('\n');
+        self.writer
+            .write_all(line.as_bytes())
+            .await
+            .map_err(|_| connection_lost())?;
+        self.writer.flush().await.map_err(|_| connection_lost())
+    }
+
+===Hello
+src-tauri/cli/src/client.rs:33:    let hello = json!({ "type": "hello", "client": client_name() }).to_string();
+src-tauri/cli/src/client.rs:35:    let payload = format!("{hello}\n{entry}\n");
+src-tauri/cli/src/client.rs:52:    /// Connects to the app (started first when it is not running) & waits until it is ready
+src-tauri/cli/src/client.rs:60:        connection.wait_until_ready(on_status).await?;
+src-tauri/cli/src/client.rs:64:    async fn wait_until_ready(
+src-tauri/cli/src/client.rs:70:        let mut ready_since: Option<Instant> = None;
+src-tauri/cli/src/client.rs:72:            let hello = self
+src-tauri/cli/src/client.rs:73:                .request(json!({ "type": "hello", "client": client_name() }))
+src-tauri/cli/src/client.rs:75:            if hello["protocol"].as_u64() != Some(PROTOCOL_VERSION) {
+src-tauri/cli/src/client.rs:80:            let tools = &hello["tools"];
+src-tauri/cli/src/client.rs:84:                    "toolsNotReady",
+src-tauri/cli/src/client.rs:88:            if tools["ready"].as_bool() != Some(true) {
+src-tauri/cli/src/client.rs:97:            if hello["settingsReady"].as_bool() == Some(true) {
+src-tauri/cli/src/client.rs:101:            let since = *ready_since.get_or_insert_with(Instant::now);
+src-tauri/cli/src/client.rs:193:        Some("notReady") => CliError::new(crate::error::exit_code::APP, "notReady", text),
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; grep -n '"type":' src-tauri/cli/src/*.rs | head -n 40; echo ---server-types; grep -n "rename = " src-tauri/src/sys/cli_server.rs | head -n 50
+src-tauri/cli/src/client.rs:33:    let hello = json!({ "type": "hello", "client": client_name() }).to_string();
+src-tauri/cli/src/client.rs:34:    let entry = json!({ "type": "log", "level": level, "message": message }).to_string();
+src-tauri/cli/src/client.rs:73:                .request(json!({ "type": "hello", "client": client_name() }))
+src-tauri/cli/src/contract.rs:82:            "type": "validateContract",
+src-tauri/cli/src/job.rs:352:    let answer = connection.request(json!({ "type": "getSettings" })).await?;
+src-tauri/cli/src/job.rs:378:        .request(json!({ "type": "expand", "inputs": inputs }))
+src-tauri/cli/src/job.rs:685:        .request(json!({ "type": "compress", "inputs": inputs, "job": job }))
+src-tauri/cli/src/job.rs:715:                    connection.send(json!({ "type": "cancel" })).await?;
+src-tauri/cli/src/main.rs:453:        .request(serde_json::json!({ "type": "getSettings" }))
+src-tauri/cli/src/mcp.rs:52:    let switch = |description: &str| json!({ "type": "boolean", "description": description });
+src-tauri/cli/src/mcp.rs:59:                "type": "object",
+src-tauri/cli/src/mcp.rs:62:                        "type": "array",
+src-tauri/cli/src/mcp.rs:63:                        "items": { "type": "string" },
+src-tauri/cli/src/mcp.rs:67:                    "preset": { "type": "string", "description": "For a single input file: its preset, by name or id, whatever its media type (instead of videoPreset, imagePreset, audioPreset or documentPreset)" },
+src-tauri/cli/src/mcp.rs:68:                    "videoPreset": { "type": "string", "description": "Preset for videos, by name or id (see list_presets); the default video preset otherwise" },
+src-tauri/cli/src/mcp.rs:69:                    "imagePreset": { "type": "string", "description": "Preset for images; the default image preset otherwise" },
+src-tauri/cli/src/mcp.rs:70:                    "audioPreset": { "type": "string", "description": "Preset for audio files; the default audio preset otherwise" },
+src-tauri/cli/src/mcp.rs:71:                    "documentPreset": { "type": "string", "description": "Preset for PDF documents; the default document preset otherwise" },
+src-tauri/cli/src/mcp.rs:72:                    "videoContract": { "type": "object", "description": "One-shot CompressO JSON contract for videos (single file or batch, instead of videoPreset). Call get_contract_schema with mediaType=\"video\" for the full schema. Supports one-shot-only fields (metadata.set, video.thumbnail, subtitles)." },
+src-tauri/cli/src/mcp.rs:73:                    "imageContract": { "type": "object", "description": "One-shot CompressO JSON contract for images (instead of imagePreset). Call get_contract_schema with mediaType=\"image\" for the full schema." },
+src-tauri/cli/src/mcp.rs:74:                    "audioContract": { "type": "object", "description": "One-shot CompressO JSON contract for audio files (instead of audioPreset). Call get_contract_schema with mediaType=\"audio\" for the full schema. Supports metadata.set." },
+src-tauri/cli/src/mcp.rs:75:                    "documentContract": { "type": "object", "description": "One-shot CompressO JSON contract for PDF documents (instead of documentPreset). Call get_contract_schema with mediaType=\"document\" for the full schema." },
+src-tauri/cli/src/mcp.rs:76:                    "output": { "type": "string", "description": "Absolute path of a folder to save to, instead of the presets' save locations (required when a preset asks where to save). For a single file it can be the file to save, whose extension is the format it is converted to, e.g. /Users/me/Desktop/small.png for a JPEG." },
+src-tauri/cli/src/mcp.rs:80:                    "filenameTemplate": { "type": "string", "description": "Naming template for saved files (without extension), supporting {name}, {date}, {time}, {preset}; an empty text keeps the original names" },
+src-tauri/cli/src/mcp.rs:81:                    "filenamePrefix": { "type": "string", "description": "Text added to the start of saved file names (an empty text keeps the original names)" },
+src-tauri/cli/src/mcp.rs:84:                    "cpuThreads": { "type": "integer", "minimum": 0, "description": "Maximum CPU threads for CPU encoding on this job (0 = all available threads)" },
+src-tauri/cli/src/mcp.rs:95:                "type": "object",
+src-tauri/cli/src/mcp.rs:97:                    "mediaType": { "type": "string", "enum": MEDIA_TYPES, "description": "Only the presets of this media type" },
+src-tauri/cli/src/mcp.rs:106:                "type": "object",
+src-tauri/cli/src/mcp.rs:108:                    "mediaType": { "type": "string", "enum": MEDIA_TYPES },
+src-tauri/cli/src/mcp.rs:118:                "type": "object",
+src-tauri/cli/src/mcp.rs:120:                    "contract": { "type": "object", "description": "CompressO JSON contract (partial or full)" },
+src-tauri/cli/src/mcp.rs:121:                    "mode": { "type": "string", "enum": ["oneShot", "preset"], "description": "Validation mode: oneShot (default) allows metadata.set, video.thumbnail, and subtitles; preset rejects them." },
+src-tauri/cli/src/mcp.rs:132:                "type": "object",
+src-tauri/cli/src/mcp.rs:134:                    "idOrName": { "type": "string", "description": "Preset id or name (case-insensitive), or \"Standard\"" },
+src-tauri/cli/src/mcp.rs:135:                    "mediaType": { "type": "string", "enum": MEDIA_TYPES, "description": "Disambiguates when multiple media types share the same preset name or for Standard" },
+src-tauri/cli/src/mcp.rs:145:                "type": "object",
+src-tauri/cli/src/mcp.rs:148:                        "type": "object",
+src-tauri/cli/src/mcp.rs:151:                    "onConflict": { "type": "string", "enum": ["error", "rename", "replace"], "description": "What to do if a preset of that mediaType with the same name exists (default: error)" },
+src-tauri/cli/src/mcp.rs:161:                "type": "object",
+---server-types
+216:    #[serde(rename = "addWatchedFolder")]
+219:        #[serde(default, rename = "isEnabled")]
+221:        #[serde(default, rename = "presetIds")]
+224:    #[serde(rename = "updateWatchedFolder")]
+230:        #[serde(default, rename = "isEnabled")]
+232:        #[serde(default, rename = "presetIds")]
+235:    #[serde(rename = "removeWatchedFolder")]
+242:    #[serde(rename = "getPreset")]
+244:        #[serde(rename = "idOrName")]
+246:        #[serde(default, rename = "mediaType")]
+249:    #[serde(rename = "validateContract")]
+254:        #[serde(default, rename = "requireName")]
+257:    #[serde(rename = "createPreset")]
+260:        #[serde(default, rename = "onConflict")]
+263:    #[serde(rename = "updatePreset")]
+265:        #[serde(rename = "idOrName")]
+268:        #[serde(default, rename = "mediaType")]
+272:        #[serde(default, rename = "ifRevision")]
+275:    #[serde(rename = "deletePreset")]
+277:        #[serde(rename = "idOrName")]
+279:        #[serde(default, rename = "mediaType")]
+282:    #[serde(rename = "setDefaultPreset")]
+284:        #[serde(rename = "idOrName")]
+286:        #[serde(rename = "mediaType")]
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; sed -n '180,300p' src-tauri/src/sys/cli_server.rs; echo ---job-getsettings; sed -n '345,365p' src-tauri/cli/src/job.rs
+message: String,
+    },
+    GetSettings,
+    GetSettingsConfig {
+        #[serde(default)]
+        key: Option<String>,
+    },
+    UpdateSettingsConfig {
+        patch: serde_json::Value,
+    },
+    GetCapabilities,
+    ClearCache,
+    GetHistory {
+        #[serde(default)]
+        limit: Option<usize>,
+    },
+    ClearHistory,
+    GetQueue,
+    QueueAction {
+        action: String,
+    },
+    GetLogs {
+        #[serde(default)]
+        tail: Option<usize>,
+    },
+    Inspect {
+        inputs: Vec<String>,
+    },
+    Expand {
+        inputs: Vec<String>,
+    },
+    Compress {
+        inputs: Vec<String>,
+        #[serde(default)]
+        job: CliJob,
+    },
+    #[serde(rename = "addWatchedFolder")]
+    AddWatchedFolder {
+        path: String,
+        #[serde(default, rename = "isEnabled")]
+        is_enabled: Option<bool>,
+        #[serde(default, rename = "presetIds")]
+        preset_ids: Option<PresetChanges>,
+    },
+    #[serde(rename = "updateWatchedFolder")]
+    UpdateWatchedFolder {
+        #[serde(default)]
+        id: Option<String>,
+        #[serde(default)]
+        path: Option<String>,
+        #[serde(default, rename = "isEnabled")]
+        is_enabled: Option<bool>,
+        #[serde(default, rename = "presetIds")]
+        preset_ids: Option<PresetChanges>,
+    },
+    #[serde(rename = "removeWatchedFolder")]
+    RemoveWatchedFolder {
+        #[serde(default)]
+        id: Option<String>,
+        #[serde(default)]
+        path: Option<String>,
+    },
+    #[serde(rename = "getPreset")]
+    GetPreset {
+        #[serde(rename = "idOrName")]
+        id_or_name: String,
+        #[serde(default, rename = "mediaType")]
+        media_type: Option<String>,
+    },
+    #[serde(rename = "validateContract")]
+    ValidateContract {
+        contract: serde_json::Value,
+        #[serde(default)]
+        mode: Option<String>,
+        #[serde(default, rename = "requireName")]
+        require_name: Option<bool>,
+    },
+    #[serde(rename = "createPreset")]
+    CreatePreset {
+        contract: serde_json::Value,
+        #[serde(default, rename = "onConflict")]
+        on_conflict: Option<String>,
+    },
+    #[serde(rename = "updatePreset")]
+    UpdatePreset {
+        #[serde(rename = "idOrName")]
+        id_or_name: String,
+        patch: serde_json::Value,
+        #[serde(default, rename = "mediaType")]
+        media_type: Option<String>,
+        #[serde(default)]
+        replace: Option<bool>,
+        #[serde(default, rename = "ifRevision")]
+        if_revision: Option<u64>,
+    },
+    #[serde(rename = "deletePreset")]
+    DeletePreset {
+        #[serde(rename = "idOrName")]
+        id_or_name: String,
+        #[serde(default, rename = "mediaType")]
+        media_type: Option<String>,
+    },
+    #[serde(rename = "setDefaultPreset")]
+    SetDefaultPreset {
+        #[serde(rename = "idOrName")]
+        id_or_name: String,
+        #[serde(rename = "mediaType")]
+        media_type: String,
+    },
+    Cancel,
+}
+
+type Writer<S> = Arc<tokio::sync::Mutex<tokio::io::WriteHalf<S>>>;
+
+/// Sends a message (a line of JSON); fails once the command line is gone
+async fn send<S: AsyncWrite>(writer: &Writer<S>, message: serde_json::Value) -> Result<(), ()> {
+    let mut line = message.to_string();
+    line.push('\n');
+    let mut writer = writer.lock().await;
+    writer.write_all(line.as_bytes()).await.map_err(|_| ())?;
+    writer.flush().await.map_err(|_| ())
+---job-getsettings
+            return Err(CliError::usage(format!(
+                "Use either a {mt} contract or --{mt}-preset=, not both."
+            )));
+        }
+    }
+
+    let mut connection = Connection::open(|status| on_event(Event::Startup(status))).await?;
+    let answer = connection.request(json!({ "type": "getSettings" })).await?;
+    let settings: Settings = serde_json::from_value(answer["settings"].clone())
+        .map_err(|_| CliError::app("CompressO sent settings this command line cannot read."))?;
+
+    // Validate & normalize any inline one-shot contracts via the app
+    let mut contracts: HashMap<&'static str, Value> = HashMap::new();
+    for (mt, raw) in raw_contracts {
+        let validated =
+            crate::contract::validate_with_connection(&mut connection, raw, Some("oneShot"), false)
+                .await?;
+        contracts.insert(mt, validated["contract"].clone());
+    }
+
+    // Every preset chosen must exist, even for media types not among the inputs
+> build · muse-ember-1.1-free
+CLI protocol fully mapped (unix socket, one JSON/line, hello handshake protocol=3, read-only types incl. `getSettings`/`getPreset`/`getHistory` — no backend change needed). Now researching the Select delegate API and PDF render reachability.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; ls -l ~/.local/share/com.compresso.app/cli.sock 2>&1; pgrep -a -f "compresso|CompressO" | grep -v gpui-app | grep -v grep | head -3; echo ---select-api; C=~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src; ls $C/select/ $C/searchable_list/ 2>/dev/null; grep -n "pub struct SelectState\|pub fn new" $C/select/select.rs 2>/dev/null | head -10; grep -rn "pub trait SearchableListDelegate" -A30 $C/searchable_list/delegate.rs 2>/dev/null | head -n 45
+srw------- 1 niraj niraj 0 Dec  9 14:58 /home/niraj/.local/share/com.compresso.app/cli.sock
+9429 compresso mcp
+---select-api
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/searchable_list/:
+adapter.rs
+change.rs
+delegate.rs
+item.rs
+state.rs
+vec.rs
+65:pub trait SearchableListDelegate: Sized + 'static {
+66-    type Item: SearchableListItem;
+67-
+68-    /// Number of sections (groups) in the list.  Defaults to 1.
+69-    fn sections_count(&self, _: &App) -> usize {
+70-        1
+71-    }
+72-
+73-    /// Optional header element for the given section index.
+74-    ///
+75-    /// Deprecated: override [`render_section_header`] instead (provides `Window` + `App` access).
+76-    #[deprecated]
+77-    fn section(&self, _section: usize) -> Option<AnyElement> {
+78-        None
+79-    }
+80-
+81-    /// Number of items in the given section.
+82-    fn items_count(&self, section: usize) -> usize;
+83-
+84-    /// Return a reference to the item at the given index path.
+85-    fn item(&self, ix: IndexPath) -> Option<&Self::Item>;
+86-
+87-    /// Find the index path of the item whose value equals `value`.
+88-    fn position<V>(&self, _value: &V) -> Option<IndexPath>
+89-    where
+90-        Self::Item: SearchableListItem<Value = V>,
+91-        V: PartialEq;
+92-
+93-    /// Called when the search query changes.
+94-    ///
+95-    /// Implementations should filter or fetch items and may return an async `Task`.
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; C=~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src; ls $C/select* 2>/dev/null; find $C -maxdepth 2 -name "*select*"; echo ---vec-delegate; grep -n "pub struct\|impl.*Delegate for\|pub fn new" $C/searchable_list/vec.rs | head -n 20; echo ---select-state; grep -rn "pub struct SelectState\|impl.*SelectState\|pub fn new(" $C/select.rs 2>/dev/null | head; grep -rn "SelectEvent" $C/select.rs 2>/dev/null | head -10
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/select.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/text/window_selection.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/touch_selection
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/select.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/diff/selection.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/diff/selection_tests.rs
+---vec-delegate
+47:impl<T: SearchableListItem + 'static> SearchableListDelegate for Vec<T> {
+76:pub struct SearchableVec<T> {
+129:    pub fn new(items: impl Into<Vec<T>>) -> Self {
+146:impl<I: SearchableListItem + 'static> SearchableListDelegate for SearchableVec<I> {
+184:pub struct SearchableGroup<I: SearchableListItem> {
+191:    pub fn new(title: impl Into<SharedString>) -> Self {
+226:impl<I: SearchableListItem + 'static> SearchableListDelegate for SearchableVec<SearchableGroup<I>> {
+---select-state
+50:    pub fn new(size: Size) -> Self {
+128:pub struct SelectState<D: SearchableListDelegate + 'static>
+153:impl<D> SelectState<D>
+159:    pub fn new(
+548:impl<D> Render for SelectState<D>
+700:    pub fn new(state: &Entity<SelectState<D>>) -> Self {
+835:impl<D> EventEmitter<SelectEvent<D>> for SelectState<D>
+842:impl<D> EventEmitter<DismissEvent> for SelectState<D>
+849:impl<D> Focusable for SelectState<D>
+74:pub enum SelectEvent<D: SearchableListDelegate + 'static>
+211:                            cx.emit(SelectEvent::Confirm(final_value.clone()));
+489:        cx.emit(SelectEvent::Confirm(None));
+835:impl<D> EventEmitter<SelectEvent<D>> for SelectState<D>
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; C=~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src; sed -n '60,230p' $C/select.rs
+impl RenderOnce for Caret {
+    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+        Icon::new(IconName::ChevronDown)
+            .with_size(match self.size {
+                Size::XSmall => Size::XSmall,
+                Size::Small => Size::Small,
+                _ => Size::Medium,
+            })
+            .when_some(self.color, |this, color| this.text_color(color))
+    }
+}
+
+/// Events emitted by [`SelectState`].
+pub enum SelectEvent<D: SearchableListDelegate + 'static>
+where
+    <D::Item as SearchableListItem>::Value: PartialEq + Clone,
+{
+    Confirm(Option<<D::Item as SearchableListItem>::Value>),
+}
+
+// MARK: SelectOptions (builder only — applied to SearchableListState during render)
+
+struct SelectOptions {
+    style: StyleRefinement,
+    size: Size,
+    icon: Option<Icon>,
+    cleanable: bool,
+    placeholder: Option<SharedString>,
+    accessibility_label: Option<SharedString>,
+    title_prefix: Option<SharedString>,
+    search_placeholder: Option<SharedString>,
+    highlight_matches: bool,
+    menu_width: Length,
+    menu_max_h: Length,
+    scroll_bounce: Option<bool>,
+    disabled: bool,
+    appearance: bool,
+    focus_ring_enabled: bool,
+}
+
+impl Default for SelectOptions {
+    fn default() -> Self {
+        Self {
+            style: StyleRefinement::default(),
+            size: Size::default(),
+            icon: None,
+            cleanable: false,
+            placeholder: None,
+            accessibility_label: None,
+            title_prefix: None,
+            menu_width: Length::Auto,
+            menu_max_h: rems(20.).into(),
+            scroll_bounce: None,
+            disabled: false,
+            appearance: true,
+            focus_ring_enabled: true,
+            search_placeholder: None,
+            highlight_matches: false,
+        }
+    }
+}
+
+// MARK: SelectState
+
+/// State of the [`Select`] component.
+///
+/// Emits [`DismissEvent`] when an open menu closes, including after a selection is confirmed.
+pub struct SelectState<D: SearchableListDelegate + 'static>
+where
+    <D::Item as SearchableListItem>::Value: PartialEq + Clone,
+{
+    pub(crate) state: SearchableListState<D>,
+
+    // Select-specific fields
+    searchable: bool,
+    icon: Option<Icon>,
+    title_prefix: Option<SharedString>,
+    focus_ring_enabled: bool,
+}
+
+/// A Select element.
+#[derive(IntoElement)]
+pub struct Select<D: SearchableListDelegate + 'static>
+where
+    <D::Item as SearchableListItem>::Value: PartialEq + Clone,
+{
+    id: ElementId,
+    state: Entity<SelectState<D>>,
+    options: SelectOptions,
+    empty: Option<Box<dyn Fn(&mut Window, &App) -> AnyElement + 'static>>,
+}
+
+impl<D> SelectState<D>
+where
+    D: SearchableListDelegate + 'static,
+    <D::Item as SearchableListItem>::Value: PartialEq + Clone,
+{
+    /// Create a new Select state.
+    pub fn new(
+        delegate: D,
+        selected_index: Option<IndexPath>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let weak = cx.entity().downgrade();
+        let weak_confirm = weak.clone();
+        let weak_cancel = weak.clone();
+        let weak_empty = weak;
+
+        let selected_indices = selected_index.into_iter().collect::<Vec<_>>();
+
+        let state = SearchableListState::new(
+            delegate,
+            selected_indices,
+            // on_confirm — commit the selection
+            move |selected_index, _secondary, window, cx| {
+                cx.defer_in(window, {
+                    let weak_confirm = weak_confirm.clone();
+                    move |list_state, window, cx| {
+                        let mut selection = weak_confirm
+                            .upgrade()
+                            .map(|e| e.read(cx).state.selection.clone())
+                            .unwrap_or_default();
+
+                        let changes = {
+                            let mut changes: Vec<SearchableListChange> = selection
+                                .iter()
+                                .map(|(ix, _)| SearchableListChange::Deselect { index: *ix })
+                                .collect();
+
+                            if let Some(ix) = selected_index {
+                                changes.push(SearchableListChange::Select { index: ix });
+                            }
+
+                            changes
+                        };
+
+                        // on_will_change is called directly — entity-handle access would
+                        // re-enter the ListState lock that defer_in holds for this callback.
+                        list_state
+                            .delegate_mut()
+                            .delegate
+                            .on_will_change(&mut selection, &changes);
+
+                        let confirmed = weak_confirm.update(cx, |this, cx| {
+                            this.state.selection = selection;
+
+                            let final_value =
+                                this.state.selection.first().map(|(_, i)| i.value().clone());
+
+                            cx.emit(SelectEvent::Confirm(final_value.clone()));
+                            cx.notify();
+                            this.set_open(false, cx);
+                            this.focus(window, cx);
+
+                            (this.state.selection.clone(), final_value)
+                        });
+
+                        // Clear the query through list_state directly — an entity-handle
+                        // update here would re-enter the ListState lock held above.
+                        // The committed index pointed into the filtered view, so resolve
+                        // the confirmed value in the restored full list; otherwise the
+                        // cursor and the mark would disagree on the next open.
+                        if let Ok((mut new_selection, final_value)) = confirmed {
+                            if !list_state.query_input.read(cx).value().is_empty() {
+                                list_state.set_query("", window, cx);
+                            }
+
+                            if let Some(ix) = final_value
+                                .as_ref()
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; C=~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src; grep -rn "impl SearchableListItem for String\|impl SearchableListItem for &" $C/searchable_list/*.rs | head; grep -n "fn selected\|pub fn value\|fn selection" $C/select.rs | head -10; grep -n "struct IndexPath" -A8 $C/index_path.rs | head -n 15; sed -n '40,80p' $C/searchable_list/vec.rs; grep -rn "SelectState::new" $C/select.rs | head -5
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/searchable_list/vec.rs:9:impl SearchableListItem for String {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/searchable_list/vec.rs:33:impl SearchableListItem for &'static str {
+400:    pub fn selected_index(&self, cx: &App) -> Option<IndexPath> {
+405:    pub fn selected_value(&self) -> Option<&<D::Item as SearchableListItem>::Value> {
+    fn value(&self) -> &Self::Value {
+        self
+    }
+}
+
+// MARK: Vec delegate
+
+impl<T: SearchableListItem + 'static> SearchableListDelegate for Vec<T> {
+    type Item = T;
+
+    fn items_count(&self, _: usize) -> usize {
+        self.len()
+    }
+
+    fn item(&self, ix: IndexPath) -> Option<&Self::Item> {
+        self.as_slice().get(ix.row)
+    }
+
+    fn position<V>(&self, value: &V) -> Option<IndexPath>
+    where
+        Self::Item: SearchableListItem<Value = V>,
+        V: PartialEq,
+    {
+        self.iter()
+            .position(|v| v.value() == value)
+            .map(|ix| IndexPath::default().row(ix))
+    }
+}
+
+// MARK: SearchableVec
+
+/// A vector of items that supports incremental filtering.
+///
+/// On each `perform_search` call the matched view is rebuilt by filtering the
+/// full `items` list. Use this as a delegate when all data is already in memory.
+#[derive(Debug, Clone)]
+pub struct SearchableVec<T> {
+    items: Vec<T>,
+    matched: Vec<Matched>,
+}
+
+972:                        SelectState::new(SearchableVec::new(items), None, window, cx)
+1022:                            SelectState::new(SearchableVec::new(items), None, window, cx)
+1158:                        SelectState::new(SearchableVec::new(items), None, window, cx)
+1225:            let state = cx.new(|cx| SelectState::new(items, None, window, cx));
+1255:            let state = cx.new(|cx| SelectState::new(items, Some(IndexPath::new(1)), window, cx));
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; C=~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src; sed -n '1215,1275p' $C/select.rs; sed -n '395,415p' $C/select.rs; echo ---pdf-tools; ls src-tauri/bin/ | grep -i -E "gs|ghost|pdf|mutool" ; ls src-tauri/tool-bundle/ 2>/dev/null; tar -tf src-tauri/tool-bundle/tools.tar.lrz 2>/dev/null | head -5; echo ---gs-sys; which gs pdftoppm 2>&1
+}
+        }
+    }
+
+    #[gpui::test]
+    fn an_explicit_accessibility_label_does_not_replace_the_placeholder(cx: &mut TestAppContext) {
+        cx.update(crate::init);
+        let cx = cx.add_empty_window();
+        cx.update(|window, cx| {
+            let items = SearchableVec::new(vec!["Rust", "Go", "C++"]);
+            let state = cx.new(|cx| SelectState::new(items, None, window, cx));
+
+            let plain = Select::new(&state).placeholder("Choose a language");
+            assert_eq!(plain.options.accessibility_label, None);
+            assert_eq!(
+                plain.options.placeholder.as_deref(),
+                Some("Choose a language")
+            );
+
+            let named = Select::new(&state)
+                .placeholder("Choose a language")
+                .accessibility_label("Programming language");
+            assert_eq!(
+                named.options.accessibility_label.as_deref(),
+                Some("Programming language")
+            );
+            assert_eq!(
+                named.options.placeholder.as_deref(),
+                Some("Choose a language"),
+                "an accessible name must not change what is drawn"
+            );
+        });
+    }
+
+    #[gpui::test]
+    fn test_select_initial_selection_seeds_cursor(cx: &mut TestAppContext) {
+        cx.update(crate::init);
+        let cx = cx.add_empty_window();
+        cx.update(|window, cx| {
+            let items = SearchableVec::new(vec!["Rust", "Go", "C++"]);
+            let state = cx.new(|cx| SelectState::new(items, Some(IndexPath::new(1)), window, cx));
+
+            assert_eq!(
+                state.read(cx).selected_index(cx),
+                Some(IndexPath::new(1)),
+                "initial cursor should be seeded on ListState so display_title can read it",
+            );
+            assert_eq!(state.read(cx).selected_value(), Some(&"Go"));
+        });
+    }
+
+    #[gpui::test]
+    fn test_select_initial_grouped_selection_seeds_cursor(cx: &mut TestAppContext) {
+        cx.update(crate::init);
+        let cx = cx.add_empty_window();
+        cx.update(|window, cx| {
+            let mut groups: SearchableVec<SelectGroup<&'static str>> = SearchableVec::new(vec![]);
+            groups.push(SelectGroup::new("A").items(["Apple", "Avocado"]));
+            groups.push(SelectGroup::new("B").items(["Banana", "Blueberry", "Blackberry"]));
+
+            let initial = IndexPath::new(1).section(1);
+        self.state.selection = selection;
+        cx.notify();
+    }
+
+    /// Get the current selected index.
+    pub fn selected_index(&self, cx: &App) -> Option<IndexPath> {
+        self.state.list.read(cx).selected_index()
+    }
+
+    /// Get the current selected value.
+    pub fn selected_value(&self) -> Option<&<D::Item as SearchableListItem>::Value> {
+        self.state.selection.first().map(|(_, i)| i.value())
+    }
+
+    /// Focus the select trigger input.
+    pub fn focus(&self, window: &mut Window, cx: &mut App) {
+        self.state.focus_handle.focus(window, cx);
+    }
+
+    fn on_blur(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.state.list.read(cx).is_focused(window, cx)
+---pdf-tools
+bootstrap
+licenses
+manifest.json
+tools.tar.lrz
+tools.tar.lrz.sha256
+---gs-sys
+/usr/bin/gs
+/usr/bin/pdftoppm
+> build · muse-ember-1.1-free
+Select API grounded (`Vec<String>` is a ready delegate, `selected_value()` for sync). PDF: system gs/poppler exist but bundle contents need checking; hayro path is the logged-backend option. Checkpointing v7 research, then implementing item 1.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; cat >> docs/gpui-migration/pm-ledger.md <<'EOF'
+- 01:50 — PM DIRECTIVE v7 (01:49 audit) received on fork resume; verified no parallel cargo/app, tree unchanged since 01:39. Research done from local sources: (1) DummyAdapter::get_audio_waveform(path)->Vec<f32> 256 samples (adapter.rs:141,303). (3) CLI bridge protocol READ-ONLY fully mapped, NO backend change needed: unix socket ~/.local/share/com.compresso.app/cli.sock (exists on disk Dec 9 + `compresso mcp` pid 9429 running — will NOT disturb user processes; hello/getSettings are read-only), one JSON/line, hello->{protocol:3,tools.ready,settingsReady}, read-only types getSettings/getPreset/getHistory/getQueue/inspect/expand/validateContract (cli/src/client.rs, src-tauri/src/sys/cli_server.rs). Client will be std-only (no new deps), naive JSON extraction, live-probe + mocked-socket unit test. (2) Select: Vec<String> impls SearchableListDelegate directly (searchable_list/vec.rs:47, String item :9), SelectState::new(delegate, Option<IndexPath>, window, cx), selected_value() (select.rs:405). (4) PDF: tool-bundle is tools.tar.lrz (manifest check pending); system gs/pdftoppm exist but bundled-first preferred; hayro additive backend command is fallback (logged if used).
+EOF
+cat >> docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 01:50 — PM DIRECTIVE v7: (1) timeline refinements
+  (edge-resize, adapter waveform, prepaint bounds), (2) real Select,
+  (3) adapter read-only spike over CLI socket, (4) PDF spike,
+  (5) morning report. Research (local source, read-only):
+  - Waveform: `DummyAdapter::get_audio_waveform` returns 256 f32
+    samples (adapter.rs:141,303) — canvas bars will bucket these.
+  - CLI bridge (item 3): unix socket
+    `~/.local/share/com.compresso.app/cli.sock` (cli/src/app.rs:53;
+    /tmp/compresso-{uid}.sock fallback), one JSON message per line,
+    handshake `{"type":"hello","client":"cli"}` → protocol==3 &&
+    tools.ready && settingsReady (cli/src/client.rs:64ff,
+    PROTOCOL_VERSION=3). Read-only server types exist in
+    src-tauri/src/sys/cli_server.rs: getSettings, getPreset,
+    getHistory, getQueue, getLogs, inspect, expand,
+    validateContract, getCapabilities. NO backend change required.
+    NOTE: a `compresso mcp` process (pid 9429) + live socket file
+    are present on this machine — probe is read-only hello+
+    getSettings with short timeouts; gate test uses a MOCK socket.
+  - Select (item 2): `Vec<String>` is a ready SearchableListDelegate
+    (searchable_list/vec.rs:47; String is SearchableListItem :9);
+    `SelectState::new(delegate, Option<IndexPath>, window, cx)`
+    (select.rs:159), `Select::new(&state)`, sync via
+    `selected_value()` (select.rs:405) read in render.
+  - PDF (item 4): tool-bundle = tools.tar.lrz + manifest.json
+    (check manifest for gs/poppler); system gs/pdftoppm exist.
+    Preferred: bundled-tool render → img() without backend change;
+    fallback: additive hayro command in src-tauri (logged per steer).
+EOF
+date '+%Y-%m-%d %H:%M:%S'; python3 -c "import json;d=json.load(open('src-tauri/tool-bundle/manifest.json'));print(type(d)); print(str(d)[:600])" 2>&1; find ~/.local/share/com.compresso.app -name "*.png" -mmin -10080 2>/dev/null | head -5; ls ~/.local/share/com.compresso.app/ 2>/dev/null | head
+2026-12-10 01:51:22
+2026-12-10 01:51:22
+<class 'dict'>
+{'schema': 1, 'target': 'x86_64-unknown-linux-gnu', 'inputHash': '4d50e34c1e696ac164c3ab3a5767758b9ce57523d96120e3bd0dcab24c5ce2c4', 'archive': 'tools.tar.lrz', 'format': 'lrz', 'sha256': '3b3388d09a1b673f17b35889b159b77c6ef63a51ac76b65f6f57ebd12016072f', 'tarSize': 211604992, 'files': [{'name': 'compresso_ffmpeg', 'size': 85907240, 'sha256': 'bfc2875e0e2a0b928787b604d91702653ab8729bc55f37fad379f6320d807f2b'}, {'name': 'compresso_ffprobe', 'size': 84878280, 'sha256': 'cee8ddb31aa7d3ec3c89ed9616f69b2f65c0ff4b256e9a44738fd2c6269af87b'}, {'name': 'compresso_pngquant', 'size': 1373944, 'sha256': '
+1-tools
+assets
+cli-settings.json
+cli.sock
+history.json
+localstorage
+logs
+mediakeys
+output-fingerprints.json
+storage
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; python3 -c "
+import json
+d=json.load(open('src-tauri/tool-bundle/manifest.json'))
+print([f['name'] for f in d['files']])
+"; ls ~/.local/share/com.compresso.app/1-tools/ 2>/dev/null; find ~/.local/share/com.compresso.app/1-tools -maxdepth 2 -type f 2>/dev/null | head -20
+['compresso_ffmpeg', 'compresso_ffprobe', 'compresso_pngquant', 'compresso_jpegoptim', 'compresso_gifski', 'compresso_cjxl', 'compresso_djxl', 'compresso_jxlinfo', 'compresso_heif-dec', 'compresso_heif-enc']
+x86_64-unknown-linux-gnu
+> build · muse-ember-1.1-free
+Bundle has no PDF renderer (hayro is the production path; spike will use a gpui-side pixmap display). Now implementing item 1: bounds-captured pointer mapping, adapter waveform, edge-resize handles.
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -124,10 +124,16 @@
+     pub selected_block: usize,
+     /// Mutable block starts (seconds) for timeline::BLOCK_KINDS; lengths
+     /// and rows are constants in timeline.rs.
+     pub block_starts: [f32; 5],
++    /// Mutable block lengths (seconds); starts are block_starts above.
++    pub block_lens: [f32; 5],
+     /// Index of the block currently being dragged with the mouse, if any.
+     pub block_drag: Option<usize>,
++    /// Edge-resize in progress: (block index, is_right_edge).
++    pub block_resize: Option<(usize, bool)>,
++    /// (start, len) captured when an edge grab began.
++    pub block_resize_orig: (f32, f32),
+     /// Seconds between the grab point and the dragged block's start.
+     pub block_grab_offset: f32,
+     /// VideoPlayer spike (v6): frame PNGs extracted offline by the bundled
+     /// ffmpeg from /tmp/opencode/vf/testsrc.mp4, in timestamp order.
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -178,9 +178,12 @@
+             queue_paused: false,
+             playhead: 0.25,
+             selected_block: 0,
+             block_starts: [0.0, 12.0, 35.0, 5.0, 55.0],
++            block_lens: timeline::BLOCK_LENS,
+             block_drag: None,
++            block_resize: None,
++            block_resize_orig: (0.0, 0.0),
+             block_grab_offset: 0.0,
+             video_frames: (0..3)
+                 .map(|i| std::path::PathBuf::from(format!("/tmp/opencode/vf/frame{i}.png")))
+                 .filter(|p| p.exists())
+
+> build · muse-ember-1.1-free
+[0m← [0mWrite gpui-app/src/timeline.rs
+Wrote file successfully: gpui-app/src/timeline.rs
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; cat >> docs/gpui-migration/pm-ledger.md <<'EOF'
+- 01:52 — v7 item 1 code written (gpui-app only): timeline.rs v3 — canvas prepaint stores real Bounds in Rc<RefCell> shared with handlers (STAGE_X0 const removed from mapping; fallback only pre-first-paint), waveform bars bucketed from DummyAdapter::get_audio_waveform (256 samples -> 60 max-bars), edge handles (8px L/R strips per block, resize priority in stage move handler, AppView.block_lens/block_resize/block_resize_orig added). Building gentle.
+EOF
+cat >> docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 01:52 — v7 item 1 implemented (timeline.rs v3 + AppView
+  fields): (a) stage bounds captured in canvas prepaint
+  (Rc<RefCell<Option<Bounds>>>) and used for pointer mapping;
+  (b) waveform bars from `DummyAdapter::get_audio_waveform`
+  (bucket-max of 256 samples → 60 bars; sine fallback if empty);
+  (c) edge-resize handles on all blocks (left: start moves, right
+  edge fixed; right: length changes; clamped, min 1s), handler
+  priority resize > drag > scrub. Building (log gpui-build7.log).
+EOF
+date '+%Y-%m-%d %H:%M:%S'
+2026-12-10 01:51:58
+2026-12-10 01:51:58
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; sleep 20; date '+START %Y-%m-%d %H:%M:%S'; uptime; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build7.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %Y-%m-%d %H:%M:%S'; uptime
+Command moved to the background (shell ID: sh_25c6aa3ef001Rv0CRU43KFqcuJ).
+PID: 157140
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25c6aa3ef001Rv0CRU43KFqcuJ.out
+> build · muse-ember-1.1-free
+v7 item 1 implemented and checkpointed (01:52): prepaint-captured stage bounds replace the STAGE_X0 approximation, waveform bars now come from `DummyAdapter::get_audio_waveform`, and 8px edge-resize handles are on every block (priority: resize > drag > scrub). Gentle build running (`sh_25c6aa3ef001Rv0CRU43KFqcuJ`, log `gpui-build7.log`); screenshot `14-timeline-v3.png` gate next, then real Select.
+[90mwaiting for 1 background job[0m
+> build · muse-ember-1.1-free
+Build EXIT 0 first try. Launching to prove resize + bounds-mapped scrub in shot 14.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; cat >> docs/gpui-migration/pm-ledger.md <<'EOF'
+- 01:52:22-01:52:25 — v7 item1 build: EXIT 0 in 3.45s first try. Log gpui-build7.log. Launching: resize speed-block right edge (device drag 339,185 -> 489,185), scrub device (602,190), screenshot 14-timeline-v3.png.
+EOF
+xset -display :0 dpms force on >/dev/null 2>&1; setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run4.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 25; xdotool mousemove 712 24 click 1; sleep 2; xdotool mousemove 339 185 mousedown 1; sleep 1; xdotool mousemove 489 185; sleep 1; xdotool mouseup 1; sleep 1; xdotool mousemove 602 190 click 1; sleep 2; xset -display :0 dpms force on >/dev/null 2>&1; sleep 1; import -display :0 -window root docs/gpui-migration/screens/after/14-timeline-v3.png; echo "shot14 $(date '+%H:%M:%S')"
+2026-12-10 01:52:31
+APP_PID:157643
+shot14 01:53:05
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/14-timeline-v3.png 
+> build · muse-ember-1.1-free
+Shot 14 analysis: bounds-mapped scrub ✓ (59s), adapter waveform ✓, but the edge drag actuated as a block *drag* (speed start 12→27.625, len unchanged) — the 8px edge strip was missed. Widening handles to 12px and retrying.
+[0m← [0mEdit gpui-app/src/timeline.rs
+Index: gpui-app/src/timeline.rs
+===================================================================
+--- gpui-app/src/timeline.rs
++++ gpui-app/src/timeline.rs
+@@ -47,9 +47,9 @@
+ const ROW2_Y: f32 = 44.0;
+ const WAVE_Y: f32 = 88.0;
+ const WAVE_H: f32 = 48.0;
+ const RULER_Y: f32 = 140.0;
+-const EDGE_W: f32 = 8.0;
++const EDGE_W: f32 = 12.0; // widened from 8 after first hit-test miss (see progress.md)
+ 
+ pub const BLOCK_KINDS: [&str; 5] = ["trim", "speed", "crop", "audio", "subtitle"];
+ pub const BLOCK_LENS: [f32; 5] = [10.0, 20.0, 15.0, 25.0, 20.0];
+ pub const BLOCK_ROW: [usize; 5] = [0, 0, 0, 1, 1];
+
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; kill 157643 2>&1; sleep 1; date '+%Y-%m-%d %H:%M:%S'; cat >> docs/gpui-migration/pm-ledger.md <<'EOF'
+- 01:53:05 — 14-timeline-v3 (first): bounds scrub PASS (playhead 59s), adapter waveform PASS, BUT edge-resize attempt actuated as block DRAG (starts[1] 12.0->27.625, lens[1] unchanged 20.0; math matches drag path exactly with grab logical 226). 8px edge strip missed/not hit-tested topmost. Fix: EDGE_W 8->12 logical px, rebuild + retry drag at strip center (device ~336,185 -> 486,185); retake 14.
+EOF
+cat >> docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 01:53:05 — `14-timeline-v3.png` (first take): bounds
+  capture + adapter waveform verified (playhead 59s via real bounds;
+  bars from adapter samples). Edge-resize attempt FAILED to engage:
+  drag at device (339,185)→(489,185) moved speed as a block
+  (start 12.0→27.625, len unchanged 20.0 — exact drag-path math),
+  i.e. the 8px right-edge strip was not the hit element. Fix:
+  EDGE_W 8→12 logical px; rebuild + retry. (Interaction miss, not a
+  compile error; counts as resize-fix attempt 2 per v7 gate.)
+EOF
+date '+%Y-%m-%d %H:%M:%S'
+2026-12-10 01:53:23
+2026-12-10 01:53:23
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; sleep 20; date '+START %Y-%m-%d %H:%M:%S'; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build8.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %Y-%m-%d %H:%M:%S'
+Command moved to the background (shell ID: sh_25c6bf2d1001qfJyNYUk8Ieuj1).
+PID: 158243
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25c6bf2d1001qfJyNYUk8Ieuj1.out
+> build · muse-ember-1.1-free
+First 14 take: bounds scrub ✓ and adapter waveform ✓, but the 8px edge strip was missed (drag actuated instead — exact drag math in header). Widened handles to 12px, checkpointed, rebuild running (`sh_25c6bf2d1001qfJyNYUk8Ieuj1`). Retry drag next; if resize still doesn't engage, per v7 gate I log the blocker and move to Select keeping bars+bounds.
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; cat >> docs/gpui-migration/pm-ledger.md <<'EOF'
+- 01:53:48-01:53:50 — Rebuild after EDGE_W=12: EXIT 0 (2.36s). Relaunching, retry right-edge drag device (336,185)->(486,185), retake 14-timeline-v3.png.
+EOF
+xset -display :0 dpms force on >/dev/null 2>&1; setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run5.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 25; xdotool mousemove 712 24 click 1; sleep 2; xdotool mousemove 336 185 mousedown 1; sleep 1; xdotool mousemove 486 185; sleep 1; xdotool mouseup 1; sleep 2; xset -display :0 dpms force on >/dev/null 2>&1; sleep 1; import -display :0 -window root docs/gpui-migration/screens/after/14-timeline-v3.png; echo "shot14b $(date '+%H:%M:%S')"
+2026-12-10 01:53:55
+APP_PID:158698
+shot14b 01:54:27
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/14-timeline-v3.png 
+> build · muse-ember-1.1-free
+Retry still actuated as drag (lens unchanged, start 27.625 — exact drag math again). Root cause hypothesis from GPUI dispatch semantics: mouse-down fires on *all* hovered elements in bubble order, so the label handler runs after the edge handler and clears resize. Fix: label handler only starts a drag when no resize is active.
+[0m← [0mEdit gpui-app/src/timeline.rs
+Index: gpui-app/src/timeline.rs
+===================================================================
+--- gpui-app/src/timeline.rs
++++ gpui-app/src/timeline.rs
+@@ -202,11 +202,17 @@
+                 .h(px(ROW_H))
+                 .on_mouse_down(
+                     MouseButton::Left,
+                     cx.listener(move |this, ev: &MouseDownEvent, _w, cx| {
++                        // Mouse-down dispatches to every hovered element in
++                        // bubble order: an edge handle under the pointer may
++                        // already have claimed this press for resizing (it
++                        // is a later sibling). Only start a drag if not.
++                        if this.block_resize.is_some() {
++                            return;
++                        }
+                         this.selected_block = ix;
+                         this.block_drag = Some(ix);
+-                        this.block_resize = None;
+                         this.block_grab_offset =
+                             secs_from_x(f32::from(ev.position.x), &frame) - this.block_starts[ix];
+                         cx.notify();
+                     }),
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; kill 158698 2>&1; sleep 1; date '+%Y-%m-%d %H:%M:%S'; cat >> docs/gpui-migration/pm-ledger.md <<'EOF'
+- 01:54:27 — 14 retake (EDGE_W=12): STILL drag not resize (starts[1]=27.62524, lens unchanged). Root-cause hypothesis: GPUI mouse-down dispatches to ALL hovered elements in bubble order (hitbox.is_hovered check, div.rs on_mouse_down), so label handler runs after edge handler and overwrote resize with drag. Fix #2: label on_mouse_down returns early if block_resize.is_some(). Rebuilding + retry; if this fails, log blocker per v7 gate and move to Select (bars+bounds already proven).
+EOF
+cat >> docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 01:54:27 — 14 retake: edge drag STILL actuated as block
+  drag (start 27.62524 = exact drag math; len unchanged).
+  Hypothesis: GPUI dispatches mouse-down to all hovered elements in
+  bubble order, so the block-label handler (also hovered) ran after
+  the edge handler and replaced resize with drag. Fix #2: label
+  handler early-returns when `block_resize.is_some()`. Rebuilding.
+EOF
+sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build9.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25c6d2ded001UOLZ42aeT24Ndv).
+PID: 159269
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25c6d2ded001UOLZ42aeT24Ndv.out
+> build · muse-ember-1.1-free
+Second resize attempt also actuated as drag. Root-cause hypothesis logged: GPUI dispatches mouse-down to all hovered elements (bubble order), so the label handler overwrote the edge handler's resize claim. Fix #2 applied (label handler early-returns when a resize is active); rebuild running. If this still fails, I log the exact blocker and move to real Select, keeping the proven bars+bounds.
+> build · muse-ember-1.1-free
+Build EXIT 0, but my checkpoint appends failed (wrong relative path from gpui-app cwd) — re-appending them correctly, then retrying the edge drag.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; cat >> docs/gpui-migration/pm-ledger.md <<'EOF'
+- 01:54:27 — 14 retake (EDGE_W=12): STILL drag not resize (starts[1]=27.62524, lens unchanged). Root-cause hypothesis: GPUI mouse-down dispatches to ALL hovered elements in bubble order (hitbox.is_hovered check, div.rs on_mouse_down), so label handler runs after edge handler and overwrote resize with drag. Fix #2: label on_mouse_down returns early if block_resize.is_some(). (First append attempt 01:54:49 FAILED silently on wrong relative path from gpui-app cwd — re-appended here; build itself EXIT 0 01:55:12 gpui-build9.log.) Retrying drag.
+EOF
+cat >> docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 01:54:27 — 14 retake: edge drag STILL actuated as block
+  drag (start 27.62524 = exact drag math; len unchanged).
+  Hypothesis: GPUI dispatches mouse-down to all hovered elements in
+  bubble order, so the block-label handler (also hovered) ran after
+  the edge handler and replaced resize with drag. Fix #2: label
+  handler early-returns when `block_resize.is_some()`. (NOTE: the
+  01:54:49 checkpoint append failed on a wrong relative path and was
+  re-appended; the build it accompanied completed EXIT 0 01:55:12,
+  log gpui-build9.log.) Retrying edge drag.
+EOF
+xset -display :0 dpms force on >/dev/null 2>&1; setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run6.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 25; xdotool mousemove 712 24 click 1; sleep 2; xdotool mousemove 336 185 mousedown 1; sleep 1; xdotool mousemove 486 185; sleep 1; xdotool mouseup 1; sleep 2; xset -display :0 dpms force on >/dev/null 2>&1; sleep 1; import -display :0 -window root docs/gpui-migration/screens/after/14-timeline-v3.png; echo "shot14c $(date '+%H:%M:%S')"
+2026-12-10 01:55:17
+APP_PID:159741
+shot14c 01:55:49
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/14-timeline-v3.png 
+> build · muse-ember-1.1-free
+**Edge-resize proven**: speed len 20.0→34.667, start unchanged — dispatch-order hypothesis confirmed. Item 1 complete. Moving to item 2 (real Select).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; kill 159741 2>&1; sleep 1; date '+%Y-%m-%d %H:%M:%S'; C=~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src; grep -n "impl.*Styled.*for Select\|fn new(state" $C/select.rs | head -5; sed -n '695,730p' $C/select.rs; cat >> docs/gpui-migration/pm-ledger.md <<'EOF'
+- 01:55:49 — 14-timeline-v3 RETAKEN: **edge-resize PROVEN** — lens[1] 20.0 -> 34.66744, starts[1] unchanged 12.0, speed block visibly extended. Dispatch-order hypothesis confirmed (label handler now yields to active resize). Item 1 (v7) PASS complete: bounds capture + adapter waveform + scrub + drag + resize all screenshot-proven. App killed (pid 159741). Item 2 REAL SELECT starting.
+EOF
+cat >> docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 01:55:49 — `14-timeline-v3.png` retaken: **edge-resize
+  PROVEN** (speed len 20.0→34.66744, start fixed at 12.0, orange
+  block extended). Root cause was event dispatch to all hovered
+  elements; label handler now yields when resize is active.
+  **v7 Item 1 PASS** (bounds-accurate mapping, adapter waveform,
+  scrub, drag, resize). Item 2: replace cycle-buttons with real
+  gpui-component `Select<Vec<String>>`.
+EOF
+date '+%Y-%m-%d %H:%M:%S'
+2026-12-10 01:56:04
+700:    pub fn new(state: &Entity<SelectState<D>>) -> Self {
+863:impl<D> Styled for Select<D>
+impl<D> Select<D>
+where
+    D: SearchableListDelegate + 'static,
+    <D::Item as SearchableListItem>::Value: PartialEq + Clone,
+{
+    pub fn new(state: &Entity<SelectState<D>>) -> Self {
+        Self {
+            id: ("select", state.entity_id()).into(),
+            state: state.clone(),
+            options: SelectOptions::default(),
+            empty: None,
+        }
+    }
+
+    /// Sets an explicit identity for the select root.
+    pub fn id(mut self, id: impl Into<ElementId>) -> Self {
+        self.id = id.into();
+        self
+    }
+
+    /// Set the width of the dropdown menu, default: `Length::Auto`.
+    pub fn menu_width(mut self, width: impl Into<Length>) -> Self {
+        self.options.menu_width = width.into();
+        self
+    }
+
+    /// Set the max height of the dropdown menu, default: 20rem.
+    pub fn menu_max_h(mut self, max_h: impl Into<Length>) -> Self {
+        self.options.menu_max_h = max_h.into();
+        self
+    }
+
+    /// Set the placeholder shown when no value is selected.
+    pub fn placeholder(mut self, placeholder: impl Into<SharedString>) -> Self {
+        self.options.placeholder = Some(placeholder.into());
+        self
+2026-12-10 01:56:04
+> build · muse-ember-1.1-free
+`Select` implements `Styled` (width available). Wiring real Selects into AppView + main/components screens.
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -24,8 +24,10 @@
+ mod timeline;
+ 
+ use gpui_kit::component::input::InputState;
+ use gpui_kit::component::label::Label;
++use gpui_kit::component::select::SelectState;
++use gpui_kit::component::IndexPath;
+ use gpui_kit::component::slider::SliderState;
+ use gpui_kit::component::tab::{Tab, TabBar};
+ use gpui_kit::component::Root;
+ use gpui_kit::prelude::*;
+
+[0m✗ [0mEdit gpui-app/src/main.rs failed
+[91m[1mError: [0mNo changes to apply: oldString and newString are identical.
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -104,8 +104,13 @@
+     pub check_on: bool,
+     pub text_input: Entity<InputState>,
+     pub slider: Entity<SliderState>,
+     pub choice_idx: usize,
++    /// Real gpui-component Select state for the components proof page
++    /// (choices list). Selection read back via selected_value() in render.
++    pub choice_select: Entity<SelectState<Vec<String>>>,
++    /// Real Select state for the main screen's Extension control.
++    pub extension_select: Entity<SelectState<Vec<String>>>,
+     pub progress: f32, // 0..100 for Progress::value
+     // Main screen (Milestone 5 + v2 item 1)
+     pub files: Vec<DummyFile>,
+     pub selected_file: Option<usize>,
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -155,8 +155,24 @@
+     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+         let text_input = cx.new(|cx| InputState::new(window, cx).default_value(""));
+         let slider = cx.new(|_| SliderState::new());
+         let quality_slider = cx.new(|_| SliderState::new());
++        let extension_select = cx.new(|cx| {
++            SelectState::new(
++                EXTENSIONS.iter().map(|s| s.to_string()).collect::<Vec<String>>(),
++                Some(IndexPath::new(0)),
++                window,
++                cx,
++            )
++        });
++        let choice_select = cx.new(|cx| {
++            SelectState::new(
++                CHOICES.iter().map(|s| s.to_string()).collect::<Vec<String>>(),
++                Some(IndexPath::new(0)),
++                window,
++                cx,
++            )
++        });
+         Self {
+             adapter: DummyAdapter::new(),
+             screen: Screen::Main,
+             switch_on: true,
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -179,8 +179,10 @@
+             check_on: false,
+             text_input,
+             slider,
+             choice_idx: 0,
++            choice_select,
++            extension_select,
+             progress: 35.0,
+             files: vec![
+                 DummyFile { name: "clip.mp4".into(), kind: "video".into(), size: "42.0 MB".into(), checked: true },
+                 DummyFile { name: "portrait.mp4".into(), kind: "video".into(), size: "18.5 MB".into(), checked: true },
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -10,8 +10,9 @@
+ use gpui_kit::component::button::{Button, ButtonVariants};
+ use gpui_kit::component::checkbox::Checkbox;
+ use gpui_kit::component::label::Label;
+ use gpui_kit::component::progress::Progress;
++use gpui_kit::component::select::Select;
+ use gpui_kit::component::slider::Slider;
+ use gpui_kit::prelude::*;
+ use gpui_kit::*;
+ use gpui_kit::component::WindowExt;
+
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -95,9 +95,17 @@
+                 .child(file_list),
+         );
+ 
+     // --- Right section: output settings + Compress (pinned bottom) -------
+-    let ext_label = EXTENSIONS[view.extension_idx % EXTENSIONS.len()].to_string();
++    // Real Select state is the source of truth; sync the legacy index.
++    let selected_ext = view.extension_select.read(cx).selected_value().cloned();
++    if let Some(v) = &selected_ext {
++        if let Some(p) = EXTENSIONS.iter().position(|e| *e == v) {
++            view.extension_idx = p;
++        }
++    }
++    let ext_label = selected_ext
++        .unwrap_or_else(|| EXTENSIONS[view.extension_idx % EXTENSIONS.len()].to_string());
+     let compress_label = match view.compress {
+         CompressState::Idle => "Compress",
+         CompressState::Running => t("batch.processing"),
+         CompressState::Paused => t("batch.paused"),
+
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -125,16 +125,9 @@
+                 .flex_row()
+                 .items_center()
+                 .justify_between()
+                 .child(Label::new(t("batch.extension")))
+-                .child(
+-                    Button::new("cycle-extension")
+-                        .label(ext_label)
+-                        .on_click(cx.listener(|this, _ev, _w, cx| {
+-                            this.extension_idx = (this.extension_idx + 1) % EXTENSIONS.len();
+-                            cx.notify();
+-                        })),
+-                ),
++                .child(Select::new(&view.extension_select).w(px(190.0))),
+         )
+         .child(Label::new("Quality (dummy slider)"))
+         .child(Slider::new(&view.quality_slider))
+         .child(Label::new(format!(
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -102,10 +102,8 @@
+         if let Some(p) = EXTENSIONS.iter().position(|e| *e == v) {
+             view.extension_idx = p;
+         }
+     }
+-    let ext_label = selected_ext
+-        .unwrap_or_else(|| EXTENSIONS[view.extension_idx % EXTENSIONS.len()].to_string());
+     let compress_label = match view.compress {
+         CompressState::Idle => "Compress",
+         CompressState::Running => t("batch.processing"),
+         CompressState::Paused => t("batch.paused"),
+
+[0m← [0mEdit gpui-app/src/components.rs
+Index: gpui-app/src/components.rs
+===================================================================
+--- gpui-app/src/components.rs
++++ gpui-app/src/components.rs
+@@ -11,8 +11,9 @@
+ use gpui_kit::component::input::Input;
+ use gpui_kit::component::label::Label;
+ use gpui_kit::component::notification::Notification;
+ use gpui_kit::component::progress::Progress;
++use gpui_kit::component::select::Select;
+ use gpui_kit::component::slider::Slider;
+ use gpui_kit::component::switch::Switch;
+ use gpui_kit::component::WindowExt;
+ use gpui_kit::prelude::*;
+
+[0m← [0mEdit gpui-app/src/components.rs
+Index: gpui-app/src/components.rs
+===================================================================
+--- gpui-app/src/components.rs
++++ gpui-app/src/components.rs
+@@ -21,9 +21,15 @@
+ 
+ use crate::{AppView, CHOICES};
+ 
+ pub fn proof_page(view: &mut AppView, cx: &mut Context<AppView>) -> AnyElement {
+-    let choice = CHOICES[view.choice_idx % CHOICES.len()].to_string();
++    // Real Select is the source of truth; sync the legacy index.
++    let selected_choice = view.choice_select.read(cx).selected_value().cloned();
++    if let Some(v) = &selected_choice {
++        if let Some(p) = CHOICES.iter().position(|e| *e == v) {
++            view.choice_idx = p;
++        }
++    }
+ 
+     let page = div()
+         .flex()
+         .flex_col()
+
+[0m← [0mEdit gpui-app/src/components.rs
+Index: gpui-app/src/components.rs
+===================================================================
+--- gpui-app/src/components.rs
++++ gpui-app/src/components.rs
+@@ -84,15 +84,10 @@
+         .child(Label::new("Slider"))
+         .child(Slider::new(&view.slider))
+         .child(
+             div().flex().flex_row().items_center().gap_2()
+-                .child(Label::new("Select (cycle-button substitute — documented)"))
+-                .child(
+-                    Button::new("proof-choice").label(choice).on_click(cx.listener(|this, _e, _w, cx| {
+-                        this.choice_idx = (this.choice_idx + 1) % CHOICES.len();
+-                        cx.notify();
+-                    })),
+-                ),
++                .child(Label::new("Select (real gpui-component Select — click to open)"))
++                .child(Select::new(&view.choice_select).w(px(220.0))),
+         )
+         .child(
+             div().flex().flex_row().gap_2()
+                 .child(
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; cat >> docs/gpui-migration/pm-ledger.md <<'EOF'
+- 01:56 — v7 item 2 code written (gpui-app only): AppView gains extension_select/choice_select Entity<SelectState<Vec<String>>> (Vec<String> delegate, initial IndexPath 0); screens.rs Extension cycle-Button -> real Select (selected_value synced to extension_idx in render); components.rs proof cycle-button -> real Select (choice_idx synced). Building gentle (gpui-build10.log).
+EOF
+cat >> docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 01:56 — v7 item 2 implemented: real
+  `Select<Vec<String>>` on the main screen (Extension) and the
+  component proof page, replacing both cycle-button substitutes.
+  Selection syncs via `selected_value()` read in render (no event
+  subscription needed for the spike). Building.
+EOF
+sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build10.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25c6eb8fd001S7lQzTnVd9nSp0).
+PID: 160517
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25c6eb8fd001S7lQzTnVd9nSp0.out
+> build · muse-ember-1.1-free
+Real Selects wired (main Extension + components proof, selection synced via `selected_value()`). Build running in background — note: my checkpoint appends in that same command used repo-relative paths from the `gpui-app` cwd and likely failed; I'll verify and re-append them with absolute paths when the build result lands.
+> build · muse-ember-1.1-free
+Select build EXIT 0 first try. Re-appending the failed checkpoints with absolute paths, then launching for shot 15 (closed + open dropdown).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 01:56 — v7 item 2 code written (gpui-app only): AppView gains extension_select/choice_select Entity<SelectState<Vec<String>>> (Vec<String> delegate, initial IndexPath 0); screens.rs Extension cycle-Button -> real Select (selected_value synced to extension_idx in render); components.rs proof cycle-button -> real Select (choice_idx synced). (Checkpoint appends in the build command failed on relative paths from gpui-app cwd — re-appended here.)
+- 01:56:52 — Item 2 build: EXIT 0 in 2.97s first try (gpui-build10.log). Launching for 15-select.png (closed + open dropdown attempt).
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 01:56 — v7 item 2 implemented: real
+  `Select<Vec<String>>` on the main screen (Extension) and the
+  component proof page, replacing both cycle-button substitutes.
+  Selection syncs via `selected_value()` read in render (no event
+  subscription needed for the spike). (Appends in the build command
+  initially failed on relative paths; re-appended with absolute paths.)
+- 2026-12-10 01:56:52 — Item 2 build EXIT 0 in 2.97s (gpui-build10.log).
+  Screenshot gate next (closed, then click-open attempt).
+EOF
+xset -display :0 dpms force on >/dev/null 2>&1; setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run7.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 25; xset -display :0 dpms force on >/dev/null 2>&1; sleep 1; import -display :0 -window root docs/gpui-migration/screens/after/15-select.png; echo "shot15-closed $(date '+%H:%M:%S')"; xdotool mousemove 1800 187 click 1; sleep 3; xset -display :0 dpms force on >/dev/null 2>&1; sleep 1; import -display :0 -window root docs/gpui-migration/screens/after/15-select-open.png; echo "shot15-open $(date '+%H:%M:%S')"
+2026-12-10 01:56:59
+APP_PID:161056
+shot15-closed 01:57:25
+shot15-open 01:57:30
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/15-select.png 
+[0m→ [0mRead docs/gpui-migration/screens/after/15-select-open.png 
+> build · muse-ember-1.1-free
+Closed Select renders perfectly; first click only focused it (focus ring visible, no menu). Trying a second click for the open dropdown.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 1600 187 click 1; sleep 1; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root docs/gpui-migration/screens/after/15-select-open.png; echo "shot15-open2 $(date '+%H:%M:%S')"; xdotool mousemove 1600 260 click 1; sleep 2; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root docs/gpui-migration/screens/after/15-select-picked.png; echo "shot15-picked $(date '+%H:%M:%S')"
+shot15-open2 01:57:43
+shot15-picked 01:57:45
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/15-select-open.png 
+[0m→ [0mRead docs/gpui-migration/screens/after/15-select-picked.png 
+> build · muse-ember-1.1-free
+Open dropdown proven (all 6 extensions, checkmark on current). One more click to prove selection sync (pick mp4), then item 3.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 1600 187 click 1; sleep 1; xdotool mousemove 1500 297 click 1; sleep 2; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root docs/gpui-migration/screens/after/15-select-picked.png; echo "shot15-picked2 $(date '+%H:%M:%S')"; kill 161056 2>&1; sleep 1; date '+%Y-%m-%d %H:%M:%S'
+shot15-picked2 01:57:58
+2026-12-10 01:57:59
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/15-select-picked.png 
+> build · muse-ember-1.1-free
+Selection sync proven (trigger now shows “mp4”). Item 2 PASS. Checkpointing and implementing item 3 (std-only CLI bridge client + mocked-socket test).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; sed -n '1,75p' src-tauri/cli/src/app.rs; grep -n "hello" src-tauri/src/sys/cli_server.rs | head -8; sed -n '500,560p' src-tauri/src/sys/cli_server.rs
+//! Finding the CompressO app, reaching it (see `cli_server.rs` in the app) & starting it in the
+//! background when it is not running.
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use crate::error::CliError;
+
+/// The app's identifier (`tauri.conf.json`), the name of its data folder
+const IDENTIFIER: &str = "com.compresso.app";
+
+/// Passed to the app when it is started from here: no window, & it quits once done
+const BACKGROUND_ARG: &str = "--background";
+
+/// The app's data folder, as the app has it (Tauri's `app_data_dir`).
+/// Overridable via `COMPRESSO_DATA_DIR` for isolated dev/CI testing against `com.compresso.dev`.
+pub fn data_dir() -> Option<PathBuf> {
+    if let Some(dir) = std::env::var_os("COMPRESSO_DATA_DIR").filter(|v| !v.is_empty()) {
+        return Some(PathBuf::from(dir));
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let home = std::env::var_os("HOME")?;
+        Some(
+            PathBuf::from(home)
+                .join("Library/Application Support")
+                .join(IDENTIFIER),
+        )
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let data_home = std::env::var_os("XDG_DATA_HOME")
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from)
+            .or_else(|| {
+                std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share"))
+            })?;
+        Some(data_home.join(IDENTIFIER))
+    }
+    #[cfg(windows)]
+    {
+        let app_data = std::env::var_os("APPDATA")?;
+        Some(PathBuf::from(app_data).join(IDENTIFIER))
+    }
+}
+
+/// The settings the app writes for the command line (see `cli_settings.rs` in the app)
+pub fn settings_file() -> Option<PathBuf> {
+    data_dir().map(|directory| directory.join("cli-settings.json"))
+}
+
+/// Where the app listens (see `socket_path` in `cli_server.rs`)
+#[cfg(unix)]
+fn socket_path() -> Option<PathBuf> {
+    let path = data_dir()?.join("cli.sock");
+    if path.as_os_str().len() < 100 {
+        return Some(path);
+    }
+    // SAFETY: `getuid` has no preconditions
+    let uid = unsafe { libc::getuid() };
+    Some(PathBuf::from(format!("/tmp/compresso-{uid}.sock")))
+}
+
+#[cfg(unix)]
+pub type Stream = tokio::net::UnixStream;
+
+#[cfg(windows)]
+pub type Stream = tokio::net::windows::named_pipe::NamedPipeClient;
+
+/// A connection to the running app, if it is running
+#[cfg(unix)]
+pub async fn connect() -> Option<Stream> {
+    tokio::net::UnixStream::connect(socket_path()?).await.ok()
+}
+
+#[cfg(windows)]
+9://! - `{"type":"hello"}`: the app's version & whether it is ready (its tools & settings)
+328:    // Source reported in the initial `hello` handshake (`"cli"` or `"mcp"`)
+348:                send(&writer, hello_message(&app_handle)).await
+829:fn hello_message(app_handle: &AppHandle) -> serde_json::Value {
+832:        "type": "hello",
+                id_or_name,
+                media_type,
+            } => {
+                send_presets_command(
+                    &app_handle,
+                    &writer,
+                    PresetCommand::GetPreset {
+                        id_or_name,
+                        media_type,
+                    },
+                    source,
+                    "getPreset",
+                )
+                .await
+            }
+            Request::ValidateContract {
+                contract,
+                mode,
+                require_name,
+            } => {
+                send_presets_command(
+                    &app_handle,
+                    &writer,
+                    PresetCommand::ValidateContract {
+                        contract,
+                        mode,
+                        require_name,
+                    },
+                    source,
+                    "validateContract",
+                )
+                .await
+            }
+            Request::CreatePreset {
+                contract,
+                on_conflict,
+            } => {
+                send_presets_command(
+                    &app_handle,
+                    &writer,
+                    PresetCommand::CreatePreset {
+                        contract,
+                        on_conflict,
+                    },
+                    source,
+                    "createPreset",
+                )
+                .await
+            }
+            Request::UpdatePreset {
+                id_or_name,
+                patch,
+                media_type,
+                replace,
+                if_revision,
+            } => {
+                send_presets_command(
+                    &app_handle,
+                    &writer,
+                    PresetCommand::UpdatePreset {
+                        id_or_name,
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; sed -n '825,860p' src-tauri/src/sys/cli_server.rs; date '+%Y-%m-%d %H:%M:%S'; cat >> docs/gpui-migration/pm-ledger.md <<'EOF'
+- 01:57:25-01:57:59 — 15-select.png (closed real Select "Same as input" + chevron), first click = focus only, second click opened dropdown (15-select-open.png: all 6 extensions, checkmark current), pick mp4 -> trigger shows "mp4" (15-select-picked.png). **Item 2 PASS** (real Select + selection sync proven). App killed (pid 161056). Item 3 bridge implementation starting (std-only client mirroring cli/src/app.rs socket_path + client.rs hello PROTOCOL_VERSION=3; COMPRESSO_DATA_DIR override honored).
+EOF
+cat >> docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 01:57:25-01:57:59 — Item 2 verified by driven UI:
+  `15-select.png` closed real Select; click 1 focussed (ring),
+  click 2 opened the dropdown (`15-select-open.png`, checkmark on
+  current), picking "mp4" updated the trigger
+  (`15-select-picked.png`). **v7 Item 2 PASS.** Item 3 next:
+  std-only read-only bridge client (hello/getSettings/getPreset)
+  with DummyAdapter fallback + mocked-socket unit test; no backend
+  change needed (protocol complete — cli_server.rs hello at
+  cli_server.rs:829, socket_path mirror in cli/src/app.rs:16-61).
+EOF
+date '+%Y-%m-%d %H:%M:%S'
+*slot = Some(normalized);
+    Ok(())
+}
+
+fn hello_message(app_handle: &AppHandle) -> serde_json::Value {
+    let tools = crate::core::tool_bundle::get_tool_status(app_handle.clone());
+    json!({
+        "type": "hello",
+        "protocol": PROTOCOL_VERSION,
+        "version": app_handle.package_info().version.to_string(),
+        "settingsReady": crate::sys::cli_settings::get().is_some(),
+        "tools": tools,
+    })
+}
+
+/// The media of the files & folders given to the command line
+struct Expanded {
+    files: Vec<(CollectedFile, &'static str)>,
+    /// Files whose format is not supported (in the folders, or given directly)
+    unsupported: Vec<String>,
+    /// Paths that could not be read, with why
+    unreadable: Vec<(String, String)>,
+}
+
+impl Expanded {
+    fn to_message(&self) -> serde_json::Value {
+        json!({
+            "type": "files",
+            "files": self.files.iter().map(|(file, media_type)| json!({
+                "path": file.path,
+                "relativeDir": file.relative_dir,
+                "mediaType": media_type,
+            })).collect::<Vec<_>>(),
+            "unsupported": self.unsupported,
+            "unreadable": self.unreadable.iter().map(|(path, error)| json!({
+                "path": path,
+2026-12-10 01:58:29
+2026-12-10 01:58:29
+> build · muse-ember-1.1-free
+Hello format confirmed. Writing the std-only bridge client with mocked-socket unit tests, wiring the probe status into AppView → Settings.
+[0m← [0mWrite gpui-app/src/bridge.rs
+Created file successfully: gpui-app/src/bridge.rs
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -14,8 +14,9 @@
+ //! See docs/gpui-migration/progress.md (v4 ladder log) and README.md
+ //! for build commands (incl. the local-libs RUSTFLAGS link workaround).
+ 
+ mod adapter;
++mod bridge;
+ mod components;
+ mod i18n;
+ mod queue;
+ mod screens;
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -98,8 +98,11 @@
+ }
+ 
+ pub struct AppView {
+     pub adapter: DummyAdapter,
++    /// Read-only bridge probe result from startup (see bridge.rs):
++    /// proves live-app reachability or explains the dummy fallback.
++    pub backend_status: String,
+     pub screen: Screen,
+     // Hello-window / proof state (Milestone 2 + 4)
+     pub switch_on: bool,
+     pub check_on: bool,
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -175,10 +175,15 @@
+                 window,
+                 cx,
+             )
+         });
++        let backend_status = match bridge::probe() {
++            Ok(s) => format!("live bridge ({s})"),
++            Err(e) => format!("unavailable ({e}) — DummyAdapter fallback"),
++        };
+         Self {
+             adapter: DummyAdapter::new(),
++            backend_status,
+             screen: Screen::Main,
+             switch_on: true,
+             check_on: false,
+             text_input,
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/settings.rs
+Index: gpui-app/src/settings.rs
+===================================================================
+--- gpui-app/src/settings.rs
++++ gpui-app/src/settings.rs
+@@ -77,6 +77,7 @@
+         .child(Label::new(format!(
+             "Active preset: {} — Settings are dummy state only; save_core_settings is a stub (adapter.rs).",
+             PRESETS[view.preset_idx % PRESETS.len()]
+         )))
++        .child(Label::new(format!("Backend bridge: {}", view.backend_status)))
+         .into_any_element()
+ }
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 01:59 — v7 item 3 code written (gpui-app only, NO backend change): gpui-app/src/bridge.rs std-only UnixStream client (socket_path mirroring cli/src/app.rs incl COMPRESSO_DATA_DIR + uid fallback, hello handshake protocol=3 w/ retries, read-only getSettings/getPreset, naive JSON extraction documented spike-grade), AppView.backend_status probed at startup -> shown on Settings screen, DummyAdapter fallback on any failure. Mocked-socket unit tests in-module (handshake+requests, missing-socket fallback, escape extraction). Running cargo test bridge first (gate), then build.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 01:59 — v7 item 3 implemented (gpui-app/src/bridge.rs):
+  std-only read-only CLI-socket client. Protocol from
+  cli/src/{app,client}.rs + sys/cli_server.rs hello_message;
+  socket_path mirrors app.rs (COMPRESSO_DATA_DIR, XDG/HOME data
+  dir, /tmp/compresso-{uid}.sock fallback via /proc/self/status
+  Uid). Handshake retries while tools prepare; protocol mismatch
+  fails fast. Requests: getSettings + getPreset only. No serde
+  (gpui-kit is the only dep) — tolerant scanner extraction,
+  documented. Startup probe → Settings screen status line; any
+  failure → DummyAdapter (unchanged behavior). Mock-socket tests
+  in-module. Running `cargo test bridge` gate next.
+EOF
+date '+%Y-%m-%d %H:%M:%S'; uptime
+2026-12-10 01:59:01
+2026-12-10 01:59:01
+ 01:59:01 up  3:32,  0 user,  load average: 1.16, 0.67, 0.57
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; sleep 20; date '+START %Y-%m-%d %H:%M:%S'; uptime; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo test --manifest-path Cargo.toml bridge:: -- --nocapture 2>&1 | tee /tmp/opencode/gpui-test-bridge.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %Y-%m-%d %H:%M:%S'; uptime
+Command moved to the background (shell ID: sh_25c71227c001BqvrZ6xI6vxf30).
+PID: 162443
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25c71227c001BqvrZ6xI6vxf30.out
+> build · muse-ember-1.1-free
+Item 2 PASS (dropdown opened, mp4 picked and shown in trigger). Item 3 code written and checkpointed (01:59): std-only bridge client in `gpui-app/src/bridge.rs` (hello protocol=3, read-only `getSettings`/`getPreset`, DummyAdapter fallback, status line on Settings), **no backend change**. Mocked-socket test gate running in background (`sh_25c71227c001BqvrZ6xI6vxf30`, log `gpui-test-bridge.log`).
+> build · muse-ember-1.1-free
+One distinct compile error (E0499 iterator borrow in the extractor). Fixing with a `while let` loop and re-running the test gate.
+[0m← [0mEdit gpui-app/src/bridge.rs
+Index: gpui-app/src/bridge.rs
+===================================================================
+--- gpui-app/src/bridge.rs
++++ gpui-app/src/bridge.rs
+@@ -95,9 +95,9 @@
+         let mut chars = rest[pos + needle.len()..].chars();
+         let mut value = String::new();
+         let mut consumed = needle.len();
+         let mut closed = false;
+-        for c in chars.by_ref() {
++        while let Some(c) = chars.next() {
+             consumed += c.len_utf8();
+             match c {
+                 '\\' => match chars.next() {
+                     Some(esc) => {
+
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 01:59:28-01:59:29 — bridge test attempt 1: exit 101 in 1s, ONE distinct compile error E0499 (cannot borrow chars mutably twice) at bridge.rs:102 in extract_string_values. Fix 1: for->while-let loop. Retesting.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 01:59:28-01:59:29 — bridge test 1: exit 101 (1s).
+  Distinct error #1: E0499 iterator double-borrow at bridge.rs:102
+  (extract_string_values). Fix 1: `while let Some(c) = chars.next()`.
+  Retesting (log /tmp/opencode/gpui-test-bridge2.log).
+EOF
+date '+%Y-%m-%d %H:%M:%S'
+2026-12-10 01:59:35
+2026-12-10 01:59:35
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; sleep 20; date '+START %Y-%m-%d %H:%M:%S'; uptime; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo test --manifest-path Cargo.toml bridge:: -- --nocapture 2>&1 | tee /tmp/opencode/gpui-test-bridge2.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %Y-%m-%d %H:%M:%S'; uptime
+Command moved to the background (shell ID: sh_25c71a0ba001oA63ZMftqP5p2z).
+PID: 162814
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25c71a0ba001oA63ZMftqP5p2z.out
+> build · muse-ember-1.1-free
+Test attempt 1 checkpointed (single E0499 in the JSON extractor); fix applied (`while let` loop) and the mocked-socket test gate is re-running (`sh_25c71a0ba001oA63ZMftqP5p2z`, log `gpui-test-bridge2.log`).
+> build · muse-ember-1.1-free
+All 3 bridge tests pass — item 3 gate PASS. Checkpointing, then item 4: generating a sample PDF and rendering page 1 for the gpui-side pixmap spike (bundled tools have no PDF renderer; production path remains hayro).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 02:00:00-02:00:02 — bridge tests attempt 2: EXIT 0, **3 passed** (mock-socket handshake+getSettings+getPreset, missing-socket fallback, escape extraction). Log gpui-test-bridge2.log. **Item 3 PASS** (compiles + documented mocked test; live probe evidence via Settings screenshot next launch). Item 4 PDF spike starting: sample PDF via bundled ffmpeg pdf-muxer, page render via system gs (bundle has NO pdf renderer — manifest verified: ffmpeg/ffprobe/pngquant/jpegoptim/gifski/cjxl/djxl/heif only; production path = hayro adapter command, logged plan), displayed via img() in new PDF spike tab.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 02:00:00-02:00:02 — Bridge tests attempt 2: **EXIT 0,
+  3 passed** (mock unix-socket handshake + getSettings + getPreset;
+  missing-socket fallback; escape extraction). Log:
+  /tmp/opencode/gpui-test-bridge2.log. **v7 Item 3 PASS** (gate:
+  compiles + documented test; NO backend change — protocol already
+  complete for read-only calls). Live-probe evidence: Settings-tab
+  screenshot next launch (probe runs at app start; socket file +
+  `compresso mcp` process exist on this machine — read-only only).
+- 2026-12-10 02:00 — Item 4 (PDF spike) approach decision: bundle
+  manifest (src-tauri/tool-bundle/manifest.json) contains NO PDF
+  renderer (ffmpeg/ffprobe/pngquant/jpegoptim/gifski/cjxl/djxl/
+  heif only) and no pre-rendered page image exists in app-data
+  (find returned none). Spike path (NO backend change): generate
+  sample PDF with bundled ffmpeg's pdf muxer, render page 1 to PNG
+  with system Ghostscript (present; spike-only, honestly labeled —
+  production path remains the additive hayro adapter command per
+  v6 plan, to be logged if/when built), display via gpui img() in
+  a new PDF spike tab. Screenshot gate: 16-pdf.png.
+EOF
+FF=src-tauri/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu; nice -n 10 $FF -y -i /tmp/opencode/vf/frame0.png -frames:v 1 /tmp/opencode/vf/sample.pdf 2>&1 | tail -n 2; ls -lh /tmp/opencode/vf/sample.pdf; s=$(date +%s%N); nice -n 10 gs -dSAFER -dBATCH -dNOPAUSE -sDEVICE=pngalpha -r150 -sOutputFile=/tmp/opencode/vf/pdf-page1.png /tmp/opencode/vf/sample.pdf 2>&1 | tail -n 3; e=$(date +%s%N); echo "gs_render_ms=$(( (e-s)/1000000 ))"; ls -lh /tmp/opencode/vf/pdf-page1.png; identify /tmp/opencode/vf/pdf-page1.png
+2026-12-10 02:00:11
+Error opening output file /tmp/opencode/vf/sample.pdf.
+Error opening output files: Invalid argument
+ls: cannot access '/tmp/opencode/vf/sample.pdf': No such file or directory
+Current allocation mode is local
+Last OS error: No such file or directory
+GPL Ghostscript 10.00.0: Unrecoverable error, exit code 1
+gs_render_ms=1117
+ls: cannot access '/tmp/opencode/vf/pdf-page1.png': No such file or directory
+identify-im6.q16: unable to open image `/tmp/opencode/vf/pdf-page1.png': No such file or directory @ error/blob.c/OpenBlob/2990.
+> build · muse-ember-1.1-free
+ffmpeg 8.x has no pdf muxer here. Generating the sample PDF with a minimal hand-rolled Python PDF writer instead, then rendering with gs.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; src-tauri/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu -formats 2>&1 | grep -i " pdf" | head -3; python3 -c "import reportlab" 2>&1 | head -1
+Traceback (most recent call last):
+> build · muse-ember-1.1-free
+[0m← [0mWrite /tmp/opencode/make_sample_pdf.py
+Created file successfully: /tmp/opencode/make_sample_pdf.py
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; python3 /tmp/opencode/make_sample_pdf.py; ls -lh /tmp/opencode/vf/sample.pdf; s=$(date +%s%N); nice -n 10 gs -dSAFER -dBATCH -dNOPAUSE -sDEVICE=pngalpha -r110 -sOutputFile=/tmp/opencode/vf/pdf-page1.png /tmp/opencode/vf/sample.pdf 2>&1 | tail -n 3; e=$(date +%s%N); echo "gs_render_ms=$(( (e-s)/1000000 ))"; ls -lh /tmp/opencode/vf/pdf-page1.png; identify /tmp/opencode/vf/pdf-page1.png
+wrote 796 bytes
+-rw-r--r-- 1 niraj niraj 796 Dec 10 02:00 /tmp/opencode/vf/sample.pdf
+Processing pages 1 through 1.
+Page 1
+Loading font Helvetica (or substitute) from /usr/share/ghostscript/10.00.0/Resource/Font/NimbusSans-Regular
+gs_render_ms=212
+-rw-r--r-- 1 niraj niraj 21K Dec 10 02:00 /tmp/opencode/vf/pdf-page1.png
+/tmp/opencode/vf/pdf-page1.png PNG 935x1210 935x1210+0+0 8-bit sRGB 20817B 0.000u 0:00.000
+> build · muse-ember-1.1-free
+Sample PDF rendered (935×1210 PNG, 212ms). Adding the PDF spike tab to gpui-app.
+[0m← [0mWrite gpui-app/src/pdf.rs
+Created file successfully: gpui-app/src/pdf.rs
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -17,8 +17,9 @@
+ mod adapter;
+ mod bridge;
+ mod components;
+ mod i18n;
++mod pdf;
+ mod queue;
+ mod screens;
+ mod settings;
+ mod theme;
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -47,8 +47,9 @@
+     Components,
+     Settings,
+     Queue,
+     Timeline,
++    Pdf,
+ }
+ 
+ impl Screen {
+     pub fn all() -> [Screen; 5] {
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -51,10 +51,17 @@
+     Pdf,
+ }
+ 
+ impl Screen {
+-    pub fn all() -> [Screen; 5] {
+-        [Screen::Main, Screen::Components, Screen::Settings, Screen::Queue, Screen::Timeline]
++    pub fn all() -> [Screen; 6] {
++        [
++            Screen::Main,
++            Screen::Components,
++            Screen::Settings,
++            Screen::Queue,
++            Screen::Timeline,
++            Screen::Pdf,
++        ]
+     }
+     pub fn label(self) -> &'static str {
+         match self {
+             Screen::Main => "Compress",
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -68,8 +68,9 @@
+             Screen::Components => "Components",
+             Screen::Settings => "Settings",
+             Screen::Queue => "Queue / History",
+             Screen::Timeline => "Timeline spike",
++            Screen::Pdf => "PDF spike",
+         }
+     }
+     fn index(self) -> usize {
+         Screen::all().iter().position(|s| *s == self).unwrap_or(0)
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -258,8 +258,9 @@
+             Screen::Components => components::proof_page(self, cx),
+             Screen::Settings => settings::settings_screen(self, cx),
+             Screen::Queue => queue::queue_screen(self, cx),
+             Screen::Timeline => timeline::timeline_screen(self, cx),
++            Screen::Pdf => pdf::pdf_screen(self, cx),
+         };
+         div()
+             .size_full()
+             .flex()
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 02:00 — ffmpeg pdf-muxer unavailable in bundled ffmpeg 8.1.3 (Invalid argument). Sample PDF hand-generated (python, /tmp/opencode/make_sample_pdf.py, 796 bytes, 1 page w/ text+orange block), rendered page1 PNG via system Ghostscript 10.00.0 @110dpi (935x1210, 212ms) -> /tmp/opencode/vf/pdf-page1.png. gpui-app PDF spike tab added (img() display, honest captions; NO backend change). Building gentle (gpui-build11.log); then launch shots 16-pdf + 17-settings-bridge (live probe evidence).
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 02:00 — Item 4 prep: bundled ffmpeg has no pdf muxer
+  (Invalid argument); sample PDF hand-generated instead
+  (/tmp/opencode/make_sample_pdf.py → vf/sample.pdf, 796 bytes);
+  page 1 rendered with system Ghostscript 10.00.0 @110dpi →
+  vf/pdf-page1.png (935×1210, 21K, 212ms). gpui-app gains a PDF
+  spike tab displaying the PNG via img() (captions state the
+  spike-only gs path honestly; production = hayro adapter).
+  Building.
+EOF
+sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build11.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25c72959b001cKqCWHZv1sTDNR).
+PID: 163587
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25c72959b001cKqCWHZv1sTDNR.out
+> build · muse-ember-1.1-free
+Item 3 PASS (3/3 mocked-socket tests). Item 4 underway: sample PDF hand-generated (bundled ffmpeg has no pdf muxer), page 1 rendered via system Ghostscript (935×1210, 212ms — spike-only, production path remains hayro), PDF spike tab added to gpui-app displaying it via `img()`. Build running (`sh_25c72959b001cKqCWHZv1sTDNR`); next launch captures `16-pdf.png` + Settings bridge-status evidence.
+> build · muse-ember-1.1-free
+Build EXIT 0. Launching for PDF tab (16) and Settings bridge-status (17) screenshots.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 02:01:05 — Item 4 build: EXIT 0 in 2.75s (gpui-build11.log; 2 new dead-code warnings are bridge test-only helpers in non-test build). Launching: PDF tab shot 16-pdf.png, Settings shot 17-settings-bridge.png (live probe evidence).
+EOF
+xset -display :0 dpms force on >/dev/null 2>&1; setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run8.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 25; xdotool mousemove 885 24 click 1; sleep 2; xset -display :0 dpms force on >/dev/null 2>&1; sleep 1; import -display :0 -window root docs/gpui-migration/screens/after/16-pdf.png; echo "shot16 $(date '+%H:%M:%S')"; xdotool mousemove 362 24 click 1; sleep 2; xset -display :0 dpms force on >/dev/null 2>&1; sleep 1; import -display :0 -window root docs/gpui-migration/screens/after/17-settings-bridge.png; echo "shot17 $(date '+%H:%M:%S')"
+2026-12-10 02:01:09
+APP_PID:164088
+shot16 02:01:38
+shot17 02:01:41
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/16-pdf.png 
+[0m→ [0mRead docs/gpui-migration/screens/after/17-settings-bridge.png 
+> build · muse-ember-1.1-free
+Bridge fallback proven live (socket stale → connection refused → DummyAdapter, shown on Settings). PDF page rendered but transparent bg makes black text unreadable on the dark theme — re-rendering opaque and retaking 16.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; kill 164088 2>&1; sleep 1; nice -n 10 gs -dSAFER -dBATCH -dNOPAUSE -sDEVICE=png16m -r110 -sOutputFile=/tmp/opencode/vf/pdf-page1.png /tmp/opencode/vf/sample.pdf 2>&1 | tail -n 2; identify /tmp/opencode/vf/pdf-page1.png; date '+%Y-%m-%d %H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 02:01:38 — 16-pdf first take: page renders but pngalpha transparency makes black text invisible on dark theme (only orange block legible). Fix: re-render png16m (opaque), retake. 17-settings-bridge: **live fallback proven** — "Backend bridge: unavailable (connect .../cli.sock failed: Connection refused (os error 111)) — DummyAdapter fallback" (socket file present, no listener; app not running). D3 text clean in same shot.
+EOF
+xset -display :0 dpms force on >/dev/null 2>&1; setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run9.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 25; xdotool mousemove 885 24 click 1; sleep 2; xset -display :0 dpms force on >/dev/null 2>&1; sleep 1; import -display :0 -window root docs/gpui-migration/screens/after/16-pdf.png; echo "shot16b $(date '+%H:%M:%S')"
+Page 1
+Loading font Helvetica (or substitute) from /usr/share/ghostscript/10.00.0/Resource/Font/NimbusSans-Regular
+/tmp/opencode/vf/pdf-page1.png PNG 935x1210 935x1210+0+0 8-bit sRGB 12163B 0.000u 0:00.000
+2026-12-10 02:01:53
+APP_PID:164550
+shot16b 02:02:22
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/16-pdf.png 
+> build · muse-ember-1.1-free
+PDF page now readable (opaque render, title + orange block visible in `img()`). Item 4 PASS. Killing app and writing the v7 morning-report update.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; kill 164550 2>&1; sleep 1; date '+%Y-%m-%d %H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 02:02:22 — 16-pdf retaken (png16m opaque): PDF page fully readable in img() (title, subtitle, orange block). **Item 4 PASS** (gpui-side pixmap display without backend change; spike render via system gs honestly labeled, production=hayro adapter). App killed (pid 164550). Item 5 morning report v7 next.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 02:02:22 — `16-pdf.png` retaken with opaque png16m
+  render: page fully readable via img() (title/subtitle/orange
+  block). **v7 Item 4 PASS** via the no-backend-change path;
+  first take's pngalpha invisibility fixed by opaque re-render
+  (no code change — runtime file only). App killed.
+
+## Morning report — v7 update (2026-12-10 02:02)
+
+| Item | Status | Evidence |
+|---|---|---|
+| 1 Timeline refinements | DONE | 14-timeline-v3.png: prepaint bounds (scrub 59s), adapter waveform bars, edge-resize (len 20→34.667) |
+| 2 Real Select | DONE | 15-select.png closed; 15-select-open.png dropdown (2nd click); 15-select-picked.png (mp4 synced) |
+| 3 Adapter read-only spike | DONE | bridge.rs std client; cargo test 3 passed (mock socket); 17-settings-bridge.png live fallback text (stale socket → DummyAdapter) |
+| 4 PDFViewer spike | DONE (spike path) | 16-pdf.png opaque page in img(); system-gs spike render, hayro production plan |
+| 5 This report | DONE | below |
+
+Backend diff inventory (v7): EMPTY. No src-tauri/ or src/ changes
+in v7 either — bridge needed no new server types (getSettings/
+getPreset already exist), PDF spike used gpui-side rendering.
+First future backend touches (each to be logged per 01:24 rule):
+additive hayro render command for PdfViewer; adapter trait
+methods over the bridge for write operations.
+
+Remaining priorities: (1) timeline text-in-canvas + real
+waveform files + bounds captured at handler time for resize
+already done — next: streaming VideoPlayer (decode worker →
+textures, audio clock); (2) PdfViewer via hayro command +
+page sidebar/zoom states; (3) bridge: serde_json proper dep +
+async/background probe (startup currently blocks ≤~4s worst
+case), getHistory/getQueue wiring into Queue screen;
+(4) port remaining inventory components (54 total, ~15 proven).
+EOF
+date '+%Y-%m-%d %H:%M:%S'; git status --short; git diff --stat; ps aux | grep -E "cargo|compresso-gpui-spike" | grep -v grep | head -3; uptime; ls docs/gpui-migration/screens/after/ | tr '\n' ' '; echo
+2026-12-10 02:02:35
+2026-12-10 02:02:35
+?? docs/gpui-migration/
+?? gpui-app/
+ 02:02:35 up  3:35,  0 user,  load average: 0.38, 0.51, 0.53
+00-root.png 01-main.png 02-components.png 03-settings.png 04-queue.png 05-timeline.png 06-compress-running.png 07-dialog-open.png 08-main-v2.png 09-components-v2.png 10-queue-v2.png 11-timeline-v2.png 12-video-frame.png 13-timeline-drag.png 14-timeline-v3.png 15-select-open.png 15-select-picked.png 15-select.png 16-pdf.png 17-settings-bridge.png
+> build · muse-ember-1.1-free
+[0m← [0mEdit docs/gpui-migration/progress.md
+Index: docs/gpui-migration/progress.md
+===================================================================
+--- docs/gpui-migration/progress.md
++++ docs/gpui-migration/progress.md
+@@ -24,9 +24,9 @@
+ - [x] 5. Main compression screen skeleton (dummy data, adapter trait stub) — DONE verified: 01-main.png (dropzone/list/settings/Compress shape) + 06-compress-running.png (click → running + Tick/Cancel + toast).
+ - [x] 6. Morning report — this section (+ v4 update below).
+ - [x] 6b. Settings + presets (v2) — verified: 03-settings.png (5 Switch rows + preset strip, Standard selected).
+ - [x] 6c. Queue/History (v2) — DONE verified incl. list rows: 04-queue.png + 10-queue-v2.png (Items 0-3 visible after D1 fix).
+-- [x] 7. Timeline — DONE v6 real canvas: 11-timeline-v2.png (canvas blocks/waveform/playhead), 13-timeline-drag.png (block drag), 12-video-frame.png (scrub + ffmpeg frame). Edge-resize + real waveform data remain (next steps).
++- [x] 7. Timeline — DONE v6+v7: 11-timeline-v2.png (canvas), 13-timeline-drag.png (drag), 12-video-frame.png (scrub+frame), 14-timeline-v3.png (prepaint bounds, adapter waveform, edge-resize proven). Remaining: text-in-canvas, real-file waveform, streaming playback.
+ 
+ ## Log
+ 
+ - 2026-12-09 22:40 — branch created, inventory done, overnight session starting.
+
+> build · muse-ember-1.1-free
+v7 complete — all five items checkpointed with timestamps (02:02:35), boundaries clean (`git diff` empty, only untracked `gpui-app/` + `docs/gpui-migration/`, no processes running):
+
+1. **Timeline refinements PASS** — `14-timeline-v3.png`: prepaint-captured bounds (scrub accurate), waveform bars from `DummyAdapter::get_audio_waveform`, **edge-resize proven** (speed len 20→34.667; root cause was GPUI dispatching mouse-down to all hovered elements — label handler now yields to an active resize).
+2. **Real Select PASS** — `15-select.png` closed, `15-select-open.png` dropdown with checkmark, `15-select-picked.png` showing “mp4” synced. Both cycle-buttons replaced with `Select<Vec<String>>`.
+3. **Adapter read-only spike PASS** — std-only bridge client (`bridge.rs`, hello protocol=3, `getSettings`/`getPreset`), **3/3 mocked-socket tests pass**, and `17-settings-bridge.png` proves the live fallback (stale socket → connection refused → DummyAdapter with reason shown). No backend change needed.
+4. **PDFViewer spike PASS** — `16-pdf.png`: rendered page readable via `img()` (opaque re-render fixed first take's transparency invisibility). Spike render used system Ghostscript (bundle has no PDF renderer — manifest verified); captions + plan state hayro as production path.
+5. **Morning report v7 update** appended: evidence table, backend diff inventory (**empty**, with first future touches identified), remaining priorities (text-in-canvas → streaming VideoPlayer → hayro PdfViewer → bridge serde/async → remaining components).
+
+Two checkpoint appends during this round initially failed on relative paths from the gpui-app cwd; both were detected, noted, and re-appended — no evidence lost.

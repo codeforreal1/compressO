@@ -1,0 +1,1304 @@
+[0m
+> build · muse-ember-1.1-free
+v45 received. Checking shared state (v41–v44 landed in the meantime) before touching anything.
+[0m$ [0mdate '+%H:%M:%S'; tail -3 /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md | cut -c1-200; echo ---; tail -2 /home/niraj/Documents/compressO/docs/gpui-migration/progress.md | cut -c1-200; echo ---; ls /home/niraj/Documents/compressO/docs/gpui-migration/screens/after/ | grep -E "^(108|109|110)"; ps -eo pid,cmd | grep -E 'compresso-gpui|compress[O] --background|vite|soffice' | grep -v grep | head -4; echo ---; ls -lh /tmp/opencode/compresso-gpui_0.1.0_amd64.deb 2>/dev/null; find /tmp/opencode/compresso-gpui-pkg -maxdepth 4 2>/dev/null | head -25; echo ---; ls /tmp/opencode/media-test/ 2>/dev/null | head; find /tmp/opencode -maxdepth 2 -name "*chapter*" 2>/dev/null | head -4
+15:24:33
+- 15:20 — v44 item 3 DONE (107-preparation.png): React ToolPreparation read (src/ui/ToolsPreparation: polls ToolStatus every 250ms, gates UI, ring+phase, Retry/Exit on error). Hello payload carries 
+- 15:21 — v44 item 4 DONE: gpui cargo test 5/5; backend plain tests 5/5; INDEX v44 section + 178 header, 0-missing (178+32); HANDOVER v44 block (deb 114,700,828B, chapters/prep outcomes, counts FULL
+- 15:23 — PM LIGHT CHECK RELAUNCH: v44 COMPLETE verified (105 deb refresh 114,700,828B self-spawn e2e1/1; 106 chapters live via additive inspect field+title fix; 107 Preparation panel verifying->ext
+---
+dpkg install, schema/stash, real-audio unmute, ErrorBoundary
+upstream, OfficeViewer bundling choice.
+---
+110-parity-empty.png
+---
+-rw-r--r-- 1 niraj niraj 110M Dec 10 15:08 /tmp/opencode/compresso-gpui_0.1.0_amd64.deb
+/tmp/opencode/compresso-gpui-pkg
+/tmp/opencode/compresso-gpui-pkg/usr
+/tmp/opencode/compresso-gpui-pkg/usr/share
+/tmp/opencode/compresso-gpui-pkg/usr/share/applications
+/tmp/opencode/compresso-gpui-pkg/usr/share/applications/compresso-gpui.desktop
+/tmp/opencode/compresso-gpui-pkg/usr/share/icons
+/tmp/opencode/compresso-gpui-pkg/usr/share/icons/hicolor
+/tmp/opencode/compresso-gpui-pkg/usr/share/pixmaps
+/tmp/opencode/compresso-gpui-pkg/usr/share/pixmaps/compresso-gpui.png
+/tmp/opencode/compresso-gpui-pkg/usr/lib
+/tmp/opencode/compresso-gpui-pkg/usr/lib/CompressO
+/tmp/opencode/compresso-gpui-pkg/usr/lib/CompressO/tool-bundle
+/tmp/opencode/compresso-gpui-pkg/usr/bin
+/tmp/opencode/compresso-gpui-pkg/usr/bin/compresso_djxl-x86_64-unknown-linux-gnu
+/tmp/opencode/compresso-gpui-pkg/usr/bin/compresso_pngquant-x86_64-unknown-linux-gnu
+/tmp/opencode/compresso-gpui-pkg/usr/bin/compresso_ffprobe-x86_64-unknown-linux-gnu
+/tmp/opencode/compresso-gpui-pkg/usr/bin/compresso_jpegoptim-x86_64-unknown-linux-gnu
+/tmp/opencode/compresso-gpui-pkg/usr/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu
+/tmp/opencode/compresso-gpui-pkg/usr/bin/compresso-gpui
+/tmp/opencode/compresso-gpui-pkg/usr/bin/compresso_heif-dec-x86_64-unknown-linux-gnu
+/tmp/opencode/compresso-gpui-pkg/usr/bin/compresso_gifski-x86_64-unknown-linux-gnu
+/tmp/opencode/compresso-gpui-pkg/usr/bin/compresso_jxlinfo-x86_64-unknown-linux-gnu
+/tmp/opencode/compresso-gpui-pkg/usr/bin/compresso_cjxl-x86_64-unknown-linux-gnu
+/tmp/opencode/compresso-gpui-pkg/usr/bin/compresso_heif-enc-x86_64-unknown-linux-gnu
+/tmp/opencode/compresso-gpui-pkg/usr/bin/compressO
+---
+compressO-dummy-video.mp4
+dummy-audio.mp3
+dummy-audio.wav
+dummy-image.png
+dummy-video.mp4
+/tmp/opencode/inspect-chaptered-after.json
+/tmp/opencode/inspect-chaptered-before.json
+/tmp/opencode/chaptered.mp4
+/tmp/opencode/chapters.txt
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "grayscale\|modify" /home/niraj/Documents/compressO/src-tauri/src/core/document.rs | head -20; echo ---CLI---; grep -n "grayscale\|modify\|DocumentCompressionConfig" /home/niraj/Documents/compressO/src-tauri/src/sys/cli_ops.rs | head -20; echo ---GPUI---; grep -rn "grayscale\|modify" /home/niraj/Documents/compressO/gpui-app/src/*.rs | head -12; echo ---QUEUE-GPUI---; grep -n "queue_rows\|queue_status\|QueueRefresh\|fn.*queue" /home/niraj/Documents/compressO/gpui-app/src/main.rs | head -15; grep -rn "header\|Header" /home/niraj/Documents/compressO/gpui-app/src/main.rs | head -8
+49:    grayscale: bool,
+533:    let grayscale = config.grayscale.unwrap_or(false);
+542:        grayscale,
+585:        || grayscale
+1019:                            .and_modify(|entry| {
+1237:        options.grayscale && !is_smask && color_space != SupportedColorSpace::Gray;
+1859:                grayscale: config_clone.grayscale.unwrap_or(false),
+1967:        let grayscale = config.grayscale.unwrap_or(false);
+2006:                    render_hayro_page_at_dpi(page, dpi, extra_rot, grayscale, &png_path)?;
+2244:    grayscale: bool,
+2292:    if grayscale {
+2293:        dyn_img = dyn_img.grayscale();
+2604:    fn grayscale_strip_extras_and_metadata_edit_work() {
+2616:            grayscale: Some(true),
+---CLI---
+---GPUI---
+/home/niraj/Documents/compressO/gpui-app/src/main.rs:375:    pub pdf_grayscale: bool,
+/home/niraj/Documents/compressO/gpui-app/src/main.rs:376:    pub pdf_modify: bool,
+/home/niraj/Documents/compressO/gpui-app/src/main.rs:813:            pdf_grayscale: false,
+/home/niraj/Documents/compressO/gpui-app/src/main.rs:814:            pdf_modify: false,
+/home/niraj/Documents/compressO/gpui-app/src/pdf.rs:157:    // contract (imageDpi); grayscale/modify-pages have no contract
+/home/niraj/Documents/compressO/gpui-app/src/pdf.rs:167:            .child(Button::new("pdf-grayscale").label(if view.pdf_grayscale { "Grayscale: on (no bridge surface)" } else { "Grayscale: off" }).on_click(cx.listener(|this, _e, _w, cx| {
+/home/niraj/Documents/compressO/gpui-app/src/pdf.rs:168:                this.pdf_grayscale = !this.pdf_grayscale;
+/home/niraj/Documents/compressO/gpui-app/src/pdf.rs:169:                this.pdf_status = "grayscale: no document contract key — not sent (logged)".into();
+/home/niraj/Documents/compressO/gpui-app/src/pdf.rs:172:            .child(Button::new("pdf-modify").label(if view.pdf_modify { "Modify Pages: on (no bridge surface)" } else { "Modify Pages: off" }).on_click(cx.listener(|this, _e, _w, cx| {
+/home/niraj/Documents/compressO/gpui-app/src/pdf.rs:173:                this.pdf_modify = !this.pdf_modify;
+/home/niraj/Documents/compressO/gpui-app/src/pdf.rs:174:                this.pdf_status = "modify pages: no document contract key — not sent (logged)".into();
+---QUEUE-GPUI---
+176:    pub bridge_queue_rows: Option<Vec<String>>,
+641:            bridge_queue_rows: None,
+998:    pub fn queue_settings_write(&mut self) {
+1420:                self.bridge_queue_rows = Some(data.queue_rows);
+1856:                // QueueRefresh normally arrives on the queue channel;
+1858:                (BridgeOpKind::QueueRefresh, Ok(_)) => {}
+1859:                (BridgeOpKind::QueueRefresh, Err(_)) => {}
+2035:                (BridgeOpKind::QueueRefresh, Ok(v)) => {
+2047:                        self.bridge_queue_rows = Some(q);
+2055:                (BridgeOpKind::QueueRefresh, Err(e)) => {
+413:    /// Last bridge write-op result shown in the Queue header (v9).
+> build · muse-ember-1.1-free
+Core `grayscale` exists and is honored in the document compress path. Investigating how the bridge contract maps to it, and modify-pages existence.
+[0m$ [0mgrep -rn "image_dpi\|imageDpi" /home/niraj/Documents/compressO/src-tauri/src/core/*.rs /home/niraj/Documents/compressO/src-tauri/src/sys/*.rs | head -12; echo ---; grep -rn "modify_pages\|page_modify\|ModifyPages\|reorder\|delete_pages\|page_ops\|pages_to" /home/niraj/Documents/compressO/src-tauri/src/ 2>/dev/null | head -10; echo ---contract-struct---; grep -rn "struct Document.*Config\|document.*settings\|DocumentSettings" /home/niraj/Documents/compressO/src-tauri/src/core/*.rs | head -8; sed -n '40,60p' /home/niraj/Documents/compressO/src-tauri/src/core/document.rs
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:47:    image_dpi: Option<u32>,
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:444:    let placements = if options.image_dpi.is_some() {
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:540:        image_dpi: config.image_dpi,
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:616:    let initial_dpi = base_options.image_dpi;
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:638:                image_dpi: dpi,
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:668:                    image_dpi: dpi,
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:1234:    let (target_w, target_h) = compute_target_image_dimensions(orig_w, orig_h, options.image_dpi, placement);
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:1350:    image_dpi: Option<u32>,
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:1353:    let (Some(dpi), Some(place)) = (image_dpi, placement) else {
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:1857:                image_dpi: config_clone.image_dpi,
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:1966:        let dpi = config.image_dpi.unwrap_or(300);
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:2498:            image_dpi: None,
+---
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:351:/// Filters and reorders the PDF's `/Pages` tree to match `keep_pages` (1-based original page
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:353:fn reorder_and_filter_pdf_pages(doc: &mut Document, keep_pages: &[u32]) -> Result<(), String> {
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:425:        reorder_and_filter_pdf_pages(&mut doc, keep_pages)?;
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:2722:    fn page_reordering_preserves_requested_order() {
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:2724:        let input_path = dir.path("reorder_five_pages.pdf");
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:2725:        let out_path = dir.path("reordered_three_pages.pdf");
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:2734:            document_id: "doc-reorder".to_string(),
+---contract-struct---
+/home/niraj/Documents/compressO/src-tauri/src/core/domain.rs:659:pub struct DocumentMetadataConfig {
+/home/niraj/Documents/compressO/src-tauri/src/core/domain.rs:672:pub struct DocumentCompressionConfig {
+/home/niraj/Documents/compressO/src-tauri/src/core/queue_runner.rs:412:        "document" => Some(settings.drop_zone_document_preset_id.as_str()),
+/home/niraj/Documents/compressO/src-tauri/src/core/queue_runner.rs:1639:        let pid = queue_preset_id(item, "document", settings, presets);
+
+const CANCELLED_ERROR: &str = "CANCELLED";
+const ENCRYPTED_PDF_ERROR: &str = "Encrypted or password-protected PDF files cannot be compressed.";
+
+#[derive(Clone, Copy, Debug)]
+struct PdfOptimizeOptions {
+    quality: u8,
+    image_dpi: Option<u32>,
+    is_lossless: bool,
+    grayscale: bool,
+    strip_metadata: bool,
+    strip_annotations: bool,
+    strip_bookmarks: bool,
+    strip_thumbnails: bool,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct ImagePlacement {
+    max_width_pt: f64,
+    max_height_pt: f64,
+}
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '672,700p' /home/niraj/Documents/compressO/src-tauri/src/core/domain.rs; echo ---keep_pages---; grep -n "keep_pages" /home/niraj/Documents/compressO/src-tauri/src/core/document.rs /home/niraj/Documents/compressO/src-tauri/src/core/domain.rs | head -12; sed -n '415,435p' /home/niraj/Documents/compressO/src-tauri/src/core/document.rs; echo ---cli-doc---; grep -n "document" /home/niraj/Documents/compressO/src-tauri/src/sys/cli_ops.rs | head -20
+pub struct DocumentCompressionConfig {
+    pub document_id: String,
+    pub document_path: String,
+    pub convert_to_extension: String,
+    pub is_lossless: Option<bool>,
+    pub quality: u8,
+    /// Target DPI for embedded images (`None` = keep original image resolution)
+    #[serde(default)]
+    pub image_dpi: Option<u32>,
+    #[serde(default)]
+    pub grayscale: Option<bool>,
+    pub strip_metadata: Option<bool>,
+    #[serde(default)]
+    pub strip_annotations: Option<bool>,
+    #[serde(default)]
+    pub strip_bookmarks: Option<bool>,
+    #[serde(default)]
+    pub strip_thumbnails: Option<bool>,
+    #[serde(default)]
+    pub metadata: Option<DocumentMetadataConfig>,
+    #[serde(default)]
+    pub selected_pages: Option<Vec<u32>>,
+    #[serde(default)]
+    pub page_rotations: Option<HashMap<u32, i32>>,
+    #[serde(default)]
+    pub split_pages: Option<bool>,
+    #[serde(default)]
+    pub target_size: Option<DocumentTargetSize>,
+}
+---keep_pages---
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:351:/// Filters and reorders the PDF's `/Pages` tree to match `keep_pages` (1-based original page
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:353:fn reorder_and_filter_pdf_pages(doc: &mut Document, keep_pages: &[u32]) -> Result<(), String> {
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:356:    let ordered = dedup_pages_in_order(keep_pages, total_pages);
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:424:    if let Some(keep_pages) = selected_pages {
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:425:        reorder_and_filter_pdf_pages(&mut doc, keep_pages)?;
+    }
+
+    // Apply rotations before deleting pages so 1-based page numbers match the original PDF.
+    if let Some(rotations) = page_rotations {
+        if !rotations.is_empty() {
+            apply_pdf_page_rotations(&mut doc, rotations);
+        }
+    }
+
+    if let Some(keep_pages) = selected_pages {
+        reorder_and_filter_pdf_pages(&mut doc, keep_pages)?;
+    }
+
+    if options.strip_metadata {
+        strip_pdf_metadata(&mut doc);
+    } else if let Some(meta) = metadata {
+        apply_pdf_metadata(&mut doc, meta);
+    }
+
+    if options.strip_annotations || options.strip_bookmarks || options.strip_thumbnails {
+        strip_pdf_extras(
+---cli-doc---
+93:    if media_type == "document" {
+94:        let basic = crate::core::document::inspect_pdf(Path::new(path)).ok();
+208:/// existing hayro thumbnail renderer (`core::document`); overwrites
+234:        Some(p) => crate::core::document::render_pdf_page_at(Path::new(path), p, &out, max),
+235:        None => crate::core::document::render_pdf_thumbnail(Path::new(path), &out, max),
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rn "selected_pages\|selectedPages" /home/niraj/Documents/compressO/src-tauri/src/ | grep -v "^Binary" | head -15; echo ---; grep -rn "grayscale" /home/niraj/Documents/compressO/src-tauri/src/core/presets.rs /home/niraj/Documents/compressO/src-tauri/src/core/domain.rs /home/niraj/Documents/compressO/src-tauri/src/sys/cli_settings.rs 2>/dev/null | head -10; echo ---contract---; grep -rn "imageDpi\|image_dpi" /home/niraj/Documents/compressO/src-tauri/src/core/presets.rs | head -6; grep -rn "struct.*Contract\|settings.*document\|document:" /home/niraj/Documents/compressO/src-tauri/src/core/presets.rs | head -12
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:404:    selected_pages: Option<&[u32]>,
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:424:    if let Some(keep_pages) = selected_pages {
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:560:            config.selected_pages.as_deref(),
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:574:        config.selected_pages.as_deref(),
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:590:        || config.selected_pages.is_some()
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:611:    selected_pages: Option<&[u32]>,
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:643:            selected_pages,
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:673:                selected_pages,
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:1844:            let target_pages: Vec<u32> = match config_clone.selected_pages.as_deref() {
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:1968:        let selected_pages = config.selected_pages.clone();
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:1986:                let target_pages: Vec<u32> = match selected_pages {
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:2670:            selected_pages: Some(vec![1, 4]),
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:2680:            selected_pages: Some(vec![]),
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:2703:            selected_pages: Some(vec![2, 5]),
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:2739:            selected_pages: Some(vec![4, 1, 3]),
+---
+/home/niraj/Documents/compressO/src-tauri/src/core/domain.rs:682:    pub grayscale: Option<bool>,
+---contract---
+27:    pub document: String,
+40:            document: standard_id(),
+255:                document: String::from("standard"),
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rn "DocumentCompressionConfig {" /home/niraj/Documents/compressO/src-tauri/src/ | head -8; echo ---; grep -n "contracts\|preset_id\|apply_contract\|contract_to\|fn compress" /home/niraj/Documents/compressO/src-tauri/src/sys/cli_ops.rs | head -20; echo ---; grep -rn "image_dpi\|grayscale" /home/niraj/Documents/compressO/src-tauri/src/sys/cli_ops.rs /home/niraj/Documents/compressO/src-tauri/src/core/queue_runner.rs 2>/dev/null | head -10; grep -rn "settings.document\|document_settings\|\"document\"" /home/niraj/Documents/compressO/src-tauri/src/core/presets.rs | head -8; sed -n '1,60p' /home/niraj/Documents/compressO/src-tauri/src/core/presets.rs
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:2492:        let cfg_lossy = DocumentCompressionConfig {
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:2510:        let cfg_ebook = DocumentCompressionConfig {
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:2537:        let cfg_lossless = DocumentCompressionConfig {
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:2557:        let cfg_target = DocumentCompressionConfig {
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:2587:        let cfg = DocumentCompressionConfig {
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:2610:        let cfg = DocumentCompressionConfig {
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:2664:        let cfg = DocumentCompressionConfig {
+/home/niraj/Documents/compressO/src-tauri/src/core/document.rs:2679:        let cfg_empty = DocumentCompressionConfig {
+---
+---
+/home/niraj/Documents/compressO/src-tauri/src/core/queue_runner.rs:1673:    let image_dpi = match psettings.and_then(|s| s.get("imageDpi")) {
+/home/niraj/Documents/compressO/src-tauri/src/core/queue_runner.rs:1710:                image_dpi,
+/home/niraj/Documents/compressO/src-tauri/src/core/queue_runner.rs:1711:                grayscale: psettings
+/home/niraj/Documents/compressO/src-tauri/src/core/queue_runner.rs:1712:                    .and_then(|s| s.get("grayscale"))
+118:    data.default_preset_ids.document = pick(&data.default_preset_ids.document, "document");
+//! Central preset persistence in `app_data_dir/presets.json`. Keeps user presets (their v2
+//! JSON Contract data alongside UI preset settings) synchronized across open windows and headless
+//! CLI/MCP runs.
+
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use tauri::{AppHandle, Emitter, Manager};
+
+use crate::core::domain::CustomEvents;
+
+const FILE_NAME: &str = "presets.json";
+const SCHEMA_VERSION: u32 = 2;
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DefaultPresetIds {
+    #[serde(default = "standard_id")]
+    pub video: String,
+    #[serde(default = "standard_id")]
+    pub image: String,
+    #[serde(default = "standard_id")]
+    pub audio: String,
+    #[serde(default = "standard_id")]
+    pub document: String,
+}
+
+fn standard_id() -> String {
+    String::from("standard")
+}
+
+impl Default for DefaultPresetIds {
+    fn default() -> Self {
+        Self {
+            video: standard_id(),
+            image: standard_id(),
+            audio: standard_id(),
+            document: standard_id(),
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct StoredPreset {
+    pub id: String,
+    pub name: String,
+    pub media_type: String,
+    pub settings: Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+> build · muse-ember-1.1-free
+[0m→ [0mRead src-tauri/src/core/queue_runner.rs [90m[offset=1655, limit=95][0m
+> build · muse-ember-1.1-free
+Grayscale path is fully wired in core+queue_runner (reads `grayscale` from preset settings JSON); modify-pages core exists but queue_runner hardcodes `selected_pages: None`. Checking psettings origin, validator tolerance, and real-app modify semantics.
+[0m$ [0msed -n '1600,1655p' /home/niraj/Documents/compressO/src-tauri/src/core/queue_runner.rs; echo ---FE-modify---; grep -rn "modifyPages\|modify_pages" /home/niraj/Documents/compressO/src/ | head -10; echo ---FE-grayscale---; grep -rn "grayscale" /home/niraj/Documents/compressO/src/types/ /home/niraj/Documents/compressO/src/contract/ 2>/dev/null | head -10
+quality,
+                strip_metadata: Some(strip_metadata),
+                svg_config,
+                dimensions: output_dimensions,
+                transform_history,
+                target_size,
+            }),
+            document_config: None,
+        },
+        original_name: metadata.file_name.clone(),
+        source_extension: source_ext.to_string(),
+        original_size: metadata.size,
+        output_duration_ms: 0.0,
+        media_type: "image",
+        preset_id,
+        preset_output,
+        preset_name,
+        contract: effective_queue_contract(contract.as_ref(), preset.as_ref(), "image", cli_ext),
+    })
+}
+
+async fn prepare_document_item(
+    item: &DropQueueItem,
+    settings: &DomainSettings,
+    presets: &PresetsStoreData,
+    metadata: &crate::core::domain::FileMetadata,
+    source_ext: &str,
+    cli_ext: Option<&str>,
+) -> Result<PreparedQueueItem, String> {
+    let contract = queue_contract(item, "document").cloned();
+    let (preset_id, preset) = if let Some(ref c) = contract {
+        let mut p = translate::contract_to_preset(String::from("contract"), c);
+        if let Some(ext) = cli_ext.filter(|e| !e.is_empty()) {
+            if let Some(obj) = p.settings.as_object_mut() {
+                obj.insert(String::from("convertToExtension"), Value::String(ext.to_string()));
+            }
+        }
+        (String::from("contract"), Some(p))
+    } else {
+        let pid = queue_preset_id(item, "document", settings, presets);
+        let p = if pid == "standard" {
+            None
+        } else {
+            presets.presets.iter().find(|p| p.id == pid).cloned()
+        };
+        (pid, p)
+    };
+
+    let psettings = preset.as_ref().map(|p| &p.settings);
+    let convert_to_ext = cli_ext
+        .map(str::to_string)
+        .or_else(|| {
+            psettings
+                .and_then(|s| s.get("convertToExtension"))
+                .and_then(|v| v.as_str())
+                .map(str::to_string)
+---FE-modify---
+---FE-grayscale---
+/home/niraj/Documents/compressO/src/types/preset.ts:131:  'grayscale',
+/home/niraj/Documents/compressO/src/types/compression.ts:712:  grayscale?: boolean
+/home/niraj/Documents/compressO/src/types/app.ts:370:  /** Convert embedded color images to grayscale */
+/home/niraj/Documents/compressO/src/types/app.ts:371:  grayscale?: boolean
+/home/niraj/Documents/compressO/src/contract/translate.ts:131:  grayscale: true,
+> build · muse-ember-1.1-free
+[0m$ [0mls /home/niraj/Documents/compressO/src-tauri/src/contract/ 2>/dev/null; grep -rn "grayscale" /home/niraj/Documents/compressO/src-tauri/src/contract/*.rs 2>/dev/null | head -8; grep -rn "fn contract_to_preset" /home/niraj/Documents/compressO/src-tauri/src/ | head -3; echo ---FE-selectedPages---; grep -rn "selectedPages" /home/niraj/Documents/compressO/src/ | head -8; sed -n '120,145p' /home/niraj/Documents/compressO/src/contract/translate.ts
+/home/niraj/Documents/compressO/src-tauri/src/core/contract/translate.rs:303:pub fn contract_to_preset(id: String, contract: &Value) -> StoredPreset {
+---FE-selectedPages---
+/home/niraj/Documents/compressO/src/routes/(root)/ui/StartCompression.tsx:99:      (item.config.selectedPages?.length ?? 0) === 0,
+/home/niraj/Documents/compressO/src/routes/(root)/ui/StartCompression.tsx:125:            (item.config.selectedPages?.length ?? 0) === 0),
+/home/niraj/Documents/compressO/src/routes/(root)/ui/output-settings/document-settings/document/PageSelection.tsx:116:    const list = config.selectedPages ?? makeAllPages(pageCount)
+/home/niraj/Documents/compressO/src/routes/(root)/ui/output-settings/document-settings/document/PageSelection.tsx:118:  }, [config.shouldSelectPages, config.selectedPages, pageCount])
+/home/niraj/Documents/compressO/src/routes/(root)/ui/output-settings/document-settings/document/PageSelection.tsx:154:      draft.selectedPages = parsed
+/home/niraj/Documents/compressO/src/routes/(root)/ui/output-settings/document-settings/document/PageSelection.tsx:187:      if (isSelected && draft.selectedPages === undefined) {
+/home/niraj/Documents/compressO/src/routes/(root)/ui/output-settings/document-settings/document/PageSelection.tsx:188:        draft.selectedPages = makeAllPages(pageCount)
+/home/niraj/Documents/compressO/src/routes/(root)/ui/output-settings/document-settings/document/PageSelection.tsx:196:      draft.selectedPages = makeAllPages(pageCount)
+  shouldEnableCustomAudioCodec: true,
+  shouldEnableCustomChannel: true,
+  shouldEnableCustomBitrate: true,
+  audioConfig: true,
+} as const satisfies Record<AudioPresetKey, true>
+
+const _DOCUMENT_PRESET_KEY_COVERAGE = {
+  convertToExtension: true,
+  isLossless: true,
+  quality: true,
+  imageDpi: true,
+  grayscale: true,
+  shouldUseTargetSize: true,
+  targetSizeInKB: true,
+  shouldStripMetadata: true,
+  stripAnnotations: true,
+  stripBookmarks: true,
+  stripThumbnails: true,
+} as const satisfies Record<DocumentPresetKey, true>
+
+void _VIDEO_PRESET_KEY_COVERAGE
+void _IMAGE_PRESET_KEY_COVERAGE
+void _AUDIO_PRESET_KEY_COVERAGE
+void _DOCUMENT_PRESET_KEY_COVERAGE
+
+const LONGER_SIDE_TO_PRESET: Record<number, ResolutionPreset> = {
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "document\|grayscale\|imageDpi" /home/niraj/Documents/compressO/src-tauri/src/core/contract/translate.rs | head -25; sed -n '290,340p' /home/niraj/Documents/compressO/src-tauri/src/core/contract/translate.rs
+367:        "document" => {
+386:                "imageDpi": settings["document"]["imageDpi"].clone(),
+633:        "document" => {
+646:                "document": {
+647:                    "imageDpi": s.get("imageDpi").cloned().unwrap_or(Value::Null),
+797:        "document" => {
+816:            if let Some(dpi) = s["document"]["imageDpi"].as_i64() {
+869:        "document" => default_document_contract(),
+894:        "document" => defaults.document == preset.id,
+        .get("fileNameTemplate")
+        .and_then(|v| v.as_str())
+        .map(String::from)
+        .unwrap_or_else(|| {
+            planning::migrate_prefix_to_template(obj.get("filePrefix").and_then(|v| v.as_str()))
+        });
+    json!({
+        "saveTo": save_to,
+        "folder": if save_to == "folder" { obj.get("saveFolder").cloned().unwrap_or(Value::Null) } else { Value::Null },
+        "fileNameTemplate": template,
+    })
+}
+
+pub fn contract_to_preset(id: String, contract: &Value) -> StoredPreset {
+    let media_type = contract["mediaType"].as_str().unwrap_or("video").to_string();
+    let name = contract["name"]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("Preset")
+        .to_string();
+    let output = contract_output_to_preset_output(&contract["output"]);
+    let settings = &contract["settings"];
+
+    let internal_settings = match media_type.as_str() {
+        "image" => {
+            let comp_mode = settings["compression"]["mode"].as_str().unwrap_or("quality");
+            let quality = if comp_mode == "quality" {
+                settings["compression"]["quality"].clone()
+            } else {
+                json!(50)
+            };
+            let target_kb = if comp_mode == "targetSize" {
+                let mb = settings["compression"]["targetSizeMB"]
+                    .as_f64()
+                    .unwrap_or(0.5);
+                json!((mb * 1000.0).round() as i64)
+            } else {
+                json!(500)
+            };
+            let tracing = &settings["svg"]["tracing"];
+            let svg_config = if let Some(tr) = tracing.as_object() {
+                json!({
+                    "filterSpeckle": tr.get("filterSpeckle").cloned().unwrap_or_else(|| json!(4)),
+                    "colorPrecision": tr.get("colorPrecision").cloned().unwrap_or_else(|| json!(6)),
+                    "layerDifference": tr.get("layerDifference").cloned().unwrap_or_else(|| json!(16)),
+                    "cornerThreshold": tr.get("cornerThreshold").cloned().unwrap_or_else(|| json!(60)),
+                    "lengthThreshold": tr.get("lengthThreshold").cloned().unwrap_or_else(|| json!(4)),
+                    "spliceThreshold": tr.get("spliceThreshold").cloned().unwrap_or_else(|| json!(45)),
+                    "isBw": tr.get("blackAndWhite").and_then(|v| v.as_bool()).unwrap_or(false),
+                })
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '360,410p' /home/niraj/Documents/compressO/src-tauri/src/core/contract/translate.rs; echo ---633---; sed -n '633,665p' /home/niraj/Documents/compressO/src-tauri/src/core/contract/translate.rs; echo ---797---; sed -n '797,835p' /home/niraj/Documents/compressO/src-tauri/src/core/contract/translate.rs
+"svgScaleFactor": settings["svg"]["scale"].clone(),
+                "shouldEnableAdvancedSvgSetting": !tracing.is_null(),
+                "svgConfig": svg_config,
+                "resolution": contract_to_resolution(&settings["image"]["resolution"]),
+                "transform": contract_to_transform(&settings["image"]["transform"]),
+            })
+        }
+        "document" => {
+            let comp_mode = settings["compression"]["mode"].as_str().unwrap_or("quality");
+            let quality = if comp_mode == "quality" {
+                settings["compression"]["quality"].clone()
+            } else {
+                json!(75)
+            };
+            let target_kb = if comp_mode == "targetSize" {
+                let mb = settings["compression"]["targetSizeMB"]
+                    .as_f64()
+                    .unwrap_or(1.0);
+                json!((mb * 1000.0).round() as i64)
+            } else {
+                json!(1000)
+            };
+            json!({
+                "convertToExtension": settings["format"].as_str().unwrap_or("-"),
+                "isLossless": comp_mode == "lossless",
+                "quality": quality,
+                "imageDpi": settings["document"]["imageDpi"].clone(),
+                "shouldUseTargetSize": comp_mode == "targetSize",
+                "targetSizeInKB": target_kb,
+                "shouldStripMetadata": settings["stripMetadata"].as_bool().unwrap_or(true),
+            })
+        }
+        "audio" => {
+            let comp_mode = settings["compression"]["mode"].as_str().unwrap_or("quality");
+            let quality = if comp_mode == "quality" {
+                settings["compression"]["quality"].clone()
+            } else {
+                json!(50)
+            };
+            let target_mb = if comp_mode == "targetSize" {
+                settings["compression"]["targetSizeMB"].clone()
+            } else {
+                json!(10)
+            };
+            let mut map = contract_to_audio_fields(&settings["audio"]);
+            map.insert(
+                String::from("shouldUseTargetSize"),
+                Value::Bool(comp_mode == "targetSize"),
+            );
+            map.insert(String::from("targetSizeInMB"), target_mb);
+            map.insert(
+---633---
+        "document" => {
+            let compression = if s.get("shouldUseTargetSize").and_then(|v| v.as_bool()).unwrap_or(false) {
+                let kb = s.get("targetSizeInKB").and_then(|v| v.as_f64()).unwrap_or(1000.0);
+                json!({ "mode": "targetSize", "targetSizeMB": kb / 1000.0 })
+            } else if s.get("isLossless").and_then(|v| v.as_bool()).unwrap_or(false) {
+                json!({ "mode": "lossless" })
+            } else {
+                json!({ "mode": "quality", "quality": s.get("quality").cloned().unwrap_or_else(|| json!(75)) })
+            };
+            json!({
+                "format": format,
+                "compression": compression,
+                "stripMetadata": s.get("shouldStripMetadata").and_then(|v| v.as_bool()).unwrap_or(true),
+                "document": {
+                    "imageDpi": s.get("imageDpi").cloned().unwrap_or(Value::Null),
+                }
+            })
+        }
+        _ => {
+            let compression = if s.get("shouldUseTargetSize").and_then(|v| v.as_bool()).unwrap_or(false) {
+                json!({
+                    "mode": "targetSize",
+                    "targetSizeMB": s.get("targetSizeInMB").cloned().unwrap_or_else(|| json!(10)),
+                })
+            } else if s.get("shouldDisableCompression").and_then(|v| v.as_bool()).unwrap_or(false) {
+                json!({ "mode": "none" })
+            } else {
+                json!({
+                    "mode": "quality",
+                    "quality": s.get("quality").cloned().unwrap_or_else(|| json!(50)),
+                })
+            };
+            let codec = if s.get("shouldEnableCustomVideoCodec").and_then(|v| v.as_bool()).unwrap_or(false) {
+---797---
+        "document" => {
+            match s["compression"]["mode"].as_str() {
+                Some("targetSize") => {
+                    let mb = s["compression"]["targetSizeMB"].as_f64().unwrap_or(1.0);
+                    let kb = (mb * 1000.0).round();
+                    if kb >= 1000.0 {
+                        let size_mb = kb / 1000.0;
+                        if (size_mb - size_mb.round()).abs() < f64::EPSILON {
+                            lines.push(format!("Target size {} MB", size_mb as i64));
+                        } else {
+                            lines.push(format!("Target size {size_mb:.1} MB"));
+                        }
+                    } else {
+                        lines.push(format!("Target size {} KB", kb as i64));
+                    }
+                }
+                Some("lossless") => lines.push(String::from("Lossless")),
+                _ => lines.push(format!("Quality {}%", s["compression"]["quality"])),
+            }
+            if let Some(dpi) = s["document"]["imageDpi"].as_i64() {
+                lines.push(format!("{dpi} DPI"));
+            }
+            if s["stripMetadata"].as_bool().unwrap_or(true) {
+                lines.push(String::from("Metadata removed"));
+            } else {
+                lines.push(String::from("Metadata kept"));
+            }
+        }
+        _ => {
+            match s["compression"]["mode"].as_str() {
+                Some("targetSize") => {
+                    lines.push(format!("Target size {} MB", s["compression"]["targetSizeMB"]));
+                }
+                Some("none") => lines.push(String::from("Lossless")),
+                _ => lines.push(format!("Quality {}%", s["compression"]["quality"])),
+            }
+            if let Some(codec) = s["video"]["codec"].as_str() {
+                lines.push(codec.to_ascii_uppercase());
+            }
+> build · muse-ember-1.1-free
+Gap pinpointed: `contract_to_preset` document branch drops `grayscale` (field-by-field), and queue_runner hardcodes `selected_pages: None`. Both fixable additively. First item 1 (tray popover) — inspecting header/queue rendering.
+[0m$ [0mgrep -n "Queue / History\|pdf_grayscale\|show_tray\|tray" /home/niraj/Documents/compressO/gpui-app/src/main.rs /home/niraj/Documents/compressO/gpui-app/src/screens.rs 2>/dev/null | head -15; ls /home/niraj/Documents/compressO/gpui-app/src/; sed -n '2030,2075p' /home/niraj/Documents/compressO/gpui-app/src/main.rs; sed -n '170,185p' /home/niraj/Documents/compressO/gpui-app/src/main.rs
+/home/niraj/Documents/compressO/gpui-app/src/main.rs:54:/// Real app has separate windows (main/tray/preparation) — spike keeps one.
+/home/niraj/Documents/compressO/gpui-app/src/main.rs:81:            Screen::Queue => "Queue / History",
+/home/niraj/Documents/compressO/gpui-app/src/main.rs:375:    pub pdf_grayscale: bool,
+/home/niraj/Documents/compressO/gpui-app/src/main.rs:813:            pdf_grayscale: false,
+adapter.rs
+bridge.rs
+components.rs
+i18n.rs
+main.rs
+pdf.rs
+queue.rs
+screens.rs
+settings.rs
+stream.rs
+theme.rs
+timeline.rs
+                    self.queue_action_status = "bridge queue clear ok".into();
+                }
+                (BridgeOpKind::QueueClear, Err(e)) => {
+                    self.queue_action_status = format!("bridge queue clear failed: {e}");
+                }
+                (BridgeOpKind::QueueRefresh, Ok(v)) => {
+                    if let Some(p) = v.get("paused").and_then(serde_json::Value::as_bool) {
+                        self.queue_paused = p;
+                    }
+                    let rows = |k: &str| -> Option<Vec<String>> {
+                        v.get(k).and_then(|a| a.as_array()).map(|arr| {
+                            arr.iter()
+                                .filter_map(|x| x.as_str().map(str::to_string))
+                                .collect()
+                        })
+                    };
+                    if let Some(q) = rows("queueRows") {
+                        self.bridge_queue_rows = Some(q);
+                    }
+                    if let Some(h) = rows("historyRows") {
+                        self.bridge_history_rows = Some(h);
+                    }
+                    self.queue_action_status =
+                        "queue/history refreshed via bridge (live)".into();
+                }
+                (BridgeOpKind::QueueRefresh, Err(e)) => {
+                    self.queue_action_status =
+                        format!("bridge queue refresh failed: {e} — dummy fallback");
+                }
+                _ => {}
+            }
+            cx.notify();
+        }
+        // Preparation surface (v44): keep polling hello tools
+        // status until ready (single-slot op; the 8ms timer wakes
+        // renders while an op is in flight, this respawns it).
+        if !self.prep_ready && self.bridge_op_rx.is_none() {
+            crate::bridge::spawn_bridge_op(
+                self,
+                crate::bridge::BridgeOpKind::PrepPoll,
+                crate::bridge::prep_poll_via_bridge,
+            );
+        }
+        // Debounced settings write-back (v12): flush 600ms after
+        // the last toggle, on a background bridge thread.
+        if self.settings_dirty && self.bridge_op_rx.is_none() {
+    /// flushed by the render poll after 600ms quiet.
+    pub settings_dirty: bool,
+    pub settings_write_at: Option<std::time::Instant>,
+    /// Live bridge rows once fetched (Some only when the real app
+    /// answered); None → Queue screen uses DummyAdapter rows.
+    pub bridge_history_rows: Option<Vec<String>>,
+    pub bridge_queue_rows: Option<Vec<String>>,
+    pub screen: Screen,
+    // Hello-window / proof state (Milestone 2 + 4)
+    pub switch_on: bool,
+    pub check_on: bool,
+    pub text_input: Entity<InputState>,
+    pub slider: Entity<SliderState>,
+    pub choice_idx: usize,
+    /// Components-batch radio group selection (v8 item 5).
+    pub radio_idx: usize,
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '50,110p' /home/niraj/Documents/compressO/gpui-app/src/main.rs; grep -n "queue_paused\|fn render\|impl Render\|div().flex().flex_row.*tab\|nav" /home/niraj/Documents/compressO/gpui-app/src/main.rs | head -20
+actions!(compresso_spike, [Quit]);
+
+/// Top-level screens (sensible default, v2): one window, TabBar switcher.
+/// Real app has separate windows (main/tray/preparation) — spike keeps one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Screen {
+    Main,
+    Components,
+    Settings,
+    Queue,
+    Timeline,
+    Pdf,
+}
+
+impl Screen {
+    pub fn all() -> [Screen; 6] {
+        [
+            Screen::Main,
+            Screen::Components,
+            Screen::Settings,
+            Screen::Queue,
+            Screen::Timeline,
+            Screen::Pdf,
+        ]
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            Screen::Main => "Compress",
+            Screen::Components => "Components",
+            Screen::Settings => "Settings",
+            Screen::Queue => "Queue / History",
+            Screen::Timeline => "Timeline spike",
+            Screen::Pdf => "PDF spike",
+        }
+    }
+    fn index(self) -> usize {
+        Screen::all().iter().position(|s| *s == self).unwrap_or(0)
+    }
+}
+
+/// Simulated compression state machine (v2 item 1). Transitions are driven
+/// by buttons (Compress → running; Pause/Resume toggle; Tick advances;
+/// at 100% → completed). No timer/process: dummy data only.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CompressState {
+    Idle,
+    Running,
+    Paused,
+    Completed,
+}
+
+impl CompressState {
+    pub fn label(self) -> &'static str {
+        match self {
+            CompressState::Idle => "idle",
+            CompressState::Running => "running",
+            CompressState::Paused => "paused",
+            CompressState::Completed => "completed",
+        }
+    }
+412:    pub queue_paused: bool,
+848:            queue_paused: false,
+1360:impl Render for AppView {
+1361:    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+1424:                if let Some(p) = data.queue_paused {
+1425:                    self.queue_paused = p;
+1451:                        self.queue_paused = p;
+1480:                        format!("bridge settings write unavailable: {e} — dummy fallback");
+1488:                        format!("settings read unavailable: {e} — dummy fallback");
+1506:                        format!("bridge settings write unavailable: {e} — dummy fallback");
+1516:                    self.pdf_status = format!("hayro unavailable: {e}");
+1531:                    self.office_status = format!("office convert unavailable: {e}");
+1717:                        format!("live compress unavailable: {e} — dummy fallback");
+1719:                        format!("live compress unavailable: {e} — dummy fallback");
+1790:                        format!("bridge inspect unavailable: {e} — dummy rows kept");
+1854:                        format!("preset apply unavailable: {e} — dummy strip kept");
+1866:                        format!("clear cache unavailable: {e}");
+1882:                    self.preset_detail = format!("duplicate unavailable: {e}");
+1898:                    self.preset_detail = format!("delete unavailable: {e}");
+1904:                    self.preset_detail = format!("set-default unavailable: {e}");
+> build · muse-ember-1.1-free
+[0m→ [0mRead gpui-app/src/main.rs [90m[offset=1360, limit=65][0m
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "Screen::all\|tabbar\|TabBar\|prep_known\|preparation" /home/niraj/Documents/compressO/gpui-app/src/main.rs | head -15; awk 'NR>=2100 && NR<=2250' /home/niraj/Documents/compressO/gpui-app/src/main.rs | head -80
+44:use gpui_kit::component::tab::{Tab, TabBar};
+53:/// Top-level screens (sensible default, v2): one window, TabBar switcher.
+54:/// Real app has separate windows (main/tray/preparation) — spike keeps one.
+87:        Screen::all().iter().position(|s| *s == self).unwrap_or(0)
+159:    /// Panel shows while prep_known && !prep_ready; clears on ready.
+164:    pub prep_known: bool,
+635:            prep_known: false,
+1345:        let mut bar = TabBar::new("screen-tabs")
+1348:                if let Some(s) = Screen::all().get(*ix) {
+1353:        for s in Screen::all() {
+1385:        // preparation panel progress tracks the hello payload.
+1386:        if self.prep_known && !self.prep_ready {
+1534:                    self.prep_known = true;
+2112:                    .when(self.prep_known && !self.prep_ready, |d| {
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(gpui_kit::component::Theme::global(cx).colors.background)
+            .child(self.screen_tabs(cx))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .p(px(theme::PAD_OUTER))
+                    .child(Label::new("CompressO — GPUI migration spike (dummy data, no backend)"))
+                    .when(self.prep_known && !self.prep_ready, |d| {
+                        // v44 Preparation surface: hello tools
+                        // phase/progress while setup runs; clears
+                        // on ready. Non-blocking: other tabs stay
+                        // usable underneath.
+                        let pct = (self.prep_progress.clamp(0.0, 1.0) * 100.0).round() as i32;
+                        let phase = if self.prep_phase.is_empty() {
+                            "checking"
+                        } else {
+                            self.prep_phase.as_str()
+                        };
+                        d.child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap_1()
+                                .mt(px(8.0))
+                                .mb(px(8.0))
+                                .border_1()
+                                .border_color(gpui_kit::hsla(0.0, 0.0, 0.3, 1.0))
+                                .rounded(px(8.0))
+                                .p(px(10.0))
+                                .w(px(560.0))
+                                .child(Label::new(format!(
+                                    "Preparing CompressO — {phase} ({pct}%)"
+                                )))
+                                .child(Label::new(self.prep_message.clone()))
+                                .child(
+                                    div()
+                                        .w(px(420.0))
+                                        .h(px(8.0))
+                                        .rounded(px(4.0))
+                                        .bg(gpui_kit::hsla(0.0, 0.0, 0.22, 1.0))
+                                        .child(
+                                            div()
+                                                .w(px(
+                                                    420.0
+                                                        * self.prep_progress.clamp(0.0, 1.0),
+                                                ))
+                                                .h_full()
+                                                .rounded(px(4.0))
+                                                .bg(gpui_kit::hsla(0.08, 0.9, 0.5, 1.0)),
+                                        ),
+                                ),
+                        )
+                    })
+                    .child(body),
+            )
+    }
+}
+
+fn main() {
+    gpui_kit::application()
+        .with_assets(gpui_kit::assets::Assets)
+        .run(|cx| {
+            gpui_kit::init(cx);
+            // Platform menus for the AppMenuBar spike (v12 batch5):
+            // unnamed-action items reuse Quit (harmless in spike).
+            cx.set_menus(vec![
+                Menu::new("File").items(vec![MenuItem::action("Quit spike", Quit)]),
+                Menu::new("View").items(vec![MenuItem::action("About (spike)", Quit)]),
+            ]);
+            theme::apply(cx);
+            cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
+            // gpui-kit 0.13 open_window returns Task<Result<..>> (lib.rs);
+            // detach_and_log_err is the documented pattern (component example).
+            gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+                let view = cx.new(|cx| AppView::new(window, cx));
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "QueuePause\|QueueRefresh\|queue_action_via_bridge\|fetch_queue" /home/niraj/Documents/compressO/gpui-app/src/queue.rs /home/niraj/Documents/compressO/gpui-app/src/main.rs /home/niraj/Documents/compressO/gpui-app/src/bridge.rs | head -18; echo ---; grep -rn "stop_propagation" /home/niraj/Documents/compressO/gpui-app/src/*.rs | head -5; sed -n '1340,1360p' /home/niraj/Documents/compressO/gpui-app/src/main.rs; sed -n '408,418p' /home/niraj/Documents/compressO/gpui-app/src/main.rs; sed -n '844,854p' /home/niraj/Documents/compressO/gpui-app/src/main.rs
+/home/niraj/Documents/compressO/gpui-app/src/queue.rs:88:                            crate::bridge::BridgeOpKind::QueuePause,
+/home/niraj/Documents/compressO/gpui-app/src/queue.rs:89:                            move || crate::bridge::queue_action_via_bridge(action),
+/home/niraj/Documents/compressO/gpui-app/src/queue.rs:105:                crate::bridge::BridgeOpKind::QueueRefresh,
+/home/niraj/Documents/compressO/gpui-app/src/queue.rs:106:                crate::bridge::fetch_queue_via_bridge,
+/home/niraj/Documents/compressO/gpui-app/src/queue.rs:116:                    || crate::bridge::queue_action_via_bridge("clear"),
+/home/niraj/Documents/compressO/gpui-app/src/main.rs:1449:                (BridgeOpKind::QueuePause, Ok(v)) => {
+/home/niraj/Documents/compressO/gpui-app/src/main.rs:1455:                (BridgeOpKind::QueuePause, Err(e)) => {
+/home/niraj/Documents/compressO/gpui-app/src/main.rs:1856:                // QueueRefresh normally arrives on the queue channel;
+/home/niraj/Documents/compressO/gpui-app/src/main.rs:1858:                (BridgeOpKind::QueueRefresh, Ok(_)) => {}
+/home/niraj/Documents/compressO/gpui-app/src/main.rs:1859:                (BridgeOpKind::QueueRefresh, Err(_)) => {}
+/home/niraj/Documents/compressO/gpui-app/src/main.rs:2020:                (BridgeOpKind::QueuePause, Ok(v)) => {
+/home/niraj/Documents/compressO/gpui-app/src/main.rs:2026:                (BridgeOpKind::QueuePause, Err(e)) => {
+/home/niraj/Documents/compressO/gpui-app/src/main.rs:2035:                (BridgeOpKind::QueueRefresh, Ok(v)) => {
+/home/niraj/Documents/compressO/gpui-app/src/main.rs:2055:                (BridgeOpKind::QueueRefresh, Err(e)) => {
+/home/niraj/Documents/compressO/gpui-app/src/bridge.rs:797:pub fn queue_action_via_bridge(action: &str) -> Result<Value, String> {
+/home/niraj/Documents/compressO/gpui-app/src/bridge.rs:919:pub fn fetch_queue_via_bridge() -> Result<Value, String> {
+/home/niraj/Documents/compressO/gpui-app/src/bridge.rs:1071:    QueuePause,
+/home/niraj/Documents/compressO/gpui-app/src/bridge.rs:1073:    QueueRefresh,
+---
+        );
+        serde_json::json!({ kind: c })
+    }
+
+    fn screen_tabs(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let mut bar = TabBar::new("screen-tabs")
+            .selected_index(self.screen.index())
+            .on_click(cx.listener(|this, ix: &usize, _window, cx| {
+                if let Some(s) = Screen::all().get(*ix) {
+                    this.screen = *s;
+                    cx.notify();
+                }
+            }));
+        for s in Screen::all() {
+            bar = bar.child(Tab::new().label(s.label()));
+        }
+        bar
+    }
+}
+
+impl Render for AppView {
+    /// Parallel queue-op channel (v29 item 4): refresh/pause/clear
+    /// while a compress op occupies the main channel.
+    pub queue_op_rx: Option<std::sync::mpsc::Receiver<bridge::BridgeOpResult>>,
+    // Queue screen (v2 item 3)
+    pub queue_paused: bool,
+    /// Last bridge write-op result shown in the Queue header (v9).
+    pub queue_action_status: String,
+    // Timeline spike (v2 item 6; v6 real-canvas state)
+    pub playhead: f32, // 0.0..=1.0 fraction of the dummy timeline
+    pub selected_block: usize,
+    /// Mutable block starts (seconds) for timeline::BLOCK_KINDS; lengths
+            compress_status: String::new(),
+            compress_progress_rx: None,
+            compress_cancel: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            queue_op_rx: None,
+            queue_paused: false,
+            queue_action_status: String::new(),
+            playhead: 0.25,
+            selected_block: 0,
+            block_starts: [0.0, 12.0, 35.0, 5.0, 55.0],
+            block_lens: timeline::BLOCK_LENS,
+            block_drag: None,
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '70,125p' /home/niraj/Documents/compressO/gpui-app/src/queue.rs; grep -rn "fn stop_propagation" ~/.cargo/registry/src/*/gpui-*/src/*.rs ~/.cargo/registry/src/*/gpui-kit-*/src/**/*.rs 2>/dev/null | head -4; grep -rn "stop_propagation" ~/.cargo/registry/src/*/gpui-0*/src/interactive.rs 2>/dev/null | head -4; ls ~/.cargo/registry/src/*/ | grep -E "^gpui" | head -6
+source_tag,
+            if view.queue_action_status.is_empty() {
+                String::new()
+            } else {
+                format!("; {}", view.queue_action_status)
+            }
+        )))
+        .child(
+            Button::new("queue-pause-toggle")
+                .label(if view.queue_paused { t("queue.resume") } else { t("queue.pause") })
+                .on_click(cx.listener(|this, _e, _w, cx| {
+                    if this.bridge_queue_rows.is_some() {
+                        // Live write op on a background thread (v10);
+                        // result applied by the render poll.
+                        let action = if this.queue_paused { "resume" } else { "pause" };
+                        // v29: queue channel (works during a live compress op).
+                        crate::bridge::spawn_queue_op(
+                            this,
+                            crate::bridge::BridgeOpKind::QueuePause,
+                            move || crate::bridge::queue_action_via_bridge(action),
+                        );
+                        this.queue_action_status = "bridge queue action… (background)".into();
+                    } else {
+                        this.queue_paused = !this.queue_paused;
+                        let _ = this.adapter.set_drop_queue_paused(this.queue_paused);
+                        this.queue_action_status = "queue paused toggled (dummy fallback)".into();
+                    }
+                    cx.notify();
+                })),
+        )
+        .child(Button::new("queue-refresh").label("Refresh via bridge (live)").on_click(cx.listener(|this, _e, _w, cx| {
+            // v29 item 4: re-fetch queue+history rows live, on the
+            // parallel queue channel (works mid-compress).
+            crate::bridge::spawn_queue_op(
+                this,
+                crate::bridge::BridgeOpKind::QueueRefresh,
+                crate::bridge::fetch_queue_via_bridge,
+            );
+            this.queue_action_status = "bridge queue refresh… (background)".into();
+            cx.notify();
+        })))
+        .child(Button::new("queue-clear").danger().label(t("queue.clearFinished")).on_click(cx.listener(|this, _e, _w, cx| {
+            if this.bridge_queue_rows.is_some() {
+                crate::bridge::spawn_queue_op(
+                    this,
+                    crate::bridge::BridgeOpKind::QueueClear,
+                    || crate::bridge::queue_action_via_bridge("clear"),
+                );
+                this.queue_action_status = "bridge queue clear… (background)".into();
+            } else {
+                let _ = this.adapter.clear_finished_drop_queue();
+                this.queue_action_status = "queue cleared (dummy fallback)".into();
+            }
+            cx.notify();
+        })));
+
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs:3048:    pub fn stop_propagation(&mut self) {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-pre-0.3.16/src/app.rs:3034:    pub fn stop_propagation(&mut self) {
+gpui-base-0.13.0
+gpui-component-0.13.0
+gpui-component-macros-0.13.0
+gpui-fast-0.1.22
+gpui-fast-linux-0.1.22
+gpui-fast-macros-0.1.22
+> build · muse-ember-1.1-free
+`cx.stop_propagation()` exists; queue wiring pattern clear. Checkpointing v45 start and implementing the tray popover.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 15:24 — v45 relaunch received + read (fork session; shared-state check: v44 done, no v45 work, no live processes, mcp untouched). Item 1 tray popover plan: header toggle button + absolute overlay panel in GPUI main window (live rows via spawn_queue_op QueueRefresh, Pause/Resume via QueuePause, close on re-click/Escape/outside-click with stop_propagation on panel). Item 2 investigation DONE pre-check: core honors grayscale (document.rs:2292) + selected_pages (reorder_and_filter_pdf_pages:353); queue_runner reads psettings "grayscale" but hardcodes selected_pages: None; contract_to_preset document branch drops both keys. Additive backend fix needed (BEFORE notice before edits): translate.rs pass-through grayscale+selectedPages both directions + queue_runner read selectedPages. Item 3 deb patterns from v44 (both binaries + tool-bundle in /usr/lib/CompressO/).
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 15:24 — v45 item 1 start: tray queue popover in GPUI main window. Item 2 pre-investigated: grayscale core-ready, contract translate drops it; selected_pages core-ready, queue_runner hardcodes None (additive fix planned, BEFORE-noticed in ledger).
+EOF
+grep -n "pdf_focus" /home/niraj/Documents/compressO/gpui-app/src/main.rs | head -5; grep -n "FocusHandle" /home/niraj/Documents/compressO/gpui-app/src/main.rs | head -5
+15:26:21
+459:    pub pdf_focus: gpui_kit::FocusHandle,
+880:            pdf_focus: cx.focus_handle(),
+238:    pub timeline_focus: gpui_kit::FocusHandle,
+459:    pub pdf_focus: gpui_kit::FocusHandle,
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -411,8 +411,12 @@
+     // Queue screen (v2 item 3)
+     pub queue_paused: bool,
+     /// Last bridge write-op result shown in the Queue header (v9).
+     pub queue_action_status: String,
++    /// Tray queue popover (v45): compact in-window queue panel,
++    /// header-toggle; Linux spike has no system tray icon.
++    pub show_tray_queue: bool,
++    pub tray_focus: gpui_kit::FocusHandle,
+     // Timeline spike (v2 item 6; v6 real-canvas state)
+     pub playhead: f32, // 0.0..=1.0 fraction of the dummy timeline
+     pub selected_block: usize,
+     /// Mutable block starts (seconds) for timeline::BLOCK_KINDS; lengths
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -850,8 +850,10 @@
+             compress_cancel: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+             queue_op_rx: None,
+             queue_paused: false,
+             queue_action_status: String::new(),
++            show_tray_queue: false,
++            tray_focus: cx.focus_handle(),
+             playhead: 0.25,
+             selected_block: 0,
+             block_starts: [0.0, 12.0, 35.0, 5.0, 55.0],
+             block_lens: timeline::BLOCK_LENS,
+
+> build · muse-ember-1.1-free
+[0m→ [0mRead gpui-app/src/main.rs [90m[offset=2108, limit=75][0m
+> build · muse-ember-1.1-free
+[0m→ [0mRead gpui-app/src/main.rs [90m[offset=2100, limit=12][0m
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -2104,14 +2104,46 @@
+             Screen::Pdf => pdf::pdf_screen(self, cx),
+         };
+         div()
+             .size_full()
++            .relative()
+             .flex()
+             .flex_col()
+             .bg(gpui_kit::component::Theme::global(cx).colors.background)
+-            .child(self.screen_tabs(cx))
+             .child(
+                 div()
++                    .flex()
++                    .flex_row()
++                    .items_center()
++                    .gap_2()
++                    .child(div().flex_1().min_w_0().child(self.screen_tabs(cx)))
++                    // v45 tray queue popover toggle (header button).
++                    // Linux spike: in-window panel, no system tray icon.
++                    .child(
++                        Button::new("tray-queue-toggle")
++                            .label(if self.show_tray_queue {
++                                "Tray queue ▲"
++                            } else {
++                                "Tray queue ▼"
++                            })
++                            .on_click(cx.listener(|this, _e, window, cx| {
++                                this.show_tray_queue = !this.show_tray_queue;
++                                if this.show_tray_queue {
++                                    this.tray_focus.focus(window, cx);
++                                    crate::bridge::spawn_queue_op(
++                                        this,
++                                        crate::bridge::BridgeOpKind::QueueRefresh,
++                                        crate::bridge::fetch_queue_via_bridge,
++                                    );
++                                    this.queue_action_status =
++                                        "tray queue refresh… (background)".into();
++                                }
++                                cx.notify();
++                            })),
++                    ),
++            )
++            .child(
++                div()
+                     .flex_1()
+                     .min_h_0()
+                     .p(px(theme::PAD_OUTER))
+                     .child(Label::new("CompressO — GPUI migration spike (dummy data, no backend)"))
+
+> build · muse-ember-1.1-free
+Adding the overlay panel + Escape/outside-click close to the root render.
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -2102,9 +2102,9 @@
+             Screen::Queue => queue::queue_screen(self, cx),
+             Screen::Timeline => timeline::timeline_screen(self, cx),
+             Screen::Pdf => pdf::pdf_screen(self, cx),
+         };
+-        div()
++        let mut root = div()
+             .size_full()
+             .relative()
+             .flex()
+             .flex_col()
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -2192,10 +2192,122 @@
+                                         ),
+                                 ),
+                         )
+                     })
+-                    .child(body),
+-            )
++                    .child(body);
++        // v45 tray queue popover: absolute overlay (outside-click
++        // closes) + panel (clicks stop propagation; Escape closes
++        // via tracked focus). Linux spike: no system tray icon.
++        if self.show_tray_queue {
++            let mut panel = div()
++                .absolute()
++                .top(px(52.0))
++                .right(px(12.0))
++                .w(px(440.0))
++                .flex()
++                .flex_col()
++                .gap_2()
++                .border_1()
++                .border_color(gpui_kit::hsla(0.0, 0.0, 0.3, 1.0))
++                .rounded(px(10.0))
++                .p(px(12.0))
++                .bg(gpui_kit::component::Theme::global(cx).colors.background)
++                .track_focus(&self.tray_focus)
++                .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _w, cx| {
++                    if ev.keystroke.key == "escape" {
++                        this.show_tray_queue = false;
++                        cx.notify();
++                    }
++                }))
++                .on_mouse_down(cx.listener(|_this, _e, _w, cx| {
++                    cx.stop_propagation();
++                }))
++                .child(Label::new(format!(
++                    "Drop queue — tray popover ({})",
++                    if self.queue_paused { "Paused" } else { "Running / idle" }
++                )))
++                .child(Label::new(
++                    "Linux spike: in-window panel (no system tray icon). Esc / outside click closes.",
++                ));
++            match &self.bridge_queue_rows {
++                Some(rows) if !rows.is_empty() => {
++                    for row in rows.iter().take(8) {
++                        panel = panel.child(Label::new(coerce_label(row)));
++                    }
++                    if rows.len() > 8 {
++                        panel = panel.child(Label::new(format!("… +{} more", rows.len() - 8)));
++                    }
++                }
++                Some(_) => {
++                    panel = panel.child(Label::new("Queue empty (live)"));
++                }
++                None => {
++                    panel = panel.child(Label::new("No live queue rows yet — Refresh"));
++                }
++            }
++            panel = panel
++                .child(
++                    div().flex().flex_row().gap_2().items_center()
++                        .child(
++                            Button::new("tray-queue-pause-toggle")
++                                .label(if self.queue_paused {
++                                    t("queue.resume")
++                                } else {
++                                    t("queue.pause")
++                                })
++                                .on_click(cx.listener(|this, _e, _w, cx| {
++                                    if this.bridge_queue_rows.is_some() {
++                                        let action =
++                                            if this.queue_paused { "resume" } else { "pause" };
++                                        crate::bridge::spawn_queue_op(
++                                            this,
++                                            crate::bridge::BridgeOpKind::QueuePause,
++                                            move || {
++                                                crate::bridge::queue_action_via_bridge(action)
++                                            },
++                                        );
++                                        this.queue_action_status =
++                                            "bridge queue action… (background)".into();
++                                    } else {
++                                        this.queue_paused = !this.queue_paused;
++                                        let _ = this.adapter.set_drop_queue_paused(this.queue_paused);
++                                        this.queue_action_status =
++                                            "queue paused toggled (dummy fallback)".into();
++                                    }
++                                    cx.notify();
++                                })),
++                        )
++                        .child(
++                            Button::new("tray-queue-refresh")
++                                .label("Refresh via bridge (live)")
++                                .on_click(cx.listener(|this, _e, _w, cx| {
++                                    crate::bridge::spawn_queue_op(
++                                        this,
++                                        crate::bridge::BridgeOpKind::QueueRefresh,
++                                        crate::bridge::fetch_queue_via_bridge,
++                                    );
++                                    this.queue_action_status =
++                                        "bridge queue refresh… (background)".into();
++                                    cx.notify();
++                                })),
++                        ),
++                )
++                .child(Label::new(self.queue_action_status.clone()));
++            root = root.child(
++                div()
++                    .absolute()
++                    .top(px(0.0))
++                    .left(px(0.0))
++                    .size_full()
++                    .bg(gpui_kit::hsla(0.0, 0.0, 0.0, 0.35))
++                    .on_mouse_down(cx.listener(|this, _e, _w, cx| {
++                        this.show_tray_queue = false;
++                        cx.notify();
++                    }))
++                    .child(panel),
++            );
++        }
++        root
+     }
+ }
+ 
+ fn main() {
+
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "coerce_label\|use crate::i18n\|i18n::t\|fn t(" /home/niraj/Documents/compressO/gpui-app/src/main.rs | head -6; grep -n "queue.pause" /home/niraj/Documents/compressO/gpui-app/src/queue.rs | head -2; sed -n '1,45p' /home/niraj/Documents/compressO/gpui-app/src/queue.rs | grep -n "use" | head -10
+2234:                        panel = panel.child(Label::new(coerce_label(row)));
+6://! calls the stub adapter (`set_drop_queue_paused` name mirrored).
+67:            if view.queue_paused { t("batch.paused") } else { t("queue.status.waiting") },
+5://! virtualized `uniform_list`. Pause/Resume toggles local dummy state and
+6://! calls the stub adapter (`set_drop_queue_paused` name mirrored).
+8:use gpui_kit::component::button::{Button, ButtonVariants};
+9:use gpui_kit::component::label::Label;
+10:use gpui_kit::prelude::*;
+11:use gpui_kit::*;
+13:use crate::adapter::CompressoAdapter;
+14:use crate::i18n::t;
+15:use crate::AppView;
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -2230,9 +2230,9 @@
+                 ));
+             match &self.bridge_queue_rows {
+                 Some(rows) if !rows.is_empty() => {
+                     for row in rows.iter().take(8) {
+-                        panel = panel.child(Label::new(coerce_label(row)));
++                        panel = panel.child(Label::new(row.clone()));
+                     }
+                     if rows.len() > 8 {
+                         panel = panel.child(Label::new(format!("… +{} more", rows.len() - 8)));
+                     }
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -2248,13 +2248,9 @@
+                 .child(
+                     div().flex().flex_row().gap_2().items_center()
+                         .child(
+                             Button::new("tray-queue-pause-toggle")
+-                                .label(if self.queue_paused {
+-                                    t("queue.resume")
+-                                } else {
+-                                    t("queue.pause")
+-                                })
++                                .label(if self.queue_paused { "Resume" } else { "Pause" })
+                                 .on_click(cx.listener(|this, _e, _w, cx| {
+                                     if this.bridge_queue_rows.is_some() {
+                                         let action =
+                                             if this.queue_paused { "resume" } else { "pause" };
+
+> build · muse-ember-1.1-free

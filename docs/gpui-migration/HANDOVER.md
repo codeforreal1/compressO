@@ -1,0 +1,411 @@
+# HANDOVER — GPUI migration spike (morning of 2026-12-10)
+
+Branch `gpu-migration` (from `5.0.0`), **no commits, nothing pushed**.
+All spike work is in the untracked `gpui-app/` crate plus
+`docs/gpui-migration/`. The only intentional backend change is
+v8's additive `renderPdfPage` CLI message (below). Start with
+`INDEX.md` in this directory (every screenshot mapped), then
+`progress.md` (per-directive morning reports v12-v25; the v19
+section is the audio-PTS production design doc).
+
+## v41 update (2026-12-10, supersedes v40 lifecycle lines)
+
+- **Backend supervision DONE (98):** gpui-app startup probe
+  now ensures a backend: hello-probe (first stream kept as
+  holder — a --background backend auto-quits when its last
+  CLI client disconnects), else spawns exe-relative
+  `compressO --background` (env inherited, PDEATHSIG,
+  parked probe thread as parent), waits <=90s for tools
+  ready. Status line logs spawn/reuse + pid. Reuse verified
+  by design (never spawns second when socket answers).
+- **Clean quit DONE (98):** proof run packaged-layout alone
+  -> self-spawn (ppid verified) -> tiny compress 1/1 ->
+  SIGTERM gpui -> PDEATHSIG reaped backend, ps clean in
+  <5s, no ffmpeg strays. Honest limit: WM window-close
+  gestures (windowclose/alt+F4) do not reach this GPUI
+  surface on this desktop, so the on_window_should_close
+  reap hook (SIGTERM->wait->holder-drop->SIGKILL) is
+  code-present but not GUI-exercised; SIGTERM path proven.
+- **Packaging follow-up (decision):** the v38/v40 deb does
+  NOT yet contain the `compressO` backend binary, so an
+  installed package cannot self-spawn until usr/bin gains
+  it (release backend binary size TBD — debug is ~540MB,
+  release far smaller). Until then lifecycle proof used
+  extract layout + backend symlinked exe-relative.
+- **Sweep #5:** gpui cargo test 5/5; backend plain tests
+  5/5; INDEX 0-missing (169 after + 32 before-real).
+- Supervised items unchanged: cutover approval, dpkg
+  install (incl. backend-in-deb decision), audio unmute,
+  schema/stash@{0}, ErrorBoundary upstream, OfficeViewer
+  bundling choice.
+
+## v42 update (2026-12-10, supersedes v40 deb lines)
+
+- **Real trimmer in single view (99):** investigation —
+  per-file trimSegments exists (MediaItemConfig + backend
+  ffmpeg), preset contract excludes trim by design, and the
+  bridge queue path hardcoded trim_segments: None at 3 sites.
+  Additive, BEFORE-noticed backend change: CliJob.
+  trimSegments threaded into queue_runner (audio final,
+  video estimate+final); absent = None = unchanged. GPUI
+  single view: ruler + orange range bar + draggable handles
+  + Instructions (ref-06 structure). Live proof: trim
+  2.00s→7.00s, ffprobe output duration **5.000000s** exact.
+- **Dropdown selects (100):** Codec + Resolution cycle
+  buttons replaced with real gpui-component Selects
+  (extension already real); change-tracked sync, Save pills
+  preserved, hevc+720p validated live via bridge. Differs:
+  HDR/Speed/FPS/audio pickers still cycle buttons; reset
+  doesn't move dropdown display (no Window in render).
+- **Backend-in-deb (101):** backend release binary (61MB,
+  cargo-gc) now ships as usr/bin/compressO + tool-bundle
+  under usr/lib/CompressO/ (resource_dir canonical path;
+  without it, fallback to stale /usr/lib/CompressO failed
+  bootstrap checksum). Deb = 114,630,940B, Installed-Size
+  374836KB. Extracted GPUI alone self-spawns the extracted
+  backend, tools ready from deb bundle, compress 1/1,
+  SIGTERM → clean reap. An installed package can now
+  self-spawn (dpkg -i still your decision; NOT installed).
+- **Sweep #6:** gpui tests 5/5; backend plain tests 5/5;
+  INDEX 0-missing (172 after + 32 before-real).
+- Supervised items unchanged: cutover approval, dpkg install,
+  audio unmute, schema/stash@{0}, ErrorBoundary upstream,
+  OfficeViewer bundling choice.
+
+## v43 update (2026-12-10, supersedes v40 office lines)
+
+- **Dropdowns rest DONE (102):** HDR/Speed/FPS/audio-codec/
+  audio-bitrate/channels are real Selects (change-tracked sync,
+  v42 pattern); reset_cfg now also resets every SelectState
+  display + prev trackers + quality slider. Live: boost+1.5
+  validated, reset, displays back to keep/default, validated
+  again (backend log x2).
+- **PDF tab default = hayro DONE (103):** opening the tab
+  auto-requests the backend render (once, guarded); sidebar
+  page switches re-render live; GS spike render survives only
+  behind the labeled "GS fallback" toggle. **Accounting:**
+  with the default-path live proof clean (fresh PNGs p1/p2,
+  distinct), PdfViewer moves PARTIAL -> FULL (now FULL 50/54,
+  PARTIAL 3, PLACEHOLDER 1) — PM to confirm. Remaining PDF
+  caveat is outside the viewer: document grayscale/modify
+  toggles are honest stubs (no contract key, v36).
+- **Single polish DONE (104):** View Full Info pill inline in
+  metadata row (ref-02); batch-customize is Close-only per
+  ref-08b/ref-02 (no Reset/Apply chrome — documented, no
+  change); **Tracks wired**: preset-contract placement was
+  rejected live ("Unknown field selectedAudioTracks"), so an
+  additive CliJob.selectedAudioTracks (BEFORE-noticed 14:54,
+  mirrors v42 trimSegments; queue_runner applies it in
+  parse_audio_config_fields) carries the toggle. ffprobe
+  proof both directions (off = video-only mp4, on = aac back).
+- **Sweep #7:** gpui test 5/5; backend plain tests 5/5;
+  backend rust.build EXIT 0 (additive change); INDEX
+  0-missing (175 + 32). Backend diff: additive-only (CliJob
+  field + queue_runner param/wiring), justified above.
+- Supervised items unchanged: cutover, dpkg install, unmute,
+  schema/stash@{0}, ErrorBoundary upstream, OfficeViewer
+  bundling choice.
+- Env note for future runs: in this shell environment,
+  backends/GPUI must be launched with DISPLAY=:0 set, else
+  they die/windowless silently.
+
+## v44 update (2026-12-10, supersedes v40 packaging lines)
+
+- **Deb refreshed with v43 code (105):** backend release
+  (63,111,344B) + GPUI release (76,652,736B, nightly cwd)
+  rebuilt; deb = **114,700,828B** (v42 114,630,940; +69,888),
+  Installed-Size 375036KB. Extracted GPUI alone self-spawns
+  the deb backend (`--background` child, PDEATHSIG reap),
+  tools ready from deb bundle (202M extracted), tiny e2e
+  1/1. SIGTERM ps-clean. Still NOT installed.
+- **Chapters tab live (106):** inspect payload lacked
+  chapters (exact key list logged); BEFORE-noticed additive
+  `chapters` field in cli_ops video branch via existing
+  `FFPROBE::get_chapters`, plus parser fixes (tags.title
+  fallback; `chapter_tags=title` show_entries — bare title
+  entry emits nothing). Full Info Chapters lists
+  Intro/Main Feature/Outro with times. Deb release backend
+  predates the field (safe-absent); debug backend proven.
+- **Preparation surface (107):** hello carries full
+  ToolStatus (phase/message/progress/ready/error — no gap).
+  GPUI PrepPoll (700ms hello, holder-safe) drives a banner
+  panel (phase + % + message + bar) that clears on ready,
+  non-blocking. Live on fresh XDG: verifying 0.017 ->
+  extracting 51% (107) -> ready (panel gone).
+- **Sweep #8:** gpui cargo test 5/5; backend plain tests
+  5/5; INDEX 0-missing (178 after + 32 before-real).
+  Counts unchanged: FULL 50/54, PARTIAL 3, PLACEHOLDER 1.
+- Backend diff v44: additive chapters inspect field +
+  get_chapters title fixes only (BEFORE-noticed 15:11).
+- Supervised items unchanged: cutover approval, dpkg
+  install, schema/stash@{0}, real-audio unmute,
+  ErrorBoundary upstream, OfficeViewer bundling choice.
+
+## v40 update (2026-12-10, supersedes v39 office lines)
+
+- **Deb refreshed (96):** release rebuild incl. v39
+  OfficeConvert; `/tmp/opencode/compresso-gpui_0.1.0_amd64.deb`
+  = 68,363,640B (v38 68,344,132; +19,508). Extract-launch e2e
+  4/4 from clean extract dir vs isolated XDG. NOT installed.
+- **Office native-light DONE (97):** DOCX text extraction
+  with the Rust zip reader (zip 2.3.0, cached crate, same
+  deflate-only pin as backend) — no soffice at runtime.
+  Extracted 6 paragraphs shown in Office tab, labeled
+  "text only, no layout fidelity". One panic on first run
+  (slice-index bug) fixed same-session; final locked build
+  used 0 downloads (one earlier resolver attempt briefly
+  fetched zip 2.6.1+zopfli before the =2.3.0 pin — logged).
+  OfficeViewer status: two spike paths now (soffice->hayro
+  visual; native text), still not a production renderer.
+- **Soffice bundle size for your decision:** system
+  LibreOffice = /usr/lib/libreoffice 275M (program/ 192M)
+  + /usr/share/libreoffice 75M ≈ **350M** before shared-lib
+  deps — ~5x the current 66MB deb. Bundling it is the big
+  cost; native-text is ~free but text-only; native layout
+  rendering remains unimplemented.
+- **Sweep #4:** gpui cargo test 5/5; backend plain tests
+  5/5; INDEX 0-missing (168 after + 32 before-real).
+- Supervised items unchanged: cutover approval, dpkg install,
+  audio unmute, schema/stash@{0}, ErrorBoundary upstream,
+  OfficeViewer production converter choice.
+
+## v39 update (2026-12-10, supersedes v38 office lines)
+
+- **Office converter prototype DONE (94):** LibreOffice IS
+  present on this machine (`/usr/bin/soffice`; pandoc absent).
+  GPUI Office panel gained a spike converter
+  (`BridgeOpKind::OfficeConvert`): system soffice headless
+  converts /tmp/opencode/office-sample.docx -> PDF -> existing
+  backend hayro page 1 -> img in panel. Live-proven. Honest
+  limits: soffice is NOT bundled (bundle size/runtime decision
+  pending), conversion is spike-grade (one sample, page 1).
+  OfficeViewer accounting: still NOT full/native — prototype
+  only. Options if productizing: (a) bundle soffice (large,
+  licensing), (b) native docx/odt renderer (large effort),
+  (c) keep open-externally only.
+- **Dual-app live pair DONE (95):** real Tauri GUI (vite dev
+  server :3001 + existing debug binary, FRESH isolated
+  XDG=/tmp/opencode/v39-dual-xdg) hosted the backend socket;
+  preview OFF socket-verified (enableVideoPreviews=false);
+  GPUI ran against the SAME socket and rendered hayro page 1
+  (fresh PNG md5 d21d1d0d). Both windows in one shot. All
+  killed by PID, ps-verified clean, port 3001 free, user mcp
+  untouched. The "live Tauri GUI run" supervised item is
+  therefore DONE for the bridge path (it remains a supervised
+  decision only for cutover itself).
+- **Sweep:** gpui cargo test 5/5; backend plain tests 5/5;
+  INDEX 0-missing (166 after + 32 before-real).
+- Supervised items unchanged: cutover approval, dpkg install,
+  real-audio unmute, schema/stash@{0}, ErrorBoundary upstream
+  facility, OfficeViewer production converter decision.
+
+## v38 update (2026-12-10, supersedes v37-E packaging lines)
+
+- **Deb package built in tmp (NOT installed):**
+  `/tmp/opencode/compresso-gpui_0.1.0_amd64.deb` (66MB;
+  tree `/tmp/opencode/compresso-gpui-pkg/`, extract
+  `/tmp/opencode/compresso-gpui-extract/`). Extract-launch
+  e2e proven vs isolated XDG (4/4 compress, history=4,
+  shot 92-installed.png). `dpkg -i` remains a user decision;
+  see PACKAGING.md. Installed-Size 281252KB (10 sidecars).
+- **PDF multipage live (item 2):** hayro pages 1/2/3 via
+  sidebar from the live backend, 3 distinct PNGs
+  (shot 93-pdf-multipage-live.png). PdfViewer PARTIAL note
+  in (a) now reads: live-proven incl. multipage; GS spike
+  render still the default view.
+- **Sweep #3:** gpui cargo test 5/5; backend plain tests
+  5/5; INDEX 0-missing (164 after + 32 before-real).
+- Supervised items unchanged: cutover approval, real-audio
+  unmute, schema/stash@{0}, live Tauri GUI run (still not
+  needed for bridge path), ErrorBoundary upstream facility,
+  OfficeViewer converter. No commits/push/installs made.
+
+## v37-E update (2026-12-10, supersedes stale items below)
+
+- **Live integration done (v28-v37):** spike runs against the real
+  backend (`compressO --background`, protocol-3 bridge): inspect,
+  settings read/write (all 16 keys), presets, queue pause/resume,
+  live compress with progress/cancel, history, watched folders,
+  document compress, multipage hayro (`renderPdfPage` + v36
+  additive `page` field; page 2 distinct render proven, shot 121).
+  Sections (b)1 and the "PDF live pair unexercised" limitation are
+  DONE — no supervised Tauri GUI run needed for the bridge path.
+- **Parity (v30/v32/v35/v36):** thumbnails, transformer (ffprobe-
+  verified outputs), save flows incl. unsaved-larger Retry, clips
+  (live 2-clip job + grid, shot 119), compare on real saved output
+  (120), PDF settings row + Compress PDF live (121), real XDND
+  drag-drop import (122). Reference set: `screens/before-real/`
+  (32 real Tauri captures).
+- **Backend coupling (v33-v35):** plain-host path exists —
+  `core/host.rs` (`HostPaths` resolver, `EventSink`, cancel watch),
+  `*_plain`/`new_plain` constructors delegating from unchanged
+  Tauri signatures. Tauri behavior unchanged; e2e output identical
+  (25202B tiny1s baseline across v28/v33/v34/v35).
+- **Audio (v37 B):** unity-gain path implemented behind
+  `COMPRESSO_AUDIO_GAIN` (default 0.0 = muted by construction);
+  1080p 60s out-gate: 23.9fps sustained, outdrift +240ms (v23
+  baseline +250ms). Real audible playback still awaits your
+  explicit unmute decision (b)3 stands as the decision, not work.
+- **Packaging (v37 C):** release binary 73MB; exe-relative sidecar
+  resolution in `spike_ffmpeg()`; simulated install proven in
+  `/tmp/opencode/pkg-test/` vs isolated XDG (shot 90). See
+  `PACKAGING.md`. No cutover made; Tauri remains the product.
+- **i18n (v37 D):** all 16 shipped locales embedded
+  (`include_str!` registry, order = `src/i18n/languages.ts`);
+  live switcher proven zh-CN + Español in-shot (91), Deutsch (123).
+- **Consolidation (v37 E):** gpui `cargo test` 5/5; backend
+  `make rust.check` EXIT 0; backend plain-host tests 5/5
+  (`cargo gc test plain`); release rebuilt fresh; `final-*.png`
+  refreshed (main/components/settings/queue/timeline/pdf;
+  final-video/final-office predate but their surfaces unchanged);
+  INDEX verified 0-missing (162 after + 32 before-real).
+  Boundary: `src/` zero diff (routeTree.gen.ts unchanged);
+  backend = 23 tracked files additive/interface only + new
+  `src-tauri/src/core/host.rs`. Still NO commits/push.
+  Remaining user decisions: cutover approval, real-audio unmute,
+  schema/stash (`stash@{0}` untouched), ErrorBoundary upstream
+  facility (still none in gpui 0.13), OfficeViewer converter.
+
+## (a) What is proven
+
+Final accounting over the 54 components in `src/components/`:
+
+- **FULL 49/54 (91%)** — gpui-kit primitives/mappings proven in
+  screenshots (see INDEX.md), plus custom-full deepened
+  components: SlidingPanels, ToggleSection (.content() fix),
+  GlidingToggle (animated thumb), AnimatedNumber (tween),
+  AnimatedLabel (slide), ImpactPop (swell pop), UnitSwitch
+  (animated thumb), Code (chip + real clipboard copy),
+  ScrollShadow (dynamic gradients via own ScrollHandle +
+  occlude), Layout (slots + collapse), DashedBorder (full
+  canvas perimeter path), AudioWaveform (zoom/pan viewer over
+  real decode), ThemeSwitcher (dark+light), CompareSlider,
+  ImageViewer (zoom/pan/reset), Drawer (=Sheet), Markdown
+  (TextView), ErrorBoundary is NOT here (see partials).
+- **PARTIAL 4** — ErrorBoundary (simulated caught state; no
+  gpui facility exists, v15 source search), Timeline (custom
+  canvas + keyboard + snap deepened, stays partial),
+  VideoPlayer (frame/streaming prototype, muted),
+  PdfViewer (Ghostscript spike renders; live hayro pair not
+  yet exercised).
+- **PLACEHOLDER 1** — OfficeViewer (polished placeholder panel,
+  shot 48; no native render claim).
+- **BLOCKED 0.** Touched 54/54.
+
+Key measured numbers (1080p single-proc streaming, muted):
+decode 24-28fps depending on gate/queue iteration; PTS-queue
+presentation 1445-1451 displayed/60s, blank 11-17, dropped
+32-286 by mode, probe drift ≈ -520ms steady, out-position
+drift +219..+760ms (ring/pipe buffering skew). Frame-driven
+presentation via `request_animation_frame` sustained (shot 87).
+Bridge: 5/5 mock-socket tests (typed read of every settings
+key + 17-key write-back round-trip). Builds 57-74 all
+gpui-app only except v8 backend (+54 lines, below).
+
+## (b) Supervised next steps (exact commands)
+
+### 1. Live hayro run (exercise renderPdfPage end-to-end)
+The spike's PDF tab "Render via hayro (bridge)" button calls the
+real backend over the CLI socket, but needs the real app running.
+Two ways to align the socket path:
+
+Option A — release build (production identifier
+`com.compresso.app`, socket matches the spike as-is):
+```
+make tauri.build            # release, cargo-gc wrapped (local policy)
+# launch the built app from the bundle output, then:
+cd gpui-app && RUSTFLAGS="-L $PWD/local-libs" cargo run
+# in spike: PDF spike tab -> "Render via hayro (bridge)"
+```
+Option B — dev build (identifier `com.compresso.dev` via
+`tauri.dev.conf.json` merge): point the spike at the dev data
+dir with the env override the bridge already supports:
+```
+pnpm tauri:dev &            # builds CLI first; dev identifier
+cd gpui-app && COMPRESSO_DATA_DIR=$HOME/.local/share/com.compresso.dev \
+  RUSTFLAGS="-L $PWD/local-libs" cargo run
+```
+Expected: button shows "hayro: rendering via bridge...", then
+the page image is replaced by the backend hayro render (bridge
+status text in the PDF tab confirms; app log in
+`~/.local/share/com.compresso.app/logs/`). Any connect error
+means the app isn't running or the data dir mismatches.
+
+### 2. Schema file + stash decision
+Working tree has one generated change:
+`src-tauri/gen/schemas/linux-schema.json` **+42 lines** — seven
+`autostart:*` permission identifiers (default, allow/deny ×
+enable/disable/is-enabled) inserted into the Permission
+Identifier `oneOf` by tauri-build's schema generation during
+`make rust.check`. It is machine-generated from the actual
+dependency graph (the autostart plugin is in Cargo.toml), so it
+re-diverges on every schema regen if reverted.
+`git stash list` shows `stash@{0}: On 5.0.0: pre-gpu-migration:
+linux-schema.json local modification` — a pre-session manual
+edit of the same file, untouched all night.
+**Recommendation:** inspect it first —
+`git stash show -p stash@{0} | head -100`. If it is the same
+autostart block, keep the generated file and drop the stash
+(`git stash drop stash@{0}`). If it contains extra manual
+edits, port those into the generated file deliberately, then
+drop. Do **not** `git stash pop` blindly (likely conflict).
+
+### 3. Audio unmute (product decision)
+Spike state: cpal output stream at **zero gain** (callback drains
+the s16 ring, writes silence, counts `outframes`/`underruns`);
+gate = PTS queue presenting nearest-to-audio-out-position.
+To unmute in a real build: multiply ring samples by unity gain
+in the callback (one line in `ensure_audio_output`,
+stream.rs), take the master clock from callback-consumed frames,
+and add an underrun counter (already present). Nothing in the
+spike makes sound; the machine stayed muted by construction.
+
+## (c) How to run the spike
+
+Prereqs already on this machine: nightly toolchain (auto-selected
+via `gpui-app/rust-toolchain.toml` when cwd is inside `gpui-app/`;
+repo root stays pinned 1.95.0), X11 libs via symlinks in
+`gpui-app/local-libs/` (hence the RUSTFLAGS), DISPLAY :0.
+
+```
+cd gpui-app
+RUSTFLAGS="-L $PWD/local-libs" CARGO_BUILD_JOBS=2 cargo build
+RUSTFLAGS="-L $PWD/local-libs" cargo run        # or target/debug/compresso-gpui-spike
+# single-process A/V mode: COMPRESSO_SINGLE_PROC=1 ... cargo run
+# tests: RUSTFLAGS=... cargo test --manifest-path Cargo.toml bridge:: -- --nocapture  (5 passed)
+```
+Verified 2026-12-10 (v26): the commands above run verbatim — `rustc --version` in `gpui-app/` prints 1.102.0-nightly, the test command passes 5/5, and `cargo run` reaches the UI in ~14s. Release build (same RUSTFLAGS, `cargo build --release`): 12m31s at jobs=2, binary 71MB at `target/release/compresso-gpui-spike` (debug binary is 540MB); release run reaches first frame in <=6s and quits cleanly via Simulate-quit/SIGTERM with no orphan ffmpeg.
+
+Fixtures (regenerable, /tmp only): `vf/stream1080.mp4` via the
+bundled ffmpeg testsrc2+sine command in progress.md;
+`vf/tone.wav`; `vf/sample3.pdf` (+ gs page renders). Screenshot
+workflow used all night: `import -display :0 -window root`,
+`xdotool` clicks at device pixels (1920x1080; GPUI logical =
+device/1.5). One gentle build at a time, `nice -n 10`.
+
+## (d) Known honest limitations
+
+- **No texture reclaim API in gpui 0.13**: `RenderImage` data is
+  private (new/as_bytes/size/delay/frame_count only); uploads are
+  per-frame copies keyed by fresh ImageId. Buffer-return channel
+  reuses allocations only — 8MB/frame upload churn remains.
+- **Out-position gating needs a PTS queue** (now implemented):
+  latest-only pending starves when decode outruns realtime.
+  Probe-vs-out skew ~0.5-2s is pipe/ring buffering.
+- **ErrorBoundary**: no panic/boundary facility exists in
+  gpui-fast/component/base 0.13 (searched); demo is simulated.
+- **AppMenuBar** renders nothing in-window on Linux gpui-fast
+  (platform menubar is OS-level); counted partial since v12.
+- **OfficeViewer**: placeholder only — native render needs a
+  bundled converter decision (no network/tool downloads allowed).
+- **DashedBorder flow** is a spike toggle, not hover-driven;
+  original drifts on group-hover (CSS keyframes).
+- **Child reaping**: PDEATHSIG + getppid guard + dual-PID
+  registry proven twice; one respawn-race orphan class was
+  observed pre-guard (SIGKILLed manually). Production quit path
+  should keep all three mechanisms.
+- **PDF live pair unexercised**: hayro backend command is
+  compile-verified, gpui client is mock-tested 5/5, but the two
+  never ran together (needs your supervised full Tauri run).
+- **Bridge/tasks**: all streaming numbers are on this machine's
+  HDD/CPU with testsrc2 content; real-world codecs/GPU vary.

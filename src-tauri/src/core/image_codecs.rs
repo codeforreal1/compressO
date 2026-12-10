@@ -73,6 +73,44 @@ impl Workspace {
         fs::create_dir(&directory).map_err(|e| e.to_string())?;
         Ok(Self(directory))
     }
+
+    /// Plain-host workspace (v34): assets dir from the installed
+    /// plain host resolver instead of an AppHandle.
+    pub fn new_plain() -> Result<Self, String> {
+        let directory = assets_dir_opt(None)?.join(format!("codec-{}", nanoid::nanoid!()));
+        fs::create_dir(&directory).map_err(|e| e.to_string())?;
+        Ok(Self(directory))
+    }
+}
+
+/// Assets dir for an optional handle: Tauri path via
+/// `ensure_assets_dir`, plain path via the installed host resolver.
+fn assets_dir_opt(app: Option<&AppHandle>) -> Result<PathBuf, String> {
+    match app {
+        Some(app) => ensure_assets_dir(app),
+        None => {
+            let dir = crate::core::host::host_paths()
+                .and_then(|h| h.app_data_dir())
+                .ok_or_else(|| "plain host not installed: call host::init_plain_host first".to_string())?
+                .join("assets");
+            fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+            Ok(dir)
+        }
+    }
+}
+
+fn tool_cmd(app: Option<&AppHandle>, tool: &str) -> Result<std::process::Command, String> {
+    match app {
+        Some(app) => super::tool_bundle::command(app, tool),
+        None => super::tool_bundle::command_plain(tool),
+    }
+}
+
+fn workspace_opt(app: Option<&AppHandle>) -> Result<Workspace, String> {
+    match app {
+        Some(app) => Workspace::new(app),
+        None => Workspace::new_plain(),
+    }
 }
 impl Drop for Workspace {
     fn drop(&mut self) {
@@ -86,9 +124,32 @@ pub async fn run(
     owner: Option<&str>,
     cancel_ids: &[String],
 ) -> Result<String, String> {
+    run_opt(Some(app), command, owner, cancel_ids).await
+}
+
+/// Plain-host twin of `run` (v34): same capture/exit semantics,
+/// plain process builder (no window/cancel listeners).
+pub async fn run_plain(
+    command: Command,
+    owner: Option<&str>,
+    cancel_ids: &[String],
+) -> Result<String, String> {
+    run_opt(None, command, owner, cancel_ids).await
+}
+
+async fn run_opt(
+    app: Option<&AppHandle>,
+    command: Command,
+    owner: Option<&str>,
+    cancel_ids: &[String],
+) -> Result<String, String> {
     let output = Arc::new(Mutex::new(String::new()));
     let captured = output.clone();
-    let result = MediaProcessExecutorBuilder::new(app.clone())
+    let builder = match app {
+        Some(app) => MediaProcessExecutorBuilder::new(app.clone()),
+        None => MediaProcessExecutorBuilder::new_plain(),
+    };
+    let result = builder
         .owner_window_opt(owner)
         .command(command)
         .with_cancel_support(cancel_ids.to_vec(), None)
@@ -126,6 +187,24 @@ pub async fn decoded_png(
     owner: Option<&str>,
     cancel_ids: &[String],
 ) -> Result<PathBuf, String> {
+    decoded_png_opt(Some(app), input, owner, cancel_ids).await
+}
+
+/// Plain-host twin (v34).
+pub async fn decoded_png_plain(
+    input: &str,
+    owner: Option<&str>,
+    cancel_ids: &[String],
+) -> Result<PathBuf, String> {
+    decoded_png_opt(None, input, owner, cancel_ids).await
+}
+
+pub async fn decoded_png_opt(
+    app: Option<&AppHandle>,
+    input: &str,
+    owner: Option<&str>,
+    cancel_ids: &[String],
+) -> Result<PathBuf, String> {
     let ext = extension(input);
     if !is_modern(&ext) {
         return Err("This image does not need a codec preview".into());
@@ -142,21 +221,21 @@ pub async fn decoded_png(
         }
         hash.update(&buffer[..count]);
     }
-    let destination = ensure_assets_dir(app)?.join(format!("preview-{:x}.png", hash.finalize()));
+    let destination = assets_dir_opt(app)?.join(format!("preview-{:x}.png", hash.finalize()));
     if image::open(&destination).is_ok() {
         return Ok(destination);
     }
-    let work = Workspace::new(app)?;
+    let work = workspace_opt(app)?;
     let source = format!("input.{ext}");
     copy_input(input, &work.0.join(&source))?;
     if ext == "jxl" {
-        let mut info = super::tool_bundle::command(app, "jxlinfo")?;
+        let mut info = tool_cmd(app, "jxlinfo")?;
         info.current_dir(&work.0).arg(&source);
-        let details = run(app, info, owner, cancel_ids).await?;
+        let details = run_opt(app, info, owner, cancel_ids).await?;
         validate_jxl_info(&details)?;
     }
     let decoder = if ext == "jxl" { "djxl" } else { "heif-dec" };
-    let mut command = super::tool_bundle::command(app, decoder)?;
+    let mut command = tool_cmd(app, decoder)?;
     command.current_dir(&work.0);
     if ext == "jxl" {
         command.args([&source, "output.png"]);
@@ -164,7 +243,7 @@ pub async fn decoded_png(
         command.args(["--quiet", &source, "output.png"]);
     }
     log::info!("[image_codec] Running {decoder} to decode {ext}");
-    run(app, command, owner, cancel_ids).await?;
+    run_opt(app, command, owner, cancel_ids).await?;
     // Check the actual pixels, not only the tool's exit code, before publishing the preview.
     image::image_dimensions(work.0.join("output.png"))
         .map_err(|e| format!("Invalid decoded image: {e}"))?;
@@ -233,6 +312,32 @@ pub async fn encode(
     owner: Option<&str>,
     cancel_ids: &[String],
 ) -> Result<(), String> {
+    encode_opt(Some(app), input, output, format, quality, lossless, owner, cancel_ids).await
+}
+
+/// Plain-host twin (v34).
+pub async fn encode_plain(
+    input: &str,
+    output: &str,
+    format: &str,
+    quality: u8,
+    lossless: bool,
+    owner: Option<&str>,
+    cancel_ids: &[String],
+) -> Result<(), String> {
+    encode_opt(None, input, output, format, quality, lossless, owner, cancel_ids).await
+}
+
+pub async fn encode_opt(
+    app: Option<&AppHandle>,
+    input: &str,
+    output: &str,
+    format: &str,
+    quality: u8,
+    lossless: bool,
+    owner: Option<&str>,
+    cancel_ids: &[String],
+) -> Result<(), String> {
     validate_png_output(Path::new(input), format)?;
     let pixels = image::open(input).map_err(|e| e.to_string())?;
     if format != "jxl"
@@ -241,7 +346,7 @@ pub async fn encode(
     {
         return Err("Lossless HEIC/HEIF output currently supports 8-bit input. Use lossless JPEG XL or PNG to preserve higher bit depths.".into());
     }
-    let work = Workspace::new(app)?;
+    let work = workspace_opt(app)?;
     // A decoded PNG avoids a lossy intermediate and carries alpha and 16-bit pixel data.
     if format != "jxl" && !lossless {
         // This x265 build encodes 8-bit HEIC. Bit-depth reduction is an explicit part of lossy
@@ -277,11 +382,11 @@ pub async fn encode(
     }
     drop(pixels);
     let encoder = if format == "jxl" { "cjxl" } else { "heif-enc" };
-    let mut command = super::tool_bundle::command(app, encoder)?;
+    let mut command = tool_cmd(app, encoder)?;
     command.current_dir(&work.0);
     let name = format!("output.{format}");
     command.args(encoder_arguments(format, quality, lossless));
-    run(app, command, owner, cancel_ids).await?;
+    run_opt(app, command, owner, cancel_ids).await?;
     let encoded = work.0.join(name);
     if fs::metadata(&encoded).map_err(|e| e.to_string())?.len() == 0 {
         return Err("Image encoder produced an empty file".into());
@@ -348,13 +453,35 @@ pub async fn transcode_jpeg(
     owner: Option<&str>,
     cancel_ids: &[String],
 ) -> Result<(), String> {
-    let work = Workspace::new(app)?;
+    transcode_jpeg_opt(Some(app), input, output, strip_metadata, owner, cancel_ids).await
+}
+
+/// Plain-host twin (v34).
+pub async fn transcode_jpeg_plain(
+    input: &str,
+    output: &str,
+    strip_metadata: bool,
+    owner: Option<&str>,
+    cancel_ids: &[String],
+) -> Result<(), String> {
+    transcode_jpeg_opt(None, input, output, strip_metadata, owner, cancel_ids).await
+}
+
+pub async fn transcode_jpeg_opt(
+    app: Option<&AppHandle>,
+    input: &str,
+    output: &str,
+    strip_metadata: bool,
+    owner: Option<&str>,
+    cancel_ids: &[String],
+) -> Result<(), String> {
+    let work = workspace_opt(app)?;
     copy_input(input, &work.0.join("input.jpg"))?;
-    let mut command = super::tool_bundle::command(app, "cjxl")?;
+    let mut command = tool_cmd(app, "cjxl")?;
     command
         .current_dir(&work.0)
         .args(jpeg_arguments(strip_metadata));
-    run(app, command, owner, cancel_ids).await?;
+    run_opt(app, command, owner, cancel_ids).await?;
     fs::copy(work.0.join("output.jxl"), output).map_err(|e| e.to_string())?;
     Ok(())
 }

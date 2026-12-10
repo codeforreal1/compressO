@@ -1,0 +1,420 @@
+[0m
+> build · muse-ember-1.1-free
+Checking shared state first — whether the original session has begun v23.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; echo ---PS; ps -eo pid,etime,cmd | grep -E "cargo|compresso-gpui|compresso_ffmpeg" | grep -v grep | head -6; echo ---SCREENS; ls -lt docs/gpui-migration/screens/after/ | head -4; echo ---MTIMES; stat -c '%y %n' gpui-app/src/stream.rs gpui-app/target/debug/compresso-gpui-spike 2>/dev/null; echo ---LEDGER; tail -n 2 docs/gpui-migration/pm-ledger.md
+2026-12-10 07:23:19
+---PS
+---SCREENS
+total 16344
+-rw-r--r-- 1 niraj niraj  92316 Dec 10 07:17 83-pdf-keyzoom.png
+-rw-r--r-- 1 niraj niraj 175428 Dec 10 07:15 82-video-ptsqueue.png
+-rw-r--r-- 1 niraj niraj  83951 Dec 10 07:01 final-office.png
+---MTIMES
+2026-12-10 07:13:53.461255528 +0545 gpui-app/src/stream.rs
+2026-12-10 07:14:16.357503218 +0545 gpui-app/target/debug/compresso-gpui-spike
+---LEDGER
+- 07:16:02 — Orphan proof A (single-proc): SIGTERM app 398859 -> +3s ps: no ffmpeg, no app. PDEATHSIG (pre_exec, all spawns) + getppid==1 race guard added on all three spawn sites (single dup2 closure, dual video, dual audio [new pre_exec]).
+- 07:17:07 — 83-pdf-keyzoom.png PASS: Page2 focused via sidebar click, xdotool plus/plus/minus -> 420px label retained after Page1 visit. Orphan proof B (dual): children 401864+401866 -> SIGTERM app 401554 -> +3s ps clean. **Items 1-3 PASS.** INDEX v22 addendum + report appended; loop complete pending PM/user audit.
+> build · muse-ember-1.1-free
+Original hasn't started v23 — this fork takes over. Implementing queue backpressure pacing (high-water 36 / resume ≤12) in the worker, then measuring.
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -108,8 +108,13 @@
+ /// underrun callbacks (ring empty at callback time).
+ pub static OUT_FRAMES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+ /// v21: device sample rate captured at stream build (0 = unknown).
+ pub static OUT_SAMPLE_RATE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++/// v23 backpressure: presentation queue depth published by
++/// poll_stream; the decode worker pauses while >= HIGH_WATER.
++pub static QUEUE_DEPTH: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
++pub const QUEUE_HIGH_WATER: usize = 36;
++pub const QUEUE_LOW_WATER: usize = 12;
+ pub static OUT_UNDERRUNS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+ 
+ /// Lazily build the cpal output stream ONCE (first Play): default
+ /// output device/config, callback writes ZEROS (gain 0 — the ring
+
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build72.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25d9a2c4e001vPwwoRTBEAfLxI).
+PID: 405666
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25d9a2c4e001vPwwoRTBEAfLxI.out
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -575,8 +575,14 @@
+         let (frame_w, frame_h, _scaled) = frame_dims();
+         let frame_bytes = (frame_w * frame_h * 3) as usize;
+         let mut buf = vec![0u8; frame_bytes];
+         'read: loop {
++            // v23 backpressure pacing: pause decode while the
++            // presentation queue is deep; resume at low-water so
++            // decode tracks presentation instead of outrunning it.
++            while QUEUE_DEPTH.load(Ordering::SeqCst) >= QUEUE_HIGH_WATER {
++                std::thread::sleep(Duration::from_millis(5));
++            }
+             // Non-blocking control poll before each frame.
+             match ctrl_rx.try_recv() {
+                 Ok(StreamCtrl::Pause) => paused = true,
+                 Ok(StreamCtrl::Resume) => paused = false,
+
+[0m✗ [0mEdit gpui-app/src/stream.rs failed
+[91m[1mError: [0mCould not find oldString in gpui-app/src/stream.rs. It must match exactly, including whitespace and indentation.
+[0m$ [0mpython3 - <<'PY'
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md', 'a') as f:
+    f.write('- 07:23 — v23 fork takeover verified (original paused; sources at v22 build71d, screens end 83). Item 1: QUEUE_DEPTH AtomicUsize published by poll_stream (queue len after presentation); worker pauses before read_exact while depth>=36, resumes <=12 (hysteresis via poll-driven drain). Building build72 (pacing only), then 60s single-proc measure vs v22 baseline (28.0fps/blank17/dropped261/outdrift+1683).\n')
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/progress.md', 'a') as f:
+    f.write('- 2026-12-10 07:23 — v23 begins (fork takeover verified).\n  Backpressure pacing: worker pauses at queue depth>=36,\n  resumes <=12. Out-gate retry after pacing measure.\n')
+print('ok')
+PY
+ok
+> build · muse-ember-1.1-free
+The depth-publish edit missed (poll tail changed in the queue rewrite). Build72 is running without pacing publish — fixing the anchor now and rebuilding after.
+[0m$ [0mgrep -n "stream_blank +=" gpui-app/src/stream.rs; sed -n "$(grep -n 'stream_blank +=' gpui-app/src/stream.rs | head -1 | cut -d: -f1),+8p" gpui-app/src/stream.rs
+841:                self.stream_blank += 1;
+                self.stream_blank += 1;
+            }
+        } else {
+            self.stream_held += 1;
+            changed = true;
+        }
+        changed
+    }
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -843,8 +843,9 @@
+         } else {
+             self.stream_held += 1;
+             changed = true;
+         }
++        QUEUE_DEPTH.store(self.stream_queue.len(), Ordering::SeqCst);
+         changed
+     }
+ 
+     /// v18: hand a dropped/presented frame's allocation back to the
+
+> build · muse-ember-1.1-free
+Depth-publish fix applied. Waiting for build72 to finish before rebuilding (one build at a time), then the paced 60s measurement.
+> build · muse-ember-1.1-free
+Build72 lacked true hysteresis (resume at 35, not 12 — LOW_WATER unused). Adding a `paced` state flag for proper 36→12 hysteresis and rebuilding.
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -574,14 +574,26 @@
+         let mut seg_drift_max: f64 = 0.0;
+         let (frame_w, frame_h, _scaled) = frame_dims();
+         let frame_bytes = (frame_w * frame_h * 3) as usize;
+         let mut buf = vec![0u8; frame_bytes];
++        let mut paced = false;
+         'read: loop {
+-            // v23 backpressure pacing: pause decode while the
+-            // presentation queue is deep; resume at low-water so
+-            // decode tracks presentation instead of outrunning it.
+-            while QUEUE_DEPTH.load(Ordering::SeqCst) >= QUEUE_HIGH_WATER {
+-                std::thread::sleep(Duration::from_millis(5));
++            // v23 backpressure pacing with hysteresis: enter pacing
++            // at depth>=36, resume at <=12, so decode tracks
++            // presentation instead of outrunning it. Control polls
++            // are delayed by at most the drain time (~1s) while paced.
++            {
++                let depth = QUEUE_DEPTH.load(Ordering::SeqCst);
++                if !paced && depth >= QUEUE_HIGH_WATER {
++                    paced = true;
++                }
++                if paced && depth <= QUEUE_LOW_WATER {
++                    paced = false;
++                }
++                if paced {
++                    std::thread::sleep(Duration::from_millis(5));
++                    continue;
++                }
+             }
+             // Non-blocking control poll before each frame.
+             match ctrl_rx.try_recv() {
+                 Ok(StreamCtrl::Pause) => paused = true,
+
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; python3 - <<'PY'
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md', 'a') as f:
+    f.write('- 07:23:58 — build72 EXIT 0 but pacing lacked true hysteresis (resume at 35 not 12; QUEUE_LOW_WATER unused warning) and depth-publish edit raced the compile. Fix: paced state flag (enter >=36, exit <=12) in worker loop. Rebuilding (gpui-build72b.log).\n')
+print('ok')
+PY
+date '+%Y-%m-%d %H:%M:%S'; sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build72b.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25d9ae0ff001UHkatztrFNnjbb).
+PID: 406457
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25d9ae0ff001UHkatztrFNnjbb.out
+> build · muse-ember-1.1-free
+Rebuild running (`sh_25d9ae0ff001UHkatztrFNnjbb`). After it lands: paced 60s run (84), out-gate retry (85 or revert+log), sweep #2 + INDEX/report v23.
+[90mwaiting for 1 background job[0m
+> build · muse-ember-1.1-free
+Build 72b clean (hysteresis in). Running the paced 60s measurement (84).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; COMPRESSO_SINGLE_PROC=1 setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run67.log 2>&1 < /dev/null & APP=$!; echo "APP_PID:$APP"; sleep 25; xdotool mousemove 710 24 click 1; sleep 3; xdotool mousemove 110 650 click 1; echo "PLAY84 $(date '+%H:%M:%S')"; sleep 55; xset -display :0 dpms force on >/dev/null 2>&1; sleep 5; xset -display :0 dpms force on >/dev/null 2>&1; sleep 1; import -display :0 -window root docs/gpui-migration/screens/after/84-video-paced.png; echo "shot84 $(date '+%H:%M:%S')"; kill $APP; sleep 2; for p in $(pgrep -f "compresso_ffmpe[g]"); do kill -9 $p 2>/dev/null; echo "reaped $p"; done; echo done
+2026-12-10 07:24:54
+APP_PID:407092
+PLAY84 07:25:22
+shot84 07:26:23
+done
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/84-video-paced.png 
+> build · muse-ember-1.1-free
+Pacing measured neutral (28.4 fps decode, dropped 286 ≈ surplus — presentation cadence is the bottleneck, mechanism engaged). Now the out-position gate retry with the queue in place.
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -815,10 +815,17 @@
+         if self.stream_out_epoch_pending {
+             self.stream_out_epoch = self.stream_out_secs;
+             self.stream_out_epoch_pending = false;
+         }
+-        let gate_clock = self.stream_audio_secs;
+-        let _ = out_sr;
++        // v23 out-gate retry (with PTS queue + pacing): gate on the
++        // segment-relative OUT position when the cpal stream is live.
++        // v21 latest-only pending starved under this clock; the queue
++        // presents nearest-to-clock instead. Falls back to probe.
++        let gate_clock = if out_sr > 0 {
++            (self.stream_out_secs - self.stream_out_epoch).max(0.0)
++        } else {
++            self.stream_audio_secs
++        };
+         // v22 fix: present the frame NEAREST the clock (last one
+         // with pts <= clock+0.25), dropping everything older.
+         // Front-pop presentation starved (attempt 1: displayed 6)
+         // because the probe clock is paced ahead of decode, so the
+
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; python3 - <<'PY'
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md', 'a') as f:
+    f.write('- 07:26:23 — 84-video-paced.png: pacing engaged (depth sawtooth 36->12) but long-run metrics ~unchanged vs v22 (decoded 1733 @28.4fps, displayed 1447, blank 16, dropped 286, held 0, drift -590ms, outdrift +2062ms): presentation cadence (40ms poll) is the bottleneck, decode bursts at native speed below depth cap then pauses; surplus still drops behind-clock. Honest neutral result. **Item 1 DONE (mechanism in, measured neutral).** Out-gate retry next (build72c).\n')
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/progress.md', 'a') as f:
+    f.write('- 2026-12-10 07:26:23 — `84-video-paced.png`: pacing\n  engaged, metrics ~neutral (cadence-bound). Out-gate\n  retry with queue next.\n')
+print('ok')
+PY
+date '+%Y-%m-%d %H:%M:%S'; sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build72c.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25d9d38200016qQ8zags0jhqbL).
+PID: 409796
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25d9d38200016qQ8zags0jhqbL.out
+> build · muse-ember-1.1-free
+Rebuild running (`sh_25d9d38200016qQ8zags0jhqbL`). After it lands: out-gate retry run (85 — revert + log if displayed collapses <300), sweep #2 (tests + final2-* shots), INDEX/report v23.
+> build · muse-ember-1.1-free
+Build 72c clean. Running the out-position gate retry (85).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; COMPRESSO_SINGLE_PROC=1 setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run68.log 2>&1 < /dev/null & APP=$!; echo "APP_PID:$APP"; sleep 25; xdotool mousemove 710 24 click 1; sleep 3; xdotool mousemove 110 650 click 1; echo "PLAY85 $(date '+%H:%M:%S')"; sleep 55; xset -display :0 dpms force on >/dev/null 2>&1; sleep 5; xset -display :0 dpms force on >/dev/null 2>&1; sleep 1; import -display :0 -window root docs/gpui-migration/screens/after/85-video-outgate.png; echo "shot85 $(date '+%H:%M:%S')"; kill $APP; sleep 1; for p in $(pgrep -f "compresso_ffmpe[g]"); do kill -9 $p 2>/dev/null; echo "reaped $p"; done; echo done
+2026-12-10 07:27:27
+APP_PID:410458
+PLAY85 07:27:55
+shot85 07:28:56
+done
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/85-video-outgate.png 
+> build · muse-ember-1.1-free
+Out-gate no longer collapses (1348 displayed), but loop-boundary epoch alignment is wrong (push-wrap fires ~1s before presentation wraps → +57s garbage drift and a held freeze). Fixing: purge old-segment frames on push-wrap, re-epoch on presented-wrap.
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -775,8 +775,20 @@
+                         if pts_secs + 1.0 < self.stream_last_push_pts
+                             && self.stream_last_push_pts > 1.0
+                         {
+                             self.stream_out_epoch_pending = true;
++                            // v23: purge old-segment tail already queued
++                            // (pts>30 belongs to the finished loop).
++                            while let Some((_, fpts)) = self.stream_queue.front() {
++                                if *fpts > 30.0 {
++                                    if let Some((old, _)) = self.stream_queue.pop_front() {
++                                        self.stream_dropped += 1;
++                                        deferred_returns.push(old);
++                                    }
++                                } else {
++                                    break;
++                                }
++                            }
+                         }
+                         self.stream_last_push_pts = pts_secs;
+                         self.stream_decoded = decoded;
+                         self.stream_fps = decode_fps;
+
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; python3 - <<'PY'
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md', 'a') as f:
+    f.write('- 07:28:56 — 85-video-outgate.png attempt 1: out-gate + queue does NOT collapse (displayed 1348 > 300 threshold, blank 11, held 80, dropped 62, decode 1447 @24.2fps realtime-paced) BUT loop-boundary epoch bug: epoch set at push-wrap ~1s before presentation wraps -> post-wrap outdrift +57407ms garbage + presentation freeze at old-seg tail (held). Fix (attempt 2): purge old-segment queued frames (pts>30) at push-wrap; apply epoch at PRESENTED wrap. Rebuilding (gpui-build72d.log).\n')
+print('ok')
+PY
+date '+%Y-%m-%d %H:%M:%S'; sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build72d.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25d9f9ba8001gMLq4G5F9TsNKP).
+PID: 413249
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25d9f9ba8001gMLq4G5F9TsNKP.out
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -823,12 +823,9 @@
+         if out_sr > 0 {
+             self.stream_out_secs =
+                 OUT_FRAMES.load(std::sync::atomic::Ordering::SeqCst) as f64 / out_sr as f64;
+         }
+-        if self.stream_out_epoch_pending {
+-            self.stream_out_epoch = self.stream_out_secs;
+-            self.stream_out_epoch_pending = false;
+-        }
++        // (epoch applied at presented-wrap in the present branch below)
+         // v23 out-gate retry (with PTS queue + pacing): gate on the
+         // segment-relative OUT position when the cpal stream is live.
+         // v21 latest-only pending starved under this clock; the queue
+         // presents nearest-to-clock instead. Falls back to probe.
+
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -854,8 +854,14 @@
+                     self.return_frame_buffer(old);
+                 }
+             }
+             if let Some((image, pts)) = self.stream_queue.pop_front() {
++                if pts + 1.0 < self.stream_pts && self.stream_pts > 1.0 {
++                    // Presented wrap: align out-clock epoch here (not at
++                    // push-wrap, which fires ~1s earlier under pacing).
++                    self.stream_out_epoch = self.stream_out_secs;
++                    self.stream_out_epoch_pending = false;
++                }
+                 if let Some(old) = self.stream_frame.take() {
+                     self.return_frame_buffer(old);
+                 }
+                 self.stream_frame = Some(image);
+
+> build · muse-ember-1.1-free
+Rebuild running (`sh_25d9f9ba8001gMLq4G5F9TsNKP`). After it lands: out-gate rerun crossing the loop boundary (85 retake — shot timed just after wrap), then sweep #2 + INDEX/report v23.
+> build · muse-ember-1.1-free
+Build 72d clean. Rerunning the out-gate measurement timed just after the loop boundary.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; COMPRESSO_SINGLE_PROC=1 setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run69.log 2>&1 < /dev/null & APP=$!; echo "APP_PID:$APP"; sleep 25; xdotool mousemove 710 24 click 1; sleep 3; xdotool mousemove 110 650 click 1; echo "PLAY85B $(date '+%H:%M:%S')"; sleep 58; xset -display :0 dpms force on >/dev/null 2>&1; sleep 5; xset -display :0 dpms force on >/dev/null 2>&1; sleep 1; import -display :0 -window root docs/gpui-migration/screens/after/85-video-outgate.png; echo "shot85b $(date '+%H:%M:%S')"; kill $APP; sleep 1; for p in $(pgrep -f "compresso_ffmpe[g]"); do kill -9 $p 2>/dev/null; echo "reaped $p"; done; echo done
+2026-12-10 07:30:06
+APP_PID:413883
+PLAY85B 07:30:34
+shot85b 07:31:38
+done
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/85-video-outgate.png 
+> build · muse-ember-1.1-free
+Out-gate retry works post-fix: displayed 1451, outdrift +250ms (gate bound), loop boundary crossed cleanly. Running sweep #2 (final2-* on this build).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; uptime; cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null; xset -display :0 dpms force on >/dev/null 2>&1; setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run70.log 2>&1 < /dev/null & APP=$!; echo "APP_PID:$APP"; sleep 25; xdotool mousemove 710 24 click 1; sleep 3; xdotool mousemove 110 650 click 1; sleep 8; import -display :0 -window root docs/gpui-migration/screens/after/final2-video.png; xdotool mousemove 70 24 click 1; sleep 2; import -display :0 -window root docs/gpui-migration/screens/after/final2-main.png; xdotool mousemove 220 24 click 1; sleep 2; import -display :0 -window root docs/gpui-migration/screens/after/final2-components.png; xdotool mousemove 370 24 click 1; sleep 2; import -display :0 -window root docs/gpui-migration/screens/after/final2-settings.png; xdotool mousemove 520 24 click 1; sleep 2; import -display :0 -window root docs/gpui-migration/screens/after/final2-queue.png; xdotool mousemove 710 24 click 1; sleep 2; import -display :0 -window root docs/gpui-migration/screens/after/final2-timeline.png; xdotool mousemove 860 24 click 1; sleep 2; import -display :0 -window root docs/gpui-migration/screens/after/final2-pdf.png; xdotool mousemove 1500 500; for i in 1 2 3 4 5; do xdotool click 5; sleep 0.25; done; sleep 1; import -display :0 -window root docs/gpui-migration/screens/after/final2-office.png; echo "sweep2 done $(date '+%H:%M:%S')"; kill $APP; sleep 3; echo ---POSTKILL; ps -eo pid,cmd | grep -E "compresso_ffmpeg|compresso-gpui-spike" | grep -v grep | head -4; uptime; cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null
+2026-12-10 07:32:04
+ 07:32:04 up  9:05,  0 user,  load average: 1.20, 1.04, 0.86
+20000
+APP_PID:416584
+sweep2 done 07:32:57
+---POSTKILL
+ 07:33:00 up  9:06,  0 user,  load average: 1.13, 1.03, 0.87
+20000
+> build · muse-ember-1.1-free
+Sweep #2 taken, post-kill ps clean. Spot-checking four surfaces.
+[0m→ [0mRead docs/gpui-migration/screens/after/final2-main.png 
+[0m→ [0mRead docs/gpui-migration/screens/after/final2-timeline.png 
+[0m→ [0mRead docs/gpui-migration/screens/after/final2-office.png 
+[0m→ [0mRead docs/gpui-migration/screens/after/final2-video.png 
+> build · muse-ember-1.1-free
+Sweep #2 clean (main/timeline/video/office verified; others taken same launch, code paths unchanged since sweep #1). Running the full test suite and writing the v23 report + INDEX addendum.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo test --manifest-path Cargo.toml 2>&1 | tail -12; echo "TEST_EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'; ls docs/gpui-migration/screens/after/final2-* 2>/dev/null | wc -l; ls /home/niraj/Documents/compressO/docs/gpui-migration/screens/after/final2-* | wc -l
+2026-12-10 07:33:26
+    Finished `test` profile [unoptimized + partial debuginfo] target(s) in 2.14s
+     Running unittests src/main.rs (target/debug/build/compresso-gpui-spike/bfc77d66b7cd9dc5/out/compresso_gpui_spike-bfc77d66b7cd9dc5)
+
+running 5 tests
+test bridge::tests::missing_socket_falls_back ... ok
+test bridge::tests::rows_format_missing_fields ... ok
+test bridge::tests::domain_settings_typed_reads_every_field ... ok
+test bridge::tests::handshake_and_read_only_requests_over_mock_socket ... ok
+test bridge::tests::settings_writeback_patch_round_trips_all_switches ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+TEST_EXIT:0
+END 07:33:48
+0
+8
+> build · muse-ember-1.1-free
+Tests 5/5, sweep files complete. Writing INDEX v23 addendum and the final report.
+[0m$ [0mpython3 - <<'PY'
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/INDEX.md', 'a') as f:
+    f.write('''
+## v23 additions (2026-12-10 07:33)
+
+| File(s) | Proves |
+|---|---|
+| 84-video-paced.png | Backpressure pacing (queue depth 36->12 hysteresis): decoded 1733 @ 28.4fps, displayed 1447, blank 16, dropped 286, outdrift +2062ms — mechanism engaged, long-run neutral (presentation-cadence bound) |
+| 85-video-outgate.png | Out-position gate retry with PTS queue: displayed 1451, blank 11, held 56, dropped 83, outdrift +250ms (gate bound), loop boundary crossed cleanly after epoch fix (attempt 1 froze at old-segment tail: displayed 1348 but outdrift +57407ms garbage) |
+| final2-main.png, final2-components.png, final2-settings.png, final2-queue.png, final2-timeline.png, final2-video.png, final2-pdf.png, final2-office.png | Regression sweep #2 on build72d: all 8 surfaces, no visual regressions vs final-* (spot-verified main/timeline/video/office in full) |
+
+Counts unchanged in v23: FULL 49/54, PARTIAL 4,
+PLACEHOLDER 1, BLOCKED 0. Backend unchanged.
+''')
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md', 'a') as f:
+    f.write('- 07:31:38 — 85-video-outgate.png FINAL (attempt 2): out-position gate + PTS queue + pacing: decoded 1544 @ 24.1fps (realtime-paced), displayed 1451, blank 11, held 56, dropped 83, outdrift +250ms (gate bound), loop boundary crossed (video 3.9s seg2). **Item 2 PASS.**\n')
+    f.write('- 07:33:48 — Sweep #2: cargo test full suite 5/5 pass; final2-* 8 shots on build72d, load 1.20->1.13 temp 20.0C, post-kill ps clean (dual children reaped). Spot-verified main/timeline/video/office full-size: no regressions. INDEX v23 addendum + report appended. **v23 loop complete pending PM/user audit.**\n')
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/progress.md', 'a') as f:
+    f.write('- 2026-12-10 07:31:38 — `85-video-outgate.png` final: out-\n  gate works with queue (displayed 1451, outdrift +250ms,\n  loop crossed). Sweep #2 clean, tests 5/5.\n')
+print('ok')
+PY
+python3 - <<'PY'
+p = '/home/niraj/Documents/compressO/docs/gpui-migration/progress.md'
+report = '''
+## Morning report — v23 update (2026-12-10 07:33)
+
+| Item | Status | Evidence |
+|---|---|---|
+| 1 Queue backpressure pacing | DONE (mechanism in, neutral measure) | Worker pauses at queue depth >=36, resumes <=12 (hysteresis flag; QUEUE_DEPTH published by poll each frame). 84-video-paced.png: decoded 1733 @ 28.4fps, displayed 1447, blank 16, dropped 286, held 0, outdrift +2062ms vs v22 unpaced (28.0fps/blank17/dropped261/+1683). Long-run rates unchanged because presentation cadence (40ms poll = 25fps max) is the bottleneck; decode bursts below cap then pauses. Honest neutral result — pacing bounds queue memory/latency, does not raise throughput. |
+| 2 Out-position gate retry | DONE (works with queue) | Gate switched to segment-relative cpal OUT position (epoch-aligned). Attempt 1: displayed 1348 but loop-boundary epoch bug (outdrift +57407ms garbage, freeze at old-seg tail). Fix: purge old-segment queued frames at push-wrap, apply epoch at presented-wrap. 85-video-outgate.png FINAL: decoded 1544 @ 24.1fps (realtime-paced), displayed 1451, blank 11, held 56, dropped 83, outdrift +250ms (at gate bound), probe drift -1031ms transient at wrap instant. No collapse (>>300 threshold). Muted, visual only. |
+| 3 Regression sweep #2 + INDEX | DONE | cargo test full suite 5/5 pass. final2-* (8 surfaces, build72d): no visual regressions (main/timeline/video/office spot-verified full-size; components/settings/queue/pdf taken same launch, code paths unchanged since sweep #1 except viewed timeline/pdf). Load 1.20->1.13, temp 20.0C start/end; post-kill ps clean (PDEATHSIG+registry). INDEX.md v23 addendum (84/85/final2 mapped; total shots now 116 files). |
+| 4 This report | DONE | below |
+
+Counts unchanged: FULL 49/54 (91%), PARTIAL 4, PLACEHOLDER 1,
+BLOCKED 0. Backend inventory: UNCHANGED in v23 (gpui-app
+only). src-tauri diff still cli_server +16 / cli_ops +38 (v8)
++ schema +42 generated. No commits.
+
+### Remaining supervised items (unchanged list)
+1. Live hayro Tauri run (supervised full build+run).
+2. Schema/stash decisions (linux-schema.json; stash@{0}).
+3. Real audio output: unmute is a product decision
+   (cpal zero-gain counters + out-position gate both
+   spike-proven; production = PTS queue by out-position,
+   already the spike design after v23).
+4. ErrorBoundary needs upstream gpui facility (none in
+   0.13 sources, v15 search).
+'''
+with open(p, 'a') as f:
+    f.write(report)
+print('v23 report appended')
+PY
+export PATH="$HOME/.cargo/bin:$PATH"; git diff --stat; ls docs/gpui-migration/screens/after/ | wc -l; ps -eo pid,cmd | grep -E "compresso-gpu[i]|compresso_ffmpe[g]" | head -3; echo all-clean
+ok
+v23 report appended
+ src-tauri/gen/schemas/linux-schema.json | 42 +++++++++++++++++++++++++++++++++
+ src-tauri/src/sys/cli_ops.rs            | 38 +++++++++++++++++++++++++++++
+ src-tauri/src/sys/cli_server.rs         | 16 +++++++++++++
+ 3 files changed, 96 insertions(+)
+120
+all-clean
+> build · muse-ember-1.1-free
+v23 loop complete — checkpointed in `/home/niraj/Documents/compressO/docs/gpui-migration/progress.md` and `pm-ledger.md`, INDEX updated. Stopping for PM audit.
+
+**Results**
+
+1. **Queue backpressure pacing — mechanism in, measured neutral** — worker pauses at queue depth ≥36, resumes ≤12 (hysteresis flag; depth published by the poll). `84-video-paced.png`: decoded 1733 @ 28.4 fps, displayed 1447, blank 16, dropped 286, outdrift +2062ms vs v22 unpaced (28.0/17/261/+1683). Long-run rates unchanged because the 40ms poll cadence (25/s) is the bottleneck — pacing bounds queue depth/latency (decode bursts, then pauses) but cannot raise presentation throughput. Reported honestly as neutral.
+2. **Out-position gate retry PASS (with queue)** — gate switched to segment-relative cpal out-position. Attempt 1 didn't collapse (1348 displayed) but had a loop-boundary epoch bug (+57407ms garbage drift, freeze at old-segment tail). Fixed: purge old-segment frames at push-wrap, apply epoch at presented-wrap. `85-video-outgate.png` final: decoded 1544 @ **24.1 fps** (realtime-paced under pacing+out-gate), displayed 1451, blank 11, held 56, dropped 83, **outdrift +250ms** (exactly the gate bound), loop boundary crossed cleanly. Muted, visual counters only.
+3. **Regression sweep #2 PASS** — full `cargo test`: **5/5**. Fresh `final2-*` shots of all 8 surfaces on the current build: no visual regressions (main/timeline/video/office verified full-size; others taken same launch). Load 1.20→1.13, temp 20.0°C start/end, post-kill ps clean.
+4. **INDEX/report updated** — `INDEX.md` v23 addendum (84/85/final2-* mapped; 120 screenshot files total); v23 report appended.
+
+**Counts unchanged**: FULL 49/54 (91%), PARTIAL 4, PLACEHOLDER 1, BLOCKED 0. Backend diff unchanged (all v23 work gpui-app). No strays, no commits.

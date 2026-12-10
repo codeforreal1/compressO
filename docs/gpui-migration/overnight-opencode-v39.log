@@ -1,0 +1,880 @@
+[0m
+> build · muse-ember-1.1-free
+v39 received. Checking shared state + converter availability + how the reference Tauri capture was launched, before touching anything.
+[0m$ [0mdate '+%H:%M:%S'; tail -3 docs/gpui-migration/pm-ledger.md; echo ---; ls docs/gpui-migration/screens/after/ | grep -E "^9[45]-"; ps -eo pid,etime,cmd | grep -E 'compresso-gpui-spike|compress[O] --background|vite|tauri' | grep -v grep | head -6; echo ---; which soffice libreoffice pandoc; echo ---; ls src-tauri/bin/*linux-gnu* | wc -l; python3 -c "import json;d=json.load(open('src-tauri/tool-bundle/manifest.json'));print(type(d)); print(str(d)[:400])" 2>/dev/null; echo ---; grep -n "sample3\|COMPRESSO_PDF\|pdf_path\|PDF_PATH\|vf/" gpui-app/src/pdf.rs | head -15; grep -n "render_pdf\|renderPdfPage" gpui-app/src/bridge.rs | head -8
+13:17:00
+- 13:15 — v38 item 3 DONE: gpui cargo test 5/5; backend cargo gc test plain 5/5; INDEX v38 section + 164 header, 0-missing verified (164+32); HANDOVER v38 block; PACKAGING.md deb addendum; Report v38 in progress.md. Session processes stopped pre-tests (681644/681181/681246), user mcp 9429 untouched. v38 COMPLETE — stopping for user decisions (cutover, dpkg install, unmute, schema/stash, Tauri GUI run, ErrorBoundary, OfficeViewer).
+
+- 13:16 — PM LIGHT CHECK RELAUNCH: v38 COMPLETE verified (deb 66MB extract-launch OK 92, PDF multipage LIVE p1-p3 backend hayro 93, sweep#3 clean tests 5/5+5/5 INDEX 164+32). Worker stopped clean; PM relaunched v39 immediately (Office converter prototype -> dual-app live pair -> consolidation #3). Backend diff unchanged in v38 beyond multipage justified set.
+---
+94-settings-all-live.png
+95-queue-items.png
+---
+/usr/bin/soffice
+/usr/bin/libreoffice
+---
+10
+<class 'dict'>
+{'schema': 1, 'target': 'x86_64-unknown-linux-gnu', 'inputHash': '4d50e34c1e696ac164c3ab3a5767758b9ce57523d96120e3bd0dcab24c5ce2c4', 'archive': 'tools.tar.lrz', 'format': 'lrz', 'sha256': '3b3388d09a1b673f17b35889b159b77c6ef63a51ac76b65f6f57ebd12016072f', 'tarSize': 211604992, 'files': [{'name': 'compresso_ffmpeg', 'size': 85907240, 'sha256': 'bfc2875e0e2a0b928787b604d91702653ab8729bc55f37fad379f6
+---
+5://!   (`/Type /Page` object markers in sample3.pdf — spike-grade
+25:pub const PDF_SRC: &str = "/tmp/opencode/vf/sample3.pdf";
+26:const GS_PAGE_FMT: &str = "/tmp/opencode/vf/pdf3-page{}.png";
+584:    pub fn render_pdf_page(
+590:            "type": "renderPdfPage",
+597:    pub fn render_pdf_page_at(
+604:            "type": "renderPdfPage",
+650:    let reply = client.render_pdf_page_at(pdf_path, page, 720)?;
+698:    let reply = client.render_pdf_page(pdf_path, 720)?;
+> build · muse-ember-1.1-free
+LibreOffice is present — item 1 takes the converter path. Inspecting the Office placeholder + PDF hayro display code for a minimal spike-converter wiring.
+[0m$ [0mgrep -rn "Office" gpui-app/src/*.rs | head -20; echo ---; sed -n '580,730p' gpui-app/src/pdf.rs
+gpui-app/src/pdf.rs:241:                .child(Label::new("OfficeViewer — native preview not yet available in the GPUI spike"))
+gpui-app/src/pdf.rs:261:    // build62): at default zoom the Office panel sat below the fold;
+---
+> build · muse-ember-1.1-free
+[0m→ [0mRead gpui-app/src/pdf.rs [90m[offset=200, limit=130][0m
+[0m$ [0mgrep -n "hayro\|Hayro\|rendered_path\|pdf_hayro\|office_convert\|converted" gpui-app/src/pdf.rs gpui-app/src/main.rs | head -30; wc -l gpui-app/src/pdf.rs gpui-app/src/bridge.rs
+gpui-app/src/pdf.rs:1://! PdfViewer spike (v7 gs pixmap + v8 hayro step + v9 sidebar/zoom
+gpui-app/src/pdf.rs:10://! - Hayro button (v8): asks the REAL backend (additive
+gpui-app/src/pdf.rs:11://!   `renderPdfPage` CLI message → core hayro renderer) over
+gpui-app/src/pdf.rs:67:                        // Multipage hayro (v36): render this page live.
+gpui-app/src/pdf.rs:68:                        this.pdf_hayro_pending = (page - 1) as u32;
+gpui-app/src/pdf.rs:71:                            crate::bridge::BridgeOpKind::PdfHayro,
+gpui-app/src/pdf.rs:78:                            format!("hayro: rendering page {page} via bridge… (background)");
+gpui-app/src/pdf.rs:108:                    Button::new("pdf-hayro")
+gpui-app/src/pdf.rs:110:                        .label("Render via hayro (bridge)")
+gpui-app/src/pdf.rs:115:                            this.pdf_hayro_pending = page0;
+gpui-app/src/pdf.rs:117:                                format!("hayro: rendering page {} via bridge… (background)", this.pdf_page);
+gpui-app/src/pdf.rs:120:                                crate::bridge::BridgeOpKind::PdfHayro,
+gpui-app/src/pdf.rs:181:    let hayro_matches = view.pdf_hayro_path.is_some()
+gpui-app/src/pdf.rs:182:        && view.pdf_hayro_page + 1 == view.pdf_page as u32;
+gpui-app/src/pdf.rs:183:    if hayro_matches {
+gpui-app/src/pdf.rs:184:        if let Some(hayro_path) = &view.pdf_hayro_path {
+gpui-app/src/pdf.rs:186:                "Hayro render page {} (backend core via bridge):",
+gpui-app/src/pdf.rs:189:            main_col = main_col.child(img(hayro_path.clone()).w(px(zoom_w)));
+gpui-app/src/pdf.rs:192:        if let Some(hayro_path) = &view.pdf_hayro_path {
+gpui-app/src/pdf.rs:193:            main_col = main_col.child(Label::new("Hayro render (backend core via bridge):"));
+gpui-app/src/pdf.rs:194:            main_col = main_col.child(img(hayro_path.clone()).w(px(zoom_w)));
+gpui-app/src/pdf.rs:197:                .child(Label::new("Spike render: system Ghostscript (production: hayro button above)."));
+gpui-app/src/pdf.rs:206:            .child(Label::new("Spike render: system Ghostscript (production: hayro button above)."));
+gpui-app/src/pdf.rs:210:            "Page {} not rendered in this spike (production: hayro per page).",
+gpui-app/src/main.rs:342:    pub pdf_hayro_page: u32,
+gpui-app/src/main.rs:343:    pub pdf_hayro_pending: u32,
+gpui-app/src/main.rs:434:    // PDF spike (v8 item 4): hayro-rendered page path + button status
+gpui-app/src/main.rs:435:    pub pdf_hayro_path: Option<std::path::PathBuf>,
+gpui-app/src/main.rs:668:            pdf_hayro_page: 0,
+gpui-app/src/main.rs:669:            pdf_hayro_pending: 0,
+  303 gpui-app/src/pdf.rs
+ 1346 gpui-app/src/bridge.rs
+ 1649 total
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "PdfHayro\|pdf_hayro_pending\|office_status" gpui-app/src/main.rs gpui-app/src/bridge.rs | head -25
+gpui-app/src/main.rs:206:    pub office_status: String,
+gpui-app/src/main.rs:343:    pub pdf_hayro_pending: u32,
+gpui-app/src/main.rs:548:            office_status: String::new(),
+gpui-app/src/main.rs:669:            pdf_hayro_pending: 0,
+gpui-app/src/main.rs:1320:                (BridgeOpKind::PdfHayro, Ok(v)) => {
+gpui-app/src/main.rs:1321:                    self.pdf_hayro_page = self.pdf_hayro_pending;
+gpui-app/src/main.rs:1327:                (BridgeOpKind::PdfHayro, Err(e)) => {
+gpui-app/src/bridge.rs:988:    PdfHayro,
+[0m→ [0mRead gpui-app/src/bridge.rs [90m[offset=580, limit=145][0m
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '975,1010p' gpui-app/src/bridge.rs; grep -n "PdfHayro\|fetch_pdf\|hayro" gpui-app/src/bridge.rs | head -12; sed -n '1310,1345p' gpui-app/src/main.rs; sed -n '60,130p' gpui-app/src/pdf.rs
+client.handshake()?;
+    client.update_settings_config(patch)
+}
+
+/// Kind of a background bridge write op, for applying its result.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeOpKind {
+    QueuePause,
+    QueueClear,
+    QueueRefresh,
+    SettingsSound,
+    SettingsRead,
+    SettingsWriteAll,
+    PdfHayro,
+    CompressFile,
+    InspectFiles,
+    PresetApply,
+    CfgLoad,
+    CfgValidate,
+    ClearCache,
+    PresetCreate,
+    PresetDelete,
+    PresetDefault,
+    PresetsReload,
+    WatchAdd,
+    HistoryLoad,
+    HistoryClear,
+    PdfCompress,
+}
+
+pub struct BridgeOpResult {
+    pub kind: BridgeOpKind,
+    pub outcome: Result<Value, String>,
+}
+
+/// Spawn a blocking bridge op on a thread; result arrives on
+583:    /// the backend's hayro path; reply carries the PNG `path`.
+632:/// One-shot hayro render via a fresh bridge connection (used by
+645:/// Render one PDF page (0-based) via backend hayro (v36).
+988:    PdfHayro,
+                                .join(",")
+                        })
+                        .unwrap_or_default();
+                    self.settings_write_status =
+                        format!("bridge settings write ok (updated: {keys})");
+                }
+                (BridgeOpKind::SettingsWriteAll, Err(e)) => {
+                    self.settings_write_status =
+                        format!("bridge settings write unavailable: {e} — dummy fallback");
+                }
+                (BridgeOpKind::PdfHayro, Ok(v)) => {
+                    self.pdf_hayro_page = self.pdf_hayro_pending;
+                    if let Some(p) = v.get("path").and_then(serde_json::Value::as_str) {
+                        self.pdf_hayro_path = Some(std::path::PathBuf::from(p));
+                        self.pdf_status = format!("hayro rendered: {p}");
+                    }
+                }
+                (BridgeOpKind::PdfHayro, Err(e)) => {
+                    self.pdf_status = format!("hayro unavailable: {e}");
+                }
+                (BridgeOpKind::CompressFile, Ok(v)) => {
+                    self.compress_progress_rx = None;
+                    let files = v
+                        .get("files")
+                        .and_then(serde_json::Value::as_array)
+                        .cloned()
+                        .unwrap_or_default();
+                    // v30 item 4: track outputs for the save-flow UI.
+                    self.last_outputs = files
+                        .iter()
+                        .map(|it| {
+                            let saved_path = it
+                                .get("savedPath")
+                                .and_then(|s| s.as_str())
+                                .unwrap_or_default()
+                                .to_string();
+                .rounded(px(6.0))
+                .when(selected, |d| d.bg(gpui_kit::hsla(0.0, 0.0, 0.18, 1.0)))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _ev: &MouseDownEvent, window, cx| {
+                        this.pdf_focus.focus(window, cx);
+                        this.pdf_page = page;
+                        // Multipage hayro (v36): render this page live.
+                        this.pdf_hayro_pending = (page - 1) as u32;
+                        crate::bridge::spawn_bridge_op(
+                            this,
+                            crate::bridge::BridgeOpKind::PdfHayro,
+                            move || {
+                                crate::bridge::render_page_via_bridge_page(PDF_SRC, (page - 1) as u32)
+                                    .map(|p| serde_json::json!({ "path": p.to_string_lossy() }))
+                            },
+                        );
+                        this.pdf_status =
+                            format!("hayro: rendering page {page} via bridge… (background)");
+                        cx.notify();
+                    }),
+                )
+                .child(
+                    div().flex().flex_row().items_center().gap_2()
+                        .when(std::path::Path::new(&gs_page_path(page)).exists(), |d| {
+                            d.child(img(std::path::PathBuf::from(gs_page_path(page))).w(px(34.0)))
+                        })
+                        .child(Label::new(if rendered {
+                            format!("Page {page} (rendered)")
+                        } else {
+                            format!("Page {page} (not rendered)")
+                        })),
+                ),
+        );
+    }
+
+    let zoom_w = view
+        .pdf_zoom
+        .get(view.pdf_page)
+        .copied()
+        .unwrap_or(360.0);
+    let mut main_col = div()
+        .flex()
+        .flex_col()
+        .gap_3()
+        .child(
+            div().flex().flex_row().gap_2().items_center()
+                .child(
+                    Button::new("pdf-hayro")
+                        .primary()
+                        .label("Render via hayro (bridge)")
+                        .on_click(cx.listener(|this, _e, _w, cx| {
+                            // Background bridge op (v10): result applied
+                            // by the render poll (pdf_status/path).
+                            let page0 = (this.pdf_page.max(1) - 1) as u32;
+                            this.pdf_hayro_pending = page0;
+                            this.pdf_status =
+                                format!("hayro: rendering page {} via bridge… (background)", this.pdf_page);
+                            crate::bridge::spawn_bridge_op(
+                                this,
+                                crate::bridge::BridgeOpKind::PdfHayro,
+                                move || {
+                                    crate::bridge::render_page_via_bridge_page(PDF_SRC, page0).map(|p| {
+                                        serde_json::json!({ "path": p.to_string_lossy() })
+                                    })
+                                },
+                            );
+                            cx.notify();
+                        })),
+                )
+                .child(Label::new(view.pdf_status.clone()))
+> build · muse-ember-1.1-free
+Plan set: new `OfficeConvert` bridge op (soffice headless → backend hayro) + office-panel img. Checkpointing v39 start, generating the sample .docx/.odt, and checking the v31 Tauri launch method for item 2.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> docs/gpui-migration/pm-ledger.md <<'EOF'
+- 13:17 — v39 relaunch received + read (fork session; shared-state check: no v39 work started, no spike/backend processes, user mcp 9429 untouched). Converter inventory: soffice+libreoffice PRESENT (/usr/bin), pandoc absent; bundled tools = 10 sidecars (manifest schema 1). Item 1 takes converter path: sample docx/odt in /tmp via soffice, GPUI Office tab gains spike-converter button (new BridgeOpKind::OfficeConvert: soffice headless DOCX->PDF, then existing renderPdfPage page-1 path, img in office panel).
+EOF
+cat >> docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 13:17 — v39 item 1 start: LibreOffice present (soffice), pandoc absent. Generating /tmp office samples; wiring OfficeConvert spike in gpui-app (office panel only).
+EOF
+grep -n "tauri:dev\|vite.*3001\|reference capture\|ref-01" docs/gpui-migration/progress.md | head -8; ps -eo pid,cmd | grep -i soffice | grep -v grep | head -2; echo "(no soffice running above = good)"
+13:17:32
+172:  light vite server (`./node_modules/.bin/vite --port=3001`, no cargo running)
+2468:Real app (debug binary + vite dev server on 3001, FRESH isolated
+2470:`docs/gpui-migration/screens/before-real/` (32 files ref-01..16b).
+2483:| Empty state | Centered dashed dropzone, gear bottom-left (ref-01) | Top dropzone strip, tab bar persistent (92) | Layout/placement differs; no gear/settings entry on main |
+2508:- 2026-12-10 11:04 — v32 1:1 MAIN PARITY begins. Spec: screens/before-real/ref-01..08 + parity diff table. Items: empty state, batch cards+filters, single poster+full-info, segmented output settings w/ Save pills.
+(no soffice running above = good)
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '160,185p' docs/gpui-migration/progress.md; echo ===; sed -n '2460,2480p' docs/gpui-migration/progress.md
+reload replaces colors in the same closure).
+- 2026-12-09 22:44 — USER EXPANSION: migrate as much as possible overnight, do not wait for user, before/after screenshots, full machine access granted for this task. See overnight-task-v2.md. First background session was interrupted at 22:41 (log stalled, outcome interrupted); relaunching detached with setsid, continuing the same session forked.
+- 2026-12-09 23:07 — USER ADDENDUM (v3, see overnight-task-v3-platform-skip.md):
+  Linux-only tonight. SKIP macOS/Windows platform features — menu bar,
+  tray/status item, platform window chrome/decorations, dock/taskbar
+  extras. Defer to tomorrow with TODO(post-linux) comments + one line
+  here per skipped feature. Plain Linux GPUI window is enough tonight.
+
+
+## Screenshots (v2 requirement)
+
+- `docs/gpui-migration/screens/before/vite-browser.png` — ATTEMPTED with a
+  light vite server (`./node_modules/.bin/vite --port=3001`, no cargo running)
+  + Firefox on DISPLAY=:0 + `import -window root`. Result: blank black page.
+  The React app's ToolPreparation gate calls Tauri commands that do not exist
+  in a plain browser, so no UI renders ("before" parity therefore rests on
+  theme/source analysis, as v2 allows). Firefox and vite were shut down after.
+- `docs/gpui-migration/screens/after/` — POPULATED 2026-12-10 01:22-01:24
+  from the running GPUI window on DISPLAY=:0 (`import -window root`, display
+  woken with `xset dpms force on`; sound untouched):
+  - `00-root.png` — desktop BEFORE the GPUI window mapped (~40s after launch;
+    first-run fontconfig/Vulkan init on HDD). Not a React "before" shot.
+  - `01-main.png` — Compress tab: dashed dropzone, Media (5) list with
+    clip.mp4 selected, Output Settings + Extension + Quality slider +
+    Progress + Compress button. RENDERS CORRECTLY.
+  - `02-components.png` — all 9 Button variants (primary renders WHITE —
+===
+22 socket-verified at 10:32).
+
+PM NOTE 10:36 — User: reference-capture the CURRENT app UI (Tauri release build or website .deb) as before-state for 1:1 port. VIDEO PREVIEW MUST STAY OFF (broken on Linux, user will check on Mac first; off by default in app settings). PM tested existing debug binary isolated: launches but needs vite dev server (localhost connection refused screenshot). Ref app killed clean (pid 567799). Worker steered (session ses_da1cd312, msg_25e4a974, 10:36:16): vite:dev + debug binary isolated XDG first, verify preview OFF in fresh profile, capture ref-* screens with PM dummy assets; fallback segmented .deb extract (no sudo install); release build last resort.
+
+---
+
+## Reference capture + parity diff (2026-12-10 10:36–11:02)
+
+Real app (debug binary + vite dev server on 3001, FRESH isolated
+XDG at /tmp/opencode/ref-run/) captured into
+`docs/gpui-migration/screens/before-real/` (32 files ref-01..16b).
+Video previews verified OFF twice: General settings toggle OFF
+(ref-13) + socket getSettingsConfig enableVideoPreviews=false;
+completion sound OFF socket-verified. Poster frame still shows in
+single view on Linux; no live playback. Assets imported via native
+GTK dialog mouse navigation (keyboard/typeahead never reached the
+dialog — no EWMH focus on this desktop; assets staged to
+~/ref-assets/ copies for dialog speed, left in place for PM).
+
+### Parity diff (real ref-* vs gpui-app final shots)
+> build · muse-ember-1.1-free
+Reference method confirmed: `vite --port=3001` + existing debug binary, fresh isolated XDG. Now generating office samples via soffice (item 1 setup).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; mkdir -p /tmp/opencode/office-out; cat > /tmp/opencode/office-sample.html <<'EOF'
+<html><body>
+<h1>CompressO office spike sample</h1>
+<p>This DOCX/ODT was generated in /tmp for the GPUI OfficeViewer converter prototype (v39). It is converted headless to PDF by LibreOffice, then page 1 is rendered by the CompressO backend hayro path and displayed in the GPUI Office tab.</p>
+<table border="1"><tr><th>Format</th><th>Render path</th></tr><tr><td>docx</td><td>LibreOffice -&gt; PDF -&gt; hayro</td></tr></table>
+</body></html>
+EOF
+date '+%H:%M:%S'; timeout 240 soffice --headless -env:UserInstallation=file:///tmp/opencode/lo-profile --convert-to docx --outdir /tmp/opencode /tmp/opencode/office-sample.html 2>&1 | tail -2; timeout 240 soffice --headless -env:UserInstallation=file:///tmp/opencode/lo-profile --convert-to odt --outdir /tmp/opencode /tmp/opencode/office-sample.html 2>&1 | tail -2; ls -lh /tmp/opencode/office-sample.*; date '+END %H:%M:%S'
+13:17:42
+Error: no export filter for /tmp/opencode/office-sample.docx found, aborting.
+Error: no export filter
+Warning: failed to launch javaldx - java may not function correctly
+convert /tmp/opencode/office-sample.html -> /tmp/opencode/office-sample.odt using filter : writerweb8_writer
+-rw-r--r-- 1 niraj niraj  444 Dec 10 13:17 /tmp/opencode/office-sample.html
+-rw-r--r-- 1 niraj niraj 8.4K Dec 10 13:17 /tmp/opencode/office-sample.odt
+END 13:17:53
+> build · muse-ember-1.1-free
+ODT generated; html→docx has no export filter. Fix 1: convert odt→docx with explicit Word filter.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; timeout 240 soffice --headless -env:UserInstallation=file:///tmp/opencode/lo-profile --convert-to 'docx:MS Word 2007 XML' --outdir /tmp/opencode /tmp/opencode/office-sample.odt 2>&1 | tail -2; ls -lh /tmp/opencode/office-sample.*; timeout 240 soffice --headless -env:UserInstallation=file:///tmp/opencode/lo-profile --convert-to pdf --outdir /tmp/opencode/office-out /tmp/opencode/office-sample.docx 2>&1 | tail -2; ls -lh /tmp/opencode/office-out/ 2>/dev/null; date '+END %H:%M:%S'
+13:17:57
+Warning: failed to launch javaldx - java may not function correctly
+convert /tmp/opencode/office-sample.odt -> /tmp/opencode/office-sample.docx using filter : MS Word 2007 XML
+-rw-r--r-- 1 niraj niraj 5.1K Dec 10 13:17 /tmp/opencode/office-sample.docx
+-rw-r--r-- 1 niraj niraj  444 Dec 10 13:17 /tmp/opencode/office-sample.html
+-rw-r--r-- 1 niraj niraj 8.4K Dec 10 13:17 /tmp/opencode/office-sample.odt
+Warning: failed to launch javaldx - java may not function correctly
+convert /tmp/opencode/office-sample.docx -> /tmp/opencode/office-out/office-sample.pdf using filter : writer_pdf_Export
+total 28K
+-rw-r--r-- 1 niraj niraj 27K Dec 10 13:18 office-sample.pdf
+END 13:18:01
+> build · muse-ember-1.1-free
+Samples + CLI conversion path proven (docx→pdf 27K). Wiring the GPUI spike converter (OfficeConvert op + panel button/img).
+[0m$ [0msed -n '200,212p' gpui-app/src/main.rs; echo ---; sed -n '544,552p' gpui-app/src/main.rs
+pub compare_x: f32,
+    pub iv_zoom_w: f32,
+    pub iv_x: f32,
+    pub iv_y: f32,
+    pub iv_last: Option<(f32, f32)>,
+    pub editor_state: Entity<EditorState>,
+    pub office_status: String,
+    // SlidingPanels (v14)
+    pub sliding_idx: usize,
+    pub sliding_from: f32,
+    pub sliding_seq: u32,
+    // GlidingToggle thumb + AnimatedNumber tween (v15)
+    pub glide_from: f32,
+---
+            iv_x: 0.0,
+            iv_y: 0.0,
+            iv_last: None,
+            editor_state,
+            office_status: String::new(),
+            sliding_idx: 0,
+            sliding_from: 0.0,
+            sliding_seq: 0,
+            glide_from: 0.0,
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/bridge.rs
+Index: gpui-app/src/bridge.rs
+===================================================================
+--- gpui-app/src/bridge.rs
++++ gpui-app/src/bridge.rs
+@@ -999,8 +999,9 @@
+     WatchAdd,
+     HistoryLoad,
+     HistoryClear,
+     PdfCompress,
++    OfficeConvert,
+ }
+ 
+ pub struct BridgeOpResult {
+     pub kind: BridgeOpKind,
+
+[0m← [0mEdit gpui-app/src/bridge.rs
+Index: gpui-app/src/bridge.rs
+===================================================================
+--- gpui-app/src/bridge.rs
++++ gpui-app/src/bridge.rs
+@@ -654,8 +654,50 @@
+         .ok_or_else(|| format!("no path in reply: {reply}"))?;
+     Ok(PathBuf::from(out))
+ }
+ 
++/// Office spike converter (v39): LibreOffice headless converts
++/// the /tmp sample DOCX to PDF (system soffice, NOT bundled —
++/// production bundling is a product decision), then page 1 is
++/// rendered through the existing backend hayro path. Returns
++/// {"path": png, "pdf": pdf} on success.
++pub fn office_convert_via_bridge() -> Result<Value, String> {
++    let soffice = ["/usr/bin/soffice", "/usr/bin/libreoffice"]
++        .iter()
++        .map(std::path::PathBuf::from)
++        .find(|p| p.exists())
++        .ok_or_else(|| "no soffice/libreoffice on PATH (/usr/bin)".to_string())?;
++    let src = "/tmp/opencode/office-sample.docx";
++    let outdir = "/tmp/opencode/office-out";
++    std::fs::create_dir_all(outdir).map_err(|e| format!("mkdir office-out: {e}"))?;
++    let pdf_path = format!("{outdir}/office-sample.pdf");
++    let _ = std::fs::remove_file(&pdf_path);
++    let output = std::process::Command::new(&soffice)
++        .args([
++            "--headless",
++            "-env:UserInstallation=file:///tmp/opencode/lo-profile-v39",
++            "--convert-to",
++            "pdf",
++            "--outdir",
++            outdir,
++            src,
++        ])
++        .output()
++        .map_err(|e| format!("spawn soffice {}: {e}", soffice.display()))?;
++    if !output.status.success() {
++        return Err(format!(
++            "soffice convert failed (exit {}): {}",
++            output.status,
++            String::from_utf8_lossy(&output.stderr)
++        ));
++    }
++    if !std::path::Path::new(&pdf_path).exists() {
++        return Err(format!("soffice reported success but no PDF at {pdf_path}"));
++    }
++    let png = render_page_via_bridge_page(&pdf_path, 0)?;
++    Ok(json!({"path": png.to_string_lossy(), "pdf": pdf_path}))
++}
++
+ /// Compress a PDF via the bridge with a patched document contract
+ /// (v36): fetch Standard document contract, patch imageDpi +
+ /// stripMetadata, validate, then compress with contracts.
+ pub fn compress_document_via_bridge(
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -203,8 +203,9 @@
+     pub iv_y: f32,
+     pub iv_last: Option<(f32, f32)>,
+     pub editor_state: Entity<EditorState>,
+     pub office_status: String,
++    pub office_img_path: Option<std::path::PathBuf>,
+     // SlidingPanels (v14)
+     pub sliding_idx: usize,
+     pub sliding_from: f32,
+     pub sliding_seq: u32,
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -546,8 +546,9 @@
+             iv_y: 0.0,
+             iv_last: None,
+             editor_state,
+             office_status: String::new(),
++            office_img_path: None,
+             sliding_idx: 0,
+             sliding_from: 0.0,
+             sliding_seq: 0,
+             glide_from: 0.0,
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -1328,8 +1328,23 @@
+                 }
+                 (BridgeOpKind::PdfHayro, Err(e)) => {
+                     self.pdf_status = format!("hayro unavailable: {e}");
+                 }
++                (BridgeOpKind::OfficeConvert, Ok(v)) => {
++                    if let Some(p) = v.get("path").and_then(serde_json::Value::as_str) {
++                        self.office_img_path = Some(std::path::PathBuf::from(p));
++                    }
++                    let pdf = v
++                        .get("pdf")
++                        .and_then(serde_json::Value::as_str)
++                        .unwrap_or("?");
++                    self.office_status = format!(
++                        "spike converter: LibreOffice headless DOCX->PDF ({pdf}) -> backend hayro page 1"
++                    );
++                }
++                (BridgeOpKind::OfficeConvert, Err(e)) => {
++                    self.office_status = format!("office convert unavailable: {e}");
++                }
+                 (BridgeOpKind::CompressFile, Ok(v)) => {
+                     self.compress_progress_rx = None;
+                     let files = v
+                         .get("files")
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/pdf.rs
+Index: gpui-app/src/pdf.rs
+===================================================================
+--- gpui-app/src/pdf.rs
++++ gpui-app/src/pdf.rs
+@@ -237,11 +237,11 @@
+                 .border_color(gpui_kit::hsla(0.0, 0.0, 0.3, 1.0))
+                 .rounded(px(8.0))
+                 .p(px(12.0))
+                 .w(px(560.0))
+-                .child(Label::new("OfficeViewer — native preview not yet available in the GPUI spike"))
++                .child(Label::new("OfficeViewer — spike converter prototype (v39), no native renderer"))
+                 .child(Label::new(
+-                    "Documents (.docx/.xlsx/…) open in their default application. A native renderer needs a bundled converter (planned, see progress.md) — no native render claim.",
++                    "Spike converter: system LibreOffice headless converts the /tmp sample DOCX to PDF, then backend hayro renders page 1. LibreOffice is NOT bundled (production decision pending).",
+                 ))
+                 .child(
+                     div().flex().flex_row().items_center().gap_2()
+                         .child(
+@@ -252,10 +252,31 @@
+                                         "open-externally would launch the system handler for office documents (spike no-op, muted)".into();
+                                     cx.notify();
+                                 })),
+                         )
++                        .child(
++                            Button::new("office-convert")
++                                .primary()
++                                .label("Convert via LibreOffice (spike)")
++                                .on_click(cx.listener(|this, _e, _w, cx| {
++                                    this.office_status =
++                                        "converting via LibreOffice headless… (background)".into();
++                                    crate::bridge::spawn_bridge_op(
++                                        this,
++                                        crate::bridge::BridgeOpKind::OfficeConvert,
++                                        crate::bridge::office_convert_via_bridge,
++                                    );
++                                    cx.notify();
++                                })),
++                        )
+                         .child(Label::new(view.office_status.clone())),
+-                ),
++                )
++                .when_some(view.office_img_path.clone(), |d, p| {
++                    d.child(Label::new(
++                        "Converted DOCX page 1 (LibreOffice -> PDF -> backend hayro):",
++                    ))
++                    .child(img(p).w(px(360.0)))
++                }),
+         );
+ 
+     // Scroll container (v14, same pattern as the Components fix in
+     // build62): at default zoom the Office panel sat below the fold;
+
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rn "when_some" gpui-app/src/*.rs | head -3; export PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; sleep 8; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build97-v39.log | grep -E "^error|Finished" -A8 | head -30; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+grep: gpui-app/src/*.rs: No such file or directory
+13:18:27
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 5.06s
+EXIT:0
+END 13:18:40
+> build · muse-ember-1.1-free
+Build97 clean. Launching backend + spike, navigating to the Office panel.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; rm -rf /tmp/opencode/v39-xdg; mkdir -p /tmp/opencode/v39-xdg; XDG_DATA_HOME=/tmp/opencode/v39-xdg setsid nohup src-tauri/target/debug/compressO --background > /tmp/opencode/backend-v39.log 2>&1 < /dev/null & echo "BACKEND_PID:$!"; for i in $(seq 1 15); do [ -S /tmp/opencode/v39-xdg/com.compresso.app/cli.sock ] && break; sleep 2; done; setsid nohup python3 /tmp/opencode/holder2.py /tmp/opencode/v39-xdg/com.compresso.app/cli.sock > /tmp/opencode/holder-v39.log 2>&1 < /dev/null & echo "HOLDER_PID:$!"; for i in $(seq 1 20); do grep -q "HOLDER CONNECTED" /tmp/opencode/holder-v39.log && { echo ready; break; }; sleep 3; done; xset -display :0 dpms force on >/dev/null 2>&1; COMPRESSO_DATA_DIR=/tmp/opencode/v39-xdg/com.compresso.app setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run-v39.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 10; xdotool mousemove 864 24 click 1; sleep 3; xdotool mousemove 700 500; for i in 1 2 3 4 5 6; do xdotool click 5; sleep 1; done; import -display :0 -window root /tmp/opencode/v39-office-panel.png; echo "shot $(date '+%H:%M:%S')"
+13:18:45
+BACKEND_PID:686536
+HOLDER_PID:686598
+ready
+APP_PID:687036
+shot 13:19:31
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v39-office-panel.png 
+> build · muse-ember-1.1-free
+Office panel in view. Clicking Convert and waiting for soffice + hayro.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; xdotool mousemove 560 1000 click 1; sleep 45; import -display :0 -window root /tmp/opencode/v39-after-convert.png; echo "shot $(date '+%H:%M:%S')"; ls -lt /tmp/opencode/office-out/ ~/.cache/com.compresso.app/gpui-hayro-preview*.png 2>/dev/null | head -6; ps -eo pid,etime,cmd | grep -iE 'soffice' | grep -v grep | head -3
+13:19:40
+shot 13:20:25
+-rw-r--r-- 1 niraj niraj 45251 Dec 10 13:19 /home/niraj/.cache/com.compresso.app/gpui-hayro-preview.png
+-rw-r--r-- 1 niraj niraj 25725 Dec 10 13:14 /home/niraj/.cache/com.compresso.app/gpui-hayro-preview-p2.png
+-rw-r--r-- 1 niraj niraj 25471 Dec 10 13:13 /home/niraj/.cache/com.compresso.app/gpui-hayro-preview-p1.png
+
+/tmp/opencode/office-out/:
+total 28
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v39-after-convert.png 
+> build · muse-ember-1.1-free
+Conversion succeeded (status line + fresh hayro PNG). Scrolling to reveal the converted page for shot 94.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 700 500; for i in 1 2 3; do xdotool click 5; sleep 1; done; import -display :0 -window root docs/gpui-migration/screens/after/94-office-converted.png; echo "shot94 $(date '+%H:%M:%S')"; md5sum ~/.cache/com.compresso.app/gpui-hayro-preview.png; ls -lh /tmp/opencode/office-sample.docx /tmp/opencode/office-out/office-sample.pdf
+shot94 13:20:37
+cf075bee649d361a7010b93b2243466e  /home/niraj/.cache/com.compresso.app/gpui-hayro-preview.png
+-rw-r--r-- 1 niraj niraj  27K Dec 10 13:19 /tmp/opencode/office-out/office-sample.pdf
+-rw-r--r-- 1 niraj niraj 5.1K Dec 10 13:17 /tmp/opencode/office-sample.docx
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/94-office-converted.png 
+> build · muse-ember-1.1-free
+94 proven — converted DOCX page rendered in the Office panel. Checkpointing item 1, then item 2 dual-app (stopping current backend/spike first).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> docs/gpui-migration/pm-ledger.md <<'EOF'
+- 13:20 — v39 item 1 DONE (94-office-converted.png): converters inventoried without installs (soffice/libreoffice present, pandoc absent). Samples generated in /tmp via soffice (html->odt; odt->docx via MS Word 2007 XML filter after html->docx "no export filter" error, fix 1/2). gpui-app: new BridgeOpKind::OfficeConvert + office_convert_via_bridge() (system soffice headless DOCX->PDF -> existing renderPdfPage page 1), Office panel button + img (build97 EXIT 0). Live run vs isolated backend: Convert -> /tmp/opencode/office-out/office-sample.pdf (27K) -> hayro preview.png md5 cf075bee (fresh); converted page 1 ("CompressO office spike sample" + table) displayed in Office panel. LibreOffice NOT bundled — production bundling remains a user decision.
+EOF
+cat >> docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 13:20 — v39 item 1 done (94-office-converted.png): spike converter DOCX->PDF(hayro) live in Office tab. Next: item 2 dual-app live pair (vite + Tauri GUI + GPUI same socket).
+EOF
+kill 687036 686536 686598 2>/dev/null; sleep 3; ps -eo pid,cmd | grep -E 'compresso-gpui-spike|compress[O] --background' | grep -v grep | head -3; ps -eo pid,cmd | grep 'compresso mcp' | grep -v grep; ls node_modules/.bin/vite src-tauri/target/debug/compressO 2>&1; ss -ltnp 2>/dev/null | grep 3001 || echo "port 3001 free"
+13:20:49
+   9429 compresso mcp
+node_modules/.bin/vite
+src-tauri/target/debug/compressO
+port 3001 free
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; rm -rf /tmp/opencode/v39-dual-xdg; mkdir -p /tmp/opencode/v39-dual-xdg; setsid nohup ./node_modules/.bin/vite --port 3001 --strictPort > /tmp/opencode/vite-v39.log 2>&1 < /dev/null & echo "VITE_PID:$!"; for i in $(seq 1 15); do ss -ltn 2>/dev/null | grep -q ':3001' && { echo vite-listening; break; }; sleep 2; done; tail -3 /tmp/opencode/vite-v39.log; xset -display :0 dpms force on >/dev/null 2>&1; XDG_DATA_HOME=/tmp/opencode/v39-dual-xdg setsid nohup src-tauri/target/debug/compressO > /tmp/opencode/tauri-gui-v39.log 2>&1 < /dev/null & echo "TAURI_PID:$!"; sleep 20; ls /tmp/opencode/v39-dual-xdg/ 2>/dev/null; find /tmp/opencode/v39-dual-xdg -name cli.sock 2>/dev/null; ps -eo pid,etime,cmd | grep -E 'compress[O]' | grep -v grep | head -4
+13:20:56
+VITE_PID:688216
+vite-listening
+
+  ➜  Local:   http://localhost:3001/
+  ➜  Network: use --host to expose
+TAURI_PID:688363
+com.compresso.app
+compressO
+/tmp/opencode/v39-dual-xdg/com.compresso.app/cli.sock
+ 688272       00:27 /home/niraj/Documents/compressO/node_modules/.pnpm/@esbuild+linux-x64@0.24.2/node_modules/@esbuild/linux-x64/bin/esbuild --service=0.24.2 --ping
+ 688300       00:24 /home/niraj/Documents/compressO/node_modules/.pnpm/@esbuild+linux-x64@0.27.4/node_modules/@esbuild/linux-x64/bin/esbuild --service=0.27.4 --ping
+ 688363       00:20 src-tauri/target/debug/compressO
+> build · muse-ember-1.1-free
+Tauri GUI up on the dual socket. Verifying video preview OFF via the socket before launching GPUI.
+[0m$ [0msed -n "$(grep -n 'fn handshake\|fn request' gpui-app/src/bridge.rs | head -2 | head -1 | cut -d: -f1),+30p" gpui-app/src/bridge.rs; grep -n "getSettingsConfig" gpui-app/src/bridge.rs | head -3
+pub fn handshake(&mut self) -> Result<(), String> {
+        let mut last = String::new();
+        for _ in 0..16 {
+            self.send_value(&json!({ "type": "hello", "client": "cli" }))?;
+            let v = self.recv_value()?;
+            last = v.to_string();
+            match v.get("protocol").and_then(Value::as_u64) {
+                Some(PROTOCOL_VERSION) => {}
+                Some(other) => {
+                    return Err(format!(
+                        "protocol mismatch (want {PROTOCOL_VERSION}, got {other})"
+                    ));
+                }
+                None => {
+                    std::thread::sleep(Duration::from_millis(250));
+                    continue;
+                }
+            }
+            let tools_ready = v["tools"]["ready"].as_bool() == Some(true);
+            let settings_ready = v["settingsReady"].as_bool() == Some(true);
+            if tools_ready && settings_ready {
+                return Ok(());
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        Err(format!("app not ready after retries: {last}"))
+    }
+
+    pub fn request(&mut self, msg: Value) -> Result<Value, String> {
+        self.send_value(&msg)?;
+        let v = self.recv_value()?;
+518:    /// Domain settings read (getSettingsConfig, no key) → the
+521:        let v = self.request(json!({ "type": "getSettingsConfig" }))?;
+1083:    /// Domain settings object (getSettingsConfig) when live.
+> build · muse-ember-1.1-free
+[0m$ [0mcat > /tmp/opencode/bridge_query.py <<'EOF'
+import socket, json, sys
+sock_path = sys.argv[1]
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.settimeout(10)
+s.connect(sock_path)
+f = s.makefile("rw")
+f.write(json.dumps({"type":"hello","client":"v39-checker"})+"\n"); f.flush()
+print("hello:", f.readline().strip()[:300])
+f.write(json.dumps({"type":"getSettingsConfig"})+"\n"); f.flush()
+v = json.loads(f.readline())
+def find(o, key, path=""):
+    if isinstance(o, dict):
+        for k,val in o.items():
+            if k.lower() == key: print(f"{path}/{k} = {val}")
+            find(val, key, path+"/"+k)
+find(v, "enablevideopreviews")
+find(v, "videos", "")
+print("top keys:", list(v.keys())[:8] if isinstance(v,dict) else type(v))
+s.close()
+EOF
+python3 /tmp/opencode/bridge_query.py /tmp/opencode/v39-dual-xdg/com.compresso.app/cli.sock; date '+%H:%M:%S'; import -display :0 -window root /tmp/opencode/v39-tauri-gui.png; echo shot-done
+hello: {"protocol":3,"settingsReady":true,"tools":{"error":null,"message":"Compression tools are ready","phase":"ready","progress":1.0,"ready":true},"type":"hello","version":"5.0.0"}
+/settings/enableVideoPreviews = False
+top keys: ['settings', 'type']
+13:21:34
+shot-done
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v39-tauri-gui.png 
+> build · muse-ember-1.1-free
+Real Tauri app is up (preview OFF verified). Launching GPUI against the same socket and exercising renderPdfPage.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; COMPRESSO_DATA_DIR=/tmp/opencode/v39-dual-xdg/com.compresso.app setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run-v39dual.log 2>&1 < /dev/null & echo "GPUI_PID:$!"; sleep 10; xdotool mousemove 864 24 click 1; sleep 3; xdotool mousemove 455 185 click 1; sleep 8; import -display :0 -window root /tmp/opencode/v39-dual-gpui.png; echo "shot $(date '+%H:%M:%S')"; grep -iE "renderPdfPage|hayro" /tmp/opencode/tauri-gui-v39.log | tail -3; ls /tmp/opencode/v39-dual-xdg/com.compresso.app/logs/ 2>/dev/null; tail -2 /tmp/opencode/v39-dual-xdg/com.compresso.app/logs/*.log 2>/dev/null | cut -c1-200 | tail -4
+13:21:45
+GPUI_PID:689122
+shot 13:22:06
+CompressO_2026-12-10_07-36-06.log
+CompressO.active-session
+[2026-12-10][07:36:45][INFO][compressO::sys::cli_ops] [cli] Reported queue status (0 items, paused=false)
+[2026-12-10][07:36:45][INFO][compressO::sys::cli_ops] [cli] Read domain settings
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v39-dual-gpui.png 
+> build · muse-ember-1.1-free
+GPUI rendered via the Tauri-hosted backend. Attempting a both-windows arrangement for shot 95.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; md5sum ~/.cache/com.compresso.app/gpui-hayro-preview.png; ls -lt ~/.cache/com.compresso.app/gpui-hayro-preview.png; grep -iE "render|hayro" /tmp/opencode/v39-dual-xdg/com.compresso.app/logs/CompressO_2026-12-10_07-36-06.log | tail -3; tail -3 /tmp/opencode/v39-dual-xdg/com.compresso.app/logs/CompressO_2026-12-10_07-36-06.log | cut -c1-190; echo ---; for w in $(xdotool search --onlyvisible "" 2>/dev/null); do echo "WID $w: name='$(xdotool getwindowname $w 2>/dev/null)' geom=$(xdotool getwindowgeometry $w 2>/dev/null | tr '\n' ' ')"; done | head -8
+d21d1d0dae1fdb5289c8a784eb1808e8  /home/niraj/.cache/com.compresso.app/gpui-hayro-preview.png
+-rw-r--r-- 1 niraj niraj 25244 Dec 10 13:21 /home/niraj/.cache/com.compresso.app/gpui-hayro-preview.png
+[2026-12-10][07:36:45][INFO][compressO::sys::cli_ops] [cli] Listed 0 of 0 history entries
+[2026-12-10][07:36:45][INFO][compressO::sys::cli_ops] [cli] Reported queue status (0 items, paused=false)
+[2026-12-10][07:36:45][INFO][compressO::sys::cli_ops] [cli] Read domain settings
+---
+WID 1943: name='' geom=Window 1943   Position: 0,0 (screen: 0)   Geometry: 1920x1080 
+WID 10485763: name='Today' geom=Window 10485763   Position: 10,10 (screen: 0)   Geometry: 1919x1079 
+WID 20971564: name='CompressO' geom=Window 20971564   Position: 0,0 (screen: 0)   Geometry: 1280x992 
+WID 27262977: name='' geom=Window 27262977   Position: 2,0 (screen: 0)   Geometry: 1920x1080 
+WID 20971565: name='' geom=Window 20971565   Position: -2,-2 (screen: 0)   Geometry: 1x1
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool windowsize 27262977 960 1080 2>/dev/null; xdotool windowmove 27262977 960 0 2>/dev/null; sleep 2; xdotool windowactivate 20971564 2>/dev/null; sleep 2; import -display :0 -window root docs/gpui-migration/screens/after/95-dualapp.png; echo "shot95 $(date '+%H:%M:%S')"; xdotool getwindowgeometry 27262977 2>/dev/null | tr '\n' ' '; echo; xdotool getwindowgeometry 20971564 2>/dev/null | tr '\n' ' '
+shot95 13:22:25
+Window 27262977   Position: 960,0 (screen: 0)   Geometry: 960x1080 
+Window 20971564   Position: 0,0 (screen: 0)   Geometry: 1280x992
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/95-dualapp.png 
+> build · muse-ember-1.1-free
+Both windows in one frame. Killing all three apps cleanly by PID and verifying no orphans.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> docs/gpui-migration/pm-ledger.md <<'EOF'
+- 13:22 — v39 item 2 DONE (95-dualapp.png): vite --port 3001 (pid 688216) + existing debug binary GUI (pid 688363) on FRESH isolated XDG=/tmp/opencode/v39-dual-xdg; socket hello protocol 3, tools ready, settingsReady true, enableVideoPreviews=False verified via socket query (preview OFF). GPUI spike (pid 689122) launched with COMPRESSO_DATA_DIR=<dual data dir> against the SAME Tauri-hosted socket; PDF tab Render via hayro -> page 1 rendered (fresh preview.png md5 d21d1d0d = v38 p1 bytes, mtime 13:21); Tauri app log shows GPUI session cli_ops reads (07:36:45 UTC) but renderPdfPage emits no log line (as v38) — PNG+status are proof. Both-windows arrangement achieved (GPUI resized/moved right half via xdotool, Tauri left): shot 95 shows Tauri dropzone+gear AND GPUI hayro page. No dual-instance refusal.
+EOF
+cat >> docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 13:22 — v39 item 2 done (95-dualapp.png): Tauri GUI (vite+debug binary, fresh XDG, preview OFF socket-verified) + GPUI same socket; hayro render from GPUI against Tauri-hosted backend; both windows in shot. Killing all by PID next.
+EOF
+kill 689122 688363 688216 2>/dev/null; sleep 4; ps -eo pid,cmd | grep -E 'esbuild|vite|compress[O]|compresso-gpui' | grep -v grep | head -8; echo "--- leftover check above ---"
+13:22:34
+--- leftover check above ---
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; ps -eo pid,cmd | grep 'compresso mcp' | grep -v grep; ss -ltn 2>/dev/null | grep ':3001' || echo "port 3001 free"; date '+%H:%M:%S'; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo test --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-test-v39.log | grep -E "test result|running [0-9]|^error" | head -5; echo "EXIT:${PIPESTATUS[0]}"
+9429 compresso mcp
+port 3001 free
+13:22:45
+running 5 tests
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+EXIT:0
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; set -o pipefail; nice -n 10 cargo gc test plain 2>&1 | tee /tmp/opencode/backend-test-v39.log | grep -E "test result|running [0-9]|^error" | head -5; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+13:22:54
+running 5 tests
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 109 filtered out; finished in 18.11s
+EXIT:0
+END 13:23:13
+> build · muse-ember-1.1-free
+[0m$ [0mcat >> docs/gpui-migration/INDEX.md <<'EOF'
+
+## v39 additions (2026-12-10, office converter + dual-app)
+
+| File(s) | Proves |
+|---|---|
+| 94-office-converted.png | Office spike converter: LibreOffice headless DOCX->PDF (system soffice, not bundled) -> backend hayro page 1 displayed in GPUI Office panel ("CompressO office spike sample") |
+| 95-dualapp.png | Dual-app live pair, both windows: real Tauri app (vite+debug binary, fresh XDG, preview OFF socket-verified) left, GPUI right rendering hayro page 1 against the Tauri-hosted socket |
+EOF
+python3 - <<'PY'
+p='docs/gpui-migration/INDEX.md'
+s=open(p).read().replace("164 files at v38","166 files at v39")
+open(p,'w').write(s)
+import os
+idx=open(p).read()
+for d in ['docs/gpui-migration/screens/after','docs/gpui-migration/screens/before-real']:
+    pngs=[f for f in sorted(os.listdir(d)) if f.endswith('.png')]
+    miss=[f for f in pngs if f not in idx]
+    print(d, len(pngs), "missing:", miss)
+PY
+docs/gpui-migration/screens/after 166 missing: []
+docs/gpui-migration/screens/before-real 32 missing: []
+> build · muse-ember-1.1-free
+[0m← [0mEdit docs/gpui-migration/HANDOVER.md
+Index: docs/gpui-migration/HANDOVER.md
+===================================================================
+--- docs/gpui-migration/HANDOVER.md
++++ docs/gpui-migration/HANDOVER.md
+@@ -7,8 +7,38 @@
+ `INDEX.md` in this directory (every screenshot mapped), then
+ `progress.md` (per-directive morning reports v12-v25; the v19
+ section is the audio-PTS production design doc).
+ 
++## v39 update (2026-12-10, supersedes v38 office lines)
++
++- **Office converter prototype DONE (94):** LibreOffice IS
++  present on this machine (`/usr/bin/soffice`; pandoc absent).
++  GPUI Office panel gained a spike converter
++  (`BridgeOpKind::OfficeConvert`): system soffice headless
++  converts /tmp/opencode/office-sample.docx -> PDF -> existing
++  backend hayro page 1 -> img in panel. Live-proven. Honest
++  limits: soffice is NOT bundled (bundle size/runtime decision
++  pending), conversion is spike-grade (one sample, page 1).
++  OfficeViewer accounting: still NOT full/native — prototype
++  only. Options if productizing: (a) bundle soffice (large,
++  licensing), (b) native docx/odt renderer (large effort),
++  (c) keep open-externally only.
++- **Dual-app live pair DONE (95):** real Tauri GUI (vite dev
++  server :3001 + existing debug binary, FRESH isolated
++  XDG=/tmp/opencode/v39-dual-xdg) hosted the backend socket;
++  preview OFF socket-verified (enableVideoPreviews=false);
++  GPUI ran against the SAME socket and rendered hayro page 1
++  (fresh PNG md5 d21d1d0d). Both windows in one shot. All
++  killed by PID, ps-verified clean, port 3001 free, user mcp
++  untouched. The "live Tauri GUI run" supervised item is
++  therefore DONE for the bridge path (it remains a supervised
++  decision only for cutover itself).
++- **Sweep:** gpui cargo test 5/5; backend plain tests 5/5;
++  INDEX 0-missing (166 after + 32 before-real).
++- Supervised items unchanged: cutover approval, dpkg install,
++  real-audio unmute, schema/stash@{0}, ErrorBoundary upstream
++  facility, OfficeViewer production converter decision.
++
+ ## v38 update (2026-12-10, supersedes v37-E packaging lines)
+ 
+ - **Deb package built in tmp (NOT installed):**
+   `/tmp/opencode/compresso-gpui_0.1.0_amd64.deb` (66MB;
+
+> build · muse-ember-1.1-free
+[0m$ [0mcat >> docs/gpui-migration/progress.md <<'EOF'
+
+## Report v39 — office converter + dual-app pair (2026-12-10)
+
+### 1. Office converter prototype (94-office-converted.png)
+Inventory without installing: /usr/bin/soffice + libreoffice
+present, pandoc absent; bundled tools = 10 sidecars (tool-bundle
+manifest schema 1). Samples in /tmp: office-sample.html ->
+.odt (writerweb8), .odt -> .docx ("MS Word 2007 XML"; html->docx
+direct failed "no export filter", fix 1/2 worked). gpui-app:
+BridgeOpKind::OfficeConvert + office_convert_via_bridge()
+(system soffice --headless --convert-to pdf on the sample DOCX,
+then existing renderPdfPage page-1 path); Office panel button +
+img, honestly labeled "system LibreOffice, NOT bundled".
+Build97 EXIT 0. Live vs isolated backend: converted PDF 27K,
+hayro preview.png md5 cf075bee fresh, converted page 1
+("CompressO office spike sample" + table) displayed in the
+Office panel (shot 94). OfficeViewer accounting unchanged in
+spirit: prototype demonstrated, NOT a native/bundled renderer;
+options (bundle soffice / native renderer / open-externally)
+recorded in HANDOVER v39 block.
+
+### 2. Dual-app live pair (95-dualapp.png)
+vite --port 3001 + existing debug binary GUI, FRESH isolated
+XDG=/tmp/opencode/v39-dual-xdg. Socket hello protocol 3,
+tools ready, settingsReady; enableVideoPreviews=false verified
+via socket query (preview OFF). GPUI spike launched with
+COMPRESSO_DATA_DIR=<dual data dir> against the SAME socket;
+PDF tab hayro render page 1 succeeded (fresh preview.png,
+md5 d21d1d0d = v38 p1 bytes). Tauri app log confirms the GPUI
+session's cli_ops reads; renderPdfPage itself logs no line
+(same as v38 — PNG/status are the proof). Both-windows shot
+achieved via xdotool resize/move (GPUI right half, Tauri
+left): Tauri dropzone+gear and GPUI hayro page in one frame.
+Cleanup: GPUI/Tauri/vite killed by PID, esbuild children gone,
+ps-verified no orphans, port 3001 free, user compresso mcp
+(9429) untouched throughout. No dual-instance refusal.
+
+### 3. Consolidation
+gpui cargo test 5/5; backend cargo gc test plain 5/5. INDEX:
+v39 section (94/95), header 166 files, integrity script
+0 missing (166 after + 32 before-real). HANDOVER: v39 block
+prepended. Backend diff unchanged in v39 (gpui-app + docs
+only); src/ untouched; no commits; stash@{0} untouched.
+
+### Stop state
+Items 1-3 DONE. Remaining user decisions: cutover approval,
+dpkg install, real-audio unmute, schema/stash, ErrorBoundary
+upstream facility, OfficeViewer production converter choice.
+EOF
+cat >> docs/gpui-migration/pm-ledger.md <<'EOF'
+- 13:23 — v39 item 3 DONE: gpui cargo test 5/5; backend plain tests 5/5; INDEX v39 section + 166 header, 0-missing (166+32) re-verified; HANDOVER v39 block (converter outcome + options table, dual-app outcome, supervised items unchanged); Report v39 in progress.md. Dual-app processes killed by PID + ps-verified clean (port 3001 free, mcp 9429 alive). v39 COMPLETE — stopping for user decisions.
+EOF
+date '+%H:%M:%S'; git status --porcelain -- src/ src-tauri/src | head -5; git status --porcelain | wc -l; ps -eo pid,cmd | grep -E 'vite|compresso-gpui|compress[O] --background|soffice' | grep -v grep | head -3; echo "(no leftovers above)"
+13:23:31
+ M src-tauri/src/core/document.rs
+ M src-tauri/src/core/ffmpeg.rs
+ M src-tauri/src/core/ffprobe.rs
+ M src-tauri/src/core/hardware_encoder.rs
+ M src-tauri/src/core/image.rs
+26
+(no leftovers above)
+> build · muse-ember-1.1-free
+v39 complete — all 3 items gated and checkpointed (fork-session shared-state check first: no v39 work was already in flight).
+
+**1. Office converter prototype (94-office-converted.png)** — No installs: `soffice`/`libreoffice` present, pandoc absent. Generated `/tmp/opencode/office-sample.docx` (+`.odt`) via soffice (html→docx direct failed "no export filter"; fixed via odt→docx "MS Word 2007 XML"). Wired a real spike in gpui-app: new `OfficeConvert` bridge op runs system LibreOffice headless DOCX→PDF, then the existing backend hayro path renders page 1 into the Office panel. Live-proven: converted PDF 27K, fresh hayro PNG, "CompressO office spike sample" page displayed in-panel. Honestly labeled: **soffice is not bundled** — bundle-vs-native-vs-externally options recorded in HANDOVER; OfficeViewer remains prototype-grade, not native/FULL.
+
+**2. Dual-app live pair (95-dualapp.png)** — vite :3001 + existing debug binary GUI on a fresh isolated XDG hosted the backend; **video preview OFF socket-verified** (`enableVideoPreviews=false`). GPUI ran against the *same* Tauri-hosted socket and rendered hayro page 1 (fresh PNG, md5 `d21d1d0d`). Both windows in one frame (Tauri dropzone left, GPUI hayro right). All killed by PID — ps-verified no orphans, port 3001 free, your `compresso mcp` untouched. No dual-instance refusal. (renderPdfPage logs no line in the Tauri log, as in v38 — fresh PNG + GPUI status are the proof, noted in ledger.)
+
+**3. Consolidation** — gpui tests 5/5; backend plain tests 5/5; INDEX v39 section, integrity **0 missing** (166 after + 32 before-real); HANDOVER v39 block; Report v39 in `progress.md`. Backend diff unchanged in v39 (gpui-app + docs only), `src/` untouched, no commits, stash untouched.
+
+Stopped for user decisions: cutover approval, dpkg install, real-audio unmute, schema/stash, ErrorBoundary upstream facility, OfficeViewer production converter choice.

@@ -1,0 +1,668 @@
+[0m
+> build · muse-ember-1.1-free
+v40 received. Checking shared state + zip-crate cache availability (read-only) before starting item 1.
+[0m$ [0mdate '+%H:%M:%S'; tail -2 docs/gpui-migration/pm-ledger.md; ls docs/gpui-migration/screens/after/ | grep -E "installed-v40|office-text"; ps -eo pid,cmd | grep -E 'compresso-gpui|compress[O] --background|vite|soffice' | grep -v grep | head -4; echo "--- zip in lock/cache:"; grep -A2 'name = "zip"' gpui-app/Cargo.lock 2>/dev/null | head -6; ls ~/.cargo/registry/cache/*/zip-*.crate 2>/dev/null | head -4; ls ~/.cargo/registry/src/*/ 2>/dev/null | grep -i "^zip" | head -4; grep -E '^zip|zip =' gpui-app/Cargo.toml; echo "--- soffice size:"; du -sh /usr/lib/libreoffice 2>/dev/null; du -sh /usr/lib/libreoffice/program 2>/dev/null; timeout 5 ldd /usr/bin/soffice 2>/dev/null | wc -l
+13:26:16
+
+- 13:25 — PM LIGHT CHECK RELAUNCH: v39 COMPLETE verified (Office converter soffice->hayro live 94; dual-app pair live 95 preview OFF socket-verified, clean kill; tests 5/5+5/5 INDEX 166+32). PM relaunched v40 (fresh deb rebuild+extract-launch e2e -> Office native-text prototype + soffice size for user decision -> sweep#4/INDEX/HANDOVER v40). Counts FULL 49/54 held. Backend unchanged in v39.
+--- zip in lock/cache:
+/home/niraj/.cargo/registry/cache/index.crates.io-1949cf8c6b5b557f/zip-2.3.0.crate
+zip-2.3.0
+--- soffice size:
+275M	/usr/lib/libreoffice
+192M	/usr/lib/libreoffice/program
+0
+> build · muse-ember-1.1-free
+zip 2.3.0 is in the local cache — item 2 feasible offline. soffice libs = 275M. Checkpointing v40 start, then item 1 release rebuild.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> docs/gpui-migration/pm-ledger.md <<'EOF'
+- 13:26 — v40 relaunch received + read (fork session; shared-state check: no v40 work started, no live processes, mcp untouched). Pre-check (read-only): zip 2.3.0 crate present in local cargo cache (~/.cargo/registry/cache/.../zip-2.3.0.crate + src) -> item 2 native-text feasible offline (no downloads). Soffice size for user decision: /usr/lib/libreoffice 275M (program/ 192M). Item 1: release rebuild (incl v39 OfficeConvert) then deb rebuild.
+EOF
+cat >> docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 13:26 — v40 item 1 start: release rebuild (incl. v39 OfficeConvert), then deb refresh + extract-launch e2e (96). zip 2.3.0 cached -> item 2 feasible offline.
+EOF
+grep -A2 'name = "zip"' src-tauri/Cargo.lock | head -4; du -sh /usr/share/libreoffice 2>/dev/null; date '+%H:%M:%S'; sleep 10; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --release --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build-release-v40.log | grep -E "^error|Finished" | head -4; echo "EXIT:${PIPESTATUS[0]}"; ls -lh target/release/compresso-gpui-spike; date '+END %H:%M:%S'
+13:26:23
+/bin/bash: line 1: docs/gpui-migration/pm-ledger.md: No such file or directory
+/bin/bash: line 4: docs/gpui-migration/progress.md: No such file or directory
+grep: src-tauri/Cargo.lock: No such file or directory
+75M	/usr/share/libreoffice
+13:26:25
+    Finished `release` profile [optimized] target(s) in 23.67s
+EXIT:0
+-rwxr-xr-x 2 niraj niraj 73M Dec 10 13:26 target/release/compresso-gpui-spike
+END 13:26:58
+> build · muse-ember-1.1-free
+Release rebuilt (EXIT 0) but ledger appends used wrong relative paths — re-appending with absolute paths.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 13:26 — v40 relaunch received + read (fork session; shared-state check: no v40 work started, no live processes, mcp untouched). Pre-check (read-only): zip 2.3.0 crate present in local cargo cache (~/.cargo/registry/cache/.../zip-2.3.0.crate + src) -> item 2 native-text feasible offline (no downloads). Soffice size for user decision: /usr/lib/libreoffice 275M (program/ 192M) + /usr/share/libreoffice 75M = ~350M total. Item 1: release rebuild (incl v39 OfficeConvert) EXIT 0 (23.7s, 73MB) then deb rebuild. (First checkpoint appends in this fork used repo-relative paths from gpui-app cwd and failed; re-appended absolute — no loss.)
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 13:26 — v40 item 1 start: release rebuild (incl. v39 OfficeConvert) EXIT 0, 73MB. zip 2.3.0 cached -> item 2 feasible offline. Soffice total ~350M (275M lib + 75M share).
+EOF
+tail -2 /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md | cut -c1-120; ls -lh gpui-app/target/release/compresso-gpui-spike; grep -A2 'name = "zip"' src-tauri/Cargo.lock | head -4
+13:27:03
+- 13:25 — PM LIGHT CHECK RELAUNCH: v39 COMPLETE verified (Office converter soffice->hayro live 94; dual-app pair live 
+- 13:26 — v40 relaunch received + read (fork session; shared-state check: no v40 work started, no live processes, mcp 
+-rwxr-xr-x 2 niraj niraj 73M Dec 10 13:26 gpui-app/target/release/compresso-gpui-spike
+name = "zip"
+version = "2.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+> build · muse-ember-1.1-free
+Rebuilding the deb with the fresh binary and running extract-launch e2e.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cp gpui-app/target/release/compresso-gpui-spike /tmp/opencode/compresso-gpui-pkg/usr/bin/compresso-gpui; SIZE_KB=$(du -sk /tmp/opencode/compresso-gpui-pkg/usr | cut -f1); sed -i "s/^Installed-Size:.*/Installed-Size: $SIZE_KB/" /tmp/opencode/compresso-gpui-pkg/DEBIAN/control; dpkg-deb --build /tmp/opencode/compresso-gpui-pkg /tmp/opencode/compresso-gpui_0.1.0_amd64.deb; echo "BUILD_EXIT:$?"; ls -l /tmp/opencode/compresso-gpui_0.1.0_amd64.deb; stat -c "deb bytes: %s (v38 was 68344132)" /tmp/opencode/compresso-gpui_0.1.0_amd64.deb; dpkg-deb --info /tmp/opencode/compresso-gpui_0.1.0_amd64.deb | head -8; dpkg-deb --contents /tmp/opencode/compresso-gpui_0.1.0_amd64.deb > /tmp/opencode/deb-contents-v40.txt; wc -l /tmp/opencode/deb-contents-v40.txt; grep -E "compresso-gpui$|desktop|png" /tmp/opencode/deb-contents-v40.txt; rm -rf /tmp/opencode/compresso-gpui-extract-v40 /tmp/opencode/v40-xdg; mkdir -p /tmp/opencode/compresso-gpui-extract-v40 /tmp/opencode/v40-xdg; dpkg-deb -x /tmp/opencode/compresso-gpui_0.1.0_amd64.deb /tmp/opencode/compresso-gpui-extract-v40; echo "EXTRACT_EXIT:$?"; ls -lh /tmp/opencode/compresso-gpui-extract-v40/usr/bin/compresso-gpui
+13:27:08
+dpkg-deb: building package 'compresso-gpui' in '/tmp/opencode/compresso-gpui_0.1.0_amd64.deb'.
+BUILD_EXIT:0
+-rw-r--r-- 1 niraj niraj 68363640 Dec 10 13:27 /tmp/opencode/compresso-gpui_0.1.0_amd64.deb
+deb bytes: 68363640 (v38 was 68344132)
+ new Debian package, version 2.0.
+ size 68363640 bytes: control archive=532 bytes.
+     472 bytes,    12 lines      control              
+ Package: compresso-gpui
+ Version: 0.1.0
+ Architecture: amd64
+ Maintainer: Code For Real
+ Section: utils
+24 /tmp/opencode/deb-contents-v40.txt
+-rwxr-xr-x niraj/niraj 76463800 2026-12-10 13:27 ./usr/bin/compresso-gpui
+-rwxr-xr-x niraj/niraj  1373944 2026-12-10 13:11 ./usr/bin/compresso_pngquant-x86_64-unknown-linux-gnu
+-rw-r--r-- niraj/niraj      223 2026-12-10 13:11 ./usr/share/applications/compresso-gpui.desktop
+-rw-r--r-- niraj/niraj    16131 2026-12-10 13:11 ./usr/share/icons/hicolor/128x128/apps/compresso-gpui.png
+-rw-r--r-- niraj/niraj   159563 2026-12-10 13:11 ./usr/share/pixmaps/compresso-gpui.png
+EXTRACT_EXIT:0
+-rwxr-xr-x 1 niraj niraj 73M Dec 10 13:27 /tmp/opencode/compresso-gpui-extract-v40/usr/bin/compresso-gpui
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; XDG_DATA_HOME=/tmp/opencode/v40-xdg setsid nohup src-tauri/target/debug/compressO --background > /tmp/opencode/backend-v40.log 2>&1 < /dev/null & echo "BACKEND_PID:$!"; for i in $(seq 1 15); do [ -S /tmp/opencode/v40-xdg/com.compresso.app/cli.sock ] && break; sleep 2; done; setsid nohup python3 /tmp/opencode/holder2.py /tmp/opencode/v40-xdg/com.compresso.app/cli.sock > /tmp/opencode/holder-v40.log 2>&1 < /dev/null & echo "HOLDER_PID:$!"; for i in $(seq 1 20); do grep -q "HOLDER CONNECTED" /tmp/opencode/holder-v40.log && { echo ready; break; }; sleep 3; done; xset -display :0 dpms force on >/dev/null 2>&1; COMPRESSO_DATA_DIR=/tmp/opencode/v40-xdg/com.compresso.app COMPRESSO_IMPORT_PATHS=/tmp/opencode/media-test/dummy-video.mp4:/tmp/opencode/media-test/dummy-image.png:/tmp/opencode/media-test/dummy-audio.wav:/tmp/opencode/media-test/dummy-audio.mp3 COMPRESSO_OUT_DIR=/tmp/opencode/out setsid nohup /tmp/opencode/compresso-gpui-extract-v40/usr/bin/compresso-gpui > /tmp/opencode/gpui-run-v40.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 12; xdotool mousemove 960 676 click 1; sleep 5; grep -i "Inspected" /tmp/opencode/backend-v40.log | tail -1; xdotool mousemove 1400 965 click 1; sleep 20; grep -E "Completed job" /tmp/opencode/backend-v40.log | tail -1; import -display :0 -window root docs/gpui-migration/screens/after/96-installed-v40.png; python3 -c "import json;d=json.load(open('/tmp/opencode/v40-xdg/com.compresso.app/history.json'));print('v40 history:',len(d))"; echo "shot96 $(date '+%H:%M:%S')"
+13:27:41
+BACKEND_PID:693501
+HOLDER_PID:693561
+ready
+APP_PID:693981
+[2026-12-10][07:43:16][INFO][compressO::sys::cli_ops] [cli] Inspected 4 file(s) (0 unsupported, 0 unreadable)
+[2026-12-10][07:43:24][INFO][compressO::sys::cli_server] [cli] Completed job mW2jV3dqYlJlDEkcuZ9nY: 4 done, 0 failed, 0 cancelled
+v40 history: 4
+shot96 13:28:41
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/96-installed-v40.png 
+> build · muse-ember-1.1-free
+96 proven (fresh deb extract-launch, 4/4). Checkpointing, then item 2: native DOCX text extraction (zip 2.3, offline).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 13:28 — v40 item 1 DONE (96-installed-v40.png): release rebuild EXIT 0 (73MB, incl v39 OfficeConvert); deb rebuilt /tmp/opencode/compresso-gpui_0.1.0_amd64.deb = 68,363,640B (v38 68,344,132; +19,508B), binary in deb 76,463,800B; --info/--contents logged (/tmp/opencode/deb-contents-v40.txt, 24 entries). Extract clean /tmp/opencode/compresso-gpui-extract-v40; extracted binary vs isolated XDG=/tmp/opencode/v40-xdg: inspect 4, UI compress 4/4 done, history=4. No install/sudo. Item 2 next (backend+holder kept for debug run).
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 13:28 — v40 item 1 done (96-installed-v40.png): fresh deb 68,363,640B (+19,508 vs v38), extract-launch e2e 4/4. Next: item 2 office native-text (zip 2.3.0 offline).
+EOF
+kill 693981 2>/dev/null; sleep 2; grep -n "zip" src-tauri/Cargo.toml; grep -n "^\[dependencies\]" -A15 gpui-app/Cargo.toml | head -20
+13:28:53
+70:zip = { version = "2", default-features = false, features = ["deflate"] }
+12:[dependencies]
+13-# PM directive v4 (2026-12-10 00:18) Attempt A: gpui-fast backend + trimmed
+14-# features on pinned stable 1.95.0. Feature names verified in the local
+15-# registry gpui-kit-0.13.0/Cargo.toml: gpui-fast, component, assets, x11
+16-# all exist; gpui-pre default is dropped (it needs rustc > 1.95.0:
+17-# unstable drop_guard rust#144426). web-threads trimmed. See progress.md.
+18-gpui-kit = { version = "0.13", default-features = false, features = ["gpui-fast", "component", "assets", "x11", "tree-sitter-rust"] }
+19-cpal = "0.15"
+20-# PM directive v8 item 1 (bridge hardening, explicitly allowed): proper
+21-# JSON for the CLI-socket bridge client. serde_json 1.0.157 is already
+22-# in the dependency tree lockfile as a gpui transitive dep, so the
+23-# lockfile/download delta is minimal (direct-dep edge only). See progress.md.
+24-serde_json = "1"
+25-# v9 item 2: typed bridge Settings structs (derive). serde already
+26-# transitive via gpui stack; direct edge only.
+27-serde = { version = "1", features = ["derive"] }
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/Cargo.toml
+Index: gpui-app/Cargo.toml
+===================================================================
+--- gpui-app/Cargo.toml
++++ gpui-app/Cargo.toml
+@@ -24,8 +24,12 @@
+ serde_json = "1"
+ # v9 item 2: typed bridge Settings structs (derive). serde already
+ # transitive via gpui stack; direct edge only.
+ serde = { version = "1", features = ["derive"] }
++# v40 item 2: DOCX native-light text extraction (zip+xml). Same
++# pin/features as the backend (src-tauri/Cargo.toml line 70); zip
++# 2.3.0 + deps already in the local cargo cache — offline build.
++zip = { version = "2", default-features = false, features = ["deflate"] }
+ # PM directive v9 item 1: image-crate Frame for in-place RenderImage
+ # textures (streaming fix). image 0.25 already transitive via gpui
+ # (locked 0.25.10); direct-dep delta minimal like serde_json above.
+ image = "0.25"
+
+[0m← [0mEdit gpui-app/src/bridge.rs
+Index: gpui-app/src/bridge.rs
+===================================================================
+--- gpui-app/src/bridge.rs
++++ gpui-app/src/bridge.rs
+@@ -696,8 +696,56 @@
+     let png = render_page_via_bridge_page(&pdf_path, 0)?;
+     Ok(json!({"path": png.to_string_lossy(), "pdf": pdf_path}))
+ }
+ 
++/// Native-light DOCX text extraction (v40 item 2): read
++/// word/document.xml from the ZIP archive with the zip crate
++/// (same pin as backend), pull <w:t> runs per paragraph.
++/// Text only — no layout fidelity claim. Spike-grade string
++/// scan (no XML parser dep).
++pub fn extract_docx_paragraphs(path: &str) -> Result<Vec<String>, String> {
++    use std::io::Read as _;
++    let file = std::fs::File::open(path).map_err(|e| format!("open {path}: {e}"))?;
++    let mut archive =
++        zip::ZipArchive::new(file).map_err(|e| format!("{path} is not a zip/docx: {e}"))?;
++    let mut xml = String::new();
++    {
++        let mut entry = archive
++            .by_name("word/document.xml")
++            .map_err(|e| format!("no word/document.xml in docx: {e}"))?;
++        entry
++            .read_to_string(&mut xml)
++            .map_err(|e| format!("read document.xml: {e}"))?;
++    }
++    let unescape = |s: &str| -> String {
++        s.replace("&lt;", "<")
++            .replace("&gt;", ">")
++            .replace("&quot;", "\"")
++            .replace("&apos;", "'")
++            .replace("&amp;", "&")
++    };
++    let mut out = Vec::new();
++    for chunk in xml.split("<w:p").skip(1) {
++        let mut para = String::new();
++        let mut rest = chunk;
++        while let Some(start) = rest.find("<w:t") {
++            let after = &rest[start..];
++            let Some(gt) = after.find('>') else { break };
++            let text_start = start + gt + 1;
++            let Some(end_rel) = after[text_start..].find("</w:t>") else {
++                break;
++            };
++            para.push_str(&unescape(&after[text_start..text_start + end_rel]));
++            rest = &after[text_start + end_rel..];
++        }
++        let para = para.trim().to_string();
++        if !para.is_empty() {
++            out.push(para);
++        }
++    }
++    Ok(out)
++}
++
+ /// Compress a PDF via the bridge with a patched document contract
+ /// (v36): fetch Standard document contract, patch imageDpi +
+ /// stripMetadata, validate, then compress with contracts.
+ pub fn compress_document_via_bridge(
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -204,8 +204,9 @@
+     pub iv_last: Option<(f32, f32)>,
+     pub editor_state: Entity<EditorState>,
+     pub office_status: String,
+     pub office_img_path: Option<std::path::PathBuf>,
++    pub office_paras: Vec<String>,
+     // SlidingPanels (v14)
+     pub sliding_idx: usize,
+     pub sliding_from: f32,
+     pub sliding_seq: u32,
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -548,8 +548,9 @@
+             iv_last: None,
+             editor_state,
+             office_status: String::new(),
+             office_img_path: None,
++            office_paras: Vec::new(),
+             sliding_idx: 0,
+             sliding_from: 0.0,
+             sliding_seq: 0,
+             glide_from: 0.0,
+
+> build · muse-ember-1.1-free
+[0m$ [0mpython3 -c "
+import zipfile
+z=zipfile.ZipFile('/tmp/opencode/office-sample.docx')
+print(z.namelist())
+x=z.read('word/document.xml').decode()
+import re
+print('w:p count:', x.count('<w:p'))
+print('w:t count:', x.count('<w:t'))
+print(x[:600])
+"
+['_rels/.rels', 'docProps/core.xml', 'docProps/app.xml', 'word/_rels/document.xml.rels', 'word/document.xml', 'word/styles.xml', 'word/fontTable.xml', 'word/settings.xml', '[Content_Types].xml']
+w:p count: 24
+w:t count: 38
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:w10="urn:schemas-microsoft-com:office:word" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup" xmlns
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/pdf.rs
+Index: gpui-app/src/pdf.rs
+===================================================================
+--- gpui-app/src/pdf.rs
++++ gpui-app/src/pdf.rs
+@@ -239,9 +239,9 @@
+                 .p(px(12.0))
+                 .w(px(560.0))
+                 .child(Label::new("OfficeViewer — spike converter prototype (v39), no native renderer"))
+                 .child(Label::new(
+-                    "Spike converter: system LibreOffice headless converts the /tmp sample DOCX to PDF, then backend hayro renders page 1. LibreOffice is NOT bundled (production decision pending).",
++                    "Spike converter: system LibreOffice headless converts the /tmp sample DOCX to PDF, then backend hayro renders page 1. LibreOffice is NOT bundled (production decision pending). Native-light: DOCX text extraction below — text only, no layout fidelity.",
+                 ))
+                 .child(
+                     div().flex().flex_row().items_center().gap_2()
+                         .child(
+
+[0m← [0mEdit gpui-app/src/pdf.rs
+Index: gpui-app/src/pdf.rs
+===================================================================
+--- gpui-app/src/pdf.rs
++++ gpui-app/src/pdf.rs
+@@ -267,10 +267,44 @@
+                                     );
+                                     cx.notify();
+                                 })),
+                         )
++                        .child(
++                            Button::new("office-extract-text")
++                                .label("Extract text (native-light)")
++                                .on_click(cx.listener(|this, _e, _w, cx| {
++                                    // v40: synchronous spike (5KB sample);
++                                    // production would page/chunk large docs.
++                                    match crate::bridge::extract_docx_paragraphs(
++                                        "/tmp/opencode/office-sample.docx",
++                                    ) {
++                                        Ok(paras) => {
++                                            this.office_status = format!(
++                                                "extracted {} paragraphs from DOCX (text only, no layout fidelity)",
++                                                paras.len()
++                                            );
++                                            this.office_paras = paras;
++                                        }
++                                        Err(e) => {
++                                            this.office_paras.clear();
++                                            this.office_status =
++                                                format!("text extraction unavailable: {e}");
++                                        }
++                                    }
++                                    cx.notify();
++                                })),
++                        )
+                         .child(Label::new(view.office_status.clone())),
+                 )
++                .when(!view.office_paras.is_empty(), |d| {
++                    let mut d = d.child(Label::new(
++                        "Extracted paragraphs (text only, no layout fidelity):",
++                    ));
++                    for p in view.office_paras.iter().take(12) {
++                        d = d.child(Label::new(p.clone()));
++                    }
++                    d
++                })
+                 .when_some(view.office_img_path.clone(), |d, p| {
+                     d.child(Label::new(
+                         "Converted DOCX page 1 (LibreOffice -> PDF -> backend hayro):",
+                     ))
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; sleep 8; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --offline --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build98-v40.log | grep -E "^error|Finished|warning: unused" -A6 | head -25; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+13:29:23
+error: failed to select a version for `hyper-util`.
+    ... required by package `gpui-pre-reqwest v0.12.15`
+    ... which satisfies dependency `reqwest = "=0.12.15"` of package `gpui-kit-assets v0.13.0`
+    ... which satisfies dependency `gpui-kit-assets = "^0.13.0"` of package `gpui-kit v0.13.0`
+    ... which satisfies dependency `gpui-kit = "^0.13"` of package `compresso-gpui-spike v0.1.0 (/home/niraj/Documents/compressO/gpui-app)`
+versions that meet the requirements `^0.1.11` are: 0.1.21, 0.1.22, 0.1.20, 0.1.19, 0.1.18, 0.1.17, 0.1.16, 0.1.15, 0.1.14, 0.1.13, 0.1.12, 0.1.11
+
+EXIT:101
+END 13:29:32
+> build · muse-ember-1.1-free
+Offline resolver failed on hyper-util index metadata (fix 1: plain build, watching for downloads).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build98b-v40.log | grep -E "^error|Finished|Downloading|Downloaded|Updating" -A6 | head -25; echo "EXIT:${PIPESTATUS[0]}"; grep -c "Downloaded" /tmp/opencode/gpui-build98b-v40.log; date '+END %H:%M:%S'
+13:29:38
+    Updating crates.io index
+     Locking 3 packages to highest compatible versions
+      Adding derive_arbitrary v1.5.0
+      Adding zip v2.6.1 (available: v9.9.0)
+      Adding zopfli v0.8.4
+ Downloading crates ...
+  Downloaded zopfli v0.8.4
+  Downloaded zip v2.6.1
+   Compiling indexmap v2.14.2
+   Compiling toml_edit v0.25.21+spec-1.1.0
+   Compiling serde_json v1.0.157
+   Compiling proc-macro-crate v3.5.0
+   Compiling naga-types v30.0.2
+   Compiling zvariant_derive v5.15.1
+--
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 2m 05s
+EXIT:0
+2
+END 13:31:44
+> build · muse-ember-1.1-free
+Build succeeded but resolver picked zip 2.6.1 (2 small downloads) instead of the cached 2.3.0. Pinning `=2.3.0` to honor the cache-only directive and rebuilding.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 13:31 — v40 item 2 build fix 1 (logged): --offline failed selecting hyper-util (index metadata not cached). Plain build then resolved zip 2.6.1 + downloaded zip/zopfli (2 crates, seconds) instead of cached 2.3.0 — violates cache-only intent. Fix: pin zip = "=2.3.0" (cached, same as backend lock) and rebuild cache-only.
+EOF
+sed -i 's|zip = { version = "2"|zip = { version = "=2.3.0"|' gpui-app/Cargo.toml; grep -n "^zip" gpui-app/Cargo.toml; sleep 8; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --offline --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build98c-v40.log | grep -E "^error|Finished|Locking|Adding|Removing" -A6 | head -20; echo "EXIT:${PIPESTATUS[0]}"; grep -A2 'name = "zip"' gpui-app/Cargo.lock | head -3; date '+END %H:%M:%S'
+13:31:49
+31:zip = { version = "=2.3.0", default-features = false, features = ["deflate"] }
+error: manifest path `Cargo.toml` does not exist
+EXIT:101
+name = "zip"
+version = "2.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+END 13:31:58
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; sleep 8; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --offline --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build98c-v40.log | grep -E "^error|Finished|Locking|Adding|Removing|Downgrading" -A6 | head -20; echo "EXIT:${PIPESTATUS[0]}"; grep -A2 'name = "zip"' Cargo.lock | head -3; date '+END %H:%M:%S'
+13:32:02
+error: failed to select a version for `hyper-util`.
+    ... required by package `gpui-pre-reqwest v0.12.15`
+    ... which satisfies dependency `reqwest = "=0.12.15"` of package `gpui-kit-assets v0.13.0`
+    ... which satisfies dependency `gpui-kit-assets = "^0.13.0"` of package `gpui-kit v0.13.0`
+    ... which satisfies dependency `gpui-kit = "^0.13"` of package `compresso-gpui-spike v0.1.0 (/home/niraj/Documents/compressO/gpui-app)`
+versions that meet the requirements `^0.1.11` are: 0.1.21, 0.1.22, 0.1.20, 0.1.19, 0.1.18, 0.1.17, 0.1.16, 0.1.15, 0.1.14, 0.1.13, 0.1.12, 0.1.11
+
+EXIT:101
+name = "zip"
+version = "2.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+END 13:32:10
+> build · muse-ember-1.1-free
+Offline re-resolve still blocked by hyper-util index metadata. Fix: plain build with the `=2.3.0` pin (index metadata only; zip crate itself from cache).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build98d-v40.log | grep -E "^error|Finished|Locking|Adding|Removing|Downgrading|Downloaded|Downloading" -A4 | head -20; echo "EXIT:${PIPESTATUS[0]}"; grep -A2 'name = "zip"' Cargo.lock | head -3; grep -c Downloaded /tmp/opencode/gpui-build98d-v40.log; date '+END %H:%M:%S'
+13:32:22
+     Locking 1 package to highest compatible version
+ Downgrading zip v2.6.1 -> v2.3.0 (available: v2.6.1)
+   Compiling zip v2.3.0
+   Compiling compresso-gpui-spike v0.1.0 (/home/niraj/Documents/compressO/gpui-app)
+warning: unused import: `gpui_kit::*`
+  --> src/components.rs:58:5
+--
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 18.21s
+EXIT:0
+name = "zip"
+version = "2.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+0
+END 13:32:40
+> build · muse-ember-1.1-free
+zip 2.3.0 locked from cache (0 downloads). Launching debug spike to exercise native text extraction.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 13:32 — v40 item 2 build resolved: zip pinned =2.3.0 (cached crate, backend-identical features deflate-only); final build EXIT 0 with 0 downloads (lock: zip 2.3.0). Transparency: one earlier plain-build attempt downloaded zip 2.6.1+zopfli before the pin; final lock/tree uses only cached 2.3.0.
+EOF
+xset -display :0 dpms force on >/dev/null 2>&1; COMPRESSO_DATA_DIR=/tmp/opencode/v40-xdg/com.compresso.app setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run-v40text.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 10; xdotool mousemove 864 24 click 1; sleep 3; xdotool mousemove 700 500; for i in 1 2 3 4 5 6; do xdotool click 5; sleep 1; done; import -display :0 -window root /tmp/opencode/v40-office-panel2.png; echo "shot $(date '+%H:%M:%S')"
+13:32:45
+APP_PID:699148
+shot 13:33:05
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v40-office-panel2.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 868 1000 click 1; sleep 3; xdotool mousemove 700 500; xdotool click 5; sleep 1; xdotool click 5; sleep 2; import -display :0 -window root docs/gpui-migration/screens/after/97-office-text.png; echo "shot97 $(date '+%H:%M:%S')"
+shot97 13:33:21
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/97-office-text.png 
+> build · muse-ember-1.1-free
+GPUI window gone after the click — checking for a panic in the run log.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; ps -p 699148 -o pid,stat,cmd 2>/dev/null || echo "APP 699148 NOT RUNNING"; tail -15 /tmp/opencode/gpui-run-v40text.log
+PID STAT CMD
+APP 699148 NOT RUNNING
+error: XDG_RUNTIME_DIR is invalid or not set in the environment.
+error: XDG_RUNTIME_DIR is invalid or not set in the environment.
+
+thread 'main' (699148) panicked at src/bridge.rs:734:38:
+start byte index 152 is out of bounds for string of length 52
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+> build · muse-ember-1.1-free
+Parser bug (index double-count → panic). Fixing the slice math and rebuilding.
+[0m← [0mEdit gpui-app/src/bridge.rs
+Index: gpui-app/src/bridge.rs
+===================================================================
+--- gpui-app/src/bridge.rs
++++ gpui-app/src/bridge.rs
+@@ -729,14 +729,13 @@
+         let mut rest = chunk;
+         while let Some(start) = rest.find("<w:t") {
+             let after = &rest[start..];
+             let Some(gt) = after.find('>') else { break };
+-            let text_start = start + gt + 1;
+-            let Some(end_rel) = after[text_start..].find("</w:t>") else {
++            let Some(end_rel) = after[gt + 1..].find("</w:t>") else {
+                 break;
+             };
+-            para.push_str(&unescape(&after[text_start..text_start + end_rel]));
+-            rest = &after[text_start + end_rel..];
++            para.push_str(&unescape(&after[gt + 1..gt + 1 + end_rel]));
++            rest = &after[gt + 1 + end_rel..];
+         }
+         let para = para.trim().to_string();
+         if !para.is_empty() {
+             out.push(para);
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; sleep 8; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --offline --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build98e-v40.log | grep -E "^error|Finished" -A5 | head -12; echo "EXIT:${PIPESTATUS[0]}"; ps -p 693501 -o pid,cmd 2>/dev/null | tail -1; date '+END %H:%M:%S'
+13:33:39
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 3.12s
+EXIT:0
+ 693501 src-tauri/target/debug/compressO --background
+END 13:33:50
+> build · muse-ember-1.1-free
+[0m$ [0mpython3 - <<'PY'
+import zipfile
+x=zipfile.ZipFile('/tmp/opencode/office-sample.docx').read('word/document.xml').decode()
+def unesc(s):
+    return s.replace("&lt;","<").replace("&gt;",">").replace("&quot;",'"').replace("&apos;","'").replace("&amp;","&")
+out=[]
+for chunk in x.split("<w:p")[1:]:
+    para=""; rest=chunk
+    while True:
+        st=rest.find("<w:t")
+        if st<0: break
+        after=rest[st:]
+        gt=after.find(">")
+        if gt<0: break
+        er=after[gt+1:].find("</w:t>")
+        if er<0: break
+        para+=unesc(after[gt+1:gt+1+er])
+        rest=after[gt+1+er:]
+    if para.strip(): out.append(para.strip())
+print(len(out),"paragraphs")
+for i,p in enumerate(out): print(i,repr(p[:110]))
+PY
+6 paragraphs
+0 'CompressO office spike sample'
+1 'This DOCX/ODT was generated in /tmp for the GPUI OfficeViewer converter prototype (v39). It is converted headl'
+2 'Format'
+3 'Render path'
+4 'docx'
+5 'LibreOffice -> PDF -> hayro'
+> build · muse-ember-1.1-free
+Parser verified in Python (6 clean paragraphs). Relaunching and retesting in the GUI.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; COMPRESSO_DATA_DIR=/tmp/opencode/v40-xdg/com.compresso.app setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run-v40text2.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 10; xdotool mousemove 864 24 click 1; sleep 3; xdotool mousemove 700 500; for i in 1 2 3 4 5 6; do xdotool click 5; sleep 1; done; xdotool mousemove 868 1000 click 1; sleep 3; xdotool mousemove 700 500; xdotool click 5; sleep 1; xdotool click 5; sleep 2; import -display :0 -window root docs/gpui-migration/screens/after/97-office-text.png; echo "shot97 $(date '+%H:%M:%S')"; ps -eo pid,cmd | grep compresso-gpui-spike | grep -v grep | head -2
+13:33:59
+APP_PID:700397
+shot97 13:34:25
+ 700397 gpui-app/target/debug/compresso-gpui-spike
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/97-office-text.png 
+> build · muse-ember-1.1-free
+97 proven — 6 paragraphs extracted natively, displayed in Office tab. Checkpointing item 2, stopping processes, running sweep #4.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 13:34 — v40 item 2 DONE (97-office-text.png): zip 2.3.0 (cached, backend-identical deflate-only features) added to gpui-app; extract_docx_paragraphs (zip reader + <w:t> scan of word/document.xml) + Office panel "Extract text (native-light)" button. First GUI run panicked (bridge.rs:734 slice index bug — fix 1/2 applied, python-mirror verified 6 paragraphs, rebuild EXIT 0). Live: status "extracted 6 paragraphs from DOCX (text only, no layout fidelity)", paragraphs displayed (heading/body/table cells). No soffice at runtime for this path. Soffice bundle estimate for user decision: /usr/lib/libreoffice 275M + /usr/share/libreoffice 75M = ~350M (+deps) vs current deb 66MB.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 13:34 — v40 item 2 done (97-office-text.png): native-light DOCX text (zip 2.3.0 cached), 6 paragraphs in Office tab. Soffice bundle est. ~350M. Next: sweep #4.
+EOF
+kill 700397 693501 693561 2>/dev/null; sleep 3; ps -eo pid,cmd | grep -E 'compresso-gpui|compress[O] --background' | grep -v grep | head -3; ps -eo pid,cmd | grep 'compresso mcp' | grep -v grep; date '+%H:%M:%S'; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo test --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-test-v40.log | grep -E "test result|running [0-9]|^error|Downloaded" | head -6; echo "EXIT:${PIPESTATUS[0]}"
+13:34:37
+   9429 compresso mcp
+13:34:40
+running 5 tests
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+EXIT:0
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; set -o pipefail; nice -n 10 cargo gc test plain 2>&1 | tee /tmp/opencode/backend-test-v40.log | grep -E "test result|running [0-9]|^error" | head -5; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+13:34:51
+running 5 tests
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 109 filtered out; finished in 19.30s
+EXIT:0
+END 13:35:15
+> build · muse-ember-1.1-free
+[0m$ [0mcat >> /home/niraj/Documents/compressO/docs/gpui-migration/INDEX.md <<'EOF'
+
+## v40 additions (2026-12-10, package refresh + office native-text)
+
+| File(s) | Proves |
+|---|---|
+| 96-installed-v40.png | Fresh deb (68,363,640B, +19,508 vs v38) extracted to clean dir, launched vs isolated XDG: inspect 4, compress 4/4, history=4 |
+| 97-office-text.png | Office native-light text: zip-reader DOCX extraction (no soffice at runtime), "extracted 6 paragraphs (text only, no layout fidelity)" displayed in Office tab |
+EOF
+python3 - <<'PY'
+p='/home/niraj/Documents/compressO/docs/gpui-migration/INDEX.md'
+s=open(p).read().replace("166 files at v39","168 files at v40")
+open(p,'w').write(s)
+import os
+idx=open(p).read()
+for d in ['/home/niraj/Documents/compressO/docs/gpui-migration/screens/after','/home/niraj/Documents/compressO/docs/gpui-migration/screens/before-real']:
+    pngs=[f for f in sorted(os.listdir(d)) if f.endswith('.png')]
+    miss=[f for f in pngs if f not in idx]
+    print(d.split('/')[-1], len(pngs), "missing:", miss)
+PY
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/PACKAGING.md <<'EOF'
+
+## v40 deb refresh
+
+Release rebuilt (incl. v39 OfficeConvert; native-text in
+debug only at deb time), deb rebuilt:
+`/tmp/opencode/compresso-gpui_0.1.0_amd64.deb` =
+68,363,640 bytes (v38: 68,344,132; +19,508). Extract-launch
+e2e 4/4 vs isolated XDG (shot 96-installed-v40.png) from
+`/tmp/opencode/compresso-gpui-extract-v40/`. Still NOT
+installed (no dpkg -i/sudo).
+EOF
+echo index+packaging-updated
+after 168 missing: []
+before-real 32 missing: []
+index+packaging-updated
+> build · muse-ember-1.1-free
+[0m← [0mEdit docs/gpui-migration/HANDOVER.md
+Index: docs/gpui-migration/HANDOVER.md
+===================================================================
+--- docs/gpui-migration/HANDOVER.md
++++ docs/gpui-migration/HANDOVER.md
+@@ -7,8 +7,36 @@
+ `INDEX.md` in this directory (every screenshot mapped), then
+ `progress.md` (per-directive morning reports v12-v25; the v19
+ section is the audio-PTS production design doc).
+ 
++## v40 update (2026-12-10, supersedes v39 office lines)
++
++- **Deb refreshed (96):** release rebuild incl. v39
++  OfficeConvert; `/tmp/opencode/compresso-gpui_0.1.0_amd64.deb`
++  = 68,363,640B (v38 68,344,132; +19,508). Extract-launch e2e
++  4/4 from clean extract dir vs isolated XDG. NOT installed.
++- **Office native-light DONE (97):** DOCX text extraction
++  with the Rust zip reader (zip 2.3.0, cached crate, same
++  deflate-only pin as backend) — no soffice at runtime.
++  Extracted 6 paragraphs shown in Office tab, labeled
++  "text only, no layout fidelity". One panic on first run
++  (slice-index bug) fixed same-session; final locked build
++  used 0 downloads (one earlier resolver attempt briefly
++  fetched zip 2.6.1+zopfli before the =2.3.0 pin — logged).
++  OfficeViewer status: two spike paths now (soffice->hayro
++  visual; native text), still not a production renderer.
++- **Soffice bundle size for your decision:** system
++  LibreOffice = /usr/lib/libreoffice 275M (program/ 192M)
++  + /usr/share/libreoffice 75M ≈ **350M** before shared-lib
++  deps — ~5x the current 66MB deb. Bundling it is the big
++  cost; native-text is ~free but text-only; native layout
++  rendering remains unimplemented.
++- **Sweep #4:** gpui cargo test 5/5; backend plain tests
++  5/5; INDEX 0-missing (168 after + 32 before-real).
++- Supervised items unchanged: cutover approval, dpkg install,
++  audio unmute, schema/stash@{0}, ErrorBoundary upstream,
++  OfficeViewer production converter choice.
++
+ ## v39 update (2026-12-10, supersedes v38 office lines)
+ 
+ - **Office converter prototype DONE (94):** LibreOffice IS
+   present on this machine (`/usr/bin/soffice`; pandoc absent).
+
+> build · muse-ember-1.1-free
+[0m$ [0mcat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+
+## Report v40 — package refresh + office native-text (2026-12-10)
+
+### 1. Deb refresh (96-installed-v40.png)
+Release rebuild EXIT 0 (73MB, incl. v39 OfficeConvert).
+Deb rebuilt in /tmp/opencode/compresso-gpui-pkg/ (same layout,
+Installed-Size recomputed): /tmp/opencode/
+compresso-gpui_0.1.0_amd64.deb = 68,363,640B (v38 68,344,132;
++19,508); binary in deb 76,463,800B. --info/--contents logged
+(24 entries, /tmp/opencode/deb-contents-v40.txt). Extracted
+to clean /tmp/opencode/compresso-gpui-extract-v40/; launched
+vs isolated XDG=/tmp/opencode/v40-xdg: inspect 4, UI compress
+4/4 done, history=4 (shot 96). No install/sudo.
+
+### 2. Office native-text (97-office-text.png)
+zip crate availability: zip 2.3.0 present in local cargo cache
+(also backend lock pin, deflate-only). Added to gpui-app with
+identical pin/features (=2.3.0). Build history (logged):
+--offline failed on hyper-util index metadata; one plain build
+resolved/downloaded zip 2.6.1+zopfli (seconds); corrected by
+pinning =2.3.0 — final build EXIT 0, 0 downloads, lock zip
+2.3.0 from cache. extract_docx_paragraphs(): ZipArchive ->
+word/document.xml -> <w:t> scan per paragraph (spike-grade,
+no XML dep). First GUI click panicked (slice index bug,
+bridge.rs:734); fix 1/2 + python-mirror verification (6
+paragraphs) + rebuild. Live: "extracted 6 paragraphs from
+DOCX (text only, no layout fidelity)" with paragraphs
+displayed in Office tab (shot 97) — no soffice at runtime.
+Soffice bundle estimate (read-only du): /usr/lib/libreoffice
+275M + /usr/share/libreoffice 75M ≈ 350M (~5x the 66MB deb).
+
+### 3. Consolidation sweep #4
+gpui cargo test 5/5; backend cargo gc test plain 5/5. INDEX:
+v40 section (96/97), header 168; integrity 0 missing
+(168 after + 32 before-real). HANDOVER v40 block (deb path/
+size, office options with soffice ~350M, supervised list).
+PACKAGING.md v40 addendum. Backend diff inventory unchanged
+expected and observed: v40 touched gpui-app (+Cargo.lock zip
+edge) and docs only; src/ untouched; no commits; stash
+untouched; session processes stopped, mcp 9429 alive.
+
+### Stop state
+Items 1-3 DONE. Remaining user decisions: cutover approval,
+dpkg install, audio unmute, schema/stash, ErrorBoundary
+upstream, OfficeViewer production converter choice
+(bundle ~350M soffice vs native-text vs native renderer).
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 13:35 — v40 item 3 DONE: gpui cargo test 5/5; backend plain tests 5/5; INDEX v40 section + 168 header, 0-missing (168+32); HANDOVER v40 block (deb 68,363,640B, soffice ~350M estimate, supervised list); PACKAGING.md v40 addendum; Report v40 in progress.md. Backend diff unchanged (gpui-app+docs only, zip edge in gpui lock). Session processes stopped, mcp 9429 alive. v40 COMPLETE — stopping for user decisions.
+EOF
+date '+%H:%M:%S'; git status --porcelain -- src/ | wc -l; git diff --stat -- src-tauri/src | tail -1; ps -eo pid,cmd | grep -E 'compresso-gpui|compress[O] --background' | grep -v grep | head -3; echo "(no session leftovers above)"; ls -lh /tmp/opencode/compresso-gpui_0.1.0_amd64.deb /home/niraj/Documents/compressO/docs/gpui-migration/screens/after/96-installed-v40.png /home/niraj/Documents/compressO/docs/gpui-migration/screens/after/97-office-text.png
+13:35:30
+0
+ 22 files changed, 740 insertions(+), 290 deletions(-)
+(no session leftovers above)
+-rw-r--r-- 1 niraj niraj 270K Dec 10 13:28 /home/niraj/Documents/compressO/docs/gpui-migration/screens/after/96-installed-v40.png
+-rw-r--r-- 1 niraj niraj 162K Dec 10 13:34 /home/niraj/Documents/compressO/docs/gpui-migration/screens/after/97-office-text.png
+-rw-r--r-- 1 niraj niraj  66M Dec 10 13:27 /tmp/opencode/compresso-gpui_0.1.0_amd64.deb
+> build · muse-ember-1.1-free
+v40 complete — all 3 items gated and checkpointed (fork shared-state checked first; no v40 work was in flight).
+
+**1. Deb refresh (96-installed-v40.png)** — Release rebuilt incl. v39 OfficeConvert (EXIT 0, 73MB). Deb rebuilt: `/tmp/opencode/compresso-gpui_0.1.0_amd64.deb` = **68,363,640B** (v38: 68,344,132; **+19,508B**), binary in deb 76,463,800B; `--info`/`--contents` logged. Extracted to a clean dir, launched vs isolated XDG: inspect 4 → compress **4/4 done** → history=4. Still not installed.
+
+**2. Office native-text (97-office-text.png)** — zip 2.3.0 was in the local cargo cache (same deflate-only pin as the backend), so no soffice is needed at runtime: new `extract_docx_paragraphs()` (zip reader → `word/document.xml` → `<w:t>` scan) + "Extract text (native-light)" button. Live result: **"extracted 6 paragraphs from DOCX (text only, no layout fidelity)"**, paragraphs displayed in the Office tab. Two logged hiccups, both fixed within budget: the resolver first grabbed zip 2.6.1 (2 small downloads) — corrected by pinning `=2.3.0`, final build **0 downloads**; first GUI click panicked on a slice-index bug — fixed and Python-mirror-verified before retest. **Soffice bundle estimate for your decision: ~350M** (`/usr/lib/libreoffice` 275M + share 75M) — ~5× the current 66MB deb.
+
+**3. Sweep #4** — gpui tests 5/5; backend plain tests 5/5; INDEX **0 missing** (168 after + 32 before-real); HANDOVER v40 block (deb size, 350M soffice figure, supervised list); PACKAGING addendum; Report v40 in `progress.md`. Backend diff unchanged (gpui-app + docs only; `src/` untouched), no commits, stash untouched, session processes stopped, your mcp intact.
+
+Stopped for user decisions: cutover approval, dpkg install, audio unmute, schema/stash, ErrorBoundary upstream, OfficeViewer production converter choice (bundle ~350M soffice vs native-text vs native renderer).

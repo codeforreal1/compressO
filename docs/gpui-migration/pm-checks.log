@@ -1,0 +1,96 @@
+PM CHECKS LOG — 5-minute light checks (user instruction 10:10). Formal audits remain in pm-ledger.md every 15 min.
+10:11:13 setup: 15-min audit chain retained (next 10:14); new 5-min light-check chain created (first 10:16, id 3278e354). Light checks append one line here, relaunch worker immediately if stopped, chat-report only on state change. Loop until user intervenes.
+10:16:20 light-check: worker RUNNING (pid 538159, 5m57s, v30 item1 thumbs/playback wiring in screens.rs); progress: CliJob contracts dumped, per-file config available no backend change, backend --background restarted isolated XDG; load 0.54
+10:21:38 light-check: worker RUNNING (11m15s, v30 item1 layout fixed+playback running -> opening Transformer); spike+2xffmpeg active; load 1.03
+10:26:53 light-check: worker RUNNING (16m31s, v30 build84 clean -> final save-flow run, spike relaunched); load 0.98
+10:32:11 light-check: worker RUNNING (21m48s, v30 item4 save-flows proven 104, bridge tests running); load 0.90
+10:38:08 light-check: REFERENCE CAPTURE RUNNING via original steered session (vite pid568785 + Tauri app pid569130 live); v31 fork correctly STOOD DOWN (fork rule, no racing); load 1.82
+10:43:27 light-check: REF CAPTURE RUNNING (original session driving vite+Tauri app; ref-01..06 captured by 10:43 incl video/audio/others tabs, transform, trim); load 0.32
+10:48:57 light-check: REF CAPTURE RUNNING (vite+Tauri app live 12m, 9 ref shots, settings/queue/pdf surfaces pending); load 0.42
+10:54:14 light-check: REF CAPTURE RUNNING (14 ref shots: +08b batch-video-settings, 09 image-single, 10 batch-audio, 11 audio-single); load 0.34
+10:59:33 light-check: REF CAPTURE RUNNING (25 refs: settings pages 14-* in progress); load 0.77
+11:05:25 light-check: worker RUNNING (v32 pid587634, 45s, reading gpui-app sources for parity pass); load 0.39
+11:10:45 light-check: worker RUNNING (v32 build86b EXIT0 11:10:34, parity item1 build landed); load 0.97
+11:16:03 light-check: worker RUNNING (v32 parity shots 112/112b/113 landed, bridge tests 5/5); load 0.50
+11:21:29 light-check: worker RUNNING (v32 done, moved to queued CORE COUPLING adjustments; backend check hit 1 compile error E-expect-&AppHandle at 11:21:14, fix in flight); load 0.76
+11:26:51 light-check: worker RUNNING (coupling adjustments compiled past AppHandle error; live socket e2e job FAILED file-done no output, investigating); load 2.67
+11:32:52 light-check: worker RUNNING (v34 fork acknowledged, executing event-sink stage2); load 0.24
+11:38:10 light-check: worker RUNNING (v34 mapping FFMPEG/AppHandle constructors for parameterization); load 0.69
+11:43:29 light-check: worker RUNNING (v34 stage2 backend cargo-gc check compiling compressO crate); load 0.35
+11:48:46 light-check: worker RUNNING (v34 plain-host tests running after fix; FFMPEG::new_plain in test code); load 1.90
+12:24:13 light-check: worker RUNNING (v35: 117 completed-cards + 118 transformer-parity captured, verifying); load 0.61
+12:29:18 light-check: worker RUNNING (v35 parity done shots 114-118; coupling stage3 edits in flight, plain tests running); load 1.34
+12:29:49 light-check: worker RUNNING (v35 coupling stage3: tests 5/5, backend rebuild for final e2e running); load 1.33
+12:35:50 light-check: worker RUNNING (v36 just started 45s, inspecting locale/contract surface); load 0.78
+12:41:12 light-check: worker RUNNING (v36 coding patches clips/compare/pdf; no new shots yet); load 0.53
+12:44:59 light-check(2m): worker RUNNING (v36 clips others-tab shot 12:44:36, spike live); load 1.67
+12:47:35 light-check: worker RUNNING (v36: 119-clips + 120-compare-real captured, PDF tab next); load 1.51
+12:50:01 light-check: worker RUNNING (v36: 121-pdf-settings done, arranging drag-drop test Dolphin+spike); load 0.66
+12:52:22 light-check: worker RUNNING (v36/v37 stream gain patch done, spike live); load 0.74
+12:54:41 light-check: worker RUNNING (v37 backlog B audio-path: 89-audio-path captured, 1080p stream holding); load 0.51
+12:57:00 light-check: worker RUNNING (v37 B audio-path DONE 23.9fps/outdrift+240ms; C packaging release build running); load 3.01
+12:59:17 light-check: worker RUNNING (v37 C packaging: release EXIT0 73MB, pkg-test isolated layout simulating); load 1.63
+13:01:39 light-check: worker RUNNING (v37 C pkg-test simulation in progress, sidecars staged); load 0.41
+13:04:02 light-check: worker RUNNING (v37 C pkg-test packaged binary live, verifying 90-packaged.png); load 1.02
+13:06:20 light-check: worker RUNNING (v37 E consolidation: plain_host tests running, prior suite EXIT0); load 1.16
+13:08:39 light-check: worker RUNNING (E consolidation sweep: final screenshots landing); load 1.37
+13:11:16 light-check: worker STOPPED (v37 backlog complete ~13:10) -> PM relaunches v38 packaging+pdf-multipage immediately
+13:13:54 light-check: worker RUNNING (v38: deb built+extracted binary live, PDF hayro page1 live -> page2); load 1.48
+13:16:46 light-check: worker STOPPED (v38 complete verified) -> PM relaunches v39 office-converter + dual-app live pair immediately
+13:21:03 light-check: worker RUNNING (v39 dual-app prep/cleanup verified ps-clean, port 3001 free; soffice present system-wide); load 0.55
+13:23:22 light-check: worker RUNNING (v39: 95-dualapp captured, tests 5/5 EXIT0, consolidation report next); load 1.34
+13:25:58 light-check: worker STOPPED (v39 complete verified) -> PM relaunches v40 package-refresh + office-native immediately
+13:28:36 light-check: worker RUNNING (v40 extracted deb binary live; zip cached -> office native-text feasible; soffice total ~350M logged); load 3.65
+13:30:59 light-check: worker RUNNING (v40: 96-installed-v40 captured; gpui build for office zip dep running, offline-resolver issue being worked); load 2.10
+13:33:22 light-check: worker RUNNING (v40 item2 office panel shot just taken, verifying); load 1.09
+13:35:57 light-check: worker STOPPED (v40 complete verified) -> PM relaunches v41 packaged-lifecycle immediately
+13:38 — light check: worker RUNNING (pid 701958, v41 item1 backend spawn/reuse code in bridge.rs), load 1.04
+13:40 — light check: worker RUNNING (pid 701958, v41 item1 lifecycle probe passed: backend is direct child, reap design valid; lifecycle-test layout set up), load 0.56
+13:42 — light check: worker RUNNING (pid 701958, v41 item1 build99c EXIT0, lifecycle spike pid 706718 running proof), load 0.83
+13:44 — light check: worker RUNNING (pid 701958, v41 proof attempt2 PDEATHSIG-thread-exit found+fixed park-thread, build99d EXIT0, lifecycle spike+backend running retest), load 0.68
+13:46 — light check: worker RUNNING (pid 701958, v41 items1-2 DONE 98-lifecycle self-spawn+reap proof, sweep#5 in flight), load 1.11
+13:49 — light check: worker STOPPED (v41 complete verified) -> PM relaunches v42 parity+packaged immediately
+13:51 — light check: worker RUNNING (pid 711962, v42 item1 trim contract found: CliJob lacked trimSegments, BEFORE-noticed additive patch queue_runner x3 + rust.check EXIT0, backend build running), load 1.02
+13:53 — light check: worker RUNNING (pid 711962, v42 item1 trimmer UI build99 EXIT0, live trim proof starting), load 1.25
+13:56 — light check: worker RUNNING (pid 711962, v42 item1 live trim proof: first spike launch missed DISPLAY env, relaunched correctly, driving clicks), load 0.35
+13:58 — light check: worker RUNNING (pid 711962, v42 item1 live proof env friction: DISPLAY/XDG_RUNTIME_DIR + instance-lock, clean restart in progress), load 0.66
+14:00 — light check: worker RUNNING (pid 711962, v42 item1 live: backend listening+holder ready+Inspected 1, trimmer bar live under poster, dragging handles), load 0.95
+14:02 — light check: worker RUNNING (pid 711962, v42 item1 build100 EXIT0 label fix, spike relaunch cwd-path fix in progress), load 0.49
+14:04 — light check: worker RUNNING (pid 711962, v42 item1 DONE 99-trimmer-single ffprobe 5.000000s for 2-7s trim; item2 dropdowns research), load 0.48
+14:07 — light check: worker RUNNING (pid 711962, v42 item2 dropdowns build101 EXIT0, live codec/resolution pick test), load 0.67
+14:09 — light check: worker RUNNING (pid 711962, v42 item3 backend release build running via cargo-gc), load 1.22
+14:11 — light check: worker RUNNING (pid 711962, v42 item3 backend release build still compiling rustc), load 1.97
+14:13 — light check: worker RUNNING (pid 711962, v42 item3 backend RELEASE EXIT0 61MB in 4m32s; GPUI release rebuilding), load 1.81
+14:15 — light check: worker RUNNING (pid 711962, v42 item3 GPUI release build still running rustc), load 2.40
+14:17 — light check: worker RUNNING (pid 711962, v42 item3 GPUI release build on WRONG 1.95 toolchain bin — PM note appended to progress.md, drop_guard fail expected, rerun nightly next), load 2.75
+14:20 — light check: worker RUNNING (pid 711962, v42 item3 GPUI release attempt1 EXIT101 drop_guard x4 on 1.95 as PM noted; rerun on nightly from gpui-app cwd running), load 2.14
+14:22 — light check: worker RUNNING (pid 711962, v42 item3 GPUI nightly release rerun still compiling), load 2.18
+14:24 — light check: worker RUNNING (pid 711962, v42 item3 GPUI nightly release EXIT0 74MB; dpkg-deb build running), load 2.45
+14:26 — light check: worker RUNNING (pid 711962, v42 item3 deb EXIT0 83,163,344B incl backend 62,968,136B; extract-launch ALONE self-spawn ppid-verified, tools verifying), load 1.09
+14:28 — light check: worker RUNNING (pid 711962, v42 item3 extracted self-spawn live, investigating backend tool bootstrap/resource_dir), load 0.38
+14:31 — light check: worker RUNNING (pid 711962, v42 item3 deb v2 EXIT0 114,630,940B incl usr/lib/CompressO/tool-bundle after stale-system checksum gap; extract self-spawn retest ppid-verified), load 1.93
+14:33 — light check: worker RUNNING (pid 711962, v42 item3 installed: tools ready:true from deb bundle, Inspected 1, e2e compress in progress), load 0.74
+14:35 — light check: worker RUNNING (pid 711962, v42 item3 DONE 101-installed-lifecycle e2e1/1+clean reap; sweep#6 gpui tests 5/5), load 1.84
+14:37 — light check: worker STOPPED (v42 complete verified) -> PM relaunches v43 parity-polish immediately
+14:39 — light check: worker RUNNING (pid 750571, v43 item1 dropdowns-rest research: SelectState sync API), load 1.00
+14:42 — light check: worker RUNNING (pid 750571, v43 item1 dropdowns-rest coded, build99 EXIT0, live test starting), load 0.62
+14:44 — light check: worker RUNNING (pid 750571, v43 item1 live test: spike running, DISPLAY/display-wake retry in progress), load 0.29
+14:46 — light check: worker RUNNING (pid 750571, v43 item1 live recovered: Inspected 4, single view live, testing HDR select), load 0.43
+14:48 — light check: worker RUNNING (pid 750571, v43 item1 live: HDR Boost+Speed1.5 validated, reset returns displays to defaults verified; capturing clean 102), load 0.38
+14:50 — light check: worker RUNNING (pid 750571, v43 item1 DONE 102; item2 PDF hayro auto-default build100 EXIT0 live test), load 0.89
+14:53 — light check: worker RUNNING (pid 750571, v43 item2 DONE 103-pdf-hayro-default PdfViewer FULL candidate; item3 single polish build101 EXIT0 live test), load 0.69
+14:55 — light check: worker RUNNING (pid 750571, v43 item3c BEFORE-noticed additive CliJob.selectedAudioTracks — preset contract rejects key live; backend build running), load 0.56
+14:57 — light check: worker RUNNING (pid 750571, v43 item3c backend+GPUI builds EXIT0, tracks e2e restarting on new backend), load 1.85
+14:59 — light check: worker RUNNING (pid 750571, v43 item3 DONE 104 (pill+Close-only doc+Tracks ffprobe both dirs); sweep#7 gpui tests 5/5), load 0.92
+15:02 — light check: worker STOPPED (v43 complete verified) -> PM relaunches v44 deb-refresh/chapters/prep immediately
+15:04 — light check: worker RUNNING (pid 767420, v44 item1 backend release rebuilding), load 1.34
+15:06 — light check: worker RUNNING (pid 767420, v44 item1 backend release linking), load 2.07
+15:08 — light check: worker RUNNING (pid 767420, v44 item1 deb BUILD_EXIT0 114,700,828B incl v43 code; extract ok, self-spawn proof next), load 5.03
+15:10 — light check: worker RUNNING (pid 767420, v44 item1 DONE 105-deb-v43 self-spawn e2e; item2 chapters: backend parses internally, inspect payload lacks key — additive path, live proof first), load 1.26
+15:13 — light check: worker RUNNING (pid 767420, v44 item2 chapters BEFORE-noticed additive inspect field, backend check+build EXIT0), load 1.91
+15:15 — light check: worker RUNNING (pid 767420, v44 item2 chapters fix2: ffprobe chapter_tags=title arg fix logged 15:14, rebuilding/re-verifying), load 1.23
+15:17 — light check: worker RUNNING (pid 767420, v44 item2 chapters payload live titles Intro/Main/Outro; GPUI FullInfo Chapters shot in progress), load 2.17
+15:19 — light check: worker RUNNING (pid 767420, v44 item2 DONE 106-chapters; item3 Preparation panel coded, building), load 0.55
+15:21 — light check: worker RUNNING (pid 767420, v44 item3 DONE 107-preparation verifying/extracting51%/ready-clears; sweep#8 tests 5/5+5/5 EXIT0), load 1.30
+15:24 — light check: worker STOPPED (v44 complete verified) -> PM relaunches v45 tray/doc/final-deb immediately
+15:26 — light check: worker RUNNING (pid 783782, v45 item1 tray popover coding; item2 pre-investigated grayscale+selected_pages core-ready), load 0.62

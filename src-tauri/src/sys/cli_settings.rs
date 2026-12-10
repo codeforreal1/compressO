@@ -16,11 +16,7 @@ pub const FILE_NAME: &str = "cli-settings.json";
 static SETTINGS: Mutex<Option<Value>> = Mutex::new(None);
 
 fn store_path(app_handle: &AppHandle) -> Option<PathBuf> {
-    app_handle
-        .path()
-        .app_data_dir()
-        .ok()
-        .map(|directory| directory.join(FILE_NAME))
+    crate::core::host::app_data_dir(app_handle).map(|directory| directory.join(FILE_NAME))
 }
 
 /// Loads `cli-settings.json` into memory at startup (upgrading pre-5.0 metadata such as

@@ -434,6 +434,9 @@ async fn run() {
                 app.set_dock_visibility(false);
             }
             app.manage(core::tool_bundle::ToolBundleState::default());
+            // v33 audit: install host path resolver before any core
+            // path resolution (values identical to per-call sites).
+            core::host::init_tauri_host(app.handle());
             core::tool_bundle::prepare_tools(app.handle().clone());
             app.manage(PendingFiles::new());
             app.manage(FrontendReady::new());

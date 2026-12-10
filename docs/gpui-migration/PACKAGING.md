@@ -1,0 +1,115 @@
+# Packaging prep — GPUI app (v37 item C, no cutover)
+
+Inventory of everything a shipped `gpui-app` binary needs, and the
+simulated installed layout verified in `/tmp/opencode/pkg-test/`.
+No cutover: the Tauri app remains the shipping product; this is
+prep evidence only.
+
+## Runtime pieces
+
+| Piece | Source | Notes |
+|---|---|---|
+| Release binary | `gpui-app` (`cargo build --release`, nightly pin in `gpui-app/rust-toolchain.toml`) | ~71 MB (v26 measure); links X11/Wayland + ALSA via system libs |
+| Local lib symlinks (dev only) | `gpui-app/local-libs/` (`libxcb-randr.so` etc.) | Build-machine workaround via `RUSTFLAGS=-L …`; NOT shipped — release hosts provide system libs |
+| Bundled sidecars (linux x86_64) | `src-tauri/bin/compresso_*-x86_64-unknown-linux-gnu` | ffmpeg (82M), ffprobe (81M), heif-dec/enc (11M ea), cjxl (7.4M), djxl (4.7M), jxlinfo (2.3M), pngquant (1.4M), gifski (1.1M), jpegoptim (884K) — ~202 MB total |
+| Tool bundle archive | `src-tauri/tool-bundle/{tools.tar.lrz, manifest.json, licenses/, bootstrap/}` | Backend-side verified installation source; GPUI spike uses sidecars directly for spike-local ffmpeg work (thumbnails/stream) |
+| Backend (today) | Tauri app binary (dev build used in spike) | GPUI spike talks to it over the CLI bridge socket (`cli.sock`, protocol 3); a future in-process GPUI host would link core with plain host resolvers (v33/v34) |
+
+## Sidecar resolution (gpui-app)
+
+`bridge::spike_ffmpeg()` candidates, in order:
+
+1. `/home/niraj/Documents/compressO/src-tauri/bin/compresso_ffmpeg-…` (dev-machine absolute — REMOVE for packaging)
+2. `src-tauri/bin/compresso_ffmpeg-…` (repo-relative dev)
+3. *exe-relative* `compresso_ffmpeg-<target triple>` next to the
+   running binary (packaged layout — added v37)
+4. `/usr/bin/ffmpeg` (system fallback; packaging should prefer bundled)
+
+The Tauri backend resolves tools via `tool_bundle` (verified
+installation under app-local-data `tools/<target>/<sha256>/`,
+release resources from `resource_dir/tool-bundle`); the plain-host
+path (`prepare_tools_plain`) takes an explicit resource dir
+(exe-relative fallback is the caller's job) — see
+`core/host.rs` + `core/tool_bundle.rs` (v33/v34).
+
+## Data-dir layout
+
+| Mode | Identifier | Data dir |
+|---|---|---|
+| Prod (Tauri release) | `com.compresso.app` (`src-tauri/tauri.conf.json`) | `$XDG_DATA_HOME/com.compresso.app/` (socket `cli.sock`, `tools/`, `history.json`, `settings.json`, logs) |
+| Dev (Tauri dev conf) | `com.compresso.dev` (`tauri.dev.conf.json`) | `$XDG_DATA_HOME/com.compresso.dev/` |
+| Spike isolated | env `COMPRESSO_DATA_DIR` (bridge client override, `bridge.rs`) | any dir containing `cli.sock` of the target backend |
+
+Simulated install (v37): release binary + sidecars under
+`/tmp/opencode/pkg-test/`, backend + spike pointed at isolated
+`XDG_DATA_HOME=/tmp/opencode/pkg-xdg` — bridge connect and one
+UI-driven compress verified from the copy (screenshot
+`90-packaged.png` in `screens/after/`).
+
+## Known packaging gaps (honest)
+
+- Hardcoded dev-machine absolute path in `spike_ffmpeg()` (being
+  removed in favor of exe-relative + bundled layout).
+- Icons/theme: spike uses text glyphs (⚙/♪/✎) instead of shipped
+  icon assets; no `.desktop`/AppImage/deb packaging for gpui-app yet.
+- i18n embeds en+de only (v36); remaining 14 locales use the same
+  `include_str!` path per locale file (no codegen of copies).
+- Updater/autostart/menu bar remain Tauri-shell-only (v34 plugin
+  inventory); a shipped GPUI build needs its own decisions there.
+
+## v38 deb build (tmp only, NOT installed)
+
+`dpkg-deb --build` of the tree above ->
+`/tmp/opencode/compresso-gpui_0.1.0_amd64.deb` (68,344,132 bytes;
+Installed-Size 281252 KB). Control: Package compresso-gpui,
+Version 0.1.0 (gpui-app/Cargo.toml; no nsh.json exists),
+Architecture amd64, Maintainer "Code For Real" (package.json
+author). Extract-launch verified: `dpkg-deb -x` to
+`/tmp/opencode/compresso-gpui-extract/`, binary ran vs isolated
+XDG backend, compress 4/4 (shot 92-installed.png). No
+`dpkg -i`/sudo was used; installing remains a user decision.
+
+## v40 deb refresh
+
+Release rebuilt (incl. v39 OfficeConvert; native-text in
+debug only at deb time), deb rebuilt:
+`/tmp/opencode/compresso-gpui_0.1.0_amd64.deb` =
+68,363,640 bytes (v38: 68,344,132; +19,508). Extract-launch
+e2e 4/4 vs isolated XDG (shot 96-installed-v40.png) from
+`/tmp/opencode/compresso-gpui-extract-v40/`. Still NOT
+installed (no dpkg -i/sudo).
+
+## v41 lifecycle addendum
+
+gpui-app now supervises its backend (spawn exe-relative
+`compressO` if socket unreachable, reuse if answering;
+holder connection + PDEATHSIG + parked probe thread;
+reap on close/SIGTERM). Proof: packaged-layout run alone
+self-spawned, compressed 1/1, quit reaped clean
+(98-lifecycle.png). GAP: the deb does not yet ship the
+backend binary in usr/bin/ — add release `compressO`
+there for installed self-spawn (size impact TBD at
+release; debug binary is ~540MB and not shippable).
+
+## v42 deb: backend + tool-bundle included
+
+`make rust.build.release` (cargo-gc) backend = 62,968,136B.
+Deb tree now also ships `usr/bin/compressO` (backend,
+exe-relative self-spawn) and `usr/lib/CompressO/tool-bundle/`
+(32MB; Linux resource_dir = <exe>/../lib/CompressO canonical
+first — without it the release backend fell back to a stale
+/usr/lib/CompressO install and failed bootstrap checksum).
+`/tmp/opencode/compresso-gpui_0.1.0_amd64.deb` =
+114,630,940B, Installed-Size 374836KB. Extract-launch alone:
+self-spawn + tools ready + compress 1/1 + clean reap
+(shot 101-installed-lifecycle.png). Still NOT installed.
+
+## v44 deb refresh (v43 code)
+
+Both releases rebuilt (backend cargo-gc release 63,111,344B;
+GPUI release from gpui-app cwd 76,652,736B). Deb =
+114,700,828 bytes (v42: 114,630,940; +69,888), Installed-Size
+375036KB. Extract-launch self-spawn e2e proven (shot
+105-deb-v43.png). Note: deb backend release predates the v44
+additive chapters inspect field (debug-only live proof in
+106); absent field is safe (GPUI shows "No chapters").

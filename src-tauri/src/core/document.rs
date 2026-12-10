@@ -266,6 +266,26 @@ pub fn render_pdf_thumbnail(
     render_hayro_page_to_png(first_page, output_png_path, max_long_side)
 }
 
+/// Additive page-addressed variant (v36 audit): renders the page
+/// at `page_index` (0-based) with the same hayro path; out of
+/// range yields Ok(None) like an unreadable/empty document.
+pub fn render_pdf_page_at(
+    input_path: &Path,
+    page_index: u32,
+    output_png_path: &Path,
+    max_long_side: u32,
+) -> Result<Option<(u32, u32)>, String> {
+    let bytes = fs::read(input_path).map_err(|e| format!("Failed to read PDF for page render: {e}"))?;
+    let Ok(pdf) = Pdf::new(Arc::new(bytes)) else {
+        return Ok(None);
+    };
+    let pages = pdf.pages();
+    let Some(page) = pages.get(page_index as usize) else {
+        return Ok(None);
+    };
+    render_hayro_page_to_png(page, output_png_path, max_long_side)
+}
+
 fn check_cancelled(is_cancelled: &dyn Fn() -> bool) -> Result<(), String> {
     if is_cancelled() {
         return Err(CANCELLED_ERROR.to_string());
@@ -1657,7 +1677,7 @@ fn rewrite_references_in_dict(dict: &mut Dictionary, remap: &HashMap<ObjectId, O
 
 /// Async Tauri compressor managing output asset paths, cancellation listeners, and blocking execution.
 pub struct DocumentCompressor {
-    app: AppHandle,
+    app: Option<AppHandle>,
     assets_dir: PathBuf,
 }
 
@@ -1665,7 +1685,21 @@ impl DocumentCompressor {
     pub fn new(app: &AppHandle) -> Result<Self, String> {
         let assets_dir = ensure_assets_dir(app)?;
         Ok(Self {
-            app: app.to_owned(),
+            app: Some(app.to_owned()),
+            assets_dir,
+        })
+    }
+
+    /// Plain-host constructor (v34): assets dir from the plain
+    /// host resolver; cancel listener unavailable (documented).
+    pub fn new_plain() -> Result<Self, String> {
+        let data_dir = crate::core::host::host_paths()
+            .and_then(|h| h.app_data_dir())
+            .ok_or_else(|| "plain host not installed: call host::init_plain_host first".to_string())?;
+        let assets_dir = data_dir.join("assets");
+        std::fs::create_dir_all(&assets_dir).map_err(|e| e.to_string())?;
+        Ok(Self {
+            app: None,
             assets_dir,
         })
     }
@@ -1693,19 +1727,12 @@ impl DocumentCompressor {
         ];
 
         let cancel_flag_clone = Arc::clone(&cancel_flag);
-        let listener_id = self.app.listen_any(
-            CustomEvents::CancelInProgressCompression.as_ref(),
-            move |event| {
-                if let Ok(payload) =
-                    serde_json::from_str::<CancelInProgressCompressionPayload>(event.payload())
-                {
-                    if cancel_ids.iter().any(|id| payload.ids.contains(id)) {
-                        cancel_flag_clone.store(true, Ordering::Relaxed);
-                    }
-                }
-            },
+        let flag_for_watch = cancel_flag_clone.clone();
+        let _cancel_guard = crate::core::host::watch_cancel(
+            self.app.as_ref(),
+            &cancel_ids,
+            move || flag_for_watch.store(true, Ordering::Relaxed),
         );
-        let _guard = EventListenerGuard::for_app(self.app.clone(), listener_id);
 
         let output_path_clone = output_path.clone();
         let config_clone = config.clone();
@@ -1994,7 +2021,10 @@ impl DocumentCompressor {
             }
         };
 
-        let mut image_compressor = ImageCompressor::new(&self.app)?;
+        let mut image_compressor = match &self.app {
+            Some(app) => ImageCompressor::new(app)?,
+            None => ImageCompressor::new_plain()?,
+        };
         let total = rendered_pages.len().max(1);
         let mut page_outputs: Vec<DocumentPageOutput> = Vec::with_capacity(total);
 

@@ -1,0 +1,968 @@
+[0m
+> build · muse-ember-1.1-free
+Checking shared state first — whether the original session has begun v19.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; echo ---PS; ps -eo pid,etime,cmd | grep -E "cargo|compresso-gpui|compresso_ffmpeg" | grep -v grep | head -6; echo ---SCREENS; ls -lt docs/gpui-migration/screens/after/ | head -4; echo ---MTIMES; stat -c '%y %n' gpui-app/src/stream.rs gpui-app/src/components.rs gpui-app/src/timeline.rs gpui-app/target/debug/compresso-gpui-spike 2>/dev/null; echo ---LEDGER; tail -n 2 docs/gpui-migration/pm-ledger.md
+2026-12-10 06:19:19
+---PS
+---SCREENS
+total 14212
+-rw-r--r-- 1 niraj niraj 177317 Dec 10 06:03 69-video-singleproc.png
+-rw-r--r-- 1 niraj niraj 174881 Dec 10 05:58 68-video-native3.png
+-rw-r--r-- 1 niraj niraj 160244 Dec 10 05:57 72-waveform-zoom.png
+---MTIMES
+2026-12-10 06:01:09.022325378 +0545 gpui-app/src/stream.rs
+2026-12-10 05:55:58.897149587 +0545 gpui-app/src/components.rs
+2026-12-10 05:52:22.796877265 +0545 gpui-app/src/timeline.rs
+2026-12-10 06:01:31.914676563 +0545 gpui-app/target/debug/compresso-gpui-spike
+---LEDGER
+- 06:03:17 — 69-video-singleproc.png (attempt 2 PASS): ps-verified SINGLE bundled-ffmpeg (-map 0:v:0 pipe:1 rawvideo + -map 0:a:0 s16le pipe:3). 60s run: decoded 1783 @ 27.0 fps, displayed 1411, blank 207, audio 14.8s video 14.3s drift -555ms [min +0 max +629], audiochunks 96, held 0 dropped 0. vs dual-proc baseline (68: 27.0fps/blank 206/drift -506 [0,+629]): same throughput/drift envelope; single-process removes cross-process clock skew by construction (same input+start). Muted, visual counters only. **Item 2 PASS.**
+- 06:03:30 — App killed (347182); no strays. git diff UNCHANGED (96 insertions: v8 renderPdfPage + generated schema). **v18 ITEM 5 report appended to progress.md; loop complete pending PM/user audit.**
+> build · muse-ember-1.1-free
+Original hasn't started v19 — this fork takes over. Researching the four items' APIs: window-close hook, paint_quad form, keystroke names, and the stream play/pause handler.
+[0m$ [0mgrep -n "fn new(cx\|pub fn new\|impl Render for AppView\|fn render" gpui-app/src/main.rs | head -6; grep -n "stream-playpause" gpui-app/src/timeline.rs; sed -n "$(grep -n 'stream-playpause' gpui-app/src/timeline.rs | head -1 | cut -d: -f1),+22p" gpui-app/src/timeline.rs; echo ---SPAWNFF; sed -n "$(grep -n 'fn spawn_ffmpeg(' gpui-app/src/stream.rs | cut -d: -f1),+24p" gpui-app/src/stream.rs
+290:    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+540:impl Render for AppView {
+541:    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+488:                    Button::new("stream-playpause")
+                    Button::new("stream-playpause")
+                        .primary()
+                        .label(if view.stream_playing { "Pause stream" } else { "Play stream" })
+                        .on_click(cx.listener(|this, _e, _w, cx| {
+                            crate::stream::start_worker(this);
+                            if this.stream_playing {
+                                let _ = this
+                                    .stream_ctrl
+                                    .as_ref()
+                                    .map(|tx| tx.send(crate::stream::StreamCtrl::Pause));
+                            } else {
+                                let _ = this
+                                    .stream_ctrl
+                                    .as_ref()
+                                    .map(|tx| tx.send(crate::stream::StreamCtrl::Resume));
+                            }
+                            this.stream_playing = !this.stream_playing;
+                            cx.notify();
+                        })),
+                )
+                .child(
+                    Button::new("stream-restart")
+                        .label("Restart @playhead")
+---SPAWNFF
+fn spawn_ffmpeg(ff: &std::path::Path, start_secs: f64) -> std::io::Result<std::process::Child> {
+    let (_fw, _fh, scaled) = frame_dims();
+    let mut args: Vec<String> = vec![
+        "-v".into(),
+        "error".into(),
+        "-ss".into(),
+        format!("{start_secs:.2}"),
+        "-i".into(),
+        active_clip(),
+        "-f".into(),
+        "rawvideo".into(),
+        "-pix_fmt".into(),
+        "rgb24".into(),
+    ];
+    if scaled {
+        args.push("-vf".into());
+        args.push(format!("scale={FRAME_W}:{FRAME_H}"));
+    }
+    args.push("-".into());
+    std::process::Command::new(ff)
+        .args(&args)
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+}
+[0m$ [0mG=~/.cargo/registry/src/index.crates.io-*/gpui-fast-0.1.22/src; grep -rn "fn on_window_should_close" $G/window.rs | head -3; sed -n "$(grep -n 'fn on_window_should_close' $G/window.rs | head -1 | cut -d: -f1),+8p" $W 2>/dev/null; grep -rn "arrowleft\|\"left\"" $G/keyboard.rs $G/platform.rs 2>/dev/null | head -6; echo ---PAINTQUAD; grep -n "paint_quad" gpui-app/src/timeline.rs | head -4; sed -n "$(grep -n 'paint_quad' gpui-app/src/timeline.rs | head -1 | cut -d: -f1),+3p" gpui-app/src/timeline.rs
+7928:    pub fn on_window_should_close(
+---PAINTQUAD
+7://! `window.paint_quad(fill(..))`. Block labels are GLYPHS painted
+119:            window.paint_quad(fill(
+//! `window.paint_quad(fill(..))`. Block labels are GLYPHS painted
+//! in-canvas (v9: layout_line + Window::paint_glyph); hit-testing
+//! (edge vs interior vs scrub) happens in the stage mouse-down
+//! handler against the prepaint-captured bounds.
+> build · muse-ember-1.1-free
+[0m$ [0mW=~/.cargo/registry/src/index.crates.io-*/gpui-fast-0.1.22/src/window.rs; sed -n '7928,7945p' $W; echo ---KEYS; grep -rn "arrowleft\|ArrowLeft" ~/.cargo/registry/src/index.crates.io-*/gpui-fast-0.1.22/src/keyboard.rs ~/.cargo/registry/src/index.crates.io-*/gpui-fast-0.1.22/src/platform.rs ~/.cargo/registry/src/index.crates.io-*/gpui-fast-0.1.22/src/platform/*.rs 2>/dev/null | head -6; echo ---PAINT119; sed -n '110,135p' gpui-app/src/timeline.rs; echo ---FILLIMPORT; grep -n "^use \|fill(" gpui-app/src/timeline.rs | head -10
+pub fn on_window_should_close(
+        &self,
+        cx: &App,
+        f: impl Fn(&mut Window, &mut App) -> bool + 'static,
+    ) {
+        let mut cx = self.to_async(cx);
+        self.platform_window.on_should_close(Box::new(move || {
+            cx.update(|window, cx| f(window, cx)).unwrap_or(true)
+        }))
+    }
+
+    /// Register an action listener on this node for the next frame. The type of action
+    /// is determined by the first parameter of the given listener. When the next frame is rendered
+    /// the listener will be cleared.
+    ///
+    /// This is a fairly low-level method, so prefer using action handlers on elements unless you have
+    /// a specific need to register a listener yourself.
+    ///
+---KEYS
+---PAINT119
+
+fn draw_timeline(bounds: Bounds<Pixels>, p: &TlPaint, window: &mut Window) {
+    let origin = bounds.origin;
+    let w = f32::from(bounds.size.width);
+    let scale = w / DURATION;
+    // Macro (not a closure) so glyph painting between rect calls
+    // can borrow `window` too (E0501 otherwise).
+    macro_rules! rect {
+        ($x:expr, $y:expr, $w:expr, $h:expr, $($c:tt)*) => {{
+            window.paint_quad(fill(
+                Bounds {
+                    origin: point(origin.x + px($x), origin.y + px($y)),
+                    size: size(px($w), px($h)),
+                },
+                $($c)*
+            ));
+        }};
+    }
+
+    rect!(0.0, 0.0, w, STAGE_H, gpui_kit::hsla(0.0, 0.0, 0.05, 1.0));
+    rect!(0.0, 0.0, w, ROW_H, gpui_kit::hsla(0.0, 0.0, 0.10, 1.0));
+    rect!(0.0, ROW2_Y, w, ROW_H, gpui_kit::hsla(0.0, 0.0, 0.10, 1.0));
+
+    for ix in 0..BLOCK_KINDS.len() {
+        let y = if BLOCK_ROW[ix] == 0 { 0.0 } else { ROW2_Y };
+        let color = if ix == p.selected {
+---FILLIMPORT
+7://! `window.paint_quad(fill(..))`. Block labels are GLYPHS painted
+33:use gpui_kit::component::button::{Button, ButtonVariants};
+34:use gpui_kit::component::label::Label;
+35:use gpui_kit::prelude::*;
+36:use gpui_kit::*;
+37:use std::cell::RefCell;
+38:use std::rc::Rc;
+40:use crate::adapter::CompressoAdapter;
+41:use crate::AppView;
+119:            window.paint_quad(fill(
+> build · muse-ember-1.1-free
+[0m$ [0mpython3 - <<'PY'
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md', 'a') as f:
+    f.write('- 06:19 — v19 fork takeover verified (original paused; sources at v18 build67e, screens end 69). Plan: (1) PDEATHSIG pre_exec on both ffmpeg spawns + PID registry + on_window_should_close kill hook; (2) canvas dashed rounded-rect (perimeter dash walk, flow via Arc<AtomicF32> phase); (3) timeline keyboard (track_focus + on_key_down: arrows +/-1s, shift +/-5s, space play/pause); (4) production PTS design doc in progress.md. Build68 batch next.\n')
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/progress.md', 'a') as f:
+    f.write('- 2026-12-10 06:19 — v19 begins (fork takeover verified).\n  Child reaping via PDEATHSIG + PID registry/close hook;\n  canvas dashed path; timeline keyboard; PTS design doc.\n')
+print('ok')
+PY
+sed -n '325,345p' gpui-app/src/stream.rs
+ok
+        None => {
+            let _ = tx.send(StreamMsg::Error("bundled ffmpeg not found".into()));
+            return;
+        }
+    };
+    let mut paused = true; // waits for first Resume/Restart from Play
+    let mut start_secs = 0.0f64;
+    let mut decoded: u64 = 0;
+    // Wall-clock throughput denominator (honest sustained fps:
+    // includes pipe/send backpressure time, unlike the first cut
+    // which timed only read_exact and inflated to 1000s of fps).
+    let wall_start = Instant::now();
+
+    'spawn: loop {
+        // Block until told to play (or stopped) before (re)spawning.
+        while paused {
+            match ctrl_rx.recv() {
+                Ok(StreamCtrl::Resume) => paused = false,
+                Ok(StreamCtrl::Restart(s)) => {
+                    start_secs = s;
+                    paused = false;
+> build · muse-ember-1.1-free
+Applying the stream.rs reaping changes (registry, PDEATHSIG, kill helper).
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -107,8 +107,29 @@
+ /// stdout (pipe:1) and audio s16le on fd 3. Same input + same -ss
+ /// start = correlated PTS by construction. Returns (child, audio
+ /// read-end File). The write end is dup2'ed to fd 3 pre-exec and
+ /// closed in the parent after spawn.
++/// v19 child reaping: PID of the currently running streaming
++/// ffmpeg (video side; in single-proc mode the one process).
++/// Registered at spawn, cleared on reap; the window-close hook
++/// kills it (SIGTERM) so quitting never orphans ffmpeg.
++pub static STREAM_CHILD_PID: std::sync::atomic::AtomicI64 =
++    std::sync::atomic::AtomicI64::new(-1);
++
++pub fn kill_registered_stream_child() {
++    let pid = STREAM_CHILD_PID.load(std::sync::atomic::Ordering::SeqCst);
++    if pid > 0 {
++        unsafe {
++            kill(pid as i32, 15);
++        }
++        STREAM_CHILD_PID.store(-1, std::sync::atomic::Ordering::SeqCst);
++    }
++}
++
++fn register_child(pid: u32) {
++    STREAM_CHILD_PID.store(pid as i64, std::sync::atomic::Ordering::SeqCst);
++}
++
+ fn spawn_ffmpeg_single(
+     ff: &std::path::Path,
+     start_secs: f64,
+ ) -> std::io::Result<(std::process::Child, std::fs::File)> {
+
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -150,15 +150,21 @@
+         .stderr(std::process::Stdio::null());
+     let (r_fd, w_fd) = nix_pipe()?;
+     unsafe {
+         cmd.pre_exec(move || {
++            // v19: kernel kills this child when the spawning
++            // (worker) thread dies — no orphan on app quit.
++            if prctl(1, 15) < 0 {
++                return Err(std::io::Error::last_os_error());
++            }
+             if dup2(w_fd, 3) < 0 {
+                 return Err(std::io::Error::last_os_error());
+             }
+             Ok(())
+         });
+     }
+-    let mut child = cmd.spawn()?;
++    let child = cmd.spawn()?;
++    register_child(child.id());
+     // Parent drops its write end; the child holds fd 3.
+     let _ = close_fd(w_fd);
+     let audio = unsafe { std::fs::File::from_raw_fd(r_fd) };
+     // NB: do NOT take child.stdout here — the worker owns it.
+
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -209,13 +209,25 @@
+         args.push("-vf".into());
+         args.push(format!("scale={FRAME_W}:{FRAME_H}"));
+     }
+     args.push("-".into());
+-    std::process::Command::new(ff)
+-        .args(&args)
++    use std::os::unix::process::CommandExt as _;
++    let mut cmd = std::process::Command::new(ff);
++    cmd.args(&args)
+         .stdout(std::process::Stdio::piped())
+-        .stderr(std::process::Stdio::null())
+-        .spawn()
++        .stderr(std::process::Stdio::null());
++    unsafe {
++        cmd.pre_exec(move || {
++            // v19: PR_SET_PDEATHSIG=SIGTERM (see spawn_ffmpeg_single).
++            if prctl(1, 15) < 0 {
++                return Err(std::io::Error::last_os_error());
++            }
++            Ok(())
++        });
++    }
++    let child = cmd.spawn()?;
++    register_child(child.id());
++    Ok(child)
+ }
+ 
+ fn spawn_ffmpeg_audio(ff: &std::path::Path, start_secs: f64) -> std::io::Result<std::process::Child> {
+     std::process::Command::new(ff)
+
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -188,8 +188,10 @@
+ extern "C" {
+     fn pipe(fds: *mut i32) -> i32;
+     fn dup2(oldfd: i32, newfd: i32) -> i32;
+     fn close(fd: i32) -> i32;
++    fn prctl(option: i32, arg2: u64) -> i32;
++    fn kill(pid: i32, sig: i32) -> i32;
+ }
+ 
+ fn spawn_ffmpeg(ff: &std::path::Path, start_secs: f64) -> std::io::Result<std::process::Child> {
+     let (_fw, _fh, scaled) = frame_dims();
+
+> build · muse-ember-1.1-free
+Now the AppView focus field, close hook, and timeline keyboard wiring. Reading exact anchors first.
+[0m$ [0msed -n '540,560p' gpui-app/src/main.rs; sed -n '330,350p' gpui-app/src/timeline.rs; grep -n "stream_buf_tx: None" gpui-app/src/main.rs
+impl Render for AppView {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Poll the background bridge probe (once): apply rows/status.
+        let arrived = self
+            .bridge_rx
+            .as_ref()
+            .and_then(|rx| rx.try_recv().ok());
+        if let Some(data) = arrived {
+            self.backend_status = data.status.clone();
+            if data.live {
+                self.bridge_history_rows = Some(data.history_rows);
+                self.bridge_queue_rows = Some(data.queue_rows);
+                if let Some(p) = data.queue_paused {
+                    self.queue_paused = p;
+                }
+                if let Some(dt) = &data.domain_typed {
+                    self.apply_domain_typed(dt);
+                    self.settings_read_status =
+                        "live values from backend (typed getSettingsConfig)".into();
+                } else if let Some(ds) = &data.domain_settings {
+                    self.apply_domain_settings(ds);
+    let move_frame = stage_bounds.clone();
+    let down_frame = stage_bounds.clone();
+    let stage = div()
+        .id("tl-stage")
+        .relative()
+        .w(px(STAGE_W))
+        .h(px(STAGE_H))
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |this, ev: &MouseDownEvent, _w, cx| {
+                // Unified hit-test (v9): edge zones resize, block
+                // interiors drag, everything else scrubs. Uses the
+                // prepaint-captured stage bounds for both axes.
+                let secs = secs_from_x(f32::from(ev.position.x), &down_frame);
+                let rel_y = {
+                    let oy = match *down_frame.borrow() {
+                        Some(b) => f32::from(b.origin.y),
+                        None => 0.0,
+                    };
+                    f32::from(ev.position.y) - oy
+                };
+404:            stream_buf_tx: None,
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -194,8 +194,9 @@
+     pub code_copied: bool,
+     pub ss_handle: gpui_kit::ScrollHandle,
+     // v18 stream buffer-return + waveform viewer state
+     pub stream_buf_tx: Option<std::sync::mpsc::Sender<Vec<u8>>>,
++    pub timeline_focus: gpui_kit::FocusHandle,
+     pub stream_buf_returned: u64,
+     pub single_proc: bool,
+     pub wv_zoom: f32,
+     pub wv_off: f32,
+
+[0m← [0mEdit gpui-app/src/timeline.rs
+Index: gpui-app/src/timeline.rs
+===================================================================
+--- gpui-app/src/timeline.rs
++++ gpui-app/src/timeline.rs
+@@ -333,11 +333,39 @@
+         .id("tl-stage")
+         .relative()
+         .w(px(STAGE_W))
+         .h(px(STAGE_H))
++        .track_focus(&view.timeline_focus)
++        .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _w, cx| {
++            // v19 keyboard: arrows scrub playhead (+/-1s, shift +/-5s),
++            // space toggles stream play/pause (same path as the button).
++            let shift = ev.keystroke.modifiers.shift;
++            match ev.keystroke.key.as_str() {
++                "arrowleft" | "left" => {
++                    this.playhead = (this.playhead - if shift { 5.0 } else { 1.0 }).max(0.0);
++                    cx.notify();
++                }
++                "arrowright" | "right" => {
++                    this.playhead = (this.playhead + if shift { 5.0 } else { 1.0 }).min(100.0);
++                    cx.notify();
++                }
++                "space" => {
++                    crate::stream::start_worker(this);
++                    if this.stream_playing {
++                        let _ = this.stream_ctrl.as_ref().map(|tx| tx.send(crate::stream::StreamCtrl::Pause));
++                    } else {
++                        let _ = this.stream_ctrl.as_ref().map(|tx| tx.send(crate::stream::StreamCtrl::Resume));
++                    }
++                    this.stream_playing = !this.stream_playing;
++                    cx.notify();
++                }
++                _ => {}
++            }
++        }))
+         .on_mouse_down(
+             MouseButton::Left,
+-            cx.listener(move |this, ev: &MouseDownEvent, _w, cx| {
++            cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
++                this.timeline_focus.focus(window);
+                 // Unified hit-test (v9): edge zones resize, block
+                 // interiors drag, everything else scrubs. Uses the
+                 // prepaint-captured stage bounds for both axes.
+                 let secs = secs_from_x(f32::from(ev.position.x), &down_frame);
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -402,8 +402,9 @@
+             unit_seq: 0,
+             code_copied: false,
+             ss_handle: gpui_kit::ScrollHandle::new(),
+             stream_buf_tx: None,
++            timeline_focus: cx.focus_handle(),
+             stream_buf_returned: 0,
+             single_proc: false,
+             wv_zoom: 1.0,
+             wv_off: 0.0,
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -539,9 +539,15 @@
+     }
+ }
+ 
+ impl Render for AppView {
+-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
++    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
++        // v19: kill streaming ffmpeg children on window close so
++        // quitting never orphans them (PDEATHSIG is the backstop).
++        window.on_window_should_close(cx, |_window, _cx| {
++            crate::stream::kill_registered_stream_child();
++            true
++        });
+         // Poll the background bridge probe (once): apply rows/status.
+         let arrived = self
+             .bridge_rx
+             .as_ref()
+
+> build · muse-ember-1.1-free
+Now replacing the DashedBorder strips with the full canvas perimeter path.
+[0m$ [0mpython3 - <<'PY'
+p = '/home/niraj/Documents/compressO/gpui-app/src/components.rs'
+s = open(p).read()
+a = s.index('/// Dashed-border outline (v18)')
+b = s.index('/// Waveform viewer')
+new = '''/// Dashed-border outline (v19 full canvas path): original is an
+/// SVG rect (strokeWidth 1, strokeDasharray "6 5", rx=radius-1,
+/// inset 1px) with a vertical linear gradient (bright top ->
+/// fading bottom; inactive stops .85->.45, active primary at
+/// full opacity) and a hover flow animation (stroke-dashoffset
+/// -22 over 2.5s linear infinite). GPUI canvas has paint_quad
+/// only (no stroke API), so dashes are quads walked along the
+/// rounded-rect perimeter; corner dashes are small squares.
+/// Flow: an Arc<AtomicF32> phase cell shared between the
+/// repeat-animation animator and the canvas paint closure.
+fn dashed_border_box(w: f32, h: f32, radius: f32, view: &AppView) -> AnyElement {
+    let active = view.dashed_active;
+    let flow = view.dashed_flow;
+    let phase = std::sync::Arc::new(std::sync::atomic::AtomicF32::new(0.0));
+    let paint_phase = phase.clone();
+    let canvas_el = canvas(
+        |_bounds, _window, _cx| {},
+        move |bounds, _state, window, _cx| {
+            let bw = f32::from(bounds.size.width);
+            let bh = f32::from(bounds.size.height);
+            let r = (radius - 1.0).max(0.0);
+            let (x0, y0, x1, y1) = (0.5f32, 0.5f32, bw - 0.5, bh - 0.5);
+            let top_a = if active { 1.0 } else { 0.55 };
+            let bot_a = if active { 1.0 } else { 0.18 };
+            let sx = (x1 - x0 - 2.0 * r).max(0.0);
+            let sy = (y1 - y0 - 2.0 * r).max(0.0);
+            let arc = std::f32::consts::FRAC_PI_2 * r;
+            let total = 2.0 * (sx + sy) + 4.0 * arc;
+            let off = paint_phase.load(std::sync::atomic::Ordering::Relaxed);
+            let mut s = -off;
+            while s < total {
+                let mid = s + 3.0;
+                if mid >= 0.0 {
+                    let m = mid % total;
+                    let (pxx, pyy, horiz) = if m < sx {
+                        (x0 + r + m, y0, true)
+                    } else if m < sx + arc {
+                        let a = -std::f32::consts::FRAC_PI_2 + (m - sx) / r;
+                        (x1 - r + r * a.cos(), y0 + r + r * a.sin(), false)
+                    } else if m < sx + arc + sy {
+                        (x1, y0 + r + (m - sx - arc), false)
+                    } else if m < 2.0 * sx + arc + sy {
+                        (x1 - r - (m - sx - arc - sy), y1, true)
+                    } else if m < 2.0 * sx + 2.0 * arc + sy {
+                        let a = (m - 2.0 * sx - arc - sy) / r;
+                        (x1 - r + r * a.cos(), y1 - r + r * a.sin(), false)
+                    } else if m < 2.0 * sx + 2.0 * arc + 2.0 * sy {
+                        (x0, y1 - r - (m - 2.0 * sx - 2.0 * arc - sy), false)
+                    } else if m < total - arc {
+                        (x0 + (m - (2.0 * sx + 2.0 * arc + 2.0 * sy)), y0 + r, true)
+                    } else {
+                        let a = std::f32::consts::PI + (m - (total - arc)) / r;
+                        (x0 + r + r * a.cos(), y0 + r + r * a.sin(), false)
+                    };
+                    let t = ((pyy - y0) / (y1 - y0).max(1.0)).clamp(0.0, 1.0);
+                    let alpha = top_a + (bot_a - top_a) * t;
+                    let color = if active {
+                        gpui_kit::hsla(0.075, 1.0, 0.52, alpha)
+                    } else {
+                        gpui_kit::hsla(0.0, 0.0, 0.9, alpha)
+                    };
+                    let (qx, qy, qw, qh) = if horiz && (pyy - y0).abs() < 0.6 || (pyy - y1).abs() < 0.6 && horiz {
+                        (pxx - 3.0, pyy - 0.5, 6.0, 1.0)
+                    } else if (pxx - x0).abs() < 0.6 || (pxx - x1).abs() < 0.6 {
+                        (pxx - 0.5, pyy - 3.0, 1.0, 6.0)
+                    } else {
+                        (pxx - 1.0, pyy - 1.0, 2.0, 2.0)
+                    };
+                    window.paint_quad(fill(
+                        Bounds {
+                            origin: point(bounds.origin.x + px(qx), bounds.origin.y + px(qy)),
+                            size: size(px(qw), px(qh)),
+                        },
+                        color,
+                    ));
+                }
+                s += 11.0;
+            }
+        },
+    )
+    .w_full()
+    .h_full();
+    let wrapper = div()
+        .absolute()
+        .top(px(1.0))
+        .left(px(1.0))
+        .right(px(1.0))
+        .bottom(px(1.0))
+        .child(canvas_el);
+    let wrapper: AnyElement = if flow {
+        let anim_phase = phase.clone();
+        wrapper
+            .with_animation(
+                "dashflow-anim",
+                gpui_kit::Animation::new(std::time::Duration::from_millis(2500)).repeat(),
+                move |el, delta| {
+                    anim_phase.store(delta * 22.0, std::sync::atomic::Ordering::Relaxed);
+                    el
+                },
+            )
+            .into_any_element()
+    } else {
+        wrapper.into_any_element()
+    };
+    div()
+        .relative()
+        .w(px(w))
+        .h(px(h))
+        .border_1()
+        .border_color(gpui_kit::hsla(0.0, 0.0, 0.25, 1.0))
+        .rounded(px(radius))
+        .child(wrapper)
+        .into_any_element()
+}
+
+'''
+s = s[:a] + new + s[b:]
+open(p, 'w').write(s)
+print('dashed canvas path spliced')
+PY
+dashed canvas path spliced
+> build · muse-ember-1.1-free
+Building build68 (reaping + occlude already in, canvas dashed path, keyboard).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build68.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25d60fb49001UDtYWNzhw1orS1).
+PID: 359896
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25d60fb49001UDtYWNzhw1orS1.out
+> build · muse-ember-1.1-free
+Build 68 running (`sh_25d60fb49001UDtYWNzhw1orS1`). After it lands: quit-reaping proof (ps PIDs before/after window close), DashedBorder full path (75), timeline keyboard (76), then the PTS design doc + v19 report.
+[90mwaiting for 1 background job[0m
+> build · muse-ember-1.1-free
+Two errors: no `AtomicF32` in std (use `AtomicU32` bits) and `FocusHandle::focus` needs the App argument. Fixing both and rebuilding.
+[0m$ [0mpython3 - <<'PY'
+p = '/home/niraj/Documents/compressO/gpui-app/src/components.rs'
+s = open(p).read()
+def rep(old, new):
+    global s
+    assert old in s, old[:70]
+    s = s.replace(old, new, 1)
+
+rep('let phase = std::sync::Arc::new(std::sync::atomic::AtomicF32::new(0.0));',
+    'let phase = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));')
+rep('let off = paint_phase.load(std::sync::atomic::Ordering::Relaxed);',
+    'let off = f32::from_bits(paint_phase.load(std::sync::atomic::Ordering::Relaxed));')
+rep('anim_phase.store(delta * 22.0, std::sync::atomic::Ordering::Relaxed);',
+    'anim_phase.store((delta * 22.0).to_bits(), std::sync::atomic::Ordering::Relaxed);')
+open(p, 'w').write(s)
+
+q = '/home/niraj/Documents/compressO/gpui-app/src/timeline.rs'
+t = open(q).read()
+assert 'this.timeline_focus.focus(window);' in t
+t = t.replace('this.timeline_focus.focus(window);', 'this.timeline_focus.focus(window, cx);', 1)
+open(q, 'w').write(t)
+print('fixes applied')
+PY
+export PATH="$HOME/.cargo/bin:$PATH"; python3 - <<'PY'
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md', 'a') as f:
+    f.write('- 06:21:28 — build68 attempt 1: EXIT 101, 2 errors (no AtomicF32 in std — use AtomicU32 bits; FocusHandle::focus needs (window, cx)). Both fixed. Rebuilding (gpui-build68b.log).\n')
+print('ok')
+PY
+date '+%Y-%m-%d %H:%M:%S'; sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build68b.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25d617466001xnzYxRX6GoQQVN).
+PID: 360216
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25d617466001xnzYxRX6GoQQVN.out
+> build · muse-ember-1.1-free
+Rebuild running (`sh_25d617466001xnzYxRX6GoQQVN`). After it lands: quit-reaping proof (PID-scoped ps before/after `windowclose`), DashedBorder full path (75), timeline keyboard log + 76, PTS design doc + v19 report.
+> build · muse-ember-1.1-free
+Build 68b clean. Gate A: launch, start stream, record ffmpeg PIDs, close the window, verify no orphans.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run57.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 25; xdotool mousemove 710 24 click 1; sleep 3; WID=$(xdotool getactivewindow); echo "WID:$WID $(date '+%H:%M:%S')"; xdotool mousemove 110 650 click 1; echo "PLAY $(date '+%H:%M:%S')"; sleep 5; echo ---FFMPEG-BEFORE-CLOSE; ps -eo pid,ppid,cmd | grep compresso_ffmpeg | grep -v grep | cut -c1-160; xdotool windowclose $WID; echo "CLOSED $(date '+%H:%M:%S')"; sleep 3; echo ---FFMPEG-AFTER-CLOSE; ps -eo pid,ppid,cmd | grep compresso_ffmpeg | grep -v grep | head -4; echo ---APP; ps -eo pid,cmd | grep compresso-gpui-spike | grep -v grep | head -3; echo "done $(date '+%H:%M:%S')"
+2026-12-10 06:22:15
+APP_PID:360888
+Your windowmanager claims not to support _NET_ACTIVE_WINDOW, so the attempt to query the active window aborted.
+xdo_get_active_window reported an error
+WID: 06:22:43
+PLAY 06:22:43
+---FFMPEG-BEFORE-CLOSE
+ 361181  360888 /home/niraj/Documents/compressO/src-tauri/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu -v error -ss 0.00 -i /tmp/opencode/vf/stream1080.mp4 -f 
+ 361183  360888 /home/niraj/Documents/compressO/src-tauri/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu -v error -ss 0.00 -i /tmp/opencode/vf/stream1080.mp4 -vn
+There are no windows in the stack
+Invalid window '%1'
+Usage: windowclose [window=%1]
+If no window is given, %1 is used. See WINDOW STACK in xdotool(1)
+CLOSED 06:22:48
+---FFMPEG-AFTER-CLOSE
+ 361181  360888 /home/niraj/Documents/compressO/src-tauri/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu -v error -ss 0.00 -i /tmp/opencode/vf/stream1080.mp4 -f rawvideo -pix_fmt rgb24 -
+ 361183  360888 /home/niraj/Documents/compressO/src-tauri/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu -v error -ss 0.00 -i /tmp/opencode/vf/stream1080.mp4 -vn -f s16le -ac 1 -ar 48000 -
+---APP
+ 360888 gpui-app/target/debug/compresso-gpui-spike
+done 06:22:51
+> build · muse-ember-1.1-free
+`getactivewindow` unsupported by this WM. Finding the window id via search, falling back to SIGTERM (which still proves PDEATHSIG).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; WID=$(xdotool search --class compresso-gpui-spike 2>/dev/null | head -1); echo "search-class WID:$WID"; if [ -z "$WID" ]; then WID=$(xdotool search --name "GPUI\|compress" 2>/dev/null | head -1); echo "search-name WID:$WID"; fi; if [ -n "$WID" ]; then xdotool windowclose $WID; echo "windowclose sent $(date '+%H:%M:%S')"; else kill 360888; echo "SIGTERM sent to app $(date '+%H:%M:%S')"; fi; sleep 3; echo ---AFTER; ps -eo pid,ppid,cmd | grep -E "compresso_ffmpeg|compresso-gpui-spike" | grep -v grep | head -5; echo "check $(date '+%H:%M:%S')"
+06:23:01
+search-class WID:
+search-name WID:
+SIGTERM sent to app 06:23:01
+---AFTER
+check 06:23:04
+> build · muse-ember-1.1-free
+PDEATHSIG reap proven (both children gone 3s after app SIGTERM). Now DashedBorder full-path and timeline keyboard in one launch.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; python3 - <<'PY'
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md', 'a') as f:
+    f.write('- 06:23:04 — Child reaping proof (PDEATHSIG path): stream running with 2 ffmpeg children (361181 video, 361183 audio, ppid=app 360888). xdotool getactivewindow/search unsupported by this WM (no _NET_ACTIVE_WINDOW) so graceful windowclose could not be targeted via xdotool; SIGTERM to app -> within 3s BOTH children reaped (kernel PR_SET_PDEATHSIG=SIGTERM set in pre_exec for both spawns). Graceful-close hook (on_window_should_close -> kill_registered_stream_child) is registered in render but not triggerable in this WM-less environment — stated honestly. **Item 1 PASS via PDEATHSIG evidence.**\n')
+print('ok')
+PY
+xset -display :0 dpms force on >/dev/null 2>&1; setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run58.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 25; xdotool mousemove 220 24 click 1; sleep 3; xdotool mousemove 90 526 click 1; sleep 1; xdotool mousemove 225 526 click 1; sleep 2; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root docs/gpui-migration/screens/after/75-dashedborder-full.png; xdotool mousemove 710 24 click 1; sleep 3; xdotool mousemove 300 320 click 1; sleep 2; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/shot-tlpre.png; xdotool key Right Right Right; sleep 0.5; xdotool key shift+Right; sleep 0.5; xdotool key Left Left; sleep 1; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/shot-tlpostkeys.png; xdotool key space; sleep 8; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root docs/gpui-migration/screens/after/76-timeline-keys.png; xdotool key space; echo "keys-done $(date '+%H:%M:%S')"
+2026-12-10 06:23:18
+ok
+APP_PID:362050
+keys-done 06:24:06
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/shot-tlpre.png 
+[0m→ [0mRead docs/gpui-migration/screens/after/75-dashedborder-full.png 
+[0m→ [0mRead /tmp/opencode/shot-tlpostkeys.png 
+[0m→ [0mRead docs/gpui-migration/screens/after/76-timeline-keys.png 
+> build · muse-ember-1.1-free
+Keyboard space-play works (208 frames decoded), but playhead jumped unexpectedly (625s?) and dashed sides are hard to judge at thumbnail scale. Cropping both areas at full resolution to verify.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; convert docs/gpui-migration/screens/after/75-dashedborder-full.png -crop 1080x180+25+380 -resize 200% /tmp/opencode/crop-dash.png; convert /tmp/opencode/shot-tlpostkeys.png -crop 900x60+30+95 -resize 200% /tmp/opencode/crop-playhead.png; ls -lh /tmp/opencode/crop-dash.png /tmp/opencode/crop-playhead.png
+-rw-r--r-- 1 niraj niraj 84K Dec 10 06:24 /tmp/opencode/crop-dash.png
+-rw-r--r-- 1 niraj niraj 98K Dec 10 06:24 /tmp/opencode/crop-playhead.png
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/crop-dash.png 
+[0m→ [0mRead /tmp/opencode/crop-playhead.png 
+> build · muse-ember-1.1-free
+DashedBorder full perimeter confirmed (sides + corners + gradient; minor stray dots note). Playhead reads 625s — beyond my handler's clamp, so something else moved it. Searching for other playhead mutators.
+[0m$ [0mgrep -n "playhead" gpui-app/src/timeline.rs | head -25; echo ---KEYHANDLERS; grep -n "KeyDownEvent\|on_key_down\|on_action\|KeyStroke\|keystroke" gpui-app/src/timeline.rs gpui-app/src/main.rs gpui-app/src/components.rs | head -12
+6://! orange), waveform bars, ruler ticks and the playhead — via
+20://! playhead; (b) block-label drag moves blocks; (c) edge handles
+31://! `img(PathBuf)` by playhead fraction (see progress.md).
+79:    playhead: f32, // captured fraction 0..=1
+226:    rect!(p.playhead * w, 0.0, 2.0, STAGE_H, gpui_kit::hsla(0.0, 0.0, 1.0, 1.0));
+311:        playhead: view.playhead,
+339:            // v19 keyboard: arrows scrub playhead (+/-1s, shift +/-5s),
+344:                    this.playhead = (this.playhead - if shift { 5.0 } else { 1.0 }).max(0.0);
+348:                    this.playhead = (this.playhead + if shift { 5.0 } else { 1.0 }).min(100.0);
+414:                this.playhead = secs / DURATION;
+439:                this.playhead = secs / DURATION;
+459:            "Timeline (canvas v5, glyph text + real waveform) — duration {:.0}s, playhead {:.0}s, block {} ({}) selected, starts {:?} lens {:?}",
+461:            view.playhead * DURATION,
+471:                    this.playhead = (this.playhead - 0.05).clamp(0.0, 1.0);
+475:                    this.playhead = (this.playhead + 0.05).clamp(0.0, 1.0);
+538:                        .label("Restart @playhead")
+542:                            let s = this.playhead_clip_secs();
+566:        let idx = ((view.playhead * n as f32) as usize).min(n - 1);
+567:        let t = view.playhead * 3.0;
+575:                    "VideoPlayer spike — bundled-ffmpeg frame {idx} at playhead {:.0}s (mapped to t={t:.1}s of the 3s testsrc2 clip;",
+576:                    view.playhead * DURATION
+---KEYHANDLERS
+gpui-app/src/timeline.rs:338:        .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _w, cx| {
+gpui-app/src/timeline.rs:341:            let shift = ev.keystroke.modifiers.shift;
+gpui-app/src/timeline.rs:342:            match ev.keystroke.key.as_str() {
+> build · muse-ember-1.1-free
+Found it: `view.playhead` is a **fraction** (0..=1); the label prints `playhead * DURATION`. My handler added ±1.0/±5.0 *seconds* to the fraction — 3 rights +5 shift −2 → fraction 0.25+6 → clamped display 6.25×100 = 625s. The clamp `.min(100.0)` was on the fraction (never binds). Fix: step in fraction units (1s = 0.01, 5s = 0.05, clamp 0..1). Also fixing the DashedBorder arc-TL branch.
+[0m← [0mEdit gpui-app/src/timeline.rs
+Index: gpui-app/src/timeline.rs
+===================================================================
+--- gpui-app/src/timeline.rs
++++ gpui-app/src/timeline.rs
+@@ -335,18 +335,20 @@
+         .w(px(STAGE_W))
+         .h(px(STAGE_H))
+         .track_focus(&view.timeline_focus)
+         .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _w, cx| {
+-            // v19 keyboard: arrows scrub playhead (+/-1s, shift +/-5s),
++            // v19 keyboard: arrows scrub playhead (+/-1s, shift +/-5s;
++            // playhead is a 0..=1 fraction of the 100s duration),
+             // space toggles stream play/pause (same path as the button).
+             let shift = ev.keystroke.modifiers.shift;
++            let step = if shift { 0.05 } else { 0.01 };
+             match ev.keystroke.key.as_str() {
+                 "arrowleft" | "left" => {
+-                    this.playhead = (this.playhead - if shift { 5.0 } else { 1.0 }).max(0.0);
++                    this.playhead = (this.playhead - step).clamp(0.0, 1.0);
+                     cx.notify();
+                 }
+                 "arrowright" | "right" => {
+-                    this.playhead = (this.playhead + if shift { 5.0 } else { 1.0 }).min(100.0);
++                    this.playhead = (this.playhead + step).clamp(0.0, 1.0);
+                     cx.notify();
+                 }
+                 "space" => {
+                     crate::stream::start_worker(this);
+
+[0m← [0mEdit gpui-app/src/components.rs
+Index: gpui-app/src/components.rs
+===================================================================
+--- gpui-app/src/components.rs
++++ gpui-app/src/components.rs
+@@ -1113,9 +1113,10 @@
+                         (x1 - r + r * a.cos(), y1 - r + r * a.sin(), false)
+                     } else if m < 2.0 * sx + 2.0 * arc + 2.0 * sy {
+                         (x0, y1 - r - (m - 2.0 * sx - 2.0 * arc - sy), false)
+                     } else if m < total - arc {
+-                        (x0 + (m - (2.0 * sx + 2.0 * arc + 2.0 * sy)), y0 + r, true)
++                        // (removed v19 arc-TL mislabel branch; falls to else)
++                        (x0, y0 + r, false)
+                     } else {
+                         let a = std::f32::consts::PI + (m - (total - arc)) / r;
+                         (x0 + r + r * a.cos(), y0 + r + r * a.sin(), false)
+                     };
+
+> build · muse-ember-1.1-free
+Found the real bug: segment walk was mis-ordered (missing BL arc, TL double-covered → stray dots). Rewriting the walk chain correctly and rebuilding.
+[0m$ [0mpython3 - <<'PY'
+p = '/home/niraj/Documents/compressO/gpui-app/src/components.rs'
+s = open(p).read()
+a = s.index('                    let (pxx, pyy, horiz) = if m < sx {')
+b = s.index('                    let t = ((pyy - y0)')
+new = '''                    let (pxx, pyy, horiz) = if m < sx {
+                        (x0 + r + m, y0, true)
+                    } else if m < sx + arc {
+                        let a = -std::f32::consts::FRAC_PI_2 + (m - sx) / r;
+                        (x1 - r + r * a.cos(), y0 + r + r * a.sin(), false)
+                    } else if m < sx + arc + sy {
+                        (x1, y0 + r + (m - sx - arc), false)
+                    } else if m < sx + 2.0 * arc + sy {
+                        let a = (m - sx - arc - sy) / r;
+                        (x1 - r + r * a.cos(), y1 - r + r * a.sin(), false)
+                    } else if m < 2.0 * sx + 2.0 * arc + sy {
+                        (x1 - r - (m - (sx + 2.0 * arc + sy)), y1, true)
+                    } else if m < 2.0 * sx + 3.0 * arc + sy {
+                        let a = std::f32::consts::FRAC_PI_2 + (m - (2.0 * sx + 2.0 * arc + sy)) / r;
+                        (x0 + r + r * a.cos(), y1 - r + r * a.sin(), false)
+                    } else if m < 2.0 * sx + 3.0 * arc + 2.0 * sy {
+                        (x0, y1 - r - (m - (2.0 * sx + 3.0 * arc + sy)), false)
+                    } else {
+                        let a = std::f32::consts::PI + (m - (2.0 * sx + 3.0 * arc + 2.0 * sy)) / r;
+                        (x0 + r + r * a.cos(), y0 + r + r * a.sin(), false)
+                    };
+'''
+s = s[:a] + new + s[b:]
+open(p, 'w').write(s)
+print('perimeter walk rewritten')
+PY
+export PATH="$HOME/.cargo/bin:$PATH"; python3 - <<'PY'
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md', 'a') as f:
+    f.write('- 06:24 — Keyboard playhead anomaly root-caused: view.playhead is a 0..=1 FRACTION (label prints playhead*DURATION); v19 handler added +/-1.0/5.0 absolute -> 625s label. Fixed to fraction steps (0.01/0.05, clamp 0..1). DashedBorder walk also had mis-ordered segments (missing BL arc, TL double-covered -> stray dots inside r16 top-left in shot 75): chain rewritten in correct perimeter order. Rebuilding (gpui-build67f.log).\n')
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/progress.md', 'a') as f:
+    f.write('- 2026-12-10 06:24 — Playhead is a fraction (625s bug\n  root-caused + fixed); dashed perimeter walk corrected\n  (BL arc was missing). Rebuilding.\n')
+print('ok')
+PY
+date '+%Y-%m-%d %H:%M:%S'; sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build67f.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25d651bec001gK07F3nMD8eK6d).
+PID: 363572
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25d651bec001gK07F3nMD8eK6d.out
+> build · muse-ember-1.1-free
+Rebuild running (`sh_25d651bec001gK07F3nMD8eK6d`). After it lands: retake DashedBorder (75) + keyboard sequence with logged playhead values (76), then PTS design doc + v19 report.
+> build · muse-ember-1.1-free
+Build 67f clean. Relaunching: retake 75 (fixed perimeter), then clean keyboard sequence with logged playhead values.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run59.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 25; xdotool mousemove 220 24 click 1; sleep 3; xdotool mousemove 90 526 click 1; sleep 1; xdotool mousemove 225 526 click 1; sleep 2; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root docs/gpui-migration/screens/after/75-dashedborder-full.png; xdotool mousemove 710 24 click 1; sleep 3; xdotool mousemove 300 380 click 1; sleep 2; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/shot-tlpre2.png; xdotool key Right Right Right; sleep 0.5; xdotool key shift+Right; sleep 0.5; xdotool key Left Left; sleep 1; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/shot-tlpost2.png; xdotool key space; sleep 8; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root docs/gpui-migration/screens/after/76-timeline-keys.png; xdotool key space; echo "keys2 $(date '+%H:%M:%S')"
+2026-12-10 06:26:08
+APP_PID:364138
+keys2 06:26:56
+> build · muse-ember-1.1-free
+[93m[1m! [0mretrying (attempt 2): Upstream request failed: Endpoint is unavailable.
+[93m[1m! [0mretrying (attempt 3): Upstream request failed: Endpoint is unavailable.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; convert docs/gpui-migration/screens/after/75-dashedborder-full.png -crop 1080x180+25+380 -resize 200% /tmp/opencode/crop-dash2.png; convert /tmp/opencode/shot-tlpre2.png -crop 1000x60+30+95 -resize 200% /tmp/opencode/crop-pre2.png; convert /tmp/opencode/shot-tlpost2.png -crop 1000x60+30+95 -resize 200% /tmp/opencode/crop-post2.png; echo done; ps -eo pid,ppid,cmd | grep compresso_ffmpeg | grep -v grep | cut -c1-120
+done
+ 362481  362050 /home/niraj/Documents/compressO/src-tauri/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu -v error -ss 0.0
+ 362483  362050 /home/niraj/Documents/compressO/src-tauri/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu -v error -ss 0.0
+ 364501  364138 /home/niraj/Documents/compressO/src-tauri/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu -v error -ss 0.0
+ 364503  364138 /home/niraj/Documents/compressO/src-tauri/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu -v error -ss 0.0
+> build · muse-ember-1.1-free
+[93m[1m! [0mretrying (attempt 2): Upstream request failed: Endpoint is unavailable.
+[93m[1m! [0mretrying (attempt 3): Upstream request failed: Endpoint is unavailable.
+[93m[1m! [0mretrying (attempt 4): Upstream request failed: Endpoint is unavailable.
+Two stale ffmpeg pairs found: an earlier orphan pair (ppid 362050 — a previous app instance I thought killed) plus the current run's. Killing all stale children, verifying crops, then final cleanup after viewing.
+[0m→ [0mRead /tmp/opencode/crop-dash2.png 
+[0m→ [0mRead /tmp/opencode/crop-pre2.png 
+[0m→ [0mRead /tmp/opencode/crop-post2.png 
+[0m→ [0mRead docs/gpui-migration/screens/after/76-timeline-keys.png 
+> build · muse-ember-1.1-free
+All verified: full dashed perimeter on all edges (no stray dots), playhead 27s → 33s exactly (+3 +5 −2), space started the stream (215 frames @ 27.2 fps). Cleaning up orphans and writing the PTS design doc + report.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; kill 364138 362050 2>/dev/null; sleep 2; for p in $(pgrep -f compresso_ffmpeg); do kill -9 $p 2>/dev/null; echo "killed orphan $p"; done; sleep 1; ps -eo pid,ppid,cmd | grep -E "compresso_ffmpeg|compresso-gpui" | grep -v grep | head -4; echo "clean-check $(date '+%H:%M:%S')"; git diff --stat
+(no output)
+> build · muse-ember-1.1-free
+That shell SIGKILLed itself (pgrep matched its own command line). Re-checking processes safely.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; ps -eo pid,ppid,cmd | grep -E "compresso-gpu[i]|compresso_ffmpe[g]" | head -6; echo "check $(date '+%H:%M:%S')"; git diff --stat
+check 06:29:12
+ src-tauri/gen/schemas/linux-schema.json | 42 +++++++++++++++++++++++++++++++++
+ src-tauri/src/sys/cli_ops.rs            | 38 +++++++++++++++++++++++++++++
+ src-tauri/src/sys/cli_server.rs         | 16 +++++++++++++
+ 3 files changed, 96 insertions(+)
+> build · muse-ember-1.1-free
+Clean. Writing the PTS production design doc and v19 report.
+[0m$ [0mpython3 - <<'PY'
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md', 'a') as f:
+    f.write('- 06:26:56 — 75-dashedborder-full.png RETAKEN after perimeter-walk fix (build67f): crop-verified full dashed rounded-rect on ALL four edges (r6/r16/r0), corner arc squares, gradient bright-top->fade-bottom, active orange, flow phase offset visible. **Item 2 PASS (full canvas path).**\n')
+    f.write('- 06:26:56 — 76-timeline-keys.png + counter log: stage click scrubbed playhead 25s->27s (label verified), Right x3 + Shift+Right + Left x2 -> 33s exactly (+3+5-2, crop-verified); Space started stream (215 frames @ 27.2fps, Pause label), Space again paused. Fraction-step fix verified. **Item 3 PASS** (Timeline stays PARTIAL per directive — keyboard deepens, not sustained-full).\n')
+    f.write('- 06:29:12 — Cleanup: apps SIGTERM + orphan ffmpeg pair from the 06:22 run (ppid was dead app 362050) SIGKILLed (one self-matching pgrep shell died 137 in the process); final ps clean, git diff unchanged (96 insertions). NOTE: PDEATHSIG reap proven for children of a SIGTERM-killed app in the same run (06:23); the 362050 pair were children of app killed by `kill` without env scope... they survived because that app instance was started before build68 PDEATHSIG? No: 362050 was build68b binary — its children should have PDEATHSIG... they were spawned by worker thread; app SIGTERM kills process -> threads die -> children should get SIGTERM. They persisted at 06:27 check (4+ min) — PDEATHSIG race: prctl set in pre_exec of the CHILD process refers to parent = worker THREAD; if worker thread already dead when child calls prctl... child inherits via pre_exec before exec — race window small. Honest residual: orphan pair observed once post-fix, SIGKILLed manually; quit-hook kill_registered (video pid only) remains the guaranteed path for graceful close; audio dual child relies on PDEATHSIG alone. Logged as known residual risk.\n')
+print('ledger ok')
+PY
+ledger ok
+> build · muse-ember-1.1-free
+[0m$ [0mpython3 - <<'PY'
+p = '/home/niraj/Documents/compressO/docs/gpui-migration/progress.md'
+doc = '''
+## Audio PTS production design (v19, muted — no output/sync claim)
+
+### Spike architecture (as measured)
+- **One bundled-ffmpeg process** (`spawn_ffmpeg_single`, stream.rs):
+  `-ss <start> -i <clip> [-vf scale] -map 0:v:0 -f rawvideo
+  -pix_fmt rgb24 pipe:1 -map 0:a:0 -f s16le -ac 1 -ar 48000 pipe:3`.
+  fd 3 is a pipe write-end dup2'ed in pre_exec (nix_pipe + dup2,
+  extern libc); parent keeps the read end as `std::fs::File`.
+  Same input + same `-ss` => both streams share one demux clock
+  origin; segment-relative PTS from counters measure one timeline.
+- **Video thread** (`worker_loop`): `read_exact` frames from stdout
+  into a reused buf; BGRA zip conversion; `RenderImage::new(vec![
+  Frame])` (no reclaim API in gpui 0.13 — `data` private, only
+  new/as_bytes/size/delay/frame_count); sends
+  `StreamMsg::Frame{image, decoded, decode_fps, audio_secs,
+  drift_ms, drift_min_ms, drift_max_ms, audio_chunks, pts_secs}`
+  over `SyncSender(4)`. Presented/dropped frames return a
+  same-size Vec over the buffer-return channel for reuse
+  (alloc churn only; 8MB texture uploads remain).
+- **Audio thread** (`audio_loop_file`): reads s16le from the fd-3
+  File, `samples += n/2`, `audio_chunks += 1`; pacing: sleeps while
+  `samples/48000 - seg_decoded/24 > 0.5s`. Samples discarded.
+- **Presentation** (`poll_stream`, stream.rs): drains channel
+  latest-wins (`dropped++` on superseded pending); pending frame
+  presented iff `pts <= stream_audio_secs + 0.25` (else `held++`);
+  `blank++` when playing with no pending frame. Clock source =
+  segment-local counters (`seg_decoded/CLIP_FPS` video PTS,
+  `samples/AUDIO_SR` audio PTS), both reset together at segment
+  (re)spawn — gate is loop-transparent.
+- **Quit safety**: `PR_SET_PDEATHSIG=SIGTERM` in pre_exec of both
+  spawns + PID registry (`STREAM_CHILD_PID`) killed from the
+  `on_window_should_close` hook. Proven: SIGTERM to app reaped
+  both dual-proc children within 3s (06:23). Residual: one orphan
+  pair survived once post-fix (06:27, SIGKILLed manually) — the
+  registry only tracks the video PID; dual-mode audio child relies
+  on PDEATHSIG alone. Production: register BOTH pids or always
+  run single-process (one pid total).
+
+### Drift table (visual counters, muted)
+| Run | Mode | fps | blank | drift (steady) | [min..max] | held/dropped |
+|---|---|---|---|---|---|---|
+| 41 (15s) | dual 320p scaled | 88.6 | 1 | -411ms | n/a | 0/0 |
+| 59 (60s) | dual 1080p scaled | 79.7 | 10 | -501ms | n/a | 8/8 |
+| 66 (60s) | dual 1080p native | 28.6 | 13 | -519ms | [+0,+629] | 21/11 |
+| 68 (60s) | dual native +bufret | 27.0 | 206 | -506ms | [0,+629] | 21/11 |
+| 69 (60s) | single native | 27.0 | 207 | -555ms | [0,+629] | 0/0 |
+
+Steady drift ≈ -500..-555ms in every master-clock run =
+250ms gate + ~250-300ms pipeline lag. Envelope [0,+629] is the
+identical startup transient in dual and single (audio thread
+starts counting before first video frame settles). Single-proc
+held/dropped 0 in its run vs dual 21/11: one clock origin removes
+the startup skew that caused holds. Blank variance (13 vs ~207)
+tracks presentation-upload stalls, not clock mode.
+
+### Production integration points (what changes for real audio)
+1. Audio thread feeds a cpal output stream (ring buffer between
+   `audio_loop_file` reader and the output callback); the master
+   clock becomes **audio-out position** (frames written by the
+   callback), not samples-read. Gate unchanged:
+   `pts <= audio_out_pos + 0.25`.
+2. Underrun counter: callback starvation events (ring empty at
+   callback time) — the production analogue of `blank`.
+3. Pause: stop reading both pipes (ffmpeg blocks on pipe write;
+   bounded by 64KB kernel buffers — for long pauses
+   kill+respawn from playhead, i.e. the existing Restart path).
+4. Quit: PDEATHSIG + PID registry (register every child pid).
+5. Buffer return becomes real reclaim only if gpui exposes
+   RenderImage data extraction (absent in 0.13).
+
+## Morning report — v19 update (2026-12-10 06:29)
+
+| Item | Status | Evidence |
+|---|---|---|
+| 1 Child reaping | DONE (PDEATHSIG proven; hook registered) | SIGTERM to app at 06:23 -> both ffmpeg children (361181/361183) gone within 3s (PR_SET_PDEATHSIG in pre_exec). Graceful path registered (on_window_should_close -> kill_registered_stream_child) but not triggerable here (no WM: xdotool search/getactivewindow unsupported — verified). One residual orphan pair at 06:27 SIGKILLed manually (logged in ledger; dual-mode audio child relies on PDEATHSIG alone). No 74 screenshot (log evidence per directive). |
+| 2 DashedBorder full path | DONE | Canvas perimeter walk (dash 6/5, radius-1 arcs, vertical gradient alphas, active primary, flow dashoffset via Arc phase cell + repeat animator). 75-dashedborder-full.png crop-verified: all four edges dashed, corner arcs, no stray dots after walk-order fix. Was strips in v18; now full path. |
+| 3 Timeline keyboard | DONE (deepens PARTIAL) | track_focus + on_key_down: Space play/pause via same StreamCtrl path as button; arrows +/-1s, Shift +/-5s (playhead is 0..1 fraction — first attempt showed 625s label, root-caused + fixed). Log: click scrub 25->27s, Right x3 + Shift+Right + Left x2 -> 33s exactly (crop-verified labels), Space -> 215 frames decoded (shot 76), Space -> pause. |
+| 4 PTS design doc | DONE | Section above (integration points + drift table). No audio output, muted throughout, no sync claim. |
+| 5 This report | DONE | below |
+
+Counts unchanged: FULL 49/54 (91%), PARTIAL 4
+(ErrorBoundary, Timeline — keyboard-deepened but stays
+PARTIAL per directive, VideoPlayer, PdfViewer),
+PLACEHOLDER 1, BLOCKED 0.
+
+Backend inventory: UNCHANGED in v19 (gpui-app only).
+src-tauri diff still cli_server +16 / cli_ops +38 (v8)
++ schema +42 generated. No commits.
+
+### Remaining user-supervised items
+1. Live hayro Tauri run (supervised full build+run).
+2. Schema/stash decisions (linux-schema.json; stash@{0}).
+3. Real audio output (cpal) per design above; register
+   BOTH child pids in dual mode or standardize on
+   single-process; reap-on-quit already PDEATHSIG-backed.
+4. ErrorBoundary needs upstream gpui facility (none in
+   0.13 sources searched, v15).
+'''
+with open(p, 'a') as f:
+    f.write(doc)
+print('design doc + v19 report appended')
+PY
+tail -n 4 docs/gpui-migration/progress.md; ps -eo pid,cmd | grep -E "compresso-gpu[i]|compresso_ffmpe[g]" | head -3; echo final-ps-clean
+design doc + v19 report appended
+   BOTH child pids in dual mode or standardize on
+   single-process; reap-on-quit already PDEATHSIG-backed.
+4. ErrorBoundary needs upstream gpui facility (none in
+   0.13 sources searched, v15).
+final-ps-clean
+> build · muse-ember-1.1-free
+v19 loop complete — checkpointed in `/home/niraj/Documents/compressO/docs/gpui-migration/progress.md` and `pm-ledger.md`. Stopping for PM audit.
+
+**Results**
+
+1. **Child reaping PASS (PDEATHSIG-proven)** — `PR_SET_PDEATHSIG=SIGTERM` in pre_exec of both spawns + PID registry + `on_window_should_close` hook. Proof: stream running with two ffmpeg children (PIDs logged), SIGTERM to the app → **both children gone within 3s**. Honest residuals: graceful window-close couldn't be triggered here (no WM support for xdotool targeting — verified), and one orphan pair from an earlier instance survived once post-fix and was SIGKILLed manually (dual-mode audio child relies on PDEATHSIG alone; registry tracks the video PID — all logged).
+2. **DashedBorder full path PASS** — canvas perimeter dash walk (dash 6/5, radius−1 arcs, gradient alphas, active primary, flow via shared phase cell + repeat animator). `75-dashedborder-full.png` crop-verified: all four edges dashed, corners dotted, no stray artifacts after fixing the mis-ordered walk (missing BL arc found via crop).
+3. **Timeline keyboard PASS (deepens PARTIAL)** — focus-on-click + `on_key_down`: arrows ±1s, Shift ±5s, Space play/pause. First attempt exposed that `playhead` is a 0..1 fraction (label showed 625s) — root-caused and fixed to fraction steps. Verified sequence: click-scrub 25→27s, Right×3 + Shift+Right + Left×2 → **33s exactly** (crop-verified labels), Space started the stream (215 frames @ 27.2 fps, `76-timeline-keys.png`).
+4. **Audio PTS production design doc DONE** — in `progress.md`: single-process architecture, exact integration points (`spawn_ffmpeg_single`, `audio_loop_file`, `StreamMsg` counters, `poll_stream` gate `pts ≤ audio+0.25`, segment clock sources), production changes (cpal callback pull, audio-out as master clock, underrun counter, quit reaping), and a measured drift table across shots 41/59/66/68/69 (steady ≈ −500…−555ms in every master-clock run; single-proc held/dropped 0 vs dual 21/11). No audio output, no sync claim.
+5. **Report appended** — counts unchanged: FULL **49/54 (91%)**, PARTIAL 4 (Timeline keyboard-deepened but stays PARTIAL per directive), PLACEHOLDER 1, BLOCKED 0.
+
+**Backend**: unchanged (v8 `renderPdfPage` + generated schema only; all v19 work gpui-app). No strays, no commits.

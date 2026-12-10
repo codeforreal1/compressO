@@ -1,0 +1,80 @@
+[0m
+> build · muse-ember-1.1-free
+Fork acknowledged — checking shared state (vite/my prior launch may still be running in the original), then executing v31.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; echo ---PS; ps -eo pid,etime,cmd | grep -E 'vite|compress[O] --background|compressO$|target/debug/compressO|compresso-gpui|compress[o] mcp' | grep -v grep | head -8; echo ---LEDGER; tail -3 docs/gpui-migration/pm-ledger.md; echo ---VITELOG; tail -3 /tmp/opencode/vite-ref.log 2>/dev/null; curl -s -o /dev/null -w "vite http:%{http_code}\n" --max-time 3 http://localhost:3001/ ; ls docs/gpui-migration/screens/before-real/ 2>/dev/null | head; git status --short | head -6
+2026-12-10 10:37:15
+---PS
+   9429    11:56:25 compresso mcp
+ 568785       00:33 node ./node_modules/.bin/../vite/bin/vite.js --port=3001
+ 568995       00:19 opencode run --auto --fork -s ses_da1cd312affeNVmKPfa8rzxNNR -f docs/gpui-migration/pm-directive-v31-reference.md PM DIRECTIVE v31 REFERENCE CAPTURE (10:36): execute pm-directive-v31-reference.md now - vite dev server + existing debug binary isolated fresh XDG, verify video preview OFF, capture ref-* all surfaces into screens/before-real/, kill clean by PID, parity-diff list vs GPUI final2 shots, INDEX update.
+ 569130       00:07 src-tauri/target/debug/compressO
+---LEDGER
+- 10:36 — REFERENCE CAPTURE task (user-authorized real app UI): path = vite (./node_modules/.bin/vite --port=3001, node_modules present; pnpm not on PATH — direct bin equivalent) + existing debug binary, FRESH isolated XDG_DATA_HOME/XDG_CONFIG_HOME/XDG_CACHE_HOME under /tmp/opencode/ref-run/. Video preview must stay OFF (fresh defaults; verify in UI + socket). Capture ref-* surfaces to docs/gpui-migration/screens/before-real/, kill by PID, parity-diff vs gpui-app in progress.md. Fallback (2 failures): .deb extract dpkg-deb -x (no install). Release build last resort.
+
+- 10:36 — USER offered Mac access (best-form app) for UI reference. PM: not needed now — Linux vite+debug-binary capture is the correct target platform and already steered; Mac shots welcome later for preview/mac-polish states via files dropped in chat (no passwords). v31 directive issued+launched for Linux ref capture, preview OFF verified in fresh profile.
+---VITELOG
+Browserslist: caniuse-lite is outdated. Please run:
+  npx update-browserslist-db@latest
+  Why you should do it regularly: https://github.com/browserslist/update-db#readme
+vite http:200
+ M src-tauri/gen/schemas/linux-schema.json
+ M src-tauri/src/sys/cli_ops.rs
+ M src-tauri/src/sys/cli_server.rs
+?? docs/gpui-migration/
+?? gpui-app/
+> build · muse-ember-1.1-free
+The original session is live on this exact task (app launched 7s ago). Checking its footprint before deciding — must not race two drivers on one app.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; echo ---APP-ENV; tr '\0' '\n' < /proc/569130/environ 2>/dev/null | grep -E '^XDG_(DATA|CONFIG|CACHE)_HOME' ; echo ---WINDOWS; xdotool search --name "CompressO" getwindowname %@ 2>/dev/null | head -3; xdotool search --name "CompressO" getwindowgeometry %@ 2>/dev/null | head -6; echo ---REFDIR; ls -la docs/gpui-migration/screens/before-real/ 2>/dev/null | head -8; echo ---LEDGER-NEW; tail -2 docs/gpui-migration/pm-ledger.md
+10:37:27
+---APP-ENV
+XDG_CONFIG_HOME=/tmp/opencode/ref-run/config
+XDG_CACHE_HOME=/tmp/opencode/ref-run/cache
+XDG_DATA_HOME=/tmp/opencode/ref-run/data
+---WINDOWS
+compressO
+Preparing CompressO
+Window 20971521
+  Position: 10,10 (screen: 0)
+  Geometry: 10x10
+Window 20971523
+  Position: 780,360 (screen: 0)
+  Geometry: 360x360
+---REFDIR
+total 8
+drwxr-xr-x 2 niraj niraj 4096 Dec 10 10:36 .
+drwxr-xr-x 5 niraj niraj 4096 Dec 10 10:36 ..
+---LEDGER-NEW
+
+- 10:36 — USER offered Mac access (best-form app) for UI reference. PM: not needed now — Linux vite+debug-binary capture is the correct target platform and already steered; Mac shots welcome later for preview/mac-polish states via files dropped in chat (no passwords). v31 directive issued+launched for Linux ref capture, preview OFF verified in fresh profile.
+> build · muse-ember-1.1-free
+The original session is actively driving the app right now (preparation window up, launched with the steer-era paths). Racing it would corrupt the capture — confirming who should drive before touching anything.
+[0m✗ [0mAsked 1 question failed
+[91m[1mError: [0mThis non-interactive run cannot ask the user questions, so the question was cancelled. Continue without an answer; make reasonable assumptions and state them.
+> build · muse-ember-1.1-free
+Question tool unavailable — applying the fork rule: work started pre-fork belongs to the original, which is demonstrably live. Standing down from driving; one verification look to confirm it's progressing.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; sleep 20; date '+%H:%M:%S'; ps -eo pid,etime,cmd | grep -E 'target/debug/compressO$|vite.*3001' | grep -v grep | head -4; echo ---WINDOWS; for w in $(xdotool search --name "CompressO" 2>/dev/null); do echo "win $w: $(xdotool getwindowname $w 2>/dev/null) $(xdotool getwindowgeometry $w 2>/dev/null | tr '\n' ' ')"; done; echo ---REFDIR; ls -la docs/gpui-migration/screens/before-real/ | head -8; echo ---LEDGER; tail -2 docs/gpui-migration/pm-ledger.md
+10:38:13
+ 568785       01:31 node ./node_modules/.bin/../vite/bin/vite.js --port=3001
+ 569130       01:05 src-tauri/target/debug/compressO
+---WINDOWS
+win 20971521: compressO Window 20971521   Position: 10,10 (screen: 0)   Geometry: 10x10 
+win 20973030: CompressO Window 20973030   Position: 0,0 (screen: 0)   Geometry: 1280x992 
+---REFDIR
+total 28
+drwxr-xr-x 2 niraj niraj  4096 Dec 10 10:38 .
+drwxr-xr-x 5 niraj niraj  4096 Dec 10 10:36 ..
+-rw-r--r-- 1 niraj niraj 18425 Dec 10 10:38 ref-01-main-empty.png
+---LEDGER
+
+- 10:36 — USER offered Mac access (best-form app) for UI reference. PM: not needed now — Linux vite+debug-binary capture is the correct target platform and already steered; Mac shots welcome later for preview/mac-polish states via files dropped in chat (no passwords). v31 directive issued+launched for Linux ref capture, preview OFF verified in fresh profile.
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/before-real/ref-01-main-empty.png 
+> build · muse-ember-1.1-free
+**Standing down in this fork — the original session is live and executing v31.** (Question tool unavailable in this non-interactive run; applying the fork rule: pre-fork work belongs to the original, and it is demonstrably active.)
+
+Evidence at 10:38:
+- Vite up (pid 568785, HTTP 200 on :3001) — started pre-fork by me.
+- Real app launched by the original (pid 569130, isolated `ref-run` XDG): preparation window already transitioned to the main window (1280×992 “CompressO”).
+- First reference capture written: `before-real/ref-01-main-empty.png` — valid shot of the real empty state (light theme, centered dashed dropzone, settings gear; TanStack Router dev badge visible, a dev-server artifact to note in the parity diff).
+
+Two drivers on one app/XDG/screenshot set would corrupt the capture, so this fork will not click, kill, relaunch, or write to the shared docs while the original runs. Once the original finishes (ref-* set + parity-diff + INDEX), I can verify the results independently if asked — or take over only if the original goes idle with the app/vite left running.

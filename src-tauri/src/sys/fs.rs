@@ -11,7 +11,8 @@ use crate::core::domain::{CollectedFile, FileMetadata};
 /// Create required .compressO directory if not exists.
 pub fn setup_app_data_dir(app: &mut tauri::App) -> Result<PathBuf, tauri::Error> {
     let scope = app.fs_scope();
-    let app_data_directory = app.path().app_data_dir()?;
+    let app_data_directory = crate::core::host::app_data_dir(&app.handle())
+        .ok_or_else(|| tauri::Error::AssetNotFound("app data dir".into()))?;
     scope.allow_directory(&app_data_directory, true)?;
 
     Ok(app_data_directory)
@@ -19,10 +20,8 @@ pub fn setup_app_data_dir(app: &mut tauri::App) -> Result<PathBuf, tauri::Error>
 
 /// Ensure the assets directory exists
 pub fn ensure_assets_dir(app_handle: &tauri::AppHandle) -> Result<PathBuf, String> {
-    let app_data_dir = app_handle
-        .path()
-        .app_data_dir()
-        .map_err(|err| err.to_string())?;
+    let app_data_dir = crate::core::host::app_data_dir(app_handle)
+        .ok_or_else(|| "app data dir unavailable (host resolver)".to_string())?;
 
     let assets_dir = app_data_dir.join("assets");
 

@@ -24,16 +24,33 @@ pub struct VideoImportProbe {
 }
 
 pub struct FFPROBE {
-    app: AppHandle,
+    app: Option<AppHandle>,
     owner_window: Option<String>,
 }
 
 impl FFPROBE {
     pub fn new(app: &tauri::AppHandle) -> Result<Self, String> {
         Ok(Self {
-            app: app.to_owned(),
+            app: Some(app.to_owned()),
             owner_window: None,
         })
+    }
+
+    /// Plain-host constructor (v34): tool resolution via
+    /// `tool_bundle::command_plain`; process execution via the
+    /// plain builder (no window/cancel listeners — documented).
+    pub fn new_plain() -> Result<Self, String> {
+        Ok(Self {
+            app: None,
+            owner_window: None,
+        })
+    }
+
+    fn executor_builder(&self) -> MediaProcessExecutorBuilder {
+        match &self.app {
+            Some(app) => MediaProcessExecutorBuilder::new(app.clone()),
+            None => MediaProcessExecutorBuilder::new_plain(),
+        }
     }
 
     /// Window the processes belong to (`None` by default, i.e. detached/headless), see `MediaProcessExecutorBuilder`
@@ -48,8 +65,11 @@ impl FFPROBE {
     }
 
     pub fn get_ffprobe_command(&self) -> Result<Command, String> {
-        super::tool_bundle::command(&self.app, "ffprobe")
-            .map_err(|e| format!("Failed to create ffprobe command: {}", e))
+        let result = match &self.app {
+            Some(app) => super::tool_bundle::command(app, "ffprobe"),
+            None => super::tool_bundle::command_plain("ffprobe"),
+        };
+        result.map_err(|e| format!("Failed to create ffprobe command: {}", e))
     }
 
     /// Gets video basic information (duration, dimensions, fps) using ffprobe JSON output
@@ -78,7 +98,7 @@ impl FFPROBE {
             video_path,
         ]);
 
-        let executor = MediaProcessExecutorBuilder::new(self.app.clone())
+        let executor = self.executor_builder()
             .owner_window_opt(self.owner_window.as_deref())
             .command(ffprobe_cmd)
             .build()?;
@@ -116,7 +136,7 @@ impl FFPROBE {
             video_path,
         ]);
 
-        let executor = MediaProcessExecutorBuilder::new(self.app.clone())
+        let executor = self.executor_builder()
             .owner_window_opt(self.owner_window.as_deref())
             .command(ffprobe_cmd)
             .build()?;
@@ -148,7 +168,7 @@ impl FFPROBE {
             path,
         ]);
 
-        let executor = MediaProcessExecutorBuilder::new(self.app.clone())
+        let executor = self.executor_builder()
             .owner_window_opt(self.owner_window.as_deref())
             .command(ffprobe_cmd)
             .build()?;
@@ -358,7 +378,7 @@ impl FFPROBE {
             path,
         ]);
 
-        let executor = MediaProcessExecutorBuilder::new(self.app.clone())
+        let executor = self.executor_builder()
             .owner_window_opt(self.owner_window.as_deref())
             .command(ffprobe_cmd)
             .build()?;
@@ -390,7 +410,7 @@ impl FFPROBE {
             path,
         ]);
 
-        let executor = MediaProcessExecutorBuilder::new(self.app.clone())
+        let executor = self.executor_builder()
             .owner_window_opt(self.owner_window.as_deref())
             .command(ffprobe_cmd)
             .build()?;
@@ -489,7 +509,7 @@ impl FFPROBE {
             path,
         ]);
 
-        let executor = MediaProcessExecutorBuilder::new(self.app.clone())
+        let executor = self.executor_builder()
             .owner_window_opt(self.owner_window.as_deref())
             .command(ffprobe_cmd)
             .build()?;
@@ -530,7 +550,7 @@ impl FFPROBE {
             path,
         ]);
 
-        let executor = MediaProcessExecutorBuilder::new(self.app.clone())
+        let executor = self.executor_builder()
             .owner_window_opt(self.owner_window.as_deref())
             .command(ffprobe_cmd)
             .build()?;
@@ -645,13 +665,15 @@ impl FFPROBE {
             "-v",
             "error",
             "-show_entries",
-            "chapter=id,time_base,start,end,title",
+            // chapter_tags=title: ffprobe only emits requested
+            // entries; a bare "title" entry yields nothing (v44).
+            "chapter=id,time_base,start,end:chapter_tags=title",
             "-of",
             "json",
             path,
         ]);
 
-        let executor = MediaProcessExecutorBuilder::new(self.app.clone())
+        let executor = self.executor_builder()
             .owner_window_opt(self.owner_window.as_deref())
             .command(ffprobe_cmd)
             .build()?;
@@ -681,9 +703,17 @@ impl FFPROBE {
 
                 let end = chapter.get("end").and_then(|e| e.as_f64()).unwrap_or(0.0) / 1000.0;
 
+                // ffprobe nests chapter title under tags; top-level
+                // "title" entry is usually absent (v44 fix).
                 let title = chapter
                     .get("title")
                     .and_then(|t| t.as_str())
+                    .or_else(|| {
+                        chapter
+                            .get("tags")
+                            .and_then(|t| t.get("title"))
+                            .and_then(|t| t.as_str())
+                    })
                     .map(|s| s.to_string());
 
                 result.push(Chapter {

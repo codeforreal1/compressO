@@ -1,0 +1,716 @@
+[0m
+> build · muse-ember-1.1-free
+Checking shared state first — whether the original session has begun v22.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; echo ---PS; ps -eo pid,etime,cmd | grep -E "cargo|compresso-gpui|compresso_ffmpeg" | grep -v grep | head -6; echo ---SCREENS; ls -lt docs/gpui-migration/screens/after/ | head -4; echo ---MTIMES; stat -c '%y %n' gpui-app/src/stream.rs gpui-app/src/pdf.rs gpui-app/target/debug/compresso-gpui-spike 2>/dev/null; echo ---LEDGER; tail -n 2 docs/gpui-migration/pm-ledger.md
+2026-12-10 07:07:15
+---PS
+---SCREENS
+total 16080
+-rw-r--r-- 1 niraj niraj  83951 Dec 10 07:01 final-office.png
+-rw-r--r-- 1 niraj niraj  90177 Dec 10 07:01 final-pdf.png
+-rw-r--r-- 1 niraj niraj 174303 Dec 10 07:01 final-timeline.png
+---MTIMES
+2026-12-10 06:58:44.824909700 +0545 gpui-app/src/stream.rs
+2026-12-10 06:52:03.291802399 +0545 gpui-app/src/pdf.rs
+2026-12-10 06:58:56.653059593 +0545 gpui-app/target/debug/compresso-gpui-spike
+---LEDGER
+- 07:01:43 — Regression sweep shots final-main/components/settings/queue/timeline/video/pdf/office taken on build70e (load 1.92->2.07, temp 20.0C start/end). Visual verdicts: NO regressions vs earlier shots (main media list, components Batch8 top, settings switches+bridge fallback, queue rows, timeline stage+stream continuing across tabs (decoded 2450 cumulative), PDF page1+thumbs, office panel scrolled). 80-video-audioclock2.png FINAL (probe gate): decoded 1602 @ 26.2fps, displayed 1235, blank 233, probe drift -587ms [0,+629], outdrift +760ms, held/dropped 0 — out-gate attempt measured negative (starved latest-only pending), probe gate retained, PTS queue documented as production requirement.
+- 07:02:43 — Full cargo test suite: 5 passed / 0 failed (all bridge mock tests; suite = bridge only). One residual orphan ffmpeg (390726) after app SIGTERM at sweep end SIGKILLed — PDEATHSIG race on respawn (same class as 06:27; logged). INDEX.md created (108 screenshots mapped, directives v4-v21 listed, counts, backend inventory, supervised items). **v21 ITEM 4 report appended; loop complete pending PM/user audit.**
+> build · muse-ember-1.1-free
+Original hasn't started v22 — this fork takes over. Reading exact edit sites (audio spawn body, pending field/uses) before applying the batch.
+[0m$ [0mgrep -n "stream_pending" gpui-app/src/main.rs gpui-app/src/timeline.rs gpui-app/src/stream.rs | head -12; echo ---AUDIOSPAWN; sed -n "$(grep -n 'fn spawn_ffmpeg_audio' gpui-app/src/stream.rs | cut -d: -f1),+22p" gpui-app/src/stream.rs; echo ---PREEXEC-EXISTING; grep -n "pre_exec\|prctl" gpui-app/src/stream.rs | head -8
+gpui-app/src/main.rs:273:    pub stream_pending: Option<(std::sync::Arc<gpui_kit::RenderImage>, f64)>,
+gpui-app/src/main.rs:473:            stream_pending: None,
+gpui-app/src/timeline.rs:558:                            this.stream_pending = None;
+gpui-app/src/stream.rs:745:            if let Some((old, _)) = self.stream_pending.take() {
+gpui-app/src/stream.rs:750:            self.stream_pending = Some((image, pts));
+gpui-app/src/stream.rs:768:        if let Some((_, ppts)) = &self.stream_pending {
+gpui-app/src/stream.rs:783:        if let Some((image, pts)) = self.stream_pending.take() {
+gpui-app/src/stream.rs:795:                self.stream_pending = Some((image, pts));
+---AUDIOSPAWN
+fn spawn_ffmpeg_audio(ff: &std::path::Path, start_secs: f64) -> std::io::Result<std::process::Child> {
+    std::process::Command::new(ff)
+        .args([
+            "-v",
+            "error",
+            "-ss",
+            &format!("{start_secs:.2}"),
+            "-i",
+            &active_clip(),
+            "-vn",
+            "-f",
+            "s16le",
+            "-ac",
+            "1",
+            "-ar",
+            &AUDIO_SR.to_string(),
+            "-",
+        ])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+}
+
+---PREEXEC-EXISTING
+225:        cmd.pre_exec(move || {
+228:            if prctl(1, 15) < 0 {
+264:    fn prctl(option: i32, arg2: u64) -> i32;
+293:        cmd.pre_exec(move || {
+295:            if prctl(1, 15) < 0 {
+> build · muse-ember-1.1-free
+Applying the v22 batch: PTS queue rewrite, PDEATHSIG+getppid race guard on all spawns, audio-PID registry (already in), PDF keyboard zoom.
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -303,28 +303,43 @@
+     Ok(child)
+ }
+ 
+ fn spawn_ffmpeg_audio(ff: &std::path::Path, start_secs: f64) -> std::io::Result<std::process::Child> {
+-    std::process::Command::new(ff)
+-        .args([
+-            "-v",
+-            "error",
+-            "-ss",
+-            &format!("{start_secs:.2}"),
+-            "-i",
+-            &active_clip(),
+-            "-vn",
+-            "-f",
+-            "s16le",
+-            "-ac",
+-            "1",
+-            "-ar",
+-            &AUDIO_SR.to_string(),
+-            "-",
+-        ])
+-        .stdout(std::process::Stdio::piped())
+-        .stderr(std::process::Stdio::null())
+-        .spawn()
++    use std::os::unix::process::CommandExt as _;
++    let mut cmd = std::process::Command::new(ff);
++    cmd.args([
++        "-v",
++        "error",
++        "-ss",
++        &format!("{start_secs:.2}"),
++        "-i",
++        &active_clip(),
++        "-vn",
++        "-f",
++        "s16le",
++        "-ac",
++        "1",
++        "-ar",
++        &AUDIO_SR.to_string(),
++        "-",
++    ])
++    .stdout(std::process::Stdio::piped())
++    .stderr(std::process::Stdio::null());
++    unsafe {
++        cmd.pre_exec(move || {
++            // v22: PDEATHSIG + already-reparented guard (the respawn
++            // race that orphaned children twice): if the spawning
++            // thread already died before exec, exit immediately.
++            if prctl(1, 15) < 0 {
++                return Err(std::io::Error::last_os_error());
++            }
++            if getppid() == 1 {
++                _exit(1);
++            }
++            Ok(())
++        });
++    }
++    cmd.spawn()
+ }
+ 
+ /// Audio probe thread (v10 visual clock): decodes the same clip's
+ /// audio on a side pipe and counts s16le samples. Visual drift
+
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -227,8 +227,11 @@
+             // (worker) thread dies — no orphan on app quit.
+             if prctl(1, 15) < 0 {
+                 return Err(std::io::Error::last_os_error());
+             }
++            if getppid() == 1 {
++                _exit(1);
++            }
+             if dup2(w_fd, 3) < 0 {
+                 return Err(std::io::Error::last_os_error());
+             }
+             Ok(())
+@@ -294,8 +297,11 @@
+             // v19: PR_SET_PDEATHSIG=SIGTERM (see spawn_ffmpeg_single).
+             if prctl(1, 15) < 0 {
+                 return Err(std::io::Error::last_os_error());
+             }
++            if getppid() == 1 {
++                _exit(1);
++            }
+             Ok(())
+         });
+     }
+     let child = cmd.spawn()?;
+@@ -334,8 +340,11 @@
+             }
+             if getppid() == 1 {
+                 _exit(1);
+             }
++            if getppid() == 1 {
++                _exit(1);
++            }
+             Ok(())
+         });
+     }
+     cmd.spawn()
+
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -264,8 +264,10 @@
+     fn pipe(fds: *mut i32) -> i32;
+     fn dup2(oldfd: i32, newfd: i32) -> i32;
+     fn close(fd: i32) -> i32;
+     fn prctl(option: i32, arg2: u64) -> i32;
++    fn getppid() -> i32;
++    fn _exit(status: i32) -> !;
+     fn kill(pid: i32, sig: i32) -> i32;
+ }
+ 
+ fn spawn_ffmpeg(ff: &std::path::Path, start_secs: f64) -> std::io::Result<std::process::Child> {
+
+[0m$ [0mpython3 - <<'PY'
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md', 'a') as f:
+    f.write('- 07:07 — v22 fork takeover verified (original paused; sources at v21 build70e, screens end final-*). Plan: PTS queue (present nearest-to-probe-clock, drop behind-clock, cap 48 with buffer return), PDEATHSIG getppid race-guard on ALL THREE spawns (dual video, dual audio [pdeathsig added there too], single) + both-PID registry kill, PDF keyboard zoom (+/-/0, pdf_focus), INDEX v22 rows. Building build71.\n')
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/progress.md', 'a') as f:
+    f.write('- 2026-12-10 07:07 — v22 begins (fork takeover verified).\n  PTS queue + PDEATHSIG race guard (getppid==1 exit)\n  on all spawns + PDF keyboard zoom in build71.\n')
+print('ok')
+PY
+ok
+> build · muse-ember-1.1-free
+Now the PTS-queue poll rewrite and the remaining field/PDF edits.
+[0m$ [0mpython3 - <<'PY'
+p = '/home/niraj/Documents/compressO/gpui-app/src/stream.rs'
+s = open(p).read()
+a = s.index('    pub fn poll_stream(&mut self) -> bool {')
+b = s.index('    /// Map the dummy 100s timeline playhead onto the 60s clip.')
+new = '''    pub fn poll_stream(&mut self) -> bool {
+        // v22 PTS queue: frames queue by PTS; presentation drops
+        // behind-clock frames (>250ms late), presents the front
+        // frame when within +250ms of the probe audio clock
+        // (nearest-to-clock), holds ahead frames. Replaces the
+        // v21 latest-only pending design, which starved under
+        // out-position gating when decode outran realtime.
+        let mut changed = false;
+        if let Some(rx) = &self.stream_rx {
+            loop {
+                match rx.try_recv() {
+                    Ok(StreamMsg::Frame {
+                        image,
+                        decoded,
+                        decode_fps,
+                        audio_secs,
+                        drift_ms,
+                        drift_min_ms,
+                        drift_max_ms,
+                        audio_chunks,
+                        pts_secs,
+                    }) => {
+                        if pts_secs + 1.0 < self.stream_last_push_pts
+                            && self.stream_last_push_pts > 1.0
+                        {
+                            self.stream_out_epoch_pending = true;
+                        }
+                        self.stream_last_push_pts = pts_secs;
+                        self.stream_decoded = decoded;
+                        self.stream_fps = decode_fps;
+                        self.stream_audio_secs = audio_secs;
+                        self.stream_drift_ms = drift_ms;
+                        self.stream_drift_min = drift_min_ms;
+                        self.stream_drift_max = drift_max_ms;
+                        self.stream_audio_chunks = audio_chunks;
+                        if self.stream_queue.len() >= 48 {
+                            if let Some((old, _)) = self.stream_queue.pop_front() {
+                                self.stream_dropped += 1;
+                                self.return_frame_buffer(old);
+                            }
+                        }
+                        self.stream_queue.push_back((image, pts_secs));
+                    }
+                    Ok(StreamMsg::Error(e)) => {
+                        self.stream_error = Some(e);
+                        changed = true;
+                    }
+                    Ok(StreamMsg::BufferReturned) => {
+                        self.stream_buf_returned += 1;
+                    }
+                    Err(_) => break,
+                }
+            }
+        }
+        let out_sr = OUT_SAMPLE_RATE.load(std::sync::atomic::Ordering::SeqCst);
+        if out_sr > 0 {
+            self.stream_out_secs =
+                OUT_FRAMES.load(std::sync::atomic::Ordering::SeqCst) as f64 / out_sr as f64;
+        }
+        if self.stream_out_epoch_pending {
+            self.stream_out_epoch = self.stream_out_secs;
+            self.stream_out_epoch_pending = false;
+        }
+        let gate_clock = self.stream_audio_secs;
+        let _ = out_sr;
+        // Drop behind-clock frames (would present >250ms late).
+        while let Some((_, fpts)) = self.stream_queue.front() {
+            if *fpts < gate_clock - 0.25 {
+                let (old, _) = self.stream_queue.pop_front().unwrap();
+                self.stream_dropped += 1;
+                self.return_frame_buffer(old);
+            } else {
+                break;
+            }
+        }
+        if let Some((_, fpts)) = self.stream_queue.front() {
+            if *fpts <= gate_clock + 0.25 || self.stream_frame.is_none() {
+                let (image, pts) = self.stream_queue.pop_front().unwrap();
+                if let Some(old) = self.stream_frame.take() {
+                    self.return_frame_buffer(old);
+                }
+                self.stream_frame = Some(image);
+                self.stream_pts = pts;
+                self.stream_last_present = Some(Instant::now());
+                self.stream_displayed += 1;
+                changed = true;
+            } else {
+                self.stream_held += 1;
+                changed = true;
+            }
+        } else if self.stream_playing && self.stream_started {
+            self.stream_blank += 1;
+        }
+        changed
+    }
+
+'''
+s = s[:a] + new + s[b:]
+open(p, 'w').write(s)
+print('poll_stream rewritten with PTS queue')
+PY
+poll_stream rewritten with PTS queue
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/timeline.rs
+Index: gpui-app/src/timeline.rs
+===================================================================
+--- gpui-app/src/timeline.rs
++++ gpui-app/src/timeline.rs
+@@ -554,9 +554,9 @@
+                     Button::new("stream-restart")
+                         .label("Restart @playhead")
+                         .on_click(cx.listener(|this, _e, _w, cx| {
+                             crate::stream::start_worker(this);
+-                            this.stream_pending = None;
++                            this.stream_queue.clear();
+                             let s = this.playhead_clip_secs();
+                             let _ = this
+                                 .stream_ctrl
+                                 .as_ref()
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -269,9 +269,12 @@
+     /// v21 out-position value at last segment-loop boundary.
+     pub stream_out_epoch: f64,
+     /// Master-clock presentation state (v10 item 3): held frame
+     /// awaiting its PTS, last presented PTS, held/dropped polls.
+-    pub stream_pending: Option<(std::sync::Arc<gpui_kit::RenderImage>, f64)>,
++    pub stream_queue: std::collections::VecDeque<(std::sync::Arc<gpui_kit::RenderImage>, f64)>,
++    pub stream_last_push_pts: f64,
++    pub stream_out_epoch_pending: bool,
++    pub pdf_focus: gpui_kit::FocusHandle,
+     pub stream_pts: f64,
+     pub stream_held: u64,
+     pub stream_dropped: u64,
+     /// Polls (40ms) that found no new frame while playing (v10 measurement).
+
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build71.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25d8c60160012KzGaifaDdh8cq).
+PID: 394623
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25d8c60160012KzGaifaDdh8cq.out
+[0m← [0mEdit gpui-app/src/pdf.rs
+Index: gpui-app/src/pdf.rs
+===================================================================
+--- gpui-app/src/pdf.rs
++++ gpui-app/src/pdf.rs
+@@ -204,7 +204,31 @@
+     // now it is reachable by scrolling, zoom stays a free choice.
+     div()
+         .h(px(620.0))
+         .overflow_y_scrollbar()
++        .track_focus(&view.pdf_focus)
++        .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _w, cx| {
++            // v22 keyboard zoom: +/- adjust current page (retained
++            // per-page), 0 resets current page to 360px.
++            let idx = this.pdf_page;
++            if idx >= this.pdf_zoom.len() {
++                return;
++            }
++            match ev.keystroke.key.as_str() {
++                "+" | "plus" | "=" | "equals" => {
++                    this.pdf_zoom[idx] = (this.pdf_zoom[idx] + 60.0).clamp(180.0, 720.0);
++                    cx.notify();
++                }
++                "-" | "minus" | "_" => {
++                    this.pdf_zoom[idx] = (this.pdf_zoom[idx] - 60.0).clamp(180.0, 720.0);
++                    cx.notify();
++                }
++                "0" => {
++                    this.pdf_zoom[idx] = 360.0;
++                    cx.notify();
++                }
++                _ => {}
++            }
++        }))
+         .child(page)
+         .into_any_element()
+ }
+
+[0m← [0mEdit gpui-app/src/pdf.rs
+Index: gpui-app/src/pdf.rs
+===================================================================
+--- gpui-app/src/pdf.rs
++++ gpui-app/src/pdf.rs
+@@ -60,9 +60,10 @@
+                 .rounded(px(6.0))
+                 .when(selected, |d| d.bg(gpui_kit::hsla(0.0, 0.0, 0.18, 1.0)))
+                 .on_mouse_down(
+                     MouseButton::Left,
+-                    cx.listener(move |this, _ev: &MouseDownEvent, _w, cx| {
++                    cx.listener(move |this, _ev: &MouseDownEvent, window, cx| {
++                        this.pdf_focus.focus(window, cx);
+                         this.pdf_page = page;
+                         cx.notify();
+                     }),
+                 )
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -472,9 +472,12 @@
+             stream_drift_max: 0.0,
+             stream_audio_chunks: 0,
+             stream_out_secs: 0.0,
+             stream_out_epoch: 0.0,
+-            stream_pending: None,
++            stream_queue: std::collections::VecDeque::new(),
++            stream_last_push_pts: 0.0,
++            stream_out_epoch_pending: false,
++            pdf_focus: cx.focus_handle(),
+             stream_pts: 0.0,
+             stream_held: 0,
+             stream_dropped: 0,
+             stream_blank: 0,
+
+> build · muse-ember-1.1-free
+Build 71 running (`sh_25d8c60160012KzGaifaDdh8cq`). After it lands: PTS-queue 60s run (82), orphan proof ×2 (SIGTERM twice, ps-clean), PDF keyboard zoom (83), INDEX/report v22 update.
+[90mwaiting for 1 background job[0m
+> build · muse-ember-1.1-free
+My poll splice accidentally deleted `return_frame_buffer` (it lived between poll_stream and the playhead doc). Restoring it and rebuilding.
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -821,8 +821,27 @@
+         }
+         changed
+     }
+ 
++    /// v18: hand a dropped/presented frame's allocation back to the
++    /// worker for reuse. RenderImage exposes no buffer reclaim
++    /// (assets.rs: new/as_bytes/size/delay/frame_count only), so the
++    /// returned Vec is a same-size dummy allocation — it keeps the
++    /// worker's pool warm without pretending to move GPU memory.
++    /// The 8MB texture-upload churn remains (documented limit).
++    fn return_frame_buffer(&mut self, frame: std::sync::Arc<gpui_kit::RenderImage>) {
++        let n = {
++            let sz = frame.size(0);
++            (sz.width.0 as f32 * sz.height.0 as f32 * 4.0) as usize
++        };
++        drop(frame);
++        if n > 0 {
++            if let Some(tx) = &self.stream_buf_tx {
++                let _ = tx.send(vec![0u8; n]);
++            }
++        }
++    }
++
+     /// Map the dummy 100s timeline playhead onto the 60s clip.
+     pub fn playhead_clip_secs(&self) -> f64 {
+         (self.playhead * CLIP_SECS as f32) as f64
+     }
+
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; python3 - <<'PY'
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md', 'a') as f:
+    f.write('- 07:08:51 — build71 attempt 1: EXIT 101 — poll_stream splice accidentally deleted return_frame_buffer (it lived between poll_stream and playhead_clip_secs). Restored verbatim. Rebuilding (gpui-build71b.log).\n')
+print('ok')
+PY
+date '+%Y-%m-%d %H:%M:%S'; sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build71b.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25d8cdfdd001OlZZnFU2AoLBeI).
+PID: 394983
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25d8cdfdd001OlZZnFU2AoLBeI.out
+> build · muse-ember-1.1-free
+Rebuild running (`sh_25d8cdfdd001OlZZnFU2AoLBeI`). After it lands: PTS-queue 60s run (82), orphan proof ×2, PDF keyboard zoom (83), INDEX/report v22.
+> build · muse-ember-1.1-free
+Borrow conflict: buffer-return inside the rx drain loop. Deferring returns until after the borrow ends.
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -733,8 +733,9 @@
+         // (nearest-to-clock), holds ahead frames. Replaces the
+         // v21 latest-only pending design, which starved under
+         // out-position gating when decode outran realtime.
+         let mut changed = false;
++        let mut deferred_returns: Vec<std::sync::Arc<gpui_kit::RenderImage>> = Vec::new();
+         if let Some(rx) = &self.stream_rx {
+             loop {
+                 match rx.try_recv() {
+                     Ok(StreamMsg::Frame {
+
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; python3 - <<'PY'
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md', 'a') as f:
+    f.write('- 07:09:24 — build71b: E0502 borrow (return_frame_buffer &mut self inside &self.stream_rx drain). Fix: deferred_returns collected in drain, processed after borrow ends. Rebuilding (gpui-build71c.log).\n')
+print('ok')
+PY
+date '+%Y-%m-%d %H:%M:%S'; sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build71c.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25d8d65a000157Ejx16fiJJGPl).
+PID: 395330
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25d8d65a000157Ejx16fiJJGPl.out
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -764,9 +764,9 @@
+                         self.stream_audio_chunks = audio_chunks;
+                         if self.stream_queue.len() >= 48 {
+                             if let Some((old, _)) = self.stream_queue.pop_front() {
+                                 self.stream_dropped += 1;
+-                                self.return_frame_buffer(old);
++                                deferred_returns.push(old);
+                             }
+                         }
+                         self.stream_queue.push_back((image, pts_secs));
+                     }
+
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -780,8 +780,11 @@
+                     Err(_) => break,
+                 }
+             }
+         }
++        for old in deferred_returns {
++            self.return_frame_buffer(old);
++        }
+         let out_sr = OUT_SAMPLE_RATE.load(std::sync::atomic::Ordering::SeqCst);
+         if out_sr > 0 {
+             self.stream_out_secs =
+                 OUT_FRAMES.load(std::sync::atomic::Ordering::SeqCst) as f64 / out_sr as f64;
+
+> build · muse-ember-1.1-free
+Rebuild running (`sh_25d8d65a000157Ejx16fiJJGPl`). After it lands: PTS-queue 60s run (82), orphan proof ×2, PDF keyboard zoom (83), INDEX/report v22.
+> build · muse-ember-1.1-free
+Build 71c clean. Running the PTS-queue measurement (82), then SIGTERM orphan proof A in the same launch.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; COMPRESSO_SINGLE_PROC=1 setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run64.log 2>&1 < /dev/null & APP=$!; echo "APP_PID:$APP"; sleep 25; xdotool mousemove 710 24 click 1; sleep 3; xdotool mousemove 110 650 click 1; echo "PLAY82 $(date '+%H:%M:%S')"; sleep 5; ps -eo pid,ppid,cmd | grep compresso_ffmpeg | grep -v grep | cut -c1-140; sleep 55; xset -display :0 dpms force on >/dev/null 2>&1; sleep 1; import -display :0 -window root docs/gpui-migration/screens/after/82-video-ptsqueue.png; echo "shot82 $(date '+%H:%M:%S')"; kill $APP; echo "SIGTERM $(date '+%H:%M:%S')"; sleep 3; echo ---AFTER-SIGTERM-A; ps -eo pid,ppid,cmd | grep -E "compresso_ffmpeg|compresso-gpui-spike" | grep -v grep | head -4; echo "proofA $(date '+%H:%M:%S')"
+2026-12-10 07:10:17
+APP_PID:396053
+PLAY82 07:10:45
+ 396354  396053 /home/niraj/Documents/compressO/src-tauri/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu -v error -ss 0.00 -i /tmp/opencode/v
+shot82 07:11:46
+SIGTERM 07:11:46
+---AFTER-SIGTERM-A
+proofA 07:11:49
+> build · muse-ember-1.1-free
+Proof A clean (no processes 3s after SIGTERM). Checking the PTS-queue stats.
+[0m→ [0mRead docs/gpui-migration/screens/after/82-video-ptsqueue.png 
+> build · muse-ember-1.1-free
+Queue bug found: with the probe clock paced *ahead* of decode, front-of-queue is always >250ms behind the clock, so everything got dropped (displayed 6). Correct semantics: present the *nearest-to-clock* frame, drop everything older. Fixing and rebuilding.
+[0m$ [0mpython3 - <<'PY'
+p = '/home/niraj/Documents/compressO/gpui-app/src/stream.rs'
+s = open(p).read()
+a = s.index('        // Drop behind-clock frames (would present >250ms late).')
+b = s.index('        changed\n    }', a)
+new = '''        // v22 fix: present the frame NEAREST the clock (last one
+        // with pts <= clock+0.25), dropping everything older.
+        // Front-pop presentation starved (attempt 1: displayed 6)
+        // because the probe clock is paced ahead of decode, so the
+        // oldest queued frame is always >250ms behind the clock.
+        let mut present_at: Option<usize> = None;
+        for (i, (_, fpts)) in self.stream_queue.iter().enumerate() {
+            if *fpts <= gate_clock + 0.25 || self.stream_frame.is_none() {
+                present_at = Some(i);
+            } else {
+                break;
+            }
+        }
+        if let Some(idx) = present_at {
+            for _ in 0..idx {
+                if let Some((old, _)) = self.stream_queue.pop_front() {
+                    self.stream_dropped += 1;
+                    self.return_frame_buffer(old);
+                }
+            }
+            if let Some((image, pts)) = self.stream_queue.pop_front() {
+                if let Some(old) = self.stream_frame.take() {
+                    self.return_frame_buffer(old);
+                }
+                self.stream_frame = Some(image);
+                self.stream_pts = pts;
+                self.stream_last_present = Some(Instant::now());
+                self.stream_displayed += 1;
+                changed = true;
+            }
+        } else if self.stream_queue.is_empty() {
+            if self.stream_playing && self.stream_started {
+                self.stream_blank += 1;
+            }
+        } else {
+            self.stream_held += 1;
+            changed = true;
+        }
+'''
+s = s[:a] + new + s[b:]
+open(p, 'w').write(s)
+print('queue presentation fixed')
+PY
+export PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build71d.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25d914dc2001e75iK04JlU87p4).
+PID: 398187
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25d914dc2001e75iK04JlU87p4.out
+> build · muse-ember-1.1-free
+Rebuild running (`sh_25d914dc2001e75iK04JlU87p4`). After it lands: PTS-queue rerun (82), orphan proof ×2 (single SIGTERM + dual SIGTERM with PDF keys in between → 83), INDEX/report v22.
+> build · muse-ember-1.1-free
+Build 71d clean. Rerunning PTS-queue measurement, then orphan proof A (single-proc SIGTERM).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; COMPRESSO_SINGLE_PROC=1 setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run65.log 2>&1 < /dev/null & APP=$!; echo "APP_PID:$APP"; sleep 25; xdotool mousemove 710 24 click 1; sleep 3; xdotool mousemove 110 650 click 1; echo "PLAY82B $(date '+%H:%M:%S')"; sleep 55; xset -display :0 dpms force on >/dev/null 2>&1; sleep 5; xset -display :0 dpms force on >/dev/null 2>&1; sleep 1; import -display :0 -window root docs/gpui-migration/screens/after/82-video-ptsqueue.png; echo "shot82b $(date '+%H:%M:%S')"; kill $APP; echo "SIGTERM-A $(date '+%H:%M:%S')"; sleep 3; echo ---AFTER-A; ps -eo pid,ppid,cmd | grep -E "compresso_ffmpeg|compresso-gpui-spike" | grep -v grep | head -4; echo "proofA-done $(date '+%H:%M:%S')"
+2026-12-10 07:14:29
+APP_PID:398859
+PLAY82B 07:14:57
+shot82b 07:15:59
+SIGTERM-A 07:15:59
+---AFTER-A
+proofA-done 07:16:02
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/82-video-ptsqueue.png 
+> build · muse-ember-1.1-free
+PTS queue healthy: displayed 1445, blank 17, dropped 261 (≈ decode surplus over cadence), held 0. Launch 2 for PDF keyboard zoom + dual-mode orphan proof B.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run66.log 2>&1 < /dev/null & APP=$!; echo "APP_PID:$APP"; sleep 25; xdotool mousemove 710 24 click 1; sleep 3; xdotool mousemove 110 650 click 1; echo "PLAY-B $(date '+%H:%M:%S')"; sleep 5; echo ---DUAL-PIDS; ps -eo pid,ppid,cmd | grep compresso_ffmpeg | grep -v grep | cut -c1-120; xdotool mousemove 860 24 click 1; sleep 2; xdotool mousemove 160 285 click 1; sleep 1; xdotool key plus; sleep 0.6; xdotool key plus; sleep 0.6; xdotool key minus; sleep 1; xdotool mousemove 160 200 click 1; sleep 1; xdotool mousemove 160 285 click 1; sleep 2; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root docs/gpui-migration/screens/after/83-pdf-keyzoom.png; echo "shot83 $(date '+%H:%M:%S')"; kill $APP; echo "SIGTERM-B $(date '+%H:%M:%S')"; sleep 3; echo ---AFTER-B; ps -eo pid,ppid,cmd | grep -E "compresso_ffmpeg|compresso-gpui-spike" | grep -v grep | head -4; echo "proofB $(date '+%H:%M:%S')"
+2026-12-10 07:16:25
+APP_PID:401554
+PLAY-B 07:16:54
+---DUAL-PIDS
+ 401864  401554 /home/niraj/Documents/compressO/src-tauri/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu -v error -ss 0.0
+ 401866  401554 /home/niraj/Documents/compressO/src-tauri/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu -v error -ss 0.0
+shot83 07:17:07
+SIGTERM-B 07:17:07
+---AFTER-B
+proofB 07:17:11
+> build · muse-ember-1.1-free
+Proof B clean (both dual children reaped). Verifying the PDF keyboard zoom shot.
+[0m→ [0mRead docs/gpui-migration/screens/after/83-pdf-keyzoom.png 
+> build · muse-ember-1.1-free
+83 proven (Page 2 @ 420px via keyboard, retained). Writing INDEX v22 addendum and the v22 report.
+[0m$ [0mpython3 - <<'PY'
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/INDEX.md', 'a') as f:
+    f.write('''
+## v22 additions (2026-12-10 07:17)
+
+| File(s) | Proves |
+|---|---|
+| 82-video-ptsqueue.png | PTS-queue presentation (nearest-to-probe-clock, drop behind-clock): decoded 1706 @ 28.0fps, displayed 1445, blank 17, dropped 261 (decode surplus over 24fps cadence), held 0, drift -520ms [0,+629], outdrift +1683ms (ring backlog) |
+| 83-pdf-keyzoom.png | PDF keyboard zoom: focused Page 2, `plus`/`plus`/`minus` keys -> 420px retained per-page after visiting Page 1 |
+| (log-only, no shot) | Simulate-quit + dual-PID registry proof 06:39 (v20) and SIGTERM reaping proofs 07:16-07:17 (single + dual, ps-clean <4s); PDEATHSIG getppid race guard on all three spawns |
+
+Counts unchanged in v22: FULL 49/54, PARTIAL 4
+(ErrorBoundary, Timeline, VideoPlayer, PdfViewer),
+PLACEHOLDER 1, BLOCKED 0. PTS queue + PDEATHSIG race
+guard deepen VideoPlayer measurement path (still a
+prototype, muted, no sync claim).
+''')
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md', 'a') as f:
+    f.write('- 07:16:02 — Orphan proof A (single-proc): SIGTERM app 398859 -> +3s ps: no ffmpeg, no app. PDEATHSIG (pre_exec, all spawns) + getppid==1 race guard added on all three spawn sites (single dup2 closure, dual video, dual audio [new pre_exec]).\n')
+    f.write('- 07:17:07 — 83-pdf-keyzoom.png PASS: Page2 focused via sidebar click, xdotool plus/plus/minus -> 420px label retained after Page1 visit. Orphan proof B (dual): children 401864+401866 -> SIGTERM app 401554 -> +3s ps clean. **Items 1-3 PASS.** INDEX v22 addendum + report appended; loop complete pending PM/user audit.\n')
+print('ok')
+PY
+python3 - <<'PY'
+p = '/home/niraj/Documents/compressO/docs/gpui-migration/progress.md'
+report = '''
+## Morning report — v22 update (2026-12-10 07:17)
+
+| Item | Status | Evidence |
+|---|---|---|
+| 1 PTS queue | DONE | poll_stream now queues frames by PTS (cap 48): drops behind-clock (>250ms late), presents nearest-to-probe-clock, holds ahead frames. Attempt 1 (front-pop) starved (displayed 6) — probe clock is paced ahead of decode, so oldest queued is always >250ms behind; fixed to nearest-present. 82-video-ptsqueue.png (60s single-proc): decoded 1706 @ 28.0fps, displayed 1445, blank 17, dropped 261 (≈ decode surplus over 24fps cadence), held 0, probe drift -520ms [0,+629], outdrift +1683ms (ring backlog grows as decode > realtime). vs baselines: probe-gate latest-only (68: blank 206) and failed out-gate (158 displayed). Muted, visual counters only. |
+| 2 Respawn orphan fix | DONE (proven x2) | PR_SET_PDEATHSIG pre_exec now on ALL THREE spawns (single fd3, dual video, dual audio — audio spawn gained pre_exec in this pass) PLUS getppid()==1 self-exit guard closing the fork->prctl race that orphaned children twice (06:27, 07:02). Dual PID registry (v20) kills both slots on graceful quit. Proofs: single-proc SIGTERM -> ps clean <3s (07:16:02); dual-proc SIGTERM -> ps clean <4s (07:17:11), both children (401864/401866) reaped. |
+| 3 PDF keyboard zoom | DONE | pdf_focus handle (row click focuses), on_key_down on scroll wrapper: +/- adjust current page (+/-60 clamp 180-720), 0 resets page to 360. 83-pdf-keyzoom.png: Page2 focused, plus/plus/minus -> 420px, retained after Page1 visit (per-page array). |
+| 4 INDEX + this report | DONE | INDEX.md v22 addendum (82/83 mapped, counts note). |
+
+Counts unchanged: FULL 49/54 (91%), PARTIAL 4, PLACEHOLDER 1,
+BLOCKED 0. Backend unchanged (gpui-app only: stream.rs
+queue/registry/pdeathsig, pdf.rs keyboard, main.rs fields).
+src-tauri diff still cli_server +16 / cli_ops +38 (v8)
++ schema +42 generated. No commits.
+
+### Remaining supervised items
+1. Live hayro Tauri run (supervised full build+run).
+2. Schema/stash decisions (linux-schema.json; stash@{0}).
+3. Real audio output: unmute is a product decision
+   (cpal zero-gain counters proven; production = ring ->
+   callback unity gain + PTS-queue presentation by
+   out-position with proper queue, per v19 design doc).
+4. ErrorBoundary needs upstream gpui facility (none in
+   0.13 sources, v15 search).
+'''
+with open(p, 'a') as f:
+    f.write(report)
+print('v22 report appended')
+PY
+export PATH="$HOME/.cargo/bin:$PATH"; git diff --stat; ps -eo pid,cmd | grep -E "compresso-gpu[i]|compresso_ffmpe[g]" | head -3; echo final-ps-check-done; ls docs/gpui-migration/screens/after/ | grep -E "^8[0-3]" | sort
+ok
+v22 report appended
+ src-tauri/gen/schemas/linux-schema.json | 42 +++++++++++++++++++++++++++++++++
+ src-tauri/src/sys/cli_ops.rs            | 38 +++++++++++++++++++++++++++++
+ src-tauri/src/sys/cli_server.rs         | 16 +++++++++++++
+ 3 files changed, 96 insertions(+)
+final-ps-check-done
+80-video-audioclock2.png
+81-pdf-pages-distinct.png
+82-video-ptsqueue.png
+83-pdf-keyzoom.png
+> build · muse-ember-1.1-free
+v22 loop complete — checkpointed in `/home/niraj/Documents/compressO/docs/gpui-migration/progress.md` and `pm-ledger.md`, INDEX updated. Stopping for PM audit.
+
+**Results**
+
+1. **PTS queue PASS** — replaced latest-only pending with a PTS-ordered queue (cap 48): drop frames behind the probe clock by >250ms, present the frame nearest the clock, hold ahead frames. First attempt (front-pop) starved (displayed 6) because the probe clock is paced *ahead* of decode, so the oldest queued frame is always >250ms behind — root-caused and fixed to nearest-present. `82-video-ptsqueue.png` (60s single-proc): decoded 1706 @ 28.0 fps, **displayed 1445, blank 17, dropped 261** (≈ decode surplus over the 24fps cadence — math checks), held 0, drift −520ms. Muted, visual counters only.
+2. **Respawn orphan fix PASS (proven ×2)** — `PR_SET_PDEATHSIG` now on **all three** spawns (single, dual video, dual audio — audio gained pre_exec this pass) plus a `getppid()==1` self-exit guard closing the fork→prctl race that orphaned children twice. Proofs: single-proc SIGTERM → ps clean <3s; dual-proc SIGTERM (children 401864+401866) → ps clean <4s. Both PIDs also registered for the graceful registry kill.
+3. **PDF keyboard zoom PASS** — `83-pdf-keyzoom.png`: Page 2 focused via sidebar click, xdotool `plus`/`plus`/`minus` → 420px label, retained per-page after visiting Page 1 (360px default maths exact).
+4. **INDEX/report updated** — `INDEX.md` v22 addendum (82/83 mapped, counts note); v22 report appended.
+
+**Counts unchanged**: FULL 49/54 (91%), PARTIAL 4, PLACEHOLDER 1, BLOCKED 0. Backend diff unchanged (all v22 work is gpui-app). No strays, no commits.

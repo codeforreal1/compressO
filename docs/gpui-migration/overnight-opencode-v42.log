@@ -1,0 +1,2741 @@
+[0m
+> build · muse-ember-1.1-free
+v42 received. Checking shared state first (v41 landed in the original — backend supervision, INDEX 169+32), plus the trim contract, before any coding.
+[0m$ [0mdate '+%H:%M:%S'; tail -4 /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md | cut -c1-220; echo ---; ls /home/niraj/Documents/compressO/docs/gpui-migration/screens/after/ | grep -E "98-|99-|100-|101-"; ps -eo pid,etime,cmd | grep -E 'compresso|vite' | grep -v grep | head -5; echo ---; grep -rn "ensure_backend\|self-spawn\|self_spawn" gpui-app/src/*.rs | head -8; echo ---; grep -rn "trim" src/contract/*.ts | head -15; grep -rn "trim_start\|trimStart" src-tauri/src/core/*.rs src/types/*.ts | head -15
+13:49:27
+- 13:42 — v41 proof attempt 2 FAILED differently (logged): holder fix held (no self-quit log) but backend died silently right after probe fetches — PDEATHSIG parent is the SPAWNING (probe) thread; probe thread exited
+- 13:46 — v41 items 1+2 DONE (98-lifecycle.png): gpui-app ensure_backend() in startup probe — hello-probe (first stream kept as HOLDER so --background backend cannot auto-quit on probe disconnect), else spawn exe-rel
+- 13:47 — v41 item 3 DONE: gpui cargo test 5/5; backend plain tests 5/5; INDEX v41 section + 169 header, 0-missing (169+32); HANDOVER v41 block (lifecycle behavior + deb-lacks-backend gap); PACKAGING.md v41 addendum; R
+- 13:49 — PM LIGHT CHECK RELAUNCH: v41 COMPLETE verified (98-lifecycle self-spawn+SIGTERM reap ps-clean, holder+PDEATHSIG+parked-thread fixes logged; sweep#5 tests 5/5+5/5 INDEX 169+32; gap: deb lacks backend binary). 
+---
+100-main-thumbs.png
+101-main-playback.png
+98-imageviewer-reset.png
+98-lifecycle.png
+99-stream-dummyvideo.png
+   9429    15:08:37 compresso mcp
+---
+gpui-app/src/bridge.rs:1224:pub fn ensure_backend(sock: &std::path::Path) -> String {
+gpui-app/src/bridge.rs:1349:    let lifecycle = ensure_backend(&path);
+gpui-app/src/main.rs:509:            // ensure_backend; PR_SET_PDEATHSIG ties the backend
+---
+src/contract/translate.ts:698:  const name = contract.name?.trim() || 'Preset'
+src/contract/translate.ts:748:    if (typeof raw === 'string' && raw.trim().length > 0) {
+src/contract/translate.ts:749:      tags[key] = raw.trim()
+src/contract/translate.ts:856:    config.customThumbnailPath?.trim()
+src/contract/translate.ts:857:      ? config.customThumbnailPath.trim()
+src/contract/translate.ts:865:          .filter((s) => !!s.subtitlePath?.trim())
+src/contract/translate.ts:867:            path: s.subtitlePath!.trim(),
+src/contract/translate.ts:869:            title: s.title?.trim() || null,
+src/contract/validate.ts:507:      const trimmed = raw.trim()
+src/contract/validate.ts:508:      if (trimmed.length > 0) {
+src/contract/validate.ts:509:        tags[key] = trimmed
+src/contract/validate.ts:592:        if (typeof entry.path !== 'string' || entry.path.trim().length === 0) {
+src/contract/validate.ts:601:        const trimmedPath = entry.path.trim()
+src/contract/validate.ts:602:        if (!isAbsolutePath(trimmedPath)) {
+src/contract/validate.ts:610:          const ext = getExtensionLower(trimmedPath)
+src-tauri/src/core/document.rs:2304:    let trimmed = ext.trim().trim_start_matches('.').to_ascii_lowercase();
+src-tauri/src/core/ooxml.rs:27:        ext.trim().trim_start_matches('.').to_ascii_lowercase().as_str(),
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rn "struct VideoCompressionConfig" src-tauri/src/ | head -2; grep -rln "trim_start\|trimStart\|start_seconds\|trimMs" src-tauri/src/core/ src/contract/ src/types/ 2>/dev/null | head -8; echo ---; grep -rn "trim" src/types/app.ts src/types/compression.ts 2>/dev/null | head -20; echo ---; ls src/contract/
+src-tauri/src/core/domain.rs:169:pub struct VideoCompressionConfig {
+src-tauri/src/core/session.rs
+src-tauri/src/core/document.rs
+src-tauri/src/core/domain.rs
+src-tauri/src/core/ffmpeg.rs
+src-tauri/src/core/ooxml.rs
+---
+src/types/app.ts:119:  trimConfig?: TimelineAction[]
+src/types/app.ts:179:   * settings that apply to audio (format, quality, trim, speed, audio, metadata)
+src/types/compression.ts:553:  trimSegments?: VideoTrimSegment[] | null
+src/types/compression.ts:666:  const normalized = ext.trim().replace(/^\./, '').toLowerCase()
+src/types/compression.ts:674:  return ext.trim().replace(/^\./, '').toLowerCase() === 'pdf'
+src/types/compression.ts:679:  const normalized = ext.trim().replace(/^\./, '').toLowerCase()
+---
+index.ts
+patch.ts
+spec.ts
+translate.ts
+types.ts
+validate.ts
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '169,260p' src-tauri/src/core/domain.rs; echo ===; sed -n '540,575p' src/types/compression.ts; echo ===; grep -n "trim" src/contract/spec.ts src/contract/types.ts | head -20
+pub struct VideoCompressionConfig {
+    pub video_id: String,
+    pub video_path: String,
+    pub convert_to_extension: String,
+    pub preset_name: Option<String>,
+    pub audio_config: AudioConfig,
+    pub quality: u16,
+    pub dimensions: Option<(f64, f64)>,
+    pub fps: Option<String>,
+    pub video_codec: Option<String>,
+    pub transform_history: Option<MediaTransformHistory>,
+    pub strip_metadata: Option<bool>,
+    pub metadata_config: Option<MediaMetadataConfig>,
+    pub custom_thumbnail_path: Option<String>,
+    pub should_enable_custom_thumbnail: Option<bool>,
+    pub trim_segments: Option<Vec<VideoTrimSegment>>,
+    pub subtitles_config: Option<SubtitlesConfig>,
+    pub speed: Option<f32>,
+    /// Compresses to (just under) a file size instead of a quality, see `TargetSize`
+    pub target_size: Option<TargetSize>,
+    /// HDR Boost or Remove HDR, applied when it matches the source (see `video_dynamic_range`)
+    #[serde(default)]
+    pub dynamic_range: Option<super::image_dynamic_range::ImageDynamicRangeConfig>,
+    /// Encodes on the graphics card or not, whatever the setting is (e.g. chosen on the command
+    /// line); `None` follows the setting
+    #[serde(default)]
+    pub use_hardware_acceleration: Option<bool>,
+    /// Maximum CPU threads for CPU encoding (`None` follows global limit, `0` uses all threads)
+    #[serde(default)]
+    pub cpu_threads: Option<usize>,
+    /// Splits the compressed video into clips of this length, after compressing it
+    #[serde(default)]
+    pub clips: Option<VideoClipsConfig>,
+}
+
+/// Splits a compressed video into clips of `duration_seconds`
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoClipsConfig {
+    pub duration_seconds: f64,
+}
+
+/// A file size for video or audio-only output. The frontend budgets its bitrate from the output
+/// duration; measured attempts refine that bitrate while preserving the selected format and codec.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct TargetSize {
+    pub size_in_bytes: u64,
+    /// The video's average bitrate, in kbit/s
+    pub video_bitrate: u32,
+    /// Audio-only output bitrate in kbit/s; the video bitrate is unused.
+    #[serde(default)]
+    pub audio_bitrate: Option<u32>,
+    /// Encodes again (when the size was missed) on the CPU, not the graphics card
+    #[serde(default)]
+    pub retry_on_cpu: bool,
+    /// Encoded at its quality first (its estimated size fits), & at the bitrate only when that
+    /// came out larger
+    #[serde(default)]
+    pub quality_first: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct MediaMetadataConfig {
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    pub album: Option<String>,
+    pub year: Option<String>,
+    pub comment: Option<String>,
+    pub description: Option<String>,
+    pub synopsis: Option<String>,
+    pub genre: Option<String>,
+    pub copyright: Option<String>,
+    pub creation_time: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct SubtitleConfig {
+    pub subtitle_path: Option<String>,
+    pub language: String,
+    pub title: Option<String>,
+    pub file_name: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct SubtitlesConfig {
+    pub subtitles: Vec<SubtitleConfig>,
+    pub should_enable_subtitles: Option<bool>,
+    pub preserve_existing_subtitles: Option<bool>,
+===
+  convertToExtension: string
+  presetName?: string | null
+  videoId: string
+  batchId?: string | null
+  audioConfig: AudioConfig
+  quality: number
+  dimensions?: [number, number] | null
+  fps?: string | null
+  videoCodec?: string | null
+  transformHistory?: MediaTransformHistory[] | null
+  stripMetadata?: boolean
+  metadataConfig?: MediaMetadataConfig | null
+  customThumbnailPath?: string | null
+  trimSegments?: VideoTrimSegment[] | null
+  subtitlesConfig?: SubtitlesConfig | null
+  speed?: number | null
+  /** Compressed to (just under) a size, at a video bitrate in kbit/s (see `utils/targetSize.ts`) */
+  targetSize?: {
+    sizeInBytes: number
+    videoBitrate: number
+    /** Audio-only target; videoBitrate is unused when set. */
+    audioBitrate?: number | null
+    /** Compresses again (when the size was missed) on the CPU, not the graphics card */
+    retryOnCpu: boolean
+    /** Compressed at its quality first (its estimated size fits), at the bitrate only when larger */
+    qualityFirst: boolean
+  } | null
+  /** Applied by the backend only when it matches the source (see `video_dynamic_range.rs`) */
+  dynamicRange?: import('./videoDynamicRange').VideoDynamicRangeConfig | null
+  /**
+   * Encodes on the graphics card or not, whatever the setting is (chosen on the command line);
+   * `null` follows the setting
+   */
+  useHardwareAcceleration?: boolean | null
+  /** Maximum CPU threads for CPU encoding (`null` = global setting, `0` = all cores) */
+  cpuThreads?: number | null
+===
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "struct VideoTrimSegment" -A8 src-tauri/src/core/domain.rs; grep -rn "trimSegments\|trim_segments" src-tauri/src/sys/cli_ops.rs src-tauri/src/sys/cli_server.rs src/contract/translate.ts 2>/dev/null | head -10; echo ---; grep -n "struct CliJob\|contracts\|preset_ids\|items" src-tauri/src/sys/cli_ops.rs | head -25; echo ---; sed -n "$(grep -n 'struct CliJob' src-tauri/src/sys/cli_ops.rs | head -1 | cut -d: -f1),+25p" src-tauri/src/sys/cli_ops.rs
+44:pub struct VideoTrimSegment {
+45-    pub start: f64,
+46-    pub end: f64,
+47-}
+48-
+49-#[derive(Serialize, Deserialize, Clone, Debug)]
+50-#[serde(rename_all = "camelCase")]
+51-pub struct VideoCompressionResult {
+52-    pub video_id: String,
+---
+284:    let items = drop_queue::get_drop_queue(app_handle.clone());
+289:        "[{source}] Reported queue status ({} items, paused={})",
+290:        items.len(),
+298:        "items": items,
+318:            log::info!("[{source}] Cleared finished drop queue items");
+322:            log::info!("[{source}] Cancelled active drop queue items");
+---
+sed: -e expression #1, char 1: unknown command: `,'
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rn "struct CliJob" src-tauri/src/ | head -3; grep -rn "\"contracts\"\|presetIds" src-tauri/src/sys/*.rs | head -8; grep -rn "fn compress" src-tauri/src/sys/cli_ops.rs | head -5
+src-tauri/src/tauri_commands/drop_queue.rs:116:pub struct CliJob {
+src-tauri/src/sys/cli_server.rs:230:        #[serde(default, rename = "presetIds")]
+src-tauri/src/sys/cli_server.rs:241:        #[serde(default, rename = "presetIds")]
+src-tauri/src/sys/cli_settings.rs:85:                "presetIds": {
+src-tauri/src/sys/watch_folders_bridge.rs:39:        #[serde(rename = "presetIds", skip_serializing_if = "Option::is_none")]
+src-tauri/src/sys/watch_folders_bridge.rs:50:        #[serde(rename = "presetIds", skip_serializing_if = "Option::is_none")]
+src-tauri/src/sys/watch_folders_bridge.rs:80:                "presetIds": {
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '100,175p' src-tauri/src/tauri_commands/drop_queue.rs; echo ===CLI_SERVER===; sed -n '220,275p' src-tauri/src/sys/cli_server.rs
+pub watch_folder_id: Option<String>,
+    /// That folder's name, shown with it
+    pub watch_folder_name: Option<String>,
+    /// The command line job it belongs to (see `cli_server`), with that job's preset & output
+    /// settings; `None` for media added in the app
+    pub cli_job: Option<CliJob>,
+    /// Why it failed or was not saved, for the command line (`larger`, `noSaveLocation`,
+    /// `saveFailed`, `accessDenied`, `compressFailed`); `message` is the same, translated
+    pub reason: Option<String>,
+    /// The error it failed with, as the command line shows it
+    pub error: Option<String>,
+}
+
+/// A command line job's choices (see `cli_server`): each setting left out follows the app
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct CliJob {
+    #[serde(default)]
+    pub job_id: String,
+    /// The preset of each media type, by id; a media type without one uses its default preset
+    #[serde(default)]
+    pub preset_ids: CliPresetIds,
+    /// Saved here instead of the preset's save location
+    #[serde(default)]
+    pub output_folder: Option<String>,
+    /// For a single file: the exact name it is saved under in `output_folder` (no prefix; a
+    /// numbered name when it exists)
+    #[serde(default)]
+    pub output_file_name: Option<String>,
+    /// The format it is converted to instead of the preset's (from `output_file_name`)
+    #[serde(default)]
+    pub convert_to_extension: Option<String>,
+    #[serde(default)]
+    pub skip_larger_outputs: Option<bool>,
+    #[serde(default)]
+    pub preserve_folder_structure: Option<bool>,
+    #[serde(default)]
+    pub replace_original_files: Option<bool>,
+    #[serde(default)]
+    pub file_name_prefix: Option<String>,
+    #[serde(default)]
+    pub file_name_template: Option<String>,
+    #[serde(default)]
+    pub use_hardware_acceleration: Option<bool>,
+    #[serde(default)]
+    pub reach_target_sizes_without_acceleration: Option<bool>,
+    #[serde(default)]
+    pub cpu_threads: Option<usize>,
+    /// One-shot CompressO JSON contracts per media type (validated before queuing)
+    #[serde(default)]
+    pub contracts: CliContracts,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct CliContracts {
+    #[serde(default)]
+    pub video: Option<serde_json::Value>,
+    #[serde(default)]
+    pub image: Option<serde_json::Value>,
+    #[serde(default)]
+    pub audio: Option<serde_json::Value>,
+    #[serde(default)]
+    pub document: Option<serde_json::Value>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct CliPresetIds {
+    #[serde(default)]
+    pub video: Option<String>,
+    #[serde(default)]
+    pub image: Option<String>,
+    #[serde(default)]
+    pub audio: Option<String>,
+    #[serde(default)]
+===CLI_SERVER===
+    Compress {
+        inputs: Vec<String>,
+        #[serde(default)]
+        job: CliJob,
+    },
+    #[serde(rename = "addWatchedFolder")]
+    AddWatchedFolder {
+        path: String,
+        #[serde(default, rename = "isEnabled")]
+        is_enabled: Option<bool>,
+        #[serde(default, rename = "presetIds")]
+        preset_ids: Option<PresetChanges>,
+    },
+    #[serde(rename = "updateWatchedFolder")]
+    UpdateWatchedFolder {
+        #[serde(default)]
+        id: Option<String>,
+        #[serde(default)]
+        path: Option<String>,
+        #[serde(default, rename = "isEnabled")]
+        is_enabled: Option<bool>,
+        #[serde(default, rename = "presetIds")]
+        preset_ids: Option<PresetChanges>,
+    },
+    #[serde(rename = "removeWatchedFolder")]
+    RemoveWatchedFolder {
+        #[serde(default)]
+        id: Option<String>,
+        #[serde(default)]
+        path: Option<String>,
+    },
+    #[serde(rename = "getPreset")]
+    GetPreset {
+        #[serde(rename = "idOrName")]
+        id_or_name: String,
+        #[serde(default, rename = "mediaType")]
+        media_type: Option<String>,
+    },
+    #[serde(rename = "validateContract")]
+    ValidateContract {
+        contract: serde_json::Value,
+        #[serde(default)]
+        mode: Option<String>,
+        #[serde(default, rename = "requireName")]
+        require_name: Option<bool>,
+    },
+    #[serde(rename = "createPreset")]
+    CreatePreset {
+        contract: serde_json::Value,
+        #[serde(default, rename = "onConflict")]
+        on_conflict: Option<String>,
+    },
+    #[serde(rename = "updatePreset")]
+    UpdatePreset {
+        #[serde(rename = "idOrName")]
+        id_or_name: String,
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rn "trim_segments" src-tauri/src/core/session.rs src-tauri/src/sys/*.rs src-tauri/src/tauri_commands/*.rs 2>/dev/null | head -12; echo ---; grep -rn "trimSegments" src/contract/spec.ts src/contract/translate.ts src/types/preset.ts 2>/dev/null | head -8; grep -n "videoPresetFields" -A30 src/types/preset.ts | head -40
+src-tauri/src/tauri_commands/ffmpeg.rs:27:    trim_segments: Option<Vec<VideoTrimSegment>>,
+src-tauri/src/tauri_commands/ffmpeg.rs:61:            trim_segments.as_ref(),
+src-tauri/src/tauri_commands/media.rs:352:                    config.trim_segments.as_ref(),
+---
+15:export const videoPresetFields = [
+16-  'convertToExtension',
+17-  'shouldDisableCompression',
+18-  'quality',
+19-  'shouldUseTargetSize',
+20-  'targetSizeInMB',
+21-  'shouldEnableCustomVideoCodec',
+22-  'customVideoCodec',
+23-  'shouldEnableCustomFPS',
+24-  'customFPS',
+25-  'shouldEnableCustomSpeed',
+26-  'customSpeed',
+27-  'shouldStripMetadata',
+28-  'shouldEnableCustomAudioCodec',
+29-  'shouldEnableCustomChannel',
+30-  'shouldEnableCustomBitrate',
+31-  'audioConfig',
+32-  'dynamicRange',
+33-  'shouldEnableClips',
+34-  'clipsMode',
+35-  'clipLengthInSeconds',
+36-  'clipCount',
+37-] as const satisfies readonly (keyof VideoConfig)[]
+38-
+39:export type VideoPresetField = (typeof videoPresetFields)[number]
+40-
+41-export type VideoPresetSettings = Omit<
+42-  Pick<VideoConfig, VideoPresetField>,
+43-  'audioConfig'
+44-> & {
+45-  audioConfig: Pick<
+46-    AudioConfig,
+47-    'volume' | 'audioCodec' | 'audioChannelConfig' | 'bitrate'
+48-  >
+49-  /**
+50-   * Size of the longer side videos are resized to, keeping their aspect ratio: the width of a
+51-   * landscape video, the height of a portrait one (e.g. 1920 gives 1920x1080 or 1080x1920);
+52-   * `null` keeps the original size. Smaller videos are upscaled. Taken from the custom dimensions of
+53-   * a video, or from the resolution of a batch.
+54-   */
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rn "trim_segments\|VideoCompressionConfig {" src-tauri/src/core/session.rs src-tauri/src/core/presets.rs src-tauri/src/tauri_commands/media.rs 2>/dev/null | head -12; echo ---; grep -n "unknown\|additionalProperties\|strict" src/contract/validate.ts | head -10; grep -n "settings.*video\|video.*settings" src/contract/spec.ts | head -6; grep -n "trim" src/routes/\(root\)/-compression.ts | head -10
+src-tauri/src/tauri_commands/media.rs:352:                    config.trim_segments.as_ref(),
+---
+86:  obj: Record<string, unknown>,
+97:        'unknownField',
+118:function isFiniteNumber(value: unknown): value is number {
+123:  value: unknown,
+161:  value: unknown,
+166:  if ((allowed as readonly unknown[]).includes(value)) {
+180:  value: unknown,
+222:  value: unknown,
+298:  value: unknown,
+339:  value: unknown,
+110: * reports how much of the output is written): only the trimmed parts, faster or slower with a
+116:  const trimConfig = media.config?.trimConfig ?? []
+118:    (media.config?.shouldTrimVideo && trimConfig.length
+119:      ? trimConfig.reduce(
+670:            trimSegments:
+671:              v.config?.shouldTrimVideo && Array.isArray(v.config?.trimConfig)
+672:                ? (v.config.trimConfig
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '660,690p' "src/routes/(root)/-compression.ts"; echo ===; grep -rn "CliContracts\|contracts.video\|contracts\.video" src-tauri/src/tauri_commands/drop_queue.rs src-tauri/src/core/session.rs 2>/dev/null | head -10; grep -rln "from_contract\|contract_to\|apply_contract" src-tauri/src/ | head -5
+return a
+                    },
+                    {} as Record<string, string>,
+                  )
+                : null,
+            customThumbnailPath:
+              v.config?.shouldEnableCustomThumbnail &&
+              v.config?.customThumbnailPath?.length
+                ? v.config.customThumbnailPath
+                : null,
+            trimSegments:
+              v.config?.shouldTrimVideo && Array.isArray(v.config?.trimConfig)
+                ? (v.config.trimConfig
+                    .filter((a) => a.end >= a.start)
+                    .map(
+                      (action: TimelineAction): VideoTrimSegment => ({
+                        start: action.start,
+                        end: action.end,
+                      }),
+                    ) as VideoTrimSegment[])
+                : null,
+            subtitlesConfig:
+              (v.config?.subtitlesConfig?.shouldEnableSubtitles &&
+                v.config?.subtitlesConfig?.subtitles?.length > 0) ||
+              v.config?.subtitlesConfig?.preserveExistingSubtitles === true
+                ? {
+                    subtitles:
+                      v.config.subtitlesConfig?.subtitles?.map((s) => ({
+                        subtitlePath: s.subtitlePath ?? null,
+                        language: s.language || 'eng',
+                        fileName: s.fileName ?? null,
+===
+src-tauri/src/tauri_commands/drop_queue.rs:150:    pub contracts: CliContracts,
+src-tauri/src/tauri_commands/drop_queue.rs:155:pub struct CliContracts {
+src-tauri/src/core/contract/mod.rs
+src-tauri/src/core/contract/translate.rs
+src-tauri/src/core/queue_runner.rs
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "trim" src-tauri/src/core/contract/translate.rs src-tauri/src/core/contract/mod.rs src-tauri/src/core/queue_runner.rs | head -12; echo ---; grep -n "pub fn\|pub struct" src-tauri/src/core/contract/translate.rs | head -15; echo ---; sed -n '340,365p' src-tauri/src/tauri_commands/media.rs
+src-tauri/src/core/contract/translate.rs:307:        .map(str::trim)
+src-tauri/src/core/contract/mod.rs:63:    let trimmed = raw_ref.trim();
+src-tauri/src/core/contract/mod.rs:64:    if trimmed.is_empty() {
+src-tauri/src/core/contract/mod.rs:71:    if trimmed.eq_ignore_ascii_case("standard") {
+src-tauri/src/core/contract/mod.rs:81:    if let Some((idx, preset)) = pool.iter().find(|(_, p)| p.id == trimmed) {
+src-tauri/src/core/contract/mod.rs:85:    let lower = trimmed.to_ascii_lowercase();
+src-tauri/src/core/contract/mod.rs:100:                "Multiple media types have a preset named \"{trimmed}\". Specify mediaType ({}).",
+src-tauri/src/core/contract/mod.rs:108:        Some(mt) => format!("There is no {mt} preset named or with id \"{trimmed}\"."),
+src-tauri/src/core/contract/mod.rs:109:        None => format!("There is no preset named or with id \"{trimmed}\"."),
+src-tauri/src/core/queue_runner.rs:165:    let parts: Vec<&str> = text.trim().split(':').collect();
+src-tauri/src/core/queue_runner.rs:985:                trim_segments: None::<Vec<VideoTrimSegment>>,
+src-tauri/src/core/queue_runner.rs:1313:                trim_segments: None,
+---
+251:pub fn contract_output_to_preset_output(output: &Value) -> Option<Value> {
+276:pub fn preset_output_to_contract_output(output: Option<&Value>) -> Value {
+303:pub fn contract_to_preset(id: String, contract: &Value) -> StoredPreset {
+543:pub fn preset_to_contract(preset: &StoredPreset) -> Value {
+727:pub fn describe_contract_english(contract: &Value) -> Vec<String> {
+865:pub fn standard_preset(media_type: &str) -> StoredPreset {
+881:pub fn to_preset_view(
+---
+                    config.preset_name.as_deref(),
+                    &config.video_id,
+                    Some(task_batch_id.as_str()),
+                    &config.audio_config,
+                    config.quality,
+                    config.dimensions,
+                    config.fps.as_deref(),
+                    config.video_codec.as_deref(),
+                    config.transform_history.as_ref().map(|v| v.as_ref()),
+                    config.strip_metadata,
+                    config.metadata_config.as_ref(),
+                    config.custom_thumbnail_path.as_deref(),
+                    config.trim_segments.as_ref(),
+                    config.subtitles_config.as_ref(),
+                    config.speed,
+                    config.clips.as_ref(),
+                    config.target_size.as_ref(),
+                    config.dynamic_range.as_ref(),
+                )
+                .await
+        })
+        .await
+        .unwrap_or_else(|e| Err(format!("Compression stopped unexpectedly: {}", e)));
+
+        match compression {
+            Ok(result) => {
+> build · muse-ember-1.1-free
+Contract verdict: per-file `trimSegments` exists (React path), but the bridge/queue path hardcodes `trim_segments: None` — exactly the v36-style additive gap. Reading the queue_runner sites, ref-06, and the GPUI single-view code before the BEFORE notice.
+[0m$ [0msed -n '965,1000p' src-tauri/src/core/queue_runner.rs; echo ===; sed -n '1295,1330p' src-tauri/src/core/queue_runner.rs
+let (preset_output, preset_name) = resolve_output_for_item(&preset, &preset_id, contract.as_ref(), settings, presets);
+
+    Ok(PreparedQueueItem {
+        media_config: MediaItemConfig {
+            video_config: Some(VideoCompressionConfig {
+                video_id: item.id.clone(),
+                video_path: item.path.clone(),
+                convert_to_extension: output_ext,
+                preset_name: Some(String::from("ironclad")),
+                audio_config,
+                quality,
+                dimensions: None,
+                fps: None,
+                video_codec: None,
+                transform_history: None,
+                strip_metadata: Some(strip_metadata),
+                metadata_config,
+                custom_thumbnail_path: None,
+                should_enable_custom_thumbnail: None,
+                trim_segments: None::<Vec<VideoTrimSegment>>,
+                subtitles_config: None,
+                speed,
+                target_size,
+                dynamic_range: None,
+                use_hardware_acceleration: Some(hw_accel),
+                cpu_threads,
+                clips: None,
+            }),
+            image_config: None,
+            document_config: None,
+        },
+        original_name: metadata.file_name.clone(),
+        source_extension: source_ext.to_string(),
+        original_size: metadata.size,
+        output_duration_ms,
+===
+            } else {
+                1
+            };
+            let quality_cfg = VideoCompressionConfig {
+                video_id: item.id.clone(),
+                video_path: item.path.clone(),
+                convert_to_extension: convert_to_ext.clone(),
+                preset_name: Some(String::from("ironclad")),
+                audio_config: audio_config.clone(),
+                quality,
+                dimensions: final_dimensions,
+                fps: final_fps.clone(),
+                video_codec: video_codec.clone(),
+                transform_history: transform_history.clone(),
+                strip_metadata: Some(strip_metadata),
+                metadata_config: metadata_config.clone(),
+                custom_thumbnail_path: custom_thumbnail_path.clone(),
+                should_enable_custom_thumbnail,
+                trim_segments: None,
+                subtitles_config: subtitles_config.clone(),
+                speed,
+                target_size: None,
+                dynamic_range: dynamic_range.clone(),
+                use_hardware_acceleration: Some(hw_accel),
+                cpu_threads,
+                clips: None,
+            };
+            let est_size = estimate_quality_size_cached(
+                app_handle,
+                &quality_cfg,
+                dur,
+                hw_accel,
+                cpu_threads,
+            )
+            .await;
+[0m→ [0mRead docs/gpui-migration/screens/before-real/ref-06-trim-real.png 
+> build · muse-ember-1.1-free
+[0m$ [0mawk 'NR>=880 && NR<=970 && (/^pub|^fn|^async fn|fn prepare|cli_job|CliJob/)' src-tauri/src/core/queue_runner.rs | head -15; echo ===; grep -n "async fn prepare_video_item\|fn prepare.*item\|cli_job" src-tauri/src/core/queue_runner.rs | head -15; echo ===; sed -n '1180,1210p' src-tauri/src/core/queue_runner.rs
+===
+368:    item.cli_job.as_ref().and_then(|job| match media_type {
+383:    if let Some(job) = &item.cli_job {
+742:async fn prepare_queue_item(
+751:        .cli_job
+756:        .cli_job
+760:    let cpu_threads = item.cli_job.as_ref().and_then(|j| j.cpu_threads);
+762:        .cli_job
+823:async fn prepare_audio_item(
+1010:async fn prepare_video_item(
+1418:async fn prepare_image_item(
+1601:async fn prepare_document_item(
+1810:    let cli_job = item.cli_job.as_ref();
+1811:    let save_larger_outputs = cli_job
+1816:    let cli_output_folder = cli_job
+1828:    let output_template = if let Some(tpl) = cli_job.and_then(|j| j.file_name_template.as_deref()) {
+===
+            &mut custom_thumbnail_path,
+            &mut should_enable_custom_thumbnail,
+            &mut subtitles_config,
+        );
+    }
+
+    let mut output_duration_ms = duration.unwrap_or(0.0) * 1000.0;
+    if let Some(spd) = speed {
+        output_duration_ms /= (spd as f64).clamp(0.25, 4.0);
+    }
+    if convert_to_ext == "gif" {
+        output_duration_ms *= 2.0;
+    }
+
+    let clips = if psettings
+        .and_then(|s| s.get("shouldEnableClips"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false)
+        && convert_to_ext != "gif"
+        && !is_audio_output_ext(&convert_to_ext)
+    {
+        let mode = psettings
+            .and_then(|s| s.get("clipsMode"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("count");
+        let clip_duration = if mode == "count" {
+            let count = psettings
+                .and_then(|s| s.get("clipCount"))
+                .and_then(|v| v.as_u64())
+                .unwrap_or(2)
+                .max(2) as f64;
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '1010,1060p' src-tauri/src/core/queue_runner.rs; grep -n "let speed\|let clips\|psettings" src-tauri/src/core/queue_runner.rs | sed -n '1,20p'; sed -n '1330,1400p' src-tauri/src/core/queue_runner.rs | grep -n "clips\|trim\|MediaItemConfig\|quality_cfg" | head -10
+async fn prepare_video_item(
+    app_handle: &AppHandle,
+    item: &DropQueueItem,
+    settings: &DomainSettings,
+    presets: &PresetsStoreData,
+    metadata: &crate::core::domain::FileMetadata,
+    source_ext: &str,
+    hw_accel: bool,
+    retry_cpu: bool,
+    cpu_threads: Option<usize>,
+    cli_ext: Option<&str>,
+) -> Result<PreparedQueueItem, String> {
+    let contract = queue_contract(item, "video").cloned();
+    let preset_id = if contract.is_some() {
+        String::from("cli-contract")
+    } else {
+        queue_preset_id(item, "video", settings, presets)
+    };
+    let preset: Option<StoredPreset> = if let Some(c) = &contract {
+        Some(translate::contract_to_preset(String::from("cli-contract"), c))
+    } else if preset_id != "standard" {
+        presets.presets.iter().find(|p| p.id == preset_id).cloned()
+    } else {
+        None
+    };
+
+    let mut probe = FFPROBE::new(app_handle)?;
+    let basic_info = probe.get_video_basic_info(&item.path).await?;
+    let dims = basic_info
+        .dimensions
+        .filter(|(w, h)| w.is_finite() && h.is_finite() && *w > 0.0 && *h > 0.0);
+    let source_fps = basic_info.fps.map(|f| f as f64);
+    let duration = basic_info.duration;
+
+    let has_audio = if preset.is_some() || contract.is_some() {
+        probe
+            .get_audio_streams(&item.path)
+            .await
+            .ok()
+            .map(|streams| !streams.is_empty())
+    } else {
+        None
+    };
+
+    let psettings = preset.as_ref().map(|p| &p.settings);
+    let mut convert_to_ext = cli_ext
+        .map(str::to_string)
+        .or_else(|| {
+            psettings
+                .and_then(|s| s.get("convertToExtension"))
+                .and_then(|v| v.as_str())
+852:    let psettings = preset.as_ref().map(|p| &p.settings);
+856:            psettings
+867:    let quality = psettings
+871:    let should_use_target_size = psettings
+875:    let target_size_mb = psettings
+879:    let speed = if psettings
+884:        psettings
+892:    let mut strip_metadata = psettings
+896:    let (mut audio_config, _) = parse_audio_config_fields(psettings, None, Some(&output_ext));
+1054:    let psettings = preset.as_ref().map(|p| &p.settings);
+1058:            psettings
+1077:    let should_disable_compression = psettings
+1081:    let quality = psettings
+1085:    let should_use_target_size = psettings
+1089:    let target_size_mb = psettings
+1094:    let mut video_codec = if psettings
+1099:        psettings
+1115:    let custom_fps = if psettings
+1120:        psettings
+1128:    let speed = if psettings
+49:        media_config: MediaItemConfig {
+65:                trim_segments: None,
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "trim_segments" /home/niraj/Documents/compressO/src-tauri/src/core/queue_runner.rs; sed -n '823,835p' /home/niraj/Documents/compressO/src-tauri/src/core/queue_runner.rs; grep -n "VideoTrimSegment" /home/niraj/Documents/compressO/src-tauri/src/tauri_commands/drop_queue.rs | head -3; sed -n '1385,1400p' /home/niraj/Documents/compressO/src-tauri/src/core/queue_runner.rs
+985:                trim_segments: None::<Vec<VideoTrimSegment>>,
+1313:                trim_segments: None,
+1394:                trim_segments: None,
+async fn prepare_audio_item(
+    app_handle: &AppHandle,
+    item: &DropQueueItem,
+    settings: &DomainSettings,
+    presets: &PresetsStoreData,
+    metadata: &crate::core::domain::FileMetadata,
+    source_ext: &str,
+    hw_accel: bool,
+    cpu_threads: Option<usize>,
+    cli_ext: Option<&str>,
+) -> Result<PreparedQueueItem, String> {
+    let contract = queue_contract(item, "audio").cloned();
+    let preset_id = if contract.is_some() {
+                quality: effective_quality,
+                dimensions: final_dimensions,
+                fps: final_fps,
+                video_codec,
+                transform_history,
+                strip_metadata: Some(strip_metadata),
+                metadata_config,
+                custom_thumbnail_path,
+                should_enable_custom_thumbnail,
+                trim_segments: None,
+                subtitles_config,
+                speed,
+                target_size,
+                dynamic_range,
+                use_hardware_acceleration: Some(hw_accel),
+                cpu_threads,
+> build · muse-ember-1.1-free
+Investigation complete — logging the BEFORE notice for the additive `CliJob.trimSegments` field, then implementing.
+[0m$ [0mcat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 13:49 — v42 item 1 INVESTIGATION (BEFORE coding): trim contract EXISTS per-file (VideoCompressionConfig.trim_segments, domain.rs:187; TS MediaItemConfig.trimSegments, compression.ts:553; React -compression.ts:670 maps trimConfig->trimSegments) but preset contract excludes it by design (videoPresetFields has no trim) and the bridge/queue path GPUI uses hardcodes trim_segments: None at queue_runner.rs:985 (audio), 1313 (video estimate), 1394 (video final). CliJob (drop_queue.rs:116) has no trim field. BEFORE NOTICE (01:24 rule): additive CliJob.trim_segments: Option<Vec<VideoTrimSegment>> (serde camelCase -> trimSegments), threaded into those 3 sites only; absent = None = existing behavior; core ffmpeg trim algorithm untouched. Justification: enables GPUI/CLI per-file trim parity (ref-06) without changing Tauri main-window path.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 13:49 — v42 item 1 investigation: per-file trimSegments exists (domain.rs/MediaItemConfig); bridge CliJob lacks it (queue_runner hardcodes None x3). BEFORE-noticed additive CliJob.trimSegments next; absent=None unchanged.
+EOF
+sed -n '875,895p' src-tauri/src/core/queue_runner.rs; echo ===; sed -n '1128,1145p' src-tauri/src/core/queue_runner.rs; grep -n "^use\|use crate::core::domain" src-tauri/src/tauri_commands/drop_queue.rs | head -6
+let target_size_mb = psettings
+        .and_then(|s| s.get("targetSizeInMB"))
+        .and_then(|v| v.as_f64())
+        .unwrap_or(10.0);
+    let speed = if psettings
+        .and_then(|s| s.get("shouldEnableCustomSpeed"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false)
+    {
+        psettings
+            .and_then(|s| s.get("customSpeed"))
+            .and_then(|v| v.as_f64())
+            .filter(|v| (*v - 1.0).abs() > f64::EPSILON)
+            .map(|v| v as f32)
+    } else {
+        None
+    };
+    let mut strip_metadata = psettings
+        .and_then(|s| s.get("shouldStripMetadata"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true);
+===
+    let speed = if psettings
+        .and_then(|s| s.get("shouldEnableCustomSpeed"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false)
+    {
+        psettings
+            .and_then(|s| s.get("customSpeed"))
+            .and_then(|v| v.as_f64())
+            .filter(|v| (*v - 1.0).abs() > f64::EPSILON)
+            .map(|v| v as f32)
+    } else {
+        None
+    };
+
+    let mut strip_metadata = psettings
+        .and_then(|s| s.get("shouldStripMetadata"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true);
+5:use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+6:use std::sync::Mutex;
+8:use nanoid::nanoid;
+9:use serde::{Deserialize, Serialize};
+10:use tauri::{AppHandle, Emitter, Manager};
+> build · muse-ember-1.1-free
+Applying the additive backend change (CliJob field + 3 queue_runner sites, absent = None = unchanged).
+[0m← [0mEdit src-tauri/src/tauri_commands/drop_queue.rs
+Index: src-tauri/src/tauri_commands/drop_queue.rs
+===================================================================
+--- src-tauri/src/tauri_commands/drop_queue.rs
++++ src-tauri/src/tauri_commands/drop_queue.rs
+@@ -147,8 +147,13 @@
+     pub cpu_threads: Option<usize>,
+     /// One-shot CompressO JSON contracts per media type (validated before queuing)
+     #[serde(default)]
+     pub contracts: CliContracts,
++    /// Per-file trim segments (additive v42 for GPUI/CLI hosts; the
++    /// main-window per-file path already carries trimSegments on
++    /// MediaItemConfig). Absent = no trim (existing behavior).
++    #[serde(default)]
++    pub trim_segments: Option<Vec<crate::core::domain::VideoTrimSegment>>,
+ }
+ 
+ #[derive(Serialize, Deserialize, Clone, Debug, Default)]
+ #[serde(rename_all = "camelCase")]
+
+> build · muse-ember-1.1-free
+[0m$ [0mpython3 - <<'PY'
+p='/home/niraj/Documents/compressO/src-tauri/src/core/queue_runner.rs'
+lines=open(p).read().split('\n')
+expr="trim_segments: item.cli_job.as_ref().and_then(|job| job.trim_segments.clone()),"
+# 1-based lines 985, 1313, 1394 (verified via grep)
+for ln in (985, 1313, 1394):
+    cur=lines[ln-1]
+    assert 'trim_segments: None' in cur, (ln, cur)
+    indent=cur[:len(cur)-len(cur.lstrip())]
+    lines[ln-1]=indent+expr
+    print(ln, "->", lines[ln-1].strip()[:80])
+open(p,'w').write('\n'.join(lines))
+print("patched 3 sites")
+PY
+grep -n "trim_segments" src-tauri/src/core/queue_runner.rs src-tauri/src/tauri_commands/drop_queue.rs | head -8
+985 -> trim_segments: item.cli_job.as_ref().and_then(|job| job.trim_segments.clone()),
+1313 -> trim_segments: item.cli_job.as_ref().and_then(|job| job.trim_segments.clone()),
+1394 -> trim_segments: item.cli_job.as_ref().and_then(|job| job.trim_segments.clone()),
+patched 3 sites
+src-tauri/src/core/queue_runner.rs:985:                trim_segments: item.cli_job.as_ref().and_then(|job| job.trim_segments.clone()),
+src-tauri/src/core/queue_runner.rs:1313:                trim_segments: item.cli_job.as_ref().and_then(|job| job.trim_segments.clone()),
+src-tauri/src/core/queue_runner.rs:1394:                trim_segments: item.cli_job.as_ref().and_then(|job| job.trim_segments.clone()),
+src-tauri/src/tauri_commands/drop_queue.rs:155:    pub trim_segments: Option<Vec<crate::core::domain::VideoTrimSegment>>,
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; set -o pipefail; nice -n 10 make rust.check 2>&1 | tee /tmp/opencode/backend-check-v42.log | grep -E "^error|Finished" -A6 | head -15; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+13:51:04
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 9.58s
+warning: the following packages contain code that will be rejected by a future version of Rust: svgparser v0.6.4
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+EXIT:0
+END 13:51:13
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; set -o pipefail; nice -n 10 make rust.build 2>&1 | tee /tmp/opencode/backend-build-v42.log | grep -E "^error|Finished" -A5 | head -12; echo "EXIT:${PIPESTATUS[0]}"; ls -lh src-tauri/target/debug/compressO; date '+END %H:%M:%S'
+13:51:17
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 57.99s
+warning: the following packages contain code that will be rejected by a future version of Rust: svgparser v0.6.4
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+EXIT:0
+-rwxr-xr-x 2 niraj niraj 698M Dec 10 13:52 src-tauri/target/debug/compressO
+END 13:52:15
+> build · muse-ember-1.1-free
+Backend rebuilt with the additive field. Now inspecting GPUI single-view + compress flow to wire the trimmer.
+[0m$ [0mgrep -n "fn compress_files\|fn compress_one\|pub fn.*compress" gpui-app/src/bridge.rs | head -8; grep -n "single\|Single" gpui-app/src/screens.rs | head -20; wc -l gpui-app/src/screens.rs gpui-app/src/bridge.rs gpui-app/src/main.rs; grep -n "struct MediaRow\|pub struct.*Media\|duration" gpui-app/src/main.rs | head -15
+407:    pub fn compress_files(
+426:    pub fn compress_files_streaming(
+750:pub fn compress_document_via_bridge(
+232:fn open_single(this: &mut AppView, ix: usize) {
+234:    this.single_open = true;
+286:    if let gpui_kit::component::slider::SliderValue::Single(v) =
+299:    if view.single_open {
+300:        return single_view(view, cx);
+485:                    "Document settings bind per file in the single view (select the PDF card).",
+595:            this.single_open = true;
+596:            this.completed_single = true;
+632:            this.single_open = true;
+633:            this.completed_single = true;
+648:fn completed_single_view(view: &mut AppView, cx: &mut Context<AppView>, f: &crate::DummyFile, o: &crate::LastOutput) -> AnyElement {
+660:                    this.single_open = false;
+661:                    this.completed_single = false;
+787:        .id("drop-single")
+857:                            this.single_open = false;
+872:                            open_single(this, ix);
+928:            open_single(this, ix);
+946:fn single_view(view: &mut AppView, cx: &mut Context<AppView>) -> AnyElement {
+949:        view.single_open = false;
+953:    if view.completed_single {
+  2161 gpui-app/src/screens.rs
+  1643 gpui-app/src/bridge.rs
+  1930 gpui-app/src/main.rs
+  5734 total
+1158:            "duration" => {
+1159:                serde_json::json!({ "mode": "duration", "seconds": self.cfg_clips_seconds.max(1.0) })
+> build · muse-ember-1.1-free
+[0m→ [0mRead gpui-app/src/screens.rs [90m[offset=946, limit=170][0m
+[0m→ [0mRead gpui-app/src/bridge.rs [90m[offset=400, limit=80][0m
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "fn trim_bar\|cfg_trim_on\|trim_start\|trim_end" gpui-app/src/screens.rs gpui-app/src/main.rs | head -20; echo ---; grep -n "outputFolder\|presetIds\|\"contracts\"" gpui-app/src/screens.rs gpui-app/src/main.rs gpui-app/src/bridge.rs | head -15
+gpui-app/src/screens.rs:170:            dur = t.trim_end_matches('s').parse().unwrap_or(0.0);
+gpui-app/src/screens.rs:1043:        if view.cfg_trim_on {
+gpui-app/src/screens.rs:1191:fn trim_bar(f: &crate::DummyFile) -> AnyElement {
+gpui-app/src/screens.rs:1838:                    .child(feature_row(cx, "feat-trim", "Trim", view.cfg_trim_on, view.cfg_trim_on && !view.cfg_validated, |v, x| v.cfg_trim_on = x));
+gpui-app/src/screens.rs:1839:                if view.cfg_trim_on {
+gpui-app/src/main.rs:314:    pub cfg_trim_on: bool,
+gpui-app/src/main.rs:649:            cfg_trim_on: false,
+gpui-app/src/main.rs:919:        self.cfg_trim_on = false;
+---
+gpui-app/src/screens.rs:1990:                                "presetIds": preset_ids,
+gpui-app/src/screens.rs:1991:                                "outputFolder": out_dir,
+gpui-app/src/screens.rs:2001:                                job["contracts"] = contracts;
+gpui-app/src/screens.rs:2134:                            "presetIds": {},
+gpui-app/src/screens.rs:2135:                            "outputFolder": dest_dir,
+gpui-app/src/bridge.rs:776:        "presetIds": {},
+gpui-app/src/bridge.rs:777:        "outputFolder": out_dir,
+gpui-app/src/bridge.rs:778:        "contracts": { "document": contract },
+> build · muse-ember-1.1-free
+[0m→ [0mRead gpui-app/src/screens.rs [90m[offset=1185, limit=75][0m
+[0m→ [0mRead gpui-app/src/screens.rs [90m[offset=1955, limit=110][0m
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '275,300p' gpui-app/src/screens.rs; grep -n "on_mouse_move\|on_mouse_up\|drag" gpui-app/src/screens.rs | head -12; grep -n "fn detail_parts" -A12 gpui-app/src/screens.rs | head -16; grep -n "Slider::new" gpui-app/src/screens.rs | head -5
+}
+
+pub fn main_screen(view: &mut AppView, cx: &mut Context<AppView>) -> AnyElement {
+    // Real Select state is the source of truth; sync the legacy index.
+    let selected_ext = view.extension_select.read(cx).selected_value().cloned();
+    if let Some(v) = &selected_ext {
+        if let Some(p) = EXTENSIONS.iter().position(|e| *e == v) {
+            view.extension_idx = p;
+        }
+    }
+    // Slider -> cfg_quality sync (v32 segmented quality slider).
+    if let gpui_kit::component::slider::SliderValue::Single(v) =
+        view.quality_slider.read(cx).value()
+    {
+        let nv = (v as f32).clamp(1.0, 100.0);
+        if (nv - view.cfg_quality).abs() > 0.01 {
+            view.cfg_quality = nv;
+            view.cfg_validated = false;
+        }
+    }
+    let imported = view.files.iter().any(|f| !f.path.is_empty());
+    if !imported {
+        return empty_state(view, cx);
+    }
+    if view.single_open {
+        return single_view(view, cx);
+317:                this.import_status = format!("drag-drop: inspecting {} path(s) via bridge…", ps.len());
+345:                        .child(Label::new(t("home.dragAndDrop")))
+522:                this.import_status = format!("drag-drop: inspecting {} path(s) via bridge…", ps.len());
+680:            .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, _w, cx| {
+688:            .on_mouse_up(MouseButton::Left, cx.listener(|this, _ev, _w, cx| {
+726:                "Compare (drag): output still unavailable — source thumb reused (logged)"
+728:                "Compare (drag): left = output frame (extracted from saved file), right = original"
+796:                this.import_status = format!("drag-drop: inspecting {} path(s) via bridge…", ps.len());
+1386:                if this.tf_drag.is_none() {
+1388:                    this.tf_drag_mode = 0;
+1389:                    this.tf_drag = Some((
+1401:        .on_mouse_move(cx.listener(move |this, ev: &MouseMoveEvent, _w, cx| {
+161:fn detail_parts(f: &crate::DummyFile) -> (String, String, f64) {
+162-    let mut dims = String::new();
+163-    let mut codec = String::new();
+164-    let mut dur = 0.0f64;
+165-    for part in f.detail.split(" · ") {
+166-        let t = part.trim();
+167-        if t.contains('x') && t.chars().next().map(|c| c.is_ascii_digit()).unwrap_or(false) {
+168-            dims = t.replace('x', " x ");
+169-        } else if t.ends_with('s') {
+170-            dur = t.trim_end_matches('s').parse().unwrap_or(0.0);
+171-        } else if !t.is_empty() && t != "image" && t != "video" && t != "audio" {
+172-            codec = t.to_string();
+173-        }
+1653:                .child(Slider::new(&view.straighten_slider).w(px(200.0)))
+1814:                        .child(Slider::new(&view.quality_slider))
+> build · muse-ember-1.1-free
+[0m→ [0mRead gpui-app/src/screens.rs [90m[offset=665, limit=45][0m
+> build · muse-ember-1.1-free
+Wiring the single-view trimmer (drag handles on the compare-drag pattern, ruler + Instructions per ref-06, job threading via the new `trimSegments`).
+[0m$ [0msed -n '310,320p' gpui-app/src/main.rs; sed -n '645,655p' gpui-app/src/main.rs; sed -n '232,245p' gpui-app/src/screens.rs
+pub info_open: bool,
+    pub info_tab: usize,
+    pub just_removed: bool,
+    pub cfg_lossless: bool,
+    pub cfg_trim_on: bool,
+    pub feat_codec: bool,
+    pub feat_hdr: bool,
+    pub feat_res: bool,
+    pub feat_speed: bool,
+    pub feat_fps: bool,
+    pub feat_acodec: bool,
+            info_open: false,
+            info_tab: 0,
+            just_removed: false,
+            cfg_lossless: false,
+            cfg_trim_on: false,
+            feat_codec: false,
+            feat_hdr: false,
+            feat_res: false,
+            feat_speed: false,
+            feat_fps: false,
+            feat_acodec: false,
+fn open_single(this: &mut AppView, ix: usize) {
+    this.selected_file = Some(ix);
+    this.single_open = true;
+    this.info_open = false;
+    this.tf_open = false;
+    let kind = this
+        .files
+        .get(ix)
+        .map(|f| f.kind.clone())
+        .unwrap_or_default();
+    if ["video", "image", "audio", "document"].contains(&kind.as_str()) {
+        let mt = kind.clone();
+        crate::bridge::spawn_bridge_op(
+            this,
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -311,8 +311,13 @@
+     pub info_tab: usize,
+     pub just_removed: bool,
+     pub cfg_lossless: bool,
+     pub cfg_trim_on: bool,
++    // Single-view trimmer (v42): seconds; trim_end <= 0 means unset (= duration).
++    pub trim_start: f64,
++    pub trim_end: f64,
++    pub trim_drag: Option<bool>,
++    pub trim_last: Option<(f32, f64)>,
+     pub feat_codec: bool,
+     pub feat_hdr: bool,
+     pub feat_res: bool,
+     pub feat_speed: bool,
+
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -233,8 +233,12 @@
+     this.selected_file = Some(ix);
+     this.single_open = true;
+     this.info_open = false;
+     this.tf_open = false;
++    this.trim_start = 0.0;
++    this.trim_end = 0.0;
++    this.trim_drag = None;
++    this.trim_last = None;
+     let kind = this
+         .files
+         .get(ix)
+         .map(|f| f.kind.clone())
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -651,8 +651,12 @@
+             info_tab: 0,
+             just_removed: false,
+             cfg_lossless: false,
+             cfg_trim_on: false,
++            trim_start: 0.0,
++            trim_end: 0.0,
++            trim_drag: None,
++            trim_last: None,
+             feat_codec: false,
+             feat_hdr: false,
+             feat_res: false,
+             feat_speed: false,
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -1191,41 +1191,124 @@
+     }
+     row.into_any_element()
+ }
+ 
+-fn trim_bar(f: &crate::DummyFile) -> AnyElement {
++fn trim_bar(view: &AppView, f: &crate::DummyFile, cx: &mut Context<AppView>) -> AnyElement {
++    // Single-view trimmer (v42, ref-06 structure): ruler + orange
++    // range bar with draggable edge handles + Instructions.
++    // Values feed job.trimSegments (additive CliJob field) on
++    // single compress; full-range trim omits the key (no-op).
+     let (_d, _c, dur) = detail_parts(f);
++    let dur = if dur > 0.0 { dur } else { 10.0 };
++    let start = view.trim_start.clamp(0.0, dur);
++    let end = if view.trim_end <= 0.0 {
++        dur
++    } else {
++        view.trim_end.clamp(0.0, dur).max(start + 0.1)
++    };
++    let track_w = 480.0f32;
++    let x_of = |t: f64| ((t / dur) as f32 * track_w).clamp(0.0, track_w);
++    let mut ruler = div()
++        .flex()
++        .flex_row()
++        .justify_between()
++        .w(px(track_w));
++    let secs = dur.ceil() as i64;
++    for s in 0..=secs {
++        ruler = ruler.child(Label::new(format!("00:{s:02}")).text_size(px(9.0)));
++    }
++    let handle = |is_start: bool, cx: &mut Context<AppView>| {
++        div()
++            .absolute()
++            .left(px(x_of(if is_start { start } else { end }) - 7.0))
++            .top(px(6.0))
++            .w(px(14.0))
++            .h(px(28.0))
++            .rounded(px(3.0))
++            .bg(zinc(0.25))
++            .on_mouse_down(
++                MouseButton::Left,
++                cx.listener(move |this, ev: &MouseDownEvent, _w, cx| {
++                    this.trim_drag = Some(is_start);
++                    this.trim_last = Some((
++                        f32::from(ev.position.x),
++                        if is_start { this.trim_start } else { this.trim_end.max(0.0) },
++                    ));
++                    cx.notify();
++                }),
++            )
++    };
+     div()
+-        .w(px(480.0))
++        .w(px(track_w))
+         .flex()
+         .flex_col()
+         .gap_1()
+         .child(Label::new(format!(
+-            "Trim (spike bar — full trimmer on Timeline tab): 00:00 → {}",
+-            fmt_dur(dur)
++            "Trim: {} → {} (length {})",
++            fmt_dur(start),
++            fmt_dur(end),
++            fmt_dur(end - start)
+         )))
++        .child(ruler)
+         .child(
+             div()
+                 .relative()
+-                .w(px(480.0))
+-                .h(px(36.0))
++                .w(px(track_w))
++                .h(px(40.0))
+                 .rounded(px(6.0))
+                 .bg(zinc(0.9))
++                .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, _w, cx| {
++                    if ev.pressed_button.is_some() {
++                        if let (Some(is_start), Some((sx, base))) = (this.trim_drag, this.trim_last) {
++                            let d = detail_parts(
++                                &this.files[this.selected_file.unwrap_or(0)],
++                            )
++                            .2;
++                            let d = if d > 0.0 { d } else { 10.0 };
++                            let delta = (f32::from(ev.position.x) - sx) as f64 / 480.0 * d;
++                            let eff_end = if this.trim_end <= 0.0 { d } else { this.trim_end };
++                            if is_start {
++                                this.trim_start = (base + delta).clamp(0.0, (eff_end - 0.1).max(0.0));
++                            } else {
++                                this.trim_end = (base + delta)
++                                    .clamp(this.trim_start + 0.1, d);
++                            }
++                            this.cfg_validated = false;
++                            cx.notify();
++                        }
++                    }
++                }))
++                .on_mouse_up(MouseButton::Left, cx.listener(|this, _ev, _w, cx| {
++                    this.trim_drag = None;
++                    this.trim_last = None;
++                    cx.notify();
++                }))
+                 .child(
+                     div()
+                         .absolute()
+-                        .left(px(8.0))
+-                        .right(px(8.0))
+-                        .top(px(10.0))
++                        .left(px(x_of(start)))
++                        .top(px(12.0))
++                        .w(px(x_of(end) - x_of(start)))
+                         .h(px(16.0))
+                         .rounded(px(4.0))
+                         .bg(gpui_kit::hsla(0.08, 1.0, 0.5, 1.0))
+                         .flex()
+                         .items_center()
+                         .justify_center()
+-                        .child(Label::new(fmt_dur(dur))),
+-                ),
++                        .child(Label::new(format!("{:.2}s", end - start))),
++                )
++                .child(handle(true, cx))
++                .child(handle(false, cx)),
+         )
++        .child(
++            Button::new("trim-instructions")
++                .label("Instructions")
++                .on_click(cx.listener(|this, _e, _w, cx| {
++                    this.compress_status =
++                        "Trim: drag the orange bar edges to set start/end; Process compresses only the selected range (job trimSegments)".into();
++                    cx.notify();
++                })),
++        )
+         .into_any_element()
+ }
+ 
+ fn fullinfo_panel(view: &AppView, f: &crate::DummyFile, cx: &mut Context<AppView>) -> AnyElement {
+
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -1044,9 +1044,9 @@
+                 }
+             }
+         }
+         if view.cfg_trim_on {
+-            left = left.child(trim_bar(&f));
++            left = left.child(trim_bar(view, &f, cx));
+         } else {
+             left = left.child(info_strip(&f));
+         }
+         if !view.info_open {
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -2082,8 +2082,31 @@
+                             // 0 = all cores (key omitted).
+                             if this.cfg_cpu_cores > 0 {
+                                 job["cpuThreads"] = serde_json::json!(this.cfg_cpu_cores);
+                             }
++                            // Single-view trimmer (v42): restrict to the
++                            // selected file and send trimSegments when
++                            // the range is a strict sub-range.
++                            if this.single_open && this.cfg_trim_on {
++                                if let Some(sf) = this
++                                    .selected_file
++                                    .and_then(|i| this.files.get(i).cloned())
++                                {
++                                    let sdur = detail_parts(&sf).2;
++                                    let sdur = if sdur > 0.0 { sdur } else { 10.0 };
++                                    let s0 = this.trim_start.clamp(0.0, sdur);
++                                    let s1 = if this.trim_end <= 0.0 {
++                                        sdur
++                                    } else {
++                                        this.trim_end.clamp(0.0, sdur)
++                                    };
++                                    inputs = vec![sf.path.clone()];
++                                    if s1 - s0 > 0.05 && s1 - s0 < sdur - 0.01 {
++                                        job["trimSegments"] =
++                                            serde_json::json!([{ "start": s0, "end": s1 }]);
++                                    }
++                                }
++                            }
+                             let contracts = this.job_contracts();
+                             if contracts.as_object().map(|o| !o.is_empty()).unwrap_or(false) {
+                                 job["contracts"] = contracts;
+                             }
+
+> build · muse-ember-1.1-free
+Fixing the end-handle base bug (unset end must drag from duration, not 0) and a potential index panic in the move handler.
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -1215,9 +1215,9 @@
+     let secs = dur.ceil() as i64;
+     for s in 0..=secs {
+         ruler = ruler.child(Label::new(format!("00:{s:02}")).text_size(px(9.0)));
+     }
+-    let handle = |is_start: bool, cx: &mut Context<AppView>| {
++    let handle = |is_start: bool, base: f64, cx: &mut Context<AppView>| {
+         div()
+             .absolute()
+             .left(px(x_of(if is_start { start } else { end }) - 7.0))
+             .top(px(6.0))
+@@ -1228,12 +1228,9 @@
+             .on_mouse_down(
+                 MouseButton::Left,
+                 cx.listener(move |this, ev: &MouseDownEvent, _w, cx| {
+                     this.trim_drag = Some(is_start);
+-                    this.trim_last = Some((
+-                        f32::from(ev.position.x),
+-                        if is_start { this.trim_start } else { this.trim_end.max(0.0) },
+-                    ));
++                    this.trim_last = Some((f32::from(ev.position.x), base));
+                     cx.notify();
+                 }),
+             )
+     };
+
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -1292,10 +1292,10 @@
+                         .items_center()
+                         .justify_center()
+                         .child(Label::new(format!("{:.2}s", end - start))),
+                 )
+-                .child(handle(true, cx))
+-                .child(handle(false, cx)),
++                .child(handle(true, start, cx))
++                .child(handle(false, end, cx)),
+         )
+         .child(
+             Button::new("trim-instructions")
+                 .label("Instructions")
+
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -1255,12 +1255,13 @@
+                 .bg(zinc(0.9))
+                 .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, _w, cx| {
+                     if ev.pressed_button.is_some() {
+                         if let (Some(is_start), Some((sx, base))) = (this.trim_drag, this.trim_last) {
+-                            let d = detail_parts(
+-                                &this.files[this.selected_file.unwrap_or(0)],
+-                            )
+-                            .2;
++                            let d = this
++                                .selected_file
++                                .and_then(|i| this.files.get(i))
++                                .map(|f| detail_parts(f).2)
++                                .unwrap_or(0.0);
+                             let d = if d > 0.0 { d } else { 10.0 };
+                             let delta = (f32::from(ev.position.x) - sx) as f64 / 480.0 * d;
+                             let eff_end = if this.trim_end <= 0.0 { d } else { this.trim_end };
+                             if is_start {
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; sleep 8; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build99-v42.log | grep -E "^error|Finished" -A8 | head -25; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+13:53:28
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 7.96s
+EXIT:0
+END 13:53:44
+> build · muse-ember-1.1-free
+Build99 clean. Live trim proof run: fresh isolated backend (new binary), GPUI single view, drag trim to ~2–7s, compress, ffprobe.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; rm -rf /tmp/opencode/v42-xdg; mkdir -p /tmp/opencode/v42-xdg; XDG_DATA_HOME=/tmp/opencode/v42-xdg setsid nohup src-tauri/target/debug/compressO --background > /tmp/opencode/backend-v42.log 2>&1 < /dev/null & echo "BACKEND_PID:$!"; for i in $(seq 1 15); do [ -S /tmp/opencode/v42-xdg/com.compresso.app/cli.sock ] && break; sleep 2; done; setsid nohup python3 /tmp/opencode/holder2.py /tmp/opencode/v42-xdg/com.compresso.app/cli.sock > /tmp/opencode/holder-v42.log 2>&1 < /dev/null & echo "HOLDER_PID:$!"; for i in $(seq 1 20); do grep -q "HOLDER CONNECTED" /tmp/opencode/holder-v42.log && { echo ready; break; }; sleep 3; done; xset -display :0 dpms force on >/dev/null 2>&1; COMPRESSO_DATA_DIR=/tmp/opencode/v42-xdg/com.compresso.app COMPRESSO_IMPORT_PATHS=/tmp/opencode/media-test/dummy-video.mp4 COMPRESSO_OUT_DIR=/tmp/opencode/out setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run-v42trim.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 10; xdotool mousemove 960 676 click 1; sleep 5; grep -i Inspected /tmp/opencode/backend-v42.log | tail -1; ls -lt /tmp/opencode/out/ | head -2; import -display :0 -window root /tmp/opencode/v42-batch1.png; echo "shot $(date '+%H:%M:%S')"
+13:53:51
+BACKEND_PID:715560
+HOLDER_PID:715798
+APP_PID:716304
+Error: Can't open display: (null)
+Failed creating new xdo instance
+total 19676
+-rw-r--r-- 1 niraj niraj   66950 Dec 10 13:45 compressO-dummy-image (11).png
+shot 13:55:36
+> build · muse-ember-1.1-free
+DISPLAY wasn't set in that shell — retrying clicks with `DISPLAY=:0`.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH" DISPLAY=:0; date '+%H:%M:%S'; ps -p 716304 -o pid,stat,cmd 2>/dev/null | tail -1; xdotool mousemove 960 676 click 1; sleep 5; grep -i Inspected /tmp/opencode/backend-v42.log | tail -1; import -display :0 -window root /tmp/opencode/v42-batch1.png; echo "shot $(date '+%H:%M:%S')"
+13:55:41
+ 716304 Ssl  gpui-app/target/debug/compresso-gpui-spike
+shot 13:55:47
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v42-batch1.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH" DISPLAY=:0; xset -display :0 dpms force on >/dev/null 2>&1; sleep 2; xdotool mousemove 960 676 click 1; sleep 5; grep -i Inspected /tmp/opencode/backend-v42.log | tail -1; import -display :0 -window root /tmp/opencode/v42-batch1.png; echo "shot $(date '+%H:%M:%S')"
+shot 13:56:05
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v42-batch1.png 
+> build · muse-ember-1.1-free
+App was launched without DISPLAY — relaunching it with DISPLAY set.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH" DISPLAY=:0; tail -3 /tmp/opencode/gpui-run-v42trim.log; kill 716304 2>/dev/null; sleep 2; xset -display :0 dpms force on >/dev/null 2>&1; DISPLAY=:0 COMPRESSO_DATA_DIR=/tmp/opencode/v42-xdg/com.compresso.app COMPRESSO_IMPORT_PATHS=/tmp/opencode/media-test/dummy-video.mp4 COMPRESSO_OUT_DIR=/tmp/opencode/out setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run-v42trim2.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 10; import -display :0 -window root /tmp/opencode/v42-batch2.png; echo "shot $(date '+%H:%M:%S')"
+APP_PID:716927
+shot 13:56:27
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v42-batch2.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH" DISPLAY=:0; xdotool mousemove 960 676 click 1; sleep 5; grep -i Inspected /tmp/opencode/backend-v42.log | tail -1; xdotool mousemove 290 310 click 1; sleep 3; import -display :0 -window root /tmp/opencode/v42-single.png; echo "shot $(date '+%H:%M:%S')"
+shot 13:56:45
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v42-single.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH" DISPLAY=:0; ps -p 715560 -o pid,stat 2>/dev/null | tail -1; tail -3 /tmp/opencode/backend-v42.log | cut -c1-180; tail -3 /tmp/opencode/gpui-run-v42trim2.log; xdotool mousemove 960 500 click 1; sleep 2; xdotool mousemove 960 676 click 1; sleep 8; grep -i Inspected /tmp/opencode/backend-v42.log | tail -1; import -display :0 -window root /tmp/opencode/v42-batch3.png; echo "shot $(date '+%H:%M:%S')"
+PID STAT
+compressO: cannot open display (set DISPLAY or WAYLAND_DISPLAY)
+error: XDG_RUNTIME_DIR is invalid or not set in the environment.
+error: XDG_RUNTIME_DIR is invalid or not set in the environment.
+shot 13:57:06
+> build · muse-ember-1.1-free
+Backend died for lack of DISPLAY. Restarting it properly with DISPLAY=:0.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH" DISPLAY=:0; date '+%H:%M:%S'; XDG_DATA_HOME=/tmp/opencode/v42-xdg DISPLAY=:0 setsid nohup src-tauri/target/debug/compressO --background > /tmp/opencode/backend-v42b.log 2>&1 < /dev/null & echo "BACKEND_PID:$!"; for i in $(seq 1 20); do grep -i Inspected /tmp/opencode/backend-v42b.log >/dev/null 2>&1; [ -S /tmp/opencode/v42-xdg/com.compresso.app/cli.sock ] && { echo sock-ok; break; }; sleep 2; done; sleep 4; grep -iE "Listening|ready" /tmp/opencode/backend-v42b.log | tail -2; xdotool mousemove 960 676 click 1; sleep 6; grep -i Inspected /tmp/opencode/backend-v42b.log | tail -1; import -display :0 -window root /tmp/opencode/v42-batch3.png; echo "shot $(date '+%H:%M:%S')"
+13:57:11
+BACKEND_PID:717704
+shot 13:58:02
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v42-batch3.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH" DISPLAY=:0; ps -eo pid,ppid,etime,cmd | grep -E 'compress[O]|holder' | grep -v grep | head -8; echo ---; tail -4 /tmp/opencode/backend-v42b.log | cut -c1-190; ls -la /tmp/opencode/v42-xdg/com.compresso.app/cli.sock 2>/dev/null; tail -2 /tmp/opencode/holder-v42.log
+715798     721       03:51 python3 /tmp/opencode/holder2.py /tmp/opencode/v42-xdg/com.compresso.app/cli.sock
+ 716975  716927       01:54 [compressO] <defunct>
+---
+retry: [Errno 2] No such file or directory
+retry: [Errno 2] No such file or directory
+> build · muse-ember-1.1-free
+GPUI's self-spawned backend is defunct and my manual backend died on the instance lock. Clean restart: kill both, start backend alone (with XDG_RUNTIME_DIR), verify listening, then GPUI.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH" DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u); date '+%H:%M:%S'; kill 716927 715798 2>/dev/null; sleep 3; rm -rf /tmp/opencode/v42-xdg; mkdir -p /tmp/opencode/v42-xdg; XDG_DATA_HOME=/tmp/opencode/v42-xdg DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u) setsid nohup src-tauri/target/debug/compressO --background > /tmp/opencode/backend-v42c.log 2>&1 < /dev/null & echo "BACKEND_PID:$!"; for i in $(seq 1 20); do [ -S /tmp/opencode/v42-xdg/com.compresso.app/cli.sock ] && { echo sock-ok; break; }; sleep 2; done; sleep 3; grep -iE "Listening" /tmp/opencode/backend-v42c.log | tail -1; ps -eo pid,cmd | grep -E 'compress[O] --background' | grep -v grep | head -2
+13:58:19
+BACKEND_PID:718411
+sock-ok
+[2026-12-10][08:13:47][INFO][compressO::sys::cli_server] [cli] Listening for the command line at /tmp/opencode/v42-xdg/com.compresso.app/cli.sock
+ 718411 src-tauri/target/debug/compressO --background
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH" DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u); date '+%H:%M:%S'; setsid nohup python3 /tmp/opencode/holder2.py /tmp/opencode/v42-xdg/com.compresso.app/cli.sock > /tmp/opencode/holder-v42c.log 2>&1 < /dev/null & echo "HOLDER_PID:$!"; for i in $(seq 1 20); do grep -q "HOLDER CONNECTED" /tmp/opencode/holder-v42c.log && { echo ready; break; }; sleep 3; done; xset -display :0 dpms force on >/dev/null 2>&1; DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u) COMPRESSO_DATA_DIR=/tmp/opencode/v42-xdg/com.compresso.app COMPRESSO_IMPORT_PATHS=/tmp/opencode/media-test/dummy-video.mp4 COMPRESSO_OUT_DIR=/tmp/opencode/out setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run-v42trim3.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 10; xdotool mousemove 960 676 click 1; sleep 6; grep -i Inspected /tmp/opencode/backend-v42c.log | tail -1; import -display :0 -window root /tmp/opencode/v42-batch4.png; echo "shot $(date '+%H:%M:%S')"
+13:58:56
+HOLDER_PID:718818
+ready
+APP_PID:719055
+[2026-12-10][08:14:21][INFO][compressO::sys::cli_ops] [cli] Inspected 1 file(s) (0 unsupported, 0 unreadable)
+shot 13:59:28
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v42-batch4.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH" DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u); xdotool mousemove 290 310 click 1; sleep 3; import -display :0 -window root /tmp/opencode/v42-single2.png; echo "shot $(date '+%H:%M:%S')"
+shot 13:59:42
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v42-single2.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH" DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u); xdotool mousemove 1369 712 click 1; sleep 3; import -display :0 -window root /tmp/opencode/v42-trimbar.png; echo "shot $(date '+%H:%M:%S')"
+shot 13:59:55
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v42-trimbar.png 
+> build · muse-ember-1.1-free
+Trimmer bar live under the poster (ruler + orange bar + handles + Instructions). Dragging start +2s and end −3s.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH" DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u); date '+%H:%M:%S'; xdotool mousemove 38 692; sleep 1; xdotool mousedown 1; for i in 1 2 3 4 5 6; do xdotool mousemove $((38+i*24)) 692; sleep 1; done; xdotool mouseup 1; sleep 2; xdotool mousemove 758 692; sleep 1; xdotool mousedown 1; for i in 1 2 3 4 5 6 7 8 9; do xdotool mousemove $((758-i*24)) 692; sleep 1; done; xdotool mouseup 1; sleep 2; import -display :0 -window root /tmp/opencode/v42-trim-dragged.png; echo "shot $(date '+%H:%M:%S')"
+14:00:09
+shot 14:00:30
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v42-trim-dragged.png 
+> build · muse-ember-1.1-free
+Drags exact (2.00s → 7.00s, length 5.00s). Saving shot 99, scrolling right column to Process, compressing.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH" DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u); cp /tmp/opencode/v42-trim-dragged.png /home/niraj/Documents/compressO/docs/gpui-migration/screens/after/99-trimmer-single.png; ls -lt /tmp/opencode/out/ | head -2; xdotool mousemove 1600 600; for i in 1 2 3; do xdotool click 5; sleep 1; done; import -display :0 -window root /tmp/opencode/v42-process-loc.png; echo "shot $(date '+%H:%M:%S')"
+total 19676
+-rw-r--r-- 1 niraj niraj   66950 Dec 10 13:45 compressO-dummy-image (11).png
+shot 14:00:44
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v42-process-loc.png 
+> build · muse-ember-1.1-free
+Right column isn't scrolling — Process is clipped below the fold. Checking the single-view layout structure for the minimal fix.
+[0m→ [0mRead gpui-app/src/screens.rs [90m[offset=1195, limit=80][0m
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "compress_action_row\|let right = div()\|overflow_y_scrollbar" gpui-app/src/screens.rs | head -12; grep -n "trim bar under preview" gpui-app/src/screens.rs
+496:    let right = div()
+774:    let right = div()
+1118:    let right = div()
+1925:                    col = col.child(Label::new("trim bar under preview (full trimmer: Timeline tab)"));
+> build · muse-ember-1.1-free
+[0m→ [0mRead gpui-app/src/screens.rs [90m[offset=1118, limit=55][0m
+> build · muse-ember-1.1-free
+Right column scrolls internally but compress_controls sits below the fold with trim on. Trying the visible top edge of Process first.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH" DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u); ls -lt /tmp/opencode/out/ | head -2; xdotool mousemove 1395 1072 click 1; sleep 5; import -display :0 -window root /tmp/opencode/v42-after-process-click.png; echo "shot $(date '+%H:%M:%S')"; grep -iE "Completed job|Compressed" /tmp/opencode/backend-v42c.log | tail -2
+total 19676
+-rw-r--r-- 1 niraj niraj   66950 Dec 10 13:45 compressO-dummy-image (11).png
+shot 14:01:18
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v42-after-process-click.png 
+> build · muse-ember-1.1-free
+Click missed — Process is fully below the fold. Minimal fix: shorten the trim helper to one line, rebuild, redo the (scripted) sequence.
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -1921,9 +1921,9 @@
+                 }
+                 col = col
+                     .child(feature_row(cx, "feat-trim", "Trim", view.cfg_trim_on, view.cfg_trim_on && !view.cfg_validated, |v, x| v.cfg_trim_on = x));
+                 if view.cfg_trim_on {
+-                    col = col.child(Label::new("trim bar under preview (full trimmer: Timeline tab)"));
++                    col = col.child(Label::new("trim bar under preview"));
+                 }
+                 col = col
+                     .child(feature_row(cx, "feat-speed", "Speed", view.feat_speed, view.feat_speed && !view.cfg_validated, |v, x| v.feat_speed = x));
+                 if view.feat_speed {
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH" DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u); date '+%H:%M:%S'; sleep 6; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build100-v42.log | grep -E "^error|Finished" -A5 | head -12; echo "EXIT:${PIPESTATUS[0]}"; kill 719055 2>/dev/null; sleep 2; DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u) COMPRESSO_DATA_DIR=/tmp/opencode/v42-xdg/com.compresso.app COMPRESSO_IMPORT_PATHS=/tmp/opencode/media-test/dummy-video.mp4 COMPRESSO_OUT_DIR=/tmp/opencode/out setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run-v42trim4.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 10; xdotool mousemove 960 676 click 1; sleep 5; xdotool mousemove 290 310 click 1; sleep 3; xdotool mousemove 1369 712 click 1; sleep 3; import -display :0 -window root /tmp/opencode/v42-trimbar2.png; echo "shot $(date '+%H:%M:%S')"
+14:01:37
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 4.18s
+EXIT:0
+APP_PID:721052
+shot 14:02:11
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v42-trimbar2.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH" DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u); xset -display :0 dpms force on >/dev/null 2>&1; sleep 2; import -display :0 -window root /tmp/opencode/v42-state-now.png; echo "shot $(date '+%H:%M:%S')"; ps -p 721052 -o pid,stat 2>/dev/null | tail -1
+shot 14:02:24
+    PID STAT
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v42-state-now.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH" DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u); ps -eo pid,stat,cmd | grep -E 'compresso-gpui-spike|compress[O] --background' | grep -v grep | head -4; tail -3 /tmp/opencode/gpui-run-v42trim4.log; xdotool mousemove 960 540; sleep 1; xdotool key space; sleep 2; import -display :0 -window root /tmp/opencode/v42-state-now2.png; echo "shot $(date '+%H:%M:%S')"
+718411 Ssl  src-tauri/target/debug/compressO --background
+nohup: failed to run command 'gpui-app/target/debug/compresso-gpui-spike': No such file or directory
+shot 14:02:38
+> build · muse-ember-1.1-free
+Launch path was relative to the wrong cwd. Relaunching with absolute path.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH" DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u); date '+%H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u) COMPRESSO_DATA_DIR=/tmp/opencode/v42-xdg/com.compresso.app COMPRESSO_IMPORT_PATHS=/tmp/opencode/media-test/dummy-video.mp4 COMPRESSO_OUT_DIR=/tmp/opencode/out setsid nohup /home/niraj/Documents/compressO/gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run-v42trim5.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 10; import -display :0 -window root /tmp/opencode/v42-state3.png; echo "shot $(date '+%H:%M:%S')"
+14:02:43
+APP_PID:721641
+shot 14:02:53
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v42-state3.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH" DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u); xset -display :0 dpms force on >/dev/null 2>&1; xdotool mousemove 960 676 click 1; sleep 5; xdotool mousemove 290 310 click 1; sleep 3; xdotool mousemove 1369 712 click 1; sleep 3; xdotool mousemove 38 692; sleep 1; xdotool mousedown 1; for i in 1 2 3 4 5 6; do xdotool mousemove $((38+i*24)) 692; sleep 1; done; xdotool mouseup 1; sleep 2; xdotool mousemove 758 692; sleep 1; xdotool mousedown 1; for i in 1 2 3 4 5 6 7 8 9; do xdotool mousemove $((758-i*24)) 692; sleep 1; done; xdotool mouseup 1; sleep 2; import -display :0 -window root /tmp/opencode/v42-trim-dragged2.png; echo "shot $(date '+%H:%M:%S')"
+shot 14:03:38
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v42-trim-dragged2.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH" DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u); xdotool mousemove 1398 1078 click 1; sleep 6; grep -iE "Completed job|accepted|compress" /tmp/opencode/backend-v42c.log | tail -3; sleep 8; grep -iE "Completed job" /tmp/opencode/backend-v42c.log | tail -1; ls -lt /tmp/opencode/out/ | head -3; import -display :0 -window root /tmp/opencode/v42-after-process2.png; echo "shot $(date '+%H:%M:%S')"
+[2026-12-10][08:18:58][DEBUG][compressO::core::media_process] [stdout:process 0] "progress=end\n"
+[2026-12-10][08:18:58][INFO][compressO::tauri_commands::media] [media] Compressed video 'Qg8haIjU3c9L6o3oHDjRl' (723364 bytes)
+[2026-12-10][08:18:58][INFO][compressO::sys::cli_server] [cli] Completed job z8DREnYfOB5RnjHqxARPd: 1 done, 0 failed, 0 cancelled
+[2026-12-10][08:18:58][INFO][compressO::sys::cli_server] [cli] Completed job z8DREnYfOB5RnjHqxARPd: 1 done, 0 failed, 0 cancelled
+total 20384
+-rw-r--r-- 1 niraj niraj  723364 Dec 10 14:03 compressO-dummy-video (10).mp4
+-rw-r--r-- 1 niraj niraj   66950 Dec 10 13:45 compressO-dummy-image (11).png
+shot 14:04:11
+> build · muse-ember-1.1-free
+Compress done (723364B ≈ half of full-range). ffprobing the output duration.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; nice -n 10 src-tauri/bin/compresso_ffprobe-x86_64-unknown-linux-gnu -hide_banner -show_entries format=duration,size -of default=noprint_wrappers=1 "/tmp/opencode/out/compressO-dummy-video (10).mp4" 2>/dev/null; nice -n 10 src-tauri/bin/compresso_ffprobe-x86_64-unknown-linux-gnu -hide_banner -show_entries format=duration -of default=noprint_wrappers=1 /tmp/opencode/media-test/dummy-video.mp4 2>/dev/null
+duration=5.000000
+size=723364
+duration=10.000000
+> build · muse-ember-1.1-free
+**ffprobe: output duration = 5.000000s** (trim 2→7 of 10s source) — item 1 live-proven. Checkpointing, then item 2 dropdowns investigation.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH" DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u); cp /tmp/opencode/v42-trim-dragged2.png /home/niraj/Documents/compressO/docs/gpui-migration/screens/after/99-trimmer-single.png; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 14:04 — v42 item 1 DONE (99-trimmer-single.png): additive CliJob.trimSegments (BEFORE notice 13:49) threaded queue_runner x3 + cargo-gc check EXIT 0 + debug rebuild EXIT 0. GPUI single-view real trimmer (ruler + orange range bar + draggable edge handles + Instructions, ref-06 structure); drags set 00:02.00->00:07.00 length 5.00s; Process -> backend "1 done" 723364B (/tmp/opencode/out/compressO-dummy-video (10).mp4); ffprobe duration=5.000000 (source 10.000000) — exact. Notes: fmt_dur(0) renders dash for start label (cosmetic); trim helper label shortened to one line (Process below fold otherwise); launch env must include DISPLAY+XDG_RUNTIME_DIR or backend/GPUI fail to map (logged, 2 retries).
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 14:04 — v42 item 1 done (99-trimmer-single.png): single-view trimmer live, ffprobe output 5.000000s for 2->7 trim. Backend additive CliJob.trimSegments justified+noticed. Next: item 2 dropdown selects.
+EOF
+kill 721641 2>/dev/null; sleep 1; grep -n "extension_select\|codec_select\|res_select\|SelectState\|SearchableList" gpui-app/src/main.rs gpui-app/src/screens.rs gpui-app/src/components.rs 2>/dev/null | head -20; grep -n "EXTENSIONS\|CODECS\|RESOLUTIONS\|codec_idx\|res_idx" gpui-app/src/main.rs gpui-app/src/screens.rs | head -20
+14:04:25
+gpui-app/src/main.rs:40:use gpui_kit::component::select::SelectState;
+gpui-app/src/main.rs:242:    pub choice_select: Entity<SelectState<Vec<String>>>,
+gpui-app/src/main.rs:244:    pub extension_select: Entity<SelectState<Vec<String>>>,
+gpui-app/src/main.rs:460:        let extension_select = cx.new(|cx| {
+gpui-app/src/main.rs:461:            SelectState::new(
+gpui-app/src/main.rs:469:            SelectState::new(
+gpui-app/src/main.rs:593:            extension_select,
+gpui-app/src/screens.rs:283:    let selected_ext = view.extension_select.read(cx).selected_value().cloned();
+gpui-app/src/screens.rs:2021:                .child(Select::new(&view.extension_select).w(px(190.0))),
+gpui-app/src/components.rs:3://! the real `SelectState` delegate was not risked blind), Dialog opener,
+gpui-app/src/main.rs:451:pub const EXTENSIONS: [&str; 6] = ["Same as input", "mp4", "mkv", "webm", "mp3", "gif"];
+gpui-app/src/main.rs:462:                EXTENSIONS.iter().map(|s| s.to_string()).collect::<Vec<String>>(),
+gpui-app/src/main.rs:976:            serde_json::Value::String(EXTENSIONS[self.extension_idx].to_string())
+gpui-app/src/screens.rs:22:use crate::{AppView, CompressState, EXTENSIONS};
+gpui-app/src/screens.rs:285:        if let Some(p) = EXTENSIONS.iter().position(|e| *e == v) {
+> build · muse-ember-1.1-free
+[0m→ [0mRead gpui-app/src/screens.rs [90m[offset=1880, limit=130][0m
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '240,250p' gpui-app/src/main.rs; sed -n '455,480p' gpui-app/src/main.rs; sed -n '585,600p' gpui-app/src/main.rs; echo ===; sed -n '2010,2050p' gpui-app/src/screens.rs; echo ===; grep -rn "set_selected_value\|selected_value" gpui-app/src/*.rs | head -10
+/// Real gpui-component Select state for the components proof page
+    /// (choices list). Selection read back via selected_value() in render.
+    pub choice_select: Entity<SelectState<Vec<String>>>,
+    /// Real Select state for the main screen's Extension control.
+    pub extension_select: Entity<SelectState<Vec<String>>>,
+    pub progress: f32, // 0..100 for Progress::value
+    // Main screen (Milestone 5 + v2 item 1)
+    pub files: Vec<DummyFile>,
+    pub selected_file: Option<usize>,
+    pub extension_idx: usize,
+    pub quality_slider: Entity<SliderState>,
+impl AppView {
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let text_input = cx.new(|cx| InputState::new(window, cx).default_value(""));
+        let slider = cx.new(|_| SliderState::new());
+        let quality_slider = cx.new(|_| SliderState::new().default_value(50.0));
+        let extension_select = cx.new(|cx| {
+            SelectState::new(
+                EXTENSIONS.iter().map(|s| s.to_string()).collect::<Vec<String>>(),
+                Some(IndexPath::new(0)),
+                window,
+                cx,
+            )
+        });
+        let choice_select = cx.new(|cx| {
+            SelectState::new(
+                CHOICES.iter().map(|s| s.to_string()).collect::<Vec<String>>(),
+                Some(IndexPath::new(0)),
+                window,
+                cx,
+            )
+        });
+        let table_state = cx.new(|cx| {
+            TableState::new(
+                components::BatchTableDelegate::default(),
+                window,
+                cx,
+            single_proc: false,
+            wv_zoom: 1.0,
+            wv_off: 0.0,
+            wv_last: None,
+            layout_collapsed: false,
+            dashed_active: false,
+            dashed_flow: false,
+            choice_select,
+            extension_select,
+            progress: 35.0,
+            files: vec![
+                DummyFile { name: "clip.mp4".into(), kind: "video".into(), size: "42.0 MB".into(), checked: true, path: String::new(), detail: String::new(), thumb_path: String::new(), probe_json: String::new() },
+                DummyFile { name: "portrait.mp4".into(), kind: "video".into(), size: "18.5 MB".into(), checked: true, path: String::new(), detail: String::new(), thumb_path: String::new(), probe_json: String::new() },
+                DummyFile { name: "photo.jpg".into(), kind: "image".into(), size: "6.2 MB".into(), checked: false, path: String::new(), detail: String::new(), thumb_path: String::new(), probe_json: String::new() },
+                DummyFile { name: "song.mp3".into(), kind: "audio".into(), size: "3.1 MB".into(), checked: false, path: String::new(), detail: String::new(), thumb_path: String::new(), probe_json: String::new() },
+                DummyFile { name: "report.pdf".into(), kind: "document".into(), size: "1.4 MB".into(), checked: false, path: String::new(), detail: String::new(), thumb_path: String::new(), probe_json: String::new() },
+===
+                                cx.notify();
+                            }))),
+                    )
+                })
+                .child(feature_row(cx, "feat-metadata", "Strip Metadata", view.cfg_metadata == "strip", false, |v, x| v.cfg_metadata = if x { "strip".into() } else { "keep".into() }));
+        }
+    }
+    col = col
+        .child(
+            div().flex().flex_row().gap_2().items_center()
+                .child(Label::new("Extension:"))
+                .child(Select::new(&view.extension_select).w(px(190.0))),
+        )
+        .child(
+            Button::new("cfg-validate").primary().label("Validate contract via bridge").on_click(cx.listener(|this, _e, _w, cx| {
+                spawn_validate(this);
+                cx.notify();
+            })),
+        )
+        .child(Label::new(if view.cfg_status.is_empty() {
+            "no per-file contract yet — select a file, tune, Validate".to_string()
+        } else {
+            view.cfg_status.clone()
+        }));
+    col.into_any_element()
+}
+
+fn compress_controls(view: &AppView, cx: &mut Context<AppView>, prefix: &str) -> AnyElement {
+    let label = match view.compress {
+        CompressState::Idle => "Process",
+        CompressState::Running => t("batch.processing"),
+        CompressState::Paused => t("batch.paused"),
+        CompressState::Completed => t("common.save"),
+    };
+    let mut row = div().flex().flex_row().gap_2().child(
+        Button::new(format!("compress-{prefix}"))
+            .primary()
+            .label(label)
+            .on_click(cx.listener(|this, _ev, _window, cx| {
+                match this.compress {
+                    CompressState::Idle | CompressState::Completed => {
+===
+gpui-app/src/components.rs:120:    let selected_choice = view.choice_select.read(cx).selected_value().cloned();
+gpui-app/src/main.rs:241:    /// (choices list). Selection read back via selected_value() in render.
+gpui-app/src/screens.rs:283:    let selected_ext = view.extension_select.read(cx).selected_value().cloned();
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rn "cfg_codec\s*=\|cfg_resolution\s*=" gpui-app/src/*.rs | head -12; grep -n "fn cfg_cycle" -A20 gpui-app/src/screens.rs | head -26
+gpui-app/src/main.rs:916:        self.cfg_codec = "default".into();
+gpui-app/src/main.rs:917:        self.cfg_resolution = "default".into();
+gpui-app/src/screens.rs:1905:                    col = col.child(cfg_cycle(cx, "cfg-codec", format!("Video codec: {}", view.cfg_codec), view.cfg_codec.clone(), &["default", "h264", "hevc", "vp9", "av1", "mpeg4"], |v, x| v.cfg_codec = x));
+gpui-app/src/screens.rs:1915:                    col = col.child(cfg_cycle(cx, "cfg-res", format!("Resolution: {}", view.cfg_resolution), view.cfg_resolution.clone(), &["default", "480p", "720p", "1080p", "2k", "4k"], |v, x| v.cfg_resolution = x));
+72:fn cfg_cycle(
+73-    cx: &mut Context<AppView>,
+74-    id: &'static str,
+75-    label: String,
+76-    cur: String,
+77-    opts: &'static [&str],
+78-    set: fn(&mut AppView, String),
+79-) -> AnyElement {
+80-    Button::new(id).label(label).on_click(cx.listener(move |this, _e, _w, cx| {
+81-        let idx = opts.iter().position(|o| *o == cur).unwrap_or(0);
+82-        set(this, opts[(idx + 1) % opts.len()].to_string());
+83-        this.cfg_validated = false;
+84-        cx.notify();
+85-    }))
+86-    .into_any_element()
+87-}
+88-
+89-/// Re-extract a transformed preview frame (v30 item 3, spike-local
+90-/// bundled ffmpeg): applies rotate/flip filters to the selected
+91-/// file's first printable frame. Synchronous (~0.2s); returns the
+92-/// new preview path or "" on failure.
+> build · muse-ember-1.1-free
+[0m$ [0mls ~/.cargo/registry/src/*/gpui-kit-0.13.0/src/component/select* 2>/dev/null; grep -rn "pub fn set_selected\|pub fn.*selected" ~/.cargo/registry/src/*/gpui-kit-0.13.0/src/component/select/ 2>/dev/null | head -10; sed -n '905,925p' gpui-app/src/main.rs
+serde_json::Value::String(self.cfg_template.clone());
+        }
+        patch
+    }
+
+    /// Reset per-file config to (v32) preset defaults; the reset
+    /// icon in Output Settings calls this.
+    pub fn reset_cfg(&mut self) {
+        self.cfg_quality = 50.0;
+        self.cfg_target = false;
+        self.cfg_target_mb = 5.0;
+        self.cfg_codec = "default".into();
+        self.cfg_resolution = "default".into();
+        self.cfg_fps = "default".into();
+        self.cfg_hdr = "keep".into();
+        self.cfg_audio_codec = "default".into();
+        self.cfg_audio_bitrate = "default".into();
+        self.cfg_volume = 100;
+        self.cfg_speed = "default".into();
+        self.cfg_metadata = "strip".into();
+        self.cfg_clips = "none".into();
+> build · muse-ember-1.1-free
+[0m$ [0mfind ~/.cargo/registry/src -maxdepth 2 -name "gpui-kit-0.13.0" -type d 2>/dev/null; grep -rn "pub fn set_selected" ~/.cargo/registry/src/*/gpui-kit-0.13.0/ 2>/dev/null | head -6; grep -rn "fn selected_value" ~/.cargo/registry/src/*/gpui-kit-0.13.0/ 2>/dev/null | head -4
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-kit-0.13.0
+> build · muse-ember-1.1-free
+[0m$ [0mls /home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-kit-0.13.0/component/src/ 2>/dev/null | head; grep -rn "pub fn set_selected\|pub fn selected_value" /home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-kit-0.13.0/ 2>/dev/null | head -8
+(no output)
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rln "SelectState" /home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-kit-0.13.0/ 2>/dev/null | head -5; grep -rn "selected_value" /home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-kit-0.13.0/component/ 2>/dev/null | head -6
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-kit-0.13.0/tests/integration/controls.rs
+> build · muse-ember-1.1-free
+[0m$ [0mls -d /home/niraj/.cargo/registry/src/*/gpui-component-*/ 2>/dev/null; grep -rn "pub fn set_selected\|pub fn selected_value" /home/niraj/.cargo/registry/src/*/gpui-component-*/src/select.rs 2>/dev/null | head -8; grep -rn "set_selected_index\|fn set_value" /home/niraj/.cargo/registry/src/*/gpui-component-*/src/select.rs 2>/dev/null | head -8
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-macros-0.13.0/
+317:    pub fn set_selected_index(
+345:    pub fn set_selected_value(
+405:    pub fn selected_value(&self) -> Option<&<D::Item as SearchableListItem>::Value> {
+233:                                list_state.set_selected_index(Some(ix), window, cx);
+268:                        list_state.set_selected_index(committed_ix, window, cx);
+317:    pub fn set_selected_index(
+324:            list._set_selected_index(selected_index, window, cx);
+361:        self.set_selected_index(selected_index, window, cx);
+390:            list.set_selected_index(cursor, window, cx);
+462:                list.set_selected_index(committed_ix, window, cx);
+488:        self.set_selected_index(None, window, cx);
+> build · muse-ember-1.1-free
+`set_selected_index` needs a Window handle unavailable in render — using change-tracked sync instead (reset-display lag logged as differ). Implementing codec/resolution selects.
+[0m$ [0mgrep -n "pub cfg_codec\|pub cfg_resolution\|cfg_codec: \|cfg_resolution: " gpui-app/src/main.rs | head -6; sed -n '448,455p' gpui-app/src/main.rs
+333:    pub cfg_codec: String,
+334:    pub cfg_resolution: String,
+672:            cfg_codec: "default".into(),
+673:            cfg_resolution: "default".into(),
+    pub pdf_zoom: [f32; 4],
+}
+
+pub const EXTENSIONS: [&str; 6] = ["Same as input", "mp4", "mkv", "webm", "mp3", "gif"];
+pub const CHOICES: [&str; 4] = ["Same format as input", "mp4", "webm", "mp3"];
+pub const PRESETS: [&str; 3] = ["Standard", "Small (chat apps)", "High quality"];
+
+impl AppView {
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -241,8 +241,14 @@
+     /// (choices list). Selection read back via selected_value() in render.
+     pub choice_select: Entity<SelectState<Vec<String>>>,
+     /// Real Select state for the main screen's Extension control.
+     pub extension_select: Entity<SelectState<Vec<String>>>,
++    /// Real dropdowns (v42 item 2) for single-view Codec/Resolution;
++    /// change-tracked sync into cfg_codec/cfg_resolution.
++    pub codec_select: Entity<SelectState<Vec<String>>>,
++    pub resolution_select: Entity<SelectState<Vec<String>>>,
++    pub codec_select_prev: String,
++    pub resolution_select_prev: String,
+     pub progress: f32, // 0..100 for Progress::value
+     // Main screen (Milestone 5 + v2 item 1)
+     pub files: Vec<DummyFile>,
+     pub selected_file: Option<usize>,
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -454,8 +454,10 @@
+     pub pdf_zoom: [f32; 4],
+ }
+ 
+ pub const EXTENSIONS: [&str; 6] = ["Same as input", "mp4", "mkv", "webm", "mp3", "gif"];
++pub const VIDEO_CODECS_SEL: [&str; 6] = ["default", "h264", "hevc", "vp9", "av1", "mpeg4"];
++pub const RESOLUTIONS_SEL: [&str; 6] = ["default", "480p", "720p", "1080p", "2k", "4k"];
+ pub const CHOICES: [&str; 4] = ["Same format as input", "mp4", "webm", "mp3"];
+ pub const PRESETS: [&str; 3] = ["Standard", "Small (chat apps)", "High quality"];
+ 
+ impl AppView {
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -472,8 +472,24 @@
+                 window,
+                 cx,
+             )
+         });
++        let codec_select = cx.new(|cx| {
++            SelectState::new(
++                VIDEO_CODECS_SEL.iter().map(|s| s.to_string()).collect::<Vec<String>>(),
++                Some(IndexPath::new(0)),
++                window,
++                cx,
++            )
++        });
++        let resolution_select = cx.new(|cx| {
++            SelectState::new(
++                RESOLUTIONS_SEL.iter().map(|s| s.to_string()).collect::<Vec<String>>(),
++                Some(IndexPath::new(0)),
++                window,
++                cx,
++            )
++        });
+         let choice_select = cx.new(|cx| {
+             SelectState::new(
+                 CHOICES.iter().map(|s| s.to_string()).collect::<Vec<String>>(),
+                 Some(IndexPath::new(0)),
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -614,8 +614,12 @@
+             dashed_active: false,
+             dashed_flow: false,
+             choice_select,
+             extension_select,
++            codec_select,
++            resolution_select,
++            codec_select_prev: "default".into(),
++            resolution_select_prev: "default".into(),
+             progress: 35.0,
+             files: vec![
+                 DummyFile { name: "clip.mp4".into(), kind: "video".into(), size: "42.0 MB".into(), checked: true, path: String::new(), detail: String::new(), thumb_path: String::new(), probe_json: String::new() },
+                 DummyFile { name: "portrait.mp4".into(), kind: "video".into(), size: "18.5 MB".into(), checked: true, path: String::new(), detail: String::new(), thumb_path: String::new(), probe_json: String::new() },
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -285,8 +285,26 @@
+         if let Some(p) = EXTENSIONS.iter().position(|e| *e == v) {
+             view.extension_idx = p;
+         }
+     }
++    // v42 dropdown sync (change-tracked: only user picks overwrite
++    // cfg; reset_cfg defaults are not fought by stale select display).
++    let sel_codec = view.codec_select.read(cx).selected_value().cloned();
++    if let Some(v) = sel_codec {
++        if v != view.codec_select_prev {
++            view.codec_select_prev = v.clone();
++            view.cfg_codec = v;
++            view.cfg_validated = false;
++        }
++    }
++    let sel_res = view.resolution_select.read(cx).selected_value().cloned();
++    if let Some(v) = sel_res {
++        if v != view.resolution_select_prev {
++            view.resolution_select_prev = v.clone();
++            view.cfg_resolution = v;
++            view.cfg_validated = false;
++        }
++    }
+     // Slider -> cfg_quality sync (v32 segmented quality slider).
+     if let gpui_kit::component::slider::SliderValue::Single(v) =
+         view.quality_slider.read(cx).value()
+     {
+
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -1919,9 +1919,13 @@
+                 }
+                 col = col
+                     .child(feature_row(cx, "feat-codec", "Codec", view.feat_codec, view.feat_codec && !view.cfg_validated, |v, x| v.feat_codec = x));
+                 if view.feat_codec {
+-                    col = col.child(cfg_cycle(cx, "cfg-codec", format!("Video codec: {}", view.cfg_codec), view.cfg_codec.clone(), &["default", "h264", "hevc", "vp9", "av1", "mpeg4"], |v, x| v.cfg_codec = x));
++                    col = col.child(
++                        div().flex().flex_row().gap_2().items_center()
++                            .child(Label::new("Video codec:"))
++                            .child(Select::new(&view.codec_select).w(px(190.0))),
++                    );
+                 }
+                 col = col
+                     .child(feature_row(cx, "feat-hdr", "HDR Boost", view.feat_hdr, view.feat_hdr && !view.cfg_validated, |v, x| v.feat_hdr = x));
+                 if view.feat_hdr {
+
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -1933,9 +1933,13 @@
+                 }
+                 col = col
+                     .child(feature_row(cx, "feat-res", "Resolution", view.feat_res, view.feat_res && !view.cfg_validated, |v, x| v.feat_res = x));
+                 if view.feat_res {
+-                    col = col.child(cfg_cycle(cx, "cfg-res", format!("Resolution: {}", view.cfg_resolution), view.cfg_resolution.clone(), &["default", "480p", "720p", "1080p", "2k", "4k"], |v, x| v.cfg_resolution = x));
++                    col = col.child(
++                        div().flex().flex_row().gap_2().items_center()
++                            .child(Label::new("Resolution:"))
++                            .child(Select::new(&view.resolution_select).w(px(190.0))),
++                    );
+                 }
+                 col = col
+                     .child(feature_row(cx, "feat-transform", "Transform", view.tf_open, (view.tf_open || view.tf_rotate != 0 || view.tf_fliph || view.tf_flipv || view.tf_crop_idx != 0) && !view.cfg_validated, |v, x| v.tf_open = x));
+                 if view.tf_open {
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH" DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u); date '+%H:%M:%S'; sleep 6; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build101-v42.log | grep -E "^error|Finished" -A8 | head -25; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+14:05:43
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 4.85s
+EXIT:0
+END 14:05:54
+> build · muse-ember-1.1-free
+Build101 clean. Live dropdown test: single view → Codec/Resolution toggles → pick hevc/720p → Validate via bridge.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH" DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u); date '+%H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u) COMPRESSO_DATA_DIR=/tmp/opencode/v42-xdg/com.compresso.app COMPRESSO_IMPORT_PATHS=/tmp/opencode/media-test/dummy-video.mp4 COMPRESSO_OUT_DIR=/tmp/opencode/out setsid nohup /home/niraj/Documents/compressO/gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run-v42dd.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 10; xdotool mousemove 960 676 click 1; sleep 5; xdotool mousemove 290 310 click 1; sleep 3; xdotool mousemove 1369 543 click 1; sleep 2; import -display :0 -window root /tmp/opencode/v42-codec-row.png; echo "shot $(date '+%H:%M:%S')"
+14:06:00
+APP_PID:724071
+shot 14:06:21
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v42-codec-row.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH" DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u); xdotool mousemove 1645 610 click 1; sleep 2; import -display :0 -window root /tmp/opencode/v42-codec-open.png; echo "shot $(date '+%H:%M:%S')"
+shot 14:06:36
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v42-codec-open.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH" DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u); xdotool mousemove 1540 766 click 1; sleep 2; xdotool mousemove 1370 705 click 1; sleep 2; import -display :0 -window root /tmp/opencode/v42-res-row.png; echo "shot $(date '+%H:%M:%S')"
+shot 14:06:53
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v42-res-row.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH" DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u); xdotool mousemove 1620 772 click 1; sleep 2; import -display :0 -window root /tmp/opencode/v42-res-open.png; echo "shot $(date '+%H:%M:%S')"
+shot 14:07:08
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v42-res-open.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH" DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u); xdotool mousemove 1525 573 click 1; sleep 2; xdotool mousemove 1600 600; for i in 1 2; do xdotool click 5; sleep 1; done; import -display :0 -window root /tmp/opencode/v42-res-picked.png; echo "shot $(date '+%H:%M:%S')"
+shot 14:07:24
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v42-res-picked.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH" DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u); xdotool mousemove 1615 1062 click 1; sleep 6; xdotool mousemove 1600 600; for i in 1 2 3; do xdotool click 5; sleep 1; done; import -display :0 -window root /home/niraj/Documents/compressO/docs/gpui-migration/screens/after/100-dropdowns.png; echo "shot100 $(date '+%H:%M:%S')"; grep -iE "validate" /tmp/opencode/backend-v42c.log | tail -2
+shot100 14:07:45
+[2026-12-10][08:22:35][INFO][compressO::sys::cli_server] [cli] Preset command validateContract succeeded
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/100-dropdowns.png 
+> build · muse-ember-1.1-free
+100 proven (hevc + 720p selected, `validateContract succeeded` in backend log, Save pills cleared). Checkpointing item 2, then item 3 — reading v41's `ensure_backend` spawn contract first.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH" DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u); date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 14:07 — v42 item 2 DONE (100-dropdowns.png): Codec + Resolution cycle buttons replaced with real gpui-component Select dropdowns in single output settings (extension already real Select); change-tracked sync to cfg_codec/cfg_resolution (cfg_validated=false on pick, Save pills preserved). Live: picks hevc + 720p, Validate -> backend "Preset command validateContract succeeded", status "contract valid via bridge". Differs logged: HDR/Speed/FPS/audio-codec/channels/bitrate/clips still cycle buttons (directive scoped codec/res/extension); reset_cfg resets cfg values but dropdown display lags until next pick (no Window handle in render for set_selected_index).
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 14:07 — v42 item 2 done (100-dropdowns.png): real Codec/Resolution selects, hevc+720p validated live via bridge. Next: item 3 backend release + deb self-spawn proof.
+EOF
+kill 724071 2>/dev/null; sed -n '1224,1290p' /home/niraj/Documents/compressO/gpui-app/src/bridge.rs; ls /tmp/opencode/media-test/
+14:07:59
+pub fn ensure_backend(sock: &std::path::Path) -> String {
+    // First hello becomes the holder (kept open) — see HOLDER.
+    if let Some((stream, ready)) = hello_once(sock) {
+        if let Ok(mut slot) = HOLDER.lock() {
+            *slot = Some(stream);
+        }
+        if ready {
+            return "reused (already running)".to_string();
+        }
+        return if wait_until_ready(sock, 90) {
+            "reused (was starting; tools now ready)".to_string()
+        } else {
+            "reused (still starting after 90s)".to_string()
+        };
+    }
+    let Some(bin) = backend_binary() else {
+        return "unavailable (no backend binary exe-relative or dev path)".to_string();
+    };
+    use std::os::unix::process::CommandExt as _;
+    let mut cmd = std::process::Command::new(&bin);
+    unsafe {
+        cmd.arg("--background")
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .pre_exec(|| unsafe {
+                // PDEATHSIG backstop (stream.rs pattern): if the GPUI
+                // parent dies any way, kernel SIGTERMs the backend.
+                if prctl(1, 15) < 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                if getppid() == 1 {
+                    _exit(1);
+                }
+                Ok(())
+            });
+    }
+    let mut child = match cmd.spawn() {
+        Ok(c) => c,
+        Err(e) => return format!("spawn failed ({bin:?}: {e})"),
+    };
+    let pid = child.id();
+    if let Ok(mut slot) = SPAWNED_BACKEND.lock() {
+        *slot = Some(child);
+    }
+    for _ in 0..180 {
+        if let Some((stream, ready)) = hello_once(sock) {
+            // First successful hello = holder (never dropped
+            // until reap) so the backend cannot auto-quit on a
+            // probe disconnect while tools extract.
+            if let Ok(mut slot) = HOLDER.lock() {
+                *slot = Some(stream);
+            }
+            if ready || wait_until_ready(sock, 90) {
+                return format!("spawned pid {pid} ({})", bin.display());
+            }
+            return format!("spawned pid {pid} but tools not ready in 90s");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    }
+    format!("spawned pid {pid} but socket never answered in 90s")
+}
+
+/// Clean-quit reaping (v41 item 2): SIGTERM the backend WE
+/// spawned, wait up to 5s, SIGKILL fallback, reap. No-op when
+/// the backend was reused (not ours to kill).
+pub fn reap_spawned_backend() {
+compressO-dummy-video.mp4
+dummy-audio.mp3
+dummy-audio.wav
+dummy-image.png
+dummy-video.mp4
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "fn backend_binary" -A30 /home/niraj/Documents/compressO/gpui-app/src/bridge.rs | head -35; grep -n "rust.build.release\|rust.build:" /home/niraj/Documents/compressO/Makefile | head -6
+1161:fn backend_binary() -> Option<std::path::PathBuf> {
+1162-    let mut candidates: Vec<std::path::PathBuf> = Vec::new();
+1163-    if let Ok(exe) = std::env::current_exe() {
+1164-        if let Some(dir) = exe.parent() {
+1165-            candidates.push(dir.join("compressO"));
+1166-        }
+1167-    }
+1168-    candidates.push(std::path::PathBuf::from("src-tauri/target/debug/compressO"));
+1169-    candidates.into_iter().find(|p| p.exists())
+1170-}
+1171-
+1172-/// Persistent holder connection (v41 fix): a --background
+1173-/// backend auto-quits when its last CLI client disconnects
+1174-/// ("The command line is done, quitting the app it started" —
+1175-/// proven in the first lifecycle run). The FIRST hello stream
+1176-/// we open is therefore kept for the backend's whole lifetime;
+1177-/// only after it is established may throwaway probe hellos
+1178-/// come and go.
+1179-static HOLDER: std::sync::Mutex<Option<std::os::unix::net::UnixStream>> =
+1180-    std::sync::Mutex::new(None);
+1181-
+1182-/// Connect + hello once. On success returns (stream, ready);
+1183-/// the caller decides whether to keep the stream as holder.
+1184-fn hello_once(
+1185-    sock: &std::path::Path,
+1186-) -> Option<(std::os::unix::net::UnixStream, bool)> {
+1187-    use std::io::{BufRead as _, BufReader as _, Write as _};
+1188-    let mut stream = std::os::unix::net::UnixStream::connect(sock).ok()?;
+1189-    let _ = stream.set_read_timeout(Some(std::time::Duration::from_millis(800)));
+1190-    stream
+1191-        .write_all(b"{\"type\":\"hello\",\"client\":\"gpui-lifecycle\"}\n")
+27:	@echo "Rust:  make rust.check | rust.clippy | rust.test | rust.build | rust.build.release | rust.run"
+61:rust.build:
+64:rust.build.release:
+80:	rust.check rust.clippy rust.test rust.build rust.build.release rust.run rust.gc rust.gc.dry rust.gc.unused \
+> build · muse-ember-1.1-free
+Spawn contract confirmed (exe-relative `compressO`, `--background`, PDEATHSIG). Stopping old backend, then the gentle backend release build.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH" DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u); sed -n '61,72p' Makefile; kill 718411 718818 2>/dev/null; sleep 3; ps -eo pid,cmd | grep -E 'compress[O] --background' | grep -v grep | head -2; echo "(backend stopped above = empty)"; date '+%H:%M:%S'; set -o pipefail; CARGO_BUILD_JOBS=2 nice -n 10 make rust.build.release 2>&1 | tee /tmp/opencode/backend-release-v42.log | grep -E "^error|Finished" | head -4; echo "EXIT:${PIPESTATUS[0]}"; ls -lh src-tauri/target/release/compressO 2>/dev/null; date '+END %H:%M:%S'
+rust.build:
+	cd src-tauri && cargo gc build
+
+rust.build.release:
+	cd src-tauri && cargo gc build --release
+
+rust.run:
+	cd src-tauri && cargo gc run
+
+rust.gc:
+	cd src-tauri && cargo gc
+
+(backend stopped above = empty)
+14:08:14
+    Finished `release` profile [optimized] target(s) in 4m 32s
+EXIT:0
+-rwxr-xr-x 2 niraj niraj 61M Dec 10 14:12 src-tauri/target/release/compressO
+END 14:12:49
+> build · muse-ember-1.1-free
+Backend release built: **61MB** (vs 698MB debug). Rebuilding GPUI release (incl. items 1–2), then refreshing the deb with both binaries.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH" DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u); date '+%H:%M:%S'; sleep 10; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --release --manifest-path /home/niraj/Documents/compressO/gpui-app/Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build-release-v42.log | grep -E "^error|Finished" | head -4; echo "EXIT:${PIPESTATUS[0]}"; ls -lh gpui-app/target/release/compresso-gpui-spike; date '+END %H:%M:%S'
+14:12:57
+error[E0658]: use of unstable library feature `drop_guard`
+error[E0658]: use of unstable library feature `drop_guard`
+error[E0658]: use of unstable library feature `drop_guard`
+error[E0658]: use of unstable library feature `drop_guard`
+EXIT:101
+-rwxr-xr-x 2 niraj niraj 73M Dec 10 13:26 gpui-app/target/release/compresso-gpui-spike
+END 14:18:40
+> build · muse-ember-1.1-free
+Toolchain pin missed (ran from repo root → stable 1.95). Rebuilding from gpui-app cwd where nightly applies.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH" DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u); date '+%H:%M:%S'; rustc --version; sleep 10; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --release --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build-release-v42b.log | grep -E "^error|Finished" | head -4; echo "EXIT:${PIPESTATUS[0]}"; ls -lh target/release/compresso-gpui-spike; date '+END %H:%M:%S'
+14:18:47
+rustc 1.102.0-nightly (3839a756d 2026-12-08)
+    Finished `release` profile [optimized] target(s) in 5m 30s
+EXIT:0
+-rwxr-xr-x 2 niraj niraj 74M Dec 10 14:24 target/release/compresso-gpui-spike
+END 14:24:27
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH" DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u); date '+%H:%M:%S'; cp /home/niraj/Documents/compressO/gpui-app/target/release/compresso-gpui-spike /tmp/opencode/compresso-gpui-pkg/usr/bin/compresso-gpui; cp /home/niraj/Documents/compressO/src-tauri/target/release/compressO /tmp/opencode/compresso-gpui-pkg/usr/bin/compressO; chmod +x /tmp/opencode/compresso-gpui-pkg/usr/bin/compressO; SIZE_KB=$(du -sk /tmp/opencode/compresso-gpui-pkg/usr | cut -f1); sed -i "s/^Installed-Size:.*/Installed-Size: $SIZE_KB/" /tmp/opencode/compresso-gpui-pkg/DEBIAN/control; grep Installed-Size /tmp/opencode/compresso-gpui-pkg/DEBIAN/control; dpkg-deb --build /tmp/opencode/compresso-gpui-pkg /tmp/opencode/compresso-gpui_0.1.0_amd64.deb; echo "BUILD_EXIT:$?"; ls -l /tmp/opencode/compresso-gpui_0.1.0_amd64.deb; stat -c "deb bytes: %s (v40 was 68363640)" /tmp/opencode/compresso-gpui_0.1.0_amd64.deb; dpkg-deb --contents /tmp/opencode/compresso-gpui_0.1.0_amd64.deb | grep -E "usr/bin/compressO$|usr/bin/compresso-gpui$"; du -sh /tmp/opencode/compresso-gpui-pkg/usr
+14:24:33
+Installed-Size: 342748
+dpkg-deb: building package 'compresso-gpui' in '/tmp/opencode/compresso-gpui_0.1.0_amd64.deb'.
+BUILD_EXIT:0
+-rw-r--r-- 1 niraj niraj 83163344 Dec 10 14:25 /tmp/opencode/compresso-gpui_0.1.0_amd64.deb
+deb bytes: 83163344 (v40 was 68363640)
+-rwxr-xr-x niraj/niraj 62968136 2026-12-10 14:24 ./usr/bin/compressO
+-rwxr-xr-x niraj/niraj 76595216 2026-12-10 14:24 ./usr/bin/compresso-gpui
+335M	/tmp/opencode/compresso-gpui-pkg/usr
+> build · muse-ember-1.1-free
+Deb v42 built (**83,163,344B**, Installed-Size 342748KB, backend 62,968,136B inside). Extract-launch alone — GPUI must self-spawn the extracted backend.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH" DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u); date '+%H:%M:%S'; rm -rf /tmp/opencode/compresso-gpui-extract-v42 /tmp/opencode/v42-inst-xdg; mkdir -p /tmp/opencode/compresso-gpui-extract-v42 /tmp/opencode/v42-inst-xdg; dpkg-deb -x /tmp/opencode/compresso-gpui_0.1.0_amd64.deb /tmp/opencode/compresso-gpui-extract-v42; echo "EXTRACT_EXIT:$?"; ls -lh /tmp/opencode/compresso-gpui-extract-v42/usr/bin/ | head -5; ps -eo pid,cmd | grep -E 'compress[O] --background' | grep -v grep | head -2; echo "(no backend pre-running above)"; xset -display :0 dpms force on >/dev/null 2>&1; DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u) XDG_DATA_HOME=/tmp/opencode/v42-inst-xdg COMPRESSO_DATA_DIR=/tmp/opencode/v42-inst-xdg/com.compresso.app COMPRESSO_IMPORT_PATHS=/tmp/opencode/media-test/dummy-video.mp4 COMPRESSO_OUT_DIR=/tmp/opencode/out setsid nohup /tmp/opencode/compresso-gpui-extract-v42/usr/bin/compresso-gpui > /tmp/opencode/gpui-run-v42inst.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 20; ps -eo pid,ppid,etime,cmd | grep -E 'compresso-gpui-extract|compress[O] --background' | grep -v grep | head -4; ls /tmp/opencode/v42-inst-xdg/com.compresso.app/ 2>/dev/null | head -8; tail -3 /tmp/opencode/gpui-run-v42inst.log
+14:25:14
+EXTRACT_EXIT:0
+total 335M
+-rwxr-xr-x 1 niraj niraj  61M Dec 10 14:24 compressO
+-rwxr-xr-x 1 niraj niraj 7.4M Dec 10 13:11 compresso_cjxl-x86_64-unknown-linux-gnu
+-rwxr-xr-x 1 niraj niraj 4.7M Dec 10 13:11 compresso_djxl-x86_64-unknown-linux-gnu
+-rwxr-xr-x 1 niraj niraj  82M Dec 10 13:11 compresso_ffmpeg-x86_64-unknown-linux-gnu
+(no backend pre-running above)
+APP_PID:742920
+ 742920  742890       00:20 /tmp/opencode/compresso-gpui-extract-v42/usr/bin/compresso-gpui
+ 742955  742920       00:18 /tmp/opencode/compresso-gpui-extract-v42/usr/bin/compressO --background
+> build · muse-ember-1.1-free
+Self-spawn confirmed (GPUI pid → extracted backend child). Checking tools-ready + importing.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH" DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u); ls /tmp/opencode/v42-inst-xdg/com.compresso.app/ 2>/dev/null | head -8; ls -la /tmp/opencode/v42-inst-xdg/com.compresso.app/cli.sock 2>/dev/null; timeout 30 python3 /tmp/opencode/bridge_query.py /tmp/opencode/v42-inst-xdg/com.compresso.app/cli.sock 2>&1 | head -3; ls /tmp/opencode/v42-inst-xdg/com.compresso.app/tools/ 2>/dev/null | head -3; grep -iE "error|tools" /tmp/opencode/v42-inst-xdg/com.compresso.app/logs/*.log 2>/dev/null | tail -3 | cut -c1-180
+hello: {"protocol":3,"settingsReady":true,"tools":{"error":null,"message":"Verifying bundled compression tools…","phase":"verifying","progress":0.0011813968447865761,"ready":false},"type":"hello","version":"5.0.0"}
+/settings/enableVideoPreviews = False
+top keys: ['settings', 'type']
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH" DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u); date '+%H:%M:%S'; for i in $(seq 1 30); do R=$(timeout 10 python3 /tmp/opencode/bridge_query.py /tmp/opencode/v42-inst-xdg/com.compresso.app/cli.sock 2>/dev/null | head -1); case "$R" in *"ready":true*) echo "READY after $((i*5))s: ${R:0:160}"; break;; esac; sleep 5; done; ls /tmp/opencode/v42-inst-xdg/com.compresso.app/tools/ 2>/dev/null | head -3; ps -eo pid,ppid,cmd | grep -E '742955' | grep -v grep | head -2
+14:25:50
+ 742955  742920 /tmp/opencode/compresso-gpui-extract-v42/usr/bin/compressO --background
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH" DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u); timeout 15 python3 /tmp/opencode/bridge_query.py /tmp/opencode/v42-inst-xdg/com.compresso.app/cli.sock 2>&1 | head -1 | cut -c1-320; echo ---; ls /tmp/opencode/v42-inst-xdg/com.compresso.app/logs/ 2>/dev/null; tail -5 /tmp/opencode/v42-inst-xdg/com.compresso.app/logs/*.log 2>/dev/null | cut -c1-190 | tail -5; du -sh /tmp/opencode/v42-inst-xdg/com.compresso.app/tools 2>/dev/null; import -display :0 -window root /tmp/opencode/v42-inst-state.png; echo "shot $(date '+%H:%M:%S')"
+hello: {"protocol":3,"settingsReady":true,"tools":{"error":"Checksum mismatch: bootstrap/lrzip","message":"Verifying bundled compression tools…","phase":"error","progress":0.04636585277599844,"ready":false},"type":"hello","version":"5.0.0"}
+---
+CompressO_2026-12-10_08-40-43.log
+CompressO.active-session
+[2026-12-10][08:43:02][INFO][compressO::sys::cli_ops] [cli] Read domain settings
+[2026-12-10][08:43:07][INFO][compressO::sys::cli_ops] [cli] Read domain settings
+[2026-12-10][08:43:13][INFO][compressO::sys::cli_ops] [cli] Read domain settings
+[2026-12-10][08:43:18][INFO][compressO::sys::cli_ops] [cli] Read domain settings
+[2026-12-10][08:43:31][INFO][compressO::sys::cli_ops] [cli] Read domain settings
+shot 14:28:31
+> build · muse-ember-1.1-free
+Tools failed: "Checksum mismatch: bootstrap/lrzip". Inspecting where the release backend looks for its bundle.
+[0m$ [0mgrep -iE "tool|bundle|bootstrap|resource" /tmp/opencode/v42-inst-xdg/com.compresso.app/logs/CompressO_2026-12-10_08-40-43.log | head -12 | cut -c1-200; echo ---; grep -n "resource_dir\|fn bundle_root\|bootstrap" src-tauri/src/core/tool_bundle.rs | head -20
+[2026-12-10][08:40:44][ERROR][compressO::core::tool_bundle] [tools] Preparation failed during verifying for x86_64-unknown-linux-gnu: Checksum mismatch: bootstrap/lrzip
+---
+52:    bootstrap: Vec<ToolFile>,
+344:        crate::core::host::resource_dir(app)
+415:/// window UI. `resource_dir` is the explicit exe-relative/resource
+420:    resource_dir: Option<PathBuf>,
+437:                resource_dir
+612:    verify_files(resources, &manifest.bootstrap, true)?;
+642:                    &resources.join("bootstrap").join(helper),
+834:            bootstrap: vec![],
+926:        let helper = temp.0.join("read only resources/bootstrap/lrzip");
+967:            &resources.join("bootstrap/lrzip.exe"),
+1014:            &resources.join("bootstrap").join(helper),
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '330,360p' src-tauri/src/core/tool_bundle.rs; sed -n '600,650p' src-tauri/src/core/tool_bundle.rs; grep -n "fn resource_dir" -A15 src-tauri/src/core/host.rs | head -22; ls src-tauri/tool-bundle/bootstrap/; python3 -c "
+import hashlib,json
+m=json.load(open('src-tauri/tool-bundle/manifest.json'))
+print('manifest bootstrap:', m.get('bootstrap'))
+import os
+p='src-tauri/tool-bundle/bootstrap/lrzip'
+print('exists:', os.path.exists(p), os.path.getsize(p) if os.path.exists(p) else '')
+print('sha256:', hashlib.sha256(open(p,'rb').read()).hexdigest()[:16] if os.path.exists(p) else '')
+"
+fn install(app: &AppHandle) -> Result<PathBuf, String> {
+    let Some(manifest) = manifest()? else {
+        // `cargo run`/Tauri dev can use checked-in binaries without a release packaging step.
+        let directory = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("bin");
+        for tool in TOOLS {
+            let path = development_path(tool);
+            regular_file(&path)
+                .map_err(|e| format!("Missing development tool {}: {e}", path.display()))?;
+        }
+        return Ok(directory);
+    };
+    let resources = if cfg!(debug_assertions) {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tool-bundle")
+    } else {
+        crate::core::host::resource_dir(app)
+            .ok_or_else(|| "resource dir unavailable (host resolver)".to_string())?
+            .join("tool-bundle")
+    };
+    let root = crate::core::host::app_local_data_dir(app)
+        .ok_or_else(|| "local data dir unavailable (host resolver)".to_string())?
+        .join("tools")
+        .join(TARGET);
+    ensure_bundle(
+        &resources,
+        &root,
+        &manifest,
+        |phase, message| {
+            show_preparation(app)?;
+            update(app, phase, message);
+            Ok(())
+        },
+    let tar_size = manifest.tar_size.max(1);
+    let total = (archive_size + 3 * tar_size) as f64;
+    let mut done: u64 = 0;
+    let mut count = |bytes: u64| {
+        done += bytes;
+        report(done as f64 / total);
+    };
+    if hash_file_with_progress(&archive, &mut count)? != manifest.sha256 {
+        return Err(
+            "The bundled tool archive is damaged. Reinstall CompressO to restore it.".into(),
+        );
+    }
+    verify_files(resources, &manifest.bootstrap, true)?;
+    fs::create_dir_all(root).map_err(|e| e.to_string())?;
+    // A stable staging path lets the next attempt remove interrupted extraction work.
+    let staging = root.join(format!("{}.extracting", manifest.sha256));
+    if staging.exists() {
+        fs::remove_dir_all(&staging).map_err(|e| e.to_string())?;
+    }
+    fs::create_dir(&staging).map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&staging, fs::Permissions::from_mode(0o700))
+            .map_err(|e| e.to_string())?;
+    }
+    let result = (|| {
+        progress(
+            "extracting",
+            "Extracting compression tools. This may take a moment…",
+        )?;
+        match manifest.format.as_str() {
+            "lrz" => {
+                let tar = staging.join("tools.tar");
+                let log_path = staging.join("lrzip.log");
+                let helper = if cfg!(windows) { "lrzip.exe" } else { "lrzip" };
+                log::info!(
+                    "[tools] Extracting {} into {}",
+                    archive.display(),
+                    staging.display()
+                );
+                let mut command = lrzip_extraction_command(
+                    &resources.join("bootstrap").join(helper),
+                    &archive,
+                    &staging,
+                    cfg!(windows),
+                )?;
+                command.stderr(File::create(&log_path).map_err(|e| e.to_string())?);
+                let child = Arc::new(
+                    shared_child::SharedChild::spawn(&mut command)
+                        .map_err(|e| format!("Could not start lrzip: {e}"))?,
+37:    fn resource_dir(&self) -> Option<PathBuf>;
+38-}
+39-
+40-impl HostPaths for StaticPaths {
+41-    fn app_data_dir(&self) -> Option<PathBuf> {
+42-        self.app_data_dir.clone()
+43-    }
+44-    fn app_config_dir(&self) -> Option<PathBuf> {
+45-        self.app_config_dir.clone()
+46-    }
+47-    fn app_cache_dir(&self) -> Option<PathBuf> {
+48-        self.app_cache_dir.clone()
+49-    }
+50-    fn app_local_data_dir(&self) -> Option<PathBuf> {
+51-        self.app_local_data_dir.clone()
+52-    }
+--
+56:    fn resource_dir(&self) -> Option<PathBuf> {
+57-        self.resource_dir.clone()
+58-    }
+59-}
+60-
+lrzip
+manifest bootstrap: [{'name': 'bootstrap/lrzip', 'size': 1683688, 'sha256': 'eba6b9a5ba0671d14be96bb8078c55d16795a6f1352eae26f5daa54b3ce36ac0'}]
+exists: True 1683688
+sha256: eba6b9a5ba0671d1
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "fn manifest" -A20 src-tauri/src/core/tool_bundle.rs | head -28; grep -n "fn resource_dir" -A12 src-tauri/src/core/host.rs | sed -n '10,30p'; find /tmp/opencode/v42-inst-xdg -name "manifest.json" 2>/dev/null | head -3; find /tmp/opencode/compresso-gpui-extract-v42 -name "lrzip" -o -name "manifest.json" 2>/dev/null | head -5
+295:fn manifest() -> Result<Option<Manifest>, String> {
+296-    if cfg!(debug_assertions) && EMBEDDED_MANIFEST.trim() == "{}" {
+297-        return Ok(None);
+298-    }
+299-    let manifest: Manifest = serde_json::from_str(EMBEDDED_MANIFEST).map_err(|e| e.to_string())?;
+300-    let suffix = if cfg!(windows) { ".exe" } else { "" };
+301-    let mut expected: HashSet<String> = TOOLS
+302-        .iter()
+303-        .map(|tool| format!("compresso_{tool}{suffix}"))
+304-        .collect();
+305-    let sources: ImageSources = serde_json::from_str(IMAGE_SOURCES).map_err(|e| e.to_string())?;
+306-    let extras = sources
+307-        .targets
+308-        .get(TARGET)
+309-        .ok_or("Missing image codec target metadata")?;
+310-    expected.extend(extras.extra_files.iter().map(|file| file.file.clone()));
+311-    let actual: HashSet<String> = manifest
+312-        .files
+313-        .iter()
+314-        .map(|file| file.name.clone())
+315-        .collect();
+46-    }
+47-    fn app_cache_dir(&self) -> Option<PathBuf> {
+48-        self.app_cache_dir.clone()
+49-    }
+--
+56:    fn resource_dir(&self) -> Option<PathBuf> {
+57-        self.resource_dir.clone()
+58-    }
+59-}
+60-
+61-static HOST_PATHS: OnceLock<Arc<dyn HostPaths>> = OnceLock::new();
+62-
+63-/// Install host paths resolved from the Tauri shell's AppHandle.
+64-/// Call once during app setup, before any core path resolution.
+65-pub fn init_tauri_host(app: &AppHandle) {
+66-    let path = app.path();
+67-    let _ = HOST_PATHS.set(Arc::new(StaticPaths {
+68-        app_data_dir: path.app_data_dir().ok(),
+--
+138:pub fn resource_dir<R: Runtime>(app: &AppHandle<R>) -> Option<PathBuf> {
+139-    host_paths()
+> build · muse-ember-1.1-free
+[0m$ [0mls -d ~/.cargo/registry/src/*/tauri-2*/ 2>/dev/null | head -2; grep -rn "pub fn resource_dir" ~/.cargo/registry/src/*/tauri-2*/src/path/mod.rs 2>/dev/null | head -3; grep -rn "fn resource_dir" -A18 ~/.cargo/registry/src/*/tauri-2*/src/path/mod.rs 2>/dev/null | head -30; du -sh src-tauri/tool-bundle/
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tauri-2.9.3/
+32M	src-tauri/tool-bundle/
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rn "resource_dir" /home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tauri-2.9.3/src/path/*.rs | head -12; grep -rn "fn resolve_resource\|resources_dir\|\"lib\"" /home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tauri-utils-2*/src/resources.rs 2>/dev/null | head -10; ls /home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ | grep -E "^tauri" | head -6
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tauri-2.9.3/src/path/android.rs:123:  pub fn resource_dir(&self) -> Result<PathBuf> {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tauri-2.9.3/src/path/desktop.rs:229:  ///   like this: `app.fs().read_to_string(app.path().resource_dir().unwrap().join("resource"));`
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tauri-2.9.3/src/path/desktop.rs:230:  pub fn resource_dir(&self) -> Result<PathBuf> {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tauri-2.9.3/src/path/desktop.rs:231:    crate::utils::platform::resource_dir(self.0.package_info(), &self.0.env())
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tauri-2.9.3/src/path/mod.rs:127:  /// Resolves to [`crate::path::PathResolver::resource_dir`].
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tauri-2.9.3/src/path/mod.rs:323:    BaseDirectory::Resource => resolver.resource_dir(),
+tauri-2.9.3
+tauri-build-2.7.4
+tauri-codegen-2.5.1
+tauri-macros-2.5.1
+tauri-plugin-2.5.1
+tauri-plugin-autostart-2.5.1
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rn "pub fn resource_dir" -A25 /home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tauri-2.9.3/src/utils/platform.rs 2>/dev/null | head -32; find /tmp/opencode/compresso-gpui-extract-v42 -maxdepth 4 -type d | head -12
+/tmp/opencode/compresso-gpui-extract-v42
+/tmp/opencode/compresso-gpui-extract-v42/usr
+/tmp/opencode/compresso-gpui-extract-v42/usr/share
+/tmp/opencode/compresso-gpui-extract-v42/usr/share/applications
+/tmp/opencode/compresso-gpui-extract-v42/usr/share/icons
+/tmp/opencode/compresso-gpui-extract-v42/usr/share/icons/hicolor
+/tmp/opencode/compresso-gpui-extract-v42/usr/share/pixmaps
+/tmp/opencode/compresso-gpui-extract-v42/usr/bin
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rln "fn resource_dir" /home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tauri-2.9.3/src/utils/ 2>/dev/null; grep -rn "resource_dir" /home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tauri-2.9.3/src/utils/mod.rs 2>/dev/null | head -5; grep -rn "pub fn resource_dir" -A22 /home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tauri-utils-*/src/*.rs 2>/dev/null | head -30; ls -d /home/niraj/.cargo/registry/src/*/tauri-utils-*/ 2>/dev/null
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tauri-utils-2.10.2/src/platform.rs:272:pub fn resource_dir(package_info: &PackageInfo, env: &Env) -> crate::Result<PathBuf> {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tauri-utils-2.10.2/src/platform.rs-273-  #[cfg(target_os = "android")]
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tauri-utils-2.10.2/src/platform.rs-274-  return resource_dir_android(package_info, env);
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tauri-utils-2.10.2/src/platform.rs-275-  #[cfg(not(target_os = "android"))]
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tauri-utils-2.10.2/src/platform.rs-276-  {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tauri-utils-2.10.2/src/platform.rs-277-    let exe = current_exe()?;
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tauri-utils-2.10.2/src/platform.rs-278-    resource_dir_from(exe, package_info, env)
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tauri-utils-2.10.2/src/platform.rs-279-  }
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tauri-utils-2.10.2/src/platform.rs-280-}
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tauri-utils-2.10.2/src/platform.rs-281-
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tauri-utils-2.10.2/src/platform.rs-282-#[cfg(target_os = "android")]
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tauri-utils-2.10.2/src/platform.rs-283-fn resource_dir_android(_package_info: &PackageInfo, _env: &Env) -> crate::Result<PathBuf> {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tauri-utils-2.10.2/src/platform.rs-284-  Ok(PathBuf::from(ANDROID_ASSET_PROTOCOL_URI_PREFIX))
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tauri-utils-2.10.2/src/platform.rs-285-}
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tauri-utils-2.10.2/src/platform.rs-286-
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tauri-utils-2.10.2/src/platform.rs-287-#[cfg(not(target_os = "android"))]
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tauri-utils-2.10.2/src/platform.rs-288-#[allow(unused_variables)]
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tauri-utils-2.10.2/src/platform.rs-289-fn resource_dir_from<P: AsRef<std::path::Path>>(
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tauri-utils-2.10.2/src/platform.rs-290-  exe: P,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tauri-utils-2.10.2/src/platform.rs-291-  package_info: &PackageInfo,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tauri-utils-2.10.2/src/platform.rs-292-  env: &Env,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tauri-utils-2.10.2/src/platform.rs-293-) -> crate::Result<PathBuf> {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tauri-utils-2.10.2/src/platform.rs-294-  let exe_dir = exe.as_ref().parent().expect("failed to get exe directory");
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tauri-utils-2.10.2/
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '289,340p' /home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tauri-utils-2.10.2/src/platform.rs
+fn resource_dir_from<P: AsRef<std::path::Path>>(
+  exe: P,
+  package_info: &PackageInfo,
+  env: &Env,
+) -> crate::Result<PathBuf> {
+  let exe_dir = exe.as_ref().parent().expect("failed to get exe directory");
+  let curr_dir = exe_dir.display().to_string();
+
+  let parts: Vec<&str> = curr_dir.split(std::path::MAIN_SEPARATOR).collect();
+  let len = parts.len();
+
+  // Check if running from the Cargo output directory, which means it's an executable in a development machine
+  // We check if the binary is inside a `target` folder which can be either `target/$profile` or `target/$triple/$profile`
+  // and see if there's a .cargo-lock file along the executable
+  // This ensures the check is safer so it doesn't affect apps in production
+  // Windows also includes the resources in the executable folder so we check that too
+  if cfg!(target_os = "windows")
+    || ((len >= 2 && parts[len - 2] == "target") || (len >= 3 && parts[len - 3] == "target"))
+      && is_cargo_output_directory(exe_dir)
+  {
+    return Ok(exe_dir.to_path_buf());
+  }
+
+  #[allow(unused_mut, unused_assignments)]
+  let mut res = Err(crate::Error::UnsupportedPlatform);
+
+  #[cfg(target_os = "linux")]
+  {
+    // (canonicalize checks for existence, so there's no need for an extra check)
+    res = if let Ok(bundle_dir) = exe_dir
+      .join(format!("../lib/{}", package_info.name))
+      .canonicalize()
+    {
+      Ok(bundle_dir)
+    } else if let Some(appdir) = &env.appdir {
+      let appdir: &std::path::Path = appdir.as_ref();
+      Ok(PathBuf::from(format!(
+        "{}/usr/lib/{}",
+        appdir.display(),
+        package_info.name
+      )))
+    } else {
+      // running bundle
+      Ok(PathBuf::from(format!("/usr/lib/{}", package_info.name)))
+    };
+  }
+
+  #[cfg(target_os = "macos")]
+  {
+    res = exe_dir
+      .join("../Resources")
+      .canonicalize()
+> build · muse-ember-1.1-free
+Resource dir = `<exe>/../lib/<package name>` else `/usr/lib/<name>` — the stale system install explains the checksum mismatch. Checking the exact package name.
+[0m$ [0mpython3 -c "import json;d=json.load(open('/home/niraj/Documents/compressO/src-tauri/tauri.conf.json'));print('productName:',d.get('productName'));print('identifier:',d.get('identifier'))"; ls -d /usr/lib/compressO /usr/lib/CompressO /usr/lib/com.compresso.app 2>/dev/null; ls /usr/lib/ 2>/dev/null | grep -i compress | head -4
+productName: CompressO
+identifier: com.compresso.app
+/usr/lib/CompressO
+CompressO
+> build · muse-ember-1.1-free
+Fix: ship `usr/lib/CompressO/tool-bundle/` in the deb (canonicalize prefers extracted lib over the stale system install). Rebuilding deb and retesting self-spawn.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH" DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u); date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 14:28 — v42 item 3 tools gap (fix 1): extracted release backend self-spawned (ppid-verified child of GPUI) but tools verification failed "Checksum mismatch: bootstrap/lrzip": Linux resource_dir = <exe>/../lib/CompressO (canonicalize) else /usr/lib/CompressO — absent in extract tree, fell back to this machine's STALE system install bundle. Fix: ship usr/lib/CompressO/tool-bundle/ (32MB, from src-tauri/tool-bundle read-only copy incl. bootstrap/lrzip whose sha matches embedded manifest eba6b9a5) in the deb; canonicalize then prefers extracted lib. Rebuilding deb + retest.
+EOF
+kill 742920 742955 2>/dev/null; sleep 3; mkdir -p /tmp/opencode/compresso-gpui-pkg/usr/lib/CompressO; cp -r /home/niraj/Documents/compressO/src-tauri/tool-bundle /tmp/opencode/compresso-gpui-pkg/usr/lib/CompressO/tool-bundle; ls /tmp/opencode/compresso-gpui-pkg/usr/lib/CompressO/tool-bundle/; SIZE_KB=$(du -sk /tmp/opencode/compresso-gpui-pkg/usr | cut -f1); sed -i "s/^Installed-Size:.*/Installed-Size: $SIZE_KB/" /tmp/opencode/compresso-gpui-pkg/DEBIAN/control; dpkg-deb --build /tmp/opencode/compresso-gpui-pkg /tmp/opencode/compresso-gpui_0.1.0_amd64.deb; echo "BUILD_EXIT:$?"; ls -l /tmp/opencode/compresso-gpui_0.1.0_amd64.deb; stat -c "deb bytes: %s" /tmp/opencode/compresso-gpui_0.1.0_amd64.deb; grep Installed-Size /tmp/opencode/compresso-gpui-pkg/DEBIAN/control
+14:29:52
+bootstrap
+licenses
+manifest.json
+tools.tar.lrz
+tools.tar.lrz.sha256
+dpkg-deb: building package 'compresso-gpui' in '/tmp/opencode/compresso-gpui_0.1.0_amd64.deb'.
+BUILD_EXIT:0
+-rw-r--r-- 1 niraj niraj 114630940 Dec 10 14:30 /tmp/opencode/compresso-gpui_0.1.0_amd64.deb
+deb bytes: 114630940
+Installed-Size: 374836
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH" DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u); date '+%H:%M:%S'; rm -rf /tmp/opencode/compresso-gpui-extract-v42b /tmp/opencode/v42-inst-xdg; mkdir -p /tmp/opencode/compresso-gpui-extract-v42b /tmp/opencode/v42-inst-xdg; dpkg-deb -x /tmp/opencode/compresso-gpui_0.1.0_amd64.deb /tmp/opencode/compresso-gpui-extract-v42b; echo "EXTRACT_EXIT:$?"; ls /tmp/opencode/compresso-gpui-extract-v42b/usr/lib/CompressO/tool-bundle/ | head -4; xset -display :0 dpms force on >/dev/null 2>&1; DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u) XDG_DATA_HOME=/tmp/opencode/v42-inst-xdg COMPRESSO_DATA_DIR=/tmp/opencode/v42-inst-xdg/com.compresso.app COMPRESSO_IMPORT_PATHS=/tmp/opencode/media-test/dummy-video.mp4 COMPRESSO_OUT_DIR=/tmp/opencode/out setsid nohup /tmp/opencode/compresso-gpui-extract-v42b/usr/bin/compresso-gpui > /tmp/opencode/gpui-run-v42inst2.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 15; ps -eo pid,ppid,etime,cmd | grep -E 'extract-v42b' | grep -v grep | head -3; timeout 15 python3 /tmp/opencode/bridge_query.py /tmp/opencode/v42-inst-xdg/com.compresso.app/cli.sock 2>/dev/null | head -1 | cut -c1-260
+14:30:33
+EXTRACT_EXIT:0
+bootstrap
+licenses
+manifest.json
+tools.tar.lrz
+APP_PID:746023
+ 746023  745966       00:15 /tmp/opencode/compresso-gpui-extract-v42b/usr/bin/compresso-gpui
+ 746053  746023       00:14 /tmp/opencode/compresso-gpui-extract-v42b/usr/bin/compressO --background
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH" DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u); date '+%H:%M:%S'; for i in $(seq 1 24); do R=$(timeout 10 python3 /tmp/opencode/bridge_query.py /tmp/opencode/v42-inst-xdg/com.compresso.app/cli.sock 2>/dev/null | head -1); case "$R" in *"ready":true*) echo "READY poll $i: ${R:0:200}"; break;; esac; sleep 5; done; du -sh /tmp/opencode/v42-inst-xdg/com.compresso.app/tools 2>/dev/null; grep -iE "tools|error" /tmp/opencode/v42-inst-xdg/com.compresso.app/logs/*.log 2>/dev/null | tail -3 | cut -c1-190
+14:30:55
+202M	/tmp/opencode/v42-inst-xdg/com.compresso.app/tools
+[2026-12-10][08:46:00][INFO][compressO::core::tool_bundle] [tools] Extracting /tmp/opencode/compresso-gpui-extract-v42b/usr/lib/CompressO/tool-bundle/tools.tar.lrz into /tmp/opencode/v42-ins
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH" DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u); timeout 15 python3 /tmp/opencode/bridge_query.py /tmp/opencode/v42-inst-xdg/com.compresso.app/cli.sock 2>&1 | head -1 | cut -c1-300; date '+%H:%M:%S'
+hello: {"protocol":3,"settingsReady":true,"tools":{"error":null,"message":"Compression tools are ready","phase":"ready","progress":1.0,"ready":true},"type":"hello","version":"5.0.0"}
+14:33:03
+> build · muse-ember-1.1-free
+Tools **ready** from the deb's own bundle. Running the installed e2e compress.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH" DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u); date '+%H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; xdotool mousemove 960 676 click 1; sleep 6; grep -i Inspected /tmp/opencode/v42-inst-xdg/com.compresso.app/logs/*.log | tail -1 | cut -c1-160; import -display :0 -window root /tmp/opencode/v42-inst-imported.png; echo "shot $(date '+%H:%M:%S')"
+14:33:09
+[2026-12-10][08:48:09][INFO][compressO::sys::cli_ops] [cli] Inspected 1 file(s) (0 unsupported, 0 unreadable)
+shot 14:33:15
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v42-inst-imported.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH" DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u); xdotool mousemove 1400 965 click 1; sleep 18; grep -iE "Completed job" /tmp/opencode/v42-inst-xdg/com.compresso.app/logs/*.log | tail -1 | cut -c1-170; ls -lt /tmp/opencode/out/ | head -2; python3 -c "import json;d=json.load(open('/tmp/opencode/v42-inst-xdg/com.compresso.app/history.json'));print('inst history:',len(d))"; import -display :0 -window root /home/niraj/Documents/compressO/docs/gpui-migration/screens/after/101-installed-lifecycle.png; echo "shot101 $(date '+%H:%M:%S')"
+[2026-12-10][08:48:30][INFO][compressO::sys::cli_server] [cli] Completed job ZgOwCT8jSEusUpGu4GS2x: 1 done, 0 failed, 0 cancelled
+total 21716
+-rw-r--r-- 1 niraj niraj 1363890 Dec 10 14:33 compressO-dummy-video (11).mp4
+inst history: 1
+shot101 14:33:46
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/101-installed-lifecycle.png 
+> build · muse-ember-1.1-free
+101 proven. SIGTERM quit test — verifying the spawned backend is reaped.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH" DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u); date '+%H:%M:%S'; kill -TERM 746023; sleep 5; ps -eo pid,ppid,stat,cmd | grep -E '746023|746053|extract-v42b' | grep -v grep | head -5; echo "--- (empty above = clean reap) ---"; ps -eo pid,cmd | grep -E 'compress[O] --background|compresso-gpui' | grep -v grep | head -3; ps -eo pid,cmd | grep 'compresso mcp' | grep -v grep
+14:33:59
+--- (empty above = clean reap) ---
+   9429 compresso mcp
+> build · muse-ember-1.1-free
+Clean reap verified. Item 3 done — running sweep #6.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH" DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u); date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 14:34 — v42 item 3 DONE (101-installed-lifecycle.png): backend RELEASE built via cargo-gc (make rust.build.release, EXIT 0, 4m32s, 62,968,136B vs debug 698MB); gpui release rebuilt incl items 1-2 (EXIT 0, 74MB; first attempt from repo root failed drop_guard on stable pin — cwd fix). Deb now ships usr/bin/compressO (backend) + usr/bin/compresso-gpui + usr/lib/CompressO/tool-bundle (fix for stale /usr/lib fallback checksum mismatch): /tmp/opencode/compresso-gpui_0.1.0_amd64.deb = 114,630,940B, Installed-Size 374836KB. Extract clean, GPUI ALONE vs isolated XDG: self-spawned extracted backend (ppid-verified), tools extracted from deb bundle -> ready:true, inspect 1, compress 1/1 (1363890B, history=1), SIGTERM GPUI -> backend reaped, ps clean. NO dpkg -i/sudo.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 14:34 — v42 item 3 done (101-installed-lifecycle.png): backend-in-deb (61MB release) + tool-bundle in usr/lib/CompressO; extracted GPUI self-spawns backend, e2e 1/1, clean reap. Deb 114,630,940B. Next: sweep #6.
+EOF
+set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo test --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-test-v42.log | grep -E "test result|running [0-9]|^error" | head -5; echo "EXIT:${PIPESTATUS[0]}"
+14:34:11
+running 5 tests
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+EXIT:0
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; set -o pipefail; nice -n 10 cargo gc test plain 2>&1 | tee /tmp/opencode/backend-test-v42.log | grep -E "test result|running [0-9]|^error" | head -5; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+14:34:21
+running 5 tests
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 109 filtered out; finished in 36.94s
+EXIT:0
+END 14:37:00
+> build · muse-ember-1.1-free
+[0m$ [0mcat >> /home/niraj/Documents/compressO/docs/gpui-migration/INDEX.md <<'EOF'
+
+## v42 additions (2026-12-10, UI parity rest + backend-in-deb)
+
+| File(s) | Proves |
+|---|---|
+| 99-trimmer-single.png | Real trimmer in single view (ref-06 structure): ruler + orange range bar 00:02.00→00:07.00 (5.00s) + Instructions; live compress ffprobe-verified 5.000000s |
+| 100-dropdowns.png | Real Select dropdowns in single output settings: Video codec=hevc, Resolution=720p, Extension select; "contract valid via bridge" (Save pills cleared) |
+| 101-installed-lifecycle.png | Deb-extracted GPUI alone self-spawns extracted backend (usr/bin/compressO), tools from deb bundle ready, compress 1/1 saved (61.19% smaller); SIGTERM clean reap |
+EOF
+python3 - <<'PY'
+p='/home/niraj/Documents/compressO/docs/gpui-migration/INDEX.md'
+s=open(p).read()
+import re
+s2=re.sub(r"\(\`screens/after/\`, \d+ files at v\d+\)", "(`screens/after/`, 172 files at v42)", s)
+open(p,'w').write(s2)
+import os
+idx=open(p).read()
+for d in ['/home/niraj/Documents/compressO/docs/gpui-migration/screens/after','/home/niraj/Documents/compressO/docs/gpui-migration/screens/before-real']:
+    pngs=[f for f in sorted(os.listdir(d)) if f.endswith('.png')]
+    miss=[f for f in pngs if f not in idx]
+    print(d.split('/')[-1], len(pngs), "missing:", miss)
+PY
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/PACKAGING.md <<'EOF'
+
+## v42 deb: backend + tool-bundle included
+
+`make rust.build.release` (cargo-gc) backend = 62,968,136B.
+Deb tree now also ships `usr/bin/compressO` (backend,
+exe-relative self-spawn) and `usr/lib/CompressO/tool-bundle/`
+(32MB; Linux resource_dir = <exe>/../lib/CompressO canonical
+first — without it the release backend fell back to a stale
+/usr/lib/CompressO install and failed bootstrap checksum).
+`/tmp/opencode/compresso-gpui_0.1.0_amd64.deb` =
+114,630,940B, Installed-Size 374836KB. Extract-launch alone:
+self-spawn + tools ready + compress 1/1 + clean reap
+(shot 101-installed-lifecycle.png). Still NOT installed.
+EOF
+echo index+packaging-updated
+after 172 missing: []
+before-real 32 missing: []
+index+packaging-updated
+> build · muse-ember-1.1-free
+[0m← [0mEdit docs/gpui-migration/HANDOVER.md
+Index: docs/gpui-migration/HANDOVER.md
+===================================================================
+--- docs/gpui-migration/HANDOVER.md
++++ docs/gpui-migration/HANDOVER.md
+@@ -38,8 +38,41 @@
+   install (incl. backend-in-deb decision), audio unmute,
+   schema/stash@{0}, ErrorBoundary upstream, OfficeViewer
+   bundling choice.
+ 
++## v42 update (2026-12-10, supersedes v40 deb lines)
++
++- **Real trimmer in single view (99):** investigation —
++  per-file trimSegments exists (MediaItemConfig + backend
++  ffmpeg), preset contract excludes trim by design, and the
++  bridge queue path hardcoded trim_segments: None at 3 sites.
++  Additive, BEFORE-noticed backend change: CliJob.
++  trimSegments threaded into queue_runner (audio final,
++  video estimate+final); absent = None = unchanged. GPUI
++  single view: ruler + orange range bar + draggable handles
++  + Instructions (ref-06 structure). Live proof: trim
++  2.00s→7.00s, ffprobe output duration **5.000000s** exact.
++- **Dropdown selects (100):** Codec + Resolution cycle
++  buttons replaced with real gpui-component Selects
++  (extension already real); change-tracked sync, Save pills
++  preserved, hevc+720p validated live via bridge. Differs:
++  HDR/Speed/FPS/audio pickers still cycle buttons; reset
++  doesn't move dropdown display (no Window in render).
++- **Backend-in-deb (101):** backend release binary (61MB,
++  cargo-gc) now ships as usr/bin/compressO + tool-bundle
++  under usr/lib/CompressO/ (resource_dir canonical path;
++  without it, fallback to stale /usr/lib/CompressO failed
++  bootstrap checksum). Deb = 114,630,940B, Installed-Size
++  374836KB. Extracted GPUI alone self-spawns the extracted
++  backend, tools ready from deb bundle, compress 1/1,
++  SIGTERM → clean reap. An installed package can now
++  self-spawn (dpkg -i still your decision; NOT installed).
++- **Sweep #6:** gpui tests 5/5; backend plain tests 5/5;
++  INDEX 0-missing (172 after + 32 before-real).
++- Supervised items unchanged: cutover approval, dpkg install,
++  audio unmute, schema/stash@{0}, ErrorBoundary upstream,
++  OfficeViewer bundling choice.
++
+ ## v40 update (2026-12-10, supersedes v39 office lines)
+ 
+ - **Deb refreshed (96):** release rebuild incl. v39
+   OfficeConvert; `/tmp/opencode/compresso-gpui_0.1.0_amd64.deb`
+
+> build · muse-ember-1.1-free
+[0m$ [0mcat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+
+## Report v42 — UI parity rest + backend-in-deb (2026-12-10)
+
+### 1. Real trimmer in single view (99-trimmer-single.png)
+Investigation first: trim exists per-file
+(VideoCompressionConfig.trim_segments; TS trimSegments;
+React maps trimConfig->trimSegments per file) but the preset
+contract excludes trim by design (videoPresetFields) and the
+bridge/queue path GPUI uses hardcoded trim_segments: None at
+queue_runner.rs:985/1313/1394. Additive backend change
+(BEFORE-noticed 13:49, 01:24 rule): CliJob.trimSegments
+(Option<Vec<VideoTrimSegment>>, serde camelCase) threaded
+into those 3 sites; absent=None=existing behavior, Tauri
+main-window path untouched, ffmpeg trim algorithm untouched.
+cargo-gc check + debug rebuild EXIT 0. GPUI: trimmer in
+single view (ruler 00:00-00:10, orange range bar, draggable
+edge handles on the compare-drag pattern, Instructions
+button; ref-06 structure). Live: dragged 00:02.00->00:07.00
+(length 00:05.00), Process -> backend "1 done" 723364B,
+ffprobe output duration=5.000000 (source 10.000000) exact.
+Differs: fmt_dur(0) shows dash for start; full-range trim
+omits the key (no-op by design).
+
+### 2. Dropdown selects (100-dropdowns.png)
+Codec + Resolution cycle buttons replaced with real
+gpui-component Select dropdowns in single output settings
+(Extension was already a real Select). Change-tracked sync
+into cfg_codec/cfg_resolution (selected_value vs prev;
+cfg_validated=false on pick; Save-on-dirty pills preserved).
+Live: picked hevc + 720p from open dropdowns, Validate ->
+backend log "Preset command validateContract succeeded",
+status "contract valid via bridge", pills cleared. Differs:
+HDR/Speed/FPS/audio-codec/channels/bitrate/clips remain
+cycle buttons (directive scoped codec/res/extension);
+reset_cfg resets cfg values but dropdown display lags until
+next pick (set_selected_index needs a Window handle not
+available in render).
+
+### 3. Backend-in-deb + installed self-spawn (101-installed-lifecycle.png)
+Backend release via cargo-gc make rust.build.release EXIT 0
+(4m32s): 62,968,136B (debug is 698MB, not shippable). GPUI
+release rebuilt incl. items 1-2 EXIT 0 (74MB; first attempt
+from repo root failed drop_guard on the stable pin — rerun
+from gpui-app cwd where nightly applies). Deb tree gains
+usr/bin/compressO + usr/lib/CompressO/tool-bundle/ (32MB):
+the release backend resolves resources via
+<exe>/../lib/CompressO canonicalized first, else
+/usr/lib/CompressO — without the bundled copy it fell back
+to this machine's stale system install and failed
+"Checksum mismatch: bootstrap/lrzip" (fix 1 applied, logged).
+Deb: /tmp/opencode/compresso-gpui_0.1.0_amd64.deb =
+114,630,940B (v40 68,363,640), Installed-Size 374836KB.
+Extract to clean dir, launch extracted GPUI ALONE (no
+pre-started backend/holder, isolated XDG): ensure_backend
+self-spawned the extracted backend (ppid-verified), tools
+extracted from the deb bundle (202M) -> ready:true, inspect
+1, UI compress 1/1 (1363890B, history=1), SIGTERM -> backend
+reaped, ps clean. NO dpkg -i/sudo/install.
+
+### 4. Consolidation sweep #6
+gpui cargo test 5/5; backend cargo gc test plain 5/5.
+INDEX: v42 section (99/100/101), header 172, integrity
+0 missing (172 after + 32 before-real). HANDOVER v42 block;
+PACKAGING.md v42 addendum. Backend diff inventory: additive
+CliJob.trimSegments + 3 queue_runner threading sites
+(BEFORE-noticed, justified above) on top of the v33-v36 set;
+gpui-app + docs otherwise. src/ untouched; no commits;
+stash@{0} untouched; nothing installed; session processes
+stopped, user compresso mcp (9429) untouched throughout.
+
+### Stop state
+Items 1-4 DONE. Remaining user decisions: cutover approval,
+dpkg install (deb now self-contained: GPUI + backend +
+tool-bundle), audio unmute, schema/stash, ErrorBoundary
+upstream, OfficeViewer bundling choice.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 14:37 — v42 item 4 DONE: gpui cargo test 5/5; backend plain tests 5/5; INDEX v42 section + 172 header, 0-missing (172+32); HANDOVER v42 block; PACKAGING.md backend-in-deb addendum; Report v42 in progress.md. Backend diff: additive CliJob.trimSegments + queue_runner x3 only (BEFORE-noticed). Session processes stopped/ps-clean, mcp 9429 alive. v42 COMPLETE — stopping for user decisions (cutover, dpkg install, unmute, schema/stash, ErrorBoundary, OfficeViewer bundling).
+EOF
+date '+%H:%M:%S'; git status --porcelain -- src/ | wc -l; git diff --stat -- src-tauri/src/core/queue_runner.rs src-tauri/src/tauri_commands/drop_queue.rs | tail -2; ps -eo pid,cmd | grep -E 'compresso-gpui|compress[O] --background' | grep -v grep | head -3; echo "(no session leftovers above)"; ls -lh /tmp/opencode/compresso-gpui_0.1.0_amd64.deb docs/gpui-migration/screens/after/99-trimmer-single.png docs/gpui-migration/screens/after/100-dropdowns.png docs/gpui-migration/screens/after/101-installed-lifecycle.png
+14:37:23
+0
+ src-tauri/src/tauri_commands/drop_queue.rs | 5 +++++
+ 2 files changed, 8 insertions(+), 3 deletions(-)
+(no session leftovers above)
+-rw-r--r-- 1 niraj niraj 223K Dec 10 14:07 docs/gpui-migration/screens/after/100-dropdowns.png
+-rw-r--r-- 1 niraj niraj 220K Dec 10 14:33 docs/gpui-migration/screens/after/101-installed-lifecycle.png
+-rw-r--r-- 1 niraj niraj 224K Dec 10 14:04 docs/gpui-migration/screens/after/99-trimmer-single.png
+-rw-r--r-- 1 niraj niraj 110M Dec 10 14:30 /tmp/opencode/compresso-gpui_0.1.0_amd64.deb
+> build · muse-ember-1.1-free
+v42 complete — all 4 items gated and checkpointed (fork shared-state checked: v41's self-spawn work was present and built upon).
+
+**1. Real trimmer in single view (99-trimmer-single.png)** — Investigation first: per-file `trimSegments` exists (backend + TS), but the preset contract excludes trim by design and the bridge queue path hardcoded `trim_segments: None` at 3 sites in `queue_runner.rs`. Applied the BEFORE-noticed additive fix: `CliJob.trimSegments` threaded into those 3 sites (absent = None = unchanged; Tauri path untouched). GPUI single view now has the ref-06 trimmer: ruler, orange range bar, draggable edge handles, Instructions. Live proof: dragged **00:02.00 → 00:07.00**, compress → ffprobe output duration **5.000000s** (source 10.000000) — exact.
+
+**2. Dropdown selects (100-dropdowns.png)** — Codec + Resolution cycle buttons replaced with real gpui-component Selects in single output settings (Extension already was). Live: picked **hevc** + **720p** from open dropdowns → "contract valid via bridge", backend log `validateContract succeeded`, Save pills preserved/cleared correctly. Logged differs: HDR/Speed/FPS/audio pickers remain cycle buttons (out of scoped directive); reset doesn't move dropdown display.
+
+**3. Backend-in-deb + self-spawn proof (101-installed-lifecycle.png)** — Backend release built via cargo-gc: **61MB** (debug 698MB unshippable). Deb now ships `usr/bin/compressO` + `usr/lib/CompressO/tool-bundle/` — the latter fixes a real trap: without it, the release backend fell back to this machine's stale `/usr/lib/CompressO` and failed bootstrap checksum. Deb = **114,630,940B**, Installed-Size 374836KB. Extracted GPUI **alone** self-spawned the extracted backend (ppid-verified), tools ready from the deb bundle, compress **1/1**, SIGTERM → clean reap. `dpkg -i` still your decision; nothing installed.
+
+**4. Sweep #6** — gpui tests 5/5; backend plain tests 5/5; INDEX **0 missing** (172+32); HANDOVER/PACKAGING updated; Report v42 written. Backend diff = additive `CliJob.trimSegments` + 3 threading sites only; `src/` untouched, no commits, stash untouched, processes clean, mcp intact.
+
+Stopped for: cutover approval, dpkg install, audio unmute, schema/stash, ErrorBoundary upstream, OfficeViewer bundling choice.

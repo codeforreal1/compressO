@@ -45,7 +45,8 @@ static CRASH_HANDLE: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicI
 /// The log plugin, added once the app is set up (the log folder is the app's): the log files
 /// (information, warnings & errors), and the terminal in development (everything)
 pub fn plugin<R: Runtime>(app: &tauri::AppHandle<R>) -> Result<TauriPlugin<R>, String> {
-    let log_dir = app.path().app_log_dir().map_err(|err| err.to_string())?;
+    let log_dir = crate::core::host::app_log_dir(app)
+        .ok_or_else(|| "app log dir unavailable (host resolver)".to_string())?;
     std::fs::create_dir_all(&log_dir).map_err(|err| err.to_string())?;
     let file_name = choose_log_file_name(&log_dir);
     let _ = LOG_FILE_PATH.set(log_dir.join(format!("{}.log", file_name)));

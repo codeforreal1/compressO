@@ -18,6 +18,7 @@ pub mod presets;
 pub mod queue_runner;
 #[cfg(target_os = "linux")]
 pub mod server;
+pub mod host;
 pub mod session;
 
 pub mod settings;

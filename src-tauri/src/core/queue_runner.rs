@@ -570,6 +570,7 @@ fn parse_audio_config_fields(
     preset_settings: Option<&Value>,
     has_audio: Option<bool>,
     container: Option<&str>,
+    cli_job_tracks: Option<Vec<usize>>,
 ) -> (AudioConfig, bool) {
     let skip_all_audio = has_audio == Some(false);
     let audio_val = preset_settings.and_then(|s| s.get("audioConfig"));
@@ -650,7 +651,16 @@ fn parse_audio_config_fields(
             audio_channel_config: channel_config,
             bitrate,
             audio_codec,
-            selected_audio_tracks: None,
+            selected_audio_tracks: cli_job_tracks.or_else(|| {
+                audio_val
+                    .and_then(|a| a.get("selectedAudioTracks"))
+                    .and_then(|v| v.as_array())
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|x| x.as_u64().map(|n| n as usize))
+                            .collect()
+                    })
+            }),
             external_audio_paths: None,
         },
         audio_codec_skipped,
@@ -893,7 +903,12 @@ async fn prepare_audio_item(
         .and_then(|s| s.get("shouldStripMetadata"))
         .and_then(|v| v.as_bool())
         .unwrap_or(true);
-    let (mut audio_config, _) = parse_audio_config_fields(psettings, None, Some(&output_ext));
+    let (mut audio_config, _) = parse_audio_config_fields(
+        psettings,
+        None,
+        Some(&output_ext),
+        item.cli_job.as_ref().and_then(|j| j.selected_audio_tracks.clone()),
+    );
     let mut metadata_config = None;
     let mut unused_thumb = None;
     let mut unused_thumb_flag = None;
@@ -982,7 +997,7 @@ async fn prepare_audio_item(
                 metadata_config,
                 custom_thumbnail_path: None,
                 should_enable_custom_thumbnail: None,
-                trim_segments: None::<Vec<VideoTrimSegment>>,
+                trim_segments: item.cli_job.as_ref().and_then(|job| job.trim_segments.clone()),
                 subtitles_config: None,
                 speed,
                 target_size,
@@ -1166,7 +1181,12 @@ async fn prepare_video_item(
     let mut final_dimensions = preset_resolution
         .and_then(|res| out_dims_after_transform.and_then(|d| longer_side_dimensions(d, res)));
 
-    let (mut audio_config, _) = parse_audio_config_fields(psettings, has_audio, Some(&container));
+    let (mut audio_config, _) = parse_audio_config_fields(
+        psettings,
+        has_audio,
+        Some(&container),
+        item.cli_job.as_ref().and_then(|j| j.selected_audio_tracks.clone()),
+    );
 
     let mut metadata_config = None;
     let mut custom_thumbnail_path = None;
@@ -1310,7 +1330,7 @@ async fn prepare_video_item(
                 metadata_config: metadata_config.clone(),
                 custom_thumbnail_path: custom_thumbnail_path.clone(),
                 should_enable_custom_thumbnail,
-                trim_segments: None,
+                trim_segments: item.cli_job.as_ref().and_then(|job| job.trim_segments.clone()),
                 subtitles_config: subtitles_config.clone(),
                 speed,
                 target_size: None,
@@ -1391,7 +1411,7 @@ async fn prepare_video_item(
                 metadata_config,
                 custom_thumbnail_path,
                 should_enable_custom_thumbnail,
-                trim_segments: None,
+                trim_segments: item.cli_job.as_ref().and_then(|job| job.trim_segments.clone()),
                 subtitles_config,
                 speed,
                 target_size,

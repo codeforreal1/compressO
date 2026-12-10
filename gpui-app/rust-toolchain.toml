@@ -1,0 +1,7 @@
+# GPUI spike only (PM directive v4, Attempt B). gpui-kit 0.13 backends
+# (gpui-pre 0.3.16 and gpui-fast 0.1.22) use unstable `drop_guard`
+# (rust#144426), unavailable on the repo-pinned stable 1.95.0.
+# The repo-root rust-toolchain.toml (1.95.0 for src-tauri) is untouched.
+[toolchain]
+channel = "nightly"
+profile = "minimal"

@@ -44,11 +44,7 @@ pub fn fingerprint(path: &Path) -> Option<String> {
 }
 
 fn store_path(app_handle: &AppHandle) -> Option<PathBuf> {
-    app_handle
-        .path()
-        .app_data_dir()
-        .ok()
-        .map(|dir| dir.join(FILE_NAME))
+    crate::core::host::app_data_dir(app_handle).map(|dir| dir.join(FILE_NAME))
 }
 
 /// Runs `use_fingerprints` with the fingerprints (loaded first if needed)

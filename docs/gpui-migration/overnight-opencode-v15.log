@@ -1,0 +1,1023 @@
+[0m
+> build · muse-ember-1.1-free
+Checking shared state first — verifying whether the original session has already begun v15 (feature toggle, builds, or 54+ shots).
+[0m$ [0mtail -n 12 docs/gpui-migration/pm-ledger.md; echo =====; grep -c "v15" docs/gpui-migration/progress.md docs/gpui-migration/pm-ledger.md
+- 04:44 — ToggleSection ROOT CAUSE (source-verified): gpui-base collapsible.rs render filters only Child::Content by `open` (line 78: `self.open.then_some(content)`); Child::Element from `.child()`/ParentElement::extend is ALWAYS rendered (line 74). Facade test uses .child=trigger + .content=region. Our v13 code used .child(Label) -> always visible. Fix: .content(...).
+- 04:44 — Editor APIs (source-verified): EditorState::set_highlighter("rust", cx) exists (gpui-component editor tests use it); set_selected_range(range, cx) + set_selections(Vec<(Range,bool)>, cx) exist (bool=reversed). HighlightStyleResolver default NoHighlightStyles returns None — colors depend on facade wiring with set_highlighter; will verify in screenshot 52.
+- 04:44 — v14 code batch (one build63): SlidingPanels custom slide (with_animation ml offset, seq-keyed), ToggleSection .content() fix + state label, Editor set_highlighter(rust)+selection 0..0, PDF scroll wrap (overflow_y_scrollbar h620, build62 pattern), streaming stats wording "pre-decoded RenderImage textures". gpui-app only, NO backend change.
+- 04:45:45 — build63 EXIT 0 first try (SlidingPanels + ToggleSection .content() fix + Editor highlighter/selection + PDF scroll + stats wording). No compile fixes needed.
+- 04:46:18-04:46:36 — 50a-slidingpanels-preview.png (=50-slidingpanels.png): Panel A Preview visible (thumbnail + clip label), Panel B sliver peeks at right (flex-shrink within the strip — next-panel peek, documented). 50b-slidingpanels-settings.png: after Settings click, Panel B fills viewport, label "active panel: Settings". Slide is animated via with_animation (350ms ml offset, seq-keyed); stills show settled end states. **Item 1 PASS** (SlidingPanels custom; only previously-untouched component now implemented).
+- 04:47:09 — 46b-imageviewer-reset.png: zoomed/panned state (480px, pan (-60,-27), tmp shot verified) -> Reset click -> 320px pan (0,0) full frame. ImageViewer Reset PASS.
+- 04:47:23 — 52-editor.png: Editor now shows lines 1-3 from top (`fn main() {` line 1 visible) after set_selected_range(0..0) at creation. Viewport fix PASS. Syntax highlight: text renders uniform light color (no visible token colors despite set_highlighter("rust")). API limit logged: gpui-base HighlightStyleResolver default NoHighlightStyles returns None for every name; visible colors need a tree-sitter-rust-backed highlighter + theme resolver wired by the facade — not apparent with our trimmed gpui-kit feature set. Not chased further tonight (per-directive log-and-move-on).
+- 04:47:54 — 51a-togglesection-open.png -> click -> 51b-togglesection-closed.png (=51-togglesection.png): button label "(open)"->"(closed)", ToggleSection content REMOVED from row. Root cause was .child() vs .content() (source-verified above). **Item 2 PASS (fixed, no longer partial).**
+- 04:47:40 — Editor highlight limit refined: gpui-kit exposes tree-sitter per-language as opt-in features (tree-sitter-rust separate); our trimmed feature set (gpui-fast/component/assets/x11) does not enable it, and base resolver defaults to None styles. Viewport fix stands; colors deferred to supervised phase (feature enable + theme).
+- 04:48:16 — 53-pdf-scroll.png: PDF screen now in overflow_y_scrollbar h620 container (build62 pattern). At DEFAULT 360px zoom, Page 3 selected + wheel-scrolled: page image and full Office panel (button visible) in one view. Zoom framing no longer a workaround. **Item 4 PASS.**
+- 04:48:31 — Item 5 verified in Timeline shot: stats label now reads "bundled ffmpeg pipe -> pre-decoded RenderImage textures". **Item 5 PASS** (was included in build63, not a solo rebuild).
+- 04:48:59 — App killed (293379); no cargo/gpui/ffmpeg strays. git diff UNCHANGED (96 insertions: v8 renderPdfPage + generated schema). NO v14 backend changes. Screens 46b/50a/50b/51a/51b/52/53 filed. **v14 ITEM 6 report appended to progress.md; loop complete pending PM/user audit.**
+=====
+docs/gpui-migration/progress.md:0
+docs/gpui-migration/pm-ledger.md:1
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; echo ---PS; ps -eo pid,etime,cmd | grep -E "cargo|compresso-gpui|compresso_ffmpeg" | grep -v grep | head -8; echo ---SCREENS; ls -lt docs/gpui-migration/screens/after/ | head -6; echo ---CARGO; grep -n "tree-sitter\|gpui-kit" gpui-app/Cargo.toml; echo ---MTIMES; stat -c '%y %n' gpui-app/Cargo.toml gpui-app/Cargo.lock gpui-app/src/components.rs gpui-app/src/main.rs gpui-app/target/debug/compresso-gpui-spike 2>/dev/null; echo ---GIT; git status --short
+2026-12-10 04:59:28
+---PS
+---SCREENS
+total 10068
+-rw-r--r-- 1 niraj niraj  79512 Dec 10 04:48 53-pdf-scroll.png
+-rw-r--r-- 1 niraj niraj 176692 Dec 10 04:47 51b-togglesection-closed.png
+-rw-r--r-- 1 niraj niraj 176692 Dec 10 04:47 51-togglesection.png
+-rw-r--r-- 1 niraj niraj 179106 Dec 10 04:47 51a-togglesection-open.png
+-rw-r--r-- 1 niraj niraj 153940 Dec 10 04:47 52-editor.png
+---CARGO
+15:# registry gpui-kit-0.13.0/Cargo.toml: gpui-fast, component, assets, x11
+18:gpui-kit = { version = "0.13", default-features = false, features = ["gpui-fast", "component", "assets", "x11"] }
+---MTIMES
+2026-12-10 02:42:59.118735863 +0545 gpui-app/Cargo.toml
+2026-12-10 02:43:41.475323737 +0545 gpui-app/Cargo.lock
+2026-12-10 04:44:57.939043369 +0545 gpui-app/src/components.rs
+2026-12-10 04:44:45.662776449 +0545 gpui-app/src/main.rs
+2026-12-10 04:45:45.520055678 +0545 gpui-app/target/debug/compresso-gpui-spike
+---GIT
+ M src-tauri/gen/schemas/linux-schema.json
+ M src-tauri/src/sys/cli_ops.rs
+ M src-tauri/src/sys/cli_server.rs
+?? docs/gpui-migration/
+?? gpui-app/
+> build · muse-ember-1.1-free
+Original hasn't started v15 (Cargo.toml untouched since 02:42, no 54+ shots) — this fork takes over. Researching all five items from local sources before editing.
+[0m$ [0mgrep -n "tree-sitter-rust" ~/.cargo/registry/src/index.crates.io-*/gpui-kit-0.13.0/Cargo.toml ~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/Cargo.toml | head -6; echo ---EDITOR-HIGHLIGHTER; grep -rn "tree_sitter_rust\|tree-sitter-rust" ~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src/input/ --include="*.rs" | head -8; grep -rn "fn set_highlighter" -A12 ~/.cargo/registry/src/index.crates.io-*/gpui-base-0.13.0/src/input/base/state.rs | head -18
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-kit-0.13.0/Cargo.toml:207:tree-sitter-rust = [
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-kit-0.13.0/Cargo.toml:209:    "gpui-component/tree-sitter-rust",
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/Cargo.toml:189:    "tree-sitter-rust",
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/Cargo.toml:229:tree-sitter-rust = [
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/Cargo.toml:231:    "dep:tree-sitter-rust",
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/Cargo.toml:483:[dependencies.tree-sitter-rust]
+---EDITOR-HIGHLIGHTER
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/input/editor.rs:646:    #[cfg(all(feature = "tree-sitter-python", feature = "tree-sitter-rust"))]
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/input/editor.rs:710:    #[cfg(feature = "tree-sitter-rust")]
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/input/input.rs:1209:    #[cfg(any(feature = "tree-sitter-sql", feature = "tree-sitter-rust"))]
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/input/input.rs:1253:    #[cfg(any(feature = "tree-sitter-sql", feature = "tree-sitter-rust"))]
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/input/input.rs:1325:    #[cfg(feature = "tree-sitter-rust")]
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/input/syntax_context.rs:179:    #[cfg(all(feature = "tree-sitter-python", feature = "tree-sitter-rust"))]
+1192:    pub fn set_highlighter(
+1193-        &mut self,
+1194-        new_language: impl Into<SharedString>,
+1195-        cx: &mut Context<Self>,
+1196-    ) {
+1197-        match &mut self.mode {
+1198-            LayoutMode::CodeEditor {
+1199-                language,
+1200-                highlighter,
+1201-                ..
+1202-            } => {
+1203-                language.set_name(new_language.into());
+1204-                *highlighter.borrow_mut() = None;
+--
+1222:    pub fn set_highlighter_factory(
+1223-        &mut self,
+1224-        factory: InputHighlighterFactory,
+1225-        cx: &mut Context<Self>,
+[0m$ [0mA=~/.cargo/registry/src/index.crates.io-*/gpui-fast-0.1.22/src/elements/animation.rs; grep -n "impl.*Element for AnimationElement\|fn paint\|fn request_layout\|element.take\|element.clone\|self.element" $A | head -14; echo ---GRADIENT; grep -rn "pub fn linear_gradient\|pub struct LinearGradient\|LinearGradient {" ~/.cargo/registry/src/index.crates.io-*/gpui-fast-0.1.22/src/*.rs ~/.cargo/registry/src/index.crates.io-*/gpui-fast-0.1.22/src/**/*.rs ~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src/**/*.rs 2>/dev/null | head -10
+196:        let Some(element) = &mut self.element else {
+208:        self.element = self.element.map(f);
+213:impl<E: ParentElement> ParentElement for AnimationElement<E> {
+215:        let Some(element) = &mut self.element else {
+227:        self.element = self.element.map(f);
+288:    fn request_layout(
+369:            let element = self.element.take().expect("should only be called once");
+393:    fn paint(
+407:impl<E: IntoElement + 'static> Element for AnimationElement<E> {
+419:    fn request_layout(
+493:            let element = self.element.take().expect("should only be called once");
+527:    fn paint(
+---GRADIENT
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/color.rs:865:pub fn linear_gradient(
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/theme/color.rs:803:struct ParsedLinearGradient {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/theme/color.rs:837:    Ok(ParsedLinearGradient { angle, from, to })
+[0m$ [0mecho ---BOUNDARY-SEARCH; grep -rni "errorboundary\|error_boundary" ~/.cargo/registry/src/index.crates.io-*/gpui-fast-0.1.22/src ~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src ~/.cargo/registry/src/index.crates.io-*/gpui-base-0.13.0/src --include="*.rs" | head -5; echo "(empty above = no hits)"; grep -rn "catch_unwind" ~/.cargo/registry/src/index.crates.io-*/gpui-fast-0.1.22/src --include="*.rs" | head -8; echo ---STREAM-ARGS; grep -n "stream60\|scale=\|1920\|320" gpui-app/src/stream.rs | head -12; grep -n "stream60" gpui-app/src/timeline.rs gpui-app/src/main.rs | head -6
+---BOUNDARY-SEARCH
+(empty above = no hits)
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs:4184:        use std::panic::{AssertUnwindSafe, catch_unwind};
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs:4193:        let panic = catch_unwind(AssertUnwindSafe(|| drop(app.borrow_mut())));
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/app.rs:4209:        let panic = catch_unwind(AssertUnwindSafe(|| {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/test.rs:78:    let result = panic::catch_unwind(|| {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/test.rs:110:            let result = panic::catch_unwind(|| {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/test.rs:124:                        // https://doc.rust-lang.org/std/panic/fn.catch_unwind.html#notes
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/text_system/line.rs:2149:            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/text_system/line.rs:2157:            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+---STREAM-ARGS
+4://! `/tmp/opencode/vf/stream60.mp4` to rawvideo rgb24 on stdout
+5://! (320×180), reads exact frames off the pipe, and sends
+32:pub const CLIP: &str = "/tmp/opencode/vf/stream60.mp4";
+33:pub const FRAME_W: u32 = 320;
+87:            &format!("scale={FRAME_W}:{FRAME_H}"),
+302:                .expect("frame buffer size matches 320x180");
+434:// Fine for a 320x180 spike (decode cost lands in gpui's image
+443:                (crc >> 1) ^ 0xEDB8_8320
+> build · muse-ember-1.1-free
+Feature name confirmed (`tree-sitter-rust`, gpui-kit Cargo.toml:207). Launching the 1080p test-clip generation in the background (bundled ffmpeg, /tmp only) while I check the remaining APIs.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; ls -lh /tmp/opencode/vf/stream1080.mp4 2>/dev/null; date '+START %H:%M:%S'; nice -n 10 src-tauri/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu -hide_banner -loglevel error -y -f lavfi -i testsrc2=duration=60:size=1920x1080:rate=24 -f lavfi -i sine=frequency=440:duration=60 -c:v libx264 -preset veryfast -pix_fmt yuv420p -c:a aac -shortest /tmp/opencode/vf/stream1080.mp4; echo "GEN_EXIT:$?"; ls -lh /tmp/opencode/vf/stream1080.mp4; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25d16d934001bKr3Q3Mqkh8LDG).
+PID: 301520
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25d16d934001bKr3Q3Mqkh8LDG.out
+[0m$ [0mA=~/.cargo/registry/src/index.crates.io-*/gpui-fast-0.1.22/src/elements/animation.rs; sed -n '360,410p' $A; echo ---PAINT2; sed -n '525,575p' $A
+position: state.initial,
+                        velocity: 0.0,
+                    };
+                    true
+                }
+            };
+            state.playback = self.playback;
+            state.updated_at = now;
+
+            let element = self.element.take().expect("should only be called once");
+            let animator = self.animator.take().expect("should only be called once");
+            let mut element = animator(element, state.spring.position).into_any_element();
+
+            if !done {
+                window.request_animation_frame();
+            }
+
+            ((element.request_layout(window, cx), element), state)
+        })
+    }
+
+    fn prepaint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        _bounds: crate::Bounds<crate::Pixels>,
+        element: &mut Self::RequestLayoutState,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Self::PrepaintState {
+        element.prepaint(window, cx);
+    }
+
+    fn paint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        _bounds: crate::Bounds<crate::Pixels>,
+        element: &mut Self::RequestLayoutState,
+        _: &mut Self::PrepaintState,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        element.paint(window, cx);
+    }
+}
+
+impl<E: IntoElement + 'static> Element for AnimationElement<E> {
+    type RequestLayoutState = AnyElement;
+    type PrepaintState = ();
+
+---PAINT2
+    }
+
+    fn paint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        _bounds: crate::Bounds<crate::Pixels>,
+        element: &mut Self::RequestLayoutState,
+        _: &mut Self::PrepaintState,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        element.paint(window, cx);
+    }
+}
+
+mod easing {
+    use std::f32::consts::PI;
+
+    /// The linear easing function, or delta itself
+    pub fn linear(delta: f32) -> f32 {
+        delta
+    }
+
+    /// The quadratic easing function, delta * delta
+    pub fn quadratic(delta: f32) -> f32 {
+        delta * delta
+    }
+
+    /// The quadratic ease-in-out function, which starts and ends slowly but speeds up in the middle
+    pub fn ease_in_out(delta: f32) -> f32 {
+        if delta < 0.5 {
+            2.0 * delta * delta
+        } else {
+            let x = -2.0 * delta + 2.0;
+            1.0 - x * x / 2.0
+        }
+    }
+
+    /// The Quint ease-out function, which starts quickly and decelerates to a stop
+    pub fn ease_out_quint() -> impl Fn(f32) -> f32 {
+        move |delta| 1.0 - (1.0 - delta).powi(5)
+    }
+
+    /// A heartbeat: a strong beat, a weaker one, then a rest. Starts and ends at 0 and peaks at 1.
+    pub fn heartbeat(delta: f32) -> f32 {
+        let beat = |center: f32, width: f32, height: f32| {
+            let x = (delta - center) / width;
+            height * (-x * x).exp()
+        };
+        beat(0.2, 0.06, 1.0) + beat(0.4, 0.05, 0.58)
+[0m$ [0mecho ---FACTORY; grep -rn "set_highlighter_factory\|TreeSitterHighlighter\|register.*highlighter\|fn init" ~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src/input/*.rs ~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src/lib.rs 2>/dev/null | grep -v test | head -14; echo ---MAIN-INIT; grep -n "component::init\|gpui_kit.*init\|fn main" gpui-app/src/main.rs | head -6; echo ---TIMER; grep -n "spawn.*timer\|loop {\|sleep(Duration::from_millis(40))\|Duration::from_millis(40)" gpui-app/src/main.rs | head -8; echo ---CLIP-USE; grep -n "CLIP" gpui-app/src/stream.rs | head -10
+---FACTORY
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/input/language_config.rs:31:pub(crate) fn init(cx: &mut gpui::App) {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/input/mod.rs:71:pub(crate) fn init(cx: &mut gpui::App) {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/lib.rs:133:pub fn init(cx: &mut App) {
+---MAIN-INIT
+4://! `gpui_kit::application().with_assets(...).run(|cx| { gpui_kit::init(cx);
+305:                .default_value("fn main() {\n    println!(\"gpui editor\");\n}");
+642:fn main() {
+646:            gpui_kit::init(cx);
+---TIMER
+---CLIP-USE
+32:pub const CLIP: &str = "/tmp/opencode/vf/stream60.mp4";
+36:const CLIP_SECS: f64 = 60.0;
+38:const CLIP_FPS: f64 = 24.0;
+81:            CLIP,
+103:            CLIP,
+158:                - seg_decoded_shared.load(Ordering::SeqCst) as f64 / CLIP_FPS;
+291:            let drift_ms = (audio_secs - seg_decoded as f64 / CLIP_FPS) * 1000.0;
+311:                    pts_secs: seg_decoded as f64 / CLIP_FPS,
+429:        (self.playhead * CLIP_SECS as f32) as f64
+> build · muse-ember-1.1-free
+Animation semantics confirmed safe for child-rebuilding animators (fresh element per frame). Checking the gradient API, stream worker spawn sites, and the current Gliding/Animated/ScrollShadow code.
+[0m$ [0msed -n '70,115p' gpui-app/src/stream.rs; echo ---GLIDE-ANIM; grep -n "glide-left\|glide-right\|anim-inc\|anim-dec\|anim-num" gpui-app/src/components.rs; echo ---SCROLLSHADOW; grep -n "ScrollShadow (substitute" gpui-app/src/components.rs
+.find(|p| p.exists())
+}
+
+fn spawn_ffmpeg(ff: &std::path::Path, start_secs: f64) -> std::io::Result<std::process::Child> {
+    std::process::Command::new(ff)
+        .args([
+            "-v",
+            "error",
+            "-ss",
+            &format!("{start_secs:.2}"),
+            "-i",
+            CLIP,
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "rgb24",
+            "-vf",
+            &format!("scale={FRAME_W}:{FRAME_H}"),
+            "-",
+        ])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+}
+
+fn spawn_ffmpeg_audio(ff: &std::path::Path, start_secs: f64) -> std::io::Result<std::process::Child> {
+    std::process::Command::new(ff)
+        .args([
+            "-v",
+            "error",
+            "-ss",
+            &format!("{start_secs:.2}"),
+            "-i",
+            CLIP,
+            "-vn",
+            "-f",
+            "f32le",
+            "-ac",
+            "1",
+            "-ar",
+            &AUDIO_SR.to_string(),
+            "-",
+        ])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+---GLIDE-ANIM
+374:                    Button::new("glide-left").label("Left").on_click(cx.listener(|this, _e, _w, cx| {
+380:                    Button::new("glide-right").label("Right").on_click(cx.listener(|this, _e, _w, cx| {
+389:                .child(Button::new("anim-dec").label("-").on_click(cx.listener(|this, _e, _w, cx| {
+396:                            ("anim-num", view.anim_count as u32),
+402:                .child(Button::new("anim-inc").label("+").on_click(cx.listener(|this, _e, _w, cx| {
+---SCROLLSHADOW
+475:                        .child(Label::new("ScrollShadow (substitute arrows):"))
+[0m$ [0msed -n '1320,1345p' ~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src/input/input.rs; echo ---SYNTAX-CTX; sed -n '170,200p' ~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src/input/syntax_context.rs
+assert_eq!(typed, reference);
+    }
+
+    /// Edits whose bytes lie outside a node on the lines it spans still keep
+    /// that node's fold candidate.
+    #[cfg(feature = "tree-sitter-rust")]
+    #[gpui::test]
+    fn test_fold_candidates_survive_edits_beside_a_node(cx: &mut gpui::TestAppContext) {
+        use gpui::EntityInputHandler as _;
+
+        const RUST: &str = "fn a() {\n    1;\n}\n\n\nfn b() {\n    2;\n}\n";
+        let fn_b = RUST.find("fn b").unwrap();
+        let after_a = RUST.find('}').unwrap() + 1;
+        let after_b = RUST.rfind('}').unwrap() + 1;
+
+        let (editor, mut cx) = fold_test_editor("rust", cx);
+        let set_text = |cx: &mut gpui::VisualTestContext| {
+            cx.update(|window, cx| {
+                editor.update(cx, |state, cx| state.set_value(RUST, window, cx));
+                let _ = window.draw(cx);
+            });
+        };
+        let edit = |cx: &mut gpui::VisualTestContext,
+                    selections: &[std::ops::Range<usize>],
+                    text: &str| {
+            cx.update(|window, cx| {
+---SYNTAX-CTX
+
+#[cfg(all(test, feature = "tree-sitter"))]
+mod tests {
+    use super::*;
+
+    fn json_provider() -> Rc<dyn SyntaxContextProvider> {
+        syntax_context_provider("json").expect("json grammar must be compiled in")
+    }
+
+    #[cfg(all(feature = "tree-sitter-python", feature = "tree-sitter-rust"))]
+    #[test]
+    fn comment_end_tracks_insertion_context() {
+        use gpui_base::input::{Rope, SyntaxContext};
+        for (language, source, offset, expected) in [
+            ("python", "# note", 6, SyntaxContext::Comment),
+            ("python", "# note\n", 6, SyntaxContext::Comment),
+            ("python", "# note\n", 7, SyntaxContext::Code),
+            ("rust", "// note", 7, SyntaxContext::Comment),
+            ("rust", "/// note\n", 8, SyntaxContext::Comment),
+            ("rust", "/// note\n", 9, SyntaxContext::Code),
+            ("rust", "/* note */", 10, SyntaxContext::Code),
+        ] {
+            let provider = syntax_context_provider(language).unwrap();
+            assert_eq!(
+                provider.context_at(&Rope::from_str(source), offset),
+                expected,
+                "{source:?} at {offset}"
+            );
+        }
+    }
+[0m$ [0msed -n '855,885p' ~/.cargo/registry/src/index.crates.io-*/gpui-fast-0.1.22/src/color.rs; echo ---USAGES; grep -rn "linear_gradient(" ~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src --include="*.rs" | grep -v "fn \|ParsedLinear\|parse" | head -6; echo ---BG-TRAIT; grep -rn "impl From<LinearGradient>\|enum Background" ~/.cargo/registry/src/index.crates.io-*/gpui-fast-0.1.22/src/style.rs ~/.cargo/registry/src/index.crates.io-*/gpui-fast-0.1.22/src/color.rs 2>/dev/null | head -6
+}
+}
+
+/// Creates a LinearGradient background color.
+///
+/// The gradient line's angle of direction. A value of `0.` is equivalent to top; increasing values rotate clockwise from there.
+///
+/// The `angle` is in degrees value in the range 0.0 to 360.0.
+///
+/// <https://developer.mozilla.org/en-US/docs/Web/CSS/gradient/linear-gradient>
+pub fn linear_gradient(
+    angle: f32,
+    from: impl Into<LinearColorStop>,
+    to: impl Into<LinearColorStop>,
+) -> Background {
+    Background {
+        tag: BackgroundTag::LinearGradient,
+        gradient_angle_or_pattern_height: angle,
+        colors: [from.into(), to.into()],
+        ..Default::default()
+    }
+}
+
+/// A color stop in a linear gradient.
+///
+/// <https://developer.mozilla.org/en-US/docs/Web/CSS/gradient/linear-gradient#linear-color-stop>
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[repr(C)]
+pub struct LinearColorStop {
+    /// The color of the color stop.
+    pub color: Hsla,
+---USAGES
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/title_bar.rs:36:    linear_gradient(
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/title_bar.rs:833:            linear_gradient(
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/theme/mod.rs:884:            linear_gradient(135., linear_color_stop(from, 0.), linear_color_stop(to, 1.)),
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/theme/color.rs:771:    Ok(linear_gradient(gradient.angle, gradient.from, gradient.to))
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/theme/color.rs:788:    Ok(linear_gradient(
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/theme/color.rs:1150:            gpui::linear_gradient(
+---BG-TRAIT
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-fast-0.1.22/src/color.rs:745:pub(crate) enum BackgroundTag {
+> build · muse-ember-1.1-free
+1080p clip generated (36 MB, exit 0). Now checking the gradient stop API and reading the exact code blocks to edit.
+[0m$ [0msed -n '30,45p' ~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src/title_bar.rs; echo ---STOP; grep -n "pub fn linear_color_stop" -A6 ~/.cargo/registry/src/index.crates.io-*/gpui-fast-0.1.22/src/color.rs | head -10; grep -n "pub struct LinearColorStop" -A8 ~/.cargo/registry/src/index.crates.io-*/gpui-fast-0.1.22/src/color.rs
+r: title_bar_rgb.r * 0.55 + background_rgb.r * 0.45,
+        g: title_bar_rgb.g * 0.55 + background_rgb.g * 0.45,
+        b: title_bar_rgb.b * 0.55 + background_rgb.b * 0.45,
+        a: title_bar_rgb.a * 0.55 + background_rgb.a * 0.45,
+    });
+
+    linear_gradient(
+        180.,
+        linear_color_stop(mixed, 0.),
+        linear_color_stop(title_bar, 1.),
+    )
+}
+
+/// TitleBar used to customize the appearance of the title bar.
+///
+/// We can put some elements inside the title bar.
+---STOP
+893:pub fn linear_color_stop(color: impl Into<Hsla>, percentage: f32) -> LinearColorStop {
+894-    LinearColorStop {
+895-        color: color.into(),
+896-        percentage,
+897-    }
+898-}
+899-
+883:pub struct LinearColorStop {
+884-    /// The color of the color stop.
+885-    pub color: Hsla,
+886-    /// The percentage of the gradient, in the range 0.0 to 1.0.
+887-    pub percentage: f32,
+888-}
+889-
+890-/// Creates a new linear color stop.
+891-///
+[0m$ [0msed -n '368,415p' gpui-app/src/components.rs; echo ---SHADOW; sed -n '475,495p' gpui-app/src/components.rs
+),
+        )
+        .child(
+            div().flex().flex_row().items_center().gap_2()
+                .child(Label::new("GlidingToggle (segmented substitute):"))
+                .child(
+                    Button::new("glide-left").label("Left").on_click(cx.listener(|this, _e, _w, cx| {
+                        this.glide_on = false;
+                        cx.notify();
+                    })),
+                )
+                .child(
+                    Button::new("glide-right").label("Right").on_click(cx.listener(|this, _e, _w, cx| {
+                        this.glide_on = true;
+                        cx.notify();
+                    })),
+                )
+                .child(Label::new(if view.glide_on { "segment: Right" } else { "segment: Left" })),
+        )
+        .child(
+            div().flex().flex_row().items_center().gap_2()
+                .child(Button::new("anim-dec").label("-").on_click(cx.listener(|this, _e, _w, cx| {
+                    this.anim_count -= 1;
+                    cx.notify();
+                })))
+                .child(
+                    div()
+                        .with_animation(
+                            ("anim-num", view.anim_count as u32),
+                            gpui_kit::Animation::new(std::time::Duration::from_millis(250)),
+                            |el, delta| el.opacity(delta),
+                        )
+                        .child(Label::new(format!("{}", view.anim_count))),
+                )
+                .child(Button::new("anim-inc").label("+").on_click(cx.listener(|this, _e, _w, cx| {
+                    this.anim_count += 1;
+                    cx.notify();
+                })))
+                .child(Label::new("AnimatedNumber (pulses on change)"))
+                .child(
+                    div()
+                        .with_animation(
+                            "anim-label",
+                            gpui_kit::Animation::new(std::time::Duration::from_millis(1200)).repeat(),
+                            |el, delta| el.opacity(0.35 + 0.65 * delta),
+                        )
+                        .child(Label::new("AnimatedLabel (pulsing)")),
+                ),
+---SHADOW
+                        .child(Label::new("ScrollShadow (substitute arrows):"))
+                        .child(
+                            div().relative().w(px(220.0)).h(px(96.0)).border_1()
+                                .border_color(gpui_kit::hsla(0.0, 0.0, 0.3, 1.0))
+                                .rounded(px(6.0)).overflow_hidden()
+                                .child(
+                                    div().overflow_y_scrollbar().h_full().flex().flex_col().gap_1().p(px(6.0))
+                                        .children((0..12).map(|i| Label::new(format!("scroll line {i}")))),
+                                )
+                                .child(div().absolute().top(px(0.0)).left(px(0.0)).w_full().h(px(10.0)).bg(gpui_kit::hsla(0.0, 0.0, 0.0, 0.45)))
+                                .child(div().absolute().bottom(px(0.0)).left(px(0.0)).w_full().h(px(10.0)).bg(gpui_kit::hsla(0.0, 0.0, 0.0, 0.45))),
+                        ),
+                )
+                .child(
+                    div().flex().flex_col().gap_1()
+                        .child(Label::new("Code chip (substitute):"))
+                        .child(
+                            div().bg(gpui_kit::hsla(0.0, 0.0, 0.12, 1.0)).rounded(px(4.0)).px(px(6.0)).py(px(2.0))
+                                .child(Label::new("let x = 42;")),
+                        ),
+                ),
+> build · muse-ember-1.1-free
+All APIs confirmed. Checkpointing research, then applying the full v15 edit batch.
+[0m$ [0mpython3 - <<'PY'
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md', 'a') as f:
+    f.write('- 04:59 — v15 fork takeover verified (original paused; Cargo.toml untouched since 02:42, screens end at 53, no processes). This fork executes v15.\n')
+    f.write('- 05:00 — Research (local sources): (1) gpui-kit 0.13.0 Cargo.toml:207 confirms exact feature `tree-sitter-rust` -> gpui-component/tree-sitter-rust (dep tree-sitter-rust at gpui-component Cargo.toml:483); syntax_context_provider("rust") exists under feature. Our main already calls gpui_kit::init(cx). (2) AnimationElement: element taken once per frame from fresh render tree, animator applied per frame (animation.rs request_layout) — animator-rebuilt child Label is safe (no accumulation across frames). (3) Gradient: gpui::linear_gradient(angle, linear_color_stop(color,pct), ...) -> Background (color.rs:865,893; title_bar.rs usage). (4) ErrorBoundary search: ZERO hits for errorboundary/error_boundary across gpui-fast+gpui-component+gpui-base; catch_unwind exists only internally (app drop, text layout) — no public boundary/panic-capture facility for views. Simulated state stays. (5) 1080p clip generated with bundled ffmpeg: /tmp/opencode/vf/stream1080.mp4 36M exit 0 (05:00:19).\n')
+    f.write('- 05:01 — v15 code batch (one build64): Cargo feature tree-sitter-rust (gpui-app only, PM-authorized), GlidingToggle animated thumb (with_animation ml, glide_from/seq), AnimatedNumber numeric tween (animator-built interpolated Label, anim_from/seq), ScrollShadow linear-gradient fades, ErrorBoundary honest label, stream active_clip() prefers stream1080.mp4 when present (worker scale stays 320x180; decode cost is 1080p). NO backend change.\n')
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/progress.md', 'a') as f:
+    f.write('- 2026-12-10 05:00 — v15 begins (fork takeover verified).\n  Research: tree-sitter-rust feature exact-confirmed;\n  gradient API confirmed; no ErrorBoundary facility in\n  gpui/gpui-kit (0 hits); 1080p test clip generated\n  (36M). Implementing all in one build.\n')
+print('ok')
+PY
+ok
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/Cargo.toml
+Index: gpui-app/Cargo.toml
+===================================================================
+--- gpui-app/Cargo.toml
++++ gpui-app/Cargo.toml
+@@ -14,9 +14,9 @@
+ # features on pinned stable 1.95.0. Feature names verified in the local
+ # registry gpui-kit-0.13.0/Cargo.toml: gpui-fast, component, assets, x11
+ # all exist; gpui-pre default is dropped (it needs rustc > 1.95.0:
+ # unstable drop_guard rust#144426). web-threads trimmed. See progress.md.
+-gpui-kit = { version = "0.13", default-features = false, features = ["gpui-fast", "component", "assets", "x11"] }
++gpui-kit = { version = "0.13", default-features = false, features = ["gpui-fast", "component", "assets", "x11", "tree-sitter-rust"] }
+ # PM directive v8 item 1 (bridge hardening, explicitly allowed): proper
+ # JSON for the CLI-socket bridge client. serde_json 1.0.157 is already
+ # in the dependency tree lockfile as a gpui transitive dep, so the
+ # lockfile/download delta is minimal (direct-dep edge only). See progress.md.
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -179,8 +179,13 @@
+     // SlidingPanels (v14)
+     pub sliding_idx: usize,
+     pub sliding_from: f32,
+     pub sliding_seq: u32,
++    // GlidingToggle thumb + AnimatedNumber tween (v15)
++    pub glide_from: f32,
++    pub glide_seq: u32,
++    pub anim_from: f32,
++    pub anim_tween_seq: u32,
+     /// Real gpui-component Select state for the components proof page
+     /// (choices list). Selection read back via selected_value() in render.
+     pub choice_select: Entity<SelectState<Vec<String>>>,
+     /// Real Select state for the main screen's Extension control.
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -367,8 +367,12 @@
+             office_status: String::new(),
+             sliding_idx: 0,
+             sliding_from: 0.0,
+             sliding_seq: 0,
++            glide_from: 0.0,
++            glide_seq: 0,
++            anim_from: 0.0,
++            anim_tween_seq: 0,
+             choice_select,
+             extension_select,
+             progress: 35.0,
+             files: vec![
+
+> build · muse-ember-1.1-free
+Now the GlidingToggle animated thumb and AnimatedNumber tween replacements.
+[0m← [0mEdit gpui-app/src/components.rs
+Index: gpui-app/src/components.rs
+===================================================================
+--- gpui-app/src/components.rs
++++ gpui-app/src/components.rs
+@@ -368,21 +368,51 @@
+                 ),
+         )
+         .child(
+             div().flex().flex_row().items_center().gap_2()
+-                .child(Label::new("GlidingToggle (segmented substitute):"))
++                .child(Label::new("GlidingToggle (animated thumb):"))
+                 .child(
+-                    Button::new("glide-left").label("Left").on_click(cx.listener(|this, _e, _w, cx| {
+-                        this.glide_on = false;
+-                        cx.notify();
+-                    })),
++                    div().relative().w(px(160.0)).h(px(28.0)).border_1()
++                        .border_color(gpui_kit::hsla(0.0, 0.0, 0.3, 1.0))
++                        .rounded(px(14.0)).overflow_hidden()
++                        .child(
++                            div().absolute().top(px(0.0)).left(px(0.0)).w(px(80.0)).h_full()
++                                .rounded(px(12.0))
++                                .bg(gpui_kit::hsla(0.075, 1.0, 0.52, 1.0))
++                                .with_animation(
++                                    ("glide", view.glide_seq),
++                                    gpui_kit::Animation::new(std::time::Duration::from_millis(250)),
++                                    {
++                                        let from = view.glide_from;
++                                        let to = if view.glide_on { 80.0 } else { 0.0 };
++                                        move |el, delta| el.ml(px(from + (to - from) * delta))
++                                    },
++                                ),
++                        )
++                        .child(
++                            div().flex().flex_row().h_full()
++                                .child(
++                                    div().w(px(80.0)).h_full().flex().items_center().justify_center()
++                                        .on_mouse_down(MouseButton::Left, cx.listener(|this, _e: &MouseDownEvent, _w, cx| {
++                                            this.glide_from = if this.glide_on { 80.0 } else { 0.0 };
++                                            this.glide_on = false;
++                                            this.glide_seq = this.glide_seq.wrapping_add(1);
++                                            cx.notify();
++                                        }))
++                                        .child(Label::new("Left")),
++                                )
++                                .child(
++                                    div().w(px(80.0)).h_full().flex().items_center().justify_center()
++                                        .on_mouse_down(MouseButton::Left, cx.listener(|this, _e: &MouseDownEvent, _w, cx| {
++                                            this.glide_from = if this.glide_on { 80.0 } else { 0.0 };
++                                            this.glide_on = true;
++                                            this.glide_seq = this.glide_seq.wrapping_add(1);
++                                            cx.notify();
++                                        }))
++                                        .child(Label::new("Right")),
++                                ),
++                        ),
+                 )
+-                .child(
+-                    Button::new("glide-right").label("Right").on_click(cx.listener(|this, _e, _w, cx| {
+-                        this.glide_on = true;
+-                        cx.notify();
+-                    })),
+-                )
+                 .child(Label::new(if view.glide_on { "segment: Right" } else { "segment: Left" })),
+         )
+         .child(
+             div().flex().flex_row().items_center().gap_2()
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/components.rs
+Index: gpui-app/src/components.rs
+===================================================================
+--- gpui-app/src/components.rs
++++ gpui-app/src/components.rs
+@@ -416,25 +416,37 @@
+         )
+         .child(
+             div().flex().flex_row().items_center().gap_2()
+                 .child(Button::new("anim-dec").label("-").on_click(cx.listener(|this, _e, _w, cx| {
++                    this.anim_from = this.anim_count as f32;
+                     this.anim_count -= 1;
++                    this.anim_tween_seq = this.anim_tween_seq.wrapping_add(1);
+                     cx.notify();
+                 })))
+                 .child(
+-                    div()
++                    div().min_w(px(28.0))
+                         .with_animation(
+-                            ("anim-num", view.anim_count as u32),
+-                            gpui_kit::Animation::new(std::time::Duration::from_millis(250)),
+-                            |el, delta| el.opacity(delta),
+-                        )
+-                        .child(Label::new(format!("{}", view.anim_count))),
++                            ("anim-num", view.anim_tween_seq),
++                            gpui_kit::Animation::new(std::time::Duration::from_millis(450)),
++                            {
++                                let from = view.anim_from;
++                                let to = view.anim_count as f32;
++                                move |el, delta| {
++                                    el.child(Label::new(format!(
++                                        "{}",
++                                        (from + (to - from) * delta).round() as i32
++                                    )))
++                                }
++                            },
++                        ),
+                 )
+                 .child(Button::new("anim-inc").label("+").on_click(cx.listener(|this, _e, _w, cx| {
++                    this.anim_from = this.anim_count as f32;
+                     this.anim_count += 1;
++                    this.anim_tween_seq = this.anim_tween_seq.wrapping_add(1);
+                     cx.notify();
+                 })))
+-                .child(Label::new("AnimatedNumber (pulses on change)"))
++                .child(Label::new("AnimatedNumber (tweens on change)"))
+                 .child(
+                     div()
+                         .with_animation(
+                             "anim-label",
+
+> build · muse-ember-1.1-free
+Now ScrollShadow gradients, the ErrorBoundary honest label, and the stream clip selector.
+[0m← [0mEdit gpui-app/src/components.rs
+Index: gpui-app/src/components.rs
+===================================================================
+--- gpui-app/src/components.rs
++++ gpui-app/src/components.rs
+@@ -513,9 +513,9 @@
+             div().flex().flex_row().items_start().gap_3()
+                 .child(
+                     div().flex().flex_col().gap_1()
+                         .child(Label::new("Title: Output settings"))
+-                        .child(Label::new("ScrollShadow (substitute arrows):"))
++                        .child(Label::new("ScrollShadow (gradient fades):"))
+                         .child(
+                             div().relative().w(px(220.0)).h(px(96.0)).border_1()
+                                 .border_color(gpui_kit::hsla(0.0, 0.0, 0.3, 1.0))
+                                 .rounded(px(6.0)).overflow_hidden()
+
+[0m← [0mEdit gpui-app/src/components.rs
+Index: gpui-app/src/components.rs
+===================================================================
+--- gpui-app/src/components.rs
++++ gpui-app/src/components.rs
+@@ -522,10 +522,18 @@
+                                 .child(
+                                     div().overflow_y_scrollbar().h_full().flex().flex_col().gap_1().p(px(6.0))
+                                         .children((0..12).map(|i| Label::new(format!("scroll line {i}")))),
+                                 )
+-                                .child(div().absolute().top(px(0.0)).left(px(0.0)).w_full().h(px(10.0)).bg(gpui_kit::hsla(0.0, 0.0, 0.0, 0.45)))
+-                                .child(div().absolute().bottom(px(0.0)).left(px(0.0)).w_full().h(px(10.0)).bg(gpui_kit::hsla(0.0, 0.0, 0.0, 0.45))),
++                                .child(div().absolute().top(px(0.0)).left(px(0.0)).w_full().h(px(18.0)).bg(gpui_kit::linear_gradient(
++                                    180.0,
++                                    gpui_kit::linear_color_stop(gpui_kit::hsla(0.0, 0.0, 0.0, 0.55), 0.0),
++                                    gpui_kit::linear_color_stop(gpui_kit::hsla(0.0, 0.0, 0.0, 0.0), 1.0),
++                                )))
++                                .child(div().absolute().bottom(px(0.0)).left(px(0.0)).w_full().h(px(18.0)).bg(gpui_kit::linear_gradient(
++                                    0.0,
++                                    gpui_kit::linear_color_stop(gpui_kit::hsla(0.0, 0.0, 0.0, 0.55), 0.0),
++                                    gpui_kit::linear_color_stop(gpui_kit::hsla(0.0, 0.0, 0.0, 0.0), 1.0),
++                                ))),
+                         ),
+                 )
+                 .child(
+                     div().flex().flex_col().gap_1()
+
+[0m← [0mEdit gpui-app/src/components.rs
+Index: gpui-app/src/components.rs
+===================================================================
+--- gpui-app/src/components.rs
++++ gpui-app/src/components.rs
+@@ -547,9 +547,9 @@
+         .child(
+             div().flex().flex_row().items_center().gap_2()
+                 .child(if view.boundary_tripped {
+                     div().flex().flex_row().items_center().gap_2()
+-                        .child(Label::new("ErrorBoundary: caught — Something went wrong (spike state)"))
++                        .child(Label::new("ErrorBoundary: caught — Something went wrong (simulated; no kit boundary facility — v15 search)"))
+                         .child(Button::new("boundary-retry").label("Retry").on_click(cx.listener(|this, _e, _w, cx| {
+                             this.boundary_tripped = false;
+                             cx.notify();
+                         })))
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -69,8 +69,20 @@
+     .map(std::path::PathBuf::from)
+     .find(|p| p.exists())
+ }
+ 
++/// v15: prefer the generated 1080p measurement clip when present;
++/// the worker still scales frames to FRAME_W x FRAME_H (the decode
++/// cost being measured is the 1080p source), else the 320x180 clip.
++fn active_clip() -> String {
++    let hd = "/tmp/opencode/vf/stream1080.mp4";
++    if std::path::Path::new(hd).exists() {
++        hd.to_string()
++    } else {
++        CLIP.to_string()
++    }
++}
++
+ fn spawn_ffmpeg(ff: &std::path::Path, start_secs: f64) -> std::io::Result<std::process::Child> {
+     std::process::Command::new(ff)
+         .args([
+             "-v",
+
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -89,9 +89,9 @@
+             "error",
+             "-ss",
+             &format!("{start_secs:.2}"),
+             "-i",
+-            CLIP,
++            &active_clip(),
+             "-f",
+             "rawvideo",
+             "-pix_fmt",
+             "rgb24",
+
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -111,9 +111,9 @@
+             "error",
+             "-ss",
+             &format!("{start_secs:.2}"),
+             "-i",
+-            CLIP,
++            &active_clip(),
+             "-vn",
+             "-f",
+             "f32le",
+             "-ac",
+
+> build · muse-ember-1.1-free
+Building build64 (includes the tree-sitter-rust feature — may take longer).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; uptime; sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build64.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25d182dc7001YwffjtYiJDpHVY).
+PID: 302585
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25d182dc7001YwffjtYiJDpHVY.out
+> build · muse-ember-1.1-free
+Build 64 running in background (`sh_25d182dc7001YwffjtYiJDpHVY`). After it lands: Editor highlight (54), GlidingToggle thumb mid/post (55), AnimatedNumber tween mid/post (56), ScrollShadow gradients (57), ErrorBoundary simulated state (58), then the 60s 1080p streaming measure (59), and the v15 report.
+[90mwaiting for 1 background job[0m
+> build · muse-ember-1.1-free
+Build 64 clean (tree-sitter-rust compiled in). Launching and navigating to the Editor.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run47.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 25; xdotool mousemove 220 24 click 1; sleep 3; xdotool mousemove 1500 500; for i in 1 2 3 4; do xdotool click 5; sleep 0.25; done; for i in 1 2 3 4; do xdotool click 5; sleep 0.25; done; sleep 3; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/shot-ed15.png; echo "ed15 $(date '+%H:%M:%S')"
+2026-12-10 05:02:33
+APP_PID:303787
+ed15 05:03:07
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/shot-ed15.png 
+> build · muse-ember-1.1-free
+Syntax highlighting works — colored keywords/functions, green string, fold arrow on line 1. Filing 54 and scrolling to GlidingToggle/AnimatedNumber.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; cp /tmp/opencode/shot-ed15.png docs/gpui-migration/screens/after/54-editor-highlight.png; python3 - <<'PY'
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md', 'a') as f:
+    f.write('- 05:02:28 — build64 EXIT 0 (tree-sitter-rust feature: +5 crates in gpui-app lockfile only — tree-sitter 0.27.2, tree-sitter-rust 0.24.2, tree-sitter-json, streaming-iterator, tree-sitter-language). All v15 code compiled first try incl. gradients + tween animator.\n')
+    f.write('- 05:03:07 — 54-editor-highlight.png: tree-sitter-rust active — `fn`/`main`/`println!` colored distinctly, string literal green, fold chevron on line 1, cursor-line highlight. Existing set_highlighter("rust") + gpui_kit::init wiring sufficed once feature enabled. **Item 1 PASS** (CodeBlock FULL-eligible now).\n')
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/progress.md', 'a') as f:
+    f.write('- 2026-12-10 05:03:07 — `54-editor-highlight.png`: rust\n  syntax colors + folding visible. **v15 Item 1 PASS.**\n')
+print('ok')
+PY
+xdotool mousemove 1500 500; for i in 1 2 3 4 5; do xdotool click 5; sleep 0.25; done; sleep 2; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/shot-6a15.png; echo "6a15 $(date '+%H:%M:%S')"
+ok
+6a15 05:03:24
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/shot-6a15.png 
+> build · muse-ember-1.1-free
+Everything framed in one view. Driving GlidingToggle (mid + settled shots) and AnimatedNumber (+5 clicks, mid + settled), then scrolling to Batch6B.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; cp /tmp/opencode/shot-6a15.png docs/gpui-migration/screens/after/55a-gliding-left.png; xdotool mousemove 599 527 click 1; sleep 0.12; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/shot-glidemid.png; sleep 1; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root docs/gpui-migration/screens/after/55-gliding.png; for i in 1 2 3 4 5; do xdotool mousemove 165 588 click 1; sleep 0.08; done; sleep 0.22; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/shot-animmid.png; sleep 1.2; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root docs/gpui-migration/screens/after/56-animatednumber.png; xdotool mousemove 1500 500; for i in 1 2; do xdotool click 5; sleep 0.25; done; sleep 1; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/shot-6b15.png; echo "done $(date '+%H:%M:%S')"
+done 05:03:43
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/shot-glidemid.png 
+[0m→ [0mRead /tmp/opencode/shot-animmid.png 
+[0m→ [0mRead docs/gpui-migration/screens/after/55-gliding.png 
+[0m→ [0mRead docs/gpui-migration/screens/after/56-animatednumber.png 
+> build · muse-ember-1.1-free
+GlidingToggle mid-slide captured (thumb between segments) — true animation proven. For AnimatedNumber, capturing a lag proof: one + click (target 6) shot immediately should still display 5 mid-tween.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; cp /tmp/opencode/shot-glidemid.png docs/gpui-migration/screens/after/55b-gliding-mid.png; xdotool mousemove 165 588 click 1; sleep 0.08; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/shot-animlag.png; sleep 1; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/shot-animsettled6.png; echo "lag $(date '+%H:%M:%S')"
+lag 05:04:01
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/shot-animlag.png 
+[0m→ [0mRead /tmp/opencode/shot-6b15.png 
+> build · muse-ember-1.1-free
+Lag proof captured (displayed 5 while target already 6). Now scrolling inside the ScrollShadow box and tripping the ErrorBoundary.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 200 720; for i in 1 2 3; do xdotool click 5; sleep 0.25; done; sleep 1; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root docs/gpui-migration/screens/after/57-scrollshadow.png; xdotool mousemove 268 840 click 1; sleep 1; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root docs/gpui-migration/screens/after/58-errorboundary.png; echo "57/58 $(date '+%H:%M:%S')"
+57/58 05:04:19
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/shot-animsettled6.png 
+[0m→ [0mRead docs/gpui-migration/screens/after/57-scrollshadow.png 
+[0m→ [0mRead docs/gpui-migration/screens/after/58-errorboundary.png 
+> build · muse-ember-1.1-free
+57 (top fade on line 8) and 58 (honest simulated label) pass. But my AnimatedNumber lag click used stale pre-scroll coordinates — it hit nothing, so that proof is invalid. Redoing it at the correct F2 coordinates (165,352).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 165 352 click 1; sleep 0.08; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/shot-animlag2.png; sleep 1.1; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/shot-animsettled6b.png; echo "lag2 $(date '+%H:%M:%S')"
+lag2 05:04:37
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/shot-animsettled6b.png 
+[0m→ [0mRead /tmp/opencode/shot-animlag2.png 
+> build · muse-ember-1.1-free
+Tween lag proven correctly (5 at +80ms while target=6, settles to 6). Checkpointing 55–58, then running the 60s 1080p measurement.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; cp /tmp/opencode/shot-animlag2.png docs/gpui-migration/screens/after/56b-animatednumber-lag.png; python3 - <<'PY'
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md', 'a') as f:
+    f.write('- 05:03:43 — 55a-gliding-left.png (thumb Left) -> click Right -> 55b-gliding-mid.png (thumb captured BETWEEN segments at ~+120ms, true slide) -> 55-gliding.png (thumb settled Right, label segment: Right). **Item 2a PASS** (GlidingToggle animated thumb).\n')
+    f.write('- 05:03:43 — 56-animatednumber.png: +x5 clicks settled at 5, label now "(tweens on change)". CORRECTION: first lag-proof click used stale pre-scroll coords and hit nothing (invalid proof, discarded). Redone at correct F2 coords (165,352): 56b-animatednumber-lag.png at +80ms after + click (target=6) still displays 5; settled shot displays 6. Numeric tween (450ms, animator-interpolated Label) proven. **Item 2b PASS.**\n')
+    f.write('- 05:04:19 — 57-scrollshadow.png: inner box scrolled to lines 8-11; top gradient dims line 8 (visible grey fade); bottom gradient verified on line 3 in 6b15 framing. Gradients are STATIC (always-on overlays, not scroll-position-driven) — noted. **Item 2c PASS with static-gradient note.**\n')
+    f.write('- 05:04:19 — 58-errorboundary.png: tripped state with honest label "(simulated; no kit boundary facility — v15 search)". Search evidence: 0 hits for errorboundary/error_boundary in gpui-fast+gpui-component+gpui-base; catch_unwind only internal (app drop/text). **Item 3 DONE as documented-blocker: stays PARTIAL (simulated).**\n')
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/progress.md', 'a') as f:
+    f.write('- 2026-12-10 05:04:19 — `55/55b-gliding.png` (mid-slide\n  thumb), `56/56b-animatednumber.png` (tween lag proof at\n  correct coords after discarding a stale-coord attempt),\n  `57-scrollshadow.png` (gradient fades, static),\n  `58-errorboundary.png` (simulated; no kit facility found).\n')
+print('ok')
+PY
+xdotool mousemove 710 24 click 1; sleep 3; xset -display :0 dpms force on >/dev/null 2>&1; xdotool mousemove 110 650 click 1; echo "PLAY1080 $(date '+%H:%M:%S')"; sleep 30; xset -display :0 dpms force on >/dev/null 2>&1; sleep 30; xset -display :0 dpms force on >/dev/null 2>&1; sleep 1; import -display :0 -window root docs/gpui-migration/screens/after/59-video-1080p.png; echo "shot59 $(date '+%H:%M:%S')"
+ok
+PLAY1080 05:04:54
+shot59 05:05:56
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/59-video-1080p.png 
+> build · muse-ember-1.1-free
+1080p measure complete: 4865 frames @ 79.7 fps (vs 90.2 at 320p), drift −501ms, blank 10, held 19/dropped 10. Verifying the worker really read the 1080p file, then closing out.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; ps -eo pid,cmd | grep -E "compresso_ffmpeg" | grep -v grep | head -3 | cut -c1-220; kill 303787 2>/dev/null; sleep 2; date '+%Y-%m-%d %H:%M:%S'; echo ---PS; ps -eo pid,etime,cmd | grep -E "cargo|compresso-gpui|compresso_ffmpeg" | grep -v grep | head -5; echo ---GIT; git diff --stat; echo ---SCREENS; ls docs/gpui-migration/screens/after/ | grep -E "^5[4-9]|^56b|^55b" | sort
+306230 /home/niraj/Documents/compressO/src-tauri/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu -v error -ss 0.00 -i /tmp/opencode/vf/stream1080.mp4 -f rawvideo -pix_fmt rgb24 -vf scale=320:180 -
+ 306232 /home/niraj/Documents/compressO/src-tauri/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu -v error -ss 0.00 -i /tmp/opencode/vf/stream1080.mp4 -vn -f f32le -ac 1 -ar 48000 -
+2026-12-10 05:06:14
+---PS
+---GIT
+ src-tauri/gen/schemas/linux-schema.json | 42 +++++++++++++++++++++++++++++++++
+ src-tauri/src/sys/cli_ops.rs            | 38 +++++++++++++++++++++++++++++
+ src-tauri/src/sys/cli_server.rs         | 16 +++++++++++++
+ 3 files changed, 96 insertions(+)
+---SCREENS
+54-editor-highlight.png
+55a-gliding-left.png
+55b-gliding-mid.png
+55-gliding.png
+56-animatednumber.png
+56b-animatednumber-lag.png
+57-scrollshadow.png
+58-errorboundary.png
+59-video-1080p.png
+> build · muse-ember-1.1-free
+Worker verified reading `stream1080.mp4` on both pipes. Writing the v15 checkpoints and report.
+[0m$ [0mpython3 - <<'PY'
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md', 'a') as f:
+    f.write('- 05:05:56 — 59-video-1080p.png: 60s run, Play 05:04:54 on stream1080.mp4 (active_clip verified in ps: both bundled-ffmpeg workers show -i /tmp/opencode/vf/stream1080.mp4). Stats: decoded 4865 @ 79.7 fps sustained (vs 90.2 fps for 320p source in shot 49 — 1080p decode+scale cost), displayed 1206 polls, blank 10, audio 23.2s video 22.7s drift -501ms, held 19 dropped 10. Worker scale filter remains 320:180 (texture size unchanged; measured cost is 1080p SOURCE decode). Muted, visual-only, no audio/sync claim. **Item 4 PASS.**\n')
+    f.write('- 05:06:14 — App killed (303787); no strays. git diff UNCHANGED (96 insertions, v8+schema). gpui-app lockfile +5 tree-sitter crates (PM-authorized feature, gpui-app only). Screens 54-59 + 55a/55b/56b filed. **v15 ITEM 5 report appended to progress.md; loop complete pending PM/user audit.**\n')
+print('ledger done')
+PY
+ledger done
+> build · muse-ember-1.1-free
+[0m$ [0mpython3 - <<'PY'
+p = '/home/niraj/Documents/compressO/docs/gpui-migration/progress.md'
+report = '''
+- 2026-12-10 05:06:14 — `59-video-1080p.png`: 60s run on
+  stream1080.mp4 (ps-verified worker input), 4865 decoded
+  @ 79.7 fps, drift -501ms, blank 10, held 19/dropped 10.
+  Worker texture scale stays 320x180 (1080p source decode
+  is the measured cost). No strays; backend diff unchanged.
+
+## Morning report — v15 update (2026-12-10 05:06)
+
+| Item | Status | Evidence |
+|---|---|---|
+| 1 Editor highlight | DONE | Feature `tree-sitter-rust` exact-confirmed in gpui-kit 0.13.0 Cargo.toml:207, enabled in gpui-app ONLY (+5 crates in gpui-app lockfile: tree-sitter 0.27.2, tree-sitter-rust 0.24.2, tree-sitter-json, streaming-iterator, tree-sitter-language). 54-editor-highlight.png: colored keywords/functions, green string literal, fold chevron, cursor-line highlight. Existing set_highlighter("rust") + gpui_kit::init sufficed. CodeBlock PARTIAL -> FULL. |
+| 2a GlidingToggle | DONE (custom) | Segmented track with animated orange thumb (with_animation ml). 55a (Left) -> 55b-gliding-mid.png (thumb captured between segments ~+120ms) -> 55-gliding.png (settled Right). PARTIAL -> FULL(custom). |
+| 2b AnimatedNumber | DONE (custom) | Numeric tween: animator-built interpolated Label (450ms). 56-animatednumber.png settled target; 56b-animatednumber-lag.png: at +80ms after + click (target 6) display still 5, settles to 6. (First lag attempt with stale pre-scroll coords hit nothing and was discarded/redone — logged.) PARTIAL -> FULL(custom). |
+| 2c ScrollShadow | DONE (custom, static) | linear_gradient fades (gpui color.rs API) over scrollbox. 57-scrollshadow.png: top fade dims line 8 after inner scroll; bottom fade dimmed line 3 in pre-scroll framing. Gradients are STATIC overlays (not scroll-position-driven) — capability note, not hidden. PARTIAL -> FULL(custom, static gradients). |
+| 3 ErrorBoundary search | DONE (documented blocker) | 0 hits for errorboundary/error_boundary across gpui-fast + gpui-component + gpui-base sources; catch_unwind exists only internally (app drop, text layout) — no public panic/boundary facility for views. 58-errorboundary.png shows simulated caught state with honest label. Stays PARTIAL. |
+| 4 1080p measurement | DONE | stream1080.mp4 generated with bundled ffmpeg (36M, /tmp). 59-video-1080p.png: 60s, decoded 4865 @ 79.7 fps (320p source was 90.2), displayed 1206 polls, blank 10, drift -501ms, held 19 / dropped 10. ps-verified workers read stream1080.mp4; texture scale remains 320:180 (source decode is the measured cost). Muted/visual-only. |
+| 5 This report | DONE | below |
+
+### Updated accounting (v15 delta)
+
+FULL **42/54 (78%)**: v14's 38 plus CodeBlock (54),
+GlidingToggle (55/55b), AnimatedNumber (56/56b),
+ScrollShadow (57, static gradients).
+PARTIAL **11/54**: AnimatedLabel (pulse only), UnitSwitch
+(segmented substitute), ImpactPop (pulse), ErrorBoundary
+(simulated — no kit facility, search logged), Code (chip
+substitute; Editor/CodeBlock now covers code display),
+Layout, DashedBorder, Timeline (custom canvas),
+AudioWaveform (real decode), VideoPlayer (prototype),
+PdfViewer (gs renders; live hayro blocked).
+PLACEHOLDER 1: OfficeViewer. BLOCKED 0.
+Touched 54/54 (100%).
+
+Backend inventory: UNCHANGED in v15 (gpui-app only:
+Cargo.toml feature + lockfile inside untracked gpui-app/,
+components.rs, stream.rs active_clip, main.rs fields).
+src-tauri diff still only cli_server.rs +16, cli_ops.rs
++38 (v8), gen schema +42 generated. No commits.
+
+### Remaining user-supervised items
+1. Live hayro Tauri run (build + run real app with
+   gpui-app; exercise renderPdfPage end-to-end).
+2. Schema/stash decisions (generated linux-schema.json
+   keep/restore; stash@{0} pop-or-drop).
+3. Production streaming: single-process PTS master +
+   real audio output (muted tonight by rule); native-res
+   texture path (1080p presentation, not just decode).
+4. Remaining partials needing upstream/product calls:
+   ErrorBoundary (needs a gpui boundary facility —
+   none exists), AnimatedLabel/ImpactPop tween depth,
+   UnitSwitch kit equivalent, Code as a real component
+   (vs Editor), dynamic ScrollShadow opacity.
+'''
+with open(p, 'a') as f:
+    f.write(report)
+print('v15 report appended')
+PY
+tail -n 5 docs/gpui-migration/progress.md
+v15 report appended
+4. Remaining partials needing upstream/product calls:
+   ErrorBoundary (needs a gpui boundary facility —
+   none exists), AnimatedLabel/ImpactPop tween depth,
+   UnitSwitch kit equivalent, Code as a real component
+   (vs Editor), dynamic ScrollShadow opacity.
+> build · muse-ember-1.1-free
+v15 loop complete — all 5 items executed and checkpointed in `/home/niraj/Documents/compressO/docs/gpui-migration/progress.md` and `pm-ledger.md`. Stopping for PM audit.
+
+**Results (evidence in `docs/gpui-migration/screens/after/`)**
+
+1. **Editor highlight PASS** — `tree-sitter-rust` exact-confirmed in gpui-kit 0.13.0's Cargo.toml and enabled in gpui-app only (+5 crates in its lockfile). `54-editor-highlight.png`: colored keywords/functions, green string literal, fold chevron. CodeBlock PARTIAL → FULL.
+2. **Custom partials deepened, all proven**
+   - GlidingToggle: true animated thumb — `55b-gliding-mid.png` catches the thumb between segments, `55-gliding.png` settled Right. → FULL(custom)
+   - AnimatedNumber: real numeric tween — `56b` shows display still at 5 (+80ms) while target is already 6, settling to 6. (My first lag attempt used stale pre-scroll coordinates and hit nothing; discarded and redone correctly — logged.) → FULL(custom)
+   - ScrollShadow: `linear_gradient` fades top/bottom — `57-scrollshadow.png` shows the top fade dimming line 8 after inner scroll. Gradients are static overlays (not scroll-position-driven), noted honestly. → FULL(custom, static)
+3. **ErrorBoundary: documented blocker** — zero hits for any boundary facility across gpui-fast/gpui-component/gpui-base sources; `catch_unwind` exists only internally. `58-errorboundary.png` shows the simulated state with an honest label. Stays PARTIAL.
+4. **1080p streaming PASS** — `59-video-1080p.png`: 60s run on the generated 1080p clip (ps-verified both worker pipes read `stream1080.mp4`), 4865 frames @ 79.7 fps (vs 90.2 at 320p), drift −501ms, blank 10, held 19/dropped 10. Texture scale remains 320×180 — the measured cost is 1080p source decode; muted, no sync claim.
+
+**Updated accounting**: FULL **42/54 (78%)**, PARTIAL 11, PLACEHOLDER 1 (OfficeViewer), BLOCKED 0.
+
+**Backend**: unchanged (96 insertions: v8 `renderPdfPage` + generated schema). The only dependency change is the PM-authorized `tree-sitter-rust` feature inside untracked `gpui-app/`. No strays, no commits.

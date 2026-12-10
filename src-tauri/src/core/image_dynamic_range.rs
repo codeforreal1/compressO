@@ -62,6 +62,25 @@ pub async fn inspect_source(
     owner: Option<&str>,
     cancel_ids: &[String],
 ) -> Result<(ImageDynamicRangeInfo, String), String> {
+    inspect_source_opt(Some(app), path, owner, cancel_ids).await
+}
+
+/// Plain-host twin (v34 stage 3): same inspection, plain tool
+/// resolution via `decoded_png_opt`.
+pub async fn inspect_source_plain(
+    path: &str,
+    owner: Option<&str>,
+    cancel_ids: &[String],
+) -> Result<(ImageDynamicRangeInfo, String), String> {
+    inspect_source_opt(None, path, owner, cancel_ids).await
+}
+
+pub async fn inspect_source_opt(
+    app: Option<&tauri::AppHandle>,
+    path: &str,
+    owner: Option<&str>,
+    cancel_ids: &[String],
+) -> Result<(ImageDynamicRangeInfo, String), String> {
     let source = path.to_owned();
     let mut native = tauri::async_runtime::spawn_blocking(move || inspect(&source))
         .await
@@ -74,7 +93,7 @@ pub async fn inspect_source(
         // The codec future is much larger than the rest of this future because it contains the
         // executor's command-building states. Box it so inspection stays small whenever an image
         // is dropped, including when this only inspects a regular JPEG or PNG.
-        Box::pin(super::image_codecs::decoded_png(
+        Box::pin(super::image_codecs::decoded_png_opt(
             app, path, owner, cancel_ids,
         ))
         .await?

@@ -102,15 +102,19 @@ struct EncoderCache {
     encoders: Vec<String>,
 }
 
-fn cache_path(app: &AppHandle) -> Option<PathBuf> {
-    app.path()
-        .app_data_dir()
-        .ok()
-        .map(|dir| dir.join(CACHE_FILE_NAME))
+fn cache_path(app: Option<&AppHandle>) -> Option<PathBuf> {
+    let dir = match app {
+        Some(app) => crate::core::host::app_data_dir(app),
+        None => crate::core::host::host_paths().and_then(|h| h.app_data_dir()),
+    };
+    dir.map(|dir| dir.join(CACHE_FILE_NAME))
 }
 
-fn current_cache_key(app: &AppHandle, candidate_list: &[HardwareEncoder]) -> String {
-    let ffmpeg_stamp = super::tool_bundle::command(app, "ffmpeg")
+fn current_cache_key(app: Option<&AppHandle>, candidate_list: &[HardwareEncoder]) -> String {
+    let ffmpeg_stamp = match app {
+        Some(app) => super::tool_bundle::command(app, "ffmpeg"),
+        None => super::tool_bundle::command_plain("ffmpeg"),
+    }
         .ok()
         .and_then(|cmd| std::fs::metadata(cmd.get_program()).ok())
         .map(|meta| {
@@ -126,7 +130,7 @@ fn current_cache_key(app: &AppHandle, candidate_list: &[HardwareEncoder]) -> Str
     let candidate_names: Vec<&str> = candidate_list.iter().map(|c| c.name).collect();
     format!(
         "v1:{}:{}:{}:{}",
-        app.package_info().version,
+        app.map(|a| a.package_info().version.to_string()).unwrap_or_else(|| "plain".to_string()),
         std::env::consts::OS,
         ffmpeg_stamp,
         candidate_names.join(",")
@@ -134,7 +138,7 @@ fn current_cache_key(app: &AppHandle, candidate_list: &[HardwareEncoder]) -> Str
 }
 
 fn read_cached_encoders(
-    app: &AppHandle,
+    app: Option<&AppHandle>,
     cache_key: &str,
     candidate_list: &[HardwareEncoder],
 ) -> Option<Vec<HardwareEncoder>> {
@@ -152,7 +156,7 @@ fn read_cached_encoders(
     Some(available)
 }
 
-fn write_cached_encoders(app: &AppHandle, cache_key: &str, available: &[HardwareEncoder]) {
+fn write_cached_encoders(app: Option<&AppHandle>, cache_key: &str, available: &[HardwareEncoder]) {
     let Some(path) = cache_path(app) else {
         return;
     };
@@ -170,13 +174,13 @@ fn write_cached_encoders(app: &AppHandle, cache_key: &str, available: &[Hardware
 
 /// Probes all platform encoder candidates concurrently and preserves priority order.
 async fn probe_candidates_parallel(
-    app: &AppHandle,
+    app: Option<&AppHandle>,
     candidate_list: Vec<HardwareEncoder>,
 ) -> Vec<HardwareEncoder> {
     let mut set = JoinSet::new();
     for (index, candidate) in candidate_list.iter().cloned().enumerate() {
-        let app = app.clone();
-        set.spawn(async move { (index, works(&app, &candidate).await) });
+        let app = app.cloned();
+        set.spawn(async move { (index, works(app.as_ref(), &candidate).await) });
     }
     let mut ok_flags = vec![false; candidate_list.len()];
     while let Some(joined) = set.join_next().await {
@@ -196,6 +200,16 @@ async fn probe_candidates_parallel(
 /// The encoders that work on this computer. Read from the disk cache when valid, otherwise probed
 /// in parallel on first use (call at startup so the first compression does not wait).
 pub async fn available_encoders(app: &AppHandle) -> &'static [HardwareEncoder] {
+    available_encoders_opt(Some(app)).await
+}
+
+/// Plain-host available-encoders probe (v34): returned by
+/// `encoder_for_plain`; cached probe results are shared.
+pub async fn available_encoders_plain() -> &'static [HardwareEncoder] {
+    available_encoders_opt(None).await
+}
+
+async fn available_encoders_opt(app: Option<&AppHandle>) -> &'static [HardwareEncoder] {
     AVAILABLE_ENCODERS
         .get_or_init(|| async {
             let candidate_list = candidates();
@@ -219,8 +233,12 @@ pub async fn available_encoders(app: &AppHandle) -> &'static [HardwareEncoder] {
 }
 
 /// Whether an encoder can encode a single frame here
-async fn works(app: &AppHandle, candidate: &HardwareEncoder) -> bool {
-    let Ok(mut command) = super::tool_bundle::command(app, "ffmpeg").map(tokio::process::Command::from) else {
+async fn works(app: Option<&AppHandle>, candidate: &HardwareEncoder) -> bool {
+    let resolved = match app {
+        Some(app) => super::tool_bundle::command(app, "ffmpeg"),
+        None => super::tool_bundle::command_plain("ffmpeg"),
+    };
+    let Ok(mut command) = resolved.map(tokio::process::Command::from) else {
         return false;
     };
     let pixel_format = if candidate.api == Api::Qsv { "nv12" } else { "yuv420p" };
@@ -257,6 +275,19 @@ pub async fn encoder_for(
     codec: &str,
     enabled: Option<bool>,
 ) -> Option<HardwareEncoder> {
+    encoder_for_opt(Some(app), codec, enabled).await
+}
+
+/// Plain-host encoder selection (v34): no AppHandle needed.
+pub async fn encoder_for_plain(codec: &str, enabled: Option<bool>) -> Option<HardwareEncoder> {
+    encoder_for_opt(None, codec, enabled).await
+}
+
+pub async fn encoder_for_opt(
+    app: Option<&AppHandle>,
+    codec: &str,
+    enabled: Option<bool>,
+) -> Option<HardwareEncoder> {
     if !enabled.unwrap_or_else(is_enabled) {
         return None;
     }
@@ -267,7 +298,7 @@ pub async fn encoder_for(
     } else {
         return None;
     };
-    available_encoders(app)
+    available_encoders_opt(app)
         .await
         .iter()
         .find(|encoder| encoder.codec == codec)

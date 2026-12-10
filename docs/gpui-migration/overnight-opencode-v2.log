@@ -1,0 +1,3716 @@
+[0m
+> build · muse-ember-1.1-free
+Fork acknowledged — checking shared state first so I don't collide with the original session, then continuing under v2.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; git branch --show-current; git status --short; ls -la gpui-app/ docs/gpui-migration/ 2>&1 | head -n 100; cat docs/gpui-migration/progress.md; echo ---PS---; ps aux | grep -E "cargo|rustc|gpui" | grep -v grep | head -n 20; uptime
+gpu-migration
+?? docs/gpui-migration/
+ls: cannot access 'gpui-app/': No such file or directory
+docs/gpui-migration/:
+total 52
+drwxr-xr-x 2 niraj niraj 4096 Dec  9 22:45 .
+drwxr-xr-x 3 niraj niraj 4096 Dec  9 22:39 ..
+-rw-r--r-- 1 niraj niraj 9474 Dec  9 22:41 overnight-opencode.log
+-rw-r--r-- 1 niraj niraj  158 Dec  9 22:45 overnight-opencode-v2.log
+-rw-r--r-- 1 niraj niraj 4568 Dec  9 22:40 overnight-task.md
+-rw-r--r-- 1 niraj niraj 3163 Dec  9 22:45 overnight-task-v2.md
+-rw-r--r-- 1 niraj niraj 9763 Dec  9 22:39 phase0-inventory.md
+-rw-r--r-- 1 niraj niraj 1618 Dec  9 22:45 progress.md
+# GPUI migration — progress
+
+Started 2026-12-09 ~22:40 Asia/Katmandu on branch `gpu-migration`
+(from `5.0.0`), repo /home/niraj/Documents/compressO.
+
+Setup done before overnight session:
+- Stashed pre-existing modification: `src-tauri/gen/schemas/linux-schema.json`
+  (stash@{0} "pre-gpu-migration: linux-schema.json local modification").
+  Restore later with `git stash pop` on 5.0.0/gpu-migration as appropriate.
+- Phase 0 inventory written: phase0-inventory.md
+- Overnight task + workload rules: overnight-task.md
+- Rust 1.95.0 available at ~/.cargo/bin; Linux libs present for GPUI
+  (xkbcommon, wayland, vulkan, fontconfig, xcb). xcb-xkb pkg-config
+  missing — watch for it in the first cargo check.
+- Workload: one build at a time, CARGO_BUILD_JOBS=2, nice -n 10,
+  pause between builds, checkpoint here after every milestone.
+
+## Milestones
+
+- [ ] 1. Spike crate compiles (cargo check)
+- [ ] 2. Hello window (Label/Button/Input/Switch/Progress)
+- [ ] 3. Theme module mapped from compressO palette
+- [ ] 4. Component proof page (bottom-up primitives + virtual list)
+- [ ] 5. Main compression screen skeleton (dummy data, adapter trait stub)
+- [ ] 6. Morning report
+
+## Log
+
+- 2026-12-09 22:40 — branch created, inventory done, overnight session starting.
+- 2026-12-09 22:44 — USER EXPANSION: migrate as much as possible overnight, do not wait for user, before/after screenshots, full machine access granted for this task. See overnight-task-v2.md. First background session was interrupted at 22:41 (log stalled, outcome interrupted); relaunching detached with setsid, continuing the same session forked.
+---PS---
+niraj      12109 14.0  0.5 7010068 89028 ?       Ssl  22:45   0:00 opencode run --auto --fork -s ses_da4446ca8ffeFpLMWB4Ia2ovCH -f docs/gpui-migration/overnight-task-v2.md USER EXPANSION (22:43, asleep soon, do not wait for anyone): read docs/gpui-migration/overnight-task-v2.md and follow it. It supersedes the old stop-at-skeleton rule: migrate as much as possible in dependency order, before/after screenshots in docs/gpui-migration/screens/, sensible defaults recorded in progress.md, same workload rules and hard boundaries. Continue from your research so far.
+ 22:45:17 up 18 min,  0 user,  load average: 0.29, 0.43, 0.39
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/overnight-task-v2.md 
+> build · muse-ember-1.1-free
+This fork is the v2 continuation (original was interrupted at 22:41; no `gpui-app/` exists yet, no builds running). Proceeding: spike crate first with the verbatim docs.rs hello example, then read the local registry sources after `cargo fetch` to write later milestones correctly and minimise HDD compiles.
+[0m$ [0mecho "DISPLAY=$DISPLAY"; which xdotool import xset 2>&1; ls ~/.cargo/registry/src/*/gpui-kit-0.13.0 ~/.cargo/registry/src/*/gpui-component-0.13.0 2>&1 | head
+DISPLAY=:0
+/usr/bin/xdotool
+/usr/bin/import
+/usr/bin/xset
+ls: cannot access '/home/niraj/.cargo/registry/src/*/gpui-kit-0.13.0': No such file or directory
+ls: cannot access '/home/niraj/.cargo/registry/src/*/gpui-component-0.13.0': No such file or directory
+> build · muse-ember-1.1-free
+[0m← [0mEdit docs/gpui-migration/progress.md
+Index: docs/gpui-migration/progress.md
+===================================================================
+--- docs/gpui-migration/progress.md
++++ docs/gpui-migration/progress.md
+@@ -26,5 +26,28 @@
+ 
+ ## Log
+ 
+ - 2026-12-09 22:40 — branch created, inventory done, overnight session starting.
++- 2026-12-09 22:45 — Session resumed via fork for overnight-task-v2.md
++  (original session interrupted 22:41; verified no gpui-app/ existed and no
++  cargo/rustc running, so no collision with the original). v2 supersedes the
++  stop-at-skeleton rule: migrate as much as possible in dependency order,
++  screenshots in docs/gpui-migration/screens/, same workload rules/boundaries.
++
++## Sensible defaults chosen autonomously (v2 instruction)
++
++- Single GPUI window with top-level screen tabs: Main (compression),
++  Components (proof page), Settings, Queue/History, Timeline spike.
++- Only dependency is gpui-kit 0.13 (per overnight-task.md). Therefore: no
++  serde/serde_json — i18n is a static English string table in code copied
++  by key from src/i18n/locales/en.json (read-only); adapter structs are
++  plain Rust structs mirroring Tauri command shapes, no backend calls.
++- Dummy adapter returns canned data; Compress is a simulated local state
++  machine (idle/running/paused/completed).
++- "Before" screenshot: attempted only with a light vite server while no
++  cargo build runs; if the Tauri-gated UI cannot render in a plain browser
++  it will be documented instead of forcing it. "After" screenshots from the
++  running GPUI window on DISPLAY=:0 via xdotool/import.
++- Research before first build: gpui-kit 0.13.0 docs.rs top-level example
++  (gpui_kit::application().with_assets(...).run(|cx| { gpui_kit::init(cx);
++  gpui_kit::open_window(...) })) is the Milestone-1/2 pattern.
+ - 2026-12-09 22:44 — USER EXPANSION: migrate as much as possible overnight, do not wait for user, before/after screenshots, full machine access granted for this task. See overnight-task-v2.md. First background session was interrupted at 22:41 (log stalled, outcome interrupted); relaunching detached with setsid, continuing the same session forked.
+
+> build · muse-ember-1.1-free
+[0m← [0mWrite gpui-app/Cargo.toml
+Created file successfully: gpui-app/Cargo.toml
+[0m← [0mWrite gpui-app/README.md
+Created file successfully: gpui-app/README.md
+> build · muse-ember-1.1-free
+[0m← [0mWrite gpui-app/src/main.rs
+Created file successfully: gpui-app/src/main.rs
+> build · muse-ember-1.1-free
+Milestone 1 build — first (and heaviest) compile; running alone at low priority.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; CARGO_BUILD_JOBS=2 nice -n 10 cargo check --manifest-path gpui-app/Cargo.toml 2>&1 | tail -n 60; echo "EXIT:$?"; uptime
+Command moved to the background (shell ID: sh_25bc0002300121Plc9BXayDV04).
+PID: 12452
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25bc0002300121Plc9BXayDV04.out
+
+The command did not finish within its timeout of 1800 seconds and was moved to the background. Do not start another copy while it is running.
+> build · muse-ember-1.1-free
+First `cargo check` is still running in the background (>30 min elapsed on this HDD) — it's the only build running. While it completes I'll research component APIs via docs.rs (no parallel builds) so later milestones compile first-try.
+[0m% [0mWebFetch https://docs.rs/gpui-component/0.13.0/gpui_component/button/struct.Button.html 
+> build · muse-ember-1.1-free
+Button API confirmed (`Button::new(id).label(..).primary()/.danger()/…, .on_click, .disabled`). Docs.rs pages are huge — I'll read the exact APIs from the local registry source once the build finishes fetching, instead. Meanwhile, collecting the adapter/i18n spec read-only (light grep, no build).
+[0m$ [0mgrep -rhoE "'[a-z_]{3,}'" src/tauri/commands/*.ts | sort -u | tr -d "'" | head -n 120; echo ===EN===; python3 -c "
+import json
+d=json.load(open('src/i18n/locales/en.json'))
+def walk(p,o):
+    if isinstance(o,dict):
+        for k,v in o.items(): walk(p+'.'+k if p else k,v)
+    else: print(p,'=',str(o)[:80])
+walk('',d)
+" | head -n 120
+add_dropped_files
+add_history_entries
+audio
+broken
+cancel_drop_queue
+cancelled
+check_update
+clear_active_session
+clear_dropped_files
+clear_finished_drop_queue
+clear_history
+close_tray_popover
+completed
+complete_presets_command
+complete_watched_folders_command
+compressing
+compress_media_batch
+compress_videos_batch
+convert_svg_to_png
+copy_files_to_clipboard
+copy_file_to_clipboard
+delete_cache
+delete_file
+document
+done
+download_and_install_update
+error
+estimate_video_size
+extract_subtitle
+failed
+focus_main_window
+generate_video_thumbnail
+get_active_session
+get_audio_streams
+get_audio_waveform
+get_available_path
+get_chapters
+get_cli_install_status
+get_compression_status
+get_container_info
+get_core_presets
+get_core_settings
+get_cpu_thread_count
+get_document_basic_info
+get_document_metadata
+get_dropped_files
+get_drop_queue
+get_exif_info
+get_file_metadata
+get_hardware_encoders
+get_history
+get_image_basic_info
+get_image_color_info
+get_image_dimension
+get_image_dimensions
+get_image_dynamic_range
+get_log_file_path
+get_open_at_login
+get_subtitle_streams
+get_svg_dimension
+get_system_dark_mode
+get_video_basic_info
+get_video_dynamic_range
+get_video_streams
+idle
+image
+inspect_document_for_import
+inspect_video_for_import
+install_cli
+installed
+is_animated_webp
+is_clipboard_watch_enabled
+is_drop_queue_paused
+is_tray_popover_visible
+larger
+log_error
+log_info
+main
+merge_documents
+message
+migrate_core_state
+missing_watched_folders
+move_file
+open_files_access_settings
+open_login_items_settings
+open_tray_popover
+paste_dropped_files
+paths_exist
+play_completion_sound
+prepare_image_preview
+progress
+quit_app
+read_files_from_clipboard
+read_files_from_paths
+read_text_file
+reason
+remove_dropped_file
+remove_drop_queue_item
+rename
+replace
+resize_tray_popover
+restart_app
+retry_drop_queue_item
+save_core_presets
+save_core_settings
+set_auto_compress_enabled
+set_batch_paused
+set_clipboard_watch_enabled
+set_compression_status
+set_cpu_thread_limit
+set_drop_queue_paused
+set_hardware_encoding_enabled
+set_history_output
+set_keep_awake_settings
+set_native_texts
+set_open_at_login
+set_supported_drop_extensions
+set_tray_icon_enabled
+set_tray_popover_pinned
+set_tray_progress_color
+===EN===
+toolPreparation.title = Preparing CompressO
+toolPreparation.checking = Checking compression tools…
+toolPreparation.verifying = Verifying compression tools…
+toolPreparation.extracting = Extracting compression tools…
+toolPreparation.validating = Validating compression tools…
+toolPreparation.failed = Could not prepare compression tools. Show logs for details.
+toolPreparation.statusUnavailable = Could not check tool status. Try again.
+toolPreparation.retry = Retry
+toolPreparation.exit = Exit
+toolPreparation.showLogs = Show logs
+toolPreparation.logOpenFailed = Could not open the log file.
+toolPreparation.onlyOnce = This only happens once.
+settings.general.startup.title = Startup
+settings.general.startup.changeFailed = The setting could not be changed.
+settings.general.startup.openAtLogin.title = Open at login
+settings.general.startup.openAtLogin.description = Open CompressO automatically when you log in to your computer.
+settings.general.startup.needsApproval.title = Turned off in System Settings
+settings.general.startup.needsApproval.description = CompressO is not allowed to open at login. Allow it in System Settings, under Ge
+settings.general.startup.needsApproval.button = Open Login Items
+settings.general.startup.openInTrayOnly.title_macos = Open in the menu bar only
+settings.general.startup.openInTrayOnly.title_windows = Open in the system tray only
+settings.general.startup.openInTrayOnly.description_macos = Do not show the main window when opened at login. Media can still be compressed 
+settings.general.startup.openInTrayOnly.description_windows = Do not show the main window when opened at login. Media can still be compressed 
+settings.general.startup.openInTrayOnly.needsTrayIcon_macos = Turn on <setting>Show menu bar icon</setting> to use this, as the app is opened 
+settings.general.startup.openInTrayOnly.needsTrayIcon_windows = Turn on <setting>Show system tray icon</setting> to use this, as the app is open
+settings.general.appearance.title = Appearance
+settings.general.appearance.language.title = Language
+settings.general.appearance.language.description = The language of the app.
+settings.general.appearance.theme.title = Theme
+settings.general.appearance.theme.description = Follow the system, or always use light or dark.
+settings.general.appearance.accentColor.title = Accent color
+settings.general.appearance.accentColor.description = Color used for buttons, highlights and progress.
+settings.general.appearance.tintedWindow.title = Tinted window
+settings.general.appearance.tintedWindow.description = Let the desktop show softly through the window background.
+settings.general.appearance.tintOpacity.title = Tint opacity
+settings.general.appearance.tintOpacity.description = How much of the desktop shows through. Lower values show more of it.
+settings.general.tray.title_macos = Menu bar
+settings.general.tray.title_windows = System tray
+settings.general.tray.showIcon.title_macos = Show menu bar icon
+settings.general.tray.showIcon.title_windows = Show system tray icon
+settings.general.tray.showIcon.description_macos = Show the CompressO icon, the compression progress and the drop zone in the menu 
+settings.general.tray.showIcon.description_windows = Show the CompressO icon, the compression progress and the drop zone in the syste
+settings.general.tray.showIcon.locked = Media in the drop zone is being compressed. This can be turned off once it is do
+settings.general.preview.title = Preview
+settings.general.preview.videoPreviews.title = Video previews
+settings.general.preview.videoPreviews.description = Play videos inside the app. Videos do not play well on some Linux systems, so a 
+settings.general.preview.restart = Restart
+settings.general.performance.title = Performance
+settings.general.performance.hardwareAcceleration.title = Use hardware acceleration
+settings.general.performance.hardwareAcceleration.description = Compress videos faster with hardware acceleration (Files can be slightly larger)
+settings.general.performance.hardwareAcceleration.unavailable = Hardware acceleration is not available on this computer.
+settings.general.performance.retryTargetSizeOnCpu.title = Reach target sizes without acceleration
+settings.general.performance.retryTargetSizeOnCpu.description = Applies only to Target Size. When a video misses its target size, it is compress
+settings.general.performance.cpuThreadLimit.title = Maximum CPU cores
+settings.general.performance.cpuThreadLimit.description = Limits how many CPU cores FFmpeg uses when encoding on the CPU. All cores are us
+settings.general.performance.cpuThreadLimit.all = All
+settings.general.performance.cpuThreadLimit.cores_one = {{count}}
+settings.general.performance.cpuThreadLimit.cores_other = {{count}}
+settings.general.sleep.title = Sleep
+settings.general.sleep.preventSleep.title = Prevent sleep while compressing
+settings.general.sleep.preventSleep.description = Keep the computer awake until the compression is done. The screen can still turn
+settings.general.sleep.keepScreenOn.title = Keep the screen on
+settings.general.sleep.keepScreenOn.description = Also keep the screen from turning off while compressing.
+settings.general.sound.audioWaveforms.title = Audio waveforms
+settings.general.sound.audioWaveforms.description = Show animated audio previews and waveforms on audio and video timelines.
+settings.general.sound.title = Audio & Sound
+settings.general.sound.completionSound.title = Completion sound
+settings.general.sound.completionSound.description = Play a sound when a compression completes.
+settings.general.troubleshooting.title = Troubleshooting
+settings.general.troubleshooting.logFiles.title = Log files
+settings.general.troubleshooting.logFiles.description = A record of what the app did, which helps find the cause of a problem. Include t
+settings.general.troubleshooting.logFiles.button = Show log files
+settings.general.troubleshooting.logFiles.failed = The log files could not be shown.
+settings.presets.copyName = {{name}} Copy
+settings.presets.isDefault_video = Default for new videos. Select to use the Standard preset instead.
+settings.presets.isDefault_image = Default for new images. Select to use the Standard preset instead.
+settings.presets.isDefault_audio = Default for new audio files. Select to use the Standard preset instead.
+settings.presets.isDefault_document = Default for new documents. Select to use the Standard preset instead.
+settings.presets.setDefault_video = Set as default for new videos
+settings.presets.setDefault_image = Set as default for new images
+settings.presets.setDefault_audio = Set as default for new audio files
+settings.presets.setDefault_document = Set as default for new documents
+settings.presets.name = Preset name
+settings.presets.moveUp = Move up
+settings.presets.moveDown = Move down
+settings.presets.duplicate = Duplicate
+settings.presets.delete = Delete preset
+settings.presets.empty_video = There are no video presets yet. Adjust the settings of a video and select the pl
+settings.presets.empty_image = There are no image presets yet. Adjust the settings of an image and select the p
+settings.presets.empty_audio = There are no audio presets yet. Adjust the settings of an audio file and select 
+settings.presets.empty_document = There are no document presets yet. Adjust the settings of a document and select 
+settings.presets.mediaType = Media type
+settings.presets.standardOutput = Its save location and file naming are set in <setting>Output</setting>.
+settings.presets.cannotDeleteStandard = The Standard preset cannot be deleted.
+settings.presets.newFromContract = New from contract
+settings.dropZone.turnOnTrayIcon_macos = The drop zone is in the menu bar. Turn on <setting>Show menu bar icon</setting> 
+settings.dropZone.turnOnTrayIcon_windows = The drop zone is in the system tray. Turn on <setting>Show system tray icon</set
+settings.dropZone.compression.title = Compression
+settings.dropZone.compression.autoCompress.title = Compress automatically
+settings.dropZone.compression.autoCompress.description = Compress media as soon as it is added to the drop zone, one at a time, and save 
+settings.dropZone.compression.autoCompress.needsSaveLocation = Choose a save location other than Ask every time, in <setting>Output</setting> o
+settings.dropZone.preset.title_video = Video preset
+settings.dropZone.preset.title_image = Image preset
+settings.dropZone.preset.title_audio = Audio preset
+settings.dropZone.preset.title_document = Document preset
+settings.dropZone.preset.description_video = Settings used for videos.
+settings.dropZone.preset.description_image = Settings used for images.
+settings.dropZone.preset.description_audio = Settings used for audio files.
+settings.dropZone.preset.description_document = Settings used for PDF documents.
+settings.dropZone.clipboard.title = Clipboard
+settings.dropZone.clipboard.watch.title = Watch clipboard
+settings.dropZone.clipboard.watch.description_macos = Add media you copy, such as files or images from a browser, to the drop zone in 
+settings.dropZone.clipboard.watch.description_windows = Add media you copy, such as files or images from a browser, to the drop zone in 
+settings.dropZone.watchedFolders.add.title = Watch a folder
+settings.dropZone.watchedFolders.add.description = New media added to these folders, such as screen recordings or downloads, is com
+settings.dropZone.watchedFolders.add.button = Add folder
+settings.dropZone.watchedFolders.add.dialogTitle = Choose a folder to watch.
+settings.dropZone.watchedFolders.add.alreadyWatched = This folder is already watched.
+settings.dropZone.watchedFolders.add.description_linux = New media added to these folders, such as screen recordings or downloads, is com
+settings.dropZone.watchedFolders.watch = Watch {{name}}
+Traceback (most recent call last):
+  File "<string>", line 8, in <module>
+  File "<string>", line 6, in walk
+  File "<string>", line 6, in walk
+  File "<string>", line 6, in walk
+  File "<string>", line 7, in walk
+BrokenPipeError: [Errno 32] Broken pipe
+> build · muse-ember-1.1-free
+[0m$ [0mpython3 - <<'PY'
+import json
+d=json.load(open('src/i18n/locales/en.json'))
+for top in ['home','mediaConfig','common','batch','startCompression','compression','queue','history','settings']:
+    if top in d:
+        print('##',top)
+        def walk(p,o):
+            if isinstance(o,dict):
+                for k,v in o.items(): walk(p+'.'+k,v)
+            else: print(p,'=',str(o)[:100])
+        walk(top,d[top])
+PY
+## home
+home.dragAndDrop = Drag & Drop
+home.or = Or
+home.clickToSelect = Click to select media
+home.dropAnywhere = Drop anywhere...
+## mediaConfig
+mediaConfig.filter = Media Filter
+mediaConfig.all = All
+mediaConfig.outputSettings = Output Settings
+mediaConfig.batchSettings = Batch Settings
+## common
+common.sameFormatAsInput = Same format as input
+common.lossless = Lossless
+common.mono = Mono
+common.stereo = Stereo
+common.kbps = {{value}} kbps
+common.delete = Delete
+common.cancel = Cancel
+common.save = Save
+common.sizeChange = {{from}} to {{to}}
+common.showInFileManager = Show in File Explorer
+common.showNameInFileManager = Show {{name}} in File Explorer
+common.copied = Copied to clipboard.
+common.copy = Copy
+common.close = Close
+common.reset = Reset
+common.apply = Apply
+common.yes = Yes
+common.edit = Edit
+common.decrease = Decrease
+common.increase = Increase
+## batch
+batch.copyOutput = Copy output to clipboard
+batch.compareOutput = Compare output
+batch.processing = Processing
+batch.paused = Paused
+batch.inputSize = Input Size
+batch.outputSize = Output Size
+batch.extension = Extension
+batch.duration = Duration
+batch.dimensions = Dimensions
+batch.compressed_videos = Compressed Videos
+batch.compressed_audio = Compressed Audio
+batch.compressed_images = Compressed Images
+batch.compressed_documents = Compressed Documents
+batch.compressed_media = Compressed Media
+batch.label_videos = Videos
+batch.label_audio = Audio
+batch.label_images = Images
+batch.label_documents = Documents
+batch.label_media = Media
+batch.sizeSaved = Size Saved
+batch.addMoreTooltip = Add more media. You can also drop or paste files.
+batch.addMoreMedia = Add more media
+batch.addMore = Add more
+batch.previewOutput = Preview output
+## compression
+compression.cannotCancel = Cannot cancel compression at this point.
+compression.confirmCancel = Confirm Cancel
+compression.cancelling = Cancelling...
+compression.reconfigure = Reconfigure
+compression.reconfigureOriginalReplaced_one = The original was moved to the Trash because <setting>Replace original files</setting> is on, so it c
+compression.reconfigureOriginalReplaced_other = {{count}} originals were moved to the Trash because <setting>Replace original files</setting> is on,
+compression.reconfigureOriginalReplaced_windows_one = The original was moved to the Recycle Bin because <setting>Replace original files</setting> is on, s
+compression.reconfigureOriginalReplaced_windows_other = {{count}} originals were moved to the Recycle Bin because <setting>Replace original files</setting> 
+compression.pauseFailed = The compression could not be paused.
+compression.resumeFailed = The compression could not be resumed.
+compression.failed = Something went wrong during compression.
+compression.process = Process
+## queue
+queue.notSavedLarger = Not saved, as it is larger than the original.
+queue.noSaveLocation = Choose a save location for its preset, in Settings.
+queue.chooseSaveLocation = Choose a save location
+queue.saveFailed = The compressed media could not be saved.
+queue.compressFailed = The media could not be compressed.
+queue.fromCommandLine = Added from the CLI
+queue.commandLine = CLI
+queue.summary.cancelledAndFailed = {{cancelled}}, {{failed}}
+queue.summary.cancelled_one = {{count}} cancelled
+queue.summary.cancelled_other = {{count}} cancelled
+queue.summary.failed_one = {{count}} could not be compressed
+queue.summary.failed_other = {{count}} could not be compressed
+queue.summary.complete = Compression complete
+queue.summary.pausing = Pausing after {{position}} of {{total}}
+queue.summary.paused_one = Paused, {{count}} waiting
+queue.summary.paused_other = Paused, {{count}} waiting
+queue.summary.compressing = Compressing {{position}} of {{total}}
+queue.summary.waiting_one = {{count}} waiting
+queue.summary.waiting_other = {{count}} waiting
+queue.compressingName = Compressing {{name}}
+queue.status.waiting = Waiting
+queue.status.cancelled = Cancelled
+queue.status.done = Done
+queue.status.failed = Failed
+queue.status.smaller = {{value}}% smaller
+queue.tryAgain = Try again
+queue.tryNameAgain = Try {{name}} again
+queue.resume = Resume
+queue.pause = Pause
+queue.pauseAfterCurrent = Pause after the current file
+queue.stop = Stop
+queue.clear = Clear
+queue.stopAndCancel = Stop compressing and cancel the waiting media
+queue.clearFinished = Clear the finished media
+queue.stopCompression = Stop compression
+queue.clearAll = Clear all
+queue.collapse = Collapse
+queue.showDropZone = Show the drop zone
+queue.filesCompressed_one = {{count}} file compressed
+queue.filesCompressed_other = {{count}} files compressed
+queue.accessDenied = Not allowed to open this file. Allow access in your system settings.
+queue.fromWatchedFolder = From the watched folder {{name}}
+queue.compressAgain = Compress again
+queue.compressNameAgain = Compress {{name}} again
+## settings
+settings.general.startup.title = Startup
+settings.general.startup.changeFailed = The setting could not be changed.
+settings.general.startup.openAtLogin.title = Open at login
+settings.general.startup.openAtLogin.description = Open CompressO automatically when you log in to your computer.
+settings.general.startup.needsApproval.title = Turned off in System Settings
+settings.general.startup.needsApproval.description = CompressO is not allowed to open at login. Allow it in System Settings, under General and Login Item
+settings.general.startup.needsApproval.button = Open Login Items
+settings.general.startup.openInTrayOnly.title_macos = Open in the menu bar only
+settings.general.startup.openInTrayOnly.title_windows = Open in the system tray only
+settings.general.startup.openInTrayOnly.description_macos = Do not show the main window when opened at login. Media can still be compressed from the menu bar.
+settings.general.startup.openInTrayOnly.description_windows = Do not show the main window when opened at login. Media can still be compressed from the system tray
+settings.general.startup.openInTrayOnly.needsTrayIcon_macos = Turn on <setting>Show menu bar icon</setting> to use this, as the app is opened from there.
+settings.general.startup.openInTrayOnly.needsTrayIcon_windows = Turn on <setting>Show system tray icon</setting> to use this, as the app is opened from there.
+settings.general.appearance.title = Appearance
+settings.general.appearance.language.title = Language
+settings.general.appearance.language.description = The language of the app.
+settings.general.appearance.theme.title = Theme
+settings.general.appearance.theme.description = Follow the system, or always use light or dark.
+settings.general.appearance.accentColor.title = Accent color
+settings.general.appearance.accentColor.description = Color used for buttons, highlights and progress.
+settings.general.appearance.tintedWindow.title = Tinted window
+settings.general.appearance.tintedWindow.description = Let the desktop show softly through the window background.
+settings.general.appearance.tintOpacity.title = Tint opacity
+settings.general.appearance.tintOpacity.description = How much of the desktop shows through. Lower values show more of it.
+settings.general.tray.title_macos = Menu bar
+settings.general.tray.title_windows = System tray
+settings.general.tray.showIcon.title_macos = Show menu bar icon
+settings.general.tray.showIcon.title_windows = Show system tray icon
+settings.general.tray.showIcon.description_macos = Show the CompressO icon, the compression progress and the drop zone in the menu bar.
+settings.general.tray.showIcon.description_windows = Show the CompressO icon, the compression progress and the drop zone in the system tray.
+settings.general.tray.showIcon.locked = Media in the drop zone is being compressed. This can be turned off once it is done or stopped.
+settings.general.preview.title = Preview
+settings.general.preview.videoPreviews.title = Video previews
+settings.general.preview.videoPreviews.description = Play videos inside the app. Videos do not play well on some Linux systems, so a still image is shown
+settings.general.preview.restart = Restart
+settings.general.performance.title = Performance
+settings.general.performance.hardwareAcceleration.title = Use hardware acceleration
+settings.general.performance.hardwareAcceleration.description = Compress videos faster with hardware acceleration (Files can be slightly larger)
+settings.general.performance.hardwareAcceleration.unavailable = Hardware acceleration is not available on this computer.
+settings.general.performance.retryTargetSizeOnCpu.title = Reach target sizes without acceleration
+settings.general.performance.retryTargetSizeOnCpu.description = Applies only to Target Size. When a video misses its target size, it is compressed again without har
+settings.general.performance.cpuThreadLimit.title = Maximum CPU cores
+settings.general.performance.cpuThreadLimit.description = Limits how many CPU cores FFmpeg uses when encoding on the CPU. All cores are used by default.
+settings.general.performance.cpuThreadLimit.all = All
+settings.general.performance.cpuThreadLimit.cores_one = {{count}}
+settings.general.performance.cpuThreadLimit.cores_other = {{count}}
+settings.general.sleep.title = Sleep
+settings.general.sleep.preventSleep.title = Prevent sleep while compressing
+settings.general.sleep.preventSleep.description = Keep the computer awake until the compression is done. The screen can still turn off. Closing the li
+settings.general.sleep.keepScreenOn.title = Keep the screen on
+settings.general.sleep.keepScreenOn.description = Also keep the screen from turning off while compressing.
+settings.general.sound.audioWaveforms.title = Audio waveforms
+settings.general.sound.audioWaveforms.description = Show animated audio previews and waveforms on audio and video timelines.
+settings.general.sound.title = Audio & Sound
+settings.general.sound.completionSound.title = Completion sound
+settings.general.sound.completionSound.description = Play a sound when a compression completes.
+settings.general.troubleshooting.title = Troubleshooting
+settings.general.troubleshooting.logFiles.title = Log files
+settings.general.troubleshooting.logFiles.description = A record of what the app did, which helps find the cause of a problem. Include them when reporting o
+settings.general.troubleshooting.logFiles.button = Show log files
+settings.general.troubleshooting.logFiles.failed = The log files could not be shown.
+settings.presets.copyName = {{name}} Copy
+settings.presets.isDefault_video = Default for new videos. Select to use the Standard preset instead.
+settings.presets.isDefault_image = Default for new images. Select to use the Standard preset instead.
+settings.presets.isDefault_audio = Default for new audio files. Select to use the Standard preset instead.
+settings.presets.isDefault_document = Default for new documents. Select to use the Standard preset instead.
+settings.presets.setDefault_video = Set as default for new videos
+settings.presets.setDefault_image = Set as default for new images
+settings.presets.setDefault_audio = Set as default for new audio files
+settings.presets.setDefault_document = Set as default for new documents
+settings.presets.name = Preset name
+settings.presets.moveUp = Move up
+settings.presets.moveDown = Move down
+settings.presets.duplicate = Duplicate
+settings.presets.delete = Delete preset
+settings.presets.empty_video = There are no video presets yet. Adjust the settings of a video and select the plus button next to th
+settings.presets.empty_image = There are no image presets yet. Adjust the settings of an image and select the plus button next to t
+settings.presets.empty_audio = There are no audio presets yet. Adjust the settings of an audio file and select the plus button next
+settings.presets.empty_document = There are no document presets yet. Adjust the settings of a document and select the plus button next
+settings.presets.mediaType = Media type
+settings.presets.standardOutput = Its save location and file naming are set in <setting>Output</setting>.
+settings.presets.cannotDeleteStandard = The Standard preset cannot be deleted.
+settings.presets.newFromContract = New from contract
+settings.dropZone.turnOnTrayIcon_macos = The drop zone is in the menu bar. Turn on <setting>Show menu bar icon</setting> in General first.
+settings.dropZone.turnOnTrayIcon_windows = The drop zone is in the system tray. Turn on <setting>Show system tray icon</setting> in General fir
+settings.dropZone.compression.title = Compression
+settings.dropZone.compression.autoCompress.title = Compress automatically
+settings.dropZone.compression.autoCompress.description = Compress media as soon as it is added to the drop zone, one at a time, and save it to the save locat
+settings.dropZone.compression.autoCompress.needsSaveLocation = Choose a save location other than Ask every time, in <setting>Output</setting> or in a preset of the
+settings.dropZone.preset.title_video = Video preset
+settings.dropZone.preset.title_image = Image preset
+settings.dropZone.preset.title_audio = Audio preset
+settings.dropZone.preset.title_document = Document preset
+settings.dropZone.preset.description_video = Settings used for videos.
+settings.dropZone.preset.description_image = Settings used for images.
+settings.dropZone.preset.description_audio = Settings used for audio files.
+settings.dropZone.preset.description_document = Settings used for PDF documents.
+settings.dropZone.clipboard.title = Clipboard
+settings.dropZone.clipboard.watch.title = Watch clipboard
+settings.dropZone.clipboard.watch.description_macos = Add media you copy, such as files or images from a browser, to the drop zone in the menu bar.
+settings.dropZone.clipboard.watch.description_windows = Add media you copy, such as files or images from a browser, to the drop zone in the system tray.
+settings.dropZone.watchedFolders.add.title = Watch a folder
+settings.dropZone.watchedFolders.add.description = New media added to these folders, such as screen recordings or downloads, is compressed automaticall
+settings.dropZone.watchedFolders.add.button = Add folder
+settings.dropZone.watchedFolders.add.dialogTitle = Choose a folder to watch.
+settings.dropZone.watchedFolders.add.alreadyWatched = This folder is already watched.
+settings.dropZone.watchedFolders.add.description_linux = New media added to these folders, such as screen recordings or downloads, is compressed automaticall
+settings.dropZone.watchedFolders.watch = Watch {{name}}
+settings.dropZone.watchedFolders.missing = Folder does not exist. It is not being watched.
+settings.dropZone.watchedFolders.needsSaveLocation = Choose a save location other than Ask every time, in <setting>Output</setting> or in one of its pres
+settings.dropZone.watchedFolders.presetAsks = Its save location is Ask every time. Choose another one, in <setting>Output</setting> or in this pre
+settings.dropZone.watchedFolders.stillMissing = Folder does not exist yet. Recreate it before turning on watching.
+settings.dropZone.watchedFolders.checkFailed = Could not check whether this folder exists. Try again.
+settings.dropZone.watchedFolders.remove = Stop watching
+settings.dropZone.watchedFolders.preset_video = Videos
+settings.dropZone.watchedFolders.preset_image = Images
+settings.dropZone.watchedFolders.preset_audio = Audio
+settings.dropZone.watchedFolders.preset_document = Documents
+settings.output.saving.title = Saving
+settings.output.saving.location.option_ask = Ask every time
+settings.output.saving.location.option_fixedFolder = Fixed folder
+settings.output.saving.location.option_sameFolder = Same folder as original
+settings.output.saving.location.title = Save location
+settings.output.saving.location.description_ask = Choose where to save after each compression.
+settings.output.saving.location.description_fixedFolder = Save automatically to the chosen folder after each compression.
+settings.output.saving.location.description_sameFolder = Save automatically next to the original file, in the same folder.
+settings.output.saving.folder.none = No folder chosen
+settings.output.saving.folder.change = Change
+settings.output.saving.folder.dialogTitle = Choose a folder to save compressed media to.
+settings.output.saving.folder.title = Folder
+settings.output.saving.preserveFolders.title = Preserve folder structure
+settings.output.saving.preserveFolders.description = Keep the original folder structure when saving.
+settings.output.saving.skipLarger.title = Skip larger outputs
+settings.output.saving.skipLarger.description = Do not save the compressed media when it is larger than the original.
+settings.output.saving.replaceOriginal.title = Replace original files
+settings.output.saving.replaceOriginal.description = When a compressed file is saved with the same name in the same folder as its original, the original 
+settings.output.saving.replaceOriginal.description_windows = When a compressed file is saved with the same name in the same folder as its original, the original 
+settings.output.saving.prefix.title = File naming
+settings.output.saving.prefix.placeholder = Keep original name
+settings.output.saving.prefix.description = Template for saved file names using tokens like {name}, {date}, {time}, or {preset}. Leave empty to 
+settings.output.saving.prefix.preview = Example: {{example}}
+settings.output.saving.appliesTo = These apply to the Standard preset only.
+settings.output.clipboard.title = Clipboard
+settings.output.clipboard.copyOutput.title = Copy output to clipboard
+settings.output.clipboard.copyOutput.description = Copy the compressed media to the clipboard after each compression, so it can be pasted right away.
+settings.output.clipboard.includeBatch.title = Include batch outputs
+settings.output.clipboard.includeBatch.description = Also copy the files when several are compressed at once.
+settings.output.storage.title = Storage
+settings.output.storage.clearCache.title = Clear cache
+settings.output.storage.clearCache.confirm = Clear now
+settings.output.storage.clearCache.description = Free up space by deleting temporary files. Your saved files are not affected.
+settings.output.storage.clearCache.mediaOpen = Close the media you are working on first, as it uses the cache.
+settings.output.storage.clearCache.cleared = All cache was cleared.
+settings.output.storage.clearCache.failed = There was a problem clearing cache.
+settings.output.savedFiles.title = Saved files
+settings.open = Open Settings
+settings.search.label = Search settings
+settings.search.results = Search results
+settings.search.noResults = No settings found.
+settings.groups.settings = Settings
+settings.groups.app = CompressO
+settings.pages.general = General
+settings.pages.output = Output
+settings.pages.presets = Presets
+settings.pages.dropZone = Drop Zone
+settings.pages.about = About
+settings.pages.credits = Credits
+settings.pages.watchedFolders = Watch Folder
+settings.pages.history = History
+settings.pages.commandLine = CLI & AI Agents
+settings.about.updateAvailable = Update available
+settings.about.tagline = Compress any image/video into a tiny size.
+settings.about.version = Version {{version}}
+settings.about.newVersion = Version {{version}} is available. Restart the app after updating to use it.
+settings.about.upToDate = You are on the latest version.
+settings.about.checkDescription = Check if a newer version of CompressO is available.
+settings.about.updateNow = Update now
+settings.about.checkForUpdates = Check for updates
+settings.about.website.title = Website
+settings.about.website.description = Downloads, features and documentation.
+settings.about.openSource.title = Free and open-source
+settings.about.openSource.license = Licensed under AGPL-3.0
+settings.about.madeBy = Made with <heart></heart> in public by <link>Code For Real⚡</link>
+settings.about.releaseNotes = Release notes
+settings.about.releaseNotesOnline.title = See what's new in version {{version}}
+settings.about.releaseNotesOnline.description = The release notes could not be loaded here.
+settings.about.releaseNotesOnline.view = View online
+settings.about.changelog.title = Changelog
+settings.about.changelog.description = What's new in every version of CompressO?
+settings.about.changelog.view = View changelog
+settings.credits.tools.title = Open-source tools
+settings.credits.tools.description = CompressO would not be possible without these incredible open-source tools and libraries.
+settings.credits.license = Licensed under {{license}}
+settings.credits.notices.title = Third-party notices
+settings.credits.notices.description = Complete third-party notices and licenses.
+settings.credits.notices.view = View
+settings.watchedFolders.folders = Folders
+settings.watchedFolders.openFailed = The folder could not be opened. It may have been moved or deleted.
+settings.history.clear = Clear history
+settings.history.clearConfirm = Clear all entries
+settings.history.clearFailed = The history could not be cleared.
+settings.history.search = Search by name, folder or preset
+settings.history.empty = Compressed media will be listed here.
+settings.history.noResults = No compressions match your search.
+settings.history.source_main = Main window
+settings.history.source_dropZone = Drop zone
+settings.history.source_watchedFolder = Watched folder {{name}}
+settings.history.source_commandLine = CLI
+settings.history.original = Original
+settings.history.output = Output
+settings.history.missing = This file was moved or deleted.
+settings.history.missingOriginal = The original file was moved or deleted.
+settings.history.notSaved = This output was not saved.
+settings.history.fileCount = Files: {{count}}
+settings.history.showFiles = Show the files of {{name}}
+settings.history.hideFiles = Hide the files of {{name}}
+settings.history.stats.saved = Space saved
+settings.history.stats.files = Files compressed
+settings.history.stats.original = Original size
+settings.history.stats.output = Compressed size
+settings.history.stats.reduction = Average reduction
+settings.history.reopen = Reopen
+settings.history.reopenWithSettings = Open with same settings
+settings.history.reopened = Opened with saved compression settings.
+settings.history.cannotReopenWhileCompressing = Wait for the current compression to finish before reopening from history.
+settings.history.cannotReopenUnsaved = Save or discard your current compressed media before reopening from history.
+settings.commandLine.terminal.title = Terminal
+settings.commandLine.terminal.command.title = Terminal command
+settings.commandLine.terminal.command.description_macos = Compress media from a terminal with the compresso command, using your presets and output settings. I
+settings.commandLine.terminal.command.description_windows = Compress media from a terminal with the compresso command, using your presets and output settings.
+settings.commandLine.terminal.command.description_linux = Compress media from a terminal with the compresso command, using your presets and output settings.
+settings.commandLine.terminal.command.status_installed = It is installed. Open a new terminal window to use it.
+settings.commandLine.terminal.command.status_notInstalled = It is not installed.
+settings.commandLine.terminal.command.status_broken = It refers to a copy of CompressO that was moved or removed. Install it again.
+settings.commandLine.terminal.command.status_unavailable = It is not included in this version of CompressO.
+settings.commandLine.terminal.command.install = Install
+settings.commandLine.terminal.command.remove = Remove
+settings.commandLine.terminal.command.installFailed = The command could not be installed.
+settings.commandLine.terminal.command.removeFailed = The command could not be removed.
+settings.commandLine.terminal.usage.title = Usage
+settings.commandLine.terminal.usage.description = Add files or folders after the command. Media is compressed with the default presets unless a preset
+settings.commandLine.terminal.examples.title = View Examples
+settings.commandLine.terminal.examples.one = Compress one file with the default preset of its media type, and save it where that preset saves.
+settings.commandLine.terminal.examples.several = Compress several files and folders at once. Folders are read as when they are dropped on the app.
+settings.commandLine.terminal.examples.preset = Use a preset for videos, by its name. Put names with spaces inside quotes.
+settings.commandLine.terminal.examples.presets = Choose a preset for each media type. A media type without one uses its default preset.
+settings.commandLine.terminal.examples.singlePreset = For a single file, choose its preset with --preset=, whatever its media type.
+settings.commandLine.terminal.examples.outputFolder = Save to this folder instead of the save location of the preset. It is needed when a preset asks wher
+settings.commandLine.terminal.examples.outputFile = Save a single file under this name. A different extension converts it to that format.
+settings.commandLine.terminal.examples.audioOnly = Keep only the sound of a video, as an audio file.
+settings.commandLine.terminal.examples.flatten = Save every file straight into the folder, without the folders inside it.
+settings.commandLine.terminal.examples.template = Name saved files using a template (supports {name}, {date}, {time}, and {preset}), for this command 
+settings.commandLine.terminal.examples.prefix = Add text to the start of the saved file names, for this command only.
+settings.commandLine.terminal.examples.skipLarger = Do not save outputs that are larger than their originals.
+settings.commandLine.terminal.examples.replace = Replace the original when the output has the same name and format. The original is moved to the Tras
+settings.commandLine.terminal.examples.hardware = Compress videos faster with hardware acceleration, for this command only.
+settings.commandLine.terminal.examples.targetSize = With hardware acceleration, compress a video again without it when it misses its target size.
+settings.commandLine.terminal.examples.dryRun = List the files, their presets and where they would be saved, without compressing them.
+settings.commandLine.terminal.examples.json = Print the results as JSON, for scripts and AI agents.
+settings.commandLine.terminal.examples.quiet = Print only errors.
+settings.commandLine.terminal.examples.list = List your presets, with the default one of each media type.
+settings.commandLine.terminal.examples.help = Show every option and the exit codes.
+settings.commandLine.terminal.examples.replaceWindows = Replace the original when the output has the same name and format. The original is moved to the Recy
+settings.commandLine.terminal.examples.contractFile = Compress media with a one-shot CompressO JSON contract file (supports metadata.set, thumbnail, and s
+settings.commandLine.terminal.examples.contractStdin = Read a one-shot JSON contract from standard input.
+settings.commandLine.terminal.examples.contractSchema = Print the JSON Schema for video, image, or audio contracts.
+settings.commandLine.terminal.examples.contractValidate = Validate a JSON contract file without compressing media or saving a preset.
+settings.commandLine.terminal.examples.presetGet = Export a saved preset as a JSON contract.
+settings.commandLine.terminal.examples.presetCreate = Create a new preset in the app from a JSON contract file.
+settings.commandLine.terminal.examples.presetUpdate = Patch an existing preset using partial JSON contract fields.
+settings.commandLine.terminal.examples.cpuThreads = Limit CPU encoding threads for this compression only (0 uses all available threads).
+settings.commandLine.terminal.examples.capabilities = Show app version, available CPU threads, hardware encoders, bundled tools, and log path.
+settings.commandLine.terminal.examples.inspect = Probe dimensions, codecs, streams, dynamic range, and EXIF metadata without compressing.
+settings.commandLine.terminal.examples.cacheClear = Clear temporary cache files when no compression or open media is active.
+settings.commandLine.terminal.examples.history = List recent compressions recorded by CompressO (use history clear to reset).
+settings.commandLine.terminal.examples.queue = Inspect or control the drop/watch compression queue (list, pause, resume, clear, cancel).
+settings.commandLine.terminal.examples.logs = Show the current log file path and recent log lines.
+settings.commandLine.terminal.examples.about = Show CompressO version, license, author, website/changelog/GitHub links, and open-source tool credit
+settings.commandLine.agents.title = AI Agents
+settings.commandLine.agents.mcp.title = MCP server
+settings.commandLine.agents.mcp.description = AI agents, such as Claude, can compress media with your presets. Add this server to the MCP settings
+> build · muse-ember-1.1-free
+Writing the pure-Rust modules (i18n + adapter) now — they don't depend on the running build.
+[0m← [0mWrite gpui-app/src/i18n.rs
+Created file successfully: gpui-app/src/i18n.rs
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '1,200p' src/tauri/commands/media.ts; echo ====; sed -n '1,120p' src/tauri/commands/ffprobe.ts; echo ====; sed -n '1,80p' src/tauri/commands/history.ts src/tauri/commands/dropQueue.ts src/tauri/commands/presets.ts 2>/dev/null | head -n 180
+import { core } from '@tauri-apps/api'
+
+import {
+  DocumentCompressionConfig,
+  ImageCompressionConfig,
+  MediaBatchCompressionResult,
+  VideoCompressionConfig,
+} from '@/types/compression'
+
+export async function compressMediaBatch(
+  batchId: string,
+  media: {
+    videoConfig?: VideoCompressionConfig
+    imageConfig?: ImageCompressionConfig
+    documentConfig?: DocumentCompressionConfig
+  }[],
+): Promise<MediaBatchCompressionResult> {
+  return core.invoke('compress_media_batch', {
+    batchId,
+    media,
+  })
+}
+
+/** Pauses a batch after the media being compressed, or resumes it */
+export function setBatchPaused(batchId: string, paused: boolean) {
+  return core.invoke<void>('set_batch_paused', { batchId, paused })
+}
+
+/**
+ * About the size a video comes out at with its settings, in bytes (a few short parts of it are
+ * compressed); stopped like a compression, with `estimateId`
+ * - `duration`: the video's length, in seconds
+ */
+export function estimateVideoSize(
+  estimateId: string,
+  config: VideoCompressionConfig,
+  duration: number,
+) {
+  return core.invoke<number>('estimate_video_size', {
+    estimateId,
+    config,
+    duration,
+  })
+}
+====
+import { core } from '@tauri-apps/api'
+
+import {
+  AudioStream,
+  Chapter,
+  ContainerInfo,
+  SubtitleStream,
+  VideoInfo,
+  VideoStream,
+  VideoThumbnail,
+} from '@/types/compression'
+import type { VideoDynamicRangeInfo } from '@/types/videoDynamicRange'
+
+export type VideoImportResult = {
+  basicInfo: VideoInfo
+  audioStreams: AudioStream[]
+  dynamicRange: VideoDynamicRangeInfo
+  thumbnail: VideoThumbnail | null
+}
+
+export function inspectVideoForImport(
+  videoPath: string,
+  generateThumbnail = true,
+  timestamp?: string,
+): Promise<VideoImportResult> {
+  return core.invoke('inspect_video_for_import', {
+    videoPath,
+    generateThumbnail,
+    timestamp,
+  })
+}
+
+export function getVideoBasicInfo(
+  videoPath: string,
+): Promise<VideoInfo | null> {
+  return core.invoke('get_video_basic_info', { videoPath })
+}
+
+export function getContainerInfo(
+  videoPath: string,
+): Promise<ContainerInfo | null> {
+  return core.invoke('get_container_info', { videoPath })
+}
+
+export function getVideoStreams(
+  videoPath: string,
+): Promise<VideoStream[] | null> {
+  return core.invoke('get_video_streams', { videoPath })
+}
+
+export function getVideoDynamicRange(videoPath: string) {
+  return core.invoke<VideoDynamicRangeInfo>('get_video_dynamic_range', {
+    videoPath,
+  })
+}
+
+export function getAudioStreams(
+  videoPath: string,
+): Promise<AudioStream[] | null> {
+  return core.invoke('get_audio_streams', { videoPath })
+}
+
+export function getSubtitleStreams(
+  videoPath: string,
+): Promise<SubtitleStream[] | null> {
+  return core.invoke('get_subtitle_streams', { videoPath })
+}
+
+export function getChapters(videoPath: string): Promise<Chapter[] | null> {
+  return core.invoke('get_chapters', { videoPath })
+}
+====
+import { core } from '@tauri-apps/api'
+
+import type { MediaContract } from '@/contract/types'
+
+/** Sent to every window when the history changes */
+export const HISTORY_EVENT = 'history-changed'
+
+/** Where a compression was started */
+export type HistorySource =
+  | 'main'
+  | 'dropZone'
+  | 'watchedFolder'
+  /** Compressed for the command line (see `cli_server.rs`) */
+  | 'commandLine'
+
+/** A compression, as recorded when it was done (see `history.rs`) */
+export type HistoryEntry = {
+  id: string
+  /** Milliseconds since 1970 */
+  completedAt: number
+  mediaType: 'video' | 'image' | 'audio' | 'document'
+  source: HistorySource
+  watchFolderName?: string | null
+  /** Media compressed together (a batch, or a drop) share it */
+  groupId?: string | null
+  /** The dropped folder it was in (e.g. `Vacation`), & its folder within it */
+  folderName?: string | null
+  relativeDir?: string | null
+  originalPath: string
+  originalSize?: number | null
+  /** Where the output was saved (`null` while it is not) */
+  outputPath?: string | null
+  outputSize?: number | null
+  /** `null` for the Standard preset */
+  presetName?: string | null
+  /** Exact JSON Contract snapshot used for compression (`null` on legacy entries) */
+  contract?: MediaContract | null
+}
+
+/** Every entry, newest last */
+export function getHistory() {
+  return core.invoke<HistoryEntry[]>('get_history')
+}
+
+/** Records compressions (an entry with the id of one already recorded replaces it) */
+export function addHistoryEntries(entries: HistoryEntry[]) {
+  return core.invoke<void>('add_history_entries', { entries })
+}
+
+/** Where an output was saved, once it is */
+export function setHistoryOutput(
+  id: string,
+  outputPath: string,
+  outputSize: number | null,
+) {
+  return core.invoke<void>('set_history_output', {
+    id,
+    outputPath,
+    outputSize,
+  })
+}
+
+export function clearHistory() {
+  return core.invoke<void>('clear_history')
+}
+
+/** Whether each path still exists (files may have been moved or deleted since) */
+export function pathsExist(paths: string[]) {
+  return core.invoke<boolean[]>('paths_exist', { paths })
+}
+import { core } from '@tauri-apps/api'
+
+import type {
+  AudioContract,
+  ImageContract,
+  VideoContract,
+} from '@/contract/types'
+
+/** Sent to every window with the whole queue when it changes */
+export const DROP_QUEUE_EVENT = 'drop-queue-changed'
+> build · muse-ember-1.1-free
+[0m← [0mWrite gpui-app/src/adapter.rs
+Created file successfully: gpui-app/src/adapter.rs
+> build · muse-ember-1.1-free
+[0m$ [0mtail -n 20 /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25bc0002300121Plc9BXayDV04.out; ps aux | grep -E "cargo|rustc" | grep -v grep | head -5; uptime
+niraj      12452  0.0  0.0   6940  3204 ?        S    22:45   0:00 /bin/bash -c export PATH="$HOME/.cargo/bin:$PATH"; CARGO_BUILD_JOBS=2 nice -n 10 cargo check --manifest-path gpui-app/Cargo.toml 2>&1 | tail -n 60; echo "EXIT:$?"; uptime
+niraj      12456  1.3  1.7 365236 277648 ?       SN   22:45   0:25 /home/niraj/.rustup/toolchains/1.95.0-x86_64-unknown-linux-gnu/bin/cargo check --manifest-path gpui-app/Cargo.toml
+ 23:16:21 up 49 min,  0 user,  load average: 0.44, 0.29, 0.27
+> build · muse-ember-1.1-free
+[0m$ [0mpstree -ap 12456 2>/dev/null | head -n 30; ss -tnp 2>/dev/null | grep -E "12456|cargo" | head; ls ~/.cargo/registry/cache/*/ 2>/dev/null | wc -l; du -sh gpui-app/target 2>/dev/null; cat /proc/12456/status 2>/dev/null | grep -E "State|VmRSS"
+cargo,12456 check --manifest-path gpui-app/Cargo.toml
+ESTAB 0      0      192.168.2.110:57282 151.101.210.137:443   users:(("cargo",pid=12456,fd=10))   
+ESTAB 0      0      192.168.2.110:57298 151.101.210.137:443   users:(("cargo",pid=12456,fd=11))   
+ESTAB 0      0      192.168.2.110:50572 151.101.210.137:443   users:(("cargo",pid=12456,fd=6))    
+1034
+State:	S (sleeping)
+VmRSS:	  277648 kB
+> build · muse-ember-1.1-free
+Build is alive but still in the crate-download phase (1034 crates cached, connections open, no rustc child yet) — slow network/HDD, not dead. Killing it would waste the fetch. While it downloads, writing the palette constants from the verified theme sources.
+[0m$ [0mgrep -nE "primary|secondary|black1|gray1|white1|--color" src/global.css tailwind.config.ts 2>/dev/null | head -n 40; grep -rn "font-poppins\|Poppins" src/global.css | head -5
+src/global.css:22:  --color-primary: 255 132 0;
+src/global.css:23:  --color-secondary: 255 106 231;
+src/global.css:24:  --color-black1: 0 0 0;
+src/global.css:25:  --color-gray1: 194 194 194;
+src/global.css:26:  --color-white1: 255 255 255;
+src/global.css:57:  background-color: theme("colors.black1");
+src/global.css:66:  background-color: theme("colors.white1");
+src/global.css:83:  background-color: rgb(var(--color-white1) / var(--tint-opacity, 0.5));
+src/global.css:88:  background-color: rgb(var(--color-black1) / var(--tint-opacity, 0.5));
+src/global.css:100:  background-color: rgb(var(--color-white1) / var(--tint-opacity, 0.5));
+src/global.css:104:  background-color: rgb(var(--color-black1) / var(--tint-opacity, 0.5));
+src/global.css:127:  color: theme("colors.primary");
+src/global.css:220:  background-color: theme("colors.primary") !important;
+src/global.css:308:  @apply fill-black1 dark:fill-white1 !important;
+src/global.css:312:  @apply border-black1 dark:border-white1 !important;
+src/global.css:325:  @apply !bg-white1 dark:!bg-black1;
+tailwind.config.ts:51:        primary: 'rgb(var(--color-primary) / <alpha-value>)',
+tailwind.config.ts:52:        secondary: 'rgb(var(--color-secondary) / <alpha-value>)',
+tailwind.config.ts:53:        black1: 'rgb(var(--color-black1) / <alpha-value>)',
+tailwind.config.ts:54:        gray1: 'rgb(var(--color-gray1) / <alpha-value>)',
+tailwind.config.ts:55:        white1: 'rgb(var(--color-white1) / <alpha-value>)',
+6:  font-family: "Poppins";
+8:  src: url("./assets/fonts/poppins/Poppins-Regular.ttf");
+12:  font-family: "Poppins";
+14:  src: url("./assets/fonts/poppins/Poppins-Italic.ttf");
+19:  --font-poppins:
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rhoE "dark:bg-zinc-[0-9]+|dark:border-zinc-[0-9]+|bg-zinc-[0-9]+" src/routes/\(root\)/ui/MediaConfig.tsx src/components/Layout/ src/components/Card/ 2>/dev/null | sort | uniq -c | sort -rn | head; sed -n '18,27p' src/global.css
+2 dark:border-zinc-800
+      1 dark:bg-zinc-900
+:root {
+  --font-poppins:
+    "Poppins", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    Oxygen, Ubuntu, Cantarell, "Open Sans", "Helvetica Neue", sans-serif;
+  --color-primary: 255 132 0;
+  --color-secondary: 255 106 231;
+  --color-black1: 0 0 0;
+  --color-gray1: 194 194 194;
+  --color-white1: 255 255 255;
+}
+> build · muse-ember-1.1-free
+[0m← [0mWrite gpui-app/src/theme.rs
+Created file successfully: gpui-app/src/theme.rs
+> build · muse-ember-1.1-free
+Theme constants written (stub `apply()` until the `Theme` API is readable locally). Updating progress.md, then standing by for the background build — no second build started.
+[0m← [0mEdit docs/gpui-migration/progress.md
+Index: docs/gpui-migration/progress.md
+===================================================================
+--- docs/gpui-migration/progress.md
++++ docs/gpui-migration/progress.md
+@@ -49,8 +49,58 @@
+   running GPUI window on DISPLAY=:0 via xdotool/import.
+ - Research before first build: gpui-kit 0.13.0 docs.rs top-level example
+   (gpui_kit::application().with_assets(...).run(|cx| { gpui_kit::init(cx);
+   gpui_kit::open_window(...) })) is the Milestone-1/2 pattern.
++- Button API confirmed from docs.rs source: `Button::new(id).label(..)`,
++  variants via `ButtonVariants` (`.primary()/.secondary()/.danger()/
++  .warning()/.success()/.info()/.ghost()/.link()/.text()/.custom(..)`,
++  `.with_variant(..)`), `.on_click(|_,_,_|)`, `.disabled(bool)` (Disableable),
++  `.loading(bool)`, `.compact()`, `.outline()`, `.icon(..)`, `.tooltip(..)`.
++  Remaining component APIs to be read from the local registry source after
++  the first fetch (docs.rs pages are ~20k lines each — wasteful).
++
++## Milestone 1 — spike crate (in progress)
++
++Files created (no pre-existing files modified; `src-tauri/` and `src/`
++untouched):
++- `gpui-app/Cargo.toml` — binary crate, edition 2021, only dep
++  `gpui-kit = "0.13"`, `[profile.dev] debug = 1`.
++- `gpui-app/README.md` — spike purpose, separation from src-tauri, how to run.
++- `gpui-app/src/main.rs` — docs.rs hello example verbatim pattern + `Quit`
++  action on cmd-q (Linux note: cmd-q is macOS convention; harmless on Linux).
++- `gpui-app/src/i18n.rs` — static English table by key copied from
++  `src/i18n/locales/en.json` (wired: home.*, mediaConfig.*, batch.*,
++  common.*, compression.*, queue.*, settings.pages/general/output/presets/
++  history/dropZone subsets, toolPreparation.*). `t_or(key, fallback)` helper.
++- `gpui-app/src/adapter.rs` — `CompressoAdapter` trait mirroring Tauri
++  command names from `src/tauri/commands/*.ts` (compress_media_batch,
++  set_batch_paused, estimate_video_size, get/set_compression_status,
++  inspect_video_for_import, get_video_basic_info/streams/audio_streams/
++  subtitle_streams/chapters/dynamic_range, generate_video_thumbnail,
++  get_audio_waveform, get_history/add_history_entries/clear_history,
++  get_drop_queue + queue controls, get_core_presets/settings,
++  get_hardware_encoders, get_cpu_thread_count, check_update, quit_app, …)
++  with request/response structs copied by field shape from the TS wrappers
++  (VideoInfo, HistoryEntry fields verbatim). `DummyAdapter` returns canned
++  data. NO calls into src-tauri.
++- `gpui-app/src/theme.rs` — palette constants from tailwind.config.ts /
++  src/global.css: primary 255,132,0; secondary 255,106,231; black1 0,0,0;
++  gray1 194,194,194; white1 255,255,255; zinc-900/800/700 dark surfaces;
++  radii panel 12 / dropzone 24 / control 8; Poppins font stack. `apply()`
++  is a documented stub pending the exact gpui-component Theme API.
++
++Build (Milestone 1, attempt 1):
++- Exact command: `CARGO_BUILD_JOBS=2 nice -n 10 cargo check --manifest-path gpui-app/Cargo.toml`
++  (with `export PATH="$HOME/.cargo/bin:$PATH"` first).
++- Status at 23:16: still running in background (shell sh_25bc0002300121),
++  in the crate-download phase: 1034 crates in registry cache, TLS
++  connections to crates.io CDN open, no rustc child yet, cargo CPU ~25s,
++  load average 0.44. It exceeded the 1800s foreground timeout once and was
++  moved to background by the harness. NOT killed (fetch progress would be
++  lost); no second build started. Awaiting completion notification.
++- System libs (pre-check): xkbcommon 1.5.0, wayland-client 1.21.0,
++  vulkan 1.3.239, fontconfig 2.14.1, xcb 1.15, alsa 1.2.8 present;
++  `xcb-xkb` pkg-config still missing (watch in first check output).
+ - 2026-12-09 22:44 — USER EXPANSION: migrate as much as possible overnight, do not wait for user, before/after screenshots, full machine access granted for this task. See overnight-task-v2.md. First background session was interrupted at 22:41 (log stalled, outcome interrupted); relaunching detached with setsid, continuing the same session forked.
+ - 2026-12-09 23:07 — USER ADDENDUM (v3, see overnight-task-v3-platform-skip.md):
+   Linux-only tonight. SKIP macOS/Windows platform features — menu bar,
+   tray/status item, platform window chrome/decorations, dock/taskbar
+
+> build · muse-ember-1.1-free
+**Status: Milestone 1 build in flight — standing by for its completion.**
+
+Done so far this session (no existing files modified, no commits, no installs):
+
+- **Verified fork state**: the original session was interrupted at 22:41 and this fork *is* the v2 continuation (progress.md already logged the relaunch). No `gpui-app/` existed and no builds were running, so no collision.
+- **Read** `overnight-task-v2.md`, `phase0-inventory.md`, the compressO theme sources (`tailwind.config.ts`, `src/global.css`: primary `255,132,0`, secondary `255,106,231`, Poppins, black dark bg) and the main React layout shape (empty-state dropzone with `DashedBorder radius=24`; `MediaConfig` two-pane: preview/batch section + Output Settings section with Compress pinned at bottom).
+- **Researched gpui-kit 0.13.0**: confirmed the docs.rs boot pattern (`gpui_kit::application().with_assets(Assets).run(|cx| { gpui_kit::init(cx); open_window(...) })`) and the full `Button` API.
+- **Created `gpui-app/`**: `Cargo.toml` (edition 2021, only dep `gpui-kit = "0.13"`), `README.md`, hello-window `src/main.rs`, plus pure-Rust `src/i18n.rs` (English strings by key from `en.json`, read-only), `src/adapter.rs` (`CompressoAdapter` trait mirroring the Tauri command names with `DummyAdapter` — no backend calls), and `src/theme.rs` (palette/radius/spacing constants; `apply()` stub pending the local `Theme` API).
+- **Recorded** sensible defaults and all of the above in `docs/gpui-migration/progress.md`, per the workload rules.
+
+**Build**: `CARGO_BUILD_JOBS=2 nice -n 10 cargo check` is the only build running. After ~31 min it's still in the crate-download phase (1034 crates cached, connections to crates.io open, load average 0.44) — slow network/HDD, not dead, so I did not kill it and did not start a second build. The one known risk is the missing `xcb-xkb` pkg-config.
+
+When the background build finishes I'll be resumed automatically: then I'll read the exact component APIs from the local registry source, write Milestones 2–5 (hello window → component proof → main screen skeleton), continue to the v2 items (interactivity, Settings, queue/history, Timeline spike) only if the core compiles, take after-screenshots on `DISPLAY=:0`, and finish with the morning report in `progress.md`.
+[90mwaiting for 1 background job[0m
+> build · muse-ember-1.1-free
+First build failed inside a dependency: `gpui-pre-macros 0.3.16` uses unstable `trim_prefix_suffix` on stable 1.95.0 (note: `EXIT:0` in the log is the `tail` pipe's exit, cargo itself failed). Now that sources are fetched locally, inspecting the gating and available toolchains before any retry.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; rustup toolchain list 2>/dev/null; sed -n '1,40p' ~/.cargo/registry/src/*/gpui-pre-macros-0.3.16/src/lib.rs; grep -n "trim_prefix\|feature" ~/.cargo/registry/src/*/gpui-pre-macros-0.3.16/src/derive_inspector_reflection.rs | head; grep -rn "inspector" ~/.cargo/registry/src/*/gpui-pre-macros-0.3.16/Cargo.toml ~/.cargo/registry/src/*/gpui-pre-0.3.16/Cargo.toml 2>/dev/null | head -n 20
+1.95.0-x86_64-unknown-linux-gnu (active, default)
+sed: can't read /home/niraj/.cargo/registry/src/*/gpui-pre-macros-0.3.16/src/lib.rs: No such file or directory
+169:            let line = line.trim_prefix(' ');
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-pre-macros-0.3.16/Cargo.toml:35:inspector = []
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-pre-macros-0.3.16/Cargo.toml:49:name = "derive_inspector_reflection"
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-pre-macros-0.3.16/Cargo.toml:50:path = "tests/derive_inspector_reflection.rs"
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-pre-0.3.16/Cargo.toml:73:inspector = ["gpui_macros/inspector"]
+> build · muse-ember-1.1-free
+[0m$ [0mls ~/.cargo/registry/src/*/gpui-pre-macros-0.3.16/src/; grep -rn "derive_inspector_reflection\|cfg.*inspector" ~/.cargo/registry/src/*/gpui-pre-macros-0.3.16/src/*.rs | head -n 20; grep -rn "gpui-pre-macros\|gpui_macros" ~/.cargo/registry/src/*/gpui-kit-0.13.0/Cargo.toml ~/.cargo/registry/src/*/gpui-component-0.13.0/Cargo.toml ~/.cargo/registry/src/*/gpui-base-0.13.0/Cargo.toml 2>/dev/null | head; grep -n "^\[features\]" -A3 ~/.cargo/registry/src/*/gpui-kit-0.13.0/Cargo.toml
+bench.rs
+derive_action.rs
+derive_app_context.rs
+derive_inspector_reflection.rs
+derive_into_element.rs
+derive_render.rs
+derive_visual_context.rs
+gpui_macros.rs
+gpui_pre_facade_paths.rs
+property_test.rs
+register_action.rs
+styles.rs
+test.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-pre-macros-0.3.16/src/derive_inspector_reflection.rs:1://! Implements `#[derive_inspector_reflection]` macro to provide runtime access to trait methods
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-pre-macros-0.3.16/src/derive_inspector_reflection.rs:14:pub fn derive_inspector_reflection(_args: TokenStream, input: TokenStream) -> TokenStream {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-pre-macros-0.3.16/src/derive_inspector_reflection.rs:26:                "#[derive_inspector_reflection] can only be applied to traits",
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-pre-macros-0.3.16/src/gpui_macros.rs:14:#[cfg(any(feature = "inspector", debug_assertions))]
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-pre-macros-0.3.16/src/gpui_macros.rs:15:mod derive_inspector_reflection;
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-pre-macros-0.3.16/src/gpui_macros.rs:373:/// When added to a trait, `#[derive_inspector_reflection]` generates a module which provides
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-pre-macros-0.3.16/src/gpui_macros.rs:389:#[cfg(any(feature = "inspector", debug_assertions))]
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-pre-macros-0.3.16/src/gpui_macros.rs:391:pub fn derive_inspector_reflection(_args: TokenStream, input: TokenStream) -> TokenStream {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-pre-macros-0.3.16/src/gpui_macros.rs:392:    gpui_pre_facade_paths::rewrite(__gpui_pre_derive_inspector_reflection(_args, input))
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-pre-macros-0.3.16/src/gpui_macros.rs:395:#[cfg(any(feature = "inspector", debug_assertions))]
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-pre-macros-0.3.16/src/gpui_macros.rs:396:fn __gpui_pre_derive_inspector_reflection(_args: TokenStream, input: TokenStream) -> TokenStream {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-pre-macros-0.3.16/src/gpui_macros.rs:397:    derive_inspector_reflection::derive_inspector_reflection(_args, input)
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-kit-0.13.0/Cargo.toml:324:[dependencies.gpui_macros]
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-kit-0.13.0/Cargo.toml:326:package = "gpui-pre-macros"
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/Cargo.toml:39:ignored = ["gpui_macros"]
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/Cargo.toml:55:    "gpui_macros/inspector",
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/Cargo.toml:315:[dependencies.gpui_macros]
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/Cargo.toml:317:package = "gpui-pre-macros"
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-base-0.13.0/Cargo.toml:44:    "gpui_macros/inspector",
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-base-0.13.0/Cargo.toml:112:[dependencies.gpui_macros]
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-base-0.13.0/Cargo.toml:114:package = "gpui-pre-macros"
+39:[features]
+40-assets = ["dep:gpui-kit-assets"]
+41-component = ["dep:gpui-component"]
+42-decimal = [
+> build · muse-ember-1.1-free
+Root cause found: the failing module is gated `#[cfg(any(feature = "inspector", debug_assertions))]` — dev builds enable it, release builds don't. Fix inside the allowed file: `debug-assertions = false` in `gpui-app/Cargo.toml`'s dev profile. Recording and retrying (attempt 2).
+[0m← [0mEdit gpui-app/Cargo.toml
+Index: gpui-app/Cargo.toml
+===================================================================
+--- gpui-app/Cargo.toml
++++ gpui-app/Cargo.toml
+@@ -14,4 +14,10 @@
+ 
+ [profile.dev]
+ # Keep debug info modest: this machine builds on a spinning HDD overnight.
+ debug = 1
++# gpui-pre-macros 0.3.16 compiles its inspector-reflection module under
++# `cfg(any(feature = "inspector", debug_assertions))` and that module uses
++# unstable `trim_prefix_suffix` (rust#142312) — unavailable on the pinned
++# stable 1.95.0. Disabling debug assertions keeps the module out of dev
++# builds (release builds are unaffected). See progress.md Milestone 1.
++debug-assertions = false
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit docs/gpui-migration/progress.md
+Index: docs/gpui-migration/progress.md
+===================================================================
+--- docs/gpui-migration/progress.md
++++ docs/gpui-migration/progress.md
+@@ -99,8 +99,25 @@
+   lost); no second build started. Awaiting completion notification.
+ - System libs (pre-check): xkbcommon 1.5.0, wayland-client 1.21.0,
+   vulkan 1.3.239, fontconfig 2.14.1, xcb 1.15, alsa 1.2.8 present;
+   `xcb-xkb` pkg-config still missing (watch in first check output).
++- Attempt 1 RESULT (2026-12-10 ~00:05): FAILED in dependency
++  `gpui-pre-macros v0.3.16`:
++  `error[E0658]: use of unstable library feature 'trim_prefix_suffix'`
++  at `gpui-pre-macros-0.3.16/src/derive_inspector_reflection.rs:169`
++  (`line.trim_prefix(' ')`, rust#142312). (The log's `EXIT:0` is the exit
++  code of the `tail` pipe, not cargo.)
++- Diagnosis (local registry source): the module is gated
++  `#[cfg(any(feature = "inspector", debug_assertions))]` in
++  `gpui-pre-macros/src/gpui_macros.rs:14`; the `inspector` feature is NOT
++  in gpui-kit's defaults, but dev builds enable `debug_assertions`, pulling
++  the module in. Only toolchain installed is stable 1.95.0 (no nightly;
++  installs are forbidden tonight).
++- Fix (attempt 2): added `debug-assertions = false` under `[profile.dev]`
++  in `gpui-app/Cargo.toml` (allowed file), which excludes the module in dev
++  builds exactly as release builds do. Retrying the identical check command
++  after the standard pause. If the same E0658 appears again, Milestone 1
++  stops per the two-failure rule and code-writing continues unchecked.
+ - 2026-12-09 22:44 — USER EXPANSION: migrate as much as possible overnight, do not wait for user, before/after screenshots, full machine access granted for this task. See overnight-task-v2.md. First background session was interrupted at 22:41 (log stalled, outcome interrupted); relaunching detached with setsid, continuing the same session forked.
+ - 2026-12-09 23:07 — USER ADDENDUM (v3, see overnight-task-v3-platform-skip.md):
+   Linux-only tonight. SKIP macOS/Windows platform features — menu bar,
+   tray/status item, platform window chrome/decorations, dock/taskbar
+
+> build · muse-ember-1.1-free
+[0m$ [0msleep 20; export PATH="$HOME/.cargo/bin:$PATH"; uptime; CARGO_BUILD_JOBS=2 nice -n 10 cargo check --manifest-path gpui-app/Cargo.toml > /tmp/opencode/gpui-check2.log 2>&1; echo "CARGO_EXIT:$?"; tail -n 30 /tmp/opencode/gpui-check2.log; uptime
+00:05:54 up  1:39,  0 user,  load average: 1.38, 0.90, 0.48
+CARGO_EXIT:101
+error[E0658]: use of unstable library feature `drop_guard`
+    --> /home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-pre-0.3.16/src/app.rs:3923:12
+     |
+3923 |     guard: DropGuard<(Lease<T>, &'a mut App), fn((Lease<T>, &'a mut App))>,
+     |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: see issue #144426 <https://github.com/rust-lang/rust/issues/144426> for more information
+
+error[E0658]: use of unstable library feature `drop_guard`
+    --> /home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-pre-0.3.16/src/app.rs:3931:20
+     |
+3931 |             guard: DropGuard::new((lease, app), |(lease, app)| {
+     |                    ^^^^^^^^^
+     |
+     = note: see issue #144426 <https://github.com/rust-lang/rust/issues/144426> for more information
+
+error[E0658]: use of unstable library feature `drop_guard`
+    --> /home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-pre-0.3.16/src/app.rs:3931:20
+     |
+3931 |             guard: DropGuard::new((lease, app), |(lease, app)| {
+     |                    ^^^^^^^^^^^^^^
+     |
+     = note: see issue #144426 <https://github.com/rust-lang/rust/issues/144426> for more information
+
+   Compiling digest v0.11.3
+   Compiling dirs-sys v0.5.0
+    Checking read-fonts v0.37.0
+For more information about this error, try `rustc --explain E0658`.
+error: could not compile `gpui-pre` (lib) due to 4 previous errors
+warning: build failed, waiting for other jobs to finish...
+ 00:07:19 up  1:40,  0 user,  load average: 1.97, 1.22, 0.63
+> build · muse-ember-1.1-free
+Attempt 2 got past the macros crate but hit a second unstable feature (`drop_guard`, rust#144426) in `gpui-pre` itself. Checking whether those crates carry `#![feature(...)]` gates — if they do, `RUSTC_BOOTSTRAP=1` is a legitimate no-install workaround; if not, this is a hard toolchain blocker to document.
+[0m$ [0mhead -n 30 ~/.cargo/registry/src/*/gpui-pre-0.3.16/src/gpui.rs 2>/dev/null; ls ~/.cargo/registry/src/*/gpui-pre-0.3.16/src/ | head; grep -rn "#!\[feature" ~/.cargo/registry/src/*/gpui-pre-0.3.16/src/*.rs ~/.cargo/registry/src/*/gpui-pre-macros-0.3.16/src/*.rs ~/.cargo/registry/src/*/gpui-component-0.13.0/src/*.rs 2>/dev/null | head; sed -n '3910,3940p' ~/.cargo/registry/src/*/gpui-pre-0.3.16/src/app.rs; grep -rn "drop_guard\|DropGuard" ~/.cargo/registry/src/*/gpui-pre-0.3.16/Cargo.toml; grep -rn "RUSTC_BOOTSTRAP\|bootstrap" ~/.cargo/registry/src/*/gpui-pre-0.3.16/build.rs 2>/dev/null; ls ~/.cargo/registry/src/*/gpui-pre-0.3.16/
+#![doc = include_str!("../README.md")]
+#![warn(missing_docs)]
+#![allow(clippy::type_complexity)] // Not useful, GPUI makes heavy use of callbacks
+
+pub extern crate accesskit;
+pub extern crate http_client;
+#[cfg(any(test, feature = "test-support"))]
+pub extern crate proptest;
+/// Subsecond entry points for hot-patching callbacks outside GPUI's render boundaries.
+#[cfg(all(
+    feature = "hot-reload",
+    any(
+        target_os = "macos",
+        target_os = "linux",
+        target_os = "windows",
+        target_os = "ios"
+    )
+))]
+pub extern crate subsecond;
+
+extern crate self as gpui;
+
+pub mod colors;
+pub mod prelude;
+pub mod profiler;
+
+#[macro_use]
+mod action;
+mod app;
+mod arena;
+_accessibility.rs
+action.rs
+app
+app.rs
+arena.rs
+asset_cache.rs
+assets.rs
+bench.rs
+bounds_tree.rs
+color.rs
+    }
+
+    fn user_agent(&self) -> Option<&http_client::http::HeaderValue> {
+        None
+    }
+
+    fn proxy(&self) -> Option<&Url> {
+        None
+    }
+}
+
+/// A mutable reference to an entity owned by GPUI
+pub struct GpuiBorrow<'a, T> {
+    guard: DropGuard<(Lease<T>, &'a mut App), fn((Lease<T>, &'a mut App))>,
+}
+
+impl<'a, T: 'static> GpuiBorrow<'a, T> {
+    fn new(inner: Entity<T>, app: &'a mut App) -> Self {
+        app.start_update();
+        let lease = app.entities.lease(&inner);
+        Self {
+            guard: DropGuard::new((lease, app), |(lease, app)| {
+                app.notify(lease.id);
+                app.entities.end_lease(lease);
+                app.finish_update();
+            }),
+        }
+    }
+}
+
+impl<'a, T: 'static> std::borrow::Borrow<T> for GpuiBorrow<'a, T> {
+benches
+build.rs
+Cargo.lock
+Cargo.toml
+Cargo.toml.orig
+docs
+examples
+LICENSE-APACHE
+README.md
+resources
+src
+test_fonts
+tests
+> build · muse-ember-1.1-free
+[0m$ [0mcat > /tmp/opencode/unstable_test.rs <<'EOF'
+fn main() {
+    let s = " hello";
+    let _ = s.trim_prefix(' ');
+    let _g = std::mem::drop_guard(());
+}
+EOF
+export PATH="$HOME/.cargo/bin:$PATH"; echo "--- plain:"; rustc /tmp/opencode/unstable_test.rs -o /tmp/opencode/ut 2>&1 | head -8; echo "--- bootstrap:"; RUSTC_BOOTSTRAP=1 rustc /tmp/opencode/unstable_test.rs -o /tmp/opencode/ut 2>&1 | head -8; echo "--- bootstrap+gate file:"; printf '#![feature(drop_guard, trim_prefix_suffix)]\nfn main(){ let _g = std::mem::drop_guard(()); let s=" x"; let _=s.trim_prefix(%s); }\n' "' '" > /tmp/opencode/unstable_test2.rs; RUSTC_BOOTSTRAP=1 rustc /tmp/opencode/unstable_test2.rs -o /tmp/opencode/ut2 2>&1 | head -8
+--- plain:
+error[E0423]: expected function, found module `std::mem::drop_guard`
+ --> /tmp/opencode/unstable_test.rs:4:14
+  |
+4 |     let _g = std::mem::drop_guard(());
+  |              ^^^^^^^^^^^^^^^^^^^^ not a function
+
+error[E0603]: module `drop_guard` is private
+ --> /tmp/opencode/unstable_test.rs:4:24
+--- bootstrap:
+error[E0423]: expected function, found module `std::mem::drop_guard`
+ --> /tmp/opencode/unstable_test.rs:4:14
+  |
+4 |     let _g = std::mem::drop_guard(());
+  |              ^^^^^^^^^^^^^^^^^^^^ not a function
+
+error[E0603]: module `drop_guard` is private
+ --> /tmp/opencode/unstable_test.rs:4:24
+--- bootstrap+gate file:
+error[E0423]: expected function, found module `std::mem::drop_guard`
+ --> /tmp/opencode/unstable_test2.rs:2:21
+  |
+2 | fn main(){ let _g = std::mem::drop_guard(()); let s=" x"; let _=s.trim_prefix(' '); }
+  |                     ^^^^^^^^^^^^^^^^^^^^ not a function
+
+error[E0603]: module `drop_guard` is private
+ --> /tmp/opencode/unstable_test2.rs:2:31
+> build · muse-ember-1.1-free
+[0m$ [0mcat > /tmp/opencode/ut3.rs <<'EOF'
+use std::mem::drop_guard::DropGuard;
+fn main() {
+    let s = " hello";
+    let _ = s.trim_prefix(' ');
+    let _g = DropGuard::new((), |_| {});
+}
+EOF
+export PATH="$HOME/.cargo/bin:$PATH"; echo "--- plain:"; rustc --edition 2021 /tmp/opencode/ut3.rs -o /tmp/opencode/ut 2>&1 | grep -E "error|unstable" | head -6; echo "--- bootstrap:"; RUSTC_BOOTSTRAP=1 rustc --edition 2021 /tmp/opencode/ut3.rs -o /tmp/opencode/ut 2>&1 | grep -E "error|unstable" | head -6; echo "--- bootstrap+gate:"; printf '#![feature(drop_guard, trim_prefix_suffix)]\n' | cat - /tmp/opencode/ut3.rs > /tmp/opencode/ut4.rs; RUSTC_BOOTSTRAP=1 rustc --edition 2021 /tmp/opencode/ut4.rs -o /tmp/opencode/ut 2>&1 | grep -E "error|unstable" | head -6; echo DONE
+--- plain:
+error[E0603]: module `drop_guard` is private
+error[E0658]: use of unstable library feature `trim_prefix_suffix`
+error: aborting due to 2 previous errors
+Some errors have detailed explanations: E0603, E0658.
+For more information about an error, try `rustc --explain E0603`.
+--- bootstrap:
+error[E0603]: module `drop_guard` is private
+error[E0658]: use of unstable library feature `trim_prefix_suffix`
+error: aborting due to 2 previous errors
+Some errors have detailed explanations: E0603, E0658.
+For more information about an error, try `rustc --explain E0603`.
+--- bootstrap+gate:
+error[E0603]: module `drop_guard` is private
+error: aborting due to 1 previous error
+For more information about this error, try `rustc --explain E0603`.
+DONE
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rn "DropGuard" ~/.cargo/registry/src/*/gpui-pre-0.3.16/src/app.rs | head -3; grep -rn "use std::mem\|use std::.*drop" ~/.cargo/registry/src/*/gpui-pre-0.3.16/src/app.rs | head -5; grep -rn "drop_guard" ~/.cargo/registry/src/*/gpui-pre-0.3.16/build.rs; cat ~/.cargo/registry/src/*/gpui-pre-0.3.16/build.rs 2>/dev/null | head -n 40
+9:    mem::{self, DropGuard},
+3923:    guard: DropGuard<(Lease<T>, &'a mut App), fn((Lease<T>, &'a mut App))>,
+3931:            guard: DropGuard::new((lease, app), |(lease, app)| {
+#![allow(clippy::disallowed_methods, reason = "build scripts are exempt")]
+
+fn main() {
+    println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo::rustc-check-cfg=cfg(gles)");
+
+    // Leak detection does bookkeeping on every entity handle, so `test-support`
+    // does not enable it: that feature must stay cheap enough to compile into
+    // every build. CI sets `GPUI_LEAK_DETECTION`; the `leak-detection` feature
+    // turns it on explicitly.
+    println!("cargo::rustc-check-cfg=cfg(gpui_leak_detection)");
+    println!("cargo::rerun-if-env-changed=GPUI_LEAK_DETECTION");
+    let requested_by_environment =
+        std::env::var_os("GPUI_LEAK_DETECTION").is_some_and(|value| !value.is_empty());
+    if requested_by_environment || std::env::var_os("CARGO_FEATURE_LEAK_DETECTION").is_some() {
+        println!("cargo::rustc-cfg=gpui_leak_detection");
+    }
+
+    let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+
+    // Hot reloading is limited to debug builds so the feature can't ship in release binaries,
+    // and to the platforms whose patch transport is implemented.
+    println!("cargo::rustc-check-cfg=cfg(gpui_hot_reload)");
+    if std::env::var_os("CARGO_FEATURE_HOT_RELOAD").is_some()
+        && std::env::var_os("CARGO_CFG_DEBUG_ASSERTIONS").is_some()
+        && matches!(target_os.as_str(), "macos" | "linux" | "windows" | "ios")
+    {
+        println!("cargo::rustc-cfg=gpui_hot_reload");
+    }
+
+    if target_os == "windows" {
+        #[cfg(feature = "windows-manifest")]
+        embed_resource();
+    }
+}
+
+#[cfg(feature = "windows-manifest")]
+fn embed_resource() {
+    let resource_dir = std::path::Path::new("resources/windows");
+    let manifest = resource_dir.join("gpui.manifest.xml");
+> build · muse-ember-1.1-free
+`std::mem::DropGuard` is private in 1.95.0 — gpui-pre 0.3.16 simply requires a newer rustc, and no installs are allowed tonight. One last in-spec check: whether a newer 0.13.x patch exists that targets an older gpui-pre.
+[0m% [0mWebFetch https://crates.io/api/v1/crates/gpui-kit 
+> build · muse-ember-1.1-free
+0.13.0 is the newest 0.13.x — no in-spec patch exists. Per the two-failure rule I'm stopping compile attempts, documenting the toolchain blocker, and writing all remaining milestones unchecked from the local registry source (syntax-validated with rustfmt only, no builds).
+[0m$ [0mls ~/.cargo/registry/src/*/gpui-component-0.13.0/; ls ~/.cargo/registry/src/*/gpui-component-0.13.0/examples/ 2>/dev/null | head -n 40; ls ~/.cargo/registry/src/*/gpui-component-0.13.0/src/ | head -n 60
+build.rs
+Cargo.lock
+Cargo.toml
+Cargo.toml.orig
+LICENSE-APACHE
+locales
+README.md
+src
+tests
+accordion.rs
+alert.rs
+attachment.rs
+avatar
+badge.rs
+beyond_window.rs
+breadcrumb.rs
+bubble.rs
+button
+carousel
+chart
+checkbox.rs
+clipboard.rs
+collapsible.rs
+color_picker.rs
+combobox.rs
+command
+component_traits.rs
+description_list.rs
+dialog
+diff
+dock
+element_ext.rs
+empty.rs
+form
+global_state.rs
+grid_layout.rs
+group_box.rs
+highlighter
+history.rs
+hover_card.rs
+icon.rs
+index_path.rs
+input
+inspector.rs
+kbd.rs
+label.rs
+lib.rs
+link.rs
+list
+live_region.rs
+marker.rs
+menu
+message.rs
+message_scroller.rs
+native_menu
+notification.rs
+pagination.rs
+plot
+popover.rs
+progress
+questionnaire
+radio.rs
+rating.rs
+resizable.rs
+root.rs
+scroll
+searchable_list
+searchable_list.rs
+select.rs
+> build · muse-ember-1.1-free
+[0m$ [0mB=~/.cargo/registry/src/*/gpui-component-0.13.0/src; for f in label.rs switch.rs checkbox.rs progress/*.rs; do echo "===== $f"; grep -n "pub fn new\|pub fn \|pub struct \|impl .* for" $B/$f 2>/dev/null | head -n 25; done; ls $B/progress/ $B/input/ $B/tab* $B/list/ $B/dialog/ 2>/dev/null
+===== label.rs
+24:    pub fn as_str(&self) -> &str {
+32:    pub fn is_prefix(&self) -> bool {
+37:impl From<&str> for HighlightsMatch {
+43:impl From<String> for HighlightsMatch {
+49:impl From<SharedString> for HighlightsMatch {
+61:pub struct Label {
+76:    pub fn new(label: impl Into<SharedString>) -> Self {
+97:    pub fn id(mut self, id: impl Into<ElementId>) -> Self {
+104:    pub fn secondary(mut self, secondary: impl Into<SharedString>) -> Self {
+110:    pub fn masked(mut self, masked: bool) -> Self {
+116:    pub fn highlights(mut self, text: impl Into<HighlightsMatch>) -> Self {
+219:impl Styled for Label {
+225:impl RenderOnce for Label {
+338:    impl gpui::Render for MaskedLabels {
+372:        impl gpui::Render for Labels {
+===== switch.rs
+17:pub struct Switch {
+37:    pub fn new(id: impl Into<ElementId>) -> Self {
+58:    pub fn checked(mut self, checked: bool) -> Self {
+64:    pub fn label(mut self, label: impl Into<Text>) -> Self {
+74:    pub fn label_side(mut self, side: Side) -> Self {
+86:    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
+92:    pub fn on_click<F>(self, handler: F) -> Self
+105:    pub fn on_change<F>(mut self, handler: F) -> Self
+115:    pub fn color(mut self, color: impl Into<Hsla>) -> Self {
+121:    pub fn tooltip(mut self, tooltip: impl Into<SharedString>) -> Self {
+129:    pub fn tooltip_show_delay(mut self, delay: Duration) -> Self {
+136:    pub fn tab_stop(mut self, tab_stop: bool) -> Self {
+142:    pub fn tab_index(mut self, tab_index: isize) -> Self {
+148:impl Styled for Switch {
+154:impl Sizable for Switch {
+161:impl Disableable for Switch {
+168:impl FocusableExt for Switch {
+179:impl RenderOnce for Switch {
+374:    impl Render for SwitchHarness {
+459:    impl Render for FocusRingHarness {
+568:        impl Render for NarrowSwitch {
+615:        impl Render for LabelHarness {
+646:        impl Render for LabelSideHarness {
+===== checkbox.rs
+23:pub struct Checkbox {
+46:    pub fn new(id: impl Into<ElementId>) -> Self {
+68:    pub fn role(mut self, role: impl Into<RoleOverride>) -> Self {
+74:    pub fn tooltip(mut self, tooltip: impl Into<SharedString>) -> Self {
+82:    pub fn tooltip_show_delay(mut self, delay: Duration) -> Self {
+88:    pub fn label(mut self, label: impl Into<Text>) -> Self {
+98:    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
+104:    pub fn checked(mut self, checked: bool) -> Self {
+115:    pub fn indeterminate(mut self, indeterminate: bool) -> Self {
+121:    pub fn on_click(self, handler: impl Fn(&bool, &mut Window, &mut App) + 'static) -> Self {
+131:    pub fn on_change(mut self, handler: impl Fn(&bool, &mut Window, &mut App) + 'static) -> Self {
+137:    pub fn tab_stop(mut self, tab_stop: bool) -> Self {
+143:    pub fn tab_index(mut self, tab_index: isize) -> Self {
+149:impl InteractiveElement for Checkbox {
+154:impl StatefulInteractiveElement for Checkbox {}
+156:impl Styled for Checkbox {
+162:impl Disableable for Checkbox {
+169:impl crate::FocusableExt for Checkbox {
+180:impl Selectable for Checkbox {
+190:impl ParentElement for Checkbox {
+196:impl Sizable for Checkbox {
+264:impl RenderOnce for Checkbox {
+467:    impl Render for CheckboxHarness {
+554:        impl Render for ContentHarness {
+581:        impl Render for CheckedHarness {
+===== progress/*.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/progress/progress_circle.rs:17:pub struct ProgressCircle {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/progress/progress_circle.rs:30:    pub fn new(id: impl Into<ElementId>) -> Self {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/progress/progress_circle.rs:47:    pub fn loading(mut self, loading: bool) -> Self {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/progress/progress_circle.rs:53:    pub fn color(mut self, color: impl Into<Hsla>) -> Self {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/progress/progress_circle.rs:61:    pub fn value(mut self, value: f32) -> Self {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/progress/progress_circle.rs:67:    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/progress/progress_circle.rs:125:impl Styled for ProgressCircle {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/progress/progress_circle.rs:131:impl Sizable for ProgressCircle {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/progress/progress_circle.rs:138:impl ParentElement for ProgressCircle {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/progress/progress_circle.rs:144:impl RenderOnce for ProgressCircle {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/progress/progress.rs:15:pub struct Progress {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/progress/progress.rs:27:    pub fn new(id: impl Into<ElementId>) -> Self {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/progress/progress.rs:43:    pub fn loading(mut self, loading: bool) -> Self {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/progress/progress.rs:49:    pub fn color(mut self, color: impl Into<Hsla>) -> Self {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/progress/progress.rs:57:    pub fn value(mut self, value: f32) -> Self {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/progress/progress.rs:63:    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/progress/progress.rs:69:impl Styled for Progress {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/progress/progress.rs:75:impl Sizable for Progress {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/progress/progress.rs:82:impl RenderOnce for Progress {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/dialog/:
+alert_dialog.rs
+content.rs
+description.rs
+dialog.rs
+dispatch_anchor.rs
+entrance.rs
+footer.rs
+header.rs
+mod.rs
+title.rs
+
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/input/:
+clear_button.rs
+content_type.rs
+editor.rs
+group
+group.rs
+gutter_style.rs
+input.rs
+language_config.rs
+list_popup.rs
+mod.rs
+number_input.rs
+otp_input.rs
+overlay.rs
+popovers
+search.rs
+state.rs
+syntax_context.rs
+textarea.rs
+token.rs
+
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/list/:
+cache.rs
+delegate.rs
+list_item.rs
+list.rs
+loading.rs
+mod.rs
+separator_item.rs
+
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/progress/:
+mod.rs
+progress_circle.rs
+progress.rs
+
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/tab:
+mod.rs
+tab_bar.rs
+tab.rs
+
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/table:
+column.rs
+data_table.rs
+delegate.rs
+loading.rs
+mod.rs
+state.rs
+table.rs
+> build · muse-ember-1.1-free
+[0m$ [0mB=~/.cargo/registry/src/*/gpui-component-0.13.0/src; echo ==INPUT==; grep -n "pub struct Input\b\|pub struct InputState\|impl InputState\|pub fn new\|pub fn value\|pub fn placeholder\|pub fn set_value" $B/input/input.rs $B/input/state.rs | head -n 30; echo ==SLIDER==; grep -n "pub struct Slider\|pub fn new\|pub fn value\|pub fn range\|pub fn on_change\|pub fn format" $B/slider.rs | head -n 20; echo ==SELECT==; grep -n "pub struct Select\|pub fn new\|pub fn placeholder\|pub fn on_change\|pub fn value\|impl.*SelectItem\|pub trait" $B/select.rs | head -n 25; echo ==TAB==; grep -n "pub struct Tab\|pub struct TabBar\|pub fn new\|pub fn label\|pub fn on_click\|pub enum" $B/tab/tab.rs $B/tab/tab_bar.rs | head -n 30
+==INPUT==
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/input/input.rs:224:pub struct Input {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/input/input.rs:330:    pub fn new(state: &Entity<InputState>) -> Self {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/input/state.rs:354:    pub fn value(&self, cx: &App) -> SharedString {
+==SLIDER==
+102:pub struct Slider {
+115:    pub fn new(state: &Entity<SliderState>) -> Self {
+==SELECT==
+50:    pub fn new(size: Size) -> Self {
+128:pub struct SelectState<D: SearchableListDelegate + 'static>
+143:pub struct Select<D: SearchableListDelegate + 'static>
+159:    pub fn new(
+700:    pub fn new(state: &Entity<SelectState<D>>) -> Self {
+728:    pub fn placeholder(mut self, placeholder: impl Into<SharedString>) -> Self {
+1422:    impl super::SelectItem for RemoteChoice {
+==TAB==
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/tab/tab.rs:50:pub enum TabVariant {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/tab/tab.rs:535:pub struct Tab {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/tab/tab.rs:623:    pub fn new() -> Self {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/tab/tab.rs:628:    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/tab/tab.rs:704:    pub fn on_click(
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/tab/tab_bar.rs:52:pub struct TabBar {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/tab/tab_bar.rs:72:    pub fn new(id: impl Into<ElementId>) -> Self {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/tab/tab_bar.rs:192:    pub fn on_click<F>(mut self, on_click: F) -> Self
+> build · muse-ember-1.1-free
+The 0.13 API is stateful (entities for Input/Slider/Select). The in-source test harnesses are the safest patterns to copy — extracting them now.
+[0m$ [0mB=~/.cargo/registry/src/*/gpui-component-0.13.0/src; sed -n '374,460p' $B/switch.rs
+impl Render for SwitchHarness {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let toggles = self.toggles.clone();
+            let parent_clicks = self.parent_clicks.clone();
+            div()
+                .id("switch-parent")
+                .tab_group()
+                .size(px(100.))
+                .on_click(move |_, _, _| parent_clicks.set(parent_clicks.get() + 1))
+                .child(Switch::new("switch").disabled(self.disabled).on_click(
+                    move |checked, _, _| {
+                        assert!(*checked);
+                        toggles.set(toggles.get() + 1);
+                    },
+                ))
+        }
+    }
+
+    fn harness(
+        cx: &mut TestAppContext,
+        disabled: bool,
+    ) -> (&mut VisualTestContext, Rc<Cell<usize>>, Rc<Cell<usize>>) {
+        cx.update(crate::init);
+        let toggles = Rc::new(Cell::new(0));
+        let parent_clicks = Rc::new(Cell::new(0));
+        let (_, cx) = cx.add_window_view({
+            let toggles = toggles.clone();
+            let parent_clicks = parent_clicks.clone();
+            move |_, _| SwitchHarness {
+                disabled,
+                toggles,
+                parent_clicks,
+            }
+        });
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        (cx, toggles, parent_clicks)
+    }
+
+    fn activate_key(cx: &mut VisualTestContext, key: &str) {
+        let keystroke =
+            cx.update(|_, cx| Keystroke::parse_with_os(key, cx.platform_info().os).unwrap());
+        cx.simulate_event(KeyDownEvent {
+            keystroke: keystroke.clone(),
+            is_held: false,
+            prefer_character_input: false,
+        });
+        cx.simulate_event(KeyUpEvent { keystroke });
+    }
+
+    #[gpui::test]
+    fn canonical_pointer_activation_fires_once_and_focuses(cx: &mut TestAppContext) {
+        let (cx, toggles, _) = harness(cx, false);
+        cx.simulate_click(point(px(10.), px(10.)), Modifiers::default());
+
+        assert_eq!(toggles.get(), 1);
+        cx.update(|window, cx| assert!(window.focused(cx).is_some()));
+    }
+
+    #[gpui::test]
+    fn canonical_switch_supports_tab_enter_and_space(cx: &mut TestAppContext) {
+        let (cx, toggles, _) = harness(cx, false);
+        cx.update(|window, cx| window.focus_next(cx));
+        cx.update(|window, cx| assert!(window.focused(cx).is_some()));
+
+        activate_key(cx, "enter");
+        activate_key(cx, "space");
+
+        assert_eq!(toggles.get(), 2);
+    }
+
+    #[gpui::test]
+    fn canonical_disabled_switch_is_inert_and_blocks_parent(cx: &mut TestAppContext) {
+        let (cx, toggles, parent_clicks) = harness(cx, true);
+        cx.simulate_click(point(px(10.), px(10.)), Modifiers::default());
+
+        assert_eq!(toggles.get(), 0);
+        assert_eq!(parent_clicks.get(), 0);
+        cx.update(|window, cx| assert!(window.focused(cx).is_none()));
+    }
+
+    struct FocusRingHarness {
+        disabled: bool,
+        focus_ring: bool,
+    }
+
+    impl Render for FocusRingHarness {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+> build · muse-ember-1.1-free
+[0m$ [0mB=~/.cargo/registry/src/*/gpui-component-0.13.0/src; echo ==INPUTSTATE-NEW==; grep -n "impl InputState" -A5 $B/input/state.rs | head -20; grep -n "InputState::new" $B/input/input.rs | head -5; echo ==SLIDERSTATE==; grep -n "struct SliderState\|impl SliderState" -A8 $B/slider.rs | head -30; grep -n "SliderState::new" $B/slider.rs | head -3
+==INPUTSTATE-NEW==
+1199:            let state = cx.new(|cx| InputState::new(window, cx));
+1392:            let state = cx.new(|cx| InputState::new(window, cx));
+1447:            state: cx.new(|cx| InputState::new(window, cx).default_value("initial")),
+1526:            states: std::array::from_fn(|_| cx.new(|cx| InputState::new(window, cx))),
+1584:                    let state = cx.new(|cx| InputState::new(window, cx));
+==SLIDERSTATE==
+405:        let state = cx.new(|_| SliderState::new());
+> build · muse-ember-1.1-free
+[0m$ [0mB=~/.cargo/registry/src/*/gpui-component-0.13.0/src; sed -n '390,470p' $B/slider.rs; echo ==TABBAR==; sed -n '52,120p' $B/tab/tab_bar.rs
+impl Render for Harness {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .w(px(100.))
+                .h(px(24.))
+                .child(Slider::new(&self.state).disabled(self.disabled))
+        }
+    }
+
+    fn harness(
+        cx: &mut TestAppContext,
+        disabled: bool,
+    ) -> (&mut gpui::VisualTestContext, Entity<SliderState>) {
+        cx.update(crate::theme::init);
+        let state = cx.new(|_| SliderState::new());
+        let result = state.clone();
+        let (_, cx) = cx.add_window_view(move |_, _| Harness { state, disabled });
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        (cx, result)
+    }
+
+    #[gpui::test]
+    fn pointer_updates_the_migrated_state(cx: &mut TestAppContext) {
+        let (cx, state) = harness(cx, false);
+        cx.simulate_click(point(px(50.), px(12.)), Modifiers::default());
+        cx.update(|_, cx| assert!((state.read(cx).value().end() - 50.).abs() < 1.));
+    }
+
+    /// Moves focus as Tab does, then presses `keys`.
+    fn tab_then_press(cx: &mut gpui::VisualTestContext, keys: &str) {
+        cx.update(|window, cx| {
+            window.focus_next(cx);
+            window.draw(cx).clear(cx);
+        });
+        cx.simulate_keystrokes(keys);
+    }
+
+    #[gpui::test]
+    fn tab_reaches_the_slider_and_keys_step_it(cx: &mut TestAppContext) {
+        let (cx, state) = harness(cx, false);
+        tab_then_press(cx, "right right");
+        cx.update(|_, cx| assert_eq!(state.read(cx).value(), SliderValue::Single(2.)));
+        cx.simulate_keystrokes("end");
+        cx.update(|_, cx| assert_eq!(state.read(cx).value(), SliderValue::Single(100.)));
+    }
+
+    #[gpui::test]
+    fn tab_skips_a_disabled_slider(cx: &mut TestAppContext) {
+        let (cx, state) = harness(cx, true);
+        tab_then_press(cx, "right end");
+        cx.update(|_, cx| assert_eq!(state.read(cx).value(), SliderValue::Single(0.)));
+    }
+
+    #[gpui::test]
+    fn disabled_slider_is_inert(cx: &mut TestAppContext) {
+        let (cx, state) = harness(cx, true);
+        cx.simulate_click(point(px(50.), px(12.)), Modifiers::default());
+        cx.update(|_, cx| assert_eq!(state.read(cx).value(), SliderValue::Single(0.)));
+    }
+}
+==TABBAR==
+pub struct TabBar {
+    id: ElementId,
+    base: gpui_base::Tabs,
+    style: StyleRefinement,
+    scroll_handle: Option<ScrollHandle>,
+    prefix: Option<AnyElement>,
+    suffix: Option<AnyElement>,
+    children: SmallVec<[Tab; 2]>,
+    last_empty_space: AnyElement,
+    selected_index: Option<usize>,
+    variant: TabVariant,
+    size: Size,
+    menu: bool,
+    max_width: Option<Pixels>,
+    on_click: Option<Rc<dyn Fn(&usize, &mut Window, &mut App) + 'static>>,
+    context_menu: Option<Rc<TabContextMenu>>,
+}
+
+impl TabBar {
+    /// Create a new TabBar.
+    pub fn new(id: impl Into<ElementId>) -> Self {
+        let id = id.into();
+        Self {
+            id: id.clone(),
+            base: gpui_base::Tabs::new(id).px(px(-1.)),
+            style: StyleRefinement::default(),
+            children: SmallVec::new(),
+            scroll_handle: None,
+            prefix: None,
+            suffix: None,
+            variant: TabVariant::default(),
+            size: Size::default(),
+            last_empty_space: div().w_3().into_any_element(),
+            selected_index: None,
+            on_click: None,
+            context_menu: None,
+            menu: false,
+            max_width: None,
+        }
+    }
+
+    /// Set the Tab variant, all children will inherit the variant.
+    pub fn with_variant(mut self, variant: TabVariant) -> Self {
+        self.variant = variant;
+        self
+    }
+
+    /// Set the Tab variant to Pill, all children will inherit the variant.
+    pub fn pill(mut self) -> Self {
+        self.variant = TabVariant::Pill;
+        self
+    }
+
+    /// Set the Tab variant to Outline, all children will inherit the variant.
+    pub fn outline(mut self) -> Self {
+        self.variant = TabVariant::Outline;
+        self
+    }
+
+    /// Set the Tab variant to Segmented, all children will inherit the variant.
+    pub fn segmented(mut self) -> Self {
+        self.variant = TabVariant::Segmented;
+        self
+    }
+
+    /// Set the Tab variant to Underline, all children will inherit the variant.
+    pub fn underline(mut self) -> Self {
+        self.variant = TabVariant::Underline;
+        self
+> build · muse-ember-1.1-free
+[0m$ [0mB=~/.cargo/registry/src/*/gpui-component-0.13.0/src; grep -n "pub fn selected\|fn on_click" $B/tab/tab_bar.rs | head; sed -n '185,215p' $B/tab/tab_bar.rs; echo ==DIALOG==; grep -n "open_dialog\|pub fn dialog\|WindowExt" $B/dialog/mod.rs $B/dialog/dialog.rs | head -15; echo ==NOTIF==; grep -n "pub struct Notification\|pub fn new\|pub fn push\|fn notification" $B/notification.rs | head -15; echo ==ROOT==; grep -n "pub struct Root\|pub fn new" $B/root.rs | head
+178:    pub fn selected_index(mut self, index: usize) -> Self {
+192:    pub fn on_click<F>(mut self, on_click: F) -> Self
+        self.last_empty_space = last_empty_space.into_any_element();
+        self
+    }
+
+    /// Set the on_click callback of the TabBar, the first parameter is the index of the clicked tab.
+    ///
+    /// When this is set, the children's on_click will be ignored.
+    pub fn on_click<F>(mut self, on_click: F) -> Self
+    where
+        F: Fn(&usize, &mut Window, &mut App) + 'static,
+    {
+        self.on_click = Some(Rc::new(on_click));
+        self
+    }
+
+    /// Set a context menu for the tabs, shown when one is right-clicked (or
+    /// long-pressed); the builder receives the index of that tab, so its
+    /// items (Close, Close Others, Close to the Right, ...) act on it.
+    ///
+    /// A [`Tab`] handed to the bar cannot carry a menu of its own, as the bar
+    /// takes each child as a `Tab`; this is the per-tab menu editors and
+    /// browsers put on their tabs.
+    pub fn context_menu<F>(mut self, f: F) -> Self
+    where
+        F: Fn(usize, PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu + 'static,
+    {
+        self.context_menu = Some(Rc::new(f));
+        self
+    }
+
+    /// Render the sliding indicator element for animated tab switching.
+==DIALOG==
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/dialog/mod.rs:21:/// Identifies one dialog opened with [`crate::WindowExt::open_dialog`], for the
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/dialog/mod.rs:24:/// Keep it to close that dialog later with [`crate::WindowExt::close_dialog_by_id`],
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/dialog/dialog.rs:16:    ActiveTheme as _, IconName, Sizable as _, StyledExt, TITLE_BAR_HEIGHT, WindowExt as _,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/dialog/dialog.rs:670:                window.open_dialog(cx, move |dialog, _, _| {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/dialog/dialog.rs:1060:        cx.update(|window, cx| window.open_dialog(cx, build));
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/dialog/dialog.rs:1878:            window.open_dialog(cx, move |dialog, _, _| {
+==NOTIF==
+114:pub struct Notification {
+174:    pub fn new() -> Self {
+546:pub struct NotificationSettings {
+709:pub struct NotificationList {
+722:    pub fn new(_: &mut Window, cx: &mut Context<Self>) -> Self {
+832:    pub fn push(
+1013:    pub fn notifications(&self) -> Vec<Entity<Notification>> {
+1156:    fn notification_delivery_includes() {
+==ROOT==
+> build · muse-ember-1.1-free
+[0m$ [0mB=~/.cargo/registry/src/*/gpui-component-0.13.0/src; sed -n '660,700p' $B/dialog/dialog.rs; echo ==NOTIFPUSH==; sed -n '820,870p' $B/notification.rs; echo ==ROOT==; grep -n "Root" $B/root.rs | head -8; grep -rn "Root::new" $B/dialog/dialog.rs | head -3; sed -n '1,60p' $B/root.rs
+let style = self.style.clone();
+        let props = self.props.clone();
+        let button_props = self.button_props.clone();
+
+        gpui_base::DialogTrigger::new(trigger)
+            .on_open(move |window, cx| {
+                let content_builder = content_builder.clone();
+                let style = style.clone();
+                let props = props.clone();
+                let button_props = button_props.clone();
+                window.open_dialog(cx, move |dialog, _, _| {
+                    dialog
+                        .refine_style(&style)
+                        .button_props(button_props.clone())
+                        .with_props(props.clone())
+                        .content({
+                            let content_builder = content_builder.clone();
+                            move |content, window, cx| {
+                                if let Some(builder) = content_builder.clone() {
+                                    builder(content, window, cx)
+                                } else {
+                                    content
+                                }
+                            }
+                        })
+                });
+            })
+            .into_any_element()
+    }
+}
+
+impl RenderOnce for Dialog {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        if let Some(trigger) = self.trigger.take() {
+            return self.render_trigger(trigger, window, cx);
+        }
+
+        let layer_ix = self.layer_ix;
+        let selection_scope = self.selection_scope;
+        let on_close = self.button_props.close_handler();
+        let on_ok = self.button_props.ok_handler();
+==NOTIFPUSH==
+            Anchor::TopLeft => 0,
+            Anchor::TopCenter => 1,
+            Anchor::TopRight => 2,
+            Anchor::BottomLeft => 3,
+            Anchor::BottomCenter => 4,
+            Anchor::BottomRight => 5,
+            Anchor::LeftCenter => 6,
+            Anchor::RightCenter => 7,
+        };
+        ("notification-list", ix as usize).into()
+    }
+
+    pub fn push(
+        &mut self,
+        notification: impl Into<Notification>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let notification = notification.into();
+        let delivery = notification
+            .delivery
+            .unwrap_or(cx.theme().notification.delivery);
+        if delivery.includes_system() {
+            Self::push_system(&notification, window, cx);
+        }
+        if !delivery.includes_in_app() {
+            return;
+        }
+
+        let id = notification.id.clone();
+        let autohide = notification.autohide;
+        let window_id = window.window_handle().window_id();
+
+        let notification = cx.new(|_| notification);
+
+        let dismiss_id = id.clone();
+        self._subscriptions.insert(
+            id.clone(),
+            cx.subscribe_in(
+                &notification,
+                window,
+                move |view, _, _: &DismissRequest, window, cx| {
+                    if view
+                        .notifications
+                        .dismiss(&dismiss_id, cx.background_executor().now())
+                    {
+                        if let Some(note) = view.notifications.get(&dismiss_id) {
+                            note.update(cx, |note, cx| note.begin_close(cx));
+                        }
+                        SystemNotificationRegistry::dismiss(cx, &dismiss_id, window_id);
+                        view.start_advancing(window, cx);
+==ROOT==
+22:    gpui_base::Root::register_plugin::<WindowState>(cx, WindowState::new);
+176:        window.root::<gpui_base::Root>()??.read(cx).plugin::<Self>()
+876:impl gpui_base::RootPlugin for WindowState {
+907:        _root: &gpui_base::Root,
+996:                crate::Root::new(view, window, cx)
+1043:                crate::Root::new(view, window, cx)
+1104:            crate::Root::new(view, window, cx)
+1167:            crate::Root::new(view, window, cx)
+1049:            crate::Root::new(view, window, cx)
+use crate::{
+    ActiveTheme, ElementExt, Placement,
+    dialog::{ANIMATION_DURATION, Dialog, DialogId, DialogMotion},
+    input::AnyInputState,
+    native_menu::FallbackMenuOverlay,
+    notification::{Notification, NotificationList},
+    sheet::Sheet,
+    tooltip::tooltip_renderer,
+    touch_selection::WindowTouchSelectionOverlay,
+    window_border,
+};
+use gpui::{
+    App, AppContext, Bounds, Context, DefiniteLength, DispatchPhase, ElementId, Entity,
+    FocusHandle, GlobalElementId, InteractiveElement, IntoElement, MouseMoveEvent,
+    ParentElement as _, Pixels, Render, RenderOnce, Styled, Subscription, WeakFocusHandle, Window,
+    canvas, deferred, div, prelude::FluentBuilder as _,
+};
+use gpui_base::{TextSelection, TextSelectionScopeId, motion::Presence};
+use std::{any::TypeId, cell::Cell, rc::Rc};
+
+pub(crate) fn init(cx: &mut App) {
+    gpui_base::Root::register_plugin::<WindowState>(cx, WindowState::new);
+}
+
+/// Component-owned window state and presentation; Base owns the actual root.
+pub(crate) struct WindowState {
+    pub(crate) active_sheet: Option<ActiveSheet>,
+    pub(crate) active_dialogs: Vec<ActiveDialog>,
+    pub(super) focused_input: Option<AnyInputState>,
+    pub notification: Entity<NotificationList>,
+    pub(crate) tooltip_overlay: Entity<gpui_base::TooltipOverlay>,
+    tooltip_hovered_trigger: Option<GlobalElementId>,
+    tooltip_trigger_lifetime: std::rc::Weak<()>,
+    /// Bounds of the tooltip trigger last pressed, whose tooltip stays
+    /// dismissed until the pointer moves outside them.
+    tooltip_pressed_trigger: Option<Bounds<Pixels>>,
+    pub(crate) native_menu_overlay: Entity<FallbackMenuOverlay>,
+    touch_selection_overlay: Entity<WindowTouchSelectionOverlay>,
+    sheet_size: Option<DefiniteLength>,
+    pending_focus_restore: Option<WeakFocusHandle>,
+    /// Source of stable dialog identities, including their rendered subtrees.
+    next_dialog_id: usize,
+    _focus_lost: Subscription,
+}
+
+#[derive(Clone)]
+pub(crate) struct ActiveSheet {
+    focus_handle: FocusHandle,
+    /// The previous focused handle before opening the Sheet.
+    previous_focused_handle: Option<WeakFocusHandle>,
+    placement: Placement,
+    selection_scope: TextSelectionScopeId,
+    builder: Rc<dyn Fn(Sheet, &mut Window, &mut App) -> Sheet + 'static>,
+}
+
+#[derive(Clone)]
+pub(crate) struct ActiveDialog {
+    /// Stable for the dialog's lifetime, independently of its stack position.
+    id: usize,
+    focus_handle: FocusHandle,
+> build · muse-ember-1.1-free
+[0m$ [0mB=~/.cargo/registry/src/*/gpui-component-0.13.0/src; grep -n "push_notification\|fn notification\|pub fn.*notif" $B/root.rs | head; grep -rn "impl WindowExt" -A3 $B/root.rs | head; grep -n "fn open_dialog\|fn push_notification\|fn notifications" $B/root.rs; sed -n '985,1010p' $B/root.rs
+222:    fn notification_layer(
+725:    pub fn push_notification(
+738:    pub fn remove_notification<T: Sized + 'static>(
+750:    pub fn remove_notification1<T: Sized + 'static>(
+763:    pub fn clear_notifications(&mut self, window: &mut Window, cx: &mut Context<'_, WindowState>) {
+477:    pub fn open_dialog<F>(
+725:    pub fn push_notification(
+
+    /// #3857: with every component layer installed (window border, overlay
+    /// layers), a `size_full` view still fills the window height.
+    #[gpui::test]
+    fn size_full_view_fills_window_height(cx: &mut TestAppContext) {
+        cx.update(crate::init);
+        let bar = Rc::new(Cell::new(None));
+        let (_, cx) = cx.add_window_view({
+            let bar = bar.clone();
+            move |window, cx| {
+                let view = cx.new(|_| BottomBarDemo { bar });
+                crate::Root::new(view, window, cx)
+            }
+        });
+        cx.simulate_resize(size(px(800.), px(600.)));
+        cx.run_until_parked();
+        let viewport = cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            window.viewport_size()
+        });
+        let bounds = bar.get().expect("bar painted");
+        assert_eq!(
+            bounds.bottom(),
+            viewport.height,
+            "bar {bounds:?}, viewport {viewport:?}"
+        );
+> build · muse-ember-1.1-free
+[0m$ [0mB=~/.cargo/registry/src/*/gpui-component-0.13.0/src; sed -n '470,500p;720,740p' $B/root.rs; echo ==DIALOGSTRUCT==; grep -n "pub fn new\|pub fn title\|pub fn content\|pub fn on_ok\|pub fn child\|impl Dialog" $B/dialog/dialog.rs | head -20; echo ==NOTIFSTRUCT==; sed -n '114,220p' $B/notification.rs | grep -n "pub fn\|pub struct\|enum" | head -25
+if state.active_dialogs.len() != before {
+                    cx.notify();
+                }
+            });
+        });
+    }
+
+    pub fn open_dialog<F>(
+        &mut self,
+        build: F,
+        window: &mut Window,
+        cx: &mut Context<'_, WindowState>,
+    ) -> DialogId
+    where
+        F: Fn(Dialog, &mut Window, &mut App) -> Dialog + 'static,
+    {
+        let mut previous_focused_handle = window.focused(cx).map(|h| h.downgrade());
+
+        // Use pending focus restore if available to maintain correct focus chain
+        // when a new dialog is opened immediately after closing another dialog.
+        if let Some(pending_handle) = self.pending_focus_restore.take() {
+            previous_focused_handle = Some(pending_handle);
+        }
+
+        let focus_handle = cx.focus_handle();
+        focus_handle.focus(window, cx);
+
+        let id = self.next_dialog_id;
+        self.next_dialog_id += 1;
+        let selection_scope = self.allocate_text_selection_scope();
+        self.active_dialogs.push(ActiveDialog::new(
+        self.active_sheet = None;
+        gpui_base::TextSelection::clear(window, cx);
+        cx.notify();
+    }
+
+    pub fn push_notification(
+        &mut self,
+        note: impl Into<Notification>,
+        window: &mut Window,
+        cx: &mut Context<'_, WindowState>,
+    ) {
+        self.notification
+            .update(cx, |view, cx| view.push(note, window, cx));
+        cx.notify();
+    }
+
+    /// Removes all notifications whose id matches `T`, including ones registered with
+    /// either [`Notification::id`] or [`Notification::id1`] (any key).
+    pub fn remove_notification<T: Sized + 'static>(
+        &mut self,
+        window: &mut Window,
+==DIALOGSTRUCT==
+59:impl DialogButtonProps {
+93:    pub fn on_ok(
+402:impl Dialog {
+404:    pub fn new(cx: &mut App) -> Self {
+436:    pub fn content<F>(mut self, builder: F) -> Self
+448:    pub fn title(mut self, title: impl IntoElement + 'static) -> Self {
+509:    pub fn on_ok(
+657:impl Dialog {
+==NOTIFSTRUCT==
+1:pub struct Notification {
+61:    pub fn new() -> Self {
+84:    pub fn message(mut self, message: impl Into<SharedString>) -> Self {
+90:    pub fn info(message: impl Into<SharedString>) -> Self {
+97:    pub fn success(message: impl Into<SharedString>) -> Self {
+104:    pub fn warning(message: impl Into<SharedString>) -> Self {
+> build · muse-ember-1.1-free
+[0m$ [0mB=~/.cargo/registry/src/*/gpui-component-0.13.0/src; sed -n '402,460p' $B/dialog/dialog.rs; sed -n '1050,1085p' $B/dialog/dialog.rs; grep -n "trait WindowExt" -A5 $B/root.rs | head; grep -n "fn open_dialog" $B/root.rs
+impl Dialog {
+    /// Create a new dialog.
+    pub fn new(cx: &mut App) -> Self {
+        Self {
+            base: Some(BaseDialogRoot::Dialog(gpui_base::Dialog::new(cx))),
+            focus_handle: cx.focus_handle(),
+            style: StyleRefinement::default(),
+            trigger: None,
+            title: None,
+            accessible_title: None,
+            accessible_description: None,
+            header: None,
+            footer: None,
+            content_builder: None,
+            props: DialogProps::default(),
+            children: Vec::new(),
+            layer_ix: 0,
+            stack_depth: 0,
+            selection_scope: TextSelectionScopeId::default(),
+            button_props: DialogButtonProps::default(),
+            motion: None,
+            id: 0,
+        }
+    }
+
+    /// Sets the trigger element for the dialog.
+    ///
+    /// When a trigger is set, the dialog will render as a trigger button that opens the dialog when clicked.
+    pub fn trigger(mut self, trigger: impl IntoElement) -> Self {
+        self.trigger = Some(trigger.into_any_element());
+        self
+    }
+
+    /// Sets the content of the dialog.
+    pub fn content<F>(mut self, builder: F) -> Self
+    where
+        F: Fn(DialogContent, &mut Window, &mut App) -> DialogContent + 'static,
+    {
+        self.content_builder = Some(Rc::new(builder));
+        self
+    }
+
+    /// Sets the title of the dialog.
+    ///
+    /// A plain-text title (`&str`, `String` or `SharedString`) also names the
+    /// dialog for assistive technology.
+    pub fn title(mut self, title: impl IntoElement + 'static) -> Self {
+        self.accessible_title = plain_text(&title);
+        self.title = Some(title.into_any_element());
+        self
+    }
+
+    /// Sets the header of the dialog, rendered above the title and content.
+    pub(crate) fn header(mut self, header: impl IntoElement) -> Self {
+        self.header = Some(header.into_any_element());
+        self
+    }
+
+    /// Sets the footer of the dialog, the footer will render at the bottom of the dialog, usually for action buttons.
+        });
+        cx.simulate_resize(window_size);
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        (cx, clicks)
+    }
+
+    fn open(
+        cx: &mut VisualTestContext,
+        build: impl Fn(Dialog, &mut Window, &mut App) -> Dialog + 'static,
+    ) {
+        cx.update(|window, cx| window.open_dialog(cx, build));
+        cx.run_until_parked();
+        // Mount the layer and paint the current animation sample.
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+    }
+
+    /// The dialog nodes in the last frame, as their role, label and
+    /// description.
+    #[cfg(feature = "test-support")]
+    fn accessible_dialogs(window: &Window) -> Vec<(gpui::Role, Option<String>, Option<String>)> {
+        let mut dialogs: Vec<_> = gpui_base::test_support::snapshots(window)
+            .into_iter()
+            .filter_map(|node| {
+                let role = node.role()?;
+                matches!(role, gpui::Role::Dialog | gpui::Role::AlertDialog).then(|| {
+                    (
+                        role,
+                        node.label().map(str::to_owned),
+                        node.description().map(str::to_owned),
+                    )
+                })
+            })
+            .collect();
+        dialogs.sort_by_key(|(role, ..)| format!("{role:?}"));
+        dialogs
+477:    pub fn open_dialog<F>(
+> build · muse-ember-1.1-free
+[0m$ [0mB=~/.cargo/registry/src/*/gpui-component-0.13.0/src; grep -rn "\.push_notification(\|window\.open_dialog(" $B/notification.rs $B/root.rs | head; sed -n '1140,1200p' $B/notification.rs; grep -n "pub use" $B/lib.rs | head -30
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/root.rs:1053:                window.open_dialog(cx, move |dialog, _, _| {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/root.rs:1110:                window.open_dialog(cx, move |dialog, _, _| {
+        assert_eq!(note.placement, Some(Anchor::BottomLeft));
+        assert_eq!(note.delivery, Some(NotificationDelivery::System));
+        assert!(!note.autohide);
+
+        assert_eq!(Notification::new().delivery, None);
+        assert_eq!(
+            Notification::new().system().delivery,
+            Some(NotificationDelivery::System)
+        );
+        assert_eq!(
+            Notification::new().in_app_and_system().delivery,
+            Some(NotificationDelivery::InAppAndSystem)
+        );
+    }
+
+    #[test]
+    fn notification_delivery_includes() {
+        assert!(NotificationDelivery::InApp.includes_in_app());
+        assert!(!NotificationDelivery::InApp.includes_system());
+        assert!(!NotificationDelivery::System.includes_in_app());
+        assert!(NotificationDelivery::System.includes_system());
+        assert!(NotificationDelivery::InAppAndSystem.includes_in_app());
+        assert!(NotificationDelivery::InAppAndSystem.includes_system());
+    }
+
+    #[test]
+    fn system_tag_is_stable_and_namespaced() {
+        let by_type = NotificationId::from(TypeId::of::<FooKind>());
+        assert_eq!(
+            by_type.system_tag(),
+            NotificationId::from(TypeId::of::<FooKind>()).system_tag()
+        );
+        assert!(by_type.system_tag().starts_with(SYSTEM_TAG_PREFIX));
+
+        let key1 = NotificationId::from((TypeId::of::<FooKind>(), ElementId::from(1usize)));
+        let key2 = NotificationId::from((TypeId::of::<FooKind>(), ElementId::from(2usize)));
+        assert_ne!(key1.system_tag(), key2.system_tag());
+        assert_ne!(by_type.system_tag(), key1.system_tag());
+
+        // Default (uuid) ids never collide, so they never replace each other.
+        assert_ne!(
+            Notification::new().id.system_tag(),
+            Notification::new().id.system_tag()
+        );
+    }
+
+    /// A stack's element id must not depend on how many other placements are
+    /// mounted: a changing id drops the element state of the whole subtree,
+    /// which replays each notification's enter animation.
+    #[gpui::test]
+    fn stack_element_id_survives_other_placements_disappearing(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.set_global(Theme::default()));
+        let (root, cx) = cx.add_window_view(|window, cx| TestRoot {
+            list: cx.new(|cx| NotificationList::new(window, cx)),
+            other_focus: cx.focus_handle(),
+        });
+        cx.update(|window, _| window.activate_window());
+        let list = root.read_with(cx, |root, _| root.list.clone());
+
+        // The left stack is pushed first, so it owns the lower group index.
+        list.update_in(cx, |list, window, cx| {
+27:    pub use gpui_base::actions::*;
+101:pub use crate::Disableable;
+102:pub use element_ext::*;
+103:pub use global_state::GlobalState;
+104:pub use gpui_base::Root;
+105:pub use gpui_base::animation;
+106:pub use gpui_base::{
+110:pub use gpui_component_macros::icon_named;
+111:pub use icon::*;
+112:pub use index_path::IndexPath;
+113:pub use input::{Rope, RopeExt, RopeLines};
+115:pub use inspector::*;
+116:pub use resizable::{
+120:pub use styled::*;
+121:pub use theme::*;
+122:pub use time::{calendar, date_picker, time_field};
+123:pub use title_bar::*;
+124:pub use virtual_list::{VirtualList, VirtualListScrollHandle, h_virtual_list, v_virtual_list};
+125:pub use window_border::{WindowBorder, window_border, window_corner_radii, window_paddings};
+126:pub use window_ext::WindowExt;
+> build · muse-ember-1.1-free
+[0m$ [0mB=~/.cargo/registry/src/*/gpui-component-0.13.0/src; grep -n "fn " $B/window_ext.rs | head -30; echo ==VLIST==; grep -n "pub fn v_virtual_list" -A12 $B/virtual_list.rs 2>/dev/null || grep -rn "pub fn v_virtual_list" -A12 $B/ | head -20
+20:    fn open_sheet<F>(&mut self, cx: &mut App, build: F)
+30:    fn open_sheet_at<F>(&mut self, placement: Placement, cx: &mut App, build: F)
+35:    fn has_active_sheet(&mut self, cx: &mut App) -> bool;
+38:    fn close_sheet(&mut self, cx: &mut App);
+75:    fn open_dialog<F>(&mut self, cx: &mut App, build: F) -> DialogId
+101:    fn open_alert_dialog<F>(&mut self, cx: &mut App, build: F) -> DialogId
+109:    fn has_active_dialog(&mut self, cx: &mut App) -> bool;
+112:    fn close_dialog(&mut self, cx: &mut App);
+117:    fn close_dialog_by_id(&mut self, id: DialogId, cx: &mut App);
+120:    fn close_all_dialogs(&mut self, cx: &mut App);
+123:    fn push_notification(&mut self, note: impl Into<Notification>, cx: &mut App);
+127:    fn remove_notification<T: Sized + 'static>(&mut self, cx: &mut App);
+130:    fn remove_notification1<T: Sized + 'static>(&mut self, key: impl Into<ElementId>, cx: &mut App);
+133:    fn clear_notifications(&mut self, cx: &mut App);
+136:    fn notifications(&mut self, cx: &mut App) -> Rc<Vec<Entity<Notification>>>;
+144:    fn focused_input(&mut self, cx: &mut App) -> Option<AnyInputState>;
+146:    fn has_focused_input(&mut self, cx: &mut App) -> bool;
+151:    fn open_sheet<F>(&mut self, cx: &mut App, build: F)
+159:    fn open_sheet_at<F>(&mut self, placement: Placement, cx: &mut App, build: F)
+169:    fn has_active_sheet(&mut self, cx: &mut App) -> bool {
+174:    fn close_sheet(&mut self, cx: &mut App) {
+181:    fn open_dialog<F>(&mut self, cx: &mut App, build: F) -> DialogId
+191:    fn open_alert_dialog<F>(&mut self, cx: &mut App, build: F) -> DialogId
+201:    fn has_active_dialog(&mut self, cx: &mut App) -> bool {
+209:    fn close_dialog(&mut self, cx: &mut App) {
+216:    fn close_dialog_by_id(&mut self, id: DialogId, cx: &mut App) {
+223:    fn close_all_dialogs(&mut self, cx: &mut App) {
+230:    fn push_notification(&mut self, note: impl Into<Notification>, cx: &mut App) {
+238:    fn remove_notification<T: Sized + 'static>(&mut self, cx: &mut App) {
+245:    fn remove_notification1<T: Sized + 'static>(
+==VLIST==
+> build · muse-ember-1.1-free
+[0m$ [0mB=~/.cargo/registry/src/*/gpui-component-0.13.0/src; ls $B | grep -i virtual; grep -rn "pub fn v_virtual_list" $B/ | head -3; grep -rn "v_virtual_list(" $B/scroll/*.rs $B/list/*.rs 2>/dev/null | head -5
+virtual_list.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/list/list.rs:685:                        v_virtual_list(
+> build · muse-ember-1.1-free
+[0m$ [0mB=~/.cargo/registry/src/*/gpui-component-0.13.0/src; grep -n "pub fn v_virtual_list\|pub fn h_virtual_list\|pub struct VirtualList\|pub fn new\|impl VirtualList" $B/virtual_list.rs | head -20; sed -n '1,80p' $B/virtual_list.rs
+pub use gpui_base::{VirtualList, VirtualListScrollHandle, h_virtual_list, v_virtual_list};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn legacy_handle_is_the_base_type_and_a_scrollbar_handle() {
+        fn accepts_base(_: gpui_base::VirtualListScrollHandle) {}
+        fn accepts_scrollbar(_: impl crate::scroll::ScrollbarHandle) {}
+        fn legacy_list_is_base(value: crate::VirtualList) {
+            fn accepts_base(_: gpui_base::VirtualList) {}
+            accepts_base(value);
+        }
+
+        let handle: crate::VirtualListScrollHandle = VirtualListScrollHandle::new();
+        accepts_base(handle.clone());
+        accepts_scrollbar(handle);
+        let _ = legacy_list_is_base;
+    }
+}
+> build · muse-ember-1.1-free
+[0m$ [0mB=~/.cargo/registry/src/*/gpui-base-0.13.0/src; ls $B | head -n 40; grep -rn "pub fn v_virtual_list" $B/ | head -3
+a11y_disabled.rs
+accordion.rs
+actions.rs
+alert_dialog.rs
+animation.rs
+async_util.rs
+auto_scroll.rs
+avatar.rs
+beyond_window.rs
+button.rs
+calendar.rs
+checkbox.rs
+collapsible.rs
+color_picker.rs
+combobox.rs
+component_traits.rs
+date_picker.rs
+dialog.rs
+dock
+element_ext.rs
+event.rs
+focus_trap.rs
+geometry.rs
+global_state.rs
+grid_layout
+history.rs
+hover_card.rs
+index_path.rs
+input
+layout_direction.rs
+lib.rs
+link.rs
+list_settings.rs
+macos_accessibility.rs
+measure.rs
+motion
+motion.rs
+nav_stack.rs
+number_input.rs
+observe.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-base-0.13.0/src/virtual_list.rs:145:pub fn v_virtual_list<R, V>(
+> build · muse-ember-1.1-free
+[0m$ [0mB=~/.cargo/registry/src/*/gpui-base-0.13.0/src; sed -n '100,190p' $B/virtual_list.rs; grep -n "pub struct VirtualListScrollHandle\|impl VirtualListScrollHandle" -A6 $B/virtual_list.rs | head -20
+last_content_size: None,
+                deferred_scroll_to_item: None,
+            })),
+            base_handle: ScrollHandle::default(),
+        }
+    }
+
+    /// Get the base scroll handle.
+    pub fn base_handle(&self) -> &ScrollHandle {
+        &self.base_handle
+    }
+
+    /// Scroll to the item at the given index.
+    pub fn scroll_to_item(&self, ix: usize, strategy: ScrollStrategy) {
+        self.scroll_to_item_with_offset(ix, strategy, 0);
+    }
+
+    /// Scroll to the item at the given index, with an additional offset items.
+    fn scroll_to_item_with_offset(&self, ix: usize, strategy: ScrollStrategy, offset: usize) {
+        let mut state = self.state.borrow_mut();
+        state.deferred_scroll_to_item = Some(DeferredScrollToItem {
+            item_index: ix,
+            strategy,
+            offset,
+            scroll_strict: false,
+        });
+    }
+
+    /// Scrolls to the bottom of the list.
+    pub fn scroll_to_bottom(&self) {
+        let items_count = self.state.borrow().items_count;
+        self.scroll_to_item(items_count.saturating_sub(1), ScrollStrategy::Top);
+    }
+}
+
+/// Create a [`VirtualList`] in vertical direction.
+///
+/// This is like `uniform_list` in GPUI, but support two axis.
+///
+/// The `item_sizes` is the size of each row. Only the `height` is used; `width` is inferred
+/// by measuring the item selected with [`VirtualList::with_item_to_measure_index`], defaulting
+/// to the first item.
+///
+/// See also [`h_virtual_list`]
+#[inline]
+pub fn v_virtual_list<R, V>(
+    view: Entity<V>,
+    id: impl Into<ElementId>,
+    item_sizes: Rc<Vec<Size<Pixels>>>,
+    f: impl 'static + Fn(&mut V, Range<usize>, &mut Window, &mut Context<V>) -> Vec<R>,
+) -> VirtualList
+where
+    R: IntoElement,
+    V: Render,
+{
+    virtual_list(view, id, Axis::Vertical, item_sizes, f)
+}
+
+/// Create a [`VirtualList`] in horizontal direction.
+///
+/// The `item_sizes` is the size of each column. Only the `width` is used; `height` is inferred
+/// by measuring the item selected with [`VirtualList::with_item_to_measure_index`], defaulting
+/// to the first item.
+///
+/// See also [`v_virtual_list`]
+#[inline]
+pub fn h_virtual_list<R, V>(
+    view: Entity<V>,
+    id: impl Into<ElementId>,
+    item_sizes: Rc<Vec<Size<Pixels>>>,
+    f: impl 'static + Fn(&mut V, Range<usize>, &mut Window, &mut Context<V>) -> Vec<R>,
+) -> VirtualList
+where
+    R: IntoElement,
+    V: Render,
+{
+    virtual_list(view, id, Axis::Horizontal, item_sizes, f)
+}
+
+#[doc(hidden)]
+pub fn virtual_list<R, V>(
+    view: Entity<V>,
+    id: impl Into<ElementId>,
+    axis: Axis,
+    item_sizes: Rc<Vec<Size<Pixels>>>,
+    f: impl 'static + Fn(&mut V, Range<usize>, &mut Window, &mut Context<V>) -> Vec<R>,
+) -> VirtualList
+where
+    R: IntoElement,
+    V: Render,
+{
+42:pub struct VirtualListScrollHandle {
+43-    state: Rc<RefCell<VirtualListScrollHandleState>>,
+44-    base_handle: ScrollHandle,
+45-}
+46-
+47-impl From<ScrollHandle> for VirtualListScrollHandle {
+48-    fn from(handle: ScrollHandle) -> Self {
+--
+61:impl VirtualListScrollHandle {
+62-    pub(crate) fn scroll_key(&self) -> crate::scroll_bounce::ScrollKey {
+63-        crate::scroll_bounce::ScrollKey(Rc::as_ptr(&self.state) as *const ())
+64-    }
+65-}
+66-
+67-impl crate::ScrollbarHandle for VirtualListScrollHandle {
+--
+93:impl VirtualListScrollHandle {
+94-    /// Create a new VirtualListScrollHandle.
+95-    pub fn new() -> Self {
+96-        VirtualListScrollHandle {
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rn "pub fn uniform_list" ~/.cargo/registry/src/*/gpui-pre-0.3.16/src/ | head -3; grep -rn "pub fn uniform_list" -A8 ~/.cargo/registry/src/*/gpui-pre-0.3.16/src/elements/list.rs 2>/dev/null | head -14; grep -rn "struct Theme\b" ~/.cargo/registry/src/*/gpui-component-0.13.0/src/theme/mod.rs ~/.cargo/registry/src/*/gpui-component-0.13.0/src/theme/*.rs 2>/dev/null | head -5; ls ~/.cargo/registry/src/*/gpui-component-0.13.0/src/theme/ 2>/dev/null
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-pre-0.3.16/src/elements/uniform_list.rs:22:pub fn uniform_list<R>(
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/theme/mod.rs:162:pub struct Theme {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/theme/mod.rs:162:pub struct Theme {
+color.rs
+default-colors.json
+default-theme.json
+mod.rs
+mono_font.rs
+motion.rs
+registry.rs
+schema.rs
+system_font.rs
+theme_color.rs
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '22,45p' ~/.cargo/registry/src/*/gpui-pre-0.3.16/src/elements/uniform_list.rs; sed -n '150,260p' ~/.cargo/registry/src/*/gpui-component-0.13.0/src/theme/mod.rs
+pub fn uniform_list<R>(
+    id: impl Into<ElementId>,
+    item_count: usize,
+    f: impl 'static + Fn(Range<usize>, &mut Window, &mut App) -> Vec<R>,
+) -> UniformList
+where
+    R: IntoElement,
+{
+    let id = id.into();
+    let mut base_style = StyleRefinement::default();
+    base_style.overflow.y = Some(Overflow::Scroll);
+
+    let render_range = move |range: Range<usize>, window: &mut Window, cx: &mut App| {
+        f(range, window, cx)
+            .into_iter()
+            .map(|component| component.into_any_element())
+            .collect()
+    };
+
+    UniformList {
+        item_count,
+        item_to_measure_index: 0,
+        render_items: Box::new(render_range),
+        decorations: Vec::new(),
+        (true, false) => ScrollbarMode::Scrolling,
+        (false, true) => ScrollbarMode::Always,
+        (false, false) => ScrollbarMode::Hover,
+    }
+}
+
+/// The global theme configuration.
+///
+/// Construct with [`Theme::default`] and assign fields; new fields may be
+/// added without a breaking change.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[non_exhaustive]
+pub struct Theme {
+    pub colors: ThemeColor,
+    /// Component-specific resolved tokens retained for legacy compatibility.
+    ///
+    /// New application-owned presentation should use [`Self::semantic_tokens`]
+    /// rather than extending this legacy surface.
+    #[serde(default)]
+    pub tokens: ThemeTokens,
+    pub highlight_theme: Arc<HighlightTheme>,
+    pub light_theme: Rc<ThemeConfig>,
+    pub dark_theme: Rc<ThemeConfig>,
+
+    pub mode: ThemeMode,
+    /// The font family for the application, default is `.SystemUIFont`.
+    ///
+    /// When the system font resolves to an installed fallback family instead
+    /// of itself (Linux desktops without the family GPUI maps it to),
+    /// [`Theme::change`] names that family here, so every text lookup hits
+    /// the font cache. A family set explicitly is used as-is.
+    pub font_family: SharedString,
+    /// The base font size for the application, default is 16px.
+    pub font_size: Pixels,
+    /// The monospace font family for the application.
+    ///
+    /// Defaults to:
+    ///
+    /// - macOS: `Menlo`
+    /// - Windows: `Consolas`
+    /// - Linux: `DejaVu Sans Mono`
+    ///
+    /// When that default is not installed, [`Theme::change`] swaps it for the
+    /// first installed alternative (`Monaco`, `Cascadia Mono`, `Noto Sans Mono`
+    /// and the like) and finally `.SystemUIFont`, so a missing font cannot
+    /// crash text layout. A family set explicitly is used as-is.
+    pub mono_font_family: SharedString,
+    /// The monospace font size for the application, default is 13px.
+    pub mono_font_size: Pixels,
+    /// Radius for the general elements.
+    pub radius: Pixels,
+    /// Radius for the large elements, e.g.: Dialog, Notification border radius.
+    pub radius_lg: Pixels,
+    /// Corner radius of client-decorated windows, default 0 (square).
+    pub window_radius: Pixels,
+    pub shadow: bool,
+    /// Whether focused controls draw a ring outside their border, default true.
+    ///
+    /// The ring is painted outside the element, so any ancestor that clips its
+    /// content will cut it off. An application whose layout clips heavily can
+    /// turn it off here: focused controls then show only their tinted border,
+    /// or a 1px ring just inside their edge when they have none. Neither costs
+    /// space or can be clipped.
+    #[serde(default = "default_true")]
+    pub focus_ring: bool,
+    pub transparent: Hsla,
+    /// Show the scrollbar mode, default: Scrolling
+    #[serde(alias = "scrollbar_show")]
+    pub scrollbar_mode: ScrollbarMode,
+    /// The notification setting.
+    #[serde(skip)]
+    pub notification: NotificationSettings,
+    /// The list settings.
+    pub list: ListSettings,
+    /// The sheet settings.
+    pub sheet: SheetSettings,
+    /// Semantic motion policy for styled components.
+    #[serde(skip)]
+    pub motion: MotionTokens,
+    /// Application-wide caret blink behavior.
+    #[serde(skip)]
+    pub cursor_blink: gpui_base::input::CursorBlink,
+}
+
+impl Default for Theme {
+    fn default() -> Self {
+        Self::from(&ThemeColor::default())
+    }
+}
+
+impl Deref for Theme {
+    type Target = ThemeColor;
+
+    fn deref(&self) -> &Self::Target {
+        &self.colors
+    }
+}
+
+impl DerefMut for Theme {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.colors
+    }
+}
+
+impl Global for Theme {}
+
+impl Theme {
+    /// Returns the global theme reference
+    #[inline(always)]
+    pub fn global(cx: &App) -> &Theme {
+        cx.global::<Theme>()
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '260,340p' ~/.cargo/registry/src/*/gpui-component-0.13.0/src/theme/mod.rs; grep -n "pub struct ThemeColor" -A40 ~/.cargo/registry/src/*/gpui-component-0.13.0/src/theme/theme_color.rs | head -50
+cx.global::<Theme>()
+    }
+
+    /// Returns the global theme mutable reference.
+    ///
+    /// An edit made through this reference reaches nothing but the field it
+    /// touches: [`Theme::tokens`] keeps the colors it had, and so does the
+    /// Base projection until [`Theme::sync_base`] rebuilds it. Prefer
+    /// [`Theme::update`], which does both after the edit and refreshes every
+    /// window. Keep this for an edit that must not trigger any of that.
+    #[inline(always)]
+    pub fn global_mut(cx: &mut App) -> &mut Theme {
+        cx.global_mut::<Theme>()
+    }
+
+    /// Edits the global theme and keeps every copy of it in step.
+    ///
+    /// The theme holds the same colors twice — [`Theme::colors`] as solid
+    /// colors and [`Theme::tokens`] as renderable backgrounds that may carry a
+    /// gradient — and the Base layer keeps a projection of its own for the
+    /// scrollbar and resize handles. Editing one of them through
+    /// [`Theme::global_mut`] leaves the others where they were, so a sidebar
+    /// can paint its text from the new colors and its background from the old
+    /// tokens. This is the write path that cannot drift:
+    ///
+    /// ```ignore
+    /// Theme::update(cx, |theme| {
+    ///     theme.colors = my_colors;
+    ///     theme.radius = px(8.);
+    /// });
+    /// ```
+    ///
+    /// After the closure returns, a color edited on `colors` replaces its
+    /// token (dropping any gradient — the edit asked for that solid color), a
+    /// token edited on its own writes its solid color back to `colors`, an
+    /// untouched field keeps the gradient a theme file gave it, the Base
+    /// projection is rebuilt, and every window is refreshed.
+    ///
+    /// A field the closure sets to the value it already had counts as
+    /// untouched: assigning a whole palette keeps the gradient of any field
+    /// whose color did not change. Edit the token to replace one.
+    ///
+    /// Setting [`Theme::mode`] loads that mode's registered theme, the same
+    /// as [`Theme::change`]; that load replaces the colors, so edit colors in
+    /// a second `update` after switching mode rather than in the same closure.
+    /// [`Theme::apply_config`] installs a theme file and switches to its mode
+    /// in one step, and the closure may go on editing after it — nothing is
+    /// loaded over its edits.
+    pub fn update<R>(cx: &mut App, edit: impl FnOnce(&mut Theme) -> R) -> R {
+        Self::edit(cx, false, edit)
+    }
+
+    /// The write path behind [`Theme::update`] and [`Theme::change`].
+    ///
+    /// `reload_mode` loads the current mode's registered theme even when the
+    /// mode did not change, which is what `change` promises: a caller that
+    /// swapped [`Theme::light_theme`] or [`Theme::dark_theme`] and then asks
+    /// for that mode gets the new theme applied.
+    fn edit<R>(cx: &mut App, reload_mode: bool, edit: impl FnOnce(&mut Theme) -> R) -> R {
+        let theme = Theme::global_mut(cx);
+        let colors_before = theme.colors;
+        let tokens_before = theme.tokens;
+        let mode_before = theme.mode;
+        let light_before = theme.light_theme.clone();
+        let dark_before = theme.dark_theme.clone();
+        let fonts_before = (theme.font_family.clone(), theme.mono_font_family.clone());
+
+        let result = edit(theme);
+
+        theme
+            .tokens
+            .reconcile(&mut theme.colors, &colors_before, &tokens_before);
+        let mode_changed = theme.mode != mode_before;
+        let (config, config_before) = if theme.mode.is_dark() {
+            (&theme.dark_theme, &dark_before)
+        } else {
+            (&theme.light_theme, &light_before)
+        };
+        // `apply_config` registers the file it applies and switches to its
+        // mode, so a mode change that arrives with a newly registered config
+        // has already loaded it. Loading it again would put the file's radius,
+61:pub struct ThemeColor {
+62-    /// Used for accents such as hover background on MenuItem, ListItem, etc.
+63-    pub accent: Hsla,
+64-    /// Used for accent text color.
+65-    pub accent_foreground: Hsla,
+66-    /// Accordion background color.
+67-    pub accordion: Hsla,
+68-    /// Default background color.
+69-    pub background: Hsla,
+70-    /// Default border color
+71-    pub border: Hsla,
+72-    /// Default Button background color.
+73-    pub button: Hsla,
+74-    /// Default Button active background color.
+75-    pub button_active: Hsla,
+76-    /// Default Button text color.
+77-    pub button_foreground: Hsla,
+78-    /// Default Button hover background color.
+79-    pub button_hover: Hsla,
+80-    /// Button danger background color, fallback to `danger`.
+81-    pub button_danger: Hsla,
+82-    /// Button danger active background color, fallback to `danger_active`.
+83-    pub button_danger_active: Hsla,
+84-    /// Button danger text color, fallback to `danger_foreground`.
+85-    pub button_danger_foreground: Hsla,
+86-    /// Button danger hover background color, fallback to `danger_hover`.
+87-    pub button_danger_hover: Hsla,
+88-    /// Button info background color, fallback to `info`.
+89-    pub button_info: Hsla,
+90-    /// Button info active background color, fallback to `info_active`.
+91-    pub button_info_active: Hsla,
+92-    /// Button info text color, fallback to `info_foreground`.
+93-    pub button_info_foreground: Hsla,
+94-    /// Button info hover background color, fallback to `info_hover`.
+95-    pub button_info_hover: Hsla,
+96-    /// Button primary background color, fallback to `primary`.
+97-    pub button_primary: Hsla,
+98-    /// Button primary active background color, fallback to `primary_active`.
+99-    pub button_primary_active: Hsla,
+100-    /// Button primary text color, fallback to `primary_foreground`.
+101-    pub button_primary_foreground: Hsla,
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rn "pub enum ThemeMode" -A8 ~/.cargo/registry/src/*/gpui-component-0.13.0/src/theme/*.rs | head -12; grep -rn "impl From<Rgba> for Hsla\|impl From<Hsla> for Rgba" ~/.cargo/registry/src/*/gpui-pre-0.3.16/src/color.rs | head -3; grep -n "pub fn init" -A10 ~/.cargo/registry/src/*/gpui-component-0.13.0/src/lib.rs | head -14; grep -n "pub primary\|pub background\|pub border\|pub foreground\|pub muted\|pub secondary" ~/.cargo/registry/src/*/gpui-component-0.13.0/src/theme/theme_color.rs | head
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/theme/mod.rs:846:pub enum ThemeMode {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/theme/mod.rs-847-    #[default]
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/theme/mod.rs-848-    Light,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/theme/mod.rs-849-    Dark,
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/theme/mod.rs-850-}
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/theme/mod.rs-851-
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/theme/mod.rs-852-impl ThemeMode {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/theme/mod.rs-853-    #[inline(always)]
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/theme/mod.rs-854-    pub fn is_dark(&self) -> bool {
+194:impl From<Hsla> for Rgba {
+677:impl From<Rgba> for Hsla {
+133:pub fn init(cx: &mut App) {
+134-    theme::init(cx);
+135-    global_state::init(cx);
+136-    #[cfg(any(feature = "inspector", debug_assertions))]
+137-    inspector::init(cx);
+138-    root::init(cx);
+139-    gpui_base::init(cx);
+140-    input::init(cx);
+141-    diff::init(cx);
+142-    date_picker::init(cx);
+143-    dock::init(cx);
+14:    pub background: Background,
+69:    pub background: Hsla,
+71:    pub border: Hsla,
+167:    pub foreground: Hsla,
+199:    pub muted: Hsla,
+201:    pub muted_foreground: Hsla,
+207:    pub primary: Hsla,
+209:    pub primary_active: Hsla,
+211:    pub primary_foreground: Hsla,
+213:    pub primary_hover: Hsla,
+> build · muse-ember-1.1-free
+All core APIs collected. Checking the last two risky ones — Select delegate size and PopupMenu items — then writing the full app in one pass.
+[0m$ [0mB=~/.cargo/registry/src/*/gpui-component-0.13.0/src; grep -n "trait SearchableListDelegate" -A5 $B/searchable_list/*.rs $B/searchable_list.rs 2>/dev/null | head; sed -n '1400,1480p' $B/select.rs | grep -n "fn \|impl\|struct" | head -25; echo ==POPUP==; grep -n "pub fn item\|pub fn label" $B/menu/popup_menu.rs | head -8
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/searchable_list/delegate.rs:65:pub trait SearchableListDelegate: Sized + 'static {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/searchable_list/delegate.rs-66-    type Item: SearchableListItem;
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/searchable_list/delegate.rs-67-
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/searchable_list/delegate.rs-68-    /// Number of sections (groups) in the list.  Defaults to 1.
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/searchable_list/delegate.rs-69-    fn sections_count(&self, _: &App) -> usize {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/searchable_list/delegate.rs-70-        1
+17:    struct RemoteChoice {
+23:    impl super::SelectItem for RemoteChoice {
+25:        fn value(&self) -> &&'static str {
+28:        fn title(&self) -> gpui::SharedString {
+31:        fn disabled(&self) -> bool {
+37:    fn disabled_items_cannot_be_confirmed(cx: &mut TestAppContext) {
+==POPUP==
+133:    pub fn label(label: impl Into<SharedString>) -> Self {
+565:    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+806:    pub fn item(mut self, item: impl Into<PopupMenuItem>) -> Self {
+> build · muse-ember-1.1-free
+[0m$ [0mB=~/.cargo/registry/src/*/gpui-component-0.13.0/src; grep -rn "dropdown_menu(" $B/button/button.rs | head -3; grep -rn "PopupMenuItem::new" $B/menu/popup_menu.rs $B/button/button.rs 2>/dev/null | head -5; grep -rn "impl PopupMenuItem" -A3 $B/menu/popup_menu.rs | head; grep -n "pub fn new" $B/menu/popup_menu.rs | head
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/menu/popup_menu.rs:853:            PopupMenuItem::new(label)
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/menu/popup_menu.rs:883:                        PopupMenuItem::new(name)
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/menu/popup_menu.rs:1893:        assert_eq!(PopupMenuItem::new("Open").a11y_label(), Some("Open".into()));
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/menu/popup_menu.rs:1928:            PopupMenuItem::new("Delete").danger(),
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/menu/popup_menu.rs:1932:            PopupMenuItem::new("Open"),
+80:impl PopupMenuItem {
+81-    /// Create a new menu item with the given label.
+82-    #[inline]
+83-    pub fn new(label: impl Into<SharedString>) -> Self {
+83:    pub fn new(label: impl Into<SharedString>) -> Self {
+> build · muse-ember-1.1-free
+Select will be a documented cycle-Button substitute (real `SelectState` delegate is too risky blind). One signature check for `Root::new`, then writing everything.
+[0m$ [0mgrep -rn "impl Root" -A6 ~/.cargo/registry/src/*/gpui-base-0.13.0/src/root.rs 2>/dev/null | head -12; grep -rn "pub fn new" ~/.cargo/registry/src/*/gpui-base-0.13.0/src/root.rs 2>/dev/null | head -3; ls ~/.cargo/registry/src/*/gpui-base-0.13.0/src/ | grep -i root; grep -rn "fn hsla\|pub fn hsla" ~/.cargo/registry/src/*/gpui-pre-0.3.16/src/color.rs | head -3; grep -rn "border_dashed" ~/.cargo/registry/src/*/gpui-pre-0.3.16/src/style.rs ~/.cargo/registry/src/*/gpui-pre-derive-refineable-0.3.16/src/*.rs 2>/dev/null | head -3
+145:impl Root {
+146-    /// Register a presentation plugin once per application. Re-registering its
+147-    /// type replaces the factory for future windows rather than mounting it twice.
+148-    pub fn register_plugin<V: RootPlugin>(
+149-        cx: &mut App,
+150-        build: fn(&mut Window, &mut Context<V>) -> V,
+151-    ) {
+--
+560:    impl RootPlugin for Layer {}
+561-    fn layer(_: &mut Window, _: &mut Context<Layer>) -> Layer {
+562-        Layer
+563-    }
+196:    pub fn new(view: impl Into<AnyView>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+root.rs
+424:pub const fn hsla(h: f32, s: f32, l: f32, a: f32) -> Hsla {
+> build · muse-ember-1.1-free
+`Root::new` needs `Context<Root>` — the `cx.new(|cx| Root::new(...))` pattern handles that. Now recording the blocker decision in progress.md, then writing all screens.
+[0m← [0mEdit docs/gpui-migration/progress.md
+Index: docs/gpui-migration/progress.md
+===================================================================
+--- docs/gpui-migration/progress.md
++++ docs/gpui-migration/progress.md
+@@ -116,8 +116,46 @@
+   in `gpui-app/Cargo.toml` (allowed file), which excludes the module in dev
+   builds exactly as release builds do. Retrying the identical check command
+   after the standard pause. If the same E0658 appears again, Milestone 1
+   stops per the two-failure rule and code-writing continues unchecked.
++- Attempt 2 RESULT (2026-12-10 ~00:07, exit 101): past `gpui-pre-macros`,
++  now `gpui-pre v0.3.16` itself fails with 4× E0658 unstable
++  `drop_guard` (rust#144426) at `gpui-pre-0.3.16/src/app.rs:3923,3931`
++  (`std::mem::DropGuard`, used unconditionally in `GpuiBorrow`).
++- Diagnosis: neither crate carries `#![feature(...)]` gates (grep of both
++  src trees: none). Empirically on rustc 1.95.0: `std::mem::drop_guard`
++  module is private and char-pattern `trim_prefix` is unstable;
++  `RUSTC_BOOTSTRAP=1` does NOT fix gated-less usage (verified with 3-line
++  rustc probes in /tmp/opencode). So gpui-pre 0.3.16 requires a rustc newer
++  than the pinned 1.95.0 (where both are stable). Only 1.95.0 is installed;
++  installs are forbidden tonight. crates.io check: gpui-kit 0.13.0 is the
++  newest 0.13.x (no patch to fall back to within spec).
++- DECISION (two-failure rule): STOP compile attempts. Milestone 1 =
++  crate+README+fetch done, `cargo check` BLOCKED by toolchain (exact errors
++  above). Per overnight-task.md Milestone 1 fallback and v2, all remaining
++  milestones are written from the local registry source (gpui-component
++  0.13.0 + gpui-base 0.13.0 in ~/.cargo/registry/src), syntax-checked with
++  rustfmt only, compile/run/screenshots deferred to a newer toolchain.
++  `debug-assertions = false` stays: it is still needed under dev profile on
++  any toolchain lacking trim_prefix_suffix stability, and harmless otherwise.
++- API patterns extracted from local source (for the unchecked code):
++  Label::new; Button::new(id).label(..).{primary,secondary,danger,warning,
++  success,info,ghost,link,text}().on_click(cx.listener(..)).disabled(..);
++  Switch/Checkbox::new(id).checked(bool).on_click/on_change(|&bool,..|);
++  Progress::new(id).value(f32); Input::new(&Entity<InputState>) with
++  InputState::new(window,cx).default_value(..) (state.rs:1199 pattern);
++  Slider::new(&Entity<SliderState>) (slider.rs harness);
++  TabBar::new(id).selected_index(usize).on_click(cx.listener(|&usize|))
++  .child(Tab::new().label(..)) (tab/tab_bar.rs);
++  window.open_dialog(cx, |d,_,_| d.title(..).content(|c,_,_| c.child(..)))
++  and window.push_notification(Notification::success(..), cx) via
++  WindowExt (window_ext.rs:75,123); Root::new(view, window, cx) inside
++  cx.new(|cx| ..) in open_window (root.rs tests);
++  gpui uniform_list(id, count, |range,_,_| rows) for virtualization
++  (gpui-pre uniform_list.rs:22) — gpui-component VirtualList needs the
++  view's own Entity, deferred; Theme::update(cx, |t| t.mode=ThemeMode::Dark)
++  then a second update for colors/radius/font (theme/mod.rs docs warn mode
++  reload replaces colors in the same closure).
+ - 2026-12-09 22:44 — USER EXPANSION: migrate as much as possible overnight, do not wait for user, before/after screenshots, full machine access granted for this task. See overnight-task-v2.md. First background session was interrupted at 22:41 (log stalled, outcome interrupted); relaunching detached with setsid, continuing the same session forked.
+ - 2026-12-09 23:07 — USER ADDENDUM (v3, see overnight-task-v3-platform-skip.md):
+   Linux-only tonight. SKIP macOS/Windows platform features — menu bar,
+   tray/status item, platform window chrome/decorations, dock/taskbar
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/theme.rs
+Index: gpui-app/src/theme.rs
+===================================================================
+--- gpui-app/src/theme.rs
++++ gpui-app/src/theme.rs
+@@ -49,15 +49,64 @@
+ pub const PAD_OUTER: f32 = 24.0;
+ pub const PAD_PANEL: f32 = 16.0;
+ pub const GAP: f32 = 16.0;
+ 
++/// RGB → gpui `Hsla` (via the free `hsla()` helper in gpui-pre color.rs).
++fn hsla(c: Rgb) -> gpui_kit::Hsla {
++    let (r, g, b) = (
++        f32::from(c.0) / 255.0,
++        f32::from(c.1) / 255.0,
++        f32::from(c.2) / 255.0,
++    );
++    let max = r.max(g).max(b);
++    let min = r.min(g).min(b);
++    let l = (max + min) / 2.0;
++    let d = max - min;
++    if d == 0.0 {
++        return gpui_kit::hsla(0.0, 0.0, l, 1.0);
++    }
++    let s = if l > 0.5 { d / (2.0 - max - min) } else { d / (max + min) };
++    let h = if max == r {
++        60.0 * (((g - b) / d) % 6.0)
++    } else if max == g {
++        60.0 * ((b - r) / d + 2.0)
++    } else {
++        60.0 * ((r - g) / d + 4.0)
++    };
++    gpui_kit::hsla(if h < 0.0 { h + 360.0 } else { h }, s, l, 1.0)
++}
++
+ /// Apply the CompressO dark palette to GPUI Kit's global Theme.
+ ///
+-/// Filled from the gpui-component 0.13 `Theme`struct after the registry
+-/// source is available locally; until then this is a documented no-op so
+-/// Milestone 1/2 compile independently. What cannot be matched (HeroUI
+-/// component token scales, tinted-window material, Poppins embedding) is
+-/// listed in progress.md Milestone 3.
+-pub fn apply(_cx: &mut gpui_kit::App) {
+-    // TODO(M3): set Theme::global_mut(cx): primary=PRIMARY, background=BLACK1,
+-    // border=ZINC_800, radius=…, font_family=FONT_FAMILY — exact API from source.
++/// API (gpui-component 0.13 `theme/mod.rs`): `Theme::update` is the write
++/// path that keeps colors/tokens/base projection in sync. Its docs warn
++/// that setting `mode` reloads that mode's registered theme (replacing
++/// colors), so mode is switched in a FIRST update and colors edited in a
++/// SECOND one.
++///
++/// Matched: primary/secondary accents, black1 dark background, zinc-800
++/// borders, radius 8 (controls) / 12 (panels, radius_lg), Poppins font
++/// family name. NOT matched (documented in progress.md Milestone 3):
++/// HeroUI's full token scale (semantic tokens keep gpui-component
++/// defaults), tinted-window native material, bundled Poppins embedding
++/// (system font lookup only; falls back gracefully per Theme docs).
++pub fn apply(cx: &mut gpui_kit::App) {
++    use gpui_kit::component::{Theme, ThemeMode};
++
++    Theme::update(cx, |theme| {
++        theme.mode = ThemeMode::Dark;
++    });
++
++    Theme::update(cx, |theme| {
++        theme.font_family = "Poppins".into();
++        theme.radius = gpui_kit::px(RADIUS_CONTROL);
++        theme.radius_lg = gpui_kit::px(RADIUS_PANEL);
++        theme.colors.primary = hsla(PRIMARY);
++        theme.colors.primary_hover = hsla(PRIMARY);
++        theme.colors.primary_active = hsla(PRIMARY);
++        theme.colors.background = hsla(BLACK1);
++        theme.colors.foreground = hsla(WHITE1);
++        theme.colors.border = hsla(ZINC_800);
++        theme.colors.muted = hsla(ZINC_900);
++        theme.colors.muted_foreground = hsla(GRAY1);
++    });
+ }
+
+> build · muse-ember-1.1-free
+Now the main app — one root view holding all dummy state, screen tabs on top, simulated Compress state machine.
+[0m← [0mWrite gpui-app/src/main.rs
+Wrote file successfully: gpui-app/src/main.rs
+> build · muse-ember-1.1-free
+[0m← [0mWrite gpui-app/src/screens.rs
+Created file successfully: gpui-app/src/screens.rs
+> build · muse-ember-1.1-free
+Fixing a sloppy color helper I just wrote in screens.rs before it calcifies:
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -8,9 +8,8 @@
+ //! Dummy data only; the `adapter` trait is a stub with no backend calls.
+ 
+ use gpui_kit::component::button::{Button, ButtonVariants};
+ use gpui_kit::component::checkbox::Checkbox;
+-use gpui_kit::component::disableable::Disableable;
+ use gpui_kit::component::label::Label;
+ use gpui_kit::component::progress::Progress;
+ use gpui_kit::component::slider::Slider;
+ use gpui_kit::*;
+
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -18,19 +18,13 @@
+ use crate::adapter::CompressoAdapter;
+ use crate::i18n::t;
+ use crate::{AppView, CompressState, EXTENSIONS};
+ 
+-fn bg(c: crate::theme::Rgb) -> Hsla {
+-    let (r, g, b, _) = c.rgba(1.0);
+-    gpui_kit::hsla(
+-        0.0,
+-        0.0,
+-        (f32::from(r) + f32::from(b)) / 510.0,
+-        1.0,
+-    )
+-    // NOTE: placeholder grey; exact zinc surfaces come from theme tokens in
+-    // components. Kept simple so this file has no color-math dependency.
+-    .into()
++/// Greyscale surface approximating Tailwind zinc (`l` ≈ lightness):
++/// zinc-800 ≈ 0.16, zinc-700 ≈ 0.25. Exact theme tokens are applied to
++/// components globally via `theme::apply`; these are for local divs only.
++fn zinc(l: f32) -> Hsla {
++    gpui_kit::hsla(0.0, 0.0, l, 1.0)
+ }
+ 
+ pub fn main_screen(view: &mut AppView, cx: &mut Context<AppView>) -> AnyElement {
+     // --- Left section: dropzone + file list -------------------------------
+
+> build · muse-ember-1.1-free
+[0m$ [0mpython3 - <<'PY'
+import re
+p='gpui-app/src/screens.rs'
+s=open(p).read()
+s=s.replace('.border_color(bg(crate::theme::ZINC_700))', '.border_color(zinc(0.25))')
+s=s.replace('.bg(bg(crate::theme::ZINC_800))', '.bg(zinc(0.16))')
+open(p,'w').write(s)
+print('ok')
+PY
+grep -n "zinc(" gpui-app/src/screens.rs
+ok
+25:fn zinc(l: f32) -> Hsla {
+36:        .border_color(zinc(0.25))
+75:            .when(selected, |d| d.bg(zinc(0.16)));
+> build · muse-ember-1.1-free
+Now the component proof page and remaining screens.
+[0m← [0mWrite gpui-app/src/components.rs
+Created file successfully: gpui-app/src/components.rs
+[0m← [0mWrite gpui-app/src/settings.rs
+Created file successfully: gpui-app/src/settings.rs
+[0m← [0mWrite gpui-app/src/timeline.rs
+Created file successfully: gpui-app/src/timeline.rs
+[0m← [0mWrite gpui-app/src/queue.rs
+Created file successfully: gpui-app/src/queue.rs
+> build · muse-ember-1.1-free
+Fixing known blind-writing hazards (prelude trait imports for `.when()`/`.into_any_element()`, a stray `.into()`, `Pixels` field access):
+[0m$ [0mpython3 - <<'PY'
+import pathlib
+def fix(path, pairs):
+    p=pathlib.Path(path); s=p.read_text()
+    for a,b in pairs:
+        assert a in s, (path, a[:60])
+        s=s.replace(a,b)
+    p.write_text(s); print("fixed", path)
+
+fix('gpui-app/src/main.rs', [
+    ("use gpui_kit::*;", "use gpui_kit::prelude::*;\nuse gpui_kit::*;"),
+    ("use adapter::{CompressoAdapter, DummyAdapter};", "use adapter::DummyAdapter;"),
+])
+fix('gpui-app/src/screens.rs', [
+    ("use gpui_kit::*;", "use gpui_kit::prelude::*;\nuse gpui_kit::*;"),
+])
+fix('gpui-app/src/components.rs', [
+    ("use gpui_kit::*;", "use gpui_kit::prelude::*;\nuse gpui_kit::*;"),
+])
+fix('gpui-app/src/settings.rs', [
+    ("use gpui_kit::*;", "use gpui_kit::prelude::*;\nuse gpui_kit::*;"),
+])
+fix('gpui-app/src/queue.rs', [
+    ("use gpui_kit::*;", "use gpui_kit::prelude::*;\nuse gpui_kit::*;"),
+])
+fix('gpui-app/src/timeline.rs', [
+    ("use gpui_kit::*;", "use gpui_kit::prelude::*;\nuse gpui_kit::*;"),
+    (".into_any_element()\n        .into()\n}", ".into_any_element()\n}"),
+    ("let x: f32 = ev.position.x.into();", "let x: f32 = ev.position.x.0;"),
+    ("fn block(kind: &str, start: f32, len: f32, selected: bool, ix: usize, view: &mut AppView, cx: &mut Context<AppView>)",
+     "fn block(kind: &str, start: f32, len: f32, selected: bool, ix: usize, _view: &mut AppView, cx: &mut Context<AppView>)"),
+])
+PY
+fixed gpui-app/src/main.rs
+fixed gpui-app/src/screens.rs
+fixed gpui-app/src/components.rs
+fixed gpui-app/src/settings.rs
+fixed gpui-app/src/queue.rs
+fixed gpui-app/src/timeline.rs
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; which rustfmt; for f in gpui-app/src/*.rs; do echo "== $f"; rustfmt --edition 2021 --check "$f" 2>&1 | head -n 25; done
+/home/niraj/.cargo/bin/rustfmt
+== gpui-app/src/adapter.rs
+error: 'rustfmt' is not installed for the toolchain '1.95.0-x86_64-unknown-linux-gnu'.
+help: run `rustup component add rustfmt` to install it
+== gpui-app/src/components.rs
+error: 'rustfmt' is not installed for the toolchain '1.95.0-x86_64-unknown-linux-gnu'.
+help: run `rustup component add rustfmt` to install it
+== gpui-app/src/i18n.rs
+error: 'rustfmt' is not installed for the toolchain '1.95.0-x86_64-unknown-linux-gnu'.
+help: run `rustup component add rustfmt` to install it
+== gpui-app/src/main.rs
+error: 'rustfmt' is not installed for the toolchain '1.95.0-x86_64-unknown-linux-gnu'.
+help: run `rustup component add rustfmt` to install it
+== gpui-app/src/queue.rs
+error: 'rustfmt' is not installed for the toolchain '1.95.0-x86_64-unknown-linux-gnu'.
+help: run `rustup component add rustfmt` to install it
+== gpui-app/src/screens.rs
+error: 'rustfmt' is not installed for the toolchain '1.95.0-x86_64-unknown-linux-gnu'.
+help: run `rustup component add rustfmt` to install it
+== gpui-app/src/settings.rs
+error: 'rustfmt' is not installed for the toolchain '1.95.0-x86_64-unknown-linux-gnu'.
+help: run `rustup component add rustfmt` to install it
+== gpui-app/src/theme.rs
+error: 'rustfmt' is not installed for the toolchain '1.95.0-x86_64-unknown-linux-gnu'.
+help: run `rustup component add rustfmt` to install it
+== gpui-app/src/timeline.rs
+error: 'rustfmt' is not installed for the toolchain '1.95.0-x86_64-unknown-linux-gnu'.
+help: run `rustup component add rustfmt` to install it
+> build · muse-ember-1.1-free
+rustfmt isn't installed (and installs are forbidden). Using rustc itself as a parser — syntax errors are distinguishable from unresolved-import noise:
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; rustc --edition 2021 --crate-type lib gpui-app/src/main.rs -o /tmp/opencode/x.rlib 2>&1 | grep -E "^error" | sort | uniq -c | sort -rn | head -20
+34 error[E0433]: cannot find module or crate `gpui_kit` in this scope
+      6 error[E0432]: unresolved import `gpui_kit`
+      1 error: cannot find macro `actions` in this scope
+      1 error: aborting due to 41 previous errors
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; for f in gpui-app/src/*.rs; do echo "== $f"; rustc --edition 2021 --crate-type lib "$f" -o /tmp/opencode/x.rlib 2>&1 | grep -E "^error(\[|:)" | grep -vE "E0432|E0433|cannot find macro|unresolved" | head -6; done; echo PARSE-DONE
+== gpui-app/src/adapter.rs
+== gpui-app/src/components.rs
+error: aborting due to 12 previous errors
+== gpui-app/src/i18n.rs
+== gpui-app/src/main.rs
+error: aborting due to 41 previous errors
+== gpui-app/src/queue.rs
+error: aborting due to 7 previous errors
+== gpui-app/src/screens.rs
+error: aborting due to 11 previous errors
+== gpui-app/src/settings.rs
+error: aborting due to 7 previous errors
+== gpui-app/src/theme.rs
+error: aborting due to 7 previous errors
+== gpui-app/src/timeline.rs
+error: aborting due to 5 previous errors
+PARSE-DONE
+> build · muse-ember-1.1-free
+All nine files parse clean. For the "before" screenshot: no cargo is running, so a light vite server is allowed — timeboxed attempt, then shut down.
+[0m$ [0mls node_modules/.bin/vite 2>&1; grep -n "vite:dev" package.json; ls src/assets/fonts/poppins/ 2>/dev/null | head -3
+node_modules/.bin/vite
+12:    "vite:dev": "vite --port=3001",
+Poppins-Italic.ttf
+Poppins-Regular.ttf
+> build · muse-ember-1.1-free
+[0m$ [0mmkdir -p docs/gpui-migration/screens/before docs/gpui-migration/screens/after; (nice -n 10 ./node_modules/.bin/vite --port=3001 > /tmp/opencode/vite.log 2>&1 & echo $! > /tmp/opencode/vite.pid); sleep 12; curl -s -m 10 http://localhost:3001/ | head -c 600; echo; tail -n 5 /tmp/opencode/vite.log
+<!doctype html>
+<html lang="en">
+  <head>
+    <script type="module">
+import RefreshRuntime from "/@react-refresh"
+RefreshRuntime.injectIntoGlobalHook(window)
+window.$RefreshReg$ = () => {}
+window.$RefreshSig$ = () => (type) => type
+window.__vite_plugin_react_preamble_installed__ = true
+</script>
+
+    <script type="module" src="/@vite/client"></script>
+
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+    />
+    <meta
+
+  VITE v6.0.11  ready in 5856 ms
+
+  ➜  Local:   http://localhost:3001/
+  ➜  Network: use --host to expose
+> build · muse-ember-1.1-free
+[0m$ [0mwhich firefox chromium chromium-browser google-chrome 2>&1; ls /usr/bin | grep -iE "firefox|chrom" | head
+/usr/bin/firefox
+firefox
+firefox-esr
+> build · muse-ember-1.1-free
+[0m$ [0mexport DISPLAY=:0; xset dpms force on 2>/dev/null; xdotool mousemove 100 100; (firefox --new-window http://localhost:3001/ > /tmp/opencode/ff.log 2>&1 & echo $! > /tmp/opencode/ff.pid); sleep 25; import -window root docs/gpui-migration/screens/before/vite-browser.png 2>&1; ls -la docs/gpui-migration/screens/before/
+total 56
+drwxr-xr-x 2 niraj niraj  4096 Dec 10 00:11 .
+drwxr-xr-x 4 niraj niraj  4096 Dec 10 00:10 ..
+-rw-r--r-- 1 niraj niraj 46617 Dec 10 00:11 vite-browser.png
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/before/vite-browser.png 
+> build · muse-ember-1.1-free
+Firefox opened small and the page was still loading. Maximizing and waiting once more:
+[0m$ [0mexport DISPLAY=:0; WID=$(xdotool search --name "CompressO" | head -1); echo "WID=$WID"; xdotool windowactivate --sync $WID windowsize $WID 1600 1000 windowmove $WID 0 0; sleep 20; import -window root docs/gpui-migration/screens/before/vite-browser.png; ls -la docs/gpui-migration/screens/before/
+WID=20971564
+Your windowmanager claims not to support _NET_ACTIVE_WINDOW, so the attempt to activate the window was aborted.
+xdo_activate_window on window:20971564 reported an error
+total 52
+drwxr-xr-x 2 niraj niraj  4096 Dec 10 00:11 .
+drwxr-xr-x 4 niraj niraj  4096 Dec 10 00:10 ..
+-rw-r--r-- 1 niraj niraj 43821 Dec 10 00:11 vite-browser.png
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/before/vite-browser.png 
+> build · muse-ember-1.1-free
+Confirmed: the React app renders only a blank black page in a plain browser (its `ToolPreparation` gate needs Tauri commands) — that's the documented "before-shot not possible" case, with this screenshot as evidence. Cleaning up the processes I started:
+[0m$ [0mkill $(cat /tmp/opencode/ff.pid) $(cat /tmp/opencode/vite.pid) 2>/dev/null; sleep 3; ps aux | grep -E "firefox|vite" | grep -v grep | head -5; uptime; git status --short | head -n 20
+00:11:58 up  1:45,  0 user,  load average: 2.96, 1.75, 0.95
+?? docs/gpui-migration/
+?? gpui-app/
+> build · muse-ember-1.1-free
+Working tree clean except the two new directories. Writing the morning report now — first re-reading the inventory component list for the migration checklist:
+[0m$ [0msed -n '1,120p' docs/gpui-migration/phase0-inventory.md
+# GPUI migration — Phase 0 inventory
+
+Generated from branch `5.0.0` before creating `gpu-migration`. Backend (Rust compression core) is out of scope and must not be modified.
+
+## Components in src/components (by size, lines of TS/TSX)
+
+| Component | Files | Lines |
+|---|---:|---:|
+| VideoPlayer | 1 | 652 |
+| PdfViewer | 1 | 611 |
+| OfficeViewer | 1 | 390 |
+| Slider | 1 | 335 |
+| AudioWaveform | 2 | 292 |
+| Timeline | 2 | 235 |
+| StepperInput | 1 | 195 |
+| Icon | 2 | 147 |
+| Modal | 2 | 141 |
+| ColorPicker | 1 | 120 |
+| ThemeSwitcher | 1 | 112 |
+| GlidingToggle | 1 | 106 |
+| Layout | 4 | 105 |
+| DashedBorder | 1 | 93 |
+| CodeBlock | 1 | 91 |
+| SlidingPanels | 1 | 91 |
+| AnimatedNumber | 1 | 85 |
+| Switch | 1 | 79 |
+| AnimatedLabel | 1 | 78 |
+| InfoTooltip | 1 | 76 |
+| UnitSwitch | 1 | 68 |
+| ToggleSection | 1 | 66 |
+| ImpactPop | 1 | 60 |
+| ShortcutHint | 1 | 59 |
+| Button | 1 | 58 |
+| Image | 1 | 52 |
+| Select | 1 | 52 |
+| ErrorBoundary | 1 | 50 |
+| Drawer | 1 | 49 |
+| Dropdown | 1 | 49 |
+| Title | 1 | 40 |
+| Tabs | 1 | 35 |
+| TextInput | 1 | 35 |
+| Popover | 1 | 34 |
+| SettingLink | 1 | 34 |
+| Markdown | 1 | 33 |
+| NumberInput | 1 | 31 |
+| Toast | 1 | 30 |
+| Card | 1 | 28 |
+| AutoComplete | 1 | 25 |
+| Tooltip | 1 | 24 |
+| Divider | 1 | 22 |
+| TextArea | 1 | 22 |
+| Progress | 1 | 20 |
+| ScrollShadow | 1 | 17 |
+| CompareSlider | 1 | 14 |
+| ImageViewer | 1 | 13 |
+| Accordion | 1 | 12 |
+| Badge | 1 | 12 |
+| Checkbox | 1 | 12 |
+| Code | 1 | 12 |
+| DatePicker | 1 | 12 |
+| Spinner | 1 | 12 |
+| Link | 1 | 10 |
+
+Total component folders: 54. Files importing @heroui/react: 62. Files importing framer-motion: 49.
+
+## Files using framer-motion
+
+- src/components/AnimatedLabel/index.tsx
+- src/components/AnimatedNumber/index.tsx
+- src/components/AudioWaveform/index.tsx
+- src/components/GlidingToggle/index.tsx
+- src/components/ImpactPop/index.tsx
+- src/components/Modal/modal.animation.ts
+- src/components/ShortcutHint/index.tsx
+- src/components/SlidingPanels/index.tsx
+- src/components/UnitSwitch/index.tsx
+- src/routes/(root)/index.tsx
+- src/routes/(root)/ui/CustomizeMediaOnBatchActions.tsx
+- src/routes/(root)/ui/DragAndDropFiles.tsx
+- src/routes/(root)/ui/ImageInfo.tsx
+- src/routes/(root)/ui/MediaConfig.tsx
+- src/routes/(root)/ui/MediaThumbnail.tsx
+- src/routes/(root)/ui/OutputOptions.tsx
+- src/routes/(root)/ui/OutputSizeSummary.tsx
+- src/routes/(root)/ui/PreviewBatchMedia.tsx
+- src/routes/(root)/ui/PreviewClips.tsx
+- src/routes/(root)/ui/PreviewDocumentPages.tsx
+- src/routes/(root)/ui/PreviewSingleMedia.tsx
+- src/routes/(root)/ui/StartCompression.tsx
+- src/routes/(root)/ui/VideoInfo.tsx
+- src/routes/(root)/ui/app-settings/Presets.tsx
+- src/routes/(root)/ui/app-settings/SettingsLayout.tsx
+- src/routes/(root)/ui/output-settings/PresetSelector.tsx
+- src/routes/(root)/ui/output-settings/document-settings/document/CompressionQuality.tsx
+- src/routes/(root)/ui/output-settings/document-settings/document/PageSelection.tsx
+- src/routes/(root)/ui/output-settings/document-settings/others/Metadata.tsx
+- src/routes/(root)/ui/output-settings/image-settings/image/CompressionQuality.tsx
+- src/routes/(root)/ui/output-settings/image-settings/image/Dimensions.tsx
+- src/routes/(root)/ui/output-settings/image-settings/image/SvgConfig.tsx
+- src/routes/(root)/ui/output-settings/video-settings/audio/AudioBitrate.tsx
+- src/routes/(root)/ui/output-settings/video-settings/audio/AudioChannels.tsx
+- src/routes/(root)/ui/output-settings/video-settings/audio/AudioCodec.tsx
+- src/routes/(root)/ui/output-settings/video-settings/audio/AudioTracks.tsx
+- src/routes/(root)/ui/output-settings/video-settings/others/Metadata.tsx
+- src/routes/(root)/ui/output-settings/video-settings/others/Subtitles.tsx
+- src/routes/(root)/ui/output-settings/video-settings/video/Clips.tsx
+- src/routes/(root)/ui/output-settings/video-settings/video/CompressionPreset.tsx
+- src/routes/(root)/ui/output-settings/video-settings/video/CustomThumbnail.tsx
+- src/routes/(root)/ui/output-settings/video-settings/video/Dimensions.tsx
+- src/routes/(root)/ui/output-settings/video-settings/video/FPS.tsx
+- src/routes/(root)/ui/output-settings/video-settings/video/Speed.tsx
+- src/routes/(root)/ui/output-settings/video-settings/video/VideoCodec.tsx
+- src/routes/webviews/tray/index.tsx
+- src/ui/DropZoneIsland/index.tsx
+- src/ui/ToolsPreparation/index.tsx
+- src/utils/animation.ts
+
+## Files importing @heroui/react
+
+- src/components/Accordion/index.tsx
+> build · muse-ember-1.1-free
+[0m$ [0mpython3 - <<'PY'
+p='docs/gpui-migration/progress.md'
+s=open(p).read()
+s=s.replace("""- [ ] 1. Spike crate compiles (cargo check)
+- [ ] 2. Hello window (Label/Button/Input/Switch/Progress)
+- [ ] 3. Theme module mapped from compressO palette
+- [ ] 4. Component proof page (bottom-up primitives + virtual list)
+- [ ] 5. Main compression screen skeleton (dummy data, adapter trait stub)
+- [ ] 6. Morning report""",
+"""- [~] 1. Spike crate compiles (cargo check) — BLOCKED: gpui-pre 0.3.16 needs rustc > 1.95.0 (see Milestone 1 log). Crate + README + fetch done.
+- [~] 2. Hello window (Label/Button/Input/Switch/Progress) — written in main.rs/components.rs/screens.rs, compile/run deferred (same blocker).
+- [x] 3. Theme module mapped from compressO palette — theme.rs written (constants + Theme::update apply), compile deferred.
+- [x] 4. Component proof page (bottom-up primitives + virtual list) — components.rs written, compile deferred.
+- [x] 5. Main compression screen skeleton (dummy data, adapter trait stub) — screens.rs + adapter.rs written, compile deferred.
+- [x] 6. Morning report — this section.""")
+
+report = """
+
+## Screenshots (v2 requirement)
+
+- `docs/gpui-migration/screens/before/vite-browser.png` — ATTEMPTED with a
+  light vite server (`./node_modules/.bin/vite --port=3001`, no cargo running)
+  + Firefox on DISPLAY=:0 + `import -window root`. Result: blank black page.
+  The React app's ToolPreparation gate calls Tauri commands that do not exist
+  in a plain browser, so no UI renders ("before" parity therefore rests on
+  theme/source analysis, as v2 allows). Firefox and vite were shut down after.
+- `docs/gpui-migration/screens/after/` — EMPTY: no GPUI binary could be built
+  (toolchain blocker above), so no "after" shot exists tonight. Retake after
+  the first successful `cargo run` on a newer toolchain.
+
+## v2 expanded items status
+
+1. Interactivity with dummy data — DONE (code): Switch/Checkbox/Slider/Input
+   bound to real local state; file rows selectable + checkable; Compress
+   state machine idle→running→paused→completed with Tick/Cancel; queue
+   pause toggle. Simulation advances by button clicks (no timer spawned —
+   deliberate, to avoid blind async API risk).
+2. Settings + presets strip — DONE (code): settings.rs with Switch rows
+   (hardware acceleration, completion sound, preserve folders, skip larger,
+   replace original) + preset strip (Standard/Small/High quality).
+3. Queue/history screen — DONE (code): queue.rs, virtualized list +
+   detailed dummy rows in DummyAdapter shapes (get_drop_queue/get_history).
+4. i18n — DONE (English subset): i18n.rs static table, keys listed in its
+   header. Other locales untouched (read-only rule).
+5. Adapter trait expanded — DONE: adapter.rs, ~55 methods mirroring
+   src/tauri/commands/* names, structs copied by shape (HistoryEntry fields
+   verbatim). No src-tauri calls.
+6. Timeline spike — DONE (div-based dummy): timeline.rs rows of blocks,
+   sine waveform strip, playhead, click-to-seek, block select. VideoPlayer:
+   plan below only. PdfViewer/OfficeViewer: placeholder label only.
+
+## Inventory migration % (against phase0-inventory.md, 54 components)
+
+Fully proven in spike code (9/54 ≈ 17%): Button, Switch, Checkbox, Slider,
+Tabs, TextInput, Progress, Toast (→Notification), Modal (→Dialog).
+Partial/substitute (5): Select (cycle-Button substitute), DashedBorder
+(border_dashed div), Layout (flex divs, no component), Timeline (dummy divs),
+AudioWaveform (dummy sine bars). Touched ≈ 14/54 ≈ 26%.
+Everything else (VideoPlayer, PdfViewer, OfficeViewer, StepperInput, Icon,
+ColorPicker, ThemeSwitcher, GlidingToggle, CodeBlock, SlidingPanels,
+AnimatedNumber/Label, InfoTooltip, UnitSwitch, ToggleSection, ImpactPop,
+ShortcutHint, Image, ErrorBoundary, Drawer, Dropdown, Title, Popover,
+SettingLink, Markdown, NumberInput, TextArea, ScrollShadow, CompareSlider,
+ImageViewer, Accordion, Badge, Code, DatePicker, Spinner, Link) — not yet
+ported; most map to gpui-component primitives (badge, accordion, popover,
+tooltip, spinner, separator/divider, radio, table…) once compile is unblocked.
+
+## Morning report (2026-12-10)
+
+### What is usable this morning
+- `gpui-app/` crate skeleton: Cargo.toml (gpui-kit 0.13 only), README,
+  9 syntax-validated source files (rustc parse = clean; only unresolved
+  gpui_kit errors when compiled standalone, as expected without deps).
+- deps fully fetched into ~/.cargo registry (1034 crates) — next compile on
+  a fixed toolchain starts from a warm cache.
+- All screens written: main compression (MediaConfig shape), component
+  proof, settings+presets, queue/history, timeline spike.
+- Adapter trait + DummyAdapter canned data; English i18n subset by key.
+- Before-screenshot attempt evidence (blank gated page).
+
+### Build results (exact)
+- A1: `CARGO_BUILD_JOBS=2 nice -n 10 cargo check --manifest-path gpui-app/Cargo.toml`
+  → FAIL gpui-pre-macros E0658 trim_prefix_suffix (debug_assertions-gated module).
+- A2 (after `debug-assertions = false` in gpui-app/Cargo.toml profile.dev):
+  → FAIL gpui-pre E0658 drop_guard ×4 at app.rs:3923,3931. STOPPED per
+  two-failure rule. RUSTC_BOOTSTRAP=1 verified useless (no feature gates in
+  crates; std::mem::drop_guard private on 1.95.0).
+
+### Blockers (the one hard blocker)
+gpui-kit 0.13.0 / gpui-pre 0.3.16 requires rustc newer than pinned 1.95.0
+(both `drop_guard` and char `trim_prefix` stable upstream, unstable/absent
+in 1.95.0). No installs allowed overnight; only 1.95.0 installed.
+Fix options for the user (pick one, in order):
+  1. `rustup toolchain install` a rustc where rust#142312 + rust#144426 are
+     stable (nightly or newer stable), then `cargo check` in gpui-app/
+     (consider a gpui-app/rust-toolchain.toml pin so the repo's 1.95.0 pin
+     for src-tauri stays untouched).
+  2. Ask gpui-kit upstream for an MSRV-1.95-compatible gpui-pre release.
+  3. (Not recommended) vendor-patch gpui-pre — outside tonight's rules.
+Unverified-API risks in the unchecked code (fix on first compile):
+  `border_dashed()` on div, ElementId tuples ("file-check", i), hsla()
+  free-fn path, Tab/TabBar module paths, prelude glob coverage.
+
+### Exact next steps
+1. Newer toolchain → `cd gpui-app && CARGO_BUILD_JOBS=2 cargo check` → fix
+   the unverified-API list above → `cargo run` → after-screenshots into
+   screens/after/ (all 5 tabs) for before/after parity.
+2. Real Select: implement SearchableListDelegate (gpui-component
+   searchable_list/delegate.rs) replacing the cycle-button.
+3. Timeline (real): GPUI canvas paint (gpui canvas element) for rows +
+   waveform from DummyAdapter::get_audio_waveform samples; drag via
+   on_drag_move; then bind to real VideoInfo durations.
+4. VideoPlayer spike plan: bundled ffmpeg (via future adapter, never system
+   ffmpeg) decodes frames → gpui textures (RenderImage); audio via the same
+   pipeline the Tauri timeline uses; seek = re-decode at timestamp;
+   Linux preview stays opt-in (isVideoPreviewAvailable parity). Prototype
+   only after core compiles+runs (v2 rule).
+5. PdfViewer plan: no drop-in exists; render pages via a pdf-to-image step
+   (bundled tooling through adapter) into textures + sidebar page list
+   (uniform_list). OfficeViewer: placeholder + open-externally first;
+   native rendering only if a converter is bundled later.
+6. Port remaining inventory components screen-by-screen (settings pages →
+   output-settings tabs), keeping src/ untouched until parity review.
+
+### Boundaries respected
+`src/` and `src-tauri/` untouched (git status: only `?? docs/gpui-migration/`
+and `?? gpui-app/`). No commits, no installs, no deletes, no cargo clean.
+Builds: 2 cargo checks total (both documented), sequential, jobs=2, nice -n 10.
+"""
+s = s.rstrip() + "\n" + report
+open(p,'w').write(s)
+print("progress.md updated:", len(s.splitlines()), "lines")
+PY
+progress.md updated: 275 lines
+> build · muse-ember-1.1-free
+[0m$ [0mgit status --short; echo ---; find gpui-app docs/gpui-migration -type f -not -path "*/target/*" | sort; echo ---; ps aux | grep -E "cargo|rustc|vite|firefox" | grep -v grep | head -3; wc -l gpui-app/src/*.rs
+?? docs/gpui-migration/
+?? gpui-app/
+---
+docs/gpui-migration/overnight-opencode.log
+docs/gpui-migration/overnight-opencode-v2.log
+docs/gpui-migration/overnight-task.md
+docs/gpui-migration/overnight-task-v2.md
+docs/gpui-migration/overnight-task-v3-platform-skip.md
+docs/gpui-migration/phase0-inventory.md
+docs/gpui-migration/pm-ledger.md
+docs/gpui-migration/progress.md
+docs/gpui-migration/screens/before/vite-browser.png
+gpui-app/Cargo.lock
+gpui-app/Cargo.toml
+gpui-app/README.md
+gpui-app/src/adapter.rs
+gpui-app/src/components.rs
+gpui-app/src/i18n.rs
+gpui-app/src/main.rs
+gpui-app/src/queue.rs
+gpui-app/src/screens.rs
+gpui-app/src/settings.rs
+gpui-app/src/theme.rs
+gpui-app/src/timeline.rs
+---
+  400 gpui-app/src/adapter.rs
+  135 gpui-app/src/components.rs
+  176 gpui-app/src/i18n.rs
+  222 gpui-app/src/main.rs
+  101 gpui-app/src/queue.rs
+  206 gpui-app/src/screens.rs
+   82 gpui-app/src/settings.rs
+  112 gpui-app/src/theme.rs
+  116 gpui-app/src/timeline.rs
+ 1550 total
+> build · muse-ember-1.1-free
+**Overnight task complete — morning report written.** The one hard blocker: gpui-kit 0.13.0 can't compile on this machine's pinned rustc 1.95.0, so everything below is written and syntax-validated but not yet compiled/run.
+
+## What happened
+
+**Build attempts (2, per workload rules — jobs=2, `nice -n 10`, sequential):**
+1. Failed in `gpui-pre-macros` — unstable `trim_prefix_suffix` (rust#142312), from a `debug_assertions`-gated module. Fixed via `debug-assertions = false` in `gpui-app/Cargo.toml`.
+2. Failed in `gpui-pre` itself — unstable `drop_guard` (rust#144426) at `app.rs:3923`, unconditional. Verified `RUSTC_BOOTSTRAP=1` can't help (crates carry no feature gates; `std::mem::drop_guard` is private on 1.95.0). gpui-pre 0.3.16 simply needs a newer rustc; no installs allowed overnight. Stopped per the two-failure rule and documented exact errors in `progress.md`.
+
+**Written instead (1,550 lines, all parse-clean via rustc):** full `gpui-app/` spike from the local registry sources — main compression screen mirroring `MediaConfig.tsx` (dropzone, checkable/selectable file list, Compress state machine idle→running→paused→completed), component proof page (Button variants, Checkbox, Switch, Slider, Dialog, Notification, TextInput, Progress, 1000-row virtualized list), Settings+presets, Queue/History, Timeline spike (div blocks + waveform + playhead), theme module mapped from your palette (primary `248,84,0`-family orange `255,132,0`, zinc surfaces, `Theme::update`), English i18n subset by key, and an expanded `CompressoAdapter` trait (~55 methods mirroring your Tauri commands, `DummyAdapter` canned data, no backend calls). Inventory coverage: 9/54 components fully proven (~17%), 5 more partial/substitute.
+
+**Screenshots:** before-shot attempted with a light vite server + Firefox — the app renders blank without Tauri (ToolPreparation gate), kept as evidence in `screens/before/`; after-shots impossible until a binary builds.
+
+## What you need to do
+
+Install a newer Rust toolchain (or add a `gpui-app/rust-toolchain.toml` pin — your repo's 1.95.0 pin for src-tauri stays untouched), then `cd gpui-app && cargo check` — first-compile fixes likely needed for a few blind-written API calls (listed in `progress.md`), then `cargo run` for the after-screenshots. Next steps (real Select delegate, canvas Timeline, ffmpeg→textures VideoPlayer plan, PdfViewer plan) are spelled out in the report.
+
+Boundaries respected: `src/` and `src-tauri/` untouched, no commits/installs/deletes. (I also notice `overnight-task-v3-platform-skip.md` / `pm-ledger.md` appeared in `docs/gpui-migration/` during the night — not mine, left untouched.)

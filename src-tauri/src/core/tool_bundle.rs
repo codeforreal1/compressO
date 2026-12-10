@@ -341,15 +341,12 @@ fn install(app: &AppHandle) -> Result<PathBuf, String> {
     let resources = if cfg!(debug_assertions) {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tool-bundle")
     } else {
-        app.path()
-            .resource_dir()
-            .map_err(|e| e.to_string())?
+        crate::core::host::resource_dir(app)
+            .ok_or_else(|| "resource dir unavailable (host resolver)".to_string())?
             .join("tool-bundle")
     };
-    let root = app
-        .path()
-        .app_local_data_dir()
-        .map_err(|e| e.to_string())?
+    let root = crate::core::host::app_local_data_dir(app)
+        .ok_or_else(|| "local data dir unavailable (host resolver)".to_string())?
         .join("tools")
         .join(TARGET);
     ensure_bundle(
@@ -390,20 +387,78 @@ pub fn command(app: &AppHandle, tool: &str) -> Result<Command, String> {
         .as_ref()
         .filter(|_| inner.status.ready)
         .ok_or("Compression tools are still being prepared")?;
-    let name = if cfg!(debug_assertions) && EMBEDDED_MANIFEST.trim() == "{}" {
-        development_name(tool)
-    } else {
-        format!(
-            "compresso_{tool}{}",
-            if cfg!(windows) { ".exe" } else { "" }
-        )
+    Ok(process_command(tool_program_path(tool, directory)))
+}
+
+/// Resolve a tool's program path inside a verified installation
+/// directory. Shared by the Tauri-state `command()` and the plain
+/// host `command_plain()` so both resolve identically: debug
+/// builds without an embedded manifest use the checked-in `bin/`
+/// development names; release builds use the installed bundle.
+fn tool_program_path(tool: &str, directory: &Path) -> PathBuf {
+    if cfg!(debug_assertions) && EMBEDDED_MANIFEST.trim() == "{}" {
+        return development_path(tool);
+    }
+    let name = format!(
+        "compresso_{tool}{}",
+        if cfg!(windows) { ".exe" } else { "" }
+    );
+    directory.join(name)
+}
+
+/// Installed-tools directory for non-Tauri hosts (CLI/GPUI), set by
+/// `prepare_tools_plain`. Unset until preparation succeeds.
+static PLAIN_TOOL_DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Prepare the tool bundle without a Tauri AppHandle (v33 audit):
+/// same verification/extraction as `install()`, minus the setup
+/// window UI. `resource_dir` is the explicit exe-relative/resource
+/// fallback for release bundles (required outside debug builds);
+/// `local_root` receives `tools/<target>/` installations.
+/// Returns the verified tools directory.
+pub fn prepare_tools_plain(
+    resource_dir: Option<PathBuf>,
+    local_root: &Path,
+) -> Result<PathBuf, String> {
+    let directory = match manifest()? {
+        None => {
+            let directory = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("bin");
+            for tool in TOOLS {
+                let path = development_path(tool);
+                regular_file(&path)
+                    .map_err(|e| format!("Missing development tool {}: {e}", path.display()))?;
+            }
+            directory
+        }
+        Some(manifest) => {
+            let resources = if cfg!(debug_assertions) {
+                PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tool-bundle")
+            } else {
+                resource_dir
+                    .ok_or_else(|| {
+                        "plain host: explicit resource dir required for release tools".to_string()
+                    })?
+                    .join("tool-bundle")
+            };
+            let root = local_root.join("tools").join(TARGET);
+            ensure_bundle(&resources, &root, &manifest, |_phase, _msg| Ok(()), |_f| {})?
+        }
     };
-    let path = if cfg!(debug_assertions) && EMBEDDED_MANIFEST.trim() == "{}" {
-        development_path(tool)
-    } else {
-        directory.join(name)
-    };
-    Ok(process_command(path))
+    let _ = PLAIN_TOOL_DIR.set(directory.clone());
+    Ok(directory)
+}
+
+/// Build a tool command for non-Tauri hosts (v33 audit): mirrors
+/// `command()` resolution without Tauri State. Callers must have
+/// run `prepare_tools_plain` successfully first.
+pub fn command_plain(tool: &str) -> Result<Command, String> {
+    if !TOOLS.contains(&tool) {
+        return Err(format!("Unknown compression tool: {tool}"));
+    }
+    let directory = PLAIN_TOOL_DIR
+        .get()
+        .ok_or("Compression tools not prepared (plain host: call prepare_tools_plain first)")?;
+    Ok(process_command(tool_program_path(tool, directory)))
 }
 
 fn process_command(path: PathBuf) -> Command {
@@ -1120,5 +1175,19 @@ mod tests {
             errors.contains("missing.mp4"),
             "missing diagnostic output: {errors}"
         );
+    }
+
+    #[test]
+    fn plain_host_command_resolves_after_prepare() {
+        // Debug builds without an embedded manifest prepare from
+        // the checked-in bin/ directory — no extraction involved.
+        let root = std::env::temp_dir().join(format!("compresso-plain-{}", nanoid::nanoid!()));
+        let dir = prepare_tools_plain(None, &root).expect("plain prepare");
+        assert!(dir.exists());
+        let cmd = command_plain("ffmpeg").expect("plain ffmpeg command");
+        let program = cmd.get_program().to_string_lossy().to_string();
+        assert!(program.contains("ffmpeg"), "program: {program}");
+        assert!(std::path::Path::new(&program).exists(), "program exists: {program}");
+        let _ = fs::remove_dir_all(&root);
     }
 }

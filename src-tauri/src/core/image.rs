@@ -308,7 +308,7 @@ fn interpolated_quality(
 }
 
 pub struct ImageCompressor {
-    app: AppHandle,
+    app: Option<AppHandle>,
     assets_dir: PathBuf,
     owner_window: Option<String>,
 }
@@ -318,10 +318,53 @@ impl ImageCompressor {
         let assets_dir = ensure_assets_dir(app)?;
 
         Ok(Self {
-            app: app.to_owned(),
+            app: Some(app.to_owned()),
             assets_dir,
             owner_window: None,
         })
+    }
+
+    /// Plain-host constructor (v34): assets dir from the installed
+    /// plain host resolver; tool resolution via `command_plain`.
+    pub fn new_plain() -> Result<Self, String> {
+        let data_dir = crate::core::host::host_paths()
+            .and_then(|h| h.app_data_dir())
+            .ok_or_else(|| "plain host not installed: call host::init_plain_host first".to_string())?;
+        let assets_dir = data_dir.join("assets");
+        std::fs::create_dir_all(&assets_dir).map_err(|e| e.to_string())?;
+        Ok(Self {
+            app: None,
+            assets_dir,
+            owner_window: None,
+        })
+    }
+
+    fn tool_command(&self, tool: &str) -> Result<std::process::Command, String> {
+        match &self.app {
+            Some(app) => super::tool_bundle::command(app, tool),
+            None => super::tool_bundle::command_plain(tool),
+        }
+    }
+
+    fn executor_builder(&self) -> MediaProcessExecutorBuilder {
+        match &self.app {
+            Some(app) => MediaProcessExecutorBuilder::new(app.clone()),
+            None => MediaProcessExecutorBuilder::new_plain(),
+        }
+    }
+
+    fn workspace(&self) -> Result<super::image_codecs::Workspace, String> {
+        match &self.app {
+            Some(app) => super::image_codecs::Workspace::new(app),
+            None => super::image_codecs::Workspace::new_plain(),
+        }
+    }
+
+    fn ffmpeg_new(&self) -> Result<super::ffmpeg::FFMPEG, String> {
+        match &self.app {
+            Some(app) => super::ffmpeg::FFMPEG::new(app),
+            None => super::ffmpeg::FFMPEG::new_plain(),
+        }
     }
 
     /// Window the processes belong to (`None` by default, i.e. detached/headless), see `MediaProcessExecutorBuilder`
@@ -340,17 +383,17 @@ impl ImageCompressor {
     }
 
     pub fn get_pngquant_command(&self) -> Result<Command, String> {
-        super::tool_bundle::command(&self.app, "pngquant")
+        self.tool_command("pngquant")
             .map_err(|e| format!("Failed to create pngquant command: {}", e))
     }
 
     pub fn get_jpegoptim_command(&self) -> Result<Command, String> {
-        super::tool_bundle::command(&self.app, "jpegoptim")
+        self.tool_command("jpegoptim")
             .map_err(|e| format!("Failed to create jpegoptim command: {}", e))
     }
 
     pub fn get_gifski_command(&self) -> Result<Command, String> {
-        super::tool_bundle::command(&self.app, "gifski")
+        self.tool_command("gifski")
             .map_err(|e| format!("Failed to create gifski command: {}", e))
     }
 
@@ -425,7 +468,7 @@ impl ImageCompressor {
             && output_extension == "png"
             && super::image_codecs::png_is_hdr(original_path)?
         {
-            let work = super::image_codecs::Workspace::new(&self.app)?;
+            let work = self.workspace()?;
             let transformed = work.0.join("transformed.png");
             let source = if dimensions.is_some() || transform_history.is_some() {
                 self.apply_spatial_transformations(
@@ -888,32 +931,14 @@ impl ImageCompressor {
                 ];
                 // Also stops the decoder of a JPEG XL/HEIC source (see `inspect_source`)
                 let cancel_ids = ids.to_vec();
-                let event_id = self.app.listen_any(
-                    CustomEvents::CancelInProgressCompression.as_ref(),
-                    move |event| {
-                        let matches = serde_json::from_str::<serde_json::Value>(event.payload())
-                            .ok()
-                            .and_then(|payload| {
-                                payload
-                                    .get("ids")
-                                    .and_then(|value| value.as_array())
-                                    .cloned()
-                            })
-                            .is_some_and(|values| {
-                                values.iter().any(|value| {
-                                    value.as_str().is_some_and(|id| {
-                                        ids.iter().any(|candidate| candidate == id)
-                                    })
-                                })
-                            });
-                        if matches {
-                            flag.store(true, Ordering::SeqCst);
-                        }
-                    },
+                let flag_for_watch = flag.clone();
+                let _cancel_listener = crate::core::host::watch_cancel(
+                    self.app.as_ref(),
+                    &cancel_ids,
+                    move || flag_for_watch.store(true, Ordering::SeqCst),
                 );
-                let _cancel_listener = EventListenerGuard::for_app(self.app.clone(), event_id);
-                let (info, readable_source) = Box::pin(super::image_dynamic_range::inspect_source(
-                    &self.app,
+                let (info, readable_source) = Box::pin(super::image_dynamic_range::inspect_source_opt(
+                    self.app.as_ref(),
                     &config.image_path,
                     self.owner_window.as_deref(),
                     &cancel_ids,
@@ -943,7 +968,7 @@ impl ImageCompressor {
                         }
                         .into());
                     }
-                    let work = super::image_codecs::Workspace::new(&self.app)?;
+                    let work = self.workspace()?;
                     let mut prepared = config.clone();
                     prepared.image_path =
                         work.0.join("processed.png").to_string_lossy().into_owned();
@@ -1048,7 +1073,7 @@ impl ImageCompressor {
             let (base_input, hdr_input) = if let Some((b, h)) = prepared_hdr_pair {
                 (b.to_string(), h.to_string())
             } else {
-                let work = super::image_codecs::Workspace::new(&self.app)?;
+                let work = self.workspace()?;
                 let mut inputs = [base.clone(), config.image_path.clone()];
                 if dimensions.is_some() || config.transform_history.is_some() {
                     for (index, input) in inputs.iter_mut().enumerate() {
@@ -1117,7 +1142,7 @@ impl ImageCompressor {
             if dimensions.is_none() && config.transform_history.is_none() {
                 return Ok(PreparedScaleSource::None);
             }
-            let work = super::image_codecs::Workspace::new(&self.app)?;
+            let work = self.workspace()?;
             let mut inputs = [base.clone(), config.image_path.clone()];
             for (index, input) in inputs.iter_mut().enumerate() {
                 let transformed = work.0.join(format!("rendition{index}.png"));
@@ -1171,7 +1196,7 @@ impl ImageCompressor {
             return Ok(PreparedScaleSource::None);
         }
 
-        let work = super::image_codecs::Workspace::new(&self.app)?;
+        let work = self.workspace()?;
         let upright_source = if let Some(orientation) = orientation {
             let upright_path = work.0.join(format!("upright.{original_extension}"));
             write_upright_copy(
@@ -1531,9 +1556,10 @@ impl ImageCompressor {
 
             // Removed again once this media is done (see `EventListenerGuard`)
             // Progress of the whole app (from any window)
-            let _progress_listener = {
-                let window = app_clone.clone();
-                let event_id = app_clone.listen_any(
+            let _progress_listener = match &app_clone {
+                Some(app) => {
+                let window = app.clone();
+                let event_id = app.listen_any(
                     CustomEvents::ImageCompressionProgress.as_ref(),
                     move |evt| {
                         if let Ok(progress) =
@@ -1546,7 +1572,8 @@ impl ImageCompressor {
                                     total_count,
                                     image_progress: progress,
                                 };
-                                let _ = window.emit(
+                                crate::core::host::emit_to(
+                                    &window,
                                     CustomEvents::BatchImageCompressionProgress.as_ref(),
                                     batch_progress,
                                 );
@@ -1554,7 +1581,9 @@ impl ImageCompressor {
                         }
                     },
                 );
-                EventListenerGuard::for_app(app_clone.clone(), event_id)
+                Some(EventListenerGuard::for_app(app.clone(), event_id))
+                }
+                None => None,
             };
 
             let config = ImageCompressionConfig {
@@ -1578,7 +1607,8 @@ impl ImageCompressor {
                                 batch_id: batch_id_clone2,
                                 result,
                             };
-                            let _ = window.emit(
+                            crate::core::host::emit_opt(
+                                window.as_ref(),
                                 CustomEvents::BatchImageIndividualCompressionCompletion.as_ref(),
                                 individual_result,
                             );
@@ -1687,7 +1717,7 @@ impl ImageCompressor {
             log::info!("CANCELLED PNG");
         });
 
-        let executor = MediaProcessExecutorBuilder::new(self.app.clone())
+        let executor = self.executor_builder()
             .owner_window_opt(self.owner_window.as_deref())
             .command(pngquant_cmd)
             .with_cancel_support(
@@ -1739,7 +1769,7 @@ impl ImageCompressor {
             log::info!("CANCELLED JPEG");
         });
 
-        let executor = MediaProcessExecutorBuilder::new(self.app.clone())
+        let executor = self.executor_builder()
             .owner_window_opt(self.owner_window.as_deref())
             .command(jpegoptim_cmd)
             .with_cancel_support(
@@ -1771,7 +1801,7 @@ impl ImageCompressor {
         dimensions: Option<(f64, f64)>,
         transforms: Option<&MediaTransformHistory>,
     ) -> Result<ImageCompressionResult, String> {
-        let work = super::image_codecs::Workspace::new(&self.app)?;
+        let work = self.workspace()?;
         let cancel_ids = vec![
             image_id.to_string(),
             batch_id.unwrap_or(image_id).to_string(),
@@ -1786,8 +1816,8 @@ impl ImageCompressor {
         {
             let output_filename = format!("{image_id}.jxl");
             let output = self.assets_dir.join(&output_filename);
-            super::image_codecs::transcode_jpeg(
-                &self.app,
+            super::image_codecs::transcode_jpeg_opt(
+                self.app.as_ref(),
                 input,
                 output.to_str().unwrap(),
                 strip_metadata.unwrap_or(true),
@@ -1804,8 +1834,8 @@ impl ImageCompressor {
             });
         }
         let decoded = if super::image_codecs::is_modern(&ext) {
-            super::image_codecs::decoded_png(
-                &self.app,
+            super::image_codecs::decoded_png_opt(
+                self.app.as_ref(),
                 input,
                 self.owner_window.as_deref(),
                 &cancel_ids,
@@ -1926,8 +1956,8 @@ impl ImageCompressor {
         };
         let output_filename = format!("{image_id}.{format}");
         let output = self.assets_dir.join(&output_filename);
-        super::image_codecs::encode(
-            &self.app,
+        super::image_codecs::encode_opt(
+            self.app.as_ref(),
             source.to_str().unwrap(),
             output.to_str().unwrap(),
             format,
@@ -2004,11 +2034,11 @@ impl ImageCompressor {
         let without_alpha = vec!["-i", input_path, "-frames:v", "1", "-y", output_path];
 
         for cmd_args in [with_alpha, without_alpha] {
-            let ffmpeg = FFMPEG::new(&self.app)?.with_owner_window_opt(self.owner_window.as_deref());
+            let ffmpeg = self.ffmpeg_new()?.with_owner_window_opt(self.owner_window.as_deref());
             let mut ffmpeg_cmd = ffmpeg.get_ffmpeg_command()?;
             ffmpeg_cmd.args(&cmd_args);
 
-            let executor = MediaProcessExecutorBuilder::new(self.app.clone())
+            let executor = self.executor_builder()
                 .owner_window_opt(self.owner_window.as_deref())
                 .command(ffmpeg_cmd)
                 .build()?;
@@ -2066,7 +2096,7 @@ impl ImageCompressor {
             log::info!("CANCELLED GIF");
         });
 
-        let executor = MediaProcessExecutorBuilder::new(self.app.clone())
+        let executor = self.executor_builder()
             .owner_window_opt(self.owner_window.as_deref())
             .command(gifski_cmd)
             .with_cancel_support(
@@ -2313,14 +2343,14 @@ impl ImageCompressor {
 
         log::info!("[ffmpeg-image] conversion command: {:?}", cmd_args);
 
-        let ffmpeg = FFMPEG::new(&self.app)?.with_owner_window_opt(self.owner_window.as_deref());
+        let ffmpeg = self.ffmpeg_new()?.with_owner_window_opt(self.owner_window.as_deref());
         let mut ffmpeg_cmd = ffmpeg.get_ffmpeg_command()?;
 
         ffmpeg_cmd.args(&cmd_args);
 
         let conversion_id = format!("img_convert_{}", nanoid!());
 
-        let executor = MediaProcessExecutorBuilder::new(self.app.clone())
+        let executor = self.executor_builder()
             .owner_window_opt(self.owner_window.as_deref())
             .command(ffmpeg_cmd)
             .with_cancel_support(vec![conversion_id], None)
@@ -2477,12 +2507,12 @@ impl ImageCompressor {
 
         log::info!("[image-transform] FFmpeg command: {:?}", cmd_args);
 
-        let ffmpeg = FFMPEG::new(&self.app)?.with_owner_window_opt(self.owner_window.as_deref());
+        let ffmpeg = self.ffmpeg_new()?.with_owner_window_opt(self.owner_window.as_deref());
         let mut ffmpeg_cmd = ffmpeg.get_ffmpeg_command()?;
 
         ffmpeg_cmd.args(&cmd_args);
 
-        let executor = MediaProcessExecutorBuilder::new(self.app.clone())
+        let executor = self.executor_builder()
             .owner_window_opt(self.owner_window.as_deref())
             .command(ffmpeg_cmd)
             .build()?;

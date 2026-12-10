@@ -64,11 +64,7 @@ static FLUSH_SCHEDULED: AtomicBool = AtomicBool::new(false);
 static WRITE_LOCK: Mutex<()> = Mutex::new(());
 
 fn store_path(app_handle: &AppHandle) -> Option<PathBuf> {
-    app_handle
-        .path()
-        .app_data_dir()
-        .ok()
-        .map(|dir| dir.join(FILE_NAME))
+    crate::core::host::app_data_dir(app_handle).map(|dir| dir.join(FILE_NAME))
 }
 
 fn write_snapshot_atomic(app_handle: &AppHandle) {

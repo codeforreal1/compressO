@@ -1,0 +1,1970 @@
+[0m
+> build · muse-ember-1.1-free
+Executing v10 — checking state, then researching Table/AutoComplete/DatePicker/ColorPicker/Stepper constructors and the settings-write surface.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; git status --short; ps aux | grep -E "cargo|compresso-gpui" | grep -v grep | head -3; uptime; C=~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src; for m in table autocomplete date_picker color_picker stepper; do echo "=== $m"; ls $C/$m* 2>/dev/null | head -4; grep -rn "pub fn new" $C/$m.rs $C/$m/*.rs 2>/dev/null | head -6; done; echo ---settings_update; sed -n "$(grep -n 'pub fn settings_update\\|pub async fn settings_update' src-tauri/src/sys/cli_ops.rs | head -1 | cut -d: -f1),+30p" src-tauri/src/sys/cli_ops.rs
+2026-12-10 03:08:58
+ M src-tauri/gen/schemas/linux-schema.json
+ M src-tauri/src/sys/cli_ops.rs
+ M src-tauri/src/sys/cli_server.rs
+?? docs/gpui-migration/
+?? gpui-app/
+ 03:08:58 up  4:42,  0 user,  load average: 0.49, 0.30, 0.40
+=== table
+column.rs
+data_table.rs
+delegate.rs
+loading.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/table/column.rs:62:    pub fn new(label: impl Into<SharedString>, span: usize) -> Self {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/table/column.rs:91:    pub fn new(key: impl Into<SharedString>, name: impl Into<SharedString>) -> Self {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/table/data_table.rs:113:    pub fn new(state: &Entity<TableState<D>>) -> Self {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/table/state.rs:507:    pub fn new(delegate: D, _: &mut Window, cx: &mut Context<Self>) -> Self {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/table/table.rs:52:    pub fn new() -> Self {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/table/table.rs:230:    pub fn new() -> Self {
+=== autocomplete
+=== date_picker
+=== color_picker
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/color_picker.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/color_picker.rs:73:    pub fn new(state: &Entity<ColorPickerState>) -> Self {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/color_picker.rs:546:    pub fn new(state: &Entity<ColorPickerState>) -> Self {
+=== stepper
+item.rs
+mod.rs
+stepper.rs
+trigger.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/stepper/item.rs:30:    pub fn new() -> Self {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/stepper/stepper.rs:30:    pub fn new(id: impl Into<ElementId>) -> Self {
+---settings_update
+sed: -e expression #1, char 1: unknown command: `,'
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; C=~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src; grep -rn "struct AutoComplete\|AutoCompleteState" $C/*.rs $C/**/*.rs 2>/dev/null | head -6; grep -rn "struct DatePicker\|DatePickerState" $C/*.rs $C/**/*.rs 2>/dev/null | head -6; sed -n '500,560p' $C/table/state.rs; grep -n "trait TableDelegate" -A40 $C/table/delegate.rs | head -n 55
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/time/date_picker.rs:51:/// [`DatePickerState::default_time`], `00:00` unless configured.
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/time/date_picker.rs:154:pub struct DatePickerState {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/time/date_picker.rs:167:    /// The time of a range's end. Only [`DatePickerState::set_date_time`]
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/time/date_picker.rs:178:impl Focusable for DatePickerState {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/time/date_picker.rs:183:impl EventEmitter<DatePickerEvent> for DatePickerState {}
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/time/date_picker.rs:185:impl DatePickerState {
+}
+
+impl<D> TableState<D>
+where
+    D: TableDelegate,
+{
+    /// Create a new TableState with the given delegate.
+    pub fn new(delegate: D, _: &mut Window, cx: &mut Context<Self>) -> Self {
+        let mut this = Self {
+            focus_handle: cx.focus_handle().tab_stop(true),
+            options: TableOptions::default(),
+            delegate,
+            col_groups: Vec::new(),
+            col_origins: vec![px(0.)],
+            header_layout: Vec::new(),
+            horizontal_scroll_handle: VirtualListScrollHandle::new(),
+            frozen_rows: 0,
+            pending_scroll_to_row: None,
+            vertical_scroll_handle: UniformListScrollHandle::new(),
+            selection_mode: SelectionMode::Row,
+            selected_row: None,
+            right_clicked_row: None,
+            right_clicked_cell: None,
+            selected_col: None,
+            selected_cell: None,
+            resizing_col: None,
+            resize_origin: None,
+            fitted_col: None,
+            col_drag_gap: None,
+            bounds: Bounds::default(),
+            fixed_head_cols_bounds: Bounds::default(),
+            fixed_right_head_cols_bounds: Bounds::default(),
+            visible_range: TableVisibleRange::default(),
+            pending_scroll_to_col: None,
+            visible_body_cols: None,
+            loop_selection: true,
+            col_selectable: true,
+            row_selectable: true,
+            select_on_modifier_click: true,
+            cell_selectable: false,
+            row_header: true,
+            sortable: true,
+            sort_columns: None,
+            col_movable: true,
+            col_resizable: true,
+            col_fixed: true,
+            _load_more_task: Task::ready(()),
+            _measure: Vec::new(),
+        };
+
+        this.prepare_col_groups(cx);
+        this
+    }
+
+    /// Returns a reference to the delegate.
+    pub fn delegate(&self) -> &D {
+        &self.delegate
+    }
+
+    /// Returns a mutable reference to the delegate.
+    pub fn delegate_mut(&mut self) -> &mut D {
+16:pub trait TableDelegate: Sized + 'static {
+17-    /// Return the number of columns in the table.
+18-    fn columns_count(&self, cx: &App) -> usize;
+19-
+20-    /// Return the number of rows in the table.
+21-    fn rows_count(&self, cx: &App) -> usize;
+22-
+23-    /// Returns the table column at the given index.
+24-    ///
+25-    /// This only call on Table prepare or refresh.
+26-    fn column(&self, col_ix: usize, cx: &App) -> Column;
+27-
+28-    /// Perform sort on the column at the given index.
+29-    fn perform_sort(
+30-        &mut self,
+31-        col_ix: usize,
+32-        sort: ColumnSort,
+33-        window: &mut Window,
+34-        cx: &mut Context<TableState<Self>>,
+35-    ) {
+36-    }
+37-
+38-    /// Sort by these column keys in priority order, highest priority first.
+39-    ///
+40-    /// Called for tables using [`TableState::multi_sort`]. An empty slice
+41-    /// restores the delegate's default order. The delegate owns the row data
+42-    /// and decides how to compare it, or how to request sorted rows remotely.
+43-    fn perform_multi_sort(
+44-        &mut self,
+45-        columns: &[(SharedString, ColumnSort)],
+46-        window: &mut Window,
+47-        cx: &mut Context<TableState<Self>>,
+48-    ) {
+49-    }
+50-
+51-    /// Return the width the content of column `col_ix` needs to be read
+52-    /// whole, or `None` to leave the column as it is.
+53-    ///
+54-    /// Called when the column's resize handle is double-clicked. Measure the
+55-    /// widest of the column's cells and its header as drawn; the table adds
+56-    /// the cell padding, clamps the sum to the column's `min_width` and
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; C=~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src; grep -n "fn cell\|fn render_cell\|fn header" $C/table/delegate.rs | head -8; sed -n '56,120p' $C/table/delegate.rs; echo ---table-test-example; grep -rn "impl TableDelegate" $C/table/*.rs | head -4; echo ---autocomplete-search; grep -rln "AutoComplete" $C/ | head -6; echo ---datepicker-new; sed -n '185,230p' $C/time/date_picker.rs; grep -n "pub fn new" $C/time/date_picker.rs | head -4; echo ---colorpicker-state; grep -n "impl ColorPickerState" -A12 $C/color_picker.rs | head -n 20; grep -n "pub fn new" $C/color_picker.rs | head -6
+173:    fn cell_label(&self, row_ix: usize, col_ix: usize, cx: &App) -> Option<SharedString> {
+309:    fn cell_text(&self, row_ix: usize, col_ix: usize, cx: &App) -> String {
+    /// the cell padding, clamps the sum to the column's `min_width` and
+    /// `max_width`, and emits [`TableEvent::ColumnWidthsChanged`]. A sortable
+    /// column's header also holds the table's sort icon (a 0.75rem icon with
+    /// 2 px of padding on each side), which a header measurement must count.
+    ///
+    /// This is called from inside the table's own update, so an
+    /// implementation must not update the table's entity again.
+    ///
+    /// Returns `None` by default, so a double-click changes nothing.
+    ///
+    /// [`TableEvent::ColumnWidthsChanged`]: crate::table::TableEvent::ColumnWidthsChanged
+    fn fit_column(
+        &mut self,
+        col_ix: usize,
+        window: &mut Window,
+        cx: &mut Context<TableState<Self>>,
+    ) -> Option<Pixels> {
+        None
+    }
+
+    /// Render the table head row.
+    fn render_header(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<TableState<Self>>,
+    ) -> Stateful<Div> {
+        div().id("header")
+    }
+
+    /// Return the group headers definitions (can be multi-level).
+    ///
+    /// By default, it returns None, meaning no group headers.
+    fn group_headers(&self, cx: &App) -> Option<Vec<Vec<ColumnGroup>>> {
+        None
+    }
+
+    /// Custom render for a group header cell.
+    /// Receives the group label, the logical col_span, and the pixel width.
+    fn render_group_th(
+        &mut self,
+        label: &SharedString,
+        _col_span: usize,
+        width: Pixels,
+        _window: &mut Window,
+        cx: &mut Context<TableState<Self>>,
+    ) -> impl IntoElement {
+        div()
+            .w(width)
+            .h_full()
+            .flex_shrink_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .border_r_1()
+            .border_color(cx.theme().border)
+            .child(label.clone())
+    }
+
+    /// Override the background of a column's entire header cell, including
+    /// its padding, sort control and resize hit areas.
+    ///
+    /// Return `None` to inherit the header row's background.
+    fn th_bg(&self, col_ix: usize, cx: &App) -> Option<Background> {
+        None
+    }
+---table-test-example
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/table/data_table.rs:294:    impl TableDelegate for RowsDelegate {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/table/state.rs:3581:        impl TableDelegate for HeaderBackgrounds {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/table/state.rs:3665:        impl TableDelegate for SortDelegate {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/table/state.rs:3773:    impl TableDelegate for BounceDelegate {
+---autocomplete-search
+---datepicker-new
+impl DatePickerState {
+    /// Create a date state.
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        Self::new_with_range(false, window, cx)
+    }
+
+    /// Create a date state with range mode.
+    pub fn range(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        Self::new_with_range(true, window, cx)
+    }
+
+    fn new_with_range(is_range: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let date = if is_range {
+            Date::Range(None, None)
+        } else {
+            Date::Single(None)
+        };
+
+        let calendar = cx.new(|cx| {
+            let mut this = CalendarState::new(window, cx);
+            this.set_date(date, window, cx);
+            this
+        });
+        let time_field = cx.new(|cx| TimeFieldState::new(window, cx));
+
+        let _subscriptions = vec![
+            cx.subscribe_in(
+                &calendar,
+                window,
+                |this, _, ev: &CalendarEvent, window, cx| match ev {
+                    CalendarEvent::Selected(date) => {
+                        this.select_date(*date, window, cx);
+                    }
+                },
+            ),
+            cx.subscribe_in(
+                &time_field,
+                window,
+                |this, _, ev: &TimeFieldEvent, _, cx| match ev {
+                    TimeFieldEvent::Change(time) => {
+                        this.start_time = *time;
+                        this.emit_change(cx);
+                    }
+                },
+            ),
+        ];
+187:    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+611:    pub fn new(state: &Entity<DatePickerState>) -> Self {
+---colorpicker-state
+73:    pub fn new(state: &Entity<ColorPickerState>) -> Self {
+546:    pub fn new(state: &Entity<ColorPickerState>) -> Self {
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; C=~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src; sed -n '260,340p' $C/table/data_table.rs; echo ---combobox; ls $C/combobox* 2>/dev/null; grep -rn "pub fn new" $C/combobox.rs $C/combobox/*.rs 2>/dev/null | head -8; echo ---colorstate; grep -n "impl ColorPickerState" -A10 $C/color_picker.rs | head -n 16; grep -rn "fn render_cell" $C/table/delegate.rs | head -3; sed -n '120,175p' $C/table/delegate.rs
+.on_action(window.listener_for(&self.state, TableState::action_select_page_down))
+            .bg(cx.theme().tokens.table)
+            .when(bordered, |this| {
+                this.rounded(cx.theme().radius)
+                    .border_1()
+                    .border_color(cx.theme().border)
+            })
+            .child(self.state)
+            // Clicking a row focuses the table too, so only keyboard focus
+            // shows it, as CSS `:focus-visible` does.
+            .when(
+                focus_ring_enabled
+                    && focus_handle.is_focused(window)
+                    && window.last_input_was_keyboard(),
+                |this| this.focus_ring_style(window, cx),
+            )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::{
+        AppContext as _, Context, Entity, Render, TestAppContext, VisualTestContext, Window, div,
+        px,
+    };
+
+    use super::*;
+    use crate::{
+        FocusableExt as _,
+        table::{Column, TableState},
+    };
+
+    struct RowsDelegate;
+
+    impl TableDelegate for RowsDelegate {
+        fn columns_count(&self, _: &App) -> usize {
+            1
+        }
+        fn rows_count(&self, _: &App) -> usize {
+            3
+        }
+        fn column(&self, _: usize, _: &App) -> Column {
+            Column::new("name", "Name")
+        }
+        fn render_td(
+            &mut self,
+            row: usize,
+            _: usize,
+            _: &mut Window,
+            _: &mut Context<TableState<Self>>,
+        ) -> impl IntoElement {
+            div().child(row.to_string())
+        }
+    }
+
+    struct FocusRingHarness {
+        state: Entity<TableState<RowsDelegate>>,
+        focus_ring: bool,
+    }
+
+    impl Render for FocusRingHarness {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .w(px(240.))
+                .h(px(160.))
+                .child(DataTable::new(&self.state).focus_ring(self.focus_ring))
+        }
+    }
+
+    /// Focuses the table and moves the selection with the keyboard, the way
+    /// a user arriving with up/down sees the ring.
+    fn keyboard_focused_table(cx: &mut TestAppContext, focus_ring: bool) -> &mut VisualTestContext {
+        cx.update(crate::init);
+        let (view, cx) = cx.add_window_view(move |window, cx| FocusRingHarness {
+            state: cx.new(|cx| TableState::new(RowsDelegate, window, cx)),
+            focus_ring,
+        });
+        let state = view.read_with(cx, |view, _| view.state.clone());
+        cx.update(|window, cx| {
+            let handle = state.focus_handle(cx);
+            window.focus(&handle, cx);
+---combobox
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/combobox.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/combobox.rs:150:    pub fn new(
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/combobox.rs:804:    pub fn new(state: &Entity<ComboboxState<D>>) -> Self {
+---colorstate
+    }
+
+    /// Render the content of the header cell at the given column index.
+    ///
+    /// Defaults to the column name. For a fill across the entire cell, use
+    /// [`th_bg`](Self::th_bg).
+    fn render_th(
+        &mut self,
+        col_ix: usize,
+        window: &mut Window,
+        cx: &mut Context<TableState<Self>>,
+    ) -> impl IntoElement {
+        div().w_full().child(self.column(col_ix, cx).name)
+    }
+
+    /// Render the row at the given row and column.
+    ///
+    /// Not include the table head row.
+    fn render_tr(
+        &mut self,
+        row_ix: usize,
+        window: &mut Window,
+        cx: &mut Context<TableState<Self>>,
+    ) -> Stateful<Div> {
+        div().id(("row", row_ix))
+    }
+
+    /// Render the context menu for the row at the given row index.
+    fn context_menu(
+        &mut self,
+        row_ix: usize,
+        menu: PopupMenu,
+        window: &mut Window,
+        cx: &mut Context<TableState<Self>>,
+    ) -> PopupMenu {
+        menu
+    }
+
+    /// Render cell at the given row and column.
+    fn render_td(
+        &mut self,
+        row_ix: usize,
+        col_ix: usize,
+        window: &mut Window,
+        cx: &mut Context<TableState<Self>>,
+    ) -> impl IntoElement;
+
+    /// Return the text a screen reader should read for the cell at the given
+    /// row and column, usually the text [`render_td`](Self::render_td) draws.
+    ///
+    /// Plain text drawn by a cell is not exposed to assistive technology, so
+    /// without this a cell is announced with no content. Returns `None` by
+    /// default.
+    fn cell_label(&self, row_ix: usize, col_ix: usize, cx: &App) -> Option<SharedString> {
+        None
+    }
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; C=~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src; sed -n '140,175p' $C/combobox.rs; grep -n "ColorPickerState" $C/color_picker.rs | head -8; grep -n "impl ColorPickerState" -A6 $C/color_picker.rs | head -n 12; sed -n '25,90p' $C/stepper/stepper.rs; grep -n "settings_update\|fn settings_get" src-tauri/src/sys/cli_ops.rs | head -5
+/// Emitted when the popover closes.
+    Confirm(Vec<<D::Item as SearchableListItem>::Value>),
+}
+
+impl<D> ComboboxState<D>
+where
+    D: SearchableListDelegate + 'static,
+    <D::Item as SearchableListItem>::Value: PartialEq + Clone,
+{
+    /// Create a new `Combobox` state.
+    pub fn new(
+        delegate: D,
+        selected_indices: Vec<IndexPath>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let weak = cx.entity().downgrade();
+        let weak_confirm = weak.clone();
+        let weak_cancel = weak.clone();
+        let weak_empty = weak;
+
+        let state = SearchableListState::new(
+            delegate,
+            selected_indices,
+            move |selected_index, _secondary, window, cx| {
+                cx.defer_in(window, {
+                    let weak_confirm = weak_confirm.clone();
+                    move |list_state, window, cx| {
+                        let Some(index) = selected_index else {
+                            return;
+                        };
+
+                        let Some(item) = list_state.delegate().delegate.item(index).cloned() else {
+                            return;
+                        };
+
+10:pub use gpui_base::{ColorPickerEvent, ColorPickerState};
+58:    state: Entity<ColorPickerState>,
+72:    /// Create a new color picker element with the given [`ColorPickerState`].
+73:    pub fn new(state: &Entity<ColorPickerState>) -> Self {
+545:    /// Create a new color select with the given [`ColorPickerState`].
+546:    pub fn new(state: &Entity<ColorPickerState>) -> Self {
+606:        state: Entity<ColorPickerState>,
+623:            state: cx.new(|cx| ColorPickerState::new(window, cx)),
+
+impl Stepper {
+    /// Creates a new stepper with the given ID.
+    ///
+    /// Default use is horizontal layout with step 0 selected.
+    pub fn new(id: impl Into<ElementId>) -> Self {
+        Self {
+            id: id.into(),
+            style: StyleRefinement::default(),
+            items: Vec::new(),
+            step: 0,
+            layout: Axis::Horizontal,
+            disabled: false,
+            size: Size::default(),
+            text_center: false,
+            on_click: Rc::new(|_, _, _| {}),
+        }
+    }
+
+    /// Set whether to center the text within each stepper item.
+    pub fn text_center(mut self, center: bool) -> Self {
+        self.text_center = center;
+        self
+    }
+
+    /// Set the layout of the stepper, default is horizontal.
+    pub fn layout(mut self, layout: Axis) -> Self {
+        self.layout = layout;
+        self
+    }
+
+    /// Sets the layout of the stepper to Vertical.
+    pub fn vertical(mut self) -> Self {
+        self.layout = Axis::Vertical;
+        self
+    }
+
+    /// Sets the selected index of the stepper, default is 0.
+    pub fn selected_index(mut self, index: usize) -> Self {
+        self.step = index;
+        self
+    }
+
+    /// Adds a stepper item to the stepper.
+    pub fn item(mut self, item: StepperItem) -> Self {
+        self.items.push(item);
+        self
+    }
+
+    /// Add multiple stepper items to the stepper.
+    pub fn items(mut self, items: impl IntoIterator<Item = StepperItem>) -> Self {
+        self.items.extend(items);
+        self
+    }
+
+    /// Set the disabled state of the stepper, default is false.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Add an on_click handler for when a step is clicked.
+    ///
+    /// The first parameter is the `step` of currently clicked item.
+    pub fn on_click<F>(mut self, f: F) -> Self
+    where
+360:pub fn settings_get(
+383:pub fn settings_update(
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; sed -n '383,430p' src-tauri/src/sys/cli_ops.rs; C=~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src; grep -n "pub fn" $C/stepper/item.rs | head -10; date '+%Y-%m-%d %H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 03:09 — v10 research complete: TableDelegate minimal impl copied from data_table.rs test (columns_count/rows_count/column/render_td required); ComboboxState::new(delegate, Vec<IndexPath>, window, cx) (AutoComplete has NO gpui-component module — Combobox is the mapping); DatePickerState::new(window,cx); ColorPickerState::new(window,cx) (gpui-base); Stepper::new(id).items().selected_index() (steps indicator; numeric StepperInput maps to NumberInput — noted). Implementing batch3 (Table first for screenshot visibility).
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 03:09 — v10 item 1 research: TableDelegate minimal
+  shape from data_table.rs tests; Combobox = AutoComplete mapping
+  (no AutoComplete module exists in gpui-component 0.13);
+  DatePicker/ColorPicker states are window/cx constructors;
+  Stepper is a steps indicator (numeric input = NumberInput,
+  noted). Implementing Table + AutoComplete(Combobox) +
+  DatePicker + ColorPicker + Stepper on the Components page.
+EOF
+date '+%Y-%m-%d %H:%M:%S'
+pub fn settings_update(
+    app_handle: &AppHandle,
+    patch: &Value,
+    source: &str,
+) -> Result<Value, (&'static str, String)> {
+    let keys: Vec<String> = patch
+        .as_object()
+        .map(|obj| obj.keys().cloned().collect())
+        .unwrap_or_default();
+    let updated = crate::core::settings::patch_from_json(app_handle, patch)?;
+    log::info!(
+        "[{source}] Updated domain setting(s): {}",
+        keys.join(", ")
+    );
+    Ok(json!({
+        "type": "domainSettings",
+        "settings": updated,
+        "updatedKeys": keys,
+    }))
+}
+30:    pub fn new() -> Self {
+47:    pub fn icon(mut self, icon: impl Into<Icon>) -> Self {
+57:    pub fn disabled(mut self, disabled: bool) -> Self {
+2026-12-10 03:09:38
+2026-12-10 03:09:38
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; C=~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src; sed -n '1,110p' $C/stepper/item.rs
+use gpui::{
+    AnyElement, App, Axis, ClickEvent, Half, InteractiveElement as _, IntoElement, ParentElement,
+    Pixels, RenderOnce, Role, StatefulInteractiveElement as _, StyleRefinement, Styled, Window,
+    div, prelude::FluentBuilder as _, px, relative,
+};
+use gpui_base::{A11yDisabledExt as _, LogicalStyledExt as _, TestSupportExt as _};
+
+use crate::{
+    ActiveTheme as _, AxisExt, Icon, Sizable, Size, StyledExt as _,
+    stepper::trigger::StepperTrigger,
+};
+
+/// A step item within a [`Stepper`].
+#[derive(IntoElement)]
+pub struct StepperItem {
+    step: usize,
+    checked_step: usize,
+    style: StyleRefinement,
+    icon: Option<Icon>,
+    children: Vec<AnyElement>,
+    layout: Axis,
+    disabled: bool,
+    size: Size,
+    is_last: bool,
+    text_center: bool,
+    on_click: Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>,
+}
+
+impl StepperItem {
+    pub fn new() -> Self {
+        Self {
+            step: 0,
+            checked_step: 0,
+            style: StyleRefinement::default(),
+            icon: None,
+            layout: Axis::Horizontal,
+            disabled: false,
+            size: Size::default(),
+            is_last: false,
+            text_center: false,
+            children: Vec::new(),
+            on_click: Box::new(|_, _, _| {}),
+        }
+    }
+
+    /// Set the icon of the stepper item.
+    pub fn icon(mut self, icon: impl Into<Icon>) -> Self {
+        self.icon = Some(icon.into());
+        self
+    }
+
+    /// Set disabled state of the stepper item.
+    ///
+    /// Will override the stepper's disabled state if set to true.
+    ///
+    /// Default is false.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    pub(super) fn text_center(mut self, center: bool) -> Self {
+        self.text_center = center;
+        self
+    }
+
+    pub(super) fn step(mut self, ix: usize) -> Self {
+        self.step = ix;
+        self
+    }
+
+    pub(super) fn checked_step(mut self, checked_step: usize) -> Self {
+        self.checked_step = checked_step;
+        self
+    }
+
+    pub(super) fn layout(mut self, layout: Axis) -> Self {
+        self.layout = layout;
+        self
+    }
+
+    pub(super) fn is_last(mut self, is_last: bool) -> Self {
+        self.is_last = is_last;
+        self
+    }
+
+    pub(super) fn on_click<F>(mut self, f: F) -> Self
+    where
+        F: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    {
+        self.on_click = Box::new(f);
+        self
+    }
+}
+
+impl ParentElement for StepperItem {
+    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
+        self.children.extend(elements);
+    }
+}
+
+impl Sizable for StepperItem {
+    fn with_size(mut self, size: impl Into<Size>) -> Self {
+        self.size = size.into();
+        self
+    }
+}
+
+impl Styled for StepperItem {
+    fn style(&mut self) -> &mut StyleRefinement {
+> build · muse-ember-1.1-free
+StepperItem is a ParentElement (child labels). Verifying exact module paths for DatePicker/ColorPicker/Combobox/Stepper before wiring batch 3.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; C=~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src; grep -n "date_picker\|DatePicker\|color_picker\|ColorPicker" $C/lib.rs | head -12; ls $C/time/ 2>/dev/null; grep -rn "pub use.*DatePicker" $C/time.rs $C/time/mod.rs 2>/dev/null | head -5; grep -n "pub fn on_click" -A4 $C/stepper/stepper.rs | head -n 10; grep -n "impl.*Styled.*for Combobox\|impl<D> Styled" $C/combobox.rs | head -3
+43:pub mod color_picker;
+122:pub use time::{calendar, date_picker, time_field};
+142:    date_picker::init(cx);
+calendar.rs
+date_picker.rs
+mod.rs
+time_field.rs
+89:    pub fn on_click<F>(mut self, f: F) -> Self
+90-    where
+91-        F: Fn(&usize, &mut Window, &mut App) + 'static,
+92-    {
+93-        self.on_click = Rc::new(f);
+937:impl<D> Styled for Combobox<D>
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -27,9 +27,13 @@
+ mod timeline;
+ 
+ use gpui_kit::component::input::InputState;
+ use gpui_kit::component::label::Label;
++use gpui_kit::component::color_picker::ColorPickerState;
++use gpui_kit::component::combobox::ComboboxState;
++use gpui_kit::component::date_picker::DatePickerState;
+ use gpui_kit::component::select::SelectState;
++use gpui_kit::component::table::TableState;
+ use gpui_kit::component::IndexPath;
+ use gpui_kit::component::slider::SliderState;
+ use gpui_kit::component::tab::{Tab, TabBar};
+ use gpui_kit::component::Root;
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -132,8 +132,14 @@
+     pub slider: Entity<SliderState>,
+     pub choice_idx: usize,
+     /// Components-batch radio group selection (v8 item 5).
+     pub radio_idx: usize,
++    // Batch3 (v10) component states
++    pub table_state: Entity<TableState<components::BatchTableDelegate>>,
++    pub combo_state: Entity<ComboboxState<Vec<String>>>,
++    pub date_state: Entity<DatePickerState>,
++    pub color_state: Entity<ColorPickerState>,
++    pub stepper_idx: usize,
+     /// Real gpui-component Select state for the components proof page
+     /// (choices list). Selection read back via selected_value() in render.
+     pub choice_select: Entity<SelectState<Vec<String>>>,
+     /// Real Select state for the main screen's Extension control.
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -226,8 +226,25 @@
+                 window,
+                 cx,
+             )
+         });
++        let table_state = cx.new(|cx| {
++            TableState::new(
++                components::BatchTableDelegate::default(),
++                window,
++                cx,
++            )
++        });
++        let combo_state = cx.new(|cx| {
++            ComboboxState::new(
++                CHOICES.iter().map(|s| s.to_string()).collect::<Vec<String>>(),
++                vec![IndexPath::new(0)],
++                window,
++                cx,
++            )
++        });
++        let date_state = cx.new(|cx| DatePickerState::new(window, cx));
++        let color_state = cx.new(|cx| ColorPickerState::new(window, cx));
+         // Background bridge probe (v8): never block the UI thread on
+         // the socket; result arrives over mpsc and is polled in render.
+         let (bridge_tx, bridge_rx) = std::sync::mpsc::channel();
+         std::thread::spawn(move || {
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -262,8 +262,13 @@
+             text_input,
+             slider,
+             choice_idx: 0,
+             radio_idx: 0,
++            table_state,
++            combo_state,
++            date_state,
++            color_state,
++            stepper_idx: 1,
+             choice_select,
+             extension_select,
+             progress: 35.0,
+             files: vec![
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/components.rs
+Index: gpui-app/src/components.rs
+===================================================================
+--- gpui-app/src/components.rs
++++ gpui-app/src/components.rs
+@@ -6,8 +6,13 @@
+ //! This page also satisfies Milestone 2 (Label + primary Button + TextInput
+ //! + Switch + Progress all render here and on the Main screen).
+ 
+ use gpui_kit::component::accordion::Accordion;
++use gpui_kit::component::color_picker::ColorPicker;
++use gpui_kit::component::combobox::Combobox;
++use gpui_kit::component::date_picker::DatePicker;
++use gpui_kit::component::stepper::{Stepper, StepperItem};
++use gpui_kit::component::table::{Column, DataTable, TableDelegate, TableState};
+ use gpui_kit::component::avatar::Avatar;
+ use gpui_kit::component::badge::Badge;
+ use gpui_kit::component::button::{Button, ButtonVariants};
+ use gpui_kit::component::radio::Radio;
+
+[0m← [0mEdit gpui-app/src/components.rs
+Index: gpui-app/src/components.rs
+===================================================================
+--- gpui-app/src/components.rs
++++ gpui-app/src/components.rs
+@@ -35,8 +35,56 @@
+ use gpui_kit::*;
+ 
+ use crate::{AppView, CHOICES};
+ 
++/// Minimal Table delegate for the batch-3 proof (rows mirror the
++/// dummy media list): columns Name/Size/Type, 4 static rows.
++#[derive(Clone, Default)]
++pub struct BatchTableDelegate {
++    rows: Vec<[&'static str; 3]>,
++}
++
++impl BatchTableDelegate {
++    fn rows() -> Vec<[&'static str; 3]> {
++        vec![
++            ["clip.mp4", "42.0 MB", "video"],
++            ["portrait.mp4", "18.5 MB", "video"],
++            ["photo.jpg", "6.2 MB", "image"],
++            ["song.mp3", "3.1 MB", "audio"],
++        ]
++    }
++}
++
++impl TableDelegate for BatchTableDelegate {
++    fn columns_count(&self, _: &App) -> usize {
++        3
++    }
++    fn rows_count(&self, _: &App) -> usize {
++        self.rows.len()
++    }
++    fn column(&self, col_ix: usize, _: &App) -> Column {
++        Column::new(
++            ["name", "size", "type"][col_ix],
++            ["Name", "Size", "Type"][col_ix],
++        )
++    }
++    fn render_td(
++        &mut self,
++        row_ix: usize,
++        col_ix: usize,
++        _window: &mut Window,
++        _cx: &mut Context<TableState<Self>>,
++    ) -> impl IntoElement {
++        div().child(
++            self.rows
++                .get(row_ix)
++                .map(|r| r[col_ix])
++                .unwrap_or_default()
++                .to_string(),
++        )
++    }
++}
++
+ pub fn proof_page(view: &mut AppView, cx: &mut Context<AppView>) -> AnyElement {
+     // Real Select is the source of truth; sync the legacy index.
+     let selected_choice = view.choice_select.read(cx).selected_value().cloned();
+     if let Some(v) = &selected_choice {
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/components.rs
+Index: gpui-app/src/components.rs
+===================================================================
+--- gpui-app/src/components.rs
++++ gpui-app/src/components.rs
+@@ -37,13 +37,21 @@
+ use crate::{AppView, CHOICES};
+ 
+ /// Minimal Table delegate for the batch-3 proof (rows mirror the
+ /// dummy media list): columns Name/Size/Type, 4 static rows.
+-#[derive(Clone, Default)]
++#[derive(Clone)]
+ pub struct BatchTableDelegate {
+     rows: Vec<[&'static str; 3]>,
+ }
+ 
++impl Default for BatchTableDelegate {
++    fn default() -> Self {
++        Self {
++            rows: Self::rows(),
++        }
++    }
++}
++
+ impl BatchTableDelegate {
+     fn rows() -> Vec<[&'static str; 3]> {
+         vec![
+             ["clip.mp4", "42.0 MB", "video"],
+
+[0m← [0mEdit gpui-app/src/components.rs
+Index: gpui-app/src/components.rs
+===================================================================
+--- gpui-app/src/components.rs
++++ gpui-app/src/components.rs
+@@ -180,8 +180,37 @@
+                         );
+                     })),
+                 ),
+         )
++        .child(Label::new("Batch3 v10: Table / AutoComplete(Combobox) / DatePicker / ColorPicker / Stepper"))
++        .child(
++            div().w(px(560.0)).h(px(170.0)).flex_none()
++                .child(DataTable::new(&view.table_state)),
++        )
++        .child(
++            div().flex().flex_row().items_center().gap_3()
++                .child(Label::new("AutoComplete (Combobox):"))
++                .child(Combobox::new(&view.combo_state).w(px(220.0)))
++                .child(Label::new("Date:"))
++                .child(DatePicker::new(&view.date_state)),
++        )
++        .child(
++            div().flex().flex_row().items_center().gap_3()
++                .child(ColorPicker::new(&view.color_state))
++                .child(
++                    Stepper::new("batch-stepper")
++                        .selected_index(view.stepper_idx)
++                        .items([
++                            StepperItem::new().child(Label::new("Import")),
++                            StepperItem::new().child(Label::new("Compress")),
++                            StepperItem::new().child(Label::new("Done")),
++                        ])
++                        .on_click(cx.listener(|this, ix: &usize, _w, cx| {
++                            this.stepper_idx = *ix;
++                            cx.notify();
++                        })),
++                ),
++        )
+         .child(Label::new("Batch2 v9: Skeleton / Separator / Kbd / Tag / Popover / Tooltip"))
+         .child(
+             div().flex().flex_col().gap_2().w(px(420.0))
+                 .child(Skeleton::new().w(px(300.0)).h(px(14.0)))
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 03:10 — v10 item 1 code: BatchTableDelegate (3 cols x 4 dummy rows, minimal TableDelegate impl per data_table.rs test pattern) + DataTable; Combobox (AutoComplete mapping — no AutoComplete module exists in gpui-component 0.13), DatePicker, ColorPicker, Stepper (steps indicator; numeric-input mapping noted) states in AppView, batch3 section inserted before batch2 for fold visibility. Building (gpui-build34.log).
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 03:10 — v10 item 1 implemented: Table (DataTable +
+  minimal delegate), Combobox as the AutoComplete mapping (no
+  AutoComplete module in gpui-component 0.13), DatePicker,
+  ColorPicker, Stepper — all state entities created in
+  AppView::new. Building for 28-table.png / 29-batch3.png.
+EOF
+sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build34.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25cb276a8001mJRRes98YlJHNg).
+PID: 221798
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25cb276a8001mJRRes98YlJHNg.out
+> build · muse-ember-1.1-free
+Batch 3 implemented (Table delegate + Combobox-as-AutoComplete + DatePicker + ColorPicker + Stepper states); build running (`sh_25cb276a8001mJRRes98YlJHNg`).
+[90mwaiting for 1 background job[0m
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run23.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 25; xdotool mousemove 220 24 click 1; sleep 3; xset -display :0 dpms force on >/dev/null 2>&1; sleep 1; import -display :0 -window root docs/gpui-migration/screens/after/28-table.png; echo "shot28 $(date '+%H:%M:%S')"
+2026-12-10 03:11:01
+APP_PID:222420
+shot28 03:11:31
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/28-table.png 
+> build · muse-ember-1.1-free
+Table renders perfectly, but batch-3 controls are below the fold. Moving the whole batch-3 block to the top of the proof page (earlier sections already have their own evidence shots), rebuilding, retaking.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; kill 222420 2>/dev/null; sleep 1; python3 - <<'PY'
+p = '/home/niraj/Documents/compressO/gpui-app/src/components.rs'
+src = open(p).read()
+a = src.index('        .child(Label::new("Batch3 v10:')
+b = src.index('        .child(Label::new("Batch2 v9:')
+block = src[a:b]
+src = src[:a] + src[b:]
+anchor = '        .child(Label::new("Button variants"))'
+i = src.index(anchor)
+src = src[:i] + block + src[i:]
+open(p, 'w').write(src)
+print("batch3 moved to top, chars:", len(block))
+PY
+date '+%Y-%m-%d %H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 03:11:31 — 28-table.png: Table renders (Name/Size/Type + 4 rows). Batch3 controls below fold after table. Moved batch3 block to top of proof page (earlier sections already screenshot-proven). Rebuilding (gpui-build35.log) for 29-batch3.png.
+EOF
+sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build35.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25cb39df1001YCR3MaZeOSYb3X).
+PID: 222881
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25cb39df1001YCR3MaZeOSYb3X.out
+> build · muse-ember-1.1-free
+Table proven (`28-table.png`); batch-3 block moved to the top of the proof page for fold visibility. Rebuild running (`sh_25cb39df1001YCR3MaZeOSYb3X`); `29-batch3.png` next.
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run24.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 25; xdotool mousemove 220 24 click 1; sleep 3; xset -display :0 dpms force on >/dev/null 2>&1; sleep 1; import -display :0 -window root docs/gpui-migration/screens/after/29-batch3.png; echo "shot29 $(date '+%H:%M:%S')"
+2026-12-10 03:12:15
+APP_PID:223500
+shot29 03:12:44
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/29-batch3.png 
+> build · muse-ember-1.1-free
+Batch 3 visible (Table, Combobox, DatePicker, Stepper; color swatch at left of stepper row). Clicking the color swatch to prove the picker opens.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 62 540 click 1; sleep 2; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/shot-colorpicker.png; echo "color-shot $(date '+%H:%M:%S')"; kill 223500 2>/dev/null; sleep 1; date '+%Y-%m-%d %H:%M:%S'
+color-shot 03:13:00
+2026-12-10 03:13:01
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/shot-colorpicker.png 
+> build · muse-ember-1.1-free
+ColorPicker opens with full palette — item 1 PASS (all five proven). Filing evidence, then item 2: checking the backend settings-patch shape before wiring async writes.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; cp /tmp/opencode/shot-colorpicker.png docs/gpui-migration/screens/after/29b-colorpicker-open.png; date '+%Y-%m-%d %H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 03:13:00 — ColorPicker popup proven (29b-colorpicker-open.png palette grid). **Item 1 PASS**: Table (28), Combobox/DatePicker/Stepper (29), ColorPicker open (29b). Proven full ≈26/54. Item 2 bridge async/settings writes starting.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 03:13:00 — ColorPicker opens with full palette
+  (`29b-colorpicker-open.png`). **v10 Item 1 PASS**: Table,
+  Combobox (AutoComplete mapping), DatePicker, ColorPicker,
+  Stepper all screenshot-proven. Item 2 next: async bridge
+  writes + typed settings write path.
+EOF
+grep -n "pub fn patch_from_json" -A30 src-tauri/src/core/settings.rs | head -n 40
+2026-12-10 03:13:21
+412:pub fn patch_from_json(
+413-    app_handle: &AppHandle,
+414-    patch: &Value,
+415-) -> Result<DomainSettings, (&'static str, String)> {
+416-    let Some(obj) = patch.as_object() else {
+417-        return Err((
+418-            "invalidRequest",
+419-            String::from("Settings patch must be a JSON object."),
+420-        ));
+421-    };
+422-    if obj.is_empty() {
+423-        return Err((
+424-            "invalidRequest",
+425-            String::from("Provide at least one setting to update."),
+426-        ));
+427-    }
+428-
+429-    let current = get(app_handle);
+430-    let mut draft = current;
+431-    let presets_snapshot = presets::get(app_handle);
+432-
+433-    apply_patch_fields(&mut draft, obj, &presets_snapshot)?;
+434-
+435-    let clean = sanitize_settings(draft.clone());
+436-    // Re-check explicit fixedFolder constraint before sanitizing fallback hides it.
+437-    if draft.save_location == SaveLocation::FixedFolder
+438-        && draft.save_folder.as_deref().unwrap_or("").trim().is_empty()
+439-    {
+440-        return Err((
+441-            "invalidRequest",
+442-            String::from(
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; grep -n "fn apply_patch_fields" -A40 src-tauri/src/core/settings.rs | head -n 50; grep -n "completion_sound\\|completionSound" src-tauri/src/core/settings.rs src-tauri/src/core/domain.rs | head -8
+457:fn apply_patch_fields(
+458-    draft: &mut DomainSettings,
+459-    obj: &serde_json::Map<String, Value>,
+460-    presets_snapshot: &presets::PresetsStoreData,
+461-) -> Result<(), (&'static str, String)> {
+462-    for (key, value) in obj {
+463-        if UI_ONLY_KEYS.contains(&key.as_str()) {
+464-            return Err((
+465-                "invalidRequest",
+466-                format!(
+467-                    "`{key}` is a UI-only appearance preference and cannot be changed via headless settings."
+468-                ),
+469-            ));
+470-        }
+471-        match key.as_str() {
+472-            "watchedFolders" => {
+473-                return Err((
+474-                    "invalidRequest",
+475-                    String::from(
+476-                        "Manage `watchedFolders` using `compresso watch add|update|remove` (or the watched folder MCP tools).",
+477-                    ),
+478-                ));
+479-            }
+480-            "outputFileNameTemplate" => {
+481-                draft.output_file_name_template = require_string(key, value)?;
+482-            }
+483-            "saveLocation" => {
+484-                let raw = require_string(key, value)?;
+485-                draft.save_location = match raw.as_str() {
+486-                    "sameFolder" => SaveLocation::SameFolder,
+487-                    "ask" => SaveLocation::Ask,
+488-                    "fixedFolder" => SaveLocation::FixedFolder,
+489-                    _ => {
+490-                        return Err((
+491-                            "invalidRequest",
+492-                            format!(
+493-                                "Invalid `saveLocation` \"{raw}\". Use \"sameFolder\", \"ask\", or \"fixedFolder\"."
+494-                            ),
+495-                        ));
+496-                    }
+497-                };
+src-tauri/src/core/settings.rs:73:    pub play_completion_sound: bool,
+src-tauri/src/core/settings.rs:103:            play_completion_sound: false,
+src-tauri/src/core/settings.rs:523:            "playCompletionSound" => draft.play_completion_sound = require_bool(key, value)?,
+> build · muse-ember-1.1-free
+Patch shape confirmed (`{"playCompletionSound": bool}` flat keys). Implementing async bridge ops (spawn + poll), settings write button, and migrating queue/PDF buttons off the UI thread.
+[0m← [0mEdit gpui-app/src/bridge.rs
+Index: gpui-app/src/bridge.rs
+===================================================================
+--- gpui-app/src/bridge.rs
++++ gpui-app/src/bridge.rs
+@@ -260,8 +260,16 @@
+     pub fn queue_action(&mut self, action: &str) -> Result<Value, String> {
+         self.request(json!({ "type": "queueAction", "action": action }))
+     }
+ 
++    /// Settings write op (existing backend surface, cli_ops
++    /// settings_update): flat camelCase domain-setting keys, e.g.
++    /// {"playCompletionSound": false}. Reply:
++    /// {type:"domainSettings", settings, updatedKeys}.
++    pub fn update_settings_config(&mut self, patch: Value) -> Result<Value, String> {
++        self.request(json!({ "type": "updateSettingsConfig", "patch": patch }))
++    }
++
+     pub fn get_preset(&mut self, id_or_name: &str) -> Result<Value, String> {
+         self.request(json!({ "type": "getPreset", "idOrName": id_or_name }))
+     }
+ 
+
+[0m← [0mEdit gpui-app/src/bridge.rs
+Index: gpui-app/src/bridge.rs
+===================================================================
+--- gpui-app/src/bridge.rs
++++ gpui-app/src/bridge.rs
+@@ -331,8 +331,52 @@
+     client.handshake()?;
+     client.queue_action(action)
+ }
+ 
++/// One-shot settings write via a fresh bridge connection.
++pub fn update_settings_via_bridge(patch: Value) -> Result<Value, String> {
++    let path = socket_path().ok_or_else(|| "no socket path".to_string())?;
++    let mut client = BridgeClient::connect_at(&path)?;
++    client.handshake()?;
++    client.update_settings_config(patch)
++}
++
++/// Kind of a background bridge write op, for applying its result.
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub enum BridgeOpKind {
++    QueuePause,
++    QueueClear,
++    SettingsSound,
++    PdfHayro,
++}
++
++pub struct BridgeOpResult {
++    pub kind: BridgeOpKind,
++    pub outcome: Result<Value, String>,
++}
++
++/// Spawn a blocking bridge op on a thread; result arrives on
++/// `view.bridge_op_rx` and is applied by the render poll. This is
++/// the v10 async-write path (no UI-thread blocking; at most one
++/// op in flight — concurrent calls are dropped with status text
++/// handled by the caller checking `bridge_op_rx.is_none()`).
++pub fn spawn_bridge_op<F>(view: &mut crate::AppView, kind: BridgeOpKind, work: F)
++where
++    F: FnOnce() -> Result<Value, String> + Send + 'static,
++{
++    if view.bridge_op_rx.is_some() {
++        return;
++    }
++    let (tx, rx) = std::sync::mpsc::channel();
++    std::thread::spawn(move || {
++        let _ = tx.send(BridgeOpResult {
++            kind,
++            outcome: work(),
++        });
++    });
++    view.bridge_op_rx = Some(rx);
++}
++
+ /// Result of the background startup probe, delivered over mpsc.
+ #[derive(Debug)]
+ pub struct BridgeData {
+     pub status: String,
+
+[0m← [0mEdit gpui-app/src/bridge.rs
+Index: gpui-app/src/bridge.rs
+===================================================================
+--- gpui-app/src/bridge.rs
++++ gpui-app/src/bridge.rs
+@@ -450,8 +450,10 @@
+                 let resp = if line.contains("\"hello\"") {
+                     r#"{"type":"hello","protocol":3,"settingsReady":true,"tools":{"ready":true}}"#
+                 } else if line.contains("queueAction") {
+                     r#"{"type":"queueUpdated","action":"pause","paused":true,"active":false}"#
++                } else if line.contains("updateSettingsConfig") {
++                    r#"{"type":"domainSettings","settings":{},"updatedKeys":["playCompletionSound"]}"#
+                 } else if line.contains("getSettings") {
+                     r#"{"type":"settings","settings":{"presets":[{"id":"std","name":"Standard","mediaType":"video","isDefault":true},{"id":"small","name":"Small","mediaType":"video","isDefault":false}],"defaultPresetIds":{"video":"std"}}}"#
+                 } else if line.contains("getPreset") {
+                     r#"{"type":"preset","preset":{"id":"std","name":"Standard"}}"#
+
+[0m← [0mEdit gpui-app/src/bridge.rs
+Index: gpui-app/src/bridge.rs
+===================================================================
+--- gpui-app/src/bridge.rs
++++ gpui-app/src/bridge.rs
+@@ -490,8 +490,12 @@
+             Some("Standard")
+         );
+         let qa = client.queue_action("pause").expect("queueAction pause");
+         assert_eq!(qa["paused"], true);
++        let upd = client
++            .update_settings_config(json!({ "playCompletionSound": false }))
++            .expect("updateSettingsConfig");
++        assert_eq!(upd["updatedKeys"][0], "playCompletionSound");
+         let preset = client.get_preset("Standard").expect("getPreset");
+         assert_eq!(preset["preset"]["name"], "Standard");
+         let hist = client.get_history_rows(20).expect("getHistory");
+         assert_eq!(
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -119,8 +119,12 @@
+     /// Filled asynchronously by a background thread (v8): starts as
+     /// "probing…", channel polled in render.
+     pub backend_status: String,
+     pub bridge_rx: Option<std::sync::mpsc::Receiver<bridge::BridgeData>>,
++    /// In-flight bridge write op result channel (v10 async writes).
++    pub bridge_op_rx: Option<std::sync::mpsc::Receiver<bridge::BridgeOpResult>>,
++    /// Last settings-write outcome text for the Settings screen.
++    pub settings_write_status: String,
+     /// Live bridge rows once fetched (Some only when the real app
+     /// answered); None → Queue screen uses DummyAdapter rows.
+     pub bridge_history_rows: Option<Vec<String>>,
+     pub bridge_queue_rows: Option<Vec<String>>,
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -257,8 +257,10 @@
+         Self {
+             adapter: DummyAdapter::new(),
+             backend_status: "probing backend bridge…".into(),
+             bridge_rx: Some(bridge_rx),
++            bridge_op_rx: None,
++            settings_write_status: String::new(),
+             bridge_history_rows: None,
+             bridge_queue_rows: None,
+             screen: Screen::Main,
+             switch_on: true,
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -360,8 +360,62 @@
+             }
+             self.bridge_rx = None;
+             cx.notify();
+         }
++        // Poll a finished background bridge write op (v10).
++        let op_done = self
++            .bridge_op_rx
++            .as_ref()
++            .and_then(|rx| rx.try_recv().ok());
++        if let Some(op) = op_done {
++            self.bridge_op_rx = None;
++            use bridge::BridgeOpKind;
++            match (op.kind, op.outcome) {
++                (BridgeOpKind::QueuePause, Ok(v)) => {
++                    if let Some(p) = v.get("paused").and_then(serde_json::Value::as_bool) {
++                        self.queue_paused = p;
++                    }
++                    self.queue_action_status = "bridge queue pause/resume ok".into();
++                }
++                (BridgeOpKind::QueuePause, Err(e)) => {
++                    self.queue_action_status = format!("bridge queue action failed: {e}");
++                }
++                (BridgeOpKind::QueueClear, Ok(_)) => {
++                    self.queue_action_status = "bridge queue clear ok".into();
++                }
++                (BridgeOpKind::QueueClear, Err(e)) => {
++                    self.queue_action_status = format!("bridge queue clear failed: {e}");
++                }
++                (BridgeOpKind::SettingsSound, Ok(v)) => {
++                    let keys = v
++                        .get("updatedKeys")
++                        .and_then(serde_json::Value::as_array)
++                        .map(|a| {
++                            a.iter()
++                                .filter_map(|x| x.as_str())
++                                .collect::<Vec<_>>()
++                                .join(",")
++                        })
++                        .unwrap_or_default();
++                    self.settings_write_status =
++                        format!("bridge settings write ok (updated: {keys})");
++                }
++                (BridgeOpKind::SettingsSound, Err(e)) => {
++                    self.settings_write_status =
++                        format!("bridge settings write unavailable: {e} — dummy fallback");
++                }
++                (BridgeOpKind::PdfHayro, Ok(v)) => {
++                    if let Some(p) = v.get("path").and_then(serde_json::Value::as_str) {
++                        self.pdf_hayro_path = Some(std::path::PathBuf::from(p));
++                        self.pdf_status = format!("hayro rendered: {p}");
++                    }
++                }
++                (BridgeOpKind::PdfHayro, Err(e)) => {
++                    self.pdf_status = format!("hayro unavailable: {e}");
++                }
++            }
++            cx.notify();
++        }
+         let body: AnyElement = match self.screen {
+             Screen::Main => screens::main_screen(self, cx),
+             Screen::Components => components::proof_page(self, cx),
+             Screen::Settings => settings::settings_screen(self, cx),
+
+> build · muse-ember-1.1-free
+Wiring async ops into Queue buttons, PDF hayro button, and a Settings write button.
+[0m← [0mEdit gpui-app/src/queue.rs
+Index: gpui-app/src/queue.rs
+===================================================================
+--- gpui-app/src/queue.rs
++++ gpui-app/src/queue.rs
+@@ -78,24 +78,17 @@
+             Button::new("queue-pause-toggle")
+                 .label(if view.queue_paused { t("queue.resume") } else { t("queue.pause") })
+                 .on_click(cx.listener(|this, _e, _w, cx| {
+                     if this.bridge_queue_rows.is_some() {
+-                        // Live write op via bridge (blocking one-shot
+-                        // connect ≤2s timeouts; spike shortcut).
++                        // Live write op on a background thread (v10);
++                        // result applied by the render poll.
+                         let action = if this.queue_paused { "resume" } else { "pause" };
+-                        match crate::bridge::queue_action_via_bridge(action) {
+-                            Ok(v) => {
+-                                if let Some(p) = v.get("paused").and_then(serde_json::Value::as_bool) {
+-                                    this.queue_paused = p;
+-                                }
+-                                this.queue_action_status =
+-                                    format!("bridge queue {action} ok");
+-                            }
+-                            Err(e) => {
+-                                this.queue_action_status =
+-                                    format!("bridge queue {action} failed: {e}");
+-                            }
+-                        }
++                        crate::bridge::spawn_bridge_op(
++                            this,
++                            crate::bridge::BridgeOpKind::QueuePause,
++                            move || crate::bridge::queue_action_via_bridge(action),
++                        );
++                        this.queue_action_status = "bridge queue action… (background)".into();
+                     } else {
+                         this.queue_paused = !this.queue_paused;
+                         let _ = this.adapter.set_drop_queue_paused(this.queue_paused);
+                         this.queue_action_status = "queue paused toggled (dummy fallback)".into();
+
+[0m← [0mEdit gpui-app/src/pdf.rs
+Index: gpui-app/src/pdf.rs
+===================================================================
+--- gpui-app/src/pdf.rs
++++ gpui-app/src/pdf.rs
+@@ -66,19 +66,20 @@
+                     Button::new("pdf-hayro")
+                         .primary()
+                         .label("Render via hayro (bridge)")
+                         .on_click(cx.listener(|this, _e, _w, cx| {
+-                            // Blocking one-shot bridge call on the UI
+-                            // thread (≤2s timeouts; spike shortcut,
+-                            // production belongs on the worker pool).
+-                            this.pdf_status = match crate::bridge::render_page_via_bridge(PDF_SRC) {
+-                                Ok(p) => {
+-                                    let s = format!("hayro rendered: {}", p.display());
+-                                    this.pdf_hayro_path = Some(p);
+-                                    s
+-                                }
+-                                Err(e) => format!("hayro unavailable: {e}"),
+-                            };
++                            // Background bridge op (v10): result applied
++                            // by the render poll (pdf_status/path).
++                            this.pdf_status = "hayro: rendering via bridge… (background)".into();
++                            crate::bridge::spawn_bridge_op(
++                                this,
++                                crate::bridge::BridgeOpKind::PdfHayro,
++                                || {
++                                    crate::bridge::render_page_via_bridge(PDF_SRC).map(|p| {
++                                        serde_json::json!({ "path": p.to_string_lossy() })
++                                    })
++                                },
++                            );
+                             cx.notify();
+                         })),
+                 )
+                 .child(Label::new(view.pdf_status.clone()))
+
+[0m← [0mEdit gpui-app/src/queue.rs
+Index: gpui-app/src/queue.rs
+===================================================================
+--- gpui-app/src/queue.rs
++++ gpui-app/src/queue.rs
+@@ -97,14 +97,14 @@
+                 })),
+         )
+         .child(Button::new("queue-clear").danger().label(t("queue.clearFinished")).on_click(cx.listener(|this, _e, _w, cx| {
+             if this.bridge_queue_rows.is_some() {
+-                match crate::bridge::queue_action_via_bridge("clear") {
+-                    Ok(_) => this.queue_action_status = "bridge queue clear ok".into(),
+-                    Err(e) => {
+-                        this.queue_action_status = format!("bridge queue clear failed: {e}")
+-                    }
+-                }
++                crate::bridge::spawn_bridge_op(
++                    this,
++                    crate::bridge::BridgeOpKind::QueueClear,
++                    || crate::bridge::queue_action_via_bridge("clear"),
++                );
++                this.queue_action_status = "bridge queue clear… (background)".into();
+             } else {
+                 let _ = this.adapter.clear_finished_drop_queue();
+                 this.queue_action_status = "queue cleared (dummy fallback)".into();
+             }
+
+[0m← [0mEdit gpui-app/src/settings.rs
+Index: gpui-app/src/settings.rs
+===================================================================
+--- gpui-app/src/settings.rs
++++ gpui-app/src/settings.rs
+@@ -78,6 +78,32 @@
+             "Active preset: {} — Settings are dummy state only; save_core_settings is a stub (adapter.rs).",
+             PRESETS[view.preset_idx % PRESETS.len()]
+         )))
+         .child(Label::new(format!("Backend bridge: {}", view.backend_status)))
++        .child(
++            Button::new("settings-write-sound")
++                .label("Write completionSound via bridge (async)")
++                .on_click(cx.listener(|this, _e, _w, cx| {
++                    let target = !this.completion_sound;
++                    crate::bridge::spawn_bridge_op(
++                        this,
++                        crate::bridge::BridgeOpKind::SettingsSound,
++                        move || {
++                            crate::bridge::update_settings_via_bridge(
++                                serde_json::json!({ "playCompletionSound": target }),
++                            )
++                        },
++                    );
++                    this.settings_write_status = "bridge settings write… (background)".into();
++                    cx.notify();
++                })),
++        )
++        .child(Label::new(format!(
++            "Settings write: {}",
++            if view.settings_write_status.is_empty() {
++                "(none yet)".to_string()
++            } else {
++                view.settings_write_status.clone()
++            }
++        )))
+         .into_any_element()
+ }
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 03:13 — v10 item 2 code (gpui-app only, NO backend change): BridgeClient::update_settings_config (existing updateSettingsConfig surface, flat camelCase patch e.g. playCompletionSound); spawn_bridge_op background-thread ops (QueuePause/QueueClear/SettingsSound/PdfHayro) with mpsc applied in render poll; Queue + PDF buttons migrated off UI thread; Settings screen gains async write button + status line; mock test extended (updateSettingsConfig parse). Running test gate.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 03:13 — v10 item 2 implemented: async bridge ops
+  (background threads, render-polled results — no UI blocking
+  anywhere now: probe in v8, writes here), typed settings write
+  via existing updateSettingsConfig surface
+  ({"playCompletionSound": bool} per core/settings.rs:523),
+  Queue/PDF buttons migrated, Settings write button + status.
+  No backend change. Testing (gpui-test-bridge5.log).
+EOF
+sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo test --manifest-path Cargo.toml bridge:: -- --nocapture 2>&1 | tee /tmp/opencode/gpui-test-bridge5.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25cb5c68c001Gf5zsz32d0v3Xx).
+PID: 224673
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25cb5c68c001Gf5zsz32d0v3Xx.out
+> build · muse-ember-1.1-free
+Item 3 PASS (glyph text in-canvas, hit-test drag/scrub preserved). Item 2 async writes implemented (background ops for queue/settings/PDF, typed settings write over the existing surface, no backend change); test gate running (`sh_25cb5c68c001Gf5zsz32d0v3Xx`).
+> build · muse-ember-1.1-free
+Tests pass. Building binary, then Settings screenshot with the async write button exercised.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 03:14:29 — bridge tests (async/write): EXIT 0, 3 passed. Building binary for 30-settings-write.png.
+EOF
+sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build36.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25cb65528001sMg1NoEDtq7mOn).
+PID: 225130
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25cb65528001sMg1NoEDtq7mOn.out
+> build · muse-ember-1.1-free
+Async-write tests pass (3/3). Binary build running (`sh_25cb65528001sMg1NoEDtq7mOn`); `30-settings-write.png` next.
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run25.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 25; xdotool mousemove 362 24 click 1; sleep 3; xset -display :0 dpms force on >/dev/null 2>&1; sleep 1; import -display :0 -window root /tmp/opencode/shot-settings-pre.png; echo "pre $(date '+%H:%M:%S')"
+2026-12-10 03:15:14
+APP_PID:225742
+pre 03:15:44
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/shot-settings-pre.png 
+> build · muse-ember-1.1-free
+Settings page ready, but the async result would sit unapplied until the next interaction (timer only notifies on stream frames). Extending the timer to also wake while a bridge op is in flight, then rebuilding.
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -229,9 +229,12 @@
+                 let Some(this) = this.upgrade() else {
+                     break;
+                 };
+                 this.update(cx, |view, cx| {
+-                    if view.poll_stream() {
++                    // Wake for new stream frames, and while a bridge
++                    // write op is in flight so its result gets applied
++                    // by the render poll without waiting for input.
++                    if view.poll_stream() || view.bridge_op_rx.is_some() {
+                         cx.notify();
+                     }
+                 });
+             }
+
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; kill 225742 2>/dev/null; sleep 1; date '+%Y-%m-%d %H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 03:15 — Settings pre-shot verified (async probe status applied, write button visible). Timer extended to wake while bridge_op_rx pending (else results strand until next input). Rebuilding (gpui-build37.log) then click-write screenshot 30.
+EOF
+sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build37.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25cb77ea1001td66eLj6WfZ5F3).
+PID: 226201
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25cb77ea1001td66eLj6WfZ5F3.out
+> build · muse-ember-1.1-free
+Timer now also wakes while a bridge op is in flight (results can't strand); rebuild running.
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run26.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 25; xdotool mousemove 362 24 click 1; sleep 3; xdotool mousemove 960 900 click 1; sleep 3; xset -display :0 dpms force on >/dev/null 2>&1; sleep 1; import -display :0 -window root docs/gpui-migration/screens/after/30-settings-write.png; echo "shot30 $(date '+%H:%M:%S')"; kill %1 2>/dev/null; true
+2026-12-10 03:16:29
+APP_PID:226820
+shot30 03:17:02
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/30-settings-write.png 
+> build · muse-ember-1.1-free
+Async write result applied without further input (exact error + fallback text). Item 2 PASS. For item 3's timed measurement, adding a blank-poll counter to the stats.
+[0m✗ [0mEdit gpui-app/src/stream.rs failed
+[91m[1mError: [0mCould not find oldString in gpui-app/src/stream.rs. It must match exactly, including whitespace and indentation.
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -192,8 +192,10 @@
+     pub stream_timer_started: bool,
+     pub stream_decoded: u64,
+     pub stream_fps: f64,
+     pub stream_displayed: u64,
++    /// Polls (40ms) that found no new frame while playing (v10 measurement).
++    pub stream_blank: u64,
+     pub stream_last_present: Option<std::time::Instant>,
+     pub stream_error: Option<String>,
+     pub stream_rx: Option<std::sync::mpsc::Receiver<stream::StreamMsg>>,
+     pub stream_ctrl: Option<std::sync::mpsc::Sender<stream::StreamCtrl>>,
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -316,8 +316,9 @@
+             stream_timer_started: false,
+             stream_decoded: 0,
+             stream_fps: 0.0,
+             stream_displayed: 0,
++            stream_blank: 0,
+             stream_last_present: None,
+             stream_error: None,
+             stream_rx: None,
+             stream_ctrl: None,
+
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "poll_stream" -A40 gpui-app/src/stream.rs | head -n 50
+236:                    if view.poll_stream() || view.bridge_op_rx.is_some() {
+237-                        cx.notify();
+238-                    }
+239-                });
+240-            }
+241-        })
+242-        .detach();
+243-    }
+244-
+245-    /// Drain queued frames, keep the newest. True if anything changed.
+246-    /// Presentation is throttled to ≥100ms per texture: every new
+247-    /// Arc<Image> has a unique id, so gpui re-decodes it from bytes;
+248-    /// swapping at poll rate (40ms) meant loads rarely completed
+249-    /// before replacement (invisible stream area in first shots).
+250:    pub fn poll_stream(&mut self) -> bool {
+251-        let mut changed = false;
+252-        let mut latest: Option<std::sync::Arc<RenderImage>> = None;
+253-        if let Some(rx) = &self.stream_rx {
+254-            loop {
+255-                match rx.try_recv() {
+256-                    Ok(StreamMsg::Frame {
+257-                        image,
+258-                        decoded,
+259-                        decode_fps,
+260-                    }) => {
+261-                        latest = Some(image);
+262-                        self.stream_decoded = decoded;
+263-                        self.stream_fps = decode_fps;
+264-                    }
+265-                    Ok(StreamMsg::Error(e)) => {
+266-                        self.stream_error = Some(e);
+267-                        changed = true;
+268-                    }
+269-                    Err(_) => break,
+270-                }
+271-            }
+272-        }
+273-        if let Some(image) = latest {
+274-            // RenderImage textures are pre-decoded: present every
+275-            // poll (throttle removed in v9 — it existed only to let
+276-            // PNG loads finish; see progress.md item 3 history).
+277-            self.stream_frame = Some(image);
+278-            self.stream_last_present = Some(Instant::now());
+279-            self.stream_displayed += 1;
+280-            changed = true;
+281-        }
+282-        changed
+283-    }
+284-
+285-    /// Map the dummy 100s timeline playhead onto the 60s clip.
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -277,8 +277,11 @@
+             self.stream_frame = Some(image);
+             self.stream_last_present = Some(Instant::now());
+             self.stream_displayed += 1;
+             changed = true;
++        } else if self.stream_playing && self.stream_started {
++            // Poll while playing found no new frame (v10 blank metric).
++            self.stream_blank += 1;
+         }
+         changed
+     }
+ 
+
+[0m← [0mEdit gpui-app/src/timeline.rs
+Index: gpui-app/src/timeline.rs
+===================================================================
+--- gpui-app/src/timeline.rs
++++ gpui-app/src/timeline.rs
+@@ -411,12 +411,13 @@
+ 
+     // Streaming prototype (v8 item 3) comes BEFORE the still-frame
+     // section so its controls stay above the fold (v8 layout fix).
+     let stream_stats = format!(
+-        "Streaming prototype — bundled ffmpeg pipe -> PNG textures (decoded {} frames @ {:.1} fps sustained, displayed {} polls{})",
++        "Streaming prototype — bundled ffmpeg pipe -> PNG textures (decoded {} frames @ {:.1} fps sustained, displayed {} polls, blank {} polls{})",
+         view.stream_decoded,
+         view.stream_fps,
+         view.stream_displayed,
++        view.stream_blank,
+         view.stream_error
+             .as_ref()
+             .map(|e| format!(", error: {e}"))
+             .unwrap_or_default()
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 03:17:02 — 30-settings-write.png: async write result applied unprompted ("bridge settings write unavailable: connect ... refused — dummy fallback"). **Item 2 PASS.** Item 3 measurement prep: stream_blank poll counter added (stats label updated). Building (gpui-build38.log) then timed ~20s run for 31-video-fullrate.png.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 03:17:02 — `30-settings-write.png`: async settings
+  write result applied by timer wake ("unavailable: connect …
+  refused — dummy fallback"). **v10 Item 2 PASS.** Item 3:
+  blank-poll counter added for the full-rate measurement run.
+EOF
+sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build38.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25cb9093e001Vw9Pw7nIIs0d74).
+PID: 227554
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25cb9093e001Vw9Pw7nIIs0d74.out
+> build · muse-ember-1.1-free
+Item 2 PASS (`30-settings-write.png`: async result applied unprompted, exact fallback text). Item 3 measurement prep done (blank-poll counter + stats label); build running (`sh_25cb9093e001Vw9Pw7nIIs0d74`), then a timed ~20s streaming run for `31-video-fullrate.png`.
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+RUN_START %H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run27.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 25; xdotool mousemove 712 24 click 1; sleep 2; xdotool mousemove 110 560 click 1; echo "PLAY_PRESSED $(date '+%H:%M:%S')"; sleep 20; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root docs/gpui-migration/screens/after/31-video-fullrate.png; echo "shot31 $(date '+%H:%M:%S')"
+RUN_START 03:18:09
+APP_PID:228129
+PLAY_PRESSED 03:18:37
+shot31 03:18:57
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/31-video-fullrate.png 
+> build · muse-ember-1.1-free
+Play click missed (button sits lower at y≈590 now). Retrying at the correct coordinates for the timed run.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 110 590 click 1; echo "PLAY2 $(date '+%H:%M:%S')"; sleep 20; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root docs/gpui-migration/screens/after/31-video-fullrate.png; echo "shot31b $(date '+%H:%M:%S')"
+PLAY2 03:19:10
+shot31b 03:19:30
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/31-video-fullrate.png 
+> build · muse-ember-1.1-free
+Full-rate measured: 1874 frames @93.6fps sustained over 20s, 465 presented polls, **blank 1 poll**, EOF loop proven (frame 433 = second pass). Item 3 PASS. For item 4, generating a real 3-page PDF and rendering all pages.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; kill 228129 2>/dev/null; sleep 1; date '+%Y-%m-%d %H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 03:19:30 — 31-video-fullrate.png (timed ~20s run, Play pressed 03:19:10): decoded 1874 frames @93.6fps sustained wall (incl EOF loop respawn: 1440-frame clip + 434 into second pass), displayed 465 polls (~23/s at 40ms timer), **blank 1 poll** (startup transient). Stream texture present (timecode 18.042 visible). **Item 3 PASS.** Audio clock integration (documented only): worker thread owns decode timeline from ffmpeg pipe PTS; production audio would start from the same ffmpeg process (audio pipe) sharing the worker's start Instant/PTS mapping, presented via cpal-class output — sound muted tonight, no audible/sync claim. App killed (228129). Item 4 starting.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 03:19:30 — `31-video-fullrate.png` timed run (~20s
+  after Play at 03:19:10; first click missed the button, retaken):
+  decoded 1874 frames @93.6fps sustained (wall, incl. backpressure;
+  60s clip EOF-looped: 1440 + 434 second-pass), displayed 465
+  polls, **blank 1 poll**. Presented-vs-decoded: presentation is
+  poll-paced (40ms timer), decode races ahead into the bounded
+  queue; frame latency ≈ queue depth (≤4) + poll interval.
+  **v10 Item 3 PASS.** Audio: integration point only (worker
+  owns decode clock; production audio shares the ffmpeg process
+  PTS + start instant) — machine muted, no sync claim.
+EOF
+date '+%Y-%m-%d %H:%M:%S'
+2026-12-10 03:19:48
+2026-12-10 03:19:48
+> build · muse-ember-1.1-free
+[0m← [0mWrite /tmp/opencode/make_sample_pdf3.py
+Created file successfully: /tmp/opencode/make_sample_pdf3.py
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; python3 /tmp/opencode/make_sample_pdf3.py; nice -n 10 gs -dSAFER -dBATCH -dNOPAUSE -sDEVICE=png16m -r110 -sOutputFile=/tmp/opencode/vf/pdf3-page%d.png /tmp/opencode/vf/sample3.pdf 2>&1 | tail -n 4; ls -lh /tmp/opencode/vf/pdf3-page*.png; python3 -c "
+d=open('/tmp/opencode/vf/sample3.pdf','rb').read()
+print('pages marker count:', d.count(b'/Type /Page '))
+"
+wrote 1539 bytes, objects: 9
+Page 1
+Loading font Helvetica (or substitute) from /usr/share/ghostscript/10.00.0/Resource/Font/NimbusSans-Regular
+Page 2
+Page 3
+-rw-r--r-- 1 niraj niraj 11K Dec 10 03:20 /tmp/opencode/vf/pdf3-page1.png
+-rw-r--r-- 1 niraj niraj 11K Dec 10 03:20 /tmp/opencode/vf/pdf3-page2.png
+-rw-r--r-- 1 niraj niraj 11K Dec 10 03:20 /tmp/opencode/vf/pdf3-page3.png
+pages marker count: 3
+> build · muse-ember-1.1-free
+3-page PDF rendered. Rewriting the PDF tab with a real page list (counted from the PDF), per-page images, and persistent zoom/page state.
+[0m← [0mWrite gpui-app/src/pdf.rs
+Wrote file successfully: gpui-app/src/pdf.rs
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; touch /home/niraj/Documents/compressO/gpui-app/src/pdf.rs; date '+%Y-%m-%d %H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 03:20 — v10 item 4 prep done: 3-page sample PDF (/tmp/opencode/make_sample_pdf3.py -> vf/sample3.pdf 1539B) + gs png16m renders pdf3-page{1,2,3}.png (marker count "/Type /Page " = 3 verified). pdf.rs rewritten: dynamic sidebar from real page count, per-page img, zoom/page state in AppView (persists across tabs by construction). Building (gpui-build39.log).
+EOF
+sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build39.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25cbb83b3001V1fKGcn4NUotYv).
+PID: 229530
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25cbb83b3001V1fKGcn4NUotYv.out
+> build · muse-ember-1.1-free
+Item 4 prep done (real 3-page PDF + per-page renders, dynamic sidebar in code); build running (`sh_25cbb83b3001V1fKGcn4NUotYv`). Shot `32-pdf-pages.png` next, then ruler glyphs for item 5.
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run28.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 25; xdotool mousemove 885 24 click 1; sleep 3; xdotool mousemove 170 235 click 1; sleep 2; xdotool mousemove 1670 185 click 1; sleep 1; xdotool mousemove 1670 185 click 1; sleep 2; xset -display :0 dpms force on >/dev/null 2>&1; sleep 1; import -display :0 -window root docs/gpui-migration/screens/after/32-pdf-pages.png; echo "shot32 $(date '+%H:%M:%S')"
+2026-12-10 03:20:52
+APP_PID:230108
+shot32 03:21:26
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/32-pdf-pages.png 
+> build · muse-ember-1.1-free
+Shot 32: Page 2 selected and displayed at 480px zoom — item 4 PASS. Implementing item 5 (ruler glyph labels + waveform caption, taller stage).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; kill 230108 2>/dev/null; sleep 1; date '+%Y-%m-%d %H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 03:21:26 — 32-pdf-pages.png: Page 2 selected+displayed ("Page two: sidebar selection target"), zoom 480px after two Zoom+ clicks, all 3 pages rendered from real 3pp sample. **Item 4 PASS** (sidebar/zoom local state; live hayro stays blocked-documented). Item 5 ruler glyphs implementing.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 03:21:26 — `32-pdf-pages.png`: real 3-page list
+  (counted from sample3.pdf markers), Page 2 selected+rendered
+  at 480px zoom. **v10 Item 4 PASS** (live hayro pair remains
+  blocked-documented; sidebar/zoom are gpui-local state).
+  Item 5: ruler glyph labels + waveform caption in canvas.
+EOF
+date '+%Y-%m-%d %H:%M:%S'
+2026-12-10 03:21:43
+2026-12-10 03:21:43
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/timeline.rs
+Index: gpui-app/src/timeline.rs
+===================================================================
+--- gpui-app/src/timeline.rs
++++ gpui-app/src/timeline.rs
+@@ -41,9 +41,9 @@
+ use crate::AppView;
+ 
+ pub const DURATION: f32 = 100.0; // dummy seconds
+ const STAGE_W: f32 = 640.0;
+-const STAGE_H: f32 = 150.0;
++const STAGE_H: f32 = 168.0; // v10: +18px band for ruler glyph labels
+ const SCALE: f32 = STAGE_W / DURATION; // px per second (stage is fixed-size)
+ const ROW_H: f32 = 36.0;
+ const ROW2_Y: f32 = 44.0;
+ const WAVE_Y: f32 = 88.0;
+
+[0m← [0mEdit gpui-app/src/timeline.rs
+Index: gpui-app/src/timeline.rs
+===================================================================
+--- gpui-app/src/timeline.rs
++++ gpui-app/src/timeline.rs
+@@ -176,8 +176,29 @@
+             gpui_kit::hsla(0.0, 0.0, 0.45, 1.0),
+         );
+     }
+ 
++    // Ruler labels + waveform caption as glyphs (v10 item 5).
++    let grey = gpui_kit::hsla(0.0, 0.0, 0.65, 1.0);
++    glyph_text(
++        window,
++        origin.x + px(6.0),
++        origin.y + px(WAVE_Y - 4.0),
++        "waveform",
++        px(11.0),
++        grey,
++    );
++    for s in [0.0f32, 20.0, 40.0, 60.0, 80.0, 100.0] {
++        glyph_text(
++            window,
++            origin.x + px(s * scale + 3.0),
++            origin.y + px(RULER_Y + 17.0),
++            &format!("{s:.0}s"),
++            px(11.0),
++            grey,
++        );
++    }
++
+     rect!(p.playhead * w, 0.0, 2.0, STAGE_H, gpui_kit::hsla(0.0, 0.0, 1.0, 1.0));
+ }
+ 
+ /// Real audio samples decoded once (blocking, first render only —
+
+[0m← [0mEdit gpui-app/src/timeline.rs
+Index: gpui-app/src/timeline.rs
+===================================================================
+--- gpui-app/src/timeline.rs
++++ gpui-app/src/timeline.rs
+@@ -82,8 +82,33 @@
+     selected: usize,
+     wave: Vec<f32>,
+ }
+ 
++/// Paint one line of glyph text at (x, baseline_y) — same
++/// layout_line + paint_glyph pattern as the block labels.
++fn glyph_text(window: &mut Window, x: Pixels, baseline_y: Pixels, text: &str, size: Pixels, color: Hsla) {
++    let run = TextRun {
++        len: text.len(),
++        font: gpui_kit::font("Poppins"),
++        color,
++        background_color: None,
++        underline: None,
++        strikethrough: None,
++    };
++    let line = window.text_system().layout_line(text, size, &[run], None);
++    for run in &line.runs {
++        for glyph in &run.glyphs {
++            let _ = window.paint_glyph(
++                point(x + glyph.position.x, baseline_y + glyph.position.y),
++                run.font_id,
++                glyph.id,
++                line.font_size,
++                color,
++            );
++        }
++    }
++}
++
+ fn draw_timeline(bounds: Bounds<Pixels>, p: &TlPaint, window: &mut Window) {
+     let origin = bounds.origin;
+     let w = f32::from(bounds.size.width);
+     let scale = w / DURATION;
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 03:22 — v10 item 5 code: STAGE_H 150->168 for ruler label band; glyph_text() helper (layout_line+paint_glyph) paints "waveform" caption + ruler labels 0s..100s every 20s in draw_timeline. Building (gpui-build40.log).
+EOF
+sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build40.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25cbd077e001vl24puqkZpKGHt).
+PID: 230800
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25cbd077e001vl24puqkZpKGHt.out
+> build · muse-ember-1.1-free
+Item 4 PASS (`32-pdf-pages.png`: Page 2 selected/rendered at 480px). Item 5 ruler glyphs implemented (stage extended with a label band, `glyph_text` helper paints ruler labels + waveform caption); build running (`sh_25cbd077e001vl24puqkZpKGHt`).
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run29.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 25; xdotool mousemove 712 24 click 1; sleep 3; xset -display :0 dpms force on >/dev/null 2>&1; sleep 1; import -display :0 -window root docs/gpui-migration/screens/after/33-timeline-ruler.png; echo "shot33 $(date '+%H:%M:%S')"
+2026-12-10 03:22:31
+APP_PID:231391
+shot33 03:23:00
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/33-timeline-ruler.png 
+> build · muse-ember-1.1-free
+Ruler glyphs render (0s–100s labels + waveform caption). Item 5 PASS. Writing the v10 morning report and final audit.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; kill 231391 2>/dev/null; sleep 1; date '+%Y-%m-%d %H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 03:23:00 — 33-timeline-ruler.png: ruler glyph labels (0s..100s) + waveform caption painted in-canvas. **Item 5 PASS.** App killed (231391). Item 6 morning report v10 next.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 03:23:00 — `33-timeline-ruler.png`: ruler labels
+  (0s/20s/40s/60s/80s/100s) and "waveform" caption painted as
+  canvas glyphs. **v10 Item 5 PASS.**
+
+## Morning report — v10 update (2026-12-10 03:23)
+
+| Item | Status | Evidence |
+|---|---|---|
+| 1 Components batch 3 | DONE | 28-table.png (DataTable 3×4), 29-batch3.png (Combobox/DatePicker/Stepper), 29b-colorpicker-open.png (palette popup) |
+| 2 Bridge async + settings writes | DONE | Background ops (probe v8 + writes v10, timer wake); typed Settings write via existing updateSettingsConfig surface; tests 3/3; 30-settings-write.png fallback-applied async |
+| 3 Streaming full-rate measurement | DONE | 31-video-fullrate.png: 1874 decoded @93.6fps sustained (20s, EOF loop incl.), 465 presented polls, blank 1 poll; audio clock integration documented only (muted tonight) |
+| 4 PDF sidebar/zoom local | DONE | 32-pdf-pages.png: real 3-page list from sample3.pdf, Page 2 @480px; live hayro pair stays blocked (needs user-supervised Tauri run; PM: no Tauri build tonight) |
+| 5 Timeline ruler glyphs | DONE | 33-timeline-ruler.png: 0s–100s labels + waveform caption via paint_glyph |
+
+Counts (54 components): FULL proven 25 strict (~46%) + 1 mapping
+(AutoComplete→Combobox, no AutoComplete module exists upstream)
+= 26 counted with mapping (~48%); partial/custom also proven:
+DashedBorder, Layout, Timeline, AudioWaveform, VideoPlayer,
+PdfViewer → touched ≈32/54 (~59%).
+
+Backend diff inventory: cli_server.rs +16, cli_ops.rs +38
+(renderPdfPage, v8, compile EXIT 0) + gen/schemas/linux-schema.json
++42 GENERATED by tauri-build (left as regenerated per PM v9
+decision; stash@{0} untouched, do not pop). NO backend changes
+in v10 (bridge writes used existing surface; hayro live-pair
+blocked on Tauri run, not code).
+
+Remaining priorities: (1) live hayro exercise with a running
+backend (user-supervised Tauri dev run) + multi-page hayro
+renders; (2) streaming: audio clock + in-place texture reuse at
+full rate, larger resolutions/GOPs measured; (3) bridge: async
+settings read into Settings screen switches (typed), queue
+controls already live-capable; (4) remaining components
+(AutoComplete-as-Combobox done; next candidates from inventory:
+Menu, ContextMenu, Pagination, Calendar, Chart…); (5) morning
+user review of generated schema file + stash.
+EOF
+date '+%Y-%m-%d %H:%M:%S'; git status --short; git diff --stat; uptime; ps aux | grep -E "cargo|compresso-gpui" | grep -v grep | head -2; ls docs/gpui-migration/screens/after/ | tr '\n' ' '; echo
+2026-12-10 03:23:18
+2026-12-10 03:23:18
+ M src-tauri/gen/schemas/linux-schema.json
+ M src-tauri/src/sys/cli_ops.rs
+ M src-tauri/src/sys/cli_server.rs
+?? docs/gpui-migration/
+?? gpui-app/
+ src-tauri/gen/schemas/linux-schema.json | 42 +++++++++++++++++++++++++++++++++
+ src-tauri/src/sys/cli_ops.rs            | 38 +++++++++++++++++++++++++++++
+ src-tauri/src/sys/cli_server.rs         | 16 +++++++++++++
+ 3 files changed, 96 insertions(+)
+ 03:23:18 up  4:56,  0 user,  load average: 0.48, 0.62, 0.53
+00-root.png 01-main.png 02-components.png 03-settings.png 04-queue.png 05-timeline.png 06-compress-running.png 07-dialog-open.png 08-main-v2.png 09-components-v2.png 10-queue-v2.png 11-timeline-v2.png 12-video-frame.png 13-timeline-drag.png 14-timeline-v3.png 15-select-open.png 15-select-picked.png 15-select.png 16-pdf.png 17-settings-bridge.png 18-queue-bridge.png 19-timeline-text.png 20-video-stream.png 21-pdf-hayro.png 22-components-batch.png 23-video-texture.png 24-queue-live.png 25-timeline-glyphs.png 26-pdf-live.png 27b-popover-open.png 27-components-batch2.png 27c-tooltip.png 28-table.png 29-batch3.png 29b-colorpicker-open.png 30-settings-write.png 31-video-fullrate.png 32-pdf-pages.png 33-timeline-ruler.png
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 03:23 — v10 ITEM 6 DONE: morning report v10 in progress.md (evidence table, counts 25 strict-full +1 mapping / 54, backend inventory unchanged from v8 + generated schema LEAVE status). v10 loop complete (1,2,3,5 done; 4 done w/ live-pair blocker). Stopping for PM audit.
+EOF
+date '+%Y-%m-%d %H:%M:%S'; echo done
+2026-12-10 03:23:25
+2026-12-10 03:23:25
+done
+> build · muse-ember-1.1-free
+v10 complete — all items checkpointed (absolute paths, timestamps):
+
+1. **Components batch 3 PASS** — `28-table.png` (DataTable, minimal delegate), `29-batch3.png` (Combobox-as-AutoComplete, DatePicker, Stepper), `29b-colorpicker-open.png` (palette popup). AutoComplete has no upstream module — Combobox is the mapping, documented.
+2. **Bridge async + settings writes PASS** — background-thread ops with render-poll application (timer wakes while in flight), typed settings write over the existing `updateSettingsConfig` surface, tests 3/3, `30-settings-write.png` fallback-applied async. **No backend change.**
+3. **Streaming full-rate PASS** — `31-video-fullrate.png`: **1874 decoded @93.6fps sustained** over a timed 20s run (EOF loop included), 465 presented polls, **blank 1 poll**. Audio clock integration documented only (muted machine, no sync claim).
+4. **PDF sidebar/zoom PASS (local)** — `32-pdf-pages.png`: real 3-page list counted from the generated PDF, Page 2 rendered at 480px zoom. Live hayro pair stays blocked-documented (needs user-supervised Tauri run; no Tauri build done per PM decision).
+5. **Timeline ruler glyphs PASS** — `33-timeline-ruler.png`: 0s–100s ruler labels + waveform caption painted via `paint_glyph`.
+
+Counts: **25/54 full primitives (~46%) + 1 mapping (AutoComplete→Combobox)**, ~32/54 touched (~59%). Backend diff unchanged (v8's two logged files + generated schema left as regenerated; `stash@{0}` untouched). Morning report v10 appended.

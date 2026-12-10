@@ -1,0 +1,3958 @@
+[0m
+> build · muse-ember-1.1-free
+Fork acknowledged — checking shared state, then executing v32 (empty state → batch cards → single+full-info → segmented output settings).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; echo ---PS; ps -eo pid,etime,cmd | grep -E 'carg[o]|rustc|compresso-gpui|vite|compress[o] mcp' | grep -v grep | head -6; echo ---LEDGER; tail -2 docs/gpui-migration/pm-ledger.md; echo ---GIT; git status --short | head -6; git diff --stat | tail -2; ls docs/gpui-migration/screens/before-real/ | head -8; grep -n "pub enum Screen" -A10 gpui-app/src/main.rs | head -14; grep -rn "Slider::new" gpui-app/src/components.rs gpui-app/src/screens.rs | head -4; grep -n "fn value\|fn set_value" ~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src/slider.rs 2>/dev/null | head -6
+2026-12-10 11:05:06
+---PS
+   9429    12:24:15 compresso mcp
+---LEDGER
+- 10:55 — REF CAPTURE progress: ref-01 empty, ref-02 single-video (+poster frame visible despite preview-off), ref-03/04 audio/others tabs, ref-05 real transformer (aspect chips/straighten/handles), ref-06 real trim timeline, ref-07/07b/07c Full Info (Container/Video/Audio), ref-08 batch grid, ref-08b batch video settings, ref-09 image single, ref-10 batch+audio card, ref-11 audio single. FINDING: audio Trim toggle would not stick on Linux (4 clicks at measured pill center (942,405); video Trim works) — ref-11b captures OFF state; logged as Linux gap. Import via GTK dialog mouse navigation (keyboard/typeahead does not reach dialog: no EWMH focus); assets copied to ~/ref-assets for fast picks.
+- 11:01 — REFERENCE CAPTURE COMPLETE: 32 ref-* files in docs/gpui-migration/screens/before-real/ (empty, single video + tabs, transformer, trim, full-info x3, batch x3, batch-settings, image single, audio single + trim-stuck, document single, settings all pages incl. Output lower + General lower, completed + completed-single). Video previews OFF verified in UI (ref-13) + socket (enableVideoPreviews=false). App+vite killed by PID, port 3001 closed, no orphans, user mcp untouched, git unchanged. Parity-diff table appended to progress.md. **Reference task COMPLETE pending PM audit.**
+---GIT
+ M src-tauri/gen/schemas/linux-schema.json
+ M src-tauri/src/sys/cli_ops.rs
+ M src-tauri/src/sys/cli_server.rs
+?? docs/gpui-migration/
+?? gpui-app/
+ src-tauri/src/sys/cli_server.rs         | 16 +++++++++++++
+ 3 files changed, 96 insertions(+)
+ref-01-main-empty.png
+ref-02-single-video.png
+ref-03-video-audio-tab.png
+ref-04-video-others-tab.png
+ref-05-transform-real.png
+ref-06-trim-real.png
+ref-07b-fullinfo-video.png
+ref-07c-fullinfo-audio.png
+56:pub enum Screen {
+57-    Main,
+58-    Components,
+59-    Settings,
+60-    Queue,
+61-    Timeline,
+62-    Pdf,
+63-}
+64-
+65-impl Screen {
+66-    pub fn all() -> [Screen; 6] {
+gpui-app/src/components.rs:925:        .child(Slider::new(&view.slider))
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '918,940p' gpui-app/src/components.rs; grep -rn "struct SliderState" -A8 ~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src/slider.rs 2>/dev/null | head -12; ls ~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src/ 2>/dev/null | grep -i slider
+this.check_on = *checked;
+                        cx.notify();
+                    }),
+                ))
+                .child(Label::new("Checkbox")),
+        )
+        .child(Label::new("Slider"))
+        .child(Slider::new(&view.slider))
+        .child(
+            div().flex().flex_row().items_center().gap_2()
+                .child(Label::new("Select (real gpui-component Select — click to open)"))
+                .child(Select::new(&view.choice_select).w(px(220.0))),
+        )
+        .child(
+            div().flex().flex_row().gap_2()
+                .child(
+                    Button::new("proof-dialog").label("Open dialog").on_click(cx.listener(|_this, _e, window, cx| {
+                        window.open_dialog(cx, |dialog, _w, _cx| {
+                            dialog
+                                .title("Spike dialog")
+                                .content(|content, _w, _cx| {
+                                    content.child(Label::new("Dialog content (dummy). OK/Cancel are gpui-component defaults."))
+                                })
+slider.rs
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "pub fn value\|pub fn set_value\|impl SliderState\|pub struct SliderState" ~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src/slider.rs | head -8; grep -n "quality_slider" gpui-app/src/main.rs | head -4
+241:    pub quality_slider: Entity<SliderState>,
+394:        let quality_slider = cx.new(|_| SliderState::new());
+530:            quality_slider,
+> build · muse-ember-1.1-free
+[0m$ [0mF=$(ls ~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src/slider.rs); grep -n "pub fn" $F | head -14
+115:    pub fn new(state: &Entity<SliderState>) -> Self {
+129:    pub fn horizontal(mut self) -> Self {
+135:    pub fn vertical(mut self) -> Self {
+141:    pub fn disabled(mut self, disabled: bool) -> Self {
+147:    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
+153:    pub fn tab_stop(mut self, tab_stop: bool) -> Self {
+159:    pub fn tab_index(mut self, tab_index: isize) -> Self {
+173:    pub fn reverse(mut self) -> Self {
+> build · muse-ember-1.1-free
+[0m$ [0mF=$(ls ~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src/slider.rs); grep -n "struct SliderState\|impl SliderState" -A12 $F | head -30
+(no output)
+> build · muse-ember-1.1-free
+[0m$ [0mF=$(ls ~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src/slider.rs); grep -rn "SliderState" $F | head -3; ls ~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src/slider/ 2>/dev/null; grep -rln "pub struct SliderState" ~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src/ | head -3
+6:pub use gpui_base::slider::{SliderEvent, SliderScale, SliderState, SliderValue};
+103:    state: Entity<SliderState>,
+114:    /// Create a new [`Slider`] element bind to the [`SliderState`].
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rn "pub fn value\|pub fn set_value\|pub fn new" ~/.cargo/registry/src/index.crates.io-*/gpui-base-*/src/slider.rs 2>/dev/null | head -10; ls ~/.cargo/registry/src/index.crates.io-*/ | grep gpui-base
+191:    pub fn new() -> Self {
+302:    pub fn set_value(
+347:    pub fn value(&self) -> SliderValue {
+712:    pub fn new(state: &Entity<SliderState>) -> Self {
+865:    pub fn new(state: &Entity<SliderState>) -> Self {
+1028:    pub fn new(state: &Entity<SliderState>) -> Self {
+1088:    pub fn new(state: &Entity<SliderState>) -> Self {
+gpui-base-0.13.0
+> build · muse-ember-1.1-free
+[0m$ [0mF=$(ls ~/.cargo/registry/src/index.crates.io-*/gpui-base-0.13.0/src/slider.rs); sed -n '295,360p' $F
+pub fn default_value(mut self, value: impl Into<SliderValue>) -> Self {
+        self.value = value.into();
+        self.update_thumb_pos();
+        self
+    }
+
+    /// Set the value of the slider.
+    pub fn set_value(
+        &mut self,
+        value: impl Into<SliderValue>,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.value = value.into();
+        self.update_thumb_pos();
+        cx.notify();
+    }
+
+    /// Update the minimum value after construction, such as when the length
+    /// of a media file becomes known after its seek bar is made. See
+    /// [`Self::min`].
+    ///
+    /// The thumb moves to its value's place in the new range. A value outside
+    /// the range stays as it is and its thumb stands at the nearer end, as
+    /// with [`Self::set_value`]. Emits no event.
+    ///
+    /// Under a logarithmic mapping this asserts as [`Self::min`] does: to move
+    /// the range above its current `max`, call [`Self::set_max`] first.
+    pub fn set_min(&mut self, min: f32, _: &mut Window, cx: &mut Context<Self>) {
+        self.put_min(min);
+        cx.notify();
+    }
+
+    /// Update the maximum value after construction. See [`Self::max`] and
+    /// [`Self::set_min`].
+    ///
+    /// Under a logarithmic mapping this asserts as [`Self::max`] does: to move
+    /// the range below its current `min`, call [`Self::set_min`] first.
+    pub fn set_max(&mut self, max: f32, _: &mut Window, cx: &mut Context<Self>) {
+        self.put_max(max);
+        cx.notify();
+    }
+
+    /// Update the step value after construction. See [`Self::step`].
+    ///
+    /// The value stays as it is; the next drag or key lands on the new step.
+    pub fn set_step(&mut self, step: f32, _: &mut Window, cx: &mut Context<Self>) {
+        self.step = step;
+        cx.notify();
+    }
+
+    /// Get the value of the slider.
+    pub fn value(&self) -> SliderValue {
+        self.value
+    }
+
+    /// Get the minimum value.
+    pub fn min_value(&self) -> f32 {
+        self.min
+    }
+
+    /// Get the maximum value.
+    pub fn max_value(&self) -> f32 {
+        self.max
+    }
+> build · muse-ember-1.1-free
+State clean. Checkpointing v32, then implementing: fields + contract gating first.
+[0m$ [0mcat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 11:04 — v32 1:1 MAIN PARITY begins (fork takeover; original idle post-ref-capture, verified ps/git). Plan: empty-state (centered dropzone+gear), batch card grid + filter tabs (audio placeholder parity, no waveform thumb on cards), single poster + info strip + Full Info panel from inspect JSON, segmented output settings w/ feature toggles+Save pills via v30 contracts. Preview OFF (poster stills only in single view; streaming remains Timeline-tab spike). SliderState set_value/value confirmed for real quality slider binding.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 11:04 — v32 1:1 MAIN PARITY begins. Spec: screens/before-real/ref-01..08 + parity diff table. Items: empty state, batch cards+filters, single poster+full-info, segmented output settings w/ Save pills.
+EOF
+echo ok
+ok
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -122,8 +122,10 @@
+     /// Probe summary from bridge inspect (v29), e.g. "320x180 · h264 · 1.0s".
+     pub detail: String,
+     /// Spike-local thumbnail PNG from inspect extraction (v30).
+     pub thumb_path: String,
++    /// Serialized bridge-inspect file object (v32 full-info panel).
++    pub probe_json: String,
+ }
+ 
+ /// One finished job output tracked for the save-flow UI (v30 item 4).
+ #[derive(Debug, Clone)]
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -520,13 +520,13 @@
+             choice_select,
+             extension_select,
+             progress: 35.0,
+             files: vec![
+-                DummyFile { name: "clip.mp4".into(), kind: "video".into(), size: "42.0 MB".into(), checked: true, path: String::new(), detail: String::new(), thumb_path: String::new() },
+-                DummyFile { name: "portrait.mp4".into(), kind: "video".into(), size: "18.5 MB".into(), checked: true, path: String::new(), detail: String::new(), thumb_path: String::new() },
+-                DummyFile { name: "photo.jpg".into(), kind: "image".into(), size: "6.2 MB".into(), checked: false, path: String::new(), detail: String::new(), thumb_path: String::new() },
+-                DummyFile { name: "song.mp3".into(), kind: "audio".into(), size: "3.1 MB".into(), checked: false, path: String::new(), detail: String::new(), thumb_path: String::new() },
+-                DummyFile { name: "report.pdf".into(), kind: "document".into(), size: "1.4 MB".into(), checked: false, path: String::new(), detail: String::new(), thumb_path: String::new() },
++                DummyFile { name: "clip.mp4".into(), kind: "video".into(), size: "42.0 MB".into(), checked: true, path: String::new(), detail: String::new(), thumb_path: String::new(), probe_json: String::new() },
++                DummyFile { name: "portrait.mp4".into(), kind: "video".into(), size: "18.5 MB".into(), checked: true, path: String::new(), detail: String::new(), thumb_path: String::new(), probe_json: String::new() },
++                DummyFile { name: "photo.jpg".into(), kind: "image".into(), size: "6.2 MB".into(), checked: false, path: String::new(), detail: String::new(), thumb_path: String::new(), probe_json: String::new() },
++                DummyFile { name: "song.mp3".into(), kind: "audio".into(), size: "3.1 MB".into(), checked: false, path: String::new(), detail: String::new(), thumb_path: String::new(), probe_json: String::new() },
++                DummyFile { name: "report.pdf".into(), kind: "document".into(), size: "1.4 MB".into(), checked: false, path: String::new(), detail: String::new(), thumb_path: String::new(), probe_json: String::new() },
+             ],
+             selected_file: Some(0),
+             extension_idx: 0,
+             quality_slider,
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -1261,8 +1261,10 @@
+                                         .get("thumbPath")
+                                         .and_then(|t| t.as_str())
+                                         .unwrap_or_default()
+                                         .to_string(),
++                                    probe_json: serde_json::to_string(f)
++                                        .unwrap_or_default(),
+                                 }
+                             })
+                             .collect();
+                         self.selected_file = Some(0);
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -274,8 +274,25 @@
+     pub settings_scroll: gpui_kit::ScrollHandle,
+     // Per-file config (v30 item 2): contract patch state. Values
+     // are spike UI state; job_contracts() folds them into the
+     // fetched base preset contract for the selected file type.
++    // v32 parity state:
++    pub batch_filter: usize,
++    pub batch_acc: usize,
++    pub single_open: bool,
++    pub info_open: bool,
++    pub just_removed: bool,
++    pub cfg_lossless: bool,
++    pub cfg_trim_on: bool,
++    pub feat_codec: bool,
++    pub feat_hdr: bool,
++    pub feat_res: bool,
++    pub feat_speed: bool,
++    pub feat_fps: bool,
++    pub feat_acodec: bool,
++    pub feat_abitrate: bool,
++    pub feat_channels: bool,
++    pub cfg_channels: String,
+     pub cfg_tab: usize,
+     pub cfg_quality: f32,
+     pub cfg_target: bool,
+     pub cfg_target_mb: f32,
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -569,8 +569,24 @@
+             selected_preset_id: None,
+             selected_preset_media: None,
+             selected_preset_label: String::new(),
+             settings_scroll: gpui_kit::ScrollHandle::new(),
++            batch_filter: 0,
++            batch_acc: 1,
++            single_open: false,
++            info_open: false,
++            just_removed: false,
++            cfg_lossless: false,
++            cfg_trim_on: false,
++            feat_codec: false,
++            feat_hdr: false,
++            feat_res: false,
++            feat_speed: false,
++            feat_fps: false,
++            feat_acodec: false,
++            feat_abitrate: false,
++            feat_channels: false,
++            cfg_channels: "default".into(),
+             cfg_tab: 0,
+             cfg_quality: 50.0,
+             cfg_target: false,
+             cfg_target_mb: 5.0,
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -804,10 +804,13 @@
+         } else {
+             serde_json::Value::String(EXTENSIONS[self.extension_idx].to_string())
+         };
+         settings.insert("format".into(), fmt);
+-        // compression mode
+-        let comp = if self.cfg_target {
++        // compression mode (lossless forces quality 100 — v32:
++        // the contract has no lossless key; logged in UI)
++        let comp = if self.cfg_lossless {
++            serde_json::json!({ "mode": "quality", "quality": 100 })
++        } else if self.cfg_target {
+             serde_json::json!({ "mode": "targetSize", "targetSizeMB": self.cfg_target_mb })
+         } else {
+             serde_json::json!({ "mode": "quality", "quality": self.cfg_quality })
+         };
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -828,18 +828,37 @@
+                     } else {
+                         serde_json::Value::String(s.to_string())
+                     }
+                 };
+-                vo.insert("codec".into(), null_or(&self.cfg_codec));
+-                vo.insert("resolution".into(), null_or(&self.cfg_resolution));
+                 vo.insert(
++                    "codec".into(),
++                    if self.feat_codec {
++                        null_or(&self.cfg_codec)
++                    } else {
++                        serde_json::Value::Null
++                    },
++                );
++                vo.insert(
++                    "resolution".into(),
++                    if self.feat_res {
++                        null_or(&self.cfg_resolution)
++                    } else {
++                        serde_json::Value::Null
++                    },
++                );
++                vo.insert(
+                     "fps".into(),
+-                    self.cfg_fps
+-                        .parse::<i64>()
+-                        .map(serde_json::Value::from)
+-                        .unwrap_or(serde_json::Value::Null),
++                    if self.feat_fps {
++                        self.cfg_fps
++                            .parse::<i64>()
++                            .map(serde_json::Value::from)
++                            .unwrap_or(serde_json::Value::Null)
++                    } else {
++                        serde_json::Value::Null
++                    },
+                 );
+                 let hdr = match self.cfg_hdr.as_str() {
++                    _ if !self.feat_hdr => serde_json::Value::Null,
+                     "boost" => serde_json::json!({ "mode": "boost", "intensity": 2 }),
+                     "remove" => serde_json::json!({ "mode": "remove" }),
+                     _ => serde_json::Value::Null,
+                 };
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -939,16 +939,38 @@
+                 } else {
+                     serde_json::Value::String(s.to_string())
+                 }
+             };
+-            ao.insert("codec".into(), null_or(&self.cfg_audio_codec));
+             ao.insert(
++                "codec".into(),
++                if self.feat_acodec {
++                    null_or(&self.cfg_audio_codec)
++                } else {
++                    serde_json::Value::Null
++                },
++            );
++            ao.insert(
+                 "bitrateKbps".into(),
+-                self.cfg_audio_bitrate
+-                    .parse::<i64>()
+-                    .map(serde_json::Value::from)
+-                    .unwrap_or(serde_json::Value::Null),
++                if self.feat_abitrate {
++                    self.cfg_audio_bitrate
++                        .parse::<i64>()
++                        .map(serde_json::Value::from)
++                        .unwrap_or(serde_json::Value::Null)
++                } else {
++                    serde_json::Value::Null
++                },
+             );
++            let channels = if self.feat_channels {
++                match self.cfg_channels.as_str() {
++                    "mono-mix" => serde_json::json!({ "layout": "mono", "source": "mix" }),
++                    "mono-left" => serde_json::json!({ "layout": "mono", "source": "left" }),
++                    "mono-right" => serde_json::json!({ "layout": "mono", "source": "right" }),
++                    _ => serde_json::Value::Null,
++                }
++            } else {
++                serde_json::Value::Null
++            };
++            ao.insert("channels".into(), channels);
+             ao.insert(
+                 "volumePercent".into(),
+                 serde_json::Value::from(self.cfg_volume),
+             );
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -977,12 +977,16 @@
+         }
+         // speed / metadata / clips / subtitles
+         settings.insert(
+             "speed".into(),
+-            self.cfg_speed
+-                .parse::<f64>()
+-                .map(|x| serde_json::json!(x))
+-                .unwrap_or(serde_json::Value::Null),
++            if self.feat_speed {
++                self.cfg_speed
++                    .parse::<f64>()
++                    .map(|x| serde_json::json!(x))
++                    .unwrap_or(serde_json::Value::Null)
++            } else {
++                serde_json::Value::Null
++            },
+         );
+         settings.insert(
+             "metadata".into(),
+             serde_json::json!({ "mode": self.cfg_metadata }),
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/bridge.rs
+Index: gpui-app/src/bridge.rs
+===================================================================
+--- gpui-app/src/bridge.rs
++++ gpui-app/src/bridge.rs
+@@ -151,10 +151,15 @@
+         .and_then(Value::as_array)
+         .and_then(|a| a.first())
+         .cloned()
+         .unwrap_or(Value::Null);
+-    let w = num(&basic, &["width"]).or_else(|| num(&v0, &["width"]));
+-    let h = num(&basic, &["height"]).or_else(|| num(&v0, &["height"]));
++    let dims = file.get("dimensions").cloned().unwrap_or(Value::Null);
++    let w = num(&dims, &["width"])
++        .or_else(|| num(&basic, &["width"]))
++        .or_else(|| num(&v0, &["width"]));
++    let h = num(&dims, &["height"])
++        .or_else(|| num(&basic, &["height"]))
++        .or_else(|| num(&v0, &["height"]));
+     let codec = txt(&v0, &["codecName", "codec_name", "codec"])
+         .or_else(|| txt(&basic, &["codecName", "codec_name", "codec"]))
+         .or_else(|| txt(&a0, &["codecName", "codec_name", "codec"]));
+     let dur = num(&basic, &["durationSecs", "duration_secs", "duration"])
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -774,8 +774,47 @@
+             "openInMenuBarOnly": self.open_menu_bar_only,
+         })
+     }
+ 
++    /// Reset per-file config to (v32) preset defaults; the reset
++    /// icon in Output Settings calls this.
++    pub fn reset_cfg(&mut self) {
++        self.cfg_quality = 50.0;
++        self.cfg_target = false;
++        self.cfg_target_mb = 5.0;
++        self.cfg_codec = "default".into();
++        self.cfg_resolution = "default".into();
++        self.cfg_fps = "default".into();
++        self.cfg_hdr = "keep".into();
++        self.cfg_audio_codec = "default".into();
++        self.cfg_audio_bitrate = "default".into();
++        self.cfg_volume = 100;
++        self.cfg_speed = "default".into();
++        self.cfg_metadata = "strip".into();
++        self.cfg_clips = "none".into();
++        self.cfg_channels = "default".into();
++        self.cfg_lossless = false;
++        self.cfg_trim_on = false;
++        self.cfg_subs_preserve = false;
++        self.cfg_thumbnail = false;
++        self.feat_codec = false;
++        self.feat_hdr = false;
++        self.feat_res = false;
++        self.feat_speed = false;
++        self.feat_fps = false;
++        self.feat_acodec = false;
++        self.feat_abitrate = false;
++        self.feat_channels = false;
++        self.tf_rotate = 0;
++        self.tf_fliph = false;
++        self.tf_flipv = false;
++        self.tf_crop_idx = 0;
++        self.tf_rect = (0.1, 0.1, 0.8, 0.8);
++        self.tf_preview_path = String::new();
++        self.cfg_validated = false;
++        self.cfg_status = "config reset to preset defaults".into();
++    }
++
+     /// Fold per-file config UI state (v30 item 2) into the fetched
+     /// base preset contract for the selected file's media type.
+     /// Returns {} when nothing validated — the job then uses
+     /// preset defaults exactly as before.
+
+> build · muse-ember-1.1-free
+Now the main.rs additions (info_tab field, slider default) and the screens.rs rewrite.
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -279,8 +279,9 @@
+     pub batch_filter: usize,
+     pub batch_acc: usize,
+     pub single_open: bool,
+     pub info_open: bool,
++    pub info_tab: usize,
+     pub just_removed: bool,
+     pub cfg_lossless: bool,
+     pub cfg_trim_on: bool,
+     pub feat_codec: bool,
+
+[0m$ [0mgrep -n "SliderState::new" gpui-app/src/main.rs
+413:        let slider = cx.new(|_| SliderState::new());
+414:        let quality_slider = cx.new(|_| SliderState::new());
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -574,8 +574,9 @@
+             batch_filter: 0,
+             batch_acc: 1,
+             single_open: false,
+             info_open: false,
++            info_tab: 0,
+             just_removed: false,
+             cfg_lossless: false,
+             cfg_trim_on: false,
+             feat_codec: false,
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -410,9 +410,9 @@
+ impl AppView {
+     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+         let text_input = cx.new(|cx| InputState::new(window, cx).default_value(""));
+         let slider = cx.new(|_| SliderState::new());
+-        let quality_slider = cx.new(|_| SliderState::new());
++        let quality_slider = cx.new(|_| SliderState::new().default_value(50.0));
+         let extension_select = cx.new(|cx| {
+             SelectState::new(
+                 EXTENSIONS.iter().map(|s| s.to_string()).collect::<Vec<String>>(),
+                 Some(IndexPath::new(0)),
+
+> build · muse-ember-1.1-free
+Now the main_screen rewrite (empty/batch/single + full-info + segmented output settings).
+[0m$ [0mpython3 - <<'PY'
+p='gpui-app/src/screens.rs'
+s=open(p).read()
+idx=s.index('pub fn main_screen')
+s=s[:idx]
+open(p,'w').write(s)
+print("truncated at", idx)
+PY
+truncated at 5275
+> build · muse-ember-1.1-free
+[0m$ [0mpython3 - <<'PYEOF'
+code = r'''
+// ======================= v32 1:1 main-screen parity =======================
+
+fn ext_of(name: &str) -> String {
+    name.rsplit('.').next().unwrap_or("").to_string()
+}
+
+/// Parse inspect detail "1280x720 · h264 · 10.0s" → (dims, codec, dur_secs).
+fn detail_parts(f: &crate::DummyFile) -> (String, String, f64) {
+    let mut dims = String::new();
+    let mut codec = String::new();
+    let mut dur = 0.0f64;
+    for part in f.detail.split(" · ") {
+        let t = part.trim();
+        if t.contains('x') && t.chars().next().map(|c| c.is_ascii_digit()).unwrap_or(false) {
+            dims = t.replace('x', " x ");
+        } else if t.ends_with('s') {
+            dur = t.trim_end_matches('s').parse().unwrap_or(0.0);
+        } else if !t.is_empty() && t != "image" && t != "video" && t != "audio" {
+            codec = t.to_string();
+        }
+    }
+    (dims, codec, dur)
+}
+
+fn fmt_dur(secs: f64) -> String {
+    if secs <= 0.0 {
+        return "—".into();
+    }
+    let m = (secs / 60.0).floor() as u64;
+    let s = secs - m as f64 * 60.0;
+    format!("{m:02}:{s:05.2}")
+}
+
+fn probe_val(f: &crate::DummyFile) -> serde_json::Value {
+    serde_json::from_str(&f.probe_json).unwrap_or(serde_json::Value::Null)
+}
+
+fn gs(v: &serde_json::Value, keys: &[&str]) -> String {
+    for k in keys {
+        if let Some(x) = v.get(*k) {
+            if let Some(s) = x.as_str() {
+                if !s.is_empty() {
+                    return s.to_string();
+                }
+            } else if let Some(n) = x.as_f64() {
+                return if n.fract() == 0.0 {
+                    format!("{n:.0}")
+                } else {
+                    format!("{n}")
+                };
+            }
+        }
+    }
+    String::new()
+}
+
+fn spawn_validate(this: &mut AppView) {
+    let contracts = this.build_contract(true);
+    let kind = this
+        .files
+        .get(this.selected_file.unwrap_or(0))
+        .map(|f| f.kind.clone())
+        .unwrap_or_else(|| "video".into());
+    let contract = contracts.get(&kind).cloned().unwrap_or(serde_json::Value::Null);
+    if contract.is_null() {
+        this.cfg_status =
+            "no base contract — select a file first (loads via bridge)".into();
+        this.cfg_validated = false;
+    } else {
+        this.cfg_status = "validating contract via bridge…".into();
+        crate::bridge::spawn_bridge_op(
+            this,
+            crate::bridge::BridgeOpKind::CfgValidate,
+            move || crate::bridge::validate_contract_via_bridge(contract),
+        );
+    }
+}
+
+fn open_single(this: &mut AppView, ix: usize) {
+    this.selected_file = Some(ix);
+    this.single_open = true;
+    this.info_open = false;
+    this.tf_open = false;
+    let kind = this
+        .files
+        .get(ix)
+        .map(|f| f.kind.clone())
+        .unwrap_or_default();
+    if ["video", "image", "audio", "document"].contains(&kind.as_str()) {
+        let mt = kind.clone();
+        crate::bridge::spawn_bridge_op(
+            this,
+            crate::bridge::BridgeOpKind::CfgLoad,
+            move || crate::bridge::get_preset_via_bridge("standard", &mt),
+        );
+        this.cfg_status = format!("loading base contract ({kind}) via bridge…");
+        this.cfg_validated = false;
+    }
+}
+
+fn stat_block(label: &str, value: &str) -> AnyElement {
+    div()
+        .flex()
+        .flex_col()
+        .child(Label::new(label.to_string()))
+        .child(Label::new(value.to_string()))
+        .into_any_element()
+}
+
+fn kv_row(label: &str, value: &str) -> AnyElement {
+    div()
+        .flex()
+        .flex_row()
+        .justify_between()
+        .gap_3()
+        .py(px(6.0))
+        .border_b_1()
+        .border_color(zinc(0.88))
+        .child(Label::new(label.to_string()))
+        .child(Label::new(if value.is_empty() { "—".into() } else { value.to_string() }))
+        .into_any_element()
+}
+
+pub fn main_screen(view: &mut AppView, cx: &mut Context<AppView>) -> AnyElement {
+    // Real Select state is the source of truth; sync the legacy index.
+    let selected_ext = view.extension_select.read(cx).selected_value().cloned();
+    if let Some(v) = &selected_ext {
+        if let Some(p) = EXTENSIONS.iter().position(|e| *e == v) {
+            view.extension_idx = p;
+        }
+    }
+    // Slider -> cfg_quality sync (v32 segmented quality slider).
+    if let gpui_kit::component::slider::SliderValue::Single(v) =
+        view.quality_slider.read(cx).value()
+    {
+        let nv = (v as f32).clamp(1.0, 100.0);
+        if (nv - view.cfg_quality).abs() > 0.01 {
+            view.cfg_quality = nv;
+            view.cfg_validated = false;
+        }
+    }
+    let imported = view.files.iter().any(|f| !f.path.is_empty());
+    if !imported {
+        return empty_state(view, cx);
+    }
+    if view.single_open {
+        return single_view(view, cx);
+    }
+    batch_view(view, cx)
+}
+
+/// v32 item 1: empty state — centered dashed dropzone + gear.
+fn empty_state(view: &mut AppView, cx: &mut Context<AppView>) -> AnyElement {
+    let _ = view;
+    div()
+        .relative()
+        .flex_1()
+        .min_h_0()
+        .flex()
+        .flex_col()
+        .child(
+            div()
+                .flex_1()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(
+                    div()
+                        .rounded(px(24.0))
+                        .border_1()
+                        .border_color(zinc(0.75))
+                        .border_dashed()
+                        .p(px(40.0))
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .gap_2()
+                        .child(Label::new("+").text_size(px(28.0)))
+                        .child(Label::new(t("home.dragAndDrop")))
+                        .child(Label::new(t("home.or")))
+                        .child(Label::new(t("home.clickToSelect")))
+                        .child(import_button(cx)),
+                ),
+        )
+        .child(
+            div()
+                .absolute()
+                .left(px(12.0))
+                .bottom(px(12.0))
+                .child(
+                    Button::new("main-gear")
+                        .label("⚙ Settings")
+                        .on_click(cx.listener(|this, _e, _w, cx| {
+                            this.screen = crate::Screen::Settings;
+                            cx.notify();
+                        })),
+                ),
+        )
+        .into_any_element()
+}
+
+fn batch_view(view: &mut AppView, cx: &mut Context<AppView>) -> AnyElement {
+    // Filter tabs (All/Videos/Images/Audio/Documents).
+    let filters = ["All", "Videos", "Images", "Audio", "Documents"];
+    let mut tabs = div().flex().flex_row().gap_2().justify_center();
+    for (i, label) in filters.iter().enumerate() {
+        let mut b = Button::new(format!("batch-filter-{i}")).label(label.to_string());
+        if view.batch_filter == i {
+            b = b.primary();
+        }
+        let ix = i;
+        tabs = tabs.child(b.on_click(cx.listener(move |this, _e, _w, cx| {
+            this.batch_filter = ix;
+            cx.notify();
+        })));
+    }
+    // Cards.
+    let mut cards = div().flex().flex_row().flex_wrap().gap_3();
+    let mut total_bytes: f64 = 0.0;
+    for (i, f) in view.files.iter().enumerate() {
+        if view.batch_filter != 0 {
+            let want = ["", "video", "image", "audio", "document"][view.batch_filter];
+            if f.kind != want {
+                continue;
+            }
+        }
+        total_bytes += size_bytes(&f.size);
+        cards = cards.child(batch_card(view, cx, i, f));
+    }
+    let footer = div()
+        .flex()
+        .flex_row()
+        .gap_4()
+        .items_end()
+        .mt(px(12.0))
+        .child(stat_block("Media", &view.files.len().to_string()))
+        .child(stat_block("Input Size", &fmt_size(total_bytes)))
+        .child(import_button(cx));
+    let left = div()
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .flex_col()
+        .child(tabs)
+        .child(cards)
+        .child(footer)
+        .child(save_section(view, cx));
+    // Right: Batch Settings accordions + Process.
+    let mut right = div()
+        .w(px(360.0))
+        .flex_none()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .child(Label::new("Batch Settings"));
+    for (acc, title) in [
+        (1usize, "Video Settings"),
+        (2, "Image Settings"),
+        (3, "Audio Settings"),
+        (4, "Document Settings"),
+    ] {
+        let open = view.batch_acc == acc;
+        let mut head = Button::new(format!("batch-acc-{acc}"))
+            .label(format!("{} {}", if open { "▾" } else { "▸" }, title));
+        if open {
+            head = head.primary();
+        }
+        right = right.child(head.on_click(cx.listener(move |this, _e, _w, cx| {
+            this.batch_acc = if this.batch_acc == acc { 0 } else { acc };
+            this.cfg_tab = match acc {
+                3 => 1,
+                4 => 2,
+                _ => 0,
+            };
+            cx.notify();
+        })));
+        if open {
+            if acc == 4 {
+                right = right.child(Label::new(
+                    "Document settings bind per file in the single view (select the PDF card).",
+                ));
+            } else {
+                right = right.child(output_settings(view, cx, ""));
+            }
+        }
+    }
+    right = right.child(compress_controls(view, cx, "batch"));
+    div()
+        .flex()
+        .flex_row()
+        .gap(px(crate::theme::GAP))
+        .child(left)
+        .child(right)
+        .into_any_element()
+}
+
+fn size_bytes(s: &str) -> f64 {
+    let t = s.trim();
+    if let Some(n) = t.strip_suffix(" MB") {
+        n.parse().unwrap_or(0.0) * 1_000_000.0
+    } else if let Some(n) = t.strip_suffix(" KB") {
+        n.parse().unwrap_or(0.0) * 1_000.0
+    } else if let Some(n) = t.strip_suffix(" B") {
+        n.parse().unwrap_or(0.0)
+    } else {
+        0.0
+    }
+}
+
+fn fmt_size(b: f64) -> String {
+    if b >= 1_000_000.0 {
+        format!("{:.2} MB", b / 1_000_000.0)
+    } else if b >= 1000.0 {
+        format!("{:.1} kB", b / 1000.0)
+    } else {
+        format!("{b:.0} B")
+    }
+}
+
+fn batch_card(_view: &AppView, cx: &mut Context<AppView>, i: usize, f: &crate::DummyFile) -> AnyElement {
+    let ix = i;
+    let (dims, _codec, dur) = detail_parts(f);
+    let ext = ext_of(&f.name);
+    let mut thumb = div()
+        .relative()
+        .w(px(290.0))
+        .h(px(160.0))
+        .rounded(px(12.0))
+        .overflow_hidden()
+        .bg(zinc(0.92));
+    if f.kind == "audio" {
+        // Real-app parity: grey placeholder + music icon (no waveform).
+        thumb = thumb.child(
+            div()
+                .absolute()
+                .inset_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(Label::new("♪").text_size(px(44.0))),
+        );
+    } else if !f.thumb_path.is_empty() {
+        thumb = thumb.child(
+            img(std::path::PathBuf::from(f.thumb_path.clone()))
+                .w(px(290.0))
+                .h(px(160.0)),
+        );
+    }
+    // Remove X (top-right) + pencil (bottom-left), real-app positions.
+    thumb = thumb
+        .child(
+            div()
+                .absolute()
+                .top(px(6.0))
+                .right(px(6.0))
+                .child(
+                    Button::new(format!("card-x-{i}"))
+                        .label("✕")
+                        .on_click(cx.listener(move |this, _e, _w, cx| {
+                            this.just_removed = true;
+                            if ix < this.files.len() {
+                                this.files.remove(ix);
+                            }
+                            if this.selected_file.map(|s| s >= this.files.len()).unwrap_or(false) {
+                                this.selected_file = None;
+                            }
+                            this.single_open = false;
+                            cx.notify();
+                        })),
+                ),
+        )
+        .child(
+            div()
+                .absolute()
+                .left(px(6.0))
+                .bottom(px(6.0))
+                .child(
+                    Button::new(format!("card-edit-{i}"))
+                        .label("✎")
+                        .on_click(cx.listener(move |this, _e, _w, cx| {
+                            this.just_removed = true; // card click must not also fire
+                            open_single(this, ix);
+                            cx.notify();
+                        })),
+                ),
+        );
+    let stats = match f.kind.as_str() {
+        "video" => div()
+            .flex()
+            .flex_row()
+            .gap_3()
+            .child(stat_block("Input Size", &f.size))
+            .child(stat_block("Extension", &ext))
+            .child(stat_block("Duration", &fmt_dur(dur)))
+            .child(stat_block("Dimensions", &dims)),
+        "image" => div()
+            .flex()
+            .flex_row()
+            .gap_3()
+            .child(stat_block("Input Size", &f.size))
+            .child(stat_block("Extension", &ext))
+            .child(stat_block("Dimensions", &dims)),
+        "document" => {
+            let pv = probe_val(f);
+            let pages = gs(&pv, &["pages", "pageCount"])
+                .if_empty_then(|| gs(pv.get("basicInfo").unwrap_or(&serde_json::Value::Null), &["pages", "pageCount", "page_count"]));
+            div()
+                .flex()
+                .flex_row()
+                .gap_3()
+                .child(stat_block("Input Size", &f.size))
+                .child(stat_block("Extension", &ext))
+                .child(stat_block("Pages", &pages))
+        }
+        _ => div()
+            .flex()
+            .flex_row()
+            .gap_3()
+            .child(stat_block("Input Size", &f.size))
+            .child(stat_block("Extension", &ext))
+            .child(stat_block("Duration", &fmt_dur(dur))),
+    };
+    div()
+        .w(px(290.0))
+        .flex()
+        .flex_col()
+        .gap_1()
+        .rounded(px(12.0))
+        .border_1()
+        .border_color(zinc(0.85))
+        .p(px(4.0))
+        .on_click(cx.listener(move |this, _e, _w, cx| {
+            if this.just_removed {
+                this.just_removed = false;
+                return;
+            }
+            open_single(this, ix);
+            cx.notify();
+        }))
+        .child(thumb)
+        .child(Label::new(f.name.clone()))
+        .child(stats)
+        .into_any_element()
+}
+
+trait IfEmptyThen {
+    fn if_empty_then(self, f: impl FnOnce() -> String) -> String;
+}
+impl IfEmptyThen for String {
+    fn if_empty_then(self, f: impl FnOnce() -> String) -> String {
+        if self.is_empty() { f() } else { self }
+    }
+}
+
+fn single_view(view: &mut AppView, cx: &mut Context<AppView>) -> AnyElement {
+    let sel = view.selected_file.and_then(|i| view.files.get(i).cloned());
+    let Some(f) = sel else {
+        view.single_open = false;
+        return batch_view(view, cx);
+    };
+    let ix = view.selected_file.unwrap_or(0);
+    let mut left = div()
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .gap_2()
+                .items_center()
+                .child(Label::new(f.name.clone()))
+                .child(
+                    Button::new("single-folder").label("Open folder").on_click(
+                        cx.listener(|this, _e, _w, cx| {
+                            this.compress_status =
+                                "open folder: real app opens Finder/Explorer — spike no-op (logged)"
+                                    .into();
+                            cx.notify();
+                        }),
+                    ),
+                )
+                .child(div().flex_1())
+                .child(
+                    Button::new("single-close").label("Close").on_click(
+                        cx.listener(|this, _e, _w, cx| {
+                            this.single_open = false;
+                            this.info_open = false;
+                            this.tf_open = false;
+                            cx.notify();
+                        }),
+                    ),
+                ),
+        );
+    if view.info_open {
+        left = left.child(fullinfo_panel(view, &f, cx));
+    } else {
+        // Poster preview (still image; preview OFF parity) or transformer canvas.
+        if view.tf_open && (f.kind == "video" || f.kind == "image") {
+            left = left.child(transformer_block(view, cx, &f));
+        } else {
+            match f.kind.as_str() {
+                "audio" => {
+                    left = left.child(
+                        div()
+                            .w(px(480.0))
+                            .h(px(270.0))
+                            .rounded(px(16.0))
+                            .bg(zinc(0.94))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(Label::new("♪").text_size(px(72.0))),
+                    );
+                }
+                "document" => {
+                    if !f.thumb_path.is_empty() {
+                        left = left.child(
+                            img(std::path::PathBuf::from(f.thumb_path.clone()))
+                                .w(px(480.0))
+                                .h(px(270.0)),
+                        );
+                    } else {
+                        left = left.child(Label::new(
+                            "PDF document — page preview lives on the PDF tab (real app renders pages here)",
+                        ));
+                    }
+                }
+                _ => {
+                    if !f.thumb_path.is_empty() {
+                        left = left.child(
+                            img(std::path::PathBuf::from(f.thumb_path.clone()))
+                                .w(px(480.0))
+                                .h(px(270.0)),
+                        );
+                    }
+                }
+            }
+        }
+        if view.cfg_trim_on {
+            left = left.child(trim_bar(&f));
+        } else {
+            left = left.child(info_strip(&f));
+        }
+        if !view.info_open {
+            left = left.child(
+                Button::new("single-fullinfo")
+                    .label("View Full Info")
+                    .on_click(cx.listener(|this, _e, _w, cx| {
+                        this.info_open = true;
+                        this.info_tab = 0;
+                        cx.notify();
+                    })),
+            );
+        }
+    }
+    let _ = ix;
+    left = left.child(save_section(view, cx));
+    let right = div()
+        .w(px(360.0))
+        .flex_none()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .child(output_settings(view, cx, "Output Settings"))
+        .child(compress_controls(view, cx, "single"));
+    div()
+        .flex()
+        .flex_row()
+        .gap(px(crate::theme::GAP))
+        .child(left)
+        .child(right)
+        .into_any_element()
+}
+
+fn info_strip(f: &crate::DummyFile) -> AnyElement {
+    let (dims, _codec, dur) = detail_parts(f);
+    let ext = ext_of(&f.name);
+    let pv = probe_val(f);
+    let mut row = div().flex().flex_row().gap_4().items_end();
+    row = row.child(stat_block("Size", &f.size));
+    row = row.child(stat_block("Extension", &ext));
+    match f.kind.as_str() {
+        "video" => {
+            let fps = pv
+                .get("videoStreams")
+                .and_then(|a| a.as_array())
+                .and_then(|a| a.first())
+                .map(|s| {
+                    let r = gs(s, &["avg_frame_rate", "avgFrameRate", "r_frame_rate", "rFrameRate"]);
+                    let parts: Vec<&str> = r.split('/').collect();
+                    if parts.len() == 2 {
+                        let n: f64 = parts[0].parse().unwrap_or(0.0);
+                        let d: f64 = parts[1].parse().unwrap_or(1.0);
+                        if d > 0.0 && n > 0.0 {
+                            format!("{:.0}", n / d)
+                        } else {
+                            r
+                        }
+                    } else {
+                        r
+                    }
+                })
+                .unwrap_or_default();
+            row = row
+                .child(stat_block("Duration", &fmt_dur(dur)))
+                .child(stat_block("Dimensions", &dims))
+                .child(stat_block("FPS", if fps.is_empty() { "—" } else { &fps }));
+        }
+        "image" => {
+            row = row.child(stat_block("Dimensions", &dims));
+        }
+        "document" => {
+            let pages = gs(&pv, &["pages", "pageCount"])
+                .if_empty_then(|| gs(pv.get("basicInfo").unwrap_or(&serde_json::Value::Null), &["pages", "pageCount", "page_count"]));
+            row = row.child(stat_block("Pages", &pages));
+        }
+        _ => {
+            row = row.child(stat_block("Duration", &fmt_dur(dur)));
+        }
+    }
+    row.into_any_element()
+}
+
+fn trim_bar(f: &crate::DummyFile) -> AnyElement {
+    let (_d, _c, dur) = detail_parts(f);
+    div()
+        .w(px(480.0))
+        .flex()
+        .flex_col()
+        .gap_1()
+        .child(Label::new(format!(
+            "Trim (spike bar — full trimmer on Timeline tab): 00:00 → {}",
+            fmt_dur(dur)
+        )))
+        .child(
+            div()
+                .relative()
+                .w(px(480.0))
+                .h(px(36.0))
+                .rounded(px(6.0))
+                .bg(zinc(0.9))
+                .child(
+                    div()
+                        .absolute()
+                        .left(px(8.0))
+                        .right(px(8.0))
+                        .top(px(10.0))
+                        .h(px(16.0))
+                        .rounded(px(4.0))
+                        .bg(gpui_kit::hsla(0.08, 1.0, 0.5, 1.0))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(Label::new(fmt_dur(dur))),
+                ),
+        )
+        .into_any_element()
+}
+
+fn fullinfo_panel(view: &AppView, f: &crate::DummyFile, cx: &mut Context<AppView>) -> AnyElement {
+    let pv = probe_val(f);
+    let tabs = ["Container", "Video", "Audio", "Subtitles", "Chapters", "Metadata"];
+    let mut head = div().flex().flex_row().gap_2().items_center();
+    for (i, t) in tabs.iter().enumerate() {
+        let mut b = Button::new(format!("info-tab-{i}")).label(t.to_string());
+        if view.info_tab == i {
+            b = b.primary();
+        }
+        let ix = i;
+        head = head.child(b.on_click(cx.listener(move |this, _e, _w, cx| {
+            this.info_tab = ix;
+            cx.notify();
+        })));
+    }
+    head = head.child(div().flex_1()).child(
+        Button::new("info-close").label("✕").on_click(cx.listener(|this, _e, _w, cx| {
+            this.info_open = false;
+            cx.notify();
+        })),
+    );
+    let mut body = div().flex().flex_col().w(px(560.0));
+    let cont = pv.get("container").cloned().unwrap_or(serde_json::Value::Null);
+    let basic = pv.get("basicInfo").cloned().unwrap_or(serde_json::Value::Null);
+    let v0 = pv
+        .get("videoStreams")
+        .and_then(|a| a.as_array())
+        .and_then(|a| a.first())
+        .cloned()
+        .unwrap_or(serde_json::Value::Null);
+    let a0 = pv
+        .get("audioStreams")
+        .and_then(|a| a.as_array())
+        .and_then(|a| a.first())
+        .cloned()
+        .unwrap_or(serde_json::Value::Null);
+    let dur_s = gs(&cont, &["duration"]).parse::<f64>().ok()
+        .or_else(|| gs(&basic, &["duration", "durationSecs"]).parse().ok())
+        .unwrap_or(0.0);
+    match view.info_tab {
+        0 => {
+            body = body
+                .child(kv_row("Full Path", &f.path))
+                .child(kv_row("Format Name", &gs(&cont, &["formatName", "format_name", "format"])))
+                .child(kv_row("Format", &gs(&cont, &["formatLongName", "format_long_name"])))
+                .child(kv_row("Duration", &fmt_dur(dur_s)))
+                .child(kv_row("Size", &f.size))
+                .child(kv_row(
+                    "Bitrate",
+                    &{
+                        let br = gs(&cont, &["bitRate", "bit_rate"]).parse::<f64>().unwrap_or(0.0);
+                        if br > 0.0 { format!("{:.0} kbps", br / 1000.0) } else { String::new() }
+                    },
+                ));
+        }
+        1 => {
+            body = body
+                .child(Label::new("Video Stream"))
+                .child(kv_row("Codec", &gs(&v0, &["codecName", "codec_name", "codec"])))
+                .child(kv_row("Profile", &gs(&v0, &["profile"])))
+                .child(kv_row("Width", &format!("{}px", gs(&v0, &["width"]))))
+                .child(kv_row("Height", &format!("{}px", gs(&v0, &["height"]))))
+                .child(kv_row("Frame Rate", &gs(&v0, &["rFrameRate", "r_frame_rate"])))
+                .child(kv_row("Avg Frame Rate", &gs(&v0, &["avgFrameRate", "avg_frame_rate"])))
+                .child(kv_row("Pixel Format", &gs(&v0, &["pixFmt", "pix_fmt"])))
+                .child(kv_row("Chroma Location", &gs(&v0, &["chromaLocation", "chroma_location"])))
+                .child(kv_row("Bitrate", &gs(&v0, &["bitRate", "bit_rate"])))
+                .child(kv_row("Duration", &fmt_dur(gs(&v0, &["duration"]).parse().unwrap_or(0.0))))
+                .child(kv_row("Total Frames", &gs(&v0, &["nbFrames", "nb_frames"])))
+                .child(kv_row("Codec Level", &gs(&v0, &["level"])))
+                .child(kv_row("Time Base", &gs(&v0, &["timeBase", "time_base"])));
+        }
+        2 => {
+            let br = gs(&a0, &["bitRate", "bit_rate"]);
+            let br_txt = if br.is_empty() {
+                String::new()
+            } else {
+                match br.parse::<f64>() {
+                    Ok(n) if n > 0.0 => format!("{:.1} kbps ({br})", n / 1000.0),
+                    _ => br,
+                }
+            };
+            body = body
+                .child(Label::new("Audio Stream"))
+                .child(kv_row("Codec", &gs(&a0, &["codecName", "codec_name", "codec"])))
+                .child(kv_row("Profile", &gs(&a0, &["profile"])))
+                .child(kv_row("Channels", &gs(&a0, &["channels"])))
+                .child(kv_row("Channel Layout", &gs(&a0, &["channelLayout", "channel_layout"])))
+                .child(kv_row("Sample Rate", &format!("{} Hz", gs(&a0, &["sampleRate", "sample_rate"]))))
+                .child(kv_row("Sample Format", &gs(&a0, &["sampleFmt", "sample_fmt"])))
+                .child(kv_row("Bitrate", &br_txt))
+                .child(kv_row("Duration", &fmt_dur(gs(&a0, &["duration"]).parse().unwrap_or(0.0))))
+                .child(kv_row(
+                    "Metadata Tags",
+                    &format!("Language: {}", gs(a0.get("tags").unwrap_or(&serde_json::Value::Null), &["language"])),
+                ));
+        }
+        3 => {
+            let subs = pv.get("subtitleStreams").and_then(|a| a.as_array()).cloned().unwrap_or_default();
+            if subs.is_empty() {
+                body = body.child(Label::new("No subtitle streams in probe payload"));
+            } else {
+                for (i, s) in subs.iter().enumerate() {
+                    body = body.child(kv_row(
+                        &format!("Subtitle {i}"),
+                        &format!(
+                            "{} ({})",
+                            gs(s, &["codecName", "codec_name"]),
+                            gs(s.get("tags").unwrap_or(&serde_json::Value::Null), &["language"])
+                        ),
+                    ));
+                }
+            }
+        }
+        4 => {
+            body = body.child(Label::new("No chapter data in bridge inspect payload (logged)"));
+        }
+        _ => {
+            let tags = cont.get("tags").cloned().unwrap_or(serde_json::Value::Null);
+            if let Some(obj) = tags.as_object() {
+                if obj.is_empty() {
+                    body = body.child(Label::new("No metadata tags"));
+                }
+                for (k, v) in obj {
+                    body = body.child(kv_row(k, v.as_str().unwrap_or("")));
+                }
+            } else {
+                body = body.child(Label::new("No metadata tags"));
+            }
+        }
+    }
+    div().flex().flex_col().gap_2().child(head).child(body).into_any_element()
+}
+
+fn transformer_block(view: &mut AppView, cx: &mut Context<AppView>, f: &crate::DummyFile) -> AnyElement {
+    let (rx, ry, rw, rh) = view.tf_rect;
+    let canvas_src = if !view.tf_preview_path.is_empty() {
+        view.tf_preview_path.clone()
+    } else {
+        f.thumb_path.clone()
+    };
+    let mut canvas = div()
+        .id("tf-canvas")
+        .relative()
+        .w(px(320.0))
+        .h(px(180.0))
+        .border_1()
+        .border_color(zinc(0.3))
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(|this, ev: &MouseDownEvent, _w, cx| {
+                let (x, y, w, h) = this.tf_rect;
+                this.tf_drag = Some((f32::from(ev.position.x), f32::from(ev.position.y), x, y, w, h));
+                cx.notify();
+            }),
+        )
+        .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, _w, cx| {
+            if ev.pressed_button.is_some() {
+                if let Some((sx, sy, bx, by, bw, bh)) = this.tf_drag {
+                    let nx = (bx + (f32::from(ev.position.x) - sx) / 320.0).clamp(0.0, 1.0 - bw);
+                    let ny = (by + (f32::from(ev.position.y) - sy) / 180.0).clamp(0.0, 1.0 - bh);
+                    this.tf_rect = (nx, ny, bw, bh);
+                    cx.notify();
+                }
+            }
+        }))
+        .on_mouse_up(
+            MouseButton::Left,
+            cx.listener(|this, _ev, _w, cx| {
+                this.tf_drag = None;
+                let (x, y, w, h) = this.tf_rect;
+                let aspect = (w * 320.0) / (h * 180.0).max(1.0);
+                const RATIOS: [(&str, f32); 10] = [
+                    ("1:1", 1.0), ("16:9", 16.0 / 9.0), ("9:16", 9.0 / 16.0), ("4:3", 4.0 / 3.0),
+                    ("3:4", 3.0 / 4.0), ("4:5", 4.0 / 5.0), ("5:4", 5.0 / 4.0), ("3:2", 3.0 / 2.0),
+                    ("2:3", 2.0 / 3.0), ("21:9", 21.0 / 9.0),
+                ];
+                let mut best: Option<(usize, f32)> = None;
+                for (i, (_, r)) in RATIOS.iter().enumerate() {
+                    let d = (aspect - r).abs() / r;
+                    if best.map(|(_, bd)| d < bd).unwrap_or(true) {
+                        best = Some((i, d));
+                    }
+                }
+                this.tf_status = match best {
+                    Some((i, d)) if d <= 0.07 => {
+                        this.tf_crop_idx = i + 1;
+                        format!("crop rect ({x:.2},{y:.2},{w:.2},{h:.2}) ≈ {} — Apply sends it", RATIOS[i].0)
+                    }
+                    _ => format!("crop rect aspect {aspect:.2} has no enum match — crop not sent (logged)"),
+                };
+                cx.notify();
+            }),
+        );
+    if !canvas_src.is_empty() {
+        canvas = canvas.child(
+            img(std::path::PathBuf::from(canvas_src)).w(px(320.0)).h(px(180.0)),
+        );
+    }
+    canvas = canvas.child(
+        div()
+            .absolute()
+            .left(px(rx * 320.0))
+            .top(px(ry * 180.0))
+            .w(px(rw * 320.0))
+            .h(px(rh * 180.0))
+            .border_2()
+            .border_color(gpui_kit::hsla(0.08, 1.0, 0.55, 1.0)),
+    );
+    div()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .child(Label::new(format!(
+            "Transformer (drag rect to move crop): rotate {}° flipH {} flipV {} crop {}",
+            view.tf_rotate,
+            view.tf_fliph,
+            view.tf_flipv,
+            ["none", "1:1", "16:9", "9:16", "4:3", "3:4", "4:5", "5:4", "3:2", "2:3", "21:9"][view.tf_crop_idx % 11]
+        )))
+        .child(canvas)
+        .child(
+            div().flex().flex_row().gap_2()
+                .child(Button::new("tf-rotate").label("Rotate 90°").on_click(cx.listener(|this, _e, _w, cx| {
+                    this.tf_rotate = (this.tf_rotate + 90) % 360;
+                    this.tf_preview_path = tf_extract_preview(this);
+                    this.cfg_validated = false;
+                    cx.notify();
+                })))
+                .child(Button::new("tf-fliph").label(if view.tf_fliph { "FlipH: on" } else { "FlipH: off" }).on_click(cx.listener(|this, _e, _w, cx| {
+                    this.tf_fliph = !this.tf_fliph;
+                    this.tf_preview_path = tf_extract_preview(this);
+                    this.cfg_validated = false;
+                    cx.notify();
+                })))
+                .child(Button::new("tf-flipv").label(if view.tf_flipv { "FlipV: on" } else { "FlipV: off" }).on_click(cx.listener(|this, _e, _w, cx| {
+                    this.tf_flipv = !this.tf_flipv;
+                    this.tf_preview_path = tf_extract_preview(this);
+                    this.cfg_validated = false;
+                    cx.notify();
+                })))
+                .child(Button::new("tf-reset").label("Reset").on_click(cx.listener(|this, _e, _w, cx| {
+                    this.tf_rotate = 0;
+                    this.tf_fliph = false;
+                    this.tf_flipv = false;
+                    this.tf_crop_idx = 0;
+                    this.tf_rect = (0.1, 0.1, 0.8, 0.8);
+                    this.tf_preview_path = String::new();
+                    this.tf_status = "transform reset".into();
+                    this.cfg_validated = false;
+                    cx.notify();
+                })))
+                .child(Button::new("tf-apply").primary().label("Apply (validate contract)").on_click(cx.listener(|this, _e, _w, cx| {
+                    spawn_validate(this);
+                    cx.notify();
+                }))),
+        )
+        .child(Label::new(if view.tf_status.is_empty() {
+            "transform params ride the job contract (settings.video.transform)".to_string()
+        } else {
+            view.tf_status.clone()
+        }))
+        .into_any_element()
+}
+
+fn feature_row(
+    cx: &mut Context<AppView>,
+    id: &'static str,
+    label: &str,
+    on: bool,
+    save_pill: bool,
+    set: fn(&mut AppView, bool),
+) -> AnyElement {
+    let mut row = div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap_2()
+        .child(
+            gpui_kit::component::switch::Switch::new(id)
+                .checked(on)
+                .on_click(cx.listener(move |this, checked: &bool, _w, cx| {
+                    set(this, *checked);
+                    this.cfg_validated = false;
+                    cx.notify();
+                })),
+        )
+        .child(Label::new(label.to_string()));
+    if save_pill {
+        row = row.child(div().flex_1()).child(
+            Button::new(format!("save-pill-{id}"))
+                .label("Save")
+                .on_click(cx.listener(|this, _e, _w, cx| {
+                    spawn_validate(this);
+                    cx.notify();
+                })),
+        );
+    }
+    row.into_any_element()
+}
+
+fn output_settings(view: &mut AppView, cx: &mut Context<AppView>, title: &str) -> AnyElement {
+    let sel_kind = view
+        .selected_file
+        .and_then(|i| view.files.get(i))
+        .map(|f| f.kind.clone())
+        .unwrap_or_default();
+    let touched = view.cfg_base.is_some() && !view.cfg_validated;
+    let mut col = div().flex().flex_col().gap_2();
+    if !title.is_empty() {
+        let mut head = div().flex().flex_row().gap_2().items_center().child(Label::new(title.to_string()));
+        if touched {
+            head = head.child(
+                Button::new("cfg-reset").label("Reset").on_click(cx.listener(|this, _e, _w, cx| {
+                    this.reset_cfg();
+                    cx.notify();
+                })),
+            );
+        }
+        col = col.child(head);
+    }
+    // Preset row: current preset label-button (cycles same-type presets).
+    let preset_name = view
+        .bridge_presets
+        .iter()
+        .find(|p| {
+            view.selected_preset_id.as_deref() == Some(p.id.as_str())
+                && view.selected_preset_media.as_deref() == Some(p.media_type.as_str())
+        })
+        .map(|p| p.name.clone())
+        .unwrap_or_else(|| "Standard".to_string());
+    col = col
+        .child(Label::new("Preset:"))
+        .child(
+            Button::new("cfg-preset")
+                .label(preset_name)
+                .on_click(cx.listener(|this, _e, _w, cx| {
+                    let kind = this
+                        .files
+                        .get(this.selected_file.unwrap_or(0))
+                        .map(|f| f.kind.clone())
+                        .unwrap_or_else(|| "video".into());
+                    let cands: Vec<String> = this
+                        .bridge_presets
+                        .iter()
+                        .filter(|p| p.media_type == kind)
+                        .map(|p| p.id.clone())
+                        .collect();
+                    let cur = this.selected_preset_id.clone().unwrap_or_default();
+                    let next = cands
+                        .iter()
+                        .position(|c| *c == cur)
+                        .map(|i| cands[(i + 1) % cands.len()].clone())
+                        .or_else(|| cands.first().cloned())
+                        .unwrap_or_else(|| "standard".into());
+                    let mt = kind.clone();
+                    crate::bridge::spawn_bridge_op(
+                        this,
+                        crate::bridge::BridgeOpKind::PresetApply,
+                        move || crate::bridge::get_preset_via_bridge(&next, &mt),
+                    );
+                    cx.notify();
+                })),
+        )
+        .child(
+            div().flex().flex_row().gap_2()
+                .child(tab_btn(view, cx, 0, "Video"))
+                .child(tab_btn(view, cx, 1, "Audio"))
+                .child(tab_btn(view, cx, 2, "Others")),
+        );
+    match view.cfg_tab {
+        0 => {
+            if sel_kind == "video" {
+                col = col
+                    .child(
+                        div().flex().flex_row().gap_2()
+                            .child({
+                                let mut b = Button::new("cfg-mode-q").label("Quality");
+                                if !view.cfg_target { b = b.primary(); }
+                                b.on_click(cx.listener(|this, _e, _w, cx| {
+                                    this.cfg_target = false;
+                                    this.cfg_validated = false;
+                                    cx.notify();
+                                }))
+                            })
+                            .child({
+                                let mut b = Button::new("cfg-mode-t").label("Target Size");
+                                if view.cfg_target { b = b.primary(); }
+                                b.on_click(cx.listener(|this, _e, _w, cx| {
+                                    this.cfg_target = true;
+                                    this.cfg_validated = false;
+                                    cx.notify();
+                                }))
+                            }),
+                    )
+                    .child(feature_row(cx, "feat-lossless", "Lossless Compression", view.cfg_lossless, false, |v, x| v.cfg_lossless = x));
+                if view.cfg_lossless {
+                    col = col.child(Label::new("lossless = quality 100% (no lossless contract key — logged)"));
+                } else if view.cfg_target {
+                    col = col.child(
+                        div().flex().flex_row().gap_2().items_center()
+                            .child(Button::new("cfg-t-minus").label("Target -").on_click(cx.listener(|this, _e, _w, cx| {
+                                this.cfg_target_mb = (this.cfg_target_mb - 0.5).max(0.5);
+                                this.cfg_validated = false;
+                                cx.notify();
+                            })))
+                            .child(Label::new(format!("{:.1} MB", view.cfg_target_mb)))
+                            .child(Button::new("cfg-t-plus").label("Target +").on_click(cx.listener(|this, _e, _w, cx| {
+                                this.cfg_target_mb += 0.5;
+                                this.cfg_validated = false;
+                                cx.notify();
+                            }))),
+                    );
+                } else {
+                    col = col
+                        .child(Slider::new(&view.quality_slider))
+                        .child(Label::new(format!("Quality {:.0}%  (Low · Medium · High)", view.cfg_quality)));
+                }
+                col = col
+                    .child(feature_row(cx, "feat-codec", "Codec", view.feat_codec, view.feat_codec && !view.cfg_validated, |v, x| v.feat_codec = x));
+                if view.feat_codec {
+                    col = col.child(cfg_cycle(cx, "cfg-codec", format!("Video codec: {}", view.cfg_codec), view.cfg_codec.clone(), &["default", "h264", "hevc", "vp9", "av1", "mpeg4"], |v, x| v.cfg_codec = x));
+                }
+                col = col
+                    .child(feature_row(cx, "feat-hdr", "HDR Boost", view.feat_hdr, view.feat_hdr && !view.cfg_validated, |v, x| v.feat_hdr = x));
+                if view.feat_hdr {
+                    col = col.child(cfg_cycle(cx, "cfg-hdr", format!("HDR: {}", view.cfg_hdr), view.cfg_hdr.clone(), &["keep", "boost", "remove"], |v, x| v.cfg_hdr = x));
+                }
+                col = col
+                    .child(feature_row(cx, "feat-res", "Resolution", view.feat_res, view.feat_res && !view.cfg_validated, |v, x| v.feat_res = x));
+                if view.feat_res {
+                    col = col.child(cfg_cycle(cx, "cfg-res", format!("Resolution: {}", view.cfg_resolution), view.cfg_resolution.clone(), &["default", "480p", "720p", "1080p", "2k", "4k"], |v, x| v.cfg_resolution = x));
+                }
+                col = col
+                    .child(feature_row(cx, "feat-transform", "Transform", view.tf_open, (view.tf_open || view.tf_rotate != 0 || view.tf_fliph || view.tf_flipv || view.tf_crop_idx != 0) && !view.cfg_validated, |v, x| v.tf_open = x));
+                if view.tf_open {
+                    col = col.child(Label::new("canvas in preview (drag rect; Apply there validates)"));
+                }
+                col = col
+                    .child(feature_row(cx, "feat-trim", "Trim", view.cfg_trim_on, view.cfg_trim_on && !view.cfg_validated, |v, x| v.cfg_trim_on = x));
+                if view.cfg_trim_on {
+                    col = col.child(Label::new("trim bar under preview (full trimmer: Timeline tab)"));
+                }
+                col = col
+                    .child(feature_row(cx, "feat-speed", "Speed", view.feat_speed, view.feat_speed && !view.cfg_validated, |v, x| v.feat_speed = x));
+                if view.feat_speed {
+                    col = col.child(cfg_cycle(cx, "cfg-speed", format!("Speed: {}", view.cfg_speed), view.cfg_speed.clone(), &["default", "0.5", "1.5", "2"], |v, x| v.cfg_speed = x));
+                }
+                col = col
+                    .child(feature_row(cx, "feat-fps", "FPS", view.feat_fps, view.feat_fps && !view.cfg_validated, |v, x| v.feat_fps = x));
+                if view.feat_fps {
+                    col = col.child(cfg_cycle(cx, "cfg-fps", format!("FPS: {}", view.cfg_fps), view.cfg_fps.clone(), &["default", "24", "30", "60"], |v, x| v.cfg_fps = x));
+                }
+            } else {
+                col = col.child(Label::new(
+                    "Video settings apply to video files — select a video (base contract loads on select).",
+                ));
+            }
+        }
+        1 => {
+            col = col
+                .child(feature_row(cx, "feat-acodec", "Codec", view.feat_acodec, view.feat_acodec && !view.cfg_validated, |v, x| v.feat_acodec = x));
+            if view.feat_acodec {
+                col = col.child(cfg_cycle(cx, "cfg-acodec", format!("Audio codec: {}", view.cfg_audio_codec), view.cfg_audio_codec.clone(), &["default", "aac", "mp3", "opus", "vorbis", "ac3", "alac", "flac", "pcm"], |v, x| v.cfg_audio_codec = x));
+            }
+            col = col
+                .child(feature_row(cx, "feat-channels", "Channels", view.feat_channels, view.feat_channels && !view.cfg_validated, |v, x| v.feat_channels = x));
+            if view.feat_channels {
+                col = col.child(cfg_cycle(cx, "cfg-channels", format!("Channels: {}", view.cfg_channels), view.cfg_channels.clone(), &["default", "mono-mix", "mono-left", "mono-right"], |v, x| v.cfg_channels = x));
+            }
+            col = col
+                .child(feature_row(cx, "feat-abitrate", "Bitrate", view.feat_abitrate, view.feat_abitrate && !view.cfg_validated, |v, x| v.feat_abitrate = x));
+            if view.feat_abitrate {
+                col = col.child(cfg_cycle(cx, "cfg-abitrate", format!("Bitrate kbps: {}", view.cfg_audio_bitrate), view.cfg_audio_bitrate.clone(), &["default", "64", "96", "128", "160", "192", "256", "320"], |v, x| v.cfg_audio_bitrate = x));
+            }
+            col = col.child(
+                div().flex().flex_row().gap_2().items_center()
+                    .child(Button::new("cfg-vol-minus").label("Volume -").on_click(cx.listener(|this, _e, _w, cx| {
+                        this.cfg_volume = (this.cfg_volume - 10).clamp(0, 200);
+                        this.cfg_validated = false;
+                        cx.notify();
+                    })))
+                    .child(Label::new(format!("Volume {}%", view.cfg_volume)))
+                    .child(Button::new("cfg-vol-plus").label("Volume +").on_click(cx.listener(|this, _e, _w, cx| {
+                        this.cfg_volume = (this.cfg_volume + 10).clamp(0, 200);
+                        this.cfg_validated = false;
+                        cx.notify();
+                    }))),
+            );
+            col = col.child(Label::new(
+                "Tracks: stream selection from probe — not editable in spike (logged)",
+            ));
+        }
+        _ => {
+            col = col
+                .child(feature_row(cx, "feat-subs", "Subtitles (preserve existing)", view.cfg_subs_preserve, false, |v, x| v.cfg_subs_preserve = x))
+                .child(feature_row(cx, "feat-thumb", "Custom Thumbnail (extracted)", view.cfg_thumbnail, false, |v, x| v.cfg_thumbnail = x))
+                .child(cfg_cycle(cx, "cfg-clips", format!("Clips: {}", view.cfg_clips), view.cfg_clips.clone(), &["none", "count", "duration"], |v, x| v.cfg_clips = x))
+                .child(feature_row(cx, "feat-metadata", "Strip Metadata", view.cfg_metadata == "strip", false, |v, x| v.cfg_metadata = if x { "strip".into() } else { "keep".into() }));
+        }
+    }
+    col = col
+        .child(
+            div().flex().flex_row().gap_2().items_center()
+                .child(Label::new("Extension:"))
+                .child(Select::new(&view.extension_select).w(px(190.0))),
+        )
+        .child(
+            Button::new("cfg-validate").primary().label("Validate contract via bridge").on_click(cx.listener(|this, _e, _w, cx| {
+                spawn_validate(this);
+                cx.notify();
+            })),
+        )
+        .child(Label::new(if view.cfg_status.is_empty() {
+            "no per-file contract yet — select a file, tune, Validate".to_string()
+        } else {
+            view.cfg_status.clone()
+        }));
+    col.into_any_element()
+}
+
+fn compress_controls(view: &AppView, cx: &mut Context<AppView>, prefix: &str) -> AnyElement {
+    let label = match view.compress {
+        CompressState::Idle => "Process",
+        CompressState::Running => t("batch.processing"),
+        CompressState::Paused => t("batch.paused"),
+        CompressState::Completed => t("common.save"),
+    };
+    let mut row = div().flex().flex_row().gap_2().child(
+        Button::new(format!("compress-{prefix}"))
+            .primary()
+            .label(label)
+            .on_click(cx.listener(|this, _ev, _window, cx| {
+                match this.compress {
+                    CompressState::Idle | CompressState::Completed => {
+                        if this.bridge_op_rx.is_some() {
+                            this.compress_status = "bridge busy — wait for the current op".into();
+                        } else {
+                            this.compress = CompressState::Running;
+                            this.progress = 0.0;
+                            let mut inputs: Vec<String> = this
+                                .files
+                                .iter()
+                                .filter(|f| f.checked && !f.path.is_empty())
+                                .map(|f| f.path.clone())
+                                .collect();
+                            if inputs.is_empty() {
+                                inputs = vec!["/tmp/opencode/media-test/dummy-video.mp4".to_string()];
+                            }
+                            let out_dir = std::env::var("COMPRESSO_OUT_DIR")
+                                .unwrap_or_else(|_| "/tmp/opencode/out".into());
+                            let preset_ids = match (&this.selected_preset_id, &this.selected_preset_media) {
+                                (Some(id), Some(m)) if m == "video" => serde_json::json!({ "video": id }),
+                                _ => serde_json::json!({}),
+                            };
+                            let mut job = serde_json::json!({
+                                "presetIds": preset_ids,
+                                "outputFolder": out_dir,
+                                "cpuThreads": 1,
+                                "skipLargerOutputs": this.skip_larger,
+                            });
+                            let contracts = this.job_contracts();
+                            if contracts.as_object().map(|o| !o.is_empty()).unwrap_or(false) {
+                                job["contracts"] = contracts;
+                            }
+                            this.compress_status =
+                                format!("live compress starting ({} file(s)) via bridge…", inputs.len());
+                            let (ptx, prx) = std::sync::mpsc::channel::<String>();
+                            this.compress_progress_rx = Some(prx);
+                            this.compress_cancel.store(false, std::sync::atomic::Ordering::SeqCst);
+                            let cancel = std::sync::Arc::clone(&this.compress_cancel);
+                            crate::bridge::spawn_bridge_op(
+                                this,
+                                crate::bridge::BridgeOpKind::CompressFile,
+                                move || {
+                                    let path = crate::bridge::socket_path()
+                                        .ok_or_else(|| "no socket path".to_string())?;
+                                    let mut client =
+                                        crate::bridge::BridgeClient::connect_at(&path)?;
+                                    client.handshake()?;
+                                    client.compress_files_streaming(inputs, job, &ptx, &cancel)
+                                },
+                            );
+                        }
+                    }
+                    CompressState::Running | CompressState::Paused => {}
+                }
+                cx.notify();
+            })),
+    );
+    if view.compress == CompressState::Running {
+        row = row.child(
+            Button::new(format!("compress-cancel-{prefix}"))
+                .danger()
+                .label(t("common.cancel"))
+                .on_click(cx.listener(|this, _ev, _w, cx| {
+                    this.compress_cancel.store(true, std::sync::atomic::Ordering::SeqCst);
+                    this.compress_status = "cancelling live compress via bridge…".into();
+                    cx.notify();
+                })),
+        );
+    }
+    // State line (live progress text when present).
+    let state_line = if view.compress_status.is_empty() {
+        format!("State: {} — Clipboard/copy actions call the dummy adapter only.", view.compress.label())
+    } else {
+        format!("State: {} — {}", view.compress.label(), view.compress_status)
+    };
+    div()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .child(Label::new(state_line))
+        .child(Progress::new(format!("main-progress-{prefix}")).value(view.progress))
+        .child(row)
+        .into_any_element()
+}
+
+fn save_section(view: &AppView, cx: &mut Context<AppView>) -> AnyElement {
+    let out_dir_now = std::env::var("COMPRESSO_OUT_DIR")
+        .unwrap_or_else(|_| "/tmp/opencode/out".into());
+    let mut save_section = div()
+        .flex()
+        .flex_col()
+        .gap_1()
+        .mt(px(8.0))
+        .child(Label::new(format!(
+            "Output folder: {out_dir_now} (env COMPRESSO_OUT_DIR stand-in)"
+        )))
+        .child(Label::new(if view.replace_original {
+            "Replace original ON (live Settings): outputs keep compressO- prefix names; backend numbers collisions instead of overwriting"
+        } else {
+            "Replace original OFF (live Settings): compressed copies saved alongside originals"
+        }))
+        .child(Label::new(if view.save_status.is_empty() {
+            "no live job outputs yet this session".to_string()
+        } else {
+            view.save_status.clone()
+        }));
+    for (i, o) in view.last_outputs.iter().enumerate() {
+        let ix = i;
+        let state = if o.saved {
+            "saved".to_string()
+        } else if o.larger {
+            "UNSAVED larger".to_string()
+        } else {
+            "unsaved".to_string()
+        };
+        let mut row = div()
+            .flex()
+            .flex_row()
+            .gap_2()
+            .items_center()
+            .child(Label::new(format!(
+                "{} {}B (orig {}B) — {}",
+                o.name, o.out_size, o.orig_size, state
+            )));
+        if !o.saved && !o.cached_path.is_empty() {
+            // Cache path exposed by the surface: spike-local copy out.
+            let dest_dir = out_dir_now.clone();
+            row = row.child(
+                Button::new(format!("save-out-{i}"))
+                    .label("Save")
+                    .on_click(cx.listener(move |this, _e, _w, cx| {
+                        let (src, name) = this
+                            .last_outputs
+                            .get(ix)
+                            .map(|o| (o.cached_path.clone(), o.name.clone()))
+                            .unwrap_or_default();
+                        let dest = format!("{dest_dir}/{name}");
+                        match std::fs::copy(&src, &dest) {
+                            Ok(_) => {
+                                if let Some(o) = this.last_outputs.get_mut(ix) {
+                                    o.saved = true;
+                                    o.saved_path = dest.clone();
+                                }
+                                this.save_status = format!("saved (spike copy): {dest}");
+                            }
+                            Err(e) => {
+                                this.save_status = format!("save failed: {e} (src {src})");
+                            }
+                        }
+                        cx.notify();
+                    })),
+            );
+        } else if !o.saved {
+            // Bridge queue item for unsaved-larger outputs carries
+            // NO cache path (outputPaths=[] verified live) — Retry
+            // recompresses just this file with skipLarger off.
+            let src_path = o.source_path.clone();
+            let dest_dir = out_dir_now.clone();
+            row = row.child(
+                Button::new(format!("retry-out-{i}"))
+                    .label("Retry (recompress+save)")
+                    .on_click(cx.listener(move |this, _e, _w, cx| {
+                        let job = serde_json::json!({
+                            "presetIds": {},
+                            "outputFolder": dest_dir,
+                            "cpuThreads": 1,
+                            "skipLargerOutputs": false,
+                        });
+                        let inputs = vec![src_path.clone()];
+                        this.save_status =
+                            "retrying unsaved output via bridge (recompress, skip-larger off)…".into();
+                        crate::bridge::spawn_bridge_op(
+                            this,
+                            crate::bridge::BridgeOpKind::CompressFile,
+                            move || {
+                                let path = crate::bridge::socket_path()
+                                    .ok_or_else(|| "no socket path".to_string())?;
+                                let mut client =
+                                    crate::bridge::BridgeClient::connect_at(&path)?;
+                                client.handshake()?;
+                                client.compress_files(inputs, job)
+                            },
+                        );
+                        cx.notify();
+                    })),
+            );
+        }
+        save_section = save_section.child(row);
+    }
+    save_section.into_any_element()
+}
+'''
+with open('gpui-app/src/screens.rs','a') as f:
+    f.write(code)
+print("appended", len(code))
+PYEOF
+grep -c "fn batch_view\|fn single_view\|fn empty_state\|fn output_settings" gpui-app/src/screens.rs
+appended 57461
+4
+> build · muse-ember-1.1-free
+Checking Progress/SliderValue signatures before building.
+[0m$ [0mgrep -n "impl Progress" -A6 ~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src/progress.rs 2>/dev/null | head -12; F=$(ls ~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src/slider.rs); head -8 $F; grep -rn "pub use.*SliderValue" ~/.cargo/registry/src/index.crates.io-*/gpui-kit-*/src/ 2>/dev/null | head -3
+use std::sync::Arc;
+
+use crate::{ActiveTheme, AxisExt, StyledExt, ThemeStyled as _};
+pub use gpui_base::ValueMapping;
+#[allow(deprecated)]
+pub use gpui_base::slider::{SliderEvent, SliderScale, SliderState, SliderValue};
+use gpui_base::{
+    LogicalStyledExt as _, Slider as BaseSlider, SliderIndicator, SliderThumb, SliderTrack, spring,
+> build · muse-ember-1.1-free
+[0m$ [0mls ~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src/ | grep -i prog; grep -rn "pub fn new" ~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src/progress/*.rs 2>/dev/null | head -4; grep -rn "impl Progress" -A5 ~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src/progress.rs 2>/dev/null | head -8
+progress
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/progress/progress_circle.rs:30:    pub fn new(id: impl Into<ElementId>) -> Self {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/progress/progress.rs:27:    pub fn new(id: impl Into<ElementId>) -> Self {
+> build · muse-ember-1.1-free
+Signatures OK. Building (build86).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; sleep 15; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build86.log | grep -E "^error|^warning: unused|EXIT|Finished" | head -30; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'; grep -E "^error" -A6 /tmp/opencode/gpui-build86.log | head -40
+2026-12-10 11:09:35
+warning: unused import: `gpui_kit::*`
+warning: unused import: `gpui_kit::component::checkbox::Checkbox`
+warning: unused import: `gpui_kit::component::WindowExt`
+warning: unused import: `crate::adapter::CompressoAdapter`
+error[E0599]: no method named `on_click` found for struct `gpui_kit::Div` in the current scope
+warning: unused variable: `this`
+error: could not compile `compresso-gpui-spike` (bin "compresso-gpui-spike") due to 1 previous error; 6 warnings emitted
+EXIT:101
+END 11:09:53
+error[E0599]: no method named `on_click` found for struct `gpui_kit::Div` in the current scope
+   --> src/screens.rs:581:10
+    |
+572 |     div()
+573 |         .w(px(290.0))
+574 |         .flex()
+575 |         .flex_col()
+--
+error: could not compile `compresso-gpui-spike` (bin "compresso-gpui-spike") due to 1 previous error; 6 warnings emitted
+> build · muse-ember-1.1-free
+Card div needs an id for on_click. Fixing and rebuilding.
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -569,8 +569,9 @@
+             .child(stat_block("Extension", &ext))
+             .child(stat_block("Duration", &fmt_dur(dur))),
+     };
+     div()
++        .id(("batch-card", i))
+         .w(px(290.0))
+         .flex()
+         .flex_col()
+         .gap_1()
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 11:09 — build86 attempt 1: EXIT 101 single error (card div on_click needs Stateful id). Fix: .id(("batch-card", i)). Rebuilding build86b.
+EOF
+sleep 15; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build86b.log | grep -E "^error|Finished" | head -10; echo "EXIT:${PIPESTATUS[0]}"; grep -E "^error" -A6 /tmp/opencode/gpui-build86b.log | head -30; date '+END %H:%M:%S'
+11:10:14
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 5.24s
+EXIT:0
+END 11:10:34
+> build · muse-ember-1.1-free
+Build86b clean. Starting backend+holder and spike for the empty-state shot.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; XDG_DATA_HOME=/tmp/opencode/xdg-prod-test setsid nohup src-tauri/target/debug/compressO --background > /tmp/opencode/backend-v32.log 2>&1 < /dev/null & echo "BACKEND_PID:$!"; for i in $(seq 1 15); do [ -S /tmp/opencode/xdg-prod-test/com.compresso.app/cli.sock ] && break; sleep 2; done; setsid nohup python3 /tmp/opencode/holder.py > /tmp/opencode/holder-v32.log 2>&1 < /dev/null & echo "HOLDER_PID:$!"; sleep 6; tail -1 /tmp/opencode/holder-v32.log; xset -display :0 dpms force on >/dev/null 2>&1; COMPRESSO_DATA_DIR=/tmp/opencode/xdg-prod-test/com.compresso.app COMPRESSO_IMPORT_PATHS=/tmp/opencode/media-test/dummy-video.mp4:/tmp/opencode/media-test/dummy-image.png:/tmp/opencode/media-test/dummy-audio.wav:/tmp/opencode/media-test/dummy-audio.mp3 COMPRESSO_OUT_DIR=/tmp/opencode/out setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run85.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 12; import -display :0 -window root docs/gpui-migration/screens/after/110-parity-empty.png; echo "shot110 $(date '+%H:%M:%S')"
+11:10:45
+BACKEND_PID:591868
+HOLDER_PID:591871
+hello: {'protocol': 3, 'settingsReady': True, 'tools': {'error': None, 'message': 'Checking compression tools…', 'phase': 'checking', 'progress': 0.0, 'ready': False}, 'type': 'hello', 'version': '5.0.0'}
+APP_PID:591971
+shot110 11:11:04
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/110-parity-empty.png 
+> build · muse-ember-1.1-free
+Empty state renders but isn't vertically centered (parent height). Importing now to assess batch layout before one fix build.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 960 367 click 1; sleep 10; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/v32-batch-check.png; echo "shot $(date '+%H:%M:%S')"; tail -1 /tmp/opencode/backend-v32.log
+shot 11:11:37
+[2026-12-10][05:26:27][INFO][compressO::sys::cli_ops] [cli] Inspected 4 file(s) (0 unsupported, 0 unreadable)
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v32-batch-check.png 
+> build · muse-ember-1.1-free
+Batch cards work (audio placeholder ✓, slider ✓). Fixes: empty-state centering, card width/stats overflow, right-column scroll with pinned Process.
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -271,8 +271,10 @@
+     pub selected_preset_media: Option<String>,
+     pub selected_preset_label: String,
+     /// Settings screen scroll handle (v29: 16 rows overflow 1080p).
+     pub settings_scroll: gpui_kit::ScrollHandle,
++    /// Main right-column scroll handle (v32).
++    pub batch_scroll: gpui_kit::ScrollHandle,
+     // Per-file config (v30 item 2): contract patch state. Values
+     // are spike UI state; job_contracts() folds them into the
+     // fetched base preset contract for the selected file type.
+     // v32 parity state:
+
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -302,15 +302,15 @@
+ fn empty_state(view: &mut AppView, cx: &mut Context<AppView>) -> AnyElement {
+     let _ = view;
+     div()
+         .relative()
+-        .flex_1()
+-        .min_h_0()
++        .size_full()
+         .flex()
+         .flex_col()
+         .child(
+             div()
+                 .flex_1()
++                .w_full()
+                 .flex()
+                 .items_center()
+                 .justify_center()
+                 .child(
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -572,8 +572,9 @@
+             selected_preset_id: None,
+             selected_preset_media: None,
+             selected_preset_label: String::new(),
+             settings_scroll: gpui_kit::ScrollHandle::new(),
++            batch_scroll: gpui_kit::ScrollHandle::new(),
+             batch_filter: 0,
+             batch_acc: 1,
+             single_open: false,
+             info_open: false,
+
+> build · muse-ember-1.1-free
+[0m$ [0mpython3 - <<'PY'
+p='gpui-app/src/screens.rs'
+s=open(p).read()
+# card width 290 -> 340 (thumb div, img, card root)
+s=s.replace('''    let mut thumb = div()
+        .relative()
+        .w(px(290.0))
+        .h(px(160.0))''','''    let mut thumb = div()
+        .relative()
+        .w(px(340.0))
+        .h(px(190.0))''')
+s=s.replace('''            img(std::path::PathBuf::from(f.thumb_path.clone()))
+                .w(px(290.0))
+                .h(px(160.0)),''','''            img(std::path::PathBuf::from(f.thumb_path.clone()))
+                .w(px(340.0))
+                .h(px(190.0)),''')
+s=s.replace('''    div()
+        .id(("batch-card", i))
+        .w(px(290.0))''','''    div()
+        .id(("batch-card", i))
+        .w(px(340.0))''')
+# stats gaps 3 -> 2 within batch_card stats blocks (video/image/audio/document stats rows use gap_3)
+s=s.replace('''        "video" => div()
+            .flex()
+            .flex_row()
+            .gap_3()''','''        "video" => div()
+            .flex()
+            .flex_row()
+            .gap_2()''')
+s=s.replace('''        "image" => div()
+            .flex()
+            .flex_row()
+            .gap_3()''','''        "image" => div()
+            .flex()
+            .flex_row()
+            .gap_2()''')
+s=s.replace('''            div()
+                .flex()
+                .flex_row()
+                .gap_3()
+                .child(stat_block("Input Size", &f.size))
+                .child(stat_block("Extension", &ext))
+                .child(stat_block("Pages", &pages))''','''            div()
+                .flex()
+                .flex_row()
+                .gap_2()
+                .child(stat_block("Input Size", &f.size))
+                .child(stat_block("Extension", &ext))
+                .child(stat_block("Pages", &pages))''')
+s=s.replace('''        _ => div()
+            .flex()
+            .flex_row()
+            .gap_3()''','''        _ => div()
+            .flex()
+            .flex_row()
+            .gap_2()''')
+open(p,'w').write(s)
+print("card patched")
+PY
+card patched
+> build · muse-ember-1.1-free
+Wrapping both right columns in scroll areas with pinned Process controls.
+[0m$ [0mpython3 - <<'PY'
+p='gpui-app/src/screens.rs'
+s=open(p).read()
+old1='''    let mut right = div()
+        .w(px(360.0))
+        .flex_none()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .child(Label::new("Batch Settings"));'''
+assert old1 in s
+s=s.replace(old1, '''    let mut accordions = div().flex().flex_col().gap_2();''')
+old2='''        right = right.child(head.on_click(cx.listener(move |this, _e, _w, cx| {'''
+assert old2 in s
+s=s.replace(old2, '''        accordions = accordions.child(head.on_click(cx.listener(move |this, _e, _w, cx| {''')
+old3='''            if acc == 4 {
+                right = right.child(Label::new(
+                    "Document settings bind per file in the single view (select the PDF card).",
+                ));
+            } else {
+                right = right.child(output_settings(view, cx, ""));
+            }'''
+assert old3 in s
+s=s.replace(old3, '''            if acc == 4 {
+                accordions = accordions.child(Label::new(
+                    "Document settings bind per file in the single view (select the PDF card).",
+                ));
+            } else {
+                accordions = accordions.child(output_settings(view, cx, ""));
+            }''')
+old4='''    right = right.child(compress_controls(view, cx, "batch"));'''
+assert old4 in s
+s=s.replace(old4, '''    let right = div()
+        .w(px(360.0))
+        .flex_none()
+        .flex()
+        .flex_col()
+        .min_h_0()
+        .child(
+            div()
+                .id("batch-scroll")
+                .track_scroll(&view.batch_scroll)
+                .overflow_y_scroll()
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .child(Label::new("Batch Settings"))
+                .child(accordions),
+        )
+        .child(compress_controls(view, cx, "batch"));''')
+old5='''    let right = div()
+        .w(px(360.0))
+        .flex_none()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .child(output_settings(view, cx, "Output Settings"))
+        .child(compress_controls(view, cx, "single"));'''
+assert old5 in s
+s=s.replace(old5, '''    let right = div()
+        .w(px(360.0))
+        .flex_none()
+        .flex()
+        .flex_col()
+        .min_h_0()
+        .child(
+            div()
+                .id("single-scroll")
+                .track_scroll(&view.batch_scroll)
+                .overflow_y_scroll()
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .child(output_settings(view, cx, "Output Settings")),
+        )
+        .child(compress_controls(view, cx, "single"));''')
+open(p,'w').write(s)
+print("scroll wrappers patched")
+PY
+scroll wrappers patched
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 11:11 — v32 first live look: empty state renders but not vertically centered (parent height); batch cards work (audio placeholder parity, filter tabs, footer) but video-card stats overflow into next card; right column overflows (Process below fold). Fixes: size_full empty root, cards 340w/stats gap_2, right columns scrollable w/ pinned Process. Rebuilding build87.
+EOF
+kill 591971 2>/dev/null; sleep 2; echo old-stopped; sleep 15; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build87.log | grep -E "^error|Finished" | head -8; echo "EXIT:${PIPESTATUS[0]}"; grep -E "^error" -A6 /tmp/opencode/gpui-build87.log | head -30; date '+END %H:%M:%S'
+11:12:40
+old-stopped
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 4.12s
+EXIT:0
+END 11:13:01
+> build · muse-ember-1.1-free
+Build87 clean. Relaunching for parity shots 110–113.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; ps -eo pid,cmd | grep -E 'compress[O] --background|holder[.]py' | grep -v grep | head -3; xset -display :0 dpms force on >/dev/null 2>&1; COMPRESSO_DATA_DIR=/tmp/opencode/xdg-prod-test/com.compresso.app COMPRESSO_IMPORT_PATHS=/tmp/opencode/media-test/dummy-video.mp4:/tmp/opencode/media-test/dummy-image.png:/tmp/opencode/media-test/dummy-audio.wav:/tmp/opencode/media-test/dummy-audio.mp3 COMPRESSO_OUT_DIR=/tmp/opencode/out setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run86.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 12; import -display :0 -window root docs/gpui-migration/screens/after/110-parity-empty.png; echo "shot110 $(date '+%H:%M:%S')"
+11:13:11
+ 591868 src-tauri/target/debug/compressO --background
+ 591871 python3 /tmp/opencode/holder.py
+APP_PID:593826
+shot110 11:13:23
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/110-parity-empty.png 
+> build · muse-ember-1.1-free
+Empty state centered with gear. Importing for batch shot.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 960 678 click 1; sleep 10; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root docs/gpui-migration/screens/after/111-parity-batch.png; echo "shot111 $(date '+%H:%M:%S')"
+shot111 11:13:53
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/111-parity-batch.png 
+> build · muse-ember-1.1-free
+Steer acknowledged — queued after v32 items. Finishing v32 now: opening video single view.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 11:13 — PM STEER new work item queued AFTER v32 sequence: CORE TAURI-COUPLING AUDIT + interface-level resolver injection (248 AppHandle/State refs found by PM grep). Plan accepted: inventory table file:line in progress.md; resolver injection only (no algorithm/behavior change); gates = cargo-gc check EXIT 0 + gpui build + one live e2e re-verify + per-file diff justifications. Finishing v32 first (single/fullinfo/output shots remaining).
+EOF
+xdotool mousemove 300 300 click 1; sleep 4; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root docs/gpui-migration/screens/after/112-parity-single.png; echo "shot112 $(date '+%H:%M:%S')"
+shot112 11:14:17
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/112-parity-single.png 
+> build · muse-ember-1.1-free
+Single view matches (poster + info strip + segmented settings). Opening Full Info.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 679 685 click 1; sleep 3; import -display :0 -window root docs/gpui-migration/screens/after/112b-parity-fullinfo.png; echo "shot112b $(date '+%H:%M:%S')"
+shot112b 11:14:42
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/112b-parity-fullinfo.png 
+> build · muse-ember-1.1-free
+FullInfo matches ref-07 values exactly. Closing it and toggling Transform+Codec for the output-settings shot.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 1296 199 click 1; sleep 2; xdotool mousemove 1368 669 click 1; sleep 2; xdotool mousemove 1368 540 click 1; sleep 3; import -display :0 -window root docs/gpui-migration/screens/after/113-parity-output.png; echo "shot113 $(date '+%H:%M:%S')"
+shot113 11:15:09
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/113-parity-output.png 
+> build · muse-ember-1.1-free
+113 matches the ref pattern (toggles + Save pills + canvas). Writing v32 report, running tests, cleaning up.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+
+---
+
+## Report v32 — 1:1 main-screen parity (2026-12-10 11:04–11:16)
+
+| Item | Evidence | Match vs ref |
+|---|---|---|
+| 1 Empty state | 110-parity-empty.png | MATCH: centered dashed dropzone + gear bottom-left (gear opens Settings screen). Differ: spike tab bar persists (needed for proof screens); import button inside dropzone is the labeled env-paths stand-in; "+" text vs real SVG icon. |
+| 2 Batch cards | 111-parity-batch.png | MATCH: card grid, real thumbs, X remove, pencil edit, stats footer, filter tabs All/Videos/Images/Audio/Documents, audio grey placeholder+♪ (no waveform thumb — parity with ref-10). Differ: no post-process card actions (copy/compare/folder icons appear in ref-15 after Process); stats text sizing. |
+| 3 Single + Full Info | 112-parity-single.png, 112b-parity-fullinfo.png | MATCH: poster still (preview OFF), info strip (Size/Extension/Duration/Dimensions/FPS), Full Info tabs Container/Video/Audio/Subtitles/Chapters/Metadata with backend probe values identical to ref-07* (2812 kbps etc.). Differ: View Full Info is full-width button (real: small pill); no batch-customize Reset/Apply (Close only); Chapters tab honestly empty (no chapter data in inspect payload). |
+| 4 Output settings | 113-parity-output.png | MATCH pattern: segmented Quality/Target Size, real slider, Lossless switch, per-feature toggles (Codec/HDR Boost/Resolution/Transform/Trim/Speed/FPS) expanding inline sections with Save pills when dirty, preset reset, Extension select, Validate via bridge. Differ: cycle buttons instead of dropdown selects; lossless maps to quality=100 (no contract key, logged in UI); Tracks row non-editable (logged); trim = spike bar (real trimmer ref-06; GPUI Timeline spike separate). |
+
+Backend: ZERO src-tauri edits in v32. Preview OFF throughout
+(single view = stills only; GPUI streaming remains Timeline-tab
+spike, not main-screen playback). Builds: 86 (1 error: card
+on_click needs id — fixed), 86b/87 EXIT 0. Screenshots after:
+143 -> 148. Component accounting unchanged (FULL 49/54).
+
+### Remaining diffs (next directives)
+Settings dialog parity (search/sidebar/pages — ref-13/14*),
+queue/completed surfaces (ref-15/16: completed cards, footer
+totals, Saved state, compare), transformer handles/aspect
+chips/straighten (ref-05), real trimmer (ref-06), clips flow,
+drag-drop/file-dialog import, tray/preparation windows,
+i18n/platform chrome. Queued next per PM steer: core
+Tauri-coupling audit + resolver injection.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 11:15 — v32 items 1-4 PROVEN: 110 empty centered+gear, 111 batch cards+filters+audio placeholder parity, 112 single poster+info strip, 112b FullInfo (values identical to ref-07), 113 segmented output settings w/ Save pills + real slider + transform canvas. Report v32 appended. **v32 COMPLETE pending PM audit; starting queued core-coupling audit next.**
+EOF
+kill 593826 2>/dev/null; sleep 2; kill 591871 2>/dev/null; sleep 1; kill 591868 2>/dev/null; sleep 2; ps -eo pid,cmd | grep -E 'compresso-gpui|compress[O] --background|holder[.]py|ffmpeg-x86' | grep -v grep | head -4; echo procs-clean; sleep 10; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo test --manifest-path Cargo.toml bridge:: 2>&1 | tail -4; echo "TEST_EXIT:${PIPESTATUS[0]}"
+11:15:36
+procs-clean
+test bridge::tests::handshake_and_read_only_requests_over_mock_socket ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+TEST_EXIT:0
+> build · muse-ember-1.1-free
+v32 complete, tests 5/5, processes clean. Starting the queued core-coupling audit: inventory first (categorized greps with file:line).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 11:16 — CORE COUPLING AUDIT begins (PM steer 11:13, queued after v32). Scope accepted: inventory table (path/events/State/plugins/tool/webview) in progress.md; interface-level resolver injection only (tool resolution + session store path first), no algorithm/behavior change; gates: cargo-gc check EXIT 0, gpui build green, one live e2e re-verify, per-file diff justifications. Starting inventory greps.
+EOF
+echo "=== counts by area ==="; for d in core sys utils tauri_commands; do echo -n "$d: "; grep -rn "AppHandle\|tauri::\|State<" src-tauri/src/$d --include="*.rs" | wc -l; done; echo "=== sample hotspots ==="; grep -rn "app_handle.path()\|app.path()\|\.resource_dir()\|\.app_data_dir()\|\.app_config_dir()\|\.app_cache_dir()" src-tauri/src/core src-tauri/src/sys src-tauri/src/utils --include="*.rs" | head -30
+2026-12-10 11:16:12
+=== counts by area ===
+core: 134
+sys: 105
+utils: 3
+tauri_commands: 242
+=== sample hotspots ===
+src-tauri/src/core/session.rs:109:        .app_data_dir()
+src-tauri/src/core/hardware_encoder.rs:106:    app.path()
+src-tauri/src/core/hardware_encoder.rs:107:        .app_data_dir()
+src-tauri/src/core/settings.rs:134:        .app_data_dir()
+src-tauri/src/core/settings.rs:149:    let dir = app_handle.path().app_data_dir().ok()?;
+src-tauri/src/core/presets.rs:90:        .app_data_dir()
+src-tauri/src/core/tool_bundle.rs:344:        app.path()
+src-tauri/src/core/tool_bundle.rs:345:            .resource_dir()
+src-tauri/src/core/waveform.rs:200:        .app_cache_dir()
+src-tauri/src/sys/cli_settings.rs:21:        .app_data_dir()
+src-tauri/src/sys/history.rs:69:        .app_data_dir()
+src-tauri/src/sys/output_registry.rs:49:        .app_data_dir()
+src-tauri/src/sys/fs.rs:14:    let app_data_directory = app.path().app_data_dir()?;
+src-tauri/src/sys/fs.rs:24:        .app_data_dir()
+src-tauri/src/sys/cli_ops.rs:210:    let out = match app_handle.path().app_cache_dir() {
+src-tauri/src/sys/cli_server.rs:102:        .app_data_dir()
+src-tauri/src/sys/logging.rs:48:    let log_dir = app.path().app_log_dir().map_err(|err| err.to_string())?;
+> build · muse-ember-1.1-free
+[0m$ [0mecho "=== EVENTS ==="; grep -rn "\.emit(\|Emitter\|Listener\|CustomEvents" src-tauri/src/core src-tauri/src/sys src-tauri/src/utils --include="*.rs" | grep -v "^\s*//" | head -25; echo "=== PLUGINS ==="; grep -rn "FsExt\|asset_scope\|fs_scope\|plugin::\|tauri_plugin_\|dialog()\|os::\|log::\|updater\|autostart" src-tauri/src/core src-tauri/src/sys src-tauri/src/utils --include="*.rs" | head -25
+=== EVENTS ===
+src-tauri/src/core/session.rs:19:use tauri::{AppHandle, Emitter, Listener, Manager};
+src-tauri/src/core/session.rs:22:    BatchMediaCompressionProgress, BatchMediaIndividualCompressionResult, CustomEvents,
+src-tauri/src/core/session.rs:258:            CustomEvents::BatchMediaCompressionProgress.as_ref(),
+src-tauri/src/core/session.rs:336:            CustomEvents::BatchMediaIndividualCompressionCompletion.as_ref(),
+src-tauri/src/core/session.rs:1250:        let _ = app_handle.emit(MAIN_SESSION_COMPLETED_EVENT, Option::<ActiveSession>::None);
+src-tauri/src/core/session.rs:1341:        let _ = app_handle.emit(MAIN_SESSION_COMPLETED_EVENT, Some(session));
+src-tauri/src/core/session.rs:1346:            let _ = app_handle.emit(MAIN_SESSION_COMPLETED_EVENT, Some(session));
+src-tauri/src/core/session.rs:1348:            let _ = app_handle.emit(MAIN_SESSION_COMPLETED_EVENT, Option::<ActiveSession>::None);
+src-tauri/src/core/image.rs:2:    BatchImageCompressionProgress, CustomEvents, ImageBatchCompressionResult,
+src-tauri/src/core/image.rs:11:use crate::utils::event::EventListenerGuard;
+src-tauri/src/core/image.rs:29:use tauri::{AppHandle, Emitter, Listener};
+src-tauri/src/core/image.rs:892:                    CustomEvents::CancelInProgressCompression.as_ref(),
+src-tauri/src/core/image.rs:914:                let _cancel_listener = EventListenerGuard::for_app(self.app.clone(), event_id);
+src-tauri/src/core/image.rs:1532:            // Removed again once this media is done (see `EventListenerGuard`)
+src-tauri/src/core/image.rs:1537:                    CustomEvents::ImageCompressionProgress.as_ref(),
+src-tauri/src/core/image.rs:1549:                                let _ = window.emit(
+src-tauri/src/core/image.rs:1550:                                    CustomEvents::BatchImageCompressionProgress.as_ref(),
+src-tauri/src/core/image.rs:1557:                EventListenerGuard::for_app(app_clone.clone(), event_id)
+src-tauri/src/core/image.rs:1581:                            let _ = window.emit(
+src-tauri/src/core/image.rs:1582:                                CustomEvents::BatchImageIndividualCompressionCompletion.as_ref(),
+src-tauri/src/core/document.rs:2:    CancelInProgressCompressionPayload, CustomEvents, DocumentBasicInfo,
+src-tauri/src/core/document.rs:8:use crate::utils::event::EventListenerGuard;
+src-tauri/src/core/document.rs:26:use tauri::{AppHandle, Listener};
+src-tauri/src/core/document.rs:1697:            CustomEvents::CancelInProgressCompression.as_ref(),
+src-tauri/src/core/document.rs:1708:        let _guard = EventListenerGuard::for_app(self.app.clone(), listener_id);
+=== PLUGINS ===
+src-tauri/src/core/session.rs:209:    use tauri_plugin_fs::FsExt;
+src-tauri/src/core/session.rs:210:    let fs_scope = app_handle.fs_scope();
+src-tauri/src/core/session.rs:211:    let asset_scope = app_handle.asset_protocol_scope();
+src-tauri/src/core/session.rs:213:        let _ = fs_scope.allow_file(&path);
+src-tauri/src/core/session.rs:214:        let _ = asset_scope.allow_file(&path);
+src-tauri/src/core/session.rs:1376:            log::info!("[session] Detached work completed with no open windows or tray; exiting cleanly");
+src-tauri/src/core/image.rs:18:use log::error;
+src-tauri/src/core/image.rs:729:                            log::warn!("[image] Direct SVG conversion failed, converting to PNG and retrying");
+src-tauri/src/core/image.rs:757:                                    log::error!("[image] PNG conversion for retry failed: {}", e);
+src-tauri/src/core/image.rs:1378:        log::info!(
+src-tauri/src/core/image.rs:1500:        log::info!(
+src-tauri/src/core/image.rs:1643:                    log::warn!(
+src-tauri/src/core/image.rs:1680:        log::info!("[image] pngquant command: {:?}", args);
+src-tauri/src/core/image.rs:1687:            log::info!("CANCELLED PNG");
+src-tauri/src/core/image.rs:1732:        log::info!("[image] jpegoptim final command{:?}", args);
+src-tauri/src/core/image.rs:1739:            log::info!("CANCELLED JPEG");
+src-tauri/src/core/image.rs:2059:        log::info!("[image] gifski command: {:?}", args);
+src-tauri/src/core/image.rs:2066:            log::info!("CANCELLED GIF");
+src-tauri/src/core/image.rs:2314:        log::info!("[ffmpeg-image] conversion command: {:?}", cmd_args);
+src-tauri/src/core/image.rs:2478:        log::info!("[image-transform] FFmpeg command: {:?}", cmd_args);
+src-tauri/src/core/media_process.rs:77:    log::warn!(
+src-tauri/src/core/media_process.rs:258:                    log::info!("[tauri] window destroyed, killing processes");
+src-tauri/src/core/media_process.rs:286:                            log::info!("Process execution requested to cancel");
+src-tauri/src/core/media_process.rs:318:                                    log::debug!("[media:process {}] stderr: {:?}", idx, val);
+src-tauri/src/core/media_process.rs:353:                                        log::debug!("[stdout:process 0] {:?}", output);
+> build · muse-ember-1.1-free
+[0m$ [0mecho "=== STATE (core/sys/utils) ==="; grep -rn "State<" src-tauri/src/core src-tauri/src/sys src-tauri/src/utils --include="*.rs" | head -12; echo "=== TOOL RESOLUTION ==="; sed -n '330,400p' src-tauri/src/core/tool_bundle.rs; echo "=== FFMPEG::new ==="; grep -rn "impl FFMPEG\|fn new" src-tauri/src/core/ffmpeg.rs | head -6; grep -n "tool_bundle::command\|pub fn command" src-tauri/src/core/tool_bundle.rs | head -6
+=== STATE (core/sys/utils) ===
+src-tauri/src/core/server.rs:111:    State(context): State<ServerContext>,
+=== TOOL RESOLUTION ===
+fn install(app: &AppHandle) -> Result<PathBuf, String> {
+    let Some(manifest) = manifest()? else {
+        // `cargo run`/Tauri dev can use checked-in binaries without a release packaging step.
+        let directory = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("bin");
+        for tool in TOOLS {
+            let path = development_path(tool);
+            regular_file(&path)
+                .map_err(|e| format!("Missing development tool {}: {e}", path.display()))?;
+        }
+        return Ok(directory);
+    };
+    let resources = if cfg!(debug_assertions) {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tool-bundle")
+    } else {
+        app.path()
+            .resource_dir()
+            .map_err(|e| e.to_string())?
+            .join("tool-bundle")
+    };
+    let root = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("tools")
+        .join(TARGET);
+    ensure_bundle(
+        &resources,
+        &root,
+        &manifest,
+        |phase, message| {
+            show_preparation(app)?;
+            update(app, phase, message);
+            Ok(())
+        },
+        |fraction| set_progress(app, fraction),
+    )
+}
+
+fn development_name(tool: &str) -> String {
+    format!(
+        "compresso_{tool}-{TARGET}{}",
+        if cfg!(windows) { ".exe" } else { "" }
+    )
+}
+
+fn development_path(tool: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("bin")
+        .join(development_name(tool))
+}
+
+/// No caller-supplied paths or PATH lookups: all tools come from one verified installation.
+pub fn command(app: &AppHandle, tool: &str) -> Result<Command, String> {
+    if !TOOLS.contains(&tool) {
+        return Err(format!("Unknown compression tool: {tool}"));
+    }
+    let state = app.state::<ToolBundleState>();
+    let inner = state.0.lock().unwrap();
+    let directory = inner
+        .directory
+        .as_ref()
+        .filter(|_| inner.status.ready)
+        .ok_or("Compression tools are still being prepared")?;
+    let name = if cfg!(debug_assertions) && EMBEDDED_MANIFEST.trim() == "{}" {
+        development_name(tool)
+    } else {
+        format!(
+            "compresso_{tool}{}",
+            if cfg!(windows) { ".exe" } else { "" }
+        )
+    };
+=== FFMPEG::new ===
+268:impl FFMPEG {
+269:    pub fn new(app: &tauri::AppHandle) -> Result<Self, String> {
+382:pub fn command(app: &AppHandle, tool: &str) -> Result<Command, String> {
+> build · muse-ember-1.1-free
+Inventory patterns clear. Reading the exact path-resolution sites to convert (session, settings, presets, history, fs helpers).
+[0m$ [0msed -n '100,125p' src-tauri/src/core/session.rs; echo ---SETTINGS; sed -n '128,160p' src-tauri/src/core/settings.rs; echo ---PRESETS; sed -n '84,100p' src-tauri/src/core/presets.rs; echo ---HISTORY; sed -n '60,80p' src-tauri/src/sys/history.rs; echo ---FS; sed -n '1,45p' src-tauri/src/sys/fs.rs
+}
+
+static SESSION_STATE: Mutex<Option<ActiveSession>> = Mutex::new(None);
+static LOADED_FROM_DISK: Mutex<bool> = Mutex::new(false);
+static LISTENER_INSTALLED: OnceLock<()> = OnceLock::new();
+
+fn store_path(app_handle: &AppHandle) -> Option<PathBuf> {
+    app_handle
+        .path()
+        .app_data_dir()
+        .ok()
+        .map(|dir| dir.join(FILE_NAME))
+}
+
+fn write_session_file(app_handle: &AppHandle, session: &ActiveSession) -> Result<(), String> {
+    let Some(path) = store_path(app_handle) else {
+        return Ok(());
+    };
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    let tmp = path.with_extension("json.tmp");
+    let text = serde_json::to_string_pretty(session).map_err(|e| e.to_string())?;
+    std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, path).map_err(|e| e.to_string())?;
+    Ok(())
+---SETTINGS
+
+static STATE: Mutex<Option<DomainSettings>> = Mutex::new(None);
+
+fn store_path(app_handle: &AppHandle) -> Result<PathBuf, String> {
+    app_handle
+        .path()
+        .app_data_dir()
+        .map(|dir| dir.join(FILE_NAME))
+        .map_err(|err| err.to_string())
+}
+
+fn write_atomically(path: &Path, text: &str) -> Result<(), String> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|err| err.to_string())?;
+    }
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, text).map_err(|err| err.to_string())?;
+    std::fs::rename(&tmp, path).map_err(|err| err.to_string())
+}
+
+fn bootstrap_from_cli_settings(app_handle: &AppHandle) -> Option<DomainSettings> {
+    let dir = app_handle.path().app_data_dir().ok()?;
+    let cli_path = dir.join(crate::sys::cli_settings::FILE_NAME);
+    let raw = std::fs::read_to_string(cli_path).ok()?;
+    let cli_json = serde_json::from_str::<Value>(&raw).ok()?;
+    Some(domain_settings_from_cli_json(&cli_json))
+}
+
+fn domain_settings_from_cli_json(cli_json: &Value) -> DomainSettings {
+    let mut settings = DomainSettings::default();
+    if let Some(output) = cli_json.get("output").and_then(|v| v.as_object()) {
+        if let Some(v) = output.get("skipLargerOutputs").and_then(|v| v.as_bool()) {
+            settings.save_larger_outputs = !v;
+---PRESETS
+
+static STATE: Mutex<Option<PresetsStoreData>> = Mutex::new(None);
+
+fn store_path(app_handle: &AppHandle) -> Result<PathBuf, String> {
+    app_handle
+        .path()
+        .app_data_dir()
+        .map(|dir| dir.join(FILE_NAME))
+        .map_err(|err| err.to_string())
+}
+
+fn write_atomically(path: &Path, text: &str) -> Result<(), String> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|err| err.to_string())?;
+    }
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, text).map_err(|err| err.to_string())?;
+---HISTORY
+/// Monotonic counter incremented on every mutation so coalesced background writes never skip newer edits
+static DIRTY_GENERATION: AtomicU64 = AtomicU64::new(0);
+static FLUSHED_GENERATION: AtomicU64 = AtomicU64::new(0);
+static FLUSH_SCHEDULED: AtomicBool = AtomicBool::new(false);
+static WRITE_LOCK: Mutex<()> = Mutex::new(());
+
+fn store_path(app_handle: &AppHandle) -> Option<PathBuf> {
+    app_handle
+        .path()
+        .app_data_dir()
+        .ok()
+        .map(|dir| dir.join(FILE_NAME))
+}
+
+fn write_snapshot_atomic(app_handle: &AppHandle) {
+    let _write_guard = match WRITE_LOCK.lock() {
+        Ok(guard) => guard,
+        Err(_) => return,
+    };
+    let (generation, text) = {
+        let dirty = DIRTY_GENERATION.load(Ordering::SeqCst);
+---FS
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    time::{self, Duration, SystemTime},
+};
+use tauri::Manager;
+use tauri_plugin_fs::FsExt;
+
+use crate::core::domain::{CollectedFile, FileMetadata};
+
+/// Create required .compressO directory if not exists.
+pub fn setup_app_data_dir(app: &mut tauri::App) -> Result<PathBuf, tauri::Error> {
+    let scope = app.fs_scope();
+    let app_data_directory = app.path().app_data_dir()?;
+    scope.allow_directory(&app_data_directory, true)?;
+
+    Ok(app_data_directory)
+}
+
+/// Ensure the assets directory exists
+pub fn ensure_assets_dir(app_handle: &tauri::AppHandle) -> Result<PathBuf, String> {
+    let app_data_dir = app_handle
+        .path()
+        .app_data_dir()
+        .map_err(|err| err.to_string())?;
+
+    let assets_dir = app_data_dir.join("assets");
+
+    fs::create_dir_all(&assets_dir)
+        .map_err(|err| format!("Failed to create assets directory: {}", err))?;
+
+    Ok(assets_dir)
+}
+
+/// Empties (or creates) the folder holding the named copies of files put on the clipboard. Only the
+/// latest clipboard content is needed, so earlier copies are removed.
+pub fn reset_clipboard_dir(app_handle: &tauri::AppHandle) -> Result<PathBuf, String> {
+    let clipboard_dir = ensure_assets_dir(app_handle)?.join("clipboard");
+    if clipboard_dir.exists() {
+        fs::remove_dir_all(&clipboard_dir)
+            .map_err(|err| format!("Failed to clear clipboard directory: {}", err))?;
+    }
+    fs::create_dir_all(&clipboard_dir)
+        .map_err(|err| format!("Failed to create clipboard directory: {}", err))?;
+    Ok(clipboard_dir)
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '44,56p' src-tauri/src/sys/output_registry.rs; echo ---CLISET; sed -n '16,30p' src-tauri/src/sys/cli_settings.rs; echo ---HWENC; sed -n '100,118p' src-tauri/src/core/hardware_encoder.rs; echo ---WAVE; sed -n '194,212p' src-tauri/src/core/waveform.rs; echo ---CLIOPS; sed -n '204,222p' src-tauri/src/sys/cli_ops.rs; echo ---LOG; sed -n '42,62p' src-tauri/src/sys/logging.rs; echo ---EVENT; sed -n '1,60p' src-tauri/src/utils/event.rs
+}
+
+fn store_path(app_handle: &AppHandle) -> Option<PathBuf> {
+    app_handle
+        .path()
+        .app_data_dir()
+        .ok()
+        .map(|dir| dir.join(FILE_NAME))
+}
+
+/// Runs `use_fingerprints` with the fingerprints (loaded first if needed)
+fn with_fingerprints<T>(
+    app_handle: &AppHandle,
+---CLISET
+static SETTINGS: Mutex<Option<Value>> = Mutex::new(None);
+
+fn store_path(app_handle: &AppHandle) -> Option<PathBuf> {
+    app_handle
+        .path()
+        .app_data_dir()
+        .ok()
+        .map(|directory| directory.join(FILE_NAME))
+}
+
+/// Loads `cli-settings.json` into memory at startup (upgrading pre-5.0 metadata such as
+/// `outputExtensions` while keeping 4.x presets/defaults intact, or synthesizing one from
+/// `core::contract` + `core::presets` + `core::settings` so CLI/MCP works before any WebView mounts).
+pub fn load_from_disk(app_handle: &AppHandle) {
+    if let Some(path) = store_path(app_handle) {
+---HWENC
+struct EncoderCache {
+    cache_key: String,
+    encoders: Vec<String>,
+}
+
+fn cache_path(app: &AppHandle) -> Option<PathBuf> {
+    app.path()
+        .app_data_dir()
+        .ok()
+        .map(|dir| dir.join(CACHE_FILE_NAME))
+}
+
+fn current_cache_key(app: &AppHandle, candidate_list: &[HardwareEncoder]) -> String {
+    let ffmpeg_stamp = super::tool_bundle::command(app, "ffmpeg")
+        .ok()
+        .and_then(|cmd| std::fs::metadata(cmd.get_program()).ok())
+        .map(|meta| {
+            let modified = meta
+                .modified()
+---WAVE
+    if cancelled.load(Ordering::Relaxed) {
+        return Err("CANCELLED".into());
+    }
+    let source = std::fs::canonicalize(&path).map_err(|e| e.to_string())?;
+    let directory = app
+        .path()
+        .app_cache_dir()
+        .map_err(|e| e.to_string())?
+        .join("waveforms-v1");
+    std::fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
+    let key = cache_key(&source, track, chunk, chunk_seconds)?;
+    let cache = directory.join(format!("{key}.bin"));
+    if cache
+        .metadata()
+        .map(|metadata| metadata.len() <= (16 + MAX_POINTS * 4) as u64)
+        .unwrap_or(false)
+    {
+        if let Ok(bytes) = std::fs::read(&cache) {
+            if valid_cache(&bytes) {
+---CLIOPS
+/// existing hayro thumbnail renderer (`core::document`); overwrites
+/// one fixed preview file (spike scope). Read-only w.r.t. the input.
+pub fn render_pdf_page(app_handle: &AppHandle, path: &str, max_long_side: Option<u32>) -> Value {
+    use tauri::Manager as _;
+
+    let max = max_long_side.unwrap_or(720).max(64);
+    let out = match app_handle.path().app_cache_dir() {
+        Ok(dir) => dir.join("gpui-hayro-preview.png"),
+        Err(e) => {
+            return json!({
+                "type": "error",
+                "code": "renderFailed",
+                "message": format!("app cache dir: {e}"),
+            });
+        }
+    };
+    match crate::core::document::render_pdf_thumbnail(Path::new(path), &out, max) {
+        Ok(Some((width, height))) => json!({
+            "type": "pdfPage",
+---LOG
+#[cfg(windows)]
+static CRASH_HANDLE: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+
+/// The log plugin, added once the app is set up (the log folder is the app's): the log files
+/// (information, warnings & errors), and the terminal in development (everything)
+pub fn plugin<R: Runtime>(app: &tauri::AppHandle<R>) -> Result<TauriPlugin<R>, String> {
+    let log_dir = app.path().app_log_dir().map_err(|err| err.to_string())?;
+    std::fs::create_dir_all(&log_dir).map_err(|err| err.to_string())?;
+    let file_name = choose_log_file_name(&log_dir);
+    let _ = LOG_FILE_PATH.set(log_dir.join(format!("{}.log", file_name)));
+    remove_old_log_files(&log_dir, &file_name);
+
+    let file = Target::new(TargetKind::Folder {
+        path: log_dir,
+        file_name: Some(file_name),
+    })
+    .filter(|metadata| {
+        metadata.level() <= log::Level::Info
+            && !NOISY_TARGETS
+                .iter()
+                .any(|target| metadata.target().starts_with(target))
+---EVENT
+use tauri::{AppHandle, EventId, Listener, Runtime, WebviewWindow};
+
+enum ListenerTarget<R: Runtime> {
+    Window(WebviewWindow<R>),
+    App(AppHandle<R>),
+}
+
+/// Removes an event listener when dropped. Tauri keeps listeners (& what they capture) even after a
+/// window is closed, so short-lived listeners must be removed explicitly.
+pub struct EventListenerGuard<R: Runtime> {
+    target: ListenerTarget<R>,
+    event_id: EventId,
+}
+
+impl<R: Runtime> EventListenerGuard<R> {
+    /// For a listener of a window's events
+    pub fn new(window: WebviewWindow<R>, event_id: EventId) -> Self {
+        Self {
+            target: ListenerTarget::Window(window),
+            event_id,
+        }
+    }
+
+    /// For a listener of the events of the whole app (from any window)
+    pub fn for_app(app: AppHandle<R>, event_id: EventId) -> Self {
+        Self {
+            target: ListenerTarget::App(app),
+            event_id,
+        }
+    }
+}
+
+impl<R: Runtime> Drop for EventListenerGuard<R> {
+    fn drop(&mut self) {
+        match &self.target {
+            ListenerTarget::Window(window) => window.unlisten(self.event_id),
+            ListenerTarget::App(app) => app.unlisten(self.event_id),
+        }
+    }
+}
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '378,460p' src-tauri/src/core/tool_bundle.rs; echo ---PREPARE; grep -n "pub fn prepare_tools\|fn prepare_tools" -A25 src-tauri/src/core/tool_bundle.rs | head -40; echo ---CORE-MOD; grep -n "^pub mod\|^mod" src-tauri/src/core/mod.rs 2>/dev/null || grep -n "pub mod" src-tauri/src/lib.rs src-tauri/src/main.rs 2>/dev/null | head -20; ls src-tauri/src/core/mod.rs src-tauri/src/lib.rs 2>/dev/null; grep -rn "pub mod core\|mod core" src-tauri/src/main.rs | head -3
+.join(development_name(tool))
+}
+
+/// No caller-supplied paths or PATH lookups: all tools come from one verified installation.
+pub fn command(app: &AppHandle, tool: &str) -> Result<Command, String> {
+    if !TOOLS.contains(&tool) {
+        return Err(format!("Unknown compression tool: {tool}"));
+    }
+    let state = app.state::<ToolBundleState>();
+    let inner = state.0.lock().unwrap();
+    let directory = inner
+        .directory
+        .as_ref()
+        .filter(|_| inner.status.ready)
+        .ok_or("Compression tools are still being prepared")?;
+    let name = if cfg!(debug_assertions) && EMBEDDED_MANIFEST.trim() == "{}" {
+        development_name(tool)
+    } else {
+        format!(
+            "compresso_{tool}{}",
+            if cfg!(windows) { ".exe" } else { "" }
+        )
+    };
+    let path = if cfg!(debug_assertions) && EMBEDDED_MANIFEST.trim() == "{}" {
+        development_path(tool)
+    } else {
+        directory.join(name)
+    };
+    Ok(process_command(path))
+}
+
+fn process_command(path: PathBuf) -> Command {
+    let mut command = Command::new(path);
+    // MediaProcessExecutor uses SharedChild::spawn and takes these handles to read probe JSON,
+    // progress, and errors. Unlike Command::output(), spawn does not create pipes automatically.
+    // Preserve the defaults previously provided by tauri_plugin_shell::Command.
+    command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x08000000); // CREATE_NO_WINDOW, previously set by the shell plugin
+    }
+    command
+}
+
+fn regular_file(path: &Path) -> Result<fs::Metadata, String> {
+    let metadata = fs::symlink_metadata(path).map_err(|e| e.to_string())?;
+    if !metadata.file_type().is_file() {
+        return Err(format!("Expected a regular file: {}", path.display()));
+    }
+    Ok(metadata)
+}
+
+fn hash_file(path: &Path) -> Result<String, String> {
+    hash_file_with_progress(path, &mut |_| {})
+}
+
+/// `read` is told of each part of the file read, in bytes
+fn hash_file_with_progress(path: &Path, read: &mut dyn FnMut(u64)) -> Result<String, String> {
+    let mut file = File::open(path).map_err(|e| e.to_string())?;
+    let mut hash = Sha256::new();
+    let mut buffer = [0; 128 * 1024];
+    loop {
+        let count = file.read(&mut buffer).map_err(|e| e.to_string())?;
+        if count == 0 {
+            break;
+        }
+        hash.update(&buffer[..count]);
+        read(count as u64);
+    }
+    Ok(format!("{:x}", hash.finalize()))
+}
+
+fn verify_files(directory: &Path, files: &[ToolFile], executable: bool) -> Result<(), String> {
+    verify_files_with_progress(directory, files, executable, &mut |_| {})
+}
+
+/// `read` is told of the bytes checked, as in `hash_file_with_progress`
+fn verify_files_with_progress(
+    directory: &Path,
+---PREPARE
+184:pub fn prepare_tools(app: AppHandle) {
+185-    {
+186-        let state = app.state::<ToolBundleState>();
+187-        let mut inner = state.0.lock().unwrap();
+188-        if inner.running || inner.status.ready {
+189-            return;
+190-        }
+191-        inner.running = true;
+192-        inner.status.error = None;
+193-        inner.status.progress = 0.0;
+194-        inner.status.phase = "checking".into();
+195-        inner.status.message = "Checking compression tools…".into();
+196-    }
+197-    // Development only: `COMPRESSO_PREVIEW_SETUP=1` (or `=error`) shows the first-time setup window,
+198-    // without installing anything
+199-    #[cfg(debug_assertions)]
+200-    if let Ok(mode) = std::env::var("COMPRESSO_PREVIEW_SETUP") {
+201-        tauri::async_runtime::spawn_blocking(move || preview_setup(&app, mode == "error"));
+202-        return;
+203-    }
+204-    tauri::async_runtime::spawn(async move {
+205-        let worker_app = app.clone();
+206-        let result = tauri::async_runtime::spawn_blocking(move || install(&worker_app))
+207-            .await
+208-            .map_err(|e| format!("Tool preparation stopped: {e}"))
+209-            .and_then(|result| result);
+---CORE-MOD
+1:pub mod contract;
+2:pub mod cpu_limit;
+3:pub mod document;
+4:pub mod ooxml;
+5:pub mod domain;
+6:pub mod ffmpeg;
+7:pub mod ffprobe;
+8:pub mod hardware_encoder;
+9:pub mod image;
+10:pub mod image_info;
+11:pub mod image_dynamic_range;
+12:pub mod image_dynamic_range_portable;
+13:pub mod image_codecs;
+14:pub mod media_process;
+15:pub mod orientation;
+16:pub mod planning;
+17:pub mod presets;
+18:pub mod queue_runner;
+20:pub mod server;
+21:pub mod session;
+23:pub mod settings;
+24:pub mod tool_bundle;
+25:pub mod video_dynamic_range;
+27:pub mod waveform;
+src-tauri/src/core/mod.rs
+4:mod core;
+> build · muse-ember-1.1-free
+All path sites follow one pattern. Gathering last inventory line numbers (ffmpeg/image constructors, server, media_process listener).
+[0m$ [0mgrep -n "Emitter\|Listener\|emit(\|listen(" src-tauri/src/core/ffmpeg.rs | head -8; grep -n "impl ImageCompressor\|pub fn new" src-tauri/src/core/image.rs | head -5; grep -n "listen\|WindowEvent\|Destroyed" src-tauri/src/core/media_process.rs | head -8; sed -n '100,120p' src-tauri/src/core/server.rs; grep -n "allow_directory\|allow_asset_scopes\|fs_scope" src-tauri/src/sys/cli_server.rs src-tauri/src/sys/cli_ops.rs src-tauri/src/tauri_commands/fs.rs 2>/dev/null | head -8; grep -n "struct FFMPEG\|struct FFPROBE\|app:" src-tauri/src/core/ffmpeg.rs src-tauri/src/core/ffprobe.rs | head -8
+17:use crate::utils::event::EventListenerGuard;
+25:use tauri::{AppHandle, Emitter, Listener, Manager};
+197:            let _ = app.emit(
+1613:                    let _ = self.app.emit(TARGET_SIZE_RETRY_EVENT, retry_payload);
+2176:            // Removed again once this media is done (see `EventListenerGuard`)
+2193:                                let _ = window.emit(
+2201:                EventListenerGuard::for_app(app_clone.clone(), event_id)
+2267:                            let _ = window.emit(
+316:impl ImageCompressor {
+317:    pub fn new(app: &tauri::AppHandle) -> Result<Self, String> {
+247:        let mut _listener_guards: Vec<EventListenerGuard<_>> = Vec::new();
+255:            let destroy_id = window.listen(TauriEvents::Destroyed.get_str("key").unwrap(), {
+264:            _listener_guards.push(EventListenerGuard::new(window.clone(), destroy_id));
+272:            // Cancelled from any window, by the ids (`listen_any`: the main window sends it to itself)
+273:            let cancel_id = self.app.listen_any(
+296:            _listener_guards.push(EventListenerGuard::for_app(self.app.clone(), cancel_id));
+531:        let mut _listener_guards: Vec<EventListenerGuard<_>> = Vec::new();
+539:            let destroy_id = window.listen(TauriEvents::Destroyed.get_str("key").unwrap(), {
+
+pub fn shutdown_server(state: &ServerState) {
+    let _ = state.shutdown_tx.send(());
+    log::info!("Video server shutdown signal sent");
+}
+
+async fn ping() -> &'static str {
+    "pong"
+}
+
+async fn serve_video(
+    State(context): State<ServerContext>,
+    Query(params): Query<VideoQuery>,
+    request: Request,
+) -> Result<Response, StatusCode> {
+    if params.token != context.token {
+        log::error!("Video request with a wrong token");
+        return Err(StatusCode::FORBIDDEN);
+    }
+
+    let path = PathBuf::from(&params.path);
+src-tauri/src/sys/cli_server.rs:818:        if let Err(err) = app_handle.fs_scope().allow_file(path) {
+src-tauri/src/sys/cli_server.rs:819:            log::warn!("[{source}] Could not add contract asset {path} to fs_scope: {err}");
+src-tauri/src/sys/cli_server.rs:891:        match crate::tauri_commands::fs::allow_asset_scopes(app_handle, vec![input.clone()]) {
+src-tauri/src/sys/cli_server.rs:1032:    let _ = app_handle.fs_scope().allow_directory(folder, true);
+src-tauri/src/sys/cli_ops.rs:154:        match fs_commands::allow_asset_scopes(app_handle, vec![input.clone()]) {
+src-tauri/src/tauri_commands/fs.rs:318:    let _ = app_handle.fs_scope().allow_file(path);
+src-tauri/src/tauri_commands/fs.rs:464:        return allow_asset_scopes(&app_handle, paths);
+src-tauri/src/tauri_commands/fs.rs:473:            return allow_asset_scopes(&app_handle, paths);
+src-tauri/src/core/ffmpeg.rs:39:pub struct FFMPEG {
+src-tauri/src/core/ffmpeg.rs:40:    app: AppHandle,
+src-tauri/src/core/ffmpeg.rs:164:    app: AppHandle,
+src-tauri/src/core/ffmpeg.rs:172:    app: AppHandle,
+src-tauri/src/core/ffmpeg.rs:248:async fn has_encoder(app: &AppHandle, name: &str) -> bool {
+src-tauri/src/core/ffmpeg.rs:269:    pub fn new(app: &tauri::AppHandle) -> Result<Self, String> {
+src-tauri/src/core/ffmpeg.rs:273:            app: app.to_owned(),
+src-tauri/src/core/ffprobe.rs:26:pub struct FFPROBE {
+> build · muse-ember-1.1-free
+Writing the inventory table into progress.md, then implementing the resolver.
+[0m$ [0mcat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+
+---
+
+## Core Tauri-coupling audit (v33, 2026-12-10)
+
+Counts (grep AppHandle|tauri::|State<): core 134, sys 105, utils 3,
+tauri_commands 242 (command layer, by-design Tauri shell).
+
+### Path resolution (CONVERTED to injectable resolver in v33)
+| Site | Resolution today |
+|---|---|
+| core/session.rs:109 `store_path` | app_data_dir/session file |
+| core/settings.rs:134 `store_path`, :149 bootstrap dir | app_data_dir |
+| core/presets.rs:90 `store_path` | app_data_dir |
+| core/hardware_encoder.rs:106 cache_path | app_data_dir |
+| core/waveform.rs:200 | app_cache_dir/waveforms-v1 |
+| core/tool_bundle.rs:344-348 `install` | resource_dir (release) / app_local_data_dir/tools (debug: CARGO_MANIFEST_DIR fallbacks :333,:375) |
+| sys/history.rs:69, sys/output_registry.rs:49, sys/cli_settings.rs:21 | app_data_dir store paths |
+| sys/cli_server.rs:102 `socket_path` | app_data_dir/cli.sock |
+| sys/fs.rs:14 `setup_app_data_dir`, :24 `ensure_assets_dir` | app_data_dir (+fs_scope allow) |
+| sys/cli_ops.rs:210 render_pdf_page out | app_cache_dir |
+| sys/logging.rs:48 `plugin()` | app_log_dir |
+
+### Events (REMAIN Tauri-coupled — next-step trait work, not converted)
+| Site | Coupling |
+|---|---|
+| core/session.rs:19,258,336 listens; :1250,:1341,:1346,:1348 emit MAIN_SESSION_COMPLETED | Emitter/Listener |
+| core/image.rs:892,914 cancel guard; :1537 listen; :1549,:1581 window.emit | Emitter/Listener |
+| core/document.rs:1697,1708 cancel guard | Listener |
+| core/ffmpeg.rs:197 emit; :1613 TARGET_SIZE_RETRY emit; :2193,:2267 window.emit; :2201 guard | Emitter/Listener |
+| core/media_process.rs:255,264 window Destroyed listen; :273,296 listen_any cancel | Listener |
+| utils/event.rs:1-3,18-33 EventListenerGuard (Window/App targets) | Listener/WebviewWindow |
+
+### Command State
+| Site | Note |
+|---|---|
+| core/tool_bundle.rs:386 `app.state::<ToolBundleState>()` in `command()` | CONVERTED via plain variant (below); Tauri path unchanged |
+| core/server.rs:111 `State<ServerContext>` | axum State (local preview server), NOT Tauri — no action |
+| tauri_commands/* (242 refs) | Desktop shell layer by design; core functions take AppHandle params (see below) |
+
+### Plugin APIs (remain; GPUI host must shim or skip per feature)
+| Site | API |
+|---|---|
+| core/session.rs:209-214 | FsExt fs_scope + asset_protocol_scope allow_file |
+| sys/cli_server.rs:818 allow_file, :1032 allow_directory; sys/cli_ops.rs:154 + cli_server.rs:891 allow_asset_scopes | fs plugin scopes |
+| sys/logging.rs:48 | log plugin folder target |
+| sys/fs.rs:14 | fs_scope allow_directory at setup |
+
+### Tool/sidecar resolution (CONVERTED in part)
+| Site | Note |
+|---|---|
+| core/tool_bundle.rs:330 `install()` | debug: CARGO_MANIFEST_DIR/bin or tool-bundle (explicit); release: resource_dir/tool-bundle → app_local_data_dir/tools. v33: resolver-first + plain prepare/command variants |
+| core/tool_bundle.rs:382 `command(app, tool)` | state-gated directory lookup → plain twin added |
+| core/ffmpeg.rs:39-40 `FFMPEG{app}`, :269 `new(app)` | constructor coupling remains (session passes handle) |
+| core/ffprobe.rs:26 `FFPROBE{app}` | same |
+| core/image.rs:317 `ImageCompressor::new(app)` | same |
+
+### Webview/asset protocol (remain; preview stays OFF in GPUI parity)
+| Site | Note |
+|---|---|
+| core/session.rs:211 asset_protocol_scope | asset:// serving scope |
+| core/server.rs (whole file) | Linux local video server, token URL — not used by GPUI (preview OFF) |
+| sys/fs.rs allow_asset_scopes consumers | inspect/expand asset access |
+
+### v33 adjustment (this session)
+New `core/host.rs`: `HostPaths` trait + `StaticPaths` + global
+`OnceLock` resolver. `init_tauri_host()` hoists today's per-call
+`app.path()` resolutions once at setup (identical values);
+`init_plain_host(...)` serves CLI/GPUI hosts with explicit dirs.
+Path sites above convert to resolver-first helpers (fall back to
+the AppHandle call when no host installed — zero behavior change
+under Tauri). `tool_bundle`: `prepare_tools_plain()` +
+`command_plain()` (no Tauri state/UI; exe-relative resource
+fallback is the explicit caller-supplied resource dir).
+Events/State/plugins/session-emit remain coupled — documented
+above as the next trait step, not faked.
+EOF
+echo table-written
+table-written
+> build · muse-ember-1.1-free
+Implementing host.rs + conversions. Checking `ensure_bundle` signature and `FFMPEG` field usage to scope the tool layer.
+[0m$ [0mgrep -n "fn ensure_bundle" -A16 src-tauri/src/core/tool_bundle.rs | head -22; grep -n "self\.app" src-tauri/src/core/ffmpeg.rs | head -8; grep -n "fn socket_path" -A8 src-tauri/src/sys/cli_server.rs; sed -n '99,110p' src-tauri/src/sys/cli_server.rs
+530:fn ensure_bundle(
+531-    resources: &Path,
+532-    root: &Path,
+533-    manifest: &Manifest,
+534-    mut progress: impl FnMut(&str, &str) -> Result<(), String>,
+535-    report: impl Fn(f64),
+536-) -> Result<PathBuf, String> {
+537-    let directory = root.join(&manifest.sha256);
+538-    if installed(&directory, manifest) {
+539-        log::info!("[tools] Verified installed tools for {}", manifest.target);
+540-        return Ok(directory);
+541-    }
+542-    progress("verifying", "Verifying bundled compression tools…")?;
+543-    let archive = resources.join(&manifest.archive);
+544-    let archive_size = regular_file(&archive)?.len();
+545-    let tar_size = manifest.tar_size.max(1);
+546-    let total = (archive_size + 3 * tar_size) as f64;
+324:        super::tool_bundle::command(&self.app, "ffmpeg")
+332:        let mut ffprobe = FFPROBE::new(&self.app)
+405:                let mut ffprobe = FFPROBE::new(&self.app)?.with_owner_window_opt(self.owner_window.as_deref());
+431:            let mut ffprobe = FFPROBE::new(&self.app)?.with_owner_window_opt(self.owner_window.as_deref());
+475:                    let mut ffprobe = FFPROBE::new(&self.app)?.with_owner_window_opt(self.owner_window.as_deref());
+612:            let mut ffprobe = FFPROBE::new(&self.app)?.with_owner_window_opt(self.owner_window.as_deref());
+659:                        let mut ffprobe = FFPROBE::new(&self.app)?.with_owner_window_opt(self.owner_window.as_deref());
+701:            if has_encoder(&self.app, "libsvtav1").await {
+99:fn socket_path(app_handle: &AppHandle) -> Result<PathBuf, String> {
+100-    let directory = app_handle
+101-        .path()
+102-        .app_data_dir()
+103-        .map_err(|err| err.to_string())?;
+104-    let path = directory.join("cli.sock");
+105-    // Socket paths are limited to about 104 bytes
+106-    if path.as_os_str().len() < 100 {
+107-        return Ok(path);
+fn socket_path(app_handle: &AppHandle) -> Result<PathBuf, String> {
+    let directory = app_handle
+        .path()
+        .app_data_dir()
+        .map_err(|err| err.to_string())?;
+    let path = directory.join("cli.sock");
+    // Socket paths are limited to about 104 bytes
+    if path.as_os_str().len() < 100 {
+        return Ok(path);
+    }
+    // SAFETY: `getuid` has no preconditions
+    let uid = unsafe { libc::getuid() };
+> build · muse-ember-1.1-free
+Writing `core/host.rs` resolver module.
+[0m← [0mWrite src-tauri/src/core/host.rs
+Created file successfully: src-tauri/src/core/host.rs
+> build · muse-ember-1.1-free
+Converting the store-path sites to resolver-first helpers.
+[0m$ [0mpython3 - <<'PY'
+import re
+def sub(path, old, new):
+    s=open(path).read()
+    assert old in s, (path, old[:60])
+    s=s.replace(old,new,1)
+    open(path,'w').write(s)
+    print("patched", path)
+
+opt = """    app_handle
+        .path()
+        .app_data_dir()
+        .ok()
+        .map(|dir| dir.join(FILE_NAME))"""
+opt_new = """    crate::core::host::app_data_dir(app_handle).map(|dir| dir.join(FILE_NAME))"""
+for p in ["src-tauri/src/core/session.rs","src-tauri/src/sys/history.rs","src-tauri/src/sys/output_registry.rs"]:
+    sub(p, opt, opt_new)
+
+sub("src-tauri/src/sys/cli_settings.rs",
+"""    app_handle
+        .path()
+        .app_data_dir()
+        .ok()
+        .map(|directory| directory.join(FILE_NAME))""",
+"""    crate::core::host::app_data_dir(app_handle).map(|directory| directory.join(FILE_NAME))""")
+
+res = """    app_handle
+        .path()
+        .app_data_dir()
+        .map(|dir| dir.join(FILE_NAME))
+        .map_err(|err| err.to_string())"""
+res_new = """    crate::core::host::app_data_dir(app_handle)
+        .ok_or_else(|| "app data dir unavailable (host resolver)".to_string())
+        .map(|dir| dir.join(FILE_NAME))"""
+for p in ["src-tauri/src/core/settings.rs","src-tauri/src/core/presets.rs"]:
+    sub(p, res, res_new)
+
+sub("src-tauri/src/core/settings.rs",
+"""    let dir = app_handle.path().app_data_dir().ok()?;""",
+"""    let dir = crate::core::host::app_data_dir(app_handle)?;""")
+
+sub("src-tauri/src/core/hardware_encoder.rs",
+"""fn cache_path(app: &AppHandle) -> Option<PathBuf> {
+    app.path()
+        .app_data_dir()
+        .ok()
+        .map(|dir| dir.join(CACHE_FILE_NAME))
+}""",
+"""fn cache_path(app: &AppHandle) -> Option<PathBuf> {
+    crate::core::host::app_data_dir(app).map(|dir| dir.join(CACHE_FILE_NAME))
+}""")
+
+sub("src-tauri/src/sys/cli_server.rs",
+"""    let directory = app_handle
+        .path()
+        .app_data_dir()
+        .map_err(|err| err.to_string())?;""",
+"""    let directory = crate::core::host::app_data_dir(app_handle)
+        .ok_or_else(|| "app data dir unavailable (host resolver)".to_string())?;""")
+
+sub("src-tauri/src/sys/fs.rs",
+"""    let app_data_dir = app_handle
+        .path()
+        .app_data_dir()
+        .map_err(|err| err.to_string())?;""",
+"""    let app_data_dir = crate::core::host::app_data_dir(app_handle)
+        .ok_or_else(|| "app data dir unavailable (host resolver)".to_string())?;""")
+print("done")
+PY
+patched src-tauri/src/core/session.rs
+patched src-tauri/src/sys/history.rs
+patched src-tauri/src/sys/output_registry.rs
+patched src-tauri/src/sys/cli_settings.rs
+patched src-tauri/src/core/settings.rs
+patched src-tauri/src/core/presets.rs
+patched src-tauri/src/core/settings.rs
+patched src-tauri/src/core/hardware_encoder.rs
+patched src-tauri/src/sys/cli_server.rs
+patched src-tauri/src/sys/fs.rs
+done
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "app_cache_dir" -B4 -A3 src-tauri/src/core/waveform.rs | head -14; python3 - <<'PY'
+def sub(path, old, new):
+    s=open(path).read()
+    assert old in s, (path, old[:60])
+    s=s.replace(old,new,1)
+    open(path,'w').write(s)
+    print("patched", path)
+
+sub("src-tauri/src/core/waveform.rs",
+"""    let directory = app
+        .path()
+        .app_cache_dir()
+        .map_err(|e| e.to_string())?
+        .join("waveforms-v1");""",
+"""    let directory = crate::core::host::app_cache_dir(app)
+        .ok_or_else(|| "app cache dir unavailable (host resolver)".to_string())?
+        .join("waveforms-v1");""")
+
+sub("src-tauri/src/sys/cli_ops.rs",
+"""    let out = match app_handle.path().app_cache_dir() {
+        Ok(dir) => dir.join("gpui-hayro-preview.png"),
+        Err(e) => {
+            return json!({
+                "type": "error",
+                "code": "renderFailed",
+                "message": format!("app cache dir: {e}"),
+            });
+        }
+    };""",
+"""    let out = match crate::core::host::app_cache_dir(app_handle) {
+        Some(dir) => dir.join("gpui-hayro-preview.png"),
+        None => {
+            return json!({
+                "type": "error",
+                "code": "renderFailed",
+                "message": "app cache dir: unavailable (host resolver)",
+            });
+        }
+    };""")
+
+sub("src-tauri/src/sys/logging.rs",
+"""    let log_dir = app.path().app_log_dir().map_err(|err| err.to_string())?;""",
+"""    let log_dir = crate::core::host::app_log_dir(app)
+        .ok_or_else(|| "app log dir unavailable (host resolver)".to_string())?;""")
+print("done")
+PY
+196-    }
+197-    let source = std::fs::canonicalize(&path).map_err(|e| e.to_string())?;
+198-    let directory = app
+199-        .path()
+200:        .app_cache_dir()
+201-        .map_err(|e| e.to_string())?
+202-        .join("waveforms-v1");
+203-    std::fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
+patched src-tauri/src/core/waveform.rs
+patched src-tauri/src/sys/cli_ops.rs
+patched src-tauri/src/sys/logging.rs
+done
+> build · muse-ember-1.1-free
+Now tool_bundle plain variants. Checking manifest/ensure helpers first.
+[0m$ [0mgrep -n "EMBEDDED_MANIFEST\|fn manifest\|const TARGET\|#\[cfg(test)\]" src-tauri/src/core/tool_bundle.rs | head -10; sed -n '325,352p' src-tauri/src/core/tool_bundle.rs
+15:const EMBEDDED_MANIFEST: &str = include_str!(concat!(env!("OUT_DIR"), "/tool-manifest.json"));
+16:const TARGET: &str = env!("COMPRESSO_TARGET");
+295:fn manifest() -> Result<Option<Manifest>, String> {
+296:    if cfg!(debug_assertions) && EMBEDDED_MANIFEST.trim() == "{}" {
+299:    let manifest: Manifest = serde_json::from_str(EMBEDDED_MANIFEST).map_err(|e| e.to_string())?;
+393:    let name = if cfg!(debug_assertions) && EMBEDDED_MANIFEST.trim() == "{}" {
+401:    let path = if cfg!(debug_assertions) && EMBEDDED_MANIFEST.trim() == "{}" {
+732:#[cfg(test)]
+        return Err("Invalid tool bundle manifest for this application".into());
+    }
+    Ok(Some(manifest))
+}
+
+fn install(app: &AppHandle) -> Result<PathBuf, String> {
+    let Some(manifest) = manifest()? else {
+        // `cargo run`/Tauri dev can use checked-in binaries without a release packaging step.
+        let directory = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("bin");
+        for tool in TOOLS {
+            let path = development_path(tool);
+            regular_file(&path)
+                .map_err(|e| format!("Missing development tool {}: {e}", path.display()))?;
+        }
+        return Ok(directory);
+    };
+    let resources = if cfg!(debug_assertions) {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tool-bundle")
+    } else {
+        app.path()
+            .resource_dir()
+            .map_err(|e| e.to_string())?
+            .join("tool-bundle")
+    };
+    let root = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|e| e.to_string())?
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '732,760p' src-tauri/src/core/tool_bundle.rs; python3 - <<'PY'
+def sub(path, old, new):
+    s=open(path).read()
+    assert old in s, (path, old[:70])
+    s=s.replace(old,new,1)
+    open(path,'w').write(s)
+    print("patched", path)
+
+# install(): resolver-first resource/local dirs
+sub("src-tauri/src/core/tool_bundle.rs",
+"""    let resources = if cfg!(debug_assertions) {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tool-bundle")
+    } else {
+        app.path()
+            .resource_dir()
+            .map_err(|e| e.to_string())?
+            .join("tool-bundle")
+    };
+    let root = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|e| e.to_string())?""",
+"""    let resources = if cfg!(debug_assertions) {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tool-bundle")
+    } else {
+        crate::core::host::resource_dir(app)
+            .ok_or_else(|| "resource dir unavailable (host resolver)".to_string())?
+            .join("tool-bundle")
+    };
+    let root = crate::core::host::app_local_data_dir(app)
+        .ok_or_else(|| "local data dir unavailable (host resolver)".to_string())?""")
+
+# command(): extract shared program-path resolution + plain variants
+old_cmd = """    let name = if cfg!(debug_assertions) && EMBEDDED_MANIFEST.trim() == "{}" {
+        development_name(tool)
+    } else {
+        format!(
+            "compresso_{tool}{}",
+            if cfg!(windows) { ".exe" } else { "" }
+        )
+    };
+    let path = if cfg!(debug_assertions) && EMBEDDED_MANIFEST.trim() == "{}" {
+        development_path(tool)
+    } else {
+        directory.join(name)
+    };
+    Ok(process_command(path))"""
+assert old_cmd in open("src-tauri/src/core/tool_bundle.rs").read()
+sub("src-tauri/src/core/tool_bundle.rs", old_cmd,
+"""    Ok(process_command(tool_program_path(tool, directory)))""")
+
+# append plain-host API after command() fn (anchor on process_command def)
+sub("src-tauri/src/core/tool_bundle.rs",
+"""fn process_command(path: PathBuf) -> Command {""",
+"""/// Resolve a tool's program path inside a verified installation
+/// directory. Shared by the Tauri-state `command()` and the plain
+/// host `command_plain()` so both resolve identically: debug
+/// builds without an embedded manifest use the checked-in `bin/`
+/// development names; release builds use the installed bundle.
+fn tool_program_path(tool: &str, directory: &Path) -> PathBuf {
+    if cfg!(debug_assertions) && EMBEDDED_MANIFEST.trim() == "{}" {
+        return development_path(tool);
+    }
+    let name = format!(
+        "compresso_{tool}{}",
+        if cfg!(windows) { ".exe" } else { "" }
+    );
+    directory.join(name)
+}
+
+/// Installed-tools directory for non-Tauri hosts (CLI/GPUI), set by
+/// `prepare_tools_plain`. Unset until preparation succeeds.
+static PLAIN_TOOL_DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Prepare the tool bundle without a Tauri AppHandle (v33 audit):
+/// same verification/extraction as `install()`, minus the setup
+/// window UI. `resource_dir` is the explicit exe-relative/resource
+/// fallback for release bundles (required outside debug builds);
+/// `local_root` receives `tools/<target>/` installations.
+/// Returns the verified tools directory.
+pub fn prepare_tools_plain(
+    resource_dir: Option<PathBuf>,
+    local_root: &Path,
+) -> Result<PathBuf, String> {
+    let directory = match manifest()? {
+        None => {
+            let directory = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("bin");
+            for tool in TOOLS {
+                let path = development_path(tool);
+                regular_file(&path)
+                    .map_err(|e| format!("Missing development tool {}: {e}", path.display()))?;
+            }
+            directory
+        }
+        Some(manifest) => {
+            let resources = if cfg!(debug_assertions) {
+                PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tool-bundle")
+            } else {
+                resource_dir
+                    .ok_or_else(|| {
+                        "plain host: explicit resource dir required for release tools".to_string()
+                    })?
+                    .join("tool-bundle")
+            };
+            let root = local_root.join("tools").join(TARGET);
+            ensure_bundle(&resources, &root, &manifest, |_phase, _msg| Ok(()), |_f| {})?
+        }
+    };
+    let _ = PLAIN_TOOL_DIR.set(directory.clone());
+    Ok(directory)
+}
+
+/// Build a tool command for non-Tauri hosts (v33 audit): mirrors
+/// `command()` resolution without Tauri State. Callers must have
+/// run `prepare_tools_plain` successfully first.
+pub fn command_plain(tool: &str) -> Result<Command, String> {
+    if !TOOLS.contains(&tool) {
+        return Err(format!("Unknown compression tool: {tool}"));
+    }
+    let directory = PLAIN_TOOL_DIR
+        .get()
+        .ok_or("Compression tools not prepared (plain host: call prepare_tools_plain first)")?;
+    Ok(process_command(tool_program_path(tool, directory)))
+}
+
+fn process_command(path: PathBuf) -> Command {""")
+print("done")
+PY
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    struct Fixture(PathBuf);
+    impl Fixture {
+        fn new() -> Self {
+            let path = std::env::temp_dir().join(format!("compresso-test-{}", nanoid::nanoid!()));
+            fs::create_dir(&path).unwrap();
+            Self(path)
+        }
+    }
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn fixture(resources: &Path, entries: &[(&str, tar::EntryType)]) -> Manifest {
+        let mut tar = tar::Builder::new(Vec::new());
+        for (name, kind) in entries {
+            let mut header = tar::Header::new_ustar();
+            header.set_size(4);
+            header.set_mode(0o755);
+            header.set_entry_type(*kind);
+            header.set_cksum();
+            tar.append_data(&mut header, name, &b"tool"[..]).unwrap();
+        }
+patched src-tauri/src/core/tool_bundle.rs
+patched src-tauri/src/core/tool_bundle.rs
+patched src-tauri/src/core/tool_bundle.rs
+done
+> build · muse-ember-1.1-free
+[0m$ [0mtail -8 src-tauri/src/core/tool_bundle.rs; python3 - <<'PY'
+p="src-tauri/src/core/tool_bundle.rs"
+s=open(p).read()
+assert s.rstrip().endswith("}")
+# insert test before final closing brace of tests mod
+test = '''
+    #[test]
+    fn plain_host_command_resolves_after_prepare() {
+        // Debug builds without an embedded manifest prepare from
+        // the checked-in bin/ directory — no extraction involved.
+        let root = std::env::temp_dir().join(format!("compresso-plain-{}", nanoid::nanoid!()));
+        let dir = prepare_tools_plain(None, &root).expect("plain prepare");
+        assert!(dir.exists());
+        let cmd = command_plain("ffmpeg").expect("plain ffmpeg command");
+        let program = cmd.get_program().to_string_lossy().to_string();
+        assert!(program.contains("ffmpeg"), "program: {program}");
+        assert!(std::path::Path::new(&program).exists(), "program exists: {program}");
+        let _ = fs::remove_dir_all(&root);
+    }
+}
+'''
+s = s.rstrip()
+assert s.endswith("}")
+s = s[:s.rfind("}")] + test
+open(p,'w').write(s)
+print("test added")
+PY
+grep -n "pub mod host" src-tauri/src/core/mod.rs || python3 -c "
+s=open('src-tauri/src/core/mod.rs').read()
+s=s.replace('pub mod session;','pub mod host;\npub mod session;',1)
+open('src-tauri/src/core/mod.rs','w').write(s)
+print('mod added')"
+let (status, _, errors) = shared_output(invalid);
+        assert!(!status.success());
+        assert!(
+            errors.contains("missing.mp4"),
+            "missing diagnostic output: {errors}"
+        );
+    }
+}
+test added
+mod added
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "ToolBundleState::default\|prepare_tools(app" src-tauri/src/main.rs | head -5; sed -n '438,450p' src-tauri/src/main.rs
+436:            app.manage(core::tool_bundle::ToolBundleState::default());
+437:            core::tool_bundle::prepare_tools(app.handle().clone());
+            app.manage(PendingFiles::new());
+            app.manage(FrontendReady::new());
+            app.manage(CompressionStatusState(Mutex::new(Default::default())));
+
+            #[cfg(target_os = "macos")]
+            quit::install_macos_quit_confirmation(app.handle());
+
+            #[cfg(target_os = "macos")]
+            macos::app_menu::init(app)?;
+
+            #[cfg(target_os = "linux")]
+            app.manage(DbusState(Mutex::new(
+                dbus::blocking::SyncConnection::new_session().ok(),
+> build · muse-ember-1.1-free
+[0m← [0mEdit src-tauri/src/main.rs
+Index: src-tauri/src/main.rs
+===================================================================
+--- src-tauri/src/main.rs
++++ src-tauri/src/main.rs
+@@ -433,8 +433,11 @@
+             if sys::cli_server::is_background_launch() {
+                 app.set_dock_visibility(false);
+             }
+             app.manage(core::tool_bundle::ToolBundleState::default());
++            // v33 audit: install host path resolver before any core
++            // path resolution (values identical to per-call sites).
++            core::host::init_tauri_host(app.handle());
+             core::tool_bundle::prepare_tools(app.handle().clone());
+             app.manage(PendingFiles::new());
+             app.manage(FrontendReady::new());
+             app.manage(CompressionStatusState(Mutex::new(Default::default())));
+
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rn "\.path()\.\(app_data_dir\|app_cache_dir\|app_local_data_dir\|app_log_dir\|resource_dir\|app_config_dir\)" src-tauri/src/core src-tauri/src/sys --include="*.rs" | grep -v "host.rs" | head -12; echo "--- diff stat"; git diff --stat | tail -15
+src-tauri/src/sys/fs.rs:14:    let app_data_directory = app.path().app_data_dir()?;
+--- diff stat
+ src-tauri/src/core/mod.rs               |   1 +
+ src-tauri/src/core/presets.rs           |   6 +-
+ src-tauri/src/core/session.rs           |   6 +-
+ src-tauri/src/core/settings.rs          |   8 +--
+ src-tauri/src/core/tool_bundle.rs       | 109 ++++++++++++++++++++++++++------
+ src-tauri/src/core/waveform.rs          |   6 +-
+ src-tauri/src/main.rs                   |   3 +
+ src-tauri/src/sys/cli_ops.rs            |  38 +++++++++++
+ src-tauri/src/sys/cli_server.rs         |  22 +++++--
+ src-tauri/src/sys/cli_settings.rs       |   6 +-
+ src-tauri/src/sys/fs.rs                 |   6 +-
+ src-tauri/src/sys/history.rs            |   6 +-
+ src-tauri/src/sys/logging.rs            |   3 +-
+ src-tauri/src/sys/output_registry.rs    |   6 +-
+ 16 files changed, 207 insertions(+), 66 deletions(-)
+> build · muse-ember-1.1-free
+[0m← [0mEdit src-tauri/src/sys/fs.rs
+Index: src-tauri/src/sys/fs.rs
+===================================================================
+--- src-tauri/src/sys/fs.rs
++++ src-tauri/src/sys/fs.rs
+@@ -10,9 +10,10 @@
+ 
+ /// Create required .compressO directory if not exists.
+ pub fn setup_app_data_dir(app: &mut tauri::App) -> Result<PathBuf, tauri::Error> {
+     let scope = app.fs_scope();
+-    let app_data_directory = app.path().app_data_dir()?;
++    let app_data_directory = crate::core::host::app_data_dir(&app.handle())
++        .ok_or_else(|| tauri::Error::AssetNotFound("app data dir".into()))?;
+     scope.allow_directory(&app_data_directory, true)?;
+ 
+     Ok(app_data_directory)
+ }
+
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rn "pub enum Error" -A20 ~/.cargo/registry/src/index.crates.io-*/tauri-2*/src/error.rs 2>/dev/null | head -26
+33:pub enum Error {
+34-  /// Runtime error.
+35-  #[error("runtime error: {0}")]
+36-  Runtime(#[from] tauri_runtime::Error),
+37-  /// Window label must be unique.
+38-  #[error("a window with label `{0}` already exists")]
+39-  WindowLabelAlreadyExists(String),
+40-  /// Webview label must be unique.
+41-  #[error("a webview with label `{0}` already exists")]
+42-  WebviewLabelAlreadyExists(String),
+43-  /// Cannot use the webview reparent function on webview windows.
+44-  #[error("cannot reparent when using a WebviewWindow")]
+45-  CannotReparentWebviewWindow,
+46-  /// Embedded asset not found.
+47-  #[error("asset not found: {0}")]
+48-  AssetNotFound(String),
+49-  /// Failed to serialize/deserialize.
+50-  #[error("JSON error: {0}")]
+51-  Json(#[from] serde_json::Error),
+52-  /// IO error.
+53-  #[error("{0}")]
+> build · muse-ember-1.1-free
+Running the backend gate: `make rust.check` (cargo-gc, jobs=2, nice).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 11:16 — Audit inventory written to progress.md (path/events/State/plugins/tool/webview tables with file:line). Adjustment implemented: new core/host.rs resolver (Tauri init in main.rs setup + plain init for CLI/GPUI), 13 path sites converted resolver-first (session/settings/presets/hardware_encoder/waveform/tool_bundle install/sys history/output_registry/cli_settings/cli_server socket/fs/cli_ops cache/logging), tool_bundle gains prepare_tools_plain+command_plain+shared tool_program_path. Events/session-emit/FFMPEG constructors remain coupled (documented next-step). Running cargo-gc check gate.
+EOF
+sleep 15; set -o pipefail; CARGO_BUILD_JOBS=2 nice -n 10 make rust.check 2>&1 | tee /tmp/opencode/backend-check-v33.log | grep -E "^error|^warning: unused|Finished" | head -25; echo "EXIT:${PIPESTATUS[0]}"; grep -E "^error" -A8 /tmp/opencode/backend-check-v33.log | head -40; date '+END %H:%M:%S'
+2026-12-10 11:20:35
+warning: unused import: `Manager`
+warning: unused import: `HeaderValue`
+warning: unused import: `clear_dock_badge`
+warning: unused import: `tauri::Manager as _`
+warning: unused import: `Manager`
+warning: unused import: `Manager`
+error[E0308]: mismatched types
+warning: unused import: `Manager`
+warning: unused import: `Manager`
+warning: unused import: `Manager`
+warning: unused import: `Manager`
+warning: unused import: `tauri::Manager`
+warning: unused import: `Manager`
+error: could not compile `compressO` (bin "compressO") due to 1 previous error; 13 warnings emitted
+EXIT:2
+error[E0308]: mismatched types
+   --> src/core/waveform.rs:198:54
+    |
+198 |     let directory = crate::core::host::app_cache_dir(app)
+    |                     -------------------------------- ^^^ expected `&AppHandle<_>`, found `AppHandle`
+    |                     |
+    |                     arguments to this function are incorrect
+    |
+    = note: expected reference `&AppHandle<_>`
+--
+error: could not compile `compressO` (bin "compressO") due to 1 previous error; 13 warnings emitted
+make: *** [Makefile:53: rust.check] Error 101
+END 11:21:14
+> build · muse-ember-1.1-free
+One type error (waveform passes owned handle). Fixing and re-running check.
+[0m← [0mEdit src-tauri/src/core/waveform.rs
+Index: src-tauri/src/core/waveform.rs
+===================================================================
+--- src-tauri/src/core/waveform.rs
++++ src-tauri/src/core/waveform.rs
+@@ -194,9 +194,9 @@
+     if cancelled.load(Ordering::Relaxed) {
+         return Err("CANCELLED".into());
+     }
+     let source = std::fs::canonicalize(&path).map_err(|e| e.to_string())?;
+-    let directory = crate::core::host::app_cache_dir(app)
++    let directory = crate::core::host::app_cache_dir(&app)
+         .ok_or_else(|| "app cache dir unavailable (host resolver)".to_string())?
+         .join("waveforms-v1");
+     std::fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
+     let key = cache_key(&source, track, chunk, chunk_seconds)?;
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; sleep 15; set -o pipefail; CARGO_BUILD_JOBS=2 nice -n 10 make rust.check 2>&1 | tee /tmp/opencode/backend-check-v33b.log | grep -E "^error|Finished" | head -10; echo "EXIT:${PIPESTATUS[0]}"; grep -E "^error" -A8 /tmp/opencode/backend-check-v33b.log | head -30; date '+END %H:%M:%S'
+11:21:35
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 8.00s
+EXIT:0
+END 11:21:58
+> build · muse-ember-1.1-free
+cargo-gc check EXIT 0. Running the new unit tests (plain host + plain tool command).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; sleep 15; set -o pipefail; CARGO_BUILD_JOBS=2 nice -n 10 cargo gc test plain -- --nocapture 2>&1 | tee /tmp/opencode/backend-test-v33.log | tail -15; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+11:22:12
+345 | pub fn add_to_queue(app_handle: &AppHandle, paths: Vec<String>, is_supported: impl Fn(&str) -> bool) {
+    |        ^^^^^^^^^^^^
+
+warning: `compressO` (bin "compressO" test) generated 21 warnings (run `cargo fix --bin "compressO" -p compressO --tests` to apply 6 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2m 06s
+warning: the following packages contain code that will be rejected by a future version of Rust: svgparser v0.6.4
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+     Running unittests src/main.rs (target/debug/deps/compressO-14f2729722ad8fde)
+
+running 2 tests
+test core::host::tests::plain_host_resolves_dirs_without_tauri ... ok
+test core::tool_bundle::tests::plain_host_command_resolves_after_prepare ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 109 filtered out; finished in 23.27s
+
+EXIT:0
+END 11:25:00
+> build · muse-ember-1.1-free
+Both plain-host tests pass. Rebuilding the dev binary for the live e2e re-verify.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; sleep 15; set -o pipefail; CARGO_BUILD_JOBS=2 nice -n 10 make rust.build 2>&1 | tee /tmp/opencode/backend-build-v33.log | grep -E "^error|Finished" | head -8; echo "EXIT:${PIPESTATUS[0]}"; ls -lh src-tauri/target/debug/compressO; date '+END %H:%M:%S'
+11:25:10
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 49.16s
+EXIT:0
+-rwxr-xr-x 2 niraj niraj 699M Dec 10 11:26 src-tauri/target/debug/compressO
+END 11:26:15
+> build · muse-ember-1.1-free
+Running the live e2e compress against the rebuilt backend.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; mkdir -p /tmp/opencode/out2; XDG_DATA_HOME=/tmp/opencode/xdg-prod-test setsid nohup src-tauri/target/debug/compressO --background > /tmp/opencode/backend-v33.log 2>&1 < /dev/null & echo "BACKEND_PID:$!"; for i in $(seq 1 15); do [ -S /tmp/opencode/xdg-prod-test/com.compresso.app/cli.sock ] && break; sleep 2; done; setsid nohup python3 /tmp/opencode/holder.py > /tmp/opencode/holder-v33.log 2>&1 < /dev/null & echo "HOLDER_PID:$!"; sleep 12; tail -1 /tmp/opencode/holder-v33.log; python3 - <<'PY'
+import socket, json, time, subprocess
+SOCK="/tmp/opencode/xdg-prod-test/com.compresso.app/cli.sock"
+s=socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.settimeout(120); s.connect(SOCK); f=s.makefile("rw")
+def req(o):
+    f.write(json.dumps(o)+"\n"); f.flush(); return json.loads(f.readline())
+h=req({"type":"hello","client":"v33-e2e"})
+print("hello:", h.get("version"), "tools.ready:", (h.get("tools") or {}).get("ready"))
+print("history before:", len(req({"type":"getHistory","limit":50}).get("entries",[])))
+f.write(json.dumps({"type":"compress","inputs":["/tmp/opencode/vf/tiny1s.mp4"],"job":{"presetIds":{},"outputFolder":"/tmp/opencode/out2"}})+"\n"); f.flush()
+saved=None; done=False
+while not done:
+    line=f.readline()
+    if not line: break
+    v=json.loads(line)
+    t=v.get("type")
+    if t=="accepted": print("accepted job:", v.get("jobId"), "files:", len(v.get("files",[])))
+    elif t=="file":
+        it=v.get("item",{}); saved=it.get("savedPath"); print("file done:", it.get("status"), "savedPath:", saved, "outputSize:", it.get("outputSize"))
+    elif t=="done": print("done:", {k:v.get(k) for k in ("doneCount","failedCount","cancelledCount") if k in v}); done=True
+    elif t=="error": print("ERROR:", str(v)[:200]); break
+s.close()
+print("history after:", end=" ")
+s2=socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s2.settimeout(10); s2.connect(SOCK); f2=s2.makefile("rw")
+def req2(o):
+    f2.write(json.dumps(o)+"\n"); f2.flush(); return json.loads(f2.readline())
+req2({"type":"hello","client":"v33-e2e2"})
+print(len(req2({"type":"getHistory","limit":50}).get("entries",[])))
+s2.close()
+PY
+ls -lh /tmp/opencode/out2/
+11:26:28
+BACKEND_PID:602930
+HOLDER_PID:602934
+hello: {'protocol': 3, 'settingsReady': True, 'tools': {'error': None, 'message': 'Checking compression tools…', 'phase': 'checking', 'progress': 0.0, 'ready': False}, 'type': 'hello', 'version': '5.0.0'}
+hello: 5.0.0 tools.ready: False
+history before: 22
+accepted job: ixgKzxKgwtF6kKDsUOcc7 files: 1
+file done: failed savedPath: None outputSize: None
+done: {}
+history after: 22
+total 0
+> build · muse-ember-1.1-free
+Job raced tool preparation (tools not ready). Waiting for holder-ready, then retrying.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; for i in $(seq 1 15); do grep -q "HOLDER CONNECTED" /tmp/opencode/holder-v33.log && { echo "holder ready after ~$((i*4))s"; break; }; sleep 4; done; tail -2 /tmp/opencode/holder-v33.log; grep -iE "still being prepared|failed|error" /tmp/opencode/backend-v33.log | tail -4; python3 - <<'PY'
+import socket, json
+SOCK="/tmp/opencode/xdg-prod-test/com.compresso.app/cli.sock"
+s=socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.settimeout(120); s.connect(SOCK); f=s.makefile("rw")
+def req(o):
+    f.write(json.dumps(o)+"\n"); f.flush(); return json.loads(f.readline())
+h=req({"type":"hello","client":"v33-e2e-retry"})
+print("tools.ready:", (h.get("tools") or {}).get("ready"))
+f.write(json.dumps({"type":"compress","inputs":["/tmp/opencode/vf/tiny1s.mp4"],"job":{"presetIds":{},"outputFolder":"/tmp/opencode/out2"}})+"\n"); f.flush()
+while True:
+    line=f.readline()
+    if not line: break
+    v=json.loads(line); t=v.get("type")
+    if t=="accepted": print("accepted:", v.get("jobId"))
+    elif t=="file":
+        it=v.get("item",{}); print("file:", it.get("status"), "savedPath:", it.get("savedPath"), "error:", it.get("error"))
+    elif t=="done": print("done msg:", str(v)[:200]); break
+    elif t=="error": print("ERROR:", str(v)[:200]); break
+s.close()
+s2=socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s2.settimeout(10); s2.connect(SOCK); f2=s2.makefile("rw")
+def req2(o):
+    f2.write(json.dumps(o)+"\n"); f2.flush(); return json.loads(f2.readline())
+req2({"type":"hello","client":"v33-e2e2"})
+print("history after:", len(req2({"type":"getHistory","limit":50}).get("entries",[])))
+s2.close()
+PY
+ls -lh /tmp/opencode/out2/
+holder ready after ~4s
+hello: {'protocol': 3, 'settingsReady': True, 'tools': {'error': None, 'message': 'Compression tools are ready', 'phase': 'ready', 'progress': 1.0, 'ready': True}, 'type': 'hello', 'version': '5.0.0'}
+HOLDER CONNECTED (tools ready), holding
+[2026-12-10][05:41:30][ERROR][compressO::sys::logging] [crash] Previous run ended without a normal exit. Previous log: /tmp/opencode/xdg-prod-test/com.compresso.app/logs/CompressO_2026-12-10_03-46-50.log. If it has no crash entry, the process may have been killed before a handler could run.
+[2026-12-10][05:41:40][ERROR][compressO::core::queue_runner] [drop-queue] Could not prepare /tmp/opencode/vf/tiny1s.mp4: Failed to create ffprobe command: Compression tools are still being prepared
+[2026-12-10][05:41:40][INFO][compressO::sys::cli_server] [cli] Completed job ixgKzxKgwtF6kKDsUOcc7: 0 done, 1 failed, 0 cancelled
+tools.ready: True
+accepted: yJhxyFtbylH9TD2sGIYCU
+file: done savedPath: /tmp/opencode/out2/compressO-tiny1s.mp4 error: None
+done msg: {'type': 'done'}
+history after: 23
+total 28K
+-rw-r--r-- 1 niraj niraj 25K Dec 10 11:26 compressO-tiny1s.mp4
+> build · muse-ember-1.1-free
+E2E re-verified (history 22→23). ffprobing output, gpui build gate, then cleanup + diff inventory.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; nice -n 10 src-tauri/bin/compresso_ffprobe-x86_64-unknown-linux-gnu -hide_banner -show_entries stream=codec_name,width,height -show_entries format=duration,size -of default=noprint_wrappers=1 /tmp/opencode/out2/compressO-tiny1s.mp4 2>/dev/null; date '+%H:%M:%S'; sleep 10; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tail -2; echo "GPUI_EXIT:${PIPESTATUS[0]}"
+11:27:02
+warning: `compresso-gpui-spike` (bin "compresso-gpui-spike") generated 17 warnings (run `cargo fix --bin "compresso-gpui-spike" -p compresso-gpui-spike` to apply 6 suggestions)
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 1.85s
+GPUI_EXIT:0
+> build · muse-ember-1.1-free
+[0m$ [0mnice -n 10 /home/niraj/Documents/compressO/src-tauri/bin/compresso_ffprobe-x86_64-unknown-linux-gnu -hide_banner -show_entries stream=codec_name,width,height -show_entries format=duration,size -of default=noprint_wrappers=1 /tmp/opencode/out2/compressO-tiny1s.mp4 2>/dev/null; echo "---"; kill 602934 2>/dev/null; sleep 2; kill 602930 2>/dev/null; sleep 3; ps -eo pid,cmd | grep -E 'compress[O] --background|holder[.]py|ffmpeg-x86' | grep -v grep | head -4; echo procs-clean; ps -eo pid,etime,cmd | grep -E 'compress[o] mcp' | head -2; git diff --stat | tail -18
+codec_name=h264
+width=320
+height=180
+codec_name=aac
+duration=1.020998
+size=25202
+---
+procs-clean
+   9429    12:46:41 compresso mcp
+ src-tauri/gen/schemas/linux-schema.json |  42 ++++++++++++
+ src-tauri/src/core/hardware_encoder.rs  |   5 +-
+ src-tauri/src/core/mod.rs               |   1 +
+ src-tauri/src/core/presets.rs           |   6 +-
+ src-tauri/src/core/session.rs           |   6 +-
+ src-tauri/src/core/settings.rs          |   8 +--
+ src-tauri/src/core/tool_bundle.rs       | 109 ++++++++++++++++++++++++++------
+ src-tauri/src/core/waveform.rs          |   6 +-
+ src-tauri/src/main.rs                   |   3 +
+ src-tauri/src/sys/cli_ops.rs            |  38 +++++++++++
+ src-tauri/src/sys/cli_server.rs         |  22 +++++--
+ src-tauri/src/sys/cli_settings.rs       |   6 +-
+ src-tauri/src/sys/fs.rs                 |   9 ++-
+ src-tauri/src/sys/history.rs            |   6 +-
+ src-tauri/src/sys/logging.rs            |   3 +-
+ src-tauri/src/sys/output_registry.rs    |   6 +-
+ 16 files changed, 209 insertions(+), 67 deletions(-)
+> build · muse-ember-1.1-free
+Writing the v33 diff inventory + final ledger, verifying repo state.
+[0m$ [0mcat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+
+---
+
+## Report v33 — Core Tauri-coupling audit + resolver injection (2026-12-10 11:04–11:28)
+
+Inventory table above (path/events/State/plugins/tool/webview with
+file:line). Adjustment delivered (interface-level only):
+
+- NEW `src/core/host.rs`: `HostPaths` trait + `StaticPaths` +
+  process-global `OnceLock` resolver; `init_tauri_host()` (Tauri
+  shell, values identical to today's per-call resolutions) and
+  `init_plain_host()` (CLI/GPUI hosts). Helpers are resolver-first
+  with AppHandle fallback — zero behavior change under Tauri.
+- Path sites converted (13): session/settings/presets/hardware_encoder/
+  waveform/tool_bundle-install store+cache paths; sys history/
+  output_registry/cli_settings store paths, cli_server socket path,
+  fs ensure_assets_dir + setup_app_data_dir, cli_ops hayro cache,
+  logging log dir.
+- `tool_bundle`: shared `tool_program_path()` extraction;
+  `prepare_tools_plain(resource_dir, local_root)` (explicit
+  exe-relative/resource fallback, no window UI) and
+  `command_plain(tool)` (no Tauri State) added; Tauri
+  `command()`/`prepare_tools()` unchanged in behavior.
+- `main.rs`: `init_tauri_host` at setup before tool preparation.
+
+Gates: `make rust.check` EXIT 0 (attempt 2; attempt 1 was one
+owned-handle type error in waveform, fixed); new unit tests PASS
+(`plain_host_resolves_dirs_without_tauri`,
+`plain_host_command_resolves_after_prepare` — 2 passed);
+`make rust.build` EXIT 0; gpui-app build EXIT 0; live e2e
+re-verified on rebuilt binary (--background + bridge compress:
+output h264 320x180+AAC 25202B — byte-size identical to v28,
+history 22->23; first attempt raced tool preparation, logged).
+
+### Backend diff inventory (v33 justification per file)
+| File | Change | Justification |
+|---|---|---|
+| core/host.rs (new) | Resolver trait + Tauri/plain hosts + helpers + test | The injection point itself; no behavior without init |
+| core/mod.rs | +pub mod host | registration |
+| main.rs | +init_tauri_host call | install Tauri-backed resolver at startup |
+| core/session.rs, core/settings.rs, core/presets.rs, core/hardware_encoder.rs, core/waveform.rs | store/cache paths resolver-first | GPUI/CLI-hostable path resolution; Tauri fallback identical |
+| core/tool_bundle.rs | resolver-first install dirs; tool_program_path extraction; prepare_tools_plain/command_plain; 1 test | Plain-host tool resolution w/o Tauri State/UI; Tauri path untouched |
+| sys/history.rs, sys/output_registry.rs, sys/cli_settings.rs | store paths resolver-first | same |
+| sys/cli_server.rs | socket_path resolver-first (v8 renderPdfPage lines pre-existing) | bridge socket dir without AppHandle path calls |
+| sys/cli_ops.rs | hayro cache dir resolver (v8 lines pre-existing) | same |
+| sys/fs.rs | assets/setup dirs resolver-first | same |
+| sys/logging.rs | log dir resolver-first | same |
+
+### Remaining coupling (documented, not faked)
+Events (Emitter/Listener in session/image/document/ffmpeg/
+media_process/utils::event), FFMPEG/FFPROBE/ImageCompressor
+AppHandle constructors + session AppHandle plumbing, plugin
+APIs (fs scopes, log plugin, dialog/os/updater in shell),
+asset-protocol scopes, local preview server (stays unused,
+preview OFF). Next step would be an event-sink trait +
+constructor parameterization — beyond interface-level, needs
+its own directive.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 11:27 — v33 GATES PASS: cargo-gc check EXIT 0 (attempt 2), new plain-host tests 2/2, rust.build EXIT 0, gpui build EXIT 0, live e2e compress on rebuilt binary (25202B identical-size output, history 22->23; first attempt raced tool-prep, logged). Diff inventory per-file in progress.md. Remaining coupling (events/constructors/plugins) documented as next-step. **v33 COMPLETE pending PM audit.**
+EOF
+git status --short | head -25; git diff --stat | tail -3
+M src-tauri/gen/schemas/linux-schema.json
+ M src-tauri/src/core/hardware_encoder.rs
+ M src-tauri/src/core/mod.rs
+ M src-tauri/src/core/presets.rs
+ M src-tauri/src/core/session.rs
+ M src-tauri/src/core/settings.rs
+ M src-tauri/src/core/tool_bundle.rs
+ M src-tauri/src/core/waveform.rs
+ M src-tauri/src/main.rs
+ M src-tauri/src/sys/cli_ops.rs
+ M src-tauri/src/sys/cli_server.rs
+ M src-tauri/src/sys/cli_settings.rs
+ M src-tauri/src/sys/fs.rs
+ M src-tauri/src/sys/history.rs
+ M src-tauri/src/sys/logging.rs
+ M src-tauri/src/sys/output_registry.rs
+?? docs/gpui-migration/
+?? gpui-app/
+?? src-tauri/src/core/host.rs
+ src-tauri/src/sys/logging.rs            |   3 +-
+ src-tauri/src/sys/output_registry.rs    |   6 +-
+ 16 files changed, 209 insertions(+), 67 deletions(-)
+> build · muse-ember-1.1-free
+**v32 parity + v33 core-coupling audit both complete.**
+
+**v32 (main-screen 1:1):** empty state centered dropzone + gear (110), batch card grid with filter tabs + audio placeholder parity (111), single poster + info strip + Full Info panel with values identical to ref-07 (112/112b), segmented output settings with real slider, feature toggles + Save pills (113). Preview stayed OFF (stills only). Two layout fix builds along the way (card id, dropzone collapse/scroll columns).
+
+**v33 (audit + adjustment):**
+- **Inventory** written to `progress.md` with file:line across path resolution, events, command State, plugin APIs, tool/sidecar resolution, webview/asset — 134 core / 105 sys / 242 command-layer refs categorized.
+- **Adjustment (interface-level only):** new `core/host.rs` resolver (`HostPaths` trait; Tauri shell installs values hoisted from its AppHandle, CLI/GPUI hosts install plain dirs). 13 path sites converted resolver-first with AppHandle fallback (session/settings/presets/history/output-registry/cli-settings store paths, socket path, cache/log dirs, fs assets). `tool_bundle` gains `prepare_tools_plain()` + `command_plain()` with shared `tool_program_path()` extraction — explicit resource-dir fallback, no Tauri State/UI. Tauri behavior unchanged.
+- **Gates:** `cargo-gc check` EXIT 0, new plain-host unit tests 2/2 pass, backend rebuild + gpui-app build green, **live e2e re-verified** on the rebuilt binary (25202-byte output — byte-identical size to v28, history 22→23). Per-file diff justifications in `progress.md`.
+
+**Honestly remaining coupled** (documented, not faked): event emission/listening (session/image/document/ffmpeg/media_process), `FFMPEG`/`FFPROBE`/`ImageCompressor` AppHandle constructors, plugin APIs (fs scopes, log, dialog/os), asset protocol, preview server. Those need an event-sink trait + constructor parameterization — flagged as the next step needing its own directive.
+
+All processes stopped cleanly, your `compresso mcp` untouched throughout.

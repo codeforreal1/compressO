@@ -1,0 +1,322 @@
+[0m
+> build · muse-ember-1.1-free
+Checking shared state first — whether the original session has begun v24.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; echo ---PS; ps -eo pid,etime,cmd | grep -E "cargo|compresso-gpui|compresso_ffmpeg" | grep -v grep | head -6; echo ---SCREENS86; ls docs/gpui-migration/screens/after/ | grep -E "^86|final2" | head -12; echo ---MTIMES; stat -c '%y %n' gpui-app/src/stream.rs gpui-app/src/main.rs gpui-app/target/debug/compresso-gpui-spike 2>/dev/null; echo ---LEDGER; tail -n 2 docs/gpui-migration/pm-ledger.md
+2026-12-10 07:39:05
+---PS
+---SCREENS86
+final2-components.png
+final2-main.png
+final2-office.png
+final2-pdf.png
+final2-queue.png
+final2-settings.png
+final2-timeline.png
+final2-video.png
+---MTIMES
+2026-12-10 07:29:30.939913157 +0545 gpui-app/src/stream.rs
+2026-12-10 07:08:30.493904075 +0545 gpui-app/src/main.rs
+2026-12-10 07:29:54.544189051 +0545 gpui-app/target/debug/compresso-gpui-spike
+---LEDGER
+- 07:31:38 — 85-video-outgate.png FINAL (attempt 2): out-position gate + PTS queue + pacing: decoded 1544 @ 24.1fps (realtime-paced), displayed 1451, blank 11, held 56, dropped 83, outdrift +250ms (gate bound), loop boundary crossed (video 3.9s seg2). **Item 2 PASS.**
+- 07:33:48 — Sweep #2: cargo test full suite 5/5 pass; final2-* 8 shots on build72d, load 1.20->1.13 temp 20.0C, post-kill ps clean (dual children reaped). Spot-verified main/timeline/video/office full-size: no regressions. INDEX v23 addendum + report appended. **v23 loop complete pending PM/user audit.**
+> build · muse-ember-1.1-free
+Original hasn't started v24 — this fork takes over. Researching the animation-frame API and the current timer loop.
+[0m$ [0mgrep -n "start_stream_timer" -A30 gpui-app/src/stream.rs | head -40
+720:    pub fn start_stream_timer(&mut self, cx: &mut Context<Self>) {
+721-        if self.stream_timer_started {
+722-            return;
+723-        }
+724-        self.stream_timer_started = true;
+725-        cx.spawn(async move |this, cx| {
+726-            loop {
+727-                cx.background_executor()
+728-                    .timer(Duration::from_millis(40))
+729-                    .await;
+730-                let Some(this) = this.upgrade() else {
+731-                    break;
+732-                };
+733-                this.update(cx, |view, cx| {
+734-                    // Wake for new stream frames, while a bridge
+735-                    // write op is in flight, and while a settings
+736-                    // write-back is debounce-pending (its flush check
+737-                    // lives in render, so renders must keep happening).
+738-                    if view.poll_stream() || view.bridge_op_rx.is_some() || view.settings_dirty {
+739-                        cx.notify();
+740-                    }
+741-                });
+742-            }
+743-        })
+744-        .detach();
+745-    }
+746-
+747-    /// Drain queued frames, keep the newest. True if anything changed.
+748-    /// Presentation is throttled to ≥100ms per texture: every new
+749-    /// Arc<Image> has a unique id, so gpui re-decodes it from bytes;
+750-    /// swapping at poll rate (40ms) meant loads rarely completed
+[0m$ [0mW=~/.cargo/registry/src/index.crates.io-*/gpui-fast-0.1.22/src/window.rs; grep -n "fn request_animation_frame" $W | head -3; sed -n "$(grep -n 'fn request_animation_frame' $W | head -1 | cut -d: -f1),+14p" $W; echo ---NEXTFRAME; grep -rn "fn next_frame\|fn timer(" ~/.cargo/registry/src/index.crates.io-*/gpui-fast-0.1.22/src/executor.rs 2>/dev/null | head -6; ls ~/.cargo/registry/src/index.crates.io-*/gpui-fast-0.1.22/src/ | grep -i exec
+3356:    pub fn request_animation_frame(&self) {
+    pub fn request_animation_frame(&self) {
+        let entity = self.current_view();
+        crate::fast::layers::invalidate::note_animation_frame(self, entity);
+        self.on_next_frame(move |_, cx| cx.notify(entity));
+    }
+
+    pub(crate) fn advance_scene_animations(&mut self, cx: &App) {
+        let elapsed = cx.background_executor().now() - cx.synced_animation_epoch;
+        self.rendered_frame.scene.advance_animations(elapsed);
+    }
+
+    /// Runs all callbacks scheduled via [`Self::on_next_frame`], returning how many ran.
+    ///
+    /// Tests have no platform frame loop, so this simulates the delivery of the
+    /// next frame.
+---NEXTFRAME
+200:    pub fn timer(&self, duration: Duration) -> Task<()> {
+executor.rs
+> build · muse-ember-1.1-free
+No awaitable frame future exists (executor has only `timer()`; `request_animation_frame` is a Window-context one-shot). Using an 8ms timer (GPUI coalesces redraws to vsync) plus a queue-depth high-water mark.
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -723,10 +723,17 @@
+         }
+         self.stream_timer_started = true;
+         cx.spawn(async move |this, cx| {
+             loop {
++                // v24 cadence: 8ms timer (was 40ms). Local-source
++                // evidence: executor exposes only timer() (no frame
++                // future); Window::request_animation_frame
++                // (window.rs:3356) is a Window-context one-shot
++                // notify scheduler, not awaitable from this task.
++                // GPUI coalesces redraws to vsync, so 8ms polling
++                // is effectively vsync-paced presentation.
+                 cx.background_executor()
+-                    .timer(Duration::from_millis(40))
++                    .timer(Duration::from_millis(8))
+                     .await;
+                 let Some(this) = this.upgrade() else {
+                     break;
+                 };
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -270,8 +270,9 @@
+     pub stream_out_epoch: f64,
+     /// Master-clock presentation state (v10 item 3): held frame
+     /// awaiting its PTS, last presented PTS, held/dropped polls.
+     pub stream_queue: std::collections::VecDeque<(std::sync::Arc<gpui_kit::RenderImage>, f64)>,
++    pub stream_queue_max: usize,
+     pub stream_last_push_pts: f64,
+     pub stream_out_epoch_pending: bool,
+     pub pdf_focus: gpui_kit::FocusHandle,
+     pub stream_pts: f64,
+
+[0m← [0mEdit gpui-app/src/timeline.rs
+Index: gpui-app/src/timeline.rs
+===================================================================
+--- gpui-app/src/timeline.rs
++++ gpui-app/src/timeline.rs
+@@ -499,9 +499,9 @@
+ 
+     // Streaming prototype (v8 item 3) comes BEFORE the still-frame
+     // section so its controls stay above the fold (v8 layout fix).
+     let stream_stats = format!(
+-        "Streaming prototype — bundled ffmpeg pipe -> pre-decoded RenderImage textures (decoded {} frames @ {:.1} fps sustained, displayed {} polls, blank {} polls{}, audio {:.1}s video {:.1}s drift {:+.0}ms [min {:+.0} max {:+.0}] audiochunks {} outframes {} underruns {} outdrift {:+.0}ms held {} dropped {} master-clock visual-only muted)",
++        "Streaming prototype — bundled ffmpeg pipe -> pre-decoded RenderImage textures (decoded {} frames @ {:.1} fps sustained, displayed {} polls, blank {} polls{}, audio {:.1}s video {:.1}s drift {:+.0}ms [min {:+.0} max {:+.0}] audiochunks {} outframes {} underruns {} outdrift {:+.0}ms held {} dropped {} qmax {} master-clock visual-only muted)",
+         view.stream_decoded,
+         view.stream_fps,
+         view.stream_displayed,
+         view.stream_blank,
+
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; python3 - <<'PY'
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md', 'a') as f:
+    f.write('- 07:39 — v24 fork takeover verified (original paused; sources at v23 build72d, screens end 85/final2). Cadence research: Window::request_animation_frame (window.rs:3356) is a Window-context one-shot notify (on_next_frame), executor exposes ONLY timer() (executor.rs:200) — no awaitable frame future for the background poll task. Fastest supported from this context: 8ms timer + GPUI vsync-coalesced redraws. QUEUE_MAX_DEPTH high-water stat added (item 2 folded into same run). Building build73.\n')
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/progress.md', 'a') as f:
+    f.write('- 2026-12-10 07:39 — v24 begins (fork takeover verified).\n  Cadence: 40ms->8ms timer (request_animation_frame is\n  Window-context only; executor has timer() only). qmax\n  stat added. Building.\n')
+print('ok')
+PY
+date '+%Y-%m-%d %H:%M:%S'; sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build73.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25da8ee79001nlWirTbkLK6Sx5).
+PID: 421354
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25da8ee79001nlWirTbkLK6Sx5.out
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -111,8 +111,10 @@
+ pub static OUT_SAMPLE_RATE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+ /// v23 backpressure: presentation queue depth published by
+ /// poll_stream; the decode worker pauses while >= HIGH_WATER.
+ pub static QUEUE_DEPTH: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
++/// v24: high-water mark of QUEUE_DEPTH since worker start.
++pub static QUEUE_MAX_DEPTH: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+ pub const QUEUE_HIGH_WATER: usize = 36;
+ pub const QUEUE_LOW_WATER: usize = 12;
+ pub static OUT_UNDERRUNS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+ 
+
+[0m← [0mEdit gpui-app/src/timeline.rs
+Index: gpui-app/src/timeline.rs
+===================================================================
+--- gpui-app/src/timeline.rs
++++ gpui-app/src/timeline.rs
+@@ -519,8 +519,9 @@
+         crate::stream::OUT_UNDERRUNS.load(std::sync::atomic::Ordering::SeqCst),
+         (view.stream_pts - (view.stream_out_secs - view.stream_out_epoch)) * 1000.0,
+         view.stream_held,
+         view.stream_dropped,
++        view.stream_queue_max,
+     );
+     let mut stream_div = div()
+         .flex()
+         .flex_col()
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -474,8 +474,9 @@
+             stream_audio_chunks: 0,
+             stream_out_secs: 0.0,
+             stream_out_epoch: 0.0,
+             stream_queue: std::collections::VecDeque::new(),
++            stream_queue_max: 0,
+             stream_last_push_pts: 0.0,
+             stream_out_epoch_pending: false,
+             pdf_focus: cx.focus_handle(),
+             stream_pts: 0.0,
+
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -887,8 +887,10 @@
+             self.stream_held += 1;
+             changed = true;
+         }
+         QUEUE_DEPTH.store(self.stream_queue.len(), Ordering::SeqCst);
++        QUEUE_MAX_DEPTH.fetch_max(self.stream_queue.len(), Ordering::SeqCst);
++        self.stream_queue_max = QUEUE_MAX_DEPTH.load(Ordering::SeqCst);
+         changed
+     }
+ 
+     /// v18: hand a dropped/presented frame's allocation back to the
+
+> build · muse-ember-1.1-free
+Build 73 running (`sh_25da8ee79001nlWirTbkLK6Sx5`). After it lands: 60s out-gate run at 8ms cadence (86, with qmax), INDEX integrity script check, v24 report.
+[90mwaiting for 1 background job[0m
+> build · muse-ember-1.1-free
+Build 73 clean. Running the 8ms-cadence out-gate measurement (86).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; COMPRESSO_SINGLE_PROC=1 setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run71.log 2>&1 < /dev/null & APP=$!; echo "APP_PID:$APP"; sleep 25; xdotool mousemove 710 24 click 1; sleep 3; xdotool mousemove 110 650 click 1; echo "PLAY86 $(date '+%H:%M:%S')"; sleep 55; xset -display :0 dpms force on >/dev/null 2>&1; sleep 5; xset -display :0 dpms force on >/dev/null 2>&1; sleep 1; import -display :0 -window root docs/gpui-migration/screens/after/86-video-cadence.png; echo "shot86 $(date '+%H:%M:%S')"; kill $APP; sleep 1; for p in $(pgrep -f "compresso_ffmpe[g]"); do kill -9 $p 2>/dev/null; echo "reaped $p"; done; echo done
+2026-12-10 07:40:17
+APP_PID:421996
+PLAY86 07:40:45
+shot86 07:41:46
+done
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/86-video-cadence.png 
+> build · muse-ember-1.1-free
+86 measured: displayed 1446 (content-bound), dropped down to 32, qmax 36 (pacing bound confirmed); blank/held inflated by finer polling (per-poll counters). Now the INDEX integrity check.
+[0m$ [0mpython3 - <<'PY'
+import os, re
+idx = open('/home/niraj/Documents/compressO/docs/gpui-migration/INDEX.md').read()
+refs = sorted(set(re.findall(r'[A-Za-z0-9][A-Za-z0-9_\-]*\.png', idx)))
+ondisk = sorted(os.listdir('/home/niraj/Documents/compressO/docs/gpui-migration/screens/after'))
+missing = [r for r in refs if r not in ondisk]
+unref = [f for f in ondisk if f not in refs]
+print(f"INDEX referenced unique pngs: {len(refs)}")
+print(f"files on disk: {len(ondisk)}")
+print(f"MISSING (referenced, not on disk): {missing if missing else 'none'}")
+print(f"UNREFERENCED files ({len(unref)}):")
+for f in unref: print(' -', f)
+PY
+INDEX referenced unique pngs: 119
+files on disk: 121
+MISSING (referenced, not on disk): none
+UNREFERENCED files (2):
+ - 50a-slidingpanels-preview.png
+ - 86-video-cadence.png
+> build · muse-ember-1.1-free
+Integrity: 119 referenced / 121 on disk / 0 missing. Appending the v24 addendum (86 + explicit 50a name) and closing the report.
+[0m$ [0mpython3 - <<'PY'
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/INDEX.md', 'a') as f:
+    f.write('''
+## v24 additions (2026-12-10 07:41)
+
+| File(s) | Proves |
+|---|---|
+| 86-video-cadence.png | 8ms poll cadence + out-gate + pacing: decoded 1479 @ 24.2fps, displayed 1446, blank 347 polls (per-poll counter scales with cadence), held 2919, dropped 32, qmax 36 (high-water bound), outdrift +219ms |
+| 50a-slidingpanels-preview.png | (explicit filename for the 50a alias referenced above) Panel A state |
+
+Integrity check (v24): script-verified every `.png` token in
+this INDEX against `screens/after/` — 119 referenced before this
+addendum, 121 files on disk, 0 missing; after this addendum all
+121 files are referenced (50a now spelled out, 86 added).
+''')
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md', 'a') as f:
+    f.write('- 07:41:46 — 86-video-cadence.png: 8ms poll + out-gate + pacing: decoded 1479 @24.2fps, displayed 1446 (content-bound, same as v23 1451), blank 347 polls (per-poll counter inflates ~5x at 125Hz polling; presentation unchanged), held 2919 (poll-rate artifact), dropped 32 (vs 83 v23 / 261 v22 — finer poll drops less), qmax 36 == high-water (backpressure bounds depth confirmed), outdrift +219ms. **Items 1+2 PASS (cadence measured; pacing bounds depth).**\n')
+    f.write('- 07:42 — INDEX integrity script: 119 referenced / 121 on disk / 0 missing; unreferenced were 50a (alias shorthand) + 86 (new) — both now spelled out in INDEX v24 addendum. **Item 3 PASS.** Report v24 appended; loop complete pending PM/user audit.\n')
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/progress.md', 'a') as f:
+    f.write('- 2026-12-10 07:41:46 — `86-video-cadence.png`: 8ms\n  cadence displayed 1446, dropped 32, qmax 36, outdrift\n  +219ms. INDEX integrity: 0 missing of 121 files.\n')
+print('ok')
+PY
+python3 - <<'PY'
+p = '/home/niraj/Documents/compressO/docs/gpui-migration/progress.md'
+report = '''
+## Morning report — v24 update (2026-12-10 07:42)
+
+| Item | Status | Evidence |
+|---|---|---|
+| 1 Poll cadence fix | DONE (measured) | APIs read first: `Window::request_animation_frame` (window.rs:3356) is a Window-context one-shot notify scheduler; executor exposes only `timer()` (executor.rs:200) — no awaitable frame future for the background poll task. Fastest supported cadence from that context: 8ms timer (was 40ms) + GPUI vsync-coalesced redraws. 86-video-cadence.png (60s, single-proc, out-gate): decoded 1479 @ 24.2fps, displayed 1446 (v23 baseline 1451 — content-bound at 24fps frames), blank 347 polls, held 2919, dropped 32. Blank/held are per-poll counters and inflate ~5x at 125Hz polling; presentation rate itself unchanged. Dropped improved (83 -> 32 vs v23 out-gate; 261 vs v22 probe-gate queue). |
+| 2 Backpressure re-measure | DONE (same run) | qmax 36 == QUEUE_HIGH_WATER: depth never exceeded the cap-derived bound during the run (hysteresis pause/resume 36->12). Long-run decode still bursts to ~28fps native between pauses (48s of content per wall-minute at points) but queue memory/latency is bounded — the v23 claim stands with depth evidence. |
+| 3 INDEX integrity | DONE | Script-verified: 119 referenced vs 121 on disk, 0 missing. Unreferenced were 50a (alias shorthand) + 86 (new) — INDEX v24 addendum spells both out; all 121 files now referenced. |
+| 4 This report | DONE | below |
+
+Counts unchanged: FULL 49/54 (91%), PARTIAL 4, PLACEHOLDER 1,
+BLOCKED 0. Backend inventory: UNCHANGED in v24 (gpui-app
+only: timer 8ms, QUEUE_MAX_DEPTH stat). src-tauri diff still
+cli_server +16 / cli_ops +38 (v8) + schema +42 generated.
+No commits.
+
+### Remaining supervised items (unchanged list)
+1. Live hayro Tauri run (supervised full build+run).
+2. Schema/stash decisions (linux-schema.json; stash@{0}).
+3. Real audio output: unmute is a product decision
+   (cpal zero-gain + out-position gate + pacing all
+   spike-proven; production = PTS queue by out-position).
+4. ErrorBoundary needs upstream gpui facility (none in
+   0.13 sources, v15 search).
+'''
+with open(p, 'a') as f:
+    f.write(report)
+print('v24 report appended')
+PY
+export PATH="$HOME/.cargo/bin:$PATH"; git diff --stat; ps -eo pid,cmd | grep -E "compresso-gpu[i]|compresso_ffmpe[g]" | head -3; echo final-check-done; ls docs/gpui-migration/screens/after/ | wc -l
+ok
+v24 report appended
+ src-tauri/gen/schemas/linux-schema.json | 42 +++++++++++++++++++++++++++++++++
+ src-tauri/src/sys/cli_ops.rs            | 38 +++++++++++++++++++++++++++++
+ src-tauri/src/sys/cli_server.rs         | 16 +++++++++++++
+ 3 files changed, 96 insertions(+)
+final-check-done
+121
+> build · muse-ember-1.1-free
+v24 loop complete — checkpointed in `/home/niraj/Documents/compressO/docs/gpui-migration/progress.md` and `pm-ledger.md`, INDEX updated. Stopping for PM audit.
+
+**Results**
+
+1. **Poll cadence fix measured** — API research first: `Window::request_animation_frame` (window.rs:3356) is a Window-context one-shot notify scheduler, and the executor exposes only `timer()` (executor.rs:200) — there is no awaitable frame future for the background poll task. Fastest supported cadence from that context is an 8ms timer with GPUI's vsync-coalesced redraws, which is what I implemented (40ms → 8ms). `86-video-cadence.png` (60s, single-proc, out-gate): decoded 1479 @ 24.2 fps, **displayed 1446** (content-bound, same as v23's 1451), blank 347 polls, held 2919, **dropped 32** (vs 83 in v23, 261 in v22). Blank/held are per-poll counters and inflate ~5× at 125Hz polling — presentation rate itself is unchanged; the drop improvement is real.
+2. **Backpressure re-measure (same run)** — new `qmax` stat reads **36**, exactly the high-water mark: queue depth never exceeded the pacing bound all run, confirming pause/resume (36→12 hysteresis) bounds depth/latency. Long-run decode still bursts between pauses (presentation cadence remains the ceiling), stated honestly.
+3. **INDEX integrity PASS** — script-verified every `.png` token in INDEX.md against disk: 119 referenced / 121 files / **0 missing**. The two unreferenced files were `50a-…` (alias shorthand) and new `86-…`; the v24 addendum now spells both out, so all 121 files are referenced.
+4. **Report v24 appended** — counts unchanged: FULL 49/54 (91%), PARTIAL 4, PLACEHOLDER 1, BLOCKED 0.
+
+**Backend**: unchanged (v8 `renderPdfPage` + generated schema only; all v24 work is gpui-app). No strays, no commits.

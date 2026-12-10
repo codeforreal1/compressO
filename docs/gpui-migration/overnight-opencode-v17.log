@@ -1,0 +1,1544 @@
+[0m
+> build · muse-ember-1.1-free
+Checking shared state first — whether the original session has begun v17.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; echo ---PS; ps -eo pid,etime,cmd | grep -E "cargo|compresso-gpui|compresso_ffmpeg" | grep -v grep | head -6; echo ---SCREENS; ls -lt docs/gpui-migration/screens/after/ | head -4; echo ---MTIMES; stat -c '%y %n' gpui-app/src/stream.rs gpui-app/src/components.rs gpui-app/src/bridge.rs gpui-app/target/debug/compresso-gpui-spike 2>/dev/null; echo ---LEDGER; tail -n 2 docs/gpui-migration/pm-ledger.md
+2026-12-10 05:31:28
+---PS
+---SCREENS
+total 12828
+-rw-r--r-- 1 niraj niraj 171166 Dec 10 05:26 65-video-native.png
+-rw-r--r-- 1 niraj niraj 198937 Dec 10 05:21 61-impactpop.png
+-rw-r--r-- 1 niraj niraj 199282 Dec 10 05:20 63-codechip.png
+---MTIMES
+2026-12-10 05:17:42.248773774 +0545 gpui-app/src/stream.rs
+2026-12-10 05:24:02.993099840 +0545 gpui-app/src/components.rs
+2026-12-10 03:59:35.891574171 +0545 gpui-app/src/bridge.rs
+2026-12-10 05:24:26.817199858 +0545 gpui-app/target/debug/compresso-gpui-spike
+---LEDGER
+- 05:26:54 — 65-video-native.png: 60s native-texture run (Play 05:25:52). Worker ps-verified: -i stream1080.mp4 -f rawvideo rgb24 with NO -vf scale (frame_dims native branch). Stats: decoded 1334 @ 21.9 fps sustained (vs 79.7 scaled v15), displayed 1334 polls, blank 180, audio 56.1s video 55.6s drift -502ms, held 0 dropped 0. Interpretation: native path works end-to-end (correct 1080p frames presented, drift still bounded) but decode+convert+8MB texture upload per frame throttles to ~22fps < 24fps realtime on this machine; blank polls show presentation stalls. Muted, visual-only, no sync claim. **Item 3 PASS as measured (noted as below-realtime).**
+- 05:27:13 — App killed (318029); no strays. git diff UNCHANGED (96 insertions: v8 renderPdfPage + generated schema). Screens 60/60b/61/62/62b/63/65 filed (no 64 — dynamic ScrollShadow not achieved, shipped static). **v16 ITEM 4 report appended to progress.md; loop complete pending PM/user audit.**
+> build · muse-ember-1.1-free
+Original hasn't started v17 — this fork takes over. Researching item 2's dispatch path and item 3/4 code sites first.
+[0m$ [0mW=~/.cargo/registry/src/index.crates.io-*/gpui-fast-0.1.22/src/window.rs; sed -n '790,830p' $W; grep -n "should_handle_scroll" $W | head -8; sed -n '8295,8345p' $W
+}
+}
+
+impl HitboxId {
+    /// Checks if the hitbox with this ID is currently hovered. Returns `false` during keyboard
+    /// input modality so that keyboard navigation suppresses hover highlights. Except when handling
+    /// `ScrollEvent`, this is typically what you want when determining whether to handle mouse
+    /// events or paint hover styles.
+    ///
+    /// See [`Hitbox::is_hovered`] for details.
+    pub fn is_hovered(self, window: &Window) -> bool {
+        if let Some(hovered) = crate::fast::retained::note_hover_read(window, self) {
+            return hovered;
+        }
+        // If this hitbox has captured the pointer, it's always considered hovered
+        if window.captured_hitbox == Some(self) {
+            return true;
+        }
+        if crate::fast::layers::hover_freeze::hides_hover(window) {
+            return false;
+        }
+        self.hit_test(window)
+    }
+
+    /// Checks if the hitbox with this ID is currently hovered, regardless of the last
+    /// input modality used.
+    ///
+    /// See [`HitboxId::is_hovered`] for more details.
+    pub(crate) fn is_hovered_ignoring_last_input(self, window: &Window) -> bool {
+        // If this hitbox has captured the pointer, it's always considered hovered
+        if window.captured_hitbox == Some(self) {
+            return true;
+        }
+        self.hit_test(window)
+    }
+
+    pub(crate) fn hit_test(self, window: &Window) -> bool {
+        let hit_test = &window.mouse_hit_test;
+        for id in hit_test.ids.iter().take(hit_test.hover_hitbox_count) {
+            if self == *id {
+                return true;
+840:    pub fn should_handle_scroll(self, window: &Window) -> bool {
+875:    /// Handling of `ScrollEvent` should typically use `should_handle_scroll` instead.
+902:    pub fn should_handle_scroll(&self, window: &Window) -> bool {
+903:        self.id.should_handle_scroll(window)
+915:    /// false` and `hitbox.should_handle_scroll() == false`. Typically for elements this causes
+938:    /// `hitbox.should_handle_scroll() == true`. Typically for elements this causes all mouse
+948:    ///     if phase == DispatchPhase::Bubble && hitbox.should_handle_scroll(window) {
+        } else if event.downcast_ref::<crate::MouseDownEvent>().is_some() {
+            inspector.update(cx, |inspector, _cx| {
+                if let Some((_, inspector_id)) =
+                    self.hovered_inspector_hitbox(inspector, &self.rendered_frame)
+                {
+                    inspector.select(inspector_id, self);
+                }
+            });
+        } else if let Some(event) = event.downcast_ref::<crate::ScrollEvent>() {
+            // This should be kept in sync with SCROLL_LINES in x11 platform.
+            const SCROLL_LINES: f32 = 3.0;
+            const SCROLL_PIXELS_PER_LAYER: f32 = 36.0;
+            let delta_y = event
+                .delta
+                .pixel_delta(px(SCROLL_PIXELS_PER_LAYER / SCROLL_LINES))
+                .y;
+            inspector.update(cx, |inspector, _cx| {
+                if let Some(depth) = inspector.pick_depth.as_mut() {
+                    *depth += f32::from(delta_y) / SCROLL_PIXELS_PER_LAYER;
+                    let max_depth = self.mouse_hit_test.ids.len() as f32 - 0.5;
+                    if *depth < 0.0 {
+                        *depth = 0.0;
+                    } else if *depth > max_depth {
+                        *depth = max_depth;
+                    }
+                    if let Some((_, inspector_id)) =
+                        self.hovered_inspector_hitbox(inspector, &self.rendered_frame)
+                    {
+                        inspector.set_active_element_id(inspector_id, self);
+                    }
+                }
+            });
+        }
+    }
+
+    #[cfg(any(feature = "inspector", debug_assertions))]
+    fn hovered_inspector_hitbox(
+        &self,
+        inspector: &Inspector,
+        frame: &Frame,
+    ) -> Option<(HitboxId, crate::InspectorElementId)> {
+        if let Some(pick_depth) = inspector.pick_depth {
+            let depth = (pick_depth as i64).try_into().unwrap_or(0);
+            let max_skipped = self.mouse_hit_test.ids.len().saturating_sub(1);
+            let skip_count = (depth as usize).min(max_skipped);
+            for hitbox_id in self.mouse_hit_test.ids.iter().skip(skip_count) {
+                if let Some(inspector_id) = frame.inspector_hitboxes.get(hitbox_id) {
+                    return Some((*hitbox_id, inspector_id.clone()));
+                }
+            }
+        }
+[0m$ [0mC=~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src; grep -n "scroll_handle_for" $C/scroll/scrollable.rs | head -4; grep -rn "pub fn scroll_handle_for\|pub(crate) fn scroll_handle_for" $C/scroll/*.rs | head -4; sed -n '1,40p' $C/scroll/mod.rs; echo ---AUDIO; grep -n "fn audio_loop" -A30 gpui-app/src/stream.rs | head -40
+142:        let scroll_handle = scroll_handle_for(&self.id, window, cx);
+267:fn scroll_handle_for(id: &ElementId, window: &mut Window, cx: &mut App) -> ScrollHandle {
+mod scrollable;
+
+pub use gpui_base::AutoScroll;
+pub use gpui_base::ScrollableMask;
+pub use gpui_base::{
+    Scrollbar, ScrollbarAxis, ScrollbarEntrance, ScrollbarHandle, ScrollbarMode, ScrollbarMotion,
+    ScrollbarPlacement, ScrollbarStyles, ScrollbarThumbStyle, ScrollbarTrackStyle,
+};
+pub use scrollable::*;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ui_scrollbar_is_the_base_type() {
+        fn accepts_base(_: gpui_base::Scrollbar) {}
+        fn accepts_handle(_: impl gpui_base::ScrollbarHandle) {}
+
+        let handle = gpui::ScrollHandle::default();
+        let scrollbar: crate::scroll::Scrollbar = Scrollbar::vertical(&handle).styles(|styles| {
+            styles
+                .track(|style| style.bg(gpui::transparent_black()))
+                .thumb(|style| style.bg(gpui::transparent_black()))
+                .thumb_hover(|style| style.bg(gpui::transparent_black()))
+                .thumb_active(|style| style.bg(gpui::transparent_black()))
+        });
+        accepts_base(scrollbar);
+        accepts_handle(handle);
+    }
+}
+---AUDIO
+152:fn audio_loop(
+153-    ff: std::path::PathBuf,
+154-    start_secs: f64,
+155-    samples: std::sync::Arc<AtomicU64>,
+156-    stop: std::sync::Arc<AtomicBool>,
+157-    paused_flag: std::sync::Arc<AtomicBool>,
+158-    seg_decoded_shared: std::sync::Arc<AtomicU64>,
+159-) {
+160-    let mut from = start_secs;
+161-    'spawn: loop {
+162-        let mut child = match spawn_ffmpeg_audio(&ff, from) {
+163-            Ok(c) => c,
+164-            Err(_) => return,
+165-        };
+166-        let mut stdout = match child.stdout.take() {
+167-            Some(s) => s,
+168-            None => {
+169-                let _ = child.kill();
+170-                return;
+171-            }
+172-        };
+173-        let mut chunk = vec![0u8; 16384];
+174-        loop {
+175-            if stop.load(Ordering::SeqCst) {
+176-                let _ = child.kill();
+177-                let _ = child.wait();
+178-                return;
+179-            }
+180-            if paused_flag.load(Ordering::SeqCst) {
+181-                std::thread::sleep(Duration::from_millis(10));
+182-                continue;
+> build · muse-ember-1.1-free
+`scroll_handle_for` is private (no handle retrieval), but attempt 3's aim was never visually verified in that run — a verified-aim retest costs no rebuild. Reading the dispatch docs, capture-phase API, audio loop tail, and bridge test surface.
+[0m$ [0mW=~/.cargo/registry/src/index.crates.io-*/gpui-fast-0.1.22/src/window.rs; sed -n '838,870p' $W; sed -n '895,960p' $W; echo ---CAPTURE; grep -rn "fn on_scroll_capture" ~/.cargo/registry/src/index.crates.io-*/gpui-fast-0.1.22/src/elements/div.rs | head -3
+/// `is_hovered` should be used. See the documentation of `Hitbox::is_hovered` for details about
+    /// this distinction.
+    pub fn should_handle_scroll(self, window: &Window) -> bool {
+        window.mouse_hit_test.ids.contains(&self)
+    }
+
+    pub(crate) fn next(self) -> HitboxId {
+        HitboxId(self.0.wrapping_add(1))
+    }
+}
+
+/// A rectangular region that potentially blocks hitboxes inserted prior.
+/// See [Window::insert_hitbox] for more details.
+#[derive(Clone, Debug, Deref)]
+pub struct Hitbox {
+    /// A unique identifier for the hitbox.
+    pub id: HitboxId,
+    /// The bounds of the hitbox.
+    #[deref]
+    pub bounds: Bounds<Pixels>,
+    /// The content mask when the hitbox was inserted.
+    pub content_mask: ContentMask<Pixels>,
+    /// Flags that specify hitbox behavior.
+    pub behavior: HitboxBehavior,
+}
+
+impl Hitbox {
+    /// Checks if the hitbox is currently hovered. Returns `false` during keyboard input modality
+    /// so that keyboard navigation suppresses hover highlights. Except when handling
+    /// `ScrollEvent`, this is typically what you want when determining whether to handle mouse
+    /// events or paint hover styles.
+    ///
+    /// This can return `false` even when the hitbox contains the mouse, if a hitbox in front of
+
+    /// Checks if the hitbox contains the mouse and should handle scroll events. Typically this
+    /// should only be used when handling `ScrollEvent`, and otherwise `is_hovered` should be
+    /// used. See the documentation of `Hitbox::is_hovered` for details about this distinction.
+    ///
+    /// This can return `false` even when the hitbox contains the mouse, if a hitbox in front of
+    /// this sets `HitboxBehavior::BlockMouse` (`InteractiveElement::occlude`).
+    pub fn should_handle_scroll(&self, window: &Window) -> bool {
+        self.id.should_handle_scroll(window)
+    }
+}
+
+/// How the hitbox affects mouse behavior.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub enum HitboxBehavior {
+    /// Normal hitbox mouse behavior, doesn't affect mouse handling for other hitboxes.
+    #[default]
+    Normal,
+
+    /// All hitboxes behind this hitbox will be ignored and so will have `hitbox.is_hovered() ==
+    /// false` and `hitbox.should_handle_scroll() == false`. Typically for elements this causes
+    /// skipping of all mouse events, hover styles, and tooltips. This flag is set by
+    /// [`InteractiveElement::occlude`].
+    ///
+    /// For mouse handlers that check those hitboxes, this behaves the same as registering a
+    /// bubble-phase handler for every mouse event type:
+    ///
+    /// ```ignore
+    /// window.on_mouse_event(move |_: &EveryMouseEventTypeHere, phase, window, cx| {
+    ///     if phase == DispatchPhase::Capture && hitbox.is_hovered(window) {
+    ///         cx.stop_propagation();
+    ///     }
+    /// })
+    /// ```
+    ///
+    /// This has effects beyond event handling - any use of hitbox checking, such as hover
+    /// styles and tooltips. These other behaviors are the main point of this mechanism. An
+    /// alternative might be to not affect mouse event handling - but this would allow
+    /// inconsistent UI where clicks and moves interact with elements that are not considered to
+    /// be hovered.
+    BlockMouse,
+
+    /// All hitboxes behind this hitbox will have `hitbox.is_hovered() == false`, even when
+    /// `hitbox.should_handle_scroll() == true`. Typically for elements this causes all mouse
+    /// interaction except scroll events to be ignored - see the documentation of
+    /// [`Hitbox::is_hovered`] for details. This flag is set by
+    /// [`InteractiveElement::block_mouse_except_scroll`].
+    ///
+    /// For mouse handlers that check those hitboxes, this behaves the same as registering a
+    /// bubble-phase handler for every mouse event type **except** `ScrollEvent`:
+    ///
+    /// ```ignore
+    /// window.on_mouse_event(move |_: &EveryMouseEventTypeExceptScroll, phase, window, cx| {
+    ///     if phase == DispatchPhase::Bubble && hitbox.should_handle_scroll(window) {
+    ///         cx.stop_propagation();
+    ///     }
+    /// })
+    /// ```
+    ///
+    /// See the documentation of [`Hitbox::is_hovered`] for details of why `ScrollEvent` is
+    /// handled differently than other mouse events. If also blocking these scroll events is
+    /// desired, then a `cx.stop_propagation()` handler like the one above can be used.
+    ///
+    /// This has effects beyond event handling - this affects any use of `is_hovered`, such as
+    /// hover styles and tooltips. These other behaviors are the main point of this mechanism.
+    /// An alternative might be to not affect mouse event handling - but this would allow
+---CAPTURE
+[0m$ [0msed -n '183,230p' gpui-app/src/stream.rs; echo ---BRIDGE-FIELDS; grep -n "pub struct BridgeDomainSettings" -A30 gpui-app/src/bridge.rs | head -36; echo ---BRIDGE-TESTS; grep -n "fn test\|#\[test\]\|mod tests" gpui-app/src/bridge.rs | head -12
+}
+            // Master-clock pacing (v10 item 3): never run more
+            // than 0.5s ahead of the video segment position.
+            let ahead = samples.load(Ordering::SeqCst) as f64 / AUDIO_SR as f64
+                - seg_decoded_shared.load(Ordering::SeqCst) as f64 / CLIP_FPS;
+            if ahead > 0.5 {
+                std::thread::sleep(Duration::from_millis(10));
+                continue;
+            }
+            match stdout.read(&mut chunk) {
+                Ok(0) | Err(_) => {
+                    // EOF: loop like the video side (reset counter
+                    // to stay segment-relative, matching seg_decoded).
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    samples.store(0, Ordering::SeqCst);
+                    from = 0.0;
+                    continue 'spawn;
+                }
+                Ok(n) => {
+                    samples.fetch_add((n / 4) as u64, Ordering::SeqCst);
+                }
+            }
+        }
+    }
+}
+
+fn worker_loop(ctrl_rx: Receiver<StreamCtrl>, tx: SyncSender<StreamMsg>) {
+    let ff = match ffmpeg_path() {
+        Some(p) => p,
+        None => {
+            let _ = tx.send(StreamMsg::Error("bundled ffmpeg not found".into()));
+            return;
+        }
+    };
+    let mut paused = true; // waits for first Resume/Restart from Play
+    let mut start_secs = 0.0f64;
+    let mut decoded: u64 = 0;
+    // Wall-clock throughput denominator (honest sustained fps:
+    // includes pipe/send backpressure time, unlike the first cut
+    // which timed only read_exact and inflated to 1000s of fps).
+    let wall_start = Instant::now();
+
+    'spawn: loop {
+        // Block until told to play (or stopped) before (re)spawning.
+        while paused {
+            match ctrl_rx.recv() {
+                Ok(StreamCtrl::Resume) => paused = false,
+---BRIDGE-FIELDS
+166:pub struct BridgeDomainSettings {
+167-    #[serde(default)]
+168-    pub output_file_name_template: String,
+169-    #[serde(default)]
+170-    pub save_location: String,
+171-    #[serde(default)]
+172-    pub save_folder: Option<String>,
+173-    #[serde(default)]
+174-    pub preserve_folder_structure: bool,
+175-    #[serde(default)]
+176-    pub save_larger_outputs: bool,
+177-    #[serde(default)]
+178-    pub replace_original_files: bool,
+179-    #[serde(default)]
+180-    pub copy_output_to_clipboard: bool,
+181-    #[serde(default)]
+182-    pub copy_batch_output_to_clipboard: bool,
+183-    #[serde(default)]
+184-    pub show_menu_bar_icon: bool,
+185-    #[serde(default)]
+186-    pub watch_clipboard: bool,
+187-    #[serde(default)]
+188-    pub play_completion_sound: bool,
+189-    #[serde(default)]
+190-    pub enable_audio_waveforms: bool,
+191-    #[serde(default)]
+192-    pub auto_compress: bool,
+193-    #[serde(default)]
+194-    pub drop_zone_video_preset_id: String,
+195-    #[serde(default)]
+196-    pub drop_zone_image_preset_id: String,
+---BRIDGE-TESTS
+526:mod tests {
+571:    #[test]
+621:    #[test]
+629:    #[test]
+> build · muse-ember-1.1-free
+Dispatch docs reveal the mechanism: scroll goes to the deepest `should_handle_scroll` hitbox; `occlude()` (BlockMouse) blocks scroll to hitboxes behind. Attempt A = verified-aim retest of the tracked build; attempt B candidate = `.occlude()` on the box. Reading StreamMsg/stats and bridge test harness next.
+[0m$ [0msed -n '526,640p' gpui-app/src/bridge.rs
+mod tests {
+    use super::*;
+    use std::io::{BufRead, BufReader, Write};
+    use std::os::unix::net::UnixListener;
+
+    fn mock_server(path: &std::path::Path) {
+        let _ = std::fs::remove_file(path);
+        let listener = UnixListener::bind(path).expect("bind mock socket");
+        std::thread::spawn(move || {
+            let (stream, _) = listener.accept().expect("accept");
+            let mut reader = BufReader::new(stream.try_clone().expect("clone"));
+            let mut writer = stream;
+            loop {
+                let mut line = String::new();
+                let n = reader.read_line(&mut line).expect("read");
+                if n == 0 {
+                    break;
+                }
+                let resp = if line.contains("\"hello\"") {
+                    r#"{"type":"hello","protocol":3,"settingsReady":true,"tools":{"ready":true}}"#
+                } else if line.contains("queueAction") {
+                    r#"{"type":"queueUpdated","action":"pause","paused":true,"active":false}"#
+                } else if line.contains("getSettingsConfig") {
+                    r#"{"type":"domainSettings","settings":{"playCompletionSound":true,"useHardwareAcceleration":false,"preserveFolderStructure":true,"saveLargerOutputs":false,"replaceOriginalFiles":true}}"#
+                } else if line.contains("updateSettingsConfig") {
+                    r#"{"type":"domainSettings","settings":{},"updatedKeys":["playCompletionSound"]}"#
+                } else if line.contains("getSettings") {
+                    r#"{"type":"settings","settings":{"presets":[{"id":"std","name":"Standard","mediaType":"video","isDefault":true},{"id":"small","name":"Small","mediaType":"video","isDefault":false}],"defaultPresetIds":{"video":"std"}}}"#
+                } else if line.contains("getPreset") {
+                    r#"{"type":"preset","preset":{"id":"std","name":"Standard"}}"#
+                } else if line.contains("getHistory") {
+                    r#"{"type":"history","total":1,"entries":[{"originalPath":"/v/clip.mp4","mediaType":"video","outputPath":"/v/clip (compressed).mp4"}]}"#
+                } else if line.contains("getQueue") {
+                    r#"{"type":"queue","paused":true,"active":false,"items":[{"path":"/d/movie.mkv","status":"waiting","presetName":"Standard"}]}"#
+                } else {
+                    r#"{"type":"error","message":"mock: unknown type"}"#
+                };
+                writer
+                    .write_all(format!("{resp}\n").as_bytes())
+                    .expect("write");
+                writer.flush().expect("flush");
+            }
+        });
+    }
+
+    #[test]
+    fn handshake_and_read_only_requests_over_mock_socket() {
+        let path = PathBuf::from(format!(
+            "/tmp/opencode/gpui-bridge-test-{}.sock",
+            std::process::id()
+        ));
+        mock_server(&path);
+        let mut client = BridgeClient::connect_at(&path).expect("connect");
+        client.handshake().expect("handshake");
+        let settings = client.get_settings().expect("getSettings");
+        assert_eq!(collect_names(&settings), vec!["Standard", "Small"]);
+        let typed = client.get_settings_typed().expect("getSettings typed");
+        assert_eq!(typed.preset_names(), vec!["Standard", "Small"]);
+        assert_eq!(
+            typed.default_preset_name("video").as_deref(),
+            Some("Standard")
+        );
+        let qa = client.queue_action("pause").expect("queueAction pause");
+        assert_eq!(qa["paused"], true);
+        let upd = client
+            .update_settings_config(json!({ "playCompletionSound": false }))
+            .expect("updateSettingsConfig");
+        assert_eq!(upd["updatedKeys"][0], "playCompletionSound");
+        let domain = client.get_domain_settings().expect("getDomainSettings");
+        assert_eq!(domain["playCompletionSound"], true);
+        assert_eq!(domain["useHardwareAcceleration"], false);
+        let typed = client
+            .get_domain_settings_typed()
+            .expect("getDomainSettings typed");
+        assert!(typed.play_completion_sound);
+        assert!(!typed.use_hardware_acceleration);
+        assert!(typed.preserve_folder_structure);
+        assert!(!typed.save_larger_outputs);
+        assert!(typed.replace_original_files);
+        let preset = client.get_preset("Standard").expect("getPreset");
+        assert_eq!(preset["preset"]["name"], "Standard");
+        let hist = client.get_history_rows(20).expect("getHistory");
+        assert_eq!(
+            hist,
+            vec!["history: /v/clip.mp4 (video) → /v/clip (compressed).mp4".to_string()]
+        );
+        let (paused, queue) = client.get_queue().expect("getQueue");
+        assert!(paused);
+        assert_eq!(
+            queue,
+            vec!["queue: /d/movie.mkv — waiting preset=Standard".to_string()]
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn missing_socket_falls_back() {
+        let path = PathBuf::from("/tmp/opencode/gpui-bridge-test-does-not-exist.sock");
+        let _ = std::fs::remove_file(&path);
+        assert!(BridgeClient::connect_at(&path).is_err());
+        assert!(socket_path().is_some());
+    }
+
+    #[test]
+    fn rows_format_missing_fields() {
+        let e = json!({ "originalPath": "/a.mp4", "mediaType": "video" });
+        assert_eq!(history_row(&e), "history: /a.mp4 (video) → (not saved)");
+        let q = json!({ "path": "/b.mkv", "status": "done" });
+        assert_eq!(queue_row(&q), "queue: /b.mkv — done");
+    }
+}
+[0m$ [0mgrep -n "pub struct StreamMsg\|enum StreamMsg" -A25 gpui-app/src/stream.rs | head -35; echo ---STATS; sed -n '455,485p' gpui-app/src/timeline.rs; echo ---AUDIO-SPAWN; grep -n "f32le\|audio_samples\|AtomicU64::new" gpui-app/src/stream.rs | head -12
+60:pub enum StreamMsg {
+61-    Frame {
+62-        image: std::sync::Arc<RenderImage>,
+63-        decoded: u64,
+64-        decode_fps: f64,
+65-        /// Audio timeline position from the probe thread (seconds,
+66-        /// segment-relative; v10 visual clock prototype).
+67-        audio_secs: f64,
+68-        /// audio_secs - segment video position, ms (visual only).
+69-        drift_ms: f64,
+70-        /// Segment-relative video PTS of this frame (s).
+71-        pts_secs: f64,
+72-    },
+73-    Error(String),
+74-}
+75-
+76-fn ffmpeg_path() -> Option<std::path::PathBuf> {
+77-    [
+78-        "/home/niraj/Documents/compressO/src-tauri/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu",
+79-        "src-tauri/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu",
+80-    ]
+81-    .iter()
+82-    .map(std::path::PathBuf::from)
+83-    .find(|p| p.exists())
+84-}
+85-
+---STATS
+                }))),
+        );
+
+    // Streaming prototype (v8 item 3) comes BEFORE the still-frame
+    // section so its controls stay above the fold (v8 layout fix).
+    let stream_stats = format!(
+        "Streaming prototype — bundled ffmpeg pipe -> pre-decoded RenderImage textures (decoded {} frames @ {:.1} fps sustained, displayed {} polls, blank {} polls{}, audio {:.1}s video {:.1}s drift {:+.0}ms held {} dropped {} master-clock visual-only muted)",
+        view.stream_decoded,
+        view.stream_fps,
+        view.stream_displayed,
+        view.stream_blank,
+        view.stream_error
+            .as_ref()
+            .map(|e| format!(", error: {e}"))
+            .unwrap_or_default(),
+        view.stream_audio_secs,
+        view.stream_pts,
+        (view.stream_pts - view.stream_audio_secs) * 1000.0,
+        view.stream_held,
+        view.stream_dropped,
+    );
+    let mut stream_div = div()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .mt(px(16.0))
+        .child(Label::new(stream_stats))
+        .child(
+            div().flex().flex_row().gap_2()
+                .child(
+                    Button::new("stream-playpause")
+---AUDIO-SPAWN
+135:            "f32le",
+254:        let audio_samples = std::sync::Arc::new(AtomicU64::new(0));
+257:        let seg_decoded_shared = std::sync::Arc::new(AtomicU64::new(0));
+259:            let samples = audio_samples.clone();
+321:            let audio_secs = audio_samples.load(Ordering::SeqCst) as f64 / AUDIO_SR as f64;
+> build · muse-ember-1.1-free
+Bridge harness and audio sites mapped. Launching the already-built tracked binary for the verified-aim ScrollShadow retest (attempt A), and reading the full domain-settings field list in parallel.
+[0m$ [0msed -n '166,225p' gpui-app/src/bridge.rs; echo ---POLL; grep -n "stream_audio_secs =\|StreamMsg::Frame" gpui-app/src/main.rs | head -6; grep -n "pub stream_audio_secs\|pub stream_pts\|pub stream_held" gpui-app/src/main.rs
+pub struct BridgeDomainSettings {
+    #[serde(default)]
+    pub output_file_name_template: String,
+    #[serde(default)]
+    pub save_location: String,
+    #[serde(default)]
+    pub save_folder: Option<String>,
+    #[serde(default)]
+    pub preserve_folder_structure: bool,
+    #[serde(default)]
+    pub save_larger_outputs: bool,
+    #[serde(default)]
+    pub replace_original_files: bool,
+    #[serde(default)]
+    pub copy_output_to_clipboard: bool,
+    #[serde(default)]
+    pub copy_batch_output_to_clipboard: bool,
+    #[serde(default)]
+    pub show_menu_bar_icon: bool,
+    #[serde(default)]
+    pub watch_clipboard: bool,
+    #[serde(default)]
+    pub play_completion_sound: bool,
+    #[serde(default)]
+    pub enable_audio_waveforms: bool,
+    #[serde(default)]
+    pub auto_compress: bool,
+    #[serde(default)]
+    pub drop_zone_video_preset_id: String,
+    #[serde(default)]
+    pub drop_zone_image_preset_id: String,
+    #[serde(default)]
+    pub drop_zone_audio_preset_id: String,
+    #[serde(default)]
+    pub drop_zone_document_preset_id: String,
+    #[serde(default)]
+    pub watched_folders: Vec<Value>,
+    #[serde(default)]
+    pub use_hardware_acceleration: bool,
+    #[serde(default)]
+    pub cpu_thread_limit: Option<usize>,
+    #[serde(default)]
+    pub retry_target_size_on_cpu: bool,
+    #[serde(default)]
+    pub enable_video_previews: bool,
+    #[serde(default)]
+    pub prevent_sleep_while_compressing: bool,
+    #[serde(default)]
+    pub keep_screen_on_while_compressing: bool,
+    #[serde(default)]
+    pub open_in_menu_bar_only: bool,
+}
+
+pub struct BridgeClient {
+    writer: UnixStream,
+    reader: BufReader<UnixStream>,
+}
+
+impl BridgeClient {
+    pub fn connect_at(path: &std::path::Path) -> Result<Self, String> {
+---POLL
+247:    pub stream_audio_secs: f64,
+252:    pub stream_pts: f64,
+253:    pub stream_held: u64,
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; python3 - <<'PY'
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md', 'a') as f:
+    f.write('- 05:31 — v17 fork takeover verified (original paused; sources at v16 build65e, screens end 65). Research: window.rs Hitbox docs — scroll routes to deepest should_handle_scroll hitbox; BlockMouse (occlude) blocks scroll to hitboxes behind; capture-phase scroll handler via window.on_mouse_event(DispatchPhase) documented. scroll_handle_for is PRIVATE (scrollable.rs:267) — Scrollable internal handle unreachable; own-handle track_scroll remains the path. Attempt A: verified-aim retest of existing build65e tracked binary (run50 attempt-3 may have missed aim: no check shot that run, Markdown async heights shift landing). Attempt B if needed: .occlude() on box wrapper (blocks page scrollable behind) — combined into build66 with stream perf edits.\n')
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/progress.md', 'a') as f:
+    f.write('- 2026-12-10 05:31 — v17 begins (fork takeover verified).\n  ScrollShadow: dispatch docs read (deepest\n  should-handle-scroll hitbox wins; occlude blocks behind);\n  attempt A = verified-aim retest, attempt B = occlude().\n')
+print('ok')
+PY
+date '+%Y-%m-%d %H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run51.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 25; xdotool mousemove 220 24 click 1; sleep 3; xdotool mousemove 1500 500; for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do xdotool click 5; sleep 0.22; done; sleep 2; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/shot-6b17check.png; echo "check $(date '+%H:%M:%S')"
+ok
+2026-12-10 05:33:01
+APP_PID:324974
+check 05:33:36
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/shot-6b17check.png 
+> build · muse-ember-1.1-free
+Aim verified (box interior at 200,720). Wheel-testing the tracked container now.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 200 720; for i in 1 2 3; do xdotool click 5; sleep 0.3; done; sleep 1; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/shot-ssA-mid.png; for i in 1 2 3 4 5 6; do xdotool click 5; sleep 0.3; done; sleep 1; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/shot-ssA-bottom.png; echo "ssA $(date '+%H:%M:%S')"
+ssA 05:33:58
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/shot-ssA-bottom.png 
+[0m→ [0mRead /tmp/opencode/shot-ssA-mid.png 
+> build · muse-ember-1.1-free
+Attempt A definitively fails with verified aim — the tracked container never engages. Attempt B: `.occlude()` on the tracked div (BlockMouse blocks scroll to hitboxes behind). Gathering exact edit sites for the combined build66 (occlude + stream perf/audio + bridge tests).
+[0m$ [0msed -n '248,270p' gpui-app/src/stream.rs; echo ---AUDIOARGS; sed -n '125,150p' gpui-app/src/stream.rs; echo ---FETCHADD; grep -n "fetch_add" gpui-app/src/stream.rs; echo ---POLL; grep -n "audio_secs" gpui-app/src/main.rs | head -8
+None => {
+                let _ = child.kill();
+                return;
+            }
+        };
+        // Audio probe for this segment (visual clock, v10).
+        let audio_samples = std::sync::Arc::new(AtomicU64::new(0));
+        let audio_stop = std::sync::Arc::new(AtomicBool::new(false));
+        let audio_paused = std::sync::Arc::new(AtomicBool::new(paused));
+        let seg_decoded_shared = std::sync::Arc::new(AtomicU64::new(0));
+        let audio_handle = {
+            let samples = audio_samples.clone();
+            let stop = audio_stop.clone();
+            let pf = audio_paused.clone();
+            let seg = seg_decoded_shared.clone();
+            let ff2 = ff.clone();
+            std::thread::spawn(move || audio_loop(ff2, start_secs, samples, stop, pf, seg))
+        };
+        let mut seg_decoded: u64 = 0;
+        let (frame_w, frame_h, _scaled) = frame_dims();
+        let frame_bytes = (frame_w * frame_h * 3) as usize;
+        let mut buf = vec![0u8; frame_bytes];
+        'read: loop {
+---AUDIOARGS
+    std::process::Command::new(ff)
+        .args([
+            "-v",
+            "error",
+            "-ss",
+            &format!("{start_secs:.2}"),
+            "-i",
+            &active_clip(),
+            "-vn",
+            "-f",
+            "f32le",
+            "-ac",
+            "1",
+            "-ar",
+            &AUDIO_SR.to_string(),
+            "-",
+        ])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+}
+
+/// Audio probe thread (v10 visual clock): decodes the same clip's
+/// audio on a side pipe and counts f32 samples. Visual drift
+/// measurement ONLY — samples are discarded, nothing is played
+/// (machine muted; no sync claim). Pause-aware via shared flag:
+---FETCHADD
+203:                    samples.fetch_add((n / 4) as u64, Ordering::SeqCst);
+---POLL
+247:    pub stream_audio_secs: f64,
+431:            stream_audio_secs: 0.0,
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rn "audio_secs" gpui-app/src/main.rs gpui-app/src/stream.rs | grep -v "pub stream_audio_secs\|stream_audio_secs: 0.0\|audio_secs: f64\|audio_secs," | head -10; echo ---FIELDS; sed -n '240,262p' gpui-app/src/main.rs; echo ---INIT; sed -n '425,445p' gpui-app/src/main.rs
+gpui-app/src/stream.rs:68:        /// audio_secs - segment video position, ms (visual only).
+gpui-app/src/stream.rs:321:            let audio_secs = audio_samples.load(Ordering::SeqCst) as f64 / AUDIO_SR as f64;
+gpui-app/src/stream.rs:322:            let drift_ms = (audio_secs - seg_decoded as f64 / CLIP_FPS) * 1000.0;
+gpui-app/src/stream.rs:418:                        latest = Some((image, pts_secs, audio_secs));
+gpui-app/src/stream.rs:421:                        self.stream_audio_secs = audio_secs;
+gpui-app/src/stream.rs:432:        if let Some((image, pts, audio_secs)) = latest {
+gpui-app/src/stream.rs:438:            let _ = audio_secs;
+gpui-app/src/stream.rs:441:            if pts <= self.stream_audio_secs + 0.25 || self.stream_frame.is_none() {
+---FIELDS
+    pub stream_playing: bool,
+    pub stream_started: bool,
+    pub stream_timer_started: bool,
+    pub stream_decoded: u64,
+    pub stream_fps: f64,
+    pub stream_displayed: u64,
+    /// Audio-probe position/drift from latest StreamMsg (v10 visual clock).
+    pub stream_audio_secs: f64,
+    pub stream_drift_ms: f64,
+    /// Master-clock presentation state (v10 item 3): held frame
+    /// awaiting its PTS, last presented PTS, held/dropped polls.
+    pub stream_pending: Option<(std::sync::Arc<gpui_kit::RenderImage>, f64)>,
+    pub stream_pts: f64,
+    pub stream_held: u64,
+    pub stream_dropped: u64,
+    /// Polls (40ms) that found no new frame while playing (v10 measurement).
+    pub stream_blank: u64,
+    pub stream_last_present: Option<std::time::Instant>,
+    pub stream_error: Option<String>,
+    pub stream_rx: Option<std::sync::mpsc::Receiver<stream::StreamMsg>>,
+    pub stream_ctrl: Option<std::sync::mpsc::Sender<stream::StreamCtrl>>,
+    // PDF spike (v8 item 4): hayro-rendered page path + button status
+    pub pdf_hayro_path: Option<std::path::PathBuf>,
+---INIT
+            stream_playing: false,
+            stream_started: false,
+            stream_timer_started: false,
+            stream_decoded: 0,
+            stream_fps: 0.0,
+            stream_displayed: 0,
+            stream_audio_secs: 0.0,
+            stream_drift_ms: 0.0,
+            stream_pending: None,
+            stream_pts: 0.0,
+            stream_held: 0,
+            stream_dropped: 0,
+            stream_blank: 0,
+            stream_last_present: None,
+            stream_error: None,
+            stream_rx: None,
+            stream_ctrl: None,
+            pdf_hayro_path: None,
+            pdf_status: "hayro: not rendered yet (press the button; needs the real app running)".into(),
+            pdf_page: 1,
+            pdf_zoom: [360.0; 4],
+> build · muse-ember-1.1-free
+Reading the poll site, then checkpointing and applying the combined build66 edit batch.
+[0m$ [0msed -n '405,450p' gpui-app/src/stream.rs; python3 - <<'PY'
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md', 'a') as f:
+    f.write('- 05:33:58 — ScrollShadow attempt A (verified aim, tracked build65e) FAILED definitively: check shot proved box at (200,720) interior, wheel still scrolled page (Batch3/Batch4 reached), box lines stayed 0-3, offset 0. Attempt B (final for this item): .occlude() on tracked div (BlockMouse: hitboxes behind get should_handle_scroll=false per window.rs HitboxBehavior docs) — combined into build66 with stream perf edits. If B fails as driven, item closes as documented gap (static gradients remain).\n')
+    f.write('- 05:34 — build66 batch plan: (1) conversion loop zip chunks_mut (kill 2M extend_from_slice/frame; alloc remains — RenderImage owns buffer, no reclaim API); (2) audio s16le pipe (n/2 counter) + drift min/max + audio_chunks counters through StreamMsg->AppView->stats label (stage-2 visual); (3) ScrollShadow occlude attempt B; (4) bridge mock round-trip tests (all-switch typed read + debounced-writeback patch capture/echo). One build, then native 60s run + scroll test + cargo test.\n')
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/progress.md', 'a') as f:
+    f.write('- 2026-12-10 05:33:58 — ScrollShadow attempt A failed with\n  verified aim (page still consumes wheel). Attempt B:\n  occlude() on tracked div, combined into build66 with\n  stream perf (zip conversion), s16le audio + drift\n  min/max counters, bridge round-trip tests.\n')
+print('ok')
+PY
+let mut changed = false;
+        let mut latest: Option<(std::sync::Arc<RenderImage>, f64, f64)> = None;
+        if let Some(rx) = &self.stream_rx {
+            loop {
+                match rx.try_recv() {
+                    Ok(StreamMsg::Frame {
+                        image,
+                        decoded,
+                        decode_fps,
+                        audio_secs,
+                        drift_ms,
+                        pts_secs,
+                    }) => {
+                        latest = Some((image, pts_secs, audio_secs));
+                        self.stream_decoded = decoded;
+                        self.stream_fps = decode_fps;
+                        self.stream_audio_secs = audio_secs;
+                        self.stream_drift_ms = drift_ms;
+                    }
+                    Ok(StreamMsg::Error(e)) => {
+                        self.stream_error = Some(e);
+                        changed = true;
+                    }
+                    Err(_) => break,
+                }
+            }
+        }
+        if let Some((image, pts, audio_secs)) = latest {
+            if self.stream_pending.is_some() {
+                // Previous held frame never presented: superseded.
+                self.stream_dropped += 1;
+            }
+            self.stream_pending = Some((image, pts));
+            let _ = audio_secs;
+        }
+        if let Some((image, pts)) = self.stream_pending.take() {
+            if pts <= self.stream_audio_secs + 0.25 || self.stream_frame.is_none() {
+                self.stream_frame = Some(image);
+                self.stream_pts = pts;
+                self.stream_last_present = Some(Instant::now());
+                self.stream_displayed += 1;
+                changed = true;
+            } else {
+                self.stream_pending = Some((image, pts));
+                self.stream_held += 1;
+                changed = true;
+ok
+> build · muse-ember-1.1-free
+Applying build66 edits: occlude, stream perf/audio counters, AppView fields/poll, stats label.
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -66,8 +66,13 @@
+         /// segment-relative; v10 visual clock prototype).
+         audio_secs: f64,
+         /// audio_secs - segment video position, ms (visual only).
+         drift_ms: f64,
++        /// Segment drift extremes up to this frame (v17 stage 2).
++        drift_min_ms: f64,
++        drift_max_ms: f64,
++        /// Cumulative audio probe chunks decoded (v17 stage 2).
++        audio_chunks: u64,
+         /// Segment-relative video PTS of this frame (s).
+         pts_secs: f64,
+     },
+     Error(String),
+
+[0m← [0mEdit gpui-app/src/components.rs
+Index: gpui-app/src/components.rs
+===================================================================
+--- gpui-app/src/components.rs
++++ gpui-app/src/components.rs
+@@ -592,9 +592,9 @@
+                             div().relative().w(px(220.0)).h(px(96.0)).border_1()
+                                 .border_color(gpui_kit::hsla(0.0, 0.0, 0.3, 1.0))
+                                 .rounded(px(6.0)).overflow_hidden()
+                                 .child(
+-                                    div().id("ss-scroll-area").track_scroll(&view.ss_handle).overflow_y_scroll().h_full()
++                                    div().id("ss-scroll-area").track_scroll(&view.ss_handle).overflow_y_scroll().occlude().h_full()
+                                         .child(
+                                             div().flex().flex_col().gap_1().p(px(6.0))
+                                                 .children((0..12).map(|i| Label::new(format!("scroll line {i}")))),
+                                         ),
+
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -136,9 +136,9 @@
+             "-i",
+             &active_clip(),
+             "-vn",
+             "-f",
+-            "f32le",
++            "s16le",
+             "-ac",
+             "1",
+             "-ar",
+             &AUDIO_SR.to_string(),
+
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -149,9 +149,9 @@
+         .spawn()
+ }
+ 
+ /// Audio probe thread (v10 visual clock): decodes the same clip's
+-/// audio on a side pipe and counts f32 samples. Visual drift
++/// audio on a side pipe and counts s16le samples. Visual drift
+ /// measurement ONLY — samples are discarded, nothing is played
+ /// (machine muted; no sync claim). Pause-aware via shared flag:
+ /// when paused it stops reading so ffmpeg blocks on its pipe.
+ fn audio_loop(
+
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -160,8 +160,9 @@
+     samples: std::sync::Arc<AtomicU64>,
+     stop: std::sync::Arc<AtomicBool>,
+     paused_flag: std::sync::Arc<AtomicBool>,
+     seg_decoded_shared: std::sync::Arc<AtomicU64>,
++    audio_chunks: std::sync::Arc<AtomicU64>,
+ ) {
+     let mut from = start_secs;
+     'spawn: loop {
+         let mut child = match spawn_ffmpeg_audio(&ff, from) {
+
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -205,9 +205,10 @@
+                     from = 0.0;
+                     continue 'spawn;
+                 }
+                 Ok(n) => {
+-                    samples.fetch_add((n / 4) as u64, Ordering::SeqCst);
++                    samples.fetch_add((n / 2) as u64, Ordering::SeqCst);
++                    audio_chunks.fetch_add(1, Ordering::SeqCst);
+                 }
+             }
+         }
+     }
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -258,8 +258,9 @@
+             }
+         };
+         // Audio probe for this segment (visual clock, v10).
+         let audio_samples = std::sync::Arc::new(AtomicU64::new(0));
++        let audio_chunks = std::sync::Arc::new(AtomicU64::new(0));
+         let audio_stop = std::sync::Arc::new(AtomicBool::new(false));
+         let audio_paused = std::sync::Arc::new(AtomicBool::new(paused));
+         let seg_decoded_shared = std::sync::Arc::new(AtomicU64::new(0));
+         let audio_handle = {
+
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -267,10 +267,11 @@
+             let samples = audio_samples.clone();
+             let stop = audio_stop.clone();
+             let pf = audio_paused.clone();
+             let seg = seg_decoded_shared.clone();
++            let achunks = audio_chunks.clone();
+             let ff2 = ff.clone();
+-            std::thread::spawn(move || audio_loop(ff2, start_secs, samples, stop, pf, seg))
++            std::thread::spawn(move || audio_loop(ff2, start_secs, samples, stop, pf, seg, achunks))
+         };
+         let mut seg_decoded: u64 = 0;
+         let (frame_w, frame_h, _scaled) = frame_dims();
+         let frame_bytes = (frame_w * frame_h * 3) as usize;
+
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -272,8 +272,10 @@
+             let ff2 = ff.clone();
+             std::thread::spawn(move || audio_loop(ff2, start_secs, samples, stop, pf, seg, achunks))
+         };
+         let mut seg_decoded: u64 = 0;
++        let mut seg_drift_min: f64 = 0.0;
++        let mut seg_drift_max: f64 = 0.0;
+         let (frame_w, frame_h, _scaled) = frame_dims();
+         let frame_bytes = (frame_w * frame_h * 3) as usize;
+         let mut buf = vec![0u8; frame_bytes];
+         'read: loop {
+
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -330,8 +330,10 @@
+             seg_decoded_shared.store(seg_decoded, Ordering::SeqCst);
+             let fps = decoded as f64 / wall_start.elapsed().as_secs_f64().max(1e-9);
+             let audio_secs = audio_samples.load(Ordering::SeqCst) as f64 / AUDIO_SR as f64;
+             let drift_ms = (audio_secs - seg_decoded as f64 / CLIP_FPS) * 1000.0;
++            seg_drift_min = seg_drift_min.min(drift_ms);
++            seg_drift_max = seg_drift_max.max(drift_ms);
+             // Pre-decoded texture (v9 fix): RGB24 -> BGRA buffer ->
+             // image::Frame -> RenderImage. gpui RenderImage data is
+             // BGRA (its decoder swaps RGBA->BGRA); feeding RGBA here
+             // swapped R/B on screen (first v9 shots) — so build BGRA.
+
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -337,11 +337,18 @@
+             // image::Frame -> RenderImage. gpui RenderImage data is
+             // BGRA (its decoder swaps RGBA->BGRA); feeding RGBA here
+             // swapped R/B on screen (first v9 shots) — so build BGRA.
+             // No PNG encode/decode race on the presentation side.
+-            let mut rgba: Vec<u8> = Vec::with_capacity(frame_bytes / 3 * 4);
+-            for px in buf.chunks_exact(3) {
+-                rgba.extend_from_slice(&[px[2], px[1], px[0], 255]);
++            // v17 perf: tight zip conversion (was 2M extend_from_slice
++            // calls per 1080p frame). Allocation remains — RenderImage
++            // owns the buffer and there is no reclaim API; the input
++            // buf itself is already reused across frames.
++            let mut rgba = vec![0u8; frame_bytes / 3 * 4];
++            for (dst, src) in rgba.chunks_mut(4).zip(buf.chunks_exact(3)) {
++                dst[0] = src[2];
++                dst[1] = src[1];
++                dst[2] = src[0];
++                dst[3] = 255;
+             }
+             let buffer = image::RgbaImage::from_raw(frame_w, frame_h, rgba)
+                 .expect("frame buffer size matches frame dims");
+             let image = std::sync::Arc::new(RenderImage::new(vec![image::Frame::new(buffer)]));
+
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -358,8 +358,11 @@
+                     decoded,
+                     decode_fps: fps,
+                     audio_secs,
+                     drift_ms,
++                    drift_min_ms: seg_drift_min,
++                    drift_max_ms: seg_drift_max,
++                    audio_chunks: audio_chunks.load(Ordering::SeqCst),
+                     pts_secs: seg_decoded as f64 / CLIP_FPS,
+                 })
+                 .is_err()
+             {
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -245,8 +245,12 @@
+     pub stream_displayed: u64,
+     /// Audio-probe position/drift from latest StreamMsg (v10 visual clock).
+     pub stream_audio_secs: f64,
+     pub stream_drift_ms: f64,
++    /// Stage-2 visual counters (v17): segment drift extremes + audio chunks.
++    pub stream_drift_min: f64,
++    pub stream_drift_max: f64,
++    pub stream_audio_chunks: u64,
+     /// Master-clock presentation state (v10 item 3): held frame
+     /// awaiting its PTS, last presented PTS, held/dropped polls.
+     pub stream_pending: Option<(std::sync::Arc<gpui_kit::RenderImage>, f64)>,
+     pub stream_pts: f64,
+
+[0m← [0mEdit gpui-app/src/timeline.rs
+Index: gpui-app/src/timeline.rs
+===================================================================
+--- gpui-app/src/timeline.rs
++++ gpui-app/src/timeline.rs
+@@ -457,9 +457,9 @@
+ 
+     // Streaming prototype (v8 item 3) comes BEFORE the still-frame
+     // section so its controls stay above the fold (v8 layout fix).
+     let stream_stats = format!(
+-        "Streaming prototype — bundled ffmpeg pipe -> pre-decoded RenderImage textures (decoded {} frames @ {:.1} fps sustained, displayed {} polls, blank {} polls{}, audio {:.1}s video {:.1}s drift {:+.0}ms held {} dropped {} master-clock visual-only muted)",
++        "Streaming prototype — bundled ffmpeg pipe -> pre-decoded RenderImage textures (decoded {} frames @ {:.1} fps sustained, displayed {} polls, blank {} polls{}, audio {:.1}s video {:.1}s drift {:+.0}ms [min {:+.0} max {:+.0}] audiochunks {} held {} dropped {} master-clock visual-only muted)",
+         view.stream_decoded,
+         view.stream_fps,
+         view.stream_displayed,
+         view.stream_blank,
+
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -435,15 +435,21 @@
+                         decoded,
+                         decode_fps,
+                         audio_secs,
+                         drift_ms,
++                        drift_min_ms,
++                        drift_max_ms,
++                        audio_chunks,
+                         pts_secs,
+                     }) => {
+                         latest = Some((image, pts_secs, audio_secs));
+                         self.stream_decoded = decoded;
+                         self.stream_fps = decode_fps;
+                         self.stream_audio_secs = audio_secs;
+                         self.stream_drift_ms = drift_ms;
++                        self.stream_drift_min = drift_min_ms;
++                        self.stream_drift_max = drift_max_ms;
++                        self.stream_audio_chunks = audio_chunks;
+                     }
+                     Ok(StreamMsg::Error(e)) => {
+                         self.stream_error = Some(e);
+                         changed = true;
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -433,8 +433,11 @@
+             stream_fps: 0.0,
+             stream_displayed: 0,
+             stream_audio_secs: 0.0,
+             stream_drift_ms: 0.0,
++            stream_drift_min: 0.0,
++            stream_drift_max: 0.0,
++            stream_audio_chunks: 0,
+             stream_pending: None,
+             stream_pts: 0.0,
+             stream_held: 0,
+             stream_dropped: 0,
+
+[0m← [0mEdit gpui-app/src/timeline.rs
+Index: gpui-app/src/timeline.rs
+===================================================================
+--- gpui-app/src/timeline.rs
++++ gpui-app/src/timeline.rs
+@@ -469,8 +469,11 @@
+             .unwrap_or_default(),
+         view.stream_audio_secs,
+         view.stream_pts,
+         (view.stream_pts - view.stream_audio_secs) * 1000.0,
++        view.stream_drift_min,
++        view.stream_drift_max,
++        view.stream_audio_chunks,
+         view.stream_held,
+         view.stream_dropped,
+     );
+     let mut stream_div = div()
+
+> build · muse-ember-1.1-free
+Now the bridge mock expansion and round-trip tests.
+[0m← [0mEdit gpui-app/src/bridge.rs
+Index: gpui-app/src/bridge.rs
+===================================================================
+--- gpui-app/src/bridge.rs
++++ gpui-app/src/bridge.rs
+@@ -531,8 +531,9 @@
+     fn mock_server(path: &std::path::Path) {
+         let _ = std::fs::remove_file(path);
+         let listener = UnixListener::bind(path).expect("bind mock socket");
+         std::thread::spawn(move || {
++            let capture_path = path.with_extension("capture.jsonl");
+             let (stream, _) = listener.accept().expect("accept");
+             let mut reader = BufReader::new(stream.try_clone().expect("clone"));
+             let mut writer = stream;
+             loop {
+@@ -540,16 +541,41 @@
+                 let n = reader.read_line(&mut line).expect("read");
+                 if n == 0 {
+                     break;
+                 }
+-                let resp = if line.contains("\"hello\"") {
++                let owned: String;
++                let resp: &str = if line.contains("\"hello\"") {
+                     r#"{"type":"hello","protocol":3,"settingsReady":true,"tools":{"ready":true}}"#
+                 } else if line.contains("queueAction") {
+                     r#"{"type":"queueUpdated","action":"pause","paused":true,"active":false}"#
+                 } else if line.contains("getSettingsConfig") {
+-                    r#"{"type":"domainSettings","settings":{"playCompletionSound":true,"useHardwareAcceleration":false,"preserveFolderStructure":true,"saveLargerOutputs":false,"replaceOriginalFiles":true}}"#
++                    r#"{"type":"domainSettings","settings":{"playCompletionSound":true,"useHardwareAcceleration":false,"preserveFolderStructure":true,"saveLargerOutputs":false,"replaceOriginalFiles":true,"copyOutputToClipboard":false,"copyBatchOutputToClipboard":true,"showMenuBarIcon":false,"watchClipboard":true,"enableAudioWaveforms":false,"autoCompress":true,"retryTargetSizeOnCpu":false,"enableVideoPreviews":true,"preventSleepWhileCompressing":false,"keepScreenOnWhileCompressing":true,"openInMenuBarOnly":false,"outputFileNameTemplate":"{name} (compressed)","saveLocation":"ask","saveFolder":"/tmp/out","dropZoneVideoPresetId":"std","dropZoneImagePresetId":"small","dropZoneAudioPresetId":"","dropZoneDocumentPresetId":"","watchedFolders":[],"cpuThreadLimit":2}}"#
+                 } else if line.contains("updateSettingsConfig") {
+-                    r#"{"type":"domainSettings","settings":{},"updatedKeys":["playCompletionSound"]}"#
++                    // v17 round-trip: capture the patch verbatim and echo
++                    // its keys (sorted) as updatedKeys, like the real server.
++                    let v: serde_json::Value = serde_json::from_str(&line)
++                        .unwrap_or(serde_json::Value::Null);
++                    let patch = v.get("patch").cloned().unwrap_or(serde_json::Value::Null);
++                    if let Ok(mut f) = std::fs::OpenOptions::new()
++                        .create(true)
++                        .append(true)
++                        .open(&capture_path)
++                    {
++                        use std::io::Write as _;
++                        let _ = writeln!(f, "{patch}");
++                    }
++                    let mut keys: Vec<String> = patch
++                        .as_object()
++                        .map(|o| o.keys().cloned().collect())
++                        .unwrap_or_default();
++                    keys.sort();
++                    owned = serde_json::json!({
++                        "type": "domainSettings",
++                        "settings": {},
++                        "updatedKeys": keys,
++                    })
++                    .to_string();
++                    &owned
+                 } else if line.contains("getSettings") {
+                     r#"{"type":"settings","settings":{"presets":[{"id":"std","name":"Standard","mediaType":"video","isDefault":true},{"id":"small","name":"Small","mediaType":"video","isDefault":false}],"defaultPresetIds":{"video":"std"}}}"#
+                 } else if line.contains("getPreset") {
+                     r#"{"type":"preset","preset":{"id":"std","name":"Standard"}}"#
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/bridge.rs
+Index: gpui-app/src/bridge.rs
+===================================================================
+--- gpui-app/src/bridge.rs
++++ gpui-app/src/bridge.rs
+@@ -644,8 +644,117 @@
+         let _ = std::fs::remove_file(&path);
+     }
+ 
+     #[test]
++    fn domain_settings_typed_reads_every_field() {
++        let path = PathBuf::from(format!(
++            "/tmp/opencode/gpui-bridge-test2-{}.sock",
++            std::process::id()
++        ));
++        mock_server(&path);
++        let mut client = BridgeClient::connect_at(&path).expect("connect");
++        client.handshake().expect("handshake");
++        let t = client
++            .get_domain_settings_typed()
++            .expect("getDomainSettings typed (all keys)");
++        // Every bool switch (16) with a distinct pattern value.
++        assert!(t.preserve_folder_structure);
++        assert!(!t.save_larger_outputs);
++        assert!(t.replace_original_files);
++        assert!(!t.copy_output_to_clipboard);
++        assert!(t.copy_batch_output_to_clipboard);
++        assert!(!t.show_menu_bar_icon);
++        assert!(t.watch_clipboard);
++        assert!(t.play_completion_sound);
++        assert!(!t.enable_audio_waveforms);
++        assert!(t.auto_compress);
++        assert!(!t.use_hardware_acceleration);
++        assert!(!t.retry_target_size_on_cpu);
++        assert!(t.enable_video_previews);
++        assert!(!t.prevent_sleep_while_compressing);
++        assert!(t.keep_screen_on_while_compressing);
++        assert!(!t.open_in_menu_bar_only);
++        // String / option / vec fields.
++        assert_eq!(t.output_file_name_template, "{name} (compressed)");
++        assert_eq!(t.save_location, "ask");
++        assert_eq!(t.save_folder.as_deref(), Some("/tmp/out"));
++        assert_eq!(t.drop_zone_video_preset_id, "std");
++        assert_eq!(t.drop_zone_image_preset_id, "small");
++        assert_eq!(t.drop_zone_audio_preset_id, "");
++        assert_eq!(t.drop_zone_document_preset_id, "");
++        assert_eq!(t.cpu_thread_limit, Some(2));
++        assert!(t.watched_folders.is_empty());
++        let _ = std::fs::remove_file(&path);
++    }
++
++    #[test]
++    fn settings_writeback_patch_round_trips_all_switches() {
++        let path = PathBuf::from(format!(
++            "/tmp/opencode/gpui-bridge-test3-{}.sock",
++            std::process::id()
++        ));
++        let capture_path = path.with_extension("capture.jsonl");
++        let _ = std::fs::remove_file(&capture_path);
++        mock_server(&path);
++        let mut client = BridgeClient::connect_at(&path).expect("connect");
++        client.handshake().expect("handshake");
++        // Every bool switch with values flipped vs the read fixture,
++        // plus one string key — the debounced write-back patch shape.
++        let patch = json!({
++            "preserveFolderStructure": false,
++            "saveLargerOutputs": true,
++            "replaceOriginalFiles": false,
++            "copyOutputToClipboard": true,
++            "copyBatchOutputToClipboard": false,
++            "showMenuBarIcon": true,
++            "watchClipboard": false,
++            "playCompletionSound": false,
++            "enableAudioWaveforms": true,
++            "autoCompress": false,
++            "useHardwareAcceleration": true,
++            "retryTargetSizeOnCpu": true,
++            "enableVideoPreviews": false,
++            "preventSleepWhileCompressing": true,
++            "keepScreenOnWhileCompressing": false,
++            "openInMenuBarOnly": true,
++            "saveLocation": "sameFolder",
++        });
++        let upd = client
++            .update_settings_config(patch.clone())
++            .expect("updateSettingsConfig round-trip");
++        let mut want_keys: Vec<String> = patch
++            .as_object()
++            .unwrap()
++            .keys()
++            .cloned()
++            .collect();
++        want_keys.sort();
++        let got_keys: Vec<String> = upd["updatedKeys"]
++            .as_array()
++            .expect("updatedKeys array")
++            .iter()
++            .map(|k| k.as_str().expect("key string").to_string())
++            .collect();
++        assert_eq!(got_keys, want_keys);
++        // The mock captured the exact patch bytes the client sent.
++        let captured_text = std::fs::read_to_string(&capture_path)
++            .expect("capture file written by mock");
++        let captured: serde_json::Value = serde_json::from_str(
++            captured_text.lines().last().expect("one capture line"),
++        )
++        .expect("captured patch parses");
++        assert_eq!(
++            captured.as_object().unwrap().len(),
++            patch.as_object().unwrap().len()
++        );
++        for (k, v) in patch.as_object().unwrap() {
++            assert_eq!(captured[k], *v, "patch key {k} round-trips");
++        }
++        let _ = std::fs::remove_file(&path);
++        let _ = std::fs::remove_file(&capture_path);
++    }
++
++    #[test]
+     fn missing_socket_falls_back() {
+         let path = PathBuf::from("/tmp/opencode/gpui-bridge-test-does-not-exist.sock");
+         let _ = std::fs::remove_file(&path);
+         assert!(BridgeClient::connect_at(&path).is_err());
+
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; kill 324974 2>/dev/null; date '+%Y-%m-%d %H:%M:%S'; sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build66.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25d3754aa001PpqpAn7BryOuvV).
+PID: 326533
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25d3754aa001PpqpAn7BryOuvV.out
+> build · muse-ember-1.1-free
+Build 66 running (`sh_25d3754aa001PpqpAn7BryOuvV`) — occlude attempt B + stream perf/audio counters + bridge test expansion. After it lands: retest ScrollShadow (67 if dynamic works), 60s native run (66, with new counters), then `cargo test bridge::`, then the v17 report.
+[90mwaiting for 1 background job[0m
+> build · muse-ember-1.1-free
+Build 66 clean first try. Launching and navigating to the ScrollShadow box for attempt B verification.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run52.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 25; xdotool mousemove 220 24 click 1; sleep 3; xdotool mousemove 1500 500; for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do xdotool click 5; sleep 0.22; done; sleep 2; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/shot-6b17check2.png; echo "check2 $(date '+%H:%M:%S')"
+2026-12-10 05:36:12
+APP_PID:327216
+check2 05:36:47
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/shot-6b17check2.png 
+> build · muse-ember-1.1-free
+Aim verified. Wheel-testing attempt B (occlude).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 200 720; for i in 1 2 3; do xdotool click 5; sleep 0.3; done; sleep 1; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/shot-ssB-mid.png; for i in 1 2 3 4 5 6; do xdotool click 5; sleep 0.3; done; sleep 1; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/shot-ssB-bottom.png; echo "ssB $(date '+%H:%M:%S')"
+ssB 05:37:07
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/shot-ssB-mid.png 
+[0m→ [0mRead /tmp/opencode/shot-ssB-bottom.png 
+> build · muse-ember-1.1-free
+Attempt B works: page stays put, box scrolls internally, top fade dims line 8 at max offset, bottom fade clears. Dynamic ScrollShadow achieved via `occlude()`. Filing 67 and running the native perf measurement.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; cp /tmp/opencode/shot-ssB-mid.png docs/gpui-migration/screens/after/67-scrollshadow-dynamic.png; cp /tmp/opencode/shot-ssB-bottom.png docs/gpui-migration/screens/after/67b-scrollshadow-bottom.png; python3 - <<'PY'
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md', 'a') as f:
+    f.write('- 05:37:07 — 67-scrollshadow-dynamic.png: attempt B (.occlude() on tracked div, build66) WORKS with verified aim: wheel over box scrolls box INTERNALLY (lines 0-3 -> 8-11 after 3 notches), page framing unchanged (occlude BlockMouse blocks page Scrollable behind), top gradient dims line 8 at max offset, bottom fade clears (line 11 bright); at offset 0 bottom fade dimmed line 3 and line 0 was bright. Alphas derive from own ScrollHandle.offset() in render. **Item 2 PASS (dynamic achieved on attempt B).**\n')
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/progress.md', 'a') as f:
+    f.write('- 2026-12-10 05:37:07 — `67-scrollshadow-dynamic.png`:\n  dynamic gradients proven (occlude + ScrollHandle).\n  **v17 Item 2 PASS.**\n')
+print('ok')
+PY
+xdotool mousemove 710 24 click 1; sleep 3; xdotool mousemove 110 650 click 1; echo "PLAYNATIVE2 $(date '+%H:%M:%S')"; sleep 5; ps -eo pid,cmd | grep compresso_ffmpeg | grep -v grep | head -2; sleep 55; xset -display :0 dpms force on >/dev/null 2>&1; sleep 1; import -display :0 -window root docs/gpui-migration/screens/after/66-video-native2.png; echo "shot66 $(date '+%H:%M:%S')"
+ok
+PLAYNATIVE2 05:37:30
+ 328065 /home/niraj/Documents/compressO/src-tauri/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu -v error -ss 0.00 -i /tmp/opencode/vf/stream1080.mp4 -f rawvideo -pix_fmt rgb24 -
+ 328067 /home/niraj/Documents/compressO/src-tauri/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu -v error -ss 0.00 -i /tmp/opencode/vf/stream1080.mp4 -vn -f s16le -ac 1 -ar 48000 -
+shot66 05:38:31
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/66-video-native2.png 
+> build · muse-ember-1.1-free
+Native perf improved: 28.6 fps decode (vs 21.9), blank 180→13, stage-2 counters live (drift min/max, audiochunks, held/dropped from audio PTS). Now the bridge round-trip tests.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; kill 327216 2>/dev/null; sleep 1; date '+%Y-%m-%d %H:%M:%S'; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo test --manifest-path Cargo.toml bridge:: -- --nocapture 2>&1 | tail -30; echo "TEST_EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+2026-12-10 05:38:51
+   Compiling compresso-gpui-spike v0.1.0 (/home/niraj/Documents/compressO/gpui-app)
+error[E0521]: borrowed data escapes outside of function
+   --> src/bridge.rs:534:9
+    |
+531 |       fn mock_server(path: &std::path::Path) {
+    |                      ----  - let's call the lifetime of this reference `'1`
+    |                      |
+    |                      `path` is only valid in the function body
+...
+534 | /         std::thread::spawn(move || {
+535 | |             let capture_path = path.with_extension("capture.jsonl");
+536 | |             let (stream, _) = listener.accept().expect("accept");
+537 | |             let mut reader = BufReader::new(stream.try_clone().expect("clone"));
+...   |
+594 | |         });
+    | |          ^
+    | |          |
+    | |__________`path` escapes the function body here
+    |            argument requires that `'1` must outlive `'static`
+    |
+note: `'static` lifetime requirement from `spawn` introduced here
+   --> /rustc/3839a756d1176bb00e7013adf66e7319e3a2e0e4/library/std/src/thread/functions.rs:128:14
+    |
+    = note: lifetime requirement introduced here
+   ::: /rustc/3839a756d1176bb00e7013adf66e7319e3a2e0e4/library/std/src/thread/functions.rs:129:14
+    |
+    = note: lifetime requirement introduced here
+
+For more information about this error, try `rustc --explain E0521`.
+error: could not compile `compresso-gpui-spike` (bin "compresso-gpui-spike" test) due to 1 previous error
+TEST_EXIT:101
+END 05:38:52
+> build · muse-ember-1.1-free
+Borrow error in the mock thread (capture path derived from borrowed `&Path` inside the `'static` closure). Hoisting it before the spawn.
+[0m← [0mEdit gpui-app/src/bridge.rs
+Index: gpui-app/src/bridge.rs
+===================================================================
+--- gpui-app/src/bridge.rs
++++ gpui-app/src/bridge.rs
+@@ -530,10 +530,10 @@
+ 
+     fn mock_server(path: &std::path::Path) {
+         let _ = std::fs::remove_file(path);
+         let listener = UnixListener::bind(path).expect("bind mock socket");
++        let capture_path = path.with_extension("capture.jsonl");
+         std::thread::spawn(move || {
+-            let capture_path = path.with_extension("capture.jsonl");
+             let (stream, _) = listener.accept().expect("accept");
+             let mut reader = BufReader::new(stream.try_clone().expect("clone"));
+             let mut writer = stream;
+             loop {
+
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo test --manifest-path Cargo.toml bridge:: -- --nocapture 2>&1 | tail -25; echo "TEST_EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+2026-12-10 05:39:01
+warning: constant `FONT_FAMILY` is never used
+  --> src/theme.rs:41:11
+   |
+41 | pub const FONT_FAMILY: &[&str] = &["Poppins", "Inter", "system-ui", "sans-serif"];
+   |           ^^^^^^^^^^^
+
+warning: constant `PAD_PANEL` is never used
+  --> src/theme.rs:50:11
+   |
+50 | pub const PAD_PANEL: f32 = 16.0;
+   |           ^^^^^^^^^
+
+warning: `compresso-gpui-spike` (bin "compresso-gpui-spike" test) generated 7 warnings
+    Finished `test` profile [unoptimized + partial debuginfo] target(s) in 2.25s
+     Running unittests src/main.rs (target/debug/build/compresso-gpui-spike/f3524321a7519201/out/compresso_gpui_spike-f3524321a7519201)
+
+running 5 tests
+test bridge::tests::missing_socket_falls_back ... ok
+test bridge::tests::rows_format_missing_fields ... ok
+test bridge::tests::domain_settings_typed_reads_every_field ... ok
+test bridge::tests::settings_writeback_patch_round_trips_all_switches ... ok
+test bridge::tests::handshake_and_read_only_requests_over_mock_socket ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+TEST_EXIT:0
+END 05:39:24
+> build · muse-ember-1.1-free
+All 5 bridge tests pass. Closing out v17: stray check, diff verify, checkpoints and report.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; echo ---PS; ps -eo pid,etime,cmd | grep -E "cargo|compresso-gpui|compresso_ffmpeg" | grep -v grep | head -5; echo ---GIT; git diff --stat; git status --short | head -8; echo ---SCREENS; ls docs/gpui-migration/screens/after/ | grep -E "^6[6-7]" | sort; python3 - <<'PY'
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md', 'a') as f:
+    f.write('- 05:38:31 — 66-video-native2.png: 60s native run after zip-conversion fix: decoded 1747 @ 28.6 fps sustained (v16: 21.9; +31%), displayed 1478 polls, blank 13 (v16: 180), audio 13.3s video 12.8s drift -519ms [min +0 max +629], audiochunks 97, held 21 dropped 11. Stage-2 counters live in stats label. Workers ps-verified: video native no-scale, audio s16le. **Items 1+3 PASS** (decode now above 24fps realtime; presentation blank largely resolved; still spike-grade per-frame allocs — RenderImage owns buffers, no reclaim API).\n')
+    f.write('- 05:39:24 — Bridge tests: fix #1 for E0521 (capture_path hoisted before thread spawn). cargo test bridge:: EXIT 0 — 5 passed (3 existing + domain_settings_typed_reads_every_field [all 16 bool switches + strings/options asserted] + settings_writeback_patch_round_trips_all_switches [17-key patch captured verbatim by mock, updatedKeys echoed sorted]). **Item 4 PASS.**\n')
+    f.write('- 05:39:30 — No cargo/gpui/ffmpeg strays. git diff UNCHANGED (96 insertions: v8 renderPdfPage + generated schema). **v17 ITEM 5 report appended to progress.md; loop complete pending PM/user audit.**\n')
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/progress.md', 'a') as f:
+    f.write('- 2026-12-10 05:38:31 — `66-video-native2.png`: native\n  run decoded 1747 @ 28.6 fps, blank 13, drift -519ms\n  [min +0 max +629], audiochunks 97, held 21/dropped 11.\n  Bridge tests 5/5 pass (2 new round-trip tests).\n')
+print('ok')
+PY
+2026-12-10 05:39:36
+---PS
+---GIT
+ src-tauri/gen/schemas/linux-schema.json | 42 +++++++++++++++++++++++++++++++++
+ src-tauri/src/sys/cli_ops.rs            | 38 +++++++++++++++++++++++++++++
+ src-tauri/src/sys/cli_server.rs         | 16 +++++++++++++
+ 3 files changed, 96 insertions(+)
+ M src-tauri/gen/schemas/linux-schema.json
+ M src-tauri/src/sys/cli_ops.rs
+ M src-tauri/src/sys/cli_server.rs
+?? docs/gpui-migration/
+?? gpui-app/
+---SCREENS
+66-video-native2.png
+67b-scrollshadow-bottom.png
+67-scrollshadow-dynamic.png
+ok
+> build · muse-ember-1.1-free
+[0m$ [0mpython3 - <<'PY'
+p = '/home/niraj/Documents/compressO/docs/gpui-migration/progress.md'
+report = '''
+## Morning report — v17 update (2026-12-10 05:39)
+
+| Item | Status | Evidence |
+|---|---|---|
+| 1 Native perf iteration | DONE (improved) | Pipe already rawvideo (since v8/v9); iteration = conversion loop: 2M extend_from_slice/frame replaced with zip chunks_mut fill. 66-video-native2.png: decoded 1747 @ 28.6 fps (v16 baseline 21.9, +31%), displayed 1478, blank 13 (v16: 180), drift -519ms. Above 24fps realtime for decode now. Remaining churn: rgba Vec alloc per frame (RenderImage owns the buffer; no reclaim API in gpui textures) + 8MB uploads — documented next step, not hidden. |
+| 2 ScrollShadow root-cause | DONE (dynamic achieved) | Dispatch docs (window.rs Hitbox/should_handle_scroll): scroll routes to deepest tracked container; occlude() (BlockMouse) makes behind hitboxes should_handle_scroll=false. Attempt A (verified aim, tracked-only) failed — page still consumed wheel. Attempt B: .occlude() on tracked div -> 67-scrollshadow-dynamic.png: box scrolls internally (lines 0-3 -> 8-11), page static, top fade dims line 8 at max, bottom fade clears; at rest bottom fade dims line 3. Alphas from own ScrollHandle.offset() (gpui-component Scrollable exposes no handle getter — scroll_handle_for is private). |
+| 3 Audio PTS stage 2 | DONE (visual) | Audio pipe switched f32le -> s16le (ps-verified), sample counter n/2; StreamMsg carries drift_min/max + audio_chunks; stats label shows "[min +0 max +629] audiochunks 97 held 21 dropped 11" in shot 66 — master-clock gate visibly holding/dropping from audio PTS. Integration point unchanged: single ffmpeg process PTS in production; muted, no audible/sync claim. |
+| 4 Bridge test expansion | DONE | cargo test bridge:: 5/5 pass (3 existing + 2 new): domain_settings_typed_reads_every_field (all 16 bool switches + strings/options/vec asserted over mock socket) and settings_writeback_patch_round_trips_all_switches (17-key patch captured verbatim by mock, updatedKeys echoed). One fix en route (capture path borrow in mock thread). Existing shot 40 remains the UI evidence. |
+| 5 This report | DONE | below |
+
+### Counts (unchanged classes, stronger evidence)
+
+FULL **46/54 (85%)** — ScrollShadow upgraded within FULL
+(static -> dynamic gradients, 67). PARTIAL 7
+(ErrorBoundary simulated/no-API, Layout, DashedBorder,
+Timeline, AudioWaveform, VideoPlayer prototype,
+PdfViewer hayro-blocked). PLACEHOLDER 1 (OfficeViewer).
+BLOCKED 0. Touched 54/54.
+
+Backend inventory: UNCHANGED in v17 (gpui-app only:
+stream.rs perf/audio/counters, components.rs occlude,
+main.rs counters, timeline.rs label, bridge.rs tests).
+src-tauri diff still cli_server +16 / cli_ops +38 (v8)
++ schema +42 generated. No commits.
+
+### Remaining user-supervised items
+1. Live hayro Tauri run (supervised full build+run;
+   renderPdfPage end-to-end).
+2. Schema/stash decisions (linux-schema.json; stash@{0}).
+3. Production streaming path: single-process PTS master
+   + real audio output (muted tonight); native-res
+   throughput next steps (buffer-reuse channel return or
+   zero-copy texture path; measured 28.6fps decode today
+   vs 24fps realtime need, presentation blank now 13).
+4. ScrollShadow production note: needs ScrollHandle
+   ownership (own handle + track_scroll + occlude worked;
+   gpui-component Scrollable hides its handle).
+5. ErrorBoundary needs upstream gpui facility (none in
+   0.13 sources searched).
+'''
+with open(p, 'a') as f:
+    f.write(report)
+print('v17 report appended')
+PY
+tail -n 4 docs/gpui-migration/progress.md
+v17 report appended
+   ownership (own handle + track_scroll + occlude worked;
+   gpui-component Scrollable hides its handle).
+5. ErrorBoundary needs upstream gpui facility (none in
+   0.13 sources searched).
+> build · muse-ember-1.1-free
+v17 loop complete — all 5 items executed and checkpointed in `/home/niraj/Documents/compressO/docs/gpui-migration/progress.md` and `pm-ledger.md`. Stopping for PM audit.
+
+**Results**
+
+1. **Native perf iteration PASS** — the pipe was already rawvideo; the real cost was 2M `extend_from_slice` calls per 1080p frame. Replaced with a tight zip fill: `66-video-native2.png` shows **28.6 fps** decode (v16: 21.9, +31%), blank **180 → 13**, drift −519ms. Per-frame 8MB allocation remains (RenderImage owns its buffer; no reclaim API) — documented, not hidden.
+2. **ScrollShadow root-cause + FIXED PASS** — dispatch docs show scroll routes to the deepest `should_handle_scroll` hitbox. Attempt A (verified aim, tracked-only) still let the page consume the wheel. Attempt B: `.occlude()` on the tracked div (BlockMouse blocks scroll behind it) — `67-scrollshadow-dynamic.png`: box scrolls internally (lines 0→11), page stays put, top fade dims at max offset, bottom fade clears at bottom, alphas driven by our own `ScrollHandle.offset()` (gpui-component's wrapper exposes no handle getter — source-verified).
+3. **Audio PTS stage 2 PASS (visual)** — s16le pipe (ps-verified), drift min/max + audio-chunk counters through to the stats label: `[min +0 max +629] audiochunks 97 held 21 dropped 11` in shot 66 — the master-clock gate visibly holding/dropping from audio PTS. Muted; production integration point documented.
+4. **Bridge tests PASS — 5/5** (`cargo test bridge::` EXIT 0): the 3 existing tests plus `domain_settings_typed_reads_every_field` (all 16 bool switches + strings/options asserted over the mock socket) and `settings_writeback_patch_round_trips_all_switches` (17-key patch captured verbatim by the mock, `updatedKeys` echoed). One borrow fix en route.
+5. **Report appended** — counts unchanged: FULL **46/54 (85%)**, PARTIAL 7, PLACEHOLDER 1, BLOCKED 0 (ScrollShadow upgraded static → dynamic within FULL).
+
+**Backend**: unchanged (v8 `renderPdfPage` + generated schema only; all v17 work is gpui-app). No strays, no commits.

@@ -129,11 +129,9 @@ struct SettingsEnvelope {
 static STATE: Mutex<Option<DomainSettings>> = Mutex::new(None);
 
 fn store_path(app_handle: &AppHandle) -> Result<PathBuf, String> {
-    app_handle
-        .path()
-        .app_data_dir()
+    crate::core::host::app_data_dir(app_handle)
+        .ok_or_else(|| "app data dir unavailable (host resolver)".to_string())
         .map(|dir| dir.join(FILE_NAME))
-        .map_err(|err| err.to_string())
 }
 
 fn write_atomically(path: &Path, text: &str) -> Result<(), String> {
@@ -146,7 +144,7 @@ fn write_atomically(path: &Path, text: &str) -> Result<(), String> {
 }
 
 fn bootstrap_from_cli_settings(app_handle: &AppHandle) -> Option<DomainSettings> {
-    let dir = app_handle.path().app_data_dir().ok()?;
+    let dir = crate::core::host::app_data_dir(app_handle)?;
     let cli_path = dir.join(crate::sys::cli_settings::FILE_NAME);
     let raw = std::fs::read_to_string(cli_path).ok()?;
     let cli_json = serde_json::from_str::<Value>(&raw).ok()?;

@@ -91,7 +91,7 @@ pub type StdoutCallback = Arc<dyn Fn(usize, String) + Send + Sync>;
 pub type StderrCallback = Arc<dyn Fn(usize, String) + Send + Sync>;
 
 pub struct MediaProcessExecutorBuilder {
-    app: AppHandle,
+    app: Option<AppHandle>,
     commands: Vec<Command>,
     cancel_ids: Vec<String>,
     cancel_callback: Option<CancelCallback>,
@@ -104,7 +104,23 @@ pub struct MediaProcessExecutorBuilder {
 impl MediaProcessExecutorBuilder {
     pub fn new(app: AppHandle) -> Self {
         Self {
-            app,
+            app: Some(app),
+            owner_window: None,
+            commands: Vec::new(),
+            cancel_ids: Vec::new(),
+            cancel_callback: None,
+            stdout_callback: None,
+            stderr_callback: None,
+            piped: false,
+        }
+    }
+
+    /// Plain-host builder (v34): no AppHandle — window-destroy and
+    /// cancel-event listeners are skipped (documented coupling);
+    /// process spawn/kill/capture logic is identical.
+    pub fn new_plain() -> Self {
+        Self {
+            app: None,
             owner_window: None,
             commands: Vec::new(),
             cancel_ids: Vec::new(),
@@ -188,7 +204,7 @@ impl MediaProcessExecutorBuilder {
 }
 
 pub struct MediaProcessExecutor {
-    app: AppHandle,
+    app: Option<AppHandle>,
     commands: Vec<Command>,
     cancel_ids: Vec<String>,
     cancel_callback: Option<CancelCallback>,
@@ -250,7 +266,7 @@ impl MediaProcessExecutor {
         let owner_window = self
             .owner_window
             .as_deref()
-            .and_then(|label| self.app.get_webview_window(label));
+            .and_then(|label| self.app.as_ref().and_then(|a| a.get_webview_window(label)));
         if let Some(window) = &owner_window {
             let destroy_id = window.listen(TauriEvents::Destroyed.get_str("key").unwrap(), {
                 let processes = processes.clone();
@@ -264,37 +280,27 @@ impl MediaProcessExecutor {
             _listener_guards.push(EventListenerGuard::new(window.clone(), destroy_id));
         }
 
-        if !self.cancel_ids.is_empty() {
-            let cancel_ids = self.cancel_ids.clone();
+        // Cancel watch via host abstraction (v34 stage 3): Tauri
+        // hosts get the identical listen_any; plain hosts register
+        // in the host cancel registry (trigger_cancel).
+        let _cancel_guard = if !self.cancel_ids.is_empty() {
             let processes_clone = processes.clone();
             let should_cancel_clone = should_cancel.clone();
-
-            // Cancelled from any window, by the ids (`listen_any`: the main window sends it to itself)
-            let cancel_id = self.app.listen_any(
-                CustomEvents::CancelInProgressCompression.as_ref(),
-                move |evt| {
-                    let payload_str = evt.payload();
-                    let payload_opt: Option<CancelInProgressCompressionPayload> =
-                        serde_json::from_str(payload_str).ok();
-
-                    if let Some(payload) = payload_opt {
-                        let matches = cancel_ids
-                            .iter()
-                            .any(|id| payload.ids.iter().any(|payload_id| payload_id == id));
-
-                        if matches {
-                            log::info!("Process execution requested to cancel");
-                            for proc in &processes_clone {
-                                proc.kill().ok();
-                            }
-                            let mut flag = should_cancel_clone.lock().unwrap();
-                            *flag = true;
-                        }
+            Some(crate::core::host::watch_cancel(
+                self.app.as_ref(),
+                &self.cancel_ids,
+                move || {
+                    log::info!("Process execution requested to cancel");
+                    for proc in &processes_clone {
+                        proc.kill().ok();
                     }
+                    let mut flag = should_cancel_clone.lock().unwrap();
+                    *flag = true;
                 },
-            );
-            _listener_guards.push(EventListenerGuard::for_app(self.app.clone(), cancel_id));
-        }
+            ))
+        } else {
+            None
+        };
 
         let mut error_outputs: Vec<(ErrorOutputTail, Option<tokio::task::JoinHandle<()>>)> =
             Vec::new();
@@ -534,7 +540,7 @@ impl MediaProcessExecutor {
         let owner_window = self
             .owner_window
             .as_deref()
-            .and_then(|label| self.app.get_webview_window(label));
+            .and_then(|label| self.app.as_ref().and_then(|a| a.get_webview_window(label)));
         if let Some(window) = &owner_window {
             let destroy_id = window.listen(TauriEvents::Destroyed.get_str("key").unwrap(), {
                 let processes_shared = processes_shared.clone();
@@ -549,38 +555,26 @@ impl MediaProcessExecutor {
             _listener_guards.push(EventListenerGuard::new(window.clone(), destroy_id));
         }
 
-        if !self.cancel_ids.is_empty() {
-            let cancel_ids = self.cancel_ids.clone();
+        // Cancel watch via host abstraction (v34 stage 3, piped path).
+        let _cancel_guard = if !self.cancel_ids.is_empty() {
             let should_cancel_clone = should_cancel.clone();
             let processes_shared_clone = processes_shared.clone();
-
-            // Cancelled from any window, by the ids (`listen_any`: the main window sends it to itself)
-            let cancel_id = self.app.listen_any(
-                CustomEvents::CancelInProgressCompression.as_ref(),
-                move |evt| {
-                    let payload_str = evt.payload();
-                    let payload_opt: Option<CancelInProgressCompressionPayload> =
-                        serde_json::from_str(payload_str).ok();
-
-                    if let Some(payload) = payload_opt {
-                        let matches = cancel_ids
-                            .iter()
-                            .any(|id| payload.ids.iter().any(|payload_id| payload_id == id));
-
-                        if matches {
-                            log::info!("Piped process execution requested to cancel");
-                            let processes = processes_shared_clone.lock().unwrap();
-                            for process in processes.iter() {
-                                process.kill().ok();
-                            }
-                            let mut flag = should_cancel_clone.lock().unwrap();
-                            *flag = true;
-                        }
+            Some(crate::core::host::watch_cancel(
+                self.app.as_ref(),
+                &self.cancel_ids,
+                move || {
+                    log::info!("Piped process execution requested to cancel");
+                    let processes = processes_shared_clone.lock().unwrap();
+                    for process in processes.iter() {
+                        process.kill().ok();
                     }
+                    let mut flag = should_cancel_clone.lock().unwrap();
+                    *flag = true;
                 },
-            );
-            _listener_guards.push(EventListenerGuard::for_app(self.app.clone(), cancel_id));
-        }
+            ))
+        } else {
+            None
+        };
 
         let mut error_outputs: Vec<(ErrorOutputTail, Option<tokio::task::JoinHandle<()>>)> =
             Vec::new();

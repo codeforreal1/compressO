@@ -1,0 +1,411 @@
+[0m
+> build · muse-ember-1.1-free
+v38 received. Checking current shared state first (fork may share work with the original), then executing items 1–3 in order with gates.
+[0m$ [0mdate '+%H:%M:%S'; tail -4 docs/gpui-migration/pm-ledger.md; echo ---; tail -3 docs/gpui-migration/progress.md; echo ---; ls -la /tmp/opencode/compresso-gpui-pkg/ 2>/dev/null | head -5; ls docs/gpui-migration/screens/after/ | grep -E "^9[23]-" ; ps -eo pid,etime,cmd | grep -E 'compress[O] --background|compresso-gpui-spike|dpkg' | grep -v grep | head -5; ls gpui-app/*.json gpui-app/Cargo.toml 2>/dev/null; grep -E "^version|name" gpui-app/Cargo.toml | head -4; cat gpui-app/nsh.json 2>/dev/null | head -20
+13:11:27
+- 13:10 — v37 E DONE: gpui cargo test 5/5; backend make rust.check EXIT 0; cargo gc test plain 5/5; release rebuilt fresh (EXIT 0) + pkg-test copy refreshed; final-*.png refreshed for main/components/settings/queue/timeline/pdf (final-video/final-office unchanged surfaces, kept); INDEX 0-missing verified (162 after + 32 before-real, header count updated, v32/v36/v37 + before-real sections added); HANDOVER.md v37-E update prepended; git boundary re-verified (src/ zero diff incl routeTree.gen.ts, 23 backend files additive, stash@{0} untouched, no commits). Proceeding F final report, then stop for user decisions.
+- 13:11 — v37 F DONE: Report v37 appended to progress.md (B audio 23.9fps/+240ms, C packaging pkg-test 4/4 + PACKAGING.md, D 16 locales zh-CN+es live, E tests/checks/INDEX/HANDOVER green, boundary verified). Session live processes stopped (pkg backend/holders); user compresso mcp untouched. Backlog exhausted — stopping for user decisions: cutover, real-audio unmute, schema/stash, ErrorBoundary facility, OfficeViewer converter.
+
+- 13:10 — PM LIGHT CHECK RELAUNCH: v37 continuous backlog COMPLETE (B audio 89, C packaging 90+PACKAGING.md, D i18n 91 16 locales, E consolidation tests 5/5 final shots, F report; INDEX 162+32). Worker stopped clean. Per 2-min rule PM immediately relaunched v38 (deb package build+extract-launch test -> live multipage hayro pages 1-3 -> sweep#3/INDEX/report). No idle wait for 15m audit.
+---
+
+Live processes from this session were stopped after the report;
+the user's compresso mcp process was never touched.
+---
+92-live-import.png
+93-live-progress.png
+gpui-app/Cargo.toml
+name = "compresso-gpui-spike"
+version = "0.1.0"
+name = "compresso-gpui-spike"
+# features on pinned stable 1.95.0. Feature names verified in the local
+> build · muse-ember-1.1-free
+No v38 work started yet — safe to execute here. Checkpointing start, then assembling the deb tree.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> docs/gpui-migration/pm-ledger.md <<'EOF'
+- 13:11 — v38 relaunch received + read (fork session; shared-state check: no v38 work started, no live backend/spike processes, user mcp untouched). Item 1 deb build: gpui-app/nsh.json does not exist -> Version from gpui-app/Cargo.toml (0.1.0). Assembling /tmp/opencode/compresso-gpui-pkg/ from fresh release binary (13:07 build) + 10 sidecars.
+EOF
+cat >> docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 13:11 — v38 item 1 start: deb package assembly in /tmp/opencode/compresso-gpui-pkg/ (no install). Version source: gpui-app/Cargo.toml 0.1.0 (no nsh.json in gpui-app).
+EOF
+which dpkg-deb; ls -lh gpui-app/target/release/compresso-gpui-spike; python3 -c "import json;d=json.load(open('package.json'));print('author:',d.get('author'));print('name:',d.get('name'),'version:',d.get('version'))"; python3 -c "import json;d=json.load(open('src-tauri/tauri.conf.json'));b=d.get('bundle',{});print('publisher:',b.get('publisher'));print('identifier:',d.get('identifier'))"; ls src-tauri/icons/ | head -20
+13:11:34
+/usr/bin/dpkg-deb
+-rwxr-xr-x 2 niraj niraj 73M Dec 10 13:07 gpui-app/target/release/compresso-gpui-spike
+author: {'name': 'Code For Real', 'url': 'https://www.threads.net/@codeforreal'}
+name: compresso version: 5.0.0
+publisher: None
+identifier: com.compresso.app
+128x128@2x.png
+128x128.png
+32x32.png
+64x64.png
+android
+icon.icns
+icon.ico
+icon.png
+ios
+Square107x107Logo.png
+Square142x142Logo.png
+Square150x150Logo.png
+Square284x284Logo.png
+Square30x30Logo.png
+Square310x310Logo.png
+Square44x44Logo.png
+Square71x71Logo.png
+Square89x89Logo.png
+StoreLogo.png
+tray.png
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; rm -rf /tmp/opencode/compresso-gpui-pkg /tmp/opencode/compresso-gpui_0.1.0_amd64.deb; mkdir -p /tmp/opencode/compresso-gpui-pkg/DEBIAN /tmp/opencode/compresso-gpui-pkg/usr/bin /tmp/opencode/compresso-gpui-pkg/usr/share/applications /tmp/opencode/compresso-gpui-pkg/usr/share/pixmaps /tmp/opencode/compresso-gpui-pkg/usr/share/icons/hicolor/128x128/apps; cp gpui-app/target/release/compresso-gpui-spike /tmp/opencode/compresso-gpui-pkg/usr/bin/compresso-gpui; cp src-tauri/bin/*-x86_64-unknown-linux-gnu /tmp/opencode/compresso-gpui-pkg/usr/bin/; cp src-tauri/icons/icon.png /tmp/opencode/compresso-gpui-pkg/usr/share/pixmaps/compresso-gpui.png; cp src-tauri/icons/128x128.png /tmp/opencode/compresso-gpui-pkg/usr/share/icons/hicolor/128x128/apps/compresso-gpui.png; cat > /tmp/opencode/compresso-gpui-pkg/usr/share/applications/compresso-gpui.desktop <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=CompressO
+GenericName=Media Compressor
+Comment=Compress video, image, audio and PDF files
+Exec=compresso-gpui
+Icon=compresso-gpui
+Categories=Graphics;AudioVideo;Utility;
+Terminal=false
+EOF
+SIZE_KB=$(du -sk /tmp/opencode/compresso-gpui-pkg/usr | cut -f1); cat > /tmp/opencode/compresso-gpui-pkg/DEBIAN/control <<EOF
+Package: compresso-gpui
+Version: 0.1.0
+Architecture: amd64
+Maintainer: Code For Real
+Section: utils
+Priority: optional
+Installed-Size: $SIZE_KB
+Description: CompressO — native GPUI build (migration evaluation package)
+ Compress video, image, audio and PDF files with bundled FFmpeg,
+ gifski, pngquant, jpegoptim and JPEG XL/HEIF codecs. This package
+ is an evaluation build of the GPUI migration spike; it talks to
+ the CompressO backend over the local CLI bridge socket.
+EOF
+ls -lh /tmp/opencode/compresso-gpui-pkg/usr/bin/ | head -13; file /tmp/opencode/compresso-gpui-pkg/usr/share/pixmaps/compresso-gpui.png; cat /tmp/opencode/compresso-gpui-pkg/DEBIAN/control
+total 275M
+-rwxr-xr-x 1 niraj niraj 7.4M Dec 10 13:11 compresso_cjxl-x86_64-unknown-linux-gnu
+-rwxr-xr-x 1 niraj niraj 4.7M Dec 10 13:11 compresso_djxl-x86_64-unknown-linux-gnu
+-rwxr-xr-x 1 niraj niraj  82M Dec 10 13:11 compresso_ffmpeg-x86_64-unknown-linux-gnu
+-rwxr-xr-x 1 niraj niraj  81M Dec 10 13:11 compresso_ffprobe-x86_64-unknown-linux-gnu
+-rwxr-xr-x 1 niraj niraj 1.1M Dec 10 13:11 compresso_gifski-x86_64-unknown-linux-gnu
+-rwxr-xr-x 1 niraj niraj  73M Dec 10 13:11 compresso-gpui
+-rwxr-xr-x 1 niraj niraj  11M Dec 10 13:11 compresso_heif-dec-x86_64-unknown-linux-gnu
+-rwxr-xr-x 1 niraj niraj  11M Dec 10 13:11 compresso_heif-enc-x86_64-unknown-linux-gnu
+-rwxr-xr-x 1 niraj niraj 884K Dec 10 13:11 compresso_jpegoptim-x86_64-unknown-linux-gnu
+-rwxr-xr-x 1 niraj niraj 2.3M Dec 10 13:11 compresso_jxlinfo-x86_64-unknown-linux-gnu
+-rwxr-xr-x 1 niraj niraj 1.4M Dec 10 13:11 compresso_pngquant-x86_64-unknown-linux-gnu
+/tmp/opencode/compresso-gpui-pkg/usr/share/pixmaps/compresso-gpui.png: PNG image data, 512 x 512, 8-bit/color RGBA, non-interlaced
+Package: compresso-gpui
+Version: 0.1.0
+Architecture: amd64
+Maintainer: Code For Real
+Section: utils
+Priority: optional
+Installed-Size: 281252
+Description: CompressO — native GPUI build (migration evaluation package)
+ Compress video, image, audio and PDF files with bundled FFmpeg,
+ gifski, pngquant, jpegoptim and JPEG XL/HEIF codecs. This package
+ is an evaluation build of the GPUI migration spike; it talks to
+ the CompressO backend over the local CLI bridge socket.
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; dpkg-deb --build /tmp/opencode/compresso-gpui-pkg /tmp/opencode/compresso-gpui_0.1.0_amd64.deb; echo "BUILD_EXIT:$?"; ls -lh /tmp/opencode/compresso-gpui_0.1.0_amd64.deb; echo "=== --info ==="; dpkg-deb --info /tmp/opencode/compresso-gpui_0.1.0_amd64.deb; echo "=== --contents ==="; dpkg-deb --contents /tmp/opencode/compresso-gpui_0.1.0_amd64.deb
+13:11:43
+dpkg-deb: building package 'compresso-gpui' in '/tmp/opencode/compresso-gpui_0.1.0_amd64.deb'.
+BUILD_EXIT:0
+-rw-r--r-- 1 niraj niraj 66M Dec 10 13:12 /tmp/opencode/compresso-gpui_0.1.0_amd64.deb
+=== --info ===
+ new Debian package, version 2.0.
+ size 68344132 bytes: control archive=532 bytes.
+     472 bytes,    12 lines      control              
+ Package: compresso-gpui
+ Version: 0.1.0
+ Architecture: amd64
+ Maintainer: Code For Real
+ Section: utils
+ Priority: optional
+ Installed-Size: 281252
+ Description: CompressO — native GPUI build (migration evaluation package)
+  Compress video, image, audio and PDF files with bundled FFmpeg,
+  gifski, pngquant, jpegoptim and JPEG XL/HEIF codecs. This package
+  is an evaluation build of the GPUI migration spike; it talks to
+  the CompressO backend over the local CLI bridge socket.
+=== --contents ===
+drwxr-xr-x niraj/niraj       0 2026-12-10 13:11 ./
+drwxr-xr-x niraj/niraj       0 2026-12-10 13:11 ./usr/
+drwxr-xr-x niraj/niraj       0 2026-12-10 13:11 ./usr/bin/
+-rwxr-xr-x niraj/niraj 76433072 2026-12-10 13:11 ./usr/bin/compresso-gpui
+-rwxr-xr-x niraj/niraj  7745584 2026-12-10 13:11 ./usr/bin/compresso_cjxl-x86_64-unknown-linux-gnu
+-rwxr-xr-x niraj/niraj  4924448 2026-12-10 13:11 ./usr/bin/compresso_djxl-x86_64-unknown-linux-gnu
+-rwxr-xr-x niraj/niraj 85907240 2026-12-10 13:11 ./usr/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu
+-rwxr-xr-x niraj/niraj 84878280 2026-12-10 13:11 ./usr/bin/compresso_ffprobe-x86_64-unknown-linux-gnu
+-rwxr-xr-x niraj/niraj  1102400 2026-12-10 13:11 ./usr/bin/compresso_gifski-x86_64-unknown-linux-gnu
+-rwxr-xr-x niraj/niraj 11026776 2026-12-10 13:11 ./usr/bin/compresso_heif-dec-x86_64-unknown-linux-gnu
+-rwxr-xr-x niraj/niraj 11332280 2026-12-10 13:11 ./usr/bin/compresso_heif-enc-x86_64-unknown-linux-gnu
+-rwxr-xr-x niraj/niraj   905040 2026-12-10 13:11 ./usr/bin/compresso_jpegoptim-x86_64-unknown-linux-gnu
+-rwxr-xr-x niraj/niraj  2400184 2026-12-10 13:11 ./usr/bin/compresso_jxlinfo-x86_64-unknown-linux-gnu
+-rwxr-xr-x niraj/niraj  1373944 2026-12-10 13:11 ./usr/bin/compresso_pngquant-x86_64-unknown-linux-gnu
+drwxr-xr-x niraj/niraj        0 2026-12-10 13:11 ./usr/share/
+drwxr-xr-x niraj/niraj        0 2026-12-10 13:11 ./usr/share/applications/
+-rw-r--r-- niraj/niraj      223 2026-12-10 13:11 ./usr/share/applications/compresso-gpui.desktop
+drwxr-xr-x niraj/niraj        0 2026-12-10 13:11 ./usr/share/icons/
+drwxr-xr-x niraj/niraj        0 2026-12-10 13:11 ./usr/share/icons/hicolor/
+drwxr-xr-x niraj/niraj        0 2026-12-10 13:11 ./usr/share/icons/hicolor/128x128/
+drwxr-xr-x niraj/niraj        0 2026-12-10 13:11 ./usr/share/icons/hicolor/128x128/apps/
+-rw-r--r-- niraj/niraj    16131 2026-12-10 13:11 ./usr/share/icons/hicolor/128x128/apps/compresso-gpui.png
+drwxr-xr-x niraj/niraj        0 2026-12-10 13:11 ./usr/share/pixmaps/
+-rw-r--r-- niraj/niraj   159563 2026-12-10 13:11 ./usr/share/pixmaps/compresso-gpui.png
+> build · muse-ember-1.1-free
+Deb built (66MB). Extracting to a clean dir and launching the extracted binary against an isolated-XDG backend.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; rm -rf /tmp/opencode/compresso-gpui-extract /tmp/opencode/v38-xdg; mkdir -p /tmp/opencode/compresso-gpui-extract /tmp/opencode/v38-xdg; dpkg-deb -x /tmp/opencode/compresso-gpui_0.1.0_amd64.deb /tmp/opencode/compresso-gpui-extract; echo "EXTRACT_EXIT:$?"; ls -lh /tmp/opencode/compresso-gpui-extract/usr/bin/compresso-gpui; ps -eo pid,cmd | grep -E 'compress[O] --background' | grep -v grep | head -2; XDG_DATA_HOME=/tmp/opencode/v38-xdg setsid nohup src-tauri/target/debug/compressO --background > /tmp/opencode/backend-v38.log 2>&1 < /dev/null & echo "BACKEND_PID:$!"; for i in $(seq 1 15); do [ -S /tmp/opencode/v38-xdg/com.compresso.app/cli.sock ] && break; sleep 2; done; setsid nohup python3 /tmp/opencode/holder2.py /tmp/opencode/v38-xdg/com.compresso.app/cli.sock > /tmp/opencode/holder-v38.log 2>&1 < /dev/null & echo "HOLDER_PID:$!"; for i in $(seq 1 20); do grep -q "HOLDER CONNECTED" /tmp/opencode/holder-v38.log && { echo ready; break; }; sleep 3; done; tail -1 /tmp/opencode/holder-v38.log
+13:12:12
+EXTRACT_EXIT:0
+-rwxr-xr-x 1 niraj niraj 73M Dec 10 13:11 /tmp/opencode/compresso-gpui-extract/usr/bin/compresso-gpui
+BACKEND_PID:681181
+HOLDER_PID:681246
+ready
+HOLDER CONNECTED
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; COMPRESSO_DATA_DIR=/tmp/opencode/v38-xdg/com.compresso.app COMPRESSO_IMPORT_PATHS=/tmp/opencode/media-test/dummy-video.mp4:/tmp/opencode/media-test/dummy-image.png:/tmp/opencode/media-test/dummy-audio.wav:/tmp/opencode/media-test/dummy-audio.mp3 COMPRESSO_OUT_DIR=/tmp/opencode/out setsid nohup /tmp/opencode/compresso-gpui-extract/usr/bin/compresso-gpui > /tmp/opencode/gpui-run-v38.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 12; xdotool mousemove 960 676 click 1; sleep 5; grep -i "Inspected" /tmp/opencode/backend-v38.log | tail -1; import -display :0 -window root /tmp/opencode/v38-installed-import.png; echo "shot $(date '+%H:%M:%S')"
+13:12:40
+APP_PID:681644
+[2026-12-10][07:27:52][INFO][compressO::sys::cli_ops] [cli] Inspected 4 file(s) (0 unsupported, 0 unreadable)
+shot 13:12:57
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 1400 965 click 1; sleep 20; grep -E "Completed job" /tmp/opencode/backend-v38.log | tail -1; import -display :0 -window root docs/gpui-migration/screens/after/92-installed.png; ls -lt /tmp/opencode/out/ | head -5; python3 -c "import json;d=json.load(open('/tmp/opencode/v38-xdg/com.compresso.app/history.json'));print('v38 history:',len(d))"; echo "shot92 $(date '+%H:%M:%S')"
+[2026-12-10][07:28:03][INFO][compressO::sys::cli_server] [cli] Completed job Ik1WJuHBYqOeasiynUL2p: 4 done, 0 failed, 0 cancelled
+total 17656
+-rw-r--r-- 1 niraj niraj 1363890 Dec 10 13:13 compressO-dummy-video (8).mp4
+-rw-r--r-- 1 niraj niraj   66950 Dec 10 13:13 compressO-dummy-image (9).png
+-rw-r--r-- 1 niraj niraj   81128 Dec 10 13:13 compressO-dummy-audio (3).mp3
+-rw-r--r-- 1 niraj niraj  480078 Dec 10 13:13 compressO-dummy-audio (9).wav
+v38 history: 4
+shot92 13:13:21
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/92-installed.png 
+> build · muse-ember-1.1-free
+Item 1 proven (92-installed: extracted binary, 4/4 done, history=4). Checkpointing, then item 2: live multipage hayro pages 1–3 on the same instance.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> docs/gpui-migration/pm-ledger.md <<'EOF'
+- 13:13 — v38 item 1 DONE (92-installed.png): deb assembled in /tmp/opencode/compresso-gpui-pkg/ (usr/bin binary+10 sidecars exe-relative, .desktop, pixmaps+hicolor icons from src-tauri/icons read-only, control Package compresso-gpui Version 0.1.0 amd64 Maintainer Code For Real from package.json author); dpkg-deb --build EXIT 0, /tmp/opencode/compresso-gpui_0.1.0_amd64.deb = 68,344,132B (66MB), Installed-Size 281252KB; --info/--contents verified. dpkg-deb -x to clean /tmp/opencode/compresso-gpui-extract/; extracted binary vs isolated XDG=/tmp/opencode/v38-xdg backend (--background + holder): inspect 4, UI compress 4/4 done (1363890/66950/480078/81128B), history=4. NO dpkg -i/sudo used.
+EOF
+cat >> docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 13:13 — v38 item 1 done (92-installed.png): deb 66MB built in tmp, extract-launch e2e 4/4 vs isolated XDG, no install. Next: item 2 live multipage hayro pages 1-3.
+EOF
+xdotool mousemove 864 24 click 1; sleep 3; xdotool mousemove 455 185 click 1; sleep 6; import -display :0 -window root /tmp/opencode/v38-pdf-p1.png; echo "p1 shot $(date '+%H:%M:%S')"; ls -lt ~/.cache/com.compresso.app/gpui-hayro-preview*.png 2>/dev/null | head -4; grep -i "renderPdfPage" /tmp/opencode/backend-v38.log | tail -3
+13:13:31
+p1 shot 13:13:40
+-rw-r--r-- 1 niraj niraj 25244 Dec 10 13:13 /home/niraj/.cache/com.compresso.app/gpui-hayro-preview.png
+-rw-r--r-- 1 niraj niraj 25471 Dec 10 12:47 /home/niraj/.cache/com.compresso.app/gpui-hayro-preview-p1.png
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v38-pdf-p1.png 
+> build · muse-ember-1.1-free
+Page 1 hayro live. Switching sidebar to Page 2, then Page 3.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 160 285 click 1; sleep 6; import -display :0 -window root /tmp/opencode/v38-pdf-p2.png; echo "p2 shot $(date '+%H:%M:%S')"; md5sum ~/.cache/com.compresso.app/gpui-hayro-preview*.png 2>/dev/null; ls -lt ~/.cache/com.compresso.app/gpui-hayro-preview*.png | head -4
+p2 shot 13:13:54
+660ca000f83a0280830f0cf7fefdc511  /home/niraj/.cache/com.compresso.app/gpui-hayro-preview-p1.png
+d21d1d0dae1fdb5289c8a784eb1808e8  /home/niraj/.cache/com.compresso.app/gpui-hayro-preview.png
+-rw-r--r-- 1 niraj niraj 25471 Dec 10 13:13 /home/niraj/.cache/com.compresso.app/gpui-hayro-preview-p1.png
+-rw-r--r-- 1 niraj niraj 25244 Dec 10 13:13 /home/niraj/.cache/com.compresso.app/gpui-hayro-preview.png
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v38-pdf-p2.png 
+> build · muse-ember-1.1-free
+Page 2 live hayro distinct. Switching to Page 3 for the final gate shot.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 160 370 click 1; sleep 6; import -display :0 -window root docs/gpui-migration/screens/after/93-pdf-multipage-live.png; echo "shot93 $(date '+%H:%M:%S')"; md5sum ~/.cache/com.compresso.app/gpui-hayro-preview*.png; ls -lt ~/.cache/com.compresso.app/gpui-hayro-preview*.png | head -5; grep -ci "render" /tmp/opencode/backend-v38.log
+shot93 13:14:16
+660ca000f83a0280830f0cf7fefdc511  /home/niraj/.cache/com.compresso.app/gpui-hayro-preview-p1.png
+6d6b63736a6ac408e779e41fe7997fa8  /home/niraj/.cache/com.compresso.app/gpui-hayro-preview-p2.png
+d21d1d0dae1fdb5289c8a784eb1808e8  /home/niraj/.cache/com.compresso.app/gpui-hayro-preview.png
+-rw-r--r-- 1 niraj niraj 25725 Dec 10 13:14 /home/niraj/.cache/com.compresso.app/gpui-hayro-preview-p2.png
+-rw-r--r-- 1 niraj niraj 25471 Dec 10 13:13 /home/niraj/.cache/com.compresso.app/gpui-hayro-preview-p1.png
+-rw-r--r-- 1 niraj niraj 25244 Dec 10 13:13 /home/niraj/.cache/com.compresso.app/gpui-hayro-preview.png
+0
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/93-pdf-multipage-live.png 
+> build · muse-ember-1.1-free
+Item 2 proven (page 3 hayro live; pages 1–3 distinct md5s). Checkpointing, stopping session processes, starting sweep #3.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> docs/gpui-migration/pm-ledger.md <<'EOF'
+- 13:14 — v38 item 2 DONE (93-pdf-multipage-live.png): live backend renderPdfPage per page via GPUI PDF tab sidebar — page1 preview.png "page 1 of 3", page2 preview-p1.png "Page two: sidebar selection target", page3 preview-p2.png "Page three: zoom persistence check" (93 shot, Page 3 selected); 3 distinct md5s (d21d../660c../6d6b..), fresh 13:13-13:14 mtimes. Backend log has no "render" line (bridge op silent) — PNG evidence is the contract proof. Extends 81/96 to backend pages 2 AND 3. Proceeding item 3 sweep #3.
+EOF
+cat >> docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 13:14 — v38 item 2 done (93-pdf-multipage-live.png): hayro pages 1-3 live via sidebar, 3 distinct PNGs. Next: sweep #3.
+EOF
+kill 681644 681181 681246 2>/dev/null; sleep 3; ps -eo pid,cmd | grep -E 'compress[O] --background|compresso-gpui' | grep -v grep | head -3; echo "--- (expect none above; user mcp separate) ---"; ps -eo pid,cmd | grep -E 'compresso mcp' | grep -v grep | head -2
+13:14:24
+--- (expect none above; user mcp separate) ---
+   9429 compresso mcp
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo test --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-test-v38.log | grep -E "test result|running [0-9]|^error" | head -6; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+13:14:31
+running 5 tests
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+EXIT:0
+END 13:14:33
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; set -o pipefail; nice -n 10 cargo gc test plain 2>&1 | tee /tmp/opencode/backend-test-v38.log | grep -E "test result|running [0-9]|^error" | head -6; echo "EXIT:${PIPESTATUS[0]}"; grep -E "^test .* \.\.\. ok" /tmp/opencode/backend-test-v38.log | head -6; date '+END %H:%M:%S'
+13:14:36
+running 5 tests
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 109 filtered out; finished in 19.09s
+EXIT:0
+test core::host::tests::plain_cancel_watch_fires_on_trigger_and_unregisters_on_drop ... ok
+test core::host::tests::plain_constructors_work_without_tauri ... ok
+test core::host::tests::plain_sink_counts_and_remembers_events ... ok
+test core::host::tests::plain_host_resolves_dirs_without_tauri ... ok
+test core::tool_bundle::tests::plain_host_command_resolves_after_prepare ... ok
+END 13:14:56
+> build · muse-ember-1.1-free
+Both suites green. Updating INDEX, HANDOVER, PACKAGING, and writing report v38.
+[0m$ [0mcat >> docs/gpui-migration/INDEX.md <<'EOF'
+
+## v38 additions (2026-12-10, packaging + PDF multipage live)
+
+| File(s) | Proves |
+|---|---|
+| 92-installed.png | Deb-extracted binary (/tmp/opencode/compresso-gpui-extract/usr/bin/compresso-gpui from compresso-gpui_0.1.0_amd64.deb, 66MB) vs isolated XDG: inspect 4, UI compress 4/4 done, history=4, completed cards. No dpkg -i used |
+| 93-pdf-multipage-live.png | Live multipage hayro pages 1-3 via sidebar (page3 "zoom persistence check" in-shot, preview-p2.png); 3 distinct backend PNGs (md5 d21d/660c/6d6b) |
+EOF
+python3 - <<'PY'
+p='docs/gpui-migration/INDEX.md'
+s=open(p).read()
+s=s.replace("## Screenshot map (`screens/after/`, 162 files at v37-E)", "## Screenshot map (`screens/after/`, 164 files at v38)")
+open(p,'w').write(s)
+import os
+idx=open(p).read()
+for d in ['docs/gpui-migration/screens/after','docs/gpui-migration/screens/before-real']:
+    pngs=[f for f in sorted(os.listdir(d)) if f.endswith('.png')]
+    miss=[f for f in pngs if f not in idx]
+    print(d, len(pngs), "missing:", miss)
+PY
+cat >> docs/gpui-migration/PACKAGING.md <<'EOF'
+
+## v38 deb build (tmp only, NOT installed)
+
+`dpkg-deb --build` of the tree above ->
+`/tmp/opencode/compresso-gpui_0.1.0_amd64.deb` (68,344,132 bytes;
+Installed-Size 281252 KB). Control: Package compresso-gpui,
+Version 0.1.0 (gpui-app/Cargo.toml; no nsh.json exists),
+Architecture amd64, Maintainer "Code For Real" (package.json
+author). Extract-launch verified: `dpkg-deb -x` to
+`/tmp/opencode/compresso-gpui-extract/`, binary ran vs isolated
+XDG backend, compress 4/4 (shot 92-installed.png). No
+`dpkg -i`/sudo was used; installing remains a user decision.
+EOF
+echo packaging-updated
+docs/gpui-migration/screens/after 164 missing: []
+docs/gpui-migration/screens/before-real 32 missing: []
+packaging-updated
+> build · muse-ember-1.1-free
+[0m← [0mEdit docs/gpui-migration/HANDOVER.md
+Index: docs/gpui-migration/HANDOVER.md
+===================================================================
+--- docs/gpui-migration/HANDOVER.md
++++ docs/gpui-migration/HANDOVER.md
+@@ -7,8 +7,29 @@
+ `INDEX.md` in this directory (every screenshot mapped), then
+ `progress.md` (per-directive morning reports v12-v25; the v19
+ section is the audio-PTS production design doc).
+ 
++## v38 update (2026-12-10, supersedes v37-E packaging lines)
++
++- **Deb package built in tmp (NOT installed):**
++  `/tmp/opencode/compresso-gpui_0.1.0_amd64.deb` (66MB;
++  tree `/tmp/opencode/compresso-gpui-pkg/`, extract
++  `/tmp/opencode/compresso-gpui-extract/`). Extract-launch
++  e2e proven vs isolated XDG (4/4 compress, history=4,
++  shot 92-installed.png). `dpkg -i` remains a user decision;
++  see PACKAGING.md. Installed-Size 281252KB (10 sidecars).
++- **PDF multipage live (item 2):** hayro pages 1/2/3 via
++  sidebar from the live backend, 3 distinct PNGs
++  (shot 93-pdf-multipage-live.png). PdfViewer PARTIAL note
++  in (a) now reads: live-proven incl. multipage; GS spike
++  render still the default view.
++- **Sweep #3:** gpui cargo test 5/5; backend plain tests
++  5/5; INDEX 0-missing (164 after + 32 before-real).
++- Supervised items unchanged: cutover approval, real-audio
++  unmute, schema/stash@{0}, live Tauri GUI run (still not
++  needed for bridge path), ErrorBoundary upstream facility,
++  OfficeViewer converter. No commits/push/installs made.
++
+ ## v37-E update (2026-12-10, supersedes stale items below)
+ 
+ - **Live integration done (v28-v37):** spike runs against the real
+   backend (`compressO --background`, protocol-3 bridge): inspect,
+
+> build · muse-ember-1.1-free
+[0m$ [0mcat >> docs/gpui-migration/progress.md <<'EOF'
+
+## Report v38 — packaging + PDF multipage (2026-12-10)
+
+Directive pm-directive-v38-packaging.md, executed in order,
+gated, timestamped checkpoints in pm-ledger.md + progress.md.
+
+### 1. Deb package build + extract-launch (92-installed.png)
+Tree /tmp/opencode/compresso-gpui-pkg/: usr/bin/compresso-gpui
+(release binary, 73MB) + 10 linux-gnu sidecars alongside
+(exe-relative resolution), usr/share/applications/
+compresso-gpui.desktop (minimal, invented), pixmaps +
+hicolor/128 icon from src-tauri/icons (read-only),
+DEBIAN/control (Package: compresso-gpui, Version: 0.1.0 from
+gpui-app/Cargo.toml — gpui-app/nsh.json does not exist —
+Architecture: amd64, Maintainer: Code For Real from
+package.json author, Installed-Size: 281252). dpkg-deb
+--build EXIT 0 -> /tmp/opencode/compresso-gpui_0.1.0_amd64.deb,
+68,344,132 bytes (66MB); --info/--contents verified.
+dpkg-deb -x to clean /tmp/opencode/compresso-gpui-extract%;
+extracted binary vs isolated XDG=/tmp/opencode/v38-xdg
+backend (--background + holder): bridge inspect 4 files, UI
+Process -> "4 done, 0 failed, 0 cancelled" (1363890/66950/
+480078/81128B), history.json = 4, completed cards (shot 92).
+No dpkg -i / sudo / install of anything.
+
+### 2. PDF multipage live (93-pdf-multipage-live.png)
+Same extracted instance, GPUI PDF tab sidebar switching
+against the live backend (renderPdfPage + page field):
+page 1 -> gpui-hayro-preview.png (md5 d21d1d0d...),
+page 2 -> -p1.png (md5 660ca000..., "Page two: sidebar
+selection target"), page 3 -> -p2.png (md5 6d6b6373...,
+"Page three: zoom persistence check", in-shot 93).
+Extends 81/96 proofs: pages 2 AND 3 are now backend-rendered
+distinct pages, not gs spike. Contract note: backend log
+emits no render line — fresh PNG mtimes + md5s are the proof.
+
+### 3. Consolidation sweep #3
+gpui cargo test 5/5; backend cargo gc test plain 5/5
+(host resolver/constructors/sink/cancel/tool command).
+INDEX.md: v38 section added (92/93), header 164 files;
+integrity script 0 missing (164 after + 32 before-real).
+HANDOVER.md: v38 block prepended. PACKAGING.md: deb section
+appended. Boundary unchanged: src/ untouched, no commits,
+stash@{0} untouched, nothing installed.
+
+### Stop state
+Items 1-3 DONE. Remaining supervised/user decisions unchanged:
+cutover approval, dpkg install, real-audio unmute,
+schema/stash, live Tauri GUI run, ErrorBoundary upstream
+facility, OfficeViewer converter. Session processes stopped;
+user compresso mcp untouched.
+EOF
+python3 - <<'PY'
+s=open('docs/gpui-migration/progress.md').read()
+s=s.replace("dpkg-deb -x to clean /tmp/opencode/compresso-gpui-extract%;", "dpkg-deb -x to clean /tmp/opencode/compresso-gpui-extract/;")
+open('docs/gpui-migration/progress.md','w').write(s)
+print("typo fixed")
+PY
+cat >> docs/gpui-migration/pm-ledger.md <<'EOF'
+- 13:15 — v38 item 3 DONE: gpui cargo test 5/5; backend cargo gc test plain 5/5; INDEX v38 section + 164 header, 0-missing verified (164+32); HANDOVER v38 block; PACKAGING.md deb addendum; Report v38 in progress.md. Session processes stopped pre-tests (681644/681181/681246), user mcp 9429 untouched. v38 COMPLETE — stopping for user decisions (cutover, dpkg install, unmute, schema/stash, Tauri GUI run, ErrorBoundary, OfficeViewer).
+EOF
+date '+%H:%M:%S'; git status --porcelain -- src/ | wc -l; ls -lh /tmp/opencode/compresso-gpui_0.1.0_amd64.deb docs/gpui-migration/screens/after/92-installed.png docs/gpui-migration/screens/after/93-pdf-multipage-live.png
+typo fixed
+13:15:20
+0
+-rw-r--r-- 1 niraj niraj 269K Dec 10 13:13 docs/gpui-migration/screens/after/92-installed.png
+-rw-r--r-- 1 niraj niraj 110K Dec 10 13:14 docs/gpui-migration/screens/after/93-pdf-multipage-live.png
+-rw-r--r-- 1 niraj niraj  66M Dec 10 13:12 /tmp/opencode/compresso-gpui_0.1.0_amd64.deb
+> build · muse-ember-1.1-free
+v38 complete — all 3 items gated and checkpointed in `pm-ledger.md` + `progress.md` (fork-session note logged at start; shared-state check showed no conflicting v38 work in progress).
+
+**1. Deb package (92-installed.png)** — Tree in `/tmp/opencode/compresso-gpui-pkg/`: release binary + 10 sidecars in `usr/bin/` (exe-relative layout), minimal `.desktop`, icons copied read-only from `src-tauri/icons/`, control file (Package `compresso-gpui`, **Version 0.1.0 from `gpui-app/Cargo.toml` — no `nsh.json` exists**, amd64, Maintainer "Code For Real" from package.json). `dpkg-deb --build` EXIT 0 → `/tmp/opencode/compresso-gpui_0.1.0_amd64.deb`, **68,344,132 bytes**; `--info`/`--contents` verified. Extracted with `dpkg-deb -x` to a clean dir; extracted binary vs isolated-XDG backend: inspect 4 → compress **4/4 done** → history=4. No `dpkg -i`, no sudo, nothing installed.
+
+**2. PDF multipage live (93-pdf-multipage-live.png)** — Sidebar switching against the live backend rendered all three pages: p1 `preview.png` (`d21d1d0d…`), p2 `-p1.png` (`660ca000…`, "Page two: sidebar selection target"), p3 `-p2.png` (`6d6b6373…`, "Page three: zoom persistence check" in-shot). Pages 2 **and** 3 are backend-rendered now, not the gs spike. (Backend log emits no render line — fresh PNG mtimes/md5s are the contract proof, logged.)
+
+**3. Sweep #3** — gpui `cargo test` 5/5; backend `cargo gc test plain` 5/5; INDEX v38 section added, integrity script **0 missing** (164 after + 32 before-real); HANDOVER v38 block prepended; PACKAGING.md deb addendum; Report v38 in `progress.md`. `src/` still untouched, no commits, stash untouched, user mcp process intact.
+
+Stopped for user decisions: cutover approval, `dpkg -i` install, real-audio unmute, schema/stash, live Tauri GUI run, ErrorBoundary upstream facility, OfficeViewer converter.

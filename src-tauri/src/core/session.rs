@@ -104,11 +104,7 @@ static LOADED_FROM_DISK: Mutex<bool> = Mutex::new(false);
 static LISTENER_INSTALLED: OnceLock<()> = OnceLock::new();
 
 fn store_path(app_handle: &AppHandle) -> Option<PathBuf> {
-    app_handle
-        .path()
-        .app_data_dir()
-        .ok()
-        .map(|dir| dir.join(FILE_NAME))
+    crate::core::host::app_data_dir(app_handle).map(|dir| dir.join(FILE_NAME))
 }
 
 fn write_session_file(app_handle: &AppHandle, session: &ActiveSession) -> Result<(), String> {
@@ -1247,7 +1243,7 @@ pub async fn on_batch_finished(
         #[cfg(any(target_os = "macos", windows))]
         let _ = clear_dock_badge(app_handle.clone());
         update_compression_status(app_handle, Default::default());
-        let _ = app_handle.emit(MAIN_SESSION_COMPLETED_EVENT, Option::<ActiveSession>::None);
+        crate::core::host::emit_to(app_handle, MAIN_SESSION_COMPLETED_EVENT, Option::<ActiveSession>::None);
         schedule_detached_idle_exit(app_handle);
         return;
     };
@@ -1338,14 +1334,14 @@ pub async fn on_batch_finished(
         if let Ok(mut guard) = SESSION_STATE.lock() {
             *guard = Some(session.clone());
         }
-        let _ = app_handle.emit(MAIN_SESSION_COMPLETED_EVENT, Some(session));
+        crate::core::host::emit_to(app_handle, MAIN_SESSION_COMPLETED_EVENT, Some(session));
     } else {
         update_compression_status(app_handle, Default::default());
         clear_active_session(app_handle.clone());
         if app_handle.get_webview_window("main").is_some() {
-            let _ = app_handle.emit(MAIN_SESSION_COMPLETED_EVENT, Some(session));
+            crate::core::host::emit_to(app_handle, MAIN_SESSION_COMPLETED_EVENT, Some(session));
         } else {
-            let _ = app_handle.emit(MAIN_SESSION_COMPLETED_EVENT, Option::<ActiveSession>::None);
+            crate::core::host::emit_to(app_handle, MAIN_SESSION_COMPLETED_EVENT, Option::<ActiveSession>::None);
         }
     }
 

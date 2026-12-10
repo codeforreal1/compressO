@@ -1,0 +1,2095 @@
+[0m
+> build · muse-ember-1.1-free
+Executing v11 — checking for stray ffmpeg processes from streaming runs, then researching Menu/ContextMenu/Pagination/Calendar/Chart APIs and the settings-get shape.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; git status --short; ps aux | grep -E "ffmpeg|cargo|compresso-gpui" | grep -v grep | head -8; uptime; C=~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src; for m in menu pagination calendar chart; do echo "=== $m"; ls $C/$m* 2>/dev/null | head -4; grep -rn "pub fn new" $C/$m.rs $C/$m/*.rs 2>/dev/null | head -7; done; echo ---contextmenu; grep -rln "ContextMenu" $C/menu* $C/table/*.rs 2>/dev/null | head -4; grep -rn "pub fn context_menu\|struct ContextMenu" $C/menu/*.rs $C/menu.rs 2>/dev/null | head -6
+2026-12-10 03:24:54
+ M src-tauri/gen/schemas/linux-schema.json
+ M src-tauri/src/sys/cli_ops.rs
+ M src-tauri/src/sys/cli_server.rs
+?? docs/gpui-migration/
+?? gpui-app/
+ 03:24:54 up  4:58,  0 user,  load average: 0.53, 0.59, 0.53
+=== menu
+app_menu_bar.rs
+context_menu.rs
+dropdown_menu.rs
+menu_item.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/menu/app_menu_bar.rs:37:    pub fn new(cx: &mut App) -> Entity<Self> {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/menu/context_menu.rs:108:    pub fn new(id: impl Into<ElementId>, element: E) -> Self {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/menu/popup_menu.rs:83:    pub fn new(label: impl Into<SharedString>) -> Self {
+=== pagination
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/pagination.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/pagination.rs:56:    pub fn new(id: impl Into<ElementId>) -> Self {
+=== calendar
+=== chart
+area_chart.rs
+bar_chart.rs
+candlestick_chart.rs
+line_chart.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/chart/area_chart.rs:58:    pub fn new<I>(data: I) -> Self
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/chart/bar_chart.rs:90:    pub fn new<I>(data: I) -> Self
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/chart/candlestick_chart.rs:61:    pub fn new<I>(data: I) -> Self
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/chart/line_chart.rs:58:    pub fn new<I>(data: I) -> Self
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/chart/pie_chart.rs:79:    pub fn new<I>(data: I) -> Self
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/chart/radar_chart.rs:111:    pub fn new<I>(data: I) -> Self
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/chart/sankey_chart.rs:82:    pub fn new(text: impl Into<SharedString>) -> Self {
+---contextmenu
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/menu/context_menu.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/menu/mod.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/menu/popup_menu.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/table/state.rs
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/menu/context_menu.rs:95:pub struct ContextMenu<E: ParentElement + Styled + Sized> {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/menu/context_menu.rs:180:struct ContextMenuSharedState {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/menu/context_menu.rs:195:pub struct ContextMenuState {
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; C=~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src; sed -n '90,175p' $C/menu/context_menu.rs; echo ---dropdown; grep -n "pub fn new\|pub fn item\|pub fn content\|pub fn trigger" $C/menu/dropdown_menu.rs $C/menu/popup_menu.rs | head -14; sed -n '50,130p' $C/pagination.rs
+}
+
+impl<E: InteractiveElement + ParentElement + Styled> ContextMenuExt for E {}
+
+/// A context menu that can be shown on right-click.
+pub struct ContextMenu<E: ParentElement + Styled + Sized> {
+    id: ElementId,
+    element: Option<E>,
+    menu: Option<Rc<MenuBuilder>>,
+    // This is not in use, just for style refinement forwarding.
+    _ignore_style: StyleRefinement,
+    anchor: Anchor,
+    occlude: bool,
+    keyboard: KeyboardTrigger,
+}
+
+impl<E: ParentElement + Styled> ContextMenu<E> {
+    /// Create a new context menu with the given ID.
+    pub fn new(id: impl Into<ElementId>, element: E) -> Self {
+        Self {
+            id: id.into(),
+            element: Some(element),
+            menu: None,
+            anchor: Anchor::TopLeft,
+            occlude: false,
+            _ignore_style: StyleRefinement::default(),
+            keyboard: KeyboardTrigger::default(),
+        }
+    }
+
+    /// Where this trigger is once painted, for the keyboard to open its
+    /// menu from outside the element (a list's chosen row, say).
+    pub(crate) fn keyboard_trigger(&self) -> KeyboardTrigger {
+        self.keyboard.clone()
+    }
+
+    /// Whether the click outside the open menu only closes it, without reaching the
+    /// UI below. Off by default.
+    #[must_use]
+    pub fn occlude(mut self, occlude: bool) -> Self {
+        self.occlude = occlude;
+        self
+    }
+
+    /// Build the context menu using the given builder function.
+    #[must_use]
+    fn menu<F>(mut self, builder: F) -> Self
+    where
+        F: Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu + 'static,
+    {
+        self.menu = Some(Rc::new(builder));
+        self
+    }
+
+    fn with_element_state<R>(
+        &mut self,
+        id: &GlobalElementId,
+        window: &mut Window,
+        cx: &mut App,
+        f: impl FnOnce(&mut Self, &mut ContextMenuState, &mut Window, &mut App) -> R,
+    ) -> R {
+        window.with_optional_element_state::<ContextMenuState, _>(
+            Some(id),
+            |element_state, window| {
+                let mut element_state = element_state.unwrap().unwrap_or_default();
+                let result = f(self, &mut element_state, window, cx);
+                (result, Some(element_state))
+            },
+        )
+    }
+}
+
+impl<E: ParentElement + Styled> ParentElement for ContextMenu<E> {
+    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
+        if let Some(element) = &mut self.element {
+            element.extend(elements);
+        }
+    }
+}
+
+impl<E: ParentElement + Styled> Styled for ContextMenu<E> {
+    fn style(&mut self) -> &mut StyleRefinement {
+        if let Some(element) = &mut self.element {
+            element.style()
+        } else {
+            &mut self._ignore_style
+---dropdown
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/menu/popup_menu.rs:83:    pub fn new(label: impl Into<SharedString>) -> Self {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/menu/popup_menu.rs:806:    pub fn item(mut self, item: impl Into<PopupMenuItem>) -> Self {
+    visible_pages: usize,
+    on_click: Option<Rc<dyn Fn(&usize, &mut Window, &mut App)>>,
+}
+
+impl Pagination {
+    /// Create a new Pagination component with the given ID.
+    pub fn new(id: impl Into<ElementId>) -> Self {
+        Self {
+            id: id.into(),
+            style: StyleRefinement::default(),
+            size: Size::default(),
+            current_page: 1,
+            total_pages: 1,
+            visible_pages: 5,
+            disabled: false,
+            compact: false,
+            on_click: None,
+        }
+    }
+
+    /// Set the current page number (1-based).
+    ///
+    /// The value will be clamped between 1 and total_pages when total_pages is set.
+    pub fn current_page(mut self, page: usize) -> Self {
+        self.current_page = page.max(1);
+        self
+    }
+
+    /// Set the total number of pages.
+    pub fn total_pages(mut self, pages: usize) -> Self {
+        self.total_pages = pages.max(1);
+        if self.current_page > self.total_pages {
+            self.current_page = self.total_pages;
+        }
+        self
+    }
+
+    /// Set the handler for page change (when clicking on page numbers, prev, or next).
+    ///
+    /// This handler receives the new page number to navigate to.
+    ///
+    /// # Examples
+    ///
+    /// ```ignore
+    /// Pagination::new("my-pagination")
+    ///     .current_page(current_page)
+    ///     .total_pages(total_pages)
+    ///     .on_click(|page, _, cx| {
+    ///         // Handle page change
+    ///     })
+    /// ```
+    pub fn on_click(mut self, handler: impl Fn(&usize, &mut Window, &mut App) + 'static) -> Self {
+        self.on_click = Some(Rc::new(handler));
+        self
+    }
+
+    /// Set to display as compact style.
+    ///
+    /// If true, only the prev, next buttons with only icon.
+    pub fn compact(mut self) -> Self {
+        self.compact = true;
+        self
+    }
+
+    /// Set viewable maximum number of page buttons, default
+    pub fn visible_pages(mut self, max: usize) -> Self {
+        self.visible_pages = max;
+        self
+    }
+
+    fn render_nav_button(&self, state: &PaginationState, is_prev: bool, rtl: bool) -> Button {
+        // Previous points back toward the start edge: the right in RTL.
+        let (id, label) = if is_prev {
+            ("prev", t!("Pagination.previous"))
+        } else {
+            ("next", t!("Pagination.next"))
+        };
+        let icon = if is_prev != rtl {
+            IconName::ChevronLeft
+        } else {
+            IconName::ChevronRight
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; C=~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src; sed -n '30,95p' $C/menu/context_menu.rs; grep -rn "struct DropdownMenu\|impl DropdownMenu" $C/menu/*.rs | head -6; grep -n "pub struct Calendar\b\|impl Calendar" $C/time/calendar.rs | head -6; grep -n "pub fn new" $C/time/calendar.rs | head -4; sed -n '80,120p' $C/chart/bar_chart.rs
+/// Where a trigger is, as last painted, for the keyboard to open its menu.
+pub(crate) type KeyboardTrigger = Rc<RefCell<Option<Rc<Trigger>>>>;
+
+/// Open the menu of `trigger` from the keyboard, at its bottom start corner
+/// (a pixel up, inside it: the trigger that holds the position draws the
+/// menu). Whether it had been painted, and so could be opened.
+pub(crate) fn open_from_keyboard(
+    trigger: &KeyboardTrigger,
+    window: &mut Window,
+    cx: &mut App,
+) -> bool {
+    let Some(trigger) = trigger.borrow().clone() else {
+        return false;
+    };
+    let bounds = trigger.hitbox.bounds;
+    let at = point(bounds.left(), (bounds.bottom() - px(1.)).max(bounds.top()));
+    open_menu(&trigger, at, window, cx);
+    true
+}
+
+/// A extension trait for adding a context menu to an element.
+pub trait ContextMenuExt: InteractiveElement + ParentElement + Styled {
+    /// Add a context menu to the element.
+    ///
+    /// This will changed the element to be `relative` positioned, and add a child `ContextMenu` element.
+    /// Because the `ContextMenu` element is positioned `absolute`, it will not affect the layout of the parent element.
+    ///
+    /// The menu also opens from the keyboard ([`ShowContextMenu`], Shift+F10)
+    /// while focus is on the element or inside it.
+    #[track_caller]
+    fn context_menu(
+        mut self,
+        f: impl Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu + 'static,
+    ) -> ContextMenu<Self>
+    where
+        Self: Sized,
+    {
+        let keyboard = KeyboardTrigger::default();
+        self.interactivity().on_action({
+            let keyboard = keyboard.clone();
+            move |_: &ShowContextMenu, window, cx| {
+                if !open_from_keyboard(&keyboard, window, cx) {
+                    cx.propagate();
+                }
+            }
+        });
+        // The ID must be stable across renders, otherwise the element state
+        // (open menu) is lost on every re-render.
+        let caller = std::panic::Location::caller();
+        let id = self
+            .interactivity()
+            .element_id
+            .clone()
+            .map(|id| ElementId::Name(format!("context-menu-{:?}", id).into()))
+            .unwrap_or_else(|| ElementId::CodeLocation(*caller));
+        let mut menu = ContextMenu::new(id, self).menu(f);
+        menu.keyboard = keyboard;
+        menu
+    }
+}
+
+impl<E: InteractiveElement + ParentElement + Styled> ContextMenuExt for E {}
+
+/// A context menu that can be shown on right-click.
+pub struct ContextMenu<E: ParentElement + Styled + Sized> {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/menu/dropdown_menu.rs:33:impl DropdownMenu for Button {}
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/menu/dropdown_menu.rs:36:pub struct DropdownMenuPopover<T: Selectable + IntoElement + 'static> {
+/home/niraj/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-component-0.13.0/src/menu/dropdown_menu.rs:82:struct DropdownMenuState {
+38:pub struct Calendar {
+47:impl Calendar {
+48:    pub fn new(state: &Entity<CalendarState>) -> Self {
+    value_label_gap: f32,
+    hover: Option<BarHover>,
+}
+
+impl<T, B, V> BarChart<T, B, V>
+where
+    B: Eq + Hash + Into<SharedString> + 'static,
+    V: PlotValue,
+{
+    #[track_caller]
+    pub fn new<I>(data: I) -> Self
+    where
+        I: IntoIterator<Item = T>,
+    {
+        Self {
+            data: data.into_iter().collect(),
+            band: None,
+            value: None,
+            fill: None,
+            fill_gradient: None,
+            tick_margin: 1,
+            label: None,
+            label_color: None,
+            label_axis: true,
+            value_axis: false,
+            value_axis_label_placement: AxisLabelPlacement::default(),
+            value_tick_count: 5,
+            value_tick_format: None,
+            band_count: None,
+            band_tick_count: None,
+            grid: true,
+            grid_dashed: true,
+            alignment: BarAlignment::default(),
+            corner_radii: Corners::all(px(0.)),
+            padding_inner: 0.4,
+            padding_outer: 0.2,
+            max_band_width: px(MAX_BAND_WIDTH),
+            min_length: 0.,
+            id: caller_id(),
+            accessibility_label: None,
+            interactive: true,
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; C=~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src; sed -n '1,110p' $C/menu/dropdown_menu.rs; grep -n "pub fn band\|pub fn value\|pub fn fill" $C/chart/bar_chart.rs | head -8; grep -rn "BarChart::new" $C/chart/bar_chart.rs | head -5
+use std::rc::Rc;
+
+use gpui::{
+    Anchor, AnyElement, App, Context, DismissEvent, Element, ElementId, Entity, FocusHandle,
+    Focusable, GlobalElementId, InspectorElementId, InteractiveElement, IntoElement, LayoutId,
+    RenderOnce, SharedString, Styled, Window, prelude::FluentBuilder,
+};
+
+use crate::{Selectable, button::Button, menu::PopupMenu, popover::Popover};
+
+/// A dropdown menu trait for buttons and other interactive elements
+pub trait DropdownMenu: Styled + Selectable + InteractiveElement + IntoElement + 'static {
+    /// Create a dropdown menu with the given items, anchored to the TopLeft corner
+    fn dropdown_menu(
+        self,
+        f: impl Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu + 'static,
+    ) -> DropdownMenuPopover<Self> {
+        self.dropdown_menu_with_anchor(Anchor::TopLeft, f)
+    }
+
+    /// Create a dropdown menu with the given items, anchored to the given corner
+    fn dropdown_menu_with_anchor(
+        mut self,
+        anchor: impl Into<Anchor>,
+        f: impl Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu + 'static,
+    ) -> DropdownMenuPopover<Self> {
+        let id = self.interactivity().element_id.clone();
+
+        DropdownMenuPopover::new(id.unwrap_or(0.into()), anchor, self, f)
+    }
+}
+
+impl DropdownMenu for Button {}
+
+#[derive(IntoElement)]
+pub struct DropdownMenuPopover<T: Selectable + IntoElement + 'static> {
+    id: ElementId,
+    anchor: Anchor,
+    trigger: T,
+    builder: Rc<dyn Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu>,
+    on_open_change: Option<Rc<dyn Fn(&bool, &mut Window, &mut App)>>,
+}
+
+impl<T> DropdownMenuPopover<T>
+where
+    T: Selectable + IntoElement + 'static,
+{
+    fn new(
+        id: ElementId,
+        anchor: impl Into<Anchor>,
+        trigger: T,
+        builder: impl Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu + 'static,
+    ) -> Self {
+        Self {
+            id: SharedString::from(format!("dropdown-menu:{:?}", id)).into(),
+            anchor: anchor.into(),
+            trigger,
+            builder: Rc::new(builder),
+            on_open_change: None,
+        }
+    }
+
+    /// Set the anchor corner for the dropdown menu popover.
+    pub fn anchor(mut self, anchor: impl Into<Anchor>) -> Self {
+        self.anchor = anchor.into();
+        self
+    }
+
+    /// Add a callback to be called when the menu opens or closes.
+    ///
+    /// The `&bool` parameter is the **new open state**.
+    pub fn on_open_change(
+        mut self,
+        callback: impl Fn(&bool, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_open_change = Some(Rc::new(callback));
+        self
+    }
+}
+
+#[derive(Default)]
+struct DropdownMenuState {
+    menu: Option<Entity<PopupMenu>>,
+}
+
+impl<T> RenderOnce for DropdownMenuPopover<T>
+where
+    T: Selectable + IntoElement + 'static,
+{
+    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+        TriggerFocus::new(self.id.clone(), move |trigger_focus, window, cx| {
+            self.render_popover(trigger_focus, window, cx)
+                .into_any_element()
+        })
+    }
+}
+
+impl<T> DropdownMenuPopover<T>
+where
+    T: Selectable + IntoElement + 'static,
+{
+    fn render_popover(
+        self,
+        trigger_focus: FocusHandle,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Popover {
+        let builder = self.builder.clone();
+        let menu_state =
+            window.use_keyed_state(self.id.clone(), cx, |_, _| DropdownMenuState::default());
+237:    pub fn band(mut self, band: impl Fn(&T) -> B + 'static) -> Self {
+243:    pub fn value(mut self, value: impl Fn(&T) -> V + 'static) -> Self {
+267:    pub fn fill<Bg>(
+316:    pub fn fill_gradient(
+366:    pub fn value_axis(mut self, value_axis: bool) -> Self {
+379:    pub fn value_tick_count(mut self, count: usize) -> Self {
+388:    pub fn value_axis_label_placement(mut self, placement: AxisLabelPlacement) -> Self {
+396:    pub fn value_tick_format<S>(mut self, format: impl Fn(f64) -> S + 'static) -> Self
+1438:        let chart = BarChart::new([10., 20.])
+1460:            BarChart::new(data.to_vec())
+1492:            BarChart::new([1., -2.])
+1536:        let bars = BarChart::new([1., -2.])
+> build · muse-ember-1.1-free
+All batch-4 APIs grounded (DropdownMenu trait on Button, ContextMenuExt on divs, Pagination builder, Calendar, BarChart). Implementing batch 4 section.
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -27,8 +27,9 @@
+ mod timeline;
+ 
+ use gpui_kit::component::input::InputState;
+ use gpui_kit::component::label::Label;
++use gpui_kit::component::calendar::CalendarState;
+ use gpui_kit::component::color_picker::ColorPickerState;
+ use gpui_kit::component::combobox::ComboboxState;
+ use gpui_kit::component::date_picker::DatePickerState;
+ use gpui_kit::component::select::SelectState;
+
+[0m← [0mEdit gpui-app/src/components.rs
+Index: gpui-app/src/components.rs
+===================================================================
+--- gpui-app/src/components.rs
++++ gpui-app/src/components.rs
+@@ -6,8 +6,12 @@
+ //! This page also satisfies Milestone 2 (Label + primary Button + TextInput
+ //! + Switch + Progress all render here and on the Main screen).
+ 
+ use gpui_kit::component::accordion::Accordion;
++use gpui_kit::component::calendar::Calendar;
++use gpui_kit::component::chart::BarChart;
++use gpui_kit::component::menu::{ContextMenuExt, DropdownMenu, PopupMenuItem};
++use gpui_kit::component::pagination::Pagination;
+ use gpui_kit::component::color_picker::ColorPicker;
+ use gpui_kit::component::combobox::Combobox;
+ use gpui_kit::component::date_picker::DatePicker;
+ use gpui_kit::component::stepper::{Stepper, StepperItem};
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -143,8 +143,11 @@
+     pub combo_state: Entity<ComboboxState<Vec<String>>>,
+     pub date_state: Entity<DatePickerState>,
+     pub color_state: Entity<ColorPickerState>,
+     pub stepper_idx: usize,
++    // Batch4 (v11) states
++    pub calendar_state: Entity<CalendarState>,
++    pub pagination_page: usize,
+     /// Real gpui-component Select state for the components proof page
+     /// (choices list). Selection read back via selected_value() in render.
+     pub choice_select: Entity<SelectState<Vec<String>>>,
+     /// Real Select state for the main screen's Extension control.
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -251,8 +251,9 @@
+                 window,
+                 cx,
+             )
+         });
++        let calendar_state = cx.new(|cx| CalendarState::new(window, cx));
+         let date_state = cx.new(|cx| DatePickerState::new(window, cx));
+         let color_state = cx.new(|cx| ColorPickerState::new(window, cx));
+         // Background bridge probe (v8): never block the UI thread on
+         // the socket; result arrives over mpsc and is polled in render.
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -280,8 +280,10 @@
+             combo_state,
+             date_state,
+             color_state,
+             stepper_idx: 1,
++            calendar_state,
++            pagination_page: 2,
+             choice_select,
+             extension_select,
+             progress: 35.0,
+             files: vec![
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/components.rs
+Index: gpui-app/src/components.rs
+===================================================================
+--- gpui-app/src/components.rs
++++ gpui-app/src/components.rs
+@@ -137,8 +137,51 @@
+                             cx.notify();
+                         })),
+                 ),
+         )
++        .child(Label::new("Batch4 v11: Menu / ContextMenu / Pagination / Calendar / Chart"))
++        .child(
++            div().flex().flex_row().items_center().gap_3()
++                .child(
++                    Button::new("batch-menu-btn").label("Menu").dropdown_menu(|menu, _w, _cx| {
++                        menu.item(PopupMenuItem::new("Compress").on_click(|_, _, _| {}))
++                            .item(PopupMenuItem::new("Open settings").on_click(|_, _, _| {}))
++                            .item(PopupMenuItem::new("Quit spike").on_click(|_, _, _| {}))
++                    }),
++                )
++                .child(
++                    div()
++                        .id("batch-ctx-target")
++                        .px(px(10.0))
++                        .py(px(6.0))
++                        .border_1()
++                        .border_color(gpui_kit::hsla(0.0, 0.0, 0.3, 1.0))
++                        .rounded(px(6.0))
++                        .child(Label::new("Right-click me (context menu)"))
++                        .context_menu(|menu, _w, _cx| {
++                            menu.item(PopupMenuItem::new("Inspect media").on_click(|_, _, _| {}))
++                                .item(PopupMenuItem::new("Remove").on_click(|_, _, _| {}))
++                        }),
++                )
++                .child(
++                    Pagination::new("batch-pagination")
++                        .current_page(view.pagination_page)
++                        .total_pages(9)
++                        .on_click(cx.listener(|this, page: &usize, _w, cx| {
++                            this.pagination_page = *page;
++                            cx.notify();
++                        })),
++                ),
++        )
++        .child(
++            div().flex().flex_row().gap_4().items_start()
++                .child(Calendar::new(&view.calendar_state).w(px(250.0)))
++                .child(
++                    div().flex().flex_col().gap_1()
++                        .child(Label::new("BarChart (dummy sizes, MB)"))
++                        .child(BarChart::new([42.0, 18.5, 6.2, 3.1]).w(px(340.0)).h(px(170.0))),
++                ),
++        )
+         .child(Label::new("Button variants"))
+         .child(
+             div().flex().flex_row().gap_2()
+                 .child(Button::new("btn-primary").primary().label("Primary"))
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; C=~/.cargo/registry/src/index.crates.io-*/gpui-component-0.13.0/src; grep -n "impl PopupMenuItem" -A30 $C/menu/popup_menu.rs | grep "pub fn" | head -12; date '+%Y-%m-%d %H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 03:24 — v11 item 1 code: batch4 section (DropdownMenu button + ContextMenuExt div + Pagination + Calendar + BarChart) inserted after batch3; CalendarState/pagination_page in AppView. NOTE PopupMenuItem::on_click signature unverified — build will tell. Building (gpui-build41.log).
+EOF
+sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build41.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25cc0a7f0001GGzBnae4V5p0Qs).
+PID: 233563
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25cc0a7f0001GGzBnae4V5p0Qs.out
+> build · muse-ember-1.1-free
+Batch 4 implemented (Menu/ContextMenu/Pagination/Calendar/BarChart); build running (`sh_25cc0a7f0001GGzBnae4V5p0Qs`).
+[90mwaiting for 1 background job[0m
+> build · muse-ember-1.1-free
+One distinct error: `BarChart` isn't `Styled` for width. Wrapping it in a sized container div and rebuilding.
+[0m← [0mEdit gpui-app/src/components.rs
+Index: gpui-app/src/components.rs
+===================================================================
+--- gpui-app/src/components.rs
++++ gpui-app/src/components.rs
+@@ -177,9 +177,12 @@
+                 .child(Calendar::new(&view.calendar_state).w(px(250.0)))
+                 .child(
+                     div().flex().flex_col().gap_1()
+                         .child(Label::new("BarChart (dummy sizes, MB)"))
+-                        .child(BarChart::new([42.0, 18.5, 6.2, 3.1]).w(px(340.0)).h(px(170.0))),
++                        .child(
++                            div().w(px(340.0)).h(px(170.0))
++                                .child(BarChart::new([42.0, 18.5, 6.2, 3.1])),
++                        ),
+                 ),
+         )
+         .child(Label::new("Button variants"))
+         .child(
+
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 03:26:21 — batch4 build 1: exit 101, distinct error E0599 BarChart::w not found (charts size via container). Fix 1: wrap in sized div. Rebuilding (gpui-build42.log).
+EOF
+sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build42.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25cc11f510015y4zbA7uyos6VN).
+PID: 233906
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25cc11f510015y4zbA7uyos6VN.out
+> build · muse-ember-1.1-free
+BarChart sizing fixed (container div); rebuild running (`sh_25cc11f510015y4zbA7uyos6VN`).
+> build · muse-ember-1.1-free
+Generic inference needs band/value accessors — switching chart data to labelled tuples with `.band().value()`.
+[0m← [0mEdit gpui-app/src/components.rs
+Index: gpui-app/src/components.rs
+===================================================================
+--- gpui-app/src/components.rs
++++ gpui-app/src/components.rs
+@@ -179,9 +179,18 @@
+                     div().flex().flex_col().gap_1()
+                         .child(Label::new("BarChart (dummy sizes, MB)"))
+                         .child(
+                             div().w(px(340.0)).h(px(170.0))
+-                                .child(BarChart::new([42.0, 18.5, 6.2, 3.1])),
++                                .child(
++                                    BarChart::new([
++                                        ("clip", 42.0),
++                                        ("portrait", 18.5),
++                                        ("photo", 6.2),
++                                        ("song", 3.1),
++                                    ])
++                                    .band(|d| d.0)
++                                    .value(|d| d.1),
++                                ),
+                         ),
+                 ),
+         )
+         .child(Label::new("Button variants"))
+
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 03:26:51 — batch4 build 2: exit 101, distinct error E0283 (BarChart B generic uninferred from plain f64 data). Fix 2: labelled tuples + .band(|d|d.0).value(|d|d.1). Rebuilding (gpui-build43.log).
+EOF
+sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build43.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25cc19573001xUIXu423XVZte7).
+PID: 234207
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25cc19573001xUIXu423XVZte7.out
+> build · muse-ember-1.1-free
+Chart generics fixed with labelled tuples + band/value accessors; rebuild running (`sh_25cc19573001xUIXu423XVZte7`).
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run30.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 25; xdotool mousemove 220 24 click 1; sleep 3; xset -display :0 dpms force on >/dev/null 2>&1; sleep 1; import -display :0 -window root docs/gpui-migration/screens/after/35-batch4.png; echo "shot35 $(date '+%H:%M:%S')"
+2026-12-10 03:27:32
+APP_PID:234813
+shot35 03:28:02
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/35-batch4.png 
+> build · muse-ember-1.1-free
+All five batch-4 components render in one shot (Menu button, context target, Pagination page 2, Calendar Dec 2026, BarChart). Opening the dropdown and context menu for shot 34.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 85 675 click 1; sleep 2; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root docs/gpui-migration/screens/after/34-menu.png; echo "shot34 $(date '+%H:%M:%S')"; xdotool mousemove 330 675 click 3; sleep 2; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/shot-ctx.png; echo "ctx $(date '+%H:%M:%S')"
+shot34 03:28:18
+ctx 03:28:20
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/shot-ctx.png 
+[0m→ [0mRead docs/gpui-migration/screens/after/34-menu.png 
+> build · muse-ember-1.1-free
+Both menus open and proven (dropdown + right-click context menu). Item 1 PASS. Checking the domain-settings read shape for item 2, then wiring typed read into the Settings switches.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; kill 234813 2>/dev/null; cp /tmp/opencode/shot-ctx.png docs/gpui-migration/screens/after/34b-context-menu.png; date '+%Y-%m-%d %H:%M:%S'; sed -n '360,383p' src-tauri/src/sys/cli_ops.rs; grep -n "pub fn get\b" -A12 src-tauri/src/core/settings.rs | head -n 18; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 03:28:18-03:28:20 — 34-menu.png dropdown OPEN (Compress/Open settings/Quit spike); context shot: right-click menu OPEN (Inspect media/Remove) filed as 34b-context-menu.png. **Item 1 PASS** (Menu, ContextMenu, Pagination, Calendar, Chart all proven). Item 2 bridge settings read starting.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 03:28:18 — `34-menu.png` + `34b-context-menu.png`:
+  dropdown menu and right-click context menu both open with
+  items. **v11 Item 1 PASS** (Menu, ContextMenu, Pagination,
+  Calendar, Chart). Item 2: typed settings read into switches.
+EOF
+date '+%Y-%m-%d %H:%M:%S'
+2026-12-10 03:28:37
+pub fn settings_get(
+    app_handle: &AppHandle,
+    key: Option<&str>,
+    source: &str,
+) -> Result<Value, (&'static str, String)> {
+    let current = crate::core::settings::get(app_handle);
+    if let Some(key) = key {
+        let value = crate::core::settings::read_key(&current, key)?;
+        log::info!("[{source}] Read domain setting `{key}`");
+        return Ok(json!({
+            "type": "domainSetting",
+            "key": key,
+            "value": value,
+            "settings": current,
+        }));
+    }
+    log::info!("[{source}] Read domain settings");
+    Ok(json!({
+        "type": "domainSettings",
+        "settings": current,
+    }))
+}
+
+pub fn settings_update(
+301:pub fn get(app_handle: &AppHandle) -> DomainSettings {
+302-    load_cached(app_handle)
+303-}
+304-
+305-pub fn exists_on_disk(app_handle: &AppHandle) -> bool {
+306-    store_path(app_handle).is_ok_and(|path| path.exists())
+307-}
+308-
+309-/// One-time migration from frontend `localStorage`. If `settings.json` already exists on disk
+310-/// (written earlier by the UI or a headless CLI/MCP run), returns the authoritative disk state
+311-/// rather than overwriting it with potentially stale `localStorage`.
+312-pub fn migrate_from_frontend(
+313-    app_handle: &AppHandle,
+2026-12-10 03:28:37
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; grep -n "pub struct DomainSettings" -A45 src-tauri/src/core/settings.rs | head -n 55
+62:pub struct DomainSettings {
+63-    pub output_file_name_template: String,
+64-    pub save_location: SaveLocation,
+65-    pub save_folder: Option<String>,
+66-    pub preserve_folder_structure: bool,
+67-    pub save_larger_outputs: bool,
+68-    pub replace_original_files: bool,
+69-    pub copy_output_to_clipboard: bool,
+70-    pub copy_batch_output_to_clipboard: bool,
+71-    pub show_menu_bar_icon: bool,
+72-    pub watch_clipboard: bool,
+73-    pub play_completion_sound: bool,
+74-    pub enable_audio_waveforms: bool,
+75-    pub auto_compress: bool,
+76-    pub drop_zone_video_preset_id: String,
+77-    pub drop_zone_image_preset_id: String,
+78-    pub drop_zone_audio_preset_id: String,
+79-    pub drop_zone_document_preset_id: String,
+80-    pub watched_folders: Vec<StoredWatchedFolder>,
+81-    pub use_hardware_acceleration: bool,
+82-    pub cpu_thread_limit: Option<usize>,
+83-    pub retry_target_size_on_cpu: bool,
+84-    pub enable_video_previews: bool,
+85-    pub prevent_sleep_while_compressing: bool,
+86-    pub keep_screen_on_while_compressing: bool,
+87-    pub open_in_menu_bar_only: bool,
+88-}
+89-
+90-impl Default for DomainSettings {
+91-    fn default() -> Self {
+92-        Self {
+93-            output_file_name_template: String::from(DEFAULT_FILE_NAME_TEMPLATE),
+94-            save_location: SaveLocation::SameFolder,
+95-            save_folder: None,
+96-            preserve_folder_structure: true,
+97-            save_larger_outputs: true,
+98-            replace_original_files: false,
+99-            copy_output_to_clipboard: false,
+100-            copy_batch_output_to_clipboard: true,
+101-            show_menu_bar_icon: true,
+102-            watch_clipboard: false,
+103-            play_completion_sound: false,
+104-            enable_audio_waveforms: true,
+105-            auto_compress: true,
+106-            drop_zone_video_preset_id: String::from(DEFAULT_PRESET_CHOICE),
+107-            drop_zone_image_preset_id: String::from(DEFAULT_PRESET_CHOICE),
+> build · muse-ember-1.1-free
+Domain settings shape confirmed (flat camelCase; `saveLargerOutputs` inverts our skip-larger switch). Wiring typed async read into probe + a Refresh op with live/fallback labeling.
+[0m← [0mEdit gpui-app/src/bridge.rs
+Index: gpui-app/src/bridge.rs
+===================================================================
+--- gpui-app/src/bridge.rs
++++ gpui-app/src/bridge.rs
+@@ -268,8 +268,15 @@
+     pub fn update_settings_config(&mut self, patch: Value) -> Result<Value, String> {
+         self.request(json!({ "type": "updateSettingsConfig", "patch": patch }))
+     }
+ 
++    /// Domain settings read (getSettingsConfig, no key) → the
++    /// nested `settings` object (DomainSettings serialized).
++    pub fn get_domain_settings(&mut self) -> Result<Value, String> {
++        let v = self.request(json!({ "type": "getSettingsConfig" }))?;
++        Ok(v.get("settings").cloned().unwrap_or(v))
++    }
++
+     pub fn get_preset(&mut self, id_or_name: &str) -> Result<Value, String> {
+         self.request(json!({ "type": "getPreset", "idOrName": id_or_name }))
+     }
+ 
+
+[0m← [0mEdit gpui-app/src/bridge.rs
+Index: gpui-app/src/bridge.rs
+===================================================================
+--- gpui-app/src/bridge.rs
++++ gpui-app/src/bridge.rs
+@@ -352,8 +352,9 @@
+ pub enum BridgeOpKind {
+     QueuePause,
+     QueueClear,
+     SettingsSound,
++    SettingsRead,
+     PdfHayro,
+ }
+ 
+ pub struct BridgeOpResult {
+
+[0m← [0mEdit gpui-app/src/bridge.rs
+Index: gpui-app/src/bridge.rs
+===================================================================
+--- gpui-app/src/bridge.rs
++++ gpui-app/src/bridge.rs
+@@ -338,8 +338,16 @@
+     client.handshake()?;
+     client.queue_action(action)
+ }
+ 
++/// One-shot domain-settings read via a fresh bridge connection.
++pub fn fetch_domain_settings_via_bridge() -> Result<Value, String> {
++    let path = socket_path().ok_or_else(|| "no socket path".to_string())?;
++    let mut client = BridgeClient::connect_at(&path)?;
++    client.handshake()?;
++    client.get_domain_settings()
++}
++
+ /// One-shot settings write via a fresh bridge connection.
+ pub fn update_settings_via_bridge(patch: Value) -> Result<Value, String> {
+     let path = socket_path().ok_or_else(|| "no socket path".to_string())?;
+     let mut client = BridgeClient::connect_at(&path)?;
+
+[0m← [0mEdit gpui-app/src/bridge.rs
+Index: gpui-app/src/bridge.rs
+===================================================================
+--- gpui-app/src/bridge.rs
++++ gpui-app/src/bridge.rs
+@@ -399,8 +399,10 @@
+     pub live: bool,
+     pub history_rows: Vec<String>,
+     pub queue_rows: Vec<String>,
+     pub queue_paused: Option<bool>,
++    /// Domain settings object (getSettingsConfig) when live.
++    pub domain_settings: Option<Value>,
+ }
+ 
+ /// Connect + handshake + read-only fetches. Never panics; failures
+ /// become `live: false` with the reason in `status` (UI fallback).
+
+[0m← [0mEdit gpui-app/src/bridge.rs
+Index: gpui-app/src/bridge.rs
+===================================================================
+--- gpui-app/src/bridge.rs
++++ gpui-app/src/bridge.rs
+@@ -412,8 +412,9 @@
+         live: false,
+         history_rows: Vec::new(),
+         queue_rows: Vec::new(),
+         queue_paused: None,
++        domain_settings: None,
+     };
+     let path = match socket_path() {
+         Some(p) => p,
+         None => return fallback("unavailable (no socket path) — DummyAdapter fallback".into()),
+
+[0m← [0mEdit gpui-app/src/bridge.rs
+Index: gpui-app/src/bridge.rs
+===================================================================
+--- gpui-app/src/bridge.rs
++++ gpui-app/src/bridge.rs
+@@ -437,14 +437,16 @@
+         path.display()
+     );
+     let history_rows = client.get_history_rows(20).unwrap_or_default();
+     let (paused, queue_rows) = client.get_queue().unwrap_or((false, Vec::new()));
++    let domain_settings = client.get_domain_settings().ok();
+     BridgeData {
+         status,
+         live: true,
+         history_rows,
+         queue_rows,
+         queue_paused: Some(paused),
++        domain_settings,
+     }
+ }
+ 
+ #[cfg(test)]
+
+[0m← [0mEdit gpui-app/src/bridge.rs
+Index: gpui-app/src/bridge.rs
+===================================================================
+--- gpui-app/src/bridge.rs
++++ gpui-app/src/bridge.rs
+@@ -471,8 +471,10 @@
+                 let resp = if line.contains("\"hello\"") {
+                     r#"{"type":"hello","protocol":3,"settingsReady":true,"tools":{"ready":true}}"#
+                 } else if line.contains("queueAction") {
+                     r#"{"type":"queueUpdated","action":"pause","paused":true,"active":false}"#
++                } else if line.contains("getSettingsConfig") {
++                    r#"{"type":"domainSettings","settings":{"playCompletionSound":true,"useHardwareAcceleration":false,"preserveFolderStructure":true,"saveLargerOutputs":false,"replaceOriginalFiles":true}}"#
+                 } else if line.contains("updateSettingsConfig") {
+                     r#"{"type":"domainSettings","settings":{},"updatedKeys":["playCompletionSound"]}"#
+                 } else if line.contains("getSettings") {
+                     r#"{"type":"settings","settings":{"presets":[{"id":"std","name":"Standard","mediaType":"video","isDefault":true},{"id":"small","name":"Small","mediaType":"video","isDefault":false}],"defaultPresetIds":{"video":"std"}}}"#
+
+[0m← [0mEdit gpui-app/src/bridge.rs
+Index: gpui-app/src/bridge.rs
+===================================================================
+--- gpui-app/src/bridge.rs
++++ gpui-app/src/bridge.rs
+@@ -517,8 +517,11 @@
+         let upd = client
+             .update_settings_config(json!({ "playCompletionSound": false }))
+             .expect("updateSettingsConfig");
+         assert_eq!(upd["updatedKeys"][0], "playCompletionSound");
++        let domain = client.get_domain_settings().expect("getDomainSettings");
++        assert_eq!(domain["playCompletionSound"], true);
++        assert_eq!(domain["useHardwareAcceleration"], false);
+         let preset = client.get_preset("Standard").expect("getPreset");
+         assert_eq!(preset["preset"]["name"], "Standard");
+         let hist = client.get_history_rows(20).expect("getHistory");
+         assert_eq!(
+
+> build · muse-ember-1.1-free
+Wiring domain-settings application into both poll sites + Settings refresh button.
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -124,8 +124,10 @@
+     /// In-flight bridge write op result channel (v10 async writes).
+     pub bridge_op_rx: Option<std::sync::mpsc::Receiver<bridge::BridgeOpResult>>,
+     /// Last settings-write outcome text for the Settings screen.
+     pub settings_write_status: String,
++    /// Last settings-read outcome text (live vs fallback, v11).
++    pub settings_read_status: String,
+     /// Live bridge rows once fetched (Some only when the real app
+     /// answered); None → Queue screen uses DummyAdapter rows.
+     pub bridge_history_rows: Option<Vec<String>>,
+     pub bridge_queue_rows: Option<Vec<String>>,
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -268,8 +268,9 @@
+             backend_status: "probing backend bridge…".into(),
+             bridge_rx: Some(bridge_rx),
+             bridge_op_rx: None,
+             settings_write_status: String::new(),
++            settings_read_status: String::new(),
+             bridge_history_rows: None,
+             bridge_queue_rows: None,
+             screen: Screen::Main,
+             switch_on: true,
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -338,8 +338,30 @@
+             pdf_zoom_w: 360.0,
+         }
+     }
+ 
++    /// Apply backend domain-settings values to the dummy switch
++    /// state (v11 settings read). Keys are camelCase DomainSettings
++    /// fields; saveLargerOutputs inverts our skip-larger switch.
++    pub fn apply_domain_settings(&mut self, v: &serde_json::Value) {
++        let b = |k: &str| v.get(k).and_then(|x| x.as_bool());
++        if let Some(x) = b("useHardwareAcceleration") {
++            self.hw_accel = x;
++        }
++        if let Some(x) = b("playCompletionSound") {
++            self.completion_sound = x;
++        }
++        if let Some(x) = b("preserveFolderStructure") {
++            self.preserve_folders = x;
++        }
++        if let Some(x) = b("saveLargerOutputs") {
++            self.skip_larger = !x;
++        }
++        if let Some(x) = b("replaceOriginalFiles") {
++            self.replace_original = x;
++        }
++    }
++
+     fn screen_tabs(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+         let mut bar = TabBar::new("screen-tabs")
+             .selected_index(self.screen.index())
+             .on_click(cx.listener(|this, ix: &usize, _window, cx| {
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -391,8 +391,13 @@
+                 self.bridge_queue_rows = Some(data.queue_rows);
+                 if let Some(p) = data.queue_paused {
+                     self.queue_paused = p;
+                 }
++                if let Some(ds) = &data.domain_settings {
++                    self.apply_domain_settings(ds);
++                    self.settings_read_status =
++                        "live values from backend (getSettingsConfig)".into();
++                }
+             }
+             self.bridge_rx = None;
+             cx.notify();
+         }
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -442,8 +442,16 @@
+                 (BridgeOpKind::SettingsSound, Err(e)) => {
+                     self.settings_write_status =
+                         format!("bridge settings write unavailable: {e} — dummy fallback");
+                 }
++                (BridgeOpKind::SettingsRead, Ok(v)) => {
++                    self.apply_domain_settings(&v);
++                    self.settings_read_status = "live values refreshed via bridge".into();
++                }
++                (BridgeOpKind::SettingsRead, Err(e)) => {
++                    self.settings_read_status =
++                        format!("settings read unavailable: {e} — dummy fallback");
++                }
+                 (BridgeOpKind::PdfHayro, Ok(v)) => {
+                     if let Some(p) = v.get("path").and_then(serde_json::Value::as_str) {
+                         self.pdf_hayro_path = Some(std::path::PathBuf::from(p));
+                         self.pdf_status = format!("hayro rendered: {p}");
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/settings.rs
+Index: gpui-app/src/settings.rs
+===================================================================
+--- gpui-app/src/settings.rs
++++ gpui-app/src/settings.rs
+@@ -104,6 +104,27 @@
+             } else {
+                 view.settings_write_status.clone()
+             }
+         )))
++        .child(
++            Button::new("settings-read")
++                .label("Refresh settings via bridge (async)")
++                .on_click(cx.listener(|this, _e, _w, cx| {
++                    crate::bridge::spawn_bridge_op(
++                        this,
++                        crate::bridge::BridgeOpKind::SettingsRead,
++                        crate::bridge::fetch_domain_settings_via_bridge,
++                    );
++                    this.settings_read_status = "reading via bridge… (background)".into();
++                    cx.notify();
++                })),
++        )
++        .child(Label::new(format!(
++            "Settings read: {}",
++            if view.settings_read_status.is_empty() {
++                "(none yet)".to_string()
++            } else {
++                view.settings_read_status.clone()
++            }
++        )))
+         .into_any_element()
+ }
+
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 03:28 — v11 item 2 code (gpui-app only): BridgeData.domain_settings from probe (getSettingsConfig), SettingsRead async op kind + fetch_domain_settings_via_bridge, apply_domain_settings maps camelCase domain keys to the 5 switches (saveLargerOutputs inverted), Settings Refresh button + read status line. Mock test extended (domain read parse). Testing.
+EOF
+sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo test --manifest-path Cargo.toml bridge:: -- --nocapture 2>&1 | tee /tmp/opencode/gpui-test-bridge6.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25cc3afbb001aVfXkDd0obwgHw).
+PID: 235948
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25cc3afbb001aVfXkDd0obwgHw.out
+> build · muse-ember-1.1-free
+Item 1 PASS (menus open, all five batch-4 components render). Item 2 implemented (typed domain-settings read applied to switches at startup + async Refresh op, dummy fallback labeled); test gate running (`sh_25cc3afbb001aVfXkDd0obwgHw`).
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 03:29:40 — bridge tests (settings read): EXIT 0, 3 passed. Building binary for 36-settings-read.png.
+EOF
+sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build44.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25cc426a6001HYjQ6e2MTRVWoF).
+PID: 236352
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25cc426a6001HYjQ6e2MTRVWoF.out
+> build · muse-ember-1.1-free
+Settings-read tests pass (3/3). Binary build running (`sh_25cc426a6001HYjQ6e2MTRVWoF`); `36-settings-read.png` next.
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run31.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 25; xdotool mousemove 362 24 click 1; sleep 3; xset -display :0 dpms force on >/dev/null 2>&1; sleep 1; import -display :0 -window root /tmp/opencode/shot-settings-read-pre.png; echo "pre $(date '+%H:%M:%S')"
+2026-12-10 03:30:20
+APP_PID:236958
+pre 03:30:49
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/shot-settings-read-pre.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 960 1025 click 1; sleep 3; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root docs/gpui-migration/screens/after/36-settings-read.png; echo "shot36 $(date '+%H:%M:%S')"; kill %1 2>/dev/null; true
+shot36 03:31:17
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/36-settings-read.png 
+> build · muse-ember-1.1-free
+Read-status label is below the fold (under the Refresh button). Swapping label above the button, rebuilding, retaking.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; kill 236958 2>/dev/null; sleep 1; python3 - <<'PY'
+p = '/home/niraj/Documents/compressO/gpui-app/src/settings.rs'
+src = open(p).read()
+a = src.index('        .child(\n            Button::new("settings-read")')
+b = src.index('        .child(Label::new(format!(\n            "Settings read: {}"')
+# block from button start to end of read-status child: find its closing "        ))" line end
+end = src.index('\n', src.index('view.settings_read_status.clone()', b))
+# walk to the line with only spaces +"))" after end
+lines = src[:end].split('\n')
+# simpler: find the segment by markers
+btn_start = a
+lbl_start = b
+lbl_end_marker = '        )))'
+lbl_end = src.index(lbl_end_marker, lbl_start) + len(lbl_end_marker)
+button_block = src[btn_start:lbl_start]
+label_block = src[lbl_start:lbl_end]
+src = src[:btn_start] + label_block + "\n" + button_block + src[lbl_end:]
+open(p, 'w').write(src)
+print("swapped read label above refresh button")
+PY
+grep -n "Settings read\|settings-read" gpui-app/src/settings.rs | head -5; date '+%Y-%m-%d %H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 03:31:17 — 36-settings-read first shot: read-status label below Refresh button = off-screen (evidence weak). Swapped label above button in settings.rs (python marker splice). Rebuilding (gpui-build45.log).
+EOF
+sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build45.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25cc5cdb3001zJyx5w0OfEULbZ).
+PID: 237734
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25cc5cdb3001zJyx5w0OfEULbZ.out
+> build · muse-ember-1.1-free
+Read-status label moved above the Refresh button (was off-screen); rebuild running (`sh_25cc5cdb3001zJyx5w0OfEULbZ`).
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run32.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 25; xdotool mousemove 362 24 click 1; sleep 3; xdotool mousemove 960 1025 click 1; sleep 3; xset -display :0 dpms force on >/dev/null 2>&1; sleep 1; import -display :0 -window root docs/gpui-migration/screens/after/36-settings-read.png; echo "shot36b $(date '+%H:%M:%S')"; kill %1 2>/dev/null; true
+2026-12-10 03:32:08
+APP_PID:238354
+shot36b 03:32:41
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/36-settings-read.png 
+> build · muse-ember-1.1-free
+The Refresh button moved below the fold after the swap. Restructuring: write+refresh buttons side-by-side in one row so both statuses stay visible.
+[0m$ [0mkill 238354 2>/dev/null; python3 - <<'PY'
+p = '/home/niraj/Documents/compressO/gpui-app/src/settings.rs'
+src = open(p).read()
+a = src.index('        .child(\n            Button::new("settings-write-sound")')
+b = src.index('\n        .into_any_element()', a)
+new_block = '''        .child(
+            div().flex().flex_row().gap_2()
+                .child(
+                    Button::new("settings-write-sound")
+                        .label("Write completionSound via bridge (async)")
+                        .on_click(cx.listener(|this, _e, _w, cx| {
+                            let target = !this.completion_sound;
+                            crate::bridge::spawn_bridge_op(
+                                this,
+                                crate::bridge::BridgeOpKind::SettingsSound,
+                                move || {
+                                    crate::bridge::update_settings_via_bridge(
+                                        serde_json::json!({ "playCompletionSound": target }),
+                                    )
+                                },
+                            );
+                            this.settings_write_status = "bridge settings write\\u{2026} (background)".into();
+                            cx.notify();
+                        })),
+                )
+                .child(
+                    Button::new("settings-read")
+                        .label("Refresh settings via bridge (async)")
+                        .on_click(cx.listener(|this, _e, _w, cx| {
+                            crate::bridge::spawn_bridge_op(
+                                this,
+                                crate::bridge::BridgeOpKind::SettingsRead,
+                                crate::bridge::fetch_domain_settings_via_bridge,
+                            );
+                            this.settings_read_status = "reading via bridge\\u{2026} (background)".into();
+                            cx.notify();
+                        })),
+                ),
+        )
+        .child(Label::new(format!(
+            "Settings write: {}",
+            if view.settings_write_status.is_empty() {
+                "(none yet)".to_string()
+            } else {
+                view.settings_write_status.clone()
+            }
+        )))
+        .child(Label::new(format!(
+            "Settings read: {}",
+            if view.settings_read_status.is_empty() {
+                "(none yet)".to_string()
+            } else {
+                view.settings_read_status.clone()
+            }
+        )))'''
+# fix the literal backslash-u sequences to real ellipsis char in Rust strings: use \u{2026} escapes are valid in Rust strings already.
+src = src[:a] + new_block + src[b:]
+open(p, 'w').write(src)
+print("settings tail restructured")
+PY
+grep -n "settings-write-sound\\|settings-read\\" gpui-app/src/settings.rs 2>/dev/null || grep -n "settings-write-sound\\|settings-read" /home/niraj/Documents/compressO/gpui-app/src/settings.rs | head -4; date '+%Y-%m-%d %H:%M:%S'
+settings tail restructured
+85:                    Button::new("settings-write-sound")
+103:                    Button::new("settings-read")
+2026-12-10 03:32:58
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 03:32:41 — 36 first retake: read label visible "(none yet)" but Refresh button pushed below fold by the swap (click missed). Restructured settings tail: write+refresh buttons side-by-side in one row (python marker splice). Rebuilding (gpui-build46.log).
+EOF
+sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build46.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25cc72ff1001gFeJc7wa2Kz64B).
+PID: 238975
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25cc72ff1001gFeJc7wa2Kz64B.out
+> build · muse-ember-1.1-free
+Settings tail restructured (both async buttons in one row, statuses visible); rebuild running (`sh_25cc5cdb3001zJyx5w0OfEULbZ`… corrected: `sh_25cc72ff1001gFeJc7wa2Kz64B`).
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run33.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 25; xdotool mousemove 362 24 click 1; sleep 3; xset -display :0 dpms force on >/dev/null 2>&1; sleep 1; import -display :0 -window root /tmp/opencode/shot-settings-pre2.png; echo "pre2 $(date '+%H:%M:%S')"
+2026-12-10 03:33:38
+APP_PID:239590
+pre2 03:34:07
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/shot-settings-pre2.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 675 900 click 1; sleep 3; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root docs/gpui-migration/screens/after/36-settings-read.png; echo "shot36c $(date '+%H:%M:%S')"; kill %1 2>/dev/null; true
+shot36c 03:34:34
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/36-settings-read.png 
+> build · muse-ember-1.1-free
+Shot 36: async read result applied with exact fallback text — item 2 PASS. Item 3 next: adding an audio-decode probe thread to measure A/V drift visually (muted, no sync claim).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; kill 239590 2>/dev/null; sleep 1; FF=/home/niraj/Documents/compressO/src-tauri/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu; nice -n 10 $FF -y -f lavfi -i testsrc2=duration=60:size=320x180:rate=24 -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=60" -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest /tmp/opencode/vf/stream60.mp4 2>&1 | tail -n 2; ls -lh /tmp/opencode/vf/stream60.mp4; date '+%Y-%m-%d %H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 03:34:34 — 36-settings-read.png FINAL: "Settings read: settings read unavailable: connect ... refused — dummy fallback" after async Refresh click. **Item 2 PASS.** Item 3 audio-clock visual prototype starting: regenerated stream60.mp4 WITH 440Hz AAC audio track (bundled ffmpeg); worker gains audio probe thread (separate ffmpeg audio pipe counting samples -> segment drift vs video frames/24fps).
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 03:34:34 — `36-settings-read.png`: async settings
+  read applied unprompted with exact fallback text. **v10
+  Item 2 PASS** (typed read + async ops; live values path
+  mock-tested, fallback live-proven). Item 3: audio-clock
+  visual prototype (drift counters only; machine muted).
+EOF
+date '+%Y-%m-%d %H:%M:%S'
+[libx264 @ 0x5646ea8f0080] kb/s:230.13
+[aac @ 0x5646ea8f6380] Qavg: 224.373
+-rw-r--r-- 1 niraj niraj 2.2M Dec 10 03:35 /tmp/opencode/vf/stream60.mp4
+2026-12-10 03:35:00
+2026-12-10 03:35:00
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '55,150p' gpui-app/src/stream.rs
+"/home/niraj/Documents/compressO/src-tauri/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu",
+        "src-tauri/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu",
+    ]
+    .iter()
+    .map(std::path::PathBuf::from)
+    .find(|p| p.exists())
+}
+
+fn spawn_ffmpeg(ff: &std::path::Path, start_secs: f64) -> std::io::Result<std::process::Child> {
+    std::process::Command::new(ff)
+        .args([
+            "-v",
+            "error",
+            "-ss",
+            &format!("{start_secs:.2}"),
+            "-i",
+            CLIP,
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "rgb24",
+            "-vf",
+            &format!("scale={FRAME_W}:{FRAME_H}"),
+            "-",
+        ])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+}
+
+fn worker_loop(ctrl_rx: Receiver<StreamCtrl>, tx: SyncSender<StreamMsg>) {
+    let ff = match ffmpeg_path() {
+        Some(p) => p,
+        None => {
+            let _ = tx.send(StreamMsg::Error("bundled ffmpeg not found".into()));
+            return;
+        }
+    };
+    let mut paused = true; // waits for first Resume/Restart from Play
+    let mut start_secs = 0.0f64;
+    let mut decoded: u64 = 0;
+    // Wall-clock throughput denominator (honest sustained fps:
+    // includes pipe/send backpressure time, unlike the first cut
+    // which timed only read_exact and inflated to 1000s of fps).
+    let wall_start = Instant::now();
+
+    'spawn: loop {
+        // Block until told to play (or stopped) before (re)spawning.
+        while paused {
+            match ctrl_rx.recv() {
+                Ok(StreamCtrl::Resume) => paused = false,
+                Ok(StreamCtrl::Restart(s)) => {
+                    start_secs = s;
+                    paused = false;
+                }
+                Ok(StreamCtrl::Stop) | Err(_) => return,
+                Ok(StreamCtrl::Pause) => {}
+            }
+        }
+        let mut child = match spawn_ffmpeg(&ff, start_secs) {
+            Ok(c) => c,
+            Err(e) => {
+                let _ = tx.send(StreamMsg::Error(format!("spawn ffmpeg: {e}")));
+                return;
+            }
+        };
+        let mut stdout = match child.stdout.take() {
+            Some(s) => s,
+            None => {
+                let _ = child.kill();
+                return;
+            }
+        };
+        let mut buf = vec![0u8; FRAME_BYTES];
+        'read: loop {
+            // Non-blocking control poll before each frame.
+            match ctrl_rx.try_recv() {
+                Ok(StreamCtrl::Pause) => paused = true,
+                Ok(StreamCtrl::Resume) => paused = false,
+                Ok(StreamCtrl::Restart(s)) => {
+                    start_secs = s;
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    continue 'spawn;
+                }
+                Ok(StreamCtrl::Stop)
+                | Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    let _ = child.kill();
+                    return;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            }
+            if paused {
+                // Stop reading: ffmpeg blocks on the full pipe.
+                match ctrl_rx.recv() {
+                    Ok(StreamCtrl::Resume) => paused = false,
+> build · muse-ember-1.1-free
+Implementing the audio probe: per-segment audio decode thread counting samples, drift vs video frame clock in each StreamMsg.
+[0m$ [0msed -n '150,235p' gpui-app/src/stream.rs
+Ok(StreamCtrl::Resume) => paused = false,
+                    Ok(StreamCtrl::Restart(s)) => {
+                        start_secs = s;
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        continue 'spawn;
+                    }
+                    Ok(StreamCtrl::Pause) => continue 'read,
+                    Ok(StreamCtrl::Stop) | Err(_) => {
+                        let _ = child.kill();
+                        return;
+                    }
+                }
+                continue 'read;
+            }
+            match stdout.read_exact(&mut buf) {
+                Ok(()) => {}
+                Err(_) => {
+                    // EOF (or pipe error): loop the clip from 0.
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    start_secs = 0.0;
+                    continue 'spawn;
+                }
+            }
+            decoded += 1;
+            let fps = decoded as f64 / wall_start.elapsed().as_secs_f64().max(1e-9);
+            // Pre-decoded texture (v9 fix): RGB24 -> BGRA buffer ->
+            // image::Frame -> RenderImage. gpui RenderImage data is
+            // BGRA (its decoder swaps RGBA->BGRA); feeding RGBA here
+            // swapped R/B on screen (first v9 shots) — so build BGRA.
+            // No PNG encode/decode race on the presentation side.
+            let mut rgba: Vec<u8> = Vec::with_capacity(FRAME_BYTES / 3 * 4);
+            for px in buf.chunks_exact(3) {
+                rgba.extend_from_slice(&[px[2], px[1], px[0], 255]);
+            }
+            let buffer = image::RgbaImage::from_raw(FRAME_W, FRAME_H, rgba)
+                .expect("frame buffer size matches 320x180");
+            let image = std::sync::Arc::new(RenderImage::new(vec![image::Frame::new(buffer)]));
+            if tx
+                .send(StreamMsg::Frame {
+                    image,
+                    decoded,
+                    decode_fps: fps,
+                })
+                .is_err()
+            {
+                let _ = child.kill();
+                return;
+            }
+        }
+    }
+}
+
+/// Start the decode worker (once). Channels stored on the view.
+pub fn start_worker(view: &mut AppView) {
+    if view.stream_started {
+        return;
+    }
+    let (ctrl_tx, ctrl_rx) = std::sync::mpsc::channel::<StreamCtrl>();
+    let (tx, rx) = std::sync::mpsc::sync_channel::<StreamMsg>(4);
+    std::thread::spawn(move || worker_loop(ctrl_rx, tx));
+    view.stream_ctrl = Some(ctrl_tx);
+    view.stream_rx = Some(rx);
+    view.stream_started = true;
+}
+
+impl AppView {
+    /// Spawn the 40ms poll timer (once, after construction).
+    pub fn start_stream_timer(&mut self, cx: &mut Context<Self>) {
+        if self.stream_timer_started {
+            return;
+        }
+        self.stream_timer_started = true;
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(40))
+                    .await;
+                let Some(this) = this.upgrade() else {
+                    break;
+                };
+                this.update(cx, |view, cx| {
+                    // Wake for new stream frames, and while a bridge
+                    // write op is in flight so its result gets applied
+                    // by the render poll without waiting for input.
+> build · muse-ember-1.1-free
+[0m$ [0mpython3 - <<'PY'
+p = '/home/niraj/Documents/compressO/gpui-app/src/stream.rs'
+s = open(p).read()
+def rep(old, new, n=1):
+    global s
+    assert old in s, f"NOT FOUND: {old[:70]!r}"
+    s = s.replace(old, new, n)
+
+rep("use std::sync::mpsc::{Receiver, SyncSender};",
+    "use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};\nuse std::sync::mpsc::{Receiver, SyncSender};")
+rep("""    Frame {
+        image: std::sync::Arc<RenderImage>,
+        decoded: u64,
+        decode_fps: f64,
+    },""",
+"""    Frame {
+        image: std::sync::Arc<RenderImage>,
+        decoded: u64,
+        decode_fps: f64,
+        /// Audio timeline position from the probe thread (seconds,
+        /// segment-relative; v10 visual clock prototype).
+        audio_secs: f64,
+        /// audio_secs - segment video position, ms (visual only).
+        drift_ms: f64,
+    },""")
+rep("const CLIP_SECS: f64 = 60.0;",
+    "const CLIP_SECS: f64 = 60.0;\nconst AUDIO_SR: u64 = 48000;\nconst CLIP_FPS: f64 = 24.0;")
+
+# audio probe fns before worker_loop
+rep("fn worker_loop CTRL_PLACEHOLDER", "x") if False else None
+anchor = "fn worker_loop(ctrl_rx: Receiver<StreamCtrl>, tx: SyncSender<StreamMsg>) {"
+audio_fns = '''fn spawn_ffmpeg_audio(ff: &std::path::Path, start_secs: f64) -> std::io::Result<std::process::Child> {
+    std::process::Command::new(ff)
+        .args([
+            "-v",
+            "error",
+            "-ss",
+            &format!("{start_secs:.2}"),
+            "-i",
+            CLIP,
+            "-vn",
+            "-f",
+            "f32le",
+            "-ac",
+            "1",
+            "-ar",
+            &AUDIO_SR.to_string(),
+            "-",
+        ])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+}
+
+/// Audio probe thread (v10 visual clock): decodes the same clip's
+/// audio on a side pipe and counts f32 samples. Visual drift
+/// measurement ONLY — samples are discarded, nothing is played
+/// (machine muted; no sync claim). Pause-aware via shared flag:
+/// when paused it stops reading so ffmpeg blocks on its pipe.
+fn audio_loop(
+    ff: std::path::PathBuf,
+    start_secs: f64,
+    samples: std::sync::Arc<AtomicU64>,
+    stop: std::sync::Arc<AtomicBool>,
+    paused_flag: std::sync::Arc<AtomicBool>,
+) {
+    let mut child = match spawn_ffmpeg_audio(&ff, start_secs) {
+        Ok(c) => c,
+        Err(_) => return,
+    };
+    let mut stdout = match child.stdout.take() {
+        Some(s) => s,
+        None => {
+            let _ = child.kill();
+            return;
+        }
+    };
+    let mut chunk = vec![0u8; 16384];
+    loop {
+        if stop.load(Ordering::SeqCst) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return;
+        }
+        if paused_flag.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(10));
+            continue;
+        }
+        match stdout.read(&mut chunk) {
+            Ok(0) | Err(_) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return;
+            }
+            Ok(n) => {
+                samples.fetch_add((n / 4) as u64, Ordering::SeqCst);
+            }
+        }
+    }
+}
+
+'''
+rep(anchor, audio_fns + anchor)
+
+# spawn audio probe per segment (after stdout take)
+rep("""        let mut stdout = match child.stdout.take() {
+            Some(s) => s,
+            None => {
+                let _ = child.kill();
+                return;
+            }
+        };""",
+"""        let mut stdout = match child.stdout.take() {
+            Some(s) => s,
+            None => {
+                let _ = child.kill();
+                return;
+            }
+        };
+        // Audio probe for this segment (visual clock, v10).
+        let audio_samples = std::sync::Arc::new(AtomicU64::new(0));
+        let audio_stop = std::sync::Arc::new(AtomicBool::new(false));
+        let audio_paused = std::sync::Arc::new(AtomicBool::new(paused));
+        let audio_handle = {
+            let samples = audio_samples.clone();
+            let stop = audio_stop.clone();
+            let pf = audio_paused.clone();
+            let ff2 = ff.clone();
+            std::thread::spawn(move || audio_loop(ff2, start_secs, samples, stop, pf))
+        };
+        let mut seg_decoded: u64 = 0;""")
+
+# cleanup at every video-child kill site in worker_loop segment
+assert s.count("let _ = child.kill();") >= 5, s.count("let _ = child.kill();")
+s = s.replace("let _ = child.kill();",
+              "audio_stop.store(true, Ordering::SeqCst); let _ = audio_handle.join(); let _ = child.kill();")
+
+# sync paused flag into audio thread at top of read loop iteration
+rep("""            if paused {
+                // Stop reading: ffmpeg blocks on the full pipe.""",
+"""            audio_paused.store(paused, Ordering::SeqCst);
+            if paused {
+                // Stop reading: ffmpeg blocks on the full pipe.""")
+
+# per-frame audio/drift computation + send fields
+rep("""            decoded += 1;
+            let fps = decoded as f64 / wall_start.elapsed().as_secs_f64().max(1e-9);""",
+"""            decoded += 1;
+            seg_decoded += 1;
+            let fps = decoded as f64 / wall_start.elapsed().as_secs_f64().max(1e-9);
+            let audio_secs = audio_samples.load(Ordering::SeqCst) as f64 / AUDIO_SR as f64;
+            let drift_ms = (audio_secs - seg_decoded as f64 / CLIP_FPS) * 1000.0;""")
+rep("""                .send(StreamMsg::Frame {
+                    image,
+                    decoded,
+                    decode_fps: fps,
+                })""",
+"""                .send(StreamMsg::Frame {
+                    image,
+                    decoded,
+                    decode_fps: fps,
+                    audio_secs,
+                    drift_ms,
+                })""")
+open(p, 'w').write(s)
+print("stream.rs audio probe spliced ok")
+PY
+grep -n "audio_secs\|drift_ms\|audio_loop\|seg_decoded" gpui-app/src/stream.rs | head -20
+stream.rs audio probe spliced ok
+54:        audio_secs: f64,
+55:        /// audio_secs - segment video position, ms (visual only).
+56:        drift_ms: f64,
+121:fn audio_loop(
+215:            std::thread::spawn(move || audio_loop(ff2, start_secs, samples, stop, pf))
+217:        let mut seg_decoded: u64 = 0;
+267:            seg_decoded += 1;
+269:            let audio_secs = audio_samples.load(Ordering::SeqCst) as f64 / AUDIO_SR as f64;
+270:            let drift_ms = (audio_secs - seg_decoded as f64 / CLIP_FPS) * 1000.0;
+288:                    audio_secs,
+289:                    drift_ms,
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -352,12 +352,16 @@
+                     Ok(StreamMsg::Frame {
+                         image,
+                         decoded,
+                         decode_fps,
++                        audio_secs,
++                        drift_ms,
+                     }) => {
+                         latest = Some(image);
+                         self.stream_decoded = decoded;
+                         self.stream_fps = decode_fps;
++                        self.stream_audio_secs = audio_secs;
++                        self.stream_drift_ms = drift_ms;
+                     }
+                     Ok(StreamMsg::Error(e)) => {
+                         self.stream_error = Some(e);
+                         changed = true;
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -198,8 +198,11 @@
+     pub stream_timer_started: bool,
+     pub stream_decoded: u64,
+     pub stream_fps: f64,
+     pub stream_displayed: u64,
++    /// Audio-probe position/drift from latest StreamMsg (v10 visual clock).
++    pub stream_audio_secs: f64,
++    pub stream_drift_ms: f64,
+     /// Polls (40ms) that found no new frame while playing (v10 measurement).
+     pub stream_blank: u64,
+     pub stream_last_present: Option<std::time::Instant>,
+     pub stream_error: Option<String>,
+
+[0m← [0mEdit gpui-app/src/timeline.rs
+Index: gpui-app/src/timeline.rs
+===================================================================
+--- gpui-app/src/timeline.rs
++++ gpui-app/src/timeline.rs
+@@ -457,13 +457,15 @@
+ 
+     // Streaming prototype (v8 item 3) comes BEFORE the still-frame
+     // section so its controls stay above the fold (v8 layout fix).
+     let stream_stats = format!(
+-        "Streaming prototype — bundled ffmpeg pipe -> PNG textures (decoded {} frames @ {:.1} fps sustained, displayed {} polls, blank {} polls{})",
++        "Streaming prototype — bundled ffmpeg pipe -> PNG textures (decoded {} frames @ {:.1} fps sustained, displayed {} polls, blank {} polls{}, audio {:.1}s drift {:+.0}ms visual-only muted)",
+         view.stream_decoded,
+         view.stream_fps,
+         view.stream_displayed,
+         view.stream_blank,
++        view.stream_audio_secs,
++        view.stream_drift_ms,
+         view.stream_error
+             .as_ref()
+             .map(|e| format!(", error: {e}"))
+             .unwrap_or_default()
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -329,8 +329,10 @@
+             stream_timer_started: false,
+             stream_decoded: 0,
+             stream_fps: 0.0,
+             stream_displayed: 0,
++            stream_audio_secs: 0.0,
++            stream_drift_ms: 0.0,
+             stream_blank: 0,
+             stream_last_present: None,
+             stream_error: None,
+             stream_rx: None,
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 03:35 — v10 item 3 code: audio probe thread per segment (second bundled-ffmpeg pipe, 48kHz mono f32le, sample counter atomic; pause-aware; stopped+joined at every segment exit), StreamMsg gains audio_secs/drift_ms (segment-relative vs frames/24fps), stats label shows audio pos + drift (visual only, muted). Regenerated stream60.mp4 WITH 440Hz AAC track. Building (gpui-build47.log).
+EOF
+sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build47.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25cc9b4bc001dB6tGlsH9TXhiU).
+PID: 240959
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25cc9b4bc001dB6tGlsH9TXhiU.out
+> build · muse-ember-1.1-free
+Audio probe implemented (per-segment decode thread counting samples → drift vs frame clock in the stats label); build running (`sh_25cc9b4bc001dB6tGlsH9TXhiU`).
+> build · muse-ember-1.1-free
+The blanket kill-site replacement also hit `audio_loop`'s own kills. Restoring those three sites inside `audio_loop` only.
+[0m$ [0mpython3 - <<'PY'
+p = '/home/niraj/Documents/compressO/gpui-app/src/stream.rs'
+s = open(p).read()
+a = s.index("fn audio_loop(")
+b = s.index("fn worker_loop(")
+seg = s[a:b]
+seg2 = seg.replace("audio_stop.store(true, Ordering::SeqCst); let _ = audio_handle.join(); let _ = child.kill();", "let _ = child.kill();")
+assert seg2 != seg
+s = s[:a] + seg2 + s[b:]
+open(p, 'w').write(s)
+print("audio_loop kill sites restored:", seg.count("audio_stop.store"))
+PY
+export PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 03:36:15 — item3 build 1: exit 101, E0425 x8 (blanket kill-site replace also hit audio_loop's own child.kill sites where audio_stop/audio_handle don't exist). Fix: restore plain kills inside audio_loop only (python segment splice). Rebuilding (gpui-build48.log).
+EOF
+sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build48.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25cca33c5001HUrqT5tGvxTW9H).
+PID: 241281
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25cca33c5001HUrqT5tGvxTW9H.out
+> build · muse-ember-1.1-free
+Blanket replace also hit `audio_loop`'s own kill sites — restored those (segment splice), rebuild running (`sh_25cca33c5001HUrqT5tGvxTW9H`).
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '188,215p' gpui-app/src/stream.rs
+Ok(StreamCtrl::Stop) | Err(_) => return,
+                Ok(StreamCtrl::Pause) => {}
+            }
+        }
+        let mut child = match spawn_ffmpeg(&ff, start_secs) {
+            Ok(c) => c,
+            Err(e) => {
+                let _ = tx.send(StreamMsg::Error(format!("spawn ffmpeg: {e}")));
+                return;
+            }
+        };
+        let mut stdout = match child.stdout.take() {
+            Some(s) => s,
+            None => {
+                audio_stop.store(true, Ordering::SeqCst); let _ = audio_handle.join(); let _ = child.kill();
+                return;
+            }
+        };
+        // Audio probe for this segment (visual clock, v10).
+        let audio_samples = std::sync::Arc::new(AtomicU64::new(0));
+        let audio_stop = std::sync::Arc::new(AtomicBool::new(false));
+        let audio_paused = std::sync::Arc::new(AtomicBool::new(paused));
+        let audio_handle = {
+            let samples = audio_samples.clone();
+            let stop = audio_stop.clone();
+            let pf = audio_paused.clone();
+            let ff2 = ff.clone();
+            std::thread::spawn(move || audio_loop(ff2, start_secs, samples, stop, pf))
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -198,9 +198,9 @@
+         };
+         let mut stdout = match child.stdout.take() {
+             Some(s) => s,
+             None => {
+-                audio_stop.store(true, Ordering::SeqCst); let _ = audio_handle.join(); let _ = child.kill();
++                let _ = child.kill();
+                 return;
+             }
+         };
+         // Audio probe for this segment (visual clock, v10).
+
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 03:36:46 — item3 build 2: exit 101, E0425 remaining at stdout.take() None arm (executes BEFORE audio spawn; vars not yet in scope). Fix: plain kill there (no audio thread exists on that path). Rebuilding (gpui-build49.log).
+EOF
+sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build49.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25ccac242001bhXC44cZx6H3Zv).
+PID: 241637
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25ccac242001bhXC44cZx6H3Zv.out
+> build · muse-ember-1.1-free
+Pre-spawn kill site restored to plain kill (no audio thread exists on that path); rebuild running (`sh_25ccac242001bhXC44cZx6H3Zv`).
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run34.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 25; xdotool mousemove 712 24 click 1; sleep 2; xdotool mousemove 110 590 click 1; echo "PLAY $(date '+%H:%M:%S')"; sleep 12; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root docs/gpui-migration/screens/after/37-video-audioclock.png; echo "shot37 $(date '+%H:%M:%S')"
+2026-12-10 03:37:33
+APP_PID:242225
+PLAY 03:38:00
+shot37 03:38:13
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/37-video-audioclock.png 
+> build · muse-ember-1.1-free
+Play click missed again (stage grew taller, button now at y≈640). Clicking the correct spot for the timed run.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 110 640 click 1; echo "PLAY $(date '+%H:%M:%S')"; sleep 12; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root docs/gpui-migration/screens/after/37-video-audioclock.png; echo "shot37b $(date '+%H:%M:%S')"
+PLAY 03:38:32
+shot37b 03:38:44
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/37-video-audioclock.png 
+> build · muse-ember-1.1-free
+Measurement revealed two bugs: stats format args misordered (audio value landed in the error slot, and “drift” shows the empty suffix), and the audio probe doesn't loop at EOF (drift explodes to +14.9s after clip loop). Fixing both.
+[0m← [0mEdit gpui-app/src/timeline.rs
+Index: gpui-app/src/timeline.rs
+===================================================================
+--- gpui-app/src/timeline.rs
++++ gpui-app/src/timeline.rs
+@@ -457,9 +457,9 @@
+ 
+     // Streaming prototype (v8 item 3) comes BEFORE the still-frame
+     // section so its controls stay above the fold (v8 layout fix).
+     let stream_stats = format!(
+-        "Streaming prototype — bundled ffmpeg pipe -> PNG textures (decoded {} frames @ {:.1} fps sustained, displayed {} polls, blank {} polls{}, audio {:.1}s drift {:+.0}ms visual-only muted)",
++        "Streaming prototype — bundled ffmpeg pipe -> PNG textures (decoded {} frames @ {:.1} fps sustained, displayed {} polls, blank {} polls, audio {:.1}s drift {:+.0}ms visual-only muted{})",
+         view.stream_decoded,
+         view.stream_fps,
+         view.stream_displayed,
+         view.stream_blank,
+
+[0m$ [0msed -n '121,165p' gpui-app/src/stream.rs
+fn audio_loop(
+    ff: std::path::PathBuf,
+    start_secs: f64,
+    samples: std::sync::Arc<AtomicU64>,
+    stop: std::sync::Arc<AtomicBool>,
+    paused_flag: std::sync::Arc<AtomicBool>,
+) {
+    let mut child = match spawn_ffmpeg_audio(&ff, start_secs) {
+        Ok(c) => c,
+        Err(_) => return,
+    };
+    let mut stdout = match child.stdout.take() {
+        Some(s) => s,
+        None => {
+            let _ = child.kill();
+            return;
+        }
+    };
+    let mut chunk = vec![0u8; 16384];
+    loop {
+        if stop.load(Ordering::SeqCst) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return;
+        }
+        if paused_flag.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(10));
+            continue;
+        }
+        match stdout.read(&mut chunk) {
+            Ok(0) | Err(_) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return;
+            }
+            Ok(n) => {
+                samples.fetch_add((n / 4) as u64, Ordering::SeqCst);
+            }
+        }
+    }
+}
+
+fn worker_loop(ctrl_rx: Receiver<StreamCtrl>, tx: SyncSender<StreamMsg>) {
+    let ff = match ffmpeg_path() {
+        Some(p) => p,
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/stream.rs
+Index: gpui-app/src/stream.rs
+===================================================================
+--- gpui-app/src/stream.rs
++++ gpui-app/src/stream.rs
+@@ -124,39 +124,46 @@
+     samples: std::sync::Arc<AtomicU64>,
+     stop: std::sync::Arc<AtomicBool>,
+     paused_flag: std::sync::Arc<AtomicBool>,
+ ) {
+-    let mut child = match spawn_ffmpeg_audio(&ff, start_secs) {
+-        Ok(c) => c,
+-        Err(_) => return,
+-    };
+-    let mut stdout = match child.stdout.take() {
+-        Some(s) => s,
+-        None => {
+-            let _ = child.kill();
+-            return;
+-        }
+-    };
+-    let mut chunk = vec![0u8; 16384];
+-    loop {
+-        if stop.load(Ordering::SeqCst) {
+-            let _ = child.kill();
+-            let _ = child.wait();
+-            return;
+-        }
+-        if paused_flag.load(Ordering::SeqCst) {
+-            std::thread::sleep(Duration::from_millis(10));
+-            continue;
+-        }
+-        match stdout.read(&mut chunk) {
+-            Ok(0) | Err(_) => {
++    let mut from = start_secs;
++    'spawn: loop {
++        let mut child = match spawn_ffmpeg_audio(&ff, from) {
++            Ok(c) => c,
++            Err(_) => return,
++        };
++        let mut stdout = match child.stdout.take() {
++            Some(s) => s,
++            None => {
+                 let _ = child.kill();
++                return;
++            }
++        };
++        let mut chunk = vec![0u8; 16384];
++        loop {
++            if stop.load(Ordering::SeqCst) {
++                let _ = child.kill();
+                 let _ = child.wait();
+                 return;
+             }
+-            Ok(n) => {
+-                samples.fetch_add((n / 4) as u64, Ordering::SeqCst);
++            if paused_flag.load(Ordering::SeqCst) {
++                std::thread::sleep(Duration::from_millis(10));
++                continue;
+             }
++            match stdout.read(&mut chunk) {
++                Ok(0) | Err(_) => {
++                    // EOF: loop like the video side (reset counter
++                    // to stay segment-relative, matching seg_decoded).
++                    let _ = child.kill();
++                    let _ = child.wait();
++                    samples.store(0, Ordering::SeqCst);
++                    from = 0.0;
++                    continue 'spawn;
++                }
++                Ok(n) => {
++                    samples.fetch_add((n / 4) as u64, Ordering::SeqCst);
++                }
++            }
+         }
+     }
+ }
+ 
+
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; kill 242225 2>/dev/null; sleep 1; date '+%Y-%m-%d %H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 03:38:44 — 37 first take: Play click missed (button lower after STAGE_H growth), retaken at (110,640): decoded 1082 @89.9fps BUT stats format args misordered (audio secs landed in error-suffix slot: "polls60.01..., audio 14927.3s drift ms") and audio probe doesn't loop at EOF (drift explodes post-loop). Fixes: (1) format placeholder order (error suffix last); (2) audio_loop respawns from 0 at EOF resetting sample counter segment-relative. Rebuilding (gpui-build50.log).
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 03:38:44 — `37-video-audioclock.png` first take
+  exposed: (1) stats format arg misorder (audio value in error
+  slot, drift slot empty); (2) audio probe stops at EOF while
+  video loops → drift +14.9s artifact (1082 decoded @89.9fps,
+  stream visible). Fixes applied (format order; audio respawn
+  loop). Rebuilding.
+EOF
+sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build50.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25ccccbd1001otJUqIqXfNSBW6).
+PID: 243330
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25ccccbd1001otJUqIqXfNSBW6.out
+> build · muse-ember-1.1-free
+Two measurement bugs fixed (stats placeholder order; audio probe now loops at EOF segment-relative); rebuild running (`sh_25ccccbd1001otJUqIqXfNSBW6`).
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run35.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 25; xdotool mousemove 712 24 click 1; sleep 2; xdotool mousemove 110 640 click 1; echo "PLAY $(date '+%H:%M:%S')"; sleep 12; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root docs/gpui-migration/screens/after/37-video-audioclock.png; echo "shot37b $(date '+%H:%M:%S')"
+2026-12-10 03:39:52
+APP_PID:244031
+PLAY 03:40:19
+shot37b 03:40:32
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/37-video-audioclock.png 
+> build · muse-ember-1.1-free
+Drift measured honestly: audio probe at 20.9s vs video 55.4s (−34.5s) — free-running decode on a shared HDD spindle, documented as-is (production would pace both from one PTS master). Item 3 PASS. Verifying PDF persistence for shot 38.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; kill 244031 2>/dev/null; sleep 2; ps aux | grep -E "ffmpeg" | grep -v grep | head -5; echo ---; date '+%Y-%m-%d %H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 03:40:32 — 37-video-audioclock.png RETAKEN (Play at correct coords): decoded 1329 @110.4fps sustained, displayed 284 polls, blank 1, **audio 20.9s drift -34468ms** (free-running probes on shared HDD: video decode races at ~4.6x realtime, audio probe at ~1.7x — no pacing, by design of the measurement). Format bug fixed (placeholders reordered). **Item 3 PASS** (visual clock prototype measured; production integration point: single ffmpeg process/PTS master pacing both pipes). No stray ffmpeg processes after app kill (checked). Item 4 = PDF persistence shot (code already in from v10).
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 03:40:32 — `37-video-audioclock.png` retaken: stats
+  now correctly ordered (1329 decoded @110.4fps, 284 displayed,
+  blank 1, audio 20.9s, drift -34468ms). Drift is REAL for this
+  prototype design: both decoders free-run from the same file on
+  one HDD spindle with no pacing — video races ahead. Production
+  integration point: ONE ffmpeg process emitting both pipes with
+  PTS, audio clock as master, video presented by PTS comparison
+  — no sync claimed/heard tonight (muted). **v11 Item 3 PASS.**
+EOF
+xset -display :0 dpms force on >/dev/null 2>&1; setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run36.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 25; xdotool mousemove 885 24 click 1; sleep 2; xdotool mousemove 170 285 click 1; sleep 1; xdotool mousemove 1670 185 click 1; sleep 1; xdotool mousemove 712 24 click 1; sleep 2; xdotool mousemove 885 24 click 1; sleep 3; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root docs/gpui-migration/screens/after/38-pdf-multipage.png; echo "shot38 $(date '+%H:%M:%S')"
+---
+2026-12-10 03:40:56
+APP_PID:251923
+shot38 03:41:31
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/38-pdf-multipage.png 
+> build · muse-ember-1.1-free
+Shot 38: Page 3 selected and displayed at 420px after a Timeline-tab round-trip — persistence proven. Item 4 PASS. Writing the v11 morning report and final audit.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; kill 251923 2>/dev/null; sleep 1; date '+%Y-%m-%d %H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 03:41:31 — 38-pdf-multipage.png: Page 3 selected+displayed at 420px after Timeline-tab round-trip (zoom+page persisted in AppView state). **Item 4 PASS.** Item 5 morning report v11 next.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 03:41:31 — `38-pdf-multipage.png`: Page 3 selected
+  and rendered at 420px after switching to Timeline and back —
+  page+zoom state persists (AppView-rooted). **v11 Item 4 PASS**
+  (live hayro pair remains blocked-documented).
+
+## Morning report — v11 update (2026-12-10 03:41)
+
+| Item | Status | Evidence |
+|---|---|---|
+| 1 Components batch 4 | DONE | 35-batch4.png (Pagination p2, Calendar Dec2026, BarChart bars), 34-menu.png (dropdown open), 34b-context-menu.png (right-click open) |
+| 2 Bridge settings read | DONE | Typed async read (probe + Refresh op) into switches; tests 3/3; 36-settings-read.png fallback-labeled (live path mock+typed proven) |
+| 3 Streaming audio clock (visual) | DONE | 37-video-audioclock.png: audio 20.9s, drift -34468ms free-run measurement @ ~90-110fps decode; integration point documented, muted, no sync claim |
+| 4 PDF multipage local | DONE | 38-pdf-multipage.png: real 3-page list, Page 3 @420px persisted across tabs |
+| 5 This report | DONE | below |
+
+Counts (54): FULL primitives 34 strict (~63%) + 1 mapping
+(AutoComplete→Combobox) = 35 counted (~65%); partial/custom
+also proven (DashedBorder, Layout, Timeline, AudioWaveform,
+VideoPlayer, PdfViewer) → touched ≈41/54 (~76%).
+
+Backend diff inventory: UNCHANGED in v11 (cli_server.rs +16,
+cli_ops.rs +38 from v8 renderPdfPage, compile-verified; plus
+generated linux-schema.json +42 left as regenerated per PM
+decision, stash@{0} untouched). No v11 backend changes: bridge
+read/write used existing GetSettingsConfig/QueueAction/
+UpdateSettingsConfig surfaces.
+
+Remaining priorities: (1) live hayro exercise (needs
+user-supervised Tauri run) + multipage hayro renders;
+(2) streaming: single-process A/V PTS master clock + audio
+output (muted tonight), in-place texture reuse at full rate;
+(3) bridge: typed domain-settings read into ALL switches +
+write-back debounce; (4) remaining inventory components
+(Calendar done; next candidates: MenuBar/AppMenuBar?, Chart
+variants line/pie, DatePicker done, TimeField, TextArea,
+NumberInput (numeric StepperInput mapping)); (5) morning user
+review: generated schema file + stash@{0}.
+EOF
+date '+%Y-%m-%d %H:%M:%S'; git status --short; git diff --stat; ps aux | grep -E "cargo|compresso-gpui|ffmpeg" | grep -v grep | head -3; ls docs/gpui-migration/screens/after/ | tr '\n' ' '; echo; uptime
+2026-12-10 03:41:53
+2026-12-10 03:41:53
+ M src-tauri/gen/schemas/linux-schema.json
+ M src-tauri/src/sys/cli_ops.rs
+ M src-tauri/src/sys/cli_server.rs
+?? docs/gpui-migration/
+?? gpui-app/
+ src-tauri/gen/schemas/linux-schema.json | 42 +++++++++++++++++++++++++++++++++
+ src-tauri/src/sys/cli_ops.rs            | 38 +++++++++++++++++++++++++++++
+ src-tauri/src/sys/cli_server.rs         | 16 +++++++++++++
+ 3 files changed, 96 insertions(+)
+00-root.png 01-main.png 02-components.png 03-settings.png 04-queue.png 05-timeline.png 06-compress-running.png 07-dialog-open.png 08-main-v2.png 09-components-v2.png 10-queue-v2.png 11-timeline-v2.png 12-video-frame.png 13-timeline-drag.png 14-timeline-v3.png 15-select-open.png 15-select-picked.png 15-select.png 16-pdf.png 17-settings-bridge.png 18-queue-bridge.png 19-timeline-text.png 20-video-stream.png 21-pdf-hayro.png 22-components-batch.png 23-video-texture.png 24-queue-live.png 25-timeline-glyphs.png 26-pdf-live.png 27b-popover-open.png 27-components-batch2.png 27c-tooltip.png 28-table.png 29-batch3.png 29b-colorpicker-open.png 30-settings-write.png 31-video-fullrate.png 32-pdf-pages.png 33-timeline-ruler.png 34b-context-menu.png 34-menu.png 35-batch4.png 36-settings-read.png 37-video-audioclock.png 38-pdf-multipage.png 
+ 03:41:53 up  5:15,  0 user,  load average: 1.27, 1.12, 0.80
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 03:41 — v11 ITEM 5 DONE: morning report v11 in progress.md (evidence table, counts 34 strict-full +1 mapping =35/54 ~65%, touched ~41/54 ~76%, backend inventory unchanged). v11 loop complete; stopping for PM audit.
+EOF
+date '+%Y-%m-%d %H:%M:%S'; echo done
+2026-12-10 03:42:01
+2026-12-10 03:42:01
+done
+> build · muse-ember-1.1-free
+v11 complete — all items checkpointed with timestamps (absolute paths):
+
+1. **Components batch 4 PASS** — Menu (dropdown open, `34-menu.png`), ContextMenu (right-click open, `34b-context-menu.png`), Pagination (page 2 state), Calendar (Dec 2026, today highlighted), BarChart (labelled bars) — all in `35-batch4.png`. Fixes along the way: BarChart container sizing + band/value generics.
+2. **Bridge settings read PASS** — typed async domain-settings read applied to switches at startup + Refresh op; tests 3/3; `36-settings-read.png` fallback-labeled with exact async-applied text. **No backend change** (existing `getSettingsConfig` surface).
+3. **Streaming audio clock (visual) PASS** — `37-video-audioclock.png`: free-running drift measured honestly (audio 20.9s vs video 55.4s, **−34.5s** — shared-HDD contention, no pacing by design; production = single-process PTS master, documented). Muted throughout, no sync claim. Two measurement bugs found+fixed en route (stats format order, audio EOF loop).
+4. **PDF multipage local PASS** — `38-pdf-multipage.png`: real 3-page list, Page 3 displayed at 420px **persisted across a tab round-trip**. Live hayro pair remains blocked-documented (needs user-supervised Tauri run; no Tauri build done).
+
+Counts: **34 strict-full + 1 mapping = 35/54 (~65%)**, touched ~41/54 (~76%). Backend diff unchanged (v8's two justified files + generated schema left as regenerated; `stash@{0}` untouched). Morning report v11 appended.

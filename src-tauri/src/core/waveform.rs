@@ -195,10 +195,8 @@ pub async fn get_audio_waveform(
         return Err("CANCELLED".into());
     }
     let source = std::fs::canonicalize(&path).map_err(|e| e.to_string())?;
-    let directory = app
-        .path()
-        .app_cache_dir()
-        .map_err(|e| e.to_string())?
+    let directory = crate::core::host::app_cache_dir(&app)
+        .ok_or_else(|| "app cache dir unavailable (host resolver)".to_string())?
         .join("waveforms-v1");
     std::fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
     let key = cache_key(&source, track, chunk, chunk_seconds)?;

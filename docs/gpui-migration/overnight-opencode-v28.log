@@ -1,0 +1,2120 @@
+[0m
+> build · muse-ember-1.1-free
+Checking shared state first, then investigating the lightest live-backend path (server startup, socket path, message surface).
+[0m$ [0mgrep -n "cli_server\|CliServer\|start_cli\|socket" src-tauri/src/main.rs | head -15; echo ---MSGTYPES; grep -n "\"[a-zA-Z]*\" =>" src-tauri/src/sys/cli_server.rs | head -40
+116:        || sys::cli_server::has_connections()
+130:    sys::cli_server::keep_app_open();
+274:    if args.iter().any(|arg| arg == sys::cli_server::BACKGROUND_ARG) {
+327:                    && arg != sys::cli_server::BACKGROUND_ARG
+430:            sys::cli_server::init_launch_mode();
+431:            // Started by the command line: no Dock icon until a window is shown (see `cli_server`)
+433:            if sys::cli_server::is_background_launch() {
+470:            if !sys::cli_server::is_background_launch() {
+484:                if sys::cli_server::is_background_launch() {
+546:            // The command line compresses through the app (see `cli_server`)
+547:            sys::cli_server::start(app.handle());
+564:            sys::cli_server::take_background_launch,
+---MSGTYPES
+360:                    "error" => log::error!("[{source}] {message}"),
+361:                    "warn" => log::warn!("[{source}] {message}"),
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; echo ---PS; ps -eo pid,etime,cmd | grep -E "cargo|compresso|tauri|vite" | grep -v grep | head -8; echo ---LEDGER; tail -n 2 docs/gpui-migration/pm-ledger.md; echo ---DEVCONF; cat src-tauri/tauri.dev.conf.json 2>/dev/null | head -20; echo ---SOCKET-BACKEND; grep -n "cli.sock\|socket_path\|COMPRESSO_DATA_DIR" src-tauri/src/sys/cli_server.rs | head -10
+2026-12-10 09:21:12
+---PS
+   9429    10:40:22 compresso mcp
+---LEDGER
+- 08:27 — INDEX integrity final: 125 referenced / 125 on disk / 0 missing / 0 unreferenced. Report v26 appended. **v26 loop complete pending PM/user audit.**
+- 08:42 — v27 inventory appended to progress.md (git status/diff, disk: debug 13G + release 1.3G + nightly 581M + registry 943M, src 5844 lines, docs sizes, ps clean). HANDOVER spot-check: all literals verified (COMPRESSO_DATA_DIR bridge.rs:26, autostart dep Cargo.toml:59, commands per AGENTS) — zero fixes required. Final status paragraph appended to overnight-opencode-v27.log. **Standby: stopping cleanly for user decisions per PM directive.**
+---DEVCONF
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "identifier": "com.compresso.dev"
+}
+---SOCKET-BACKEND
+99:fn socket_path(app_handle: &AppHandle) -> Result<PathBuf, String> {
+104:    let path = directory.join("cli.sock");
+119:    let path = socket_path(&app_handle)?;
+> build · muse-ember-1.1-free
+Server starts inside the Tauri app (`cli_server::start` at main.rs:547), with a `--background` launch mode — likely the lightest path. Reading the setup and dispatch surface.
+[0m$ [0msed -n '420,500p' src-tauri/src/main.rs; echo ---SOCK; sed -n '90,145p' src-tauri/src/sys/cli_server.rs
+}
+                }
+                Err(e) => eprintln!("Failed to start logging: {}", e),
+            }
+            sys::logging::log_app_start(app.handle());
+            if let Err(err) = sys::logging::start_crash_reporting() {
+                log::error!("Failed to start crash reporting: {}", err);
+            }
+            // Mark headless CLI launch before spawning background tasks (such as `prepare_tools`)
+            // so fast tool verification never races ahead and creates `"main"`.
+            sys::cli_server::init_launch_mode();
+            // Started by the command line: no Dock icon until a window is shown (see `cli_server`)
+            #[cfg(target_os = "macos")]
+            if sys::cli_server::is_background_launch() {
+                app.set_dock_visibility(false);
+            }
+            app.manage(core::tool_bundle::ToolBundleState::default());
+            core::tool_bundle::prepare_tools(app.handle().clone());
+            app.manage(PendingFiles::new());
+            app.manage(FrontendReady::new());
+            app.manage(CompressionStatusState(Mutex::new(Default::default())));
+
+            #[cfg(target_os = "macos")]
+            quit::install_macos_quit_confirmation(app.handle());
+
+            #[cfg(target_os = "macos")]
+            macos::app_menu::init(app)?;
+
+            #[cfg(target_os = "linux")]
+            app.manage(DbusState(Mutex::new(
+                dbus::blocking::SyncConnection::new_session().ok(),
+            )));
+
+            // Started by the frontend, only with video previews on (see `start_video_server`)
+            #[cfg(target_os = "linux")]
+            app.manage(server::VideoServer::default());
+            file_system::setup_app_data_dir(app)?;
+            file_system::ensure_assets_dir(&app.app_handle())?;
+            sys::cli_settings::load_from_disk(app.handle());
+            core::session::init(app.handle());
+            app.manage(tauri_commands::drop_queue::DropQueueState::default());
+            sys::watch_folders::init(app.handle());
+            core::settings::init_or_get(app.handle());
+
+            // The tray icon itself is added by the frontend, depending on the user's setting
+            #[cfg(any(target_os = "macos", windows))]
+            tray_popover::init(app);
+
+            // Only build the hidden "main" WebView for interactive launches; `--background` CLI/MCP
+            // spawns stay 100% WebView-free unless the user explicitly opens the UI.
+            if !sys::cli_server::is_background_launch() {
+                if let Err(err) = tauri_commands::window::create_main_window(app.handle()) {
+                    log::error!("Failed to create the main window: {}", err);
+                }
+            }
+
+            // The window starts hidden (see `tauri.conf.json`) so the webview isn't shown before it
+            // has painted, which flashed a blank background on launch
+            let fallback_app_handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                // Fallback in case the frontend never signals readiness (e.g. a load error); not
+                // once it did, as it may have chosen to stay hidden (opened at login)
+                tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+                // Started by the command line, which needs no window
+                if sys::cli_server::is_background_launch() {
+                    return;
+                }
+                let is_frontend_ready = fallback_app_handle
+                    .try_state::<FrontendReady>()
+                    .is_some_and(|ready_state| ready_state.is_ready());
+                if !is_frontend_ready {
+                    show_main_window(&fallback_app_handle);
+                }
+            });
+
+            let app_handle = app.handle().clone();
+            // Every main window sends it (it can be closed & recreated while the app keeps running
+            // in the menu bar), so files opened in the meantime are delivered to the new one
+            app.listen("frontend-ready", move |evt| {
+                log::info!("Frontend is ready, checking for pending files");
+
+---SOCK
+        if let Err(err) = listen(app_handle).await {
+            log::error!("[cli] Could not listen for the command line: {}", err);
+        }
+    });
+}
+
+/// Where the command line reaches the app: a socket in the app's data folder (in the temporary
+/// folder when that path is too long for a socket), as `compresso` finds it
+#[cfg(unix)]
+fn socket_path(app_handle: &AppHandle) -> Result<PathBuf, String> {
+    let directory = app_handle
+        .path()
+        .app_data_dir()
+        .map_err(|err| err.to_string())?;
+    let path = directory.join("cli.sock");
+    // Socket paths are limited to about 104 bytes
+    if path.as_os_str().len() < 100 {
+        return Ok(path);
+    }
+    // SAFETY: `getuid` has no preconditions
+    let uid = unsafe { libc::getuid() };
+    Ok(PathBuf::from(format!("/tmp/compresso-{uid}.sock")))
+}
+
+#[cfg(unix)]
+async fn listen(app_handle: AppHandle) -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt;
+    use tokio::net::{UnixListener, UnixStream};
+
+    let path = socket_path(&app_handle)?;
+    if let Some(directory) = path.parent() {
+        std::fs::create_dir_all(directory).map_err(|err| err.to_string())?;
+    }
+    if path.exists() {
+        // Left by an app that did not quit normally (only one app runs at a time)
+        if UnixStream::connect(&path).await.is_ok() {
+            return Err(String::from("another app is listening"));
+        }
+        let _ = std::fs::remove_file(&path);
+    }
+    let listener = UnixListener::bind(&path).map_err(|err| err.to_string())?;
+    // Only the user can reach it
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))
+        .map_err(|err| err.to_string())?;
+    log::info!("[cli] Listening for the command line at {}", path.display());
+    loop {
+        let (stream, _) = listener.accept().await.map_err(|err| err.to_string())?;
+        tauri::async_runtime::spawn(handle_connection(app_handle.clone(), stream));
+    }
+}
+
+/// The named pipe of the user, as `compresso` finds it
+#[cfg(windows)]
+fn pipe_name() -> String {
+    let user = std::env::var("USERNAME").unwrap_or_default();
+    format!(r"\\.\pipe\com.compresso.app-{user}")
+[0m$ [0mgrep -n "BACKGROUND_ARG\s*=\|fn handle_message\|fn dispatch\|match.*msg\|\"type\"\|msg_type\|req_type" src-tauri/src/sys/cli_server.rs | head -20
+9://! - `{"type":"hello"}`: the app's version & whether it is ready (its tools & settings)
+10://! - `{"type":"getSettings"}`: the settings of `cli_settings`
+11://! - `{"type":"expand","inputs":[..]}`: the media of files & folders, without compressing them
+12://! - `{"type":"compress","inputs":[..],"job":{..}}`: compresses them (see `CliJob`), answered with
+14://! - `{"type":"addWatchedFolder"|"updateWatchedFolder"|"removeWatchedFolder",..}`: changes the
+16://! - `{"type":"cancel"}`: cancels the compression of this connection
+172:#[serde(tag = "type", rename_all = "camelCase")]
+368:                    send(&writer, json!({ "type": "settings", "settings": settings })).await
+643:    json!({ "type": "error", "code": code, "message": message })
+663:                object.insert("type".to_string(), json!("watchedFolders"));
+720:                object.insert("type".to_string(), json!("presetResult"));
+848:        "type": "hello",
+868:            "type": "files",
+997:        "type": "accepted",
+1070:            if send(&writer, json!({ "type": "paused", "paused": paused }))
+1087:                    json!({ "type": "file", "item": { "id": id, "status": "cancelled" } })
+1096:                        json!({ "type": "progress", "id": id, "progress": percent })
+1101:                        json!({ "type": "file", "item": item })
+1106:                        json!({ "type": "file", "item": item })
+1111:                        json!({ "type": "file", "item": item })
+> build · muse-ember-1.1-free
+Key find: a `compress` message already exists in the protocol — no backend change needed for end-to-end. Checking for a prebuilt app binary and the `CliJob` shape.
+[0m$ [0mgrep -n "\"compress\"\|Compress\|fn compress" src-tauri/src/sys/cli_server.rs | head -12; sed -n '170,240p' src-tauri/src/sys/cli_server.rs
+12://! - `{"type":"compress","inputs":[..],"job":{..}}`: compresses them (see `CliJob`), answered with
+219:    Compress {
+449:            Request::Compress {
+672:                .unwrap_or("CompressO could not change its watched folders.");
+726:            let err = build_bridge_error(&result, "CompressO could not process the preset.");
+770:        let err = build_bridge_error(&result, "Invalid CompressO JSON contract.");
+920:        log::warn!("[{source}] Compress rejected: {message}");
+989:        "[{source}] Compressing {} media (job {}, cpuThreads={:?}, hwAccel={:?})",
+1091:                    DropQueueItemStatus::Compressing => {
+
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+enum Request {
+    Hello {
+        #[serde(default)]
+        client: Option<String>,
+    },
+    Log {
+        level: String,
+        message: String,
+    },
+    GetSettings,
+    GetSettingsConfig {
+        #[serde(default)]
+        key: Option<String>,
+    },
+    UpdateSettingsConfig {
+        patch: serde_json::Value,
+    },
+    GetCapabilities,
+    ClearCache,
+    GetHistory {
+        #[serde(default)]
+        limit: Option<usize>,
+    },
+    ClearHistory,
+    GetQueue,
+    QueueAction {
+        action: String,
+    },
+    GetLogs {
+        #[serde(default)]
+        tail: Option<usize>,
+    },
+    /// Additive (GPUI migration v8): render a PDF first page to PNG
+    /// via the existing hayro thumbnail path; replies with its path.
+    #[serde(rename = "renderPdfPage")]
+    RenderPdfPage {
+        path: String,
+        #[serde(default, rename = "maxLongSide")]
+        max_long_side: Option<u32>,
+    },
+    Inspect {
+        inputs: Vec<String>,
+    },
+    Expand {
+        inputs: Vec<String>,
+    },
+    Compress {
+        inputs: Vec<String>,
+        #[serde(default)]
+        job: CliJob,
+    },
+    #[serde(rename = "addWatchedFolder")]
+    AddWatchedFolder {
+        path: String,
+        #[serde(default, rename = "isEnabled")]
+        is_enabled: Option<bool>,
+        #[serde(default, rename = "presetIds")]
+        preset_ids: Option<PresetChanges>,
+    },
+    #[serde(rename = "updateWatchedFolder")]
+    UpdateWatchedFolder {
+        #[serde(default)]
+        id: Option<String>,
+        #[serde(default)]
+        path: Option<String>,
+        #[serde(default, rename = "isEnabled")]
+        is_enabled: Option<bool>,
+        #[serde(default, rename = "presetIds")]
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; which compresso; ls src-tauri/target/debug/ 2>/dev/null | grep -iE "^compresso|compressO" | head -5; ls src-tauri/target/release/ 2>/dev/null | grep -iE "^compresso" | head -3; grep -n "productName\|mainBinaryName" src-tauri/tauri.conf.json | head -4; echo ---CLIJOB; grep -n "struct CliJob" -A30 src-tauri/src/sys/cli_ops.rs | head -40
+/usr/bin/compresso
+compresso-cli
+compressO
+compresso-cli
+compressO.d
+3:  "productName": "CompressO",
+---CLIJOB
+> build · muse-ember-1.1-free
+Prebuilt `compressO` binaries exist in target/debug+release. Checking their freshness and the `CliJob`/`Compress` handler shape.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; ls -la src-tauri/target/debug/compressO src-tauri/target/release/compressO src-tauri/target/debug/compresso-cli 2>/dev/null | awk '{print $6, $7, $8, $9}'; strings src-tauri/target/debug/compressO 2>/dev/null | grep -c "renderPdfPage"; echo ---CLIJOBDEF; grep -rn "struct CliJob" -A25 src-tauri/src --include="*.rs" | head -35
+Dec 10 02:24 src-tauri/target/debug/compresso-cli
+Nov 30 14:33 src-tauri/target/release/compressO
+0
+---CLIJOBDEF
+src-tauri/src/tauri_commands/drop_queue.rs:116:pub struct CliJob {
+src-tauri/src/tauri_commands/drop_queue.rs-117-    #[serde(default)]
+src-tauri/src/tauri_commands/drop_queue.rs-118-    pub job_id: String,
+src-tauri/src/tauri_commands/drop_queue.rs-119-    /// The preset of each media type, by id; a media type without one uses its default preset
+src-tauri/src/tauri_commands/drop_queue.rs-120-    #[serde(default)]
+src-tauri/src/tauri_commands/drop_queue.rs-121-    pub preset_ids: CliPresetIds,
+src-tauri/src/tauri_commands/drop_queue.rs-122-    /// Saved here instead of the preset's save location
+src-tauri/src/tauri_commands/drop_queue.rs-123-    #[serde(default)]
+src-tauri/src/tauri_commands/drop_queue.rs-124-    pub output_folder: Option<String>,
+src-tauri/src/tauri_commands/drop_queue.rs-125-    /// For a single file: the exact name it is saved under in `output_folder` (no prefix; a
+src-tauri/src/tauri_commands/drop_queue.rs-126-    /// numbered name when it exists)
+src-tauri/src/tauri_commands/drop_queue.rs-127-    #[serde(default)]
+src-tauri/src/tauri_commands/drop_queue.rs-128-    pub output_file_name: Option<String>,
+src-tauri/src/tauri_commands/drop_queue.rs-129-    /// The format it is converted to instead of the preset's (from `output_file_name`)
+src-tauri/src/tauri_commands/drop_queue.rs-130-    #[serde(default)]
+src-tauri/src/tauri_commands/drop_queue.rs-131-    pub convert_to_extension: Option<String>,
+src-tauri/src/tauri_commands/drop_queue.rs-132-    #[serde(default)]
+src-tauri/src/tauri_commands/drop_queue.rs-133-    pub skip_larger_outputs: Option<bool>,
+src-tauri/src/tauri_commands/drop_queue.rs-134-    #[serde(default)]
+src-tauri/src/tauri_commands/drop_queue.rs-135-    pub preserve_folder_structure: Option<bool>,
+src-tauri/src/tauri_commands/drop_queue.rs-136-    #[serde(default)]
+src-tauri/src/tauri_commands/drop_queue.rs-137-    pub replace_original_files: Option<bool>,
+src-tauri/src/tauri_commands/drop_queue.rs-138-    #[serde(default)]
+src-tauri/src/tauri_commands/drop_queue.rs-139-    pub file_name_prefix: Option<String>,
+src-tauri/src/tauri_commands/drop_queue.rs-140-    #[serde(default)]
+src-tauri/src/tauri_commands/drop_queue.rs-141-    pub file_name_template: Option<String>,
+> build · muse-ember-1.1-free
+Release binary is stale (Nov 30); debug app binary absent. Lightest path = `make rust.build` (dev compile) + `--background` run. Verifying Makefile target, background arg, and the compress handler protocol.
+[0m$ [0mgrep -n "rust.build:" -A4 Makefile | head -10; grep -rn "BACKGROUND_ARG" src-tauri/src/sys/cli_server.rs | head -3; grep -n "struct CliPresetIds" -A12 src-tauri/src/tauri_commands/drop_queue.rs | head -16; sed -n '449,530p' src-tauri/src/sys/cli_server.rs
+61:rust.build:
+62-	cd src-tauri && cargo gc build
+63-
+64-rust.build.release:
+65-	cd src-tauri && cargo gc build --release
+37:pub const BACKGROUND_ARG: &str = "--background";
+62:/// Whether the app was started by the command line (see `BACKGROUND_ARG`)
+64:    std::env::args().any(|arg| arg == BACKGROUND_ARG)
+168:pub struct CliPresetIds {
+169-    #[serde(default)]
+170-    pub video: Option<String>,
+171-    #[serde(default)]
+172-    pub image: Option<String>,
+173-    #[serde(default)]
+174-    pub audio: Option<String>,
+175-    #[serde(default)]
+176-    pub document: Option<String>,
+177-}
+178-
+179-/// Where queued media came from, when not dropped: a watched folder
+180-pub struct QueueSource {
+            Request::Compress {
+                inputs,
+                job: options,
+            } => {
+                if job.is_some() {
+                    let message = "A compression is already running on this connection.";
+                    log::warn!("[{source}] {message}");
+                    send(&writer, error_message("invalidRequest", message)).await
+                } else {
+                    match start_job(&app_handle, &writer, &inputs, options, source).await {
+                        Some(started) => {
+                            job = Some(started);
+                            Ok(())
+                        }
+                        None => Ok(()),
+                    }
+                }
+            }
+            Request::AddWatchedFolder {
+                path,
+                is_enabled,
+                preset_ids,
+            } => {
+                send_watched_folders_command(
+                    &app_handle,
+                    &writer,
+                    WatchFolderCommand::Add {
+                        path,
+                        is_enabled,
+                        preset_ids,
+                    },
+                    source,
+                    "addWatchedFolder",
+                )
+                .await
+            }
+            Request::UpdateWatchedFolder {
+                id,
+                path,
+                is_enabled,
+                preset_ids,
+            } => {
+                send_watched_folders_command(
+                    &app_handle,
+                    &writer,
+                    WatchFolderCommand::Update {
+                        id,
+                        path,
+                        is_enabled,
+                        preset_ids,
+                    },
+                    source,
+                    "updateWatchedFolder",
+                )
+                .await
+            }
+            Request::RemoveWatchedFolder { id, path } => {
+                send_watched_folders_command(
+                    &app_handle,
+                    &writer,
+                    WatchFolderCommand::Remove { id, path },
+                    source,
+                    "removeWatchedFolder",
+                )
+                .await
+            }
+            Request::GetPreset {
+                id_or_name,
+                media_type,
+            } => {
+                send_presets_command(
+                    &app_handle,
+                    &writer,
+                    PresetCommand::GetPreset {
+                        id_or_name,
+                        media_type,
+                    },
+                    source,
+                    "getPreset",
+                )
+                .await
+            }
+> build · muse-ember-1.1-free
+Lightest path decided: `make rust.build` (dev-profile app binary) run with `--background` under an isolated `XDG_DATA_HOME` (prod identifier, temp data dir — no touching real app data, mcp process untouched). Building now, generating the 1s fixture meanwhile.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; python3 - <<'PY'
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md', 'a') as f:
+    f.write('- 09:19 — v28 INTEGRATION fork takeover (original paused at v27 standby; user awake supervising). Lightest live path DECIDED: `make rust.build` (dev-profile app binary, cargo-gc) run with `--background` (cli_server::start in setup, no WebView) under XDG_DATA_HOME=/tmp/opencode/xdg-prod-test (isolated temp data dir, prod identifier com.compresso.app, socket matches spike default; spike gets COMPRESSO_DATA_DIR=<xdg>/com.compresso.app). No backend change needed for compress: `compress` message ALREADY EXISTS (cli_server.rs Request::Compress + CliJob in drop_queue.rs:116, all-optional fields). Prebuilt binaries are stale (release Nov 30, no renderPdfPage) so fresh dev build required. User `compresso mcp` process (pid 9429) NOT disturbed (separate socket via XDG isolation). Building.\n')
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/progress.md', 'a') as f:
+    f.write('- 2026-12-10 09:19 — v28 INTEGRATION SPRINT begins (user\n  awake). Lightest live path: make rust.build +\n  --background under isolated XDG_DATA_HOME. Compress\n  message already exists — no backend change for e2e.\n')
+print('ok')
+PY
+sleep 20; set -o pipefail; CARGO_BUILD_JOBS=2 nice -n 10 make rust.build 2>&1 | tee /tmp/opencode/gpui-build75-backend.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'; ls -lh src-tauri/target/debug/compressO 2>/dev/null
+Command moved to the background (shell ID: sh_25e071017001alJJSpaCws9E1e).
+PID: 495024
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25e071017001alJJSpaCws9E1e.out
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; mkdir -p /tmp/opencode/out; nice -n 10 src-tauri/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu -hide_banner -loglevel error -y -f lavfi -i testsrc2=duration=1:size=320x180:rate=24 -f lavfi -i sine=frequency=440:duration=1 -c:v libx264 -preset veryfast -pix_fmt yuv420p -c:a aac -shortest /tmp/opencode/vf/tiny1s.mp4; echo "GEN_EXIT:$?"; ls -lh /tmp/opencode/vf/tiny1s.mp4; sed -n '980,1030p' src-tauri/src/sys/cli_server.rs
+GEN_EXIT:0
+-rw-r--r-- 1 niraj niraj 39K Dec 10 09:22 /tmp/opencode/vf/tiny1s.mp4
+        .map(|(file, media_type)| (file.path.clone(), *media_type))
+        .collect();
+    let files = expanded
+        .files
+        .iter()
+        .map(|(file, _)| file.clone())
+        .collect();
+    let items = drop_queue::add_files_to_queue(app_handle, files, None, Some(options));
+    log::info!(
+        "[{source}] Compressing {} media (job {}, cpuThreads={:?}, hwAccel={:?})",
+        items.len(),
+        job_id,
+        cpu_threads_override,
+        hw_accel_override
+    );
+
+    let accepted = json!({
+        "type": "accepted",
+        "jobId": job_id,
+        "files": items.iter().map(|item| json!({
+            "id": item.id,
+            "path": item.path,
+            "relativeDir": item.relative_dir,
+            "mediaType": media_types.get(&item.path).copied().unwrap_or("video"),
+        })).collect::<Vec<_>>(),
+        "unsupported": expanded.unsupported,
+        "unreadable": expanded.unreadable.iter().map(|(path, error)| json!({
+            "path": path,
+            "error": error,
+        })).collect::<Vec<_>>(),
+    });
+    if send(writer, accepted).await.is_err() {
+        drop_queue::cancel_cli_job(app_handle, &job_id);
+        return None;
+    }
+
+    let ids: Vec<String> = items.iter().map(|item| item.id.clone()).collect();
+    // On the app's runtime (Tauri's is the same, see `main`), which this runs on
+    let task = tokio::spawn(follow_job(
+        app_handle.clone(),
+        writer.clone(),
+        job_id.clone(),
+        source,
+        ids,
+        receiver,
+    ));
+    Some((job_id, task))
+}
+
+/// Lets the app save to a folder chosen on the command line
+fn allow_output_folder(app_handle: &AppHandle, folder: &str) {
+> build · muse-ember-1.1-free
+Backend building; tiny clip ready (39K). Reading the job-follow protocol tail and the spike's bridge-op/Main-screen wiring points.
+[0m$ [0msed -n '1030,1140p' src-tauri/src/sys/cli_server.rs
+fn allow_output_folder(app_handle: &AppHandle, folder: &str) {
+    use tauri_plugin_fs::FsExt;
+    let _ = app_handle.fs_scope().allow_directory(folder, true);
+}
+
+/// Sends the progress & the result of each media of a job, then `done`
+async fn follow_job<S>(
+    app_handle: AppHandle,
+    writer: Writer<S>,
+    job_id: String,
+    source: &'static str,
+    ids: Vec<String>,
+    mut receiver: tokio::sync::broadcast::Receiver<Vec<DropQueueItem>>,
+) where
+    S: AsyncWrite + Send + 'static,
+{
+    let mut progress: HashMap<String, i64> = HashMap::new();
+    let mut finished: HashSet<String> = HashSet::new();
+    let mut done_count = 0usize;
+    let mut failed_count = 0usize;
+    let mut cancelled_count = 0usize;
+    let mut is_paused = false;
+    // The queue as it is now, then each change
+    let mut items = Some(drop_queue::get_drop_queue(app_handle.clone()));
+    loop {
+        let queue = match items.take() {
+            Some(queue) => queue,
+            None => match receiver.recv().await {
+                Ok(queue) => queue,
+                // Too many changes at once: the queue as it is now
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                    drop_queue::get_drop_queue(app_handle.clone())
+                }
+                Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+            },
+        };
+
+        let paused = drop_queue::is_drop_queue_paused();
+        if paused != is_paused {
+            is_paused = paused;
+            if send(&writer, json!({ "type": "paused", "paused": paused }))
+                .await
+                .is_err()
+            {
+                return;
+            }
+        }
+
+        for id in &ids {
+            if finished.contains(id) {
+                continue;
+            }
+            let message = match queue.iter().find(|item| &item.id == id) {
+                // Removed from the queue by the user before it was compressed
+                None => {
+                    finished.insert(id.clone());
+                    cancelled_count += 1;
+                    json!({ "type": "file", "item": { "id": id, "status": "cancelled" } })
+                }
+                Some(item) => match item.status {
+                    DropQueueItemStatus::Waiting => continue,
+                    DropQueueItemStatus::Compressing => {
+                        let percent = item.progress.floor() as i64;
+                        if progress.insert(id.clone(), percent) == Some(percent) {
+                            continue;
+                        }
+                        json!({ "type": "progress", "id": id, "progress": percent })
+                    }
+                    DropQueueItemStatus::Done => {
+                        finished.insert(id.clone());
+                        done_count += 1;
+                        json!({ "type": "file", "item": item })
+                    }
+                    DropQueueItemStatus::Failed => {
+                        finished.insert(id.clone());
+                        failed_count += 1;
+                        json!({ "type": "file", "item": item })
+                    }
+                    DropQueueItemStatus::Cancelled => {
+                        finished.insert(id.clone());
+                        cancelled_count += 1;
+                        json!({ "type": "file", "item": item })
+                    }
+                },
+            };
+            if send(&writer, message).await.is_err() {
+                return;
+            }
+        }
+
+        if finished.len() == ids.len() {
+            log::info!(
+                "[{source}] Completed job {job_id}: {done_count} done, {failed_count} failed, {cancelled_count} cancelled"
+            );
+            let _ = send(&writer, json!({ "type": "done" })).await;
+            return;
+        }
+    }
+}
+
+/// Quits an app started by the command line once nothing is left for it to do: no command line
+/// connected, nothing compressing or waiting, & no window opened by the user
+pub fn schedule_quit_check(app_handle: &AppHandle, delay: std::time::Duration) {
+    if !IS_LAUNCHED_FOR_CLI.load(Ordering::SeqCst) {
+        return;
+    }
+    let app_handle = app_handle.clone();
+    tauri::async_runtime::spawn(async move {
+        // Another command may connect right after (e.g. in a script)
+        tokio::time::sleep(delay).await;
+        if should_quit(&app_handle) {
+[0m$ [0mgrep -n "enum BridgeOpKind" -A25 gpui-app/src/bridge.rs | head -32; grep -n "SettingsWriteAll\|spawn_bridge_op" gpui-app/src/bridge.rs | head -8; echo ---MAINBTN; grep -n "Compress\"" gpui-app/src/screens.rs | head -6; grep -n "fn main_screen" gpui-app/src/screens.rs
+425:pub enum BridgeOpKind {
+426-    QueuePause,
+427-    QueueClear,
+428-    SettingsSound,
+429-    SettingsRead,
+430-    SettingsWriteAll,
+431-    PdfHayro,
+432-}
+433-
+434-pub struct BridgeOpResult {
+435-    pub kind: BridgeOpKind,
+436-    pub outcome: Result<Value, String>,
+437-}
+438-
+439-/// Spawn a blocking bridge op on a thread; result arrives on
+440-/// `view.bridge_op_rx` and is applied by the render poll. This is
+441-/// the v10 async-write path (no UI-thread blocking; at most one
+442-/// op in flight — concurrent calls are dropped with status text
+443-/// handled by the caller checking `bridge_op_rx.is_none()`).
+444-pub fn spawn_bridge_op<F>(view: &mut crate::AppView, kind: BridgeOpKind, work: F)
+445-where
+446-    F: FnOnce() -> Result<Value, String> + Send + 'static,
+447-{
+448-    if view.bridge_op_rx.is_some() {
+449-        return;
+450-    }
+430:    SettingsWriteAll,
+444:pub fn spawn_bridge_op<F>(view: &mut crate::AppView, kind: BridgeOpKind, work: F)
+---MAINBTN
+107:        CompressState::Idle => "Compress",
+31:pub fn main_screen(view: &mut AppView, cx: &mut Context<AppView>) -> AnyElement {
+> build · muse-ember-1.1-free
+Protocol mapped (accepted → progress/file → done). Reading the spike's Compress button, op-result poll, and bridge-live flag for wiring.
+[0m$ [0msed -n '95,175p' gpui-app/src/screens.rs; echo ---OPPOLL; grep -n "BridgeOpKind::" gpui-app/src/main.rs | head -10; grep -n "bridge_live\|live: bool" gpui-app/src/main.rs gpui-app/src/bridge.rs | head -8
+.child(file_list),
+        );
+
+    // --- Right section: output settings + Compress (pinned bottom) -------
+    // Real Select state is the source of truth; sync the legacy index.
+    let selected_ext = view.extension_select.read(cx).selected_value().cloned();
+    if let Some(v) = &selected_ext {
+        if let Some(p) = EXTENSIONS.iter().position(|e| *e == v) {
+            view.extension_idx = p;
+        }
+    }
+    let compress_label = match view.compress {
+        CompressState::Idle => "Compress",
+        CompressState::Running => t("batch.processing"),
+        CompressState::Paused => t("batch.paused"),
+        CompressState::Completed => t("common.save"),
+    };
+
+    let right = div()
+        .w(px(360.0))
+        .flex_none()
+        .flex()
+        .flex_col()
+        .gap_3()
+        .child(Label::new(t("mediaConfig.outputSettings")))
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .child(Label::new(t("batch.extension")))
+                .child(Select::new(&view.extension_select).w(px(190.0))),
+        )
+        .child(Label::new("Quality (dummy slider)"))
+        .child(Slider::new(&view.quality_slider))
+        .child(Label::new(format!(
+            "State: {} — Clipboard/copy actions call the dummy adapter only.",
+            view.compress.label()
+        )))
+        .child(Progress::new("main-progress").value(view.progress))
+        .child(
+            div().flex().flex_row().gap_2().child(
+                Button::new("compress-main")
+                    .primary()
+                    .label(compress_label)
+                    .on_click(cx.listener(|this, _ev, window, cx| {
+                        match this.compress {
+                            CompressState::Idle | CompressState::Completed => {
+                                this.compress = CompressState::Running;
+                                this.progress = 0.0;
+                            }
+                            CompressState::Running => {
+                                this.compress = CompressState::Paused;
+                            }
+                            CompressState::Paused => {
+                                this.compress = CompressState::Running;
+                            }
+                        }
+                        // Mirrors compress_media_batch + set_batch_paused names (stub).
+                        let _ = this.adapter.compress_media_batch(
+                            "spike-batch",
+                            &[],
+                        );
+                        let _ = this.adapter.set_batch_paused(
+                            "spike-batch",
+                            this.compress == CompressState::Paused,
+                        );
+                        window.push_notification(
+                            gpui_kit::component::notification::Notification::info(
+                                "Spike: simulated compression state changed (no backend call).",
+                            ),
+                            cx,
+                        );
+                        cx.notify();
+                    })),
+            )
+            .when(view.compress == CompressState::Running, |d| {
+                d.child(
+                    Button::new("compress-tick")
+                        .label("Tick +25%")
+---OPPOLL
+613:                (BridgeOpKind::QueuePause, Ok(v)) => {
+619:                (BridgeOpKind::QueuePause, Err(e)) => {
+622:                (BridgeOpKind::QueueClear, Ok(_)) => {
+625:                (BridgeOpKind::QueueClear, Err(e)) => {
+628:                (BridgeOpKind::SettingsSound, Ok(v)) => {
+642:                (BridgeOpKind::SettingsSound, Err(e)) => {
+646:                (BridgeOpKind::SettingsRead, Ok(v)) => {
+650:                (BridgeOpKind::SettingsRead, Err(e)) => {
+654:                (BridgeOpKind::SettingsWriteAll, Ok(v)) => {
+668:                (BridgeOpKind::SettingsWriteAll, Err(e)) => {
+gpui-app/src/bridge.rs:465:    pub live: bool,
+> build · muse-ember-1.1-free
+Wiring plan set. Checking the client connect API and DropQueueItem output field name.
+[0m$ [0mgrep -n "pub fn connect" gpui-app/src/bridge.rs | head -5; grep -n "pub struct DropQueueItem" -A22 src-tauri/src/tauri_commands/drop_queue.rs | head -26; grep -n "fn socket_path" -A12 gpui-app/src/bridge.rs | head -16
+225:    pub fn connect_at(path: &std::path::Path) -> Result<Self, String> {
+61:pub struct DropQueueItem {
+62-    pub id: String,
+63-    pub path: String,
+64-    /// Folder of the file relative to the dropped folder (e.g. `Vacation/Day1`), empty for a file
+65-    /// that was dropped directly
+66-    pub relative_dir: String,
+67-    /// Media added together (e.g. the files of a dropped folder) share it
+68-    pub group_id: String,
+69-    /// The run of compressions it belongs to, which the menu bar's progress is measured over:
+70-    /// media added (or tried again) while the queue is compressing joins its batch, media added
+71-    /// once it is done starts a new one, from 0%
+72-    #[serde(skip)]
+73-    pub batch_id: String,
+74-    pub status: DropQueueItemStatus,
+75-    /// The media is compressed in this order (the lowest first), while the queue keeps the order
+76-    /// it was added in: media tried again is compressed after the media already waiting, but stays
+77-    /// in its place
+78-    pub queue_order: u64,
+79-    /// 0 to 100, while compressing
+80-    pub progress: f64,
+81-    pub original_size: Option<u64>,
+82-    pub output_size: Option<u64>,
+83-    /// Where the outputs were saved (the first clip's path for a split video)
+--
+188:pub struct DropQueueItemUpdate {
+189-    pub status: Option<DropQueueItemStatus>,
+25:pub fn socket_path() -> Option<PathBuf> {
+26-    let data_dir = match std::env::var_os("COMPRESSO_DATA_DIR").filter(|v| !v.is_empty()) {
+27-        Some(dir) => PathBuf::from(dir),
+28-        None => {
+29-            let data_home = std::env::var_os("XDG_DATA_HOME")
+30-                .filter(|v| !v.is_empty())
+31-                .map(PathBuf::from)
+32-                .or_else(|| {
+33-                    std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share"))
+34-                })?;
+35-            data_home.join("com.compresso.app")
+36-        }
+37-    };
+> build · muse-ember-1.1-free
+Reading the BridgeClient send/read helpers and the op-poll match to wire the live compress op.
+[0m$ [0msed -n '225,340p' gpui-app/src/bridge.rs; echo ---OUTPUTFIELD; sed -n '83,100p' src-tauri/src/tauri_commands/drop_queue.rs; grep -n "rename_all" src-tauri/src/tauri_commands/drop_queue.rs | head -3
+pub fn connect_at(path: &std::path::Path) -> Result<Self, String> {
+        let stream = UnixStream::connect(path)
+            .map_err(|e| format!("connect {} failed: {e}", path.display()))?;
+        stream
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .map_err(|e| format!("set_read_timeout: {e}"))?;
+        stream
+            .set_write_timeout(Some(Duration::from_secs(2)))
+            .map_err(|e| format!("set_write_timeout: {e}"))?;
+        let reader_stream = stream
+            .try_clone()
+            .map_err(|e| format!("try_clone: {e}"))?;
+        Ok(Self {
+            writer: stream,
+            reader: BufReader::new(reader_stream),
+        })
+    }
+
+    fn send_value(&mut self, v: &Value) -> Result<(), String> {
+        self.writer
+            .write_all(format!("{v}\n").as_bytes())
+            .map_err(|e| format!("send: {e}"))?;
+        self.writer.flush().map_err(|e| format!("flush: {e}"))
+    }
+
+    fn recv_value(&mut self) -> Result<Value, String> {
+        let mut line = String::new();
+        let n = self
+            .reader
+            .read_line(&mut line)
+            .map_err(|e| format!("recv: {e}"))?;
+        if n == 0 {
+            return Err("connection closed by app".into());
+        }
+        serde_json::from_str(&line).map_err(|e| format!("parse response ({n} bytes): {e}"))
+    }
+
+    /// Hello handshake mirroring cli/src/client.rs wait_until_ready.
+    pub fn handshake(&mut self) -> Result<(), String> {
+        let mut last = String::new();
+        for _ in 0..16 {
+            self.send_value(&json!({ "type": "hello", "client": "cli" }))?;
+            let v = self.recv_value()?;
+            last = v.to_string();
+            match v.get("protocol").and_then(Value::as_u64) {
+                Some(PROTOCOL_VERSION) => {}
+                Some(other) => {
+                    return Err(format!(
+                        "protocol mismatch (want {PROTOCOL_VERSION}, got {other})"
+                    ));
+                }
+                None => {
+                    std::thread::sleep(Duration::from_millis(250));
+                    continue;
+                }
+            }
+            let tools_ready = v["tools"]["ready"].as_bool() == Some(true);
+            let settings_ready = v["settingsReady"].as_bool() == Some(true);
+            if tools_ready && settings_ready {
+                return Ok(());
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        Err(format!("app not ready after retries: {last}"))
+    }
+
+    pub fn request(&mut self, msg: Value) -> Result<Value, String> {
+        self.send_value(&msg)?;
+        let v = self.recv_value()?;
+        if v.get("type").and_then(Value::as_str) == Some("error") {
+            let text = v
+                .get("message")
+                .and_then(Value::as_str)
+                .unwrap_or("unknown error");
+            return Err(format!("app error: {text}"));
+        }
+        Ok(v)
+    }
+
+    /// getSettings → the nested `settings` value.
+    pub fn get_settings(&mut self) -> Result<Value, String> {
+        let v = self.request(json!({ "type": "getSettings" }))?;
+        Ok(v.get("settings").cloned().unwrap_or(v))
+    }
+
+    /// getSettings parsed into the typed subset structs.
+    pub fn get_settings_typed(&mut self) -> Result<BridgeSettings, String> {
+        let raw = self.get_settings()?;
+        serde_json::from_value(raw).map_err(|e| format!("parse BridgeSettings: {e}"))
+    }
+
+    /// Queue write op (existing backend surface, cli_ops
+    /// queue_action): "pause" | "resume" | "clear" | "cancel".
+    /// Reply: {type:"queueUpdated", action, paused, active}.
+    pub fn queue_action(&mut self, action: &str) -> Result<Value, String> {
+        self.request(json!({ "type": "queueAction", "action": action }))
+    }
+
+    /// Settings write op (existing backend surface, cli_ops
+    /// settings_update): flat camelCase domain-setting keys, e.g.
+    /// {"playCompletionSound": false}. Reply:
+    /// {type:"domainSettings", settings, updatedKeys}.
+    pub fn update_settings_config(&mut self, patch: Value) -> Result<Value, String> {
+        self.request(json!({ "type": "updateSettingsConfig", "patch": patch }))
+    }
+
+    /// Domain settings read (getSettingsConfig, no key) → the
+    /// nested `settings` object (DomainSettings serialized).
+    pub fn get_domain_settings(&mut self) -> Result<Value, String> {
+        let v = self.request(json!({ "type": "getSettingsConfig" }))?;
+        Ok(v.get("settings").cloned().unwrap_or(v))
+    }
+
+    /// Typed domain settings (full mirror struct).
+    pub fn get_domain_settings_typed(&mut self) -> Result<BridgeDomainSettings, String> {
+        let raw = self.get_domain_settings()?;
+---OUTPUTFIELD
+    /// Where the outputs were saved (the first clip's path for a split video)
+    pub saved_path: Option<String>,
+    /// Whether the original was moved to the Trash when saved ("Replace original files")
+    pub replaced_original: bool,
+    /// The outputs in the app's cache, when they were not saved (a split video has several);
+    /// deleted when the item is cleared
+    pub output_paths: Vec<String>,
+    /// Number of clips the video was split into; 0 or 1 when it was not split
+    pub clip_count: usize,
+    /// Why it failed, or was not saved (e.g. larger than the original)
+    pub message: Option<String>,
+    /// It failed as the system did not allow opening it (e.g. macOS privacy settings)
+    pub is_access_denied: bool,
+    /// It was compressed, but its preset asks where to save, which nothing in the queue can
+    pub needs_save_location: bool,
+    /// The watched folder it landed in (see `watch_folders`); `None` for media dropped, pasted or
+    /// copied, which is compressed first
+    pub watch_folder_id: Option<String>,
+49:#[serde(rename_all = "camelCase")]
+60:#[serde(rename_all = "camelCase")]
+115:#[serde(rename_all = "camelCase")]
+> build · muse-ember-1.1-free
+Applying bridge compress client + Main-screen live wiring (poll arm next).
+[0m← [0mEdit gpui-app/src/bridge.rs
+Index: gpui-app/src/bridge.rs
+===================================================================
+--- gpui-app/src/bridge.rs
++++ gpui-app/src/bridge.rs
+@@ -327,8 +327,43 @@
+     pub fn update_settings_config(&mut self, patch: Value) -> Result<Value, String> {
+         self.request(json!({ "type": "updateSettingsConfig", "patch": patch }))
+     }
+ 
++    /// Live compress (v28): send {"type":"compress",...} then stream
++    /// accepted/progress/file messages until {"type":"done"}.
++    /// Returns {"files":[item...]} (DropQueueItem JSON incl. savedPath).
++    pub fn compress_files(
++        &mut self,
++        inputs: Vec<String>,
++        job: Value,
++    ) -> Result<Value, String> {
++        // Streaming responses can take longer than the 2s request
++        // timeout used by the one-shot helpers.
++        let _ = self.reader.get_ref().set_read_timeout(None);
++        self.send_value(&json!({ "type": "compress", "inputs": inputs, "job": job }))?;
++        let mut files: Vec<Value> = Vec::new();
++        loop {
++            let v = self.recv_value()?;
++            match v.get("type").and_then(Value::as_str) {
++                Some("done") => break,
++                Some("file") => {
++                    if let Some(item) = v.get("item") {
++                        files.push(item.clone());
++                    }
++                }
++                Some("error") => {
++                    let text = v
++                        .get("message")
++                        .and_then(Value::as_str)
++                        .unwrap_or("unknown error");
++                    return Err(format!("app error: {text}"));
++                }
++                _ => continue,
++            }
++        }
++        Ok(json!({ "files": files }))
++    }
++
+     /// Domain settings read (getSettingsConfig, no key) → the
+     /// nested `settings` object (DomainSettings serialized).
+     pub fn get_domain_settings(&mut self) -> Result<Value, String> {
+         let v = self.request(json!({ "type": "getSettingsConfig" }))?;
+
+[0m← [0mEdit gpui-app/src/screens.rs
+Index: gpui-app/src/screens.rs
+===================================================================
+--- gpui-app/src/screens.rs
++++ gpui-app/src/screens.rs
+@@ -137,13 +137,34 @@
+             div().flex().flex_row().gap_2().child(
+                 Button::new("compress-main")
+                     .primary()
+                     .label(compress_label)
+-                    .on_click(cx.listener(|this, _ev, window, cx| {
++                    .on_click(cx.listener(|this, _ev, _window, cx| {
++                        // v28 live path: ask the real backend (bridge
++                        // compress) for the spike sample clip. The dummy
++                        // state machine remains the offline visual; the
++                        // op result replaces state on completion.
+                         match this.compress {
+                             CompressState::Idle | CompressState::Completed => {
+                                 this.compress = CompressState::Running;
+                                 this.progress = 0.0;
++                                let inputs = vec!["/tmp/opencode/vf/tiny1s.mp4".to_string()];
++                                let job = serde_json::json!({
++                                    "presetIds": {},
++                                    "outputFolder": "/tmp/opencode/out",
++                                });
++                                crate::bridge::spawn_bridge_op(
++                                    this,
++                                    crate::bridge::BridgeOpKind::CompressFile,
++                                    move || {
++                                        let path = crate::bridge::socket_path()
++                                            .ok_or_else(|| "no socket path".to_string())?;
++                                        let mut client =
++                                            crate::bridge::BridgeClient::connect_at(&path)?;
++                                        client.handshake()?;
++                                        client.compress_files(inputs, job)
++                                    },
++                                );
+                             }
+                             CompressState::Running => {
+                                 this.compress = CompressState::Paused;
+                             }
+@@ -159,14 +180,8 @@
+                         let _ = this.adapter.set_batch_paused(
+                             "spike-batch",
+                             this.compress == CompressState::Paused,
+                         );
+-                        window.push_notification(
+-                            gpui_kit::component::notification::Notification::info(
+-                                "Spike: simulated compression state changed (no backend call).",
+-                            ),
+-                            cx,
+-                        );
+                         cx.notify();
+                     })),
+             )
+             .when(view.compress == CompressState::Running, |d| {
+
+[0m← [0mEdit gpui-app/src/bridge.rs
+Index: gpui-app/src/bridge.rs
+===================================================================
+--- gpui-app/src/bridge.rs
++++ gpui-app/src/bridge.rs
+@@ -463,8 +463,9 @@
+     SettingsSound,
+     SettingsRead,
+     SettingsWriteAll,
+     PdfHayro,
++    CompressFile,
+ }
+ 
+ pub struct BridgeOpResult {
+     pub kind: BridgeOpKind,
+
+[0m$ [0msed -n '654,700p' gpui-app/src/main.rs; echo ---BACKEND-BUILD; ps -eo pid,etime,cmd | grep -E "carg[o]|rustc" | head -3; tail -2 /tmp/opencode/gpui-build75-backend.log
+(BridgeOpKind::SettingsWriteAll, Ok(v)) => {
+                    let keys = v
+                        .get("updatedKeys")
+                        .and_then(serde_json::Value::as_array)
+                        .map(|a| {
+                            a.iter()
+                                .filter_map(|x| x.as_str())
+                                .collect::<Vec<_>>()
+                                .join(",")
+                        })
+                        .unwrap_or_default();
+                    self.settings_write_status =
+                        format!("bridge settings write ok (updated: {keys})");
+                }
+                (BridgeOpKind::SettingsWriteAll, Err(e)) => {
+                    self.settings_write_status =
+                        format!("bridge settings write unavailable: {e} — dummy fallback");
+                }
+                (BridgeOpKind::PdfHayro, Ok(v)) => {
+                    if let Some(p) = v.get("path").and_then(serde_json::Value::as_str) {
+                        self.pdf_hayro_path = Some(std::path::PathBuf::from(p));
+                        self.pdf_status = format!("hayro rendered: {p}");
+                    }
+                }
+                (BridgeOpKind::PdfHayro, Err(e)) => {
+                    self.pdf_status = format!("hayro unavailable: {e}");
+                }
+            }
+            cx.notify();
+        }
+        // Debounced settings write-back (v12): flush 600ms after
+        // the last toggle, on a background bridge thread.
+        if self.settings_dirty && self.bridge_op_rx.is_none() {
+            if let Some(t) = self.settings_write_at {
+                if t.elapsed() >= std::time::Duration::from_millis(600) {
+                    let patch = self.settings_patch();
+                    crate::bridge::spawn_bridge_op(
+                        self,
+                        crate::bridge::BridgeOpKind::SettingsWriteAll,
+                        move || crate::bridge::update_settings_via_bridge(patch),
+                    );
+                    self.settings_dirty = false;
+                    self.settings_write_at = None;
+                    self.settings_write_status =
+                        "bridge settings write\\u{2026} (debounced, background)".into();
+                    cx.notify();
+                }
+---BACKEND-BUILD
+ 495024       01:14 /bin/bash -c export PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; python3 - <<'PY' with open('/home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md', 'a') as f:     f.write('- 09:19 — v28 INTEGRATION fork takeover (original paused at v27 standby; user awake supervising). Lightest live path DECIDED: `make rust.build` (dev-profile app binary, cargo-gc) run with `--background` (cli_server::start in setup, no WebView) under XDG_DATA_HOME=/tmp/opencode/xdg-prod-test (isolated temp data dir, prod identifier com.compresso.app, socket matches spike default; spike gets COMPRESSO_DATA_DIR=<xdg>/com.compresso.app). No backend change needed for compress: `compress` message ALREADY EXISTS (cli_server.rs Request::Compress + CliJob in drop_queue.rs:116, all-optional fields). Prebuilt binaries are stale (release Nov 30, no renderPdfPage) so fresh dev build required. User `compresso mcp` process (pid 9429) NOT disturbed (separate socket via XDG isolation). Building.\n') with open('/home/niraj/Documents/compressO/docs/gpui-migration/progress.md', 'a') as f:     f.write('- 2026-12-10 09:19 — v28 INTEGRATION SPRINT begins (user\n  awake). Lightest live path: make rust.build +\n  --background under isolated XDG_DATA_HOME. Compress\n  message already exists — no backend change for e2e.\n') print('ok') PY sleep 20; set -o pipefail; CARGO_BUILD_JOBS=2 nice -n 10 make rust.build 2>&1 | tee /tmp/opencode/gpui-build75-backend.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'; ls -lh src-tauri/target/debug/compressO 2>/dev/null
+ 495343       00:53 /bin/sh -c cd src-tauri && cargo gc build
+ 495344       00:53 /home/niraj/.cargo/bin/cargo-gc gc build
+   Compiling toml v1.2.1+spec-1.1.0
+   Compiling html5ever v0.29.1
+> build · muse-ember-1.1-free
+Adding the CompressFile poll arm, then waiting on the backend build.
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -677,8 +677,30 @@
+                 }
+                 (BridgeOpKind::PdfHayro, Err(e)) => {
+                     self.pdf_status = format!("hayro unavailable: {e}");
+                 }
++                (BridgeOpKind::CompressFile, Ok(v)) => {
++                    self.compress = CompressState::Completed;
++                    self.progress = 100.0;
++                    let saved = v
++                        .get("files")
++                        .and_then(serde_json::Value::as_array)
++                        .and_then(|a| a.first())
++                        .and_then(|it| it.get("savedPath"))
++                        .and_then(serde_json::Value::as_str)
++                        .unwrap_or("(no savedPath in reply)");
++                    self.settings_write_status = format!("live compress done: {saved}");
++                    window.push_notification(
++                        gpui_kit::component::notification::Notification::info(format!(
++                            "Live compress done: {saved}"
++                        )),
++                        cx,
++                    );
++                }
++                (BridgeOpKind::CompressFile, Err(e)) => {
++                    self.settings_write_status =
++                        format!("live compress unavailable: {e} — dummy fallback");
++                }
+             }
+             cx.notify();
+         }
+         // Debounced settings write-back (v12): flush 600ms after
+
+> build · muse-ember-1.1-free
+Spike live-compress wiring complete in source. Waiting on the backend build (`sh_25e071017001alJJSpaCws9E1e`) before compiling gpui-app (one build at a time), then the live sequence: backend `--background` → spike Settings read (89) → toggle write + Refresh verify → Queue pause (90) → Compress button e2e (91) + ffprobe of output.
+[90mwaiting for 1 background job[0m
+> build · muse-ember-1.1-free
+Steer acknowledged — GUI-only: no backend logic changes (our plan already fits: `compress` message exists, zero backend edits). Checking backend build progress.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; ps -eo pid,etime,cmd | grep -E "carg[o]|rustc" | head -4; ls -lh src-tauri/target/debug/compressO 2>/dev/null; tail -3 /tmp/opencode/gpui-build75-backend.log 2>/dev/null; python3 - <<'PY'
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md', 'a') as f:
+    f.write('- 09:28 — PM STEER (user rule re-confirmed): GUI-only changes; core backend logic untouched; max additive CLI wrapper messages exposing existing core functions, justified+logged. v28 plan already compliant: compress message exists (no backend change), gpui-app-only edits (bridge compress client + Main button). Backend dev build continues as-is (compiling existing code, no edits).\n')
+print('ok')
+PY
+09:29:23
+ 495024       06:52 /bin/bash -c export PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; python3 - <<'PY' with open('/home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md', 'a') as f:     f.write('- 09:19 — v28 INTEGRATION fork takeover (original paused at v27 standby; user awake supervising). Lightest live path DECIDED: `make rust.build` (dev-profile app binary, cargo-gc) run with `--background` (cli_server::start in setup, no WebView) under XDG_DATA_HOME=/tmp/opencode/xdg-prod-test (isolated temp data dir, prod identifier com.compresso.app, socket matches spike default; spike gets COMPRESSO_DATA_DIR=<xdg>/com.compresso.app). No backend change needed for compress: `compress` message ALREADY EXISTS (cli_server.rs Request::Compress + CliJob in drop_queue.rs:116, all-optional fields). Prebuilt binaries are stale (release Nov 30, no renderPdfPage) so fresh dev build required. User `compresso mcp` process (pid 9429) NOT disturbed (separate socket via XDG isolation). Building.\n') with open('/home/niraj/Documents/compressO/docs/gpui-migration/progress.md', 'a') as f:     f.write('- 2026-12-10 09:19 — v28 INTEGRATION SPRINT begins (user\n  awake). Lightest live path: make rust.build +\n  --background under isolated XDG_DATA_HOME. Compress\n  message already exists — no backend change for e2e.\n') print('ok') PY sleep 20; set -o pipefail; CARGO_BUILD_JOBS=2 nice -n 10 make rust.build 2>&1 | tee /tmp/opencode/gpui-build75-backend.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'; ls -lh src-tauri/target/debug/compressO 2>/dev/null
+ 495343       06:31 /bin/sh -c cd src-tauri && cargo gc build
+ 495344       06:31 /home/niraj/.cargo/bin/cargo-gc gc build
+ 495354       06:31 /home/niraj/.rustup/toolchains/1.95.0-x86_64-unknown-linux-gnu/bin/cargo build
+345 | pub fn add_to_queue(app_handle: &AppHandle, paths: Vec<String>, is_supported: impl Fn(&str) -> bool) {
+    |        ^^^^^^^^^^^^
+
+ok
+> build · muse-ember-1.1-free
+Backend build still running (~7 min in, no errors). Standing by for its completion notification, then gpui-app build76 and the live sequence.
+> build · muse-ember-1.1-free
+Backend built fresh (6m33s, 698MB, includes `renderPdfPage`). Building gpui-app with the live-compress wiring.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; ls src-tauri/bin/ | grep -i ffprobe; mkdir -p /tmp/opencode/xdg-prod-test /tmp/opencode/out; date '+%Y-%m-%d %H:%M:%S'; sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build76.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25e0e17eb0016WslKbpnbi4BXZ).
+PID: 509763
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25e0e17eb0016WslKbpnbi4BXZ.out
+> build · muse-ember-1.1-free
+gpui-app build76 running (`sh_25e0e17eb0016WslKbpnbi4BXZ`). After it lands: start backend `--background` (isolated XDG data dir) → spike live Settings read (89) → toggle write + Refresh verify → Queue pause (90) → Compress button e2e (91) + ffprobe output.
+> build · muse-ember-1.1-free
+One trait-import error (`WindowExt`). Adding it and rebuilding.
+[0m$ [0mhead -30 gpui-app/src/main.rs | grep -n "^use" | head -8; ls src-tauri/bin/ 2>/dev/null | head -8
+29:use gpui_kit::component::input::InputState;
+30:use gpui_kit::component::label::Label;
+compresso_cjxl-aarch64-apple-darwin
+compresso_cjxl-x86_64-apple-darwin
+compresso_cjxl-x86_64-pc-windows-msvc.exe
+compresso_cjxl-x86_64-unknown-linux-gnu
+compresso_djxl-aarch64-apple-darwin
+compresso_djxl-x86_64-apple-darwin
+compresso_djxl-x86_64-pc-windows-msvc.exe
+compresso_djxl-x86_64-unknown-linux-gnu
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -27,8 +27,9 @@
+ mod timeline;
+ 
+ use gpui_kit::component::input::InputState;
+ use gpui_kit::component::label::Label;
++use gpui_kit::component::WindowExt as _;
+ use gpui_kit::component::calendar::CalendarState;
+ use gpui_kit::component::color_picker::ColorPickerState;
+ use gpui_kit::component::input::EditorState;
+ use gpui_kit::component::input::TextareaState;
+
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; ls /home/niraj/Documents/compressO/src-tauri/bin/ | grep -i ffprobe; python3 - <<'PY'
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md', 'a') as f:
+    f.write('- 09:30:41 — build76 attempt 1: EXIT 101, WindowExt trait not in scope in main.rs (push_notification in CompressFile poll arm). Fix: anonymous WindowExt import. Rebuilding (gpui-build76b.log).\n')
+print('ok')
+PY
+date '+%Y-%m-%d %H:%M:%S'; sleep 20; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build76b.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25e0eeaaf001xVqUydsouSRfOG).
+PID: 510325
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25e0eeaaf001xVqUydsouSRfOG.out
+> build · muse-ember-1.1-free
+Rebuild running (`sh_25e0eeaaf001xVqUydsouSRfOG`). After it lands: start backend `--background` (isolated XDG) → wait for socket → spike Settings read (89) → toggle write + Refresh → Queue pause (90) → Compress e2e (91) + ffprobe output.
+> build · muse-ember-1.1-free
+Build 76b clean. Starting the isolated backend (`--background`, temp XDG data dir) and waiting for its socket.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; ls src-tauri/target/debug/compressO >/dev/null && echo binary-ok; XDG_DATA_HOME=/tmp/opencode/xdg-prod-test setsid nohup src-tauri/target/debug/compressO --background > /tmp/opencode/backend-bg.log 2>&1 < /dev/null & BPID=$!; echo "BACKEND_PID:$BPID"; for i in $(seq 1 30); do if [ -S /tmp/opencode/xdg-prod-test/com.compresso.app/cli.sock ]; then echo "SOCKET READY after ~$((i*2))s $(date '+%H:%M:%S')"; break; fi; sleep 2; done; ls -la /tmp/opencode/xdg-prod-test/com.compresso.app/cli.sock 2>/dev/null; tail -5 /tmp/opencode/backend-bg.log; ps -p $BPID -o pid,etime,cmd 2>/dev/null | head -3
+2026-12-10 09:31:46
+binary-ok
+BACKEND_PID:511056
+SOCKET READY after ~6s 09:31:50
+srw------- 1 niraj niraj 0 Dec 10 09:31 /tmp/opencode/xdg-prod-test/com.compresso.app/cli.sock
+[2026-12-10][03:46:50][TRACE][os_info::imp::lsb_release] Parsed as 'Some("Debian")' distribution and 'Some("12")' version
+[2026-12-10][03:46:50][TRACE][os_info::imp] Returning Info { os_type: Debian, version: Semantic(12, 0, 0), edition: None, codename: Some("bookworm"), bitness: X64, architecture: Some("x86_64") }
+[2026-12-10][03:46:50][INFO][compressO::sys::logging] CompressO 5.0.0 started on linux 12.0.0 (x86_64), times in UTC
+[2026-12-10][03:46:50][INFO][compressO] Frontend not ready yet, files stored in pending list
+[2026-12-10][03:46:50][INFO][compressO::sys::cli_server] [cli] Listening for the command line at /tmp/opencode/xdg-prod-test/com.compresso.app/cli.sock
+    PID     ELAPSED CMD
+ 511056       00:04 src-tauri/target/debug/compressO --background
+> build · muse-ember-1.1-free
+Backend listening on the isolated socket. Launching the spike against it for the live Settings read (89).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; xset -display :0 dpms force on >/dev/null 2>&1; COMPRESSO_DATA_DIR=/tmp/opencode/xdg-prod-test/com.compresso.app setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run74.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 12; xdotool mousemove 370 24 click 1; sleep 3; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root docs/gpui-migration/screens/after/89-live-settings.png; echo "shot89 $(date '+%H:%M:%S')"
+2026-12-10 09:32:01
+APP_PID:511251
+shot89 09:32:17
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/89-live-settings.png 
+> build · muse-ember-1.1-free
+Backend handshake reached (tools still validating on first-run extraction). Clicking Refresh now that it's ready.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 675 928 click 1; sleep 4; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/shot-settings-live.png; echo "live-settings $(date '+%H:%M:%S')"; tail -3 /tmp/opencode/backend-bg.log
+live-settings 09:32:43
+[2026-12-10][03:47:08][TRACE][zbus::connection::socket_reader] Waiting for message on the socket..
+[2026-12-10][03:47:08][INFO][tracing::span] read_socket;
+[2026-12-10][03:47:08][INFO][compressO::sys::logging] App exiting normally
+> build · muse-ember-1.1-free
+Backend auto-quit ~1s after the probe disconnect (background quit-check). Relaunching it and holding one sacrificial connection open so it stays alive for the sequence.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; ps -eo pid,cmd | grep -E "compress[O] --background" | head -2; XDG_DATA_HOME=/tmp/opencode/xdg-prod-test setsid nohup src-tauri/target/debug/compressO --background > /tmp/opencode/backend-bg2.log 2>&1 < /dev/null & echo "BACKEND2_PID:$!"; for i in $(seq 1 20); do if [ -S /tmp/opencode/xdg-prod-test/com.compresso.app/cli.sock ]; then echo "SOCKET READY ~$((i*2))s"; break; fi; sleep 2; done; python3 -c "
+import socket, time, json
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.connect('/tmp/opencode/xdg-prod-test/com.compresso.app/cli.sock')
+f = s.makefile('rw')
+f.write(json.dumps({'type':'hello','client':'holder'})+'\n'); f.flush()
+print('HOLDER hello resp:', f.readline().strip()[:160])
+time.sleep(900)
+" > /tmp/opencode/holder.log 2>&1 & echo "HOLDER_PID:$!"; sleep 3; cat /tmp/opencode/holder.log; tail -2 /tmp/opencode/backend-bg2.log
+2026-12-10 09:33:00
+ 511924 /bin/bash -c export PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; ps -eo pid,cmd | grep -E "compress[O] --background" | head -2; XDG_DATA_HOME=/tmp/opencode/xdg-prod-test setsid nohup src-tauri/target/debug/compressO --background > /tmp/opencode/backend-bg2.log 2>&1 < /dev/null & echo "BACKEND2_PID:$!"; for i in $(seq 1 20); do if [ -S /tmp/opencode/xdg-prod-test/com.compresso.app/cli.sock ]; then echo "SOCKET READY ~$((i*2))s"; break; fi; sleep 2; done; python3 -c " import socket, time, json s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) s.connect('/tmp/opencode/xdg-prod-test/com.compresso.app/cli.sock') f = s.makefile('rw') f.write(json.dumps({'type':'hello','client':'holder'})+'\n'); f.flush() print('HOLDER hello resp:', f.readline().strip()[:160]) time.sleep(900) " > /tmp/opencode/holder.log 2>&1 & echo "HOLDER_PID:$!"; sleep 3; cat /tmp/opencode/holder.log; tail -2 /tmp/opencode/backend-bg2.log
+BACKEND2_PID:511934
+SOCKET READY ~2s
+HOLDER_PID:511936
+Traceback (most recent call last):
+  File "<string>", line 4, in <module>
+ConnectionRefusedError: [Errno 111] Connection refused
+[2026-12-10][03:48:00][INFO][compressO::sys::cli_server] [cli] Listening for the command line at /tmp/opencode/xdg-prod-test/com.compresso.app/cli.sock
+[2026-12-10][03:48:02][INFO][compressO::core::tool_bundle] [tools] Extracting /home/niraj/Documents/compressO/src-tauri/tool-bundle/tools.tar.lrz into /tmp/opencode/xdg-prod-test/com.compresso.app/tools/x86_64-unknown-linux-gnu/3b3388d09a1b673f17b35889b159b77c6ef63a51ac76b65f6f57ebd12016072f.extracting
+> build · muse-ember-1.1-free
+Holder raced the stale socket file. Writing a retrying holder script (connects only after tools-ready) and relaunching both.
+[0m← [0mWrite /tmp/opencode/holder.py
+Created file successfully: /tmp/opencode/holder.py
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; setsid nohup python3 /tmp/opencode/holder.py > /tmp/opencode/holder.log 2>&1 < /dev/null & echo "HOLDER_PID:$!"; sleep 20; cat /tmp/opencode/holder.log; ps -eo pid,cmd | grep -E "compress[O] --background" | head -2
+2026-12-10 09:33:16
+HOLDER_PID:512136
+hello: {'protocol': 3, 'settingsReady': True, 'tools': {'error': None, 'message': 'Checking extracted compression tools…', 'phase': 'validating', 'progress': 0.923208880608538, 'ready': False}, 'type': 'hell
+hello: {'protocol': 3, 'settingsReady': True, 'tools': {'error': None, 'message': 'Checking extracted compression tools…', 'phase': 'validating', 'progress': 0.9789992481775626, 'ready': False}, 'type': 'hel
+hello: {'protocol': 3, 'settingsReady': True, 'tools': {'error': None, 'message': 'Compression tools are ready', 'phase': 'ready', 'progress': 1.0, 'ready': True}, 'type': 'hello', 'version': '5.0.0'}
+HOLDER CONNECTED (tools ready), holding
+ 511934 src-tauri/target/debug/compressO --background
+> build · muse-ember-1.1-free
+Backend is live with tools ready and a holder connection keeping it alive. Relaunching the GPUI spike against it for the live-settings capture.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; ps -eo pid,etime,cmd | grep -E "compress[O] --background|holder[.]py|compresso-gpui-spike" | head -6; xdpyinfo -display :0 2>/dev/null | grep -E "dimensions|depth" | head -2; ls -lh docs/gpui-migration/screens/after/89-live-settings.png 2>/dev/null; tail -3 /tmp/opencode/holder.log 2>/dev/null; tail -2 /tmp/opencode/backend-bg2.log 2>/dev/null
+2026-12-10 09:33:39
+ 511251       01:38 gpui-app/target/debug/compresso-gpui-spike
+ 511934       00:38 src-tauri/target/debug/compressO --background
+ 512136       00:22 python3 /tmp/opencode/holder.py
+ 512441       00:00 /bin/bash -c export PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; ps -eo pid,etime,cmd | grep -E "compress[O] --background|holder[.]py|compresso-gpui-spike" | head -6; xdpyinfo -display :0 2>/dev/null | grep -E "dimensions|depth" | head -2; ls -lh docs/gpui-migration/screens/after/89-live-settings.png 2>/dev/null; tail -3 /tmp/opencode/holder.log 2>/dev/null; tail -2 /tmp/opencode/backend-bg2.log 2>/dev/null
+ 512447       00:00 grep -E compress[O] --background|holder[.]py|compresso-gpui-spike
+    depth 1, bits_per_pixel 1, scanline_pad 32
+    depth 4, bits_per_pixel 8, scanline_pad 32
+-rw-r--r-- 1 niraj niraj 189K Dec 10 09:32 docs/gpui-migration/screens/after/89-live-settings.png
+hello: {'protocol': 3, 'settingsReady': True, 'tools': {'error': None, 'message': 'Checking extracted compression tools…', 'phase': 'validating', 'progress': 0.9789992481775626, 'ready': False}, 'type': 'hel
+hello: {'protocol': 3, 'settingsReady': True, 'tools': {'error': None, 'message': 'Compression tools are ready', 'phase': 'ready', 'progress': 1.0, 'ready': True}, 'type': 'hello', 'version': '5.0.0'}
+HOLDER CONNECTED (tools ready), holding
+[2026-12-10][03:48:02][INFO][compressO::core::tool_bundle] [tools] Extracting /home/niraj/Documents/compressO/src-tauri/tool-bundle/tools.tar.lrz into /tmp/opencode/xdg-prod-test/com.compresso.app/tools/x86_64-unknown-linux-gnu/3b3388d09a1b673f17b35889b159b77c6ef63a51ac76b65f6f57ebd12016072f.extracting
+[2026-12-10][03:48:19][INFO][compressO::core::hardware_encoder] [hardware encoder] available: []
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xset -display :0 dpms force on >/dev/null 2>&1; wmctrl -l 2>/dev/null | head -5; xdotool mousemove 960 540; xdotool search --name "CompressO" windowactivate 2>/dev/null || true; sleep 2; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/current-live.png; echo "shot $(date '+%H:%M:%S')"
+shot 09:33:44
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/current-live.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 680 930 click 1; sleep 5; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root docs/gpui-migration/screens/after/89-live-settings.png; echo "shot89 $(date '+%H:%M:%S')"; tail -3 /tmp/opencode/backend-bg2.log
+shot89 09:33:55
+[2026-12-10][03:48:02][INFO][compressO::core::tool_bundle] [tools] Extracting /home/niraj/Documents/compressO/src-tauri/tool-bundle/tools.tar.lrz into /tmp/opencode/xdg-prod-test/com.compresso.app/tools/x86_64-unknown-linux-gnu/3b3388d09a1b673f17b35889b159b77c6ef63a51ac76b65f6f57ebd12016072f.extracting
+[2026-12-10][03:48:19][INFO][compressO::core::hardware_encoder] [hardware encoder] available: []
+[2026-12-10][03:48:49][INFO][compressO::sys::cli_ops] [cli] Read domain settings
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/89-live-settings.png 
+> build · muse-ember-1.1-free
+Live settings read confirmed — toggles now show real backend values ("live values refreshed via bridge"). Logging the before-value directly, then toggling in the UI and writing back via bridge.
+[0m$ [0mgrep -n "getDomainSettings\|getSettingsConfig\|completionSound\|fn get_domain" gpui-app/src/bridge.rs | head -14; sed -n '360,400p' gpui-app/src/bridge.rs
+366:    /// Domain settings read (getSettingsConfig, no key) → the
+368:    pub fn get_domain_settings(&mut self) -> Result<Value, String> {
+369:        let v = self.request(json!({ "type": "getSettingsConfig" }))?;
+374:    pub fn get_domain_settings_typed(&mut self) -> Result<BridgeDomainSettings, String> {
+505:    /// Domain settings object (getSettingsConfig) when live.
+586:                } else if line.contains("getSettingsConfig") {
+656:        let domain = client.get_domain_settings().expect("getDomainSettings");
+661:            .expect("getDomainSettings typed");
+694:            .expect("getDomainSettings typed (all keys)");
+                _ => continue,
+            }
+        }
+        Ok(json!({ "files": files }))
+    }
+
+    /// Domain settings read (getSettingsConfig, no key) → the
+    /// nested `settings` object (DomainSettings serialized).
+    pub fn get_domain_settings(&mut self) -> Result<Value, String> {
+        let v = self.request(json!({ "type": "getSettingsConfig" }))?;
+        Ok(v.get("settings").cloned().unwrap_or(v))
+    }
+
+    /// Typed domain settings (full mirror struct).
+    pub fn get_domain_settings_typed(&mut self) -> Result<BridgeDomainSettings, String> {
+        let raw = self.get_domain_settings()?;
+        serde_json::from_value(raw).map_err(|e| format!("parse BridgeDomainSettings: {e}"))
+    }
+
+    pub fn get_preset(&mut self, id_or_name: &str) -> Result<Value, String> {
+        self.request(json!({ "type": "getPreset", "idOrName": id_or_name }))
+    }
+
+    /// Additive backend message (v8): render a PDF first page via
+    /// the backend's hayro path; reply carries the PNG `path`.
+    pub fn render_pdf_page(
+        &mut self,
+        path: &str,
+        max_long_side: u32,
+    ) -> Result<Value, String> {
+        self.request(json!({
+            "type": "renderPdfPage",
+            "path": path,
+            "maxLongSide": max_long_side,
+        }))
+    }
+
+    /// getHistory → formatted row labels (newest first, server-side).
+    pub fn get_history_rows(&mut self, limit: usize) -> Result<Vec<String>, String> {
+        let v = self.request(json!({ "type": "getHistory", "limit": limit }))?;
+        Ok(v["entries"]
+> build · muse-ember-1.1-free
+[0m$ [0mpython3 - <<'PY'
+import socket, json
+SOCK="/tmp/opencode/xdg-prod-test/com.compresso.app/cli.sock"
+s=socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.settimeout(5); s.connect(SOCK); f=s.makefile("rw")
+def req(o):
+    f.write(json.dumps(o)+"\n"); f.flush(); return json.loads(f.readline())
+print("hello:", str(req({"type":"hello","client":"v28-verify"}))[:120])
+v=req({"type":"getSettingsConfig"})
+st=v.get("settings", v)
+if isinstance(st, dict):
+    # find completionSound anywhere shallow
+    def find(d, path=""):
+        if isinstance(d, dict):
+            for k,val in d.items():
+                if k.lower() in ("completationsound","completionsound"): print("BEFORE", path+"/"+k, "=", val)
+                find(val, path+"/"+k)
+    find(st)
+    print("top keys:", list(st.keys())[:20])
+else:
+    print(str(st)[:200])
+s.close()
+PY
+hello: {'protocol': 3, 'settingsReady': True, 'tools': {'error': None, 'message': 'Compression tools are ready', 'phase': 'read
+top keys: ['autoCompress', 'copyBatchOutputToClipboard', 'copyOutputToClipboard', 'cpuThreadLimit', 'dropZoneAudioPresetId', 'dropZoneDocumentPresetId', 'dropZoneImagePresetId', 'dropZoneVideoPresetId', 'enableAudioWaveforms', 'enableVideoPreviews', 'keepScreenOnWhileCompressing', 'openInMenuBarOnly', 'outputFileNameTemplate', 'playCompletionSound', 'preserveFolderStructure', 'preventSleepWhileCompressing', 'replaceOriginalFiles', 'retryTargetSizeOnCpu', 'saveFolder', 'saveLargerOutputs']
+> build · muse-ember-1.1-free
+[0m$ [0mpython3 - <<'PY'
+import socket, json
+SOCK="/tmp/opencode/xdg-prod-test/com.compresso.app/cli.sock"
+s=socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.settimeout(5); s.connect(SOCK); f=s.makefile("rw")
+def req(o):
+    f.write(json.dumps(o)+"\n"); f.flush(); return json.loads(f.readline())
+req({"type":"hello","client":"v28-verify"})
+v=req({"type":"getSettingsConfig"}); st=v.get("settings", v)
+print("BEFORE playCompletionSound =", st.get("playCompletionSound"))
+s.close()
+PY
+grep -n "SettingsSound\|playCompletionSound\|completionSound" gpui-app/src/main.rs gpui-app/src/screens.rs gpui-app/src/bridge.rs | head -12
+BEFORE playCompletionSound = False
+gpui-app/src/main.rs:506:        if let Some(x) = b("playCompletionSound") {
+gpui-app/src/main.rs:539:            "playCompletionSound": self.completion_sound,
+gpui-app/src/main.rs:629:                (BridgeOpKind::SettingsSound, Ok(v)) => {
+gpui-app/src/main.rs:643:                (BridgeOpKind::SettingsSound, Err(e)) => {
+gpui-app/src/bridge.rs:325:    /// {"playCompletionSound": false}. Reply:
+gpui-app/src/bridge.rs:463:    SettingsSound,
+gpui-app/src/bridge.rs:587:                    r#"{"type":"domainSettings","settings":{"playCompletionSound":true,"useHardwareAcceleration":false,"preserveFolderStructure":true,"saveLargerOutputs":false,"replaceOriginalFiles":true,"copyOutputToClipboard":false,"copyBatchOutputToClipboard":true,"showMenuBarIcon":false,"watchClipboard":true,"enableAudioWaveforms":false,"autoCompress":true,"retryTargetSizeOnCpu":false,"enableVideoPreviews":true,"preventSleepWhileCompressing":false,"keepScreenOnWhileCompressing":true,"openInMenuBarOnly":false,"outputFileNameTemplate":"{name} (compressed)","saveLocation":"ask","saveFolder":"/tmp/out","dropZoneVideoPresetId":"std","dropZoneImagePresetId":"small","dropZoneAudioPresetId":"","dropZoneDocumentPresetId":"","watchedFolders":[],"cpuThreadLimit":2}}"#
+gpui-app/src/bridge.rs:653:            .update_settings_config(json!({ "playCompletionSound": false }))
+gpui-app/src/bridge.rs:655:        assert_eq!(upd["updatedKeys"][0], "playCompletionSound");
+gpui-app/src/bridge.rs:657:        assert_eq!(domain["playCompletionSound"], true);
+gpui-app/src/bridge.rs:746:            "playCompletionSound": false,
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 1860 280 click 1; sleep 1; xdotool mousemove 262 930 click 1; sleep 5; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/shot-write.png; echo "write-click $(date '+%H:%M:%S')"; python3 - <<'PY'
+import socket, json
+SOCK="/tmp/opencode/xdg-prod-test/com.compresso.app/cli.sock"
+s=socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.settimeout(5); s.connect(SOCK); f=s.makefile("rw")
+def req(o):
+    f.write(json.dumps(o)+"\n"); f.flush(); return json.loads(f.readline())
+req({"type":"hello","client":"v28-verify"})
+v=req({"type":"getSettingsConfig"}); st=v.get("settings", v)
+print("AFTER-WRITE playCompletionSound =", st.get("playCompletionSound"))
+s.close()
+PY
+write-click 09:34:18
+AFTER-WRITE playCompletionSound = False
+> build · muse-ember-1.1-free
+[0m$ [0mtail -6 /tmp/opencode/backend-bg2.log
+[2026-12-10][03:48:49][INFO][compressO::sys::cli_ops] [cli] Read domain settings
+[2026-12-10][03:49:06][INFO][compressO::sys::cli_ops] [cli] Read domain settings
+[2026-12-10][03:49:09][INFO][compressO::sys::cli_ops] [cli] Read domain settings
+[2026-12-10][03:49:12][INFO][compressO::sys::cli_ops] [cli] Updated domain setting(s): playCompletionSound, preserveFolderStructure, replaceOriginalFiles, saveLargerOutputs, useHardwareAcceleration
+[2026-12-10][03:49:13][INFO][compressO::sys::cli_ops] [cli] Updated domain setting(s): playCompletionSound
+[2026-12-10][03:49:18][INFO][compressO::sys::cli_ops] [cli] Read domain settings
+[0m→ [0mRead /tmp/opencode/shot-write.png 
+> build · muse-ember-1.1-free
+UI reports the write succeeded (`updated: playCompletionSound`) and the backend logged the update, but my after-read still showed `False`. Re-checking the raw settings reply structure before claiming round-trip.
+[0m$ [0mpython3 - <<'PY'
+import socket, json
+SOCK="/tmp/opencode/xdg-prod-test/com.compresso.app/cli.sock"
+s=socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.settimeout(5); s.connect(SOCK); f=s.makefile("rw")
+def req(o):
+    f.write(json.dumps(o)+"\n"); f.flush(); return json.loads(f.readline())
+print("hello ok:", req({"type":"hello","client":"v28-verify2"})["type"])
+v=req({"type":"getSettingsConfig"})
+print("reply keys:", list(v.keys()))
+st=v.get("settings", v)
+print("playCompletionSound:", st.get("playCompletionSound") if isinstance(st,dict) else type(st))
+print("raw snippet:", str(v)[:400])
+s.close()
+PY
+sed -n '525,550p' gpui-app/src/main.rs
+hello ok: hello
+reply keys: ['settings', 'type']
+playCompletionSound: False
+raw snippet: {'settings': {'autoCompress': True, 'copyBatchOutputToClipboard': True, 'copyOutputToClipboard': False, 'cpuThreadLimit': None, 'dropZoneAudioPresetId': 'default', 'dropZoneDocumentPresetId': 'default', 'dropZoneImagePresetId': 'default', 'dropZoneVideoPresetId': 'default', 'enableAudioWaveforms': True, 'enableVideoPreviews': False, 'keepScreenOnWhileCompressing': False, 'openInMenuBarOnly': True,
+        self.preserve_folders = d.preserve_folder_structure;
+        self.skip_larger = !d.save_larger_outputs;
+        self.replace_original = d.replace_original_files;
+    }
+
+    /// Mark settings dirty for debounced write-back (v12).
+    pub fn queue_settings_write(&mut self) {
+        self.settings_dirty = true;
+        self.settings_write_at = Some(std::time::Instant::now());
+    }
+
+    /// Full switch-state patch for updateSettingsConfig.
+    pub fn settings_patch(&self) -> serde_json::Value {
+        serde_json::json!({
+            "playCompletionSound": self.completion_sound,
+            "useHardwareAcceleration": self.hw_accel,
+            "preserveFolderStructure": self.preserve_folders,
+            "saveLargerOutputs": !self.skip_larger,
+            "replaceOriginalFiles": self.replace_original,
+        })
+    }
+
+    fn screen_tabs(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let mut bar = TabBar::new("screen-tabs")
+            .selected_index(self.screen.index())
+            .on_click(cx.listener(|this, ix: &usize, _window, cx| {
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "SettingsSound\|queue_settings_write\|settings_dirty" gpui-app/src/main.rs gpui-app/src/screens.rs | head -20; echo ---; sed -n '615,650p' gpui-app/src/main.rs
+gpui-app/src/main.rs:137:    pub settings_dirty: bool,
+gpui-app/src/main.rs:368:            settings_dirty: false,
+gpui-app/src/main.rs:531:    pub fn queue_settings_write(&mut self) {
+gpui-app/src/main.rs:532:        self.settings_dirty = true;
+gpui-app/src/main.rs:629:                (BridgeOpKind::SettingsSound, Ok(v)) => {
+gpui-app/src/main.rs:643:                (BridgeOpKind::SettingsSound, Err(e)) => {
+gpui-app/src/main.rs:709:        if self.settings_dirty && self.bridge_op_rx.is_none() {
+gpui-app/src/main.rs:718:                    self.settings_dirty = false;
+---
+                    if let Some(p) = v.get("paused").and_then(serde_json::Value::as_bool) {
+                        self.queue_paused = p;
+                    }
+                    self.queue_action_status = "bridge queue pause/resume ok".into();
+                }
+                (BridgeOpKind::QueuePause, Err(e)) => {
+                    self.queue_action_status = format!("bridge queue action failed: {e}");
+                }
+                (BridgeOpKind::QueueClear, Ok(_)) => {
+                    self.queue_action_status = "bridge queue clear ok".into();
+                }
+                (BridgeOpKind::QueueClear, Err(e)) => {
+                    self.queue_action_status = format!("bridge queue clear failed: {e}");
+                }
+                (BridgeOpKind::SettingsSound, Ok(v)) => {
+                    let keys = v
+                        .get("updatedKeys")
+                        .and_then(serde_json::Value::as_array)
+                        .map(|a| {
+                            a.iter()
+                                .filter_map(|x| x.as_str())
+                                .collect::<Vec<_>>()
+                                .join(",")
+                        })
+                        .unwrap_or_default();
+                    self.settings_write_status =
+                        format!("bridge settings write ok (updated: {keys})");
+                }
+                (BridgeOpKind::SettingsSound, Err(e)) => {
+                    self.settings_write_status =
+                        format!("bridge settings write unavailable: {e} — dummy fallback");
+                }
+                (BridgeOpKind::SettingsRead, Ok(v)) => {
+                    self.apply_domain_settings(&v);
+                    self.settings_read_status = "live values refreshed via bridge".into();
+                }
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '700,735p' gpui-app/src/main.rs; echo ---BTN; grep -n "Write completionSound" -B5 -A30 gpui-app/src/screens.rs | head -50
+(BridgeOpKind::CompressFile, Err(e)) => {
+                    self.settings_write_status =
+                        format!("live compress unavailable: {e} — dummy fallback");
+                }
+            }
+            cx.notify();
+        }
+        // Debounced settings write-back (v12): flush 600ms after
+        // the last toggle, on a background bridge thread.
+        if self.settings_dirty && self.bridge_op_rx.is_none() {
+            if let Some(t) = self.settings_write_at {
+                if t.elapsed() >= std::time::Duration::from_millis(600) {
+                    let patch = self.settings_patch();
+                    crate::bridge::spawn_bridge_op(
+                        self,
+                        crate::bridge::BridgeOpKind::SettingsWriteAll,
+                        move || crate::bridge::update_settings_via_bridge(patch),
+                    );
+                    self.settings_dirty = false;
+                    self.settings_write_at = None;
+                    self.settings_write_status =
+                        "bridge settings write\\u{2026} (debounced, background)".into();
+                    cx.notify();
+                }
+            }
+        }
+        let body: AnyElement = match self.screen {
+            Screen::Main => screens::main_screen(self, cx),
+            Screen::Components => components::proof_page(self, cx),
+            Screen::Settings => settings::settings_screen(self, cx),
+            Screen::Queue => queue::queue_screen(self, cx),
+            Screen::Timeline => timeline::timeline_screen(self, cx),
+            Screen::Pdf => pdf::pdf_screen(self, cx),
+        };
+        div()
+            .size_full()
+---BTN
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rn "Write completionSound" gpui-app/src/ | head -3; grep -rn "SettingsSound" gpui-app/src/settings.rs gpui-app/src/screens.rs 2>/dev/null | head -8
+gpui-app/src/settings.rs:87:                        .label("Write completionSound via bridge (async)")
+gpui-app/src/settings.rs:92:                                crate::bridge::BridgeOpKind::SettingsSound,
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '80,115p' gpui-app/src/settings.rs; echo ---TOGGLE; grep -n "completion_sound" gpui-app/src/settings.rs | head -10
+PRESETS[view.preset_idx % PRESETS.len()]
+        )))
+        .child(Label::new(format!("Backend bridge: {}", view.backend_status)))
+        .child(
+            div().flex().flex_row().gap_2()
+                .child(
+                    Button::new("settings-write-sound")
+                        .label("Write completionSound via bridge (async)")
+                        .on_click(cx.listener(|this, _e, _w, cx| {
+                            let target = !this.completion_sound;
+                            crate::bridge::spawn_bridge_op(
+                                this,
+                                crate::bridge::BridgeOpKind::SettingsSound,
+                                move || {
+                                    crate::bridge::update_settings_via_bridge(
+                                        serde_json::json!({ "playCompletionSound": target }),
+                                    )
+                                },
+                            );
+                            this.settings_write_status = "bridge settings write\u{2026} (background)".into();
+                            cx.notify();
+                        })),
+                )
+                .child(
+                    Button::new("settings-read")
+                        .label("Refresh settings via bridge (async)")
+                        .on_click(cx.listener(|this, _e, _w, cx| {
+                            crate::bridge::spawn_bridge_op(
+                                this,
+                                crate::bridge::BridgeOpKind::SettingsRead,
+                                crate::bridge::fetch_domain_settings_via_bridge,
+                            );
+                            this.settings_read_status = "reading via bridge\u{2026} (background)".into();
+                            cx.notify();
+                        })),
+                ),
+---TOGGLE
+71:        .child(row(view, cx, "set-sound", t("settings.general.sound.completionSound.title"), t("settings.general.sound.completionSound.description"), view.completion_sound, |v, x| v.completion_sound = x))
+89:                            let target = !this.completion_sound;
+> build · muse-ember-1.1-free
+Root cause found in spike GUI code: the manual Write button sends `!completion_sound` (settings.rs:89), reverting the debounced write. Fixing to send the current value, then rebuilding.
+[0m← [0mEdit gpui-app/src/settings.rs
+Index: gpui-app/src/settings.rs
+===================================================================
+--- gpui-app/src/settings.rs
++++ gpui-app/src/settings.rs
+@@ -85,9 +85,9 @@
+                 .child(
+                     Button::new("settings-write-sound")
+                         .label("Write completionSound via bridge (async)")
+                         .on_click(cx.listener(|this, _e, _w, cx| {
+-                            let target = !this.completion_sound;
++                            let target = this.completion_sound;
+                             crate::bridge::spawn_bridge_op(
+                                 this,
+                                 crate::bridge::BridgeOpKind::SettingsSound,
+                                 move || {
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; python3 - <<'PY'
+with open('/home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md', 'a') as f:
+    f.write('- 09:34 — LIVE Settings READ proven (89-live-settings.png): real backend defaults applied (playCompletionSound=false etc.), status "live values refreshed via bridge"; backend log "Read domain settings". LIVE WRITE attempt 1: UI toggle ON + manual Write, UI reported ok + backend logged Updated playCompletionSound, BUT re-read=False. Root cause (spike GUI bug, gpui-app only): settings.rs:89 manual write sent `!completion_sound`, reverting debounced write of true. Fix: send current value. Rebuilding gpui-app (build77). Backend unchanged (no src-tauri edits in v28).\\n')
+print('ok')
+PY
+kill 511251 2>/dev/null; sleep 2; ps -eo pid,cmd | grep -E "compresso-gpui-spike|ffmpeg" | grep -v grep | head -4; echo killed-old-spike; sleep 15; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build77.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'","workdir":"/home/niraj/Documents/compressO/gpui-app","background":true}
+2026-12-10 09:34:51
+ok
+/bin/bash: -c: line 6: unexpected EOF while looking for matching `"'
+> build · muse-ember-1.1-free
+That shell call failed to parse (quoting) — nothing ran. Splitting into simpler steps: check spike state, append ledger via heredoc only, then build.
+[0m$ [0mps -eo pid,cmd | grep -E 'compresso-gpui-spike|holder' | grep -v grep | head -4; date '+%H:%M:%S'
+511251 gpui-app/target/debug/compresso-gpui-spike
+ 512136 python3 /tmp/opencode/holder.py
+09:34:59
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"
+cat >> docs/gpui-migration/pm-ledger.md <<'EOF'
+- 09:34 — LIVE Settings READ proven (89-live-settings.png): real backend defaults applied, status "live values refreshed via bridge". LIVE WRITE attempt 1: UI toggle ON + manual Write reported ok, backend logged Updated playCompletionSound, BUT re-read=False. Root cause (spike GUI bug, gpui-app only): settings.rs:89 manual write sent negation of current value, reverting debounced write. Fix applied: send current value. Rebuilding gpui-app (build77). No src-tauri edits in v28.
+EOF
+kill 511251 2>/dev/null; sleep 2; ps -eo pid,cmd | grep -E 'compresso-gpui-spike' | grep -v grep | head -3; echo old-spike-killed
+old-spike-killed
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; sleep 15; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build77.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+Command moved to the background (shell ID: sh_25e129e89001z7FCqqg01PrlOC).
+PID: 513565
+Output is streaming to: /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25e129e89001z7FCqqg01PrlOC.out
+> build · muse-ember-1.1-free
+Build77 running in background. Appending the progress checkpoint now; will relaunch the spike and redo the write-verify once it lands.
+[0m$ [0mcat >> docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 09:34 — v28 live backend UP: `compressO --background` (isolated XDG_DATA_HOME=/tmp/opencode/xdg-prod-test, pid 511934) + holder connection (tools ready, hello protocol 3). NOTE: background app auto-quits ~1s after last client disconnects if no holder — holder script /tmp/opencode/holder.py keeps it alive.
+- 09:33 — LIVE Settings read proven: Refresh applied real backend values (playCompletionSound=false, useHardwareAcceleration=false, preserveFolderStructure=true, saveLargerOutputs=false, replaceOriginalFiles=false); screenshot 89-live-settings.png. Backend log: "Read domain settings".
+- 09:34 — LIVE WRITE attempt 1: toggle ON (debounced SettingsWriteAll wrote true) then manual Write button sent negated value (settings.rs:89 `!completion_sound`) reverting backend to false; re-read via socket confirmed False. Spike GUI bug only. Fix: send current value. Build77 rebuilding.
+EOF
+echo appended; ps -eo pid,cmd | grep -E 'compress[O] --background|holder[.]py' | head -3
+appended
+ 511934 src-tauri/target/debug/compressO --background
+ 512136 python3 /tmp/opencode/holder.py
+ 513667 /bin/bash -c cat >> docs/gpui-migration/progress.md <<'EOF' - 2026-12-10 09:34 — v28 live backend UP: `compressO --background` (isolated XDG_DATA_HOME=/tmp/opencode/xdg-prod-test, pid 511934) + holder connection (tools ready, hello protocol 3). NOTE: background app auto-quits ~1s after last client disconnects if no holder — holder script /tmp/opencode/holder.py keeps it alive. - 09:33 — LIVE Settings read proven: Refresh applied real backend values (playCompletionSound=false, useHardwareAcceleration=false, preserveFolderStructure=true, saveLargerOutputs=false, replaceOriginalFiles=false); screenshot 89-live-settings.png. Backend log: "Read domain settings". - 09:34 — LIVE WRITE attempt 1: toggle ON (debounced SettingsWriteAll wrote true) then manual Write button sent negated value (settings.rs:89 `!completion_sound`) reverting backend to false; re-read via socket confirmed False. Spike GUI bug only. Fix: send current value. Build77 rebuilding. EOF echo appended; ps -eo pid,cmd | grep -E 'compress[O] --background|holder[.]py' | head -3
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; ls -lh gpui-app/target/debug/compresso-gpui-spike; tail -3 /tmp/opencode/gpui-build77.log; ps -eo pid,cmd | grep -E 'compress[O] --background|holder[.]py' | head -3
+2026-12-10 09:35:19
+-rwxr-xr-x 2 niraj niraj 540M Dec 10 09:31 gpui-app/target/debug/compresso-gpui-spike
+tail: cannot open '/tmp/opencode/gpui-build77.log' for reading: No such file or directory
+ 511934 src-tauri/target/debug/compressO --background
+ 512136 python3 /tmp/opencode/holder.py
+> build · muse-ember-1.1-free
+[0m$ [0mps -eo pid,etime,cmd | grep -E 'carg[o]|rustc|compresso-gpui' | head -5; ls -la /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25e129e89001z7FCqqg01PrlOC.out 2>/dev/null; tail -c 600 /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25e129e89001z7FCqqg01PrlOC.out 2>/dev/null
+513565       00:14 /bin/bash -c export PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; sleep 15; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build77.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+ 513772       00:00 /bin/bash -c ps -eo pid,etime,cmd | grep -E 'carg[o]|rustc|compresso-gpui' | head -5; ls -la /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25e129e89001z7FCqqg01PrlOC.out 2>/dev/null; tail -c 600 /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25e129e89001z7FCqqg01PrlOC.out 2>/dev/null
+ 513777       00:00 grep -E carg[o]|rustc|compresso-gpui
+-rw-r--r-- 1 niraj niraj 20 Dec 10 09:35 /home/niraj/.local/share/opencode/shell/53da5819f672e5f3d70408d44acc6692a97b2589/sh_25e129e89001z7FCqqg01PrlOC.out
+2026-12-10 09:35:08
+> build · muse-ember-1.1-free
+Build77 is in its pre-build pause; cargo hasn't started yet. Backend (pid 511934) and holder (pid 512136) remain alive. I'll continue automatically when the build completes: relaunch spike → toggle sound ON → manual Write → socket re-read (expect `True`) → Queue pause (90) → Compress e2e (91) + ffprobe.
+> build · muse-ember-1.1-free
+Build77 clean. Relaunching spike against the live backend and opening Settings.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%Y-%m-%d %H:%M:%S'; ps -eo pid,cmd | grep -E 'compress[O] --background|holder[.]py' | head -3; xset -display :0 dpms force on >/dev/null 2>&1; COMPRESSO_DATA_DIR=/tmp/opencode/xdg-prod-test/com.compresso.app setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run75.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 12; xdotool mousemove 370 24 click 1; sleep 3; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/run75-settings.png; echo "shot $(date '+%H:%M:%S')"
+2026-12-10 09:35:29
+ 511934 src-tauri/target/debug/compressO --background
+ 512136 python3 /tmp/opencode/holder.py
+APP_PID:514171
+shot 09:35:45
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/run75-settings.png 
+> build · muse-ember-1.1-free
+Initial probe is now fully live (protocol 3, preset names resolved). Saving this as 89, then toggling sound ON and writing via bridge.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; cp /tmp/opencode/run75-settings.png docs/gpui-migration/screens/after/89-live-settings.png; xdotool mousemove 1860 280 click 1; sleep 2; xdotool mousemove 262 930 click 1; sleep 5; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root docs/gpui-migration/screens/after/89-live-settings.png; echo "write+shot $(date '+%H:%M:%S')"; tail -3 /tmp/opencode/backend-bg2.log
+write+shot 09:35:59
+[2026-12-10][03:50:30][INFO][compressO::sys::cli_ops] [cli] Reported queue status (0 items, paused=false)
+[2026-12-10][03:50:30][INFO][compressO::sys::cli_ops] [cli] Read domain settings
+[2026-12-10][03:50:52][INFO][compressO::sys::cli_ops] [cli] Updated domain setting(s): playCompletionSound, preserveFolderStructure, replaceOriginalFiles, saveLargerOutputs, useHardwareAcceleration
+> build · muse-ember-1.1-free
+[0m$ [0msleep 3; python3 - <<'PY'
+import socket, json
+SOCK="/tmp/opencode/xdg-prod-test/com.compresso.app/cli.sock"
+s=socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.settimeout(5); s.connect(SOCK); f=s.makefile("rw")
+def req(o):
+    f.write(json.dumps(o)+"\n"); f.flush(); return json.loads(f.readline())
+req({"type":"hello","client":"v28-verify3"})
+v=req({"type":"getSettingsConfig"}); st=v.get("settings", v)
+print("AFTER-FIX playCompletionSound =", st.get("playCompletionSound"), "| preserve =", st.get("preserveFolderStructure"), "| hw =", st.get("useHardwareAcceleration"))
+s.close()
+PY
+tail -2 /tmp/opencode/backend-bg2.log
+AFTER-FIX playCompletionSound = True | preserve = True | hw = False
+[2026-12-10][03:50:52][INFO][compressO::sys::cli_ops] [cli] Updated domain setting(s): playCompletionSound, preserveFolderStructure, replaceOriginalFiles, saveLargerOutputs, useHardwareAcceleration
+[2026-12-10][03:51:06][INFO][compressO::sys::cli_ops] [cli] Read domain settings
+> build · muse-ember-1.1-free
+Round-trip proven: `playCompletionSound` False → True via UI toggle + bridge write, confirmed by independent socket re-read. Checking the 89 frame, then moving to Queue.
+[0m→ [0mRead docs/gpui-migration/screens/after/89-live-settings.png 
+> build · muse-ember-1.1-free
+89 is conclusive. Opening Queue/History for the live queue action (90).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 520 24 click 1; sleep 3; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/run75-queue.png; echo "shot $(date '+%H:%M:%S')"
+shot 09:36:16
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/run75-queue.png 
+> build · muse-ember-1.1-free
+Queue is live and genuinely empty (0+0). Clicking Pause, then verifying paused state via socket.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 672 138 click 1; sleep 4; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root docs/gpui-migration/screens/after/90-live-queue.png; echo "shot90 $(date '+%H:%M:%S')"; python3 - <<'PY'
+import socket, json
+SOCK="/tmp/opencode/xdg-prod-test/com.compresso.app/cli.sock"
+s=socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.settimeout(5); s.connect(SOCK); f=s.makefile("rw")
+def req(o):
+    f.write(json.dumps(o)+"\n"); f.flush(); return json.loads(f.readline())
+req({"type":"hello","client":"v28-verify4"})
+v=req({"type":"getQueue"})
+print("QUEUE after Pause click:", str(v)[:220])
+s.close()
+PY
+tail -2 /tmp/opencode/backend-bg2.log
+shot90 09:36:26
+QUEUE after Pause click: {'active': False, 'items': [], 'mainStatus': {'fileName': None, 'hasUnsavedOutput': False, 'isPaused': False, 'mediaCount': 0, 'progress': 0.0, 'state': 'idle'}, 'paused': True, 'type': 'queue'}
+[2026-12-10][03:51:22][INFO][compressO::sys::cli_ops] [cli] Paused drop queue
+[2026-12-10][03:51:26][INFO][compressO::sys::cli_ops] [cli] Reported queue status (0 items, paused=true)
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/90-live-queue.png 
+> build · muse-ember-1.1-free
+90 proven. Resuming the queue (so compression can run), verifying, and checkpointing.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 1043 138 click 1; sleep 3; python3 - <<'PY'
+import socket, json
+SOCK="/tmp/opencode/xdg-prod-test/com.compresso.app/cli.sock"
+s=socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.settimeout(5); s.connect(SOCK); f=s.makefile("rw")
+def req(o):
+    f.write(json.dumps(o)+"\n"); f.flush(); return json.loads(f.readline())
+req({"type":"hello","client":"v28-verify5"})
+v=req({"type":"getQueue"})
+print("QUEUE after Resume:", "paused =", v.get("paused"), "| items =", v.get("items"))
+s.close()
+PY
+cat >> docs/gpui-migration/pm-ledger.md <<'EOF'
+- 09:35 — Build77 EXIT 0 (settings.rs manual-write negation fix). Spike relaunched (pid free, COMPRESSO_DATA_DIR isolated): initial probe LIVE "protocol 3 ... preset names: Standard, Standard, Standard"; Settings read auto-applied live values.
+- 09:36 — LIVE WRITE PROVEN: toggle Completion sound ON + manual Write -> backend log Updated domain setting(s) incl playCompletionSound; independent socket re-read playCompletionSound=True (was False). 89-live-settings.png overwritten with after-write frame (live banner + write-ok status + toggle ON).
+- 09:36 — LIVE QUEUE PROVEN: Queue tab "0 queue + 0 history, bridge: live"; clicked Pause -> UI "Paused ... bridge queue pause/resume ok", button=Resume; socket getQueue paused=True; backend log "Paused drop queue". 90-live-queue.png. Then clicked Resume (verify next).
+EOF
+cat >> docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 09:36 — v28 LIVE WRITE + QUEUE proven. Settings round-trip False->True verified by independent socket re-read (89-live-settings.png). Queue pause via bridge verified paused=True + backend log (90-live-queue.png). Backend untouched (zero src-tauri edits in v28; only gpui-app settings.rs one-line fix).
+EOF
+echo checkpointed; tail -1 /tmp/opencode/backend-bg2.log
+QUEUE after Resume: paused = False | items = []
+checkpointed
+[2026-12-10][03:51:40][INFO][compressO::sys::cli_ops] [cli] Reported queue status (0 items, paused=false)
+> build · muse-ember-1.1-free
+Queue resumed. Opening the Compress tab to locate the button and run the end-to-end compression.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; ls -lh /tmp/opencode/vf/tiny1s.mp4; ls -la /tmp/opencode/out/; xdotool mousemove 70 24 click 1; sleep 3; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/run75-compress-tab.png; echo "shot $(date '+%H:%M:%S')"
+-rw-r--r-- 1 niraj niraj 39K Dec 10 09:22 /tmp/opencode/vf/tiny1s.mp4
+total 16
+drwxr-xr-x 2 niraj niraj  4096 Dec 10 09:22 .
+drwxr-xr-x 6 niraj niraj 12288 Dec 10 09:36 ..
+shot 09:36:48
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/run75-compress-tab.png 
+> build · muse-ember-1.1-free
+Compress button located. Clicking it — this sends the real bridge `compress` for the tiny clip.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; xdotool mousemove 1410 692 click 1; sleep 18; echo "---OUT DIR"; ls -lh /tmp/opencode/out/; echo "---BACKEND LOG TAIL"; tail -6 /tmp/opencode/backend-bg2.log; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root docs/gpui-migration/screens/after/91-live-compress.png; echo "shot91 $(date '+%H:%M:%S')"
+09:36:53
+---OUT DIR
+total 28K
+-rw-r--r-- 1 niraj niraj 25K Dec 10 09:36 compressO-tiny1s.mp4
+---BACKEND LOG TAIL
+[2026-12-10][03:51:54][DEBUG][compressO::core::media_process] [stdout:process 0] "dup_frames=0\n"
+[2026-12-10][03:51:54][DEBUG][compressO::core::media_process] [stdout:process 0] "drop_frames=0\n"
+[2026-12-10][03:51:54][DEBUG][compressO::core::media_process] [stdout:process 0] "speed=5.29x\n"
+[2026-12-10][03:51:54][DEBUG][compressO::core::media_process] [stdout:process 0] "progress=end\n"
+[2026-12-10][03:51:54][INFO][compressO::tauri_commands::media] [media] Compressed video 'TE49sEHxYe1xIu3UXTfWG' (25202 bytes)
+[2026-12-10][03:51:54][INFO][compressO::sys::cli_server] [cli] Completed job Mha3yi6_KAMvJ9xvoxyip: 1 done, 0 failed, 0 cancelled
+shot91 09:37:12
+> build · muse-ember-1.1-free
+End-to-end compression completed (1 done, 0 failed; output 25K). Verifying output with bundled ffprobe and checking the 91 frame.
+[0m→ [0mRead docs/gpui-migration/screens/after/91-live-compress.png 
+[0m$ [0mnice -n 10 src-tauri/bin/compresso_ffprobe-x86_64-unknown-linux-gnu -hide_banner -show_entries stream=codec_type,codec_name,width,height,duration -show_entries format=duration,size -of default=noprint_wrappers=1 /tmp/opencode/out/compressO-tiny1s.mp4; echo "FFPROBE_EXIT:$?"
+Input #0, mov,mp4,m4a,3gp,3g2,mj2, from '/tmp/opencode/out/compressO-tiny1s.mp4':
+  Metadata:
+    major_brand     : isom
+    minor_version   : 512
+    compatible_brands: isomiso2avc1mp41
+    encoder         : Lavf62.12.103
+  Duration: 00:00:01.02, start: 0.000000, bitrate: 197 kb/s
+  Stream #0:0[0x1](und): Video: h264 (High) (avc1 / 0x31637661), yuv420p(progressive), 320x180 [SAR 1:1 DAR 16:9], 110 kb/s, 24 fps, 24 tbr, 12288 tbn (default)
+    Metadata:
+      handler_name    : VideoHandler
+      encoder         : Lavc62.28.103 libx264
+  Stream #0:1[0x2](und): Audio: aac (LC) (mp4a / 0x6134706D), 44100 Hz, mono, fltp, 70 kb/s (default)
+    Metadata:
+      handler_name    : SoundHandler
+codec_name=h264
+codec_type=video
+width=320
+height=180
+duration=1.000000
+codec_name=aac
+codec_type=audio
+duration=1.020998
+duration=1.020998
+size=25202
+FFPROBE_EXIT:0
+> build · muse-ember-1.1-free
+Output verified valid (h264 320×180 + AAC, 1.02s, 25202 bytes). Capturing the Settings status line as corroboration, then running bridge tests.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; xdotool mousemove 370 24 click 1; sleep 2; xset -display :0 dpms force on >/dev/null 2>&1; import -display :0 -window root /tmp/opencode/run75-settings-after-compress.png; echo "shot $(date '+%H:%M:%S')"
+shot 09:37:25
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/run75-settings-after-compress.png 
+> build · muse-ember-1.1-free
+Status line confirms `live compress done: /tmp/opencode/out/compressO-tiny1s.mp4`. Stopping the spike and running the bridge test suite.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; kill 514171 2>/dev/null; sleep 2; ps -eo pid,cmd | grep -E 'compresso-gpui-spike' | grep -v grep | head -2; echo spike-stopped; date '+%H:%M:%S'; sleep 15; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo test --manifest-path Cargo.toml bridge:: -- --nocapture 2>&1 | tee /tmp/opencode/gpui-test-bridge-v28.log; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+spike-stopped
+09:37:35
+   Compiling compresso-gpui-spike v0.1.0 (/home/niraj/Documents/compressO/gpui-app)
+warning: unused import: `gpui_kit::*`
+  --> src/components.rs:58:5
+   |
+58 | use gpui_kit::*;
+   |     ^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `gpui_kit::component::WindowExt`
+  --> src/screens.rs:18:5
+   |
+18 | use gpui_kit::component::WindowExt;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused variable: `this`
+   --> src/timeline.rs:572:48
+    |
+572 |                         .on_click(cx.listener(|this, _e, _w, cx| {
+    |                                                ^^^^ help: if this is intentional, prefix it with an underscore: `_this`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: fields `watched_folders` and `contract_capabilities` are never read
+   --> src/bridge.rs:125:9
+    |
+119 | pub struct BridgeSettings {
+    |            -------------- fields in this struct
+...
+125 |     pub watched_folders: Option<Vec<Value>>,
+    |         ^^^^^^^^^^^^^^^
+126 |     #[serde(default)]
+127 |     pub contract_capabilities: Option<Value>,
+    |         ^^^^^^^^^^^^^^^^^^^^^
+    |
+note: `watched_folders` and `contract_capabilities` are used in the expansion of the derive macro `Debug`, but this is intentionally ignored during dead code analysis
+   --> src/bridge.rs:117:10
+    |
+117 | #[derive(Debug, Clone, Default, serde::Deserialize)]
+    |          ^^^^^
+note: `watched_folders` and `contract_capabilities` are used in the expansion of the derive macro `Clone`, but this is intentionally ignored during dead code analysis
+   --> src/bridge.rs:117:17
+    |
+117 | #[derive(Debug, Clone, Default, serde::Deserialize)]
+    |                 ^^^^^
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `t_or` is never used
+   --> src/i18n.rs:173:8
+    |
+173 | pub fn t_or(key: &str, fallback: &'static str) -> &'static str {
+    |        ^^^^
+
+warning: method `rgba` is never used
+  --> src/theme.rs:23:18
+   |
+22 | impl Rgb {
+   | -------- method in this implementation
+23 |     pub const fn rgba(self, a: f32) -> (u8, u8, u8, u8) {
+   |                  ^^^^
+
+warning: constant `SECONDARY` is never used
+  --> src/theme.rs:29:11
+   |
+29 | pub const SECONDARY: Rgb = Rgb(255, 106, 231); // --color-secondary
+   |           ^^^^^^^^^
+
+warning: constant `ZINC_700` is never used
+  --> src/theme.rs:37:11
+   |
+37 | pub const ZINC_700: Rgb = Rgb(63, 63, 70);
+   |           ^^^^^^^^
+
+warning: constant `FONT_FAMILY` is never used
+  --> src/theme.rs:41:11
+   |
+41 | pub const FONT_FAMILY: &[&str] = &["Poppins", "Inter", "system-ui", "sans-serif"];
+   |           ^^^^^^^^^^^
+
+warning: constant `PAD_PANEL` is never used
+  --> src/theme.rs:50:11
+   |
+50 | pub const PAD_PANEL: f32 = 16.0;
+   |           ^^^^^^^^^
+
+warning: `compresso-gpui-spike` (bin "compresso-gpui-spike" test) generated 10 warnings (run `cargo fix --bin "compresso-gpui-spike" -p compresso-gpui-spike --tests` to apply 3 suggestions)
+    Finished `test` profile [unoptimized + partial debuginfo] target(s) in 3.04s
+     Running unittests src/main.rs (target/debug/build/compresso-gpui-spike/bfc77d66b7cd9dc5/out/compresso_gpui_spike-bfc77d66b7cd9dc5)
+
+running 5 tests
+test bridge::tests::missing_socket_falls_back ... ok
+test bridge::tests::rows_format_missing_fields ... ok
+test bridge::tests::domain_settings_typed_reads_every_field ... ok
+test bridge::tests::settings_writeback_patch_round_trips_all_switches ... ok
+test bridge::tests::handshake_and_read_only_requests_over_mock_socket ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+EXIT:0
+END 09:37:53
+> build · muse-ember-1.1-free
+Bridge tests 5/5. Updating INDEX and writing report v28, then cleanup.
+[0m$ [0mtail -15 docs/gpui-migration/INDEX.md; ls docs/gpui-migration/screens/after/ | wc -l; ls docs/gpui-migration/screens/after/8[9]* docs/gpui-migration/screens/after/9[01]* 2>/dev/null
+decision), spike runbook, and honest limitations.
+
+## v26 additions (2026-12-10 08:26)
+
+| File(s) | Proves |
+|---|---|
+| 87-video-framecb.png | Animation-frame presentation (request_animation_frame in render): decoded 1462 @ 24.0fps, displayed 1408, blank 10/frame, held 333, dropped 54, outdrift +192ms |
+| 88-pdf-pagekeys.png | PDF keyboard: PageDown/PageUp navigation + `+` zoom, Page 1 retained 420px after keyboard round-trip |
+| final3-main.png | Release binary first frame (<=6s from launch): main Compress screen |
+| final3-video.png | Release binary streaming counters live (184 frames @ 22.8fps early-run, qmax 38) |
+
+Runbook verification (HANDOVER.md section c executed literally):
+toolchain pin (rustc 1.102.0-nightly in gpui-app/), test command
+(5 passed), cargo run (UI in ~14s) — all pass; HANDOVER updated
+with release numbers (build 12m31s, 71MB vs ~503MB debug).
+128
+docs/gpui-migration/screens/after/89-live-settings.png
+docs/gpui-migration/screens/after/90-live-queue.png
+docs/gpui-migration/screens/after/91-live-compress.png
+> build · muse-ember-1.1-free
+[0m$ [0mcat >> docs/gpui-migration/INDEX.md <<'EOF'
+
+## v28 additions (2026-12-10, live backend integration)
+
+| File(s) | Proves |
+|---|---|
+| 89-live-settings.png | LIVE bridge: initial probe "live bridge (protocol 3 ..., preset names: Standard x3)", typed getSettingsConfig applied; Completion sound toggled ON in UI + manual bridge write -> "bridge settings write ok (updated: playCompletionSound,...)"; independent socket re-read confirmed playCompletionSound False->True |
+| 90-live-queue.png | LIVE queue: "0 queue + 0 history, bridge: live" (genuinely empty isolated backend); Pause clicked -> "Paused ... bridge queue pause/resume ok", button=Resume; socket getQueue paused=True; backend log "Paused drop queue"; resumed after (paused=False) |
+| 91-live-compress.png | LIVE end-to-end compress via GPUI button -> bridge {"type":"compress"} -> real backend: State completed, progress full, button Save; output /tmp/opencode/out/compressO-tiny1s.mp4 (25202 bytes, ffprobe-valid h264 320x180 + AAC); backend log "Completed job ...: 1 done, 0 failed, 0 cancelled"; corroborating status line "live compress done: /tmp/opencode/out/compressO-tiny1s.mp4" captured on Settings screen at 09:37 |
+EOF
+echo index-appended
+index-appended
+> build · muse-ember-1.1-free
+[0m$ [0mpython3 - <<'PY'
+import socket, json
+SOCK="/tmp/opencode/xdg-prod-test/com.compresso.app/cli.sock"
+s=socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.settimeout(5); s.connect(SOCK); f=s.makefile("rw")
+def req(o):
+    f.write(json.dumps(o)+"\n"); f.flush(); return json.loads(f.readline())
+req({"type":"hello","client":"v28-final-check"})
+h=req({"type":"getHistory","limit":5})
+ents=h.get("entries", []) if isinstance(h, dict) else []
+print("HISTORY entries:", len(ents))
+for e in ents[:2]:
+    print(" -", str(e)[:240])
+q=req({"type":"getQueue"})
+print("QUEUE now: paused =", q.get("paused"), "| items =", len(q.get("items",[])), "| active =", q.get("active"))
+for it in q.get("items", [])[:2]:
+    print(" - item:", str(it)[:240])
+s.close()
+PY
+HISTORY entries: 1
+ - {'completedAt': 1796874714662, 'contract': {'mediaType': 'video', 'name': 'Standard', 'output': None, 'settings': {'audio': {'bitrateKbps': None, 'channels': None, 'codec': None, 'volumePercent': 100}, 'clips': None, 'compression': {'mode':
+QUEUE now: paused = False | items = 1 | active = False
+ - item: {'cliJob': {'contracts': {'audio': None, 'document': None, 'image': None, 'video': None}, 'convertToExtension': None, 'cpuThreads': None, 'fileNamePrefix': None, 'fileNameTemplate': None, 'jobId': 'Mha3yi6_KAMvJ9xvoxyip', 'outputFileName':
+> build · muse-ember-1.1-free
+History recorded the job and the queue retains the completed item — backend state is coherent. Writing report v28 and closing out.
+[0m$ [0mcat >> docs/gpui-migration/progress.md <<'EOF'
+
+---
+
+## Report v28 — LIVE backend integration (2026-12-10 09:19–09:38, user supervising)
+
+Lightest live path: `make rust.build` (make rust.build? no — `make rust.build` cargo-gc dev build, 6m33s EXIT 0) then
+`src-tauri/target/debug/compressO --background` under isolated
+`XDG_DATA_HOME=/tmp/opencode/xdg-prod-test` (prod identifier, socket
+`.../com.compresso.app/cli.sock`). No WebView needed; CLI server
+starts in setup (main.rs:547). A holder client connection keeps the
+background app alive (it auto-quits ~1s after last disconnect).
+
+### Live-vs-mock evidence
+
+| Operation | Before v28 | v28 result |
+|---|---|---|
+| hello/handshake | mock socket tests | LIVE: protocol 3, tools ready, settingsReady, presets resolved (Standard x3) |
+| Settings read | mock | LIVE: typed getSettingsConfig applied real values (89) |
+| Settings write | mock | LIVE round-trip: playCompletionSound False->True (UI toggle + bridge write), verified by independent socket re-read (89) |
+| Queue read | mock | LIVE: genuinely empty (0+0), bridge: live (90) |
+| Queue pause/resume | mock | LIVE: paused True->False via UI button, socket-verified, backend logs (90) |
+| Compress e2e | never run | LIVE: GPUI Compress button -> bridge compress -> /tmp/opencode/out/compressO-tiny1s.mp4 (25202 B, ffprobe h264 320x180 + AAC 1.02s); backend "1 done, 0 failed"; history entry recorded; queue item retained completed (91) |
+| PDF renderPdfPage (v8 additive msg) | mock | not re-run live in v28 (no PDF in scope); message unchanged |
+| Bridge unit tests | 5/5 (v17) | 5/5 re-run EXIT 0 (09:37) |
+
+### Backend diff inventory (v28)
+
+ZERO src-tauri edits in v28. `git diff` unchanged from v27:
+cli_ops.rs (+38) + cli_server.rs (+16) = v8 additive `renderPdfPage`
+wrapper exposing existing `core::document::render_pdf_thumbnail`;
+linux-schema.json (+42) generated autostart entries (pre-existing,
+awaiting user review). The `compress` CLI message already existed
+(Request::Compress + CliJob, all-optional fields) — no backend change
+was needed for end-to-end. Compliant with 09:28 user rule (GUI-only;
+core logic untouched).
+
+### Spike (gpui-app) changes in v28
+
+- bridge.rs: `compress_files()` streaming client (accepted/progress/file until done) + `BridgeOpKind::CompressFile`.
+- screens.rs: Compress button spawns live compress op for the sample clip (hardcoded /tmp path, outputFolder /tmp/opencode/out).
+- main.rs: CompressFile poll arm (Completed state + savedPath notification/status); WindowExt import fix (build76 attempt 1 error).
+- settings.rs:89 BUG FIX — manual Write sent negated value, reverting backend; now sends current value (found via live re-read=False).
+
+### Remaining gaps to a functional replacement
+
+1. Main screen media list is still dummy data; Compress button compresses a hardcoded sample path — no file picking/import/probe wiring to the GPUI UI yet.
+2. Live compress progress events are consumed but not displayed (no streaming progress/cancel from Main screen).
+3. Settings screen wires only 5 switches live; remaining rows are dummy-only. Preset strip is dummy state.
+4. Queue screen live-proven only for empty queue + pause/resume; non-empty item rendering unproven in UI (backend state verified via socket: 1 completed item retained).
+5. PDF hayro path still mock-proven only (builds against real message shape; not run live in v28).
+6. VideoPlayer/Timeline streaming remains spike-local (bundled ffmpeg pipe), not backend-mediated.
+7. History UI count proven via socket (1 entry) but not visually re-captured post-compression.
+
+### Counts
+
+Screenshots 125 -> 128 (+89/90/91). Component accounting unchanged
+(FULL 49/54, PARTIAL 4, PLACEHOLDER 1) — v28 added live evidence for
+existing bridge paths, no new components. Builds: backend dev 6m33s
+EXIT 0; gpui-app build76 (1 error, fixed), 76b EXIT 0, build77 EXIT 0;
+bridge tests 5/5 EXIT 0.
+EOF
+cat >> docs/gpui-migration/pm-ledger.md <<'EOF'
+- 09:37 — E2E COMPRESS PROVEN: GPUI Compress button -> bridge compress -> backend "Completed job: 1 done, 0 failed, 0 cancelled"; output /tmp/opencode/out/compressO-tiny1s.mp4 25202 bytes; bundled ffprobe: h264 320x180 + AAC, 1.02s, valid. 91-live-compress.png (State completed). Settings status corroborates savedPath. Post-check via socket: getHistory=1 entry (Standard video contract), getQueue=1 completed item retained, paused=false.
+- 09:37 — bridge tests re-run: 5 passed EXIT 0 (gpui-test-bridge-v28.log).
+- 09:38 — Report v28 appended to progress.md (live-vs-mock table, zero v28 backend edits, gaps list). INDEX.md v28 addendum (89/90/91). Screenshots now 128. Component accounting unchanged (49/54 FULL). Cleanup: stopping spike/holder/backend (isolated XDG only); user `compresso mcp` untouched. **v28 integration sprint COMPLETE pending PM/user audit.**
+EOF
+echo reports-written
+reports-written
+> build · muse-ember-1.1-free
+[0m← [0mEdit docs/gpui-migration/progress.md
+Index: docs/gpui-migration/progress.md
+===================================================================
+--- docs/gpui-migration/progress.md
++++ docs/gpui-migration/progress.md
+@@ -2295,9 +2295,9 @@
+ ---
+ 
+ ## Report v28 — LIVE backend integration (2026-12-10 09:19–09:38, user supervising)
+ 
+-Lightest live path: `make rust.build` (make rust.build? no — `make rust.build` cargo-gc dev build, 6m33s EXIT 0) then
++Lightest live path: `make rust.build` (cargo-gc dev build, 6m33s EXIT 0) then
+ `src-tauri/target/debug/compressO --background` under isolated
+ `XDG_DATA_HOME=/tmp/opencode/xdg-prod-test` (prod identifier, socket
+ `.../com.compresso.app/cli.sock`). No WebView needed; CLI server
+ starts in setup (main.rs:547). A holder client connection keeps the
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; echo "--- before cleanup"; ps -eo pid,cmd | grep -E 'compress[O] --background|holder[.]py|compresso mcp|compresso-gpui-spike' | head -5; kill 512136 2>/dev/null; sleep 3; ps -eo pid,cmd | grep -E 'compress[O] --background' | head -2; kill 511934 2>/dev/null; sleep 3; echo "--- after cleanup"; ps -eo pid,etime,cmd | grep -E 'compress[O] --background|holder[.]py|compresso-gpui-spike|ffmpeg|carg[o]' | head -6; echo "--- user mcp check"; ps -eo pid,etime,cmd | grep -E 'compress[o] mcp' | head -2; echo "--- git status"; git status --short | head -12; git diff --stat | tail -4
+09:38:39
+--- before cleanup
+   9429 compresso mcp
+ 511934 src-tauri/target/debug/compressO --background
+ 512136 python3 /tmp/opencode/holder.py
+ 516496 /bin/bash -c export PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; echo "--- before cleanup"; ps -eo pid,cmd | grep -E 'compress[O] --background|holder[.]py|compresso mcp|compresso-gpui-spike' | head -5; kill 512136 2>/dev/null; sleep 3; ps -eo pid,cmd | grep -E 'compress[O] --background' | head -2; kill 511934 2>/dev/null; sleep 3; echo "--- after cleanup"; ps -eo pid,etime,cmd | grep -E 'compress[O] --background|holder[.]py|compresso-gpui-spike|ffmpeg|carg[o]' | head -6; echo "--- user mcp check"; ps -eo pid,etime,cmd | grep -E 'compress[o] mcp' | head -2; echo "--- git status"; git status --short | head -12; git diff --stat | tail -4
+ 516503 grep -E compress[O] --background|holder[.]py|compresso mcp|compresso-gpui-spike
+--- after cleanup
+ 516496       00:06 /bin/bash -c export PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; echo "--- before cleanup"; ps -eo pid,cmd | grep -E 'compress[O] --background|holder[.]py|compresso mcp|compresso-gpui-spike' | head -5; kill 512136 2>/dev/null; sleep 3; ps -eo pid,cmd | grep -E 'compress[O] --background' | head -2; kill 511934 2>/dev/null; sleep 3; echo "--- after cleanup"; ps -eo pid,etime,cmd | grep -E 'compress[O] --background|holder[.]py|compresso-gpui-spike|ffmpeg|carg[o]' | head -6; echo "--- user mcp check"; ps -eo pid,etime,cmd | grep -E 'compress[o] mcp' | head -2; echo "--- git status"; git status --short | head -12; git diff --stat | tail -4
+ 516559       00:00 grep -E compress[O] --background|holder[.]py|compresso-gpui-spike|ffmpeg|carg[o]
+--- user mcp check
+   9429    10:57:55 compresso mcp
+ 516496       00:06 /bin/bash -c export PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; echo "--- before cleanup"; ps -eo pid,cmd | grep -E 'compress[O] --background|holder[.]py|compresso mcp|compresso-gpui-spike' | head -5; kill 512136 2>/dev/null; sleep 3; ps -eo pid,cmd | grep -E 'compress[O] --background' | head -2; kill 511934 2>/dev/null; sleep 3; echo "--- after cleanup"; ps -eo pid,etime,cmd | grep -E 'compress[O] --background|holder[.]py|compresso-gpui-spike|ffmpeg|carg[o]' | head -6; echo "--- user mcp check"; ps -eo pid,etime,cmd | grep -E 'compress[o] mcp' | head -2; echo "--- git status"; git status --short | head -12; git diff --stat | tail -4
+--- git status
+ M src-tauri/gen/schemas/linux-schema.json
+ M src-tauri/src/sys/cli_ops.rs
+ M src-tauri/src/sys/cli_server.rs
+?? docs/gpui-migration/
+?? gpui-app/
+ src-tauri/gen/schemas/linux-schema.json | 42 +++++++++++++++++++++++++++++++++
+ src-tauri/src/sys/cli_ops.rs            | 38 +++++++++++++++++++++++++++++
+ src-tauri/src/sys/cli_server.rs         | 16 +++++++++++++
+ 3 files changed, 96 insertions(+)
+> build · muse-ember-1.1-free
+**v28 integration sprint complete.** The GPUI spike is now proven live against the real backend, with zero backend edits.
+
+**Path taken:** `make rust.build` (6m33s, EXIT 0) → `compressO --background` under an isolated `XDG_DATA_HOME=/tmp/opencode/xdg-prod-test` (real app data never touched; your `compresso mcp` process ran undisturbed throughout and is still running). A small holder client kept the background app alive — it otherwise auto-quits ~1s after the last client disconnects.
+
+**Live evidence (all independently re-verified via socket):**
+- **Settings read/write** — live values applied on probe; toggled Completion Sound in UI and wrote via bridge: `playCompletionSound` False → **True**, confirmed by independent socket re-read. This caught a real spike bug (manual Write sent the negated value, settings.rs:89) — fixed GUI-side only. `89-live-settings.png`
+- **Queue** — genuinely empty isolated queue; Pause/Resume via UI button, socket-verified `paused` True→False. `90-live-queue.png`
+- **End-to-end compress** — GPUI Compress button → existing bridge `compress` message → real backend → `/tmp/opencode/out/compressO-tiny1s.mp4` (25,202 bytes; ffprobe-valid h264 320×180 + AAC). Backend: "1 done, 0 failed"; history entry recorded. `91-live-compress.png`
+- Bridge unit tests re-run: **5/5 pass**.
+
+**Backend diff: unchanged** — still only the pre-existing v8 additive `renderPdfPage` wrapper (+38/+16) and generated schema (+42). The `compress` message already existed, so no new backend surface was needed.
+
+**Remaining gaps** (logged in report v28): Main-screen media list is still dummy data (button compresses a hardcoded sample path — no file-pick/import wiring yet); compress progress isn't streamed to the UI; only 5 settings switches are live-wired; non-empty queue rendering and live PDF hayro remain unproven in-UI.
+
+Report v28 appended to `docs/gpui-migration/progress.md`, ledger updated, INDEX mapped (128 screenshots). All test processes stopped cleanly; no strays.
