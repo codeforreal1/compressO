@@ -388,25 +388,31 @@ pub fn watch_cancel(
 mod tests {
     use super::*;
 
-    /// Serializes tests that install the process-global host
-    /// (OnceLock first-wins across the whole test binary).
-    static HOST_TEST_LOCK: Mutex<()> = Mutex::new(());
+    /// Install the process-global plain host exactly once for
+    /// the whole test binary, with dirs that satisfy every
+    /// host test (v50 flake fix: previously each test installed
+    /// its own StaticPaths and the OnceLock first-wins race let
+    /// e.g. the all-None default win, panicking the resolves
+    /// test and poisoning the old HOST_TEST_LOCK for the rest).
+    fn ensure_test_host() {
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| {
+            let root = std::env::temp_dir().join("compresso-host-test");
+            let _ = init_plain_host(StaticPaths {
+                app_data_dir: Some(root.join("data")),
+                app_config_dir: Some(root.join("config")),
+                app_cache_dir: Some(root.join("cache")),
+                app_local_data_dir: Some(root.join("local")),
+                app_log_dir: Some(root.join("logs")),
+                resource_dir: None,
+            });
+        });
+    }
 
     #[test]
     fn plain_host_resolves_dirs_without_tauri() {
-        let _guard = HOST_TEST_LOCK.lock().unwrap();
-        // OnceLock is process-global: serialized with the other
-        // host tests via HOST_TEST_LOCK.
-        let root = std::env::temp_dir().join("compresso-host-test");
-        let installed = init_plain_host(StaticPaths {
-            app_data_dir: Some(root.join("data")),
-            app_config_dir: Some(root.join("config")),
-            app_cache_dir: Some(root.join("cache")),
-            app_local_data_dir: Some(root.join("local")),
-            app_log_dir: Some(root.join("logs")),
-            resource_dir: None,
-        });
-        assert!(installed || is_initialized());
+        ensure_test_host();
+        assert!(is_initialized());
         let host = host_paths().expect("plain host installed");
         let data = host.app_data_dir().expect("data dir resolved");
         assert!(data.ends_with("data"), "data dir: {data:?}");
@@ -416,15 +422,11 @@ mod tests {
 
     #[test]
     fn plain_sink_counts_and_remembers_events() {
-        let _guard = HOST_TEST_LOCK.lock().unwrap();
-        // Shares the process-global sink with the paths test (which
-        // installs the plain sink via init_plain_host); if this
-        // test runs first it installs its own — either way the
-        // installed sink must be the counting plain one because no
-        // Tauri app exists in unit tests.
-        if event_sink().is_none() {
-            let _ = init_plain_host(StaticPaths::default());
-        }
+        // Shared Once-installed host (see ensure_test_host): the
+        // installed sink is the counting plain one because no
+        // Tauri app exists in unit tests, and no other test
+        // emits through it, so the count below is deterministic.
+        ensure_test_host();
         let sink = plain_sink().expect("plain sink installed by init_plain_host");
         sink.emit("test-event", serde_json::json!({ "n": 1 }));
         sink.emit_to_window("main", "test-window-event", serde_json::json!(null));
@@ -456,22 +458,8 @@ mod tests {
 
     #[test]
     fn plain_constructors_work_without_tauri() {
-        let _guard = HOST_TEST_LOCK.lock().unwrap();
-        // Requires the plain host installed (other test may have
-        // installed it first — OnceLock first-wins is fine here).
-        if !is_initialized() {
-            let root = std::env::temp_dir().join("compresso-host-test-ctors");
-            // Another test may win the OnceLock race — any plain
-            // host satisfies this test.
-            let _ = init_plain_host(StaticPaths {
-                app_data_dir: Some(root.join("data")),
-                app_config_dir: Some(root.join("config")),
-                app_cache_dir: Some(root.join("cache")),
-                app_local_data_dir: Some(root.join("local")),
-                app_log_dir: Some(root.join("logs")),
-                resource_dir: None,
-            });
-        }
+        // Shared Once-installed plain host (see ensure_test_host).
+        ensure_test_host();
         let root = std::env::temp_dir().join("compresso-host-test-ctor-tools");
         crate::core::tool_bundle::prepare_tools_plain(None, &root)
             .expect("plain tool preparation (dev bin/)");

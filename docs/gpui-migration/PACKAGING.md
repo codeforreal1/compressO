@@ -181,3 +181,14 @@ GPUI with COMPRESSO_GPUI_PRODUCT=1 + argv tiny1s self-spawned
 backend, argv auto-import NO INPUT, compress 1/1 = 25202B,
 clean product window (shot 122-deb-v49.png), SIGTERM
 ps-clean. No dpkg -i/sudo.
+
+## v50 .desktop note
+
+Installed launch entry now product-first:
+`Exec=env COMPRESSO_GPUI_PRODUCT=1 compresso-gpui %F`
+(desktop-file-validate EXIT 0; only pre-existing Categories
+hint). Deb v50 = 114,902,460B (v49 114,902,428; +32),
+Installed-Size 375360, binaries reused sha256-identical to
+v49 (GPUI 1f055a6d..., backend d1dc2add...). Extract-launch
+via the Exec line alone proven (shot 124; SIGTERM ps-clean).
+Still no dpkg -i performed.

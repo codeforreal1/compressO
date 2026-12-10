@@ -8,6 +8,35 @@ v8's additive `renderPdfPage` CLI message (below). Start with
 `progress.md` (per-directive morning reports v12-v25; the v19
 section is the audio-PTS production design doc).
 
+## v50 update (2026-12-10, supersedes v49 deb lines)
+
+- **Plain-host test flake FIXED (tests only):** host.rs test
+  module now installs one shared plain host via
+  `ensure_test_host()` (std::sync::Once, dirs satisfying all
+  tests); the racy per-test installs + HOST_TEST_LOCK poison
+  cascade are gone. Diff vs HEAD: host.rs #[cfg(test)] only
+  (29+/41-), zero production lines. Evidence: `cargo gc test
+  plain` 3 consecutive runs 5/5 EXIT 0. Broader full backend
+  suite: 104 passed / 1 failed / 9 ignored — sole failure
+  PRE-EXISTING: `gain_map_jpeg_keeps_its_sdr_rendition`
+  (missing untracked fixture tests/fixtures/image-hdr/
+  gain-map.jpg; fails standalone too; file untouched by v50).
+- **Product desktop launch DONE (123/124):** .desktop Exec =
+  `env COMPRESSO_GPUI_PRODUCT=1 compresso-gpui %F`
+  (desktop-file-validate EXIT 0). Installed app now opens
+  clean product window by default and routes file arguments
+  through single-instance forwarding/auto-import. Spike
+  default (env unset) unchanged. Deb v50 =
+  114,902,460B (Installed-Size 375360; binaries reused,
+  sha256-verified vs v49). Extract-launch via Exec alone:
+  self-spawn + auto-import + e2e 1/1 25202B, SIGTERM ps-clean.
+  Still NOT dpkg-installed (your call).
+- **Sweep #14:** gpui cargo test 5/5; backend plain 3x5/5
+  (item 1, not re-run); INDEX 0-missing (196+32).
+- Supervised items unchanged: cutover approval, dpkg install,
+  schema/stash, real-audio unmute, ErrorBoundary upstream,
+  OfficeViewer bundling, Timeline/VideoPlayer partials.
+
 ## v49 update (2026-12-10, supersedes v47/v48 shell lines)
 
 - **Product shell mode DONE (120/120b):**

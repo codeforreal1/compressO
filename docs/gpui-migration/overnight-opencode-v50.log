@@ -1,0 +1,785 @@
+[0m
+> build · muse-ember-1.1-free
+v50 received. Checking shared state (original ran v41–v49) before touching anything.
+[0m$ [0mdate '+%H:%M:%S'; tail -6 docs/gpui-migration/pm-ledger.md; echo ===; grep -n "Report v49\|## Report v4" docs/gpui-migration/progress.md | tail -3; ls docs/gpui-migration/screens/after/ | grep -E "^12[0-9]-" | head; ps -eo pid,etime,cmd | grep -E 'compresso-gpui|compressO|vite|soffice' | grep -v grep | head -8; echo ===; ls /tmp/opencode/compresso-gpui-pkg/usr/bin/ 2>/dev/null | head -20; cat /tmp/opencode/compresso-gpui-pkg/usr/share/applications/compresso-gpui.desktop 2>/dev/null; ls -lh /tmp/opencode/*.deb 2>/dev/null
+17:13:48
+- 17:07 — v49 item 1 DONE (120-product-shell.png + 120b-product-off.png): COMPRESSO_GPUI_PRODUCT=1 hides tab-bar/tray header row + spike header label + prep box; Main empty state looks like ref-01 (dropzone, Import buttons, gear). Default relaunch identical spike chrome (120b). Window title via TitlebarOptions.title="CompressO" in product mode only (default WindowOptions untouched). Gear->Settings reachable in product; discovered trap (no return path) fixed with product-only "Back to Compress" row (fix 1, verified in-shot). One launch-path typo (relative path from gpui-app cwd) self-corrected, no code impact.
+- 17:08 — v49 item 2 DONE (121-files-picker.png): on the product-mode instance, Import files -> real KDE portal "Open File — Portal" dialog (WID 12583156); navigated breadcrumb opencode -> media-test, ctrl-click selected dummy-video.mp4 + dummy-image.png, Open -> backend "Inspected 2 file(s) (0 unsupported, 0 unreadable)" 17:08:32 local; UI rows show live probe (3.5MB mp4 00:10.00 1280x720; 84KB png 1280x720), status "bridge inspect ok: 2 file(s) probed live". Multi-select portal pick proven (folder pick was v48). GPUI window title now "CompressO" (product title fix visible in wmctrl). One xdotool syntax slip (doubleclick) recovered same-minute.
+- 17:11 — v49 item 3 DONE (122-deb-v49.png): GPUI release EXIT 0 (76,932,128B; v48 76,914,928); backend REUSED sha256 d1dc2add7bec... (git status src-tauri = 0 lines); tool-bundle refreshed from repo; deb 114,902,428B (v48 114,884,600; +17,828), 58 entries. Extract clean /tmp/opencode/compresso-gpui-extract-v49: GPUI ALONE product-mode (COMPRESSO_GPUI_PRODUCT=1) + argv vf/tiny1s.mp4, fresh XDG: self-spawned backend child (856325, ppid=GPUI), NO-INPUT argv auto-import Inspected 1, Process -> Completed 1/1, output compressO-tiny1s (5).mp4 25202B saved, completed card 36.39% smaller in clean product window. SIGTERM: both reaped, ps-clean (mcp 9429 alive). No dpkg -i/sudo.
+17:12 — PM 15-MIN AUDIT: v49 items1-3 DONE (120/120b product shell clean default unchanged gear+back; 121 files picker multi Inspected 2; 122 deb 114,902,428B extract product-mode argv auto-import e2e 25202B ps-clean). Sweep#13 in flight: backend plain first run flaked (OnceLock first-wins race suspected, no backend change), rerun 5/5 EXIT0 17:12. Gate vs HEAD fabc1dd: src-tauri/src diff EMPTY — PASS. Remote verified = HEAD. Load 1.35. Next audit +15m logs sweep#13 completion; loop continues, sound muted.
+- 17:12 — v49 item 4 DONE (sweep #13): gpui cargo test 5/5; backend plain tests first run 3/5 (OnceLock first-wins host race host.rs:411 + poison cascade :459), rerun 5/5 EXIT 0 — flaky v33-era test isolation, no backend diff in v49, logged for PM, no worker backend change. INDEX v49 section + 194 header, 0-missing (194+32); HANDOVER v49 block; PACKAGING v49 addendum; Report v49 in progress.md. Worker diff gpui-app + docs only (HEAD fabc1dd is PM's v48 commit). v49 COMPLETE — stopping for supervised decisions.
+- 17:13 — PM LIGHT CHECK RELAUNCH: v49 COMPLETE verified (120/120b product shell clean default unchanged; 121 files picker Inspected 2; 122 deb 114,902,428B product-mode extract e2e 25202B; sweep#13 gpui 5/5, backend plain flake 3/5 -> rerun 5/5 OnceLock race logged, INDEX 194+32). PM relaunched v50 (plain-host test isolation fix tests-only -> .desktop Exec product+%F -> deb refresh -> sweep#14). Counts FULL 50/54 held. Branch gpui-migration.
+===
+3528:## Report v47 — portal picker + single-instance + deb (2026-12-10)
+3618:## Report v48 — portal backend fix + argv auto-import (2026-12-10)
+3702:## Report v49 — product shell + files picker + deb (2026-12-10)
+120-compare-real.png
+120-product-shell.png
+121-files-picker.png
+121-pdf-settings.png
+122-deb-v49.png
+122-dragdrop.png
+123-i18n.png
+ 858766       00:05 /usr/bin/ssh git@github.com git-receive-pack 'codeforreal1/compressO.git'
+===
+compressO
+compresso_cjxl-x86_64-unknown-linux-gnu
+compresso_djxl-x86_64-unknown-linux-gnu
+compresso_ffmpeg-x86_64-unknown-linux-gnu
+compresso_ffprobe-x86_64-unknown-linux-gnu
+compresso_gifski-x86_64-unknown-linux-gnu
+compresso-gpui
+compresso_heif-dec-x86_64-unknown-linux-gnu
+compresso_heif-enc-x86_64-unknown-linux-gnu
+compresso_jpegoptim-x86_64-unknown-linux-gnu
+compresso_jxlinfo-x86_64-unknown-linux-gnu
+compresso_pngquant-x86_64-unknown-linux-gnu
+[Desktop Entry]
+Type=Application
+Name=CompressO
+GenericName=Media Compressor
+Comment=Compress video, image, audio and PDF files
+Exec=compresso-gpui
+Icon=compresso-gpui
+Categories=Graphics;AudioVideo;Utility;
+Terminal=false
+-rw-r--r-- 1 niraj niraj 110M Dec 10 17:10 /tmp/opencode/compresso-gpui_0.1.0_amd64.deb
+> build · muse-ember-1.1-free
+PM committed through v48; backend diff vs HEAD is currently empty. Reading the host.rs test module and the production OnceLock it exercises.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; git log --oneline -3; git status --porcelain | head -8; wc -l src-tauri/src/core/host.rs; grep -n "OnceLock\|HOST_TEST_LOCK\|fn install_plain\|plain_host\|mod tests" src-tauri/src/core/host.rs | head -25
+4521693 GPUI migration: v49 complete (product shell, files picker, deb refresh)
+fabc1dd GPUI migration: v48 complete (portal backend fixed, argv auto-import, deb refresh)
+a221b07 GPUI migration: v47 complete (portal fallback, single-instance, deb refresh)
+ M docs/gpui-migration/overnight-opencode-v50.log
+490 src-tauri/src/core/host.rs
+14:use std::sync::{Arc, Mutex, OnceLock};
+61:static HOST_PATHS: OnceLock<Arc<dyn HostPaths>> = OnceLock::new();
+85:static PLAIN_SINK: OnceLock<Arc<PlainEventSink>> = OnceLock::new();
+87:/// The counting plain sink installed by `init_plain_host` (also
+93:pub fn init_plain_host(paths: StaticPaths) -> bool {
+202:static EVENT_SINK: OnceLock<Arc<dyn EventSink>> = OnceLock::new();
+213:/// (plain hosts install a counting sink via `init_plain_host`).
+388:mod tests {
+392:    /// (OnceLock first-wins across the whole test binary).
+393:    static HOST_TEST_LOCK: Mutex<()> = Mutex::new(());
+396:    fn plain_host_resolves_dirs_without_tauri() {
+397:        let _guard = HOST_TEST_LOCK.lock().unwrap();
+398:        // OnceLock is process-global: serialized with the other
+399:        // host tests via HOST_TEST_LOCK.
+401:        let installed = init_plain_host(StaticPaths {
+419:        let _guard = HOST_TEST_LOCK.lock().unwrap();
+421:        // installs the plain sink via init_plain_host); if this
+426:            let _ = init_plain_host(StaticPaths::default());
+428:        let sink = plain_sink().expect("plain sink installed by init_plain_host");
+459:        let _guard = HOST_TEST_LOCK.lock().unwrap();
+461:        // installed it first — OnceLock first-wins is fine here).
+464:            // Another test may win the OnceLock race — any plain
+466:            let _ = init_plain_host(StaticPaths {
+> build · muse-ember-1.1-free
+[0m→ [0mRead src-tauri/src/core/host.rs [90m[offset=55, limit=85][0m
+[0m→ [0mRead src-tauri/src/core/host.rs [90m[offset=385, limit=106][0m
+> build · muse-ember-1.1-free
+Diagnosis confirmed. Checking the fifth plain test (tool_bundle) for its own install assumptions before designing the shared-host fix.
+[0m$ [0mgrep -rn "init_plain_host\|prepare_tools_plain" src-tauri/src --include="*.rs" | grep -v "core/host.rs" | head -12; echo ===; sed -n "$(grep -n 'plain_host_command_resolves_after_prepare' src-tauri/src/core/tool_bundle.rs | head -1 | cut -d: -f1),+40p" src-tauri/src/core/tool_bundle.rs
+src-tauri/src/core/image.rs:332:            .ok_or_else(|| "plain host not installed: call host::init_plain_host first".to_string())?;
+src-tauri/src/core/document.rs:1698:            .ok_or_else(|| "plain host not installed: call host::init_plain_host first".to_string())?;
+src-tauri/src/core/ffmpeg.rs:291:    /// Requires `host::init_plain_host` + `prepare_tools_plain`.
+src-tauri/src/core/ffmpeg.rs:295:            .ok_or_else(|| "plain host not installed: call host::init_plain_host first".to_string())?;
+src-tauri/src/core/tool_bundle.rs:410:/// `prepare_tools_plain`. Unset until preparation succeeds.
+src-tauri/src/core/tool_bundle.rs:419:pub fn prepare_tools_plain(
+src-tauri/src/core/tool_bundle.rs:453:/// run `prepare_tools_plain` successfully first.
+src-tauri/src/core/tool_bundle.rs:460:        .ok_or("Compression tools not prepared (plain host: call prepare_tools_plain first)")?;
+src-tauri/src/core/tool_bundle.rs:1185:        let dir = prepare_tools_plain(None, &root).expect("plain prepare");
+src-tauri/src/core/image_codecs.rs:94:                .ok_or_else(|| "plain host not installed: call host::init_plain_host first".to_string())?
+===
+    fn plain_host_command_resolves_after_prepare() {
+        // Debug builds without an embedded manifest prepare from
+        // the checked-in bin/ directory — no extraction involved.
+        let root = std::env::temp_dir().join(format!("compresso-plain-{}", nanoid::nanoid!()));
+        let dir = prepare_tools_plain(None, &root).expect("plain prepare");
+        assert!(dir.exists());
+        let cmd = command_plain("ffmpeg").expect("plain ffmpeg command");
+        let program = cmd.get_program().to_string_lossy().to_string();
+        assert!(program.contains("ffmpeg"), "program: {program}");
+        assert!(std::path::Path::new(&program).exists(), "program exists: {program}");
+        let _ = fs::remove_dir_all(&root);
+    }
+}
+> build · muse-ember-1.1-free
+Fix design set: one shared `Once`-installed test host (dirs satisfy all tests), drop the poison-prone lock. Checkpointing diagnosis, then editing tests only.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> docs/gpui-migration/pm-ledger.md <<'EOF'
+- 17:14 — v50 relaunch received + read (fork session; shared-state check: HEAD=4521693 PM v49 commit, src/ diff empty, no session processes; deb tree at /tmp/opencode/compresso-gpui-pkg incl backend `compressO` binary, .desktop Exec still plain `compresso-gpui`). Item 1 diagnosis (host.rs tests): three coexisting installers race the process-global OnceLocks — resolves_dirs asserts data ends "data"/resource None (:411), but sink test may install StaticPaths::default() (all None) first -> expect panic; panic while holding HOST_TEST_LOCK poisons it -> cascade unwrap panics (:419/:459) = v49 3/5 flake. tool_bundle plain test installs nothing/asserts no dirs (unaffected). Fix (tests-only): single shared ensure_test_host() via std::sync::Once installing dirs satisfying all tests; drop HOST_TEST_LOCK. No production change planned; if one proves necessary, stop+log per directive.
+EOF
+cat >> docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 17:14 — v50 item 1 diagnosis: host.rs test race (default-paths install wins -> :411 expect panic -> HOST_TEST_LOCK poison cascade). Fix: one shared Once-installed test host; tests-only.
+EOF
+echo checkpointed
+17:14:15
+checkpointed
+> build · muse-ember-1.1-free
+[0m← [0mEdit src-tauri/src/core/host.rs
+Index: src-tauri/src/core/host.rs
+===================================================================
+--- src-tauri/src/core/host.rs
++++ src-tauri/src/core/host.rs
+@@ -387,27 +387,33 @@
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+ 
+-    /// Serializes tests that install the process-global host
+-    /// (OnceLock first-wins across the whole test binary).
+-    static HOST_TEST_LOCK: Mutex<()> = Mutex::new(());
++    /// Install the process-global plain host exactly once for
++    /// the whole test binary, with dirs that satisfy every
++    /// host test (v50 flake fix: previously each test installed
++    /// its own StaticPaths and the OnceLock first-wins race let
++    /// e.g. the all-None default win, panicking the resolves
++    /// test and poisoning the old HOST_TEST_LOCK for the rest).
++    fn ensure_test_host() {
++        static ONCE: std::sync::Once = std::sync::Once::new();
++        ONCE.call_once(|| {
++            let root = std::env::temp_dir().join("compresso-host-test");
++            let _ = init_plain_host(StaticPaths {
++                app_data_dir: Some(root.join("data")),
++                app_config_dir: Some(root.join("config")),
++                app_cache_dir: Some(root.join("cache")),
++                app_local_data_dir: Some(root.join("local")),
++                app_log_dir: Some(root.join("logs")),
++                resource_dir: None,
++            });
++        });
++    }
+ 
+     #[test]
+     fn plain_host_resolves_dirs_without_tauri() {
+-        let _guard = HOST_TEST_LOCK.lock().unwrap();
+-        // OnceLock is process-global: serialized with the other
+-        // host tests via HOST_TEST_LOCK.
+-        let root = std::env::temp_dir().join("compresso-host-test");
+-        let installed = init_plain_host(StaticPaths {
+-            app_data_dir: Some(root.join("data")),
+-            app_config_dir: Some(root.join("config")),
+-            app_cache_dir: Some(root.join("cache")),
+-            app_local_data_dir: Some(root.join("local")),
+-            app_log_dir: Some(root.join("logs")),
+-            resource_dir: None,
+-        });
+-        assert!(installed || is_initialized());
++        ensure_test_host();
++        assert!(is_initialized());
+         let host = host_paths().expect("plain host installed");
+         let data = host.app_data_dir().expect("data dir resolved");
+         assert!(data.ends_with("data"), "data dir: {data:?}");
+         assert!(host.app_cache_dir().is_some());
+
+[0m← [0mEdit src-tauri/src/core/host.rs
+Index: src-tauri/src/core/host.rs
+===================================================================
+--- src-tauri/src/core/host.rs
++++ src-tauri/src/core/host.rs
+@@ -421,17 +421,13 @@
+     }
+ 
+     #[test]
+     fn plain_sink_counts_and_remembers_events() {
+-        let _guard = HOST_TEST_LOCK.lock().unwrap();
+-        // Shares the process-global sink with the paths test (which
+-        // installs the plain sink via init_plain_host); if this
+-        // test runs first it installs its own — either way the
+-        // installed sink must be the counting plain one because no
+-        // Tauri app exists in unit tests.
+-        if event_sink().is_none() {
+-            let _ = init_plain_host(StaticPaths::default());
+-        }
++        // Shared Once-installed host (see ensure_test_host): the
++        // installed sink is the counting plain one because no
++        // Tauri app exists in unit tests, and no other test
++        // emits through it, so the count below is deterministic.
++        ensure_test_host();
+         let sink = plain_sink().expect("plain sink installed by init_plain_host");
+         sink.emit("test-event", serde_json::json!({ "n": 1 }));
+         sink.emit_to_window("main", "test-window-event", serde_json::json!(null));
+         // emit_event free helper reaches the same sink.
+
+[0m← [0mEdit src-tauri/src/core/host.rs
+Index: src-tauri/src/core/host.rs
+===================================================================
+--- src-tauri/src/core/host.rs
++++ src-tauri/src/core/host.rs
+@@ -457,24 +457,10 @@
+     }
+ 
+     #[test]
+     fn plain_constructors_work_without_tauri() {
+-        let _guard = HOST_TEST_LOCK.lock().unwrap();
+-        // Requires the plain host installed (other test may have
+-        // installed it first — OnceLock first-wins is fine here).
+-        if !is_initialized() {
+-            let root = std::env::temp_dir().join("compresso-host-test-ctors");
+-            // Another test may win the OnceLock race — any plain
+-            // host satisfies this test.
+-            let _ = init_plain_host(StaticPaths {
+-                app_data_dir: Some(root.join("data")),
+-                app_config_dir: Some(root.join("config")),
+-                app_cache_dir: Some(root.join("cache")),
+-                app_local_data_dir: Some(root.join("local")),
+-                app_log_dir: Some(root.join("logs")),
+-                resource_dir: None,
+-            });
+-        }
++        // Shared Once-installed plain host (see ensure_test_host).
++        ensure_test_host();
+         let root = std::env::temp_dir().join("compresso-host-test-ctor-tools");
+         crate::core::tool_bundle::prepare_tools_plain(None, &root)
+             .expect("plain tool preparation (dev bin/)");
+ 
+
+> build · muse-ember-1.1-free
+Verifying the diff is test-module-only, then 3 consecutive plain-test runs.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; git diff --stat -- src-tauri/src; git diff -U2 -- src-tauri/src/core/host.rs | grep -E "^@@|^\+" | head -30
+src-tauri/src/core/host.rs | 70 +++++++++++++++++++---------------------------
+ 1 file changed, 29 insertions(+), 41 deletions(-)
++++ b/src-tauri/src/core/host.rs
+@@ -389,23 +389,29 @@ mod tests {
++    /// Install the process-global plain host exactly once for
++    /// the whole test binary, with dirs that satisfy every
++    /// host test (v50 flake fix: previously each test installed
++    /// its own StaticPaths and the OnceLock first-wins race let
++    /// e.g. the all-None default win, panicking the resolves
++    /// test and poisoning the old HOST_TEST_LOCK for the rest).
++    fn ensure_test_host() {
++        static ONCE: std::sync::Once = std::sync::Once::new();
++        ONCE.call_once(|| {
++            let root = std::env::temp_dir().join("compresso-host-test");
++            let _ = init_plain_host(StaticPaths {
++                app_data_dir: Some(root.join("data")),
++                app_config_dir: Some(root.join("config")),
++                app_cache_dir: Some(root.join("cache")),
++                app_local_data_dir: Some(root.join("local")),
++                app_log_dir: Some(root.join("logs")),
++                resource_dir: None,
++            });
++        });
++    }
++        ensure_test_host();
++        assert!(is_initialized());
+@@ -417,13 +423,9 @@ mod tests {
++        // Shared Once-installed host (see ensure_test_host): the
++        // installed sink is the counting plain one because no
++        // Tauri app exists in unit tests, and no other test
++        // emits through it, so the count below is deterministic.
++        ensure_test_host();
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; for run in 1 2 3; do echo "=== RUN $run $(date '+%H:%M:%S') ==="; set -o pipefail; nice -n 10 cargo gc test plain 2>&1 | tee /tmp/opencode/backend-test-v50-run$run.log | grep -E "test result|running [0-9]|^error" | head -4; echo "RUN${run}_EXIT:${PIPESTATUS[0]}"; sleep 10; done; date '+END %H:%M:%S'
+17:14:32
+=== RUN 1 17:14:32 ===
+running 5 tests
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 109 filtered out; finished in 18.62s
+RUN1_EXIT:0
+=== RUN 2 17:15:28 ===
+running 5 tests
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 109 filtered out; finished in 19.22s
+RUN2_EXIT:0
+=== RUN 3 17:15:58 ===
+running 5 tests
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 109 filtered out; finished in 18.23s
+RUN3_EXIT:0
+END 17:16:27
+> build · muse-ember-1.1-free
+3× 5/5 EXIT 0. Running the full backend suite once for the broader evidence.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; set -o pipefail; nice -n 10 cargo gc test 2>&1 | tee /tmp/opencode/backend-test-v50-full.log | grep -E "test result|running [0-9]+ tests|^error|FAILED|failures:" -A3 | head -30; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+17:16:33
+running 114 tests
+test core::contract::patch::tests::merge_patch_preserves_explicit_nulls_and_merges_nested_objects ... ok
+test core::cpu_limit::tests::limits_are_brought_back_to_available_threads ... ok
+test core::contract::tests::rejects_odd_pixel_resolution_and_incompatible_codec ... ok
+--
+test core::image_dynamic_range_portable::tests::gain_map_jpeg_keeps_its_sdr_rendition ... FAILED
+test core::image_dynamic_range_portable::tests::transfer_functions_round_trip_and_match_ffmpeg ... ok
+test core::image_info::webp_animation_tests::detects_animated_and_static_webp_accurately ... ok
+test core::image_dynamic_range_portable::tests::reads_signaling_from_the_bytes ... ok
+--
+failures:
+
+---- core::image_dynamic_range_portable::tests::gain_map_jpeg_keeps_its_sdr_rendition stdout ----
+
+--
+failures:
+    core::image_dynamic_range_portable::tests::gain_map_jpeg_keeps_its_sdr_rendition
+
+test result: FAILED. 104 passed; 1 failed; 9 ignored; 0 measured; 0 filtered out; finished in 41.03s
+
+error: test failed, to rerun pass `--bin compressO`
+EXIT:101
+END 17:17:17
+> build · muse-ember-1.1-free
+Full suite: 104 passed, 1 failed (`gain_map_jpeg_keeps_its_sdr_rendition`). Checking whether it's host-coupled or pre-existing/unrelated.
+[0m$ [0mgrep -A25 "gain_map_jpeg_keeps_its_sdr_rendition stdout" /tmp/opencode/backend-test-v50-full.log | head -30; echo ===; grep -n "host\|init_plain" src-tauri/src/core/image_dynamic_range_portable.rs | head -5; grep -n "fn gain_map_jpeg_keeps_its_sdr_rendition" src-tauri/src/core/image_dynamic_range_portable.rs
+---- core::image_dynamic_range_portable::tests::gain_map_jpeg_keeps_its_sdr_rendition stdout ----
+
+thread 'core::image_dynamic_range_portable::tests::gain_map_jpeg_keeps_its_sdr_rendition' (860801) panicked at src/core/image_dynamic_range_portable.rs:589:37:
+called `Result::unwrap()` on an `Err` value: "No such file or directory (os error 2)"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    core::image_dynamic_range_portable::tests::gain_map_jpeg_keeps_its_sdr_rendition
+
+test result: FAILED. 104 passed; 1 failed; 9 ignored; 0 measured; 0 filtered out; finished in 41.03s
+
+error: test failed, to rerun pass `--bin compressO`
+===
+587:    fn gain_map_jpeg_keeps_its_sdr_rendition() {
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '580,615p' src-tauri/src/core/image_dynamic_range_portable.rs
+true,
+        )
+        .is_err());
+        fs::remove_dir_all(work).ok();
+    }
+
+    #[test]
+    fn gain_map_jpeg_keeps_its_sdr_rendition() {
+        let fixture = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/image-hdr/gain-map.jpg");
+        let info = inspect(fixture).unwrap();
+        assert_eq!(info.dynamic_range, DynamicRange::Hdr);
+        assert!(info.has_gain_map && !info.supports_hdr_jpeg);
+        let output = std::env::temp_dir().join(format!("compresso-gain-map-{}.png", std::process::id()));
+        process(
+            fixture,
+            output.to_str().unwrap(),
+            &ImageDynamicRangeConfig {
+                mode: ImageDynamicRangeMode::Sdr,
+                intensity: 1.0,
+            },
+            true,
+        )
+        .unwrap();
+        assert!(!super::super::image_codecs::png_is_hdr(&output).unwrap());
+        let base = image::open(fixture).unwrap().to_rgb8();
+        let sdr = image::open(&output).unwrap().to_rgb8();
+        assert_eq!(base.dimensions(), sdr.dimensions());
+        assert_eq!(base.get_pixel(1, 1), sdr.get_pixel(1, 1));
+        assert_eq!(
+            inspect(output.to_str().unwrap()).unwrap().dynamic_range,
+            DynamicRange::Sdr
+        );
+        fs::remove_file(output).ok();
+    }
+}
+> build · muse-ember-1.1-free
+[0m$ [0mls -lh src-tauri/tests/fixtures/image-hdr/ 2>&1 | head -8; git ls-files src-tauri/tests/fixtures/image-hdr/ | head -5; git log --oneline -1 -- src-tauri/tests/fixtures/image-hdr/gain-map.jpg 2>/dev/null; echo ===; export PATH="$HOME/.cargo/bin:$PATH"; set -o pipefail; nice -n 10 cargo gc test gain_map_jpeg_keeps_its_sdr_rendition 2>&1 | tee /tmp/opencode/backend-test-v50-single.log | grep -E "test result|FAILED|ok$|panicked|Err" | head -8; echo "EXIT:${PIPESTATUS[0]}"
+ls: cannot access 'src-tauri/tests/fixtures/image-hdr/': No such file or directory
+===
+test core::image_dynamic_range_portable::tests::gain_map_jpeg_keeps_its_sdr_rendition ... FAILED
+thread 'core::image_dynamic_range_portable::tests::gain_map_jpeg_keeps_its_sdr_rendition' (881617) panicked at src/core/image_dynamic_range_portable.rs:589:37:
+called `Result::unwrap()` on an `Err` value: "No such file or directory (os error 2)"
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 113 filtered out; finished in 0.00s
+EXIT:101
+> build · muse-ember-1.1-free
+[0m$ [0mls -lh tests/fixtures/image-hdr/ 2>&1 | head -8; git ls-files tests/fixtures/ | head -8; git check-ignore tests/fixtures/image-hdr/gain-map.jpg && echo IGNORED || echo not-ignored; grep -rn "fn inspect" src/core/image_dynamic_range_portable.rs | head -3; sed -n "$(grep -n 'pub fn inspect\|fn inspect' src/core/image_dynamic_range_portable.rs | head -1 | cut -d: -f1),+12p" src/core/image_dynamic_range_portable.rs
+ls: cannot access 'tests/fixtures/image-hdr/': No such file or directory
+not-ignored
+161:pub fn inspect(path: &str) -> Result<ImageDynamicRangeInfo, String> {
+pub fn inspect(path: &str) -> Result<ImageDynamicRangeInfo, String> {
+    let unknown = ImageDynamicRangeInfo {
+        supported: true,
+        ..Default::default()
+    };
+    let bytes = fs::read(path).map_err(|e| e.to_string())?;
+    let color = source_color(&bytes);
+    let decodable = ImageReader::open(path)
+        .and_then(|reader| reader.with_guessed_format())
+        .is_ok_and(|reader| reader.format().is_some());
+    if !decodable || color.is_animated || is_multi_frame(path) {
+        return Ok(unknown);
+    }
+> build · muse-ember-1.1-free
+[0m$ [0mgit ls-files -- src-tauri/tests/ | head -10; ls src-tauri/tests/ 2>/dev/null; git log --oneline -2 -- src-tauri/src/core/image_dynamic_range_portable.rs; git diff HEAD --stat -- src-tauri/src/core/image_dynamic_range_portable.rs; echo "(empty diff = untouched by v50)"
+97a496c feat: support image HDR Boost and Remove HDR on Windows and Linux
+(empty diff = untouched by v50)
+> build · muse-ember-1.1-free
+Pre-existing failure confirmed: fixture `tests/fixtures/image-hdr/gain-map.jpg` is untracked/absent (no tracked files under `src-tauri/tests/`), file untouched by v50. Item 1 gate met. Moving to item 2 (.desktop Exec).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> docs/gpui-migration/pm-ledger.md <<'EOF'
+- 17:17 — v50 item 1 DONE (tests-only): host.rs mod tests rewritten — single ensure_test_host() Once-install (dirs data/config/cache/local/logs, resource None) shared by resolves/sink/constructors tests; HOST_TEST_LOCK removed. Diff vs HEAD 4521693: src-tauri/src/core/host.rs test module only (29+/41-), zero production lines. Evidence: cargo gc test plain 3 consecutive runs 5/5 EXIT0 each (17:14-17:16). Broader full suite (114 tests): 104 passed, 1 failed, 9 ignored — the 1 failure is PRE-EXISTING/unrelated: image_dynamic_range_portable::gain_map_jpeg_keeps_its_sdr_rendition panics ENOENT on missing fixture src-tauri/tests/fixtures/image-hdr/gain-map.jpg (no tracked files under src-tauri/tests/ at all; single-test rerun also fails deterministically; file diff vs HEAD empty). Not caused by v50; logged for PM.
+EOF
+cat >> docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 17:17 — v50 item 1 done: plain-host test isolation fixed (tests-only, shared Once host). 3x plain 5/5 EXIT0. Full suite 104/1/9 — sole failure pre-existing missing HDR fixture, unrelated (untouched file). Next: item 2 desktop Exec.
+EOF
+which desktop-file-validate; ls /tmp/opencode/compresso-gpui-extract-v49/usr/bin/ | head -4; ls -lh /tmp/opencode/vf/tiny1s.mp4 2>/dev/null; grep -n "Exec" /tmp/opencode/compresso-gpui-pkg/usr/share/applications/compresso-gpui.desktop
+17:17:57
+/usr/bin/desktop-file-validate
+compressO
+compresso_cjxl-x86_64-unknown-linux-gnu
+compresso_djxl-x86_64-unknown-linux-gnu
+compresso_ffmpeg-x86_64-unknown-linux-gnu
+-rw-r--r-- 1 niraj niraj 39K Dec 10 09:22 /tmp/opencode/vf/tiny1s.mp4
+6:Exec=compresso-gpui
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; sed -i 's|^Exec=.*|Exec=env COMPRESSO_GPUI_PRODUCT=1 compresso-gpui %F|' /tmp/opencode/compresso-gpui-pkg/usr/share/applications/compresso-gpui.desktop; cat /tmp/opencode/compresso-gpui-pkg/usr/share/applications/compresso-gpui.desktop; desktop-file-validate /tmp/opencode/compresso-gpui-pkg/usr/share/applications/compresso-gpui.desktop; echo "VALIDATE_EXIT:$?"
+17:18:02
+[Desktop Entry]
+Type=Application
+Name=CompressO
+GenericName=Media Compressor
+Comment=Compress video, image, audio and PDF files
+Exec=env COMPRESSO_GPUI_PRODUCT=1 compresso-gpui %F
+Icon=compresso-gpui
+Categories=Graphics;AudioVideo;Utility;
+Terminal=false
+/tmp/opencode/compresso-gpui-pkg/usr/share/applications/compresso-gpui.desktop: hint: value "Graphics;AudioVideo;Utility;" for key "Categories" in group "Desktop Entry" contains more than one main category; application might appear more than once in the application menu
+/tmp/opencode/compresso-gpui-pkg/usr/share/applications/compresso-gpui.desktop: hint: value "Graphics;AudioVideo;Utility;" for key "Categories" in group "Desktop Entry" contains more than one main category; application might appear more than once in the application menu
+VALIDATE_EXIT:0
+> build · muse-ember-1.1-free
+Desktop entry validated (EXIT 0). Checking the exact v49 extract-launch env before simulating Exec.
+[0m$ [0msed -n '/## Report v49/,/^## Report v50/p' docs/gpui-migration/progress.md | grep -A6 -i "extract\|self-spawn\|XDG" | head -30; grep -n "self-spawn\|spawn.*backend\|compressO.*background\|exe.*sibling\|sibling" gpui-app/src/main.rs | head -10
+real xdg-desktop-portal KDE "Open File — Portal" dialog
+(current dir remembered as /tmp/opencode/portal-test from
+v48). Navigation (window-aware xdotool): breadcrumb
+opencode -> double-click media-test -> Ctrl-click
+dummy-video.mp4 + dummy-image.png -> Open. Backend log:
+"Inspected 2 file(s) (0 unsupported, 0 unreadable)";
+UI rows show live probe data (mp4 3.5MB 00:10.00 1280x720;
+--
+Installed-Size recomputed. Extract clean
+/tmp/opencode/compresso-gpui-extract-v49/; launched
+ALONE with COMPRESSO_GPUI_PRODUCT=1 + argv
+/tmp/opencode/vf/tiny1s.mp4, fresh XDG, env DISPLAY=:0
+XDG_RUNTIME_DIR=/run/user/1000 XDG_CURRENT_DESKTOP=KDE:
+self-spawned extracted backend (child pid, ppid=GPUI),
+NO-INPUT argv auto-import (Inspected 1, row landed in
+clean product window), Process -> Completed 1/1,
+compressO-tiny1s (5).mp4 25202B saved, card 36.39%
+smaller (shot 122). SIGTERM -> backend reaped,
+ps-clean verified. No dpkg -i/sudo.
+
+650:            // v41: this thread spawned the backend via
+1414:            crate::bridge::reap_spawned_backend();
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; rm -rf /tmp/opencode/v50-xdg; mkdir -p /tmp/opencode/v50-xdg; setsid nohup env DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u) XDG_CURRENT_DESKTOP=KDE COMPRESSO_GPUI_PRODUCT=1 COMPRESSO_DATA_DIR=/tmp/opencode/v50-xdg/com.compresso.app XDG_DATA_HOME=/tmp/opencode/v50-xdg PATH=/tmp/opencode/compresso-gpui-extract-v49/usr/bin:$PATH compresso-gpui /tmp/opencode/vf/tiny1s.mp4 > /tmp/opencode/gpui-v50-exec.log 2>&1 < /dev/null & echo "GPUI_PID:$!"; sleep 18; ps -eo pid,ppid,etime,cmd | grep -E 'compresso-gpui|compress[p]ressO|compresso-gpui-extract' | grep -v grep | head -6; find /tmp/opencode/v50-xdg -name cli.sock 2>/dev/null; grep -iE "Inspected|auto-import|argv" /tmp/opencode/gpui-v50-exec.log | tail -3; import -display :0 -window root docs/gpui-migration/screens/after/123-desktop-launch.png; echo "shot123 $(date '+%H:%M:%S')"
+17:18:12
+GPUI_PID:882077
+ 882077  882068       00:18 compresso-gpui /tmp/opencode/vf/tiny1s.mp4
+ 882110  882077       00:17 /tmp/opencode/compresso-gpui-extract-v49/usr/bin/compressO --background
+/tmp/opencode/v50-xdg/com.compresso.app/cli.sock
+shot123 17:18:31
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/123-desktop-launch.png 
+> build · muse-ember-1.1-free
+123 proven (product window, argv auto-import live). Checkpointing, SIGTERM-cleaning this instance, then deb refresh.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> docs/gpui-migration/pm-ledger.md <<'EOF'
+- 17:19 — v50 item 2 DONE (123-desktop-launch.png): pkg-tree .desktop Exec -> `env COMPRESSO_GPUI_PRODUCT=1 compresso-gpui %F`; desktop-file-validate EXIT 0 (only pre-existing Categories hint). Simulated Exec from extract-v49 layout (PATH=extract usr/bin, DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 XDG_CURRENT_DESKTOP=KDE, fresh XDG=/tmp/opencode/v50-xdg, argv tiny1s.mp4): GPUI self-spawned extracted backend child (882110 ppid=882077), argv auto-import inspected 1 (row: tiny1s 00:01.00 320x180, "bridge inspect ok: 1 file(s) probed live"), product window with no proof tabs/header in shot 123. Spike default env-unset unchanged (v49 120b evidence; no gpui code touched in v50).
+EOF
+cat >> docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 17:19 — v50 item 2 done (123-desktop-launch.png): .desktop Exec=env COMPRESSO_GPUI_PRODUCT=1 compresso-gpui %F validated EXIT0; simulated Exec auto-import proven. Next: deb refresh.
+EOF
+kill -TERM 882077 2>/dev/null; sleep 4; ps -eo pid,ppid,cmd | grep -E 'compresso-gpui |compressO --background' | grep -v grep | head -4; echo "--- after SIGTERM (expect none) ---"; sha256sum /tmp/opencode/compresso-gpui-pkg/usr/bin/compresso-gpui /tmp/opencode/compresso-gpui-pkg/usr/bin/compressO /tmp/opencode/compresso-gpui-extract-v49/usr/bin/compresso-gpui /tmp/opencode/compresso-gpui-extract-v49/usr/bin/compressO | cut -c1-80
+17:18:43
+--- after SIGTERM (expect none) ---
+1f055a6d2449f9069686a9f7f9dd771aa19c8eff058ebf4a8e18edc3713b6bd6  /tmp/opencode/
+d1dc2add7becbc1a3baf6335cc2511bbe28ef77d82f3f3d98008521303fb3f6a  /tmp/opencode/
+1f055a6d2449f9069686a9f7f9dd771aa19c8eff058ebf4a8e18edc3713b6bd6  /tmp/opencode/
+d1dc2add7becbc1a3baf6335cc2511bbe28ef77d82f3f3d98008521303fb3f6a  /tmp/opencode/
+> build · muse-ember-1.1-free
+Binaries verified identical (backend `d1dc2add…` matches v49). Rebuilding deb and running the Exec-alone e2e.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; dpkg-deb --build /tmp/opencode/compresso-gpui-pkg /tmp/opencode/compresso-gpui_0.1.0_amd64.deb; echo "BUILD_EXIT:$?"; stat -c "deb v50 bytes: %s (v49 was 114902428)" /tmp/opencode/compresso-gpui_0.1.0_amd64.deb; dpkg-deb --info /tmp/opencode/compresso-gpui_0.1.0_amd64.deb | sed -n '1,10p'; dpkg-deb --contents /tmp/opencode/compresso-gpui_0.1.0_amd64.deb > /tmp/opencode/deb-contents-v50.txt; wc -l /tmp/opencode/deb-contents-v50.txt; grep -E "compressO$|compresso-gpui$|desktop" /tmp/opencode/deb-contents-v50.txt; rm -rf /tmp/opencode/compresso-gpui-extract-v50 /tmp/opencode/v50deb-xdg; mkdir -p /tmp/opencode/compresso-gpui-extract-v50 /tmp/opencode/v50deb-xdg; dpkg-deb -x /tmp/opencode/compresso-gpui_0.1.0_amd64.deb /tmp/opencode/compresso-gpui-extract-v50; echo "EXTRACT_EXIT:$?"; grep Exec /tmp/opencode/compresso-gpui-extract-v50/usr/share/applications/compresso-gpui.desktop; desktop-file-validate /tmp/opencode/compresso-gpui-extract-v50/usr/share/applications/compresso-gpui.desktop; echo "VALIDATE_EXIT:$?"
+17:18:53
+dpkg-deb: building package 'compresso-gpui' in '/tmp/opencode/compresso-gpui_0.1.0_amd64.deb'.
+BUILD_EXIT:0
+deb v50 bytes: 114902460 (v49 was 114902428)
+ new Debian package, version 2.0.
+ size 114902460 bytes: control archive=532 bytes.
+     472 bytes,    12 lines      control              
+ Package: compresso-gpui
+ Version: 0.1.0
+ Architecture: amd64
+ Maintainer: Code For Real
+ Section: utils
+ Priority: optional
+ Installed-Size: 375360
+58 /tmp/opencode/deb-contents-v50.txt
+-rwxr-xr-x niraj/niraj 63163056 2026-12-10 16:26 ./usr/bin/compressO
+-rwxr-xr-x niraj/niraj 76932128 2026-12-10 17:09 ./usr/bin/compresso-gpui
+-rw-r--r-- niraj/niraj      255 2026-12-10 17:18 ./usr/share/applications/compresso-gpui.desktop
+EXTRACT_EXIT:0
+Exec=env COMPRESSO_GPUI_PRODUCT=1 compresso-gpui %F
+/tmp/opencode/compresso-gpui-extract-v50/usr/share/applications/compresso-gpui.desktop: hint: value "Graphics;AudioVideo;Utility;" for key "Categories" in group "Desktop Entry" contains more than one main category; application might appear more than once in the application menu
+/tmp/opencode/compresso-gpui-extract-v50/usr/share/applications/compresso-gpui.desktop: hint: value "Graphics;AudioVideo;Utility;" for key "Categories" in group "Desktop Entry" contains more than one main category; application might appear more than once in the application menu
+VALIDATE_EXIT:0
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; setsid nohup env DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u) XDG_CURRENT_DESKTOP=KDE COMPRESSO_GPUI_PRODUCT=1 COMPRESSO_DATA_DIR=/tmp/opencode/v50deb-xdg/com.compresso.app XDG_DATA_HOME=/tmp/opencode/v50deb-xdg PATH=/tmp/opencode/compresso-gpui-extract-v50/usr/bin:$PATH compresso-gpui /tmp/opencode/vf/tiny1s.mp4 > /tmp/opencode/gpui-v50deb.log 2>&1 < /dev/null & echo "GPUI_PID:$!"; sleep 18; ps -eo pid,ppid,cmd | grep -E 'compresso-gpui |compress[p]ressO --background' | grep -v grep | head -4; xdotool mousemove 1395 935 click 1; sleep 18; import -display :0 -window root docs/gpui-migration/screens/after/124-deb-v50.png; echo "shot124 $(date '+%H:%M:%S')"; grep -iE "Inspected|Completed job" /tmp/opencode/v50deb-xdg/com.compresso.app/logs/*.log 2>/dev/null | tail -3; ls -lt /tmp/opencode/out/ | head -3
+17:19:30
+GPUI_PID:883050
+ 883050  883044 compresso-gpui /tmp/opencode/vf/tiny1s.mp4
+Error: Can't open display: (null)
+Failed creating new xdo instance
+shot124 17:20:06
+[2026-12-10][11:34:38][INFO][compressO::sys::cli_ops] [cli] Inspected 1 file(s) (0 unsupported, 0 unreadable)
+total 39152
+-rw-r--r-- 1 niraj niraj    25202 Dec 10 17:10 compressO-tiny1s (5).mp4
+-rw-r--r-- 1 niraj niraj    25202 Dec 10 16:59 compressO-tiny1s (4).mp4
+> build · muse-ember-1.1-free
+xdotool lacked DISPLAY in this shell (fix: prefix it). Backend inspected 1 already; clicking Process properly now.
+[0m$ [0mexport DISPLAY=:0; export PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; ps -eo pid,ppid,cmd | grep -E '883050|extract-v50' | grep -v grep | head -5; xdotool mousemove 1395 935 click 1; sleep 18; import -display :0 -window root docs/gpui-migration/screens/after/124-deb-v50.png; echo "shot124 $(date '+%H:%M:%S')"; grep -iE "Completed job" /tmp/opencode/v50deb-xdg/com.compresso.app/logs/*.log 2>/dev/null | tail -2; ls -lt /tmp/opencode/out/ | head -3
+17:20:13
+ 883050     721 compresso-gpui /tmp/opencode/vf/tiny1s.mp4
+ 883083  883050 /tmp/opencode/compresso-gpui-extract-v50/usr/bin/compressO --background
+shot124 17:20:31
+[2026-12-10][11:35:13][INFO][compressO::sys::cli_server] [cli] Completed job RRIOYEsgELreLjyQnW13s: 1 done, 0 failed, 0 cancelled
+total 39180
+-rw-r--r-- 1 niraj niraj    25202 Dec 10 17:20 compressO-tiny1s (6).mp4
+-rw-r--r-- 1 niraj niraj    25202 Dec 10 17:10 compressO-tiny1s (5).mp4
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/124-deb-v50.png 
+> build · muse-ember-1.1-free
+124 proven (1/1, 25202B, 36.39% smaller). SIGTERM cleanup, then sweep #14.
+[0m$ [0mexport DISPLAY=:0; export PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> docs/gpui-migration/pm-ledger.md <<'EOF'
+- 17:20 — v50 item 3 DONE (124-deb-v50.png): binaries REUSED with sha256 evidence (GPUI 1f055a6d..., backend d1dc2add... = v49 logged hash; pkg-tree == extract-v49 byte-identical; item 1 touched tests only so reuse legitimate). Deb rebuilt 114,902,460B (v49 114,902,428; +32 = .desktop Exec), Installed-Size 375360, 58 entries. Extract clean /tmp/opencode/compresso-gpui-extract-v50 (extracted .desktop validated EXIT 0). Launched ALONE via simulated Exec (product env + %F tiny1s.mp4, fresh XDG=/tmp/opencode/v50deb-xdg): self-spawned backend child 883083 (ppid GPUI 883050), auto-import Inspected 1, Process -> Completed 1/1, compressO-tiny1s (6).mp4 25202B saved, card 36.39% smaller (124). (One xdotool DISPLAY slip recovered same-minute.)
+EOF
+cat >> docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 17:20 — v50 item 3 done (124-deb-v50.png): deb 114,902,460B (+32), binaries reused sha256-verified, Exec-alone extract e2e 1/1 25202B. Next: sweep #14.
+EOF
+kill -TERM 883050 2>/dev/null; sleep 4; ps -eo pid,ppid,cmd | grep -E 'extract-v50|compresso-gpui( |$)' | grep -v grep | head -4; echo "--- after SIGTERM (expect none) ---"; ps -eo pid,cmd | grep 'compresso mcp' | grep -v grep; date '+%H:%M:%S'; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo test --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-test-v50.log | grep -E "test result|running [0-9]|^error" | head -5; echo "EXIT:${PIPESTATUS[0]}"
+17:20:42
+/bin/bash: line 1: docs/gpui-migration/pm-ledger.md: No such file or directory
+/bin/bash: line 4: docs/gpui-migration/progress.md: No such file or directory
+--- after SIGTERM (expect none) ---
+   9429 compresso mcp
+17:20:46
+running 5 tests
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+EXIT:0
+> build · muse-ember-1.1-free
+SIGTERM clean, gpui tests 5/5. Re-appending the item-3 checkpoint (relative-path slip), then finishing sweep #14 docs.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 17:20 — v50 item 3 DONE (124-deb-v50.png): binaries REUSED with sha256 evidence (GPUI 1f055a6d..., backend d1dc2add... = v49 logged hash; pkg-tree == extract-v49 byte-identical; item 1 touched tests only so reuse legitimate). Deb rebuilt 114,902,460B (v49 114,902,428; +32 = .desktop Exec), Installed-Size 375360, 58 entries. Extract clean /tmp/opencode/compresso-gpui-extract-v50 (extracted .desktop validated EXIT 0). Launched ALONE via simulated Exec (product env + %F tiny1s.mp4, fresh XDG=/tmp/opencode/v50deb-xdg): self-spawned backend child 883083 (ppid GPUI 883050), auto-import Inspected 1, Process -> Completed 1/1, compressO-tiny1s (6).mp4 25202B saved, card 36.39% smaller (124). SIGTERM -> both reaped ps-clean, mcp 9429 alive. No dpkg -i/sudo. (One xdotool DISPLAY slip + one relative-path ledger slip recovered same-minute; no work loss.)
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 17:20 — v50 item 3 done (124-deb-v50.png): deb 114,902,460B (+32), binaries reused sha256-verified, Exec-alone extract e2e 1/1 25202B, SIGTERM ps-clean. Next: sweep #14.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/INDEX.md <<'EOF'
+
+## v50 additions (2026-12-10, test-flake fix + product desktop launch)
+
+| File(s) | Proves |
+|---|---|
+| 123-desktop-launch.png | Simulated .desktop Exec (env COMPRESSO_GPUI_PRODUCT=1 compresso-gpui %F) from extracted layout: product window (no proof tabs), argv auto-import tiny1s live-probed, self-spawned backend child |
+| 124-deb-v50.png | Deb v50 (114,902,460B) Exec-alone extract launch: auto-import, Process -> 1/1 done, compressO-tiny1s (6).mp4 25202B saved, 36.39% smaller card |
+EOF
+python3 - <<'PY'
+p='/home/niraj/Documents/compressO/docs/gpui-migration/INDEX.md'
+s=open(p).read()
+import re
+s=re.sub(r"\d+ files at v49", "196 files at v50", s)
+open(p,'w').write(s)
+import os
+idx=open(p).read()
+for d in ['/home/niraj/Documents/compressO/docs/gpui-migration/screens/after','/home/niraj/Documents/compressO/docs/gpui-migration/screens/before-real']:
+    pngs=[f for f in sorted(os.listdir(d)) if f.endswith('.png')]
+    miss=[f for f in pngs if f not in idx]
+    print(d.split('/')[-1], len(pngs), "missing:", miss)
+PY
+git -C /home/niraj/Documents/compressO status --porcelain -- src-tauri/src gpui-app/src | head -6; git -C /home/niraj/Documents/compressO diff HEAD --stat -- src-tauri/src | tail -2
+17:20:54
+after 196 missing: []
+before-real 32 missing: []
+ M src-tauri/src/core/host.rs
+ src-tauri/src/core/host.rs | 70 +++++++++++++++++++---------------------------
+ 1 file changed, 29 insertions(+), 41 deletions(-)
+> build · muse-ember-1.1-free
+[0m← [0mEdit docs/gpui-migration/HANDOVER.md
+Index: docs/gpui-migration/HANDOVER.md
+===================================================================
+--- docs/gpui-migration/HANDOVER.md
++++ docs/gpui-migration/HANDOVER.md
+@@ -248,8 +248,44 @@
+   Component counts from v44 stand: FULL 50/54, PARTIAL 3,
+   PLACEHOLDER 1 (tray popover is main-window surface, not a
+   src/components mapping change).
+ 
++## v50 update (2026-12-10, supersedes v49 deb lines)
++
++- **Plain-host test flake FIXED (tests only):** host.rs test
++  module now installs one shared plain host via
++  `ensure_test_host()` (std::sync::Once, dirs satisfying all
++  tests); the racy per-test installs + HOST_TEST_LOCK poison
++  cascade are gone. Diff vs HEAD: host.rs #[cfg(test)] only
++  (29+/41-), zero production lines. Evidence: `cargo gc test
++  plain` 3 consecutive runs 5/5 EXIT 0. Broader full backend
++  suite: 104 passed / 1 failed / 9 ignored — sole failure
++  PRE-EXISTING: `gain_map_jpeg_keeps_its_sdr_rendition`
++  (missing untracked fixture tests/fixtures/image-hdr/
++  gain-map.jpg; fails standalone too; file untouched by v50).
++- **Product desktop launch DONE (123/124):** .desktop Exec =
++  `env COMPRESSO_GPUI_PRODUCT=1 compresso-gpui %F`
++  (desktop-file-validate EXIT 0). Installed app now opens
++  clean product window by default and routes file arguments
++  through single-instance forwarding/auto-import. Spike
++  default (env unset) unchanged. Deb v50 =
++  114,902,460B (Installed-Size 375360; binaries reused,
++  sha256-verified vs v49). Extract-launch via Exec alone:
++  self-spawn + auto-import + e2e 1/1 25202B, SIGTERM ps-clean.
++  Still NOT dpkg-installed (your call).
++- **Sweep #14:** gpui cargo test 5/5; backend plain 3x5/5
++  (item 1, not re-run); INDEX 0-missing (196+32).
++- Supervised items unchanged: cutover approval, dpkg install,
++  schema/stash, real-audio unmute, ErrorBoundary upstream,
++  OfficeViewer bundling, Timeline/VideoPlayer partials.
++
++## v49 update (2026-12-10)
++
++- Product shell (COMPRESSO_GPUI_PRODUCT=1), KDE portal files
++  picker multi-pick, deb with backend self-spawn — see
++  Report v49 in progress.md. (Superseded in deb details by
++  the v50 block above.)
++
+ ## v40 update (2026-12-10, supersedes v39 office lines)
+ 
+ - **Deb refreshed (96):** release rebuild incl. v39
+   OfficeConvert; `/tmp/opencode/compresso-gpui_0.1.0_amd64.deb`
+
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "^## v4\|^## v3" docs/gpui-migration/HANDOVER.md | head -8; cat >> docs/gpui-migration/PACKAGING.md <<'EOF'
+
+## v50 .desktop note
+
+Installed launch entry now product-first:
+`Exec=env COMPRESSO_GPUI_PRODUCT=1 compresso-gpui %F`
+(desktop-file-validate EXIT 0; only pre-existing Categories
+hint). Deb v50 = 114,902,460B (v49 114,902,428; +32),
+Installed-Size 375360, binaries reused sha256-identical to
+v49 (GPUI 1f055a6d..., backend d1dc2add...). Extract-launch
+via the Exec line alone proven (shot 124; SIGTERM ps-clean).
+Still no dpkg -i performed.
+EOF
+echo packaging-ok
+11:## v49 update (2026-12-10, supersedes v47/v48 shell lines)
+45:## v47 update (2026-12-10, supersedes v46 picker/single-instance lines)
+79:## v41 update (2026-12-10, supersedes v40 lifecycle lines)
+110:## v42 update (2026-12-10, supersedes v40 deb lines)
+143:## v43 update (2026-12-10, supersedes v40 office lines)
+180:## v44 update (2026-12-10, supersedes v40 packaging lines)
+212:## v45 update (2026-12-10, supersedes v44 deb/office lines)
+281:## v49 update (2026-12-10)
+packaging-ok
+> build · muse-ember-1.1-free
+HANDOVER newest-first order needs fixing — moving the v50 block to the top.
+[0m$ [0mpython3 - <<'PY'
+p='docs/gpui-migration/HANDOVER.md'
+s=open(p).read()
+start=s.index('## v50 update')
+end=s.index('## v49 update (2026-12-10)\n\n- Product shell')
+block=s[start:end]
+s=s[:start]+s[end:]
+# drop my stub v49 block (now follows the moved region): from that header to next '## v40 update'
+stub_start=s.index('## v49 update (2026-12-10)\n\n- Product shell')
+stub_end=s.index('## v40 update', stub_start)
+s=s[:stub_start]+s[stub_end:]
+anchor='## v49 update (2026-12-10, supersedes v47/v48 shell lines)'
+s=s.replace(anchor, block+anchor, 1)
+open(p,'w').write(s)
+print("moved; block chars:", len(block))
+PY
+grep -n "^## v" docs/gpui-migration/HANDOVER.md | head -6
+moved; block chars: 1530
+11:## v50 update (2026-12-10, supersedes v49 deb lines)
+40:## v49 update (2026-12-10, supersedes v47/v48 shell lines)
+74:## v47 update (2026-12-10, supersedes v46 picker/single-instance lines)
+108:## v41 update (2026-12-10, supersedes v40 lifecycle lines)
+139:## v42 update (2026-12-10, supersedes v40 deb lines)
+172:## v43 update (2026-12-10, supersedes v40 office lines)
+> build · muse-ember-1.1-free
+[0m$ [0mcat >> docs/gpui-migration/progress.md <<'EOF'
+
+## Report v50 — plain test flake fix + product desktop launch (2026-12-10)
+
+### 1. Plain-host test isolation fix (tests only)
+Diagnosis: three host tests each installed their own
+StaticPaths into process-global OnceLocks; if the sink test's
+all-None default won the race, plain_host_resolves_dirs panicked
+at host.rs:411 (expect on None data dir) while holding
+HOST_TEST_LOCK, poisoning it and cascading unwrap panics into
+the other tests (the v49 sweep-#13 3/5 flake). Fix: single
+shared ensure_test_host() (std::sync::Once) installing dirs
+satisfying all tests (data/config/cache/local/logs under
+compresso-host-test, resource None); per-test installs and
+HOST_TEST_LOCK removed. NO production change. Diff vs HEAD
+(4521693): src-tauri/src/core/host.rs #[cfg(test)] only,
+29+/41-; gpui-app/src untouched.
+Evidence: cargo gc test plain 3 consecutive runs, each 5/5
+EXIT 0 (17:14/17:15/17:16). Broader full backend suite
+(114 tests): 104 passed, 1 failed, 9 ignored. Sole failure
+PRE-EXISTING and unrelated: gain_map_jpeg_keeps_its_sdr_
+rendition panics ENOENT at image_dynamic_range_portable.rs:589
+— fixture tests/fixtures/image-hdr/gain-map.jpg absent (no
+tracked files under src-tauri/tests/ in this checkout);
+fails standalone identically; that file's diff vs HEAD empty.
+Flagged here per directive (not hidden by the 3x gate).
+
+### 2. Product desktop launch (123-desktop-launch.png)
+.desktop Exec = `env COMPRESSO_GPUI_PRODUCT=1 compresso-gpui
+%F` in the pkg tree; desktop-file-validate EXIT 0 (pre-existing
+Categories hint only). Simulated Exec from the v49 extracted
+layout (PATH=extract usr/bin; DISPLAY=:0, XDG_RUNTIME_DIR,
+XDG_CURRENT_DESKTOP=KDE; fresh XDG; argv tiny1s.mp4): product
+window (no proof tabs/header), self-spawned backend child
+(ppid=GPUI), argv auto-import inspected 1 live (row shown).
+Spike default unchanged (no gpui code touched in v50).
+
+### 3. Deb refresh through v50 (124-deb-v50.png)
+Binaries reused (item 1 tests-only): sha256 GPUI 1f055a6d...,
+backend d1dc2add... — pkg-tree byte-identical to extract-v49,
+backend hash matches v49's logged value. Deb rebuilt:
+114,902,460B (v49 114,902,428; +32), Installed-Size 375360,
+58 entries; extracted .desktop validates EXIT 0. Clean
+extract /tmp/opencode/compresso-gpui-extract-v50 launched
+ALONE via simulated Exec (product + %F tiny1s, fresh XDG):
+self-spawn, auto-import, Process -> Completed 1/1,
+compressO-tiny1s (6).mp4 25202B saved (36.39% smaller card).
+SIGTERM -> ps-clean (mcp 9429 alive). No dpkg -i/sudo.
+
+### 4. Consolidation sweep #14
+gpui cargo test 5/5 EXIT 0 (gpui-app cwd, nightly). Backend
+plain x3 already counted in item 1 (not re-run). INDEX: v50
+section (123/124), header 196; integrity script 0 missing
+(196 after + 32 before-real). HANDOVER v50 block at top;
+PACKAGING.md .desktop note appended. Backend diff vs HEAD
+verified by worker: host.rs test module ONLY (anything else
+would have been flagged — none found); gpui-app/src clean.
+Counts held: FULL 50/54, PARTIAL 3, PLACEHOLDER 1.
+
+### Stop state
+Items 1-4 DONE. Remaining supervised: cutover approval,
+dpkg install, schema/stash, real-audio unmute,
+ErrorBoundary upstream, OfficeViewer bundling,
+Timeline/VideoPlayer partials. PM handles commits/pushes.
+EOF
+cat >> docs/gpui-migration/pm-ledger.md <<'EOF'
+- 17:22 — v50 item 4 DONE (sweep #14): gpui cargo test 5/5; backend plain x3 counted in item 1 (not re-run); INDEX v50 section + 196 header, 0-missing (196+32); HANDOVER v50 block (moved to top, newest-first); PACKAGING.md .desktop note; Report v50 in progress.md. Worker-verified diff vs HEAD 4521693: src-tauri/src/core/host.rs #[cfg(test)] ONLY (29+/41-), gpui-app/src clean — nothing else to flag. Pre-existing full-suite fixture failure documented in item 1. v50 COMPLETE — stopping for supervised decisions. PM handles commits/pushes.
+EOF
+date '+%H:%M:%S'; git status --porcelain | head -10; ps -eo pid,cmd | grep -E 'compresso-gpui|extract-v5|compressO --background' | grep -v grep | head -3; echo "(no session leftovers above)"
+17:21:20
+ M docs/gpui-migration/HANDOVER.md
+ M docs/gpui-migration/INDEX.md
+ M docs/gpui-migration/PACKAGING.md
+ M docs/gpui-migration/overnight-opencode-v50.log
+ M docs/gpui-migration/pm-checks.log
+ M docs/gpui-migration/pm-ledger.md
+ M docs/gpui-migration/progress.md
+ M src-tauri/src/core/host.rs
+?? docs/gpui-migration/screens/after/123-desktop-launch.png
+?? docs/gpui-migration/screens/after/124-deb-v50.png
+(no session leftovers above)
+> build · muse-ember-1.1-free
+v50 complete — all 4 items gated and checkpointed (shared state checked first: HEAD was PM's v49 commit, backend diff empty, no conflicting processes).
+
+**1. Plain-host test isolation fix (tests only)** — Root cause confirmed: three tests raced to install their own `StaticPaths` into the process-global OnceLocks; if the sink test's all-`None` default won, the resolves test panicked at `host.rs:411` while holding `HOST_TEST_LOCK`, poisoning it and cascading failures (the v49 3/5 flake). Fix: one shared `ensure_test_host()` (`std::sync::Once`, dirs satisfying all tests), lock removed. **Diff vs HEAD: `host.rs` `#[cfg(test)]` only (29+/41−), zero production lines.** Evidence: `cargo gc test plain` **3 consecutive runs, each 5/5 EXIT 0**. Broader full suite (114 tests): 104 passed / 1 failed / 9 ignored — the sole failure is **pre-existing and unrelated**: `gain_map_jpeg_keeps_its_sdr_rendition` panics ENOENT because its fixture (`tests/fixtures/image-hdr/gain-map.jpg`) is untracked/absent in this checkout; it fails standalone too, and that file's diff vs HEAD is empty. Flagged explicitly, not hidden.
+
+**2. Product desktop launch (123)** — `.desktop` Exec = `env COMPRESSO_GPUI_PRODUCT=1 compresso-gpui %F`, `desktop-file-validate` EXIT 0. Simulated Exec from the extracted layout: clean product window (no proof tabs), self-spawned backend child, argv auto-import inspected 1 live. Spike default untouched (no gpui code changed in v50).
+
+**3. Deb refresh (124)** — Binaries reused with sha256 evidence (GPUI `1f055a6d…`, backend `d1dc2add…` = v49's logged hash; legitimate since item 1 was tests-only). Deb = **114,902,460B** (+32 vs v49), Installed-Size 375360. Extract-launch via Exec alone: self-spawn → auto-import → **1/1 done, 25202B saved, 36.39% smaller** → SIGTERM ps-clean. No `dpkg -i`/sudo.
+
+**4. Sweep #14** — gpui tests 5/5 (plain ×3 counted from item 1, not re-run); INDEX **0 missing** (196+32); HANDOVER v50 block (top, newest-first); PACKAGING `.desktop` note; Report v50 in `progress.md`. Worker-verified backend diff: test module only — nothing else to flag. Counts held: FULL 50/54, PARTIAL 3, PLACEHOLDER 1.
+
+Stopped for supervised decisions: cutover approval, dpkg install, schema/stash, real-audio unmute, ErrorBoundary upstream, OfficeViewer bundling, Timeline/VideoPlayer partials. Commits/pushes left to PM as directed.

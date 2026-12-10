@@ -3783,3 +3783,70 @@ unmute, ErrorBoundary upstream, OfficeViewer bundling,
 Timeline/VideoPlayer partials. Session processes stopped
 (ps-clean verified item 3; sweep processes exited),
 portal services left ACTIVE per v48 fix, user mcp alive.
+- 2026-12-10 17:14 — v50 item 1 diagnosis: host.rs test race (default-paths install wins -> :411 expect panic -> HOST_TEST_LOCK poison cascade). Fix: one shared Once-installed test host; tests-only.
+- 2026-12-10 17:17 — v50 item 1 done: plain-host test isolation fixed (tests-only, shared Once host). 3x plain 5/5 EXIT0. Full suite 104/1/9 — sole failure pre-existing missing HDR fixture, unrelated (untouched file). Next: item 2 desktop Exec.
+- 2026-12-10 17:19 — v50 item 2 done (123-desktop-launch.png): .desktop Exec=env COMPRESSO_GPUI_PRODUCT=1 compresso-gpui %F validated EXIT0; simulated Exec auto-import proven. Next: deb refresh.
+- 2026-12-10 17:20 — v50 item 3 done (124-deb-v50.png): deb 114,902,460B (+32), binaries reused sha256-verified, Exec-alone extract e2e 1/1 25202B, SIGTERM ps-clean. Next: sweep #14.
+
+## Report v50 — plain test flake fix + product desktop launch (2026-12-10)
+
+### 1. Plain-host test isolation fix (tests only)
+Diagnosis: three host tests each installed their own
+StaticPaths into process-global OnceLocks; if the sink test's
+all-None default won the race, plain_host_resolves_dirs panicked
+at host.rs:411 (expect on None data dir) while holding
+HOST_TEST_LOCK, poisoning it and cascading unwrap panics into
+the other tests (the v49 sweep-#13 3/5 flake). Fix: single
+shared ensure_test_host() (std::sync::Once) installing dirs
+satisfying all tests (data/config/cache/local/logs under
+compresso-host-test, resource None); per-test installs and
+HOST_TEST_LOCK removed. NO production change. Diff vs HEAD
+(4521693): src-tauri/src/core/host.rs #[cfg(test)] only,
+29+/41-; gpui-app/src untouched.
+Evidence: cargo gc test plain 3 consecutive runs, each 5/5
+EXIT 0 (17:14/17:15/17:16). Broader full backend suite
+(114 tests): 104 passed, 1 failed, 9 ignored. Sole failure
+PRE-EXISTING and unrelated: gain_map_jpeg_keeps_its_sdr_
+rendition panics ENOENT at image_dynamic_range_portable.rs:589
+— fixture tests/fixtures/image-hdr/gain-map.jpg absent (no
+tracked files under src-tauri/tests/ in this checkout);
+fails standalone identically; that file's diff vs HEAD empty.
+Flagged here per directive (not hidden by the 3x gate).
+
+### 2. Product desktop launch (123-desktop-launch.png)
+.desktop Exec = `env COMPRESSO_GPUI_PRODUCT=1 compresso-gpui
+%F` in the pkg tree; desktop-file-validate EXIT 0 (pre-existing
+Categories hint only). Simulated Exec from the v49 extracted
+layout (PATH=extract usr/bin; DISPLAY=:0, XDG_RUNTIME_DIR,
+XDG_CURRENT_DESKTOP=KDE; fresh XDG; argv tiny1s.mp4): product
+window (no proof tabs/header), self-spawned backend child
+(ppid=GPUI), argv auto-import inspected 1 live (row shown).
+Spike default unchanged (no gpui code touched in v50).
+
+### 3. Deb refresh through v50 (124-deb-v50.png)
+Binaries reused (item 1 tests-only): sha256 GPUI 1f055a6d...,
+backend d1dc2add... — pkg-tree byte-identical to extract-v49,
+backend hash matches v49's logged value. Deb rebuilt:
+114,902,460B (v49 114,902,428; +32), Installed-Size 375360,
+58 entries; extracted .desktop validates EXIT 0. Clean
+extract /tmp/opencode/compresso-gpui-extract-v50 launched
+ALONE via simulated Exec (product + %F tiny1s, fresh XDG):
+self-spawn, auto-import, Process -> Completed 1/1,
+compressO-tiny1s (6).mp4 25202B saved (36.39% smaller card).
+SIGTERM -> ps-clean (mcp 9429 alive). No dpkg -i/sudo.
+
+### 4. Consolidation sweep #14
+gpui cargo test 5/5 EXIT 0 (gpui-app cwd, nightly). Backend
+plain x3 already counted in item 1 (not re-run). INDEX: v50
+section (123/124), header 196; integrity script 0 missing
+(196 after + 32 before-real). HANDOVER v50 block at top;
+PACKAGING.md .desktop note appended. Backend diff vs HEAD
+verified by worker: host.rs test module ONLY (anything else
+would have been flagged — none found); gpui-app/src clean.
+Counts held: FULL 50/54, PARTIAL 3, PLACEHOLDER 1.
+
+### Stop state
+Items 1-4 DONE. Remaining supervised: cutover approval,
+dpkg install, schema/stash, real-audio unmute,
+ErrorBoundary upstream, OfficeViewer bundling,
+Timeline/VideoPlayer partials. PM handles commits/pushes.

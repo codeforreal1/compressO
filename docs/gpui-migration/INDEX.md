@@ -7,7 +7,7 @@ file maps every screenshot to what it proves and collects the
 final accounting. Canonical logs: `progress.md` (morning reports
 v12-v21 + PTS design doc) and `pm-ledger.md` (timestamped attempts).
 
-## Screenshot map (`screens/after/`, 194 files at v49)
+## Screenshot map (`screens/after/`, 196 files at v50)
 
 | File(s) | Proves |
 |---|---|
@@ -366,3 +366,10 @@ with release numbers (build 12m31s, 71MB vs ~503MB debug).
 | 120b-product-off.png | Default mode relaunch: proof tabs + spike header + tray toggle all back (default unchanged) |
 | 121-files-picker.png | Portal multi-file pick: Open File dialog -> dummy-video.mp4 + dummy-image.png -> Inspected 2, live probe rows |
 | 122-deb-v49.png | Fresh deb extract-alone product mode: self-spawn + argv auto-import, compress 1/1 25202B, completed card 36.39% smaller, clean window |
+
+## v50 additions (2026-12-10, test-flake fix + product desktop launch)
+
+| File(s) | Proves |
+|---|---|
+| 123-desktop-launch.png | Simulated .desktop Exec (env COMPRESSO_GPUI_PRODUCT=1 compresso-gpui %F) from extracted layout: product window (no proof tabs), argv auto-import tiny1s live-probed, self-spawned backend child |
+| 124-deb-v50.png | Deb v50 (114,902,460B) Exec-alone extract launch: auto-import, Process -> 1/1 done, compressO-tiny1s (6).mp4 25202B saved, 36.39% smaller card |

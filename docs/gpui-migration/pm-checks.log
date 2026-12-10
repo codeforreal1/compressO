@@ -128,3 +128,7 @@ PM CHECKS LOG — 5-minute light checks (user instruction 10:10). Formal audits 
 17:09 — light check: worker RUNNING (pid 850305, v49 items1-2 DONE (120 product shell clean gear+back; 121 files picker live Inspected 2); item3 deb in progress), load 0.84
 17:11 — light check: worker RUNNING (pid 850305, v49 item3 deb BUILD_EXIT0 114,902,428B; extracted product-mode argv auto-import + e2e 25202B proven, 122 captured), load 1.77
 17:13 — light check: worker STOPPED (v49 complete verified) -> PM commits+pushes checkpoint, relaunches v50 testflake/desktop immediately
+17:16 — light check: worker RUNNING (pid 858717, v50 item1 test-isolation fix coded (shared Once host), backend plain tests running), load 1.26
+17:18 — light check: worker RUNNING (pid 858717, v50 item1 DONE 3x plain 5/5 (full suite 104/1 pre-existing HDR fixture fail, logged); item2 .desktop validated EXIT0, Exec simulation next), load 1.24
+17:20 — light check: worker RUNNING (pid 858717, v50 item2 DONE 123 Exec product+0.000000 auto-import; item3 deb BUILD_EXIT0 114,902,460B extract Exec Inspected 1, Process click retrying with DISPLAY), load 1.56
+17:23 — light check: worker STOPPED (v50 complete verified) -> PM commits+pushes checkpoint, relaunches v51 fixture/autostart immediately
