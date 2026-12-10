@@ -17,6 +17,7 @@
 mod adapter;
 mod bridge;
 mod components;
+mod gallery;
 mod i18n;
 mod pdf;
 mod queue;
@@ -25,6 +26,7 @@ mod settings;
 mod stream;
 mod theme;
 mod timeline;
+mod ui;
 
 use gpui_kit::component::input::InputState;
 use gpui_kit::component::label::Label;
@@ -2686,6 +2688,12 @@ fn saved_from_window_bounds(wb: WindowBounds) -> crate::bridge::SavedWindowBound
 }
 
 fn main() {
+    // Dev Component Parity Gallery mode (`--gallery button --theme light|dark`).
+    if let Some(opts) = gallery::parse_args() {
+        gallery::run(opts);
+        return;
+    }
+
     // v47 single-instance: forward argv imports to a running
     // instance and exit quickly; otherwise listen for forwards.
     let forward_paths = crate::bridge::argv_import_paths();
@@ -2698,9 +2706,10 @@ fn main() {
     }
     let single_rx = crate::bridge::start_single_instance_listener();
     gpui_kit::application()
-        .with_assets(gpui_kit::assets::Assets)
+        .with_assets(ui::CompressoAssets)
         .run(move |cx| {
             gpui_kit::init(cx);
+            ui::fonts::register(cx);
             // Platform menus for the AppMenuBar spike (v12 batch5):
             // unnamed-action items reuse Quit (harmless in spike).
             cx.set_menus(vec![
