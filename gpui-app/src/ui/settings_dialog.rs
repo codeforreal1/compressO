@@ -22,8 +22,7 @@ use super::animated_label::AnimatedLabel;
 use super::animated_number::AnimatedNumber;
 use super::badge::{Badge, BadgeColor, BadgePlacement, BadgeShape};
 use super::button::{Button, ButtonColor, ButtonSize, ButtonVariant};
-use super::card::{Card, CardBody};
-use super::code::{Code, CodeColor};
+use super::code::Code;
 use super::color_picker::ColorPicker;
 use super::divider::Divider;
 use super::glass::glass_border;
@@ -35,6 +34,7 @@ use super::motion::{anim, PANEL_MS, SMOOTH_MS};
 use super::select::{Select, SelectOption};
 use super::slider::Slider;
 use super::switch::Switch;
+use super::tabs::{TabItem, Tabs};
 use super::theme_switcher::{ThemePreference, ThemeSwitcher};
 use super::tokens::{
     rgb, rgba, ThemeTokens, UiAccent, DEFAULT_PRIMARY_RGB, WHITE1, ZINC_300, ZINC_500, ZINC_700,
@@ -161,9 +161,12 @@ pub struct SettingsState {
     pub copy_to_clipboard: bool,
     pub copy_batch_to_clipboard: bool,
     pub confirm_clear_cache: bool,
-    // Drop Zone
+    // Presets & Drop Zone & Watch Folder
+    pub presets_tab: SharedString,
     pub drop_auto_compress: bool,
-    pub drop_video_preset: SharedString,
+    pub drop_watch_clipboard: bool,
+    pub watch_folder_enabled: bool,
+    pub cli_installed: bool,
     // About
     pub auto_check_updates: bool,
 }
@@ -191,13 +194,16 @@ impl Default for SettingsState {
             completion_sound: true,
             save_location: "sameFolder".into(),
             preserve_folders: true,
-            skip_larger: true,
+            skip_larger: false,
             replace_original: false,
             copy_to_clipboard: false,
             copy_batch_to_clipboard: true,
             confirm_clear_cache: false,
-            drop_auto_compress: true,
-            drop_video_preset: "standard".into(),
+            presets_tab: "video".into(),
+            drop_auto_compress: false,
+            drop_watch_clipboard: false,
+            watch_folder_enabled: true,
+            cli_installed: true,
             auto_check_updates: true,
         }
     }
@@ -528,9 +534,14 @@ impl RenderOnce for SettingsDialog {
             cx,
             |window, cx| {
                 InputState::new(window, cx)
-                    .placeholder("{name}_compressed")
-                    .default_value("{name}_compressed")
+                    .placeholder("Keep original name")
+                    .default_value("compressO-{name}")
             },
+        );
+        let history_search_input = window.use_keyed_state(
+            ElementId::Name("settings-history-search".into()),
+            cx,
+            |window, cx| InputState::new(window, cx).placeholder("Search by name, folder or preset"),
         );
 
         let search_query = search_input.read(cx).value().to_string();
@@ -719,7 +730,8 @@ impl RenderOnce for SettingsDialog {
             );
 
         // Right page content
-        let page_content = self.render_page(st.page, &st, &tokens, template_input);
+        let page_content =
+            self.render_page(st.page, &st, &tokens, template_input, history_search_input);
 
         let vp = window.viewport_size();
         let modal_w = (f32::from(vp.width) * 0.90).min(1000.0).max(640.0);
@@ -767,16 +779,17 @@ impl SettingsDialog {
         st: &SettingsState,
         tokens: &ThemeTokens,
         template_input: Entity<InputState>,
+        history_search_input: Entity<InputState>,
     ) -> AnyElement {
         match page {
             SettingsPageId::General => self.render_general(st, tokens),
             SettingsPageId::Output => self.render_output(st, tokens, template_input),
-            SettingsPageId::Presets => self.render_presets(tokens),
+            SettingsPageId::Presets => self.render_presets(st, tokens),
             SettingsPageId::DropZone => self.render_drop_zone(st, tokens),
-            SettingsPageId::WatchedFolders => self.render_watched_folders(tokens),
-            SettingsPageId::CommandLine => self.render_command_line(tokens),
-            SettingsPageId::History => self.render_history(tokens),
-            SettingsPageId::About => self.render_about(st, tokens),
+            SettingsPageId::WatchedFolders => self.render_watched_folders(st, tokens),
+            SettingsPageId::CommandLine => self.render_command_line(st, tokens),
+            SettingsPageId::History => self.render_history(tokens, history_search_input),
+            SettingsPageId::About => self.render_about(tokens),
             SettingsPageId::Credits => self.render_credits(tokens),
         }
     }
@@ -1216,7 +1229,27 @@ impl SettingsDialog {
                         tokens,
                         div()
                             .w(px(240.0))
-                            .child(TextInput::new("set-out-tpl", template_input)),
+                            .flex()
+                            .flex_col()
+                            .gap(px(6.0))
+                            .child(TextInput::new("set-out-tpl", template_input))
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_row()
+                                    .flex_wrap()
+                                    .gap(px(4.0))
+                                    .child(Code::new("{name}"))
+                                    .child(Code::new("{date}"))
+                                    .child(Code::new("{time}"))
+                                    .child(Code::new("{preset}")),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(11.0))
+                                    .text_color(tokens.muted_foreground())
+                                    .child("Example: compressO-video.mp4"),
+                            ),
                     ),
                 ],
             ))
@@ -1227,7 +1260,7 @@ impl SettingsDialog {
                 vec![
                     settings_row(
                         "Preserve folder structure",
-                        "Recreate nested subfolders when saving a dropped directory",
+                        "Keep the original folder structure when saving.",
                         false,
                         tokens,
                         Switch::new("set-out-pf")
@@ -1241,7 +1274,7 @@ impl SettingsDialog {
                     ),
                     settings_row(
                         "Skip larger outputs",
-                        "Keep outputs in cache instead of auto-saving if larger than the source",
+                        "Do not save the compressed media when it is larger than the original.",
                         false,
                         tokens,
                         Switch::new("set-out-sl")
@@ -1255,7 +1288,7 @@ impl SettingsDialog {
                     ),
                     settings_row(
                         "Replace original files",
-                        "Move original files to the Trash after saving compressed outputs",
+                        "When a compressed file is saved with the same name in the same folder as its original, the original is moved to the Trash and only the compressed file is kept.",
                         false,
                         tokens,
                         Switch::new("set-out-ro")
@@ -1276,7 +1309,7 @@ impl SettingsDialog {
                 tokens,
                 vec![settings_row(
                     "Clear cache",
-                    "Delete temporary thumbnails and unsaved compressed outputs",
+                    "Free up space by deleting temporary files. Your saved files are not affected.",
                     false,
                     tokens,
                     Button::new("set-out-clear")
@@ -1286,12 +1319,17 @@ impl SettingsDialog {
                         } else {
                             ButtonVariant::Flat
                         })
-                        .color(if st.confirm_clear_cache {
-                            ButtonColor::Danger
-                        } else {
-                            ButtonColor::Default
-                        })
-                        .start_content(AnimatedLabel::new(
+                        .color(ButtonColor::Danger)
+                        .start_content(
+                            CompressoIcon::new(CompressoIconName::Trash)
+                                .size(15.0)
+                                .color(if st.confirm_clear_cache {
+                                    rgb(WHITE1.0, WHITE1.1, WHITE1.2)
+                                } else {
+                                    tokens.danger_flat_text()
+                                }),
+                        )
+                        .end_content(AnimatedLabel::new(
                             "set-out-clear-lbl",
                             if st.confirm_clear_cache {
                                 "Clear now"
@@ -1310,95 +1348,199 @@ impl SettingsDialog {
             .into_any_element()
     }
 
-    fn render_presets(&self, tokens: &ThemeTokens) -> AnyElement {
+    fn render_presets(&self, st: &SettingsState, tokens: &ThemeTokens) -> AnyElement {
         let fg = tokens.foreground();
         let muted = tokens.muted_foreground();
-        let presets = [
-            ("Standard", "Default · Video / Image / Audio · Same folder", true),
-            ("Web Fast (1080p)", "MP4 H.264 · Quality 75 · AAC 128k", false),
-            ("Discord 10 MB", "Target size 9.5 MB · Auto bitrate", false),
-            ("HEVC Archive", "MKV H.265 10-bit · Keep HDR & Metadata", false),
-        ];
+        let primary = tokens.primary();
+        let danger = tokens.danger();
+        let border = tokens.border();
+        let s_tab = self.state.clone();
+        let s_go_out = self.state.clone();
 
-        let mut list = div().flex().flex_col().gap(px(10.0));
-        for (name, desc, is_default) in presets {
-            list = list.child(
-                Card::new().flat().child(
-                    CardBody::new().child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .items_center()
-                            .justify_between()
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_col()
-                                    .gap(px(2.0))
-                                    .child(
-                                        div()
-                                            .flex()
-                                            .flex_row()
-                                            .items_center()
-                                            .gap(px(8.0))
-                                            .child(
-                                                div()
-                                                    .text_size(px(13.5))
-                                                    .font_weight(FontWeight::MEDIUM)
-                                                    .text_color(fg)
-                                                    .child(name),
-                                            )
-                                            .children(is_default.then(|| {
-                                                Code::new("Default").color(CodeColor::Primary)
-                                            })),
-                                    )
-                                    .child(div().text_size(px(12.0)).text_color(muted).child(desc)),
-                            ),
-                    ),
-                ),
+        let header = div()
+            .w_full()
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .mb(px(16.0))
+            .child(
+                Tabs::new(
+                    "set-preset-tabs",
+                    vec![
+                        TabItem::new("video", "Video"),
+                        TabItem::new("image", "Image"),
+                        TabItem::new("audio", "Audio"),
+                    ],
+                )
+                .selected_key(st.presets_tab.clone())
+                .on_change(move |key, _w, cx| {
+                    s_tab.update(cx, |s, cx| {
+                        s.presets_tab = key;
+                        cx.notify();
+                    });
+                }),
+            )
+            .child(
+                Button::new("set-new-contract")
+                    .size(ButtonSize::Sm)
+                    .variant(ButtonVariant::Flat)
+                    .label("+ New from contract"),
             );
-        }
 
-        div()
+        let action_icons = |is_default: bool| {
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(12.0))
+                .child(
+                    CompressoIcon::new(CompressoIconName::Star)
+                        .size(16.0)
+                        .color(if is_default { primary } else { muted }),
+                )
+                .child(CompressoIcon::new(CompressoIconName::Copy).size(15.0).color(muted))
+                .child(CompressoIcon::new(CompressoIconName::Terminal).size(15.0).color(muted))
+                .child(
+                    CompressoIcon::new(CompressoIconName::Trash)
+                        .size(15.0)
+                        .color(if is_default {
+                            rgba(243, 18, 96, 0.35)
+                        } else {
+                            danger
+                        }),
+                )
+        };
+
+        let std_row = div()
+            .w_full()
+            .py(px(14.0))
             .flex()
             .flex_col()
-            .gap(px(14.0))
+            .gap(px(6.0))
             .child(
                 div()
+                    .w_full()
                     .flex()
                     .flex_row()
                     .items_center()
                     .justify_between()
                     .child(
                         div()
-                            .text_size(px(15.0))
-                            .font_weight(FontWeight::SEMIBOLD)
+                            .w(px(220.0))
+                            .h(px(32.0))
+                            .px(px(10.0))
+                            .rounded(px(8.0))
+                            .border_1()
+                            .border_color(border)
+                            .flex()
+                            .items_center()
+                            .text_size(px(13.0))
                             .text_color(fg)
-                            .child("Presets"),
+                            .child("Standard"),
                     )
-                    .child(
-                        Button::new("set-new-preset")
-                            .size(ButtonSize::Sm)
-                            .variant(ButtonVariant::Solid)
-                            .color(ButtonColor::Primary)
-                            .label("New Preset"),
-                    ),
+                    .child(action_icons(true)),
             )
-            .child(list)
+            .child(
+                div()
+                    .text_size(px(12.0))
+                    .text_color(muted)
+                    .child("Same format as input · Quality 50% · Metadata removed"),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(4.0))
+                    .text_size(px(12.0))
+                    .text_color(muted)
+                    .child("Its save location and file naming are set in")
+                    .child(
+                        SettingLink::new("set-preset-go-out", "Output.").on_click(move |_w, cx| {
+                            s_go_out.update(cx, |s, cx| {
+                                s.page = SettingsPageId::Output;
+                                cx.notify();
+                            });
+                        }),
+                    ),
+            );
+
+        let custom_row = div()
+            .w_full()
+            .py(px(14.0))
+            .flex()
+            .flex_col()
+            .gap(px(8.0))
+            .child(
+                div()
+                    .w_full()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .justify_between()
+                    .child(
+                        div()
+                            .w(px(220.0))
+                            .h(px(32.0))
+                            .px(px(10.0))
+                            .rounded(px(8.0))
+                            .border_1()
+                            .border_color(border)
+                            .flex()
+                            .items_center()
+                            .text_size(px(13.0))
+                            .text_color(fg)
+                            .child("Fast Web 1080p"),
+                    )
+                    .child(action_icons(false)),
+            )
+            .child(
+                div()
+                    .text_size(px(12.0))
+                    .text_color(muted)
+                    .child("MP4 · Quality 75% · 1080p · Metadata removed"),
+            )
+            .child(
+                div().w(px(240.0)).child(
+                    Select::new(
+                        "set-preset-loc",
+                        vec![
+                            SelectOption::new("standard", "Same as the Standard preset"),
+                            SelectOption::new("sameFolder", "Same folder as original"),
+                            SelectOption::new("ask", "Ask every time"),
+                        ],
+                    )
+                    .label("Save location")
+                    .selected_value("standard"),
+                ),
+            );
+
+        div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .child(header)
+            .child(std_row)
+            .child(Divider::horizontal())
+            .child(custom_row)
             .into_any_element()
     }
 
     fn render_drop_zone(&self, st: &SettingsState, tokens: &ThemeTokens) -> AnyElement {
         let s_auto = self.state.clone();
-        let s_vp = self.state.clone();
-        settings_section(
-            "Drop Zone",
-            Some("macOS menu bar queue"),
-            tokens,
-            vec![
-                settings_row(
-                    "Auto-compress dropped files",
-                    "Start compressing immediately when files are dropped onto the menu bar icon",
+        let s_clip = self.state.clone();
+        div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .child(settings_section(
+                "Compression",
+                None,
+                tokens,
+                vec![settings_row(
+                    "Compress automatically",
+                    "Compress media as soon as it is added to the drop zone, one at a time, and save it to the save location of its preset.",
                     false,
                     tokens,
                     Switch::new("set-dz-auto")
@@ -1409,207 +1551,467 @@ impl SettingsDialog {
                                 cx.notify();
                             });
                         }),
-                ),
-                settings_row(
-                    "Default video preset",
-                    "Preset applied to videos dropped into the menu bar queue",
+                )],
+            ))
+            .child(settings_section(
+                "Clipboard",
+                None,
+                tokens,
+                vec![settings_row(
+                    "Watch clipboard",
+                    "Add media you copy, such as files or images from a browser, to the drop zone in the menu bar.",
                     false,
                     tokens,
-                    div().w(px(200.0)).child(
-                        Select::new(
-                            "set-dz-vp",
-                            vec![
-                                SelectOption::new("standard", "Standard"),
-                                SelectOption::new("web", "Web Fast (1080p)"),
-                                SelectOption::new("discord", "Discord 10 MB"),
-                            ],
-                        )
-                        .selected_value(st.drop_video_preset.clone())
+                    Switch::new("set-dz-clip")
+                        .checked(st.drop_watch_clipboard)
                         .on_change(move |v, _w, cx| {
-                                s_vp.update(cx, |s, cx| {
-                                    s.drop_video_preset = v;
-                                    cx.notify();
-                                });
-                            }),
-                    ),
-                ),
-            ],
-        )
+                            s_clip.update(cx, |s, cx| {
+                                s.drop_watch_clipboard = v;
+                                cx.notify();
+                            });
+                        }),
+                )],
+            ))
+            .into_any_element()
     }
 
-    fn render_watched_folders(&self, tokens: &ThemeTokens) -> AnyElement {
+    fn render_watched_folders(&self, st: &SettingsState, tokens: &ThemeTokens) -> AnyElement {
         let fg = tokens.foreground();
         let muted = tokens.muted_foreground();
-        div()
+        let s_wf = self.state.clone();
+
+        let preset_opts = || {
+            vec![
+                SelectOption::new("standard", "Default (Standard)"),
+                SelectOption::new("web", "Fast Web 1080p"),
+            ]
+        };
+
+        let folder_entry = div()
+            .w_full()
+            .py(px(14.0))
             .flex()
             .flex_col()
-            .gap(px(14.0))
+            .gap(px(12.0))
             .child(
                 div()
+                    .w_full()
                     .flex()
                     .flex_row()
                     .items_center()
                     .justify_between()
                     .child(
                         div()
-                            .text_size(px(15.0))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(fg)
-                            .child("Watched Folders"),
-                    )
-                    .child(
-                        Button::new("set-add-watch")
-                            .size(ButtonSize::Sm)
-                            .variant(ButtonVariant::Solid)
-                            .color(ButtonColor::Primary)
-                            .label("Add Folder"),
-                    ),
-            )
-            .child(
-                Card::new().flat().child(
-                    CardBody::new().child(
-                        div()
-                            .py(px(18.0))
                             .flex()
                             .flex_col()
-                            .items_center()
-                            .gap(px(6.0))
-                            .child(
-                                CompressoIcon::new(CompressoIconName::WatchedFolder)
-                                    .size(28.0)
-                                    .color(muted),
-                            )
                             .child(
                                 div()
-                                    .text_size(px(13.0))
+                                    .text_size(px(13.5))
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(fg)
-                                    .child("No watched folders yet"),
+                                    .child("photos"),
                             )
                             .child(
                                 div()
                                     .text_size(px(12.0))
                                     .text_color(muted)
-                                    .child("New files added to watched folders are compressed automatically."),
+                                    .child("/Users/niraj/Downloads/photos"),
                             ),
-                    ),
-                ),
-            )
-            .into_any_element()
-    }
-
-    fn render_command_line(&self, tokens: &ThemeTokens) -> AnyElement {
-        settings_section(
-            "Command Line & MCP",
-            None,
-            tokens,
-            vec![
-                settings_row(
-                    "CLI Binary",
-                    "Run CompressO directly from your terminal using compresso",
-                    false,
-                    tokens,
-                    Code::new("compresso compress video.mp4").color(CodeColor::Primary),
-                ),
-                settings_row(
-                    "MCP Server for AI Agents",
-                    "Expose compress, list_presets, and watched-folder tools over stdio MCP",
-                    false,
-                    tokens,
-                    Code::new("compresso mcp").color(CodeColor::Success),
-                ),
-            ],
-        )
-    }
-
-    fn render_history(&self, tokens: &ThemeTokens) -> AnyElement {
-        let fg = tokens.foreground();
-        let muted = tokens.muted_foreground();
-        let items = [
-            ("demo_recording.mov", "148.2 MB → 26.4 MB", "82% saved"),
-            ("hero_screenshot.png", "8.4 MB → 1.9 MB", "77% saved"),
-            ("podcast_master.wav", "64.0 MB → 9.2 MB", "86% saved"),
-        ];
-
-        let mut list = div().flex().flex_col().gap(px(8.0));
-        for (name, sizes, pct) in items {
-            list = list.child(
-                Card::new().flat().child(
-                    CardBody::new().child(
+                    )
+                    .child(
                         div()
                             .flex()
                             .flex_row()
                             .items_center()
-                            .justify_between()
+                            .gap(px(10.0))
                             .child(
-                                div()
-                                    .flex()
-                                    .flex_col()
-                                    .child(
-                                        div()
-                                            .text_size(px(13.0))
-                                            .font_weight(FontWeight::MEDIUM)
-                                            .text_color(fg)
-                                            .child(name),
-                                    )
-                                    .child(div().text_size(px(11.5)).text_color(muted).child(sizes)),
+                                CompressoIcon::new(CompressoIconName::FileExplorer)
+                                    .size(18.0)
+                                    .color(fg),
                             )
-                            .child(Code::new(pct).color(CodeColor::Success)),
+                            .child(
+                                Switch::new("set-wf-en")
+                                    .checked(st.watch_folder_enabled)
+                                    .on_change(move |v, _w, cx| {
+                                        s_wf.update(cx, |s, cx| {
+                                            s.watch_folder_enabled = v;
+                                            cx.notify();
+                                        });
+                                    }),
+                            )
+                            .child(
+                                Button::new("set-wf-del")
+                                    .icon_only()
+                                    .size(ButtonSize::Sm)
+                                    .variant(ButtonVariant::Flat)
+                                    .color(ButtonColor::Danger)
+                                    .icon(CompressoIconName::Trash, 16.0),
+                            ),
                     ),
-                ),
-            );
-        }
-
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(16.0))
+            )
             .child(
                 div()
+                    .w_full()
+                    .grid()
+                    .grid_cols(2)
+                    .gap(px(12.0))
+                    .child(
+                        Select::new("set-wf-vid", preset_opts())
+                            .label("Videos")
+                            .selected_value("standard"),
+                    )
+                    .child(
+                        Select::new("set-wf-img", preset_opts())
+                            .label("Images")
+                            .selected_value("standard"),
+                    )
+                    .child(
+                        Select::new("set-wf-aud", preset_opts())
+                            .label("Audio")
+                            .selected_value("standard"),
+                    )
+                    .child(
+                        Select::new("set-wf-doc", preset_opts())
+                            .label("Documents")
+                            .selected_value("standard"),
+                    ),
+            )
+            .into_any_element();
+
+        settings_section(
+            "Folders",
+            None,
+            tokens,
+            vec![
+                settings_row(
+                    "Watch a folder",
+                    "New media added to these folders, such as screen recordings or downloads, is compressed automatically.",
+                    false,
+                    tokens,
+                    Button::new("set-add-watch")
+                        .size(ButtonSize::Sm)
+                        .variant(ButtonVariant::Flat)
+                        .label("Add folder"),
+                ),
+                folder_entry,
+            ],
+        )
+    }
+
+    fn render_command_line(&self, st: &SettingsState, tokens: &ThemeTokens) -> AnyElement {
+        let fg = tokens.foreground();
+        let muted = tokens.muted_foreground();
+        let s_cli = self.state.clone();
+        let code_bg = if tokens.dark {
+            rgba(255, 255, 255, 0.05)
+        } else {
+            rgba(0, 0, 0, 0.05)
+        };
+
+        let code_block = |text: &'static str| {
+            div()
+                .w_full()
+                .px(px(14.0))
+                .py(px(12.0))
+                .rounded(px(10.0))
+                .bg(code_bg)
+                .flex()
+                .flex_row()
+                .items_start()
+                .justify_between()
+                .gap(px(12.0))
+                .child(
+                    div()
+                        .flex_1()
+                        .font_family("Menlo")
+                        .text_size(px(12.0))
+                        .text_color(fg)
+                        .child(text),
+                )
+                .child(
+                    CompressoIcon::new(CompressoIconName::Copy)
+                        .size(16.0)
+                        .color(muted),
+                )
+        };
+
+        let usage_block = div()
+            .w_full()
+            .py(px(14.0))
+            .flex()
+            .flex_col()
+            .gap(px(10.0))
+            .child(div().text_size(px(13.5)).text_color(fg).child("Usage"))
+            .child(
+                div()
+                    .text_size(px(12.0))
+                    .text_color(muted)
+                    .child("Add files or folders after the command. Media is compressed with the default presets unless a preset is chosen. To see every option, run compresso --help."),
+            )
+            .child(code_block(
+                "compresso ~/Movies/clip.mov --video-preset=\"Standard\"",
+            ))
+            .child(
+                div()
+                    .text_size(px(12.0))
+                    .child(SettingLink::new("set-cli-examples", "View Examples ⌄")),
+            )
+            .into_any_element();
+
+        let mcp_block = div()
+            .w_full()
+            .py(px(14.0))
+            .flex()
+            .flex_col()
+            .gap(px(10.0))
+            .child(div().text_size(px(13.5)).text_color(fg).child("MCP server"))
+            .child(
+                div()
+                    .text_size(px(12.0))
+                    .text_color(muted)
+                    .child("AI agents, such as Claude, can compress media with your presets. Add this server to the MCP settings of the agent."),
+            )
+            .child(code_block(
+                "{\n  \"mcpServers\": {\n    \"compresso\": { \"command\": \"compresso\", \"args\": [\"mcp\"] }\n  }\n}",
+            ))
+            .into_any_element();
+
+        div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .child(settings_section(
+                "Terminal",
+                None,
+                tokens,
+                vec![
+                    settings_row(
+                        "Terminal command",
+                        "Compress media from a terminal with the compresso command, using your presets and output settings. Installing it asks for your password. It is installed. Open a new terminal window to use it.",
+                        false,
+                        tokens,
+                        Button::new("set-cli-toggle")
+                            .size(ButtonSize::Sm)
+                            .variant(ButtonVariant::Flat)
+                            .label(if st.cli_installed { "Remove" } else { "Install" })
+                            .on_click(move |_ev, _w, cx| {
+                                s_cli.update(cx, |s, cx| {
+                                    s.cli_installed = !s.cli_installed;
+                                    cx.notify();
+                                });
+                            }),
+                    ),
+                    usage_block,
+                ],
+            ))
+            .child(settings_section("AI Agents", None, tokens, vec![mcp_block]))
+            .into_any_element()
+    }
+
+    fn render_history(
+        &self,
+        tokens: &ThemeTokens,
+        history_search_input: Entity<InputState>,
+    ) -> AnyElement {
+        let fg = tokens.foreground();
+        let muted = tokens.muted_foreground();
+        let border = tokens.border();
+        let success_fg = tokens.success_flat_text();
+
+        let stat_cell = |label: &'static str, value: AnyElement, right_border: bool| {
+            let mut c = div()
+                .flex_1()
+                .px(px(12.0))
+                .py(px(10.0))
+                .flex()
+                .flex_col()
+                .gap(px(2.0))
+                .child(div().text_size(px(11.0)).text_color(muted).child(label))
+                .child(value);
+            if right_border {
+                c = c.border_r_1().border_color(border);
+            }
+            c
+        };
+
+        let stats_strip = div()
+            .w_full()
+            .rounded(px(10.0))
+            .border_1()
+            .border_color(border)
+            .flex()
+            .flex_row()
+            .child(stat_cell(
+                "Space saved",
+                AnimatedNumber::new("set-hist-saved", 3.79, |v| format!("{v:.2} GB"))
+                    .font_size(15.0)
+                    .into_any_element(),
+                true,
+            ))
+            .child(stat_cell(
+                "Files compressed",
+                div()
+                    .text_size(px(15.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(fg)
+                    .child("66")
+                    .into_any_element(),
+                true,
+            ))
+            .child(stat_cell(
+                "Original size",
+                div()
+                    .text_size(px(15.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(fg)
+                    .child("4.1 GB")
+                    .into_any_element(),
+                true,
+            ))
+            .child(stat_cell(
+                "Compressed size",
+                div()
+                    .text_size(px(15.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(fg)
+                    .child("311 MB")
+                    .into_any_element(),
+                true,
+            ))
+            .child(stat_cell(
+                "Average reduction",
+                div()
+                    .text_size(px(15.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(fg)
+                    .child("92%")
+                    .into_any_element(),
+                false,
+            ));
+
+        let rows_data = [
+            ("export-2026-12-09.mov", "Dec 9, 2026 at 11:12 AM · Main window · Standard", "161 kB to 15.8 kB", "90% smaller"),
+            ("YCpeT9yFpQ_o9j4m00vKx.png", "Dec 7, 2026 at 1:51 PM · Main window · Standard", "12.9 MB to 693 kB", "95% smaller"),
+            ("1206(1).mov", "Dec 6, 2026 at 11:05 PM · Main window · Standard", "88.6 MB to 19.3 MB", "78% smaller"),
+            ("export.mp4", "Dec 6, 2026 at 9:31 PM · Main window · Standard", "48.1 MB to 6.86 MB", "86% smaller"),
+            ("1205.mov", "Dec 5, 2026 at 7:51 PM · Main window · Standard", "66.8 MB to 17.3 MB", "74% smaller"),
+        ];
+
+        let mut table = div().w_full().flex().flex_col();
+        for (i, (name, meta, sizes, pct)) in rows_data.into_iter().enumerate() {
+            if i > 0 {
+                table = table.child(Divider::horizontal());
+            }
+            table = table.child(
+                div()
+                    .w_full()
+                    .py(px(10.0))
                     .flex()
                     .flex_row()
                     .items_center()
                     .justify_between()
+                    .gap(px(12.0))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .flex()
+                            .flex_col()
+                            .gap(px(2.0))
+                            .child(div().text_size(px(13.0)).text_color(fg).child(name))
+                            .child(div().text_size(px(11.0)).text_color(muted).child(meta)),
+                    )
                     .child(
                         div()
                             .flex()
                             .flex_col()
-                            .child(div().text_size(px(12.0)).text_color(muted).child("Total Space Saved"))
-                            .child(AnimatedNumber::new("set-hist-total", 183.1, |v| {
-                                format!("{v:.1} MB")
-                            })),
+                            .items_end()
+                            .gap(px(1.0))
+                            .child(div().text_size(px(11.5)).text_color(muted).child(sizes))
+                            .child(
+                                div()
+                                    .text_size(px(11.5))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(success_fg)
+                                    .child(pct),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap(px(10.0))
+                            .child(CompressoIcon::new(CompressoIconName::Redo).size(15.0).color(muted))
+                            .child(
+                                CompressoIcon::new(CompressoIconName::FileExplorer)
+                                    .size(15.0)
+                                    .color(muted),
+                            )
+                            .child(
+                                CompressoIcon::new(CompressoIconName::ExternalLink)
+                                    .size(15.0)
+                                    .color(muted),
+                            ),
+                    ),
+            );
+        }
+
+        div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(px(14.0))
+            .child(
+                div()
+                    .w_full()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(10.0))
+                    .child(
+                        div()
+                            .flex_1()
+                            .child(TextInput::new("set-hist-search", history_search_input)),
                     )
                     .child(
                         Button::new("set-hist-clear")
                             .size(ButtonSize::Sm)
                             .variant(ButtonVariant::Flat)
                             .color(ButtonColor::Danger)
-                            .label("Clear History"),
+                            .start_content(
+                                CompressoIcon::new(CompressoIconName::Trash)
+                                    .size(15.0)
+                                    .color(tokens.danger_flat_text()),
+                            )
+                            .label("Clear history"),
                     ),
             )
-            .child(list)
+            .child(stats_strip)
+            .child(table)
             .into_any_element()
     }
 
-    fn render_about(&self, st: &SettingsState, tokens: &ThemeTokens) -> AnyElement {
+    fn render_about(&self, tokens: &ThemeTokens) -> AnyElement {
         let fg = tokens.foreground();
         let muted = tokens.muted_foreground();
-        let s_upd = self.state.clone();
+        let primary = tokens.primary();
 
         div()
+            .w_full()
             .flex()
             .flex_col()
-            .gap(px(20.0))
             .child(
                 div()
                     .flex()
                     .flex_row()
                     .items_center()
-                    .gap(px(14.0))
+                    .gap(px(16.0))
+                    .mb(px(36.0))
                     .child(
                         CompressoIcon::new(CompressoIconName::Compresso)
-                            .size(48.0)
-                            .color(tokens.primary()),
+                            .size(56.0)
+                            .color(primary),
                     )
                     .child(
                         div()
@@ -1617,107 +2019,160 @@ impl SettingsDialog {
                             .flex_col()
                             .child(
                                 div()
-                                    .text_size(px(18.0))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(fg)
+                                    .text_size(px(22.0))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(primary)
                                     .child("CompressO"),
                             )
                             .child(
                                 div()
-                                    .text_size(px(12.0))
+                                    .text_size(px(13.0))
                                     .text_color(muted)
-                                    .child("Native GPUI · Version 5.0.0 · 100% Offline"),
+                                    .child("Compress any image/video into a tiny size."),
                             ),
                     ),
             )
             .child(settings_section(
-                "Updates",
+                "About",
                 None,
                 tokens,
                 vec![
                     settings_row(
-                        "Check for updates",
-                        "Checks GitHub Releases for newer CompressO builds",
+                        "Version 5.0.0",
+                        "You are on the latest version.",
                         false,
                         tokens,
                         Button::new("set-about-check")
                             .size(ButtonSize::Sm)
                             .variant(ButtonVariant::Flat)
-                            .label("Check Now"),
+                            .label("Check for updates"),
                     ),
                     settings_row(
-                        "Automatically check for updates",
-                        "Check silently in the background when CompressO launches",
+                        "Changelog",
+                        "What's new in every version of CompressO?",
                         false,
                         tokens,
-                        Switch::new("set-about-auto")
-                            .checked(st.auto_check_updates)
-                            .on_change(move |v, _w, cx| {
-                                s_upd.update(cx, |s, cx| {
-                                    s.auto_check_updates = v;
-                                    cx.notify();
-                                });
-                            }),
+                        Button::new("set-about-changelog")
+                            .size(ButtonSize::Sm)
+                            .variant(ButtonVariant::Flat)
+                            .label("View changelog")
+                            .end_content(
+                                CompressoIcon::new(CompressoIconName::ExternalLink)
+                                    .size(16.0)
+                                    .color(fg),
+                            ),
                     ),
+                    settings_row(
+                        "Website",
+                        "Downloads, features and documentation.",
+                        false,
+                        tokens,
+                        div()
+                            .text_size(px(13.0))
+                            .child(SettingLink::new("set-about-web", "compresso.codeforreal.com")),
+                    ),
+                    settings_row(
+                        "Free and open-source",
+                        "Licensed under AGPL-3.0",
+                        false,
+                        tokens,
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap(px(6.0))
+                            .text_size(px(13.0))
+                            .child(
+                                CompressoIcon::new(CompressoIconName::Github)
+                                    .size(17.0)
+                                    .color(primary),
+                            )
+                            .child(SettingLink::new("set-about-gh", "GitHub")),
+                    ),
+                    div()
+                        .w_full()
+                        .py(px(14.0))
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(5.0))
+                        .text_size(px(12.0))
+                        .text_color(muted)
+                        .child("Made with")
+                        .child(
+                            CompressoIcon::new(CompressoIconName::LowResHeart)
+                                .size(14.0)
+                                .color(primary),
+                        )
+                        .child("in public by Code For Real ⚡")
+                        .into_any_element(),
                 ],
             ))
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(16.0))
-                    .text_size(px(12.0))
-                    .child(SettingLink::new("set-about-gh", "GitHub Repository").external(true))
-                    .child(SettingLink::new("set-about-notes", "Release Notes").external(true)),
-            )
             .into_any_element()
     }
 
     fn render_credits(&self, tokens: &ThemeTokens) -> AnyElement {
-        let fg = tokens.foreground();
-        let muted = tokens.muted_foreground();
-        let tools = [
-            ("FFmpeg", "Bundled video, audio & subtitle engine"),
-            ("gifski", "High-quality cross-frame palette GIF encoder"),
-            ("pngquant & jpegoptim", "Lossy/lossless PNG and JPEG optimizers"),
-            ("GPUI", "GPU-accelerated native Rust UI framework"),
+        let credits = [
+            (
+                "FFmpeg & FFprobe",
+                "Copyright © 2000-2024 Fabrice Bellard, et al.\nLicensed under GPL v2+, LGPL v2.1+",
+                true,
+            ),
+            (
+                "pngquant",
+                "Copyright © 2009-2024 Kornel Lesiński\nLicensed under GPL v3+",
+                true,
+            ),
+            (
+                "jpegoptim",
+                "Copyright © 1996-2024 Timo Kokkonen\nLicensed under GPL v3+",
+                false,
+            ),
+            (
+                "gifski",
+                "Copyright © 2019-2024 ImageOptim LLC, Kornel Lesiński\nLicensed under AGPL v3+",
+                true,
+            ),
         ];
 
-        let mut list = div().flex().flex_col().gap(px(10.0));
-        for (name, desc) in tools {
-            list = list.child(
-                Card::new().flat().child(
-                    CardBody::new().child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(2.0))
-                            .child(
-                                div()
-                                    .text_size(px(13.5))
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_color(fg)
-                                    .child(name),
-                            )
-                            .child(div().text_size(px(12.0)).text_color(muted).child(desc)),
-                    ),
-                ),
-            );
+        let mut rows: Vec<AnyElement> = vec![settings_row(
+            "Open-source tools",
+            "CompressO would not be possible without these incredible open-source tools and libraries.",
+            false,
+            tokens,
+            div(),
+        )];
+
+        for (idx, (name, desc, has_web)) in credits.into_iter().enumerate() {
+            let mut links = div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(12.0))
+                .text_size(px(13.0));
+            if has_web {
+                links = links.child(SettingLink::new(
+                    ElementId::Name(format!("cred-web-{idx}").into()),
+                    "Website",
+                ));
+            }
+            links = links.child(SettingLink::new(
+                ElementId::Name(format!("cred-gh-{idx}").into()),
+                "GitHub",
+            ));
+            rows.push(settings_row(name, desc, false, tokens, links));
         }
 
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(12.0))
-            .child(
-                div()
-                    .text_size(px(15.0))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(fg)
-                    .child("Open Source Credits"),
-            )
-            .child(list)
-            .into_any_element()
+        rows.push(settings_row(
+            "Third-party notices",
+            "Complete third-party notices and licenses.",
+            false,
+            tokens,
+            div()
+                .text_size(px(13.0))
+                .child(SettingLink::new("cred-notices", "View")),
+        ));
+
+        settings_section("Credits", None, tokens, rows)
     }
 }
