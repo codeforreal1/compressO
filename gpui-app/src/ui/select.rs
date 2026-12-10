@@ -197,7 +197,6 @@ impl RenderOnce for Select {
 
         let mut trigger = div()
             .id(self.id.clone())
-            .relative()
             .w_full()
             .h(px(32.0))
             .px(px(12.0))
@@ -213,37 +212,6 @@ impl RenderOnce for Select {
             .font_family("Poppins")
             .text_size(px(12.0))
             .cursor_default()
-            // Capture trigger bounds + register outside-click dismiss when open
-            .child(
-                canvas(
-                    move |bounds, _w, _cx| {
-                        tb_for_canvas.set(bounds);
-                    },
-                    move |_bounds, (), window, _cx| {
-                        if !is_open_state || force_open {
-                            return;
-                        }
-                        let st = st_outside.clone();
-                        let tb = tb_outside.clone();
-                        let mb = mb_outside.clone();
-                        window.on_mouse_event(move |ev: &MouseDownEvent, phase, _w, cx| {
-                            if phase != DispatchPhase::Bubble || ev.button != MouseButton::Left {
-                                return;
-                            }
-                            let inside_trigger = tb.get().contains(&ev.position);
-                            let inside_menu = mb.get().contains(&ev.position);
-                            if !inside_trigger && !inside_menu && st.read(cx).open {
-                                st.update(cx, |s, cx| {
-                                    s.open = false;
-                                    cx.notify();
-                                });
-                            }
-                        });
-                    },
-                )
-                .absolute()
-                .size_full(),
-            )
             .child(
                 div()
                     .flex_1()
@@ -312,7 +280,44 @@ impl RenderOnce for Select {
             );
         }
 
-        root = root.child(trigger);
+        // Zero-padding wrapper so `canvas` captures the trigger's exact outer border-box
+        // (left edge, bottom edge, and full width) without any padding/border inset.
+        let trigger_wrap = div()
+            .relative()
+            .w_full()
+            .child(trigger)
+            .child(
+                canvas(
+                    move |bounds, _w, _cx| {
+                        tb_for_canvas.set(bounds);
+                    },
+                    move |_bounds, (), window, _cx| {
+                        if !is_open_state || force_open {
+                            return;
+                        }
+                        let st = st_outside.clone();
+                        let tb = tb_outside.clone();
+                        let mb = mb_outside.clone();
+                        window.on_mouse_event(move |ev: &MouseDownEvent, phase, _w, cx| {
+                            if phase != DispatchPhase::Bubble || ev.button != MouseButton::Left {
+                                return;
+                            }
+                            let inside_trigger = tb.get().contains(&ev.position);
+                            let inside_menu = mb.get().contains(&ev.position);
+                            if !inside_trigger && !inside_menu && st.read(cx).open {
+                                st.update(cx, |s, cx| {
+                                    s.open = false;
+                                    cx.notify();
+                                });
+                            }
+                        });
+                    },
+                )
+                .absolute()
+                .inset_0(),
+            );
+
+        root = root.child(trigger_wrap);
 
         // Floating glass popover menu
         if is_open {
@@ -354,7 +359,7 @@ impl RenderOnce for Select {
                         |_bounds, (), _w, _cx| {},
                     )
                     .absolute()
-                    .size_full(),
+                    .inset_0(),
                 );
 
             let mut last_section: Option<SharedString> = None;
