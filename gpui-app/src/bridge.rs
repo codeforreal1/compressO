@@ -752,6 +752,8 @@ pub fn compress_document_via_bridge(
     out_dir: &str,
     dpi: u32,
     strip_metadata: bool,
+    grayscale: bool,
+    selected_pages: Option<Vec<u32>>,
 ) -> Result<Value, String> {
     let sock = socket_path().ok_or_else(|| "no socket path".to_string())?;
     let mut client = BridgeClient::connect_at(&sock)?;
@@ -765,6 +767,12 @@ pub fn compress_document_via_bridge(
     if let Some(settings) = contract.get_mut("settings").and_then(|s| s.as_object_mut()) {
         if let Some(doc) = settings.get_mut("document").and_then(|d| d.as_object_mut()) {
             doc.insert("imageDpi".into(), json!(dpi));
+            // v45: additive contract keys (validator + translate +
+            // queue_runner pass them through; absent/null = old behavior).
+            doc.insert("grayscale".into(), json!(grayscale));
+            if let Some(pages) = &selected_pages {
+                doc.insert("selectedPages".into(), json!(pages));
+            }
         }
         settings.insert("stripMetadata".into(), json!(strip_metadata));
     }

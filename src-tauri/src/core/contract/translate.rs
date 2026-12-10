@@ -384,6 +384,8 @@ pub fn contract_to_preset(id: String, contract: &Value) -> StoredPreset {
                 "isLossless": comp_mode == "lossless",
                 "quality": quality,
                 "imageDpi": settings["document"]["imageDpi"].clone(),
+                "grayscale": settings["document"]["grayscale"].clone(),
+                "selectedPages": settings["document"]["selectedPages"].clone(),
                 "shouldUseTargetSize": comp_mode == "targetSize",
                 "targetSizeInKB": target_kb,
                 "shouldStripMetadata": settings["stripMetadata"].as_bool().unwrap_or(true),
@@ -645,6 +647,8 @@ pub fn preset_to_contract(preset: &StoredPreset) -> Value {
                 "stripMetadata": s.get("shouldStripMetadata").and_then(|v| v.as_bool()).unwrap_or(true),
                 "document": {
                     "imageDpi": s.get("imageDpi").cloned().unwrap_or(Value::Null),
+                    "grayscale": s.get("grayscale").cloned().unwrap_or(Value::Null),
+                    "selectedPages": s.get("selectedPages").cloned().unwrap_or(Value::Null),
                 }
             })
         }
@@ -815,6 +819,21 @@ pub fn describe_contract_english(contract: &Value) -> Vec<String> {
             }
             if let Some(dpi) = s["document"]["imageDpi"].as_i64() {
                 lines.push(format!("{dpi} DPI"));
+            }
+            if s["document"]["grayscale"].as_bool() == Some(true) {
+                lines.push(String::from("Grayscale"));
+            }
+            if let Some(pages) = s["document"]["selectedPages"].as_array() {
+                if !pages.is_empty() {
+                    lines.push(format!(
+                        "Keep pages: {}",
+                        pages
+                            .iter()
+                            .filter_map(|v| v.as_i64().map(|n| n.to_string()))
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    ));
+                }
             }
             if s["stripMetadata"].as_bool().unwrap_or(true) {
                 lines.push(String::from("Metadata removed"));

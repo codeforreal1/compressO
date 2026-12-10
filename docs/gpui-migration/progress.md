@@ -3359,3 +3359,6 @@ Items 1-4 DONE. Remaining user decisions: cutover approval,
 dpkg install, schema/stash, real-audio unmute, ErrorBoundary
 upstream, OfficeViewer bundling choice.
 - 2026-12-10 15:24 — v45 item 1 start: tray queue popover in GPUI main window. Item 2 pre-investigated: grayscale core-ready, contract translate drops it; selected_pages core-ready, queue_runner hardcodes None (additive fix planned, BEFORE-noticed in ledger).
+- 2026-12-10 15:31 — v45 item 1 done (108-tray-queue.png): tray popover live mid-job, Pause wired (backend log), Esc/outside close proven. Next: item 2 document grayscale/modify wiring.
+- 2026-12-10 15:32 — v45 item 2 BEFORE-NOTICE logged (ledger): additive backend whitespace — spec/validate/translate pass-through for document.grayscale + document.selectedPages, queue_runner selectedPages parse. Core compress untouched; absent = unchanged.
+- 2026-12-10 15:39 — v45 item 2 done (109-doc-settings.png): grayscale end-to-end (chroma 65.2 -> 0.000), modify-pages via selectedPages (1-page output proven). Hayro blank on soffice PDFs logged; gs used for pixel stats. Next: item 3 final deb.

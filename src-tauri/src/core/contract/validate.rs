@@ -1879,7 +1879,12 @@ fn validate_document_settings(
     let mut document = defaults["document"].clone();
     if let Some(raw_doc) = raw.get("document") {
         if let Some(doc_obj) = raw_doc.as_object() {
-            reject_unknown_keys(doc_obj, &["imageDpi"], "/settings/document", errors);
+            reject_unknown_keys(
+                doc_obj,
+                &["imageDpi", "grayscale", "selectedPages"],
+                "/settings/document",
+                errors,
+            );
             if let Some(dpi_val) = doc_obj.get("imageDpi") {
                 if dpi_val.is_null() {
                     document["imageDpi"] = Value::Null;
@@ -1892,6 +1897,46 @@ fn validate_document_settings(
                     errors,
                 ) {
                     document["imageDpi"] = valid_dpi;
+                }
+            }
+            if let Some(gray_val) = doc_obj.get("grayscale") {
+                if gray_val.is_null() {
+                    document["grayscale"] = Value::Null;
+                } else if let Some(b) = gray_val.as_bool() {
+                    document["grayscale"] = Value::Bool(b);
+                } else {
+                    add_error(
+                        errors,
+                        "/settings/document/grayscale",
+                        "invalidType",
+                        "grayscale must be a boolean.",
+                        None,
+                    );
+                }
+            }
+            if let Some(pages_val) = doc_obj.get("selectedPages") {
+                if pages_val.is_null() {
+                    document["selectedPages"] = Value::Null;
+                } else if let Some(arr) = pages_val.as_array() {
+                    if arr.iter().all(|v| v.as_u64().is_some_and(|n| n >= 1)) {
+                        document["selectedPages"] = pages_val.clone();
+                    } else {
+                        add_error(
+                            errors,
+                            "/settings/document/selectedPages",
+                            "invalidType",
+                            "selectedPages must be an array of integers >= 1.",
+                            None,
+                        );
+                    }
+                } else {
+                    add_error(
+                        errors,
+                        "/settings/document/selectedPages",
+                        "invalidType",
+                        "selectedPages must be an array of integers >= 1.",
+                        None,
+                    );
                 }
             }
         } else {

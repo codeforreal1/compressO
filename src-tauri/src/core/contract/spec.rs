@@ -247,7 +247,9 @@ pub fn default_document_contract() -> Value {
             "compression": { "mode": "quality", "quality": 50 },
             "stripMetadata": true,
             "document": {
-                "imageDpi": 150
+                "imageDpi": 150,
+                "grayscale": null,
+                "selectedPages": null
             }
         },
         "output": null
@@ -666,6 +668,8 @@ pub fn get_contract_json_schema(media_type: &str, one_shot: bool) -> Value {
                             "additionalProperties": false,
                             "properties": {
                                 "imageDpi": nullable(json!({ "type": "integer", "minimum": 36, "maximum": 600 })),
+                                "grayscale": nullable(json!({ "type": "boolean" })),
+                                "selectedPages": nullable(json!({ "type": "array", "items": { "type": "integer", "minimum": 1 }, "uniqueItems": true })),
                             }
                         }
                     }

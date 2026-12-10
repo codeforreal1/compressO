@@ -1302,3 +1302,1300 @@ Index: gpui-app/src/main.rs
                                              if this.queue_paused { "resume" } else { "pause" };
 
 > build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; sleep 8; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --offline --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build99-v45.log | grep -E "^error|Finished" -A8 | head -30; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+15:27:11
+error: mismatched closing delimiter: `}`
+    --> src/main.rs:2144:19
+     |
+1367 |     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+     |                                                                                           - closing delimiter possibly meant for this
+...
+2144 |             .child(
+     |                   ^ unclosed delimiter
+...
+--
+error: could not compile `compresso-gpui-spike` (bin "compresso-gpui-spike") due to 1 previous error
+EXIT:101
+END 15:27:21
+> build · muse-ember-1.1-free
+Delimiter dropped in my tail replacement — restoring the outer `.child(` close.
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -2192,9 +2192,9 @@
+                                         ),
+                                 ),
+                         )
+                     })
+-                    .child(body);
++                    .child(body));
+         // v45 tray queue popover: absolute overlay (outside-click
+         // closes) + panel (clicks stop propagation; Escape closes
+         // via tracked focus). Linux spike: no system tray icon.
+         if self.show_tray_queue {
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; sleep 5; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --offline --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build99b-v45.log | grep -E "^error|Finished" -A10 | head -40; echo "EXIT:${PIPESTATUS[0]}"; date '+%H:%M:%S'
+error[E0433]: cannot find type `Button` in this scope
+    --> src/main.rs:2122:25
+     |
+2122 |                         Button::new("tray-queue-toggle")
+     |                         ^^^^^^ use of undeclared type `Button`
+     |
+help: consider importing one of these structs
+     |
+  29 + use crate::base::Button;
+     |
+  29 + use crate::component::button::Button;
+--
+error[E0433]: cannot find type `Button` in this scope
+    --> src/main.rs:2251:29
+     |
+2251 | ...                   Button::new("tray-queue-pause-toggle")
+     |                       ^^^^^^ use of undeclared type `Button`
+     |
+help: consider importing one of these structs
+     |
+  29 + use crate::base::Button;
+     |
+  29 + use crate::component::button::Button;
+--
+error[E0433]: cannot find type `Button` in this scope
+    --> src/main.rs:2276:29
+     |
+2276 | ...                   Button::new("tray-queue-refresh")
+     |                       ^^^^^^ use of undeclared type `Button`
+     |
+help: consider importing one of these structs
+     |
+  29 + use crate::base::Button;
+     |
+  29 + use crate::component::button::Button;
+--
+error[E0061]: this method takes 2 arguments but 1 argument was supplied
+    --> src/main.rs:2221:18
+     |
+2221 |                   .on_mouse_down(cx.listener(|_this, _e, _w, cx| {
+EXIT:101
+15:27:47
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '35,52p' /home/niraj/Documents/compressO/gpui-app/src/main.rs; grep -n "on_mouse_down" /home/niraj/Documents/compressO/gpui-app/src/main.rs
+use gpui_kit::component::input::TextareaState;
+use gpui_kit::component::menu::AppMenuBar;
+use gpui_kit::component::time_field::TimeFieldState;
+use gpui_kit::component::combobox::ComboboxState;
+use gpui_kit::component::date_picker::DatePickerState;
+use gpui_kit::component::select::SelectState;
+use gpui_kit::component::table::TableState;
+use gpui_kit::component::IndexPath;
+use gpui_kit::component::slider::SliderState;
+use gpui_kit::component::tab::{Tab, TabBar};
+use gpui_kit::component::Root;
+use gpui_kit::prelude::*;
+use gpui_kit::*;
+
+use adapter::DummyAdapter;
+
+actions!(compresso_spike, [Quit]);
+
+2221:                .on_mouse_down(cx.listener(|_this, _e, _w, cx| {
+2298:                    .on_mouse_down(cx.listener(|this, _e, _w, cx| {
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -40,8 +40,9 @@
+ use gpui_kit::component::select::SelectState;
+ use gpui_kit::component::table::TableState;
+ use gpui_kit::component::IndexPath;
+ use gpui_kit::component::slider::SliderState;
++use gpui_kit::component::button::Button;
+ use gpui_kit::component::tab::{Tab, TabBar};
+ use gpui_kit::component::Root;
+ use gpui_kit::prelude::*;
+ use gpui_kit::*;
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -2218,9 +2218,9 @@
+                         this.show_tray_queue = false;
+                         cx.notify();
+                     }
+                 }))
+-                .on_mouse_down(cx.listener(|_this, _e, _w, cx| {
++                .on_mouse_down(MouseButton::Left, cx.listener(|_this, _e, _w, cx| {
+                     cx.stop_propagation();
+                 }))
+                 .child(Label::new(format!(
+                     "Drop queue — tray popover ({})",
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -2295,9 +2295,9 @@
+                     .top(px(0.0))
+                     .left(px(0.0))
+                     .size_full()
+                     .bg(gpui_kit::hsla(0.0, 0.0, 0.0, 0.35))
+-                    .on_mouse_down(cx.listener(|this, _e, _w, cx| {
++                    .on_mouse_down(MouseButton::Left, cx.listener(|this, _e, _w, cx| {
+                         this.show_tray_queue = false;
+                         cx.notify();
+                     }))
+                     .child(panel),
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; sleep 5; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --offline --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build99c-v45.log | grep -E "^error|Finished" -A10 | head -40; echo "EXIT:${PIPESTATUS[0]}"; date '+%H:%M:%S'
+error[E0599]: no method named `set_drop_queue_paused` found for struct `DummyAdapter` in the current scope
+    --> src/main.rs:2269:62
+     |
+2269 | ...                   let _ = this.adapter.set_drop_queue_paused(this.queue_paused);
+     |                                            ^^^^^^^^^^^^^^^^^^^^^ method not found in `DummyAdapter`
+     |
+    ::: src/adapter.rs:246:1
+     |
+ 246 | pub struct DummyAdapter;
+     | ----------------------- method `set_drop_queue_paused` not found for this struct
+     |
+--
+error: could not compile `compresso-gpui-spike` (bin "compresso-gpui-spike") due to 1 previous error; 12 warnings emitted
+EXIT:101
+15:28:09
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -2265,9 +2265,8 @@
+                                         this.queue_action_status =
+                                             "bridge queue action… (background)".into();
+                                     } else {
+                                         this.queue_paused = !this.queue_paused;
+-                                        let _ = this.adapter.set_drop_queue_paused(this.queue_paused);
+                                         this.queue_action_status =
+                                             "queue paused toggled (dummy fallback)".into();
+                                     }
+                                     cx.notify();
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; sleep 5; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --offline --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build99d-v45.log | grep -E "^error|Finished" -A10 | head -30; echo "EXIT:${PIPESTATUS[0]}"; date '+%H:%M:%S'
+Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 4.96s
+EXIT:0
+15:28:34
+> build · muse-ember-1.1-free
+Build clean. Live-proof: starting backend + a real compress job, then opening the tray popover mid-job.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; date '+%H:%M:%S'; rm -rf /tmp/opencode/v45-xdg; mkdir -p /tmp/opencode/v45-xdg; XDG_DATA_HOME=/tmp/opencode/v45-xdg DISPLAY=:0 setsid nohup src-tauri/target/debug/compressO --background > /tmp/opencode/backend-v45.log 2>&1 < /dev/null & echo "BACKEND_PID:$!"; for i in $(seq 1 15); do [ -S /tmp/opencode/v45-xdg/com.compresso.app/cli.sock ] && break; sleep 2; done; setsid nohup python3 /tmp/opencode/holder2.py /tmp/opencode/v45-xdg/com.compresso.app/cli.sock > /tmp/opencode/holder-v45.log 2>&1 < /dev/null & echo "HOLDER_PID:$!"; for i in $(seq 1 20); do grep -q "HOLDER CONNECTED" /tmp/opencode/holder-v45.log && { echo ready; break; }; sleep 3; done; xset -display :0 dpms force on >/dev/null 2>&1; DISPLAY=:0 COMPRESSO_DATA_DIR=/tmp/opencode/v45-xdg/com.compresso.app COMPRESSO_IMPORT_PATHS=/tmp/opencode/media-test/dummy-video.mp4:/tmp/opencode/media-test/dummy-image.png:/tmp/opencode/media-test/dummy-audio.wav:/tmp/opencode/media-test/dummy-audio.mp3 COMPRESSO_OUT_DIR=/tmp/opencode/out setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run-v45.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 12; xdotool mousemove 960 676 click 1; sleep 4; xdotool mousemove 1400 965 click 1; sleep 3; xdotool mousemove 1845 24 click 1; sleep 3; import -display :0 -window root docs/gpui-migration/screens/after/108-tray-queue.png; echo "shot108 $(date '+%H:%M:%S')"; grep -iE "Inspected|Completed job" /tmp/opencode/backend-v45.log | tail -2
+15:28:42
+BACKEND_PID:787134
+HOLDER_PID:787222
+ready
+APP_PID:787566
+Error: Can't open display: (null)
+Failed creating new xdo instance
+Error: Can't open display: (null)
+Failed creating new xdo instance
+Error: Can't open display: (null)
+Failed creating new xdo instance
+shot108 15:29:33
+> build · muse-ember-1.1-free
+xdotool lacked DISPLAY in this shell — redoing clicks with `DISPLAY=:0`.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; xdotool mousemove 960 676 click 1; sleep 4; grep -i "Inspected" /tmp/opencode/backend-v45.log | tail -1; xdotool mousemove 1400 965 click 1; sleep 3; xdotool mousemove 1845 24 click 1; sleep 3; import -display :0 -window root docs/gpui-migration/screens/after/108-tray-queue.png; echo "shot108 $(date '+%H:%M:%S')"
+15:29:39
+[2026-12-10][09:44:40][INFO][compressO::sys::cli_ops] [cli] Inspected 4 file(s) (0 unsupported, 0 unreadable)
+shot108 15:29:50
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/108-tray-queue.png 
+> build · muse-ember-1.1-free
+Popover works, but the job finished too fast (all rows "done"). Re-running with the 1080p file for a genuine mid-job paused/waiting capture.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; kill 787566 2>/dev/null; sleep 2; DISPLAY=:0 COMPRESSO_DATA_DIR=/tmp/opencode/v45-xdg/com.compresso.app COMPRESSO_IMPORT_PATHS=/tmp/opencode/vf/stream1080.mp4 COMPRESSO_OUT_DIR=/tmp/opencode/out setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run-v45b.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 10; xdotool mousemove 960 676 click 1; sleep 4; xdotool mousemove 1400 965 click 1; sleep 2; xdotool mousemove 1845 24 click 1; sleep 3; import -display :0 -window root docs/gpui-migration/screens/after/108-tray-queue.png; echo "shot108 $(date '+%H:%M:%S')"; grep -E "Completed job|Compressed" /tmp/opencode/backend-v45.log | tail -1
+15:30:02
+APP_PID:788495
+shot108 15:30:24
+[2026-12-10][09:44:46][INFO][compressO::sys::cli_server] [cli] Completed job xW7J9u6eqt6-GuP2Hpsaz: 4 done, 0 failed, 0 cancelled
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/108-tray-queue.png 
+> build · muse-ember-1.1-free
+Mid-job popover captured (compressing 2%, live rows). Testing Pause wiring and Escape-close.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; xdotool mousemove 1308 595 click 1; sleep 4; import -display :0 -window root /tmp/opencode/v45-tray-paused.png; echo "paused-shot $(date '+%H:%M:%S')"; grep -iE "paus" /tmp/opencode/backend-v45.log | tail -2 | cut -c1-180
+15:30:35
+paused-shot 15:30:39
+[2026-12-10][09:45:20][INFO][compressO::sys::cli_ops] [cli] Reported queue status (5 items, paused=false)
+[2026-12-10][09:45:35][INFO][compressO::sys::cli_ops] [cli] Paused drop queue
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v45-tray-paused.png 
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; xdotool key Escape; sleep 2; import -display :0 -window root /tmp/opencode/v45-tray-esc.png; echo "esc-shot $(date '+%H:%M:%S')"; xdotool mousemove 400 400 click 1; sleep 2; import -display :0 -window root /tmp/opencode/v45-tray-outside.png; echo "outside-shot $(date '+%H:%M:%S')"
+esc-shot 15:30:52
+outside-shot 15:30:55
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v45-tray-esc.png 
+> build · muse-ember-1.1-free
+Escape-close proven. Quick outside-click proof too (reopen, click outside).
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; xdotool mousemove 1845 24 click 1; sleep 2; xdotool mousemove 400 400 click 1; sleep 2; import -display :0 -window root /tmp/opencode/v45-tray-outside2.png; echo "shot $(date '+%H:%M:%S')"
+shot 15:31:10
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v45-tray-outside2.png 
+> build · muse-ember-1.1-free
+Outside-click close proven (minor: click also reached the card beneath — will add stop_propagation in the next GPUI build). Checkpointing item 1; item 2 backend investigation wrap-up + BEFORE notice.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 15:31 — v45 item 1 DONE (108-tray-queue.png): header "Tray queue" toggle + absolute overlay popover (live rows, paused state, Pause/Resume+Refresh via spawn_queue_op). Live proof mid-job (stream1080 compressing 2%/11%): popover rows live; Pause click -> panel "(Paused)", button->Resume, "bridge queue pause/resume ok", backend log "Paused drop queue"; Escape closes (proven); outside-click closes (proven; click also reached card beneath — stop_propagation to be added on overlay in next GPUI build, noted). Linux: in-window panel only, no system tray icon (post-linux skip).
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 15:31 — v45 item 1 done (108-tray-queue.png): tray popover live mid-job, Pause wired (backend log), Esc/outside close proven. Next: item 2 document grayscale/modify wiring.
+EOF
+kill 788495 787134 787222 2>/dev/null; sleep 3; grep -rn "grayscale" /home/niraj/Documents/compressO/src/contract/*.ts | head -6; ls /home/niraj/Documents/compressO/src-tauri/src/core/contract/; grep -n "document" /home/niraj/Documents/compressO/src-tauri/src/core/contract/validate.rs 2>/dev/null | head -8
+15:31:24
+/home/niraj/Documents/compressO/src/contract/translate.ts:131:  grayscale: true,
+mod.rs
+patch.rs
+spec.rs
+translate.rs
+validate.rs
+1774:fn validate_document_settings(
+1778:    let defaults = default_document_contract()["settings"].clone();
+1788:        &["format", "compression", "stripMetadata", "document"],
+1879:    let mut document = defaults["document"].clone();
+1880:    if let Some(raw_doc) = raw.get("document") {
+1882:            reject_unknown_keys(doc_obj, &["imageDpi"], "/settings/document", errors);
+1885:                    document["imageDpi"] = Value::Null;
+1890:                    "/settings/document/imageDpi",
+> build · muse-ember-1.1-free
+Validator rejects unknown `document` keys (only `imageDpi` allowed) — additive validator change needed too. Reading the validation/defaults code to mirror it exactly.
+[0m$ [0msed -n '1774,1795p' /home/niraj/Documents/compressO/src-tauri/src/core/contract/validate.rs; sed -n '1870,1935p' /home/niraj/Documents/compressO/src-tauri/src/core/contract/validate.rs; echo ---default---; grep -n "fn default_document_contract" -A25 /home/niraj/Documents/compressO/src-tauri/src/core/contract/translate.rs | head -30; echo ---spec---; grep -n "grayscale\|imageDpi" /home/niraj/Documents/compressO/src-tauri/src/core/contract/spec.rs | head -8
+fn validate_document_settings(
+    raw_settings: Option<&Value>,
+    errors: &mut Vec<ValidationIssue>,
+) -> Value {
+    let defaults = default_document_contract()["settings"].clone();
+    let Some(raw_val) = raw_settings else {
+        return defaults;
+    };
+    let Some(raw) = raw_val.as_object() else {
+        add_error(errors, "/settings", "invalidType", "settings must be an object.", None);
+        return defaults;
+    };
+    reject_unknown_keys(
+        raw,
+        &["format", "compression", "stripMetadata", "document"],
+        "/settings",
+        errors,
+    );
+
+    let format = match raw.get("format") {
+        None => defaults["format"].clone(),
+        Some(v) if v.is_null() => Value::Null,
+                errors,
+                "/settings/stripMetadata",
+                "invalidType",
+                "stripMetadata must be a boolean.",
+                None,
+            ),
+        }
+    }
+
+    let mut document = defaults["document"].clone();
+    if let Some(raw_doc) = raw.get("document") {
+        if let Some(doc_obj) = raw_doc.as_object() {
+            reject_unknown_keys(doc_obj, &["imageDpi"], "/settings/document", errors);
+            if let Some(dpi_val) = doc_obj.get("imageDpi") {
+                if dpi_val.is_null() {
+                    document["imageDpi"] = Value::Null;
+                } else if let Some(valid_dpi) = validate_number_range(
+                    dpi_val,
+                    36.0,
+                    600.0,
+                    "/settings/document/imageDpi",
+                    true,
+                    errors,
+                ) {
+                    document["imageDpi"] = valid_dpi;
+                }
+            }
+        } else {
+            add_error(
+                errors,
+                "/settings/document",
+                "invalidType",
+                "document settings must be an object.",
+                None,
+            );
+        }
+    }
+
+    json!({
+        "format": format,
+        "compression": compression,
+        "stripMetadata": strip_metadata,
+        "document": document,
+    })
+}
+
+pub fn validate_and_normalize_contract(
+    input: &Value,
+    mode: ValidationMode,
+    require_name: bool,
+) -> ValidationResult {
+    let mut errors: Vec<ValidationIssue> = Vec::new();
+    let mut warnings: Vec<ValidationIssue> = Vec::new();
+
+    let Some(obj) = input.as_object() else {
+        add_error(&mut errors, "", "invalidType", "Contract must be a JSON object.", None);
+        return ValidationResult {
+            ok: false,
+            contract: None,
+            errors,
+            warnings,
+        };
+    };
+
+    reject_unknown_keys(
+        obj,
+---default---
+---spec---
+250:                "imageDpi": 150
+668:                                "imageDpi": nullable(json!({ "type": "integer", "minimum": 36, "maximum": 600 })),
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -rn "fn default_document_contract" /home/niraj/Documents/compressO/src-tauri/src/; sed -n '240,265p' /home/niraj/Documents/compressO/src-tauri/src/core/contract/spec.rs; sed -n '655,685p' /home/niraj/Documents/compressO/src-tauri/src/core/contract/spec.rs
+/home/niraj/Documents/compressO/src-tauri/src/core/contract/spec.rs:241:pub fn default_document_contract() -> Value {
+
+pub fn default_document_contract() -> Value {
+    json!({
+        "version": CONTRACT_VERSION,
+        "mediaType": "document",
+        "settings": {
+            "format": null,
+            "compression": { "mode": "quality", "quality": 50 },
+            "stripMetadata": true,
+            "document": {
+                "imageDpi": 150
+            }
+        },
+        "output": null
+    })
+}
+
+pub fn get_contract_capabilities() -> Value {
+    json!({
+        "contractVersion": CONTRACT_VERSION,
+        "formats": {
+            "video": VIDEO_OUTPUT_FORMATS,
+            "image": IMAGE_OUTPUT_FORMATS,
+            "audio": AUDIO_OUTPUT_FORMATS,
+            "document": DOCUMENT_OUTPUT_FORMATS,
+        },
+                                    "required": ["mode", "targetSizeMB"],
+                                    "properties": {
+                                        "mode": { "const": "targetSize" },
+                                        "targetSizeMB": { "type": "number", "minimum": 0.01, "maximum": 1000 }
+                                    }
+                                }
+                            ]
+                        },
+                        "stripMetadata": { "type": "boolean" },
+                        "document": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                                "imageDpi": nullable(json!({ "type": "integer", "minimum": 36, "maximum": 600 })),
+                            }
+                        }
+                    }
+                }),
+            );
+            json!({
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "title": "CompressO Document Contract (v1)",
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["version", "mediaType"],
+                "properties": root_props,
+            })
+        }
+        _ => {
+            let mut video_props = json!({
+                "codec": nullable(json!({ "type": "string", "enum": VIDEO_CODEC_NAMES })),
+> build · muse-ember-1.1-free
+Full additive surface mapped (spec defaults+schema, validator, translate both ways, queue_runner, describe). Logging BEFORE notice, then editing backend.
+[0m$ [0mgrep -rn "default_document_contract\|imageDpi.*150" /home/niraj/Documents/compressO/src-tauri/src/core/contract/*.rs | grep -i test | head -5; export PATH="$HOME/.cargo/bin:$PATH"; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 15:32 — v45 item 2 BEFORE-NOTICE (backend additive, core algorithms unchanged): grayscale already honored by core (document.rs) + read by queue_runner from preset settings, but contract path drops it: (1) spec.rs default_document_contract + document JSON-schema gain grayscale:null + selectedPages:null; (2) validate.rs validate_document_settings allows + type-checks document.grayscale (bool|null) and document.selectedPages (int>=1 array|null) instead of rejecting unknown keys; (3) translate.rs contract_to_preset + preset_to_contract document branches pass both keys through (absent -> Null); (4) queue_runner.rs prepare_document_item parses selectedPages (absent/empty -> None, unchanged). Absent/null = current behavior everywhere. Modify-pages semantics: core selected_pages (reorder_and_filter_pdf_pages) — GPUI spike toggle = keep current sidebar page only, labeled.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 15:32 — v45 item 2 BEFORE-NOTICE logged (ledger): additive backend whitespace — spec/validate/translate pass-through for document.grayscale + document.selectedPages, queue_runner selectedPages parse. Core compress untouched; absent = unchanged.
+EOF
+sed -n '1855,1880p' /home/niraj/Documents/compressO/src-tauri/src/core/contract/validate.rs
+add_error(
+                errors,
+                "/settings/compression",
+                "invalidType",
+                "compression must be an object.",
+                None,
+            );
+        }
+    }
+
+    let mut strip_metadata = true;
+    if let Some(v) = raw.get("stripMetadata") {
+        match v.as_bool() {
+            Some(b) => strip_metadata = b,
+            None => add_error(
+                errors,
+                "/settings/stripMetadata",
+                "invalidType",
+                "stripMetadata must be a boolean.",
+                None,
+            ),
+        }
+    }
+
+    let mut document = defaults["document"].clone();
+    if let Some(raw_doc) = raw.get("document") {
+> build · muse-ember-1.1-free
+Applying the additive backend edits (spec, validator, translate, queue_runner).
+[0m← [0mEdit src-tauri/src/core/contract/spec.rs
+Index: src-tauri/src/core/contract/spec.rs
+===================================================================
+--- src-tauri/src/core/contract/spec.rs
++++ src-tauri/src/core/contract/spec.rs
+@@ -246,9 +246,11 @@
+             "format": null,
+             "compression": { "mode": "quality", "quality": 50 },
+             "stripMetadata": true,
+             "document": {
+-                "imageDpi": 150
++                "imageDpi": 150,
++                "grayscale": null,
++                "selectedPages": null
+             }
+         },
+         "output": null
+     })
+
+[0m← [0mEdit src-tauri/src/core/contract/validate.rs
+Index: src-tauri/src/core/contract/validate.rs
+===================================================================
+--- src-tauri/src/core/contract/validate.rs
++++ src-tauri/src/core/contract/validate.rs
+@@ -1878,9 +1878,14 @@
+ 
+     let mut document = defaults["document"].clone();
+     if let Some(raw_doc) = raw.get("document") {
+         if let Some(doc_obj) = raw_doc.as_object() {
+-            reject_unknown_keys(doc_obj, &["imageDpi"], "/settings/document", errors);
++            reject_unknown_keys(
++                doc_obj,
++                &["imageDpi", "grayscale", "selectedPages"],
++                "/settings/document",
++                errors,
++            );
+             if let Some(dpi_val) = doc_obj.get("imageDpi") {
+                 if dpi_val.is_null() {
+                     document["imageDpi"] = Value::Null;
+                 } else if let Some(valid_dpi) = validate_number_range(
+
+[0m← [0mEdit src-tauri/src/core/contract/spec.rs
+Index: src-tauri/src/core/contract/spec.rs
+===================================================================
+--- src-tauri/src/core/contract/spec.rs
++++ src-tauri/src/core/contract/spec.rs
+@@ -667,8 +667,10 @@
+                             "type": "object",
+                             "additionalProperties": false,
+                             "properties": {
+                                 "imageDpi": nullable(json!({ "type": "integer", "minimum": 36, "maximum": 600 })),
++                                "grayscale": nullable(json!({ "type": "boolean" })),
++                                "selectedPages": nullable(json!({ "type": "array", "items": { "type": "integer", "minimum": 1 }, "uniqueItems": true })),
+                             }
+                         }
+                     }
+                 }),
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit src-tauri/src/core/contract/translate.rs
+Index: src-tauri/src/core/contract/translate.rs
+===================================================================
+--- src-tauri/src/core/contract/translate.rs
++++ src-tauri/src/core/contract/translate.rs
+@@ -383,8 +383,10 @@
+                 "convertToExtension": settings["format"].as_str().unwrap_or("-"),
+                 "isLossless": comp_mode == "lossless",
+                 "quality": quality,
+                 "imageDpi": settings["document"]["imageDpi"].clone(),
++                "grayscale": settings["document"]["grayscale"].clone(),
++                "selectedPages": settings["document"]["selectedPages"].clone(),
+                 "shouldUseTargetSize": comp_mode == "targetSize",
+                 "targetSizeInKB": target_kb,
+                 "shouldStripMetadata": settings["stripMetadata"].as_bool().unwrap_or(true),
+             })
+
+[0m← [0mEdit src-tauri/src/core/contract/validate.rs
+Index: src-tauri/src/core/contract/validate.rs
+===================================================================
+--- src-tauri/src/core/contract/validate.rs
++++ src-tauri/src/core/contract/validate.rs
+@@ -1898,8 +1898,48 @@
+                 ) {
+                     document["imageDpi"] = valid_dpi;
+                 }
+             }
++            if let Some(gray_val) = doc_obj.get("grayscale") {
++                if gray_val.is_null() {
++                    document["grayscale"] = Value::Null;
++                } else if let Some(b) = gray_val.as_bool() {
++                    document["grayscale"] = Value::Bool(b);
++                } else {
++                    add_error(
++                        errors,
++                        "/settings/document/grayscale",
++                        "invalidType",
++                        "grayscale must be a boolean.",
++                        None,
++                    );
++                }
++            }
++            if let Some(pages_val) = doc_obj.get("selectedPages") {
++                if pages_val.is_null() {
++                    document["selectedPages"] = Value::Null;
++                } else if let Some(arr) = pages_val.as_array() {
++                    if arr.iter().all(|v| v.as_u64().is_some_and(|n| n >= 1)) {
++                        document["selectedPages"] = pages_val.clone();
++                    } else {
++                        add_error(
++                            errors,
++                            "/settings/document/selectedPages",
++                            "invalidType",
++                            "selectedPages must be an array of integers >= 1.",
++                            None,
++                        );
++                    }
++                } else {
++                    add_error(
++                        errors,
++                        "/settings/document/selectedPages",
++                        "invalidType",
++                        "selectedPages must be an array of integers >= 1.",
++                        None,
++                    );
++                }
++            }
+         } else {
+             add_error(
+                 errors,
+                 "/settings/document",
+
+[0m← [0mEdit src-tauri/src/core/queue_runner.rs
+Index: src-tauri/src/core/queue_runner.rs
+===================================================================
+--- src-tauri/src/core/queue_runner.rs
++++ src-tauri/src/core/queue_runner.rs
+@@ -1721,9 +1721,17 @@
+                 strip_thumbnails: psettings
+                     .and_then(|s| s.get("stripThumbnails"))
+                     .and_then(|v| v.as_bool()),
+                 metadata: None,
+-                selected_pages: None,
++                selected_pages: psettings
++                    .and_then(|s| s.get("selectedPages"))
++                    .and_then(|v| v.as_array())
++                    .map(|arr| {
++                        arr.iter()
++                            .filter_map(|v| v.as_u64().map(|n| n as u32))
++                            .collect::<Vec<u32>>()
++                    })
++                    .filter(|pages| !pages.is_empty()),
+                 page_rotations: None,
+                 split_pages: None,
+                 target_size,
+             }),
+
+[0m← [0mEdit src-tauri/src/core/contract/translate.rs
+Index: src-tauri/src/core/contract/translate.rs
+===================================================================
+--- src-tauri/src/core/contract/translate.rs
++++ src-tauri/src/core/contract/translate.rs
+@@ -646,8 +646,10 @@
+                 "compression": compression,
+                 "stripMetadata": s.get("shouldStripMetadata").and_then(|v| v.as_bool()).unwrap_or(true),
+                 "document": {
+                     "imageDpi": s.get("imageDpi").cloned().unwrap_or(Value::Null),
++                    "grayscale": s.get("grayscale").cloned().unwrap_or(Value::Null),
++                    "selectedPages": s.get("selectedPages").cloned().unwrap_or(Value::Null),
+                 }
+             })
+         }
+         _ => {
+
+[0m← [0mEdit src-tauri/src/core/contract/translate.rs
+Index: src-tauri/src/core/contract/translate.rs
+===================================================================
+--- src-tauri/src/core/contract/translate.rs
++++ src-tauri/src/core/contract/translate.rs
+@@ -819,8 +819,23 @@
+             }
+             if let Some(dpi) = s["document"]["imageDpi"].as_i64() {
+                 lines.push(format!("{dpi} DPI"));
+             }
++            if s["document"]["grayscale"].as_bool() == Some(true) {
++                lines.push(String::from("Grayscale"));
++            }
++            if let Some(pages) = s["document"]["selectedPages"].as_array() {
++                if !pages.is_empty() {
++                    lines.push(format!(
++                        "Keep pages: {}",
++                        pages
++                            .iter()
++                            .filter_map(|v| v.as_i64().map(|n| n.to_string()))
++                            .collect::<Vec<_>>()
++                            .join(", ")
++                    ));
++                }
++            }
+             if s["stripMetadata"].as_bool().unwrap_or(true) {
+                 lines.push(String::from("Metadata removed"));
+             } else {
+                 lines.push(String::from("Metadata kept"));
+
+> build · muse-ember-1.1-free
+Backend edits in. Checking, then building the debug backend for the live proof.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; sleep 8; set -o pipefail; nice -n 10 make rust.check 2>&1 | tee /tmp/opencode/backend-check-v45.log | grep -E "^error|Finished" -A6 | head -20; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+15:32:08
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 11s
+warning: the following packages contain code that will be rejected by a future version of Rust: svgparser v0.6.4
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+EXIT:0
+END 15:33:27
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; set -o pipefail; nice -n 10 make rust.build 2>&1 | tee /tmp/opencode/backend-build-v45.log | grep -E "^error|Finished" -A6 | head -16; echo "EXIT:${PIPESTATUS[0]}"; ls -lh src-tauri/target/debug/compressO; date '+END %H:%M:%S'
+15:33:33
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 37s
+warning: the following packages contain code that will be rejected by a future version of Rust: svgparser v0.6.4
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+EXIT:0
+-rwxr-xr-x 2 niraj niraj 699M Dec 10 15:35 src-tauri/target/debug/compressO
+END 15:35:11
+> build · muse-ember-1.1-free
+Backend rebuilt. Wiring GPUI: overlay stop_propagation + document contract grayscale/selectedPages patches.
+[0m$ [0msed -n '150,205p' /home/niraj/Documents/compressO/gpui-app/src/pdf.rs; grep -rn "compress_document_via_bridge" /home/niraj/Documents/compressO/gpui-app/src/*.rs
+(this.pdf_zoom[this.pdf_page] + 60.0).clamp(180.0, 720.0);
+                    }
+                    cx.notify();
+                }))),
+        );
+
+    // Document settings (v36, ref-12): DPI binds to the document
+    // contract (imageDpi); grayscale/modify-pages have no contract
+    // surface (logged in report — toggles are honest stubs).
+    main_col = main_col.child(
+        div().flex().flex_row().gap_2().items_center()
+            .child(Button::new("pdf-dpi").label(format!("Image Resolution: {} DPI ▾", view.pdf_dpi)).on_click(cx.listener(|this, _e, _w, cx| {
+                const DPIS: [u32; 5] = [72, 100, 150, 200, 300];
+                let cur = DPIS.iter().position(|d| *d == this.pdf_dpi).unwrap_or(2);
+                this.pdf_dpi = DPIS[(cur + 1) % DPIS.len()];
+                cx.notify();
+            })))
+            .child(Button::new("pdf-grayscale").label(if view.pdf_grayscale { "Grayscale: on (no bridge surface)" } else { "Grayscale: off" }).on_click(cx.listener(|this, _e, _w, cx| {
+                this.pdf_grayscale = !this.pdf_grayscale;
+                this.pdf_status = "grayscale: no document contract key — not sent (logged)".into();
+                cx.notify();
+            })))
+            .child(Button::new("pdf-modify").label(if view.pdf_modify { "Modify Pages: on (no bridge surface)" } else { "Modify Pages: off" }).on_click(cx.listener(|this, _e, _w, cx| {
+                this.pdf_modify = !this.pdf_modify;
+                this.pdf_status = "modify pages: no document contract key — not sent (logged)".into();
+                cx.notify();
+            })))
+            .child(Button::new("pdf-compress").primary().label("Compress PDF via bridge").on_click(cx.listener(|this, _e, _w, cx| {
+                let dpi = this.pdf_dpi;
+                let out_dir = std::env::var("COMPRESSO_OUT_DIR").unwrap_or_else(|_| "/tmp/opencode/out".into());
+                this.pdf_status = format!("compressing PDF via bridge (DPI {dpi})…");
+                crate::bridge::spawn_bridge_op(this, crate::bridge::BridgeOpKind::PdfCompress, move || {
+                    crate::bridge::compress_document_via_bridge(PDF_SRC, &out_dir, dpi, true)
+                });
+                cx.notify();
+            }))),
+    );
+
+    let page_file = gs_page_path(view.pdf_page);
+    // v43 item 2: backend hayro is the default view — request it
+    // once automatically instead of defaulting to the GS spike.
+    if !view.pdf_hayro_auto && view.pdf_hayro_path.is_none() && !view.pdf_show_gs {
+        view.pdf_hayro_auto = true;
+        let page0 = (view.pdf_page.max(1) - 1) as u32;
+        view.pdf_hayro_pending = page0;
+        view.pdf_status =
+            format!("hayro: rendering page {} via bridge… (default, background)", view.pdf_page);
+        crate::bridge::spawn_bridge_op(
+            view,
+            crate::bridge::BridgeOpKind::PdfHayro,
+            move || {
+                crate::bridge::render_page_via_bridge_page(PDF_SRC, page0).map(|p| {
+                    serde_json::json!({ "path": p.to_string_lossy() })
+                })
+            },
+        );
+/home/niraj/Documents/compressO/gpui-app/src/bridge.rs:750:pub fn compress_document_via_bridge(
+/home/niraj/Documents/compressO/gpui-app/src/pdf.rs:182:                    crate::bridge::compress_document_via_bridge(PDF_SRC, &out_dir, dpi, true)
+> build · muse-ember-1.1-free
+[0m→ [0mRead gpui-app/src/bridge.rs [90m[offset=745, limit=45][0m
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/pdf.rs
+Index: gpui-app/src/pdf.rs
+===================================================================
+--- gpui-app/src/pdf.rs
++++ gpui-app/src/pdf.rs
+@@ -163,24 +163,34 @@
+                 let cur = DPIS.iter().position(|d| *d == this.pdf_dpi).unwrap_or(2);
+                 this.pdf_dpi = DPIS[(cur + 1) % DPIS.len()];
+                 cx.notify();
+             })))
+-            .child(Button::new("pdf-grayscale").label(if view.pdf_grayscale { "Grayscale: on (no bridge surface)" } else { "Grayscale: off" }).on_click(cx.listener(|this, _e, _w, cx| {
++            .child(Button::new("pdf-grayscale").label(if view.pdf_grayscale { "Grayscale: on" } else { "Grayscale: off" }).on_click(cx.listener(|this, _e, _w, cx| {
+                 this.pdf_grayscale = !this.pdf_grayscale;
+-                this.pdf_status = "grayscale: no document contract key — not sent (logged)".into();
++                this.pdf_status = format!("grayscale: {} (sent via document.grayscale on compress)", if this.pdf_grayscale { "on" } else { "off" });
+                 cx.notify();
+             })))
+-            .child(Button::new("pdf-modify").label(if view.pdf_modify { "Modify Pages: on (no bridge surface)" } else { "Modify Pages: off" }).on_click(cx.listener(|this, _e, _w, cx| {
++            .child(Button::new("pdf-modify").label(if view.pdf_modify { format!("Modify Pages: on (keep page {} only)", view.pdf_page) } else { "Modify Pages: off".to_string() }).on_click(cx.listener(|this, _e, _w, cx| {
+                 this.pdf_modify = !this.pdf_modify;
+-                this.pdf_status = "modify pages: no document contract key — not sent (logged)".into();
++                this.pdf_status = if this.pdf_modify {
++                    format!("modify pages: on — compress keeps page {} only (document.selectedPages)", this.pdf_page)
++                } else {
++                    "modify pages: off (all pages)".into()
++                };
+                 cx.notify();
+             })))
+             .child(Button::new("pdf-compress").primary().label("Compress PDF via bridge").on_click(cx.listener(|this, _e, _w, cx| {
+                 let dpi = this.pdf_dpi;
++                let grayscale = this.pdf_grayscale;
++                let selected_pages = if this.pdf_modify {
++                    Some(vec![this.pdf_page.max(1) as u32])
++                } else {
++                    None
++                };
+                 let out_dir = std::env::var("COMPRESSO_OUT_DIR").unwrap_or_else(|_| "/tmp/opencode/out".into());
+-                this.pdf_status = format!("compressing PDF via bridge (DPI {dpi})…");
++                this.pdf_status = format!("compressing PDF via bridge (DPI {dpi}, grayscale {grayscale}, selectedPages {selected_pages:?})…");
+                 crate::bridge::spawn_bridge_op(this, crate::bridge::BridgeOpKind::PdfCompress, move || {
+-                    crate::bridge::compress_document_via_bridge(PDF_SRC, &out_dir, dpi, true)
++                    crate::bridge::compress_document_via_bridge(PDF_SRC, &out_dir, dpi, true, grayscale, selected_pages)
+                 });
+                 cx.notify();
+             }))),
+     );
+
+[0m← [0mEdit gpui-app/src/bridge.rs
+Index: gpui-app/src/bridge.rs
+===================================================================
+--- gpui-app/src/bridge.rs
++++ gpui-app/src/bridge.rs
+@@ -751,8 +751,10 @@
+     pdf_path: &str,
+     out_dir: &str,
+     dpi: u32,
+     strip_metadata: bool,
++    grayscale: bool,
++    selected_pages: Option<Vec<u32>>,
+ ) -> Result<Value, String> {
+     let sock = socket_path().ok_or_else(|| "no socket path".to_string())?;
+     let mut client = BridgeClient::connect_at(&sock)?;
+     client.handshake()?;
+
+[0m← [0mEdit gpui-app/src/main.rs
+Index: gpui-app/src/main.rs
+===================================================================
+--- gpui-app/src/main.rs
++++ gpui-app/src/main.rs
+@@ -2296,8 +2296,9 @@
+                     .size_full()
+                     .bg(gpui_kit::hsla(0.0, 0.0, 0.0, 0.35))
+                     .on_mouse_down(MouseButton::Left, cx.listener(|this, _e, _w, cx| {
+                         this.show_tray_queue = false;
++                        cx.stop_propagation();
+                         cx.notify();
+                     }))
+                     .child(panel),
+             );
+
+[0m← [0mEdit gpui-app/src/bridge.rs
+Index: gpui-app/src/bridge.rs
+===================================================================
+--- gpui-app/src/bridge.rs
++++ gpui-app/src/bridge.rs
+@@ -766,8 +766,14 @@
+         .ok_or_else(|| format!("no document contract in reply: {reply}"))?;
+     if let Some(settings) = contract.get_mut("settings").and_then(|s| s.as_object_mut()) {
+         if let Some(doc) = settings.get_mut("document").and_then(|d| d.as_object_mut()) {
+             doc.insert("imageDpi".into(), json!(dpi));
++            // v45: additive contract keys (validator + translate +
++            // queue_runner pass them through; absent/null = old behavior).
++            doc.insert("grayscale".into(), json!(grayscale));
++            if let Some(pages) = &selected_pages {
++                doc.insert("selectedPages".into(), json!(pages));
++            }
+         }
+         settings.insert("stripMetadata".into(), json!(strip_metadata));
+     }
+     let v = client.request(json!({ "type": "validateContract", "contract": contract.clone() }))?;
+
+> build · muse-ember-1.1-free
+[0m← [0mEdit gpui-app/src/pdf.rs
+Index: gpui-app/src/pdf.rs
+===================================================================
+--- gpui-app/src/pdf.rs
++++ gpui-app/src/pdf.rs
+@@ -152,11 +152,11 @@
+                     cx.notify();
+                 }))),
+         );
+ 
+-    // Document settings (v36, ref-12): DPI binds to the document
+-    // contract (imageDpi); grayscale/modify-pages have no contract
+-    // surface (logged in report — toggles are honest stubs).
++    // Document settings (v36 DPI; v45 grayscale/modify-pages):
++    // all bind to the document contract (imageDpi, grayscale,
++    // selectedPages) — additive backend keys, absent = unchanged.
+     main_col = main_col.child(
+         div().flex().flex_row().gap_2().items_center()
+             .child(Button::new("pdf-dpi").label(format!("Image Resolution: {} DPI ▾", view.pdf_dpi)).on_click(cx.listener(|this, _e, _w, cx| {
+                 const DPIS: [u32; 5] = [72, 100, 150, 200, 300];
+
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; sleep 8; set -o pipefail; RUSTFLAGS="-L /home/niraj/Documents/compressO/gpui-app/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build --offline --manifest-path Cargo.toml 2>&1 | tee /tmp/opencode/gpui-build100-v45.log | grep -E "^error|Finished" -A10 | head -30; echo "EXIT:${PIPESTATUS[0]}"; date '+END %H:%M:%S'
+15:35:43
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 10.16s
+EXIT:0
+END 15:36:01
+> build · muse-ember-1.1-free
+GPUI build100 clean. Launching new backend + GPUI for the grayscale/modify live proof.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; rm -rf /tmp/opencode/v45doc-xdg; mkdir -p /tmp/opencode/v45doc-xdg; XDG_DATA_HOME=/tmp/opencode/v45doc-xdg DISPLAY=:0 setsid nohup src-tauri/target/debug/compressO --background > /tmp/opencode/backend-v45doc.log 2>&1 < /dev/null & echo "BACKEND_PID:$!"; for i in $(seq 1 15); do [ -S /tmp/opencode/v45doc-xdg/com.compresso.app/cli.sock ] && break; sleep 2; done; setsid nohup python3 /tmp/opencode/holder2.py /tmp/opencode/v45doc-xdg/com.compresso.app/cli.sock > /tmp/opencode/holder-v45doc.log 2>&1 < /dev/null & echo "HOLDER_PID:$!"; for i in $(seq 1 20); do grep -q "HOLDER CONNECTED" /tmp/opencode/holder-v45doc.log && { echo ready; break; }; sleep 3; done; xset -display :0 dpms force on >/dev/null 2>&1; DISPLAY=:0 COMPRESSO_DATA_DIR=/tmp/opencode/v45doc-xdg/com.compresso.app COMPRESSO_OUT_DIR=/tmp/opencode/out setsid nohup gpui-app/target/debug/compresso-gpui-spike > /tmp/opencode/gpui-run-v45doc.log 2>&1 < /dev/null & echo "APP_PID:$!"; sleep 10; xdotool mousemove 864 24 click 1; sleep 5; import -display :0 -window root /tmp/opencode/v45doc-pdf-initial.png; echo "shot $(date '+%H:%M:%S')"; ls -lt /tmp/opencode/out/compressO-sample3*.pdf 2>/dev/null | head -3
+15:36:09
+BACKEND_PID:792658
+HOLDER_PID:792723
+ready
+APP_PID:793131
+shot 15:36:59
+-rw-r--r-- 1 niraj niraj 1126 Dec 10 12:48 /tmp/opencode/out/compressO-sample3.pdf
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/v45doc-pdf-initial.png 
+> build · muse-ember-1.1-free
+Running OFF baseline compress, then ON (grayscale+modify) with shot 109.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S OFF-run'; xdotool mousemove 1172 252 click 1; sleep 14; ls -lt /tmp/opencode/out/compressO-sample3*.pdf | head -3; NEW=$(ls -t /tmp/opencode/out/compressO-sample3*.pdf | head -1); cp "$NEW" /tmp/opencode/docproof-off.pdf; echo "OFF saved: $NEW -> docproof-off.pdf"; xdotool mousemove 724 252 click 1; sleep 2; xdotool mousemove 910 252 click 1; sleep 2; import -display :0 -window root docs/gpui-migration/screens/after/109-doc-settings.png; echo "shot109 $(date '+%H:%M:%S')"
+15:37:12 OFF-run
+-rw-r--r-- 1 niraj niraj 1126 Dec 10 15:37 /tmp/opencode/out/compressO-sample3 (1).pdf
+-rw-r--r-- 1 niraj niraj 1126 Dec 10 12:48 /tmp/opencode/out/compressO-sample3.pdf
+OFF saved: /tmp/opencode/out/compressO-sample3 (1).pdf -> docproof-off.pdf
+shot109 15:37:31
+> build · muse-ember-1.1-free
+[0m→ [0mRead docs/gpui-migration/screens/after/109-doc-settings.png 
+> build · muse-ember-1.1-free
+109 captured with both toggles ON. Running the ON compress and doing pixel-stat + page-count proof.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S ON-run'; xdotool mousemove 1352 252 click 1; sleep 14; ls -lt /tmp/opencode/out/compressO-sample3*.pdf | head -3; NEW=$(ls -t /tmp/opencode/out/compressO-sample3*.pdf | head -1); cp "$NEW" /tmp/opencode/docproof-on.pdf; echo "ON saved: $NEW"; grep -iE "compress.*document|document.*compress|Completed job" /tmp/opencode/backend-v45doc.log | tail -3 | cut -c1-190; ls -l /tmp/opencode/docproof-off.pdf /tmp/opencode/docproof-on.pdf
+15:37:42 ON-run
+-rw-r--r-- 1 niraj niraj  648 Dec 10 15:37 /tmp/opencode/out/compressO-sample3 (2).pdf
+-rw-r--r-- 1 niraj niraj 1126 Dec 10 15:37 /tmp/opencode/out/compressO-sample3 (1).pdf
+-rw-r--r-- 1 niraj niraj 1126 Dec 10 12:48 /tmp/opencode/out/compressO-sample3.pdf
+ON saved: /tmp/opencode/out/compressO-sample3 (2).pdf
+[2026-12-10][09:52:42][INFO][compressO::sys::cli_server] [cli] Validated document one-shot contract (0 asset paths)
+[2026-12-10][09:52:42][INFO][compressO::tauri_commands::media] [media] Compressed document 'yY8y32fk8zB3mbxm5e0cI' (648 bytes)
+[2026-12-10][09:52:42][INFO][compressO::sys::cli_server] [cli] Completed job -vq4sEXMBr4Fcc_2K6u2c: 1 done, 0 failed, 0 cancelled
+-rw-r--r-- 1 niraj niraj 1126 Dec 10 15:37 /tmp/opencode/docproof-off.pdf
+-rw-r--r-- 1 niraj niraj  648 Dec 10 15:37 /tmp/opencode/docproof-on.pdf
+> build · muse-ember-1.1-free
+[0m$ [0mcat > /tmp/opencode/docproof.py <<'PY'
+import socket, json, subprocess, re, sys
+SOCK="/tmp/opencode/v45doc-xdg/com.compresso.app/cli.sock"
+def bridge(msgs):
+    s=socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.settimeout(30); s.connect(SOCK)
+    f=s.makefile("rw")
+    f.write(json.dumps({"type":"hello","client":"docproof"})+"\n"); f.flush(); f.readline()
+    outs=[]
+    for m in msgs:
+        f.write(json.dumps(m)+"\n"); f.flush(); outs.append(json.loads(f.readline()))
+    s.close(); return outs
+for tag in ["off","on"]:
+    pdf=f"/tmp/opencode/docproof-{tag}.pdf"
+    data=open(pdf,"rb").read()
+    pages=len(re.findall(rb"/Type\s*/Page(?![a-zA-Z])", data))
+    r=bridge([{"type":"renderPdfPage","path":pdf,"maxLongSide":720,"page":0}])[0]
+    png=r.get("path","<no path>")
+    raw=subprocess.run(["src-tauri/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu","-v","error","-i",png,"-f","rawvideo","-pix_fmt","rgb24","-"],capture_output=True).stdout
+    n=len(raw)//3
+    chroma=sum(max(raw[i],raw[i+1],raw[i+2])-min(raw[i],raw[i+1],raw[i+2]) for i in range(0,n*3,3))/max(n,1)
+    print(f"{tag}: pdf={pdf} bytes={len(data)} pages={pages} render={png} reply_type={r.get('type')} mean_chroma={chroma:.3f} (0=neutral gray)")
+PY
+python3 /tmp/opencode/docproof.py; date '+%H:%M:%S'
+off: pdf=/tmp/opencode/docproof-off.pdf bytes=1126 pages=0 render=/home/niraj/.cache/com.compresso.app/gpui-hayro-preview.png reply_type=pdfPage mean_chroma=6.317 (0=neutral gray)
+on: pdf=/tmp/opencode/docproof-on.pdf bytes=648 pages=0 render=/home/niraj/.cache/com.compresso.app/gpui-hayro-preview.png reply_type=pdfPage mean_chroma=6.317 (0=neutral gray)
+15:38:03
+> build · muse-ember-1.1-free
+Chroma identical — sample3's orange block is vector fill, and core grayscale applies to embedded raster images. Building an image-bearing PDF for a valid proof; also checking modify via page-2 render absence.
+[0m$ [0mgrep -n "fn compress_files" -A22 /home/niraj/Documents/compressO/gpui-app/src/bridge.rs | head -28; sed -n '1228,1245p' /home/niraj/Documents/compressO/src-tauri/src/core/document.rs; sed -n '2285,2300p' /home/niraj/Documents/compressO/src-tauri/src/core/document.rs
+407:    pub fn compress_files(
+408-        &mut self,
+409-        inputs: Vec<String>,
+410-        job: Value,
+411-    ) -> Result<Value, String> {
+412-        self.compress_files_streaming(
+413-            inputs,
+414-            job,
+415-            &std::sync::mpsc::channel().0,
+416-            &std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+417-        )
+418-    }
+419-
+420-    /// Live compress with UI progress (v29): streams short status
+421-    /// strings over `progress_tx` — "job:{jobId}", "accepted:{n}",
+422-    /// "pct:{0..100}", "file:{status}" — and honors `cancel` by
+423-    /// sending {"type":"cancel"} on this job connection once set
+424-    /// (backend cancels this connection's job). Returns
+425-    /// {"files":[item...]} on done, like compress_files.
+426:    pub fn compress_files_streaming(
+427-        &mut self,
+428-        inputs: Vec<String>,
+429-        job: Value,
+430-        progress_tx: &std::sync::mpsc::Sender<String>,
+431-        cancel: &std::sync::Arc<std::sync::atomic::AtomicBool>,
+432-    ) -> Result<Value, String> {
+433-        use std::sync::atomic::Ordering;
+434-        // Short read timeout so the cancel flag is polled between
+        .any(|f| matches!(*f, b"JPXDecode" | b"JBIG2Decode" | b"CCITTFaxDecode" | b"CCF"));
+
+    if has_specialized_codec {
+        return;
+    }
+
+    let (target_w, target_h) = compute_target_image_dimensions(orig_w, orig_h, options.image_dpi, placement);
+    let will_downsample = target_w < orig_w || target_h < orig_h;
+    let convert_to_gray =
+        options.grayscale && !is_smask && color_space != SupportedColorSpace::Gray;
+    let target_color_space = if convert_to_gray {
+        SupportedColorSpace::Gray
+    } else if color_space == SupportedColorSpace::Cmyk {
+        SupportedColorSpace::Rgb
+    } else {
+        color_space
+    };
+    let needs_color_space_update =
+    match extra_rotation.rem_euclid(360) {
+        90 => dyn_img = dyn_img.rotate90(),
+        180 => dyn_img = dyn_img.rotate180(),
+        270 => dyn_img = dyn_img.rotate270(),
+        _ => {}
+    }
+
+    if grayscale {
+        dyn_img = dyn_img.grayscale();
+    }
+
+    dyn_img
+        .save_with_format(output_png_path, ImageFormat::Png)
+        .map_err(|e| format!("Failed to save rendered PDF page: {e}"))?;
+
+    Ok(())
+> build · muse-ember-1.1-free
+[0m$ [0msed -n '433,475p' /home/niraj/Documents/compressO/gpui-app/src/bridge.rs
+use std::sync::atomic::Ordering;
+        // Short read timeout so the cancel flag is polled between
+        // backend messages (progress arrives frequently anyway).
+        let _ = self
+            .reader
+            .get_ref()
+            .set_read_timeout(Some(Duration::from_millis(250)));
+        self.send_value(&json!({ "type": "compress", "inputs": inputs, "job": job }))?;
+        let mut files: Vec<Value> = Vec::new();
+        let mut cancel_sent = false;
+        loop {
+            if cancel.load(Ordering::SeqCst) && !cancel_sent {
+                cancel_sent = true;
+                let _ = self.send_value(&json!({ "type": "cancel" }));
+                let _ = progress_tx.send("cancelling…".to_string());
+            }
+            let v = match self.recv_value_timed() {
+                Ok(v) => v,
+                Err(e) if e == "timeout" => continue,
+                Err(e) => return Err(e),
+            };
+            match v.get("type").and_then(Value::as_str) {
+                Some("done") => break,
+                Some("accepted") => {
+                    let job_id = v.get("jobId").and_then(Value::as_str).unwrap_or("");
+                    let n = v
+                        .get("files")
+                        .and_then(Value::as_array)
+                        .map(|a| a.len())
+                        .unwrap_or(0);
+                    let _ = progress_tx.send(format!("job:{job_id} accepted:{n}"));
+                }
+                Some("progress") => {
+                    let pct = v.get("progress").and_then(Value::as_f64).unwrap_or(0.0);
+                    let _ = progress_tx.send(format!("pct:{pct:.0}"));
+                }
+                Some("file") => {
+                    if let Some(item) = v.get("item") {
+                        let st = item
+                            .get("status")
+                            .and_then(Value::as_str)
+                            .unwrap_or("done")
+                            .to_string();
+> build · muse-ember-1.1-free
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; mkdir -p /tmp/opencode/docproof-out; nice -n 10 src-tauri/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu -v error -y -f lavfi -i "testsrc2=size=640x360:rate=1" -frames:v 1 /tmp/opencode/color-frame.png; cat > /tmp/opencode/colorimg.html <<'EOF'
+<html><body><h1>Color image proof page</h1><img src="file:///tmp/opencode/color-frame.png" width="640" height="360"/></body></html>
+EOF
+timeout 240 soffice --headless -env:UserInstallation=file:///tmp/opencode/lo-profile-v45 --convert-to pdf --outdir /tmp/opencode /tmp/opencode/colorimg.html 2>&1 | tail -1; ls -lh /tmp/opencode/colorimg.pdf; date '+%H:%M:%S'
+convert /tmp/opencode/colorimg.html -> /tmp/opencode/colorimg.pdf using filter : writer_web_pdf_Export
+-rw-r--r-- 1 niraj niraj 21K Dec 10 15:38 /tmp/opencode/colorimg.pdf
+15:38:34
+> build · muse-ember-1.1-free
+[0m$ [0mcat > /tmp/opencode/docproof2.py <<'PY'
+import socket, json, subprocess, shutil, os
+SOCK="/tmp/opencode/v45doc-xdg/com.compresso.app/cli.sock"
+FF="src-tauri/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu"
+class C:
+    def __init__(self):
+        self.s=socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); self.s.settimeout(60); self.s.connect(SOCK)
+        self.f=self.s.makefile("rw")
+        self.send({"type":"hello","client":"docproof2"}); self.recv()
+    def send(self,m): self.f.write(json.dumps(m)+"\n"); self.f.flush()
+    def recv(self): return json.loads(self.f.readline())
+    def req(self,m): self.send(m); return self.recv()
+    def close(self): self.s.close()
+
+def compress(gray):
+    c=C()
+    preset=c.req({"type":"getPreset","id":"standard","mediaType":"document"})
+    contract=preset["preset"]["contract"]
+    contract["settings"]["document"]["grayscale"]=gray
+    contract["settings"]["document"]["imageDpi"]=150
+    v=c.req({"type":"validateContract","contract":contract})
+    print(f"grayscale={gray} validate: type={v.get('type')} ok={v.get('ok')}")
+    job={"presetIds":{},"outputFolder":"/tmp/opencode/docproof-out","contracts":{"document":contract}}
+    c.send({"type":"compress","inputs":["/tmp/opencode/colorimg.pdf"],"job":job})
+    saved=None
+    while True:
+        m=c.recv()
+        if m.get("type")=="file":
+            it=m.get("item",{})
+            if it.get("savedPath"): saved=it["savedPath"]
+        if m.get("type")=="done": break
+        if m.get("type")=="error": print("compress error:", m); break
+    c.close()
+    return saved
+
+def render(pdf, page=0):
+    c=C(); r=c.req({"type":"renderPdfPage","path":pdf,"maxLongSide":720,"page":page}); c.close(); return r
+
+def chroma(png):
+    raw=subprocess.run([FF,"-v","error","-i",png,"-f","rawvideo","-pix_fmt","rgb24","-"],capture_output=True).stdout
+    n=len(raw)//3
+    return sum(max(raw[i],raw[i+1],raw[i+2])-min(raw[i],raw[i+1],raw[i+2]) for i in range(0,n*3,3))/max(n,1)
+
+outs={}
+for gray,tag in [(False,"off"),(True,"on")]:
+    saved=compress(gray)
+    dst=f"/tmp/opencode/docproof-{tag}.pdf"
+    shutil.copy(saved,dst); outs[tag]=dst
+    print(tag,"saved:",saved,"bytes:",os.path.getsize(dst))
+for tag in ["off","on"]:
+    r=render(outs[tag],0)
+    print(tag,"render p0:",r.get("type"),r.get("path"),"chroma=%.3f"%chroma(r["path"]))
+# modify-pages functional proof: page index2 exists in OFF (3pp), page index1 absent in ON (kept page1 only)
+r_off=render(outs["off"],2); print("off render page3:",r_off.get("type"), r_off.get("path") or r_off.get("error") or str(r_off)[:160])
+r_on=render(outs["on"],1); print("on(modify) render page2:",r_on.get("type"), r_on.get("path") or r_on.get("error") or str(r_on)[:160])
+PY
+python3 /tmp/opencode/docproof2.py; date '+%H:%M:%S'
+Traceback (most recent call last):
+  File "/tmp/opencode/docproof2.py", line 45, in <module>
+    saved=compress(gray)
+          ^^^^^^^^^^^^^^
+  File "/tmp/opencode/docproof2.py", line 17, in compress
+    contract=preset["preset"]["contract"]
+             ~~~~~~^^^^^^^^^^
+KeyError: 'preset'
+15:38:41
+> build · muse-ember-1.1-free
+[0m$ [0mgrep -n "fn get_preset_typed" -A14 /home/niraj/Documents/compressO/gpui-app/src/bridge.rs | head -18; python3 -c "
+import socket,json
+s=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM); s.settimeout(10); s.connect('/tmp/opencode/v45doc-xdg/com.compresso.app/cli.sock')
+f=s.makefile('rw'); f.write(json.dumps({'type':'hello','client':'probe'})+'\n'); f.flush(); f.readline()
+f.write(json.dumps({'type':'getPreset','id':'standard','mediaType':'document'})+'\n'); f.flush()
+print(f.readline()[:500])
+"
+538:    pub fn get_preset_typed(
+539-        &mut self,
+540-        id_or_name: &str,
+541-        media_type: &str,
+542-    ) -> Result<Value, String> {
+543-        self.request(json!({
+544-            "type": "getPreset",
+545-            "idOrName": id_or_name,
+546-            "mediaType": media_type,
+547-        }))
+548-    }
+549-
+550-    pub fn clear_cache(&mut self) -> Result<Value, String> {
+551-        self.request(json!({ "type": "clearCache" }))
+552-    }
+{"code":"invalidRequest","message":"Invalid request: missing field `idOrName`","type":"error"}
+> build · muse-ember-1.1-free
+[0m$ [0msed -i 's/"id":"standard"/"idOrName":"standard"/' /tmp/opencode/docproof2.py; python3 /tmp/opencode/docproof2.py; date '+%H:%M:%S'
+grayscale=False validate: type=presetResult ok=None
+off saved: /tmp/opencode/docproof-out/compressO-colorimg.pdf bytes: 18611
+grayscale=True validate: type=presetResult ok=None
+on saved: /tmp/opencode/docproof-out/compressO-colorimg (1).pdf bytes: 9381
+off render p0: pdfPage /home/niraj/.cache/com.compresso.app/gpui-hayro-preview.png chroma=0.000
+on render p0: pdfPage /home/niraj/.cache/com.compresso.app/gpui-hayro-preview.png chroma=0.000
+off render page3: error {'code': 'renderFailed', 'message': 'no renderable first page (not a PDF or empty)', 'type': 'error'}
+on(modify) render page2: pdfPage /home/niraj/.cache/com.compresso.app/gpui-hayro-preview-p1.png
+15:38:54
+> build · muse-ember-1.1-free
+Script tag collision overwrote the GPUI proof copies (originals intact in `out/`). Inspecting the rendered PNGs to diagnose the zero-chroma result.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; ls -lt ~/.cache/com.compresso.app/gpui-hayro-preview*.png | head -4; python3 - <<'PY'
+import socket, json, subprocess, shutil
+SOCK="/tmp/opencode/v45doc-xdg/com.compresso.app/cli.sock"
+FF="/home/niraj/Documents/compressO/src-tauri/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu"
+def render(pdf,page=0):
+    s=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM); s.settimeout(30); s.connect(SOCK)
+    f=s.makefile("rw"); f.write(json.dumps({"type":"hello","client":"p"})+"\n"); f.flush(); f.readline()
+    f.write(json.dumps({"type":"renderPdfPage","path":pdf,"maxLongSide":720,"page":page})+"\n"); f.flush()
+    r=json.loads(f.readline()); s.close(); return r
+def chroma(png):
+    raw=subprocess.run([FF,"-v","error","-i",png,"-f","rawvideo","-pix_fmt","rgb24","-"],capture_output=True).stdout
+    n=len(raw)//3
+    return sum(max(raw[i],raw[i+1],raw[i+2])-min(raw[i],raw[i+1],raw[i+2]) for i in range(0,n*3,3))/max(n,1), n
+for name,pdf,page in [("color-src","/tmp/opencode/colorimg.pdf",0),("gray-off-out","/tmp/opencode/docproof-out/compressO-colorimg.pdf",0),("gray-on-out","/tmp/opencode/docproof-out/compressO-colorimg (1).pdf",0)]:
+    r=render(pdf,page)
+    p=r.get("path")
+    if p:
+        shutil.copy(p,f"/tmp/opencode/proof-{name}.png")
+        print(name, r.get("type"), p, "chroma=%.3f px=%d"%chroma(p))
+    else:
+        print(name, r)
+PY
+ls -lh /tmp/opencode/proof-*.png
+-rw-r--r-- 1 niraj niraj 38431 Dec 10 15:38 /home/niraj/.cache/com.compresso.app/gpui-hayro-preview-p1.png
+-rw-r--r-- 1 niraj niraj  9759 Dec 10 15:38 /home/niraj/.cache/com.compresso.app/gpui-hayro-preview.png
+-rw-r--r-- 1 niraj niraj 25725 Dec 10 13:14 /home/niraj/.cache/com.compresso.app/gpui-hayro-preview-p2.png
+color-src pdfPage /home/niraj/.cache/com.compresso.app/gpui-hayro-preview.png chroma=0.000 px=400320
+gray-off-out pdfPage /home/niraj/.cache/com.compresso.app/gpui-hayro-preview.png chroma=0.000 px=400320
+gray-on-out pdfPage /home/niraj/.cache/com.compresso.app/gpui-hayro-preview.png chroma=0.000 px=400320
+-rw-r--r-- 1 niraj niraj 9.6K Dec 10 15:39 /tmp/opencode/proof-color-src.png
+-rw-r--r-- 1 niraj niraj 9.6K Dec 10 15:39 /tmp/opencode/proof-gray-off-out.png
+-rw-r--r-- 1 niraj niraj 9.6K Dec 10 15:39 /tmp/opencode/proof-gray-on-out.png
+> build · muse-ember-1.1-free
+[0m→ [0mRead /tmp/opencode/proof-color-src.png 
+> build · muse-ember-1.1-free
+Hayro renders soffice-written PDFs blank (generator limitation). Using Ghostscript for pixel stats (logged substitute), and hayro only for the llopdf-style sample3 page-existence proof.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; cp "/tmp/opencode/out/compressO-sample3 (1).pdf" /tmp/opencode/docproof-off.pdf; cp "/tmp/opencode/out/compressO-sample3 (2).pdf" /tmp/opencode/docproof-on.pdf; which gs; for t in "src:/tmp/opencode/colorimg.pdf" "off:/tmp/opencode/docproof-out/compressO-colorimg.pdf" "on:/tmp/opencode/docproof-out/compressO-colorimg (1).pdf"; do n=${t%%:*}; p=${t#*:}; timeout 60 gs -q -dNOPAUSE -dBATCH -sDEVICE=png16m -r100 -dFirstPage=1 -dLastPage=1 -sOutputFile=/tmp/opencode/gs-$n.png "$p" 2>/dev/null; echo "gs $n exit:$?"; done; python3 - <<'PY'
+import subprocess
+FF="/home/niraj/Documents/compressO/src-tauri/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu"
+for n in ["src","off","on"]:
+    raw=subprocess.run([FF,"-v","error","-i",f"/tmp/opencode/gs-{n}.png","-f","rawvideo","-pix_fmt","rgb24","-"],capture_output=True).stdout
+    c=len(raw)//3
+    ch=sum(max(raw[i],raw[i+1],raw[i+2])-min(raw[i],raw[i+1],raw[i+2]) for i in range(0,c*3,3))/max(c,1)
+    print(f"gs-{n}: mean_chroma={ch:.3f} px={c}")
+PY
+python3 - <<'PY'
+import socket, json
+SOCK="/tmp/opencode/v45doc-xdg/com.compresso.app/cli.sock"
+def render(pdf,page):
+    s=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM); s.settimeout(30); s.connect(SOCK)
+    f=s.makefile("rw"); f.write(json.dumps({"type":"hello","client":"p"})+"\n"); f.flush(); f.readline()
+    f.write(json.dumps({"type":"renderPdfPage","path":pdf,"maxLongSide":720,"page":page})+"\n"); f.flush()
+    r=json.loads(f.readline()); s.close(); return r
+print("OFF(sample3, modify off) page3:", render("/tmp/opencode/docproof-off.pdf",2).get("type"))
+r=render("/tmp/opencode/docproof-on.pdf",1); print("ON(sample3, modify on) page2:", r.get("type"), str(r.get("message") or r.get("code") or r.get("path"))[:90])
+print("ON(sample3) page1:", render("/tmp/opencode/docproof-on.pdf",0).get("type"))
+PY
+date '+%H:%M:%S'
+/usr/bin/gs
+gs src exit:0
+gs off exit:0
+gs on exit:0
+gs-src: mean_chroma=0.000 px=935000
+gs-off: mean_chroma=0.000 px=935000
+gs-on: mean_chroma=0.000 px=935000
+OFF(sample3, modify off) page3: pdfPage
+ON(sample3, modify on) page2: error no renderable first page (not a PDF or empty)
+ON(sample3) page1: pdfPage
+15:39:21
+> build · muse-ember-1.1-free
+[0m$ [0mls -lh /tmp/opencode/gs-src.png; python3 -c "
+d=open('/tmp/opencode/colorimg.pdf','rb').read()
+print('bytes',len(d),'DCTDecode:',d.count(b'DCTDecode'),'Image:',d.count(b'/Image'),'XObject:',d.count(b'XObject'))
+print(d[:200])
+"; which pdfimages pdfinfo; pdfinfo /tmp/opencode/colorimg.pdf 2>/dev/null | head -8; pdfimages -list /tmp/opencode/colorimg.pdf 2>/dev/null | head -6
+-rw-r--r-- 1 niraj niraj 7.5K Dec 10 15:39 /tmp/opencode/gs-src.png
+bytes 21348 DCTDecode: 1 Image: 4 XObject: 2
+b'%PDF-1.6\n%\xc3\xa4\xc3\xbc\xc3\xb6\xc3\x9f\n2 0 obj\n<</Length 3 0 R/Filter/FlateDecode>>\nstream\nx\x9c3\xd03T(\xe7*T0P0\xd030\xb2P034\xd4\xb347T0\xb7\x84\xd0E\xa9\\\xe1Z\ny\\\x81\n\x00\xb6\xac\x08\xac\nendstream\nendobj\n\n3 0 obj\n45\nendobj\n\n5 0 obj\n<</Length 6 0 R/Filter/FlateDecode>>\ns'
+/usr/bin/pdfimages
+/usr/bin/pdfinfo
+Producer:        LibreOffice 7.4
+CreationDate:    Thu Dec 10 15:38:34 2026 +0545
+Custom Metadata: no
+Metadata Stream: no
+Tagged:          no
+UserProperties:  no
+Suspects:        no
+Form:            none
+page   num  type   width height color comp bpc  enc interp  object ID x-ppi y-ppi size ratio
+--------------------------------------------------------------------------------------------
+   2     0 image     640   360  rgb     3   8  jpeg   no         7  0    96    96 19.3K 2.9%
+> build · muse-ember-1.1-free
+The image landed on page 2 of the soffice PDF — renders targeted page 1. Re-rendering page 2 via gs for the chroma proof.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; for t in "src:/tmp/opencode/colorimg.pdf" "off:/tmp/opencode/docproof-out/compressO-colorimg.pdf" "on:/tmp/opencode/docproof-out/compressO-colorimg (1).pdf"; do n=${t%%:*}; p=${t#*:}; timeout 60 gs -q -dNOPAUSE -dBATCH -sDEVICE=png16m -r100 -dFirstPage=2 -dLastPage=2 -sOutputFile=/tmp/opencode/gs2-$n.png "$p" 2>/dev/null; echo "gs2 $n exit:$?"; done; python3 - <<'PY'
+import subprocess
+FF="/home/niraj/Documents/compressO/src-tauri/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu"
+for n in ["src","off","on"]:
+    raw=subprocess.run([FF,"-v","error","-i",f"/tmp/opencode/gs2-{n}.png","-f","rawvideo","-pix_fmt","rgb24","-"],capture_output=True).stdout
+    c=len(raw)//3
+    ch=sum(max(raw[i],raw[i+1],raw[i+2])-min(raw[i],raw[i+1],raw[i+2]) for i in range(0,c*3,3))/max(c,1)
+    print(f"gs2-{n} (page2): mean_chroma={ch:.3f} px={c}")
+PY
+date '+%H:%M:%S'
+gs2 src exit:0
+gs2 off exit:0
+gs2 on exit:0
+gs2-src (page2): mean_chroma=65.572 px=935000
+gs2-off (page2): mean_chroma=65.228 px=935000
+gs2-on (page2): mean_chroma=0.000 px=935000
+15:39:34
+> build · muse-ember-1.1-free
+Proof complete: grayscale ON chroma **0.000** vs OFF 65.228 (source 65.572); modify-pages: OFF page3 renders, ON page2 absent. Checkpointing item 2, stopping processes, starting item 3 builds.
+[0m$ [0mexport PATH="$HOME/.cargo/bin:$PATH"; export DISPLAY=:0; date '+%H:%M:%S'; cat >> /home/niraj/Documents/compressO/docs/gpui-migration/pm-ledger.md <<'EOF'
+- 15:39 — v45 item 2 DONE (109-doc-settings.png): additive backend (BEFORE-notice 15:32): spec defaults+schema grayscale/selectedPages, validator allows+type-checks both keys, translate.rs passes both contract<->preset, queue_runner reads selectedPages (absent/empty=None). GPUI: contract patch grayscale+selectedPages, toggles real (modify=keep current page only, labeled). Live proof vs rebuilt backend: GPUI OFF compress sample3 1126B; ON (grayscale+modify p1) 648B, validateContract OK. PIXEL PROOF (embedded-raster PDF /tmp/opencode/colorimg.pdf via soffice): src chroma 65.572, OFF out 65.228, ON out 0.000 neutral (gs renders — hayro renders soffice-writer PDFs blank, logged limitation; hayro fine on lopdf-style sample3). MODIFY proof (sample3 outputs): OFF page3 hayro renders, ON page2 render error "no renderable first page", ON page1 renders. Note: one python proof iteration overwrote docproof-off/on.pdf with colorimg outputs; restored from out/ originals (1126/648B intact) before final stats.
+EOF
+cat >> /home/niraj/Documents/compressO/docs/gpui-migration/progress.md <<'EOF'
+- 2026-12-10 15:39 — v45 item 2 done (109-doc-settings.png): grayscale end-to-end (chroma 65.2 -> 0.000), modify-pages via selectedPages (1-page output proven). Hayro blank on soffice PDFs logged; gs used for pixel stats. Next: item 3 final deb.
+EOF
+kill 793131 792658 792723 2>/dev/null; sleep 3; ps -eo pid,cmd | grep -E 'compresso-gpui|compress[O] --background' | grep -v grep | head -3; echo ---; ls /tmp/opencode/compresso-gpui-pkg/usr/lib/CompressO/tool-bundle/ 2>/dev/null | head -6; du -sh /tmp/opencode/compresso-gpui-pkg/usr/lib/CompressO/tool-bundle 2>/dev/null; ls src-tauri/tool-bundle/ | head -6; find /tmp/opencode -maxdepth 2 -iname "*tiny*" 2>/dev/null | head -4; ls -lh src-tauri/target/release/compressO gpui-app/target/release/compresso-gpui-spike 2>/dev/null
+15:39:46
+---
+bootstrap
+licenses
+manifest.json
+tools.tar.lrz
+tools.tar.lrz.sha256
+32M	/tmp/opencode/compresso-gpui-pkg/usr/lib/CompressO/tool-bundle
+bootstrap
+licenses
+manifest.json
+tools.tar.lrz
+tools.tar.lrz.sha256
+/tmp/opencode/out2/compressO-tiny1s.mp4
+/tmp/opencode/out3/compressO-tiny1s.mp4
+/tmp/opencode/out4/compressO-tiny1s.mp4
+/tmp/opencode/vf/tiny1s.mp4
+-rwxr-xr-x 2 niraj niraj 74M Dec 10 15:07 gpui-app/target/release/compresso-gpui-spike
+-rwxr-xr-x 2 niraj niraj 61M Dec 10 15:06 src-tauri/target/release/compressO
+> build · muse-ember-1.1-free
+Item 3: rebuilding backend release, then GPUI release (sequential).

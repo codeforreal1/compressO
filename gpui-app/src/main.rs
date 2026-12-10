@@ -41,6 +41,7 @@ use gpui_kit::component::select::SelectState;
 use gpui_kit::component::table::TableState;
 use gpui_kit::component::IndexPath;
 use gpui_kit::component::slider::SliderState;
+use gpui_kit::component::button::Button;
 use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::Root;
 use gpui_kit::prelude::*;
@@ -2193,7 +2194,7 @@ impl Render for AppView {
                                 ),
                         )
                     })
-                    .child(body);
+                    .child(body));
         // v45 tray queue popover: absolute overlay (outside-click
         // closes) + panel (clicks stop propagation; Escape closes
         // via tracked focus). Linux spike: no system tray icon.
@@ -2218,7 +2219,7 @@ impl Render for AppView {
                         cx.notify();
                     }
                 }))
-                .on_mouse_down(cx.listener(|_this, _e, _w, cx| {
+                .on_mouse_down(MouseButton::Left, cx.listener(|_this, _e, _w, cx| {
                     cx.stop_propagation();
                 }))
                 .child(Label::new(format!(
@@ -2265,7 +2266,6 @@ impl Render for AppView {
                                             "bridge queue action… (background)".into();
                                     } else {
                                         this.queue_paused = !this.queue_paused;
-                                        let _ = this.adapter.set_drop_queue_paused(this.queue_paused);
                                         this.queue_action_status =
                                             "queue paused toggled (dummy fallback)".into();
                                     }
@@ -2295,8 +2295,9 @@ impl Render for AppView {
                     .left(px(0.0))
                     .size_full()
                     .bg(gpui_kit::hsla(0.0, 0.0, 0.0, 0.35))
-                    .on_mouse_down(cx.listener(|this, _e, _w, cx| {
+                    .on_mouse_down(MouseButton::Left, cx.listener(|this, _e, _w, cx| {
                         this.show_tray_queue = false;
+                        cx.stop_propagation();
                         cx.notify();
                     }))
                     .child(panel),

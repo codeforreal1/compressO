@@ -1722,7 +1722,15 @@ async fn prepare_document_item(
                     .and_then(|s| s.get("stripThumbnails"))
                     .and_then(|v| v.as_bool()),
                 metadata: None,
-                selected_pages: None,
+                selected_pages: psettings
+                    .and_then(|s| s.get("selectedPages"))
+                    .and_then(|v| v.as_array())
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|v| v.as_u64().map(|n| n as u32))
+                            .collect::<Vec<u32>>()
+                    })
+                    .filter(|pages| !pages.is_empty()),
                 page_rotations: None,
                 split_pages: None,
                 target_size,

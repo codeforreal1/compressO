@@ -153,9 +153,9 @@ pub fn pdf_screen(view: &mut AppView, cx: &mut Context<AppView>) -> AnyElement {
                 }))),
         );
 
-    // Document settings (v36, ref-12): DPI binds to the document
-    // contract (imageDpi); grayscale/modify-pages have no contract
-    // surface (logged in report — toggles are honest stubs).
+    // Document settings (v36 DPI; v45 grayscale/modify-pages):
+    // all bind to the document contract (imageDpi, grayscale,
+    // selectedPages) — additive backend keys, absent = unchanged.
     main_col = main_col.child(
         div().flex().flex_row().gap_2().items_center()
             .child(Button::new("pdf-dpi").label(format!("Image Resolution: {} DPI ▾", view.pdf_dpi)).on_click(cx.listener(|this, _e, _w, cx| {
@@ -164,22 +164,32 @@ pub fn pdf_screen(view: &mut AppView, cx: &mut Context<AppView>) -> AnyElement {
                 this.pdf_dpi = DPIS[(cur + 1) % DPIS.len()];
                 cx.notify();
             })))
-            .child(Button::new("pdf-grayscale").label(if view.pdf_grayscale { "Grayscale: on (no bridge surface)" } else { "Grayscale: off" }).on_click(cx.listener(|this, _e, _w, cx| {
+            .child(Button::new("pdf-grayscale").label(if view.pdf_grayscale { "Grayscale: on" } else { "Grayscale: off" }).on_click(cx.listener(|this, _e, _w, cx| {
                 this.pdf_grayscale = !this.pdf_grayscale;
-                this.pdf_status = "grayscale: no document contract key — not sent (logged)".into();
+                this.pdf_status = format!("grayscale: {} (sent via document.grayscale on compress)", if this.pdf_grayscale { "on" } else { "off" });
                 cx.notify();
             })))
-            .child(Button::new("pdf-modify").label(if view.pdf_modify { "Modify Pages: on (no bridge surface)" } else { "Modify Pages: off" }).on_click(cx.listener(|this, _e, _w, cx| {
+            .child(Button::new("pdf-modify").label(if view.pdf_modify { format!("Modify Pages: on (keep page {} only)", view.pdf_page) } else { "Modify Pages: off".to_string() }).on_click(cx.listener(|this, _e, _w, cx| {
                 this.pdf_modify = !this.pdf_modify;
-                this.pdf_status = "modify pages: no document contract key — not sent (logged)".into();
+                this.pdf_status = if this.pdf_modify {
+                    format!("modify pages: on — compress keeps page {} only (document.selectedPages)", this.pdf_page)
+                } else {
+                    "modify pages: off (all pages)".into()
+                };
                 cx.notify();
             })))
             .child(Button::new("pdf-compress").primary().label("Compress PDF via bridge").on_click(cx.listener(|this, _e, _w, cx| {
                 let dpi = this.pdf_dpi;
+                let grayscale = this.pdf_grayscale;
+                let selected_pages = if this.pdf_modify {
+                    Some(vec![this.pdf_page.max(1) as u32])
+                } else {
+                    None
+                };
                 let out_dir = std::env::var("COMPRESSO_OUT_DIR").unwrap_or_else(|_| "/tmp/opencode/out".into());
-                this.pdf_status = format!("compressing PDF via bridge (DPI {dpi})…");
+                this.pdf_status = format!("compressing PDF via bridge (DPI {dpi}, grayscale {grayscale}, selectedPages {selected_pages:?})…");
                 crate::bridge::spawn_bridge_op(this, crate::bridge::BridgeOpKind::PdfCompress, move || {
-                    crate::bridge::compress_document_via_bridge(PDF_SRC, &out_dir, dpi, true)
+                    crate::bridge::compress_document_via_bridge(PDF_SRC, &out_dir, dpi, true, grayscale, selected_pages)
                 });
                 cx.notify();
             }))),
