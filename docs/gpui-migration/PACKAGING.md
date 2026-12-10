@@ -167,3 +167,17 @@ Extract alone from `/tmp/opencode/compresso-gpui-extract-v48/`:
 self-spawned backend, argv tiny1s auto-imported with NO input
 (gap fixed), compress 1/1 = 25202B saved, SIGTERM ps-clean
 (shot 119-deb-v48.png). No dpkg -i.
+
+## v49 deb refresh (through v49, NOT installed)
+
+GPUI release rebuilt 76,932,128B (product shell mode);
+backend release REUSED (sha256 d1dc2add7bec... = v48 payload;
+git status src-tauri = 0 lines at HEAD fabc1dd); tool-bundle
+refreshed from repo. Deb
+`/tmp/opencode/compresso-gpui_0.1.0_amd64.deb` =
+114,902,428 bytes (v48: 114,884,600; +17,828), 58 entries.
+Extract alone from `/tmp/opencode/compresso-gpui-extract-v49/`:
+GPUI with COMPRESSO_GPUI_PRODUCT=1 + argv tiny1s self-spawned
+backend, argv auto-import NO INPUT, compress 1/1 = 25202B,
+clean product window (shot 122-deb-v49.png), SIGTERM
+ps-clean. No dpkg -i/sudo.

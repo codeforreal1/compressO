@@ -8,6 +8,40 @@ v8's additive `renderPdfPage` CLI message (below). Start with
 `progress.md` (per-directive morning reports v12-v25; the v19
 section is the audio-PTS production design doc).
 
+## v49 update (2026-12-10, supersedes v47/v48 shell lines)
+
+- **Product shell mode DONE (120/120b):**
+  `COMPRESSO_GPUI_PRODUCT=1` hides proof chrome (tab bar +
+  tray toggle, spike header, prep box); launches into Main
+  like ref-01 (dropzone, gear bottom-left). Default unset =
+  byte-identical spike (120b relaunch proves tabs back).
+  Window title "CompressO" via TitlebarOptions in product
+  mode only (wmctrl-verified). Gear->Settings reachable;
+  product-only "Back to Compress" row added (return path).
+- **Files picker live (121):** Import files -> real KDE
+  portal Open File dialog; multi-select dummy-video.mp4 +
+  dummy-image.png -> backend Inspected 2, live rows. Folder
+  pick was v48; file pick now proven too. Env fallback
+  remains labeled backup only.
+- **Deb v49 (122):** GPUI release 76,932,128B; backend reused
+  (sha d1dc2add..., src-tauri clean at HEAD fabc1dd); deb
+  114,902,428B (+17,828 vs v48), 58 entries, tool-bundle
+  refreshed. Extract-alone PRODUCT mode: self-spawn + argv
+  auto-import no-input + e2e 25202B, clean window, SIGTERM
+  ps-clean. NOT installed.
+- **Sweep #13:** gpui cargo test 5/5. Backend plain tests:
+  first run 3/5 (plain_host_resolves_dirs + constructors
+  FAILED — OnceLock first-wins plain-host race: a data-less
+  host installed by a sibling test wins, then lock-poison
+  cascades), rerun 5/5 EXIT 0. Flaky ordering race in the
+  v33-era host tests, NOT a v49 regression (no backend diff);
+  recommend PM note for test isolation (per-test host dirs /
+  serial install). INDEX 0-missing (194 after + 32 ref).
+- Supervised items unchanged: cutover, dpkg install,
+  schema/stash, real-audio unmute, ErrorBoundary upstream,
+  OfficeViewer bundling. Worker diff gpui-app + docs only;
+  PM handles commits/pushes on gpui-migration.
+
 ## v47 update (2026-12-10, supersedes v46 picker/single-instance lines)
 
 - **Portal picker DONE as documented gap (114):** Import

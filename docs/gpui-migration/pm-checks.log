@@ -123,3 +123,8 @@ PM CHECKS LOG — 5-minute light checks (user instruction 10:10). Formal audits 
 16:57 — light check: worker RUNNING (pid 831505, v48 item2 DONE 118-argv-auto no-input proven+single-instance intact; item3 GPUI release EXIT0, deb rebuild next), load 2.52
 16:59 — light check: worker RUNNING (pid 831505, v48 item3 extracted argv auto-import landed NO INPUT (Inspected 1); compress+119 in progress), load 1.01
 17:01 — light check: worker STOPPED (v48 complete verified) -> PM commits+pushes checkpoint, relaunches v49 product-shell immediately
+17:04 — light check: worker RUNNING (pid 850305, v49 item1 product shell coded+built EXIT0 (titlebar CompressO product-only); launching product-mode shot 120), load 0.75
+17:06 — light check: worker RUNNING (pid 850305, v49 item1 product back-button added; build EXIT0 but relaunch missed on relative path, retrying), load 0.50
+17:09 — light check: worker RUNNING (pid 850305, v49 items1-2 DONE (120 product shell clean gear+back; 121 files picker live Inspected 2); item3 deb in progress), load 0.84
+17:11 — light check: worker RUNNING (pid 850305, v49 item3 deb BUILD_EXIT0 114,902,428B; extracted product-mode argv auto-import + e2e 25202B proven, 122 captured), load 1.77
+17:13 — light check: worker STOPPED (v49 complete verified) -> PM commits+pushes checkpoint, relaunches v50 testflake/desktop immediately

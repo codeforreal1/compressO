@@ -7,7 +7,7 @@ file maps every screenshot to what it proves and collects the
 final accounting. Canonical logs: `progress.md` (morning reports
 v12-v21 + PTS design doc) and `pm-ledger.md` (timestamped attempts).
 
-## Screenshot map (`screens/after/`, 190 files at v48)
+## Screenshot map (`screens/after/`, 194 files at v49)
 
 | File(s) | Proves |
 |---|---|
@@ -357,3 +357,12 @@ with release numbers (build 12m31s, 71MB vs ~503MB debug).
 | 117-picker-live.png | Real portal FileChooser dialog ("Open Folder — Portal") after backend fix (unmask kde portal + user env DISPLAY/XDG_CURRENT_DESKTOP + portal restarts); pick of /tmp/opencode/portal-test delivered -> backend Inspected 3, rows shown |
 | 118-argv-auto.png | Argv auto-import with NO input (debug, fresh XDG): prep_ready-gated drain lands tiny1s row after tools-ready |
 | 119-deb-v48.png | Fresh deb extract-alone run: self-spawned backend, argv no-input import + compress 1/1 = 25202B saved, completed card |
+
+## v49 additions (2026-12-10, product shell + files picker + deb)
+
+| File(s) | Proves |
+|---|---|
+| 120-product-shell.png | Product shell mode (COMPRESSO_GPUI_PRODUCT=1): no proof tab bar/spike header/prep chrome, Main empty state like ref-01, gear bottom-left |
+| 120b-product-off.png | Default mode relaunch: proof tabs + spike header + tray toggle all back (default unchanged) |
+| 121-files-picker.png | Portal multi-file pick: Open File dialog -> dummy-video.mp4 + dummy-image.png -> Inspected 2, live probe rows |
+| 122-deb-v49.png | Fresh deb extract-alone product mode: self-spawn + argv auto-import, compress 1/1 25202B, completed card 36.39% smaller, clean window |

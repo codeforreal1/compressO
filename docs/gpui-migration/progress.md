@@ -3694,3 +3694,92 @@ Items 1-4 DONE. Remaining supervised items untouched:
 cutover approval, dpkg install, schema/stash, real-audio
 unmute, ErrorBoundary upstream, OfficeViewer bundling,
 Timeline/VideoPlayer partials.
+- 2026-12-10 17:03 — v49 item 1 start: env-gated product shell in gpui-app main.rs (tab bar/header/prep hidden only when COMPRESSO_GPUI_PRODUCT=1; window title via TitlebarOptions in product mode only).
+- 2026-12-10 17:07 — v49 item 1 done (120/120b): env-gated product shell clean, default byte-identical, gear+back proven. Next: item 2 files picker live proof (portal, multiple).
+- 2026-12-10 17:08 — v49 item 2 done (121-files-picker.png): portal multi-file pick live, Inspected 2. Next: item 3 deb refresh + product-mode extract e2e.
+- 2026-12-10 17:11 — v49 item 3 done (122-deb-v49.png): deb 114,902,428B, extract-alone product-mode self-spawn + argv auto-import + e2e 25202B, SIGTERM ps-clean. Next: sweep #13.
+
+## Report v49 — product shell + files picker + deb (2026-12-10)
+
+### 1. Product shell mode (120-product-shell.png, 120b-product-off.png)
+Env gate COMPRESSO_GPUI_PRODUCT=1 (OnceLock, accepts 1/true):
+render() hides the header tab-bar row (proof tabs +
+Tray queue toggle), the spike header label, and the prep
+box; launches into Main. Default unset is unchanged —
+120b relaunch shows all proof tabs/header/tray back.
+Window title: gpui-fast TitlebarOptions.title exists;
+product mode sets "CompressO" (X11 WID name verified
+"CompressO" during item 2), default keeps
+WindowOptions::default(). Gear (bottom-left) reaches
+Settings in product mode; proof exposed a return-path trap
+(no tab bar to leave Settings), fixed same-session with a
+product-only "Back to Compress" row (fix 1, verified
+round-trip in-shot). Backend diff: none (gpui-app only).
+Shot 120 vs ref-01: centered dropzone + gear, no spike
+chrome; in-screen statuses (import/bridge lines) remain —
+they are functional surface, not shell chrome.
+
+### 2. Files picker live (121-files-picker.png)
+On the product-mode Main empty state: Import files ->
+real xdg-desktop-portal KDE "Open File — Portal" dialog
+(current dir remembered as /tmp/opencode/portal-test from
+v48). Navigation (window-aware xdotool): breadcrumb
+opencode -> double-click media-test -> Ctrl-click
+dummy-video.mp4 + dummy-image.png -> Open. Backend log:
+"Inspected 2 file(s) (0 unsupported, 0 unreadable)";
+UI rows show live probe data (mp4 3.5MB 00:10.00 1280x720;
+png 84KB 1280x720) + status "bridge inspect ok: 2 file(s)
+probed live". Multi-file portal pick proven (v48 proved
+folder pick). Picker 60s timeout was nearly hit during
+navigation (one xdotool syntax slip recovered instantly);
+env fallback NOT used (COMPRESSO_IMPORT_PATHS unset).
+
+### 3. Deb refresh (122-deb-v49.png)
+GPUI release rebuilt from gpui-app cwd EXIT 0
+(76,932,128B; v48 76,914,928, +17,200 product shell).
+Backend release REUSED with evidence: sha256
+d1dc2add7becbc1a3baf... identical to v48 payload,
+git status --porcelain -- src-tauri = 0 lines (HEAD
+fabc1dd, PM-committed v48). Tool-bundle refreshed from
+repo into usr/lib/CompressO/tool-bundle. Deb
+/tmp/opencode/compresso-gpui_0.1.0_amd64.deb =
+114,902,428B (v48 114,884,600; +17,828), 58 entries,
+Installed-Size recomputed. Extract clean
+/tmp/opencode/compresso-gpui-extract-v49/; launched
+ALONE with COMPRESSO_GPUI_PRODUCT=1 + argv
+/tmp/opencode/vf/tiny1s.mp4, fresh XDG, env DISPLAY=:0
+XDG_RUNTIME_DIR=/run/user/1000 XDG_CURRENT_DESKTOP=KDE:
+self-spawned extracted backend (child pid, ppid=GPUI),
+NO-INPUT argv auto-import (Inspected 1, row landed in
+clean product window), Process -> Completed 1/1,
+compressO-tiny1s (5).mp4 25202B saved, card 36.39%
+smaller (shot 122). SIGTERM -> backend reaped,
+ps-clean verified. No dpkg -i/sudo.
+
+### 4. Consolidation sweep #13
+gpui cargo test 5/5 EXIT 0. Backend cargo gc test plain:
+FIRST run 3/5 — plain_host_resolves_dirs_without_tauri
+FAILED ("data dir resolved" expect at host.rs:411) and
+plain_constructors_work_without_tauri FAILED
+(PoisonError at host.rs:459, cascade from the first
+panic holding HOST_TEST_LOCK). Root cause: plain-host
+OnceLock is first-wins process-global; a sibling test
+installing a data-less host first makes app_data_dir()
+return None. RERUN: 5/5 EXIT 0 — ordering flake in the
+v33-era host tests, not a v49 regression (backend diff
+vs HEAD = none in v49; HEAD fabc1dd is PM's v48 commit).
+Logged for PM: test-isolation improvement recommended
+(per-test host or serial install); worker made NO backend
+change per directive. INDEX: v49 section (120/120b/121/
+122), header 194; integrity script 0 missing (194 after
++ 32 before-real). HANDOVER v49 block; PACKAGING.md v49
+addendum. Backend diff vs HEAD: none by worker (gpui-app
++ docs only); PM handles commits/pushes.
+
+### Stop state
+Items 1-4 DONE. Remaining supervised items untouched:
+cutover approval, dpkg install, schema/stash, real-audio
+unmute, ErrorBoundary upstream, OfficeViewer bundling,
+Timeline/VideoPlayer partials. Session processes stopped
+(ps-clean verified item 3; sweep processes exited),
+portal services left ACTIVE per v48 fix, user mcp alive.

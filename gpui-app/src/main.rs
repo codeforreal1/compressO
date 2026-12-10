@@ -89,6 +89,20 @@ impl Screen {
     }
 }
 
+/// v49 product shell mode: COMPRESSO_GPUI_PRODUCT=1 hides the
+/// proof chrome (tab bar + tray toggle, spike header label,
+/// prep box) launching straight into the Main screen. Env
+/// unset (default) = unchanged spike behavior.
+pub fn product_mode() -> bool {
+    static PRODUCT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *PRODUCT.get_or_init(|| {
+        matches!(
+            std::env::var("COMPRESSO_GPUI_PRODUCT").as_deref().map(str::trim),
+            Ok("1") | Ok("true") | Ok("TRUE")
+        )
+    })
+}
+
 /// Simulated compression state machine (v2 item 1). Transitions are driven
 /// by buttons (Compress → running; Pause/Resume toggle; Tick advances;
 /// at 100% → completed). No timer/process: dummy data only.
@@ -2157,8 +2171,8 @@ impl Render for AppView {
             .flex()
             .flex_col()
             .bg(gpui_kit::component::Theme::global(cx).colors.background)
-            .child(
-                div()
+            .when(!product_mode(), |d| {
+                d.child(div()
                     .flex()
                     .flex_row()
                     .items_center()
@@ -2188,14 +2202,19 @@ impl Render for AppView {
                                 cx.notify();
                             })),
                     ),
-            )
+                )
+            })
             .child(
                 div()
                     .flex_1()
                     .min_h_0()
                     .p(px(theme::PAD_OUTER))
-                    .child(Label::new("CompressO — GPUI migration spike (dummy data, no backend)"))
-                    .when(self.prep_known && !self.prep_ready, |d| {
+                    .when(!product_mode(), |d| {
+                        d.child(Label::new(
+                            "CompressO — GPUI migration spike (dummy data, no backend)",
+                        ))
+                    })
+                    .when(self.prep_known && !self.prep_ready && !product_mode(), |d| {
                         // v44 Preparation surface: hello tools
                         // phase/progress while setup runs; clears
                         // on ready. Non-blocking: other tabs stay
@@ -2239,6 +2258,19 @@ impl Render for AppView {
                                                 .bg(gpui_kit::hsla(0.08, 0.9, 0.5, 1.0)),
                                         ),
                                 ),
+                        )
+                    })
+                    // v49 product mode: tab bar hidden, so non-Main
+                    // screens (Settings via gear) need a way back.
+                    // Default mode unchanged (no back row).
+                    .when(product_mode() && self.screen != Screen::Main, |d| {
+                        d.child(
+                            Button::new("product-back")
+                                .label("← Back to Compress")
+                                .on_click(cx.listener(|this, _e, _w, cx| {
+                                    this.screen = Screen::Main;
+                                    cx.notify();
+                                })),
                         )
                     })
                     .child(body));
@@ -2380,7 +2412,15 @@ fn main() {
             cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
             // gpui-kit 0.13 open_window returns Task<Result<..>> (lib.rs);
             // detach_and_log_err is the documented pattern (component example).
-            gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+            // v49: sane window title in product mode only; the
+            // default spike path keeps WindowOptions::default().
+            let mut window_options = WindowOptions::default();
+            if product_mode() {
+                if let Some(tb) = window_options.titlebar.as_mut() {
+                    tb.title = Some("CompressO".into());
+                }
+            }
+            gpui_kit::open_window(window_options, cx, |window, cx| {
                 let view = cx.new(|cx| AppView::new(window, cx, single_rx));
                 view.update(cx, |v, cx| v.start_stream_timer(cx));
                 cx.new(|cx| Root::new(view, window, cx))
