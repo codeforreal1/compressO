@@ -69,8 +69,8 @@ impl SettingsPageId {
             Self::Output => "Output",
             Self::Presets => "Presets",
             Self::DropZone => "Drop Zone",
-            Self::WatchedFolders => "Watched Folders",
-            Self::CommandLine => "Command Line",
+            Self::WatchedFolders => "Watch Folder",
+            Self::CommandLine => "CLI & AI Agents",
             Self::History => "History",
             Self::About => "About",
             Self::Credits => "Credits",
@@ -172,7 +172,7 @@ impl Default for SettingsState {
             language: "en".into(),
             theme_pref: ThemePreference::Dark,
             accent_rgb: DEFAULT_PRIMARY_RGB,
-            tinted_window: true,
+            tinted_window: false,
             tint_opacity: 75.0,
             show_menu_bar_icon: true,
             open_at_login: false,
@@ -322,7 +322,7 @@ fn settings_section(
 
     div()
         .w_full()
-        .mb(px(32.0))
+        .mb(px(44.0))
         .flex()
         .flex_col()
         .child(heading)
@@ -453,7 +453,7 @@ impl RenderOnce for SettingsDialog {
                         .px(px(12.0))
                         .text_size(px(13.0))
                         .text_color(muted)
-                        .child("No matching settings"),
+                        .child("No settings found."),
                 );
             } else {
                 for (i, entry) in matches.into_iter().enumerate() {
@@ -489,7 +489,7 @@ impl RenderOnce for SettingsDialog {
         } else {
             let groups: [(&'static str, &[SettingsPageId]); 2] = [
                 ("Settings", SettingsPageId::SETTINGS_GROUP),
-                ("App", SettingsPageId::APP_GROUP),
+                ("CompressO", SettingsPageId::APP_GROUP),
             ];
             for (g_idx, (group_title, pages)) in groups.into_iter().enumerate() {
                 let mut group_el = div()
@@ -566,7 +566,7 @@ impl RenderOnce for SettingsDialog {
         }
 
         let sidebar = div()
-            .w(px(236.0))
+            .w(px(240.0))
             .h_full()
             .flex_shrink_0()
             .border_r_1()
@@ -596,26 +596,33 @@ impl RenderOnce for SettingsDialog {
         // Right page content
         let page_content = self.render_page(st.page, &st, &tokens, template_input);
 
+        let vp = window.viewport_size();
+        let modal_w = (f32::from(vp.width) * 0.90).min(1000.0).max(640.0);
+        let modal_h = (f32::from(vp.height) * 0.85).min(720.0).max(480.0);
+
         let st_close = self.state.clone();
         let body = div()
             .w_full()
-            .h(px(640.0))
+            .h(px(modal_h))
             .flex()
             .flex_row()
+            .overflow_hidden()
             .child(sidebar)
             .child(
                 div()
                     .id("settings-page-scroll")
                     .flex_1()
+                    .min_w(px(0.0))
                     .h_full()
                     .overflow_y_scroll()
-                    .px(px(36.0))
-                    .py(px(32.0))
-                    .child(page_content),
+                    .overflow_x_hidden()
+                    .px(px(40.0))
+                    .py(px(36.0))
+                    .child(div().w_full().min_w(px(0.0)).child(page_content)),
             );
 
         Modal::new("compresso-settings-modal", true)
-            .max_width(920.0)
+            .max_width(modal_w)
             .motion(ModalMotion::BottomToTop)
             .on_close(move |_w, cx| {
                 st_close.update(cx, |s, cx| {
@@ -671,10 +678,10 @@ impl SettingsDialog {
         let mut appearance_rows = vec![
             settings_row(
                 "Language",
-                "Interface language (16 offline locales bundled)",
+                "The language of the app.",
                 false,
                 tokens,
-                div().w(px(190.0)).child(
+                div().w(px(200.0)).child(
                     Select::new(
                         "set-gen-lang",
                         vec![
@@ -698,7 +705,7 @@ impl SettingsDialog {
             ),
             settings_row(
                 "Theme",
-                "Switch between System, Light, and Dark appearance",
+                "Follow the system, or always use light or dark.",
                 false,
                 tokens,
                 ThemeSwitcher::new("set-gen-theme", st.theme_pref).on_change(move |pref, w, cx| {
@@ -722,7 +729,7 @@ impl SettingsDialog {
             ),
             settings_row(
                 "Accent color",
-                "Primary highlight color across buttons, switches, and progress indicators",
+                "Color used for buttons, highlights and progress.",
                 false,
                 tokens,
                 ColorPicker::new("set-gen-accent", st.accent_rgb).on_change(move |rgb_v, w, cx| {
@@ -738,7 +745,7 @@ impl SettingsDialog {
             ),
             settings_row(
                 "Tinted window",
-                "Use native macOS vibrancy behind the window",
+                "Let the desktop show softly through the window background.",
                 false,
                 tokens,
                 Switch::new("set-gen-tint")
@@ -755,10 +762,10 @@ impl SettingsDialog {
         if st.tinted_window {
             appearance_rows.push(settings_row(
                 "Tint opacity",
-                "Controls how opaque the frosted background appears",
+                "How much of the desktop shows through. Lower values show more of it.",
                 true,
                 tokens,
-                div().w(px(210.0)).child(
+                div().w(px(220.0)).child(
                     Slider::new("set-gen-tint-op")
                         .min(30.0)
                         .max(100.0)
@@ -776,7 +783,7 @@ impl SettingsDialog {
 
         let mut startup_rows = vec![settings_row(
             "Open at login",
-            "Start CompressO automatically when you log in to macOS",
+            "Open CompressO automatically when you log in to your computer.",
             false,
             tokens,
             Switch::new("set-gen-login")
@@ -790,8 +797,8 @@ impl SettingsDialog {
         )];
         if st.open_at_login {
             startup_rows.push(settings_row(
-                "Open in menu bar only",
-                "Keep the main window hidden at login until needed",
+                "Open in the menu bar only",
+                "Do not show the main window when opened at login. Media can still be compressed from the menu bar.",
                 true,
                 tokens,
                 Switch::new("set-gen-login-tray")
@@ -806,8 +813,8 @@ impl SettingsDialog {
         }
 
         let mut perf_rows = vec![settings_row(
-            "Hardware acceleration",
-            "Use Apple VideoToolbox for faster H.264 / HEVC video encoding",
+            "Use hardware acceleration",
+            "Compress videos faster with hardware acceleration (Files can be slightly larger)",
             false,
             tokens,
             Switch::new("set-gen-hw")
@@ -821,8 +828,8 @@ impl SettingsDialog {
         )];
         if st.hardware_acceleration {
             perf_rows.push(settings_row(
-                "Retry target size on CPU",
-                "Fall back to software x264/x265 if hardware bitrate overshoots target size",
+                "Reach target sizes without acceleration",
+                "Applies only to Target Size. When a video misses its target size, it is compressed again without hardware acceleration, which is slower but closer to the size.",
                 true,
                 tokens,
                 Switch::new("set-gen-retry-cpu")
@@ -836,11 +843,11 @@ impl SettingsDialog {
             ));
         }
         perf_rows.push(settings_row(
-            "CPU thread limit",
-            "Limit how many CPU cores FFmpeg can use concurrently",
+            "Maximum CPU cores",
+            "Limits how many CPU cores FFmpeg uses when encoding on the CPU. All cores are used by default.",
             false,
             tokens,
-            div().w(px(210.0)).child(
+            div().w(px(220.0)).child(
                 Slider::new("set-gen-cpu")
                     .min(1.0)
                     .max(12.0)
@@ -857,7 +864,7 @@ impl SettingsDialog {
 
         let mut sleep_rows = vec![settings_row(
             "Prevent sleep while compressing",
-            "Keep your Mac awake until active compression queues finish",
+            "Keep the computer awake until the compression is done. The screen can still turn off. Closing the lid still puts it to sleep.",
             false,
             tokens,
             Switch::new("set-gen-sleep")
@@ -871,8 +878,8 @@ impl SettingsDialog {
         )];
         if st.prevent_sleep {
             sleep_rows.push(settings_row(
-                "Keep screen on",
-                "Also prevent the display from dimming during compression",
+                "Keep the screen on",
+                "Also keep the screen from turning off while compressing.",
                 true,
                 tokens,
                 Switch::new("set-gen-screen")
@@ -891,12 +898,12 @@ impl SettingsDialog {
             .flex_col()
             .child(settings_section("Appearance", None, tokens, appearance_rows))
             .child(settings_section(
-                "Menu Bar",
+                "Menu bar",
                 None,
                 tokens,
                 vec![settings_row(
                     "Show menu bar icon",
-                    "Keep the CompressO drop zone accessible from the macOS menu bar",
+                    "Show the CompressO icon, the compression progress and the drop zone in the menu bar.",
                     false,
                     tokens,
                     Switch::new("set-gen-tray")
@@ -913,13 +920,13 @@ impl SettingsDialog {
             .child(settings_section("Performance", None, tokens, perf_rows))
             .child(settings_section("Sleep", None, tokens, sleep_rows))
             .child(settings_section(
-                "Sound & Waveforms",
+                "Audio & Sound",
                 None,
                 tokens,
                 vec![
                     settings_row(
                         "Audio waveforms",
-                        "Render cached audio waveforms on the timeline and audio player",
+                        "Show animated audio previews and waveforms on audio and video timelines.",
                         false,
                         tokens,
                         Switch::new("set-gen-wave")
@@ -933,7 +940,7 @@ impl SettingsDialog {
                     ),
                     settings_row(
                         "Completion sound",
-                        "Play a subtle chime when compression finishes",
+                        "Play a sound when a compression completes.",
                         false,
                         tokens,
                         Switch::new("set-gen-sound")
@@ -953,13 +960,13 @@ impl SettingsDialog {
                 tokens,
                 vec![settings_row(
                     "Log files",
-                    "Reveal CompressO diagnostic logs in Finder",
+                    "A record of what the app did, which helps find the cause of a problem. Include them when reporting one. They contain the names of the files you compressed.",
                     false,
                     tokens,
                     Button::new("set-gen-logs")
                         .size(ButtonSize::Sm)
                         .variant(ButtonVariant::Flat)
-                        .label("Show Logs"),
+                        .label("Show log files"),
                 )],
             ))
             .into_any_element()
@@ -1015,15 +1022,15 @@ impl SettingsDialog {
             .flex_col()
             .child(settings_section(
                 "Saving",
-                Some("applies to the Standard preset"),
+                Some("These apply to the Standard preset only."),
                 tokens,
                 vec![
                     settings_row(
                         "Save location",
-                        "Choose where compressed outputs are written automatically",
+                        "Save automatically next to the original file, in the same folder.",
                         false,
                         tokens,
-                        div().w(px(210.0)).child(
+                        div().w(px(220.0)).child(
                             Select::new(
                                 "set-out-loc",
                                 vec![
@@ -1042,18 +1049,18 @@ impl SettingsDialog {
                         ),
                     ),
                     settings_row(
-                        "File name template",
-                        "Supports {name}, {preset}, and {date} tokens",
+                        "File naming",
+                        "Template for saved file names using tokens like {name}, {date}, {time}, or {preset}. Leave empty to keep the original names.",
                         false,
                         tokens,
                         div()
-                            .w(px(220.0))
+                            .w(px(240.0))
                             .child(TextInput::new("set-out-tpl", template_input)),
                     ),
                 ],
             ))
             .child(settings_section(
-                "Saved Files",
+                "Saved files",
                 None,
                 tokens,
                 vec![
@@ -1126,9 +1133,9 @@ impl SettingsDialog {
                         .start_content(AnimatedLabel::new(
                             "set-out-clear-lbl",
                             if st.confirm_clear_cache {
-                                "Confirm Clear Cache"
+                                "Clear now"
                             } else {
-                                "Clear Cache"
+                                "Clear cache"
                             },
                         ))
                         .on_click(move |_ev, _w, cx| {
