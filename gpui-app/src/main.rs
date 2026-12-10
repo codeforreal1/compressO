@@ -91,16 +91,33 @@ impl Screen {
 
 /// v49 product shell mode: COMPRESSO_GPUI_PRODUCT=1 hides the
 /// proof chrome (tab bar + tray toggle, spike header label,
-/// prep box) launching straight into the Main screen. Env
-/// unset (default) = unchanged spike behavior.
+/// prep box) launching straight into the Main screen.
+///
+/// v56 packaged-layout default: an explicit env value always
+/// wins ("1"/"true" = product, "0"/"false" = spike). With the
+/// env unset, the mode defaults by exe layout: product when
+/// the exe sits in the packaged layout (a sibling `compressO`
+/// backend next to current_exe — the v41+ deb layout, where
+/// the .desktop Exec also sets the env), spike otherwise.
+/// Dev runs (target/debug, no sibling backend) are unchanged.
 pub fn product_mode() -> bool {
     static PRODUCT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *PRODUCT.get_or_init(|| {
-        matches!(
-            std::env::var("COMPRESSO_GPUI_PRODUCT").as_deref().map(str::trim),
-            Ok("1") | Ok("true") | Ok("TRUE")
-        )
+        match std::env::var("COMPRESSO_GPUI_PRODUCT").as_deref().map(str::trim) {
+            Ok("1") | Ok("true") | Ok("TRUE") => true,
+            Ok("0") | Ok("false") | Ok("FALSE") => false,
+            _ => packaged_layout(),
+        }
     })
+}
+
+/// Packaged layout = backend sibling `compressO` next to the exe.
+fn packaged_layout() -> bool {
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|d| d.join("compressO")))
+        .map(|p| p.is_file())
+        .unwrap_or(false)
 }
 
 /// v55 window-close true-exit: gpui-fast 0.1.22's loop keeps

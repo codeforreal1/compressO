@@ -258,3 +258,19 @@ Extract alone (/tmp/opencode/compresso-gpui-extract-v55):
 Exec e2e 25202B + window-close exit proven in extracted run
 (876ms nested decoration, 1282ms :0 watchdog-destroy).
 Still NOT installed (no dpkg -i/sudo).
+
+## v56 addendum — product-mode default by layout
+
+`product_mode()` (gpui-app/src/main.rs): explicit
+`COMPRESSO_GPUI_PRODUCT` wins (`1/true` product, `0/false`
+spike). Env unset -> product iff a sibling `compressO`
+backend sits next to `current_exe` (this deb layout:
+`usr/bin/compresso-gpui` + `usr/bin/compressO`), else spike.
+So the extracted binary launched directly (no .desktop/env)
+opens in clean product mode; dev `target/debug` runs stay
+spike. Deb v56: 114,943,752B (backend reused a1d77679...,
+gpui release bb52d59c...), extract-alone Exec e2e + close-exit
+1283ms proven (shots 138-140). Acceptance findings: tray
+popover unreachable in product mode (toggle in spike-only
+header row); gear only in empty state (Ctrl+, reaches
+Settings). Still NOT installed.

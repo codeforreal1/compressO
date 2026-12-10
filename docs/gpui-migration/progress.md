@@ -4301,3 +4301,83 @@ cutover approval, dpkg install, schema/stash, real-audio
 unmute, ErrorBoundary upstream, OfficeViewer bundling,
 Timeline/VideoPlayer partials. Counts FULL 50/54,
 PARTIAL 3, PLACEHOLDER 1.
+- 2026-12-10 18:41 — v56 item 1 start: packaged-layout product default in product_mode() (env wins; unset -> sibling compressO = product). Dev target/debug verified no sibling compressO (spike unchanged).
+- 2026-12-10 18:45 — v56 item 1 done (138/138b/138c): packaged-layout product default + env override wins; 3-way matrix PASS. Deb v56 114,943,752B (backend reused). Next: item 2 acceptance pass.
+- 2026-12-10 18:47 — v56 item 2 done-with-findings (139-acceptance.png): Exec launch/auto-import/autostart-isolated/Back/Process 1/1 completed card all PASS in product mode. Findings: tray popover has no product opener; gear only in empty state (Ctrl+, works). Next: item 3 deb close-exit proof.
+- 2026-12-10 18:48 — v56 item 3 done (140-deb-v56.png): extract-alone Exec e2e 1/1 + destroy-path close exit 1283ms, backend reaped, state saved. Next: sweep #20.
+
+## Report v56 — packaged product default + acceptance (2026-12-10)
+
+### 1. Packaged product default (138/138b/138c)
+product_mode() rewritten (gpui-app/src/main.rs only): explicit
+COMPRESSO_GPUI_PRODUCT wins (1/true -> product, 0/false ->
+spike); env unset -> packaged_layout() = sibling `compressO`
+next to current_exe exists -> product, else spike. Debug and
+release builds EXIT 0 (release sha bb52d59c...). Deb rebuilt
+to carry it (see item 3). Proof matrix PASS: (a) extracted
+binary env-unset -> clean product window, no proof tabs/
+header, self-spawned backend (138-default-product.png);
+(b) extracted + COMPRESSO_GPUI_PRODUCT=0 -> spike tabs +
+Tray queue toggle + spike header back (138b); (c) dev
+target/debug binary env-unset -> spike unchanged incl. prep
+box (138c; dev backend spawn fallback via repo debug binary).
+Rule + override documented in HANDOVER v56 block + PACKAGING.
+
+### 2. Product-mode acceptance (139-acceptance.png)
+One continuous run on the extracted deb binary via .desktop
+Exec semantics (COMPRESSO_GPUI_PRODUCT=1 + tiny1s argv),
+fresh isolated XDG_DATA_HOME/XDG_CONFIG_HOME:
+- Launch/auto-import PASS: backend log "Inspected 1 file(s)",
+  UI "bridge inspect ok" with live thumbnail.
+- Tray popover FINDING: unreachable in product mode. The
+  toggle button sits inside the `.when(!product_mode())`
+  header row (main.rs:2404, button :2414); the popover
+  overlay renderer (main.rs:2510+) exists but has no opener
+  in product mode, and no shortcut exists. Clicking the
+  spike-mode toggle spot (top-right) was a no-op (evidence
+  shot /tmp/opencode/v56acc-2-tray.png). Pause/Resume and
+  the Queue screen are therefore not exercisable in product
+  mode today. Logged exactly; mode was NOT switched to hide it.
+- Settings PASS (via shortcut): gear-spot click in populated
+  product Main was a no-op — FINDING 2: main-gear exists only
+  in empty_state (screens.rs:625), batch/single views have no
+  gear. The documented Ctrl+, shortcut (root handler,
+  ungated) opened Settings; autostart toggle ON created
+  $XDG_CONFIG_HOME/autostart/compresso-gpui.desktop in the
+  isolated config (Exec = extracted binary path, verified by
+  cat). "← Back to Compress" row returned to Main.
+- Process PASS: 1/1 saved /tmp/opencode/out/
+  compressO-tiny1s (11).mp4 25202B, backend "Completed job
+  ... 1 done", completed card "36.39% smaller / Saved" (139).
+
+### 3. Deb refresh through v56 (140-deb-v56.png)
+GPUI release rebuilt (bb52d59c); backend non-test code
+unchanged vs HEAD 1da8144 -> reused (sha a1d77679 identical
+to v55). Deb: /tmp/opencode/compresso-gpui_0.1.0_amd64.deb
+114,943,752B (v55 114,951,860; -8,108), 59 entries; extract
+alone to clean /tmp/opencode/compresso-gpui-extract-v56b.
+Exec launch (product env + tiny1s argv): self-spawned
+backend (pid 965556), auto-import inspected, Process 1/1 =
+compressO-tiny1s (12).mp4 25202B saved (140). Close-exit on
+:0 via xdotool windowclose destroy path (v55 watchdog):
+"watchdog saw own windows gone" -> cleanup -> backend SIGTERM
+reaped -> window-state.json saved; exit 1283ms (<=5s),
+ps-clean. No dpkg -i/sudo.
+
+### 4. Consolidation sweep #20
+gpui cargo test 5/5; backend cargo gc test plain 5/5. INDEX:
+v56 section (138/138b/138c/139/140), header 213; integrity
+0 missing (213 after + 32 before-real). HANDOVER v56 block;
+PACKAGING v56 addendum. Backend diff vs HEAD (1da8144):
+src-tauri/src = NONE. Worker diff = gpui-app/src/main.rs
+(product default) + docs/screens (138-140); PM-side logs
+(overnight-opencode-v56.log, pm-checks.log) also dirty in
+tree, not worker changes. Commits/pushes PM's.
+
+### Stop state
+Items 1-4 DONE (item 2 with two logged product-mode findings:
+tray popover unreachable; gear empty-state-only). Supervised
+items untouched: cutover approval, dpkg install, schema/stash,
+real-audio unmute, ErrorBoundary upstream, OfficeViewer
+bundling, Timeline/VideoPlayer partials. Session processes
+stopped/ps-clean; user mcp untouched.

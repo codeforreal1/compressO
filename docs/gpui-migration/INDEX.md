@@ -7,7 +7,7 @@ file maps every screenshot to what it proves and collects the
 final accounting. Canonical logs: `progress.md` (morning reports
 v12-v21 + PTS design doc) and `pm-ledger.md` (timestamped attempts).
 
-## Screenshot map (`screens/after/`, 208 files at v55)
+## Screenshot map (`screens/after/`, 213 files at v56)
 
 | File(s) | Proves |
 |---|---|
@@ -411,3 +411,13 @@ with release numbers (build 12m31s, 71MB vs ~503MB debug).
 |---|---|
 | 136-close-exit.png | Nested :99 pre-close state (kwin "CompressO" titlebar; Xvfb llvmpipe content renders black — timing/ps/log are the evidence). Decoration close -> exit 874ms, backend reaped, window-state saved; destroy path (xdotool) -> watchdog exit 1278ms |
 | 137-deb-v55.png | Fresh deb extract Exec on :0: self-spawned extracted backend, tiny1s argv auto-import, Process -> compressO-tiny1s (10).mp4 25202B saved; close-exit in extracted run proven on :99 (876ms) and :0 watchdog (1282ms) |
+
+## v56 additions (2026-12-10, packaged product default + acceptance)
+
+| File(s) | Proves |
+|---|---|
+| 138-default-product.png | Packaged-layout default: extracted binary env-unset -> clean product window (no proof tabs/header), self-spawned backend |
+| 138b-default-spike-override.png | Override: extracted + COMPRESSO_GPUI_PRODUCT=0 -> spike tabs + Tray queue toggle + spike header back |
+| 138c-default-dev-spike.png | Dev default: target/debug binary env-unset -> spike unchanged (tabs, prep box) |
+| 139-acceptance.png | Product acceptance completed state: Exec launch, argv auto-import, Ctrl+, Settings autostart-ON (isolated config), Back, Process 1/1 saved 25202B completed card. Tray popover + populated-gear findings in Report v56 |
+| 140-deb-v56.png | Deb v56 (114,943,752B) extract-alone Exec e2e 1/1 25202B; close-exit destroy path 1283ms ps-clean (log) |

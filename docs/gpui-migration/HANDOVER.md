@@ -8,6 +8,43 @@ v8's additive `renderPdfPage` CLI message (below). Start with
 `progress.md` (per-directive morning reports v12-v25; the v19
 section is the audio-PTS production design doc).
 
+## v56 update (2026-12-10, supersedes v55 deb lines)
+
+- **Packaged product default DONE (138/138b/138c):**
+  `product_mode()` rule now: explicit env wins
+  (`COMPRESSO_GPUI_PRODUCT=1/true` product, `0/false` spike);
+  env unset -> product iff exe is in packaged layout (sibling
+  `compressO` backend next to current_exe), else spike.
+  Matrix: (a) extracted env-unset -> clean product window;
+  (b) extracted + `=0` -> spike chrome back; (c) dev
+  target/debug env-unset -> spike unchanged. Direct binary
+  launch from the packaged layout now lands in product mode
+  without the .desktop env.
+- **Product acceptance (139) with 2 findings:** one continuous
+  product run (Exec env+tiny1s argv): auto-import live,
+  Settings via Ctrl+, -> autostart ON in isolated
+  XDG_CONFIG (file created w/ extracted Exec), Back row,
+  Process 1/1 saved 25202B completed card — all PASS.
+  FINDINGS: (1) tray queue popover has NO opener in product
+  mode (toggle inside the `!product_mode()` header row,
+  main.rs:2404; popover renderer exists but unreachable;
+  Pause/Resume + Queue screen unreachable in product today);
+  (2) gear exists only in empty_state (screens.rs:625) —
+  populated product Main has no gear (Ctrl+, works).
+  Neither was hidden by a mid-run mode switch.
+- **Deb v56 (140):** 114,943,752B (v55 114,951,860), backend
+  reused (sha a1d77679, src clean vs HEAD), gpui release
+  bb52d59c. Extract-alone Exec e2e 1/1; destroy-path
+  close-exit 1283ms, backend reaped, state saved, ps-clean.
+  NOT installed.
+- **Sweep #20:** gpui test 5/5; backend plain 5/5; INDEX
+  0-missing (213 after + 32 before-real). Backend diff vs
+  HEAD: none (gpui-app main.rs + docs only).
+- Supervised items unchanged: cutover approval, dpkg install,
+  schema/stash, real-audio unmute, ErrorBoundary upstream,
+  OfficeViewer bundling, Timeline/VideoPlayer partials.
+  Commits/pushes are PM's.
+
 ## v54 update (2026-12-10, supersedes v53 updater/close lines)
 
 - **Updater wired (134):** About "Check for updates" now runs
