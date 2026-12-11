@@ -558,6 +558,20 @@ impl RenderOnce for SettingsDialog {
             cx,
             |window, cx| InputState::new(window, cx).placeholder("Search by name, folder or preset"),
         );
+        let preset_std_input = window.use_keyed_state(
+            ElementId::Name("settings-preset-std-name".into()),
+            cx,
+            |window, cx| InputState::new(window, cx).default_value("Standard"),
+        );
+        let preset_custom_input = window.use_keyed_state(
+            ElementId::Name("settings-preset-custom-name".into()),
+            cx,
+            |window, cx| {
+                InputState::new(window, cx)
+                    .placeholder("Preset name")
+                    .default_value("Fast Web 1080p")
+            },
+        );
 
         let search_query = search_input.read(cx).value().to_string();
         let query_trimmed = search_query.trim().to_ascii_lowercase();
@@ -869,8 +883,15 @@ impl RenderOnce for SettingsDialog {
             );
 
         // Right page content
-        let page_content =
-            self.render_page(st.page, &st, &tokens, template_input, history_search_input);
+        let page_content = self.render_page(
+            st.page,
+            &st,
+            &tokens,
+            template_input,
+            history_search_input,
+            preset_std_input,
+            preset_custom_input,
+        );
 
         let vp = window.viewport_size();
         let modal_w = (f32::from(vp.width) * 0.90).min(1000.0).max(640.0);
@@ -919,11 +940,15 @@ impl SettingsDialog {
         tokens: &ThemeTokens,
         template_input: Entity<InputState>,
         history_search_input: Entity<InputState>,
+        preset_std_input: Entity<InputState>,
+        preset_custom_input: Entity<InputState>,
     ) -> AnyElement {
         match page {
             SettingsPageId::General => self.render_general(st, tokens),
             SettingsPageId::Output => self.render_output(st, tokens, template_input),
-            SettingsPageId::Presets => self.render_presets(st, tokens),
+            SettingsPageId::Presets => {
+                self.render_presets(st, tokens, preset_std_input, preset_custom_input)
+            }
             SettingsPageId::DropZone => self.render_drop_zone(st, tokens),
             SettingsPageId::WatchedFolders => self.render_watched_folders(st, tokens),
             SettingsPageId::CommandLine => self.render_command_line(st, tokens),
@@ -1496,12 +1521,17 @@ impl SettingsDialog {
             .into_any_element()
     }
 
-    fn render_presets(&self, st: &SettingsState, tokens: &ThemeTokens) -> AnyElement {
+    fn render_presets(
+        &self,
+        st: &SettingsState,
+        tokens: &ThemeTokens,
+        preset_std_input: Entity<InputState>,
+        preset_custom_input: Entity<InputState>,
+    ) -> AnyElement {
         let fg = tokens.foreground();
         let muted = tokens.muted_foreground();
         let primary = tokens.primary();
         let danger = tokens.danger();
-        let border = tokens.border();
         let s_tab = self.state.clone();
         let s_go_out = self.state.clone();
 
@@ -1533,7 +1563,8 @@ impl SettingsDialog {
                 Button::new("set-new-contract")
                     .size(ButtonSize::Sm)
                     .variant(ButtonVariant::Flat)
-                    .label("+ New from contract"),
+                    .start_content(CompressoIcon::new(CompressoIconName::Plus).size(15.0).color(fg))
+                    .label("New from contract"),
             );
 
         let action_icons = |is_default: bool| {
@@ -1575,17 +1606,8 @@ impl SettingsDialog {
                     .justify_between()
                     .child(
                         div()
-                            .w(px(220.0))
-                            .h(px(32.0))
-                            .px(px(10.0))
-                            .rounded(px(8.0))
-                            .border_1()
-                            .border_color(border)
-                            .flex()
-                            .items_center()
-                            .text_size(px(13.0))
-                            .text_color(fg)
-                            .child("Standard"),
+                            .w(px(260.0))
+                            .child(TextInput::new("set-preset-name-std", preset_std_input).disabled(true)),
                     )
                     .child(action_icons(true)),
             )
@@ -1629,17 +1651,8 @@ impl SettingsDialog {
                     .justify_between()
                     .child(
                         div()
-                            .w(px(220.0))
-                            .h(px(32.0))
-                            .px(px(10.0))
-                            .rounded(px(8.0))
-                            .border_1()
-                            .border_color(border)
-                            .flex()
-                            .items_center()
-                            .text_size(px(13.0))
-                            .text_color(fg)
-                            .child("Fast Web 1080p"),
+                            .w(px(260.0))
+                            .child(TextInput::new("set-preset-name-custom", preset_custom_input)),
                     )
                     .child(action_icons(false)),
             )
