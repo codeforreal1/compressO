@@ -7,10 +7,10 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-#[cfg(debug_assertions)]
-pub const APP_IDENTIFIER: &str = "com.compresso.dev";
-#[cfg(not(debug_assertions))]
+#[cfg(compresso_release)]
 pub const APP_IDENTIFIER: &str = "com.compresso.app";
+#[cfg(not(compresso_release))]
+pub const APP_IDENTIFIER: &str = "com.compresso.dev";
 
 /// User home directory (`$HOME` on Unix, `%USERPROFILE%` on Windows).
 pub fn home_dir() -> Option<PathBuf> {
@@ -236,4 +236,17 @@ pub fn cpu_thread_count() -> usize {
         .map(|n| n.get())
         .unwrap_or(4)
         .max(1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn identifier_matches_profile() {
+        #[cfg(compresso_release)]
+        assert_eq!(APP_IDENTIFIER, "com.compresso.app");
+        #[cfg(not(compresso_release))]
+        assert_eq!(APP_IDENTIFIER, "com.compresso.dev");
+    }
 }
