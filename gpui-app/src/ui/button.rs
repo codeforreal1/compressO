@@ -44,8 +44,8 @@ pub enum ButtonColor {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ButtonSize {
-    Sm,
     #[default]
+    Sm,
     Md,
 }
 
@@ -109,7 +109,7 @@ impl Button {
             label: None,
             variant: ButtonVariant::Flat,
             color: ButtonColor::Default,
-            size: ButtonSize::Md,
+            size: ButtonSize::Sm,
             radius: ButtonRadius::Md,
             is_icon_only: false,
             icon_only_glyph: None,
