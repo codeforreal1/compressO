@@ -528,7 +528,6 @@ impl CompressoApp {
                         app.timeline_state.update(cx, |tl, cx| {
                             *tl = TimelineModel::new(dur);
                             tl.show_trim_track = trim_on;
-                            tl.show_toolbar = trim_on;
                             cx.notify();
                         });
                         // Extract real audio waveform via bundled FFmpeg if enabled in Settings

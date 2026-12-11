@@ -780,7 +780,6 @@ impl CompressoApp {
                     }
                     this.timeline_state.update(cx, |tl, cx| {
                         tl.show_trim_track = v;
-                        tl.show_toolbar = v || tl.show_overlay_track;
                         cx.notify();
                     });
                     cx.notify();

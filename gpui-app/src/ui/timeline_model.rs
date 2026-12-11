@@ -119,7 +119,7 @@ impl TimelineModel {
             active_snap_time: None,
             show_trim_track: false,
             show_overlay_track: false,
-            show_toolbar: false,
+            show_toolbar: true,
             next_id: 2,
             undo_stack: VecDeque::new(),
             redo_stack: VecDeque::new(),

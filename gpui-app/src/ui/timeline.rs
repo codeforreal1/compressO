@@ -329,6 +329,7 @@ impl RenderOnce for VideoTimeline {
             .variant(ButtonVariant::Light)
             .icon_only()
             .icon(CompressoIconName::Scissors, 13.0)
+            .disabled(!model.show_trim_track)
             .on_click(move |_ev, w, cx| {
                 let did = st_split.update(cx, |m, cx| {
                     let ok = m.split_trim_at(m.current_time);
@@ -600,13 +601,13 @@ impl RenderOnce for VideoTimeline {
             .flex_row()
             .items_center()
             .gap(px(6.0));
-        if model.show_trim_track {
-            right_toolbar = right_toolbar
-                .child(split_btn)
-                .child(del_btn)
-                .child(undo_btn)
-                .child(redo_btn);
-            if model.is_trimmed() {
+        right_toolbar = right_toolbar
+            .child(split_btn)
+            .child(del_btn)
+            .child(undo_btn)
+            .child(redo_btn);
+        {
+            if model.show_trim_track && model.is_trimmed() {
                 let st_reset = self.state.clone();
                 let cb_reset = self.on_change.clone();
                 right_toolbar = right_toolbar.child(Tooltip::new(
@@ -1031,7 +1032,7 @@ impl RenderOnce for VideoTimeline {
             track_area = track_area.child(pill);
         }
 
-        let show_toolbar = model.show_toolbar || model.show_trim_track || model.show_overlay_track;
+        let show_toolbar = model.show_toolbar;
         let mut container = div()
             .id(self.id)
             .w_full()
