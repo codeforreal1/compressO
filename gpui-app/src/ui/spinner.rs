@@ -16,6 +16,7 @@ use super::tokens::{rgba, ThemeTokens};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SpinnerSize {
+    Xs,
     Sm,
     #[default]
     Md,
@@ -25,6 +26,7 @@ pub enum SpinnerSize {
 impl SpinnerSize {
     fn diameter_px(self) -> f32 {
         match self {
+            Self::Xs => 14.0,
             Self::Sm => 20.0,
             Self::Md => 28.0,
             Self::Lg => 36.0,
@@ -33,6 +35,7 @@ impl SpinnerSize {
 
     fn stroke_px(self) -> f32 {
         match self {
+            Self::Xs => 1.8,
             Self::Sm => 2.2,
             Self::Md => 2.8,
             Self::Lg => 3.2,
@@ -66,6 +69,7 @@ pub struct Spinner {
     id: ElementId,
     size: SpinnerSize,
     color: SpinnerColor,
+    custom_color: Option<Hsla>,
 }
 
 impl Spinner {
@@ -74,6 +78,7 @@ impl Spinner {
             id: id.into(),
             size: SpinnerSize::Md,
             color: SpinnerColor::Primary,
+            custom_color: None,
         }
     }
 
@@ -86,6 +91,11 @@ impl Spinner {
         self.color = color;
         self
     }
+
+    pub fn custom_color(mut self, color: Hsla) -> Self {
+        self.custom_color = Some(color);
+        self
+    }
 }
 
 impl RenderOnce for Spinner {
@@ -93,7 +103,7 @@ impl RenderOnce for Spinner {
         let tokens = ThemeTokens::from_cx(cx);
         let side = self.size.diameter_px();
         let stroke_w = self.size.stroke_px();
-        let color = self.color.resolve(&tokens);
+        let color = self.custom_color.unwrap_or_else(|| self.color.resolve(&tokens));
 
         div()
             .w(px(side))

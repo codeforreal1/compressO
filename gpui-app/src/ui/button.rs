@@ -7,8 +7,6 @@
 
 use std::sync::Arc;
 
-use gpui_kit::component::spinner::Spinner;
-use gpui_kit::component::Sizable;
 use gpui_kit::prelude::*;
 use gpui_kit::{
     div, px, AnimationExt, AnyElement, App, Background, BoxShadow, ClickEvent, ElementId,
@@ -19,6 +17,7 @@ use gpui_kit::{
 use crate::ui::glass::{glass_surface, glass_surface_hover, glass_tint};
 use crate::ui::icons::{CompressoIcon, CompressoIconName};
 use crate::ui::motion::{anim, SMOOTH_MS};
+use crate::ui::spinner::{Spinner, SpinnerSize};
 use crate::ui::tokens::{
     rgb, rgba, ThemeTokens, BLACK1, DANGER_RGB, RADIUS_FULL, RADIUS_LG, RADIUS_MD, RADIUS_SM,
     SUCCESS_RGB, WHITE1,
@@ -495,7 +494,10 @@ impl RenderOnce for Button {
         // Build content slot once
         let mut content_children: Vec<AnyElement> = Vec::new();
         if loading {
-            let spinner = Spinner::new().xsmall().color(text_color);
+            let spin_id = ElementId::Name(format!("btn-spin-{:?}", self.id).into());
+            let spinner = Spinner::new(spin_id)
+                .size(SpinnerSize::Xs)
+                .custom_color(text_color);
             content_children.push(spinner.into_any_element());
             if !is_icon_only {
                 if let Some(lbl) = label {
