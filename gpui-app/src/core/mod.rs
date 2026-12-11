@@ -7,4 +7,6 @@
 pub mod history;
 pub mod paths;
 pub mod presets;
+pub mod probe;
 pub mod settings;
+pub mod tools;

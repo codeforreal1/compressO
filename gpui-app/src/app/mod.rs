@@ -1,0 +1,573 @@
+//! Production native GPUI CompressO desktop application root (`CompressoApp`).
+//!
+//! Replaces the old skeleton spike as the default entry point (`./target/debug/compresso`).
+//! Keeps `--gallery` permanently available for component parity inspection.
+
+use std::path::PathBuf;
+
+use gpui_kit::component::Root;
+use gpui_kit::component::ThemeMode;
+use gpui_kit::{
+    actions, div, point, px, size, AnyElement, AppContext, Bounds, Context, Entity, ExternalPaths,
+    FocusHandle, Focusable, FontWeight, InteractiveElement, IntoElement, KeyBinding, Menu,
+    MenuItem, ParentElement, PathPromptOptions, Render, StatefulInteractiveElement, Styled,
+    TaskExt, TitlebarOptions, Window, WindowBounds, WindowOptions,
+};
+
+use crate::core::paths::format_bytes;
+use crate::core::probe::{collect_media_paths, format_duration, probe_media, MediaKind, ProbedMedia};
+use crate::i18n::t_or;
+use crate::ui::theme_switcher::ThemePreference;
+use crate::ui::tokens::{rgb, rgba, ThemeTokens, UiAccent, ZINC_400, ZINC_600};
+use crate::ui::{
+    Button, ButtonColor, ButtonVariant, Card, CardBody, CompressoAssets, CompressoIcon,
+    CompressoIconName, DashedBorder, Divider, Image, ImageFit, ImageRadius, SettingsDialog,
+    SettingsState, SettingsTriggerButton, Spinner, SpinnerSize, Toaster,
+};
+
+actions!(compresso_app, [OpenSettings, CloseSettings, QuitApp]);
+
+pub struct CompressoApp {
+    pub settings_state: Entity<SettingsState>,
+    pub media: Vec<ProbedMedia>,
+    pub is_loading_media: bool,
+    pub is_dragging_files: bool,
+    pub dark: bool,
+    pub accent: (u8, u8, u8),
+    pub focus_handle: FocusHandle,
+}
+
+impl CompressoApp {
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let focus_handle = cx.focus_handle();
+        window.focus(&focus_handle, cx);
+
+        let toast_store = crate::ui::toast::init(cx);
+        cx.observe(&toast_store, |_, _, cx| cx.notify()).detach();
+
+        let loaded = SettingsState::load_from_disk(false);
+        let dark = !matches!(loaded.theme_pref, ThemePreference::Light);
+        let accent = loaded.accent_rgb;
+
+        UiAccent::set(cx, accent);
+        crate::theme::apply_mode(
+            cx,
+            if dark {
+                ThemeMode::Dark
+            } else {
+                ThemeMode::Light
+            },
+        );
+
+        let settings_state = cx.new(|_cx| loaded);
+        cx.observe(&settings_state, |_, _, cx| cx.notify()).detach();
+
+        Self {
+            settings_state,
+            media: Vec::new(),
+            is_loading_media: false,
+            is_dragging_files: false,
+            dark,
+            accent,
+            focus_handle,
+        }
+    }
+
+    fn pick_media(&mut self, cx: &mut Context<Self>) {
+        let rx = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: true,
+            multiple: true,
+            prompt: Some("Select media to compress".into()),
+        });
+        cx.spawn(async move |this, cx| {
+            if let Ok(Ok(Some(paths))) = rx.await {
+                let _ = this.update(cx, |app, cx| {
+                    app.import_paths(paths, cx);
+                });
+            }
+        })
+        .detach();
+    }
+
+    fn import_paths(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
+        if paths.is_empty() {
+            return;
+        }
+        self.is_loading_media = true;
+        self.is_dragging_files = false;
+        cx.notify();
+
+        let bg = cx.background_executor().clone();
+        cx.spawn(async move |this, cx| {
+            let probed = bg
+                .spawn(async move {
+                    let collected = collect_media_paths(&paths);
+                    let mut results = Vec::with_capacity(collected.len());
+                    for (path, rel) in collected {
+                        if let Ok(item) = probe_media(path, rel) {
+                            results.push(item);
+                        }
+                    }
+                    results
+                })
+                .await;
+
+            let _ = this.update(cx, |app, cx| {
+                app.is_loading_media = false;
+                if probed.is_empty() {
+                    crate::ui::toast::error(cx, t_or("media.invalidFiles", "No supported media files found"));
+                } else {
+                    let added = probed.len();
+                    for item in probed {
+                        if !app.media.iter().any(|m| m.path == item.path) {
+                            app.media.push(item);
+                        }
+                    }
+                    crate::ui::toast::success(
+                        cx,
+                        if added == 1 {
+                            "Loaded 1 media file".to_string()
+                        } else {
+                            format!("Loaded {added} media files")
+                        },
+                    );
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn render_home(&self, tokens: &ThemeTokens, cx: &mut Context<Self>) -> AnyElement {
+        let primary = tokens.primary();
+        let text_col = if tokens.dark {
+            rgb(ZINC_400.0, ZINC_400.1, ZINC_400.2)
+        } else {
+            rgb(ZINC_600.0, ZINC_600.1, ZINC_600.2)
+        };
+
+        div()
+            .w_full()
+            .flex_1()
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .child(
+                div()
+                    .id("home-dropzone-trigger")
+                    .relative()
+                    .px(px(80.0))
+                    .py(px(64.0))
+                    .rounded(px(24.0))
+                    .cursor_pointer()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .justify_center()
+                    .on_click(cx.listener(|this, _ev, _w, cx| {
+                        this.pick_media(cx);
+                    }))
+                    .child(DashedBorder::new(24.0))
+                    .child(
+                        CompressoIcon::new(CompressoIconName::AddMedia)
+                            .size(60.0)
+                            .color(primary),
+                    )
+                    .child(
+                        div()
+                            .mt(px(16.0))
+                            .flex()
+                            .flex_col()
+                            .items_center()
+                            .gap(px(2.0))
+                            .text_color(text_col)
+                            .child(div().text_size(px(14.0)).child(t_or("home.dragAndDrop", "Drag & Drop")))
+                            .child(div().text_size(px(12.0)).child(t_or("home.or", "Or")))
+                            .child(
+                                div()
+                                    .text_size(px(14.0))
+                                    .child(t_or("home.clickToSelect", "Click to select media")),
+                            ),
+                    ),
+            )
+            .into_any_element()
+    }
+
+    fn render_probed_media(&self, tokens: &ThemeTokens, cx: &mut Context<Self>) -> AnyElement {
+        let fg = tokens.foreground();
+        let muted = tokens.muted_foreground();
+        let primary = tokens.primary();
+        let border = tokens.border();
+        let count = self.media.len();
+
+        let header = div()
+            .w_full()
+            .px(px(24.0))
+            .pt(px(36.0))
+            .pb(px(12.0))
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(10.0))
+                    .child(
+                        Button::new("probed-back-btn")
+                            .variant(ButtonVariant::Flat)
+                            .start_content(
+                                CompressoIcon::new(CompressoIconName::Back)
+                                    .size(16.0)
+                                    .color(fg),
+                            )
+                            .label("Back")
+                            .on_click(cx.listener(|this, _ev, _w, cx| {
+                                this.media.clear();
+                                cx.notify();
+                            })),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(15.0))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(fg)
+                            .child(if count == 1 {
+                                "1 file ready".to_string()
+                            } else {
+                                format!("{count} files ready")
+                            }),
+                    ),
+            )
+            .child(
+                Button::new("probed-add-more")
+                    .variant(ButtonVariant::Flat)
+                    .start_content(
+                        CompressoIcon::new(CompressoIconName::Plus)
+                            .size(15.0)
+                            .color(fg),
+                    )
+                    .label(t_or("batch.addMoreMedia", "Add more media"))
+                    .on_click(cx.listener(|this, _ev, _w, cx| {
+                        this.pick_media(cx);
+                    })),
+            );
+
+        let mut list = div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(px(12.0))
+            .px(px(24.0))
+            .py(px(16.0));
+
+        for (idx, item) in self.media.iter().enumerate() {
+            let thumb: AnyElement = if let Some(ref thumb_path) = item.thumbnail_path {
+                Image::file(thumb_path.clone())
+                    .w(96.0)
+                    .h(64.0)
+                    .object_fit(ImageFit::Cover)
+                    .radius(ImageRadius::Md)
+                    .into_any_element()
+            } else {
+                let icon = match item.kind {
+                    MediaKind::Video => CompressoIconName::Video,
+                    MediaKind::Image => CompressoIconName::Image,
+                    MediaKind::Audio => CompressoIconName::Music,
+                };
+                div()
+                    .w(px(96.0))
+                    .h(px(64.0))
+                    .rounded(px(8.0))
+                    .border_1()
+                    .border_color(border)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(CompressoIcon::new(icon).size(26.0).color(primary))
+                    .into_any_element()
+            };
+
+            let mut specs: Vec<String> = vec![
+                item.kind.label().to_string(),
+                item.extension.to_ascii_uppercase(),
+                format_bytes(item.size_bytes),
+            ];
+            if let (Some(w), Some(h)) = (item.width, item.height) {
+                specs.push(format!("{w}×{h}"));
+            }
+            if let Some(dur) = item.duration_secs {
+                specs.push(format_duration(dur));
+            }
+            if let Some(fps) = item.fps {
+                specs.push(format!("{fps:.2} fps"));
+            }
+            if let Some(ref vc) = item.video_codec {
+                specs.push(vc.to_ascii_uppercase());
+            } else if let Some(ref ac) = item.audio_codec {
+                specs.push(ac.to_ascii_uppercase());
+            }
+
+            let remove_id = item.id.clone();
+            let card = Card::new().child(
+                CardBody::new().child(
+                    div()
+                        .w_full()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(14.0))
+                        .child(thumb)
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w(px(0.0))
+                                .flex()
+                                .flex_col()
+                                .gap(px(4.0))
+                                .child(
+                                    div()
+                                        .text_size(px(13.5))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(fg)
+                                        .child(item.file_name.clone()),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(12.0))
+                                        .text_color(muted)
+                                        .child(specs.join(" · ")),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(11.0))
+                                        .text_color(muted)
+                                        .child(item.path.to_string_lossy().to_string()),
+                                ),
+                        )
+                        .child(
+                            Button::new(gpui_kit::ElementId::Name(
+                                format!("probed-rm-{idx}").into(),
+                            ))
+                            .variant(ButtonVariant::Light)
+                            .color(ButtonColor::Danger)
+                            .icon_only()
+                            .start_content(
+                                CompressoIcon::new(CompressoIconName::Cross)
+                                    .size(15.0)
+                                    .color(muted),
+                            )
+                            .on_click(cx.listener(move |this, _ev, _w, cx| {
+                                this.media.retain(|m| m.id != remove_id);
+                                cx.notify();
+                            })),
+                        ),
+                ),
+            );
+            list = list.child(card);
+        }
+
+        div()
+            .w_full()
+            .flex_1()
+            .min_h(px(0.0))
+            .flex()
+            .flex_col()
+            .child(header)
+            .child(Divider::horizontal())
+            .child(
+                div()
+                    .id("probed-media-scroll")
+                    .flex_1()
+                    .min_h(px(0.0))
+                    .overflow_y_scroll()
+                    .child(list),
+            )
+            .into_any_element()
+    }
+}
+
+impl Focusable for CompressoApp {
+    fn focus_handle(&self, _cx: &gpui_kit::App) -> FocusHandle {
+        self.focus_handle.clone()
+    }
+}
+
+impl Render for CompressoApp {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let tokens = ThemeTokens::from_cx(cx);
+        let settings_entity = self.settings_state.clone();
+        let has_new_version = settings_entity.read(cx).has_new_version;
+        let view_theme = cx.entity();
+        let view_accent = cx.entity();
+
+        let main_content: AnyElement = if self.is_loading_media && self.media.is_empty() {
+            div()
+                .w_full()
+                .flex_1()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(Spinner::new("app-loading-media").size(SpinnerSize::Lg))
+                .into_any_element()
+        } else if self.media.is_empty() {
+            self.render_home(&tokens, cx)
+        } else {
+            self.render_probed_media(&tokens, cx)
+        };
+
+        let mut root = div()
+            .id("compresso-main-root")
+            .track_focus(&self.focus_handle)
+            .on_action(cx.listener(|this, _: &OpenSettings, _w, cx| {
+                this.settings_state.update(cx, |s, cx| {
+                    s.is_open = !s.is_open;
+                    cx.notify();
+                });
+                cx.notify();
+            }))
+            .on_action(cx.listener(|this, _: &CloseSettings, _w, cx| {
+                if this.settings_state.read(cx).is_open {
+                    this.settings_state.update(cx, |s, cx| {
+                        s.is_open = false;
+                        cx.notify();
+                    });
+                    cx.notify();
+                }
+            }))
+            .on_action(cx.listener(|_this, _: &QuitApp, _w, cx| {
+                cx.quit();
+            }))
+            .on_drop(cx.listener(|this, paths: &ExternalPaths, _w, cx| {
+                this.import_paths(paths.paths().to_vec(), cx);
+            }))
+            .relative()
+            .w_full()
+            .h_full()
+            .bg(tokens.canvas())
+            .text_color(tokens.foreground())
+            .font_family("Poppins")
+            .flex()
+            .flex_col()
+            .child(main_content)
+            .child(
+                div()
+                    .absolute()
+                    .left(px(16.0))
+                    .bottom(px(16.0))
+                    .child(
+                        SettingsTriggerButton::new(has_new_version).on_open(move |_w, cx| {
+                            settings_entity.update(cx, |s, cx| {
+                                s.is_open = true;
+                                cx.notify();
+                            });
+                        }),
+                    ),
+            )
+            .child(
+                SettingsDialog::new(self.settings_state.clone())
+                    .on_theme_change(move |next_dark, _w, cx| {
+                        view_theme.update(cx, |this, cx| {
+                            this.dark = next_dark;
+                            cx.notify();
+                        });
+                    })
+                    .on_accent_change(move |next_accent, _w, cx| {
+                        view_accent.update(cx, |this, cx| {
+                            this.accent = next_accent;
+                            cx.notify();
+                        });
+                    }),
+            )
+            .child(Toaster::new());
+
+        if self.is_dragging_files {
+            let overlay_bg = if tokens.dark {
+                rgba(24, 24, 27, 0.92)
+            } else {
+                rgba(228, 228, 231, 0.92)
+            };
+            root = root.child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .bg(overlay_bg)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(
+                        div()
+                            .relative()
+                            .px(px(80.0))
+                            .py(px(64.0))
+                            .rounded(px(24.0))
+                            .flex()
+                            .flex_col()
+                            .items_center()
+                            .gap(px(8.0))
+                            .child(DashedBorder::new(24.0))
+                            .child(
+                                CompressoIcon::new(CompressoIconName::DragAndDrop)
+                                    .size(50.0)
+                                    .color(tokens.primary()),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(14.0))
+                                    .text_color(tokens.muted_foreground())
+                                    .child(t_or("home.dropAnywhere", "Drop anywhere...")),
+                            ),
+                    ),
+            );
+        }
+
+        root
+    }
+}
+
+/// Launch the native GPUI CompressO desktop application.
+pub fn run() {
+    gpui_kit::application()
+        .with_assets(CompressoAssets)
+        .run(move |cx| {
+            gpui_kit::init(cx);
+            crate::ui::fonts::register(cx);
+
+            cx.bind_keys([
+                KeyBinding::new("cmd-,", OpenSettings, None),
+                KeyBinding::new("ctrl-,", OpenSettings, None),
+                KeyBinding::new("escape", CloseSettings, None),
+                KeyBinding::new("cmd-q", QuitApp, None),
+            ]);
+
+            cx.set_menus(vec![Menu::new("CompressO").items(vec![
+                MenuItem::action("Settings…", OpenSettings),
+                MenuItem::separator(),
+                MenuItem::action("Quit CompressO", QuitApp),
+            ])]);
+
+            let window_options = WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                    point(px(160.0), px(80.0)),
+                    size(px(1000.0), px(760.0)),
+                ))),
+                titlebar: Some(TitlebarOptions {
+                    title: None,
+                    appears_transparent: true,
+                    traffic_light_position: Some(point(px(14.0), px(14.0))),
+                }),
+                ..Default::default()
+            };
+
+            cx.activate(true);
+            gpui_kit::open_window(window_options, cx, |window, cx| {
+                let view = cx.new(|cx| CompressoApp::new(window, cx));
+                cx.new(|cx| Root::new(view, window, cx))
+            })
+            .detach_and_log_err(cx);
+        });
+}

@@ -15,6 +15,7 @@
 //! for build commands (incl. the local-libs RUSTFLAGS link workaround).
 
 mod adapter;
+mod app;
 mod bridge;
 mod components;
 pub mod core;
@@ -2692,6 +2693,13 @@ fn main() {
     // Dev Component Parity Gallery mode (`--gallery button --theme light|dark`).
     if let Some(opts) = gallery::parse_args() {
         gallery::run(opts);
+        return;
+    }
+
+    // Production native GPUI CompressO app is the default entry point.
+    // Pass `--legacy-spike` to run the old skeleton spike if ever needed.
+    if !std::env::args().any(|a| a == "--legacy-spike") {
+        app::run();
         return;
     }
 

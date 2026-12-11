@@ -1,20 +1,22 @@
 [package]
-name = "compresso-gpui-spike"
-version = "0.1.0"
+name = "compresso"
+version = "5.0.0"
 edition = "2021"
-description = "GPUI migration spike for CompressO (separate from the Tauri app in src-tauri/)"
-license = "Apache-2.0"
+description = "CompressO native GPUI desktop application"
+license = "AGPL-3.0"
 
 [[bin]]
-name = "compresso-gpui-spike"
+name = "compresso"
 path = "src/main.rs"
 
 [dependencies]
-# PM directive v4 (2026-12-10 00:18) Attempt A: gpui-fast backend + trimmed
-# features on pinned stable 1.95.0. Feature names verified in the local
-# registry gpui-kit-0.13.0/Cargo.toml: gpui-fast, component, assets, x11
-# all exist; gpui-pre default is dropped (it needs rustc > 1.95.0:
-# unstable drop_guard rust#144426). web-threads trimmed. See progress.md.
+# PM directive v4 (2026-12-10) Attempt A: gpui-fast backend + trimmed
+# features. Feature names verified in the local registry
+# gpui-kit-0.13.0/Cargo.toml: gpui-fast, component, assets, x11 all exist;
+# gpui-pre default was dropped then (needs rustc > 1.95.0: unstable
+# drop_guard rust#144426). Toolchain now pinned stable 1.100.0 (see
+# rust-toolchain.toml), where DropGuard is stable; gpui-fast kept.
+# web-threads trimmed. See progress.md.
 gpui-kit = { version = "0.13", default-features = false, features = ["gpui-fast", "component", "assets", "x11", "tree-sitter-rust"] }
 cpal = "0.15"
 # PM directive v8 item 1 (bridge hardening, explicitly allowed): proper
@@ -30,20 +32,24 @@ serde = { version = "1", features = ["derive"] }
 # 2.3.0 + deps already in the local cargo cache — offline build.
 zip = { version = "=2.3.0", default-features = false, features = ["deflate"] }
 # v55: X11 close watchdog (own-pid presence via _NET_CLIENT_LIST).
-# x11rb 0.13.2 already transitive via gpui-fast-linux — direct
-# edge only; rust_connection deps already in the lock tree.
-x11rb = "=0.13.2"
+# Linux-only (see the target section at the bottom); x11rb 0.13.2
+# already transitive via gpui-fast-linux — direct edge only;
+# rust_connection deps already in the lock tree.
 # PM directive v9 item 1: image-crate Frame for in-place RenderImage
 # textures (streaming fix). image 0.25 already transitive via gpui
 # (locked 0.25.10); direct-dep delta minimal like serde_json above.
 image = "0.25"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+x11rb = "=0.13.2"
 
 [profile.dev]
 # Keep debug info modest: this machine builds on a spinning HDD overnight.
 debug = 1
 # gpui-pre-macros 0.3.16 compiles its inspector-reflection module under
 # `cfg(any(feature = "inspector", debug_assertions))` and that module uses
-# unstable `trim_prefix_suffix` (rust#142312) — unavailable on the pinned
-# stable 1.95.0. Disabling debug assertions keeps the module out of dev
-# builds (release builds are unaffected). See progress.md Milestone 1.
+# unstable `trim_prefix_suffix` (rust#142312) — unavailable on stable
+# < 1.100 (this crate now pins 1.100.0; kept disabled regardless — it
+# avoids the module entirely). Release builds are unaffected either way.
+# See progress.md Milestone 1.
 debug-assertions = false
