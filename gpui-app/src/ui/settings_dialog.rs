@@ -1511,10 +1511,14 @@ impl SettingsDialog {
                             },
                         ))
                         .on_click(move |_ev, _w, cx| {
+                            let was_confirming = s_clr.read(cx).confirm_clear_cache;
                             s_clr.update(cx, |s, cx| {
                                 s.confirm_clear_cache = !s.confirm_clear_cache;
                                 cx.notify();
                             });
+                            if was_confirming {
+                                super::toast::success(cx, "Cache cleared");
+                            }
                         }),
                 )],
             ))
@@ -1869,7 +1873,8 @@ impl SettingsDialog {
             rgba(0, 0, 0, 0.05)
         };
 
-        let code_block = |text: &'static str| {
+        let code_block = |id_suffix: &'static str, text: &'static str| {
+            let copy_text = text;
             div()
                 .w_full()
                 .px(px(14.0))
@@ -1890,9 +1895,20 @@ impl SettingsDialog {
                         .child(text),
                 )
                 .child(
-                    CompressoIcon::new(CompressoIconName::Copy)
-                        .size(16.0)
-                        .color(muted),
+                    Button::new(ElementId::Name(format!("set-cli-copy-{id_suffix}").into()))
+                        .variant(ButtonVariant::Light)
+                        .icon_only()
+                        .start_content(
+                            CompressoIcon::new(CompressoIconName::Copy)
+                                .size(15.0)
+                                .color(muted),
+                        )
+                        .on_click(move |_ev, _w, cx| {
+                            cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(
+                                copy_text.to_string(),
+                            ));
+                            super::toast::success(cx, "Copied to clipboard");
+                        }),
                 )
         };
 
@@ -1901,32 +1917,37 @@ impl SettingsDialog {
         let s_ex = self.state.clone();
         let caret_angle = if examples_open { -FRAC_PI_2 } else { 0.0 };
 
-        let cli_examples: &[(&str, &str)] = &[
+        let cli_examples: &[(&str, &str, &str)] = &[
             (
+                "one",
                 "compresso ~/Movies/clip.mov",
                 "Compress one file with your default preset.",
             ),
             (
+                "folder",
                 "compresso ~/Photos/vacation --image-preset=\"Web\"",
                 "Compress every supported file in a folder using a specific preset.",
             ),
             (
+                "out",
                 "compresso ~/Movies/clip.mov --output=~/Desktop",
                 "Save compressed output to a custom folder.",
             ),
             (
+                "watch",
                 "compresso watch list",
                 "List, add, update, or remove watched folders.",
             ),
             (
+                "history",
                 "compresso history --limit=10",
                 "Show your most recent compression history entries.",
             ),
-            ("compresso --help", "Show all commands and flags."),
+            ("help", "compresso --help", "Show all commands and flags."),
         ];
 
         let mut examples_list = div().w_full().pt(px(6.0)).flex().flex_col().gap(px(10.0));
-        for (i, (cmd, desc)) in cli_examples.iter().enumerate() {
+        for (i, (key, cmd, desc)) in cli_examples.iter().enumerate() {
             if i > 0 {
                 examples_list = examples_list.child(Divider::horizontal());
             }
@@ -1936,7 +1957,7 @@ impl SettingsDialog {
                     .flex()
                     .flex_col()
                     .gap(px(5.0))
-                    .child(code_block(cmd))
+                    .child(code_block(key, cmd))
                     .child(div().text_size(px(11.5)).text_color(muted).child(*desc)),
             );
         }
@@ -1955,6 +1976,7 @@ impl SettingsDialog {
                     .child("Add files or folders after the command. Media is compressed with the default presets unless a preset is chosen. To see every option, run compresso --help."),
             )
             .child(code_block(
+                "usage",
                 "compresso ~/Movies/clip.mov --video-preset=\"Standard\"",
             ))
             .child(
@@ -1999,6 +2021,7 @@ impl SettingsDialog {
                     .child("AI agents, such as Claude, can compress media with your presets. Add this server to the MCP settings of the agent."),
             )
             .child(code_block(
+                "mcp",
                 "{\n  \"mcpServers\": {\n    \"compresso\": { \"command\": \"compresso\", \"args\": [\"mcp\"] }\n  }\n}",
             ))
             .into_any_element();

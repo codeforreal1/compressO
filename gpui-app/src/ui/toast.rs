@@ -1,14 +1,26 @@
-//! CompressO Toast pills (`src/components/Toast/index.tsx` + Sonner `richColors`).
+//! CompressO Toast pills & live `Toaster` overlay (`src/components/Toast/index.tsx` + Sonner `richColors`).
 //!
-//! Matches CompressO's bottom-center rounded pill toasts (`rounded-[3rem] px-4 py-2`).
+//! Matches CompressO's bottom-center rounded pill toasts (`rounded-[3rem] px-4 py-2`, 2500ms duration).
+//!
+//! Usage:
+//! 1. Call `toast::init(cx)` once at app startup (and observe `toast::store(cx)` in your root view).
+//! 2. Mount `Toaster::new()` in your root view (renders at `deferred` priority 70, above modals & popovers).
+//! 3. Fire toasts from anywhere with `toast::success(cx, "Saved!")`, `toast::error(cx, ...)`, etc.
+
+use std::time::Duration;
 
 use gpui_kit::{
-    div, px, BoxShadow, FontWeight, IntoElement, ParentElement, RenderOnce, SharedString, Styled,
-    Window,
+    anchored, deferred, div, point, px, AnimationExt, App, AppContext, BoxShadow, ElementId,
+    Entity, FontWeight, Global, InteractiveElement, IntoElement, ParentElement, RenderOnce,
+    SharedString, StatefulInteractiveElement, Styled, Window,
 };
 
 use super::icons::{CompressoIcon, CompressoIconName};
+use super::motion::{anim, FAST_MS};
 use super::tokens::{rgb, rgba, ThemeTokens, WHITE1, ZINC_200, ZINC_800, ZINC_900};
+
+pub const DEFAULT_TOAST_DURATION_MS: u64 = 2500;
+const MAX_VISIBLE_TOASTS: usize = 4;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ToastVariant {
@@ -18,6 +30,192 @@ pub enum ToastVariant {
     Error,
     Warning,
     Info,
+}
+
+#[derive(Debug, Clone)]
+pub struct ToastEntry {
+    pub id: u64,
+    pub message: SharedString,
+    pub variant: ToastVariant,
+}
+
+#[derive(Default)]
+pub struct ToastQueue {
+    next_id: u64,
+    entries: Vec<ToastEntry>,
+}
+
+impl ToastQueue {
+    pub fn entries(&self) -> &[ToastEntry] {
+        &self.entries
+    }
+
+    pub fn dismiss(&mut self, id: u64) -> bool {
+        let before = self.entries.len();
+        self.entries.retain(|e| e.id != id);
+        self.entries.len() != before
+    }
+}
+
+struct GlobalToaster(Entity<ToastQueue>);
+impl Global for GlobalToaster {}
+
+/// Initialize the global `ToastQueue` once at app startup.
+pub fn init(cx: &mut App) -> Entity<ToastQueue> {
+    if let Some(existing) = cx.try_global::<GlobalToaster>() {
+        return existing.0.clone();
+    }
+    let entity = cx.new(|_| ToastQueue::default());
+    cx.set_global(GlobalToaster(entity.clone()));
+    entity
+}
+
+/// Access the global `ToastQueue` entity (if initialized).
+pub fn store(cx: &App) -> Option<Entity<ToastQueue>> {
+    cx.try_global::<GlobalToaster>().map(|g| g.0.clone())
+}
+
+/// Push a toast into the live bottom-center `Toaster` with automatic dismissal.
+pub fn push(cx: &mut App, variant: ToastVariant, message: impl Into<SharedString>) {
+    push_with_duration(
+        cx,
+        variant,
+        message,
+        Duration::from_millis(DEFAULT_TOAST_DURATION_MS),
+    );
+}
+
+/// Push a toast with a custom auto-dismiss duration.
+pub fn push_with_duration(
+    cx: &mut App,
+    variant: ToastVariant,
+    message: impl Into<SharedString>,
+    duration: Duration,
+) {
+    let entity = init(cx);
+    let msg: SharedString = message.into();
+    let id = entity.update(cx, |q, cx| {
+        q.next_id = q.next_id.wrapping_add(1);
+        let id = q.next_id;
+        q.entries.push(ToastEntry {
+            id,
+            message: msg,
+            variant,
+        });
+        if q.entries.len() > MAX_VISIBLE_TOASTS {
+            let excess = q.entries.len() - MAX_VISIBLE_TOASTS;
+            q.entries.drain(0..excess);
+        }
+        cx.notify();
+        id
+    });
+
+    let weak = entity.downgrade();
+    cx.spawn(async move |cx| {
+        cx.background_executor().timer(duration).await;
+        let _ = cx.update(|cx| {
+            if let Some(strong) = weak.upgrade() {
+                strong.update(cx, |q, cx| {
+                    if q.dismiss(id) {
+                        cx.notify();
+                    }
+                });
+            }
+        });
+    })
+    .detach();
+}
+
+#[allow(dead_code)]
+pub fn default(cx: &mut App, message: impl Into<SharedString>) {
+    push(cx, ToastVariant::Default, message);
+}
+
+#[allow(dead_code)]
+pub fn success(cx: &mut App, message: impl Into<SharedString>) {
+    push(cx, ToastVariant::Success, message);
+}
+
+#[allow(dead_code)]
+pub fn error(cx: &mut App, message: impl Into<SharedString>) {
+    push(cx, ToastVariant::Error, message);
+}
+
+#[allow(dead_code)]
+pub fn warning(cx: &mut App, message: impl Into<SharedString>) {
+    push(cx, ToastVariant::Warning, message);
+}
+
+#[allow(dead_code)]
+pub fn info(cx: &mut App, message: impl Into<SharedString>) {
+    push(cx, ToastVariant::Info, message);
+}
+
+/// Live bottom-center toast stack overlay (priority 70: above modals, popovers, and tooltips).
+#[derive(IntoElement, Default)]
+pub struct Toaster;
+
+impl Toaster {
+    pub fn new() -> Self {
+        Self
+    }
+}
+
+impl RenderOnce for Toaster {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let Some(entity) = store(cx) else {
+            return div().into_any_element();
+        };
+        let entries: Vec<ToastEntry> = entity.read(cx).entries().to_vec();
+        let count = entries.len();
+        if count == 0 {
+            return div().into_any_element();
+        }
+
+        let vp = window.viewport_size();
+        let mut stack = div()
+            .w(vp.width)
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(px(8.0));
+
+        for entry in entries {
+            let toast_id = entry.id;
+            let ent = entity.clone();
+            let anim_id = ElementId::Name(format!("compresso-toast-anim-{toast_id}").into());
+            let click_id = ElementId::Name(format!("compresso-toast-{toast_id}").into());
+
+            let item = div()
+                .id(click_id)
+                .cursor_pointer()
+                .on_click(move |_ev, _w, cx| {
+                    ent.update(cx, |q, cx| {
+                        if q.dismiss(toast_id) {
+                            cx.notify();
+                        }
+                    });
+                })
+                .child(Toast::new(entry.message).variant(entry.variant))
+                .with_animation(anim_id, anim(FAST_MS), move |el, delta| {
+                    let y_off = 14.0 * (1.0 - delta);
+                    el.mt(px(y_off)).opacity(0.25 + 0.75 * delta)
+                });
+
+            stack = stack.child(item);
+        }
+
+        let stack_h = count as f32 * 40.0 + count.saturating_sub(1) as f32 * 8.0;
+        let top_y = (f32::from(vp.height) - stack_h - 24.0).max(16.0);
+
+        deferred(
+            anchored()
+                .position(point(px(0.0), px(top_y)))
+                .child(stack),
+        )
+        .with_priority(70)
+        .into_any_element()
+    }
 }
 
 #[derive(IntoElement)]

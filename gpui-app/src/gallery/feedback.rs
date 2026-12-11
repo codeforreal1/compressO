@@ -4,7 +4,8 @@ use gpui_kit::{div, px, AnyElement, FontWeight, IntoElement, ParentElement, Styl
 
 use crate::ui::tokens::ThemeTokens;
 use crate::ui::{
-    Badge, BadgeColor, BadgePlacement, BadgeShape, Button, ButtonSize, ButtonVariant, Card,
+    Badge, BadgeColor, BadgePlacement, BadgeShape, Button, ButtonColor, ButtonSize, ButtonVariant,
+    Card,
     CardBody, CardFooter, CircularProgress, CircularProgressSize, CompressoIconName, Divider,
     InfoTooltip, InfoTooltipVariant, Progress, ProgressColor, ProgressSize, Spinner, SpinnerSize,
     Toast, Tooltip,
@@ -296,19 +297,74 @@ pub fn render_feedback_section(
                 .label("Hover for Tooltip"),
         ));
 
-    // 4. Toast Pills
+    // 4. Toast Pills + Live Toaster Triggers
     let toast_row = div()
         .w_full()
         .flex()
-        .flex_row()
-        .flex_wrap()
-        .items_center()
+        .flex_col()
         .gap(px(12.0))
-        .child(Toast::new("Copied to clipboard"))
-        .child(Toast::success("Saved 3 compressed files"))
-        .child(Toast::error("FFmpeg exited with code 1"))
-        .child(Toast::warning("Output is larger than original"))
-        .child(Toast::info("Checking for updates..."));
+        .child(
+            div()
+                .w_full()
+                .flex()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .gap(px(12.0))
+                .child(Toast::new("Copied to clipboard"))
+                .child(Toast::success("Saved 3 compressed files"))
+                .child(Toast::error("FFmpeg exited with code 1"))
+                .child(Toast::warning("Output is larger than original"))
+                .child(Toast::info("Checking for updates...")),
+        )
+        .child(
+            div()
+                .w_full()
+                .flex()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .gap(px(8.0))
+                .child(
+                    Button::new("gal-toast-default")
+                        .label("Show Default")
+                        .on_click(|_ev, _w, cx| {
+                            crate::ui::toast::default(cx, "Copied to clipboard");
+                        }),
+                )
+                .child(
+                    Button::new("gal-toast-success")
+                        .color(ButtonColor::Success)
+                        .label("Show Success")
+                        .on_click(|_ev, _w, cx| {
+                            crate::ui::toast::success(cx, "Saved 3 compressed files");
+                        }),
+                )
+                .child(
+                    Button::new("gal-toast-error")
+                        .color(ButtonColor::Danger)
+                        .label("Show Error")
+                        .on_click(|_ev, _w, cx| {
+                            crate::ui::toast::error(cx, "FFmpeg exited with code 1");
+                        }),
+                )
+                .child(
+                    Button::new("gal-toast-warning")
+                        .color(ButtonColor::Primary)
+                        .label("Show Warning")
+                        .on_click(|_ev, _w, cx| {
+                            crate::ui::toast::warning(cx, "Output is larger than original");
+                        }),
+                )
+                .child(
+                    Button::new("gal-toast-info")
+                        .variant(ButtonVariant::Bordered)
+                        .label("Show Info")
+                        .on_click(|_ev, _w, cx| {
+                            crate::ui::toast::info(cx, "Checking for updates...");
+                        }),
+                ),
+        );
 
     div()
         .flex()

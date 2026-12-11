@@ -221,6 +221,8 @@ impl ComponentGalleryView {
     ) -> Self {
         let focus_handle = cx.focus_handle();
         window.focus(&focus_handle, cx);
+        let toast_store = crate::ui::toast::init(cx);
+        cx.observe(&toast_store, |_, _, cx| cx.notify()).detach();
         let settings_state = cx.new(|_cx| SettingsState {
             is_open: open_settings,
             theme_pref: if dark {
@@ -451,7 +453,8 @@ impl Render for ComponentGalleryView {
                                     cx.notify();
                                 });
                             }),
-                    ),
+                    )
+                    .child(crate::ui::Toaster::new()),
             )
     }
 }

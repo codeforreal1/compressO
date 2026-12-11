@@ -108,7 +108,7 @@ pub use textarea::TextArea;
 #[allow(unused_imports)]
 pub use theme_switcher::{ThemePreference, ThemeSwitcher};
 #[allow(unused_imports)]
-pub use toast::{Toast, ToastVariant};
+pub use toast::{Toast, ToastVariant, Toaster};
 #[allow(unused_imports)]
 pub use toggle_section::{SlidingPanels, ToggleSection, ToggleSectionOption};
 #[allow(unused_imports)]
