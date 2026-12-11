@@ -210,13 +210,17 @@ impl RenderOnce for Toaster {
             return div().into_any_element();
         }
 
+        const SLOT_H: f32 = 46.0;
+        const CONTAINER_H: f32 = 240.0;
+
         let vp = window.viewport_size();
         let mut stack = div()
             .w(vp.width)
+            .h(px(CONTAINER_H))
             .flex()
             .flex_col()
-            .items_center()
-            .gap(px(8.0));
+            .justify_end()
+            .items_center();
 
         for entry in entries {
             let toast_id = entry.id;
@@ -238,6 +242,10 @@ impl RenderOnce for Toaster {
 
             let item = div()
                 .id(click_id)
+                .flex()
+                .flex_col()
+                .items_center()
+                .overflow_hidden()
                 .cursor_pointer()
                 .on_click(move |_ev, _w, cx| {
                     schedule_dismiss(cx, ent.clone(), toast_id);
@@ -245,19 +253,20 @@ impl RenderOnce for Toaster {
                 .child(Toast::new(entry.message).variant(entry.variant))
                 .with_animation(anim_id, anim(duration_ms), move |el, delta| {
                     if exiting {
-                        let y_off = 18.0 * delta;
-                        el.mt(px(y_off)).opacity((1.0 - delta).max(0.0))
+                        el.h(px(SLOT_H * (1.0 - delta)))
+                            .pt(px(28.0 * delta))
+                            .opacity((1.0 - delta).max(0.0))
                     } else {
-                        let y_off = 20.0 * (1.0 - delta);
-                        el.mt(px(y_off)).opacity(delta)
+                        el.h(px(SLOT_H * delta))
+                            .pt(px(18.0 * (1.0 - delta)))
+                            .opacity(delta)
                     }
                 });
 
             stack = stack.child(item);
         }
 
-        let stack_h = count as f32 * 40.0 + count.saturating_sub(1) as f32 * 8.0;
-        let top_y = (f32::from(vp.height) - stack_h - 24.0).max(16.0);
+        let top_y = (f32::from(vp.height) - CONTAINER_H - 20.0).max(16.0);
 
         deferred(
             anchored()
