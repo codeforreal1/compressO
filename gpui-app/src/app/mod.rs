@@ -769,6 +769,9 @@ impl Render for CompressoApp {
 
 /// Launch the native GPUI CompressO desktop application.
 pub fn run() {
+    crate::core::host::init_native_host();
+    crate::sys::logging::init_logging();
+
     gpui_kit::application()
         .with_assets(CompressoAssets)
         .run(move |cx| {

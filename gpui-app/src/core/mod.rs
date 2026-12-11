@@ -4,10 +4,24 @@
 //! - Slice 1: `paths`, `settings`, `presets`, `history` (persistence + OS actions)
 //! - Slice 2+: `tool_bundle`, `ffprobe`, `media_process`, `ffmpeg`, `image`, ...
 
+#[allow(dead_code)]
+pub mod cpu_limit;
+#[allow(dead_code)]
+pub mod domain;
 pub mod history;
+#[allow(dead_code)]
+pub mod host;
+#[allow(dead_code)]
+pub mod image_dynamic_range;
+#[allow(dead_code)]
+pub mod media_process;
+#[allow(dead_code)]
+pub mod orientation;
 pub mod paths;
 pub mod presets;
 pub mod probe;
 pub mod settings;
+#[allow(dead_code)]
+pub mod tool_bundle;
 pub mod tools;
 pub mod video_compress;

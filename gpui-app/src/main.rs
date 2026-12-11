@@ -26,6 +26,7 @@ mod queue;
 mod screens;
 mod settings;
 mod stream;
+pub mod sys;
 mod theme;
 mod timeline;
 mod ui;

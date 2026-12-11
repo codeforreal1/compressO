@@ -16,6 +16,27 @@ serde_json = "1"
 serde = { version = "1", features = ["derive"] }
 zip = { version = "=2.3.0", default-features = false, features = ["deflate"] }
 image = "0.25"
+tokio = { version = "1.34", features = ["rt", "rt-multi-thread", "macros", "process", "net", "io-util", "sync", "time", "fs"] }
+log = "0.4"
+nanoid = "0.4"
+infer = "0.15"
+shared_child = "1.0"
+regex = "1.10"
+crossbeam-channel = "0.5"
+strum = { version = "0.26", features = ["derive"] }
+time = "0.3"
+sha2 = "0.10"
+tar = "0.4"
+xz2 = { version = "0.1.7", features = ["static"] }
+trash = "5.2"
+usvg = "0.45.1"
+img-parts = "0.4.0"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = "0.10"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 x11rb = "=0.13.2"
