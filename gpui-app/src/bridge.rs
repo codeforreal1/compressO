@@ -1465,6 +1465,7 @@ static SPAWNED_BACKEND: std::sync::Mutex<Option<std::process::Child>> =
     std::sync::Mutex::new(None);
 
 extern "C" {
+    #[cfg(target_os = "linux")]
     fn prctl(option: i32, arg2: u64) -> i32;
     fn getppid() -> i32;
     fn _exit(status: i32) -> !;
@@ -1603,6 +1604,9 @@ pub fn ensure_backend(sock: &std::path::Path) -> String {
             .pre_exec(|| unsafe {
                 // PDEATHSIG backstop (stream.rs pattern): if the GPUI
                 // parent dies any way, kernel SIGTERMs the backend.
+                // Linux-only; on macOS the getppid guard plus
+                // reap_spawned_backend on quit cover this.
+                #[cfg(target_os = "linux")]
                 if prctl(1, 15) < 0 {
                     return Err(std::io::Error::last_os_error());
                 }

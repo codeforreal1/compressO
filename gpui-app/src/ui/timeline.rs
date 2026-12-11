@@ -46,6 +46,7 @@ pub struct VideoTimeline {
     state: Entity<TimelineModel>,
     on_seek: Option<Rc<dyn Fn(f64, &mut Window, &mut gpui_kit::App)>>,
     on_play_toggle: Option<Rc<dyn Fn(bool, &mut Window, &mut gpui_kit::App)>>,
+    on_mute_toggle: Option<Rc<dyn Fn(bool, &mut Window, &mut gpui_kit::App)>>,
     on_change: Option<Rc<dyn Fn(&TimelineModel, &mut Window, &mut gpui_kit::App)>>,
 }
 
@@ -56,6 +57,7 @@ impl VideoTimeline {
             state,
             on_seek: None,
             on_play_toggle: None,
+            on_mute_toggle: None,
             on_change: None,
         }
     }
@@ -70,6 +72,14 @@ impl VideoTimeline {
         f: impl Fn(bool, &mut Window, &mut gpui_kit::App) + 'static,
     ) -> Self {
         self.on_play_toggle = Some(Rc::new(f));
+        self
+    }
+
+    pub fn on_mute_toggle(
+        mut self,
+        f: impl Fn(bool, &mut Window, &mut gpui_kit::App) + 'static,
+    ) -> Self {
+        self.on_mute_toggle = Some(Rc::new(f));
         self
     }
 
@@ -246,34 +256,81 @@ impl RenderOnce for VideoTimeline {
         // -------------------------------------------------------------------
         let st_play = self.state.clone();
         let cb_play = self.on_play_toggle.clone();
-        let play_btn = Button::new(ElementId::NamedChild(
-            std::sync::Arc::new(self.id.clone()),
-            "tl-play".into(),
-        ))
-        .size(ButtonSize::Xs)
-        .variant(ButtonVariant::Light)
-        .icon_only()
-        .icon(
-            if model.is_playing {
-                CompressoIconName::Pause
-            } else {
-                CompressoIconName::Play
-            },
-            14.0,
-        )
-        .on_click(move |_ev, w, cx| {
-            let next_playing = st_play.update(cx, |m, cx| {
-                if !m.is_playing && m.current_time >= m.duration - 0.02 {
-                    m.current_time = 0.0;
+        let play_btn = Tooltip::new(
+            ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "tl-play-tip".into()),
+            if model.is_playing { "Pause" } else { "Play" },
+            Button::new(ElementId::NamedChild(
+                std::sync::Arc::new(self.id.clone()),
+                "tl-play".into(),
+            ))
+            .size(ButtonSize::Xs)
+            .variant(ButtonVariant::Light)
+            .icon_only()
+            .icon(
+                if model.is_playing {
+                    CompressoIconName::Pause
+                } else {
+                    CompressoIconName::Play
+                },
+                14.0,
+            )
+            .on_click(move |_ev, w, cx| {
+                let next_playing = st_play.update(cx, |m, cx| {
+                    if !m.is_playing && m.current_time >= m.duration - 0.02 {
+                        m.current_time = 0.0;
+                    }
+                    m.is_playing = !m.is_playing;
+                    cx.notify();
+                    m.is_playing
+                });
+                if let Some(ref cb) = cb_play {
+                    cb(next_playing, w, cx);
                 }
-                m.is_playing = !m.is_playing;
-                cx.notify();
-                m.is_playing
-            });
-            if let Some(ref cb) = cb_play {
-                cb(next_playing, w, cx);
-            }
-        });
+            }),
+        );
+
+        // Mute/unmute lives here in the timeline toolbar (the only place
+        // for transport controls) — not on the player, not in the header.
+        let st_mute = self.state.clone();
+        let cb_mute = self.on_mute_toggle.clone();
+        let has_audio = model.has_audio;
+        let is_muted = model.is_muted;
+        let mute_btn = Tooltip::new(
+            ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "tl-mute-tip".into()),
+            if !has_audio {
+                "No audio track"
+            } else if is_muted {
+                "Unmute"
+            } else {
+                "Mute"
+            },
+            Button::new(ElementId::NamedChild(
+                std::sync::Arc::new(self.id.clone()),
+                "tl-mute".into(),
+            ))
+            .size(ButtonSize::Xs)
+            .variant(ButtonVariant::Light)
+            .icon_only()
+            .icon(
+                if is_muted || !has_audio {
+                    CompressoIconName::AudioMuted
+                } else {
+                    CompressoIconName::Audio
+                },
+                14.0,
+            )
+            .disabled(!has_audio)
+            .on_click(move |_ev, w, cx| {
+                let next = st_mute.update(cx, |m, cx| {
+                    m.is_muted = !m.is_muted;
+                    cx.notify();
+                    m.is_muted
+                });
+                if let Some(ref cb) = cb_mute {
+                    cb(next, w, cx);
+                }
+            }),
+        );
 
         let time_readout = div()
             .flex()
@@ -577,6 +634,8 @@ impl RenderOnce for VideoTimeline {
                         .child("Timeline Shortcuts"),
                 )
                 .child(shortcut_row("Play / Pause", "Space", muted))
+                .child(shortcut_row("Mute / Unmute", "M", muted))
+                .child(shortcut_row("Seek -3s / +3s", "← / →", muted))
                 .when(show_edit_help, |el| {
                     el.child(shortcut_row("Split segment", "S", muted))
                         .child(shortcut_row("Set In / Out", "I / O", muted))
@@ -589,12 +648,21 @@ impl RenderOnce for VideoTimeline {
         )
         .width(248.0);
 
+        // Play + mute grouped tight (small gap between the pair);
+        // the group keeps the standard 10px gap to the time readout.
+        let transport_group = div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(4.0))
+            .child(play_btn)
+            .child(mute_btn);
         let mut left_toolbar = div()
             .flex()
             .flex_row()
             .items_center()
             .gap(px(10.0))
-            .child(play_btn)
+            .child(transport_group)
             .child(time_readout);
         if let Some(badge) = kept_badge {
             left_toolbar = left_toolbar.child(badge);
@@ -728,35 +796,11 @@ impl RenderOnce for VideoTimeline {
             }
         }
 
-        // Centered kept-duration pill on waveform track (matches Tauri BoundaryRowActionRender)
-        let dur_pill_bg = if tokens.dark {
-            rgba(39, 39, 42, 0.88)
-        } else {
-            rgba(228, 228, 231, 0.90)
-        };
-        let dur_pill = div()
-            .absolute()
-            .top(px(RULER_H))
-            .left_0()
-            .right_0()
-            .h(px(WAVEFORM_H))
-            .flex()
-            .items_center()
-            .justify_center()
-            .child(
-                div()
-                    .px(px(8.0))
-                    .py(px(1.0))
-                    .rounded(px(8.0))
-                    .bg(dur_pill_bg)
-                    .font_family("Menlo")
-                    .text_size(px(10.5))
-                    .text_color(fg)
-                    .child(format!("{:.2}s", model.kept_duration())),
-            );
+        // No duration pill on the waveform track: the toolbar time
+        // readout above already shows current / total time.
 
         // Segment & Overlay text labels + cursor hit-zones (only for visible handles!)
-        let mut labels_layer = div().absolute().inset_0().child(dur_pill);
+        let mut labels_layer = div().absolute().inset_0();
         if track_w > 1.0 && model.show_trim_track {
             let trim_top = RULER_H + WAVEFORM_H;
             for seg in &model.trim_segments {

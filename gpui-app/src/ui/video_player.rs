@@ -1,26 +1,24 @@
 //! Reusable native GPUI `VideoPlayer` component backed by `core::video_player::VideoPlayerEngine`.
 //!
-//! Renders live streamed `RenderImage` BGRA frames (with poster thumbnail fallback),
-//! click-to-toggle playback, centered pause-state play badge, and a sleek bottom glass
-//! control bar (Play/Pause, timecode, Mute/Unmute).
+//! Renders live streamed `RenderImage` BGRA frames (with poster thumbnail fallback)
+//! and click-to-toggle playback. Deliberately has no on-player controls: play/pause
+//! and mute/unmute live in the timeline toolbar (`ui::timeline`), not here.
 
 use std::path::PathBuf;
 use std::rc::Rc;
 
 use gpui_kit::{
-    div, img, px, AnyElement, ElementId, FontWeight, InteractiveElement, IntoElement, MouseButton,
-    ObjectFit, ParentElement, RenderImage, RenderOnce, StatefulInteractiveElement, Styled,
-    StyledImage, Window,
+    div, img, px, AnyElement, ElementId, InteractiveElement, IntoElement, ObjectFit,
+    ParentElement, RenderImage, RenderOnce, StatefulInteractiveElement, Styled, StyledImage,
+    Window,
 };
 
 use crate::core::video_player::VideoPlayerEngine;
 
-use super::button::{Button, ButtonSize, ButtonVariant};
 use super::glass::glass_border;
 use super::icons::{CompressoIcon, CompressoIconName};
 use super::image::{Image, ImageFit, ImageRadius};
-use super::timeline_model::format_timecode;
-use super::tokens::{rgb, rgba, ThemeTokens, WHITE1};
+use super::tokens::{rgb, ThemeTokens};
 
 #[derive(IntoElement)]
 pub struct VideoPlayer {
@@ -67,12 +65,8 @@ impl RenderOnce for VideoPlayer {
     fn render(self, window: &mut Window, cx: &mut gpui_kit::App) -> impl IntoElement {
         let tokens = ThemeTokens::from_cx(cx);
         let is_playing = self.engine.is_playing();
-        let is_muted = self.engine.is_muted();
-        let current_time = self.engine.current_time_secs();
-        let duration = self.engine.duration_secs();
         let latest_frame = self.engine.latest_frame();
         let border = glass_border(tokens.dark);
-        let white = rgb(WHITE1.0, WHITE1.1, WHITE1.2);
 
         // Drop previous frame's GPU texture from GPUI's atlas so VRAM never leaks during 1080p playback!
         let last_tex = window.use_keyed_state(
@@ -95,10 +89,15 @@ impl RenderOnce for VideoPlayer {
         }
 
         let frame_surface: AnyElement = if let Some(frame) = latest_frame {
+            // Rounded + overflow_hidden on the image element itself
+            // (same pattern as ui::Image): parent-only rounding leaves
+            // the texture's square corners mismatching the border arc.
             img(frame.image)
                 .w(px(self.width))
                 .h(px(self.height))
                 .object_fit(ObjectFit::Contain)
+                .rounded(px(12.0))
+                .overflow_hidden()
                 .into_any_element()
         } else if let Some(poster) = self.poster_path {
             Image::file(poster)
@@ -122,102 +121,11 @@ impl RenderOnce for VideoPlayer {
                 .into_any_element()
         };
 
+        // No overlay controls on the player surface: play/pause and
+        // mute/unmute are timeline-toolbar controls (ui::timeline).
+        // Clicking the surface itself still toggles playback (invisible).
         let cb_surface = self.on_play_toggle.clone();
-        let cb_btn = self.on_play_toggle.clone();
-        let eng_mute = self.engine.clone();
-
-        let bottom_bar = div()
-            .id(ElementId::NamedChild(
-                std::sync::Arc::new(self.id.clone()),
-                "vp-controls".into(),
-            ))
-            .absolute()
-            .left(px(10.0))
-            .right(px(10.0))
-            .bottom(px(10.0))
-            .px(px(8.0))
-            .py(px(5.0))
-            .rounded(px(9.0))
-            .bg(rgba(12, 12, 14, 0.72))
-            .border_1()
-            .border_color(rgba(255, 255, 255, 0.14))
-            .flex()
-            .flex_row()
-            .items_center()
-            .justify_between()
-            .gap(px(8.0))
-            .on_mouse_down(MouseButton::Left, |_ev, _w, cx| {
-                cx.stop_propagation();
-            })
-            .on_click(|_ev, _w, cx| {
-                cx.stop_propagation();
-            })
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(8.0))
-                    .child(
-                        Button::new(ElementId::NamedChild(
-                            std::sync::Arc::new(self.id.clone()),
-                            "vp-play".into(),
-                        ))
-                        .size(ButtonSize::Xs)
-                        .variant(ButtonVariant::Light)
-                        .icon_only()
-                        .custom_text_color(white)
-                        .icon(
-                            if is_playing {
-                                CompressoIconName::Pause
-                            } else {
-                                CompressoIconName::Play
-                            },
-                            13.0,
-                        )
-                        .on_click(move |_ev, w, cx| {
-                            if let Some(ref cb) = cb_btn {
-                                cb(!is_playing, w, cx);
-                            }
-                        }),
-                    )
-                    .child(
-                        div()
-                            .font_family("Menlo")
-                            .text_size(px(11.0))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(white)
-                            .child(format!(
-                                "{} / {}",
-                                format_timecode(current_time, false),
-                                format_timecode(duration, false)
-                            )),
-                    ),
-            )
-            .child(
-                Button::new(ElementId::NamedChild(
-                    std::sync::Arc::new(self.id.clone()),
-                    "vp-mute".into(),
-                ))
-                .size(ButtonSize::Xs)
-                .variant(ButtonVariant::Light)
-                .icon_only()
-                .custom_text_color(white)
-                .icon(
-                    if is_muted {
-                        CompressoIconName::AudioMuted
-                    } else {
-                        CompressoIconName::Audio
-                    },
-                    13.0,
-                )
-                .on_click(move |_ev, _w, cx| {
-                    eng_mute.set_muted(!is_muted);
-                    cx.refresh_windows();
-                }),
-            );
-
-        let mut root = div()
+        div()
             .id(self.id)
             .relative()
             .w(px(self.width))
@@ -233,37 +141,6 @@ impl RenderOnce for VideoPlayer {
                     cb(!is_playing, w, cx);
                 }
             })
-            .child(frame_surface);
-
-        // Subtle centered play indicator when paused
-        if !is_playing {
-            root = root.child(
-                div()
-                    .absolute()
-                    .inset_0()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(
-                        div()
-                            .w(px(46.0))
-                            .h(px(46.0))
-                            .rounded(px(999.0))
-                            .bg(rgba(0, 0, 0, 0.55))
-                            .border_1()
-                            .border_color(rgba(255, 255, 255, 0.22))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .child(
-                                CompressoIcon::new(CompressoIconName::Play)
-                                    .size(20.0)
-                                    .color(white),
-                            ),
-                    ),
-            );
-        }
-
-        root.child(bottom_bar)
+            .child(frame_surface)
     }
 }

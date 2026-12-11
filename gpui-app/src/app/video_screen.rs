@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 
 use gpui_kit::{
-    div, px, AnyElement, Context, Entity, FontWeight, InteractiveElement, IntoElement,
+    canvas, div, px, AnyElement, Context, Entity, FontWeight, InteractiveElement, IntoElement,
     ParentElement, SharedString, StatefulInteractiveElement, Styled,
 };
 
@@ -15,12 +15,12 @@ use crate::core::paths::{format_bytes, reveal_in_file_manager};
 use crate::core::probe::{format_duration, ProbedMedia};
 use crate::core::video_compress::VideoCompressConfig;
 use crate::i18n::t_or;
-use crate::ui::tokens::{rgb, rgba, ThemeTokens, WHITE1, ZINC_200, ZINC_800};
+use crate::ui::tokens::{rgb, ThemeTokens, WHITE1, ZINC_200, ZINC_800};
 use crate::ui::{
     Button, ButtonColor, ButtonSize, ButtonVariant, CompressoIcon, CompressoIconName, Divider,
     GlidingToggle, GlidingToggleOption, Image, ImageFit, ImageRadius, Modal, ModalBody,
     ModalHeader, ModalMotion, Progress, ProgressColor, Select, SelectOption, Slider,
-    SlidingPanels, StepperInput, Switch, TabItem, Tabs,
+    SlidingPanels, StepperInput, Switch, TabItem, Tabs, Tooltip,
 };
 
 use super::CompressoApp;
@@ -60,6 +60,7 @@ impl CompressoApp {
         &self,
         media: &ProbedMedia,
         tokens: &ThemeTokens,
+        viewport: (f32, f32),
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let fg = tokens.foreground();
@@ -71,20 +72,155 @@ impl CompressoApp {
         } else {
             rgb(ZINC_200.0, ZINC_200.1, ZINC_200.2)
         };
-        let pill_bg = if tokens.dark {
-            rgba(255, 255, 255, 0.06)
-        } else {
-            rgba(24, 24, 27, 0.05)
-        };
-
         let app: Entity<CompressoApp> = cx.entity();
         let cfg = &self.video_config;
         let is_compressing = self.is_compressing;
         let is_audio_out = cfg.is_audio_output();
         let reveal_path = media.path.clone();
 
+        // Compact media details, shown inline in the header row (minor
+        // details up top in otherwise-empty space; frees the strip
+        // below the timeline so the preview gets the height).
+        let size_text = if let Some(ref out) = self.compression_output {
+            let pct = if media.size_bytes > 0 {
+                let diff = media.size_bytes as f64 - out.output_size_bytes as f64;
+                let p = (diff / media.size_bytes as f64) * 100.0;
+                if p >= 0.0 {
+                    format!(" (-{p:.0}%)")
+                } else {
+                    format!(" (+{:.0}%)", -p)
+                }
+            } else {
+                String::new()
+            };
+            format!(
+                "{} → {}{}",
+                format_bytes(media.size_bytes),
+                format_bytes(out.output_size_bytes),
+                pct
+            )
+        } else {
+            format_bytes(media.size_bytes)
+        };
+        let size_col = self.compression_output.as_ref().map(|out| {
+            if out.output_size_bytes <= media.size_bytes {
+                success_fg
+            } else {
+                tokens.danger_flat_text()
+            }
+        });
+        let dims_text = match (media.width, media.height) {
+            (Some(w), Some(h)) => format!("{w} × {h}"),
+            _ => "—".to_string(),
+        };
+        let dur_text = media
+            .duration_secs
+            .map(format_duration)
+            .unwrap_or_else(|| "—".to_string());
+        let fps_text = media
+            .fps
+            .map(|f| format!("{f:.0}"))
+            .unwrap_or_else(|| "—".to_string());
+
+        // Single-line details: filename | size | ext | duration |
+        // dimensions | fps | folder button | View Full Info — values
+        // only on one baseline (self-evident units), no stacked labels.
+        // Every detail value gets a hover tooltip identifying it
+        // ("Size: 81.7 MB", …) — values alone are ambiguous.
+        let meta_value = |tip_id: &'static str,
+                          label: &'static str,
+                          value: String,
+                          value_color: Option<gpui_kit::Hsla>| {
+            Tooltip::new(
+                tip_id,
+                format!("{label}: {value}"),
+                div()
+                    .text_size(px(12.0))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(value_color.unwrap_or(fg))
+                    .child(value),
+            )
+        };
+        let fps_value = if fps_text == "—" {
+            fps_text
+        } else {
+            format!("{fps_text} fps")
+        };
+        let header_meta = div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(10.0))
+            .ml(px(2.0))
+            .child(div().h(px(16.0)).child(Divider::vertical()))
+            .child(meta_value("vid-meta-size-tip", "Size", size_text, size_col))
+            .child(div().h(px(16.0)).child(Divider::vertical()))
+            .child(meta_value(
+                "vid-meta-ext-tip",
+                "Extension",
+                media.extension.clone(),
+                None,
+            ))
+            .child(div().h(px(16.0)).child(Divider::vertical()))
+            .child(meta_value("vid-meta-duration-tip", "Duration", dur_text, None))
+            .child(div().h(px(16.0)).child(Divider::vertical()))
+            .child(meta_value(
+                "vid-meta-dimensions-tip",
+                "Dimensions",
+                dims_text,
+                None,
+            ))
+            .child(div().h(px(16.0)).child(Divider::vertical()))
+            .child(meta_value("vid-meta-fps-tip", "FPS", fps_value, None))
+            .child(div().h(px(16.0)).child(Divider::vertical()))
+            // Folder + info icon buttons grouped tight (small gap).
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(4.0))
+                    .child(
+                        Tooltip::new(
+                            "vid-reveal-tip",
+                            "Reveal in File Manager",
+                            Button::new("vid-reveal-btn")
+                                .variant(ButtonVariant::Light)
+                                .icon_only()
+                                .start_content(
+                                    CompressoIcon::new(CompressoIconName::FileExplorer)
+                                        .size(16.0)
+                                        .color(muted),
+                                )
+                                .on_click(move |_ev, _w, cx| {
+                                    if let Err(err) = reveal_in_file_manager(&reveal_path) {
+                                        crate::ui::toast::error(cx, err);
+                                    }
+                                }),
+                        ),
+                    )
+                    .child(
+                        Tooltip::new(
+                            "vid-full-info-tip",
+                            "View Full Info",
+                            Button::new("vid-full-info-btn")
+                                .variant(ButtonVariant::Light)
+                                .icon_only()
+                                .start_content(
+                                    CompressoIcon::new(CompressoIconName::Info)
+                                        .size(16.0)
+                                        .color(muted),
+                                )
+                                .on_click(cx.listener(|this, _ev, _w, cx| {
+                                    this.show_full_info = true;
+                                    cx.notify();
+                                })),
+                        ),
+                    ),
+            );
+
         // -------------------------------------------------------------------
-        // LEFT PANEL: Header + Video Frame Preview + Metadata Strip
+        // LEFT PANEL: Header (with details) + Video Frame Preview + Timeline
         // -------------------------------------------------------------------
         let left_header = div()
             .w_full()
@@ -101,58 +237,37 @@ impl CompressoApp {
                     .gap(px(8.0))
                     .min_w(px(0.0))
                     .child(
-                        Button::new("vid-exit-btn")
-                            .variant(ButtonVariant::Light)
-                            .icon_only()
-                            .disabled(is_compressing)
-                            .start_content(
-                                CompressoIcon::new(CompressoIconName::Cross)
-                                    .size(16.0)
-                                    .color(fg),
-                            )
-                            .on_click(cx.listener(|this, _ev, _w, cx| {
-                                this.clear_selection(cx);
-                            })),
+                        Tooltip::new(
+                            "vid-exit-tip",
+                            "Close",
+                            Button::new("vid-exit-btn")
+                                .variant(ButtonVariant::Light)
+                                .icon_only()
+                                .disabled(is_compressing)
+                                .start_content(
+                                    CompressoIcon::new(CompressoIconName::Cross)
+                                        .size(16.0)
+                                        .color(fg),
+                                )
+                                .on_click(cx.listener(|this, _ev, _w, cx| {
+                                    this.clear_selection(cx);
+                                })),
+                        ),
                     )
                     .child(
-                        div()
-                            .px(px(10.0))
-                            .py(px(4.0))
-                            .rounded(px(8.0))
-                            .bg(pill_bg)
-                            .text_size(px(12.5))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(fg)
-                            .max_w(px(260.0))
-                            .overflow_hidden()
-                            .child(media.file_name.clone()),
+                        Tooltip::new(
+                            "vid-filename-tip",
+                            format!("File Name: {}", media.file_name),
+                            div()
+                                .text_size(px(12.5))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(fg)
+                                .max_w(px(260.0))
+                                .overflow_hidden()
+                                .child(media.file_name.clone()),
+                        ),
                     )
-                    .child(
-                        Button::new("vid-reveal-btn")
-                            .variant(ButtonVariant::Light)
-                            .icon_only()
-                            .start_content(
-                                CompressoIcon::new(CompressoIconName::FileExplorer)
-                                    .size(16.0)
-                                    .color(muted),
-                            )
-                            .on_click(move |_ev, _w, cx| {
-                                if let Err(err) = reveal_in_file_manager(&reveal_path) {
-                                    crate::ui::toast::error(cx, err);
-                                }
-                            }),
-                    )
-                    .child(
-                        CompressoIcon::new(
-                            if cfg.remove_audio || media.audio_codec.is_none() {
-                                CompressoIconName::AudioMuted
-                            } else {
-                                CompressoIconName::Audio
-                            },
-                        )
-                        .size(16.0)
-                        .color(muted),
-                    ),
+                    .child(header_meta),
             )
             .child(
                 Button::new("vid-add-more-btn")
@@ -175,8 +290,24 @@ impl CompressoApp {
             media.height.unwrap_or(720) as f32,
         );
         let aspect = (src_w / src_h.max(1.0)).clamp(0.4, 2.4);
-        let max_w: f32 = 540.0;
-        let max_h: f32 = 380.0;
+        // Fill the measured preview area (like the Tauri preview, which
+        // takes all available space) while preserving aspect. Before
+        // the measurer has reported (first frame, paused), estimate
+        // from the viewport minus layout chrome: PAD_OUTER*2 + layout
+        // px*2 + panel gap + 330px right panel + left-panel px*2
+        // horizontally; PAD_OUTER*2 + layout pt/pb + left-panel py*2 +
+        // header + gaps + timeline (incl. trim track) vertically (the
+        // metadata strip moved into the header, so it is no longer
+        // part of the vertical chrome). The measurer refines this.
+        let (area_w, area_h) = self.preview_area_cell.get();
+        let (max_w, max_h) = if area_w > 1.0 && area_h > 1.0 {
+            (area_w, area_h)
+        } else {
+            (
+                (viewport.0 - 466.0).max(200.0),
+                (viewport.1 - 366.0).max(200.0),
+            )
+        };
         let (box_w, box_h) = if max_w / aspect <= max_h {
             (max_w, max_w / aspect)
         } else {
@@ -227,101 +358,21 @@ impl CompressoApp {
                 .into_any_element()
         };
 
-        // Metadata strip at bottom of left panel
-        let meta_cell = |label: &'static str, value: String, value_color: Option<gpui_kit::Hsla>| {
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(2.0))
-                .px(px(10.0))
-                .child(div().text_size(px(11.5)).text_color(muted).child(label))
-                .child(
-                    div()
-                        .text_size(px(14.0))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(value_color.unwrap_or(fg))
-                        .child(value),
-                )
-        };
-
-        let size_text = if let Some(ref out) = self.compression_output {
-            let pct = if media.size_bytes > 0 {
-                let diff = media.size_bytes as f64 - out.output_size_bytes as f64;
-                let p = (diff / media.size_bytes as f64) * 100.0;
-                if p >= 0.0 {
-                    format!(" (-{p:.0}%)")
-                } else {
-                    format!(" (+{:.0}%)", -p)
-                }
-            } else {
-                String::new()
-            };
-            format!(
-                "{} → {}{}",
-                format_bytes(media.size_bytes),
-                format_bytes(out.output_size_bytes),
-                pct
-            )
-        } else {
-            format_bytes(media.size_bytes)
-        };
-
-        let size_col = self.compression_output.as_ref().map(|out| {
-            if out.output_size_bytes <= media.size_bytes {
-                success_fg
-            } else {
-                tokens.danger_flat_text()
-            }
-        });
-
-        let dims_text = match (media.width, media.height) {
-            (Some(w), Some(h)) => format!("{w} × {h}"),
-            _ => "—".to_string(),
-        };
-        let dur_text = media
-            .duration_secs
-            .map(format_duration)
-            .unwrap_or_else(|| "—".to_string());
-        let fps_text = media
-            .fps
-            .map(|f| format!("{f:.0}"))
-            .unwrap_or_else(|| "—".to_string());
-
-        let meta_strip = div()
-            .w_full()
-            .flex()
-            .flex_row()
-            .flex_wrap()
-            .items_center()
-            .justify_center()
-            .gap(px(4.0))
-            .child(meta_cell("Size", size_text, size_col))
-            .child(div().h(px(26.0)).child(Divider::vertical()))
-            .child(meta_cell("Extension", media.extension.clone(), None))
-            .child(div().h(px(26.0)).child(Divider::vertical()))
-            .child(meta_cell("Duration", dur_text, None))
-            .child(div().h(px(26.0)).child(Divider::vertical()))
-            .child(meta_cell("Dimensions", dims_text, None))
-            .child(div().h(px(26.0)).child(Divider::vertical()))
-            .child(meta_cell("FPS", fps_text, None))
-            .child(
-                div().ml(px(8.0)).child(
-                    Button::new("vid-full-info-btn")
-                        .variant(ButtonVariant::Flat)
-                        .label("View Full Info")
-                        .on_click(cx.listener(|this, _ev, _w, cx| {
-                            this.show_full_info = true;
-                            cx.notify();
-                        })),
-                ),
-            );
-
         let app_for_tl_play = cx.entity().clone();
         let app_for_tl_seek = cx.entity().clone();
+        let app_for_tl_mute = cx.entity().clone();
         let timeline_el = super::VideoTimeline::new("app-video-timeline", self.timeline_state.clone())
             .on_seek(move |t, _w, cx| {
                 app_for_tl_seek.update(cx, |this, cx| {
                     this.seek_video(t, cx);
+                });
+            })
+            .on_mute_toggle(move |muted, _w, cx| {
+                app_for_tl_mute.update(cx, |this, cx| {
+                    if let Some(ref player) = this.video_player {
+                        player.set_muted(muted);
+                    }
+                    cx.notify();
                 });
             })
             .on_play_toggle(move |playing, _w, cx| {
@@ -329,6 +380,31 @@ impl CompressoApp {
                     this.set_video_playing(playing, cx);
                 });
             });
+
+        // Measure the preview flex area during paint (same canvas
+        // pattern as the timeline track bounds) so the player box can
+        // fill it on the next frame; refresh only on real size changes.
+        let preview_cell = self.preview_area_cell.clone();
+        let app_for_measure = cx.entity().clone();
+        let preview_measurer = canvas(
+            move |b, _w, cx| {
+                let (pw, ph) = preview_cell.get();
+                let nw = f32::from(b.size.width);
+                let nh = f32::from(b.size.height);
+                if (nw - pw).abs() > 0.5 || (nh - ph).abs() > 0.5 {
+                    preview_cell.set((nw, nh));
+                    // window.refresh() alone does not re-run this view's
+                    // render while paused; notify so the box resizes.
+                    app_for_measure.update(cx, |_this, cx| cx.notify());
+                }
+                b
+            },
+            |_b, _pre, _w, _cx| {},
+        )
+        .absolute()
+        .inset_0()
+        .w_full()
+        .h_full();
 
         let left_panel = div()
             .flex_1()
@@ -346,15 +422,17 @@ impl CompressoApp {
             .child(left_header)
             .child(
                 div()
+                    .id("vid-preview-area")
+                    .relative()
                     .flex_1()
                     .w_full()
                     .flex()
                     .items_center()
                     .justify_center()
+                    .child(preview_measurer)
                     .child(preview_box),
             )
-            .child(timeline_el)
-            .child(meta_strip);
+            .child(timeline_el);
 
         // -------------------------------------------------------------------
         // RIGHT PANEL: Output Settings + Tabs + Pinned Bottom Action Bar

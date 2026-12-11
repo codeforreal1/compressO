@@ -30,6 +30,7 @@ Bug Fixes:
 - Fixed Linux video previews and WebKitGTK rendering by defaulting `WEBKIT_DISABLE_DMABUF_RENDERER=1` (overridable), routing Tauri v2 `asset.localhost` URLs through the local `VideoServer`, and surfacing clear GUI/no-display diagnostics when launched from headless SSH sessions.
 - Fixed CLI `--json` progress reporting so percentage progress emits consistently during headless compressions.
 - Fixed reattached batch compressions resetting back to the home page on cancellation (preserving partial completed outputs for **Save Media** when set to **Ask every time**), ensured closing the main window prompts **Media not saved** (**Quit** / **Go Back**) whenever unsaved outputs exist across macOS, Windows, and Linux, and enforced CPU thread limits cleanly across decoding, filters, `libx265` (`pools`), `libsvtav1` (`lp`), and Target Size retries.
+- **GPUI Video Screen Polish**: consolidated transport controls into the timeline toolbar (play/pause, mute/unmute, ±3s seek, Space/M/arrow shortcuts), moved media details into a single-line header with hover tooltips on icon buttons and detail values, made the preview fill the available space with smooth rounded corners, removed the loaded-media toast, and hid the settings gear outside the home page. Also fixed macOS linking of the GPUI app (Linux-only `prctl` calls guarded).
 
 Upgrade note:
 

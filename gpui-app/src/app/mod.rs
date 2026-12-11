@@ -5,16 +5,20 @@
 
 mod video_screen;
 
+use std::cell::Cell;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
 use gpui_kit::component::Root;
 use gpui_kit::component::ThemeMode;
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     actions, div, point, px, size, AnyElement, AppContext, Bounds, Context, Entity, ExternalPaths,
-    FocusHandle, Focusable, FontWeight, InteractiveElement, IntoElement, KeyBinding, Menu,
+    FocusHandle, Focusable, FontWeight, InteractiveElement, IntoElement, KeyBinding, KeyDownEvent,
+    Menu,
     MenuItem, ParentElement, PathPromptOptions, Render, SharedString, StatefulInteractiveElement,
     Styled, TaskExt, TitlebarOptions, Window, WindowAppearance, WindowBackgroundAppearance,
     WindowBounds, WindowOptions,
@@ -55,6 +59,10 @@ pub struct CompressoApp {
     pub compression_output: Option<CompressionOutput>,
     pub cancel_flag: Option<Arc<AtomicBool>>,
     pub show_full_info: bool,
+    /// Measured (w, h) of the video preview flex area, updated by a
+    /// canvas measurer during paint; drives the player box size so the
+    /// video fills the available space (like the Tauri preview).
+    pub preview_area_cell: Rc<Cell<(f32, f32)>>,
     pub dark: bool,
     pub accent: (u8, u8, u8),
     pub focus_handle: FocusHandle,
@@ -117,6 +125,7 @@ impl CompressoApp {
             compression_output: None,
             cancel_flag: None,
             show_full_info: false,
+            preview_area_cell: Rc::new(Cell::new((0.0, 0.0))),
             dark,
             accent,
             focus_handle,
@@ -232,6 +241,85 @@ impl CompressoApp {
             }
         })
         .detach();
+    }
+
+    /// Transport keyboard shortcuts, parity with the Tauri player
+    /// (`usePlayPauseOnSpace` + VideoPlayer arrows): Space play/pause,
+    /// M mute/unmute, Left/Right seek -/+3s. Fires only while the root
+    /// focus handle holds focus — switches/buttons/sliders here never
+    /// take keyboard focus, so Space still plays/pauses right after
+    /// toggling a setting (Tauri behavior), while text entries,
+    /// steppers and other focusable controls keep their keys. Never
+    /// fires while a dialog/modal is open or without a loaded video.
+    pub fn handle_transport_key(
+        &mut self,
+        ev: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.video_player.is_none() || self.show_full_info {
+            return;
+        }
+        if self.settings_state.read(cx).is_open {
+            return;
+        }
+        if !self.focus_handle.is_focused(window) {
+            return;
+        }
+        let ks = &ev.keystroke;
+        if ks.modifiers.control || ks.modifiers.platform || ks.modifiers.alt {
+            return;
+        }
+        match ks.key.as_str() {
+            "space" => {
+                if ev.is_held {
+                    return;
+                }
+                let (playing, cur, dur) = {
+                    let tl = self.timeline_state.read(cx);
+                    (tl.is_playing, tl.current_time, tl.duration)
+                };
+                let next = !playing;
+                if next && cur >= dur - 0.02 {
+                    self.timeline_state.update(cx, |tl, cx| {
+                        tl.current_time = 0.0;
+                        cx.notify();
+                    });
+                }
+                self.set_video_playing(next, cx);
+            }
+            "m" => {
+                if ev.is_held {
+                    return;
+                }
+                let muted = self.timeline_state.read(cx).is_muted;
+                let next_muted = !muted;
+                if let Some(ref player) = self.video_player {
+                    player.set_muted(next_muted);
+                }
+                self.timeline_state.update(cx, |tl, cx| {
+                    tl.is_muted = next_muted;
+                    cx.notify();
+                });
+                cx.notify();
+            }
+            "arrowright" | "right" => self.step_seek(3.0, cx),
+            "arrowleft" | "left" => self.step_seek(-3.0, cx),
+            _ => {}
+        }
+    }
+
+    fn step_seek(&mut self, delta: f64, cx: &mut Context<Self>) {
+        let (cur, dur) = {
+            let tl = self.timeline_state.read(cx);
+            (tl.current_time, tl.duration)
+        };
+        let target = (cur + delta).clamp(0.0, dur);
+        self.timeline_state.update(cx, |tl, cx| {
+            tl.seek(target);
+            cx.notify();
+        });
+        self.seek_video(target, cx);
     }
 
     pub fn seek_video(&mut self, time_secs: f64, cx: &mut Context<Self>) {
@@ -501,7 +589,6 @@ impl CompressoApp {
                 if probed.is_empty() {
                     crate::ui::toast::error(cx, t_or("media.invalidFiles", "No supported media files found"));
                 } else {
-                    let added = probed.len();
                     for item in probed {
                         if !app.media.iter().any(|m| m.path == item.path) {
                             app.media.push(item);
@@ -528,6 +615,7 @@ impl CompressoApp {
                         app.timeline_state.update(cx, |tl, cx| {
                             *tl = TimelineModel::new(dur);
                             tl.show_trim_track = trim_on;
+                            tl.has_audio = first.audio_codec.is_some();
                             cx.notify();
                         });
                         // Extract real audio waveform via bundled FFmpeg if enabled in Settings
@@ -566,14 +654,8 @@ impl CompressoApp {
                             .detach();
                         }
                     }
-                    crate::ui::toast::success(
-                        cx,
-                        if added == 1 {
-                            "Loaded 1 media file".to_string()
-                        } else {
-                            format!("Loaded {added} media files")
-                        },
-                    );
+                    // No "Loaded N media files" toast: the loaded media
+                    // itself appears immediately (video screen / grid).
                 }
                 cx.notify();
             });
@@ -887,7 +969,13 @@ impl Render for CompressoApp {
             self.render_home(&tokens, cx)
         } else if self.media.len() == 1 && self.media[0].kind == MediaKind::Video {
             let media = self.media[0].clone();
-            self.render_video_screen(&media, &tokens, cx)
+            let vp = window.viewport_size();
+            self.render_video_screen(
+                &media,
+                &tokens,
+                (f32::from(vp.width), f32::from(vp.height)),
+                cx,
+            )
         } else {
             self.render_probed_media(&tokens, cx)
         };
@@ -895,6 +983,9 @@ impl Render for CompressoApp {
         let mut root = div()
             .id("compresso-main-root")
             .track_focus(&self.focus_handle)
+            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
+                this.handle_transport_key(ev, window, cx);
+            }))
             .on_action(cx.listener(|this, _: &OpenSettings, _w, cx| {
                 this.settings_state.update(cx, |s, cx| {
                     s.is_open = !s.is_open;
@@ -926,20 +1017,24 @@ impl Render for CompressoApp {
             .flex()
             .flex_col()
             .child(main_content)
-            .child(
-                div()
-                    .absolute()
-                    .left(px(16.0))
-                    .bottom(px(16.0))
-                    .child(
-                        SettingsTriggerButton::new(has_new_version).on_open(move |_w, cx| {
-                            settings_entity.update(cx, |s, cx| {
-                                s.is_open = true;
-                                cx.notify();
-                            });
-                        }),
-                    ),
-            )
+            // Settings gear: home page only (no media loaded). Once a
+            // video/media is open it must not overlay that screen.
+            .when(self.media.is_empty(), |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .left(px(16.0))
+                        .bottom(px(16.0))
+                        .child(SettingsTriggerButton::new(has_new_version).on_open(
+                            move |_w, cx| {
+                                settings_entity.update(cx, |s, cx| {
+                                    s.is_open = true;
+                                    cx.notify();
+                                });
+                            },
+                        )),
+                )
+            })
             .child(
                 SettingsDialog::new(self.settings_state.clone())
                     .on_theme_change(move |next_dark, _w, cx| {

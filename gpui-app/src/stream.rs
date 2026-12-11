@@ -262,6 +262,10 @@ fn spawn_ffmpeg_single(
         cmd.pre_exec(move || {
             // v19: kernel kills this child when the spawning
             // (worker) thread dies — no orphan on app quit.
+            // PR_SET_PDEATHSIG is Linux-only; macOS has no prctl, so
+            // there the getppid guard below (+ explicit child reaping
+            // on quit) is the orphan backstop.
+            #[cfg(target_os = "linux")]
             if prctl(1, 15) < 0 {
                 return Err(std::io::Error::last_os_error());
             }
@@ -301,6 +305,7 @@ extern "C" {
     fn pipe(fds: *mut i32) -> i32;
     fn dup2(oldfd: i32, newfd: i32) -> i32;
     fn close(fd: i32) -> i32;
+    #[cfg(target_os = "linux")]
     fn prctl(option: i32, arg2: u64) -> i32;
     fn getppid() -> i32;
     fn _exit(status: i32) -> !;
@@ -337,7 +342,9 @@ fn spawn_ffmpeg(
         .stderr(std::process::Stdio::null());
     unsafe {
         cmd.pre_exec(move || {
-            // v19: PR_SET_PDEATHSIG=SIGTERM (see spawn_ffmpeg_single).
+            // v19: PR_SET_PDEATHSIG=SIGTERM (see spawn_ffmpeg_single;
+            // Linux-only, cfg'd out on macOS).
+            #[cfg(target_os = "linux")]
             if prctl(1, 15) < 0 {
                 return Err(std::io::Error::last_os_error());
             }
@@ -382,6 +389,8 @@ fn spawn_ffmpeg_audio(
             // v22: PDEATHSIG + already-reparented guard (the respawn
             // race that orphaned children twice): if the spawning
             // thread already died before exec, exit immediately.
+            // PDEATHSIG is Linux-only (cfg'd out on macOS).
+            #[cfg(target_os = "linux")]
             if prctl(1, 15) < 0 {
                 return Err(std::io::Error::last_os_error());
             }

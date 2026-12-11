@@ -90,6 +90,11 @@ pub struct TimelineModel {
     pub show_trim_track: bool,
     pub show_overlay_track: bool,
     pub show_toolbar: bool,
+    /// Whether the loaded media has an audio track (timeline mute button
+    /// is disabled otherwise). Set by the app when a media file loads.
+    pub has_audio: bool,
+    /// Preview mute state; mirrored to the player engine on toggle.
+    pub is_muted: bool,
     next_id: u64,
     undo_stack: VecDeque<UndoSnapshot>,
     redo_stack: VecDeque<UndoSnapshot>,
@@ -120,6 +125,8 @@ impl TimelineModel {
             show_trim_track: false,
             show_overlay_track: false,
             show_toolbar: true,
+            has_audio: false,
+            is_muted: false,
             next_id: 2,
             undo_stack: VecDeque::new(),
             redo_stack: VecDeque::new(),
