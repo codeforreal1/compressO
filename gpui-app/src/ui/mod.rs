@@ -38,6 +38,8 @@ pub mod switch;
 pub mod tabs;
 pub mod textarea;
 pub mod theme_switcher;
+pub mod timeline;
+pub mod timeline_model;
 pub mod toast;
 pub mod toggle_section;
 pub mod tokens;
@@ -107,6 +109,12 @@ pub use tabs::{TabItem, Tabs};
 pub use textarea::TextArea;
 #[allow(unused_imports)]
 pub use theme_switcher::{ThemePreference, ThemeSwitcher};
+#[allow(unused_imports)]
+pub use timeline::VideoTimeline;
+#[allow(unused_imports)]
+pub use timeline_model::{
+    format_timecode, OverlayRange, TimelineDrag, TimelineModel, TimelineSelection, TrimSegment,
+};
 #[allow(unused_imports)]
 pub use toast::{Toast, ToastVariant, Toaster};
 #[allow(unused_imports)]

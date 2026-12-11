@@ -14,6 +14,7 @@ pub mod select;
 pub mod slider;
 pub mod switch;
 pub mod tabs;
+pub mod timeline;
 pub mod utilities;
 
 use gpui_kit::component::{Root, ThemeMode};
@@ -45,6 +46,7 @@ pub enum GalleryItem {
     Feedback,
     Overlays,
     Composites,
+    Timeline,
     Utilities,
 }
 
@@ -59,6 +61,7 @@ impl GalleryItem {
         Self::Feedback,
         Self::Overlays,
         Self::Composites,
+        Self::Timeline,
         Self::Utilities,
     ];
 
@@ -76,6 +79,7 @@ impl GalleryItem {
             | "accordion" => Self::Overlays,
             "composites" | "composite" | "checkbox" | "textarea" | "stepper" | "unit"
             | "togglesection" | "code" | "shortcut" => Self::Composites,
+            "timeline" | "trim" | "trimmer" | "waveform" => Self::Timeline,
             "utilities" | "util" | "dashed" | "theme" | "color" | "scroll" | "link" => {
                 Self::Utilities
             }
@@ -94,6 +98,7 @@ impl GalleryItem {
             Self::Feedback => "feedback",
             Self::Overlays => "overlays",
             Self::Composites => "composites",
+            Self::Timeline => "timeline",
             Self::Utilities => "utilities",
         }
     }
@@ -109,6 +114,7 @@ impl GalleryItem {
             Self::Feedback => "Feedback & Display",
             Self::Overlays => "Overlays & Dialogs",
             Self::Composites => "Settings Composites",
+            Self::Timeline => "Video Timeline",
             Self::Utilities => "Utilities",
         }
     }
@@ -412,6 +418,7 @@ impl Render for ComponentGalleryView {
             GalleryItem::Feedback => feedback::render_feedback_section(&tokens, window, cx),
             GalleryItem::Overlays => overlays::render_overlays_section(&tokens, window, cx),
             GalleryItem::Composites => composites::render_composites_section(&tokens, window, cx),
+            GalleryItem::Timeline => timeline::render_timeline_section(&tokens, window, cx),
             GalleryItem::Utilities => utilities::render_utilities_section(&tokens, window, cx),
         };
 
