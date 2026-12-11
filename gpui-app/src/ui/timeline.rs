@@ -668,8 +668,16 @@ impl RenderOnce for VideoTimeline {
         let model_for_paint = model.clone();
         let dark = tokens.dark;
         let track_canvas = canvas(
-            move |b, _w, _cx| {
-                tb_for_paint.set(b);
+            move |b, w, _cx| {
+                let prev = tb_for_paint.get();
+                if (f32::from(b.size.width) - f32::from(prev.size.width)).abs() > 0.5
+                    || (f32::from(b.origin.x) - f32::from(prev.origin.x)).abs() > 0.5
+                {
+                    tb_for_paint.set(b);
+                    w.refresh();
+                } else {
+                    tb_for_paint.set(b);
+                }
                 b
             },
             move |b, _pre, window, _cx| {
@@ -679,50 +687,86 @@ impl RenderOnce for VideoTimeline {
         .w_full()
         .h(px(track_h));
 
-        // Ruler labels overlay (text elements positioned cleanly above canvas ticks)
+        // Ruler labels overlay (only rendered once real track width is known so labels align 1:1 with canvas ticks)
         let tb_now = track_bounds_cell.get();
-        let track_w = f32::from(tb_now.size.width).max(200.0);
-        let step = model.ruler_step_seconds(track_w);
-        let vis_end = (model.scroll_start + model.visible_duration()).min(model.duration);
-        let first_tick = (model.scroll_start / step).ceil() * step;
+        let track_w = f32::from(tb_now.size.width);
         let mut ruler_labels = div()
             .absolute()
             .top_0()
             .left_0()
             .right_0()
             .h(px(RULER_H));
-        let mut t = first_tick;
-        let mut guard_count = 0;
-        while t <= vis_end + 1e-6 && guard_count < 64 {
-            let x = model.time_to_x(t, track_w);
-            if x >= 4.0 && x <= track_w - 36.0 {
-                ruler_labels = ruler_labels.child(
-                    div()
-                        .absolute()
-                        .left(px(x + 4.0))
-                        .top(px(4.0))
-                        .font_family("Menlo")
-                        .text_size(px(10.0))
-                        .text_color(muted)
-                        .child(format_timecode(t, step < 1.0)),
-                );
+        if track_w > 1.0 {
+            let step = model.ruler_step_seconds(track_w);
+            let vis_end = (model.scroll_start + model.visible_duration()).min(model.duration);
+            let first_tick = (model.scroll_start / step).ceil() * step;
+            let mut t = first_tick;
+            let mut guard_count = 0;
+            while t <= vis_end + 1e-6 && guard_count < 64 {
+                let x = model.time_to_x(t, track_w);
+                if x >= 2.0 && x <= track_w - 36.0 {
+                    ruler_labels = ruler_labels.child(
+                        div()
+                            .absolute()
+                            .left(px(x + 4.0))
+                            .top(px(4.0))
+                            .font_family("Menlo")
+                            .text_size(px(10.0))
+                            .text_color(muted)
+                            .child(format_timecode(t, step < 1.0)),
+                    );
+                }
+                t += step;
+                guard_count += 1;
             }
-            t += step;
-            guard_count += 1;
         }
 
-        // Segment & Overlay text labels + cursor hit-zones (col-resize on handles, grab on bodies)
-        let mut labels_layer = div().absolute().inset_0();
-        if model.show_trim_track {
+        // Centered kept-duration pill on waveform track (matches Tauri BoundaryRowActionRender)
+        let dur_pill_bg = if tokens.dark {
+            rgba(39, 39, 42, 0.88)
+        } else {
+            rgba(228, 228, 231, 0.90)
+        };
+        let dur_pill = div()
+            .absolute()
+            .top(px(RULER_H))
+            .left_0()
+            .right_0()
+            .h(px(WAVEFORM_H))
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(
+                div()
+                    .px(px(8.0))
+                    .py(px(1.0))
+                    .rounded(px(8.0))
+                    .bg(dur_pill_bg)
+                    .font_family("Menlo")
+                    .text_size(px(10.5))
+                    .text_color(fg)
+                    .child(format!("{:.2}s", model.kept_duration())),
+            );
+
+        // Segment & Overlay text labels + cursor hit-zones (only for visible handles!)
+        let mut labels_layer = div().absolute().inset_0().child(dur_pill);
+        if track_w > 1.0 && model.show_trim_track {
             let trim_top = RULER_H + WAVEFORM_H;
             for seg in &model.trim_segments {
-                let x0 = model.time_to_x(seg.start, track_w).max(0.0);
-                let x1 = model.time_to_x(seg.end, track_w).min(track_w);
+                let raw_x0 = model.time_to_x(seg.start, track_w);
+                let raw_x1 = model.time_to_x(seg.end, track_w);
+                if raw_x1 < 0.0 || raw_x0 > track_w {
+                    continue;
+                }
+                let x0 = raw_x0.clamp(0.0, track_w);
+                let x1 = raw_x1.clamp(0.0, track_w);
+                let left_vis = raw_x0 >= -2.0 && raw_x0 <= track_w + 2.0;
+                let right_vis = raw_x1 >= -2.0 && raw_x1 <= track_w + 2.0;
                 let w = x1 - x0;
-                if w > 12.0 {
-                    // Draggable body cursor zone
-                    let body_x = x0 + HANDLE_HIT_W;
-                    let body_w = (w - HANDLE_HIT_W * 2.0).max(0.0);
+                if w > 8.0 {
+                    let body_x = x0 + if left_vis { HANDLE_HIT_W } else { 0.0 };
+                    let body_right = x1 - if right_vis { HANDLE_HIT_W } else { 0.0 };
+                    let body_w = (body_right - body_x).max(0.0);
                     if body_w > 4.0 {
                         labels_layer = labels_layer.child(
                             div()
@@ -744,38 +788,48 @@ impl RenderOnce for VideoTimeline {
                                 }),
                         );
                     }
-                    // Left & right resize handle cursor zones
-                    labels_layer = labels_layer
-                        .child(
+                    if left_vis {
+                        labels_layer = labels_layer.child(
                             div()
                                 .absolute()
-                                .left(px((x0 - HANDLE_HIT_W * 0.5).max(0.0)))
-                                .top(px(trim_top + 4.0))
-                                .w(px(HANDLE_HIT_W * 1.4))
-                                .h(px(TRIM_H - 8.0))
-                                .cursor_col_resize(),
-                        )
-                        .child(
-                            div()
-                                .absolute()
-                                .left(px((x1 - HANDLE_HIT_W * 0.9).max(0.0)))
+                                .left(px((raw_x0 - HANDLE_HIT_W * 0.5).max(0.0)))
                                 .top(px(trim_top + 4.0))
                                 .w(px(HANDLE_HIT_W * 1.4))
                                 .h(px(TRIM_H - 8.0))
                                 .cursor_col_resize(),
                         );
+                    }
+                    if right_vis {
+                        labels_layer = labels_layer.child(
+                            div()
+                                .absolute()
+                                .left(px((raw_x1 - HANDLE_HIT_W * 0.9).max(0.0)))
+                                .top(px(trim_top + 4.0))
+                                .w(px(HANDLE_HIT_W * 1.4))
+                                .h(px(TRIM_H - 8.0))
+                                .cursor_col_resize(),
+                        );
+                    }
                 }
             }
         }
-        if model.show_overlay_track {
+        if track_w > 1.0 && model.show_overlay_track {
             let ov_top = RULER_H + WAVEFORM_H + if model.show_trim_track { TRIM_H } else { 0.0 };
             for ov in &model.overlays {
-                let x0 = model.time_to_x(ov.start, track_w).max(0.0);
-                let x1 = model.time_to_x(ov.end, track_w).min(track_w);
+                let raw_x0 = model.time_to_x(ov.start, track_w);
+                let raw_x1 = model.time_to_x(ov.end, track_w);
+                if raw_x1 < 0.0 || raw_x0 > track_w {
+                    continue;
+                }
+                let x0 = raw_x0.clamp(0.0, track_w);
+                let x1 = raw_x1.clamp(0.0, track_w);
+                let left_vis = raw_x0 >= -2.0 && raw_x0 <= track_w + 2.0;
+                let right_vis = raw_x1 >= -2.0 && raw_x1 <= track_w + 2.0;
                 let w = x1 - x0;
-                if w > 12.0 {
-                    let body_x = x0 + HANDLE_HIT_W;
-                    let body_w = (w - HANDLE_HIT_W * 2.0).max(0.0);
+                if w > 8.0 {
+                    let body_x = x0 + if left_vis { HANDLE_HIT_W } else { 0.0 };
+                    let body_right = x1 - if right_vis { HANDLE_HIT_W } else { 0.0 };
+                    let body_w = (body_right - body_x).max(0.0);
                     if body_w > 4.0 {
                         labels_layer = labels_layer.child(
                             div()
@@ -796,25 +850,28 @@ impl RenderOnce for VideoTimeline {
                                 }),
                         );
                     }
-                    labels_layer = labels_layer
-                        .child(
+                    if left_vis {
+                        labels_layer = labels_layer.child(
                             div()
                                 .absolute()
-                                .left(px((x0 - HANDLE_HIT_W * 0.5).max(0.0)))
-                                .top(px(ov_top + 4.0))
-                                .w(px(HANDLE_HIT_W * 1.4))
-                                .h(px(OVERLAY_H - 8.0))
-                                .cursor_col_resize(),
-                        )
-                        .child(
-                            div()
-                                .absolute()
-                                .left(px((x1 - HANDLE_HIT_W * 0.9).max(0.0)))
+                                .left(px((raw_x0 - HANDLE_HIT_W * 0.5).max(0.0)))
                                 .top(px(ov_top + 4.0))
                                 .w(px(HANDLE_HIT_W * 1.4))
                                 .h(px(OVERLAY_H - 8.0))
                                 .cursor_col_resize(),
                         );
+                    }
+                    if right_vis {
+                        labels_layer = labels_layer.child(
+                            div()
+                                .absolute()
+                                .left(px((raw_x1 - HANDLE_HIT_W * 0.9).max(0.0)))
+                                .top(px(ov_top + 4.0))
+                                .w(px(HANDLE_HIT_W * 1.4))
+                                .h(px(OVERLAY_H - 8.0))
+                                .cursor_col_resize(),
+                        );
+                    }
                 }
             }
         }
@@ -974,18 +1031,21 @@ impl RenderOnce for VideoTimeline {
             track_area = track_area.child(pill);
         }
 
-        div()
+        let show_toolbar = model.show_toolbar || model.show_trim_track || model.show_overlay_track;
+        let mut container = div()
             .id(self.id)
             .w_full()
-            .rounded(px(14.0))
+            .rounded(px(10.0))
             .border_1()
             .border_color(border)
             .bg(surface_bg)
             .overflow_hidden()
             .flex()
-            .flex_col()
-            .child(toolbar)
-            .child(track_area)
+            .flex_col();
+        if show_toolbar {
+            container = container.child(toolbar);
+        }
+        container.child(track_area)
     }
 }
 
@@ -1006,10 +1066,13 @@ fn hit_test_trim(m: &TimelineModel, local_x: f32, track_w: f32) -> Option<Timeli
     for seg in &m.trim_segments {
         let x0 = m.time_to_x(seg.start, track_w);
         let x1 = m.time_to_x(seg.end, track_w);
-        if (local_x - x0).abs() <= HANDLE_HIT_W {
+        if x1 < 0.0 || x0 > track_w {
+            continue;
+        }
+        if x0 >= -HANDLE_HIT_W && x0 <= track_w + HANDLE_HIT_W && (local_x - x0).abs() <= HANDLE_HIT_W {
             return Some(TimelineDrag::TrimStart { id: seg.id.clone() });
         }
-        if (local_x - x1).abs() <= HANDLE_HIT_W {
+        if x1 >= -HANDLE_HIT_W && x1 <= track_w + HANDLE_HIT_W && (local_x - x1).abs() <= HANDLE_HIT_W {
             return Some(TimelineDrag::TrimEnd { id: seg.id.clone() });
         }
         if local_x > x0 && local_x < x1 {
@@ -1028,10 +1091,13 @@ fn hit_test_overlay(m: &TimelineModel, local_x: f32, track_w: f32) -> Option<Tim
     for ov in &m.overlays {
         let x0 = m.time_to_x(ov.start, track_w);
         let x1 = m.time_to_x(ov.end, track_w);
-        if (local_x - x0).abs() <= HANDLE_HIT_W {
+        if x1 < 0.0 || x0 > track_w {
+            continue;
+        }
+        if x0 >= -HANDLE_HIT_W && x0 <= track_w + HANDLE_HIT_W && (local_x - x0).abs() <= HANDLE_HIT_W {
             return Some(TimelineDrag::OverlayStart { id: ov.id.clone() });
         }
-        if (local_x - x1).abs() <= HANDLE_HIT_W {
+        if x1 >= -HANDLE_HIT_W && x1 <= track_w + HANDLE_HIT_W && (local_x - x1).abs() <= HANDLE_HIT_W {
             return Some(TimelineDrag::OverlayEnd { id: ov.id.clone() });
         }
         if local_x > x0 && local_x < x1 {
@@ -1215,12 +1281,19 @@ fn paint_timeline_canvas(
             sep_color,
         ));
         for seg in &m.trim_segments {
-            let x0 = m.time_to_x(seg.start, tw).clamp(0.0, tw);
-            let x1 = m.time_to_x(seg.end, tw).clamp(0.0, tw);
+            let raw_x0 = m.time_to_x(seg.start, tw);
+            let raw_x1 = m.time_to_x(seg.end, tw);
+            if raw_x1 < 0.0 || raw_x0 > tw {
+                continue;
+            }
+            let x0 = raw_x0.clamp(0.0, tw);
+            let x1 = raw_x1.clamp(0.0, tw);
             let sw = (x1 - x0).max(0.0);
             if sw < 2.0 {
                 continue;
             }
+            let left_vis = raw_x0 >= -2.0 && raw_x0 <= tw + 2.0;
+            let right_vis = raw_x1 >= -2.0 && raw_x1 <= tw + 2.0;
             let is_selected = m.selection == TimelineSelection::Trim(seg.id.clone());
             let seg_bg = if is_selected {
                 primary.opacity(0.28)
@@ -1241,11 +1314,16 @@ fn paint_timeline_canvas(
             );
             quad.border_widths = gpui_kit::Edges::all(px(1.5));
             quad.border_color = seg_border;
-            quad.corner_radii = gpui_kit::Corners::all(px(7.0));
+            quad.corner_radii = gpui_kit::Corners {
+                top_left: px(if left_vis { 7.0 } else { 0.0 }),
+                bottom_left: px(if left_vis { 7.0 } else { 0.0 }),
+                top_right: px(if right_vis { 7.0 } else { 0.0 }),
+                bottom_right: px(if right_vis { 7.0 } else { 0.0 }),
+            };
             window.paint_quad(quad);
 
-            // Left & right trim handles
-            if sw >= 14.0 {
+            // Left & right trim handles — ONLY painted when the true segment edge is in view!
+            if sw >= 10.0 {
                 let handle_color = if is_selected {
                     rgb(WHITE1.0, WHITE1.1, WHITE1.2)
                 } else {
@@ -1253,22 +1331,28 @@ fn paint_timeline_canvas(
                 };
                 let handle_h = TRIM_H - 18.0;
                 let handle_y = cur_y + 9.0;
-                let mut left_h = fill(
-                    bounds(point(px(ox + x0 + 3.0), px(handle_y)), size(px(3.0), px(handle_h))),
-                    handle_color,
-                );
-                left_h.corner_radii = gpui_kit::Corners::all(px(1.5));
-                window.paint_quad(left_h);
-
-                let mut right_h = fill(
-                    bounds(
-                        point(px(ox + x1 - 6.0), px(handle_y)),
-                        size(px(3.0), px(handle_h)),
-                    ),
-                    handle_color,
-                );
-                right_h.corner_radii = gpui_kit::Corners::all(px(1.5));
-                window.paint_quad(right_h);
+                if left_vis {
+                    let mut left_h = fill(
+                        bounds(
+                            point(px(ox + raw_x0 + 3.0), px(handle_y)),
+                            size(px(3.0), px(handle_h)),
+                        ),
+                        handle_color,
+                    );
+                    left_h.corner_radii = gpui_kit::Corners::all(px(1.5));
+                    window.paint_quad(left_h);
+                }
+                if right_vis {
+                    let mut right_h = fill(
+                        bounds(
+                            point(px(ox + raw_x1 - 6.0), px(handle_y)),
+                            size(px(3.0), px(handle_h)),
+                        ),
+                        handle_color,
+                    );
+                    right_h.corner_radii = gpui_kit::Corners::all(px(1.5));
+                    window.paint_quad(right_h);
+                }
             }
         }
         cur_y += TRIM_H;
@@ -1281,13 +1365,20 @@ fn paint_timeline_canvas(
             sep_color,
         ));
         for ov in &m.overlays {
-            let x0 = m.time_to_x(ov.start, tw).clamp(0.0, tw);
-            let x1 = m.time_to_x(ov.end, tw).clamp(0.0, tw);
+            let raw_x0 = m.time_to_x(ov.start, tw);
+            let raw_x1 = m.time_to_x(ov.end, tw);
+            if raw_x1 < 0.0 || raw_x0 > tw {
+                continue;
+            }
+            let x0 = raw_x0.clamp(0.0, tw);
+            let x1 = raw_x1.clamp(0.0, tw);
             let sw = (x1 - x0).max(0.0);
             if sw < 2.0 {
                 continue;
             }
-            let (r, g, bl) = ov.color_rgb.unwrap_or((168, 85, 247)); // violet-500 default
+            let left_vis = raw_x0 >= -2.0 && raw_x0 <= tw + 2.0;
+            let right_vis = raw_x1 >= -2.0 && raw_x1 <= tw + 2.0;
+            let (r, g, bl) = ov.color_rgb.unwrap_or((168, 85, 247));
             let is_selected = m.selection == TimelineSelection::Overlay(ov.id.clone());
             let ov_color = rgb(r, g, bl);
             let mut quad = fill(
@@ -1303,26 +1394,34 @@ fn paint_timeline_canvas(
             } else {
                 ov_color
             };
-            quad.corner_radii = gpui_kit::Corners::all(px(6.0));
+            quad.corner_radii = gpui_kit::Corners {
+                top_left: px(if left_vis { 6.0 } else { 0.0 }),
+                bottom_left: px(if left_vis { 6.0 } else { 0.0 }),
+                top_right: px(if right_vis { 6.0 } else { 0.0 }),
+                bottom_right: px(if right_vis { 6.0 } else { 0.0 }),
+            };
             window.paint_quad(quad);
 
-            // Overlay resize handles
-            if sw >= 14.0 {
+            if sw >= 10.0 {
                 let hh = OVERLAY_H - 16.0;
                 let hy = cur_y + 8.0;
                 let hc = rgba(255, 255, 255, 0.85);
-                let mut lh = fill(
-                    bounds(point(px(ox + x0 + 3.0), px(hy)), size(px(2.5), px(hh))),
-                    hc,
-                );
-                lh.corner_radii = gpui_kit::Corners::all(px(1.25));
-                window.paint_quad(lh);
-                let mut rh = fill(
-                    bounds(point(px(ox + x1 - 5.5), px(hy)), size(px(2.5), px(hh))),
-                    hc,
-                );
-                rh.corner_radii = gpui_kit::Corners::all(px(1.25));
-                window.paint_quad(rh);
+                if left_vis {
+                    let mut lh = fill(
+                        bounds(point(px(ox + raw_x0 + 3.0), px(hy)), size(px(2.5), px(hh))),
+                        hc,
+                    );
+                    lh.corner_radii = gpui_kit::Corners::all(px(1.25));
+                    window.paint_quad(lh);
+                }
+                if right_vis {
+                    let mut rh = fill(
+                        bounds(point(px(ox + raw_x1 - 5.5), px(hy)), size(px(2.5), px(hh))),
+                        hc,
+                    );
+                    rh.corner_radii = gpui_kit::Corners::all(px(1.25));
+                    window.paint_quad(rh);
+                }
             }
         }
     }

@@ -89,6 +89,7 @@ pub struct TimelineModel {
     pub active_snap_time: Option<f64>,
     pub show_trim_track: bool,
     pub show_overlay_track: bool,
+    pub show_toolbar: bool,
     next_id: u64,
     undo_stack: VecDeque<UndoSnapshot>,
     redo_stack: VecDeque<UndoSnapshot>,
@@ -116,8 +117,9 @@ impl TimelineModel {
             selection: TimelineSelection::None,
             drag: TimelineDrag::None,
             active_snap_time: None,
-            show_trim_track: true,
+            show_trim_track: false,
             show_overlay_track: false,
+            show_toolbar: false,
             next_id: 2,
             undo_stack: VecDeque::new(),
             redo_stack: VecDeque::new(),
@@ -563,6 +565,21 @@ impl TimelineModel {
             .find(|&s| s >= raw_step)
             .unwrap_or(3600.0)
     }
+}
+
+/// Decodes CompressO's binary `COWF` waveform cache buffer (`core::waveform::get_audio_waveform`)
+/// into normalized `0.0..=1.0` peak amplitudes for `VideoTimeline`.
+pub fn decode_waveform_peaks(bytes: &[u8]) -> Vec<f32> {
+    if bytes.len() < 16 || &bytes[0..4] != b"COWF" {
+        return Vec::new();
+    }
+    let payload = &bytes[16..];
+    let mut peaks = Vec::with_capacity(payload.len() / 4);
+    for chunk in payload.chunks_exact(4) {
+        let peak = u16::from_le_bytes([chunk[0], chunk[1]]);
+        peaks.push((peak as f32 / 65535.0).clamp(0.0, 1.0));
+    }
+    peaks
 }
 
 /// Formats seconds as `MM:SS` or `MM:SS.d` (or `H:MM:SS` for >= 1 hour).

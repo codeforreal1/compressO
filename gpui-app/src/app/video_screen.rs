@@ -782,6 +782,11 @@ impl CompressoApp {
                     if v && this.video_config.trim_end_secs <= 0.0 {
                         this.video_config.trim_end_secs = max_dur;
                     }
+                    this.timeline_state.update(cx, |tl, cx| {
+                        tl.show_trim_track = v;
+                        tl.show_toolbar = v || tl.show_overlay_track;
+                        cx.notify();
+                    });
                     cx.notify();
                 });
             },

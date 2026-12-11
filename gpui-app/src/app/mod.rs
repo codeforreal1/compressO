@@ -384,12 +384,50 @@ impl CompressoApp {
                             app.media.push(item);
                         }
                     }
-                    if let Some(first) = app.media.first() {
+                    if let Some(first) = app.media.first().cloned() {
                         let dur = first.duration_secs.unwrap_or(10.0).max(0.1);
+                        let trim_on = app.video_config.enable_trim;
                         app.timeline_state.update(cx, |tl, cx| {
                             *tl = TimelineModel::new(dur);
+                            tl.show_trim_track = trim_on;
+                            tl.show_toolbar = trim_on;
                             cx.notify();
                         });
+                        // Extract real audio waveform via bundled FFmpeg if enabled in Settings
+                        if load_domain_settings().enable_audio_waveforms {
+                            let tl_ent = app.timeline_state.clone();
+                            let path_str = first.path.to_string_lossy().to_string();
+                            let host_app = crate::core::host::AppHandle::new();
+                            let chunk_secs = dur.min(3600.0).max(1.0);
+                            cx.spawn(async move |_this, cx| {
+                                let res = crate::core::host::spawn(async move {
+                                    crate::core::waveform::get_audio_waveform(
+                                        host_app,
+                                        path_str,
+                                        0,
+                                        0,
+                                        chunk_secs,
+                                        "main-timeline-wf".to_string(),
+                                    )
+                                    .await
+                                })
+                                .await
+                                .ok()
+                                .and_then(|r| r.ok());
+                                if let Some(bytes) = res {
+                                    let peaks = crate::ui::timeline_model::decode_waveform_peaks(&bytes);
+                                    if !peaks.is_empty() {
+                                        let _ = cx.update(|cx| {
+                                            tl_ent.update(cx, |tl, cx| {
+                                                tl.waveform_peaks = peaks;
+                                                cx.notify();
+                                            });
+                                        });
+                                    }
+                                }
+                            })
+                            .detach();
+                        }
                     }
                     crate::ui::toast::success(
                         cx,
