@@ -112,3 +112,17 @@ pub fn clear_history() -> Result<(), String> {
     let path = store_path().ok_or_else(|| "app_data_dir unavailable".to_string())?;
     write_atomically(&path, "[]")
 }
+
+pub fn append_history(entry: HistoryEntry) -> Result<Vec<HistoryEntry>, String> {
+    let mut entries = load_history();
+    entries.push(entry);
+    if entries.len() > 20_000 {
+        let excess = entries.len() - 20_000;
+        entries.drain(0..excess);
+    }
+    let path = store_path().ok_or_else(|| "app_data_dir unavailable".to_string())?;
+    let text = serde_json::to_string(&entries)
+        .map_err(|e| format!("serialize history failed: {e}"))?;
+    write_atomically(&path, &text)?;
+    Ok(entries)
+}

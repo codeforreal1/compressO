@@ -10,3 +10,4 @@ pub mod presets;
 pub mod probe;
 pub mod settings;
 pub mod tools;
+pub mod video_compress;

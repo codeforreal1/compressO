@@ -3,19 +3,30 @@
 //! Replaces the old skeleton spike as the default entry point (`./target/debug/compresso`).
 //! Keeps `--gallery` permanently available for component parity inspection.
 
+mod video_screen;
+
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
 
 use gpui_kit::component::Root;
 use gpui_kit::component::ThemeMode;
 use gpui_kit::{
     actions, div, point, px, size, AnyElement, AppContext, Bounds, Context, Entity, ExternalPaths,
     FocusHandle, Focusable, FontWeight, InteractiveElement, IntoElement, KeyBinding, Menu,
-    MenuItem, ParentElement, PathPromptOptions, Render, StatefulInteractiveElement, Styled,
-    TaskExt, TitlebarOptions, Window, WindowBounds, WindowOptions,
+    MenuItem, ParentElement, PathPromptOptions, Render, SharedString, StatefulInteractiveElement,
+    Styled, TaskExt, TitlebarOptions, Window, WindowBounds, WindowOptions,
 };
 
+use crate::core::history::{append_history, HistoryEntry};
 use crate::core::paths::format_bytes;
 use crate::core::probe::{collect_media_paths, format_duration, probe_media, MediaKind, ProbedMedia};
+use crate::core::settings::{load_domain_settings, SaveLocation};
+use crate::core::video_compress::{
+    available_output_path, compress_video, move_output_file, render_output_stem, CompressionOutput,
+    VideoCompressConfig,
+};
 use crate::i18n::t_or;
 use crate::ui::theme_switcher::ThemePreference;
 use crate::ui::tokens::{rgb, rgba, ThemeTokens, UiAccent, ZINC_400, ZINC_600};
@@ -32,13 +43,20 @@ pub struct CompressoApp {
     pub media: Vec<ProbedMedia>,
     pub is_loading_media: bool,
     pub is_dragging_files: bool,
+    pub video_config: VideoCompressConfig,
+    pub video_settings_tab: SharedString,
+    pub is_compressing: bool,
+    pub compression_progress: f32,
+    pub compression_output: Option<CompressionOutput>,
+    pub cancel_flag: Option<Arc<AtomicBool>>,
+    pub show_full_info: bool,
     pub dark: bool,
     pub accent: (u8, u8, u8),
     pub focus_handle: FocusHandle,
 }
 
 impl CompressoApp {
-    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(initial_paths: Vec<PathBuf>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus_handle = cx.focus_handle();
         window.focus(&focus_handle, cx);
 
@@ -62,18 +80,235 @@ impl CompressoApp {
         let settings_state = cx.new(|_cx| loaded);
         cx.observe(&settings_state, |_, _, cx| cx.notify()).detach();
 
-        Self {
+        let mut app = Self {
             settings_state,
             media: Vec::new(),
             is_loading_media: false,
             is_dragging_files: false,
+            video_config: VideoCompressConfig::default(),
+            video_settings_tab: "video".into(),
+            is_compressing: false,
+            compression_progress: 0.0,
+            compression_output: None,
+            cancel_flag: None,
+            show_full_info: false,
             dark,
             accent,
             focus_handle,
+        };
+        if !initial_paths.is_empty() {
+            app.import_paths(initial_paths, cx);
         }
+        app
     }
 
-    fn pick_media(&mut self, cx: &mut Context<Self>) {
+    pub fn clear_selection(&mut self, cx: &mut Context<Self>) {
+        if let Some(ref flag) = self.cancel_flag {
+            flag.store(true, Ordering::SeqCst);
+        }
+        self.media.clear();
+        self.is_compressing = false;
+        self.compression_progress = 0.0;
+        self.compression_output = None;
+        self.cancel_flag = None;
+        self.show_full_info = false;
+        self.video_config = VideoCompressConfig::default();
+        self.video_settings_tab = "video".into();
+        cx.notify();
+    }
+
+    pub fn start_video_compression(&mut self, cx: &mut Context<Self>) {
+        let Some(media) = self.media.first().cloned() else {
+            return;
+        };
+        let cfg = self.video_config.clone();
+        let domain = load_domain_settings();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let progress_bits = Arc::new(AtomicU32::new(0.0f32.to_bits()));
+
+        self.is_compressing = true;
+        self.compression_progress = 0.0;
+        self.compression_output = None;
+        self.cancel_flag = Some(cancel.clone());
+        cx.notify();
+
+        // Poll progress smoothly on the foreground task while FFmpeg runs on background executor
+        let prog_read = progress_bits.clone();
+        let cancel_poll = cancel.clone();
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(60))
+                    .await;
+                let p = f32::from_bits(prog_read.load(Ordering::Relaxed));
+                let keep_going = this
+                    .update(cx, |app, cx| {
+                        if !app.is_compressing {
+                            return false;
+                        }
+                        if (app.compression_progress - p).abs() > 0.002 {
+                            app.compression_progress = p;
+                            cx.notify();
+                        }
+                        true
+                    })
+                    .unwrap_or(false);
+                if !keep_going || cancel_poll.load(Ordering::SeqCst) {
+                    break;
+                }
+            }
+        })
+        .detach();
+
+        let bg = cx.background_executor().clone();
+        let prog_write = progress_bits.clone();
+        cx.spawn(async move |this, cx| {
+            let media_bg = media.clone();
+            let cfg_bg = cfg.clone();
+            let domain_bg = domain.clone();
+            let res = bg
+                .spawn(async move {
+                    compress_video(&media_bg, &cfg_bg, &domain_bg, cancel, move |p| {
+                        prog_write.store(p.to_bits(), Ordering::Relaxed);
+                    })
+                })
+                .await;
+
+            let _ = this.update(cx, |app, cx| {
+                app.is_compressing = false;
+                app.cancel_flag = None;
+                match res {
+                    Ok(mut out) => {
+                        app.compression_progress = 1.0;
+                        let is_larger = out.output_size_bytes > media.size_bytes;
+                        let should_auto_save =
+                            domain.save_location != SaveLocation::Ask && (!is_larger || domain.save_larger_outputs);
+
+                        if should_auto_save {
+                            let target_dir = match domain.save_location {
+                                SaveLocation::FixedFolder => domain
+                                    .save_folder
+                                    .as_deref()
+                                    .map(PathBuf::from)
+                                    .filter(|p| p.is_dir())
+                                    .or_else(|| media.path.parent().map(PathBuf::from)),
+                                _ => media.path.parent().map(PathBuf::from),
+                            };
+                            if let Some(dir) = target_dir {
+                                let stem = render_output_stem(
+                                    &media.path,
+                                    &domain.output_file_name_template,
+                                    &cfg.preset_name,
+                                );
+                                let dest = available_output_path(&dir, &stem, &out.extension);
+                                if move_output_file(&out.temp_path, &dest).is_ok() {
+                                    out.saved_path = Some(dest);
+                                }
+                            }
+                        }
+
+                        // Record in history.json
+                        let now_ms = std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .map(|d| d.as_millis() as i64)
+                            .unwrap_or(0);
+                        let entry = HistoryEntry {
+                            id: format!("hist-{now_ms}"),
+                            completed_at: now_ms,
+                            media_type: "video".to_string(),
+                            source: "main".to_string(),
+                            watch_folder_name: None,
+                            group_id: None,
+                            folder_name: None,
+                            relative_dir: media.relative_dir.clone(),
+                            original_path: media.path.to_string_lossy().to_string(),
+                            original_size: Some(media.size_bytes),
+                            output_path: out
+                                .saved_path
+                                .as_ref()
+                                .map(|p| p.to_string_lossy().to_string()),
+                            output_size: Some(out.output_size_bytes),
+                            preset_name: Some(cfg.preset_name.clone()),
+                            contract: None,
+                        };
+                        if let Ok(updated) = append_history(entry) {
+                            app.settings_state.update(cx, |s, cx| {
+                                s.history_entries = updated;
+                                cx.notify();
+                            });
+                        }
+
+                        let saved_msg = if out.saved_path.is_some() {
+                            format!(
+                                "Compressed & saved ({} → {})",
+                                format_bytes(media.size_bytes),
+                                format_bytes(out.output_size_bytes)
+                            )
+                        } else {
+                            format!(
+                                "Compressed ({} → {}) — click Save",
+                                format_bytes(media.size_bytes),
+                                format_bytes(out.output_size_bytes)
+                            )
+                        };
+                        app.compression_output = Some(out);
+                        crate::ui::toast::success(cx, saved_msg);
+                    }
+                    Err(err) => {
+                        app.compression_progress = 0.0;
+                        if err.contains("cancelled") {
+                            crate::ui::toast::info(cx, "Compression cancelled");
+                        } else {
+                            crate::ui::toast::error(cx, err);
+                        }
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn save_current_output(&mut self, cx: &mut Context<Self>) {
+        let (Some(media), Some(out)) = (self.media.first().cloned(), self.compression_output.clone())
+        else {
+            return;
+        };
+        let domain = load_domain_settings();
+        let default_dir = media
+            .path
+            .parent()
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("."));
+        let stem = render_output_stem(
+            &media.path,
+            &domain.output_file_name_template,
+            &self.video_config.preset_name,
+        );
+        let suggested = format!("{stem}.{}", out.extension);
+        let rx = cx.prompt_for_new_path(&default_dir, Some(&suggested));
+        let temp_path = out.temp_path.clone();
+        cx.spawn(async move |this, cx| {
+            if let Ok(Ok(Some(dest))) = rx.await {
+                let res = move_output_file(&temp_path, &dest);
+                let _ = this.update(cx, |app, cx| match res {
+                    Ok(()) => {
+                        if let Some(ref mut cur) = app.compression_output {
+                            cur.saved_path = Some(dest);
+                        }
+                        crate::ui::toast::success(cx, "Saved compressed video");
+                        cx.notify();
+                    }
+                    Err(err) => {
+                        crate::ui::toast::error(cx, err);
+                    }
+                });
+            }
+        })
+        .detach();
+    }
+
+    pub fn pick_media(&mut self, cx: &mut Context<Self>) {
         let rx = cx.prompt_for_paths(PathPromptOptions {
             files: true,
             directories: true,
@@ -416,6 +651,9 @@ impl Render for CompressoApp {
                 .into_any_element()
         } else if self.media.is_empty() {
             self.render_home(&tokens, cx)
+        } else if self.media.len() == 1 && self.media[0].kind == MediaKind::Video {
+            let media = self.media[0].clone();
+            self.render_video_screen(&media, &tokens, cx)
         } else {
             self.render_probed_media(&tokens, cx)
         };
@@ -563,9 +801,16 @@ pub fn run() {
                 ..Default::default()
             };
 
+            let initial_paths: Vec<PathBuf> = std::env::args()
+                .skip(1)
+                .filter(|a| !a.starts_with('-'))
+                .map(PathBuf::from)
+                .filter(|p| p.exists())
+                .collect();
+
             cx.activate(true);
-            gpui_kit::open_window(window_options, cx, |window, cx| {
-                let view = cx.new(|cx| CompressoApp::new(window, cx));
+            gpui_kit::open_window(window_options, cx, move |window, cx| {
+                let view = cx.new(|cx| CompressoApp::new(initial_paths, window, cx));
                 cx.new(|cx| Root::new(view, window, cx))
             })
             .detach_and_log_err(cx);
