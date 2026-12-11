@@ -276,6 +276,7 @@ fn update_queue(app_handle: &AppHandle, update: impl FnOnce(&mut Vec<DropQueueIt
     // Nothing left to resume (e.g. cleared), so media added next is compressed
     if !items.iter().any(is_active) {
         set_paused(app_handle, false);
+        crate::sys::cli_server::schedule_quit_check(app_handle, std::time::Duration::from_secs(2));
     }
     // To the command line jobs waiting on their media (see `cli_server`)
     let _ = queue_channel().send(items.clone());
@@ -370,7 +371,7 @@ pub fn add_to_queue_from(
         .collect();
     // Media dropped by the user: an app started by the command line now stays open
     if source.is_none() {
-    // Wired to `sys::cli_server::keep_app_open()` in Stage B5.
+        crate::sys::cli_server::keep_app_open();
     }
     add_files_to_queue(app_handle, files, source, None);
 }

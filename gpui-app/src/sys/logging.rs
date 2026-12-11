@@ -45,6 +45,12 @@ impl Log for FileLogger {
 
 static LOGGER: OnceLock<FileLogger> = OnceLock::new();
 
+pub fn log_file_path() -> Result<PathBuf, String> {
+    app_log_dir()
+        .map(|d| d.join("CompressO.log"))
+        .ok_or_else(|| "Log directory unavailable".to_string())
+}
+
 pub fn init_logging() -> Option<PathBuf> {
     let dir = app_log_dir()?;
     let _ = fs::create_dir_all(&dir);

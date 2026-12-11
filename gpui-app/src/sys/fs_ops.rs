@@ -219,7 +219,8 @@ fn remember_saved_file(app_handle: &AppHandle, path: &PathBuf) -> String {
     path.to_string_lossy().to_string()
 }
 
-/// Copies files to the OS clipboard (full `clipboard-rs` integration wired in Stage B5).
+/// Copies files to the OS clipboard using `clipboard-rs` and marks the pasteboard change
+/// so `clipboard_watch` does not re-ingest CompressO's own outputs.
 pub async fn copy_files_to_clipboard(
     app: AppHandle,
     files: Vec<ClipboardFile>,
@@ -235,9 +236,123 @@ pub async fn copy_files_to_clipboard(
             None => file_paths.push(file.path),
         }
     }
-    log::debug!(
-        "[fs_ops] Staged {} file(s) for clipboard copy (OS clipboard wired in Stage B5)",
-        file_paths.len()
-    );
+    #[cfg(not(target_os = "linux"))]
+    {
+        use clipboard_rs::{Clipboard, ClipboardContext};
+        let ctx = ClipboardContext::new().map_err(|err| err.to_string())?;
+        ctx.set_files(file_paths).map_err(|err| err.to_string())?;
+        crate::sys::clipboard_watch::ignore_current_change();
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let _ = file_paths;
+    }
     Ok(())
+}
+
+/// Converts a clipboard entry (raw path or `file://` URL) to a filesystem path.
+pub fn clipboard_entry_to_path(entry: &str) -> Option<String> {
+    let entry = entry.trim();
+    if entry.is_empty() {
+        return None;
+    }
+    if let Some(rest) = entry.strip_prefix("file://") {
+        let path_part = rest.strip_prefix("localhost").unwrap_or(rest);
+        let mut out = Vec::with_capacity(path_part.len());
+        let bytes = path_part.as_bytes();
+        let mut i = 0;
+        while i < bytes.len() {
+            if bytes[i] == b'%' && i + 2 < bytes.len() {
+                if let Ok(hex) = std::str::from_utf8(&bytes[i + 1..i + 3]) {
+                    if let Ok(val) = u8::from_str_radix(hex, 16) {
+                        out.push(val);
+                        i += 3;
+                        continue;
+                    }
+                }
+            }
+            out.push(bytes[i]);
+            i += 1;
+        }
+        if let Ok(decoded) = String::from_utf8(out) {
+            return Some(decoded);
+        }
+    }
+    Some(entry.to_string())
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn clipboard_file_paths(ctx: &clipboard_rs::ClipboardContext) -> Vec<String> {
+    use clipboard_rs::Clipboard;
+    ctx.get_files()
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|file| clipboard_entry_to_path(file))
+        .collect()
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn save_clipboard_image(
+    app_handle: &AppHandle,
+    ctx: &clipboard_rs::ClipboardContext,
+) -> Result<Option<String>, String> {
+    use clipboard_rs::common::RustImage;
+    use clipboard_rs::Clipboard;
+    let Ok(img) = ctx.get_image() else {
+        return Ok(None);
+    };
+    let assets_dir = fs::ensure_assets_dir(app_handle)?;
+    let filename = format!("{}.png", nanoid::nanoid!());
+    let image_path = assets_dir.join(&filename);
+    let image_path = image_path.to_str().ok_or("Invalid image path")?.to_string();
+    img.save_to_path(&image_path)
+        .map_err(|err| err.to_string())?;
+    Ok(Some(image_path))
+}
+
+/// Returns why cache clearing must wait right now, or `None` when safe to delete cached files.
+pub fn cache_clear_block_reason(app: &AppHandle) -> Option<&'static str> {
+    if crate::core::compression_status::is_compressing(app) {
+        return Some("Compression is currently in progress.");
+    }
+    if crate::core::drop_queue::is_queue_active(app) {
+        return Some("Queue compression is currently active.");
+    }
+    let status = crate::core::compression_status::get_compression_status(app.clone());
+    if status.has_unsaved_output {
+        return Some("Unsaved compressed outputs exist in the main window.");
+    }
+    if status.media_count > 0 {
+        return Some("Media is currently open in the main window.");
+    }
+    None
+}
+
+/// Clears cached files only when no compression, active queue item, or open/unsaved media uses them.
+pub async fn clear_cache_if_idle(app: &AppHandle) -> Result<(), String> {
+    if let Some(reason) = cache_clear_block_reason(app) {
+        log::warn!("[fs] Refused cache clear: {}", reason);
+        return Err(reason.to_string());
+    }
+    let ffmpeg = crate::core::ffmpeg::FFMPEG::new(app)?;
+    if let Err(err) = fs::delete_stale_files(&ffmpeg.get_asset_dir(), 0).await {
+        return Err(err.to_string());
+    }
+    fs::reset_clipboard_dir(app)?;
+    log::info!("[fs] Cleared cache directory");
+    Ok(())
+}
+
+/// Expands files and folders into `CollectedFile` entries (native GPUI needs no WebView scope).
+pub fn allow_asset_scopes(
+    _app_handle: &AppHandle,
+    paths: Vec<String>,
+) -> Result<Vec<crate::core::domain::CollectedFile>, String> {
+    let mut all_files = Vec::new();
+    for path in &paths {
+        let resolved = clipboard_entry_to_path(path).unwrap_or_else(|| path.clone());
+        let files = fs::collect_files(&resolved).map_err(|err| fs::file_error(&err))?;
+        all_files.extend(files);
+    }
+    Ok(all_files)
 }

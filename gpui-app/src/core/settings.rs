@@ -212,6 +212,261 @@ pub fn get(app_handle: &crate::core::host::AppHandle) -> DomainSettings {
     load_domain_settings_from_path(&dir.join(SETTINGS_FILE))
 }
 
+const UI_ONLY_KEYS: [&str; 5] = [
+    "theme",
+    "primaryColor",
+    "tintedWindow",
+    "tintOpacity",
+    "language",
+];
+
+pub const WRITABLE_SETTING_KEYS: &[&str] = &[
+    "outputFileNameTemplate",
+    "saveLocation",
+    "saveFolder",
+    "preserveFolderStructure",
+    "saveLargerOutputs",
+    "replaceOriginalFiles",
+    "copyOutputToClipboard",
+    "copyBatchOutputToClipboard",
+    "showMenuBarIcon",
+    "watchClipboard",
+    "playCompletionSound",
+    "enableAudioWaveforms",
+    "autoCompress",
+    "dropZoneVideoPresetId",
+    "dropZoneImagePresetId",
+    "dropZoneAudioPresetId",
+    "dropZoneDocumentPresetId",
+    "useHardwareAcceleration",
+    "cpuThreadLimit",
+    "retryTargetSizeOnCpu",
+    "enableVideoPreviews",
+    "preventSleepWhileCompressing",
+    "keepScreenOnWhileCompressing",
+    "openInMenuBarOnly",
+];
+
+fn save_for_host(
+    app_handle: &crate::core::host::AppHandle,
+    settings: &DomainSettings,
+) -> Result<(), String> {
+    let dir = crate::core::host::app_data_dir(app_handle)
+        .ok_or_else(|| "app_data_dir unavailable".to_string())?;
+    let path = dir.join(SETTINGS_FILE);
+    let envelope = SettingsEnvelope {
+        schema_version: SCHEMA_VERSION,
+        settings: settings.clone(),
+    };
+    let text = serde_json::to_string_pretty(&envelope)
+        .map_err(|e| format!("serialize settings failed: {e}"))?;
+    write_atomically(&path, &text)?;
+    crate::core::cpu_limit::set_thread_limit(settings.cpu_thread_limit.unwrap_or(0));
+    crate::core::hardware_encoder::set_enabled(settings.use_hardware_acceleration);
+    crate::sys::keep_awake::set_settings(
+        settings.prevent_sleep_while_compressing,
+        settings.keep_screen_on_while_compressing,
+    );
+    crate::core::drop_queue::sync_auto_compress_from_core(app_handle);
+    crate::sys::watch_folders::sync_from_core(app_handle);
+    crate::sys::cli_settings::patch_from_domain_settings(app_handle, settings);
+    let _ = app_handle.emit(
+        crate::core::domain::CustomEvents::CoreSettingsChanged.as_ref(),
+        settings,
+    );
+    Ok(())
+}
+
+/// Mutates domain settings atomically inside Rust (e.g. watched folder edits from CLI/MCP).
+pub fn update_with<F, R>(
+    app_handle: &crate::core::host::AppHandle,
+    f: F,
+) -> Result<(DomainSettings, R), String>
+where
+    F: FnOnce(&mut DomainSettings) -> Result<R, String>,
+{
+    let mut draft = get(app_handle);
+    let res = f(&mut draft)?;
+    save_for_host(app_handle, &draft)?;
+    Ok((draft, res))
+}
+
+fn require_bool(key: &str, value: &serde_json::Value) -> Result<bool, (&'static str, String)> {
+    value.as_bool().ok_or_else(|| {
+        (
+            "invalidRequest",
+            format!("Setting `{key}` must be a boolean (true or false)."),
+        )
+    })
+}
+
+fn require_string(key: &str, value: &serde_json::Value) -> Result<String, (&'static str, String)> {
+    value
+        .as_str()
+        .map(String::from)
+        .ok_or_else(|| ("invalidRequest", format!("Setting `{key}` must be a string.")))
+}
+
+fn resolve_drop_zone_preset(
+    raw: &str,
+    media_type: &str,
+    presets_snapshot: &crate::core::presets::PresetsStoreData,
+) -> Result<String, (&'static str, String)> {
+    crate::core::presets::resolve_preset_choice(raw, media_type, presets_snapshot).ok_or_else(
+        || {
+            (
+                "unknownPreset",
+                format!(
+                    "There is no {media_type} preset named or with id \"{raw}\". Use \"default\", \"standard\", or an existing {media_type} preset."
+                ),
+            )
+        },
+    )
+}
+
+/// Validates and applies a partial settings object (from CLI/MCP).
+pub fn patch_from_json(
+    app_handle: &crate::core::host::AppHandle,
+    patch: &serde_json::Value,
+) -> Result<DomainSettings, (&'static str, String)> {
+    let Some(obj) = patch.as_object() else {
+        return Err((
+            "invalidRequest",
+            String::from("Settings patch must be a JSON object."),
+        ));
+    };
+    if obj.is_empty() {
+        return Err((
+            "invalidRequest",
+            String::from("Provide at least one setting to update."),
+        ));
+    }
+    let mut draft = get(app_handle);
+    let presets_snapshot = crate::core::presets::get(app_handle);
+    for (key, value) in obj {
+        if UI_ONLY_KEYS.contains(&key.as_str()) {
+            return Err((
+                "invalidRequest",
+                format!("`{key}` is a UI-only appearance preference and cannot be changed via headless settings."),
+            ));
+        }
+        match key.as_str() {
+            "watchedFolders" => {
+                return Err((
+                    "invalidRequest",
+                    String::from("Manage `watchedFolders` using `compresso watch add|update|remove`."),
+                ));
+            }
+            "outputFileNameTemplate" => draft.output_file_name_template = require_string(key, value)?,
+            "saveLocation" => {
+                let raw = require_string(key, value)?;
+                draft.save_location = match raw.as_str() {
+                    "sameFolder" => SaveLocation::SameFolder,
+                    "ask" => SaveLocation::Ask,
+                    "fixedFolder" => SaveLocation::FixedFolder,
+                    _ => return Err(("invalidRequest", format!("Invalid `saveLocation` \"{raw}\"."))),
+                };
+            }
+            "saveFolder" => {
+                if value.is_null() {
+                    draft.save_folder = None;
+                } else {
+                    let folder = require_string(key, value)?;
+                    let trimmed = folder.trim();
+                    draft.save_folder = if trimmed.is_empty() {
+                        None
+                    } else {
+                        Some(trimmed.to_string())
+                    };
+                }
+            }
+            "preserveFolderStructure" => draft.preserve_folder_structure = require_bool(key, value)?,
+            "saveLargerOutputs" => draft.save_larger_outputs = require_bool(key, value)?,
+            "replaceOriginalFiles" => draft.replace_original_files = require_bool(key, value)?,
+            "copyOutputToClipboard" => draft.copy_output_to_clipboard = require_bool(key, value)?,
+            "copyBatchOutputToClipboard" => draft.copy_batch_output_to_clipboard = require_bool(key, value)?,
+            "showMenuBarIcon" => draft.show_menu_bar_icon = require_bool(key, value)?,
+            "watchClipboard" => draft.watch_clipboard = require_bool(key, value)?,
+            "playCompletionSound" => draft.play_completion_sound = require_bool(key, value)?,
+            "enableAudioWaveforms" => draft.enable_audio_waveforms = require_bool(key, value)?,
+            "autoCompress" => draft.auto_compress = require_bool(key, value)?,
+            "dropZoneVideoPresetId" => {
+                let raw = require_string(key, value)?;
+                draft.drop_zone_video_preset_id = resolve_drop_zone_preset(&raw, "video", &presets_snapshot)?;
+            }
+            "dropZoneImagePresetId" => {
+                let raw = require_string(key, value)?;
+                draft.drop_zone_image_preset_id = resolve_drop_zone_preset(&raw, "image", &presets_snapshot)?;
+            }
+            "dropZoneAudioPresetId" => {
+                let raw = require_string(key, value)?;
+                draft.drop_zone_audio_preset_id = resolve_drop_zone_preset(&raw, "audio", &presets_snapshot)?;
+            }
+            "dropZoneDocumentPresetId" => {
+                let raw = require_string(key, value)?;
+                draft.drop_zone_document_preset_id = resolve_drop_zone_preset(&raw, "document", &presets_snapshot)?;
+            }
+            "useHardwareAcceleration" => draft.use_hardware_acceleration = require_bool(key, value)?,
+            "cpuThreadLimit" => {
+                if value.is_null() {
+                    draft.cpu_thread_limit = None;
+                } else if let Some(n) = value.as_u64() {
+                    draft.cpu_thread_limit = if n == 0 { None } else { Some(n as usize) };
+                } else {
+                    return Err(("invalidRequest", String::from("`cpuThreadLimit` must be null, 0, or a positive integer.")));
+                }
+            }
+            "retryTargetSizeOnCpu" => draft.retry_target_size_on_cpu = require_bool(key, value)?,
+            "enableVideoPreviews" => draft.enable_video_previews = require_bool(key, value)?,
+            "preventSleepWhileCompressing" => draft.prevent_sleep_while_compressing = require_bool(key, value)?,
+            "keepScreenOnWhileCompressing" => draft.keep_screen_on_while_compressing = require_bool(key, value)?,
+            "openInMenuBarOnly" => draft.open_in_menu_bar_only = require_bool(key, value)?,
+            _ => {
+                return Err((
+                    "invalidRequest",
+                    format!("Unknown setting `{key}`. Supported keys: {}", WRITABLE_SETTING_KEYS.join(", ")),
+                ));
+            }
+        }
+    }
+    if draft.save_location == SaveLocation::FixedFolder
+        && draft.save_folder.as_deref().unwrap_or("").trim().is_empty()
+    {
+        return Err((
+            "invalidRequest",
+            String::from("Setting `saveLocation` to \"fixedFolder\" requires a non-empty `saveFolder`."),
+        ));
+    }
+    save_for_host(app_handle, &draft).map_err(|err| ("invalidRequest", err))?;
+    Ok(draft)
+}
+
+/// Filters `DomainSettings` to a single requested key for `settings get <key>`.
+pub fn read_key(
+    settings: &DomainSettings,
+    key: &str,
+) -> Result<serde_json::Value, (&'static str, String)> {
+    let val = serde_json::to_value(settings).map_err(|err| ("invalidRequest", err.to_string()))?;
+    let Some(obj) = val.as_object() else {
+        return Err(("invalidRequest", String::from("Could not inspect settings.")));
+    };
+    if UI_ONLY_KEYS.contains(&key) {
+        return Err((
+            "invalidRequest",
+            format!("`{key}` is a UI-only appearance preference stored in the interface."),
+        ));
+    }
+    obj.get(key).cloned().ok_or_else(|| {
+        (
+            "invalidRequest",
+            format!(
+                "Unknown setting `{key}`. Supported keys: {}",
+                obj.keys().cloned().collect::<Vec<_>>().join(", ")
+            ),
+        )
+    })
+}
+
 pub fn save_domain_settings(settings: &DomainSettings) -> Result<(), String> {
     let path = settings_path().ok_or_else(|| "app_data_dir unavailable".to_string())?;
     let envelope = SettingsEnvelope {

@@ -598,12 +598,12 @@ pub fn build_cli_settings_json(data: &PresetsStoreData, domain: &DomainSettings)
 }
 
 pub fn sync_cli_settings_from_core(
-    _app_handle: &AppHandle,
+    app_handle: &AppHandle,
     data: &PresetsStoreData,
     domain: &DomainSettings,
 ) {
-    let _doc = build_cli_settings_json(data, domain);
-    // Wired to `sys::cli_settings::sync_cli_settings` in Stage B5.
+    let doc = build_cli_settings_json(data, domain);
+    crate::sys::cli_settings::sync_cli_settings(app_handle.clone(), doc);
 }
 
 #[cfg(test)]

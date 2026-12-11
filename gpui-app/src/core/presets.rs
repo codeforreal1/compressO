@@ -347,6 +347,40 @@ pub fn save(
     Ok(clean)
 }
 
+/// Resolves `"default"`, `"standard"`, a preset id, or a case-insensitive preset name for
+/// `media_type` (`"video"`, `"image"`, `"audio"`, `"document"`). Returns `None` if unknown.
+pub fn resolve_preset_choice(
+    raw: &str,
+    media_type: &str,
+    data: &PresetsStoreData,
+) -> Option<String> {
+    let wanted = raw.trim();
+    if wanted.is_empty() || wanted.eq_ignore_ascii_case("default") {
+        return Some(String::from("default"));
+    }
+    if wanted.eq_ignore_ascii_case("standard") {
+        return Some(String::from("standard"));
+    }
+    data.presets
+        .iter()
+        .find(|preset| {
+            preset.media_type == media_type
+                && (preset.id == wanted || preset.name.eq_ignore_ascii_case(wanted))
+        })
+        .map(|preset| preset.id.clone())
+}
+
+pub fn preset_names_for_media_type(media_type: &str, data: &PresetsStoreData) -> Vec<String> {
+    let mut names = vec![String::from("Standard")];
+    names.extend(
+        data.presets
+            .iter()
+            .filter(|preset| preset.media_type == media_type)
+            .map(|preset| preset.name.clone()),
+    );
+    names
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

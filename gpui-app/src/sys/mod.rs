@@ -1,6 +1,16 @@
 //! Native OS services (Tauri-free port of `src-tauri/src/sys/`).
 
 #[allow(dead_code)]
+pub mod cli_install;
+#[allow(dead_code)]
+pub mod cli_ops;
+#[allow(dead_code)]
+pub mod cli_server;
+#[allow(dead_code)]
+pub mod cli_settings;
+#[allow(dead_code)]
+pub mod clipboard_watch;
+#[allow(dead_code)]
 pub mod dock;
 #[allow(dead_code)]
 pub mod fs;
@@ -15,4 +25,10 @@ pub mod logging;
 #[allow(dead_code)]
 pub mod output_registry;
 #[allow(dead_code)]
+pub mod presets_bridge;
+#[allow(dead_code)]
 pub mod sound;
+#[allow(dead_code)]
+pub mod watch_folders;
+#[allow(dead_code)]
+pub mod watch_folders_bridge;
