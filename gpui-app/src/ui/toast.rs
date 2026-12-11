@@ -16,10 +16,12 @@ use gpui_kit::{
 };
 
 use super::icons::{CompressoIcon, CompressoIconName};
-use super::motion::{anim, FAST_MS};
+use super::motion::anim;
 use super::tokens::{rgb, rgba, ThemeTokens, WHITE1, ZINC_200, ZINC_800, ZINC_900};
 
 pub const DEFAULT_TOAST_DURATION_MS: u64 = 2500;
+const TOAST_ENTER_MS: u64 = 380;
+const TOAST_EXIT_MS: u64 = 360;
 const MAX_VISIBLE_TOASTS: usize = 4;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -37,6 +39,7 @@ pub struct ToastEntry {
     pub id: u64,
     pub message: SharedString,
     pub variant: ToastVariant,
+    pub exiting: bool,
 }
 
 #[derive(Default)]
@@ -50,7 +53,15 @@ impl ToastQueue {
         &self.entries
     }
 
-    pub fn dismiss(&mut self, id: u64) -> bool {
+    pub fn begin_exit(&mut self, id: u64) -> bool {
+        if let Some(entry) = self.entries.iter_mut().find(|e| e.id == id && !e.exiting) {
+            entry.exiting = true;
+            return true;
+        }
+        false
+    }
+
+    pub fn remove(&mut self, id: u64) -> bool {
         let before = self.entries.len();
         self.entries.retain(|e| e.id != id);
         self.entries.len() != before
@@ -85,6 +96,36 @@ pub fn push(cx: &mut App, variant: ToastVariant, message: impl Into<SharedString
     );
 }
 
+fn schedule_dismiss(cx: &mut App, entity: Entity<ToastQueue>, id: u64) {
+    let started = entity.update(cx, |q, cx| {
+        if q.begin_exit(id) {
+            cx.notify();
+            true
+        } else {
+            false
+        }
+    });
+    if !started {
+        return;
+    }
+    let weak = entity.downgrade();
+    cx.spawn(async move |cx| {
+        cx.background_executor()
+            .timer(Duration::from_millis(TOAST_EXIT_MS))
+            .await;
+        let _ = cx.update(|cx| {
+            if let Some(strong) = weak.upgrade() {
+                strong.update(cx, |q, cx| {
+                    if q.remove(id) {
+                        cx.notify();
+                    }
+                });
+            }
+        });
+    })
+    .detach();
+}
+
 /// Push a toast with a custom auto-dismiss duration.
 pub fn push_with_duration(
     cx: &mut App,
@@ -101,6 +142,7 @@ pub fn push_with_duration(
             id,
             message: msg,
             variant,
+            exiting: false,
         });
         if q.entries.len() > MAX_VISIBLE_TOASTS {
             let excess = q.entries.len() - MAX_VISIBLE_TOASTS;
@@ -115,11 +157,7 @@ pub fn push_with_duration(
         cx.background_executor().timer(duration).await;
         let _ = cx.update(|cx| {
             if let Some(strong) = weak.upgrade() {
-                strong.update(cx, |q, cx| {
-                    if q.dismiss(id) {
-                        cx.notify();
-                    }
-                });
+                schedule_dismiss(cx, strong, id);
             }
         });
     })
@@ -182,24 +220,37 @@ impl RenderOnce for Toaster {
 
         for entry in entries {
             let toast_id = entry.id;
+            let exiting = entry.exiting;
             let ent = entity.clone();
-            let anim_id = ElementId::Name(format!("compresso-toast-anim-{toast_id}").into());
+            let anim_id = ElementId::Name(
+                format!(
+                    "compresso-toast-{}-{toast_id}",
+                    if exiting { "exit" } else { "enter" }
+                )
+                .into(),
+            );
             let click_id = ElementId::Name(format!("compresso-toast-{toast_id}").into());
+            let duration_ms = if exiting {
+                TOAST_EXIT_MS
+            } else {
+                TOAST_ENTER_MS
+            };
 
             let item = div()
                 .id(click_id)
                 .cursor_pointer()
                 .on_click(move |_ev, _w, cx| {
-                    ent.update(cx, |q, cx| {
-                        if q.dismiss(toast_id) {
-                            cx.notify();
-                        }
-                    });
+                    schedule_dismiss(cx, ent.clone(), toast_id);
                 })
                 .child(Toast::new(entry.message).variant(entry.variant))
-                .with_animation(anim_id, anim(FAST_MS), move |el, delta| {
-                    let y_off = 14.0 * (1.0 - delta);
-                    el.mt(px(y_off)).opacity(0.25 + 0.75 * delta)
+                .with_animation(anim_id, anim(duration_ms), move |el, delta| {
+                    if exiting {
+                        let y_off = 18.0 * delta;
+                        el.mt(px(y_off)).opacity((1.0 - delta).max(0.0))
+                    } else {
+                        let y_off = 20.0 * (1.0 - delta);
+                        el.mt(px(y_off)).opacity(delta)
+                    }
                 });
 
             stack = stack.child(item);
