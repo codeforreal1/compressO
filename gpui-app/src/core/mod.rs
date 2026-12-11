@@ -20,7 +20,13 @@ pub mod host;
 #[allow(dead_code)]
 pub mod image;
 #[allow(dead_code)]
+pub mod image_codecs;
+#[allow(dead_code)]
 pub mod image_dynamic_range;
+#[allow(dead_code)]
+pub mod image_dynamic_range_portable;
+#[allow(dead_code)]
+pub mod image_info;
 #[allow(dead_code)]
 pub mod media_process;
 #[allow(dead_code)]

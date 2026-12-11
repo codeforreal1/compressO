@@ -31,6 +31,14 @@ xz2 = { version = "0.1.7", features = ["static"] }
 trash = "5.2"
 usvg = "0.45.1"
 img-parts = "0.4.0"
+zune-jpeg = "0.4"
+oxipng = { version = "9", features = ["parallel", "zopfli", "filetime"], default-features = false }
+webp = "0.3"
+svgcleaner = "0.9.5"
+vtracer = "0.6.5"
+resvg = "0.44.0"
+exiftool-rs = "0.4.4"
+flate2 = "1"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 core-foundation = "0.10"
