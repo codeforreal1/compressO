@@ -7,8 +7,9 @@ use gpui_kit::{
 use crate::ui::tokens::{rgb, ThemeTokens, ZINC_400, ZINC_600};
 use crate::ui::{
     render_dropdown_menu_card, Accordion, AccordionItem, AlertDialogCard, AlertType, Button,
-    ButtonColor, ButtonSize, ButtonVariant, CompressoIcon, CompressoIconName, Dropdown,
-    DropdownItem, Modal, ModalBody, ModalFooter, ModalHeader, Popover,
+    ButtonColor, ButtonSize, ButtonVariant, ColorPicker, CompressoIcon, CompressoIconName,
+    Dropdown, DropdownItem, Modal, ModalBody, ModalFooter, ModalHeader, Popover, Select,
+    SelectOption, Tooltip,
 };
 
 use super::section_card;
@@ -265,6 +266,86 @@ pub fn render_overlays_section(
                 ),
         )
         .child(section_card(tokens, "Interactive Triggers (Dropdown, Popover, Modal)").child(triggers_row))
+        .child(
+            section_card(tokens, "Beyond Window (Native Floating Popups — Right Edge Test)").child(
+                div()
+                    .w_full()
+                    .flex()
+                    .flex_col()
+                    .gap(px(10.0))
+                    .child(
+                        div()
+                            .text_size(px(12.0))
+                            .text_color(muted)
+                            .child("Open these right-aligned popups (or narrow the window) — gpui-fast renders them on a native OS popup surface that extends beyond the window border."),
+                    )
+                    .child(
+                        div()
+                            .w_full()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .justify_end()
+                            .gap(px(10.0))
+                            .child(
+                                Tooltip::new(
+                                    "ov-bw-tip",
+                                    "This tooltip floats beyond the window border using gpui-fast beyond_window().",
+                                    Button::new("ov-bw-tip-btn")
+                                        .size(ButtonSize::Sm)
+                                        .variant(ButtonVariant::Flat)
+                                        .label("Hover Tooltip"),
+                                ),
+                            )
+                            .child(
+                                div().w(px(140.0)).child(
+                                    Select::new(
+                                        "ov-bw-select",
+                                        vec![
+                                            SelectOption::new("mp4", "MP4 (H.264)"),
+                                            SelectOption::new("mov", "MOV (ProRes / HEVC)"),
+                                            SelectOption::new("mkv", "MKV (Matroska)"),
+                                            SelectOption::new("webm", "WebM (VP9 / AV1)"),
+                                            SelectOption::new("gif", "GIF (Animated)"),
+                                        ],
+                                    )
+                                    .selected_value("mp4"),
+                                ),
+                            )
+                            .child(ColorPicker::new("ov-bw-color", (255, 132, 0)))
+                            .child(
+                                Popover::new(
+                                    "ov-bw-popover",
+                                    Button::new("ov-bw-pop-btn")
+                                        .size(ButtonSize::Sm)
+                                        .variant(ButtonVariant::Solid)
+                                        .color(ButtonColor::Primary)
+                                        .label("Edge Popover"),
+                                    div()
+                                        .w(px(280.0))
+                                        .p(px(14.0))
+                                        .flex()
+                                        .flex_col()
+                                        .gap(px(6.0))
+                                        .child(
+                                            div()
+                                                .text_size(px(13.0))
+                                                .font_weight(FontWeight::SEMIBOLD)
+                                                .text_color(fg)
+                                                .child("Native Beyond-Window Surface"),
+                                        )
+                                        .child(
+                                            div()
+                                                .text_size(px(12.0))
+                                                .text_color(muted)
+                                                .child("This 280px popover extends cleanly outside the right edge of the window onto the desktop. Click anywhere outside the app to dismiss."),
+                                        ),
+                                )
+                                .width(280.0),
+                            ),
+                    ),
+            ),
+        )
         .child(section_card(tokens, "AlertDialog & Floating Menu Surfaces").child(surfaces_row))
         .child(section_card(tokens, "Accordion").child(accordion))
         .child(live_modal)

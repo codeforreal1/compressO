@@ -182,7 +182,9 @@ impl RenderOnce for Popover {
                 );
 
             root = root.child(
-                deferred(anchored().position(pos).child(panel)).with_priority(50),
+                deferred(anchored().position(pos).child(panel))
+                    .with_priority(50)
+                    .beyond_window(),
             );
         }
 

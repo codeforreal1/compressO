@@ -370,7 +370,9 @@ impl RenderOnce for Dropdown {
             );
 
             root = root.child(
-                deferred(anchored().position(menu_pos).child(animated)).with_priority(50),
+                deferred(anchored().position(menu_pos).child(animated))
+                    .with_priority(50)
+                    .beyond_window(),
             );
         }
 

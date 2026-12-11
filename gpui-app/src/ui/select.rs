@@ -475,7 +475,9 @@ impl RenderOnce for Select {
             );
 
             root = root.child(
-                deferred(anchored().position(menu_pos).child(animated_menu)).with_priority(50),
+                deferred(anchored().position(menu_pos).child(animated_menu))
+                    .with_priority(50)
+                    .beyond_window(),
             );
         }
 
