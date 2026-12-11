@@ -223,20 +223,33 @@ impl ComponentGalleryView {
         window.focus(&focus_handle, cx);
         let toast_store = crate::ui::toast::init(cx);
         cx.observe(&toast_store, |_, _, cx| cx.notify()).detach();
-        let settings_state = cx.new(|_cx| SettingsState {
-            is_open: open_settings,
-            theme_pref: if dark {
+        let mut loaded_settings = SettingsState::load_from_disk(open_settings);
+        let effective_dark = if open_settings {
+            !matches!(loaded_settings.theme_pref, ThemePreference::Light)
+        } else {
+            loaded_settings.theme_pref = if dark {
                 ThemePreference::Dark
             } else {
                 ThemePreference::Light
+            };
+            loaded_settings.accent_rgb = accent;
+            dark
+        };
+        let effective_accent = loaded_settings.accent_rgb;
+        UiAccent::set(cx, effective_accent);
+        crate::theme::apply_mode(
+            cx,
+            if effective_dark {
+                ThemeMode::Dark
+            } else {
+                ThemeMode::Light
             },
-            accent_rgb: accent,
-            ..Default::default()
-        });
+        );
+        let settings_state = cx.new(|_cx| loaded_settings);
         Self {
             active,
-            dark,
-            accent,
+            dark: effective_dark,
+            accent: effective_accent,
             button_clicks: 0,
             switch_state: switch::SwitchGalleryState::default(),
             slider_state: slider::SliderGalleryState::default(),

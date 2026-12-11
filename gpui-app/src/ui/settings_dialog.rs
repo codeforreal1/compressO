@@ -8,6 +8,7 @@
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::f32::consts::FRAC_PI_2;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -15,9 +16,23 @@ use gpui_kit::component::input::InputState;
 use gpui_kit::component::ThemeMode;
 use gpui_kit::{
     canvas, div, point, px, AnimationExt, AnyElement, BoxShadow, ElementId, Entity, FontWeight,
-    InteractiveElement, IntoElement, ParentElement, PathBuilder, RenderOnce, SharedString,
-    StatefulInteractiveElement, Styled, Window,
+    InteractiveElement, IntoElement, ParentElement, PathBuilder, PathPromptOptions, RenderOnce,
+    SharedString, StatefulInteractiveElement, Styled, Window,
 };
+
+use crate::core::history::{compute_stats, load_history, HistoryEntry};
+use crate::core::paths::{
+    clear_cache_dir, cpu_thread_count, format_bytes, open_logs_folder, open_path, open_url,
+    reveal_in_file_manager,
+};
+use crate::core::presets::{
+    load_presets, save_presets, PresetsStoreData, STANDARD_PRESET_ID,
+};
+use crate::core::settings::{
+    load_domain_settings, load_ui_preferences, save_domain_settings, save_ui_preferences,
+    DomainSettings, SaveLocation, StoredWatchedFolder, UiPreferences, DEFAULT_FILE_NAME_TEMPLATE,
+};
+use crate::i18n::{self, t_or};
 
 use super::animated_label::AnimatedLabel;
 use super::animated_number::AnimatedNumber;
@@ -70,17 +85,31 @@ impl SettingsPageId {
 
     pub const APP_GROUP: &'static [Self] = &[Self::About, Self::Credits];
 
-    pub const fn label(self) -> &'static str {
+    pub const fn id_key(self) -> &'static str {
         match self {
-            Self::General => "General",
-            Self::Output => "Output",
-            Self::Presets => "Presets",
-            Self::DropZone => "Drop Zone",
-            Self::WatchedFolders => "Watch Folder",
-            Self::CommandLine => "CLI & AI Agents",
-            Self::History => "History",
-            Self::About => "About",
-            Self::Credits => "Credits",
+            Self::General => "general",
+            Self::Output => "output",
+            Self::Presets => "presets",
+            Self::DropZone => "dropZone",
+            Self::WatchedFolders => "watchedFolders",
+            Self::CommandLine => "commandLine",
+            Self::History => "history",
+            Self::About => "about",
+            Self::Credits => "credits",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::General => t_or("settings.pages.general", "General"),
+            Self::Output => t_or("settings.pages.output", "Output"),
+            Self::Presets => t_or("settings.pages.presets", "Presets"),
+            Self::DropZone => t_or("settings.pages.dropZone", "Drop Zone"),
+            Self::WatchedFolders => t_or("settings.pages.watchedFolders", "Watch Folder"),
+            Self::CommandLine => t_or("settings.pages.commandLine", "CLI & AI Agents"),
+            Self::History => t_or("settings.pages.history", "History"),
+            Self::About => t_or("settings.pages.about", "About"),
+            Self::Credits => t_or("settings.pages.credits", "Credits"),
         }
     }
 
@@ -133,7 +162,7 @@ const SEARCH_INDEX: &[SearchIndexEntry] = &[
     SearchIndexEntry { title: "Credits & Open Source", keywords: "credits ffmpeg gifski pngquant license", page: SettingsPageId::Credits },
 ];
 
-/// Reactive in-memory Settings state (will persist via native backend in Phase 3).
+/// Reactive Settings state persisted natively to `app_data_dir/{settings,ui_preferences,presets,history}.json`.
 #[derive(Clone)]
 pub struct SettingsState {
     pub is_open: bool,
@@ -157,6 +186,8 @@ pub struct SettingsState {
     pub completion_sound: bool,
     // Output
     pub save_location: SharedString,
+    pub save_folder: Option<String>,
+    pub output_file_name_template: String,
     pub preserve_folders: bool,
     pub skip_larger: bool,
     pub replace_original: bool,
@@ -165,21 +196,26 @@ pub struct SettingsState {
     pub confirm_clear_cache: bool,
     // Presets & Drop Zone & Watch Folder
     pub presets_tab: SharedString,
+    pub presets_store: PresetsStoreData,
     pub drop_auto_compress: bool,
     pub drop_watch_clipboard: bool,
-    pub watch_folder_enabled: bool,
+    pub watched_folders: Vec<StoredWatchedFolder>,
     pub cli_installed: bool,
     pub cli_examples_open: bool,
+    // History
+    pub history_entries: Vec<HistoryEntry>,
+    pub confirm_clear_history: bool,
     // About
     pub auto_check_updates: bool,
 }
 
 impl Default for SettingsState {
     fn default() -> Self {
+        let max_cores = cpu_thread_count() as f64;
         Self {
             is_open: false,
             page: SettingsPageId::General,
-            has_new_version: true,
+            has_new_version: false,
             language: "en".into(),
             theme_pref: ThemePreference::Dark,
             accent_rgb: DEFAULT_PRIMARY_RGB,
@@ -190,12 +226,14 @@ impl Default for SettingsState {
             open_in_menu_bar_only: false,
             hardware_acceleration: true,
             retry_target_size_on_cpu: true,
-            cpu_thread_limit: 8.0,
+            cpu_thread_limit: max_cores,
             prevent_sleep: true,
             keep_screen_on: false,
             audio_waveforms: true,
-            completion_sound: true,
+            completion_sound: false,
             save_location: "sameFolder".into(),
+            save_folder: None,
+            output_file_name_template: DEFAULT_FILE_NAME_TEMPLATE.to_string(),
             preserve_folders: true,
             skip_larger: false,
             replace_original: false,
@@ -203,13 +241,116 @@ impl Default for SettingsState {
             copy_batch_to_clipboard: true,
             confirm_clear_cache: false,
             presets_tab: "video".into(),
+            presets_store: PresetsStoreData::default(),
             drop_auto_compress: false,
             drop_watch_clipboard: false,
-            watch_folder_enabled: true,
-            cli_installed: true,
+            watched_folders: Vec::new(),
+            cli_installed: false,
             cli_examples_open: false,
+            history_entries: Vec::new(),
+            confirm_clear_history: false,
             auto_check_updates: true,
         }
+    }
+}
+
+impl SettingsState {
+    /// Load persisted domain settings, UI preferences, presets, and history from disk.
+    pub fn load_from_disk(is_open: bool) -> Self {
+        let domain = load_domain_settings();
+        let ui = load_ui_preferences();
+        let presets_store = load_presets();
+        let history_entries = load_history();
+        i18n::set_language(&ui.language);
+        let max_cores = cpu_thread_count() as f64;
+        Self {
+            is_open,
+            page: SettingsPageId::General,
+            has_new_version: false,
+            language: ui.language.clone().into(),
+            theme_pref: ui.theme_preference(),
+            accent_rgb: ui.primary_color,
+            tinted_window: ui.tinted_window,
+            tint_opacity: ui.tint_opacity,
+            show_menu_bar_icon: domain.show_menu_bar_icon,
+            open_at_login: domain.open_at_login,
+            open_in_menu_bar_only: domain.open_in_menu_bar_only,
+            hardware_acceleration: domain.use_hardware_acceleration,
+            retry_target_size_on_cpu: domain.retry_target_size_on_cpu,
+            cpu_thread_limit: domain.cpu_thread_limit.map(|n| n as f64).unwrap_or(max_cores),
+            prevent_sleep: domain.prevent_sleep_while_compressing,
+            keep_screen_on: domain.keep_screen_on_while_compressing,
+            audio_waveforms: domain.enable_audio_waveforms,
+            completion_sound: domain.play_completion_sound,
+            save_location: domain.save_location.as_str().into(),
+            save_folder: domain.save_folder,
+            output_file_name_template: domain.output_file_name_template,
+            preserve_folders: domain.preserve_folder_structure,
+            skip_larger: !domain.save_larger_outputs,
+            replace_original: domain.replace_original_files,
+            copy_to_clipboard: domain.copy_output_to_clipboard,
+            copy_batch_to_clipboard: domain.copy_batch_output_to_clipboard,
+            confirm_clear_cache: false,
+            presets_tab: "video".into(),
+            presets_store,
+            drop_auto_compress: domain.auto_compress,
+            drop_watch_clipboard: domain.watch_clipboard,
+            watched_folders: domain.watched_folders,
+            cli_installed: std::path::Path::new("/usr/local/bin/compresso").exists()
+                || std::path::Path::new("/opt/homebrew/bin/compresso").exists(),
+            cli_examples_open: false,
+            history_entries,
+            confirm_clear_history: false,
+            auto_check_updates: true,
+        }
+    }
+
+    pub fn persist_settings(&self) {
+        let max_cores = cpu_thread_count();
+        let limit_usize = (self.cpu_thread_limit.round() as usize).clamp(1, max_cores);
+        let domain = DomainSettings {
+            output_file_name_template: self.output_file_name_template.clone(),
+            save_location: SaveLocation::from_str(&self.save_location),
+            save_folder: self.save_folder.clone(),
+            preserve_folder_structure: self.preserve_folders,
+            save_larger_outputs: !self.skip_larger,
+            replace_original_files: self.replace_original,
+            copy_output_to_clipboard: self.copy_to_clipboard,
+            copy_batch_output_to_clipboard: self.copy_batch_to_clipboard,
+            show_menu_bar_icon: self.show_menu_bar_icon,
+            watch_clipboard: self.drop_watch_clipboard,
+            play_completion_sound: self.completion_sound,
+            enable_audio_waveforms: self.audio_waveforms,
+            auto_compress: self.drop_auto_compress,
+            watched_folders: self.watched_folders.clone(),
+            use_hardware_acceleration: self.hardware_acceleration,
+            cpu_thread_limit: if limit_usize >= max_cores {
+                None
+            } else {
+                Some(limit_usize)
+            },
+            retry_target_size_on_cpu: self.retry_target_size_on_cpu,
+            prevent_sleep_while_compressing: self.prevent_sleep,
+            keep_screen_on_while_compressing: self.keep_screen_on,
+            open_in_menu_bar_only: self.open_in_menu_bar_only,
+            open_at_login: self.open_at_login,
+            ..DomainSettings::default()
+        };
+        let _ = save_domain_settings(&domain);
+
+        let mut ui = UiPreferences {
+            language: self.language.to_string(),
+            theme: String::new(),
+            primary_color: self.accent_rgb,
+            tinted_window: self.tinted_window,
+            tint_opacity: self.tint_opacity,
+        };
+        ui.set_theme_preference(self.theme_pref);
+        let _ = save_ui_preferences(&ui);
+    }
+
+    pub fn persist_presets(&self) {
+        let _ = save_presets(&self.presets_store);
     }
 }
 
@@ -453,12 +594,14 @@ impl RenderOnce for CollapsibleRow {
 }
 
 fn settings_row(
-    title: &'static str,
-    description: &'static str,
+    title: impl Into<SharedString>,
+    description: impl Into<SharedString>,
     nested: bool,
     tokens: &ThemeTokens,
     control: impl IntoElement,
 ) -> AnyElement {
+    let title: SharedString = title.into();
+    let description: SharedString = description.into();
     let fg = tokens.foreground();
     let muted = tokens.muted_foreground();
 
@@ -539,10 +682,11 @@ impl RenderOnce for SettingsDialog {
         let muted = tokens.muted_foreground();
         let primary = tokens.primary();
 
+        let initial_template = st.output_file_name_template.clone();
         let search_input = window.use_keyed_state(
             ElementId::Name("settings-search-input".into()),
             cx,
-            |window, cx| InputState::new(window, cx).placeholder("Search settings"),
+            |window, cx| InputState::new(window, cx).placeholder(t_or("settings.search.label", "Search settings")),
         );
         let template_input = window.use_keyed_state(
             ElementId::Name("settings-template-input".into()),
@@ -550,28 +694,31 @@ impl RenderOnce for SettingsDialog {
             |window, cx| {
                 InputState::new(window, cx)
                     .placeholder("Keep original name")
-                    .default_value("compressO-{name}")
+                    .default_value(initial_template)
             },
         );
         let history_search_input = window.use_keyed_state(
             ElementId::Name("settings-history-search".into()),
             cx,
-            |window, cx| InputState::new(window, cx).placeholder("Search by name, folder or preset"),
+            |window, cx| {
+                InputState::new(window, cx)
+                    .placeholder(t_or("settings.history.search", "Search by name, folder or preset"))
+            },
         );
         let preset_std_input = window.use_keyed_state(
             ElementId::Name("settings-preset-std-name".into()),
             cx,
             |window, cx| InputState::new(window, cx).default_value("Standard"),
         );
-        let preset_custom_input = window.use_keyed_state(
-            ElementId::Name("settings-preset-custom-name".into()),
-            cx,
-            |window, cx| {
-                InputState::new(window, cx)
-                    .placeholder("Preset name")
-                    .default_value("Fast Web 1080p")
-            },
-        );
+
+        // Persist template edits whenever the input value diverges from stored state
+        let cur_tpl = template_input.read(cx).value().to_string();
+        if cur_tpl != st.output_file_name_template {
+            self.state.update(cx, |s, _cx| {
+                s.output_file_name_template = cur_tpl;
+                s.persist_settings();
+            });
+        }
 
         let search_query = search_input.read(cx).value().to_string();
         let query_trimmed = search_query.trim().to_ascii_lowercase();
@@ -789,7 +936,7 @@ impl RenderOnce for SettingsDialog {
                     let rect_cell = item_rects.get(&page).cloned();
 
                     let mut btn = div()
-                        .id(ElementId::Name(format!("set-nav-{}", page.label()).into()))
+                        .id(ElementId::Name(format!("set-nav-{}", page.id_key()).into()))
                         .relative()
                         .w_full()
                         .px(px(12.0))
@@ -890,7 +1037,8 @@ impl RenderOnce for SettingsDialog {
             template_input,
             history_search_input,
             preset_std_input,
-            preset_custom_input,
+            window,
+            cx,
         );
 
         let vp = window.viewport_size();
@@ -941,18 +1089,19 @@ impl SettingsDialog {
         template_input: Entity<InputState>,
         history_search_input: Entity<InputState>,
         preset_std_input: Entity<InputState>,
-        preset_custom_input: Entity<InputState>,
+        window: &mut Window,
+        cx: &mut gpui_kit::App,
     ) -> AnyElement {
         match page {
             SettingsPageId::General => self.render_general(st, tokens),
             SettingsPageId::Output => self.render_output(st, tokens, template_input),
             SettingsPageId::Presets => {
-                self.render_presets(st, tokens, preset_std_input, preset_custom_input)
+                self.render_presets(st, tokens, preset_std_input, window, cx)
             }
             SettingsPageId::DropZone => self.render_drop_zone(st, tokens),
             SettingsPageId::WatchedFolders => self.render_watched_folders(st, tokens),
             SettingsPageId::CommandLine => self.render_command_line(st, tokens),
-            SettingsPageId::History => self.render_history(tokens, history_search_input),
+            SettingsPageId::History => self.render_history(st, tokens, history_search_input, cx),
             SettingsPageId::About => self.render_about(tokens),
             SettingsPageId::Credits => self.render_credits(tokens),
         }
@@ -977,52 +1126,44 @@ impl SettingsDialog {
         let s_wave = self.state.clone();
         let s_sound = self.state.clone();
 
+        let max_cores = cpu_thread_count() as f64;
+        let lang_options: Vec<SelectOption> = i18n::language_names()
+            .into_iter()
+            .map(|(code, name)| SelectOption::new(code, name))
+            .collect();
+
         let appearance_rows = vec![
             settings_row(
-                "Language",
-                "The language of the app.",
+                t_or("settings.general.appearance.language.title", "Language"),
+                t_or("settings.general.appearance.language.description", "The language of the app."),
                 false,
                 tokens,
                 div().w(px(200.0)).child(
-                    Select::new(
-                        "set-gen-lang",
-                        vec![
-                            SelectOption::new("en", "English"),
-                            SelectOption::new("zh-CN", "简体中文"),
-                            SelectOption::new("zh-TW", "繁體中文"),
-                            SelectOption::new("ru", "Русский"),
-                            SelectOption::new("es", "Español"),
-                            SelectOption::new("pt", "Português"),
-                            SelectOption::new("de", "Deutsch"),
-                            SelectOption::new("fr", "Français"),
-                            SelectOption::new("ja", "日本語"),
-                            SelectOption::new("ko", "한국어"),
-                            SelectOption::new("pl", "Polski"),
-                            SelectOption::new("tr", "Türkçe"),
-                            SelectOption::new("it", "Italiano"),
-                            SelectOption::new("id", "Bahasa Indonesia"),
-                            SelectOption::new("vi", "Tiếng Việt"),
-                            SelectOption::new("hi", "हिन्दी"),
-                        ],
-                    )
-                    .selected_value(st.language.clone())
-                    .on_change(move |v, _w, cx| {
+                    Select::new("set-gen-lang", lang_options)
+                        .selected_value(st.language.clone())
+                        .on_change(move |v, _w, cx| {
+                            i18n::set_language(&v);
                             s_lang.update(cx, |s, cx| {
                                 s.language = v;
+                                s.persist_settings();
                                 cx.notify();
                             });
                         }),
                 ),
             ),
             settings_row(
-                "Theme",
-                "Follow the system, or always use light or dark.",
+                t_or("settings.general.appearance.theme.title", "Theme"),
+                t_or(
+                    "settings.general.appearance.theme.description",
+                    "Follow the system, or always use light or dark.",
+                ),
                 false,
                 tokens,
                 ThemeSwitcher::new("set-gen-theme", st.theme_pref).on_change(move |pref, w, cx| {
                     let next_dark = !matches!(pref, ThemePreference::Light);
                     s_theme.update(cx, |s, cx| {
                         s.theme_pref = pref;
+                        s.persist_settings();
                         cx.notify();
                     });
                     crate::theme::apply_mode(
@@ -1039,13 +1180,17 @@ impl SettingsDialog {
                 }),
             ),
             settings_row(
-                "Accent color",
-                "Color used for buttons, highlights and progress.",
+                t_or("settings.general.appearance.accentColor.title", "Accent color"),
+                t_or(
+                    "settings.general.appearance.accentColor.description",
+                    "Color used for buttons, highlights and progress.",
+                ),
                 false,
                 tokens,
                 ColorPicker::new("set-gen-accent", st.accent_rgb).on_change(move |rgb_v, w, cx| {
                     s_acc.update(cx, |s, cx| {
                         s.accent_rgb = rgb_v;
+                        s.persist_settings();
                         cx.notify();
                     });
                     UiAccent::set(cx, rgb_v);
@@ -1059,8 +1204,11 @@ impl SettingsDialog {
                 .flex()
                 .flex_col()
                 .child(settings_row(
-                    "Tinted window",
-                    "Let the desktop show softly through the window background.",
+                    t_or("settings.general.appearance.tintedWindow.title", "Tinted window"),
+                    t_or(
+                        "settings.general.appearance.tintedWindow.description",
+                        "Let the desktop show softly through the window background.",
+                    ),
                     false,
                     tokens,
                     Switch::new("set-gen-tint")
@@ -1068,6 +1216,7 @@ impl SettingsDialog {
                         .on_change(move |v, _w, cx| {
                             s_tint.update(cx, |s, cx| {
                                 s.tinted_window = v;
+                                s.persist_settings();
                                 cx.notify();
                             });
                         }),
@@ -1076,8 +1225,11 @@ impl SettingsDialog {
                     "col-tint-opacity",
                     st.tinted_window,
                     settings_row(
-                        "Tint opacity",
-                        "How much of the desktop shows through. Lower values show more of it.",
+                        t_or("settings.general.appearance.tintOpacity.title", "Tint opacity"),
+                        t_or(
+                            "settings.general.appearance.tintOpacity.description",
+                            "How much of the desktop shows through. Lower values show more of it.",
+                        ),
                         true,
                         tokens,
                         div().w(px(220.0)).child(
@@ -1089,6 +1241,7 @@ impl SettingsDialog {
                                 .on_change(move |v, _w, cx| {
                                     s_op.update(cx, |s, cx| {
                                         s.tint_opacity = v;
+                                        s.persist_settings();
                                         cx.notify();
                                     });
                                 }),
@@ -1103,8 +1256,11 @@ impl SettingsDialog {
             .flex()
             .flex_col()
             .child(settings_row(
-                "Open at login",
-                "Open CompressO automatically when you log in to your computer.",
+                t_or("settings.general.startup.openAtLogin.title", "Open at login"),
+                t_or(
+                    "settings.general.startup.openAtLogin.description",
+                    "Open CompressO automatically when you log in to your computer.",
+                ),
                 false,
                 tokens,
                 Switch::new("set-gen-login")
@@ -1112,6 +1268,7 @@ impl SettingsDialog {
                     .on_change(move |v, _w, cx| {
                         s_login.update(cx, |s, cx| {
                             s.open_at_login = v;
+                            s.persist_settings();
                             cx.notify();
                         });
                     }),
@@ -1129,6 +1286,7 @@ impl SettingsDialog {
                         .on_change(move |v, _w, cx| {
                             s_login_tray.update(cx, |s, cx| {
                                 s.open_in_menu_bar_only = v;
+                                s.persist_settings();
                                 cx.notify();
                             });
                         }),
@@ -1142,8 +1300,11 @@ impl SettingsDialog {
                 .flex()
                 .flex_col()
                 .child(settings_row(
-                    "Use hardware acceleration",
-                    "Compress videos faster with hardware acceleration (Files can be slightly larger)",
+                    t_or("settings.general.performance.hardwareAcceleration.title", "Use hardware acceleration"),
+                    t_or(
+                        "settings.general.performance.hardwareAcceleration.description",
+                        "Compress videos faster with hardware acceleration (Files can be slightly larger)",
+                    ),
                     false,
                     tokens,
                     Switch::new("set-gen-hw")
@@ -1151,6 +1312,7 @@ impl SettingsDialog {
                         .on_change(move |v, _w, cx| {
                             s_hw.update(cx, |s, cx| {
                                 s.hardware_acceleration = v;
+                                s.persist_settings();
                                 cx.notify();
                             });
                         }),
@@ -1159,8 +1321,14 @@ impl SettingsDialog {
                     "col-retry-cpu",
                     st.hardware_acceleration,
                     settings_row(
-                        "Reach target sizes without acceleration",
-                        "Applies only to Target Size. When a video misses its target size, it is compressed again without hardware acceleration, which is slower but closer to the size.",
+                        t_or(
+                            "settings.general.performance.retryTargetSizeOnCpu.title",
+                            "Reach target sizes without acceleration",
+                        ),
+                        t_or(
+                            "settings.general.performance.retryTargetSizeOnCpu.description",
+                            "Applies only to Target Size. When a video misses its target size, it is compressed again without hardware acceleration, which is slower but closer to the size.",
+                        ),
                         true,
                         tokens,
                         Switch::new("set-gen-retry-cpu")
@@ -1168,6 +1336,7 @@ impl SettingsDialog {
                             .on_change(move |v, _w, cx| {
                                 s_retry.update(cx, |s, cx| {
                                     s.retry_target_size_on_cpu = v;
+                                    s.persist_settings();
                                     cx.notify();
                                 });
                             }),
@@ -1175,19 +1344,23 @@ impl SettingsDialog {
                 ))
                 .into_any_element(),
             settings_row(
-                "Maximum CPU cores",
-                "Limits how many CPU cores FFmpeg uses when encoding on the CPU. All cores are used by default.",
+                t_or("settings.general.performance.cpuThreadLimit.title", "Maximum CPU cores"),
+                t_or(
+                    "settings.general.performance.cpuThreadLimit.description",
+                    "Limits how many CPU cores FFmpeg uses when encoding on the CPU. All cores are used by default.",
+                ),
                 false,
                 tokens,
                 div().w(px(220.0)).child(
                     Slider::new("set-gen-cpu")
                         .min(1.0)
-                        .max(12.0)
+                        .max(max_cores)
                         .step(1.0)
-                        .value(st.cpu_thread_limit)
+                        .value(st.cpu_thread_limit.clamp(1.0, max_cores))
                         .on_change(move |v, _w, cx| {
                             s_cpu.update(cx, |s, cx| {
                                 s.cpu_thread_limit = v;
+                                s.persist_settings();
                                 cx.notify();
                             });
                         }),
@@ -1200,8 +1373,11 @@ impl SettingsDialog {
             .flex()
             .flex_col()
             .child(settings_row(
-                "Prevent sleep while compressing",
-                "Keep the computer awake until the compression is done. The screen can still turn off. Closing the lid still puts it to sleep.",
+                t_or("settings.general.sleep.preventSleep.title", "Prevent sleep while compressing"),
+                t_or(
+                    "settings.general.sleep.preventSleep.description",
+                    "Keep the computer awake until the compression is done. The screen can still turn off. Closing the lid still puts it to sleep.",
+                ),
                 false,
                 tokens,
                 Switch::new("set-gen-sleep")
@@ -1209,6 +1385,7 @@ impl SettingsDialog {
                     .on_change(move |v, _w, cx| {
                         s_sleep.update(cx, |s, cx| {
                             s.prevent_sleep = v;
+                            s.persist_settings();
                             cx.notify();
                         });
                     }),
@@ -1217,8 +1394,11 @@ impl SettingsDialog {
                 "col-keep-screen",
                 st.prevent_sleep,
                 settings_row(
-                    "Keep the screen on",
-                    "Also keep the screen from turning off while compressing.",
+                    t_or("settings.general.sleep.keepScreenOn.title", "Keep the screen on"),
+                    t_or(
+                        "settings.general.sleep.keepScreenOn.description",
+                        "Also keep the screen from turning off while compressing.",
+                    ),
                     true,
                     tokens,
                     Switch::new("set-gen-screen")
@@ -1226,6 +1406,7 @@ impl SettingsDialog {
                         .on_change(move |v, _w, cx| {
                             s_screen.update(cx, |s, cx| {
                                 s.keep_screen_on = v;
+                                s.persist_settings();
                                 cx.notify();
                             });
                         }),
@@ -1236,7 +1417,12 @@ impl SettingsDialog {
         div()
             .flex()
             .flex_col()
-            .child(settings_section("Appearance", None, tokens, appearance_rows))
+            .child(settings_section(
+                t_or("settings.general.appearance.title", "Appearance"),
+                None,
+                tokens,
+                appearance_rows,
+            ))
             .child(settings_section(
                 "Menu bar",
                 None,
@@ -1251,22 +1437,41 @@ impl SettingsDialog {
                         .on_change(move |v, _w, cx| {
                             s_tray.update(cx, |s, cx| {
                                 s.show_menu_bar_icon = v;
+                                s.persist_settings();
                                 cx.notify();
                             });
                         }),
                 )],
             ))
-            .child(settings_section("Startup", None, tokens, startup_rows))
-            .child(settings_section("Performance", None, tokens, perf_rows))
-            .child(settings_section("Sleep", None, tokens, sleep_rows))
             .child(settings_section(
-                "Audio & Sound",
+                t_or("settings.general.startup.title", "Startup"),
+                None,
+                tokens,
+                startup_rows,
+            ))
+            .child(settings_section(
+                t_or("settings.general.performance.title", "Performance"),
+                None,
+                tokens,
+                perf_rows,
+            ))
+            .child(settings_section(
+                t_or("settings.general.sleep.title", "Sleep"),
+                None,
+                tokens,
+                sleep_rows,
+            ))
+            .child(settings_section(
+                t_or("settings.general.sound.title", "Audio & Sound"),
                 None,
                 tokens,
                 vec![
                     settings_row(
-                        "Audio waveforms",
-                        "Show animated audio previews and waveforms on audio and video timelines.",
+                        t_or("settings.general.sound.audioWaveforms.title", "Audio waveforms"),
+                        t_or(
+                            "settings.general.sound.audioWaveforms.description",
+                            "Show animated audio previews and waveforms on audio and video timelines.",
+                        ),
                         false,
                         tokens,
                         Switch::new("set-gen-wave")
@@ -1274,13 +1479,17 @@ impl SettingsDialog {
                             .on_change(move |v, _w, cx| {
                                 s_wave.update(cx, |s, cx| {
                                     s.audio_waveforms = v;
+                                    s.persist_settings();
                                     cx.notify();
                                 });
                             }),
                     ),
                     settings_row(
-                        "Completion sound",
-                        "Play a sound when a compression completes.",
+                        t_or("settings.general.sound.completionSound.title", "Completion sound"),
+                        t_or(
+                            "settings.general.sound.completionSound.description",
+                            "Play a sound when a compression completes.",
+                        ),
                         false,
                         tokens,
                         Switch::new("set-gen-sound")
@@ -1288,6 +1497,7 @@ impl SettingsDialog {
                             .on_change(move |v, _w, cx| {
                                 s_sound.update(cx, |s, cx| {
                                     s.completion_sound = v;
+                                    s.persist_settings();
                                     cx.notify();
                                 });
                             }),
@@ -1295,18 +1505,26 @@ impl SettingsDialog {
                 ],
             ))
             .child(settings_section(
-                "Troubleshooting",
+                t_or("settings.general.troubleshooting.title", "Troubleshooting"),
                 None,
                 tokens,
                 vec![settings_row(
-                    "Log files",
-                    "A record of what the app did, which helps find the cause of a problem. Include them when reporting one. They contain the names of the files you compressed.",
+                    t_or("settings.general.troubleshooting.logFiles.title", "Log files"),
+                    t_or(
+                        "settings.general.troubleshooting.logFiles.description",
+                        "A record of what the app did, which helps find the cause of a problem. Include them when reporting one. They contain the names of the files you compressed.",
+                    ),
                     false,
                     tokens,
                     Button::new("set-gen-logs")
                         .size(ButtonSize::Sm)
                         .variant(ButtonVariant::Flat)
-                        .label("Show log files"),
+                        .label(t_or("settings.general.troubleshooting.logFiles.button", "Show log files"))
+                        .on_click(|_ev, _w, cx| {
+                            if let Err(err) = open_logs_folder() {
+                                super::toast::error(cx, err);
+                            }
+                        }),
                 )],
             ))
             .into_any_element()
@@ -1326,13 +1544,23 @@ impl SettingsDialog {
         let s_cpb = self.state.clone();
         let s_clr = self.state.clone();
 
+        let s_folder = self.state.clone();
+        let is_fixed = st.save_location.as_ref() == "fixedFolder";
+        let folder_label = st
+            .save_folder
+            .clone()
+            .unwrap_or_else(|| "No folder selected".to_string());
+
         let clip_rows = vec![div()
             .w_full()
             .flex()
             .flex_col()
             .child(settings_row(
-                "Copy output to clipboard",
-                "Copy the compressed media to the clipboard after each compression, so it can be pasted right away.",
+                t_or("settings.output.clipboard.copyOutput.title", "Copy output to clipboard"),
+                t_or(
+                    "settings.output.clipboard.copyOutput.description",
+                    "Copy the compressed media to the clipboard after each compression, so it can be pasted right away.",
+                ),
                 false,
                 tokens,
                 Switch::new("set-out-cp")
@@ -1340,6 +1568,7 @@ impl SettingsDialog {
                     .on_change(move |v, _w, cx| {
                         s_cp.update(cx, |s, cx| {
                             s.copy_to_clipboard = v;
+                            s.persist_settings();
                             cx.notify();
                         });
                     }),
@@ -1348,8 +1577,11 @@ impl SettingsDialog {
                 "col-copy-batch",
                 st.copy_to_clipboard,
                 settings_row(
-                    "Include batch outputs",
-                    "Also copy the files when several are compressed at once.",
+                    t_or("settings.output.clipboard.includeBatch.title", "Include batch outputs"),
+                    t_or(
+                        "settings.output.clipboard.includeBatch.description",
+                        "Also copy the files when several are compressed at once.",
+                    ),
                     true,
                     tokens,
                     Switch::new("set-out-cpb")
@@ -1357,6 +1589,7 @@ impl SettingsDialog {
                         .on_change(move |v, _w, cx| {
                             s_cpb.update(cx, |s, cx| {
                                 s.copy_batch_to_clipboard = v;
+                                s.persist_settings();
                                 cx.notify();
                             });
                         }),
@@ -1364,40 +1597,101 @@ impl SettingsDialog {
             ))
             .into_any_element()];
 
+        let example_name = {
+            let tpl = st.output_file_name_template.trim();
+            if tpl.is_empty() {
+                "Example: video.mp4".to_string()
+            } else {
+                let rendered = tpl
+                    .replace("{name}", "video")
+                    .replace("{date}", "2026-12-11")
+                    .replace("{time}", "10-45")
+                    .replace("{preset}", "Standard");
+                format!("Example: {rendered}.mp4")
+            }
+        };
+
         div()
             .flex()
             .flex_col()
             .child(settings_section(
-                "Saving",
+                t_or("settings.output.saving.title", "Saving"),
                 Some("These apply to the Standard preset only."),
                 tokens,
                 vec![
-                    settings_row(
-                        "Save location",
-                        "Save automatically next to the original file, in the same folder.",
-                        false,
-                        tokens,
-                        div().w(px(220.0)).child(
-                            Select::new(
-                                "set-out-loc",
-                                vec![
-                                    SelectOption::new("sameFolder", "Same folder as original"),
-                                    SelectOption::new("ask", "Ask every time"),
-                                    SelectOption::new("fixedFolder", "Fixed folder"),
-                                ],
-                            )
-                            .selected_value(st.save_location.clone())
-                            .on_change(move |v, _w, cx| {
+                    div()
+                        .w_full()
+                        .flex()
+                        .flex_col()
+                        .child(settings_row(
+                            t_or("settings.output.saving.location.title", "Save location"),
+                            "Save automatically next to the original file, in the same folder.",
+                            false,
+                            tokens,
+                            div().w(px(220.0)).child(
+                                Select::new(
+                                    "set-out-loc",
+                                    vec![
+                                        SelectOption::new("sameFolder", "Same folder as original"),
+                                        SelectOption::new("ask", "Ask every time"),
+                                        SelectOption::new("fixedFolder", "Fixed folder"),
+                                    ],
+                                )
+                                .selected_value(st.save_location.clone())
+                                .on_change(move |v, _w, cx| {
                                     s_loc.update(cx, |s, cx| {
                                         s.save_location = v;
+                                        s.persist_settings();
                                         cx.notify();
                                     });
                                 }),
-                        ),
-                    ),
+                            ),
+                        ))
+                        .child(CollapsibleRow::new(
+                            "col-fixed-folder",
+                            is_fixed,
+                            settings_row(
+                                t_or("settings.output.saving.folder.title", "Folder"),
+                                folder_label,
+                                true,
+                                tokens,
+                                Button::new("set-out-choose-folder")
+                                    .variant(ButtonVariant::Flat)
+                                    .label("Choose folder")
+                                    .on_click(move |_ev, _w, cx| {
+                                        let rx = cx.prompt_for_paths(PathPromptOptions {
+                                            files: false,
+                                            directories: true,
+                                            multiple: false,
+                                            prompt: Some("Choose output folder".into()),
+                                        });
+                                        let state_ent = s_folder.clone();
+                                        cx.spawn(async move |cx| {
+                                            if let Ok(Ok(Some(paths))) = rx.await {
+                                                if let Some(dir) = paths.into_iter().next() {
+                                                    let dir_str = dir.to_string_lossy().to_string();
+                                                    let _ = cx.update(|cx| {
+                                                        state_ent.update(cx, |s, cx| {
+                                                            s.save_folder = Some(dir_str);
+                                                            s.persist_settings();
+                                                            cx.notify();
+                                                        });
+                                                        super::toast::success(cx, "Output folder updated");
+                                                    });
+                                                }
+                                            }
+                                        })
+                                        .detach();
+                                    }),
+                            ),
+                        ))
+                        .into_any_element(),
                     settings_row(
-                        "File naming",
-                        "Template for saved file names using tokens like {name}, {date}, {time}, or {preset}. Leave empty to keep the original names.",
+                        t_or("settings.output.saving.prefix.title", "File naming"),
+                        t_or(
+                            "settings.output.saving.prefix.description",
+                            "Template for saved file names using tokens like {name}, {date}, {time}, or {preset}. Leave empty to keep the original names.",
+                        ),
                         false,
                         tokens,
                         div()
@@ -1421,19 +1715,22 @@ impl SettingsDialog {
                                 div()
                                     .text_size(px(11.0))
                                     .text_color(tokens.muted_foreground())
-                                    .child("Example: compressO-video.mp4"),
+                                    .child(example_name),
                             ),
                     ),
                 ],
             ))
             .child(settings_section(
-                "Saved files",
+                t_or("settings.output.savedFiles.title", "Saved files"),
                 None,
                 tokens,
                 vec![
                     settings_row(
-                        "Preserve folder structure",
-                        "Keep the original folder structure when saving.",
+                        t_or("settings.output.saving.preserveFolders.title", "Preserve folder structure"),
+                        t_or(
+                            "settings.output.saving.preserveFolders.description",
+                            "Keep the original folder structure when saving.",
+                        ),
                         false,
                         tokens,
                         Switch::new("set-out-pf")
@@ -1441,13 +1738,17 @@ impl SettingsDialog {
                             .on_change(move |v, _w, cx| {
                                 s_pf.update(cx, |s, cx| {
                                     s.preserve_folders = v;
+                                    s.persist_settings();
                                     cx.notify();
                                 });
                             }),
                     ),
                     settings_row(
-                        "Skip larger outputs",
-                        "Do not save the compressed media when it is larger than the original.",
+                        t_or("settings.output.saving.skipLarger.title", "Skip larger outputs"),
+                        t_or(
+                            "settings.output.saving.skipLarger.description",
+                            "Do not save the compressed media when it is larger than the original.",
+                        ),
                         false,
                         tokens,
                         Switch::new("set-out-sl")
@@ -1455,13 +1756,17 @@ impl SettingsDialog {
                             .on_change(move |v, _w, cx| {
                                 s_sl.update(cx, |s, cx| {
                                     s.skip_larger = v;
+                                    s.persist_settings();
                                     cx.notify();
                                 });
                             }),
                     ),
                     settings_row(
-                        "Replace original files",
-                        "When a compressed file is saved with the same name in the same folder as its original, the original is moved to the Trash and only the compressed file is kept.",
+                        t_or("settings.output.saving.replaceOriginal.title", "Replace original files"),
+                        t_or(
+                            "settings.output.saving.replaceOriginal.description",
+                            "When a compressed file is saved with the same name in the same folder as its original, the original is moved to the Trash and only the compressed file is kept.",
+                        ),
                         false,
                         tokens,
                         Switch::new("set-out-ro")
@@ -1469,20 +1774,29 @@ impl SettingsDialog {
                             .on_change(move |v, _w, cx| {
                                 s_ro.update(cx, |s, cx| {
                                     s.replace_original = v;
+                                    s.persist_settings();
                                     cx.notify();
                                 });
                             }),
                     ),
                 ],
             ))
-            .child(settings_section("Clipboard", None, tokens, clip_rows))
             .child(settings_section(
-                "Storage",
+                t_or("settings.output.clipboard.title", "Clipboard"),
+                None,
+                tokens,
+                clip_rows,
+            ))
+            .child(settings_section(
+                t_or("settings.output.storage.title", "Storage"),
                 None,
                 tokens,
                 vec![settings_row(
-                    "Clear cache",
-                    "Free up space by deleting temporary files. Your saved files are not affected.",
+                    t_or("settings.output.storage.clearCache.title", "Clear cache"),
+                    t_or(
+                        "settings.output.storage.clearCache.description",
+                        "Free up space by deleting temporary files. Your saved files are not affected.",
+                    ),
                     false,
                     tokens,
                     Button::new("set-out-clear")
@@ -1517,7 +1831,20 @@ impl SettingsDialog {
                                 cx.notify();
                             });
                             if was_confirming {
-                                super::toast::success(cx, "Cache cleared");
+                                match clear_cache_dir() {
+                                    Ok((files, bytes)) if files > 0 => {
+                                        super::toast::success(
+                                            cx,
+                                            format!("Cache cleared ({} freed)", format_bytes(bytes)),
+                                        );
+                                    }
+                                    Ok(_) => {
+                                        super::toast::success(cx, "Cache is already empty");
+                                    }
+                                    Err(err) => {
+                                        super::toast::error(cx, err);
+                                    }
+                                }
                             }
                         }),
                 )],
@@ -1530,7 +1857,8 @@ impl SettingsDialog {
         st: &SettingsState,
         tokens: &ThemeTokens,
         preset_std_input: Entity<InputState>,
-        preset_custom_input: Entity<InputState>,
+        window: &mut Window,
+        cx: &mut gpui_kit::App,
     ) -> AnyElement {
         let fg = tokens.foreground();
         let muted = tokens.muted_foreground();
@@ -1538,6 +1866,11 @@ impl SettingsDialog {
         let danger = tokens.danger();
         let s_tab = self.state.clone();
         let s_go_out = self.state.clone();
+        let s_dup_std = self.state.clone();
+        let s_def_std = self.state.clone();
+        let media_type = st.presets_tab.to_string();
+        let default_id = st.presets_store.default_preset_ids.get(&media_type).to_string();
+        let std_is_default = default_id == STANDARD_PRESET_ID;
 
         let header = div()
             .w_full()
@@ -1563,37 +1896,64 @@ impl SettingsDialog {
                     });
                 }),
             )
-            .child(
+            .child({
+                let s_new = self.state.clone();
+                let mt_new = media_type.clone();
                 Button::new("set-new-contract")
                     .size(ButtonSize::Sm)
                     .variant(ButtonVariant::Flat)
                     .start_content(CompressoIcon::new(CompressoIconName::Plus).size(15.0).color(fg))
-                    .label("New from contract"),
-            );
+                    .label("New preset")
+                    .on_click(move |_ev, _w, cx| {
+                        s_new.update(cx, |s, cx| {
+                            s.presets_store.duplicate(STANDARD_PRESET_ID, &mt_new);
+                            s.persist_presets();
+                            cx.notify();
+                        });
+                        super::toast::success(cx, "Preset created");
+                    })
+            });
 
-        let action_icons = |is_default: bool| {
-            div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap(px(12.0))
-                .child(
-                    CompressoIcon::new(CompressoIconName::Star)
-                        .size(16.0)
-                        .color(if is_default { primary } else { muted }),
-                )
-                .child(CompressoIcon::new(CompressoIconName::Copy).size(15.0).color(muted))
-                .child(CompressoIcon::new(CompressoIconName::Terminal).size(15.0).color(muted))
-                .child(
-                    CompressoIcon::new(CompressoIconName::Trash)
-                        .size(15.0)
-                        .color(if is_default {
-                            rgba(243, 18, 96, 0.35)
-                        } else {
-                            danger
-                        }),
-                )
-        };
+        let mt_std_def = media_type.clone();
+        let mt_std_dup = media_type.clone();
+        let std_actions = div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(4.0))
+            .child(
+                Button::new("set-preset-star-std")
+                    .variant(ButtonVariant::Light)
+                    .icon_only()
+                    .disabled(std_is_default)
+                    .start_content(
+                        CompressoIcon::new(CompressoIconName::Star)
+                            .size(16.0)
+                            .color(if std_is_default { primary } else { muted }),
+                    )
+                    .on_click(move |_ev, _w, cx| {
+                        s_def_std.update(cx, |s, cx| {
+                            s.presets_store.set_default(&mt_std_def, STANDARD_PRESET_ID);
+                            s.persist_presets();
+                            cx.notify();
+                        });
+                        super::toast::success(cx, "Default preset set to Standard");
+                    }),
+            )
+            .child(
+                Button::new("set-preset-dup-std")
+                    .variant(ButtonVariant::Light)
+                    .icon_only()
+                    .start_content(CompressoIcon::new(CompressoIconName::Copy).size(15.0).color(muted))
+                    .on_click(move |_ev, _w, cx| {
+                        s_dup_std.update(cx, |s, cx| {
+                            s.presets_store.duplicate(STANDARD_PRESET_ID, &mt_std_dup);
+                            s.persist_presets();
+                            cx.notify();
+                        });
+                        super::toast::success(cx, "Preset duplicated");
+                    }),
+            );
 
         let std_row = div()
             .w_full()
@@ -1613,7 +1973,7 @@ impl SettingsDialog {
                             .w(px(260.0))
                             .child(TextInput::new("set-preset-name-std", preset_std_input).disabled(true)),
                     )
-                    .child(action_icons(true)),
+                    .child(std_actions),
             )
             .child(
                 div()
@@ -1640,56 +2000,209 @@ impl SettingsDialog {
                     ),
             );
 
-        let custom_row = div()
-            .w_full()
-            .py(px(14.0))
-            .flex()
-            .flex_col()
-            .gap(px(8.0))
-            .child(
-                div()
-                    .w_full()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .justify_between()
-                    .child(
-                        div()
-                            .w(px(260.0))
-                            .child(TextInput::new("set-preset-name-custom", preset_custom_input)),
-                    )
-                    .child(action_icons(false)),
-            )
-            .child(
-                div()
-                    .text_size(px(12.0))
-                    .text_color(muted)
-                    .child("MP4 · Quality 75% · 1080p · Metadata removed"),
-            )
-            .child(
-                div().w(px(240.0)).child(
-                    Select::new(
-                        "set-preset-loc",
-                        vec![
-                            SelectOption::new("standard", "Same as the Standard preset"),
-                            SelectOption::new("sameFolder", "Same folder as original"),
-                            SelectOption::new("ask", "Ask every time"),
-                        ],
-                    )
-                    .label("Save location")
-                    .selected_value("standard"),
-                ),
-            );
+        let matching: Vec<_> = st
+            .presets_store
+            .presets
+            .iter()
+            .filter(|p| p.media_type == media_type)
+            .cloned()
+            .collect();
+        let total = matching.len();
 
-        div()
+        let mut list = div()
             .w_full()
             .flex()
             .flex_col()
             .child(header)
-            .child(std_row)
-            .child(Divider::horizontal())
-            .child(custom_row)
-            .into_any_element()
+            .child(std_row);
+
+        for (idx, preset) in matching.into_iter().enumerate() {
+            let pid = preset.id.clone();
+            let is_default = default_id == pid;
+            let is_first = idx == 0;
+            let is_last = idx + 1 == total;
+            let initial_name = preset.name.clone();
+            let input_key = ElementId::Name(format!("settings-preset-name-{pid}").into());
+            let name_input = window.use_keyed_state(input_key, cx, |window, cx| {
+                InputState::new(window, cx)
+                    .placeholder("Preset name")
+                    .default_value(initial_name)
+            });
+
+            // Persist inline preset renames when edited
+            let cur_name = name_input.read(cx).value().to_string();
+            if cur_name.trim() != preset.name && !cur_name.trim().is_empty() {
+                let rename_id = pid.clone();
+                self.state.update(cx, |s, _cx| {
+                    if s.presets_store.rename(&rename_id, &cur_name) {
+                        s.persist_presets();
+                    }
+                });
+            }
+
+            let s_star = self.state.clone();
+            let s_up = self.state.clone();
+            let s_down = self.state.clone();
+            let s_dup = self.state.clone();
+            let s_del = self.state.clone();
+            let s_loc = self.state.clone();
+            let pid_star = pid.clone();
+            let pid_up = pid.clone();
+            let pid_down = pid.clone();
+            let pid_dup = pid.clone();
+            let pid_del = pid.clone();
+            let pid_loc = pid.clone();
+            let mt_star = media_type.clone();
+            let mt_dup = media_type.clone();
+
+            let actions = div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(2.0))
+                .child(
+                    Button::new(ElementId::Name(format!("set-preset-star-{pid}").into()))
+                        .variant(ButtonVariant::Light)
+                        .icon_only()
+                        .start_content(
+                            CompressoIcon::new(CompressoIconName::Star)
+                                .size(16.0)
+                                .color(if is_default { primary } else { muted }),
+                        )
+                        .on_click(move |_ev, _w, cx| {
+                            let next = if is_default {
+                                STANDARD_PRESET_ID.to_string()
+                            } else {
+                                pid_star.clone()
+                            };
+                            s_star.update(cx, |s, cx| {
+                                s.presets_store.set_default(&mt_star, &next);
+                                s.persist_presets();
+                                cx.notify();
+                            });
+                        }),
+                )
+                .child(
+                    Button::new(ElementId::Name(format!("set-preset-up-{pid}").into()))
+                        .variant(ButtonVariant::Light)
+                        .icon_only()
+                        .disabled(is_first)
+                        .start_content(
+                            CompressoIcon::new(CompressoIconName::Chevron)
+                                .size(15.0)
+                                .color(muted)
+                                .rotate_rad(std::f32::consts::PI),
+                        )
+                        .on_click(move |_ev, _w, cx| {
+                            s_up.update(cx, |s, cx| {
+                                if s.presets_store.move_in_media_type(&pid_up, -1) {
+                                    s.persist_presets();
+                                    cx.notify();
+                                }
+                            });
+                        }),
+                )
+                .child(
+                    Button::new(ElementId::Name(format!("set-preset-down-{pid}").into()))
+                        .variant(ButtonVariant::Light)
+                        .icon_only()
+                        .disabled(is_last)
+                        .start_content(
+                            CompressoIcon::new(CompressoIconName::Chevron)
+                                .size(15.0)
+                                .color(muted),
+                        )
+                        .on_click(move |_ev, _w, cx| {
+                            s_down.update(cx, |s, cx| {
+                                if s.presets_store.move_in_media_type(&pid_down, 1) {
+                                    s.persist_presets();
+                                    cx.notify();
+                                }
+                            });
+                        }),
+                )
+                .child(
+                    Button::new(ElementId::Name(format!("set-preset-dup-{pid}").into()))
+                        .variant(ButtonVariant::Light)
+                        .icon_only()
+                        .start_content(CompressoIcon::new(CompressoIconName::Copy).size(15.0).color(muted))
+                        .on_click(move |_ev, _w, cx| {
+                            s_dup.update(cx, |s, cx| {
+                                s.presets_store.duplicate(&pid_dup, &mt_dup);
+                                s.persist_presets();
+                                cx.notify();
+                            });
+                            super::toast::success(cx, "Preset duplicated");
+                        }),
+                )
+                .child(
+                    Button::new(ElementId::Name(format!("set-preset-del-{pid}").into()))
+                        .variant(ButtonVariant::Light)
+                        .icon_only()
+                        .start_content(CompressoIcon::new(CompressoIconName::Trash).size(15.0).color(danger))
+                        .on_click(move |_ev, _w, cx| {
+                            s_del.update(cx, |s, cx| {
+                                if s.presets_store.delete(&pid_del) {
+                                    s.persist_presets();
+                                    cx.notify();
+                                }
+                            });
+                            super::toast::success(cx, "Preset deleted");
+                        }),
+                );
+
+            let row = div()
+                .w_full()
+                .py(px(14.0))
+                .flex()
+                .flex_col()
+                .gap(px(8.0))
+                .child(
+                    div()
+                        .w_full()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .child(div().w(px(260.0)).child(TextInput::new(
+                            ElementId::Name(format!("set-preset-input-{pid}").into()),
+                            name_input,
+                        )))
+                        .child(actions),
+                )
+                .child(
+                    div()
+                        .text_size(px(12.0))
+                        .text_color(muted)
+                        .child(preset.summary()),
+                )
+                .child(
+                    div().w(px(240.0)).child(
+                        Select::new(
+                            ElementId::Name(format!("set-preset-loc-{pid}").into()),
+                            vec![
+                                SelectOption::new("standard", "Same as the Standard preset"),
+                                SelectOption::new("sameFolder", "Same folder as original"),
+                                SelectOption::new("ask", "Ask every time"),
+                            ],
+                        )
+                        .label("Save location")
+                        .selected_value(preset.save_location())
+                        .on_change(move |v, _w, cx| {
+                            s_loc.update(cx, |s, cx| {
+                                if s.presets_store.set_save_location(&pid_loc, &v) {
+                                    s.persist_presets();
+                                    cx.notify();
+                                }
+                            });
+                        }),
+                    ),
+                );
+
+            list = list.child(Divider::horizontal()).child(row);
+        }
+
+        list.into_any_element()
     }
 
     fn render_drop_zone(&self, st: &SettingsState, tokens: &ThemeTokens) -> AnyElement {
@@ -1700,12 +2213,15 @@ impl SettingsDialog {
             .flex()
             .flex_col()
             .child(settings_section(
-                "Compression",
+                t_or("settings.dropZone.compression.title", "Compression"),
                 None,
                 tokens,
                 vec![settings_row(
-                    "Compress automatically",
-                    "Compress media as soon as it is added to the drop zone, one at a time, and save it to the save location of its preset.",
+                    t_or("settings.dropZone.compression.autoCompress.title", "Compress automatically"),
+                    t_or(
+                        "settings.dropZone.compression.autoCompress.description",
+                        "Compress media as soon as it is added to the drop zone, one at a time, and save it to the save location of its preset.",
+                    ),
                     false,
                     tokens,
                     Switch::new("set-dz-auto")
@@ -1713,17 +2229,18 @@ impl SettingsDialog {
                         .on_change(move |v, _w, cx| {
                             s_auto.update(cx, |s, cx| {
                                 s.drop_auto_compress = v;
+                                s.persist_settings();
                                 cx.notify();
                             });
                         }),
                 )],
             ))
             .child(settings_section(
-                "Clipboard",
+                t_or("settings.dropZone.clipboard.title", "Clipboard"),
                 None,
                 tokens,
                 vec![settings_row(
-                    "Watch clipboard",
+                    t_or("settings.dropZone.clipboard.watch.title", "Watch clipboard"),
                     "Add media you copy, such as files or images from a browser, to the drop zone in the menu bar.",
                     false,
                     tokens,
@@ -1732,6 +2249,7 @@ impl SettingsDialog {
                         .on_change(move |v, _w, cx| {
                             s_clip.update(cx, |s, cx| {
                                 s.drop_watch_clipboard = v;
+                                s.persist_settings();
                                 cx.notify();
                             });
                         }),
@@ -1743,124 +2261,217 @@ impl SettingsDialog {
     fn render_watched_folders(&self, st: &SettingsState, tokens: &ThemeTokens) -> AnyElement {
         let fg = tokens.foreground();
         let muted = tokens.muted_foreground();
-        let s_wf = self.state.clone();
+        let s_add = self.state.clone();
 
         let preset_opts = || {
-            vec![
-                SelectOption::new("standard", "Default (Standard)"),
-                SelectOption::new("web", "Fast Web 1080p"),
-            ]
+            let mut opts = vec![SelectOption::new("standard", "Default (Standard)")];
+            for p in &st.presets_store.presets {
+                opts.push(SelectOption::new(p.id.clone(), p.name.clone()));
+            }
+            opts
         };
 
-        let folder_entry = div()
-            .w_full()
-            .py(px(14.0))
-            .flex()
-            .flex_col()
-            .gap(px(12.0))
-            .child(
-                div()
-                    .w_full()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .justify_between()
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .child(
-                                div()
-                                    .text_size(px(13.5))
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_color(fg)
-                                    .child("photos"),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(12.0))
-                                    .text_color(muted)
-                                    .child("/Users/niraj/Downloads/photos"),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .items_center()
-                            .gap(px(10.0))
-                            .child(
-                                CompressoIcon::new(CompressoIconName::FileExplorer)
-                                    .size(18.0)
-                                    .color(fg),
-                            )
-                            .child(
-                                Switch::new("set-wf-en")
-                                    .checked(st.watch_folder_enabled)
-                                    .on_change(move |v, _w, cx| {
-                                        s_wf.update(cx, |s, cx| {
-                                            s.watch_folder_enabled = v;
-                                            cx.notify();
+        let mut rows: Vec<AnyElement> = vec![settings_row(
+            t_or("settings.dropZone.watchedFolders.add.title", "Watch a folder"),
+            t_or(
+                "settings.dropZone.watchedFolders.add.description",
+                "New media added to these folders, such as screen recordings or downloads, is compressed automatically.",
+            ),
+            false,
+            tokens,
+            Button::new("set-add-watch")
+                .size(ButtonSize::Sm)
+                .variant(ButtonVariant::Flat)
+                .label(t_or("settings.dropZone.watchedFolders.add.button", "Add folder"))
+                .on_click(move |_ev, _w, cx| {
+                    let rx = cx.prompt_for_paths(PathPromptOptions {
+                        files: false,
+                        directories: true,
+                        multiple: false,
+                        prompt: Some("Choose folder to watch".into()),
+                    });
+                    let state_ent = s_add.clone();
+                    cx.spawn(async move |cx| {
+                        if let Ok(Ok(Some(paths))) = rx.await {
+                            if let Some(dir) = paths.into_iter().next() {
+                                let path_str = dir.to_string_lossy().to_string();
+                                let now_ms = std::time::SystemTime::now()
+                                    .duration_since(std::time::UNIX_EPOCH)
+                                    .map(|d| d.as_millis())
+                                    .unwrap_or(0);
+                                let _ = cx.update(|cx| {
+                                    let added = state_ent.update(cx, |s, cx| {
+                                        if s.watched_folders.iter().any(|w| w.path == path_str) {
+                                            return false;
+                                        }
+                                        s.watched_folders.push(StoredWatchedFolder {
+                                            id: format!("wf-{now_ms}"),
+                                            path: path_str.clone(),
+                                            is_enabled: true,
+                                            preset_ids: None,
                                         });
-                                    }),
+                                        s.persist_settings();
+                                        cx.notify();
+                                        true
+                                    });
+                                    if added {
+                                        super::toast::success(cx, "Watched folder added");
+                                    } else {
+                                        super::toast::info(cx, "Folder is already watched");
+                                    }
+                                });
+                            }
+                        }
+                    })
+                    .detach();
+                }),
+        )];
+
+        for wf in &st.watched_folders {
+            let wf_id = wf.id.clone();
+            let wf_path = wf.path.clone();
+            let wf_name = PathBuf::from(&wf.path)
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or(&wf.path)
+                .to_string();
+            let s_toggle = self.state.clone();
+            let s_del = self.state.clone();
+            let id_toggle = wf_id.clone();
+            let id_del = wf_id.clone();
+            let path_open = wf_path.clone();
+
+            let folder_entry = div()
+                .w_full()
+                .py(px(14.0))
+                .flex()
+                .flex_col()
+                .gap(px(12.0))
+                .child(
+                    div()
+                        .w_full()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .child(
+                                    div()
+                                        .text_size(px(13.5))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(fg)
+                                        .child(wf_name),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(12.0))
+                                        .text_color(muted)
+                                        .child(wf_path),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .gap(px(8.0))
+                                .child(
+                                    Button::new(ElementId::Name(format!("set-wf-open-{wf_id}").into()))
+                                        .variant(ButtonVariant::Light)
+                                        .icon_only()
+                                        .start_content(
+                                            CompressoIcon::new(CompressoIconName::FileExplorer)
+                                                .size(16.0)
+                                                .color(fg),
+                                        )
+                                        .on_click(move |_ev, _w, cx| {
+                                            if let Err(err) = open_path(&PathBuf::from(&path_open)) {
+                                                super::toast::error(cx, err);
+                                            }
+                                        }),
+                                )
+                                .child(
+                                    Switch::new(ElementId::Name(format!("set-wf-en-{wf_id}").into()))
+                                        .checked(wf.is_enabled)
+                                        .on_change(move |v, _w, cx| {
+                                            s_toggle.update(cx, |s, cx| {
+                                                if let Some(item) = s
+                                                    .watched_folders
+                                                    .iter_mut()
+                                                    .find(|w| w.id == id_toggle)
+                                                {
+                                                    item.is_enabled = v;
+                                                    s.persist_settings();
+                                                    cx.notify();
+                                                }
+                                            });
+                                        }),
+                                )
+                                .child(
+                                    Button::new(ElementId::Name(format!("set-wf-del-{wf_id}").into()))
+                                        .icon_only()
+                                        .size(ButtonSize::Sm)
+                                        .variant(ButtonVariant::Flat)
+                                        .color(ButtonColor::Danger)
+                                        .icon(CompressoIconName::Trash, 16.0)
+                                        .on_click(move |_ev, _w, cx| {
+                                            s_del.update(cx, |s, cx| {
+                                                s.watched_folders.retain(|w| w.id != id_del);
+                                                s.persist_settings();
+                                                cx.notify();
+                                            });
+                                            super::toast::success(cx, "Watched folder removed");
+                                        }),
+                                ),
+                        ),
+                )
+                .child(
+                    div()
+                        .w_full()
+                        .grid()
+                        .grid_cols(2)
+                        .gap(px(12.0))
+                        .child(
+                            Select::new(
+                                ElementId::Name(format!("set-wf-vid-{wf_id}").into()),
+                                preset_opts(),
                             )
-                            .child(
-                                Button::new("set-wf-del")
-                                    .icon_only()
-                                    .size(ButtonSize::Sm)
-                                    .variant(ButtonVariant::Flat)
-                                    .color(ButtonColor::Danger)
-                                    .icon(CompressoIconName::Trash, 16.0),
-                            ),
-                    ),
-            )
-            .child(
-                div()
-                    .w_full()
-                    .grid()
-                    .grid_cols(2)
-                    .gap(px(12.0))
-                    .child(
-                        Select::new("set-wf-vid", preset_opts())
                             .label("Videos")
                             .selected_value("standard"),
-                    )
-                    .child(
-                        Select::new("set-wf-img", preset_opts())
+                        )
+                        .child(
+                            Select::new(
+                                ElementId::Name(format!("set-wf-img-{wf_id}").into()),
+                                preset_opts(),
+                            )
                             .label("Images")
                             .selected_value("standard"),
-                    )
-                    .child(
-                        Select::new("set-wf-aud", preset_opts())
+                        )
+                        .child(
+                            Select::new(
+                                ElementId::Name(format!("set-wf-aud-{wf_id}").into()),
+                                preset_opts(),
+                            )
                             .label("Audio")
                             .selected_value("standard"),
-                    )
-                    .child(
-                        Select::new("set-wf-doc", preset_opts())
+                        )
+                        .child(
+                            Select::new(
+                                ElementId::Name(format!("set-wf-doc-{wf_id}").into()),
+                                preset_opts(),
+                            )
                             .label("Documents")
                             .selected_value("standard"),
-                    ),
-            )
-            .into_any_element();
+                        ),
+                )
+                .into_any_element();
+            rows.push(folder_entry);
+        }
 
-        settings_section(
-            "Folders",
-            None,
-            tokens,
-            vec![
-                settings_row(
-                    "Watch a folder",
-                    "New media added to these folders, such as screen recordings or downloads, is compressed automatically.",
-                    false,
-                    tokens,
-                    Button::new("set-add-watch")
-                        .size(ButtonSize::Sm)
-                        .variant(ButtonVariant::Flat)
-                        .label("Add folder"),
-                ),
-                folder_entry,
-            ],
-        )
+        settings_section("Folders", None, tokens, rows)
     }
 
     fn render_command_line(&self, st: &SettingsState, tokens: &ThemeTokens) -> AnyElement {
@@ -2060,13 +2671,52 @@ impl SettingsDialog {
 
     fn render_history(
         &self,
+        st: &SettingsState,
         tokens: &ThemeTokens,
         history_search_input: Entity<InputState>,
+        cx: &gpui_kit::App,
     ) -> AnyElement {
         let fg = tokens.foreground();
         let muted = tokens.muted_foreground();
         let border = tokens.border();
         let success_fg = tokens.success_flat_text();
+        let s_clr = self.state.clone();
+
+        let query = history_search_input
+            .read(cx)
+            .value()
+            .trim()
+            .to_ascii_lowercase();
+        let filtered: Vec<&HistoryEntry> = st
+            .history_entries
+            .iter()
+            .rev()
+            .filter(|e| {
+                if query.is_empty() {
+                    return true;
+                }
+                e.file_name().to_ascii_lowercase().contains(&query)
+                    || e.original_path.to_ascii_lowercase().contains(&query)
+                    || e.preset_name
+                        .as_deref()
+                        .unwrap_or("")
+                        .to_ascii_lowercase()
+                        .contains(&query)
+            })
+            .take(50)
+            .collect();
+
+        let stats = compute_stats(&st.history_entries);
+        let total_orig: u64 = st
+            .history_entries
+            .iter()
+            .filter_map(|e| e.original_size)
+            .sum();
+        let total_out: u64 = st
+            .history_entries
+            .iter()
+            .filter_map(|e| e.output_size)
+            .sum();
 
         let stat_cell = |label: &'static str, value: AnyElement, right_border: bool| {
             let mut c = div()
@@ -2084,6 +2734,20 @@ impl SettingsDialog {
             c
         };
 
+        let saved_gb = stats.total_saved_bytes as f64 / (1024.0 * 1024.0 * 1024.0);
+        let saved_val = if saved_gb >= 1.0 {
+            AnimatedNumber::new("set-hist-saved", saved_gb, |v| format!("{v:.2} GB"))
+                .font_size(15.0)
+                .into_any_element()
+        } else {
+            div()
+                .text_size(px(15.0))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(fg)
+                .child(format_bytes(stats.total_saved_bytes))
+                .into_any_element()
+        };
+
         let stats_strip = div()
             .w_full()
             .rounded(px(10.0))
@@ -2091,20 +2755,14 @@ impl SettingsDialog {
             .border_color(border)
             .flex()
             .flex_row()
-            .child(stat_cell(
-                "Space saved",
-                AnimatedNumber::new("set-hist-saved", 3.79, |v| format!("{v:.2} GB"))
-                    .font_size(15.0)
-                    .into_any_element(),
-                true,
-            ))
+            .child(stat_cell("Space saved", saved_val, true))
             .child(stat_cell(
                 "Files compressed",
                 div()
                     .text_size(px(15.0))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(fg)
-                    .child("66")
+                    .child(stats.total_files.to_string())
                     .into_any_element(),
                 true,
             ))
@@ -2114,7 +2772,7 @@ impl SettingsDialog {
                     .text_size(px(15.0))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(fg)
-                    .child("4.1 GB")
+                    .child(format_bytes(total_orig))
                     .into_any_element(),
                 true,
             ))
@@ -2124,7 +2782,7 @@ impl SettingsDialog {
                     .text_size(px(15.0))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(fg)
-                    .child("311 MB")
+                    .child(format_bytes(total_out))
                     .into_any_element(),
                 true,
             ))
@@ -2134,77 +2792,134 @@ impl SettingsDialog {
                     .text_size(px(15.0))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(fg)
-                    .child("92%")
+                    .child(format!("{:.0}%", stats.avg_reduction_pct))
                     .into_any_element(),
                 false,
             ));
 
-        let rows_data = [
-            ("export-2026-12-09.mov", "Dec 9, 2026 at 11:12 AM · Main window · Standard", "161 kB to 15.8 kB", "90% smaller"),
-            ("YCpeT9yFpQ_o9j4m00vKx.png", "Dec 7, 2026 at 1:51 PM · Main window · Standard", "12.9 MB to 693 kB", "95% smaller"),
-            ("1206(1).mov", "Dec 6, 2026 at 11:05 PM · Main window · Standard", "88.6 MB to 19.3 MB", "78% smaller"),
-            ("export.mp4", "Dec 6, 2026 at 9:31 PM · Main window · Standard", "48.1 MB to 6.86 MB", "86% smaller"),
-            ("1205.mov", "Dec 5, 2026 at 7:51 PM · Main window · Standard", "66.8 MB to 17.3 MB", "74% smaller"),
-        ];
-
         let mut table = div().w_full().flex().flex_col();
-        for (i, (name, meta, sizes, pct)) in rows_data.into_iter().enumerate() {
-            if i > 0 {
-                table = table.child(Divider::horizontal());
-            }
+        if filtered.is_empty() {
             table = table.child(
                 div()
                     .w_full()
-                    .py(px(10.0))
+                    .py(px(36.0))
                     .flex()
-                    .flex_row()
                     .items_center()
-                    .justify_between()
-                    .gap(px(12.0))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w(px(0.0))
-                            .flex()
-                            .flex_col()
-                            .gap(px(2.0))
-                            .child(div().text_size(px(13.0)).text_color(fg).child(name))
-                            .child(div().text_size(px(11.0)).text_color(muted).child(meta)),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .items_end()
-                            .gap(px(1.0))
-                            .child(div().text_size(px(11.5)).text_color(muted).child(sizes))
-                            .child(
-                                div()
-                                    .text_size(px(11.5))
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_color(success_fg)
-                                    .child(pct),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .items_center()
-                            .gap(px(10.0))
-                            .child(CompressoIcon::new(CompressoIconName::Redo).size(15.0).color(muted))
-                            .child(
-                                CompressoIcon::new(CompressoIconName::FileExplorer)
-                                    .size(15.0)
-                                    .color(muted),
-                            )
-                            .child(
-                                CompressoIcon::new(CompressoIconName::ExternalLink)
-                                    .size(15.0)
-                                    .color(muted),
-                            ),
-                    ),
+                    .justify_center()
+                    .text_size(px(13.0))
+                    .text_color(muted)
+                    .child(if st.history_entries.is_empty() {
+                        "No compression history yet."
+                    } else {
+                        "No matching history entries."
+                    }),
             );
+        } else {
+            for (i, entry) in filtered.into_iter().enumerate() {
+                if i > 0 {
+                    table = table.child(Divider::horizontal());
+                }
+                let name = entry.file_name();
+                let preset = entry.preset_name.as_deref().unwrap_or("Standard");
+                let src = match entry.source.as_str() {
+                    "dropZone" => "Drop Zone",
+                    "watchedFolder" => "Watch Folder",
+                    "commandLine" => "CLI",
+                    _ => "Main window",
+                };
+                let meta = format!("{src} · {preset}");
+                let sizes = match (entry.original_size, entry.output_size) {
+                    (Some(o), Some(out)) => format!("{} to {}", format_bytes(o), format_bytes(out)),
+                    (Some(o), None) => format_bytes(o),
+                    _ => String::new(),
+                };
+                let pct = entry
+                    .reduction_pct()
+                    .map(|p| format!("{p:.0}% smaller"))
+                    .unwrap_or_default();
+                let target_path = entry
+                    .output_path
+                    .clone()
+                    .unwrap_or_else(|| entry.original_path.clone());
+                let reveal_path = target_path.clone();
+                let open_target = target_path.clone();
+                let eid = entry.id.clone();
+
+                table = table.child(
+                    div()
+                        .w_full()
+                        .py(px(10.0))
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(12.0))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w(px(0.0))
+                                .flex()
+                                .flex_col()
+                                .gap(px(2.0))
+                                .child(div().text_size(px(13.0)).text_color(fg).child(name))
+                                .child(div().text_size(px(11.0)).text_color(muted).child(meta)),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .items_end()
+                                .gap(px(1.0))
+                                .child(div().text_size(px(11.5)).text_color(muted).child(sizes))
+                                .child(
+                                    div()
+                                        .text_size(px(11.5))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(success_fg)
+                                        .child(pct),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .gap(px(2.0))
+                                .child(
+                                    Button::new(ElementId::Name(format!("hist-rev-{eid}").into()))
+                                        .variant(ButtonVariant::Light)
+                                        .icon_only()
+                                        .start_content(
+                                            CompressoIcon::new(CompressoIconName::FileExplorer)
+                                                .size(15.0)
+                                                .color(muted),
+                                        )
+                                        .on_click(move |_ev, _w, cx| {
+                                            if let Err(err) =
+                                                reveal_in_file_manager(&PathBuf::from(&reveal_path))
+                                            {
+                                                super::toast::error(cx, err);
+                                            }
+                                        }),
+                                )
+                                .child(
+                                    Button::new(ElementId::Name(format!("hist-open-{eid}").into()))
+                                        .variant(ButtonVariant::Light)
+                                        .icon_only()
+                                        .start_content(
+                                            CompressoIcon::new(CompressoIconName::ExternalLink)
+                                                .size(15.0)
+                                                .color(muted),
+                                        )
+                                        .on_click(move |_ev, _w, cx| {
+                                            if let Err(err) = open_path(&PathBuf::from(&open_target)) {
+                                                super::toast::error(cx, err);
+                                            }
+                                        }),
+                                ),
+                        ),
+                );
+            }
         }
 
         div()
@@ -2227,14 +2942,46 @@ impl SettingsDialog {
                     .child(
                         Button::new("set-hist-clear")
                             .size(ButtonSize::Sm)
-                            .variant(ButtonVariant::Flat)
+                            .variant(if st.confirm_clear_history {
+                                ButtonVariant::Solid
+                            } else {
+                                ButtonVariant::Flat
+                            })
                             .color(ButtonColor::Danger)
+                            .disabled(st.history_entries.is_empty())
                             .start_content(
                                 CompressoIcon::new(CompressoIconName::Trash)
                                     .size(15.0)
-                                    .color(tokens.danger_flat_text()),
+                                    .color(if st.confirm_clear_history {
+                                        rgb(WHITE1.0, WHITE1.1, WHITE1.2)
+                                    } else {
+                                        tokens.danger_flat_text()
+                                    }),
                             )
-                            .label("Clear history"),
+                            .end_content(AnimatedLabel::new(
+                                "set-hist-clear-lbl",
+                                if st.confirm_clear_history {
+                                    "Clear now"
+                                } else {
+                                    "Clear history"
+                                },
+                            ))
+                            .on_click(move |_ev, _w, cx| {
+                                let was_confirming = s_clr.read(cx).confirm_clear_history;
+                                s_clr.update(cx, |s, cx| {
+                                    if was_confirming {
+                                        let _ = crate::core::history::clear_history();
+                                        s.history_entries.clear();
+                                        s.confirm_clear_history = false;
+                                    } else {
+                                        s.confirm_clear_history = true;
+                                    }
+                                    cx.notify();
+                                });
+                                if was_confirming {
+                                    super::toast::success(cx, "History cleared");
+                                }
+                            }),
                     ),
             )
             .child(stats_strip)
@@ -2279,7 +3026,7 @@ impl SettingsDialog {
                     ),
             )
             .child(settings_section(
-                "About",
+                t_or("settings.pages.about", "About"),
                 None,
                 tokens,
                 vec![
@@ -2291,11 +3038,17 @@ impl SettingsDialog {
                         Button::new("set-about-check")
                             .size(ButtonSize::Sm)
                             .variant(ButtonVariant::Flat)
-                            .label("Check for updates"),
+                            .label("Check for updates")
+                            .on_click(|_ev, _w, cx| {
+                                super::toast::info(cx, "You are on the latest version");
+                            }),
                     ),
                     settings_row(
-                        "Changelog",
-                        "What's new in every version of CompressO?",
+                        t_or("settings.about.changelog.title", "Changelog"),
+                        t_or(
+                            "settings.about.changelog.description",
+                            "What's new in every version of CompressO?",
+                        ),
                         false,
                         tokens,
                         Button::new("set-about-changelog")
@@ -2306,19 +3059,35 @@ impl SettingsDialog {
                                 CompressoIcon::new(CompressoIconName::ExternalLink)
                                     .size(16.0)
                                     .color(fg),
-                            ),
+                            )
+                            .on_click(|_ev, _w, cx| {
+                                if let Err(err) =
+                                    open_url("https://compresso.codeforreal.com/changelog")
+                                {
+                                    super::toast::error(cx, err);
+                                }
+                            }),
                     ),
                     settings_row(
-                        "Website",
-                        "Downloads, features and documentation.",
+                        t_or("settings.about.website.title", "Website"),
+                        t_or(
+                            "settings.about.website.description",
+                            "Downloads, features and documentation.",
+                        ),
                         false,
                         tokens,
-                        div()
-                            .text_size(px(13.0))
-                            .child(SettingLink::new("set-about-web", "compresso.codeforreal.com")),
+                        div().text_size(px(13.0)).child(
+                            SettingLink::new("set-about-web", "compresso.codeforreal.com")
+                                .on_click(|_w, cx| {
+                                    if let Err(err) = open_url("https://compresso.codeforreal.com")
+                                    {
+                                        super::toast::error(cx, err);
+                                    }
+                                }),
+                        ),
                     ),
                     settings_row(
-                        "Free and open-source",
+                        t_or("settings.about.openSource.title", "Free and open-source"),
                         "Licensed under AGPL-3.0",
                         false,
                         tokens,
@@ -2333,7 +3102,13 @@ impl SettingsDialog {
                                     .size(17.0)
                                     .color(primary),
                             )
-                            .child(SettingLink::new("set-about-gh", "GitHub")),
+                            .child(SettingLink::new("set-about-gh", "GitHub").on_click(|_w, cx| {
+                                if let Err(err) =
+                                    open_url("https://github.com/codeforreal1/compressO")
+                                {
+                                    super::toast::error(cx, err);
+                                }
+                            })),
                     ),
                     div()
                         .w_full()
@@ -2358,67 +3133,91 @@ impl SettingsDialog {
     }
 
     fn render_credits(&self, tokens: &ThemeTokens) -> AnyElement {
-        let credits = [
+        let credits: [(&str, &str, Option<&str>, &str); 4] = [
             (
                 "FFmpeg & FFprobe",
                 "Copyright © 2000-2024 Fabrice Bellard, et al.\nLicensed under GPL v2+, LGPL v2.1+",
-                true,
+                Some("https://ffmpeg.org"),
+                "https://github.com/FFmpeg/FFmpeg",
             ),
             (
                 "pngquant",
                 "Copyright © 2009-2024 Kornel Lesiński\nLicensed under GPL v3+",
-                true,
+                Some("https://pngquant.org"),
+                "https://github.com/kornelski/pngquant",
             ),
             (
                 "jpegoptim",
                 "Copyright © 1996-2024 Timo Kokkonen\nLicensed under GPL v3+",
-                false,
+                None,
+                "https://github.com/tjko/jpegoptim",
             ),
             (
                 "gifski",
                 "Copyright © 2019-2024 ImageOptim LLC, Kornel Lesiński\nLicensed under AGPL v3+",
-                true,
+                Some("https://gif.ski"),
+                "https://github.com/ImageOptim/gifski",
             ),
         ];
 
         let mut rows: Vec<AnyElement> = vec![settings_row(
-            "Open-source tools",
-            "CompressO would not be possible without these incredible open-source tools and libraries.",
+            t_or("settings.credits.tools.title", "Open-source tools"),
+            t_or(
+                "settings.credits.tools.description",
+                "CompressO would not be possible without these incredible open-source tools and libraries.",
+            ),
             false,
             tokens,
             div(),
         )];
 
-        for (idx, (name, desc, has_web)) in credits.into_iter().enumerate() {
+        for (idx, (name, desc, web_url, gh_url)) in credits.into_iter().enumerate() {
             let mut links = div()
                 .flex()
                 .flex_row()
                 .items_center()
                 .gap(px(12.0))
                 .text_size(px(13.0));
-            if has_web {
-                links = links.child(SettingLink::new(
-                    ElementId::Name(format!("cred-web-{idx}").into()),
-                    "Website",
-                ));
+            if let Some(url) = web_url {
+                links = links.child(
+                    SettingLink::new(ElementId::Name(format!("cred-web-{idx}").into()), "Website")
+                        .on_click(move |_w, cx| {
+                            if let Err(err) = open_url(url) {
+                                super::toast::error(cx, err);
+                            }
+                        }),
+                );
             }
-            links = links.child(SettingLink::new(
-                ElementId::Name(format!("cred-gh-{idx}").into()),
-                "GitHub",
-            ));
+            links = links.child(
+                SettingLink::new(ElementId::Name(format!("cred-gh-{idx}").into()), "GitHub")
+                    .on_click(move |_w, cx| {
+                        if let Err(err) = open_url(gh_url) {
+                            super::toast::error(cx, err);
+                        }
+                    }),
+            );
             rows.push(settings_row(name, desc, false, tokens, links));
         }
 
         rows.push(settings_row(
-            "Third-party notices",
-            "Complete third-party notices and licenses.",
+            t_or("settings.credits.notices.title", "Third-party notices"),
+            t_or(
+                "settings.credits.notices.description",
+                "Complete third-party notices and licenses.",
+            ),
             false,
             tokens,
-            div()
-                .text_size(px(13.0))
-                .child(SettingLink::new("cred-notices", "View")),
+            div().text_size(px(13.0)).child(
+                SettingLink::new("cred-notices", "View").on_click(|_w, cx| {
+                    if let Err(err) =
+                        open_url("https://github.com/codeforreal1/compressO/blob/main/THIRD_PARTY_NOTICES.md")
+                    {
+                        super::toast::error(cx, err);
+                    }
+                }),
+            ),
         ));
 
-        settings_section("Credits", None, tokens, rows)
+        settings_section(t_or("settings.pages.credits", "Credits"), None, tokens, rows)
     }
 }

@@ -317,3 +317,17 @@ pub fn t_or(key: &str, fallback: &'static str) -> &'static str {
     let s = t(key);
     if s.is_empty() { fallback } else { s }
 }
+
+/// Translate `key` and replace i18next `{{name}}` placeholders with `args`.
+pub fn t_fmt(key: &str, fallback: &str, args: &[(&str, &str)]) -> String {
+    let base = t(key);
+    let mut out = if base.is_empty() {
+        fallback.to_string()
+    } else {
+        base.to_string()
+    };
+    for (k, v) in args {
+        out = out.replace(&format!("{{{{{k}}}}}"), v);
+    }
+    out
+}

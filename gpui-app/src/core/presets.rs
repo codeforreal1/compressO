@@ -1,0 +1,324 @@
+//! Native persisted presets store (`app_data_dir/presets.json`, schema v2).
+//!
+//! 1:1 compatible with `src-tauri/src/core/presets.rs`.
+
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+use super::paths::{app_data_dir, write_atomically};
+
+const FILE_NAME: &str = "presets.json";
+const SCHEMA_VERSION: u32 = 2;
+pub const STANDARD_PRESET_ID: &str = "standard";
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DefaultPresetIds {
+    #[serde(default = "standard_id")]
+    pub video: String,
+    #[serde(default = "standard_id")]
+    pub image: String,
+    #[serde(default = "standard_id")]
+    pub audio: String,
+    #[serde(default = "standard_id")]
+    pub document: String,
+}
+
+fn standard_id() -> String {
+    STANDARD_PRESET_ID.to_string()
+}
+
+impl Default for DefaultPresetIds {
+    fn default() -> Self {
+        Self {
+            video: standard_id(),
+            image: standard_id(),
+            audio: standard_id(),
+            document: standard_id(),
+        }
+    }
+}
+
+impl DefaultPresetIds {
+    pub fn get(&self, media_type: &str) -> &str {
+        match media_type {
+            "image" => &self.image,
+            "audio" => &self.audio,
+            "document" => &self.document,
+            _ => &self.video,
+        }
+    }
+
+    pub fn set(&mut self, media_type: &str, id: String) {
+        match media_type {
+            "image" => self.image = id,
+            "audio" => self.audio = id,
+            "document" => self.document = id,
+            _ => self.video = id,
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct StoredPreset {
+    pub id: String,
+    pub name: String,
+    pub media_type: String,
+    pub settings: Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<String>,
+}
+
+impl StoredPreset {
+    /// Human-readable one-line summary of key settings for the Presets page.
+    pub fn summary(&self) -> String {
+        let mut parts: Vec<String> = Vec::new();
+        if let Some(ext) = self.settings.get("extension").and_then(|v| v.as_str()) {
+            if !ext.is_empty() && ext != "same" {
+                parts.push(ext.to_ascii_uppercase());
+            } else {
+                parts.push("Same format as input".to_string());
+            }
+        }
+        if let Some(q) = self.settings.get("quality").and_then(|v| v.as_u64()) {
+            parts.push(format!("Quality {q}%"));
+        }
+        if let Some(res) = self.settings.get("resolution").and_then(|v| v.as_str()) {
+            if !res.is_empty() && res != "same" {
+                parts.push(res.to_string());
+            }
+        }
+        if let Some(keep) = self.settings.get("keepMetadata").and_then(|v| v.as_bool()) {
+            parts.push(if keep {
+                "Metadata kept".to_string()
+            } else {
+                "Metadata removed".to_string()
+            });
+        }
+        if parts.is_empty() {
+            "Custom settings".to_string()
+        } else {
+            parts.join(" · ")
+        }
+    }
+
+    pub fn save_location(&self) -> String {
+        self.output
+            .as_ref()
+            .and_then(|o| o.get("saveLocation"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("standard")
+            .to_string()
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PresetsStoreData {
+    #[serde(default = "default_schema_version")]
+    pub schema_version: u32,
+    #[serde(default)]
+    pub presets: Vec<StoredPreset>,
+    #[serde(default)]
+    pub default_preset_ids: DefaultPresetIds,
+}
+
+fn default_schema_version() -> u32 {
+    SCHEMA_VERSION
+}
+
+impl Default for PresetsStoreData {
+    fn default() -> Self {
+        Self {
+            schema_version: SCHEMA_VERSION,
+            presets: Vec::new(),
+            default_preset_ids: DefaultPresetIds::default(),
+        }
+    }
+}
+
+fn store_path() -> Option<PathBuf> {
+    app_data_dir().map(|d| d.join(FILE_NAME))
+}
+
+fn sanitize(mut data: PresetsStoreData) -> PresetsStoreData {
+    data.schema_version = SCHEMA_VERSION;
+    let pick = |id: &str, media_type: &str| {
+        if data
+            .presets
+            .iter()
+            .any(|p| p.id == id && p.media_type == media_type)
+        {
+            id.to_string()
+        } else {
+            standard_id()
+        }
+    };
+    data.default_preset_ids.video = pick(&data.default_preset_ids.video, "video");
+    data.default_preset_ids.image = pick(&data.default_preset_ids.image, "image");
+    data.default_preset_ids.audio = pick(&data.default_preset_ids.audio, "audio");
+    data.default_preset_ids.document = pick(&data.default_preset_ids.document, "document");
+    data
+}
+
+pub fn load_presets() -> PresetsStoreData {
+    let Some(path) = store_path() else {
+        return PresetsStoreData::default();
+    };
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return PresetsStoreData::default();
+    };
+    serde_json::from_str::<PresetsStoreData>(&text)
+        .map(sanitize)
+        .unwrap_or_default()
+}
+
+pub fn save_presets(data: &PresetsStoreData) -> Result<(), String> {
+    let path = store_path().ok_or_else(|| "app_data_dir unavailable".to_string())?;
+    let clean = sanitize(data.clone());
+    let text = serde_json::to_string_pretty(&clean)
+        .map_err(|e| format!("serialize presets failed: {e}"))?;
+    write_atomically(&path, &text)
+}
+
+impl PresetsStoreData {
+    pub fn rename(&mut self, id: &str, new_name: &str) -> bool {
+        let trimmed = new_name.trim();
+        if trimmed.is_empty() || id == STANDARD_PRESET_ID {
+            return false;
+        }
+        if let Some(p) = self.presets.iter_mut().find(|p| p.id == id) {
+            if p.name != trimmed {
+                p.name = trimmed.to_string();
+                return true;
+            }
+        }
+        false
+    }
+
+    pub fn set_default(&mut self, media_type: &str, id: &str) {
+        self.default_preset_ids.set(media_type, id.to_string());
+    }
+
+    pub fn move_in_media_type(&mut self, id: &str, delta: isize) -> bool {
+        let Some(pos) = self.presets.iter().position(|p| p.id == id) else {
+            return false;
+        };
+        let mt = self.presets[pos].media_type.clone();
+        let indices: Vec<usize> = self
+            .presets
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| p.media_type == mt)
+            .map(|(i, _)| i)
+            .collect();
+        let Some(local_idx) = indices.iter().position(|&i| i == pos) else {
+            return false;
+        };
+        let target_local = local_idx as isize + delta;
+        if target_local < 0 || (target_local as usize) >= indices.len() {
+            return false;
+        }
+        let target_global = indices[target_local as usize];
+        self.presets.swap(pos, target_global);
+        true
+    }
+
+    pub fn duplicate(&mut self, id: &str, media_type: &str) -> StoredPreset {
+        static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(0);
+        let new_id = format!("preset-{now_ms}-{seq}");
+        let cloned = if id == STANDARD_PRESET_ID {
+            StoredPreset {
+                id: new_id,
+                name: "Standard Copy".to_string(),
+                media_type: media_type.to_string(),
+                settings: json!({
+                    "extension": "same",
+                    "quality": 50,
+                    "keepMetadata": false
+                }),
+                output: None,
+                revision: Some(1),
+                updated_at: None,
+            }
+        } else if let Some(src) = self.presets.iter().find(|p| p.id == id) {
+            let mut copy = src.clone();
+            copy.id = new_id;
+            copy.name = format!("{} Copy", src.name);
+            copy
+        } else {
+            StoredPreset {
+                id: new_id,
+                name: "New Preset".to_string(),
+                media_type: media_type.to_string(),
+                settings: json!({ "quality": 70 }),
+                output: None,
+                revision: Some(1),
+                updated_at: None,
+            }
+        };
+        self.presets.push(cloned.clone());
+        cloned
+    }
+
+    pub fn delete(&mut self, id: &str) -> bool {
+        let before = self.presets.len();
+        self.presets.retain(|p| p.id != id);
+        if self.presets.len() != before {
+            let clean = sanitize(self.clone());
+            self.default_preset_ids = clean.default_preset_ids;
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn set_save_location(&mut self, id: &str, loc: &str) -> bool {
+        if let Some(p) = self.presets.iter_mut().find(|p| p.id == id) {
+            if loc == "standard" {
+                p.output = None;
+            } else {
+                let mut obj = p
+                    .output
+                    .clone()
+                    .and_then(|v| v.as_object().cloned())
+                    .unwrap_or_default();
+                obj.insert("saveLocation".to_string(), Value::String(loc.to_string()));
+                p.output = Some(Value::Object(obj));
+            }
+            return true;
+        }
+        false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn duplicate_rename_move_delete_preset() {
+        let mut store = PresetsStoreData::default();
+        let a = store.duplicate(STANDARD_PRESET_ID, "video");
+        let b = store.duplicate(&a.id, "video");
+        assert_eq!(store.presets.len(), 2);
+        assert!(store.rename(&a.id, "Fast Web"));
+        assert_eq!(store.presets[0].name, "Fast Web");
+        assert!(store.move_in_media_type(&b.id, -1));
+        assert_eq!(store.presets[0].id, b.id);
+        assert!(store.delete(&b.id));
+        assert_eq!(store.presets.len(), 1);
+    }
+}

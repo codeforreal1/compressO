@@ -17,6 +17,7 @@
 mod adapter;
 mod bridge;
 mod components;
+pub mod core;
 mod gallery;
 mod i18n;
 mod pdf;
