@@ -15,11 +15,11 @@ use serde::Serialize;
 pub struct CliInstallStatus {
     /// `installed`, `notInstalled`, `broken` (pointing to a CompressO that was moved or removed),
     /// or `unavailable` (no command line next to the app, e.g. a development build without it)
-    state: &'static str,
+    pub state: &'static str,
     /// Where the command is, or would be, installed
-    path: Option<String>,
+    pub path: Option<String>,
     /// Whether the app can install & remove it (otherwise its installer does)
-    can_install: bool,
+    pub can_install: bool,
 }
 
 /// The command line tool next to the app's executable

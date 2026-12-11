@@ -108,11 +108,20 @@ pub fn apply_mode(cx: &mut gpui_kit::App, mode: gpui_kit::component::ThemeMode) 
     apply_colors(cx, dark);
 }
 
+static WINDOW_TINTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Enables or disables transparent root background so native macOS/Windows vibrancy shines through.
+pub fn set_window_tint(cx: &mut gpui_kit::App, dark: bool, tinted: bool) {
+    WINDOW_TINTED.store(tinted, std::sync::atomic::Ordering::SeqCst);
+    apply_colors(cx, dark);
+}
+
 /// Palette only (second update). Background/foreground/border/muted
 /// flip with the mode; accents/radius/font are mode-independent.
 pub fn apply_colors(cx: &mut gpui_kit::App, dark: bool) {
     use gpui_kit::component::Theme;
 
+    let tinted = WINDOW_TINTED.load(std::sync::atomic::Ordering::SeqCst);
     Theme::update(cx, |theme| {
         theme.font_family = "Poppins".into();
         theme.radius = gpui_kit::px(RADIUS_CONTROL);
@@ -120,22 +129,26 @@ pub fn apply_colors(cx: &mut gpui_kit::App, dark: bool) {
         theme.colors.primary = hsla(PRIMARY);
         theme.colors.primary_hover = hsla(PRIMARY);
         theme.colors.primary_active = hsla(PRIMARY);
-        // D2 fix: primary *Buttons* resolve via tokens.button_primary, which
-        // reconciles from colors.button_primary (NOT colors.primary — its
-        // dark default is white, hence white buttons in first screenshots).
-        // Theme::update reconciles edited color fields into their tokens.
         theme.colors.button_primary = hsla(PRIMARY);
         theme.colors.button_primary_hover = hsla(PRIMARY);
         theme.colors.button_primary_active = hsla(PRIMARY);
         theme.colors.button_primary_foreground = hsla(BLACK1);
         if dark {
-            theme.colors.background = hsla(BLACK1);
+            theme.colors.background = if tinted {
+                gpui_kit::transparent_black()
+            } else {
+                hsla(BLACK1)
+            };
             theme.colors.foreground = hsla(WHITE1);
             theme.colors.border = hsla(ZINC_800);
             theme.colors.muted = hsla(ZINC_900);
             theme.colors.muted_foreground = hsla(GRAY1);
         } else {
-            theme.colors.background = hsla(WHITE1);
+            theme.colors.background = if tinted {
+                gpui_kit::transparent_black()
+            } else {
+                hsla(WHITE1)
+            };
             theme.colors.foreground = hsla(BLACK1);
             theme.colors.border = hsla(Rgb(228, 228, 231));
             theme.colors.muted = hsla(Rgb(244, 244, 245));

@@ -17,7 +17,8 @@ use gpui_kit::component::ThemeMode;
 use gpui_kit::{
     canvas, div, point, px, AnimationExt, AnyElement, BoxShadow, ElementId, Entity, FontWeight,
     InteractiveElement, IntoElement, ParentElement, PathBuilder, PathPromptOptions, RenderOnce,
-    SharedString, StatefulInteractiveElement, Styled, Window,
+    SharedString, StatefulInteractiveElement, Styled, Window, WindowAppearance,
+    WindowBackgroundAppearance,
 };
 
 use crate::core::history::{compute_stats, load_history, HistoryEntry};
@@ -30,7 +31,8 @@ use crate::core::presets::{
 };
 use crate::core::settings::{
     load_domain_settings, load_ui_preferences, save_domain_settings, save_ui_preferences,
-    DomainSettings, SaveLocation, StoredWatchedFolder, UiPreferences, DEFAULT_FILE_NAME_TEMPLATE,
+    DomainSettings, SaveLocation, StoredWatchedFolder, UiPreferences, WatchedFolderPresetIds,
+    DEFAULT_FILE_NAME_TEMPLATE,
 };
 use crate::i18n::{self, t_or};
 
@@ -296,8 +298,7 @@ impl SettingsState {
             drop_auto_compress: domain.auto_compress,
             drop_watch_clipboard: domain.watch_clipboard,
             watched_folders: domain.watched_folders,
-            cli_installed: std::path::Path::new("/usr/local/bin/compresso").exists()
-                || std::path::Path::new("/opt/homebrew/bin/compresso").exists(),
+            cli_installed: crate::sys::cli_install::get_cli_install_status().state == "installed",
             cli_examples_open: false,
             history_entries,
             confirm_clear_history: false,
@@ -347,6 +348,28 @@ impl SettingsState {
         };
         ui.set_theme_preference(self.theme_pref);
         let _ = save_ui_preferences(&ui);
+        self.sync_backend_runtime();
+    }
+
+    /// Pushes live runtime settings to backend atomics and OS services.
+    pub fn sync_backend_runtime(&self) {
+        let max_cores = cpu_thread_count();
+        let limit_usize = (self.cpu_thread_limit.round() as usize).clamp(1, max_cores);
+        let cpu_limit_val = if limit_usize >= max_cores {
+            0
+        } else {
+            limit_usize
+        };
+        crate::core::cpu_limit::set_thread_limit(cpu_limit_val);
+        crate::core::hardware_encoder::set_enabled(self.hardware_acceleration);
+        crate::sys::keep_awake::set_settings(self.prevent_sleep, self.keep_screen_on);
+
+        let host_app = crate::core::host::AppHandle::new();
+        crate::core::drop_queue::sync_auto_compress_from_core(&host_app);
+        crate::sys::clipboard_watch::set_enabled(&host_app, self.drop_watch_clipboard);
+        crate::sys::watch_folders::sync_from_core(&host_app);
+        let domain = crate::core::settings::get(&host_app);
+        crate::sys::cli_settings::patch_from_domain_settings(&host_app, &domain);
     }
 
     pub fn persist_presets(&self) {
@@ -1160,7 +1183,14 @@ impl SettingsDialog {
                 false,
                 tokens,
                 ThemeSwitcher::new("set-gen-theme", st.theme_pref).on_change(move |pref, w, cx| {
-                    let next_dark = !matches!(pref, ThemePreference::Light);
+                    let next_dark = match pref {
+                        ThemePreference::Light => false,
+                        ThemePreference::Dark => true,
+                        ThemePreference::System => matches!(
+                            w.appearance(),
+                            WindowAppearance::Dark | WindowAppearance::VibrantDark
+                        ),
+                    };
                     s_theme.update(cx, |s, cx| {
                         s.theme_pref = pref;
                         s.persist_settings();
@@ -1213,7 +1243,14 @@ impl SettingsDialog {
                     tokens,
                     Switch::new("set-gen-tint")
                         .checked(st.tinted_window)
-                        .on_change(move |v, _w, cx| {
+                        .on_change(move |v, w, cx| {
+                            w.set_background_appearance(if v {
+                                WindowBackgroundAppearance::Blurred
+                            } else {
+                                WindowBackgroundAppearance::Opaque
+                            });
+                            let is_dark = ThemeTokens::from_cx(cx).dark;
+                            crate::theme::set_window_tint(cx, is_dark, v);
                             s_tint.update(cx, |s, cx| {
                                 s.tinted_window = v;
                                 s.persist_settings();
@@ -1500,6 +1537,9 @@ impl SettingsDialog {
                                     s.persist_settings();
                                     cx.notify();
                                 });
+                                if v {
+                                    crate::sys::sound::play_completion_sound();
+                                }
                             }),
                     ),
                 ],
@@ -1831,18 +1871,25 @@ impl SettingsDialog {
                                 cx.notify();
                             });
                             if was_confirming {
-                                match clear_cache_dir() {
-                                    Ok((files, bytes)) if files > 0 => {
-                                        super::toast::success(
-                                            cx,
-                                            format!("Cache cleared ({} freed)", format_bytes(bytes)),
-                                        );
-                                    }
-                                    Ok(_) => {
-                                        super::toast::success(cx, "Cache is already empty");
-                                    }
-                                    Err(err) => {
-                                        super::toast::error(cx, err);
+                                let host_app = crate::core::host::AppHandle::new();
+                                if let Some(reason) =
+                                    crate::sys::fs_ops::cache_clear_block_reason(&host_app)
+                                {
+                                    super::toast::error(cx, reason);
+                                } else {
+                                    match clear_cache_dir() {
+                                        Ok((files, bytes)) if files > 0 => {
+                                            super::toast::success(
+                                                cx,
+                                                format!("Cache cleared ({} freed)", format_bytes(bytes)),
+                                            );
+                                        }
+                                        Ok(_) => {
+                                            super::toast::success(cx, "Cache is already empty");
+                                        }
+                                        Err(err) => {
+                                            super::toast::error(cx, err);
+                                        }
                                     }
                                 }
                             }
@@ -2263,10 +2310,15 @@ impl SettingsDialog {
         let muted = tokens.muted_foreground();
         let s_add = self.state.clone();
 
-        let preset_opts = || {
-            let mut opts = vec![SelectOption::new("standard", "Default (Standard)")];
+        let preset_opts_for = |media_type: &str| {
+            let mut opts = vec![
+                SelectOption::new("default", "Default"),
+                SelectOption::new("standard", "Standard"),
+            ];
             for p in &st.presets_store.presets {
-                opts.push(SelectOption::new(p.id.clone(), p.name.clone()));
+                if p.media_type == media_type {
+                    opts.push(SelectOption::new(p.id.clone(), p.name.clone()));
+                }
             }
             opts
         };
@@ -2428,7 +2480,29 @@ impl SettingsDialog {
                                 ),
                         ),
                 )
-                .child(
+                .child({
+                    let s_vid = self.state.clone();
+                    let s_img = self.state.clone();
+                    let s_aud = self.state.clone();
+                    let s_doc = self.state.clone();
+                    let id_vid = wf_id.clone();
+                    let id_img = wf_id.clone();
+                    let id_aud = wf_id.clone();
+                    let id_doc = wf_id.clone();
+                    let pids = wf.preset_ids.as_ref();
+                    let sel_vid = pids
+                        .and_then(|p| p.video.clone())
+                        .unwrap_or_else(|| "default".to_string());
+                    let sel_img = pids
+                        .and_then(|p| p.image.clone())
+                        .unwrap_or_else(|| "default".to_string());
+                    let sel_aud = pids
+                        .and_then(|p| p.audio.clone())
+                        .unwrap_or_else(|| "default".to_string());
+                    let sel_doc = pids
+                        .and_then(|p| p.document.clone())
+                        .unwrap_or_else(|| "default".to_string());
+
                     div()
                         .w_full()
                         .grid()
@@ -2437,36 +2511,92 @@ impl SettingsDialog {
                         .child(
                             Select::new(
                                 ElementId::Name(format!("set-wf-vid-{wf_id}").into()),
-                                preset_opts(),
+                                preset_opts_for("video"),
                             )
                             .label("Videos")
-                            .selected_value("standard"),
+                            .selected_value(sel_vid)
+                            .on_change(move |v, _w, cx| {
+                                s_vid.update(cx, |s, cx| {
+                                    if let Some(item) =
+                                        s.watched_folders.iter_mut().find(|w| w.id == id_vid)
+                                    {
+                                        let ids = item
+                                            .preset_ids
+                                            .get_or_insert_with(WatchedFolderPresetIds::default);
+                                        ids.video = Some(v.to_string());
+                                        s.persist_settings();
+                                        cx.notify();
+                                    }
+                                });
+                            }),
                         )
                         .child(
                             Select::new(
                                 ElementId::Name(format!("set-wf-img-{wf_id}").into()),
-                                preset_opts(),
+                                preset_opts_for("image"),
                             )
                             .label("Images")
-                            .selected_value("standard"),
+                            .selected_value(sel_img)
+                            .on_change(move |v, _w, cx| {
+                                s_img.update(cx, |s, cx| {
+                                    if let Some(item) =
+                                        s.watched_folders.iter_mut().find(|w| w.id == id_img)
+                                    {
+                                        let ids = item
+                                            .preset_ids
+                                            .get_or_insert_with(WatchedFolderPresetIds::default);
+                                        ids.image = Some(v.to_string());
+                                        s.persist_settings();
+                                        cx.notify();
+                                    }
+                                });
+                            }),
                         )
                         .child(
                             Select::new(
                                 ElementId::Name(format!("set-wf-aud-{wf_id}").into()),
-                                preset_opts(),
+                                preset_opts_for("audio"),
                             )
                             .label("Audio")
-                            .selected_value("standard"),
+                            .selected_value(sel_aud)
+                            .on_change(move |v, _w, cx| {
+                                s_aud.update(cx, |s, cx| {
+                                    if let Some(item) =
+                                        s.watched_folders.iter_mut().find(|w| w.id == id_aud)
+                                    {
+                                        let ids = item
+                                            .preset_ids
+                                            .get_or_insert_with(WatchedFolderPresetIds::default);
+                                        ids.audio = Some(v.to_string());
+                                        s.persist_settings();
+                                        cx.notify();
+                                    }
+                                });
+                            }),
                         )
                         .child(
                             Select::new(
                                 ElementId::Name(format!("set-wf-doc-{wf_id}").into()),
-                                preset_opts(),
+                                preset_opts_for("document"),
                             )
                             .label("Documents")
-                            .selected_value("standard"),
-                        ),
-                )
+                            .selected_value(sel_doc)
+                            .on_change(move |v, _w, cx| {
+                                s_doc.update(cx, |s, cx| {
+                                    if let Some(item) =
+                                        s.watched_folders.iter_mut().find(|w| w.id == id_doc)
+                                    {
+                                        let ids = item
+                                            .preset_ids
+                                            .get_or_insert_with(WatchedFolderPresetIds::default);
+                                        ids.document = Some(v.to_string());
+                                        s.persist_settings();
+                                        cx.notify();
+                                    }
+                                });
+                            }),
+                        )
+                })
                 .into_any_element();
             rows.push(folder_entry);
         }
@@ -2656,10 +2786,41 @@ impl SettingsDialog {
                             .variant(ButtonVariant::Flat)
                             .label(if st.cli_installed { "Remove" } else { "Install" })
                             .on_click(move |_ev, _w, cx| {
-                                s_cli.update(cx, |s, cx| {
-                                    s.cli_installed = !s.cli_installed;
-                                    cx.notify();
-                                });
+                                let currently_installed = s_cli.read(cx).cli_installed;
+                                let s_ent = s_cli.clone();
+                                cx.spawn(async move |cx| {
+                                    let res = crate::core::host::spawn(async move {
+                                        if currently_installed {
+                                            crate::sys::cli_install::uninstall_cli().await
+                                        } else {
+                                            crate::sys::cli_install::install_cli().await
+                                        }
+                                    })
+                                    .await
+                                    .map_err(|e| e.to_string())
+                                    .and_then(|inner| inner);
+                                    let _ = cx.update(|cx| match res {
+                                        Ok(status) => {
+                                            let installed = status.state == "installed";
+                                            s_ent.update(cx, |s, cx| {
+                                                s.cli_installed = installed;
+                                                cx.notify();
+                                            });
+                                            super::toast::success(
+                                                cx,
+                                                if installed {
+                                                    "CLI installed"
+                                                } else {
+                                                    "CLI removed"
+                                                },
+                                            );
+                                        }
+                                        Err(err) => {
+                                            super::toast::error(cx, err);
+                                        }
+                                    });
+                                })
+                                .detach();
                             }),
                     ),
                     usage_block,

@@ -16,7 +16,8 @@ use gpui_kit::{
     actions, div, point, px, size, AnyElement, AppContext, Bounds, Context, Entity, ExternalPaths,
     FocusHandle, Focusable, FontWeight, InteractiveElement, IntoElement, KeyBinding, Menu,
     MenuItem, ParentElement, PathPromptOptions, Render, SharedString, StatefulInteractiveElement,
-    Styled, TaskExt, TitlebarOptions, Window, WindowBounds, WindowOptions,
+    Styled, TaskExt, TitlebarOptions, Window, WindowAppearance, WindowBackgroundAppearance,
+    WindowBounds, WindowOptions,
 };
 
 use crate::core::history::{append_history, HistoryEntry};
@@ -64,10 +65,24 @@ impl CompressoApp {
         cx.observe(&toast_store, |_, _, cx| cx.notify()).detach();
 
         let loaded = SettingsState::load_from_disk(false);
-        let dark = !matches!(loaded.theme_pref, ThemePreference::Light);
+        let dark = match loaded.theme_pref {
+            ThemePreference::Light => false,
+            ThemePreference::Dark => true,
+            ThemePreference::System => matches!(
+                window.appearance(),
+                WindowAppearance::Dark | WindowAppearance::VibrantDark
+            ),
+        };
         let accent = loaded.accent_rgb;
 
+        window.set_background_appearance(if loaded.tinted_window {
+            WindowBackgroundAppearance::Blurred
+        } else {
+            WindowBackgroundAppearance::Opaque
+        });
+
         UiAccent::set(cx, accent);
+        crate::theme::set_window_tint(cx, dark, loaded.tinted_window);
         crate::theme::apply_mode(
             cx,
             if dark {
@@ -76,6 +91,7 @@ impl CompressoApp {
                 ThemeMode::Light
             },
         );
+        loaded.sync_backend_runtime();
 
         let settings_state = cx.new(|_cx| loaded);
         cx.observe(&settings_state, |_, _, cx| cx.notify()).detach();
@@ -252,6 +268,9 @@ impl CompressoApp {
                             )
                         };
                         app.compression_output = Some(out);
+                        if load_domain_settings().play_completion_sound {
+                            crate::sys::sound::play_completion_sound();
+                        }
                         crate::ui::toast::success(cx, saved_msg);
                     }
                     Err(err) => {
@@ -633,10 +652,37 @@ impl Focusable for CompressoApp {
 }
 
 impl Render for CompressoApp {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (tinted_window, tint_opacity, theme_pref, has_new_version) = {
+            let s = self.settings_state.read(cx);
+            (s.tinted_window, s.tint_opacity, s.theme_pref, s.has_new_version)
+        };
+        if theme_pref == ThemePreference::System {
+            let sys_dark = matches!(
+                window.appearance(),
+                WindowAppearance::Dark | WindowAppearance::VibrantDark
+            );
+            if sys_dark != self.dark {
+                self.dark = sys_dark;
+                crate::theme::apply_mode(
+                    cx,
+                    if sys_dark {
+                        ThemeMode::Dark
+                    } else {
+                        ThemeMode::Light
+                    },
+                );
+            }
+        }
         let tokens = ThemeTokens::from_cx(cx);
+        let canvas_bg = if tinted_window {
+            tokens
+                .canvas()
+                .opacity((tint_opacity.clamp(30.0, 100.0) / 100.0) as f32)
+        } else {
+            tokens.canvas()
+        };
         let settings_entity = self.settings_state.clone();
-        let has_new_version = settings_entity.read(cx).has_new_version;
         let view_theme = cx.entity();
         let view_accent = cx.entity();
 
@@ -686,7 +732,7 @@ impl Render for CompressoApp {
             .relative()
             .w_full()
             .h_full()
-            .bg(tokens.canvas())
+            .bg(canvas_bg)
             .text_color(tokens.foreground())
             .font_family("Poppins")
             .flex()
@@ -771,6 +817,11 @@ impl Render for CompressoApp {
 pub fn run() {
     crate::core::host::init_native_host();
     crate::sys::logging::init_logging();
+    let host_app = crate::core::host::AppHandle::new();
+    crate::sys::cli_settings::load_from_disk(&host_app);
+    crate::sys::watch_folders::init(&host_app);
+    crate::sys::clipboard_watch::init(&host_app);
+    crate::sys::cli_server::start(&host_app);
 
     gpui_kit::application()
         .with_assets(CompressoAssets)
@@ -791,11 +842,17 @@ pub fn run() {
                 MenuItem::action("Quit CompressO", QuitApp),
             ])]);
 
+            let ui_prefs = crate::core::settings::load_ui_preferences();
             let window_options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(Bounds::new(
                     point(px(160.0), px(80.0)),
                     size(px(1000.0), px(760.0)),
                 ))),
+                window_background: if ui_prefs.tinted_window {
+                    WindowBackgroundAppearance::Blurred
+                } else {
+                    WindowBackgroundAppearance::Opaque
+                },
                 titlebar: Some(TitlebarOptions {
                     title: None,
                     appears_transparent: true,
