@@ -482,10 +482,15 @@ pub fn load_ui_preferences() -> UiPreferences {
     let Some(path) = ui_prefs_path() else {
         return UiPreferences::default();
     };
-    let Ok(text) = std::fs::read_to_string(&path) else {
-        return UiPreferences::default();
-    };
-    serde_json::from_str::<UiPreferences>(&text).unwrap_or_default()
+    if let Ok(text) = std::fs::read_to_string(&path) {
+        return serde_json::from_str::<UiPreferences>(&text).unwrap_or_default();
+    }
+    // First GPUI launch: gracefully migrate the 5 UI-only preferences from Tauri's WebView localStorage.
+    if let Some(migrated) = super::ui_migration::read_tauri_ui_preferences() {
+        let _ = save_ui_preferences(&migrated);
+        return migrated;
+    }
+    UiPreferences::default()
 }
 
 pub fn save_ui_preferences(prefs: &UiPreferences) -> Result<(), String> {

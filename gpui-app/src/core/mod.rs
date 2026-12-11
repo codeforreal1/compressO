@@ -52,6 +52,7 @@ pub mod settings;
 #[allow(dead_code)]
 pub mod tool_bundle;
 pub mod tools;
+pub mod ui_migration;
 pub mod video_compress;
 #[allow(dead_code)]
 pub mod video_dynamic_range;
