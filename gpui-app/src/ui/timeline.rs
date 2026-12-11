@@ -329,7 +329,6 @@ impl RenderOnce for VideoTimeline {
             .variant(ButtonVariant::Light)
             .icon_only()
             .icon(CompressoIconName::Scissors, 13.0)
-            .disabled(!model.show_trim_track)
             .on_click(move |_ev, w, cx| {
                 let did = st_split.update(cx, |m, cx| {
                     let ok = m.split_trim_at(m.current_time);
@@ -554,6 +553,7 @@ impl RenderOnce for VideoTimeline {
                     .child("+"),
             );
 
+        let show_edit_help = model.show_trim_track;
         let shortcuts_popover = Popover::new(
             ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "tl-help".into()),
             Button::new(ElementId::NamedChild(
@@ -577,11 +577,15 @@ impl RenderOnce for VideoTimeline {
                         .child("Timeline Shortcuts"),
                 )
                 .child(shortcut_row("Play / Pause", "Space", muted))
-                .child(shortcut_row("Split segment", "S", muted))
-                .child(shortcut_row("Set In / Out", "I / O", muted))
-                .child(shortcut_row("Disable snap", "⌥", muted))
+                .when(show_edit_help, |el| {
+                    el.child(shortcut_row("Split segment", "S", muted))
+                        .child(shortcut_row("Set In / Out", "I / O", muted))
+                        .child(shortcut_row("Disable snap", "⌥", muted))
+                })
                 .child(shortcut_row("Zoom", "⌘ Scroll", muted))
-                .child(shortcut_row("Undo / Redo", "⌘ Z", muted)),
+                .when(show_edit_help, |el| {
+                    el.child(shortcut_row("Undo / Redo", "⌘ Z", muted))
+                }),
         )
         .width(248.0);
 
@@ -601,13 +605,15 @@ impl RenderOnce for VideoTimeline {
             .flex_row()
             .items_center()
             .gap(px(6.0));
-        right_toolbar = right_toolbar
-            .child(split_btn)
-            .child(del_btn)
-            .child(undo_btn)
-            .child(redo_btn);
-        {
-            if model.show_trim_track && model.is_trimmed() {
+        // Editing tools (split / delete / undo / redo / reset) only exist in the trim timeline;
+        // plain playback stays read-only with just play, time, zoom and help.
+        if model.show_trim_track {
+            right_toolbar = right_toolbar
+                .child(split_btn)
+                .child(del_btn)
+                .child(undo_btn)
+                .child(redo_btn);
+            if model.is_trimmed() {
                 let st_reset = self.state.clone();
                 let cb_reset = self.on_change.clone();
                 right_toolbar = right_toolbar.child(Tooltip::new(
