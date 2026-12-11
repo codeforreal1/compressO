@@ -28,6 +28,7 @@ use crate::core::video_compress::{
     available_output_path, compress_video, move_output_file, render_output_stem, CompressionOutput,
     VideoCompressConfig,
 };
+use crate::core::video_player::VideoPlayerEngine;
 use crate::i18n::t_or;
 use crate::ui::theme_switcher::ThemePreference;
 use crate::ui::tokens::{rgb, rgba, ThemeTokens, UiAccent, ZINC_400, ZINC_600};
@@ -35,7 +36,7 @@ use crate::ui::{
     Button, ButtonColor, ButtonVariant, Card, CardBody, CompressoAssets, CompressoIcon,
     CompressoIconName, DashedBorder, Divider, Image, ImageFit, ImageRadius, SettingsDialog,
     SettingsState, SettingsTriggerButton, Spinner, SpinnerSize, TimelineModel, Toaster,
-    VideoTimeline,
+    VideoPlayer, VideoTimeline,
 };
 
 actions!(compresso_app, [OpenSettings, CloseSettings, QuitApp]);
@@ -43,6 +44,7 @@ actions!(compresso_app, [OpenSettings, CloseSettings, QuitApp]);
 pub struct CompressoApp {
     pub settings_state: Entity<SettingsState>,
     pub timeline_state: Entity<TimelineModel>,
+    pub video_player: Option<VideoPlayerEngine>,
     pub media: Vec<ProbedMedia>,
     pub is_loading_media: bool,
     pub is_dragging_files: bool,
@@ -104,6 +106,7 @@ impl CompressoApp {
         let mut app = Self {
             settings_state,
             timeline_state,
+            video_player: None,
             media: Vec::new(),
             is_loading_media: false,
             is_dragging_files: false,
@@ -125,6 +128,10 @@ impl CompressoApp {
     }
 
     pub fn clear_selection(&mut self, cx: &mut Context<Self>) {
+        if let Some(ref player) = self.video_player {
+            player.stop();
+        }
+        self.video_player = None;
         if let Some(ref flag) = self.cancel_flag {
             flag.store(true, Ordering::SeqCst);
         }
@@ -139,7 +146,119 @@ impl CompressoApp {
         cx.notify();
     }
 
+    pub fn set_video_playing(&mut self, playing: bool, cx: &mut Context<Self>) {
+        let Some(player) = self.video_player.clone() else {
+            return;
+        };
+        if !playing {
+            player.pause();
+            self.timeline_state.update(cx, |tl, cx| {
+                tl.is_playing = false;
+                tl.current_time = player.current_time_secs();
+                cx.notify();
+            });
+            cx.notify();
+            return;
+        }
+        let start_t = self.timeline_state.read(cx).current_time;
+        player.play_from(start_t);
+        self.timeline_state.update(cx, |tl, cx| {
+            tl.is_playing = true;
+            cx.notify();
+        });
+        cx.notify();
+
+        let tl_ent = self.timeline_state.clone();
+        let player_poll = player;
+        cx.spawn(async move |this, cx| loop {
+            cx.background_executor()
+                .timer(Duration::from_millis(33))
+                .await;
+            let keep_going = this
+                .update(cx, |app, cx| {
+                    if !player_poll.is_playing() {
+                        tl_ent.update(cx, |tl, cx| {
+                            tl.is_playing = false;
+                            tl.current_time = player_poll.current_time_secs();
+                            cx.notify();
+                        });
+                        cx.notify();
+                        return false;
+                    }
+                    let t = player_poll.current_time_secs();
+                    let mut jump_to: Option<f64> = None;
+                    let mut stop_eof = false;
+                    tl_ent.update(cx, |tl, cx| {
+                        // Skip trimmed-out regions during playback when trim is enabled
+                        if tl.show_trim_track && tl.is_trimmed() && !tl.trim_segments.is_empty() {
+                            let in_seg = tl
+                                .trim_segments
+                                .iter()
+                                .any(|s| t >= s.start - 0.05 && t <= s.end + 0.02);
+                            if !in_seg {
+                                if let Some(next_seg) =
+                                    tl.trim_segments.iter().find(|s| s.start > t)
+                                {
+                                    jump_to = Some(next_seg.start);
+                                    tl.current_time = next_seg.start;
+                                } else {
+                                    stop_eof = true;
+                                    tl.is_playing = false;
+                                }
+                            } else {
+                                tl.current_time = t;
+                            }
+                        } else {
+                            tl.current_time = t;
+                        }
+                        tl.ensure_playhead_visible();
+                        cx.notify();
+                    });
+                    if stop_eof {
+                        player_poll.pause();
+                        cx.notify();
+                        return false;
+                    }
+                    if let Some(target) = jump_to {
+                        player_poll.play_from(target);
+                    }
+                    let _ = app;
+                    cx.notify();
+                    true
+                })
+                .unwrap_or(false);
+            if !keep_going {
+                break;
+            }
+        })
+        .detach();
+    }
+
+    pub fn seek_video(&mut self, time_secs: f64, cx: &mut Context<Self>) {
+        let Some(player) = self.video_player.clone() else {
+            return;
+        };
+        player.seek_to(time_secs);
+        // When paused, refresh once the single seek frame lands (~75ms)
+        if !player.is_playing() {
+            cx.spawn(async move |this, cx| {
+                cx.background_executor()
+                    .timer(Duration::from_millis(75))
+                    .await;
+                let _ = this.update(cx, |_app, cx| cx.notify());
+            })
+            .detach();
+        }
+    }
+
     pub fn start_video_compression(&mut self, cx: &mut Context<Self>) {
+        if let Some(ref player) = self.video_player {
+            player.stop();
+        }
+        self.timeline_state.update(cx, |tl, cx| {
+            tl.is_playing = false;
+            cx.notify();
+        });
         let Some(media) = self.media.first().cloned() else {
             return;
         };
@@ -387,6 +506,21 @@ impl CompressoApp {
                     if let Some(first) = app.media.first().cloned() {
                         let dur = first.duration_secs.unwrap_or(10.0).max(0.1);
                         let trim_on = app.video_config.enable_trim;
+                        if let Some(ref prev) = app.video_player {
+                            prev.stop();
+                        }
+                        if first.kind == MediaKind::Video {
+                            app.video_player = Some(VideoPlayerEngine::new(
+                                first.path.clone(),
+                                first.width.unwrap_or(1280),
+                                first.height.unwrap_or(720),
+                                dur,
+                                first.fps.unwrap_or(30.0),
+                                first.audio_codec.is_some(),
+                            ));
+                        } else {
+                            app.video_player = None;
+                        }
                         app.timeline_state.update(cx, |tl, cx| {
                             *tl = TimelineModel::new(dur);
                             tl.show_trim_track = trim_on;

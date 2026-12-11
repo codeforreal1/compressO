@@ -45,6 +45,7 @@ pub mod toggle_section;
 pub mod tokens;
 pub mod tooltip;
 pub mod unit_switch;
+pub mod video_player;
 
 #[allow(unused_imports)]
 pub use accordion::{Accordion, AccordionItem};
@@ -125,3 +126,5 @@ pub use tokens::{ThemeTokens, UiAccent};
 pub use tooltip::{InfoTooltip, InfoTooltipVariant, Tooltip, TooltipPlacement};
 #[allow(unused_imports)]
 pub use unit_switch::UnitSwitch;
+#[allow(unused_imports)]
+pub use video_player::VideoPlayer;

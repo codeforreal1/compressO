@@ -183,7 +183,17 @@ impl CompressoApp {
             (max_h * aspect, max_h)
         };
 
-        let preview_box: AnyElement = if let Some(ref thumb) = media.thumbnail_path {
+        let app_for_player = cx.entity().clone();
+        let preview_box: AnyElement = if let Some(ref engine) = self.video_player {
+            super::VideoPlayer::new("app-video-player", engine.clone(), box_w, box_h)
+                .poster(media.thumbnail_path.clone())
+                .on_play_toggle(move |playing, _w, cx| {
+                    app_for_player.update(cx, |this, cx| {
+                        this.set_video_playing(playing, cx);
+                    });
+                })
+                .into_any_element()
+        } else if let Some(ref thumb) = media.thumbnail_path {
             div()
                 .w(px(box_w))
                 .h(px(box_h))
@@ -306,32 +316,18 @@ impl CompressoApp {
                 ),
             );
 
-        let tl_play_loop = self.timeline_state.clone();
+        let app_for_tl_play = cx.entity().clone();
+        let app_for_tl_seek = cx.entity().clone();
         let timeline_el = super::VideoTimeline::new("app-video-timeline", self.timeline_state.clone())
+            .on_seek(move |t, _w, cx| {
+                app_for_tl_seek.update(cx, |this, cx| {
+                    this.seek_video(t, cx);
+                });
+            })
             .on_play_toggle(move |playing, _w, cx| {
-                if !playing {
-                    return;
-                }
-                let st_tick = tl_play_loop.clone();
-                cx.spawn(async move |cx| loop {
-                    cx.background_executor()
-                        .timer(std::time::Duration::from_millis(33))
-                        .await;
-                    let keep_going = cx.update(|cx| {
-                        st_tick.update(cx, |m, cx| {
-                            if !m.is_playing {
-                                return false;
-                            }
-                            let ended = m.tick(0.033, true);
-                            cx.notify();
-                            !ended
-                        })
-                    });
-                    if !keep_going {
-                        break;
-                    }
-                })
-                .detach();
+                app_for_tl_play.update(cx, |this, cx| {
+                    this.set_video_playing(playing, cx);
+                });
             });
 
         let left_panel = div()
