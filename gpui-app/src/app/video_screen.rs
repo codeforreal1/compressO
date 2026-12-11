@@ -306,6 +306,34 @@ impl CompressoApp {
                 ),
             );
 
+        let tl_play_loop = self.timeline_state.clone();
+        let timeline_el = super::VideoTimeline::new("app-video-timeline", self.timeline_state.clone())
+            .on_play_toggle(move |playing, _w, cx| {
+                if !playing {
+                    return;
+                }
+                let st_tick = tl_play_loop.clone();
+                cx.spawn(async move |cx| loop {
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_millis(33))
+                        .await;
+                    let keep_going = cx.update(|cx| {
+                        st_tick.update(cx, |m, cx| {
+                            if !m.is_playing {
+                                return false;
+                            }
+                            let ended = m.tick(0.033, true);
+                            cx.notify();
+                            !ended
+                        })
+                    });
+                    if !keep_going {
+                        break;
+                    }
+                })
+                .detach();
+            });
+
         let left_panel = div()
             .flex_1()
             .min_w(px(0.0))
@@ -318,6 +346,7 @@ impl CompressoApp {
             .flex()
             .flex_col()
             .justify_between()
+            .gap(px(12.0))
             .child(left_header)
             .child(
                 div()
@@ -328,6 +357,7 @@ impl CompressoApp {
                     .justify_center()
                     .child(preview_box),
             )
+            .child(timeline_el)
             .child(meta_strip);
 
         // -------------------------------------------------------------------

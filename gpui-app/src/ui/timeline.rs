@@ -14,22 +14,24 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     bounds, canvas, div, fill, point, px, size, AnyElement, Bounds, ElementId, Entity, FontWeight,
     Hsla, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, ParentElement, Pixels, Point, RenderOnce, ScrollWheelEvent, SharedString,
+    MouseUpEvent, ParentElement, Pixels, RenderOnce, ScrollEvent, SharedString,
     StatefulInteractiveElement, Styled, Window,
 };
 
 use super::button::{Button, ButtonColor, ButtonSize, ButtonVariant};
 use super::glass::glass_border;
-use super::icons::{CompressoIcon, CompressoIconName};
+use super::icons::CompressoIconName;
 use super::popover::Popover;
 use super::shortcut_hint::ShortcutHint;
 use super::timeline_model::{
     format_timecode, TimelineDrag, TimelineModel, TimelineSelection,
 };
 use super::tokens::{rgb, rgba, ThemeTokens, WHITE1, ZINC_700, ZINC_800, ZINC_900};
+use super::tooltip::Tooltip;
 
 const RULER_H: f32 = 24.0;
 const WAVEFORM_H: f32 = 34.0;
@@ -248,9 +250,8 @@ impl RenderOnce for VideoTimeline {
             std::sync::Arc::new(self.id.clone()),
             "tl-play".into(),
         ))
-        .size(ButtonSize::Sm)
-        .variant(ButtonVariant::Solid)
-        .color(ButtonColor::Primary)
+        .size(ButtonSize::Xs)
+        .variant(ButtonVariant::Light)
         .icon_only()
         .icon(
             if model.is_playing {
@@ -317,28 +318,33 @@ impl RenderOnce for VideoTimeline {
 
         let st_split = self.state.clone();
         let cb_split = self.on_change.clone();
-        let split_btn = Button::new(ElementId::NamedChild(
-            std::sync::Arc::new(self.id.clone()),
-            "tl-split".into(),
-        ))
-        .size(ButtonSize::Sm)
-        .variant(ButtonVariant::Flat)
-        .label("Split")
-        .on_click(move |_ev, w, cx| {
-            let did = st_split.update(cx, |m, cx| {
-                let ok = m.split_trim_at(m.current_time);
-                if ok {
-                    cx.notify();
+        let split_btn = Tooltip::new(
+            ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "tl-split-tip".into()),
+            "Split at playhead (S)",
+            Button::new(ElementId::NamedChild(
+                std::sync::Arc::new(self.id.clone()),
+                "tl-split".into(),
+            ))
+            .size(ButtonSize::Xs)
+            .variant(ButtonVariant::Light)
+            .icon_only()
+            .icon(CompressoIconName::Scissors, 13.0)
+            .on_click(move |_ev, w, cx| {
+                let did = st_split.update(cx, |m, cx| {
+                    let ok = m.split_trim_at(m.current_time);
+                    if ok {
+                        cx.notify();
+                    }
+                    ok
+                });
+                if did {
+                    if let Some(ref cb) = cb_split {
+                        let snap = st_split.read(cx).clone();
+                        cb(&snap, w, cx);
+                    }
                 }
-                ok
-            });
-            if did {
-                if let Some(ref cb) = cb_split {
-                    let snap = st_split.read(cx).clone();
-                    cb(&snap, w, cx);
-                }
-            }
-        });
+            }),
+        );
 
         let can_delete = match &model.selection {
             TimelineSelection::Trim(_) => model.trim_segments.len() > 1,
@@ -347,140 +353,204 @@ impl RenderOnce for VideoTimeline {
         };
         let st_del = self.state.clone();
         let cb_del = self.on_change.clone();
-        let del_btn = Button::new(ElementId::NamedChild(
-            std::sync::Arc::new(self.id.clone()),
-            "tl-del".into(),
-        ))
-        .size(ButtonSize::Sm)
-        .variant(ButtonVariant::Flat)
-        .color(ButtonColor::Danger)
-        .icon_only()
-        .icon(CompressoIconName::Trash, 14.0)
-        .disabled(!can_delete)
-        .on_click(move |_ev, w, cx| {
-            let did = st_del.update(cx, |m, cx| {
-                let ok = m.delete_selected();
-                if ok {
-                    cx.notify();
+        let del_btn = Tooltip::new(
+            ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "tl-del-tip".into()),
+            "Delete selected",
+            Button::new(ElementId::NamedChild(
+                std::sync::Arc::new(self.id.clone()),
+                "tl-del".into(),
+            ))
+            .size(ButtonSize::Xs)
+            .variant(ButtonVariant::Light)
+            .color(ButtonColor::Danger)
+            .icon_only()
+            .icon(CompressoIconName::Trash, 13.0)
+            .disabled(!can_delete)
+            .on_click(move |_ev, w, cx| {
+                let did = st_del.update(cx, |m, cx| {
+                    let ok = m.delete_selected();
+                    if ok {
+                        cx.notify();
+                    }
+                    ok
+                });
+                if did {
+                    if let Some(ref cb) = cb_del {
+                        let snap = st_del.read(cx).clone();
+                        cb(&snap, w, cx);
+                    }
                 }
-                ok
-            });
-            if did {
-                if let Some(ref cb) = cb_del {
-                    let snap = st_del.read(cx).clone();
-                    cb(&snap, w, cx);
-                }
-            }
-        });
+            }),
+        );
 
         let st_undo = self.state.clone();
         let cb_undo = self.on_change.clone();
-        let undo_btn = Button::new(ElementId::NamedChild(
-            std::sync::Arc::new(self.id.clone()),
-            "tl-undo".into(),
-        ))
-        .size(ButtonSize::Sm)
-        .variant(ButtonVariant::Light)
-        .label("Undo")
-        .disabled(!model.can_undo())
-        .on_click(move |_ev, w, cx| {
-            let did = st_undo.update(cx, |m, cx| {
-                let ok = m.undo();
-                if ok {
-                    cx.notify();
+        let undo_btn = Tooltip::new(
+            ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "tl-undo-tip".into()),
+            "Undo (⌘Z)",
+            Button::new(ElementId::NamedChild(
+                std::sync::Arc::new(self.id.clone()),
+                "tl-undo".into(),
+            ))
+            .size(ButtonSize::Xs)
+            .variant(ButtonVariant::Light)
+            .icon_only()
+            .icon(CompressoIconName::Undo, 13.0)
+            .disabled(!model.can_undo())
+            .on_click(move |_ev, w, cx| {
+                let did = st_undo.update(cx, |m, cx| {
+                    let ok = m.undo();
+                    if ok {
+                        cx.notify();
+                    }
+                    ok
+                });
+                if did {
+                    if let Some(ref cb) = cb_undo {
+                        let snap = st_undo.read(cx).clone();
+                        cb(&snap, w, cx);
+                    }
                 }
-                ok
-            });
-            if did {
-                if let Some(ref cb) = cb_undo {
-                    let snap = st_undo.read(cx).clone();
-                    cb(&snap, w, cx);
-                }
-            }
-        });
+            }),
+        );
 
         let st_redo = self.state.clone();
         let cb_redo = self.on_change.clone();
-        let redo_btn = Button::new(ElementId::NamedChild(
-            std::sync::Arc::new(self.id.clone()),
-            "tl-redo".into(),
-        ))
-        .size(ButtonSize::Sm)
-        .variant(ButtonVariant::Light)
-        .label("Redo")
-        .disabled(!model.can_redo())
-        .on_click(move |_ev, w, cx| {
-            let did = st_redo.update(cx, |m, cx| {
-                let ok = m.redo();
-                if ok {
-                    cx.notify();
+        let redo_btn = Tooltip::new(
+            ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "tl-redo-tip".into()),
+            "Redo (⇧⌘Z)",
+            Button::new(ElementId::NamedChild(
+                std::sync::Arc::new(self.id.clone()),
+                "tl-redo".into(),
+            ))
+            .size(ButtonSize::Xs)
+            .variant(ButtonVariant::Light)
+            .icon_only()
+            .icon(CompressoIconName::Redo, 13.0)
+            .disabled(!model.can_redo())
+            .on_click(move |_ev, w, cx| {
+                let did = st_redo.update(cx, |m, cx| {
+                    let ok = m.redo();
+                    if ok {
+                        cx.notify();
+                    }
+                    ok
+                });
+                if did {
+                    if let Some(ref cb) = cb_redo {
+                        let snap = st_redo.read(cx).clone();
+                        cb(&snap, w, cx);
+                    }
                 }
-                ok
-            });
-            if did {
-                if let Some(ref cb) = cb_redo {
-                    let snap = st_redo.read(cx).clone();
-                    cb(&snap, w, cx);
-                }
-            }
-        });
+            }),
+        );
 
         let st_zout = self.state.clone();
         let st_zfit = self.state.clone();
         let st_zin = self.state.clone();
+        let zoom_bg = if tokens.dark {
+            rgba(255, 255, 255, 0.05)
+        } else {
+            rgba(0, 0, 0, 0.04)
+        };
+        let zoom_hover = if tokens.dark {
+            rgba(255, 255, 255, 0.10)
+        } else {
+            rgba(0, 0, 0, 0.08)
+        };
+        let zoom_div_color = border;
+        let can_zout = model.zoom > 1.01;
+        let can_zin = model.zoom < 19.9;
+
         let zoom_controls = div()
+            .h(px(24.0))
+            .rounded(px(7.0))
+            .border_1()
+            .border_color(border)
+            .bg(zoom_bg)
+            .overflow_hidden()
             .flex()
             .flex_row()
             .items_center()
-            .gap(px(2.0))
             .child(
-                Button::new(ElementId::NamedChild(
-                    std::sync::Arc::new(self.id.clone()),
-                    "tl-zout".into(),
-                ))
-                .size(ButtonSize::Sm)
-                .variant(ButtonVariant::Light)
-                .label("−")
-                .disabled(model.zoom <= 1.01)
-                .on_click(move |_ev, _w, cx| {
-                    st_zout.update(cx, |m, cx| {
-                        let next = (m.zoom / 1.5).max(1.0);
-                        m.set_zoom_anchored(next, 0.5);
-                        cx.notify();
-                    });
-                }),
+                div()
+                    .id(ElementId::NamedChild(
+                        std::sync::Arc::new(self.id.clone()),
+                        "tl-zout".into(),
+                    ))
+                    .w(px(24.0))
+                    .h_full()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_size(px(12.0))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(if can_zout { fg } else { muted.opacity(0.4) })
+                    .when(can_zout, |el| {
+                        el.cursor_pointer()
+                            .hover(move |s| s.bg(zoom_hover))
+                            .on_click(move |_ev, _w, cx| {
+                                st_zout.update(cx, |m, cx| {
+                                    let next = (m.zoom / 1.5).max(1.0);
+                                    m.set_zoom_anchored(next, 0.5);
+                                    cx.notify();
+                                });
+                            })
+                    })
+                    .child("−"),
             )
+            .child(div().w(px(1.0)).h(px(14.0)).bg(zoom_div_color))
             .child(
-                Button::new(ElementId::NamedChild(
-                    std::sync::Arc::new(self.id.clone()),
-                    "tl-zfit".into(),
-                ))
-                .size(ButtonSize::Sm)
-                .variant(ButtonVariant::Light)
-                .label(format!("{:.1}x", model.zoom))
-                .on_click(move |_ev, _w, cx| {
-                    st_zfit.update(cx, |m, cx| {
-                        m.fit_to_view();
-                        cx.notify();
-                    });
-                }),
+                div()
+                    .id(ElementId::NamedChild(
+                        std::sync::Arc::new(self.id.clone()),
+                        "tl-zfit".into(),
+                    ))
+                    .px(px(7.0))
+                    .h_full()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(zoom_hover))
+                    .font_family("Menlo")
+                    .text_size(px(10.5))
+                    .text_color(fg)
+                    .on_click(move |_ev, _w, cx| {
+                        st_zfit.update(cx, |m, cx| {
+                            m.fit_to_view();
+                            cx.notify();
+                        });
+                    })
+                    .child(format!("{:.1}x", model.zoom)),
             )
+            .child(div().w(px(1.0)).h(px(14.0)).bg(zoom_div_color))
             .child(
-                Button::new(ElementId::NamedChild(
-                    std::sync::Arc::new(self.id.clone()),
-                    "tl-zin".into(),
-                ))
-                .size(ButtonSize::Sm)
-                .variant(ButtonVariant::Light)
-                .label("+")
-                .disabled(model.zoom >= 19.9)
-                .on_click(move |_ev, _w, cx| {
-                    st_zin.update(cx, |m, cx| {
-                        let next = (m.zoom * 1.5).min(20.0);
-                        m.set_zoom_anchored(next, 0.5);
-                        cx.notify();
-                    });
-                }),
+                div()
+                    .id(ElementId::NamedChild(
+                        std::sync::Arc::new(self.id.clone()),
+                        "tl-zin".into(),
+                    ))
+                    .w(px(24.0))
+                    .h_full()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_size(px(12.0))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(if can_zin { fg } else { muted.opacity(0.4) })
+                    .when(can_zin, |el| {
+                        el.cursor_pointer()
+                            .hover(move |s| s.bg(zoom_hover))
+                            .on_click(move |_ev, _w, cx| {
+                                st_zin.update(cx, |m, cx| {
+                                    let next = (m.zoom * 1.5).min(20.0);
+                                    m.set_zoom_anchored(next, 0.5);
+                                    cx.notify();
+                                });
+                            })
+                    })
+                    .child("+"),
             );
 
         let shortcuts_popover = Popover::new(
@@ -489,10 +559,10 @@ impl RenderOnce for VideoTimeline {
                 std::sync::Arc::new(self.id.clone()),
                 "tl-help-btn".into(),
             ))
-            .size(ButtonSize::Sm)
+            .size(ButtonSize::Xs)
             .variant(ButtonVariant::Light)
             .icon_only()
-            .icon(CompressoIconName::Info, 14.0),
+            .icon(CompressoIconName::Info, 13.0),
             div()
                 .w(px(230.0))
                 .flex()
@@ -539,14 +609,20 @@ impl RenderOnce for VideoTimeline {
             if model.is_trimmed() {
                 let st_reset = self.state.clone();
                 let cb_reset = self.on_change.clone();
-                right_toolbar = right_toolbar.child(
+                right_toolbar = right_toolbar.child(Tooltip::new(
+                    ElementId::NamedChild(
+                        std::sync::Arc::new(self.id.clone()),
+                        "tl-reset-tip".into(),
+                    ),
+                    "Reset trim",
                     Button::new(ElementId::NamedChild(
                         std::sync::Arc::new(self.id.clone()),
                         "tl-reset".into(),
                     ))
-                    .size(ButtonSize::Sm)
+                    .size(ButtonSize::Xs)
                     .variant(ButtonVariant::Light)
-                    .label("Reset")
+                    .icon_only()
+                    .icon(CompressoIconName::RotateLeft, 13.0)
                     .on_click(move |_ev, w, cx| {
                         st_reset.update(cx, |m, cx| {
                             m.reset_trim();
@@ -557,7 +633,7 @@ impl RenderOnce for VideoTimeline {
                             cb(&snap, w, cx);
                         }
                     }),
-                );
+                ));
             }
         }
         right_toolbar = right_toolbar.child(zoom_controls).child(shortcuts_popover);
@@ -635,7 +711,7 @@ impl RenderOnce for VideoTimeline {
             guard_count += 1;
         }
 
-        // Segment & Overlay text labels overlay
+        // Segment & Overlay text labels + cursor hit-zones (col-resize on handles, grab on bodies)
         let mut labels_layer = div().absolute().inset_0();
         if model.show_trim_track {
             let trim_top = RULER_H + WAVEFORM_H;
@@ -643,22 +719,51 @@ impl RenderOnce for VideoTimeline {
                 let x0 = model.time_to_x(seg.start, track_w).max(0.0);
                 let x1 = model.time_to_x(seg.end, track_w).min(track_w);
                 let w = x1 - x0;
-                if w > 54.0 {
-                    labels_layer = labels_layer.child(
-                        div()
-                            .absolute()
-                            .left(px(x0 + 12.0))
-                            .top(px(trim_top + 10.0))
-                            .w(px((w - 24.0).max(0.0)))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .font_family("Menlo")
-                            .text_size(px(11.0))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(fg)
-                            .child(format!("{:.1}s", seg.duration())),
-                    );
+                if w > 12.0 {
+                    // Draggable body cursor zone
+                    let body_x = x0 + HANDLE_HIT_W;
+                    let body_w = (w - HANDLE_HIT_W * 2.0).max(0.0);
+                    if body_w > 4.0 {
+                        labels_layer = labels_layer.child(
+                            div()
+                                .absolute()
+                                .left(px(body_x))
+                                .top(px(trim_top + 4.0))
+                                .w(px(body_w))
+                                .h(px(TRIM_H - 8.0))
+                                .cursor_grab()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .when(body_w > 34.0, |el| {
+                                    el.font_family("Menlo")
+                                        .text_size(px(11.0))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(fg)
+                                        .child(format!("{:.1}s", seg.duration()))
+                                }),
+                        );
+                    }
+                    // Left & right resize handle cursor zones
+                    labels_layer = labels_layer
+                        .child(
+                            div()
+                                .absolute()
+                                .left(px((x0 - HANDLE_HIT_W * 0.5).max(0.0)))
+                                .top(px(trim_top + 4.0))
+                                .w(px(HANDLE_HIT_W * 1.4))
+                                .h(px(TRIM_H - 8.0))
+                                .cursor_col_resize(),
+                        )
+                        .child(
+                            div()
+                                .absolute()
+                                .left(px((x1 - HANDLE_HIT_W * 0.9).max(0.0)))
+                                .top(px(trim_top + 4.0))
+                                .w(px(HANDLE_HIT_W * 1.4))
+                                .h(px(TRIM_H - 8.0))
+                                .cursor_col_resize(),
+                        );
                 }
             }
         }
@@ -668,19 +773,48 @@ impl RenderOnce for VideoTimeline {
                 let x0 = model.time_to_x(ov.start, track_w).max(0.0);
                 let x1 = model.time_to_x(ov.end, track_w).min(track_w);
                 let w = x1 - x0;
-                if w > 48.0 {
-                    labels_layer = labels_layer.child(
-                        div()
-                            .absolute()
-                            .left(px(x0 + 10.0))
-                            .top(px(ov_top + 8.0))
-                            .w(px((w - 20.0).max(0.0)))
-                            .overflow_hidden()
-                            .text_size(px(11.0))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(rgb(WHITE1.0, WHITE1.1, WHITE1.2))
-                            .child(SharedString::from(ov.label.clone())),
-                    );
+                if w > 12.0 {
+                    let body_x = x0 + HANDLE_HIT_W;
+                    let body_w = (w - HANDLE_HIT_W * 2.0).max(0.0);
+                    if body_w > 4.0 {
+                        labels_layer = labels_layer.child(
+                            div()
+                                .absolute()
+                                .left(px(body_x))
+                                .top(px(ov_top + 4.0))
+                                .w(px(body_w))
+                                .h(px(OVERLAY_H - 8.0))
+                                .cursor_grab()
+                                .flex()
+                                .items_center()
+                                .overflow_hidden()
+                                .when(body_w > 34.0, |el| {
+                                    el.text_size(px(11.0))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(rgb(WHITE1.0, WHITE1.1, WHITE1.2))
+                                        .child(SharedString::from(ov.label.clone()))
+                                }),
+                        );
+                    }
+                    labels_layer = labels_layer
+                        .child(
+                            div()
+                                .absolute()
+                                .left(px((x0 - HANDLE_HIT_W * 0.5).max(0.0)))
+                                .top(px(ov_top + 4.0))
+                                .w(px(HANDLE_HIT_W * 1.4))
+                                .h(px(OVERLAY_H - 8.0))
+                                .cursor_col_resize(),
+                        )
+                        .child(
+                            div()
+                                .absolute()
+                                .left(px((x1 - HANDLE_HIT_W * 0.9).max(0.0)))
+                                .top(px(ov_top + 4.0))
+                                .w(px(HANDLE_HIT_W * 1.4))
+                                .h(px(OVERLAY_H - 8.0))
+                                .cursor_col_resize(),
+                        );
                 }
             }
         }
@@ -804,7 +938,7 @@ impl RenderOnce for VideoTimeline {
                     }
                 }
             })
-            .on_scroll_wheel(move |ev: &ScrollWheelEvent, _w, cx| {
+            .on_scroll_wheel(move |ev: &ScrollEvent, _w, cx| {
                 let tb = tb_wheel.get();
                 let tw = f32::from(tb.size.width);
                 if tw <= 1.0 {

@@ -43,6 +43,7 @@ pub enum ButtonColor {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ButtonSize {
+    Xs,
     #[default]
     Sm,
     Md,
@@ -174,6 +175,10 @@ impl Button {
     pub fn size(mut self, size: ButtonSize) -> Self {
         self.size = size;
         self
+    }
+
+    pub fn xs(self) -> Self {
+        self.size(ButtonSize::Xs)
     }
 
     pub fn sm(self) -> Self {
@@ -475,6 +480,7 @@ impl RenderOnce for Button {
         });
 
         let (height, pad_x, min_w, font_size) = match self.size {
+            ButtonSize::Xs => (26.0, 8.0, 26.0, 11.5),
             ButtonSize::Sm => (32.0, 12.0, 64.0, 12.0),
             ButtonSize::Md => (40.0, 16.0, 80.0, 14.0),
         };

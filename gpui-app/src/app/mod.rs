@@ -34,13 +34,15 @@ use crate::ui::tokens::{rgb, rgba, ThemeTokens, UiAccent, ZINC_400, ZINC_600};
 use crate::ui::{
     Button, ButtonColor, ButtonVariant, Card, CardBody, CompressoAssets, CompressoIcon,
     CompressoIconName, DashedBorder, Divider, Image, ImageFit, ImageRadius, SettingsDialog,
-    SettingsState, SettingsTriggerButton, Spinner, SpinnerSize, Toaster,
+    SettingsState, SettingsTriggerButton, Spinner, SpinnerSize, TimelineModel, Toaster,
+    VideoTimeline,
 };
 
 actions!(compresso_app, [OpenSettings, CloseSettings, QuitApp]);
 
 pub struct CompressoApp {
     pub settings_state: Entity<SettingsState>,
+    pub timeline_state: Entity<TimelineModel>,
     pub media: Vec<ProbedMedia>,
     pub is_loading_media: bool,
     pub is_dragging_files: bool,
@@ -96,8 +98,12 @@ impl CompressoApp {
         let settings_state = cx.new(|_cx| loaded);
         cx.observe(&settings_state, |_, _, cx| cx.notify()).detach();
 
+        let timeline_state = cx.new(|_cx| TimelineModel::new(10.0));
+        cx.observe(&timeline_state, |_, _, cx| cx.notify()).detach();
+
         let mut app = Self {
             settings_state,
+            timeline_state,
             media: Vec::new(),
             is_loading_media: false,
             is_dragging_files: false,
@@ -377,6 +383,13 @@ impl CompressoApp {
                         if !app.media.iter().any(|m| m.path == item.path) {
                             app.media.push(item);
                         }
+                    }
+                    if let Some(first) = app.media.first() {
+                        let dur = first.duration_secs.unwrap_or(10.0).max(0.1);
+                        app.timeline_state.update(cx, |tl, cx| {
+                            *tl = TimelineModel::new(dur);
+                            cx.notify();
+                        });
                     }
                     crate::ui::toast::success(
                         cx,
