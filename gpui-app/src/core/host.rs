@@ -26,9 +26,25 @@ use super::paths;
 #[derive(Clone, Debug, Default)]
 pub struct AppHandle;
 
+/// Minimal package metadata matching `AppHandle::package_info().version`.
+pub struct PackageInfo {
+    pub version: &'static str,
+}
+
 impl AppHandle {
     pub fn new() -> Self {
         Self
+    }
+
+    pub fn package_info(&self) -> PackageInfo {
+        PackageInfo {
+            version: env!("CARGO_PKG_VERSION"),
+        }
+    }
+
+    /// Native GPUI always has an active window when running interactively.
+    pub fn get_webview_window(&self, _label: &str) -> Option<()> {
+        Some(())
     }
 
     /// Broadcast an event through the global `EventBus` / installed `EventSink`.

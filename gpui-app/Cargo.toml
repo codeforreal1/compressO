@@ -24,7 +24,7 @@ shared_child = "1.0"
 regex = "1.10"
 crossbeam-channel = "0.5"
 strum = { version = "0.26", features = ["derive"] }
-time = "0.3"
+time = { version = "0.3", features = ["local-offset"] }
 sha2 = "0.10"
 tar = "0.4"
 xz2 = { version = "0.1.7", features = ["static"] }

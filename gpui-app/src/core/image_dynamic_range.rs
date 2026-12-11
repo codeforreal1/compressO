@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "camelCase")]
 pub enum DynamicRange {
     #[default]
+    Unknown,
     Sdr,
     Hdr,
 }

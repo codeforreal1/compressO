@@ -8,9 +8,17 @@
 pub mod cpu_limit;
 #[allow(dead_code)]
 pub mod domain;
+#[allow(dead_code)]
+pub mod ffmpeg;
+#[allow(dead_code)]
+pub mod ffprobe;
+#[allow(dead_code)]
+pub mod hardware_encoder;
 pub mod history;
 #[allow(dead_code)]
 pub mod host;
+#[allow(dead_code)]
+pub mod image;
 #[allow(dead_code)]
 pub mod image_dynamic_range;
 #[allow(dead_code)]
@@ -18,6 +26,8 @@ pub mod media_process;
 #[allow(dead_code)]
 pub mod orientation;
 pub mod paths;
+#[allow(dead_code)]
+pub mod planning;
 pub mod presets;
 pub mod probe;
 pub mod settings;
@@ -25,3 +35,7 @@ pub mod settings;
 pub mod tool_bundle;
 pub mod tools;
 pub mod video_compress;
+#[allow(dead_code)]
+pub mod video_dynamic_range;
+#[allow(dead_code)]
+pub mod waveform;

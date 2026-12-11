@@ -188,6 +188,16 @@ pub fn save_presets(data: &PresetsStoreData) -> Result<(), String> {
     write_atomically(&path, &text)
 }
 
+pub fn get_name_by_id(data: &PresetsStoreData, id: &str) -> Option<String> {
+    if id == STANDARD_PRESET_ID {
+        return Some("Standard".to_string());
+    }
+    data.presets
+        .iter()
+        .find(|p| p.id == id)
+        .map(|p| p.name.clone())
+}
+
 impl PresetsStoreData {
     pub fn rename(&mut self, id: &str, new_name: &str) -> bool {
         let trimmed = new_name.trim();

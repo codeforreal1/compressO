@@ -30,6 +30,7 @@ pub mod sys;
 mod theme;
 mod timeline;
 mod ui;
+pub mod utils;
 
 use gpui_kit::component::input::InputState;
 use gpui_kit::component::label::Label;

@@ -4,5 +4,8 @@ fn main() {
     if profile == "release" {
         println!("cargo:rustc-cfg=compresso_release");
     }
+    if let Ok(target) = std::env::var("TARGET") {
+        println!("cargo:rustc-env=COMPRESSO_TARGET={target}");
+    }
     println!("cargo:rerun-if-env-changed=PROFILE");
 }
