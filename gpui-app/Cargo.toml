@@ -10,46 +10,16 @@ name = "compresso"
 path = "src/main.rs"
 
 [dependencies]
-# PM directive v4 (2026-12-10) Attempt A: gpui-fast backend + trimmed
-# features. Feature names verified in the local registry
-# gpui-kit-0.13.0/Cargo.toml: gpui-fast, component, assets, x11 all exist;
-# gpui-pre default was dropped then (needs rustc > 1.95.0: unstable
-# drop_guard rust#144426). Toolchain now pinned stable 1.100.0 (see
-# rust-toolchain.toml), where DropGuard is stable; gpui-fast kept.
-# web-threads trimmed. See progress.md.
 gpui-kit = { version = "0.13", default-features = false, features = ["gpui-fast", "component", "assets", "x11", "tree-sitter-rust"] }
 cpal = "0.15"
-# PM directive v8 item 1 (bridge hardening, explicitly allowed): proper
-# JSON for the CLI-socket bridge client. serde_json 1.0.157 is already
-# in the dependency tree lockfile as a gpui transitive dep, so the
-# lockfile/download delta is minimal (direct-dep edge only). See progress.md.
 serde_json = "1"
-# v9 item 2: typed bridge Settings structs (derive). serde already
-# transitive via gpui stack; direct edge only.
 serde = { version = "1", features = ["derive"] }
-# v40 item 2: DOCX native-light text extraction (zip+xml). Same
-# pin/features as the backend (src-tauri/Cargo.toml line 70); zip
-# 2.3.0 + deps already in the local cargo cache — offline build.
 zip = { version = "=2.3.0", default-features = false, features = ["deflate"] }
-# v55: X11 close watchdog (own-pid presence via _NET_CLIENT_LIST).
-# Linux-only (see the target section at the bottom); x11rb 0.13.2
-# already transitive via gpui-fast-linux — direct edge only;
-# rust_connection deps already in the lock tree.
-# PM directive v9 item 1: image-crate Frame for in-place RenderImage
-# textures (streaming fix). image 0.25 already transitive via gpui
-# (locked 0.25.10); direct-dep delta minimal like serde_json above.
 image = "0.25"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 x11rb = "=0.13.2"
 
 [profile.dev]
-# Keep debug info modest: this machine builds on a spinning HDD overnight.
 debug = 1
-# gpui-pre-macros 0.3.16 compiles its inspector-reflection module under
-# `cfg(any(feature = "inspector", debug_assertions))` and that module uses
-# unstable `trim_prefix_suffix` (rust#142312) — unavailable on stable
-# < 1.100 (this crate now pins 1.100.0; kept disabled regardless — it
-# avoids the module entirely). Release builds are unaffected either way.
-# See progress.md Milestone 1.
 debug-assertions = false
