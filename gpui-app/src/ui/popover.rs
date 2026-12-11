@@ -129,15 +129,15 @@ impl RenderOnce for Popover {
 
         if is_open {
             let tb = tb_cell.get();
-            let vp = window.viewport_size();
-            let max_x = (f32::from(vp.width) - self.width - 12.0).max(12.0);
-            // Center under narrow triggers (like ColorPicker swatch) and clamp inside viewport
+            // Center under narrow triggers (like ColorPicker swatch) or align left under buttons.
+            // `anchored().snap_to_window_with_margin(...)` inside `.beyond_window()` lets it
+            // float beyond the window border while staying inside the screen's visible bounds.
             let ideal_x = if f32::from(tb.size.width) < self.width * 0.5 {
-                f32::from(tb.origin.x) + f32::from(tb.size.width) - self.width
+                f32::from(tb.origin.x) + f32::from(tb.size.width) * 0.5 - self.width * 0.5
             } else {
                 f32::from(tb.origin.x)
             };
-            let pos = point(px(ideal_x.clamp(12.0, max_x)), tb.bottom() + px(6.0));
+            let pos = point(px(ideal_x), tb.bottom() + px(6.0));
             let bg = if tokens.dark {
                 rgb(ZINC_900.0, ZINC_900.1, ZINC_900.2)
             } else {
@@ -182,9 +182,14 @@ impl RenderOnce for Popover {
                 );
 
             root = root.child(
-                deferred(anchored().position(pos).child(panel))
-                    .with_priority(50)
-                    .beyond_window(),
+                deferred(
+                    anchored()
+                        .position(pos)
+                        .snap_to_window_with_margin(px(8.0))
+                        .child(panel),
+                )
+                .with_priority(50)
+                .beyond_window(),
             );
         }
 

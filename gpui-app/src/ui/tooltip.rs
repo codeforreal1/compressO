@@ -175,9 +175,14 @@ impl RenderOnce for Tooltip {
                 );
 
             root = root.child(
-                deferred(anchored().position(pos).child(pill))
-                    .with_priority(60)
-                    .beyond_window(),
+                deferred(
+                    anchored()
+                        .position(pos)
+                        .snap_to_window_with_margin(px(8.0))
+                        .child(pill),
+                )
+                .with_priority(60)
+                .beyond_window(),
             );
         }
 
