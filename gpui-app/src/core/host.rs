@@ -60,6 +60,19 @@ impl AppHandle {
         emit_to_window_val(label, event, val);
         Ok(())
     }
+
+    /// Registers a synchronous listener for `event` (matches `tauri::Listener::listen_any`).
+    pub fn listen_any<F>(&self, event: impl Into<String>, handler: F) -> EventId
+    where
+        F: Fn(EventPayload) + Send + Sync + 'static,
+    {
+        register_listener(event.into(), Arc::new(handler))
+    }
+
+    /// Removes a listener previously registered with `listen_any`.
+    pub fn unlisten(&self, id: EventId) {
+        unregister_listener(id);
+    }
 }
 
 /// Global multi-threaded Tokio runtime (replaces `tauri::async_runtime`).
@@ -304,6 +317,7 @@ pub fn subscribe_events() -> broadcast::Receiver<HostEvent> {
 }
 
 pub fn emit_event(event: &str, payload: Value) {
+    dispatch_listeners(event, &payload);
     if let Some(sink) = EVENT_SINK.get() {
         sink.emit(event, payload);
     } else {
@@ -312,6 +326,7 @@ pub fn emit_event(event: &str, payload: Value) {
 }
 
 fn emit_to_window_val(label: &str, event: &str, payload: Value) {
+    dispatch_listeners(event, &payload);
     if let Some(sink) = EVENT_SINK.get() {
         sink.emit_to_window(label, event, payload);
     } else {
@@ -346,6 +361,101 @@ pub fn emit_to_window_opt(
         event,
         serde_json::to_value(payload).unwrap_or(Value::Null),
     );
+}
+
+// ---------------------------------------------------------------------------
+// Synchronous event listeners (replaces `tauri::Listener::listen_any` + `EventListenerGuard`)
+// ---------------------------------------------------------------------------
+
+pub type EventId = u64;
+
+#[derive(Clone, Debug)]
+pub struct EventPayload {
+    raw: String,
+}
+
+impl EventPayload {
+    pub fn payload(&self) -> &str {
+        &self.raw
+    }
+}
+
+struct ListenerEntry {
+    id: EventId,
+    event: String,
+    handler: Arc<dyn Fn(EventPayload) + Send + Sync>,
+}
+
+static LISTENERS: OnceLock<Mutex<Vec<ListenerEntry>>> = OnceLock::new();
+static NEXT_LISTENER_ID: AtomicUsize = AtomicUsize::new(1);
+
+fn listeners_cell() -> &'static Mutex<Vec<ListenerEntry>> {
+    LISTENERS.get_or_init(|| Mutex::new(Vec::new()))
+}
+
+fn register_listener(event: String, handler: Arc<dyn Fn(EventPayload) + Send + Sync>) -> EventId {
+    let id = NEXT_LISTENER_ID.fetch_add(1, Ordering::SeqCst) as u64;
+    if let Ok(mut list) = listeners_cell().lock() {
+        list.push(ListenerEntry { id, event, handler });
+    }
+    id
+}
+
+fn unregister_listener(id: EventId) {
+    if let Ok(mut list) = listeners_cell().lock() {
+        list.retain(|entry| entry.id != id);
+    }
+}
+
+fn dispatch_listeners(event: &str, payload: &Value) {
+    if event == crate::core::domain::CustomEvents::CancelInProgressCompression.as_ref() {
+        if let Some(ids) = payload.get("ids").and_then(|v| v.as_array()) {
+            let list: Vec<String> = ids
+                .iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect();
+            if !list.is_empty() {
+                trigger_cancel(&list);
+            }
+        }
+    }
+    let matching: Vec<Arc<dyn Fn(EventPayload) + Send + Sync>> = {
+        let Ok(list) = listeners_cell().lock() else {
+            return;
+        };
+        list.iter()
+            .filter(|e| e.event == event)
+            .map(|e| e.handler.clone())
+            .collect()
+    };
+    if matching.is_empty() {
+        return;
+    }
+    let raw = serde_json::to_string(payload).unwrap_or_else(|_| "null".to_string());
+    let evt = EventPayload { raw };
+    for handler in matching {
+        handler(evt.clone());
+    }
+}
+
+/// Drops a registered `AppHandle::listen_any` callback when the guard goes out of scope.
+pub struct EventListenerGuard {
+    app: AppHandle,
+    id: Option<EventId>,
+}
+
+impl EventListenerGuard {
+    pub fn for_app(app: AppHandle, id: EventId) -> Self {
+        Self { app, id: Some(id) }
+    }
+}
+
+impl Drop for EventListenerGuard {
+    fn drop(&mut self) {
+        if let Some(id) = self.id.take() {
+            self.app.unlisten(id);
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------

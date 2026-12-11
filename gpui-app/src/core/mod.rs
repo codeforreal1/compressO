@@ -5,9 +5,17 @@
 //! - Slice 2+: `tool_bundle`, `ffprobe`, `media_process`, `ffmpeg`, `image`, ...
 
 #[allow(dead_code)]
+pub mod batch;
+#[allow(dead_code)]
+pub mod compression_status;
+#[allow(dead_code)]
+pub mod contract;
+#[allow(dead_code)]
 pub mod cpu_limit;
 #[allow(dead_code)]
 pub mod domain;
+#[allow(dead_code)]
+pub mod drop_queue;
 #[allow(dead_code)]
 pub mod ffmpeg;
 #[allow(dead_code)]
@@ -36,6 +44,10 @@ pub mod paths;
 pub mod planning;
 pub mod presets;
 pub mod probe;
+#[allow(dead_code)]
+pub mod queue_runner;
+#[allow(dead_code)]
+pub mod session;
 pub mod settings;
 #[allow(dead_code)]
 pub mod tool_bundle;

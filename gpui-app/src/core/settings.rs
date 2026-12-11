@@ -191,13 +191,25 @@ pub fn load_domain_settings() -> DomainSettings {
     let Some(path) = settings_path() else {
         return DomainSettings::default();
     };
-    let Ok(text) = std::fs::read_to_string(&path) else {
+    load_domain_settings_from_path(&path)
+}
+
+fn load_domain_settings_from_path(path: &std::path::Path) -> DomainSettings {
+    let Ok(text) = std::fs::read_to_string(path) else {
         return DomainSettings::default();
     };
     if let Ok(env) = serde_json::from_str::<SettingsEnvelope>(&text) {
         return env.settings;
     }
     serde_json::from_str::<DomainSettings>(&text).unwrap_or_default()
+}
+
+/// Host-aware settings getter matching `src-tauri/src/core/settings.rs`.
+pub fn get(app_handle: &crate::core::host::AppHandle) -> DomainSettings {
+    let Some(dir) = crate::core::host::app_data_dir(app_handle) else {
+        return load_domain_settings();
+    };
+    load_domain_settings_from_path(&dir.join(SETTINGS_FILE))
 }
 
 pub fn save_domain_settings(settings: &DomainSettings) -> Result<(), String> {

@@ -314,6 +314,39 @@ impl PresetsStoreData {
     }
 }
 
+/// Host-aware presets getter matching `src-tauri/src/core/presets.rs`.
+pub fn get(app_handle: &crate::core::host::AppHandle) -> PresetsStoreData {
+    let Some(dir) = crate::core::host::app_data_dir(app_handle) else {
+        return load_presets();
+    };
+    let path = dir.join(FILE_NAME);
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return PresetsStoreData::default();
+    };
+    serde_json::from_str::<PresetsStoreData>(&text)
+        .map(sanitize)
+        .unwrap_or_default()
+}
+
+/// Host-aware presets saver matching `src-tauri/src/core/presets.rs`.
+pub fn save(
+    app_handle: &crate::core::host::AppHandle,
+    data: PresetsStoreData,
+) -> Result<PresetsStoreData, String> {
+    let clean = sanitize(data);
+    let dir = crate::core::host::app_data_dir(app_handle)
+        .ok_or_else(|| "app data dir unavailable".to_string())?;
+    let path = dir.join(FILE_NAME);
+    let text = serde_json::to_string_pretty(&clean)
+        .map_err(|e| format!("serialize presets failed: {e}"))?;
+    write_atomically(&path, &text)?;
+    let _ = app_handle.emit(
+        crate::core::domain::CustomEvents::CorePresetsChanged.as_ref(),
+        &clean,
+    );
+    Ok(clean)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
