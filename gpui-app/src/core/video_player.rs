@@ -1,18 +1,18 @@
 //! Standalone bundled-FFmpeg + `cpal` streaming video player engine for native GPUI.
 //!
 //! Architecture:
-//! - Streams downscaled BGRA frames (`-pix_fmt bgra`, capped to `<= 960px` long side and `<= 30fps`)
-//!   directly from bundled `ffmpeg` into a single latest-frame slot (`Arc<RenderImage>`), keeping
-//!   RAM constant (~15–20 MB even for 50 GB 4K files) and eliminating proxy transcode waits.
+//! - Streams on-the-fly downscaled BGRA frames (`-pix_fmt bgra`, capped at `1920px` / 1080p long
+//!   side and `<= 30fps`) directly from bundled `ffmpeg` into a single latest-frame slot
+//!   (`Arc<RenderImage>`), keeping RAM constant and eliminating proxy transcode waits.
 //! - Uses `-map 0:V:0` (never `v:0`) so attached cover-art streams are always skipped.
 //! - Streams stereo `f32le` PCM audio from bundled `ffmpeg` into a `cpal` output stream with
 //!   instant atomic mute/unmute.
-//! - Single-frame instant seek (`-ss <t> -vframes 1`) when paused so timeline scrubbing updates
-//!   the preview frame live with near-zero CPU.
+//! - Coalesced single-worker seek queue (`pending_seek`) so fast timeline scrubbing never spawns
+//!   process storms and always lands on the exact final frame when released.
 //! - Every lifecycle transition (load, play, pause, seek, EOF, stop, audio fallback, FFmpeg errors)
 //!   is logged with the `[video-player]` prefix to `CompressO.log`.
 
-use std::io::Read;
+use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use gpui_kit::RenderImage;
 
-const MAX_PREVIEW_LONG_SIDE: u32 = 960;
+const MAX_PREVIEW_LONG_SIDE: u32 = 1920;
 const MAX_PREVIEW_FPS: f64 = 30.0;
 const AUDIO_SAMPLE_RATE: u32 = 48_000;
 const AUDIO_CHANNELS: usize = 2;
@@ -90,6 +90,8 @@ struct SharedPlayer {
     latest_frame: Mutex<Option<VideoFrame>>,
     playback_clock: Mutex<(f64, Option<Instant>)>,
     children: Mutex<ActiveChildren>,
+    pending_seek: Mutex<Option<f64>>,
+    seek_worker_running: AtomicBool,
 }
 
 impl SharedPlayer {
@@ -191,6 +193,8 @@ impl VideoPlayerEngine {
                     video: None,
                     audio: None,
                 }),
+                pending_seek: Mutex::new(None),
+                seek_worker_running: AtomicBool::new(false),
             }),
         }
     }
@@ -220,6 +224,10 @@ impl VideoPlayerEngine {
         self.shared.current_time_secs()
     }
 
+    pub fn frame_seq(&self) -> u64 {
+        self.shared.frame_seq.load(Ordering::SeqCst)
+    }
+
     pub fn latest_frame(&self) -> Option<VideoFrame> {
         self.shared.latest_frame.lock().ok().and_then(|g| g.clone())
     }
@@ -231,10 +239,14 @@ impl VideoPlayerEngine {
         } else {
             start_secs.clamp(0.0, self.shared.duration_secs)
         };
+        if let Ok(mut pending) = self.shared.pending_seek.lock() {
+            *pending = None;
+        }
         let gen = self.shared.generation.fetch_add(1, Ordering::SeqCst) + 1;
         self.shared.kill_children();
         self.shared.is_playing.store(true, Ordering::SeqCst);
-        self.shared.set_clock(start, true);
+        // Hold clock at `start` until frame 0 lands so the opening frames don't burst/skip
+        self.shared.set_clock(start, false);
 
         let ffmpeg = match resolve_bundled_ffmpeg() {
             Ok(p) => p,
@@ -254,7 +266,6 @@ impl VideoPlayerEngine {
             self.shared.preview_fps
         );
 
-        // 1. Spawn video decode worker
         let shared_v = self.shared.clone();
         let ffmpeg_v = ffmpeg.clone();
         std::thread::Builder::new()
@@ -262,7 +273,6 @@ impl VideoPlayerEngine {
             .spawn(move || run_video_stream(shared_v, ffmpeg_v, gen, start))
             .ok();
 
-        // 2. Spawn audio decode + cpal playback worker
         if self.shared.has_audio {
             let shared_a = self.shared.clone();
             let ffmpeg_a = ffmpeg;
@@ -285,6 +295,9 @@ impl VideoPlayerEngine {
 
     /// Stops playback completely (called when clearing selection or starting compression).
     pub fn stop(&self) {
+        if let Ok(mut pending) = self.shared.pending_seek.lock() {
+            *pending = None;
+        }
         self.shared.generation.fetch_add(1, Ordering::SeqCst);
         self.shared.is_playing.store(false, Ordering::SeqCst);
         self.shared.set_clock(0.0, false);
@@ -292,21 +305,35 @@ impl VideoPlayerEngine {
         log::info!("[video-player] Stopped");
     }
 
-    /// Seeks to `time_secs`. If playing, restarts the stream from `time_secs`;
-    /// if paused, decodes a single preview frame at `time_secs`.
+    /// Coalesced seek: pauses active playback and schedules a single-worker frame decode at
+    /// `time_secs`. Rapid timeline scrubbing never spawns multiple concurrent FFmpeg processes
+    /// and always finishes on the exact final timestamp.
     pub fn seek_to(&self, time_secs: f64) {
         let target = time_secs.clamp(0.0, self.shared.duration_secs);
         if self.is_playing() {
-            self.play_from(target);
+            self.shared.generation.fetch_add(1, Ordering::SeqCst);
+            self.shared.is_playing.store(false, Ordering::SeqCst);
+            self.shared.kill_children();
+        }
+        self.shared.set_clock(target, false);
+        if let Ok(mut pending) = self.shared.pending_seek.lock() {
+            *pending = Some(target);
+        }
+
+        // Only one seek worker thread ever runs at a time
+        if self
+            .shared
+            .seek_worker_running
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .is_err()
+        {
             return;
         }
-        let gen = self.shared.generation.fetch_add(1, Ordering::SeqCst) + 1;
-        self.shared.kill_children();
-        self.shared.set_clock(target, false);
 
         let ffmpeg = match resolve_bundled_ffmpeg() {
             Ok(p) => p,
             Err(err) => {
+                self.shared.seek_worker_running.store(false, Ordering::SeqCst);
                 log::error!("[video-player] Seek failed (bundled ffmpeg unavailable): {err}");
                 return;
             }
@@ -314,8 +341,8 @@ impl VideoPlayerEngine {
 
         let shared = self.shared.clone();
         std::thread::Builder::new()
-            .name(format!("compresso-seek-{gen}"))
-            .spawn(move || decode_single_frame(shared, ffmpeg, gen, target))
+            .name("compresso-seek-worker".to_string())
+            .spawn(move || run_seek_worker(shared, ffmpeg))
             .ok();
     }
 }
@@ -373,39 +400,68 @@ fn spawn_video_ffmpeg(
     cmd.spawn()
 }
 
-fn decode_single_frame(shared: Arc<SharedPlayer>, ffmpeg: PathBuf, gen: u64, time_secs: f64) {
-    let mut child = match spawn_video_ffmpeg(
-        &ffmpeg,
-        &shared.path,
-        time_secs,
-        shared.preview_w,
-        shared.preview_h,
-        shared.preview_fps,
-        true,
-    ) {
-        Ok(c) => c,
-        Err(err) => {
-            log::error!("[video-player] Failed to spawn seek ffmpeg: {err}");
-            return;
+fn run_seek_worker(shared: Arc<SharedPlayer>, ffmpeg: PathBuf) {
+    loop {
+        let next_time = shared.pending_seek.lock().ok().and_then(|mut g| g.take());
+        let Some(time_secs) = next_time else {
+            shared.seek_worker_running.store(false, Ordering::SeqCst);
+            // Re-check in case a seek arrived right before clearing the flag
+            let raced = shared
+                .pending_seek
+                .lock()
+                .ok()
+                .is_some_and(|g| g.is_some());
+            if raced
+                && shared
+                    .seek_worker_running
+                    .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+                    .is_ok()
+            {
+                continue;
+            }
+            break;
+        };
+
+        if shared.is_playing.load(Ordering::SeqCst) {
+            continue;
         }
-    };
 
-    let Some(mut stdout) = child.stdout.take() else {
-        let _ = child.kill();
-        return;
-    };
-    let frame_bytes = (shared.preview_w as usize) * (shared.preview_h as usize) * 4;
-    let mut buf = vec![0u8; frame_bytes];
-    let ok = stdout.read_exact(&mut buf).is_ok();
-    let _ = child.wait();
+        let started = Instant::now();
+        let mut child = match spawn_video_ffmpeg(
+            &ffmpeg,
+            &shared.path,
+            time_secs,
+            shared.preview_w,
+            shared.preview_h,
+            shared.preview_fps,
+            true,
+        ) {
+            Ok(c) => c,
+            Err(err) => {
+                log::error!("[video-player] Failed to spawn seek ffmpeg: {err}");
+                continue;
+            }
+        };
 
-    if shared.generation.load(Ordering::SeqCst) != gen {
-        return;
-    }
-    if ok {
-        shared.store_frame(buf, time_secs);
-    } else {
-        log::debug!("[video-player] Seek frame decode returned empty at {:.2}s", time_secs);
+        let Some(stdout) = child.stdout.take() else {
+            let _ = child.kill();
+            let _ = child.wait();
+            continue;
+        };
+        let mut reader = BufReader::with_capacity(256 * 1024, stdout);
+        let frame_bytes = (shared.preview_w as usize) * (shared.preview_h as usize) * 4;
+        let mut buf = vec![0u8; frame_bytes];
+        let ok = reader.read_exact(&mut buf).is_ok();
+        let _ = child.wait();
+
+        if !shared.is_playing.load(Ordering::SeqCst) && ok {
+            shared.store_frame(buf, time_secs);
+            log::info!(
+                "[video-player] Seeked frame at {:.2}s in {}ms",
+                time_secs,
+                started.elapsed().as_millis()
+            );
+        }
     }
 }
 
@@ -427,7 +483,7 @@ fn run_video_stream(shared: Arc<SharedPlayer>, ffmpeg: PathBuf, gen: u64, start_
         }
     };
 
-    let Some(mut stdout) = child.stdout.take() else {
+    let Some(stdout) = child.stdout.take() else {
         let _ = child.kill();
         return;
     };
@@ -442,9 +498,10 @@ fn run_video_stream(shared: Arc<SharedPlayer>, ffmpeg: PathBuf, gen: u64, start_
         ch.video = Some(child);
     }
 
+    let mut reader = BufReader::with_capacity(256 * 1024, stdout);
     let frame_bytes = (shared.preview_w as usize) * (shared.preview_h as usize) * 4;
     let frame_interval = Duration::from_secs_f64(1.0 / shared.preview_fps.max(1.0));
-    let stream_start = Instant::now();
+    let mut stream_start: Option<Instant> = None;
     let mut frame_index: u64 = 0;
 
     loop {
@@ -452,14 +509,18 @@ fn run_video_stream(shared: Arc<SharedPlayer>, ffmpeg: PathBuf, gen: u64, start_
             break;
         }
         let mut buf = vec![0u8; frame_bytes];
-        match stdout.read_exact(&mut buf) {
+        match reader.read_exact(&mut buf) {
             Ok(()) => {
                 if shared.generation.load(Ordering::SeqCst) != gen {
                     break;
                 }
-                // Pace frames against wall clock so we don't decode faster than realtime
+                // Start wall-clock pacing only once frame 0 arrives (avoids startup burst on 4K MKV)
+                let started = *stream_start.get_or_insert_with(|| {
+                    shared.set_clock(start_secs, true);
+                    Instant::now()
+                });
                 let target_elapsed = frame_interval.mul_f64(frame_index as f64);
-                let elapsed = stream_start.elapsed();
+                let elapsed = started.elapsed();
                 if target_elapsed > elapsed {
                     let sleep_dur = target_elapsed - elapsed;
                     if sleep_dur > Duration::from_millis(2) {
@@ -472,7 +533,6 @@ fn run_video_stream(shared: Arc<SharedPlayer>, ffmpeg: PathBuf, gen: u64, start_
                 frame_index += 1;
             }
             Err(_) => {
-                // EOF or killed
                 if shared.generation.load(Ordering::SeqCst) == gen {
                     if let Some(mut err_pipe) = stderr {
                         let mut msg = String::new();
@@ -555,7 +615,6 @@ fn run_audio_stream(shared: Arc<SharedPlayer>, ffmpeg: PathBuf, gen: u64, start_
         ch.audio = Some(child);
     }
 
-    // Bounded PCM sample ring buffer (0.5s stereo = 48,000 f32 samples)
     let (tx, rx) = crossbeam_channel::bounded::<Vec<f32>>(24);
     let muted_flag = Arc::clone(&shared);
     let mut pending: Vec<f32> = Vec::new();
@@ -600,7 +659,6 @@ fn run_audio_stream(shared: Arc<SharedPlayer>, ffmpeg: PathBuf, gen: u64, start_
         return;
     }
 
-    // Feed 20ms stereo chunks (960 frames * 2 ch * 4 bytes = 7680 bytes)
     let mut raw = [0u8; 7680];
     while shared.generation.load(Ordering::SeqCst) == gen {
         match stdout.read_exact(&mut raw) {
@@ -624,10 +682,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn preview_dimensions_downscale_4k_and_keep_even() {
-        assert_eq!(compute_preview_dimensions(3840, 2160, 960), (960, 540));
-        assert_eq!(compute_preview_dimensions(2160, 3840, 960), (540, 960));
-        assert_eq!(compute_preview_dimensions(640, 360, 960), (640, 360));
-        assert_eq!(compute_preview_dimensions(641, 361, 960), (640, 360));
+    fn preview_dimensions_downscale_4k_to_1080p_and_keep_even() {
+        assert_eq!(compute_preview_dimensions(3840, 2160, 1920), (1920, 1080));
+        assert_eq!(compute_preview_dimensions(2160, 3840, 1920), (1080, 1920));
+        assert_eq!(compute_preview_dimensions(640, 360, 1920), (640, 360));
+        assert_eq!(compute_preview_dimensions(641, 361, 1920), (640, 360));
     }
 }

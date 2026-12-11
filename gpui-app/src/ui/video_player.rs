@@ -8,8 +8,9 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use gpui_kit::{
-    div, img, px, AnyElement, ElementId, FontWeight, InteractiveElement, IntoElement, ObjectFit,
-    ParentElement, RenderOnce, StatefulInteractiveElement, Styled, StyledImage, Window,
+    div, img, px, AnyElement, ElementId, FontWeight, InteractiveElement, IntoElement, MouseButton,
+    ObjectFit, ParentElement, RenderImage, RenderOnce, StatefulInteractiveElement, Styled,
+    StyledImage, Window,
 };
 
 use crate::core::video_player::VideoPlayerEngine;
@@ -63,7 +64,7 @@ impl VideoPlayer {
 }
 
 impl RenderOnce for VideoPlayer {
-    fn render(self, _window: &mut Window, cx: &mut gpui_kit::App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut gpui_kit::App) -> impl IntoElement {
         let tokens = ThemeTokens::from_cx(cx);
         let is_playing = self.engine.is_playing();
         let is_muted = self.engine.is_muted();
@@ -72,6 +73,26 @@ impl RenderOnce for VideoPlayer {
         let latest_frame = self.engine.latest_frame();
         let border = glass_border(tokens.dark);
         let white = rgb(WHITE1.0, WHITE1.1, WHITE1.2);
+
+        // Drop previous frame's GPU texture from GPUI's atlas so VRAM never leaks during 1080p playback!
+        let last_tex = window.use_keyed_state(
+            ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "vp-last-tex".into()),
+            cx,
+            |_w, _cx| Option::<(u64, std::sync::Arc<RenderImage>)>::None,
+        );
+        if let Some(ref frame) = latest_frame {
+            let prev_to_drop = last_tex.update(cx, |slot, _| {
+                if slot.as_ref().is_some_and(|(seq, _)| *seq == frame.seq) {
+                    return None;
+                }
+                let old = slot.take().map(|(_, img)| img);
+                *slot = Some((frame.seq, frame.image.clone()));
+                old
+            });
+            if let Some(old_img) = prev_to_drop {
+                let _ = window.drop_image(old_img);
+            }
+        }
 
         let frame_surface: AnyElement = if let Some(frame) = latest_frame {
             img(frame.image)
@@ -106,6 +127,10 @@ impl RenderOnce for VideoPlayer {
         let eng_mute = self.engine.clone();
 
         let bottom_bar = div()
+            .id(ElementId::NamedChild(
+                std::sync::Arc::new(self.id.clone()),
+                "vp-controls".into(),
+            ))
             .absolute()
             .left(px(10.0))
             .right(px(10.0))
@@ -121,6 +146,12 @@ impl RenderOnce for VideoPlayer {
             .items_center()
             .justify_between()
             .gap(px(8.0))
+            .on_mouse_down(MouseButton::Left, |_ev, _w, cx| {
+                cx.stop_propagation();
+            })
+            .on_click(|_ev, _w, cx| {
+                cx.stop_propagation();
+            })
             .child(
                 div()
                     .flex()

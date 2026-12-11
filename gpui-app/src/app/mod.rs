@@ -238,17 +238,21 @@ impl CompressoApp {
         let Some(player) = self.video_player.clone() else {
             return;
         };
+        let before_seq = player.frame_seq();
         player.seek_to(time_secs);
-        // When paused, refresh once the single seek frame lands (~75ms)
-        if !player.is_playing() {
-            cx.spawn(async move |this, cx| {
+        // Poll briefly until the coalesced seek worker delivers the new frame (handles 4K MKV!)
+        cx.spawn(async move |this, cx| {
+            for _ in 0..25 {
                 cx.background_executor()
-                    .timer(Duration::from_millis(75))
+                    .timer(Duration::from_millis(40))
                     .await;
-                let _ = this.update(cx, |_app, cx| cx.notify());
-            })
-            .detach();
-        }
+                if player.frame_seq() != before_seq {
+                    let _ = this.update(cx, |_app, cx| cx.notify());
+                    break;
+                }
+            }
+        })
+        .detach();
     }
 
     pub fn start_video_compression(&mut self, cx: &mut Context<Self>) {
