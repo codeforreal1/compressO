@@ -5,10 +5,12 @@ use crate::core::domain::{
     MediaTransformCrop, MediaTransformHistory, OutputOption, SubtitleStream, SubtitlesConfig,
     TargetSize, VideoClipResult, VideoClipsConfig, VideoCompressionConfig,
     VideoCompressionProgress, VideoCompressionResult, VideoThumbnail, VideoTrimSegment,
+    VideoWatermarkConfig,
 };
 use crate::core::ffprobe::FFPROBE;
 use crate::core::hardware_encoder;
 use crate::core::image::ImageCompressor;
+use crate::core::image_info::ImageInfo;
 use crate::core::image_dynamic_range::{DynamicRange, ImageDynamicRangeConfig};
 use crate::core::media_process::{CancelCallback, MediaProcessExecutorBuilder};
 use crate::core::video_dynamic_range::{self, Operation as DynamicRangeOperation};
@@ -392,6 +394,83 @@ impl FFMPEG {
             .map_err(|e| format!("Failed to create ffmpeg command: {}", e))
     }
 
+    pub(crate) async fn prepare_watermark_image(
+        &self,
+        watermark: &VideoWatermarkConfig,
+        media_id: &str,
+        reject_animated: bool,
+    ) -> Result<(String, bool, TempWatermarkGuard), String> {
+        let path = Path::new(&watermark.image_path);
+        if !path.exists() {
+            return Err(format!(
+                "The watermark image does not exist: {}",
+                watermark.image_path
+            ));
+        }
+        let ext = path
+            .extension()
+            .and_then(|s| s.to_str())
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        if reject_animated && (ext == "gif" || ImageInfo::is_animated_webp(&watermark.image_path))
+        {
+            return Err(String::from(
+                "Animated watermark images are not supported for images.",
+            ));
+        }
+        if super::image_codecs::is_modern(&ext) {
+            let decoded = super::image_codecs::decoded_png_opt(
+                self.app.as_ref(),
+                &watermark.image_path,
+                self.owner_window.as_deref(),
+                &[media_id.to_string()],
+            )
+            .await?;
+            return Ok((
+                decoded.to_string_lossy().into_owned(),
+                false,
+                TempWatermarkGuard(None),
+            ));
+        }
+        if ext == "svg" {
+            let temp_path = self
+                .assets_dir
+                .join(format!("wm_{}_{}.png", media_id, nanoid!()));
+            let temp_str = temp_path
+                .to_str()
+                .ok_or_else(|| String::from("Invalid watermark temp path"))?;
+            self.image_compressor()?
+                .rasterize_svg_watermark_png(&watermark.image_path, temp_str)?;
+            return Ok((
+                temp_str.to_string(),
+                false,
+                TempWatermarkGuard(Some(temp_path)),
+            ));
+        }
+        if ext == "avif" {
+            let temp_path = self
+                .assets_dir
+                .join(format!("wm_{}_{}.png", media_id, nanoid!()));
+            let temp_str = temp_path
+                .to_str()
+                .ok_or_else(|| String::from("Invalid watermark temp path"))?;
+            self.image_compressor()?
+                .with_owner_window_opt(self.owner_window.as_deref())
+                .decode_avif_to_png(&watermark.image_path, temp_str)
+                .await?;
+            return Ok((
+                temp_str.to_string(),
+                false,
+                TempWatermarkGuard(Some(temp_path)),
+            ));
+        }
+        Ok((
+            watermark.image_path.clone(),
+            ext == "gif",
+            TempWatermarkGuard(None),
+        ))
+    }
+
     /// Compresses a video from a path
     /// The bitrate of a video's picture, in bits per second (or the whole file's, when its
     /// picture's is not known), `None` when neither is
@@ -431,6 +510,7 @@ impl FFMPEG {
         fps: Option<&str>,
         video_codec: Option<&str>,
         transform_history: Option<&MediaTransformHistory>,
+        watermark: Option<&VideoWatermarkConfig>,
         strip_metadata: Option<bool>,
         metadata_config: Option<&MediaMetadataConfig>,
         custom_thumbnail_path: Option<&str>,
@@ -643,6 +723,29 @@ impl FFMPEG {
             }
             indices
         };
+
+        let prepared_watermark = if !is_audio_target {
+            if let Some(wm) = watermark.filter(|w| !w.image_path.trim().is_empty()) {
+                Some((self.prepare_watermark_image(wm, video_id, false).await?, wm))
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        let watermark_input: Option<(usize, bool, &VideoWatermarkConfig)> =
+            if let Some(((ref wm_path, wm_is_gif, _), wm)) = prepared_watermark {
+                if wm_is_gif {
+                    cmd_args.extend_from_slice(&["-ignore_loop", "0"]);
+                }
+                cmd_args.extend_from_slice(&["-i", wm_path.as_str()]);
+                let wm_idx = input_index;
+                input_index += 1;
+                let _ = input_index;
+                Some((wm_idx, wm_is_gif, wm))
+            } else {
+                None
+            };
 
         let should_strip_metadata = strip_metadata.unwrap_or(false);
         if should_strip_metadata {
@@ -1092,22 +1195,27 @@ impl FFMPEG {
 
         // `V` selects the actual video, not an attached picture (cover art) that some MP4s
         // carry as a 0×0 first video stream; `v` fed that still image to the filter instead.
+        let video_chain_out_label = if watermark_input.is_some() {
+            "prewm"
+        } else {
+            "outv"
+        };
         if let Some(segments) = trim_segments.filter(|_| !is_audio_target) {
             if !segments.is_empty() {
                 map_video = true;
                 if segments.len() == 1 {
                     let seg = &segments[0];
-                    // Single trim: trim -> speed -> post_process -> [outv]
+                    // Single trim: trim -> speed -> post_process -> [outv|prewm]
                     let speed_part = video_speed_filter
                         .as_ref()
                         .map(|f| format!("{},", f))
                         .unwrap_or_default();
                     filter_complex_parts.push(format!(
-                        "[0:V:0]trim={}:{},setpts=PTS-STARTPTS,{}{}[outv]",
-                        seg.start, seg.end, speed_part, video_post_process
+                        "[0:V:0]trim={}:{},setpts=PTS-STARTPTS,{}{}[{}]",
+                        seg.start, seg.end, speed_part, video_post_process, video_chain_out_label
                     ));
                 } else {
-                    // Multi trim: trim segments -> concat -> speed -> post process -> [outv]
+                    // Multi trim: trim segments -> concat -> speed -> post process -> [outv|prewm]
                     let mut video_parts = Vec::new();
                     let mut video_labels = Vec::new();
                     for (i, seg) in segments.iter().enumerate() {
@@ -1125,11 +1233,12 @@ impl FFMPEG {
                         .map(|f| format!("{},", f))
                         .unwrap_or_default();
                     filter_complex_parts.push(format!(
-                        "{} concat=n={}:v=1:a=0,{}{}[outv]",
+                        "{} concat=n={}:v=1:a=0,{}{}[{}]",
                         video_labels.join(""),
                         segments.len(),
                         speed_part,
-                        video_post_process
+                        video_post_process,
+                        video_chain_out_label
                     ));
                 }
             }
@@ -1142,10 +1251,32 @@ impl FFMPEG {
                 .map(|f| format!("{},", f))
                 .unwrap_or_default();
             filter_complex_parts.push(format!(
-                "[0:V:0]{}{}[outv]",
-                speed_part, video_post_process
+                "[0:V:0]{}{}[{}]",
+                speed_part, video_post_process, video_chain_out_label
             ));
             map_video = true;
+        }
+
+        if let Some((wm_idx, wm_is_gif, wm)) = watermark_input {
+            let time_enable_expr = resolve_watermark_enable_expr(
+                wm.time_ranges.as_deref(),
+                trim_segments.map(|v| v.as_slice()),
+                self.input_range,
+                clamped_speed,
+            );
+            filter_complex_parts.push(build_watermark_filter(
+                wm_idx,
+                video_chain_out_label,
+                "outv",
+                wm,
+                if dynamic_range_operation.is_hdr_output() {
+                    WatermarkOverlayFormat::Yuv420p10
+                } else {
+                    WatermarkOverlayFormat::Yuv420
+                },
+                wm_is_gif,
+                time_enable_expr.as_deref(),
+            ));
         }
 
         if keeps_audio && has_audio_stream {
@@ -2174,6 +2305,7 @@ impl FFMPEG {
                             config.fps.as_deref(),
                             config.video_codec.as_deref(),
                             config.transform_history.as_ref().map(|v| v.as_ref()),
+                            config.watermark.as_ref(),
                             config.strip_metadata,
                             config.metadata_config.as_ref(),
                             None,
@@ -2300,6 +2432,7 @@ impl FFMPEG {
             let fps = video_options.fps.as_deref();
             let video_codec = video_options.video_codec.as_deref();
             let transform_history = video_options.transform_history.as_ref().map(|v| v.as_ref());
+            let watermark = video_options.watermark.as_ref();
             let metadata_config = video_options.metadata_config.as_ref();
             let thumbnail_path = video_options.custom_thumbnail_path.as_deref();
             let trim_segments = video_options.trim_segments.as_ref();
@@ -2320,6 +2453,7 @@ impl FFMPEG {
                     fps,
                     video_codec,
                     transform_history,
+                    watermark,
                     strip_metadata,
                     metadata_config,
                     thumbnail_path,
@@ -3838,5 +3972,551 @@ mod progress_tests {
             pass2.feed_line("out_time=00:00:10.000000\n").as_deref(),
             Some("00:00:10.000000")
         );
+    }
+}
+
+pub(crate) struct TempWatermarkGuard(Option<PathBuf>);
+
+impl Drop for TempWatermarkGuard {
+    fn drop(&mut self) {
+        if let Some(path) = self.0.take() {
+            std::fs::remove_file(path).ok();
+        }
+    }
+}
+
+fn hash01_expr(step_expr: &str, factor: f64) -> String {
+    format!(
+        "abs(sin(({step_expr}+1)*{factor:.4})*43758.5453)-floor(abs(sin(({step_expr}+1)*{factor:.4})*43758.5453))"
+    )
+}
+
+/// Returns `(rx_expr, ry_expr)` in `[0, 1]` cycling across disjoint screen regions
+/// (Diagonal A -> Diagonal B -> Center) so consecutive jumps are never near each other.
+fn separated_jump_exprs(step_expr: &str, seed: f64, start_from_center: bool) -> (String, String) {
+    let seed_int = seed.abs().floor() as i64;
+    let group = if start_from_center {
+        format!("mod({step_expr}-1,3)")
+    } else {
+        format!("mod({step_expr}+{seed_int},3)")
+    };
+    let pick_hash = hash01_expr(step_expr, 31.415 + seed * 1.73);
+    let pick = format!("gte(({pick_hash}),0.5)");
+    let ux = hash01_expr(step_expr, 12.9898 + seed * 1.37);
+    let uy = hash01_expr(step_expr, 78.233 + seed * 2.91);
+
+    let rx_body = format!(
+        "if(eq({group},0),if({pick},0.72,0)+0.28*({ux}),if(eq({group},1),if({pick},0,0.72)+0.28*({ux}),0.42+0.16*({ux})))"
+    );
+    let ry_body = format!(
+        "if(eq({group},0),if({pick},0.72,0)+0.28*({uy}),if(eq({group},1),if({pick},0.72,0)+0.28*({uy}),0.42+0.16*({uy})))"
+    );
+    if start_from_center {
+        (
+            format!("if(eq({step_expr},0),0.5,{rx_body})"),
+            format!("if(eq({step_expr},0),0.5,{ry_body})"),
+        )
+    } else {
+        (rx_body, ry_body)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WatermarkOverlayFormat {
+    Yuv420,
+    Yuv420p10,
+    Rgb,
+}
+
+/// Maps source-video watermark time ranges through active trim segments, input sub-range
+/// sampling, and playback speed into an FFmpeg `overlay` `enable` expression evaluated on
+/// output video timestamps (`t`). Returns `None` when the watermark stays visible throughout.
+pub fn resolve_watermark_enable_expr(
+    time_ranges: Option<&[VideoTrimSegment]>,
+    trim_segments: Option<&[VideoTrimSegment]>,
+    input_range: Option<(f64, f64)>,
+    speed: Option<f32>,
+) -> Option<String> {
+    let raw_ranges = time_ranges.filter(|ranges| !ranges.is_empty())?;
+    let mut wm_intervals: Vec<(f64, f64)> = raw_ranges
+        .iter()
+        .filter(|r| r.start.is_finite() && r.end.is_finite())
+        .map(|r| (r.start.max(0.0), r.end.max(0.0)))
+        .filter(|(s, e)| *e > *s + 1e-4)
+        .collect();
+    if wm_intervals.is_empty() {
+        return Some(String::from("0"));
+    }
+
+    wm_intervals.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut merged_wm: Vec<(f64, f64)> = Vec::with_capacity(wm_intervals.len());
+    for (s, e) in wm_intervals {
+        if let Some(last) = merged_wm.last_mut() {
+            if s <= last.1 + 1e-4 {
+                last.1 = last.1.max(e);
+                continue;
+            }
+        }
+        merged_wm.push((s, e));
+    }
+
+    let speed_factor = speed
+        .filter(|s| s.is_finite() && *s > 0.0)
+        .map(|s| s.clamp(0.25, 4.0) as f64)
+        .unwrap_or(1.0);
+
+    let mut output_windows: Vec<(f64, f64)> = if let Some((sample_start, sample_len)) = input_range {
+        let seg_start = sample_start.max(0.0);
+        let seg_end = seg_start + sample_len.max(0.0);
+        if seg_end <= seg_start + 1e-4 {
+            Vec::new()
+        } else {
+            merged_wm
+                .iter()
+                .filter_map(|&(ws, we)| {
+                    let os = ws.max(seg_start);
+                    let oe = we.min(seg_end);
+                    (oe > os + 1e-4)
+                        .then_some(((os - seg_start) / speed_factor, (oe - seg_start) / speed_factor))
+                })
+                .collect()
+        }
+    } else if let Some(trims) = trim_segments.filter(|t| !t.is_empty()) {
+        let mut windows = Vec::new();
+        let mut out_offset = 0.0_f64;
+        for seg in trims {
+            let seg_start = seg.start.max(0.0);
+            let seg_end = seg.end.max(seg_start);
+            if seg_end <= seg_start + 1e-4 {
+                continue;
+            }
+            for &(ws, we) in &merged_wm {
+                let os = ws.max(seg_start);
+                let oe = we.min(seg_end);
+                if oe > os + 1e-4 {
+                    windows.push((
+                        (out_offset + (os - seg_start)) / speed_factor,
+                        (out_offset + (oe - seg_start)) / speed_factor,
+                    ));
+                }
+            }
+            out_offset += seg_end - seg_start;
+        }
+        windows
+    } else {
+        merged_wm
+            .into_iter()
+            .map(|(s, e)| (s / speed_factor, e / speed_factor))
+            .collect()
+    };
+
+    if output_windows.is_empty() {
+        return Some(String::from("0"));
+    }
+
+    let mut merged_output: Vec<(f64, f64)> = Vec::with_capacity(output_windows.len());
+    for (s, e) in output_windows.drain(..) {
+        if let Some(last) = merged_output.last_mut() {
+            if (s - last.1).abs() <= 1e-4 || (s >= last.0 && s <= last.1 + 1e-4) {
+                last.1 = last.1.max(e);
+                continue;
+            }
+        }
+        merged_output.push((s, e));
+    }
+
+    Some(
+        merged_output
+            .into_iter()
+            .map(|(s, e)| format!("between(t,{s:.3},{e:.3})"))
+            .collect::<Vec<_>>()
+            .join("+"),
+    )
+}
+
+/// Overlays a watermark image onto `base_label` and outputs to `out_label`.
+/// Saturation (`0..=200`, `100` unchanged) and opacity (`0..=100`) preserve alpha.
+pub fn build_watermark_filter(
+    wm_input_idx: usize,
+    base_label: &str,
+    out_label: &str,
+    watermark: &VideoWatermarkConfig,
+    overlay_format: WatermarkOverlayFormat,
+    is_looping_wm: bool,
+    time_enable_expr: Option<&str>,
+) -> String {
+    let x = if watermark.x.is_finite() {
+        watermark.x.clamp(0.0, 1.0)
+    } else {
+        0.05
+    };
+    let y = if watermark.y.is_finite() {
+        watermark.y.clamp(0.0, 1.0)
+    } else {
+        0.05
+    };
+    let width = if watermark.width.is_finite() {
+        watermark.width.clamp(0.02, 1.0)
+    } else {
+        0.2
+    };
+    let opacity = if watermark.opacity.is_finite() {
+        (watermark.opacity / 100.0).clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
+    let saturation = if watermark.saturation.is_finite() {
+        (watermark.saturation / 100.0).clamp(0.0, 2.0)
+    } else {
+        1.0
+    };
+
+    let mut wm_chain = vec!["format=rgba".to_string()];
+    if (saturation - 1.0).abs() > 0.001 {
+        wm_chain.push(format!("hue=s={saturation:.4}"));
+    }
+    if opacity < 0.999 {
+        wm_chain.push(format!("colorchannelmixer=aa={opacity:.4}"));
+    }
+    let overlay_format = match overlay_format {
+        WatermarkOverlayFormat::Yuv420 => "",
+        WatermarkOverlayFormat::Yuv420p10 => ":format=yuv420p10",
+        WatermarkOverlayFormat::Rgb => ":format=rgb",
+    };
+    let shortest_arg = if is_looping_wm { ":shortest=1" } else { "" };
+
+    let time_enable_arg = match time_enable_expr {
+        Some(expr) => format!(":enable='{expr}'"),
+        None => String::new(),
+    };
+
+    let (bx, by, bw, bh) = if watermark.is_dynamic {
+        if let Some(ref b) = watermark.dynamic_bounds {
+            let bx = if b.x.is_finite() { b.x.clamp(0.0, 0.9) } else { 0.0 };
+            let by = if b.y.is_finite() { b.y.clamp(0.0, 0.9) } else { 0.0 };
+            let bw = if b.width.is_finite() {
+                b.width.clamp(0.1, 1.0 - bx)
+            } else {
+                1.0 - bx
+            };
+            let bh = if b.height.is_finite() {
+                b.height.clamp(0.1, 1.0 - by)
+            } else {
+                1.0 - by
+            };
+            (bx, by, bw, bh)
+        } else {
+            (0.0, 0.0, 1.0, 1.0)
+        }
+    } else {
+        (0.0, 0.0, 1.0, 1.0)
+    };
+    let is_custom_bounds = bx > 0.0 || by > 0.0 || bw < 1.0 || bh < 1.0;
+
+    let overlay_args = if watermark.is_dynamic {
+        let interval = watermark
+            .dynamic_interval
+            .filter(|v| v.is_finite())
+            .unwrap_or(3.0)
+            .clamp(1.0, 30.0);
+        let speed = watermark
+            .dynamic_speed
+            .filter(|v| v.is_finite())
+            .unwrap_or(1.0)
+            .clamp(0.2, 5.0);
+        let seed = watermark
+            .dynamic_seed
+            .filter(|v| v.is_finite())
+            .unwrap_or(1.0);
+        let mode = watermark.dynamic_mode.as_deref().unwrap_or("randomJump");
+        let start_from_center = watermark.dynamic_start_from_center;
+        let step_expr = format!("floor(t/{interval:.4})");
+
+        let (rx, ry, enable_arg) = match mode {
+            "bounce" => {
+                let px = 8.0 / speed;
+                let py = 5.3 / speed;
+                let seed_int = seed.abs().floor() as i64;
+                let ox = if start_from_center {
+                    if seed_int % 2 == 0 { 0.25 } else { 0.75 }
+                } else {
+                    (seed * 0.173).abs().fract()
+                };
+                let oy = if start_from_center {
+                    if (seed_int / 2) % 2 == 0 { 0.25 } else { 0.75 }
+                } else {
+                    (seed * 0.317).abs().fract()
+                };
+                let rx = format!(
+                    "abs(2*((t/{px:.6}+{ox:.6})-floor((t/{px:.6}+{ox:.6})+0.5)))"
+                );
+                let ry = format!(
+                    "abs(2*((t/{py:.6}+{oy:.6})-floor((t/{py:.6}+{oy:.6})+0.5)))"
+                );
+                (rx, ry, time_enable_arg.clone())
+            }
+            "cornerHop" => {
+                let col_hash = hash01_expr(&step_expr, 39.346 + seed * 1.93);
+                let col = format!("floor(({col_hash})*3)");
+                let seed_int = seed.abs().floor() as i64;
+                let is_bottom = format!("eq(mod({step_expr}+{seed_int},2),1)");
+                let rx_hop = format!("if(eq({col},0),0.04,if(eq({col},1),0.5,0.96))");
+                let ry_hop = format!("if({is_bottom},0.96,0.04)");
+                let (rx, ry) = if start_from_center {
+                    (
+                        format!("if(eq({step_expr},0),0.5,{rx_hop})"),
+                        format!("if(eq({step_expr},0),0.5,{ry_hop})"),
+                    )
+                } else {
+                    (rx_hop, ry_hop)
+                };
+                (rx, ry, time_enable_arg.clone())
+            }
+            "pulse" => {
+                let (rx, ry) = separated_jump_exprs(&step_expr, seed, start_from_center);
+                let start_hash = hash01_expr(&step_expr, 51.17 + seed * 3.13);
+                let start_frac = format!("if(eq({step_expr},0),0,0.55*({start_hash}))");
+                let cycle_frac = format!("mod(t,{interval:.4})/{interval:.4}");
+                let pulse_expr = format!("between({cycle_frac},{start_frac},{start_frac}+0.35)");
+                let combined_enable = match time_enable_expr {
+                    Some("0") => String::from(":enable='0'"),
+                    Some(window_expr) => format!(":enable='({window_expr})*{pulse_expr}'"),
+                    None => format!(":enable='{pulse_expr}'"),
+                };
+                (rx, ry, combined_enable)
+            }
+            _ => {
+                let (rx, ry) = separated_jump_exprs(&step_expr, seed, start_from_center);
+                (rx, ry, time_enable_arg.clone())
+            }
+        };
+
+        if is_custom_bounds {
+            format!(
+                "x='round(W*{bx:.6}+max(0,W*{bw:.6}-w)*({rx}))':y='round(H*{by:.6}+max(0,H*{bh:.6}-h)*({ry}))'{enable_arg}{shortest_arg}{overlay_format}"
+            )
+        } else {
+            format!(
+                "x='round(max(0,W-w)*({rx}))':y='round(max(0,H-h)*({ry}))'{enable_arg}{shortest_arg}{overlay_format}"
+            )
+        }
+    } else {
+        format!(
+            "x='min(max(0,round(W*{x:.6})),max(0,W-w))':y='min(max(0,round(H*{y:.6})),max(0,H-h))'{time_enable_arg}{shortest_arg}{overlay_format}"
+        )
+    };
+
+    let scale_w_expr = if is_custom_bounds {
+        format!("max(1,trunc(min(rw*{width:.6},min(rw*{bw:.6},rh*{bh:.6}*iw/ih))))")
+    } else {
+        format!("max(1,trunc(min(rw*{width:.6},rh*iw/ih)))")
+    };
+
+    format!(
+        "[{wm_input_idx}:v:0]{wm_filters}[wm_fx];\
+         [{base_label}]split[wm_base][wm_ref];\
+         [wm_fx][wm_ref]scale=w='{scale_w_expr}':h=-1:flags=lanczos[wm_scaled];\
+         [wm_base][wm_scaled]overlay={overlay_args}[{out_label}]",
+        wm_filters = wm_chain.join(",")
+    )
+}
+
+#[cfg(test)]
+mod watermark_filter_tests {
+    use super::*;
+
+    fn base_cfg() -> VideoWatermarkConfig {
+        VideoWatermarkConfig {
+            image_path: "logo.png".into(),
+            x: 0.75,
+            y: 0.8,
+            width: 0.2,
+            opacity: 50.0,
+            saturation: 0.0,
+            is_dynamic: false,
+            dynamic_mode: None,
+            dynamic_interval: None,
+            dynamic_speed: None,
+            dynamic_seed: None,
+            dynamic_start_from_center: false,
+            time_ranges: None,
+            dynamic_bounds: None,
+        }
+    }
+
+    #[test]
+    fn builds_watermark_filter_with_grayscale_and_opacity() {
+        let cfg = base_cfg();
+        let filter = build_watermark_filter(
+            1,
+            "prewm",
+            "outv",
+            &cfg,
+            WatermarkOverlayFormat::Yuv420,
+            false,
+            None,
+        );
+        assert!(filter.contains("[1:v:0]format=rgba,hue=s=0.0000,colorchannelmixer=aa=0.5000[wm_fx]"));
+        assert!(filter.contains(
+            "scale=w='max(1,trunc(min(rw*0.200000,rh*iw/ih)))':h=-1:flags=lanczos[wm_scaled]"
+        ));
+        assert!(filter.contains(
+            "overlay=x='min(max(0,round(W*0.750000)),max(0,W-w))':y='min(max(0,round(H*0.800000)),max(0,H-h))'[outv]"
+        ));
+    }
+
+    #[test]
+    fn builds_hdr_watermark_filter_without_redundant_filters() {
+        let mut cfg = base_cfg();
+        cfg.x = 0.1;
+        cfg.y = 0.2;
+        cfg.width = 0.3;
+        cfg.opacity = 100.0;
+        cfg.saturation = 100.0;
+        let filter = build_watermark_filter(
+            2,
+            "prewm",
+            "outv",
+            &cfg,
+            WatermarkOverlayFormat::Yuv420p10,
+            false,
+            None,
+        );
+        assert!(filter.contains("[2:v:0]format=rgba[wm_fx]"));
+        assert!(filter.contains(":format=yuv420p10[outv]"));
+    }
+
+    #[test]
+    fn builds_rgb_watermark_filter_for_images() {
+        let cfg = base_cfg();
+        let filter = build_watermark_filter(
+            1,
+            "0:v:0",
+            "outv",
+            &cfg,
+            WatermarkOverlayFormat::Rgb,
+            false,
+            None,
+        );
+        assert!(filter.contains(":format=rgb[outv]"));
+    }
+
+    #[test]
+    fn builds_all_four_dynamic_watermark_modes() {
+        for mode in ["randomJump", "bounce", "cornerHop", "pulse"] {
+            let mut cfg = base_cfg();
+            cfg.is_dynamic = true;
+            cfg.dynamic_mode = Some(mode.to_string());
+            cfg.dynamic_interval = Some(4.0);
+            cfg.dynamic_speed = Some(1.5);
+            cfg.dynamic_seed = Some(3.0);
+            let filter = build_watermark_filter(
+                1,
+                "prewm",
+                "outv",
+                &cfg,
+                WatermarkOverlayFormat::Yuv420,
+                true,
+                None,
+            );
+            assert!(filter.contains("overlay=x='round(max(0,W-w)*"));
+            assert!(filter.contains(":y='round(max(0,H-h)*"));
+            assert!(filter.contains("rh*iw/ih"));
+            assert!(filter.contains(":shortest=1"));
+            if mode == "pulse" {
+                assert!(filter.contains(":enable='between("));
+            }
+        }
+    }
+
+    #[test]
+    fn builds_start_from_center_dynamic_watermark_modes() {
+        for mode in ["randomJump", "bounce", "cornerHop", "pulse"] {
+            let mut cfg = base_cfg();
+            cfg.is_dynamic = true;
+            cfg.dynamic_mode = Some(mode.to_string());
+            cfg.dynamic_start_from_center = true;
+            let filter = build_watermark_filter(
+                1,
+                "prewm",
+                "outv",
+                &cfg,
+                WatermarkOverlayFormat::Yuv420,
+                false,
+                None,
+            );
+            if mode == "bounce" {
+                assert!(filter.contains("+0.750000") || filter.contains("+0.250000"));
+            } else {
+                assert!(filter.contains("if(eq(floor(t/3.0000),0),0.5,"));
+            }
+        }
+    }
+
+    #[test]
+    fn resolves_watermark_enable_expr_across_trims_and_speed() {
+        let ranges = vec![
+            VideoTrimSegment { start: 2.0, end: 8.0 },
+            VideoTrimSegment { start: 20.0, end: 26.0 },
+        ];
+        let trims = vec![
+            VideoTrimSegment { start: 5.0, end: 10.0 },
+            VideoTrimSegment { start: 18.0, end: 24.0 },
+        ];
+        // [5..10] overlaps [2..8] on [5..8] -> output [0..3]; at 2x speed -> [0..1.5]
+        // [18..24] overlaps [20..26] on [20..24] -> output offset 5 + [2..6] = [7..11]; at 2x -> [3.5..5.5]
+        let expr = resolve_watermark_enable_expr(Some(&ranges), Some(&trims), None, Some(2.0));
+        assert_eq!(
+            expr.as_deref(),
+            Some("between(t,0.000,1.500)+between(t,3.500,5.500)")
+        );
+
+        let cut_out_trims = vec![VideoTrimSegment { start: 10.0, end: 15.0 }];
+        assert_eq!(
+            resolve_watermark_enable_expr(Some(&ranges), Some(&cut_out_trims), None, None)
+                .as_deref(),
+            Some("0")
+        );
+
+        let mut pulse_cfg = base_cfg();
+        pulse_cfg.is_dynamic = true;
+        pulse_cfg.dynamic_mode = Some(String::from("pulse"));
+        let pulse_filter = build_watermark_filter(
+            1,
+            "prewm",
+            "outv",
+            &pulse_cfg,
+            WatermarkOverlayFormat::Yuv420,
+            false,
+            expr.as_deref(),
+        );
+        assert!(pulse_filter.contains(
+            ":enable='(between(t,0.000,1.500)+between(t,3.500,5.500))*between("
+        ));
+    }
+
+    #[test]
+    fn constrains_dynamic_watermark_within_dynamic_bounds() {
+        let mut cfg = base_cfg();
+        cfg.is_dynamic = true;
+        cfg.dynamic_mode = Some(String::from("bounce"));
+        cfg.dynamic_bounds = Some(crate::core::domain::WatermarkBounds {
+            x: 0.1,
+            y: 0.25,
+            width: 0.8,
+            height: 0.5,
+        });
+        let filter = build_watermark_filter(
+            1,
+            "prewm",
+            "outv",
+            &cfg,
+            WatermarkOverlayFormat::Yuv420,
+            false,
+            None,
+        );
+        assert!(filter.contains("min(rw*0.200000,min(rw*0.800000,rh*0.500000*iw/ih))"));
+        assert!(filter.contains("overlay=x='round(W*0.100000+max(0,W*0.800000-w)*("));
+        assert!(filter.contains(":y='round(H*0.250000+max(0,H*0.500000-h)*("));
     }
 }

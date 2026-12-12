@@ -46,6 +46,7 @@ notify-debouncer-mini = "0.4.1"
 [target.'cfg(target_os = "macos")'.dependencies]
 core-foundation = "0.10"
 objc = "0.2"
+swift-bridge = "0.1"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
@@ -56,3 +57,6 @@ x11rb = "=0.13.2"
 [profile.dev]
 debug = 1
 debug-assertions = false
+
+[target.'cfg(target_os = "macos")'.build-dependencies]
+swift-bridge-build = "0.1"

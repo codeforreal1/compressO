@@ -1,5 +1,13 @@
 # CompressO GPUI Migration — Changelog
 
+## Batch 2 — Single Image Screen, Watermark, Swift CoreImage Bridge
+
+- **Single-image screen (`app/image_screen.rs`, `app/image_ui_config.rs`)**: Header with inline details, aspect-fitted preview (no fullscreen toggle), `Image | Others` tabs. Image tab: Quality/Target Size card (lossless collapse, KB/MB stepper + unsupported warning, HDR-JPEG lossless gating), HDR Boost/Remove row, Resolution (typed W/H + chips + revert, follows crop), Transform editor overlay (shared crop-drag machinery), SVG scale/advanced sections, Extension select. Others tab: Strip Metadata toggle + Watermark. Builder mirrors Tauri's `getMediaItemConfig` image branch; image presets + contract export supported; SVG sources rasterized for preview; animated WebP rejected at import; Image Info modal (Container/Color/EXIF) with the video modal's tab-transition animation. Both info modals lost their titles.
+- **Watermark (ported from `origin/5.0.0`)**: Domain `VideoWatermarkConfig` on video + image configs; FFmpeg filter builders (static + randomJump/bounce/cornerHop/pulse, bounds, time-range enable expressions) and image-engine threading ported verbatim; queue/CLI contract parsing; shared settings section in both Others tabs (choose/change/clear, size/opacity/saturation, dynamic controls for video) with preview position-drag in edit mode.
+- **macOS Swift/CoreImage bridge (`src/macos/bridge.rs`, `swift-library/`, `build.rs`)**: `swift-bridge` codegen + SwiftPM static library built by `gpui-app/build.rs` (Tauri's integration, dynamic-range functions only). Native `inspect`/`process`/`encode_hdr_jpeg` replace the Phase-5 stubs — HDR Boost for JPEG output works on macOS 15+ with real ISO gain-map files (live-verified). Test fixture `gain-map.jpg` ported.
+- **Track**: `MIGRATION_TRACKER.md` records done/remaining work and the batch plan (S1–S6); order is now single audio → batch video.
+- Tests: 130 passed (incl. ported watermark filter tests and a watermark encode pixel test).
+
 ## Batch 1 — Native Design System, Settings, Full Rust Backend (B1–B5), Video Timeline & FFmpeg Video Player
 
 ### 1. Native CompressO GPUI Design System (`gpui-app/src/ui/` + `--gallery`)

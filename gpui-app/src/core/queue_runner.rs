@@ -20,7 +20,7 @@ use crate::core::domain::{
     DocumentCompressionConfig, DocumentTargetSize, ImageCompressionConfig, ImageTargetSize,
     MediaCompressionProgress, MediaCompressionResult, MediaItemConfig, MediaMetadataConfig,
     MediaTransformHistory, MonoSource, SubtitleConfig, SubtitlesConfig, SvgConfig, TargetSize,
-    VideoClipsConfig, VideoCompressionConfig, VideoTrimSegment,
+    VideoClipsConfig, VideoCompressionConfig, VideoTrimSegment, VideoWatermarkConfig,
 };
 use crate::core::ffmpeg::FFMPEG;
 use crate::core::ffprobe::FFPROBE;
@@ -509,7 +509,7 @@ fn parse_dynamic_range(value: Option<&Value>) -> Option<ImageDynamicRangeConfig>
     Some(ImageDynamicRangeConfig { mode, intensity })
 }
 
-fn image_dynamic_range_operation(
+pub(crate) fn image_dynamic_range_operation(
     config: Option<&ImageDynamicRangeConfig>,
     info: Option<&ImageDynamicRangeInfo>,
     output: &str,
@@ -537,7 +537,7 @@ fn image_dynamic_range_operation(
     None
 }
 
-fn is_hdr_jpeg_output(
+pub(crate) fn is_hdr_jpeg_output(
     output: &str,
     op: Option<&ImageDynamicRangeConfig>,
     info: Option<&ImageDynamicRangeInfo>,
@@ -552,7 +552,7 @@ fn is_hdr_jpeg_output(
         })
 }
 
-fn is_hdr_png_output(
+pub(crate) fn is_hdr_png_output(
     output: &str,
     op: Option<&ImageDynamicRangeConfig>,
     info: Option<&ImageDynamicRangeInfo>,
@@ -666,6 +666,63 @@ fn parse_audio_config_fields(
     )
 }
 
+fn parse_contract_watermark(
+    wm: &serde_json::Map<String, Value>,
+    allow_dynamic: bool,
+) -> Option<VideoWatermarkConfig> {
+    let path = wm
+        .get("imagePath")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.is_empty())?;
+    Some(VideoWatermarkConfig {
+        image_path: path.to_string(),
+        x: wm.get("x").and_then(|v| v.as_f64()).unwrap_or(0.05),
+        y: wm.get("y").and_then(|v| v.as_f64()).unwrap_or(0.05),
+        width: wm.get("width").and_then(|v| v.as_f64()).unwrap_or(0.2),
+        opacity: wm.get("opacity").and_then(|v| v.as_f64()).unwrap_or(100.0),
+        saturation: wm
+            .get("saturation")
+            .and_then(|v| v.as_f64())
+            .unwrap_or(100.0),
+        is_dynamic: allow_dynamic
+            && wm
+                .get("isDynamic")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false),
+        dynamic_mode: if allow_dynamic {
+            wm.get("dynamicMode")
+                .and_then(|v| v.as_str())
+                .map(str::to_string)
+        } else {
+            None
+        },
+        dynamic_interval: if allow_dynamic {
+            wm.get("dynamicInterval").and_then(|v| v.as_f64())
+        } else {
+            None
+        },
+        dynamic_speed: if allow_dynamic {
+            wm.get("dynamicSpeed").and_then(|v| v.as_f64())
+        } else {
+            None
+        },
+        dynamic_seed: if allow_dynamic {
+            wm.get("dynamicSeed").and_then(|v| v.as_f64())
+        } else {
+            None
+        },
+        dynamic_start_from_center: if allow_dynamic {
+            wm.get("dynamicStartFromCenter")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(true)
+        } else {
+            true
+        },
+        time_ranges: None,
+        dynamic_bounds: None,
+    })
+}
+
 fn parse_one_shot_metadata_and_assets(
     contract: &Value,
     strip_metadata: &mut bool,
@@ -673,6 +730,7 @@ fn parse_one_shot_metadata_and_assets(
     custom_thumbnail_path: &mut Option<String>,
     should_enable_custom_thumbnail: &mut Option<bool>,
     subtitles_config: &mut Option<SubtitlesConfig>,
+    watermark: &mut Option<VideoWatermarkConfig>,
 ) {
     let settings = &contract["settings"];
     if settings["metadata"]["mode"].as_str() == Some("keep") {
@@ -706,6 +764,11 @@ fn parse_one_shot_metadata_and_assets(
         {
             *should_enable_custom_thumbnail = Some(true);
             *custom_thumbnail_path = Some(thumb.to_string());
+        }
+        if let Some(wm) = settings["video"]["watermark"].as_object() {
+            if let Some(parsed) = parse_contract_watermark(wm, true) {
+                *watermark = Some(parsed);
+            }
         }
         if let Some(subs) = settings["subtitles"].as_object() {
             let preserve_existing = subs.get("preserveExisting").and_then(|v| v.as_bool());
@@ -912,6 +975,7 @@ async fn prepare_audio_item(
     let mut unused_thumb = None;
     let mut unused_thumb_flag = None;
     let mut unused_subs = None;
+    let mut unused_watermark = None;
     if let Some(c) = &contract {
         parse_one_shot_metadata_and_assets(
             c,
@@ -920,6 +984,7 @@ async fn prepare_audio_item(
             &mut unused_thumb,
             &mut unused_thumb_flag,
             &mut unused_subs,
+            &mut unused_watermark,
         );
     }
 
@@ -992,6 +1057,7 @@ async fn prepare_audio_item(
                 fps: None,
                 video_codec: None,
                 transform_history: None,
+                watermark: None,
                 strip_metadata: Some(strip_metadata),
                 metadata_config,
                 custom_thumbnail_path: None,
@@ -1191,6 +1257,7 @@ async fn prepare_video_item(
     let mut custom_thumbnail_path = None;
     let mut should_enable_custom_thumbnail = None;
     let mut subtitles_config = None;
+    let mut watermark = None;
     if let Some(c) = &contract {
         parse_one_shot_metadata_and_assets(
             c,
@@ -1199,7 +1266,11 @@ async fn prepare_video_item(
             &mut custom_thumbnail_path,
             &mut should_enable_custom_thumbnail,
             &mut subtitles_config,
+            &mut watermark,
         );
+    }
+    if is_audio_output_ext(&convert_to_ext) {
+        watermark = None;
     }
 
     let mut output_duration_ms = duration.unwrap_or(0.0) * 1000.0;
@@ -1325,6 +1396,7 @@ async fn prepare_video_item(
                 fps: final_fps.clone(),
                 video_codec: video_codec.clone(),
                 transform_history: transform_history.clone(),
+                watermark: watermark.clone(),
                 strip_metadata: Some(strip_metadata),
                 metadata_config: metadata_config.clone(),
                 custom_thumbnail_path: custom_thumbnail_path.clone(),
@@ -1406,6 +1478,7 @@ async fn prepare_video_item(
                 fps: final_fps,
                 video_codec,
                 transform_history,
+                watermark,
                 strip_metadata: Some(strip_metadata),
                 metadata_config,
                 custom_thumbnail_path,
@@ -1582,6 +1655,15 @@ async fn prepare_image_item(
         None
     };
 
+    let watermark = if image_output != "svg" {
+        contract
+            .as_ref()
+            .and_then(|c| c["settings"]["image"]["watermark"].as_object())
+            .and_then(|wm| parse_contract_watermark(wm, false))
+    } else {
+        None
+    };
+
     let (preset_output, preset_name) =
         resolve_output_for_item(&preset, &preset_id, contract.as_ref(), settings, presets);
 
@@ -1601,6 +1683,7 @@ async fn prepare_image_item(
                 svg_config,
                 dimensions: output_dimensions,
                 transform_history,
+                watermark,
                 target_size,
             }),
             document_config: None,

@@ -40,13 +40,22 @@ pub struct ImageDynamicRangeConfig {
 }
 
 pub fn inspect(path: &str) -> Result<ImageDynamicRangeInfo, String> {
-    let _ = path;
-    // Portable pure-Rust fallback (macOS CoreImage Swift bridge lands in Phase 5 packaging)
-    Ok(ImageDynamicRangeInfo::default())
+    #[cfg(target_os = "macos")]
+    {
+        let json = crate::macos::bridge::ffi::imageDynamicRangeInfo(path.to_owned());
+        serde_json::from_str(&json)
+            .map_err(|e| format!("Invalid image dynamic range information: {e}"))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = path;
+        Ok(ImageDynamicRangeInfo::default())
+    }
 }
 
-/// The dynamic range of a source: via portable HDR inspection (`image_dynamic_range_portable`),
-/// with JPEG XL & HEIC decoded to PNG first.
+/// The dynamic range of a source: with Core Image on macOS 15 and later, otherwise from the file
+/// itself (see `image_dynamic_range_portable`), JPEG XL & HEIC decoded to PNG first. Also gives the
+/// file the portable processing reads (the decoded PNG for those).
 pub async fn inspect_source(
     app: &crate::core::host::AppHandle,
     path: &str,
@@ -122,8 +131,32 @@ pub fn process_with_sdr_base(
     strip_metadata: bool,
     sdr_output: Option<&str>,
 ) -> Result<(), String> {
-    let _ = (input, output, config, strip_metadata, sdr_output);
-    Err("Native CoreImage HDR processing is disabled; using portable HDR path".into())
+    #[cfg(target_os = "macos")]
+    {
+        let mode = match config.mode {
+            ImageDynamicRangeMode::Boost => "boost",
+            ImageDynamicRangeMode::Sdr => "sdr",
+            ImageDynamicRangeMode::Original => "original",
+        };
+        let error = crate::macos::bridge::ffi::processImageDynamicRange(
+            input.to_owned(),
+            output.to_owned(),
+            mode.to_owned(),
+            config.intensity,
+            strip_metadata,
+            sdr_output.unwrap_or_default().to_owned(),
+        );
+        if error.is_empty() {
+            Ok(())
+        } else {
+            Err(error)
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (input, output, config, strip_metadata, sdr_output);
+        Err("Image dynamic range processing is available on macOS only".into())
+    }
 }
 
 pub fn encode_hdr_jpeg(
@@ -133,8 +166,26 @@ pub fn encode_hdr_jpeg(
     quality: u8,
     strip_metadata: bool,
 ) -> Result<(), String> {
-    let _ = (base, hdr, output, quality, strip_metadata);
-    Err("Native CoreImage HDR JPEG export is disabled".into())
+    #[cfg(target_os = "macos")]
+    {
+        let error = crate::macos::bridge::ffi::encodeHdrJpeg(
+            base.to_owned(),
+            hdr.to_owned(),
+            output.to_owned(),
+            quality.clamp(1, 100),
+            strip_metadata,
+        );
+        if error.is_empty() {
+            Ok(())
+        } else {
+            Err(error)
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (base, hdr, output, quality, strip_metadata);
+        Err("HDR JPEG export is available on macOS only".into())
+    }
 }
 
 #[cfg(test)]

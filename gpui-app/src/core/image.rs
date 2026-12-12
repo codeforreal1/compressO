@@ -2,9 +2,9 @@ use crate::core::domain::{
     BatchImageCompressionProgress, CustomEvents, ImageBatchCompressionResult,
     ImageBatchIndividualCompressionResult, ImageCompressionConfig, ImageCompressionProgress,
     ImageCompressionResult, ImageContainer, ImageTargetSize, MediaTransformHistory, SvgConfig,
+    VideoWatermarkConfig,
 };
-use crate::core::ffmpeg::build_transform_filters;
-use crate::core::ffmpeg::FFMPEG;
+use crate::core::ffmpeg::{build_transform_filters, build_watermark_filter, FFMPEG, WatermarkOverlayFormat};
 use crate::core::media_process::MediaProcessExecutorBuilder;
 use crate::core::orientation::{get_image_orientation, reset_exif_orientation, write_upright_copy};
 use crate::sys::fs::{ensure_assets_dir, get_file_metadata, get_image_dimension};
@@ -417,10 +417,12 @@ impl ImageCompressor {
             svg_config,
             dimensions,
             transform_history,
+            None,
         )
         .await
     }
 
+    #[allow(clippy::too_many_arguments)]
     async fn compress_image_with_prepared_source(
         &mut self,
         input_path: &str,
@@ -435,6 +437,7 @@ impl ImageCompressor {
         svg_config: Option<SvgConfig>,
         dimensions: Option<(f64, f64)>,
         transform_history: Option<&MediaTransformHistory>,
+        watermark: Option<&VideoWatermarkConfig>,
     ) -> Result<ImageCompressionResult, String> {
         let original_path = Path::new(input_path);
         if !original_path.exists() {
@@ -454,6 +457,11 @@ impl ImageCompressor {
             convert_to_extension
         };
         let output_extension = convert_to_extension;
+        let watermark = if output_extension == "svg" {
+            None
+        } else {
+            watermark.filter(|w| !w.image_path.trim().is_empty())
+        };
 
         // HDR PNG must never go through pngquant (8-bit palette quantization). It can
         // still be optimized losslessly and resized with the high-precision filters.
@@ -463,12 +471,15 @@ impl ImageCompressor {
         {
             let work = self.workspace()?;
             let transformed = work.0.join("transformed.png");
-            let source = if dimensions.is_some() || transform_history.is_some() {
+            let source = if dimensions.is_some() || transform_history.is_some() || watermark.is_some()
+            {
                 self.apply_spatial_transformations(
                     input_path,
                     transformed.to_str().ok_or("Invalid image path")?,
                     dimensions,
                     transform_history,
+                    watermark,
+                    image_id,
                 )
                 .await?;
                 super::image_codecs::preserve_png_color(original_path, &transformed)?;
@@ -522,6 +533,7 @@ impl ImageCompressor {
                     svg_config,
                     dimensions,
                     transform_history,
+                    watermark,
                 )
                 .await;
         }
@@ -624,7 +636,7 @@ impl ImageCompressor {
         let mut transform_temp_to_remove: Option<PathBuf> = None;
         let transform_input_path = if prepared_source.is_none()
             && !original_extension.eq("svg")
-            && (dimensions.is_some() || transform_history.is_some())
+            && (dimensions.is_some() || transform_history.is_some() || watermark.is_some())
         {
             let transform_temp_filename = format!("{}_transformed.{}", image_id, working_extension);
             let transform_temp_path: PathBuf = [
@@ -658,6 +670,8 @@ impl ImageCompressor {
                 transform_temp_path.to_str().unwrap(),
                 filtered_dimensions,
                 transform_history,
+                watermark,
+                image_id,
             )
             .await?;
 
@@ -825,18 +839,47 @@ impl ImageCompressor {
                         "png",
                         svg_scale_factor,
                     )?;
+                    if let Some(wm) = watermark {
+                        let wm_path = format!("{temp_png_path}_wm.png");
+                        self.apply_spatial_transformations(
+                            &temp_png_path,
+                            &wm_path,
+                            None,
+                            None,
+                            Some(wm),
+                            image_id,
+                        )
+                        .await?;
+                        fs::rename(&wm_path, &temp_png_path).map_err(|e| e.to_string())?;
+                    }
                     let avif_result = self
                         .compress_avif(&temp_png_path, output_path.to_str().unwrap(), quality)
                         .await;
                     let _ = fs::remove_file(&temp_png_path);
                     avif_result?;
                 }
-                "svg" => self.convert_svg_to_raster_img(
-                    compression_output_path.to_str().unwrap(),
-                    output_path.to_str().unwrap(),
-                    convert_to_ext,
-                    svg_scale_factor,
-                )?,
+                "svg" => {
+                    self.convert_svg_to_raster_img(
+                        compression_output_path.to_str().unwrap(),
+                        output_path.to_str().unwrap(),
+                        convert_to_ext,
+                        svg_scale_factor,
+                    )?;
+                    if let Some(wm) = watermark {
+                        let wm_out =
+                            format!("{}_wm.{}", output_path.to_string_lossy(), convert_to_ext);
+                        self.apply_spatial_transformations(
+                            output_path.to_str().unwrap(),
+                            &wm_out,
+                            None,
+                            None,
+                            Some(wm),
+                            image_id,
+                        )
+                        .await?;
+                        fs::rename(&wm_out, &output_path).map_err(|e| e.to_string())?;
+                    }
+                }
                 _ => return Err("Unsupported extension".to_string()),
             }
 
@@ -1068,7 +1111,10 @@ impl ImageCompressor {
             } else {
                 let work = self.workspace()?;
                 let mut inputs = [base.clone(), config.image_path.clone()];
-                if dimensions.is_some() || config.transform_history.is_some() {
+                if dimensions.is_some()
+                    || config.transform_history.is_some()
+                    || config.watermark.as_ref().is_some_and(|w| !w.image_path.trim().is_empty())
+                {
                     for (index, input) in inputs.iter_mut().enumerate() {
                         let transformed = work.0.join(format!("rendition{index}.png"));
                         self.apply_spatial_transformations(
@@ -1076,6 +1122,11 @@ impl ImageCompressor {
                             transformed.to_str().ok_or("Invalid image path")?,
                             dimensions,
                             config.transform_history.as_ref(),
+                            config
+                                .watermark
+                                .as_ref()
+                                .filter(|w| !w.image_path.trim().is_empty()),
+                            &config.image_id,
                         )
                         .await?;
                         super::image_codecs::preserve_png_color(Path::new(input), &transformed)?;
@@ -1122,6 +1173,14 @@ impl ImageCompressor {
             config.svg_config.clone(),
             dimensions,
             config.transform_history.as_ref(),
+            if prepared_raster.is_some() {
+                None
+            } else {
+                config
+                    .watermark
+                    .as_ref()
+                    .filter(|w| !w.image_path.trim().is_empty())
+            },
         )
         .await
     }
@@ -1131,8 +1190,19 @@ impl ImageCompressor {
         config: &ImageCompressionConfig,
         dimensions: Option<(f64, f64)>,
     ) -> Result<PreparedScaleSource, String> {
+        let active_watermark = if config.convert_to_extension == "svg" {
+            None
+        } else {
+            config
+                .watermark
+                .as_ref()
+                .filter(|w| !w.image_path.trim().is_empty())
+        };
         if let Some(base) = &config.hdr_jpeg_base_path {
-            if dimensions.is_none() && config.transform_history.is_none() {
+            if dimensions.is_none()
+                && config.transform_history.is_none()
+                && active_watermark.is_none()
+            {
                 return Ok(PreparedScaleSource::None);
             }
             let work = self.workspace()?;
@@ -1144,6 +1214,8 @@ impl ImageCompressor {
                     transformed.to_str().ok_or("Invalid image path")?,
                     dimensions,
                     config.transform_history.as_ref(),
+                    active_watermark,
+                    &config.image_id,
                 )
                 .await?;
                 super::image_codecs::preserve_png_color(Path::new(input), &transformed)?;
@@ -1185,7 +1257,11 @@ impl ImageCompressor {
         } else {
             None
         };
-        if orientation.is_none() && dimensions.is_none() && config.transform_history.is_none() {
+        if orientation.is_none()
+            && dimensions.is_none()
+            && config.transform_history.is_none()
+            && active_watermark.is_none()
+        {
             return Ok(PreparedScaleSource::None);
         }
 
@@ -1202,7 +1278,8 @@ impl ImageCompressor {
             config.image_path.clone()
         };
 
-        if dimensions.is_some() || config.transform_history.is_some() {
+        if dimensions.is_some() || config.transform_history.is_some() || active_watermark.is_some()
+        {
             let transformed_path = work.0.join(format!("transformed.{original_extension}"));
             let transformed_str = transformed_path.to_str().ok_or("Invalid image path")?;
             self.apply_spatial_transformations(
@@ -1210,6 +1287,8 @@ impl ImageCompressor {
                 transformed_str,
                 dimensions,
                 config.transform_history.as_ref(),
+                active_watermark,
+                &config.image_id,
             )
             .await?;
             Ok(PreparedScaleSource::Raster {
@@ -1801,6 +1880,7 @@ impl ImageCompressor {
         svg_config: Option<SvgConfig>,
         dimensions: Option<(f64, f64)>,
         transforms: Option<&MediaTransformHistory>,
+        watermark: Option<&VideoWatermarkConfig>,
     ) -> Result<ImageCompressionResult, String> {
         let work = self.workspace()?;
         let cancel_ids = vec![
@@ -1813,6 +1893,7 @@ impl ImageCompressor {
             && lossless.unwrap_or(true)
             && dimensions.is_none()
             && transforms.is_none()
+            && watermark.is_none()
             && get_image_orientation(input).is_none()
         {
             let output_filename = format!("{image_id}.jxl");
@@ -1864,8 +1945,9 @@ impl ImageCompressor {
         let decoded_str = decoded.to_str().ok_or("Invalid image path")?;
         super::image_codecs::validate_png_output(&decoded, format)?;
         if !super::image_codecs::is_modern(format) {
-            return Box::pin(self.compress_image(
+            return Box::pin(self.compress_image_with_prepared_source(
                 decoded_str,
+                None,
                 format,
                 svg_scale,
                 lossless,
@@ -1876,6 +1958,7 @@ impl ImageCompressor {
                 svg_config,
                 dimensions,
                 transforms,
+                watermark,
             ))
             .await;
         }
@@ -1923,12 +2006,14 @@ impl ImageCompressor {
         };
         super::image_codecs::preserve_png_color(&decoded, &normalized)?;
         let transformed = work.0.join("transformed.png");
-        let source = if dimensions.is_some() || transforms.is_some() {
+        let source = if dimensions.is_some() || transforms.is_some() || watermark.is_some() {
             self.apply_spatial_transformations(
                 normalized.to_str().unwrap(),
                 transformed.to_str().unwrap(),
                 dimensions,
                 transforms,
+                watermark,
+                image_id,
             )
             .await?;
             if let Some(profile) = profile {
@@ -2020,7 +2105,7 @@ impl ImageCompressor {
     }
 
     /// The image crate can't decode avif, so let ffmpeg decode it to png first
-    async fn decode_avif_to_png(&self, input_path: &str, output_path: &str) -> Result<(), String> {
+    pub(crate) async fn decode_avif_to_png(&self, input_path: &str, output_path: &str) -> Result<(), String> {
         // ffmpeg exposes the avif alpha plane as a second stream, so merge it back when present
         let with_alpha = vec![
             "-i",
@@ -2288,6 +2373,92 @@ impl ImageCompressor {
         Ok(())
     }
 
+    fn render_svg_tree_to_raster_img(
+        tree: &usvg::Tree,
+        output_path: &str,
+        output_format: &str,
+        scale_factor: Option<f32>,
+    ) -> Result<(), String> {
+        let pixmap_size = tree.size().to_int_size();
+
+        let scale_factor = scale_factor.unwrap_or(2.0);
+        let scaled_width = ((pixmap_size.width() as f32 * scale_factor).round() as u32).max(1);
+        let scaled_height = ((pixmap_size.height() as f32 * scale_factor).round() as u32).max(1);
+
+        let mut pixmap =
+            tiny_skia::Pixmap::new(scaled_width, scaled_height).ok_or("Failed to create pixmap")?;
+
+        resvg::render(
+            tree,
+            tiny_skia::Transform::from_scale(scale_factor, scale_factor),
+            &mut pixmap.as_mut(),
+        );
+
+        match output_format {
+            "png" => {
+                pixmap
+                    .save_png(&output_path)
+                    .map_err(|err| err.to_string())?;
+            }
+            "jpg" | "jpeg" => {
+                let rgba_data = pixmap.data();
+                let mut rgb_data = Vec::with_capacity((scaled_width * scaled_height * 3) as usize);
+
+                for pixel in rgba_data.chunks(4) {
+                    let r = pixel[0];
+                    let g = pixel[1];
+                    let b = pixel[2];
+                    let a = pixel[3] as f32 / 255.0;
+
+                    // Composite over black background (0, 0, 0)
+                    let r_composite = (r as f32 * a) as u8;
+                    let g_composite = (g as f32 * a) as u8;
+                    let b_composite = (b as f32 * a) as u8;
+
+                    rgb_data.push(r_composite);
+                    rgb_data.push(g_composite);
+                    rgb_data.push(b_composite);
+                }
+
+                let file = fs::File::create(&output_path).map_err(|e| e.to_string())?;
+                let mut writer = BufWriter::new(file);
+                let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut writer, 100);
+                encoder
+                    .write_image(
+                        &rgb_data,
+                        scaled_width,
+                        scaled_height,
+                        image::ExtendedColorType::Rgb8,
+                    )
+                    .map_err(|err| err.to_string())?;
+            }
+            "webp" => {
+                let encoder = webp::Encoder::from_rgba(pixmap.data(), scaled_width, scaled_height);
+                let webp_data = encoder.encode_lossless();
+
+                fs::write(&output_path, webp_data.to_vec()).map_err(|err| err.to_string())?;
+            }
+            _ => return Err(format!("Unsupported output format: {}", output_format)),
+        }
+
+        Ok(())
+    }
+
+    /// Rasterizes an SVG watermark to PNG at a crisp bounded resolution (`1024..=2048` longer side)
+    /// so small icons stay sharp without exploding memory on giant artboards.
+    pub(crate) fn rasterize_svg_watermark_png(
+        &self,
+        input_path: &str,
+        output_path: &str,
+    ) -> Result<(), String> {
+        let svg_data = fs::read(input_path).map_err(|err| err.to_string())?;
+        let tree = usvg::Tree::from_data(&svg_data, &usvg::Options::default())
+            .map_err(|err| err.to_string())?;
+        let pixmap_size = tree.size().to_int_size();
+        let scale_factor = svg_watermark_scale_factor(pixmap_size.width(), pixmap_size.height());
+        Self::render_svg_tree_to_raster_img(&tree, output_path, "png", Some(scale_factor))
+    }
+
     pub async fn convert_image_via_ffmpeg(
         &self,
         input_path: &str,
@@ -2454,6 +2625,8 @@ impl ImageCompressor {
         output_path: &str,
         dimensions: Option<(f64, f64)>,
         transform_history: Option<&MediaTransformHistory>,
+        watermark: Option<&VideoWatermarkConfig>,
+        image_id: &str,
     ) -> Result<(), String> {
         if !PathBuf::from(input_path).exists() {
             return Err(String::from("Input image file does not exist."));
@@ -2469,7 +2642,10 @@ impl ImageCompressor {
             .and_then(|ext| ext.to_str())
             .unwrap_or_default()
             .to_lowercase();
-        if !filters.is_empty() && !["jpg", "jpeg", "gif"].contains(&extension.as_str()) {
+        let active_watermark = watermark.filter(|w| !w.image_path.trim().is_empty());
+        if (!filters.is_empty() || active_watermark.is_some())
+            && !["jpg", "jpeg", "gif"].contains(&extension.as_str())
+        {
             let high_depth = ImageReader::open(input_path)
                 .ok()
                 .and_then(|reader| reader.with_guessed_format().ok())
@@ -2489,15 +2665,69 @@ impl ImageCompressor {
                 .to_string(),
             );
         }
-        let filter_complex = filters.join(",");
+        let ffmpeg = self.ffmpeg_new()?.with_owner_window_opt(self.owner_window.as_deref());
+        let prepared_watermark = if let Some(wm) = active_watermark {
+            Some((ffmpeg.prepare_watermark_image(wm, image_id, true).await?, wm))
+        } else {
+            None
+        };
 
         let mut cmd_args: Vec<String> = Vec::new();
         cmd_args.push("-i".to_string());
         cmd_args.push(input_path.to_string());
 
-        if !filter_complex.is_empty() {
-            cmd_args.push("-vf".to_string());
-            cmd_args.push(filter_complex);
+        if let Some(((ref wm_path, _, _), wm)) = prepared_watermark {
+            cmd_args.push("-i".to_string());
+            cmd_args.push(wm_path.clone());
+            let mut static_wm = wm.clone();
+            static_wm.is_dynamic = false;
+            let base_chain = if filters.is_empty() {
+                build_watermark_filter(
+                    1,
+                    "0:v:0",
+                    "outv",
+                    &static_wm,
+                    WatermarkOverlayFormat::Rgb,
+                    false,
+                    None,
+                )
+            } else {
+                format!(
+                    "[0:v:0]{}[prewm];{}",
+                    filters.join(","),
+                    build_watermark_filter(
+                        1,
+                        "prewm",
+                        "outv",
+                        &static_wm,
+                        WatermarkOverlayFormat::Rgb,
+                        false,
+                        None,
+                    )
+                )
+            };
+            cmd_args.push("-filter_complex".to_string());
+            cmd_args.push(base_chain);
+            cmd_args.push("-map".to_string());
+            cmd_args.push("[outv]".to_string());
+        } else {
+            let filter_complex = filters.join(",");
+            if !filter_complex.is_empty() {
+                cmd_args.push("-vf".to_string());
+                cmd_args.push(filter_complex);
+            }
+        }
+
+        let out_ext = Path::new(output_path)
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .unwrap_or_default()
+            .to_lowercase();
+        if matches!(out_ext.as_str(), "jpg" | "jpeg") {
+            cmd_args.push("-q:v".to_string());
+            cmd_args.push("1".to_string());
+            cmd_args.push("-qmin".to_string());
+            cmd_args.push("1".to_string());
         }
 
         cmd_args.push("-map_metadata".to_string());
@@ -2508,7 +2738,6 @@ impl ImageCompressor {
 
         log::info!("[image-transform] FFmpeg command: {:?}", cmd_args);
 
-        let ffmpeg = self.ffmpeg_new()?.with_owner_window_opt(self.owner_window.as_deref());
         let mut ffmpeg_cmd = ffmpeg.get_ffmpeg_command()?;
 
         ffmpeg_cmd.args(&cmd_args);
@@ -2553,5 +2782,101 @@ mod target_size_tests {
 
         let degenerate = interpolated_quality(50, 400_000, 55, 300_000, 500_000);
         assert!(degenerate > 50 && degenerate < 55);
+    }
+}
+
+fn svg_watermark_scale_factor(width: u32, height: u32) -> f32 {
+    let longer = width.max(height).max(1) as f32;
+    longer.clamp(1024.0, 2048.0) / longer
+}
+
+#[cfg(test)]
+mod svg_watermark_scale_tests {
+    #[test]
+    fn svg_watermark_scale_factor_bounds_output_size() {
+        assert!((super::svg_watermark_scale_factor(24, 24) - (1024.0 / 24.0)).abs() < 0.01);
+        assert!((super::svg_watermark_scale_factor(1500, 1000) - 1.0).abs() < 0.001);
+        assert!((super::svg_watermark_scale_factor(4096, 2048) - 0.5).abs() < 0.001);
+    }
+}
+
+#[cfg(test)]
+mod watermark_encode_tests {
+    use super::*;
+    use crate::core::domain::VideoWatermarkConfig;
+
+    #[tokio::test]
+    async fn image_watermark_is_overlaid() {
+        crate::core::host::init_native_host();
+        let Ok(mut comp) = ImageCompressor::new_plain() else {
+            return;
+        };
+        // Gate on the bundled tools being resolvable (dev bundle).
+        match crate::core::ffmpeg::FFMPEG::new_plain() {
+            Ok(f) if f.get_ffmpeg_command().is_ok() => {}
+            _ => return,
+        }
+        let dir = std::env::temp_dir().join(format!(
+            "compresso-wm-test-{}",
+            nanoid::nanoid!()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let base = dir.join("base.png");
+        let logo = dir.join("logo.png");
+        image::RgbImage::from_pixel(200, 120, image::Rgb([40u8, 80, 160]))
+            .save(&base)
+            .unwrap();
+        image::RgbaImage::from_pixel(40, 40, image::Rgba([255u8, 0, 0, 255]))
+            .save(&logo)
+            .unwrap();
+        let config = ImageCompressionConfig {
+            hdr_jpeg_base_path: None,
+            dynamic_range: None,
+            image_id: "wm-test".into(),
+            image_path: base.to_string_lossy().into_owned(),
+            convert_to_extension: "png".into(),
+            svg_scale_factor: None,
+            is_lossless: Some(true),
+            quality: 100,
+            strip_metadata: Some(true),
+            svg_config: None,
+            dimensions: None,
+            transform_history: None,
+            watermark: Some(VideoWatermarkConfig {
+                image_path: logo.to_string_lossy().into_owned(),
+                x: 0.0,
+                y: 0.0,
+                width: 0.25,
+                opacity: 100.0,
+                saturation: 100.0,
+                is_dynamic: false,
+                dynamic_mode: None,
+                dynamic_interval: None,
+                dynamic_speed: None,
+                dynamic_seed: None,
+                dynamic_start_from_center: true,
+                time_ranges: None,
+                dynamic_bounds: None,
+            }),
+            target_size: None,
+        };
+        let result = comp
+            .compress_image_config(&config, Some("wm-test-batch"))
+            .await
+            .expect("watermark encode");
+        let out = image::open(&result.file_path)
+            .expect("output opens")
+            .to_rgba8();
+        let corner = out.get_pixel(10, 10);
+        assert!(
+            corner[0] > 200 && corner[1] < 60 && corner[2] < 60,
+            "expected red watermark at corner, got {corner:?}"
+        );
+        let far = out.get_pixel(190, 110);
+        assert!(
+            far[2] > 100 && far[0] < 100,
+            "expected blue base far from watermark, got {far:?}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

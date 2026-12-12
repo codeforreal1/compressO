@@ -3,6 +3,9 @@
 //! Replaces the old skeleton spike as the default entry point (`./target/debug/compresso`).
 //! Keeps `--gallery` permanently available for component parity inspection.
 
+mod image_screen;
+mod watermark_ui;
+pub mod image_ui_config;
 mod video_screen;
 pub mod video_ui_config;
 
@@ -80,6 +83,32 @@ pub struct CompressoApp {
     pub is_dragging_files: bool,
     pub video_config: VideoUiConfig,
     pub video_settings_tab: SharedString,
+    /// Single-image config/state (Tauri `ImageConfig` parity).
+    pub image_config: image_ui_config::ImageUiConfig,
+    pub image_settings_tab: SharedString,
+    pub image_dr_info: Option<crate::core::image_dynamic_range::ImageDynamicRangeInfo>,
+    /// Rasterized preview for SVG sources (GPUI cannot render SVG).
+    pub image_preview_path: Option<PathBuf>,
+    pub image_compare: bool,
+    pub image_compare_frac: f32,
+    pub image_compare_drag: bool,
+    pub image_show_original: bool,
+    pub image_target_in_mb: bool,
+    pub image_preset_applied_id: String,
+    pub image_preset_snapshot: Option<String>,
+    pub image_preset_save_open: bool,
+    pub image_info_tab: SharedString,
+    pub image_info_basic: Option<crate::core::domain::ImageBasicInfo>,
+    pub image_info_dimensions: Option<crate::core::domain::ImageDimensions>,
+    pub image_info_color: Option<crate::core::domain::ImageColorInfo>,
+    pub image_info_exif: Option<crate::core::domain::ExifInfo>,
+    pub image_info_loading: bool,
+    /// Watermark preview edit state (video/image single screens).
+    pub watermark_edit_mode: bool,
+    pub watermark_drag: Option<(f64, f64)>,
+    pub watermark_box_cell: Rc<Cell<(f32, f32, f32, f32)>>,
+    pub watermark_dims: Option<(u32, u32)>,
+    pub watermark_dims_for: String,
     pub is_compressing: bool,
     pub compression_progress: f32,
     /// Smoothed copy of `compression_progress` for display (eases toward
@@ -221,6 +250,29 @@ impl CompressoApp {
             is_dragging_files: false,
             video_config: VideoUiConfig::default(),
             video_settings_tab: "video".into(),
+            image_config: image_ui_config::ImageUiConfig::default(),
+            image_settings_tab: "image".into(),
+            image_dr_info: None,
+            image_preview_path: None,
+            image_compare: false,
+            image_compare_frac: 0.5,
+            image_compare_drag: false,
+            image_show_original: false,
+            image_target_in_mb: false,
+            image_preset_applied_id: "standard".to_string(),
+            image_preset_snapshot: None,
+            image_preset_save_open: false,
+            image_info_tab: "container".into(),
+            image_info_basic: None,
+            image_info_dimensions: None,
+            image_info_color: None,
+            image_info_exif: None,
+            image_info_loading: false,
+            watermark_edit_mode: false,
+            watermark_drag: None,
+            watermark_box_cell: Rc::new(Cell::new((0.0, 0.0, 0.0, 0.0))),
+            watermark_dims: None,
+            watermark_dims_for: String::new(),
             is_compressing: false,
             compression_progress: 0.0,
             display_progress: 0.0,
@@ -305,6 +357,23 @@ impl CompressoApp {
         self.reset_waveform_state();
         self.video_config = VideoUiConfig::default();
         self.video_settings_tab = "video".into();
+        self.image_config = image_ui_config::ImageUiConfig::default();
+        self.image_settings_tab = "image".into();
+        self.image_dr_info = None;
+        self.image_preview_path = None;
+        self.image_compare = false;
+        self.image_compare_frac = 0.5;
+        self.image_compare_drag = false;
+        self.image_show_original = false;
+        self.image_target_in_mb = false;
+        self.image_preset_applied_id = "standard".to_string();
+        self.image_preset_snapshot = None;
+        self.image_preset_save_open = false;
+        self.reset_image_info_state();
+        self.watermark_edit_mode = false;
+        self.watermark_drag = None;
+        self.watermark_dims = None;
+        self.watermark_dims_for = String::new();
         cx.notify();
     }
 
@@ -554,19 +623,36 @@ impl CompressoApp {
     /// document Tauri's Copy/Export JSON produces), via the shared
     /// core translator.
     pub fn build_export_contract_json(&self, cx: &mut Context<Self>) -> String {
+        let is_image = matches!(
+            self.media.first().map(|m| m.kind),
+            Some(crate::core::probe::MediaKind::Image)
+        );
+        let applied_id = if is_image {
+            self.image_preset_applied_id.clone()
+        } else {
+            self.preset_applied_id.clone()
+        };
         let output = {
             let store = &self.settings_state.read(cx).presets_store;
             store
                 .presets
                 .iter()
-                .find(|p| p.id == self.preset_applied_id)
+                .find(|p| p.id == applied_id)
                 .and_then(|p| p.output.clone())
         };
         let preset = crate::core::presets::StoredPreset {
-            id: self.preset_applied_id.clone(),
-            name: self.video_config.preset_name.clone(),
-            media_type: "video".to_string(),
-            settings: Self::cfg_to_preset_settings(&self.video_config),
+            id: applied_id,
+            name: if is_image {
+                self.image_config.preset_name.clone()
+            } else {
+                self.video_config.preset_name.clone()
+            },
+            media_type: if is_image { "image" } else { "video" }.to_string(),
+            settings: if is_image {
+                self.image_config.to_preset_settings()
+            } else {
+                Self::cfg_to_preset_settings(&self.video_config)
+            },
             output,
             revision: None,
             updated_at: None,
@@ -654,6 +740,8 @@ impl CompressoApp {
         self.compression_progress = 0.0;
         self.display_progress = 0.0;
         self.output_dims = None;
+        self.transform_edit_mode = false;
+        self.crop_drag = None;
         if let Some(ref src) = self.source_player {
             self.video_player = Some(src.clone());
         }
@@ -867,6 +955,15 @@ impl CompressoApp {
     /// animates from a known height instead of glitching.
     pub fn open_full_info(&mut self, cx: &mut Context<Self>) {
         self.show_full_info = true;
+        if matches!(
+            self.media.first().map(|m| m.kind),
+            Some(crate::core::probe::MediaKind::Image)
+        ) {
+            let tab = self.image_info_tab.to_string();
+            self.fetch_image_info_tab(&tab, cx);
+            cx.notify();
+            return;
+        }
         if self.info_tab.is_empty() {
             self.info_tab = "container".into();
         }
@@ -1290,10 +1387,56 @@ impl CompressoApp {
         Some((m.width?, m.height?))
     }
 
+    fn active_is_image(&self) -> bool {
+        matches!(self.media.first().map(|m| m.kind), Some(MediaKind::Image))
+    }
+
+    fn active_crop(&self) -> Option<video_ui_config::CropFractions> {
+        if self.active_is_image() {
+            self.image_config.crop
+        } else {
+            self.video_config.crop
+        }
+    }
+
+    fn active_crop_aspect(&self) -> Option<String> {
+        if self.active_is_image() {
+            self.image_config.crop_aspect.clone()
+        } else {
+            self.video_config.crop_aspect.clone()
+        }
+    }
+
+    fn active_displayed_dims(&self, src: (u32, u32)) -> (f64, f64) {
+        if self.active_is_image() {
+            self.image_config.displayed_frame_dimensions(src)
+        } else {
+            self.video_config.displayed_frame_dimensions(src)
+        }
+    }
+
+    fn set_active_crop(&mut self, c: video_ui_config::CropFractions, src: (u32, u32)) {
+        if self.active_is_image() {
+            self.image_config.crop = Some(c);
+            self.image_config.sync_dimensions_from_crop(src);
+        } else {
+            self.video_config.crop = Some(c);
+            self.video_config.sync_dimensions_from_crop(src);
+        }
+    }
+
+    fn sync_active_crop_dimensions(&mut self, src: (u32, u32)) {
+        if self.active_is_image() {
+            self.image_config.sync_dimensions_from_crop(src);
+        } else {
+            self.video_config.sync_dimensions_from_crop(src);
+        }
+    }
+
     /// Begin a crop drag if the press lands on the crop rect, its
     /// 8 handles, or inside it (move).
     pub fn crop_drag_start(&mut self, pos: (f32, f32), cx: &mut Context<Self>) {
-        let (Some(src), Some(crop)) = (self.source_dims(), self.video_config.crop) else {
+        let (Some(src), Some(crop)) = (self.source_dims(), self.active_crop()) else {
             return;
         };
         let (bx, by, bw, bh) = self.transform_box_cell.get();
@@ -1334,7 +1477,7 @@ impl CompressoApp {
             None
         };
         let Some(mode) = mode else { return };
-        let (dw, dh) = self.video_config.displayed_frame_dimensions(src);
+        let (dw, dh) = self.active_displayed_dims(src);
         self.crop_drag = Some(CropDragState {
             mode,
             start_fx: fx,
@@ -1451,8 +1594,7 @@ impl CompressoApp {
         // anchored at the opposite corner / centered on edge drags.
         if drag.mode != CropDragMode::Move {
             if let Some(ratio) = self
-                .video_config
-                .crop_aspect
+                .active_crop_aspect()
                 .as_deref()
                 .and_then(crate::core::planning::crop_ratio_pair_pub)
             {
@@ -1498,15 +1640,14 @@ impl CompressoApp {
                 c.height = c.height.max(0.005);
             }
         }
-        self.video_config.crop = Some(c);
-        self.video_config.sync_dimensions_from_crop(src);
+        self.set_active_crop(c, src);
         cx.notify();
     }
 
     pub fn crop_drag_end(&mut self, cx: &mut Context<Self>) {
         if self.crop_drag.take().is_some() {
             if let Some(src) = self.source_dims() {
-                self.video_config.sync_dimensions_from_crop(src);
+                self.sync_active_crop_dimensions(src);
             }
             cx.notify();
         }
@@ -2141,10 +2282,15 @@ impl CompressoApp {
             .parent()
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("."));
+        let preset_name = if media.kind == MediaKind::Image {
+            self.image_config.preset_name.clone()
+        } else {
+            self.video_config.preset_name.clone()
+        };
         let stem = render_output_stem(
             &media.path,
             &domain.output_file_name_template,
-            &self.video_config.preset_name,
+            &preset_name,
         );
         let suggested = format!("{stem}.{}", out.extension);
         let rx = cx.prompt_for_new_path(&default_dir, Some(&suggested));
@@ -2162,7 +2308,14 @@ impl CompressoApp {
                         if let Some(ref mut cur) = app.compression_output {
                             cur.saved_path = chosen;
                         }
-                        crate::ui::toast::success(cx, "Saved compressed video");
+                        crate::ui::toast::success(
+                            cx,
+                            if app.media.first().map(|m| m.kind) == Some(MediaKind::Image) {
+                                "Saved compressed image"
+                            } else {
+                                "Saved compressed video"
+                            },
+                        );
                     }
                     Some(Err(err)) => {
                         crate::ui::toast::error(cx, err);
@@ -2206,18 +2359,41 @@ impl CompressoApp {
                 .spawn(async move {
                     let collected = collect_media_paths(&paths);
                     let mut results = Vec::with_capacity(collected.len());
+                    let mut animated_webp = false;
                     for (path, rel) in collected {
+                        let is_animated_webp = path
+                            .extension()
+                            .and_then(|e| e.to_str())
+                            .map(|e| e.eq_ignore_ascii_case("webp"))
+                            .unwrap_or(false)
+                            && crate::core::image_info::ImageInfo::is_animated_webp(
+                                &path.to_string_lossy(),
+                            );
+                        if is_animated_webp {
+                            animated_webp = true;
+                            continue;
+                        }
                         if let Ok(item) = probe_media(path, rel) {
                             results.push(item);
                         }
                     }
-                    results
+                    (results, animated_webp)
                 })
                 .await;
 
+            let (probed, animated_webp) = probed;
             let _ = this.update(cx, |app, cx| {
                 app.is_loading_media = false;
-                if probed.is_empty() {
+                if animated_webp {
+                    crate::ui::toast::error(
+                        cx,
+                        t_or(
+                            "media.animatedWebp",
+                            "Animated WebP images are not supported.",
+                        ),
+                    );
+                }
+                if probed.is_empty() && !animated_webp {
                     crate::ui::toast::error(cx, t_or("media.invalidFiles", "No supported media files found"));
                 } else {
                     for item in probed {
@@ -2269,6 +2445,9 @@ impl CompressoApp {
                         app.reset_info_state();
                         app.reset_waveform_state();
                         app.preset_snapshot = Some(app.cfg_snapshot());
+                        if first.kind == MediaKind::Image {
+                            app.reset_image_for_media(&first, cx);
+                        }
                         // Kick off lazy waveform loading for the visible
                         // range; further chunks fetch as the view pages
                         // or playback advances (observe-hook sync).
@@ -2591,6 +2770,16 @@ impl Render for CompressoApp {
             let media = self.media[0].clone();
             let vp = window.viewport_size();
             self.render_video_screen(
+                &media,
+                &tokens,
+                (f32::from(vp.width), f32::from(vp.height)),
+                window,
+                cx,
+            )
+        } else if self.media.len() == 1 && self.media[0].kind == MediaKind::Image {
+            let media = self.media[0].clone();
+            let vp = window.viewport_size();
+            self.render_image_screen(
                 &media,
                 &tokens,
                 (f32::from(vp.width), f32::from(vp.height)),

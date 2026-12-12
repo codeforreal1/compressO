@@ -337,6 +337,7 @@ async fn compress_media_item(
                     config.fps.as_deref(),
                     config.video_codec.as_deref(),
                     config.transform_history.as_ref().map(|v| v.as_ref()),
+                    config.watermark.as_ref(),
                     config.strip_metadata,
                     config.metadata_config.as_ref(),
                     config.custom_thumbnail_path.as_deref(),

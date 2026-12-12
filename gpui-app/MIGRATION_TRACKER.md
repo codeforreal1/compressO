@@ -55,6 +55,79 @@ Legend: `[x]` done & verified · `[~]` done, cleanup/verification pending ·
       single-screen flow). Completed properly by the batch work below
       (PreviewClips for a customized media + per-media clip outputs).
 
+### Image (single)
+
+- [x] Single-image screen mirroring the video screen: header with inline
+      details (Size/Extension/Dimensions), aspect-fitted preview (no
+      fullscreen toggle, per decision), right Output Settings with
+      `Image | Others` tabs.
+- [x] Image tab: Quality/Target Size card (lossless collapse, KB/MB
+      stepper + unsupported warning), HDR Boost/Remove row (gated by the
+      portable DR inspection; intensity slider), Resolution (typed W/H +
+      chips + revert, follows crop), Transform (editor overlay reusing
+      the video transform editor machinery, generalized crop drag),
+      SVG scale factor + Advanced SVG settings, Extension select.
+- [x] Others tab: Strip Metadata toggle only (same disabling rules as
+      Tauri; the image tab has no metadata editor in Tauri either).
+- [x] Wired to the core engine: `ImageUiConfig` builder mirrors Tauri's
+      `getMediaItemConfig` image branch (HDR operation/lossless forcing,
+      target size, dimensions-after-transform); preset apply/save/export
+      for image presets; compression via `compress_media_batch` with
+      per-image progress, auto-save, history, completion preview swap.
+- [x] After completion: Compare switch + before/after slider (original
+      left, output right), Show-edits switch for transform previews,
+      target-size-not-reached warning, Redo (reconfigure).
+- [x] Image Info modal (Container/Color/EXIF tabs, lazy core fetches,
+      tab-switch height transition ported from the video modal);
+      modal titles removed from BOTH info modals (video "Media Info"
+      and image "Image Information") per annotation feedback.
+      SVG sources rasterized for preview (and SVG outputs likewise);
+      animated WebP rejected at import like Tauri.
+- [~] Transform editor click-through could not be landed with synthetic
+      Orca clicks (small switch target; same known limitation as other
+      small controls) — the editor reuses the user-verified video
+      editor code with generalized crop state; needs a real-mouse pass.
+
+### Watermark (ported from `origin/5.0.0`)
+
+- [x] Domain: `VideoWatermarkConfig`/`WatermarkBounds` + fields on both
+      video and image compression configs (verbatim from 5.0.0).
+- [x] Video engine: `prepare_watermark_image`, temp guard, enable-expr
+      resolver, `build_watermark_filter` (static + all 4 dynamic modes)
+      ported verbatim; input allocation after external audio, chain
+      label `prewm` -> overlay -> `outv`; estimate path passes it too.
+- [x] Image engine: watermark threaded through
+      `compress_image_with_prepared_source` / modern / scale-source /
+      HDR-pair paths incl. SVG-source post-overlay branches;
+      `apply_spatial_transformations` gains the overlay (RGB format);
+      SVG watermark rasterization helpers ported.
+- [x] Queue/CLI contracts: `parse_contract_watermark` + one-shot
+      parsing for video (dynamic) and image (static) settings.
+- [x] UI: shared Watermark section in both Others tabs (after Strip
+      Metadata; video gated to single-video with dimensions, image
+      gated off SVG output): toggle + Edit/Save, filename field,
+      Choose/Change/Clear (post-pick extension validation), Size /
+      Opacity / Saturation sliders, dynamic switch + pattern select +
+      interval/speed + start-from-center + reroll (video only).
+      Preview position drag in edit mode (image box and video preview).
+- [x] Verified: core encode test overlays a red watermark onto a
+      generated PNG (pixel assertions); filter-builder unit tests
+      ported from 5.0.0. 130 tests pass.
+- [~] Deferred within watermark: dynamic boundary-region drag and
+      time-range lane editing on the timeline, animated dynamic-path
+      preview playback (reroll only reseeds), SVG watermark preview
+      thumbnail in the drag overlay (placeholder box shown).
+- [x] macOS Swift/CoreImage bridge ported (was Phase-5 deferred):
+      `swift-bridge` FFI + SwiftPM static lib built by `gpui-app/build.rs`
+      (copy of Tauri's build integration, DR functions only);
+      `inspect`/`process_with_sdr_base`/`encode_hdr_jpeg` now call
+      CoreImage on macOS like Tauri. HDR Boost is enabled for JPEG
+      output on macOS 15+ and live-verified (gain-map JPEG out);
+      test fixture `gain-map.jpg` ported. Windows/Linux keep the
+      portable path (bridge is cfg-macos only).
+- [~] Transform editor issues on video+image: user deferred
+      (2026-12-12) — revisit after audio/batch.
+
 ### Timeline
 
 - [x] Wheel/trackpad pan, fixed 80px/sec (no zoom), click-seek preserves
@@ -64,11 +137,12 @@ Legend: `[x]` done & verified · `[~]` done, cleanup/verification pending ·
       only — never the whole ruler.
 - [x] Tests: 115 passed, 0 failed, 7 ignored (full `cargo test` in `gpui-app/`).
 
-## Next: batch video (top priority)
+## Next: single audio, then batch video
 
-Chosen order: **batch video first**, because the Clips cards/preview reuse the
-batch-card machinery, and mixed batches (video + image + audio files) also
-require batch mode. Image/audio single screens and mixed-batch polish follow.
+Order revised 2026-12-12: single image (done above) → **single audio next**
+(single-media UI parity so the per-kind screens align) → batch video.
+Batch still gates the Clips cards/preview (they reuse the batch-card
+machinery) and mixed batches (video + image + audio files).
 
 ### Backend confirmation (already exists — no backend work needed)
 
@@ -151,10 +225,11 @@ Source: `src/routes/(root)/ui/PreviewBatchMedia.tsx`, `MediaConfig.tsx`,
 
 ## Remaining after batch
 
-- [ ] Image: single-media screen + image settings parity (transform, HDR,
-      target size), then image batch cards use S2 grid.
-- [ ] Audio files: single-media parity is mostly the video screen's Audio
-      tab; verify audio-only batch cards + lanes in mixed batches (S6).
+- [ ] Audio files (NEXT): single-media screen parity — mostly the video
+      screen's Audio tab with audio-only header/preview (cover art or
+      placeholder), no timeline trim/speed video sections; verify
+      audio-only batch cards + lanes in mixed batches (S6).
+- [ ] Image batch cards use the S2 grid once batch lands (single done).
 - [ ] Documents: single + batch (backend lane exists; UI not started).
 - [ ] PreviewClips polish: read-only clip player, per-clip save/retry,
       compare slider parity.
@@ -165,9 +240,11 @@ Source: `src/routes/(root)/ui/PreviewBatchMedia.tsx`, `MediaConfig.tsx`,
 
 ## Deferred / blocked
 
-- **Watermark** — skipped by decision: the feature is still pending on
-  `origin/5.0.0` (not on this branch's base). Domain/engine port was reverted
-  rather than left half-wired; revisit when that branch's feature lands.
+- **Swift bridge packaging follow-ups** — bridge builds per-arch for
+  dev (arm64 native here); universal (arm64+x86_64) GPUI release
+  packaging + signing/notarization still to define (Phase 5).
+- **Watermark** — DONE (see above; ported from `origin/5.0.0` after the
+  earlier skip decision was reversed).
 - **Metadata editor** — intentionally omitted for now (reportedly buggy in
   Tauri; being reworked separately). Strip Metadata is toggle-only.
 - **Picker-level file filtering** — gpui-fast `PathPromptOptions` has no

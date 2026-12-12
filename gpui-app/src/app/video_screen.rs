@@ -38,7 +38,7 @@ use super::CompressoApp;
 /// Middle-truncate a filename to at most `max_chars` chars, keeping
 /// the head and the tail (incl. extension) visible:
 /// `very-long-file-name-…video.mp4`. Full name stays in the tooltip.
-fn middle_truncate(name: &str, max_chars: usize) -> String {
+pub(crate) fn middle_truncate(name: &str, max_chars: usize) -> String {
     let chars: Vec<char> = name.chars().collect();
     if chars.len() <= max_chars {
         return name.to_string();
@@ -58,11 +58,11 @@ fn middle_truncate(name: &str, max_chars: usize) -> String {
 
 /// Media Info modal height-animation state (SlidingPanels pattern):
 /// per-tab measured heights + generation bumped on tab switch.
-struct InfoAnimState {
-    last_idx: usize,
-    from_h: f32,
-    gen: usize,
-    heights: Vec<Rc<Cell<f32>>>,
+pub(crate) struct InfoAnimState {
+    pub(crate) last_idx: usize,
+    pub(crate) from_h: f32,
+    pub(crate) gen: usize,
+    pub(crate) heights: Vec<Rc<Cell<f32>>>,
 }
 
 /// Collapse/expand animation state for the header and timeline bars.
@@ -138,15 +138,15 @@ fn spawn_bar_height_animator(
 /// Per-row expand/collapse animation state (Tauri slideDown parity):
 /// the body height tweens between 0 and its measured natural height.
 #[derive(Clone, Copy)]
-struct RowAnimState {
-    was_enabled: bool,
-    gen: usize,
-    h: f32,
-    natural: f32,
-    animating: bool,
+pub(crate) struct RowAnimState {
+    pub(crate) was_enabled: bool,
+    pub(crate) gen: usize,
+    pub(crate) h: f32,
+    pub(crate) natural: f32,
+    pub(crate) animating: bool,
 }
 
-fn spawn_row_height_animator(
+pub(crate) fn spawn_row_height_animator(
     state: Entity<RowAnimState>,
     gen: usize,
     from: f32,
@@ -189,15 +189,15 @@ fn spawn_row_height_animator(
 
 /// Preset action icons (update/save/revert) width animation state.
 #[derive(Clone, Copy)]
-struct PresetActionsAnim {
-    was_visible: bool,
-    gen: usize,
-    shown_w: f32,
-    natural_w: f32,
-    animating: bool,
+pub(crate) struct PresetActionsAnim {
+    pub(crate) was_visible: bool,
+    pub(crate) gen: usize,
+    pub(crate) shown_w: f32,
+    pub(crate) natural_w: f32,
+    pub(crate) animating: bool,
 }
 
-fn spawn_preset_actions_animator(
+pub(crate) fn spawn_preset_actions_animator(
     state: Entity<PresetActionsAnim>,
     gen: usize,
     from: f32,
@@ -238,7 +238,7 @@ fn spawn_preset_actions_animator(
     .detach();
 }
 
-fn setting_toggle_row(
+pub(crate) fn setting_toggle_row(
     window: &mut Window,
     cx: &mut Context<CompressoApp>,
     id: &'static str,
@@ -252,7 +252,7 @@ fn setting_toggle_row(
     setting_toggle_row_ex(window, cx, id, label, enabled, disabled, tokens, on_toggle, body, None)
 }
 
-fn setting_toggle_row_ex(
+pub(crate) fn setting_toggle_row_ex(
     window: &mut Window,
     cx: &mut Context<CompressoApp>,
     id: &'static str,
@@ -952,6 +952,35 @@ impl CompressoApp {
                 )
                 .into_any_element()
         };
+
+        let preview_box: AnyElement =
+            if self.watermark_edit_mode
+                && !self.is_compressing
+                && self.compression_output.is_none()
+            {
+                match self.watermark_overlay(tokens, box_w, box_h, cx) {
+                    Some(overlay) => div()
+                        .relative()
+                        .child(preview_box)
+                        .child(overlay)
+                        .into_any_element(),
+                    None => preview_box,
+                }
+            } else {
+                preview_box
+            };
+
+        if self.watermark_drag.is_some() {
+            let app_move = cx.entity().clone();
+            window.on_mouse_event(move |ev: &MouseMoveEvent, _phase, _w, cx| {
+                let pos = (f32::from(ev.position.x), f32::from(ev.position.y));
+                app_move.update(cx, |this, cx| this.watermark_drag_move(pos, cx));
+            });
+            let app_up = cx.entity().clone();
+            window.on_mouse_event(move |_ev: &MouseUpEvent, _phase, _w, cx| {
+                app_up.update(cx, |this, cx| this.watermark_drag_end(cx));
+            });
+        }
 
         if self.crop_drag.is_some() {
             let app_move = cx.entity().clone();
@@ -4331,6 +4360,7 @@ impl CompressoApp {
 
         // ---- Strip Metadata (toggle only; the metadata editor is
         //      being reworked separately, so nothing shows when off) ----
+        let app_wm = app.clone();
         let a_strip = app;
         let strip_section = setting_toggle_row(
             window,
@@ -4350,6 +4380,26 @@ impl CompressoApp {
         );
         sections.push(strip_section);
 
+        // Watermark (Tauri 5.0 parity): after Metadata, single-video
+        // only (needs preview dimensions), faded for audio outputs.
+        if !is_audio_file && media.width.is_some() && media.height.is_some() {
+            sections.push(Divider::horizontal().into_any_element());
+            sections.push(
+                div()
+                    .w_full()
+                    .opacity(video_only_opacity)
+                    .child(self.render_watermark_section(
+                        super::watermark_ui::WatermarkTarget::Video,
+                        tokens,
+                        app_wm,
+                        window,
+                        cx,
+                        is_audio_out,
+                    ))
+                    .into_any_element(),
+            );
+        }
+
         let mut col = div().w_full().flex().flex_col().gap(px(10.0)).pb(px(12.0));
         for section in sections {
             col = col.child(section);
@@ -4357,7 +4407,7 @@ impl CompressoApp {
         col.into_any_element()
     }
 
-    fn render_bottom_action_bar(
+    pub(crate) fn render_bottom_action_bar(
         &self,
         tokens: &ThemeTokens,
         cx: &mut Context<Self>,
@@ -4494,7 +4544,14 @@ impl CompressoApp {
             .full_width()
             .label("Process")
             .on_click(cx.listener(|this, _ev, _w, cx| {
-                this.start_video_compression(cx);
+                if matches!(
+                    this.media.first().map(|m| m.kind),
+                    Some(crate::core::probe::MediaKind::Image)
+                ) {
+                    this.start_image_compression(cx);
+                } else {
+                    this.start_video_compression(cx);
+                }
             }))
             .into_any_element()
     }
@@ -5248,7 +5305,6 @@ impl CompressoApp {
                     .py(px(4.0))
                     .flex()
                     .flex_col()
-                    .child(ModalHeader::new().child("Media Info"))
                     .child(
                         div()
                             .w_full()

@@ -64,6 +64,124 @@ pub struct ExternalSubtitleUi {
     pub file_name: Option<String>,
 }
 
+/// Watermark overlay settings (Tauri `VideoWatermarkConfig`):
+/// shared by the video and image configs. Position/size are
+/// fractions of the output frame.
+#[derive(Debug, Clone)]
+pub struct WatermarkUi {
+    pub image_path: Option<String>,
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub opacity: f64,
+    pub saturation: f64,
+    pub is_dynamic: bool,
+    pub dynamic_mode: String,
+    pub dynamic_interval: f64,
+    pub dynamic_speed: f64,
+    pub dynamic_seed: f64,
+    pub dynamic_start_from_center: bool,
+    pub time_ranges: Option<Vec<crate::core::domain::VideoTrimSegment>>,
+    pub dynamic_bounds: Option<crate::core::domain::WatermarkBounds>,
+}
+
+impl Default for WatermarkUi {
+    fn default() -> Self {
+        Self {
+            image_path: None,
+            x: 0.05,
+            y: 0.05,
+            width: 0.2,
+            opacity: 100.0,
+            saturation: 100.0,
+            is_dynamic: false,
+            dynamic_mode: "randomJump".to_string(),
+            dynamic_interval: 3.0,
+            dynamic_speed: 1.0,
+            dynamic_seed: 1.0,
+            dynamic_start_from_center: true,
+            time_ranges: None,
+            dynamic_bounds: None,
+        }
+    }
+}
+
+impl WatermarkUi {
+    pub fn has_image(&self) -> bool {
+        self.image_path
+            .as_deref()
+            .is_some_and(|p| !p.trim().is_empty())
+    }
+
+    /// Domain conversion mirroring Tauri's `-compression.ts` builder:
+    /// dynamic fields only for video; time ranges only when trimming.
+    pub fn to_domain(
+        &self,
+        allow_dynamic: bool,
+        include_time_ranges: bool,
+    ) -> crate::core::domain::VideoWatermarkConfig {
+        crate::core::domain::VideoWatermarkConfig {
+            image_path: self.image_path.clone().unwrap_or_default(),
+            x: self.x,
+            y: self.y,
+            width: self.width,
+            opacity: self.opacity,
+            saturation: self.saturation,
+            is_dynamic: allow_dynamic && self.is_dynamic,
+            dynamic_mode: if allow_dynamic {
+                Some(if self.dynamic_mode.is_empty() {
+                    "randomJump".to_string()
+                } else {
+                    self.dynamic_mode.clone()
+                })
+            } else {
+                None
+            },
+            dynamic_interval: if allow_dynamic {
+                Some(self.dynamic_interval)
+            } else {
+                None
+            },
+            dynamic_speed: if allow_dynamic {
+                Some(self.dynamic_speed)
+            } else {
+                None
+            },
+            dynamic_seed: if allow_dynamic {
+                Some(self.dynamic_seed)
+            } else {
+                None
+            },
+            dynamic_start_from_center: if allow_dynamic {
+                self.dynamic_start_from_center
+            } else {
+                true
+            },
+            time_ranges: if include_time_ranges {
+                self.time_ranges.as_ref().and_then(|ranges| {
+                    let filtered: Vec<_> = ranges
+                        .iter()
+                        .filter(|r| r.end > r.start)
+                        .cloned()
+                        .collect();
+                    if filtered.is_empty() {
+                        None
+                    } else {
+                        Some(filtered)
+                    }
+                })
+            } else {
+                None
+            },
+            dynamic_bounds: if allow_dynamic && self.is_dynamic {
+                self.dynamic_bounds.clone()
+            } else {
+                None
+            },
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct VideoUiConfig {
     /// `"quality"` or `"targetSize"`
@@ -128,6 +246,8 @@ pub struct VideoUiConfig {
     pub clip_count: u32,
     pub clip_length_secs: f64,
     pub keep_metadata: bool,
+    pub enable_watermark: bool,
+    pub watermark: Option<WatermarkUi>,
     pub dynamic_range: Option<ImageDynamicRangeConfig>,
     pub preset_name: String,
 }
@@ -181,6 +301,8 @@ impl Default for VideoUiConfig {
             clip_count: 2,
             clip_length_secs: 60.0,
             keep_metadata: false,
+            enable_watermark: false,
+            watermark: None,
             dynamic_range: None,
             preset_name: "Standard".to_string(),
         }
@@ -1058,6 +1180,14 @@ impl VideoUiConfig {
             },
         };
 
+        let watermark = if self.enable_watermark && !is_audio {
+            self.watermark
+                .as_ref()
+                .filter(|w| w.has_image())
+                .map(|w| w.to_domain(true, self.enable_trim))
+        } else {
+            None
+        };
         let subtitles_config = if self.enable_subtitles {
             Some(SubtitlesConfig {
                 subtitles: self
@@ -1111,6 +1241,7 @@ impl VideoUiConfig {
             fps,
             video_codec,
             transform_history,
+            watermark,
             strip_metadata: Some(!self.keep_metadata),
             metadata_config: None,
             custom_thumbnail_path: if self.enable_custom_thumbnail {

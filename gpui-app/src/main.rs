@@ -17,6 +17,8 @@
 mod adapter;
 mod app;
 mod bridge;
+#[cfg(target_os = "macos")]
+mod macos;
 mod components;
 pub mod core;
 mod gallery;
