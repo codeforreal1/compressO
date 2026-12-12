@@ -40,7 +40,8 @@ pub fn render_timeline_section(
         cx,
         |_w, _cx| {
             let mut m = TimelineModel::new(45.0);
-            m.waveform_peaks = synthetic_waveform(240);
+            m.waveform_chunk_secs = 45.0;
+            m.set_waveform_chunk(0, synthetic_waveform(240));
             m.clip_markers = vec![15.0, 30.0];
             m.show_trim_track = true;
             m.show_overlay_track = true;

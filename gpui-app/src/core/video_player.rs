@@ -175,7 +175,7 @@ impl VideoPlayerEngine {
             duration_secs,
             has_audio
         );
-        Self {
+        let engine = Self {
             shared: Arc::new(SharedPlayer {
                 path,
                 duration_secs,
@@ -196,7 +196,13 @@ impl VideoPlayerEngine {
                 pending_seek: Mutex::new(None),
                 seek_worker_running: AtomicBool::new(false),
             }),
-        }
+        };
+        // Decode frame 0 up front (paused seek) so the player shows a
+        // sharp preview-resolution frame immediately instead of the
+        // 480px probe poster stretched to the full player size until
+        // playback starts. The poster only covers the brief decode.
+        engine.seek_to(0.0);
+        engine
     }
 
     pub fn path(&self) -> &Path {
@@ -519,13 +525,20 @@ fn run_video_stream(shared: Arc<SharedPlayer>, ffmpeg: PathBuf, gen: u64, start_
                     shared.set_clock(start_secs, true);
                     Instant::now()
                 });
+                // Pace to the frame's target time, sleeping in <=80ms
+                // increments so a pause/seek is still seen promptly.
+                // (Sleeping only once per frame at the 80ms cap raced
+                // low-fps sources — e.g. 2fps — through EOF in ~1s.)
                 let target_elapsed = frame_interval.mul_f64(frame_index as f64);
-                let elapsed = started.elapsed();
-                if target_elapsed > elapsed {
-                    let sleep_dur = target_elapsed - elapsed;
-                    if sleep_dur > Duration::from_millis(2) {
-                        std::thread::sleep(sleep_dur.min(Duration::from_millis(80)));
+                while target_elapsed > started.elapsed() {
+                    if shared.generation.load(Ordering::SeqCst) != gen {
+                        break;
                     }
+                    let remaining = target_elapsed - started.elapsed();
+                    if remaining <= Duration::from_millis(2) {
+                        break;
+                    }
+                    std::thread::sleep(remaining.min(Duration::from_millis(80)));
                 }
                 let ts = (start_secs + frame_index as f64 / shared.preview_fps)
                     .min(shared.duration_secs);
@@ -544,8 +557,13 @@ fn run_video_stream(shared: Arc<SharedPlayer>, ffmpeg: PathBuf, gen: u64, start_
                     log::info!(
                         "[video-player] Reached EOF gen={gen} after {frame_index} frame(s)"
                     );
-                    shared.is_playing.store(false, Ordering::SeqCst);
-                    shared.set_clock(shared.duration_secs, false);
+                    // Keep the wall clock (and is_playing) running to
+                    // duration_secs: the format duration can exceed the
+                    // video stream (audio tail), and native players keep
+                    // showing the last frame until the very end. The
+                    // app poll loop pauses when the clock reaches the
+                    // duration; slamming the clock here made the
+                    // playhead jump straight to the end at EOF.
                     shared.kill_children();
                 }
                 break;

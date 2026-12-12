@@ -3,13 +3,21 @@
 //! Matched 1:1 to `before-real-video.png` (`MediaConfig.tsx` + `video-settings/-index.tsx`).
 //! Timeline player is intentionally omitted for now and will be built separately.
 
+use std::cell::Cell;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::atomic::Ordering;
+use std::sync::Arc;
 
 use gpui_kit::{
-    canvas, div, px, AnyElement, Context, Entity, FontWeight, InteractiveElement, IntoElement,
-    ParentElement, SharedString, StatefulInteractiveElement, Styled,
+    canvas, div, px, AnimationExt, AnyElement, Context, ElementId, Entity, FontWeight,
+    InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement,
+    Styled, Window,
 };
+
+use gpui_kit::prelude::FluentBuilder;
+
+use crate::ui::motion::{anim, PANEL_MS};
 
 use crate::core::paths::{format_bytes, reveal_in_file_manager};
 use crate::core::probe::{format_duration, ProbedMedia};
@@ -20,10 +28,40 @@ use crate::ui::{
     Button, ButtonColor, ButtonSize, ButtonVariant, CompressoIcon, CompressoIconName, Divider,
     GlidingToggle, GlidingToggleOption, Image, ImageFit, ImageRadius, Modal, ModalBody,
     ModalHeader, ModalMotion, Progress, ProgressColor, Select, SelectOption, Slider,
-    SlidingPanels, StepperInput, Switch, TabItem, Tabs, Tooltip,
+    SlidingPanels, Spinner, SpinnerSize, StepperInput, Switch, TabItem, Tabs, Tooltip,
 };
 
 use super::CompressoApp;
+
+/// Middle-truncate a filename to at most `max_chars` chars, keeping
+/// the head and the tail (incl. extension) visible:
+/// `very-long-file-name-…video.mp4`. Full name stays in the tooltip.
+fn middle_truncate(name: &str, max_chars: usize) -> String {
+    let chars: Vec<char> = name.chars().collect();
+    if chars.len() <= max_chars {
+        return name.to_string();
+    }
+    let ext_len = name
+        .rfind('.')
+        .map(|i| name[i..].chars().count())
+        .unwrap_or(0);
+    let tail_len = (max_chars / 2).max(ext_len + 2).min(max_chars - 4);
+    let head_len = max_chars - tail_len - 1;
+    format!(
+        "{}…{}",
+        chars[..head_len].iter().collect::<String>(),
+        chars[chars.len() - tail_len..].iter().collect::<String>()
+    )
+}
+
+/// Media Info modal height-animation state (SlidingPanels pattern):
+/// per-tab measured heights + generation bumped on tab switch.
+struct InfoAnimState {
+    last_idx: usize,
+    from_h: f32,
+    gen: usize,
+    heights: Vec<Rc<Cell<f32>>>,
+}
 
 fn setting_toggle_row(
     id: &'static str,
@@ -61,6 +99,7 @@ impl CompressoApp {
         media: &ProbedMedia,
         tokens: &ThemeTokens,
         viewport: (f32, f32),
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let fg = tokens.foreground();
@@ -146,33 +185,40 @@ impl CompressoApp {
         } else {
             format!("{fps_text} fps")
         };
+        // Small screens: hide filename + details entirely — only the
+        // close (✕), folder and info icons remain on the left (the
+        // right-side buttons are unaffected). The header needs
+        // ~1150px of window width to fit filename + all details.
+        let show_details = viewport.0 >= 1150.0;
         let header_meta = div()
             .flex()
             .flex_row()
             .items_center()
             .gap(px(10.0))
             .ml(px(2.0))
-            .child(div().h(px(16.0)).child(Divider::vertical()))
-            .child(meta_value("vid-meta-size-tip", "Size", size_text, size_col))
-            .child(div().h(px(16.0)).child(Divider::vertical()))
-            .child(meta_value(
-                "vid-meta-ext-tip",
-                "Extension",
-                media.extension.clone(),
-                None,
-            ))
-            .child(div().h(px(16.0)).child(Divider::vertical()))
-            .child(meta_value("vid-meta-duration-tip", "Duration", dur_text, None))
-            .child(div().h(px(16.0)).child(Divider::vertical()))
-            .child(meta_value(
-                "vid-meta-dimensions-tip",
-                "Dimensions",
-                dims_text,
-                None,
-            ))
-            .child(div().h(px(16.0)).child(Divider::vertical()))
-            .child(meta_value("vid-meta-fps-tip", "FPS", fps_value, None))
-            .child(div().h(px(16.0)).child(Divider::vertical()))
+            .when(show_details, |d| {
+                d.child(div().h(px(16.0)).child(Divider::vertical()))
+                    .child(meta_value("vid-meta-size-tip", "Size", size_text, size_col))
+                    .child(div().h(px(16.0)).child(Divider::vertical()))
+                    .child(meta_value(
+                        "vid-meta-ext-tip",
+                        "Extension",
+                        media.extension.clone(),
+                        None,
+                    ))
+                    .child(div().h(px(16.0)).child(Divider::vertical()))
+                    .child(meta_value("vid-meta-duration-tip", "Duration", dur_text, None))
+                    .child(div().h(px(16.0)).child(Divider::vertical()))
+                    .child(meta_value(
+                        "vid-meta-dimensions-tip",
+                        "Dimensions",
+                        dims_text,
+                        None,
+                    ))
+                    .child(div().h(px(16.0)).child(Divider::vertical()))
+                    .child(meta_value("vid-meta-fps-tip", "FPS", fps_value, None))
+                    .child(div().h(px(16.0)).child(Divider::vertical()))
+            })
             // Folder + info icon buttons grouped tight (small gap).
             .child(
                 div()
@@ -212,8 +258,7 @@ impl CompressoApp {
                                         .color(muted),
                                 )
                                 .on_click(cx.listener(|this, _ev, _w, cx| {
-                                    this.show_full_info = true;
-                                    cx.notify();
+                                    this.open_full_info(cx);
                                 })),
                         ),
                     ),
@@ -254,19 +299,21 @@ impl CompressoApp {
                                 })),
                         ),
                     )
-                    .child(
-                        Tooltip::new(
-                            "vid-filename-tip",
-                            format!("File Name: {}", media.file_name),
-                            div()
-                                .text_size(px(12.5))
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(fg)
-                                .max_w(px(260.0))
-                                .overflow_hidden()
-                                .child(media.file_name.clone()),
-                        ),
-                    )
+                    .when(show_details, |d| {
+                        d.child(
+                            Tooltip::new(
+                                "vid-filename-tip",
+                                format!("File Name: {}", media.file_name),
+                                div()
+                                    .text_size(px(12.5))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(fg)
+                                    .max_w(px(260.0))
+                                    .overflow_hidden()
+                                    .child(middle_truncate(&media.file_name, 32)),
+                            ),
+                        )
+                    })
                     .child(header_meta),
             )
             .child(
@@ -325,13 +372,13 @@ impl CompressoApp {
                 })
                 .into_any_element()
         } else if let Some(ref thumb) = media.thumbnail_path {
+            // No container border here either: the Image's own rounded
+            // clip is the single arc (a border inset arc doubles it).
             div()
                 .w(px(box_w))
                 .h(px(box_h))
                 .rounded(px(12.0))
                 .overflow_hidden()
-                .border_1()
-                .border_color(panel_border)
                 .child(
                     Image::file(thumb.clone())
                         .w(box_w)
@@ -546,7 +593,7 @@ impl CompressoApp {
             .child(right_panel);
 
         if self.show_full_info {
-            layout = layout.child(self.render_full_info_modal(media, tokens, app));
+            layout = layout.child(self.render_full_info_modal(media, tokens, app, window, cx));
         }
 
         layout.into_any_element()
@@ -1354,93 +1401,663 @@ impl CompressoApp {
             .into_any_element()
     }
 
-    fn render_full_info_modal(
+    /// One tab's content column (sections joined with spacing), built
+    /// from already-fetched ffprobe data. Mirrors Tauri's per-tab
+    /// displays in VideoInfo.tsx (Container/Video/Audio/Subtitles/
+    /// Chapters/Metadata), field order included.
+    fn info_tab_content(
         &self,
         media: &ProbedMedia,
         tokens: &ThemeTokens,
-        app: Entity<CompressoApp>,
+        tab: &str,
     ) -> AnyElement {
         let fg = tokens.foreground();
         let muted = tokens.muted_foreground();
+        let primary = tokens.primary();
 
-        let info_row = |k: &'static str, v: String| {
+        let info_row = |k: &str, v: String| {
             div()
                 .w_full()
-                .py(px(6.0))
+                .py(px(9.0))
                 .flex()
                 .flex_row()
                 .justify_between()
                 .gap(px(12.0))
-                .child(div().text_size(px(12.5)).text_color(muted).child(k))
+                .child(div().text_size(px(12.5)).text_color(muted).child(k.to_string()))
                 .child(
                     div()
                         .text_size(px(12.5))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(fg)
+                        .max_w(px(340.0))
+                        .overflow_hidden()
                         .child(v),
                 )
         };
 
-        let body = div()
+        let rows_col = |items: Vec<(String, String)>| {
+            let mut col = div().w_full().flex().flex_col();
+            for (i, (k, v)) in items.into_iter().enumerate() {
+                if i > 0 {
+                    col = col.child(Divider::horizontal());
+                }
+                col = col.child(info_row(&k, v));
+            }
+            col.into_any_element()
+        };
+
+        let start_case = |k: &str| -> String {
+            k.split(|c| c == '_' || c == '-')
+                .filter(|w| !w.is_empty())
+                .map(|w| {
+                    let mut cs = w.chars();
+                    match cs.next() {
+                        Some(f) => f.to_uppercase().collect::<String>() + cs.as_str(),
+                        None => String::new(),
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+
+        let empty_state = |text: String| {
+            div()
+                .w_full()
+                .py(px(36.0))
+                .flex()
+                .justify_center()
+                .child(div().text_size(px(12.5)).text_color(muted).child(text))
+                .into_any_element()
+        };
+        let heading = |text: String| {
+            div()
+                .text_size(px(15.0))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(primary)
+                .child(text)
+                .into_any_element()
+        };
+
+        let mut sections: Vec<AnyElement> = Vec::new();
+        match tab {
+            "video" => {
+                if self.info_video_streams.is_empty() {
+                    sections.push(empty_state("No video streams found".to_string()));
+                }
+                let n = self.info_video_streams.len();
+                for (i, s) in self.info_video_streams.iter().enumerate() {
+                    sections.push(heading(format!(
+                        "{}{}",
+                        t_or("mediaInfo.videoStream", "Video Stream"),
+                        if n > 1 { format!(" {}", i + 1) } else { String::new() }
+                    )));
+                    let mut items: Vec<(String, String)> = Vec::new();
+                    items.push((
+                        "Codec".to_string(),
+                        format!(
+                            "{} ({})",
+                            s.codec,
+                            if s.codec_long_name.is_empty() {
+                                "Not Available"
+                            } else {
+                                &s.codec_long_name
+                            }
+                        ),
+                    ));
+                    if !s.profile.is_empty() {
+                        items.push(("Profile".to_string(), s.profile.clone()));
+                    }
+                    items.push((
+                        "Width".to_string(),
+                        if s.width > 0 { format!("{}px", s.width) } else { "—".to_string() },
+                    ));
+                    items.push((
+                        "Height".to_string(),
+                        if s.height > 0 { format!("{}px", s.height) } else { "—".to_string() },
+                    ));
+                    if s.coded_width > 0
+                        && s.coded_height > 0
+                        && (s.coded_width != s.width || s.coded_height != s.height)
+                    {
+                        items.push(("Coded Width".to_string(), format!("{}px", s.coded_width)));
+                        items.push(("Coded Height".to_string(), format!("{}px", s.coded_height)));
+                    }
+                    if !s.r_frame_rate.is_empty() {
+                        items.push(("Frame Rate".to_string(), s.r_frame_rate.clone()));
+                    }
+                    if !s.avg_frame_rate.is_empty() {
+                        items.push(("Avg Frame Rate".to_string(), s.avg_frame_rate.clone()));
+                    }
+                    if !s.pix_fmt.is_empty() {
+                        items.push(("Pixel Format".to_string(), s.pix_fmt.clone()));
+                    }
+                    if let Some(v) = &s.color_space {
+                        items.push(("Color Space".to_string(), v.clone()));
+                    }
+                    if let Some(v) = &s.color_range {
+                        items.push(("Color Range".to_string(), v.clone()));
+                    }
+                    if let Some(v) = &s.color_primaries {
+                        items.push(("Color Primaries".to_string(), v.clone()));
+                    }
+                    if let Some(v) = &s.color_transfer {
+                        items.push(("Color Transfer".to_string(), v.clone()));
+                    }
+                    if let Some(v) = &s.chroma_location {
+                        items.push(("Chroma Location".to_string(), v.clone()));
+                    }
+                    if let Some(v) = &s.bit_rate {
+                        items.push(("Bitrate".to_string(), v.clone()));
+                    }
+                    if let Some(v) = &s.duration {
+                        let shown = v
+                            .parse::<f64>()
+                            .map(format_duration)
+                            .unwrap_or_else(|_| v.clone());
+                        items.push(("Duration".to_string(), shown));
+                    }
+                    if let Some(v) = &s.nb_frames {
+                        items.push(("Total Frames".to_string(), v.clone()));
+                    }
+                    if let Some(v) = s.refs {
+                        items.push(("Reference Frames".to_string(), v.to_string()));
+                    }
+                    if let Some(v) = s.gop_size {
+                        items.push(("GOP Size".to_string(), v.to_string()));
+                    }
+                    if let Some(v) = s.level {
+                        items.push(("Codec Level".to_string(), v.to_string()));
+                    }
+                    if !s.field_order.is_empty() && s.field_order != "progressive" {
+                        items.push(("Field Order".to_string(), s.field_order.clone()));
+                    }
+                    if !s.time_base.is_empty() && s.time_base != "0/0" {
+                        items.push(("Time Base".to_string(), s.time_base.clone()));
+                    }
+                    if let Some(r) = s.rotation {
+                        if r != 0.0 {
+                            items.push(("Rotation".to_string(), format!("{r}°")));
+                        }
+                    }
+                    sections.push(rows_col(items));
+                }
+            }
+            "audio" => {
+                if self.info_audio_streams.is_empty() {
+                    sections.push(empty_state("No audio streams found".to_string()));
+                }
+                let n = self.info_audio_streams.len();
+                for (i, s) in self.info_audio_streams.iter().enumerate() {
+                    sections.push(heading(format!(
+                        "{}{}",
+                        t_or("mediaInfo.audioStream", "Audio Stream"),
+                        if n > 1 { format!(" {}", i + 1) } else { String::new() }
+                    )));
+                    let mut items: Vec<(String, String)> = Vec::new();
+                    items.push((
+                        "Codec".to_string(),
+                        format!(
+                            "{} / {}",
+                            if s.codec.is_empty() {
+                                "Not Available".to_string()
+                            } else {
+                                s.codec.to_uppercase()
+                            },
+                            if s.codec_long_name.is_empty() {
+                                "Not Available"
+                            } else {
+                                &s.codec_long_name
+                            }
+                        ),
+                    ));
+                    if let Some(v) = &s.profile {
+                        items.push(("Profile".to_string(), v.clone()));
+                    }
+                    items.push((
+                        "Channels".to_string(),
+                        if s.channels.is_empty() { "—".to_string() } else { s.channels.clone() },
+                    ));
+                    if !s.channel_layout.is_empty() {
+                        items.push(("Channel Layout".to_string(), s.channel_layout.clone()));
+                    }
+                    if !s.sample_rate.is_empty() {
+                        items.push(("Sample Rate".to_string(), format!("{} Hz", s.sample_rate)));
+                    }
+                    if let Some(v) = &s.sample_fmt {
+                        items.push(("Sample Format".to_string(), v.clone()));
+                    }
+                    if let Some(v) = s.bits_per_sample {
+                        items.push(("Bits Per Sample".to_string(), v.to_string()));
+                    }
+                    if let Some(v) = &s.bit_rate {
+                        let shown = v
+                            .parse::<u64>()
+                            .map(|b| format!("{} kbps", b / 1000))
+                            .unwrap_or_else(|_| v.clone());
+                        items.push(("Bitrate".to_string(), shown));
+                    }
+                    if let Some(v) = &s.duration {
+                        let shown = v
+                            .parse::<f64>()
+                            .map(format_duration)
+                            .unwrap_or_else(|_| v.clone());
+                        items.push(("Duration".to_string(), shown));
+                    }
+                    if let Some(v) = &s.language {
+                        items.push(("Language".to_string(), v.clone()));
+                    }
+                    if let Some(tags) = &s.tags {
+                        if !tags.is_empty() {
+                            items.push(("Metadata Tags".to_string(), " ".to_string()));
+                            for (k, v) in tags {
+                                items.push((start_case(k), v.clone()));
+                            }
+                        }
+                    }
+                    sections.push(rows_col(items));
+                }
+            }
+            "subtitles" => {
+                if self.info_subtitle_streams.is_empty() {
+                    sections.push(empty_state("No subtitle streams found".to_string()));
+                }
+                let n = self.info_subtitle_streams.len();
+                for (i, s) in self.info_subtitle_streams.iter().enumerate() {
+                    sections.push(heading(format!(
+                        "{}{}",
+                        t_or("mediaInfo.subtitleStream", "Subtitle Stream"),
+                        if n > 1 { format!(" {}", i + 1) } else { String::new() }
+                    )));
+                    let mut items: Vec<(String, String)> = Vec::new();
+                    items.push((
+                        "Codec".to_string(),
+                        format!("{} ({})", s.codec, s.codec_long_name),
+                    ));
+                    if let Some(v) = &s.language {
+                        items.push(("Language".to_string(), v.clone()));
+                    }
+                    if let Some(v) = &s.title {
+                        items.push(("Title".to_string(), v.clone()));
+                    }
+                    let d = &s.disposition;
+                    let mut flags: Vec<&str> = Vec::new();
+                    if d.default {
+                        flags.push("Default");
+                    }
+                    if d.forced {
+                        flags.push("Forced");
+                    }
+                    if d.attached_pic {
+                        flags.push("Attached Picture");
+                    }
+                    if d.comment {
+                        flags.push("Comment");
+                    }
+                    if d.karaoke {
+                        flags.push("Karaoke");
+                    }
+                    if d.lyrics {
+                        flags.push("Lyrics");
+                    }
+                    if !flags.is_empty() {
+                        items.push(("Disposition".to_string(), flags.join(", ")));
+                    }
+                    sections.push(rows_col(items));
+                }
+            }
+            "chapters" => {
+                if self.info_chapters.is_empty() {
+                    sections.push(empty_state("No chapters found".to_string()));
+                }
+                for (i, ch) in self.info_chapters.iter().enumerate() {
+                    let mut head = div()
+                        .w_full()
+                        .flex()
+                        .flex_row()
+                        .items_baseline()
+                        .justify_between()
+                        .gap(px(12.0))
+                        .child(heading(format!(
+                            "{} {}",
+                            t_or("mediaInfo.chapter", "Chapter"),
+                            format!(
+                                "{}{}",
+                                i + 1,
+                                if ch.id != 0 {
+                                    format!(" (#{})", ch.id)
+                                } else {
+                                    String::new()
+                                }
+                            )
+                        )));
+                    if let Some(title) = &ch.title {
+                        head = head.child(
+                            div()
+                                .text_size(px(12.5))
+                                .text_color(muted)
+                                .max_w(px(260.0))
+                                .overflow_hidden()
+                                .child(title.clone()),
+                        );
+                    }
+                    sections.push(head.into_any_element());
+                    let mut items: Vec<(String, String)> = Vec::new();
+                    items.push(("Start".to_string(), format!("{:.2}s", ch.start)));
+                    items.push(("End".to_string(), format!("{:.2}s", ch.end)));
+                    items.push((
+                        "Duration".to_string(),
+                        format_duration(ch.end - ch.start),
+                    ));
+                    if !ch.time_base.is_empty() && ch.time_base != "0/0" {
+                        items.push(("Time Base".to_string(), ch.time_base.clone()));
+                    }
+                    sections.push(rows_col(items));
+                }
+            }
+            "metadata" => {
+                let tags: Vec<(String, String)> = self
+                    .info_container
+                    .as_ref()
+                    .and_then(|c| c.tags.clone())
+                    .unwrap_or_default();
+                if tags.is_empty() {
+                    sections.push(empty_state("No metadata found".to_string()));
+                } else {
+                    let items: Vec<(String, String)> = tags
+                        .into_iter()
+                        .map(|(k, v)| (start_case(&k), v))
+                        .collect();
+                    sections.push(rows_col(items));
+                }
+            }
+            _ => {
+                // Container tab (default). Falls back to the probed
+                // basics until/if container ffprobe data is unavailable.
+                if let Some(info) = &self.info_container {
+                    let mut items: Vec<(String, String)> = Vec::new();
+                    if !info.filename.is_empty() {
+                        items.push(("Full Path".to_string(), info.filename.clone()));
+                    }
+                    if !info.format_name.is_empty() {
+                        items.push(("Format Name".to_string(), info.format_name.clone()));
+                    }
+                    if !info.format_long_name.is_empty() {
+                        items.push(("Format".to_string(), info.format_long_name.clone()));
+                    }
+                    if let Some(d) = info.duration {
+                        items.push(("Duration".to_string(), format_duration(d)));
+                    }
+                    if info.size > 0 {
+                        items.push(("Size".to_string(), format_bytes(info.size)));
+                    }
+                    if let Some(br) = info.bit_rate {
+                        items.push(("Bitrate".to_string(), format!("{} kbps", br / 1000)));
+                    }
+                    if info.nb_streams > 0 {
+                        items.push(("Total Streams".to_string(), info.nb_streams.to_string()));
+                    }
+                    sections.push(rows_col(items));
+                } else {
+                    sections.push(rows_col(vec![
+                        ("File name".to_string(), media.file_name.clone()),
+                        (
+                            "Path".to_string(),
+                            media.path.to_string_lossy().to_string(),
+                        ),
+                        ("Size".to_string(), format_bytes(media.size_bytes)),
+                        (
+                            "Dimensions".to_string(),
+                            match (media.width, media.height) {
+                                (Some(w), Some(h)) => format!("{w} × {h}"),
+                                _ => "Unknown".to_string(),
+                            },
+                        ),
+                        (
+                            "Duration".to_string(),
+                            media
+                                .duration_secs
+                                .map(format_duration)
+                                .unwrap_or_else(|| "Unknown".to_string()),
+                        ),
+                        (
+                            "Frame rate".to_string(),
+                            media
+                                .fps
+                                .map(|f| format!("{f:.2} fps"))
+                                .unwrap_or_else(|| "Unknown".to_string()),
+                        ),
+                        (
+                            "Video codec".to_string(),
+                            media
+                                .video_codec
+                                .clone()
+                                .unwrap_or_else(|| "None".to_string()),
+                        ),
+                        (
+                            "Audio codec".to_string(),
+                            media
+                                .audio_codec
+                                .clone()
+                                .unwrap_or_else(|| "None".to_string()),
+                        ),
+                        (
+                            "Bitrate".to_string(),
+                            media
+                                .bitrate_bps
+                                .map(|b| format!("{} kbps", b / 1000))
+                                .unwrap_or_else(|| "Unknown".to_string()),
+                        ),
+                    ]));
+                }
+            }
+        }
+
+        let mut col = div().w_full().flex().flex_col().gap(px(18.0));
+        for section in sections {
+            col = col.child(section);
+        }
+        col.into_any_element()
+    }
+
+    fn render_full_info_modal(
+        &self,
+        media: &ProbedMedia,
+        tokens: &ThemeTokens,
+        app: Entity<CompressoApp>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let fg = tokens.foreground();
+        let muted = tokens.muted_foreground();
+
+        const INFO_TABS: [&str; 6] =
+            ["container", "video", "audio", "subtitles", "chapters", "metadata"];
+        let tab = self.info_tab.to_string();
+        let idx = INFO_TABS.iter().position(|t| *t == tab).unwrap_or(0);
+
+        // Height-animation state (SlidingPanels pattern): per-tab
+        // measured heights + a generation counter bumped on tab switch
+        // so the body height tweens instead of jumping.
+        let state_id = ElementId::NamedChild(
+            Arc::new(ElementId::Name("vid-full-info-modal".into())),
+            "info-anim-state".into(),
+        );
+        let state = window.use_keyed_state(state_id, cx, |_w, _cx| InfoAnimState {
+            last_idx: idx,
+            from_h: 0.0,
+            gen: 0,
+            heights: (0..INFO_TABS.len()).map(|_| Rc::new(Cell::new(0.0))).collect(),
+        });
+        let (from_h, gen, heights) = state.update(cx, |st, _cx| {
+            while st.heights.len() < INFO_TABS.len() {
+                st.heights.push(Rc::new(Cell::new(0.0)));
+            }
+            if st.last_idx != idx {
+                st.from_h = st.heights.get(st.last_idx).map(|c| c.get()).unwrap_or(0.0);
+                st.last_idx = idx;
+                st.gen = st.gen.wrapping_add(1);
+            }
+            (st.from_h, st.gen, st.heights.clone())
+        });
+
+        // Wrap a panel with a canvas measurer recording its height.
+        let measured = |panel: AnyElement, panel_idx: usize| {
+            let h_cell = heights[panel_idx].clone();
+            div()
+                .relative()
+                .w_full()
+                .child(panel)
+                .child(
+                    canvas(
+                        move |bounds, _w, _cx| {
+                            let h = f32::from(bounds.size.height);
+                            if h > 1.0 {
+                                h_cell.set(h);
+                            }
+                        },
+                        |_b, (), _w, _cx| {},
+                    )
+                    .absolute()
+                    .inset_0(),
+                )
+                .into_any_element()
+        };
+
+        let active_content: AnyElement = if self.info_loading {
+            div()
+                .w_full()
+                .py(px(36.0))
+                .flex()
+                .justify_center()
+                .child(Spinner::new("vid-info-spinner").size(SpinnerSize::Sm))
+                .into_any_element()
+        } else if let Some(err) = &self.info_error {
+            div()
+                .w_full()
+                .py(px(36.0))
+                .flex()
+                .justify_center()
+                .child(
+                    div()
+                        .text_size(px(12.5))
+                        .text_color(muted)
+                        .child(err.clone()),
+                )
+                .into_any_element()
+        } else {
+            self.info_tab_content(media, tokens, &tab)
+        };
+        let active_el = measured(active_content, idx);
+
+        // Pre-measure ALL inactive tabs off-canvas so their heights
+        // are known before the first switch (SlidingPanels pattern);
+        // unfetched tabs re-measure automatically once their
+        // prefetched data lands and this view re-renders.
+        let mut hidden_measurers: Vec<AnyElement> = Vec::new();
+        for (i, t) in INFO_TABS.iter().enumerate() {
+            if i == idx {
+                continue;
+            }
+            hidden_measurers.push(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left(px(10000.0))
+                    .w_full()
+                    .opacity(0.0)
+                    .child(measured(self.info_tab_content(media, tokens, t), i))
+                    .into_any_element(),
+            );
+        }
+
+        let animated_body: AnyElement = if gen > 0 {
+            let h_target_cell = heights[idx].clone();
+            let fade_child = div()
+                .w_full()
+                .child(active_el)
+                .with_animation(
+                    ElementId::NamedChild(
+                        Arc::new(ElementId::Name("vid-full-info-modal".into())),
+                        format!("info-panel-x-{gen}").into(),
+                    ),
+                    anim(PANEL_MS),
+                    move |el, delta| el.opacity(delta),
+                );
+            div()
+                .relative()
+                .w_full()
+                .overflow_hidden()
+                .child(fade_child)
+                .children(hidden_measurers)
+                .with_animation(
+                    ElementId::NamedChild(
+                        Arc::new(ElementId::Name("vid-full-info-modal".into())),
+                        format!("info-panel-{gen}").into(),
+                    ),
+                    anim(PANEL_MS),
+                    move |el, delta| {
+                        // Hold at from_h until the target panel has
+                        // been measured (first switch to a tab whose
+                        // pre-measure raced its data arrival) instead
+                        // of jumping to natural height for a frame.
+                        let measured = h_target_cell.get();
+                        let live_to = if measured > 1.0 {
+                            measured.min(420.0)
+                        } else {
+                            from_h
+                        };
+                        if from_h > 1.0 && delta < 0.999 {
+                            let h = from_h + (live_to - from_h) * delta;
+                            el.h(px(h))
+                        } else {
+                            el
+                        }
+                    },
+                )
+                .into_any_element()
+        } else {
+            div()
+                .relative()
+                .w_full()
+                .overflow_hidden()
+                .child(active_el)
+                .children(hidden_measurers)
+                .into_any_element()
+        };
+
+        let body: AnyElement = div()
+            .id("vid-info-scroll")
             .w_full()
-            .flex()
-            .flex_col()
-            .child(info_row("File name", media.file_name.clone()))
-            .child(Divider::horizontal())
-            .child(info_row("Path", media.path.to_string_lossy().to_string()))
-            .child(Divider::horizontal())
-            .child(info_row("Size", format_bytes(media.size_bytes)))
-            .child(Divider::horizontal())
-            .child(info_row(
-                "Dimensions",
-                match (media.width, media.height) {
-                    (Some(w), Some(h)) => format!("{w} × {h}"),
-                    _ => "Unknown".to_string(),
-                },
-            ))
-            .child(Divider::horizontal())
-            .child(info_row(
-                "Duration",
-                media
-                    .duration_secs
-                    .map(format_duration)
-                    .unwrap_or_else(|| "Unknown".to_string()),
-            ))
-            .child(Divider::horizontal())
-            .child(info_row(
-                "Frame rate",
-                media
-                    .fps
-                    .map(|f| format!("{f:.2} fps"))
-                    .unwrap_or_else(|| "Unknown".to_string()),
-            ))
-            .child(Divider::horizontal())
-            .child(info_row(
-                "Video codec",
-                media
-                    .video_codec
-                    .clone()
-                    .unwrap_or_else(|| "None".to_string()),
-            ))
-            .child(Divider::horizontal())
-            .child(info_row(
-                "Audio codec",
-                media
-                    .audio_codec
-                    .clone()
-                    .unwrap_or_else(|| "None".to_string()),
-            ))
-            .child(Divider::horizontal())
-            .child(info_row(
-                "Bitrate",
-                media
-                    .bitrate_bps
-                    .map(|b| format!("{} kbps", b / 1000))
-                    .unwrap_or_else(|| "Unknown".to_string()),
-            ));
+            .max_h(px(420.0))
+            .overflow_y_scroll()
+            .child(animated_body)
+            .into_any_element();
+
+        let app_for_info_tabs = cx.entity().clone();
+        let tabs = Tabs::new(
+            "vid-info-tabs",
+            vec![
+                TabItem::new("container", t_or("mediaInfo.tabs.container", "Container")),
+                TabItem::new("video", t_or("mediaInfo.tabs.video", "Video")),
+                TabItem::new("audio", t_or("mediaInfo.tabs.audio", "Audio")),
+                TabItem::new(
+                    "subtitles",
+                    t_or("mediaInfo.tabs.subtitles", "Subtitles"),
+                ),
+                TabItem::new("chapters", t_or("mediaInfo.tabs.chapters", "Chapters")),
+                TabItem::new("metadata", t_or("mediaInfo.tabs.metadata", "Metadata")),
+            ],
+        )
+        .selected_key(self.info_tab.clone())
+        .on_change(move |key: SharedString, _w, cx| {
+            app_for_info_tabs.update(cx, |this, cx| {
+                this.info_tab = key;
+                this.fetch_info_tab(cx);
+            });
+        });
 
         Modal::new("vid-full-info-modal", true)
-            .max_width(480.0)
+            .max_width(560.0)
             .motion(ModalMotion::ZoomIn)
             .on_close(move |_w, cx| {
                 app.update(cx, |this, cx| {
@@ -1451,9 +2068,19 @@ impl CompressoApp {
             .child(
                 div()
                     .w_full()
+                    .px(px(6.0))
+                    .py(px(4.0))
                     .flex()
                     .flex_col()
                     .child(ModalHeader::new().child("Media Info"))
+                    .child(
+                        div()
+                            .w_full()
+                            .flex()
+                            .justify_center()
+                            .mt(px(14.0))
+                            .child(tabs),
+                    )
                     .child(ModalBody::new().child(body)),
             )
             .into_any_element()

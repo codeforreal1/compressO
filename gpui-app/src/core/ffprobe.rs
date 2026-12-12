@@ -460,10 +460,16 @@ impl FFPROBE {
             .and_then(|b| b.as_str())
             .and_then(|b| b.parse::<u64>().ok());
 
+        // ffprobe emits nb_streams as a JSON number on some builds and
+        // a string on others; accept both (string-only parse hid the
+        // Total Streams row in Media Info on macOS-bundled ffprobe).
         let nb_streams = format
             .get("nb_streams")
-            .and_then(|n| n.as_str())
-            .and_then(|n| n.parse::<u32>().ok())
+            .and_then(|n| {
+                n.as_str()
+                    .and_then(|s| s.parse::<u32>().ok())
+                    .or_else(|| n.as_u64().map(|v| v as u32))
+            })
             .unwrap_or(0);
 
         let tags = if let Some(tags_obj) = format.get("tags") {

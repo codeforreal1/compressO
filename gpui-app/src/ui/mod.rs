@@ -39,6 +39,7 @@ pub mod tabs;
 pub mod textarea;
 pub mod theme_switcher;
 pub mod timeline;
+pub mod time_scrubber;
 pub mod timeline_model;
 pub mod toast;
 pub mod toggle_section;
@@ -112,6 +113,7 @@ pub use textarea::TextArea;
 pub use theme_switcher::{ThemePreference, ThemeSwitcher};
 #[allow(unused_imports)]
 pub use timeline::VideoTimeline;
+pub use time_scrubber::TimeScrubber;
 #[allow(unused_imports)]
 pub use timeline_model::{
     format_timecode, OverlayRange, TimelineDrag, TimelineModel, TimelineSelection, TrimSegment,

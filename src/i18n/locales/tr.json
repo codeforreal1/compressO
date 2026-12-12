@@ -1010,6 +1010,7 @@
     "splitAtCursor": "İmleç konumundan bölmek için <key>C</key> tuşuna basın",
     "add": "Yeni bir parça eklemek için boş bir alana çift tıklayın",
     "delete": "Bir parçayı silmek için seçip <key>Delete</key> tuşuna basın",
+    "jumpTo": "Şuraya git",
     "hideInstructions": "Talimatları Gizle"
   },
   "audio": {
@@ -1060,7 +1061,8 @@
   },
   "player": {
     "play": "Oynat",
-    "pause": "Duraklat"
+    "pause": "Duraklat",
+    "scrubber": "Zamanı kaydır"
   },
   "update": {
     "installed": "Güncelleme yüklendi. Yeni sürümü kullanmak için uygulamayı yeniden başlatın.",

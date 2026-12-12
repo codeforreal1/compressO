@@ -1010,6 +1010,7 @@
     "splitAtCursor": "按 <key>C</key> 在游標處分割",
     "add": "按兩下空白區域以加入新片段",
     "delete": "選擇片段後按 <key>Delete</key> 刪除",
+    "jumpTo": "跳轉至",
     "hideInstructions": "隱藏說明"
   },
   "audio": {
@@ -1060,7 +1061,8 @@
   },
   "player": {
     "play": "播放",
-    "pause": "暫停"
+    "pause": "暫停",
+    "scrubber": "拖曳時間"
   },
   "update": {
     "installed": "更新已安裝。請重新啟動 App 以使用新版本。",

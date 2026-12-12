@@ -1010,6 +1010,7 @@
     "splitAtCursor": "Tekan <key>C</key> untuk membagi di posisi kursor",
     "add": "Klik dua kali pada area kosong untuk menambahkan trek baru",
     "delete": "Pilih trek lalu tekan <key>Delete</key> untuk menghapusnya",
+    "jumpTo": "Lompat ke",
     "hideInstructions": "Sembunyikan Petunjuk"
   },
   "audio": {
@@ -1060,7 +1061,8 @@
   },
   "player": {
     "play": "Putar",
-    "pause": "Jeda"
+    "pause": "Jeda",
+    "scrubber": "Geser waktu"
   },
   "update": {
     "installed": "Pembaruan berhasil dipasang. Mulai ulang aplikasi untuk menggunakan versi baru.",

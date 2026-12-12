@@ -56,6 +56,7 @@ define_icons! {
     Document => "document.svg",
     Download => "download.svg",
     DragAndDrop => "drag-and-drop.svg",
+    DragHorizontal => "drag-horizontal.svg",
     Dropzone => "dropzone.svg",
     Error => "error.svg",
     Expand => "expand.svg",

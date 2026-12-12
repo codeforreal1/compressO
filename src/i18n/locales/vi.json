@@ -1010,6 +1010,7 @@
     "splitAtCursor": "Nhấn <key>C</key> để chia tại vị trí con trỏ",
     "add": "Nhấp đúp vào vùng trống để thêm đoạn mới",
     "delete": "Chọn đoạn rồi nhấn <key>Delete</key> để xóa",
+    "jumpTo": "Chuyển đến",
     "hideInstructions": "Ẩn hướng dẫn"
   },
   "audio": {
@@ -1060,7 +1061,8 @@
   },
   "player": {
     "play": "Phát",
-    "pause": "Tạm dừng"
+    "pause": "Tạm dừng",
+    "scrubber": "Kéo thời gian"
   },
   "update": {
     "installed": "Đã cài đặt bản cập nhật. Khởi động lại ứng dụng để sử dụng phiên bản mới.",

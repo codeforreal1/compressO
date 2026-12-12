@@ -553,7 +553,19 @@ impl RenderOnce for Button {
             .cursor_default();
 
         if is_icon_only {
-            btn = btn.w(px(height)).min_w(px(height)).px(px(0.0));
+            // Icon-only boxes are tighter than the labeled-button
+            // heights (Tauri icon buttons sit in small square boxes);
+            // sized independently so icon rows don't sprawl.
+            let icon_box = match self.size {
+                ButtonSize::Xs => 24.0,
+                ButtonSize::Sm => 28.0,
+                ButtonSize::Md => 32.0,
+            };
+            btn = btn
+                .w(px(icon_box))
+                .min_w(px(icon_box))
+                .h(px(icon_box))
+                .px(px(0.0));
         } else if full_width {
             btn = btn.w_full().px(px(pad_x)).gap(px(8.0));
         } else {

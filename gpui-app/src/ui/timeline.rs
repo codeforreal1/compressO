@@ -3,7 +3,7 @@
 //! watermark / timed overlay ranges.
 //!
 //! Upgrades over Tauri's `@xzdarcy/react-timeline-editor`:
-//! - Cursor-anchored zoom (`1x`–`20x`) + two-finger horizontal pan + Fit-to-View.
+//! - Fixed fit-to-width view (no zoom/pan, like the Tauri timeline).
 //! - Window-level drag capture so dragging playhead, trim handles, or watermark ranges
 //!   never drops when the pointer leaves the track.
 //! - Magnetic snapping to playhead, segment edges, overlay edges, and clip markers with a
@@ -27,18 +27,25 @@ use super::glass::glass_border;
 use super::icons::CompressoIconName;
 use super::popover::Popover;
 use super::shortcut_hint::ShortcutHint;
+use super::time_scrubber::TimeScrubber;
 use super::timeline_model::{
     format_timecode, TimelineDrag, TimelineModel, TimelineSelection,
 };
 use super::tokens::{rgb, rgba, ThemeTokens, WHITE1, ZINC_700, ZINC_800, ZINC_900};
 use super::tooltip::Tooltip;
 
-const RULER_H: f32 = 24.0;
-const WAVEFORM_H: f32 = 34.0;
-const TRIM_H: f32 = 36.0;
+const RULER_H: f32 = 22.0;
+const WAVEFORM_H: f32 = 30.0;
+const TRIM_H: f32 = 32.0;
 const OVERLAY_H: f32 = 32.0;
 const HANDLE_HIT_W: f32 = 10.0;
 const SNAP_THRESHOLD_PX: f32 = 7.0;
+
+/// Hover state for the whole timeline card; drives the toolbar-center
+/// time scrubber's reveal (Tauri's `group-hover` timeline overlay).
+struct TimelineHoverState {
+    hovered: bool,
+}
 
 #[derive(IntoElement)]
 pub struct VideoTimeline {
@@ -119,6 +126,12 @@ impl RenderOnce for VideoTimeline {
             )
             .read(cx)
             .clone();
+        let hover_state = window.use_keyed_state(
+            ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "tl-hover".into()),
+            cx,
+            |_w, _cx| TimelineHoverState { hovered: false },
+        );
+        let tl_hovered = hover_state.read(cx).hovered;
 
         // Register window-level mouse move & mouse up listeners for rock-solid drag capture.
         let is_dragging = model.drag != TimelineDrag::None;
@@ -502,114 +515,6 @@ impl RenderOnce for VideoTimeline {
             }),
         );
 
-        let st_zout = self.state.clone();
-        let st_zfit = self.state.clone();
-        let st_zin = self.state.clone();
-        let zoom_bg = if tokens.dark {
-            rgba(255, 255, 255, 0.05)
-        } else {
-            rgba(0, 0, 0, 0.04)
-        };
-        let zoom_hover = if tokens.dark {
-            rgba(255, 255, 255, 0.10)
-        } else {
-            rgba(0, 0, 0, 0.08)
-        };
-        let zoom_div_color = border;
-        let can_zout = model.zoom > 1.01;
-        let can_zin = model.zoom < 19.9;
-
-        let zoom_controls = div()
-            .h(px(24.0))
-            .rounded(px(7.0))
-            .border_1()
-            .border_color(border)
-            .bg(zoom_bg)
-            .overflow_hidden()
-            .flex()
-            .flex_row()
-            .items_center()
-            .child(
-                div()
-                    .id(ElementId::NamedChild(
-                        std::sync::Arc::new(self.id.clone()),
-                        "tl-zout".into(),
-                    ))
-                    .w(px(24.0))
-                    .h_full()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .text_size(px(12.0))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(if can_zout { fg } else { muted.opacity(0.4) })
-                    .when(can_zout, |el| {
-                        el.cursor_pointer()
-                            .hover(move |s| s.bg(zoom_hover))
-                            .on_click(move |_ev, _w, cx| {
-                                st_zout.update(cx, |m, cx| {
-                                    let next = (m.zoom / 1.5).max(1.0);
-                                    m.set_zoom_anchored(next, 0.5);
-                                    cx.notify();
-                                });
-                            })
-                    })
-                    .child("−"),
-            )
-            .child(div().w(px(1.0)).h(px(14.0)).bg(zoom_div_color))
-            .child(
-                div()
-                    .id(ElementId::NamedChild(
-                        std::sync::Arc::new(self.id.clone()),
-                        "tl-zfit".into(),
-                    ))
-                    .px(px(7.0))
-                    .h_full()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .cursor_pointer()
-                    .hover(move |s| s.bg(zoom_hover))
-                    .font_family("Menlo")
-                    .text_size(px(10.5))
-                    .text_color(fg)
-                    .on_click(move |_ev, _w, cx| {
-                        st_zfit.update(cx, |m, cx| {
-                            m.fit_to_view();
-                            cx.notify();
-                        });
-                    })
-                    .child(format!("{:.1}x", model.zoom)),
-            )
-            .child(div().w(px(1.0)).h(px(14.0)).bg(zoom_div_color))
-            .child(
-                div()
-                    .id(ElementId::NamedChild(
-                        std::sync::Arc::new(self.id.clone()),
-                        "tl-zin".into(),
-                    ))
-                    .w(px(24.0))
-                    .h_full()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .text_size(px(12.0))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(if can_zin { fg } else { muted.opacity(0.4) })
-                    .when(can_zin, |el| {
-                        el.cursor_pointer()
-                            .hover(move |s| s.bg(zoom_hover))
-                            .on_click(move |_ev, _w, cx| {
-                                st_zin.update(cx, |m, cx| {
-                                    let next = (m.zoom * 1.5).min(20.0);
-                                    m.set_zoom_anchored(next, 0.5);
-                                    cx.notify();
-                                });
-                            })
-                    })
-                    .child("+"),
-            );
-
         let show_edit_help = model.show_trim_track;
         let shortcuts_popover = Popover::new(
             ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "tl-help".into()),
@@ -641,7 +546,6 @@ impl RenderOnce for VideoTimeline {
                         .child(shortcut_row("Set In / Out", "I / O", muted))
                         .child(shortcut_row("Disable snap", "⌥", muted))
                 })
-                .child(shortcut_row("Zoom", "⌘ Scroll", muted))
                 .when(show_edit_help, |el| {
                     el.child(shortcut_row("Undo / Redo", "⌘ Z", muted))
                 }),
@@ -711,12 +615,73 @@ impl RenderOnce for VideoTimeline {
                 ));
             }
         }
-        right_toolbar = right_toolbar.child(zoom_controls).child(shortcuts_popover);
+        right_toolbar = right_toolbar.child(shortcuts_popover);
+
+        // Time scrubber at the exact center of the transport bar
+        // (between the play/mute group and the right tools), revealed
+        // while the timeline is hovered — Tauri 5.0's hover overlay,
+        // hosted in the toolbar instead of floating over the track.
+        let st_scrub_seek = self.state.clone();
+        let cb_scrub_seek = self.on_seek.clone();
+        let st_scrub_start = self.state.clone();
+        let cb_scrub_play = self.on_play_toggle.clone();
+        let st_scrub_end = self.state.clone();
+        let cb_scrub_end_play = self.on_play_toggle.clone();
+        let scrubber_el = TimeScrubber::new(ElementId::NamedChild(
+            std::sync::Arc::new(self.id.clone()),
+            "tl-time-scrubber".into(),
+        ))
+        .duration(model.duration)
+        .visible(tl_hovered)
+        .on_seek(move |t, w, cx| {
+            st_scrub_seek.update(cx, |m, cx| {
+                m.seek(t);
+                cx.notify();
+            });
+            if let Some(ref cb) = cb_scrub_seek {
+                cb(t, w, cx);
+            }
+        })
+        .on_scrub_start(move |w, cx| {
+            let was_playing = st_scrub_start.update(cx, |m, cx| {
+                let was = m.is_playing;
+                if was {
+                    m.is_playing = false;
+                    cx.notify();
+                }
+                was
+            });
+            if was_playing {
+                if let Some(ref cb) = cb_scrub_play {
+                    cb(false, w, cx);
+                }
+            }
+            was_playing
+        })
+        .on_scrub_end(move |was_playing, w, cx| {
+            if was_playing {
+                st_scrub_end.update(cx, |m, cx| {
+                    m.is_playing = true;
+                    cx.notify();
+                });
+                if let Some(ref cb) = cb_scrub_end_play {
+                    cb(true, w, cx);
+                }
+            }
+        });
+        let center_toolbar = div()
+            .flex_1()
+            .min_w(px(0.0))
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_center()
+            .child(scrubber_el);
 
         let toolbar = div()
             .w_full()
             .px(px(10.0))
-            .py(px(8.0))
+            .py(px(3.0))
             .flex()
             .flex_row()
             .items_center()
@@ -725,6 +690,7 @@ impl RenderOnce for VideoTimeline {
             .border_b_1()
             .border_color(border)
             .child(left_toolbar)
+            .child(center_toolbar)
             .child(right_toolbar);
 
         // -------------------------------------------------------------------
@@ -740,15 +706,23 @@ impl RenderOnce for VideoTimeline {
             };
 
         let tb_for_paint = track_bounds_cell.clone();
+        let st_for_paint = self.state.clone();
+        let vp_for_paint = model.viewport_width.clone();
         let model_for_paint = model.clone();
         let dark = tokens.dark;
         let track_canvas = canvas(
-            move |b, w, _cx| {
+            move |b, w, cx| {
+                vp_for_paint.set(f32::from(b.size.width));
                 let prev = tb_for_paint.get();
                 if (f32::from(b.size.width) - f32::from(prev.size.width)).abs() > 0.5
                     || (f32::from(b.origin.x) - f32::from(prev.origin.x)).abs() > 0.5
                 {
                     tb_for_paint.set(b);
+                    // First measure (or resize): ruler labels are
+                    // built in render from this cell, and refresh()
+                    // alone only repaints — notify so they draw
+                    // immediately instead of waiting for playback.
+                    st_for_paint.update(cx, |_m, cx| cx.notify());
                     w.refresh();
                 } else {
                     tb_for_paint.set(b);
@@ -777,9 +751,16 @@ impl RenderOnce for VideoTimeline {
             let first_tick = (model.scroll_start / step).ceil() * step;
             let mut t = first_tick;
             let mut guard_count = 0;
+            // The end-of-track label below replaces the last regular
+            // tick when they're within one step (else both draw at
+            // nearly the same x and garble into each other).
+            let end_label_visible = model.duration >= model.scroll_start
+                && model.duration <= vis_end + 1e-6;
             while t <= vis_end + 1e-6 && guard_count < 64 {
                 let x = model.time_to_x(t, track_w);
-                if x >= 2.0 && x <= track_w - 36.0 {
+                let collides_with_end =
+                    end_label_visible && (model.duration - t).abs() < step;
+                if x >= 2.0 && x <= track_w - 36.0 && !collides_with_end {
                     ruler_labels = ruler_labels.child(
                         div()
                             .absolute()
@@ -793,6 +774,23 @@ impl RenderOnce for VideoTimeline {
                 }
                 t += step;
                 guard_count += 1;
+            }
+            // End-of-track duration label, clamped inside the right
+            // pad so the final time is always readable at the end.
+            let vis_end_t = (model.scroll_start + model.visible_duration()).min(model.duration);
+            if model.duration >= model.scroll_start && model.duration <= vis_end_t + 1e-6 {
+                let x = model.time_to_x(model.duration, track_w);
+                let lx = (x + 4.0).min((track_w - 44.0).max(0.0));
+                ruler_labels = ruler_labels.child(
+                    div()
+                        .absolute()
+                        .left(px(lx))
+                        .top(px(4.0))
+                        .font_family("Menlo")
+                        .text_size(px(10.0))
+                        .text_color(muted)
+                        .child(format_timecode(model.duration, step < 1.0)),
+                );
             }
         }
 
@@ -1046,34 +1044,6 @@ impl RenderOnce for VideoTimeline {
                     }
                 }
             })
-            .on_scroll_wheel(move |ev: &ScrollEvent, _w, cx| {
-                let tb = tb_wheel.get();
-                let tw = f32::from(tb.size.width);
-                if tw <= 1.0 {
-                    return;
-                }
-                let delta = ev.delta.pixel_delta(px(20.0));
-                let dx = f32::from(delta.x);
-                let dy = f32::from(delta.y);
-                let anchor_ratio = (f64::from(f32::from(ev.position.x - tb.origin.x)) / f64::from(tw))
-                    .clamp(0.0, 1.0);
-
-                st_wheel.update(cx, |m, cx| {
-                    if ev.modifiers.platform || ev.modifiers.control {
-                        let factor = if dy > 0.0 { 1.15 } else { 1.0 / 1.15 };
-                        m.set_zoom_anchored(m.zoom * factor, anchor_ratio);
-                        cx.notify();
-                    } else if dx.abs() > 0.5 && m.zoom > 1.01 {
-                        let pan_s = -(f64::from(dx) / f64::from(tw)) * m.visible_duration();
-                        m.pan_by_seconds(pan_s);
-                        cx.notify();
-                    } else if ev.modifiers.shift && dy.abs() > 0.5 && m.zoom > 1.01 {
-                        let pan_s = -(f64::from(dy) / f64::from(tw)) * m.visible_duration();
-                        m.pan_by_seconds(pan_s);
-                        cx.notify();
-                    }
-                });
-            })
             .child(track_canvas)
             .child(ruler_labels)
             .child(labels_layer);
@@ -1083,6 +1053,7 @@ impl RenderOnce for VideoTimeline {
         }
 
         let show_toolbar = model.show_toolbar;
+        let st_hover = hover_state.clone();
         let mut container = div()
             .id(self.id)
             .w_full()
@@ -1092,7 +1063,15 @@ impl RenderOnce for VideoTimeline {
             .bg(surface_bg)
             .overflow_hidden()
             .flex()
-            .flex_col();
+            .flex_col()
+            .on_hover(move |hovered, _w, cx| {
+                st_hover.update(cx, |s, cx| {
+                    if s.hovered != *hovered {
+                        s.hovered = *hovered;
+                        cx.notify();
+                    }
+                });
+            });
         if show_toolbar {
             container = container.child(toolbar);
         }
@@ -1264,16 +1243,35 @@ fn paint_timeline_canvas(
     // 2. Waveform & Boundary lane
     let wf_top = oy + RULER_H;
     let wf_mid = wf_top + WAVEFORM_H * 0.5;
-    if !m.waveform_peaks.is_empty() {
+    if !m.waveform_chunks.is_empty() {
         let bar_step = 3.0_f32;
         let num_bars = (tw / bar_step).floor() as usize;
-        let peak_len = m.waveform_peaks.len();
+        // Waveform only spans the visible time range (inset by the
+        // track padding at zoom 1): no bars before 0 or past the end.
+        let x_start = m.time_to_x(m.scroll_start, tw);
+        let x_end = m.time_to_x(vis_end, tw);
+        // Flat baseline under everything: chunks not yet fetched paint
+        // as this line (distinct from real silence, which draws the
+        // minimum-height bars below), never as stretched neighbour data.
+        if x_end > x_start {
+            window.paint_quad(fill(
+                bounds(
+                    point(px(ox + x_start), px(wf_mid - 1.5)),
+                    size(px(x_end - x_start), px(3.0)),
+                ),
+                muted.opacity(0.2),
+            ));
+        }
         for i in 0..num_bars {
             let lx = i as f32 * bar_step + 1.0;
+            if lx < x_start || lx > x_end {
+                continue;
+            }
             let bar_time = m.x_to_time(lx, tw);
-            let frac = (bar_time / m.duration).clamp(0.0, 0.9999);
-            let idx = (frac * peak_len as f64) as usize;
-            let amp = m.waveform_peaks[idx.min(peak_len - 1)].clamp(0.06, 1.0);
+            let Some(amp) = m.waveform_amp_at(bar_time) else {
+                continue;
+            };
+            let amp = amp.clamp(0.06, 1.0);
             let bar_h = (amp * (WAVEFORM_H - 8.0)).max(2.0);
             let in_kept = m
                 .trim_segments

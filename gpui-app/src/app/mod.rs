@@ -63,9 +63,36 @@ pub struct CompressoApp {
     /// canvas measurer during paint; drives the player box size so the
     /// video fills the available space (like the Tauri preview).
     pub preview_area_cell: Rc<Cell<(f32, f32)>>,
+    /// Media Info modal (ⓘ button) state: selected tab, lazily fetched
+    /// per-tab ffprobe data (mirrors Tauri VideoInfo's tabbed modal).
+    pub info_tab: SharedString,
+    pub info_container: Option<crate::core::domain::ContainerInfo>,
+    pub info_video_streams: Vec<crate::core::domain::VideoStream>,
+    pub info_audio_streams: Vec<crate::core::domain::AudioStream>,
+    pub info_subtitle_streams: Vec<crate::core::domain::SubtitleStream>,
+    pub info_chapters: Vec<crate::core::domain::Chapter>,
+    pub info_fetched: Vec<String>,
+    pub info_inflight: Vec<String>,
+    pub info_loading: bool,
+    pub info_error: Option<String>,
+    /// Lazy waveform loading state: chunks are fetched only for the
+    /// visible range + one ahead (see `sync_waveform_chunks`). The
+    /// generation invalidates in-flight requests when media changes.
+    pub waveform_generation: u64,
+    pub waveform_inflight: Vec<u32>,
+    pub waveform_failed: Vec<u32>,
     pub dark: bool,
     pub accent: (u8, u8, u8),
     pub focus_handle: FocusHandle,
+}
+
+/// One tab's worth of ffprobe data for the Media Info modal.
+enum InfoFetch {
+    Container(crate::core::domain::ContainerInfo),
+    Video(Vec<crate::core::domain::VideoStream>),
+    Audio(Vec<crate::core::domain::AudioStream>),
+    Subtitles(Vec<crate::core::domain::SubtitleStream>),
+    Chapters(Vec<crate::core::domain::Chapter>),
 }
 
 impl CompressoApp {
@@ -109,7 +136,14 @@ impl CompressoApp {
         cx.observe(&settings_state, |_, _, cx| cx.notify()).detach();
 
         let timeline_state = cx.new(|_cx| TimelineModel::new(10.0));
-        cx.observe(&timeline_state, |_, _, cx| cx.notify()).detach();
+        // Every timeline change (seek, page, playhead tick, first
+        // viewport measure) re-evaluates which waveform chunks are
+        // needed; `sync_waveform_chunks` no-ops when nothing is missing.
+        cx.observe(&timeline_state, |this, _tl, cx| {
+            this.sync_waveform_chunks(cx);
+            cx.notify();
+        })
+        .detach();
 
         let mut app = Self {
             settings_state,
@@ -126,6 +160,19 @@ impl CompressoApp {
             cancel_flag: None,
             show_full_info: false,
             preview_area_cell: Rc::new(Cell::new((0.0, 0.0))),
+            info_tab: "container".into(),
+            info_container: None,
+            info_video_streams: Vec::new(),
+            info_audio_streams: Vec::new(),
+            info_subtitle_streams: Vec::new(),
+            info_chapters: Vec::new(),
+            info_fetched: Vec::new(),
+            info_inflight: Vec::new(),
+            info_loading: false,
+            info_error: None,
+            waveform_generation: 0,
+            waveform_inflight: Vec::new(),
+            waveform_failed: Vec::new(),
             dark,
             accent,
             focus_handle,
@@ -150,6 +197,8 @@ impl CompressoApp {
         self.compression_output = None;
         self.cancel_flag = None;
         self.show_full_info = false;
+        self.reset_info_state();
+        self.reset_waveform_state();
         self.video_config = VideoCompressConfig::default();
         self.video_settings_tab = "video".into();
         cx.notify();
@@ -180,8 +229,11 @@ impl CompressoApp {
         let tl_ent = self.timeline_state.clone();
         let player_poll = player;
         cx.spawn(async move |this, cx| loop {
+            // 8ms poll (~120Hz) so the timeline playhead tracks the
+            // wall clock smoothly on 60/120Hz displays instead of
+            // stepping at 30fps; GPUI coalesces redraws to vsync.
             cx.background_executor()
-                .timer(Duration::from_millis(33))
+                .timer(Duration::from_millis(8))
                 .await;
             let keep_going = this
                 .update(cx, |app, cx| {
@@ -197,6 +249,7 @@ impl CompressoApp {
                     let t = player_poll.current_time_secs();
                     let mut jump_to: Option<f64> = None;
                     let mut stop_eof = false;
+                    let mut end_reached = false;
                     tl_ent.update(cx, |tl, cx| {
                         // Skip trimmed-out regions during playback when trim is enabled
                         if tl.show_trim_track && tl.is_trimmed() && !tl.trim_segments.is_empty() {
@@ -220,10 +273,18 @@ impl CompressoApp {
                         } else {
                             tl.current_time = t;
                         }
+                        // Reached the end on the wall clock (the video
+                        // stream may have EOF'd earlier, e.g. an audio
+                        // tail beyond the last video frame): pause here
+                        // instead of the engine slamming the clock.
+                        if tl.current_time >= tl.duration - 0.01 {
+                            end_reached = true;
+                            tl.is_playing = false;
+                        }
                         tl.ensure_playhead_visible();
                         cx.notify();
                     });
-                    if stop_eof {
+                    if stop_eof || end_reached {
                         player_poll.pause();
                         cx.notify();
                         return false;
@@ -322,10 +383,292 @@ impl CompressoApp {
         self.seek_video(target, cx);
     }
 
+    /// Open the Media Info modal on the current tab, fetching its
+    /// ffprobe data if not already loaded (Tauri VideoInfo parity).
+    /// All tabs are prefetched here so inactive panels can be
+    /// pre-measured (hidden measurers) and the first tab switch
+    /// animates from a known height instead of glitching.
+    pub fn open_full_info(&mut self, cx: &mut Context<Self>) {
+        self.show_full_info = true;
+        if self.info_tab.is_empty() {
+            self.info_tab = "container".into();
+        }
+        for t in ["container", "video", "audio", "subtitles", "chapters", "metadata"] {
+            self.fetch_info_tab_id(t, cx);
+        }
+    }
+
+    fn fetch_info_tab(&mut self, cx: &mut Context<Self>) {
+        let tab = self.info_tab.to_string();
+        self.fetch_info_tab_id(&tab, cx);
+    }
+
+    fn fetch_info_tab_id(&mut self, tab: &str, cx: &mut Context<Self>) {
+        let tab = tab.to_string();
+        if self.info_fetched.iter().any(|t| t == &tab) {
+            return;
+        }
+        if self.info_inflight.iter().any(|t| t == &tab) {
+            if tab == self.info_tab.as_ref() {
+                self.info_loading = true;
+                cx.notify();
+            }
+            return;
+        }
+        if tab == "metadata" && self.info_container.is_some() {
+            self.info_fetched.push(tab);
+            return;
+        }
+        let Some(media) = self.media.first().cloned() else {
+            return;
+        };
+        let path = media.path.to_string_lossy().to_string();
+        self.info_inflight.push(tab.clone());
+        let show_loading = tab == self.info_tab.as_ref();
+        if show_loading {
+            self.info_loading = true;
+            self.info_error = None;
+        }
+        cx.notify();
+        let tab_for_store = tab.clone();
+        cx.spawn(async move |this, cx| {
+            let res = crate::core::host::spawn(async move {
+                let mut ff = crate::core::ffprobe::FFPROBE::new_plain()?;
+                match tab.as_str() {
+                    "video" => Ok(InfoFetch::Video(ff.get_video_streams(&path).await?)),
+                    "audio" => Ok(InfoFetch::Audio(ff.get_audio_streams(&path).await?)),
+                    "subtitles" => Ok(InfoFetch::Subtitles(
+                        ff.get_subtitle_streams(&path).await?,
+                    )),
+                    "chapters" => Ok(InfoFetch::Chapters(ff.get_chapters(&path).await?)),
+                    _ => Ok(InfoFetch::Container(ff.get_container_info(&path).await?)),
+                }
+            })
+            .await;
+            let _ = this.update(cx, |app, cx| {
+                app.info_inflight.retain(|t| t != &tab_for_store);
+                if tab_for_store == app.info_tab.as_ref() {
+                    app.info_loading = false;
+                }
+                match res {
+                    Ok(Ok(data)) => {
+                        match data {
+                            InfoFetch::Container(c) => {
+                                app.info_container = Some(c);
+                                app.info_fetched.push("container".to_string());
+                            }
+                            InfoFetch::Video(v) => app.info_video_streams = v,
+                            InfoFetch::Audio(v) => app.info_audio_streams = v,
+                            InfoFetch::Subtitles(v) => app.info_subtitle_streams = v,
+                            InfoFetch::Chapters(v) => app.info_chapters = v,
+                        }
+                        if !app.info_fetched.iter().any(|t| t == &tab_for_store) {
+                            app.info_fetched.push(tab_for_store);
+                        }
+                    }
+                    Ok(Err(e)) => {
+                        if tab_for_store == app.info_tab.as_ref() {
+                            app.info_error = Some(e);
+                        }
+                    }
+                    Err(_) => {
+                        if tab_for_store == app.info_tab.as_ref() {
+                            app.info_error = Some("Failed to load media info".to_string());
+                        }
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Drop cached Media Info data (called when the loaded media changes).
+    fn reset_info_state(&mut self) {
+        self.info_tab = "container".into();
+        self.info_container = None;
+        self.info_video_streams.clear();
+        self.info_audio_streams.clear();
+        self.info_subtitle_streams.clear();
+        self.info_chapters.clear();
+        self.info_fetched.clear();
+        self.info_inflight.clear();
+        self.info_loading = false;
+        self.info_error = None;
+    }
+
+    fn waveform_request_id(generation: u64, chunk_idx: u32) -> String {
+        format!("main-timeline-wf-g{generation}-c{chunk_idx}")
+    }
+
+    /// Cancel all in-flight waveform requests at the current generation
+    /// (core kills the running decode and dequeues the rest). The
+    /// in-flight list is kept: completions remove entries as they land,
+    /// and cancelled chunks are not marked failed, so a later sync
+    /// simply re-requests them.
+    fn cancel_waveform_inflight(&self) {
+        if self.waveform_inflight.is_empty() {
+            return;
+        }
+        let ids: Vec<String> = self
+            .waveform_inflight
+            .iter()
+            .map(|idx| Self::waveform_request_id(self.waveform_generation, *idx))
+            .collect();
+        crate::core::host::trigger_cancel(&ids);
+    }
+
+    /// Drop all waveform state for the previous media: cancel its
+    /// in-flight requests and bump the generation so late completions
+    /// are discarded.
+    fn reset_waveform_state(&mut self) {
+        self.cancel_waveform_inflight();
+        self.waveform_generation = self.waveform_generation.wrapping_add(1);
+        self.waveform_inflight.clear();
+        self.waveform_failed.clear();
+    }
+
+    /// Ensure the waveform chunks covering the visible timeline range
+    /// (plus prefetch) are loading or loaded. Called on every timeline
+    /// change via the observe hook; cheap when nothing is missing.
+    /// Yields entirely while compressing — waveform decode should not
+    /// compete with the encode; chunks resume afterwards.
+    fn sync_waveform_chunks(&mut self, cx: &mut Context<Self>) {
+        if self.is_compressing {
+            return;
+        }
+        let (needed, present, chunk_secs, duration) = {
+            let tl = self.timeline_state.read(cx);
+            (
+                tl.needed_waveform_chunks(),
+                tl.waveform_chunks.keys().copied().collect::<Vec<u32>>(),
+                tl.waveform_chunk_secs,
+                tl.duration,
+            )
+        };
+        // Cancel requests that fell out of the needed set (rapid paging).
+        let obsolete: Vec<u32> = self
+            .waveform_inflight
+            .iter()
+            .copied()
+            .filter(|idx| !needed.contains(idx))
+            .collect();
+        if !obsolete.is_empty() {
+            let ids: Vec<String> = obsolete
+                .iter()
+                .map(|idx| Self::waveform_request_id(self.waveform_generation, *idx))
+                .collect();
+            crate::core::host::trigger_cancel(&ids);
+            self.waveform_inflight.retain(|idx| needed.contains(idx));
+        }
+        let missing: Vec<u32> = needed
+            .iter()
+            .copied()
+            .filter(|idx| {
+                !present.contains(idx)
+                    && !self.waveform_inflight.contains(idx)
+                    && !self.waveform_failed.contains(idx)
+            })
+            .collect();
+        if missing.is_empty() {
+            return;
+        }
+        let Some(media) = self.media.first().cloned() else {
+            return;
+        };
+        if media.audio_codec.is_none() || !self.settings_state.read(cx).audio_waveforms {
+            return;
+        }
+        let generation = self.waveform_generation;
+        let path = media.path.to_string_lossy().to_string();
+        for idx in missing {
+            self.spawn_waveform_chunk(idx, chunk_secs, duration, generation, path.clone(), cx);
+        }
+    }
+
+    fn spawn_waveform_chunk(
+        &mut self,
+        chunk_idx: u32,
+        chunk_secs: f64,
+        duration: f64,
+        generation: u64,
+        path: String,
+        cx: &mut Context<Self>,
+    ) {
+        let start = f64::from(chunk_idx) * chunk_secs;
+        let secs = chunk_secs.min((duration - start).max(0.0));
+        if secs <= 0.0 {
+            return;
+        }
+        if self.waveform_inflight.contains(&chunk_idx) {
+            return;
+        }
+        self.waveform_inflight.push(chunk_idx);
+        let request_id = Self::waveform_request_id(generation, chunk_idx);
+        cx.spawn(async move |this, cx| {
+            let host_app = crate::core::host::AppHandle::new();
+            let raw = crate::core::host::spawn(async move {
+                crate::core::waveform::get_audio_waveform(
+                    host_app,
+                    path,
+                    0,
+                    chunk_idx,
+                    secs,
+                    request_id,
+                )
+                .await
+            })
+            .await;
+            let _ = this.update(cx, |app, cx| {
+                if generation != app.waveform_generation {
+                    return;
+                }
+                app.waveform_inflight.retain(|idx| *idx != chunk_idx);
+                match raw {
+                    Ok(Ok(bytes)) => {
+                        let peaks =
+                            crate::ui::timeline_model::decode_waveform_peaks(&bytes);
+                        if peaks.is_empty() {
+                            if !app.waveform_failed.contains(&chunk_idx) {
+                                app.waveform_failed.push(chunk_idx);
+                            }
+                        } else {
+                            app.timeline_state.update(cx, |tl, cx| {
+                                tl.set_waveform_chunk(chunk_idx, peaks);
+                                cx.notify();
+                            });
+                        }
+                    }
+                    Ok(Err(err)) => {
+                        // Cancellation (media change, paging, compression
+                        // yield) is not a failure: leave the chunk
+                        // requestable by a later sync.
+                        if err != "CANCELLED"
+                            && !app.waveform_failed.contains(&chunk_idx)
+                        {
+                            app.waveform_failed.push(chunk_idx);
+                        }
+                    }
+                    Err(_) => {
+                        if !app.waveform_failed.contains(&chunk_idx) {
+                            app.waveform_failed.push(chunk_idx);
+                        }
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     pub fn seek_video(&mut self, time_secs: f64, cx: &mut Context<Self>) {
         let Some(player) = self.video_player.clone() else {
             return;
         };
+        // Remember transport state: seeking (click/drag/arrows) while
+        // playing must resume at the new position once the frame lands;
+        // seeking while paused stays paused (engine.seek_to pauses).
+        let was_playing = player.is_playing();
         let before_seq = player.frame_seq();
         player.seek_to(time_secs);
         // Poll briefly until the coalesced seek worker delivers the new frame (handles 4K MKV!)
@@ -338,6 +681,9 @@ impl CompressoApp {
                     let _ = this.update(cx, |_app, cx| cx.notify());
                     break;
                 }
+            }
+            if was_playing {
+                let _ = this.update(cx, |app, cx| app.set_video_playing(true, cx));
             }
         })
         .detach();
@@ -360,6 +706,10 @@ impl CompressoApp {
         let progress_bits = Arc::new(AtomicU32::new(0.0f32.to_bits()));
 
         self.is_compressing = true;
+        // Yield waveform decode to the encode: cancel in-flight chunk
+        // requests (not marked failed; they re-request when compression
+        // finishes and the sync hook resumes).
+        self.cancel_waveform_inflight();
         self.compression_progress = 0.0;
         self.compression_output = None;
         self.cancel_flag = Some(cancel.clone());
@@ -410,6 +760,7 @@ impl CompressoApp {
             let _ = this.update(cx, |app, cx| {
                 app.is_compressing = false;
                 app.cancel_flag = None;
+                app.sync_waveform_chunks(cx);
                 match res {
                     Ok(mut out) => {
                         app.compression_progress = 1.0;
@@ -609,50 +960,31 @@ impl CompressoApp {
                                 first.fps.unwrap_or(30.0),
                                 first.audio_codec.is_some(),
                             ));
+                            // Poll for the initial frame-0 decode (started
+                            // inside the engine) so the player swaps the
+                            // 480px poster for the sharp preview frame
+                            // without needing playback or interaction.
+                            app.seek_video(0.0, cx);
                         } else {
                             app.video_player = None;
                         }
+                        let wf_stride = crate::ui::timeline_model::waveform_chunk_secs(
+                            dur,
+                            first.size_bytes,
+                        );
                         app.timeline_state.update(cx, |tl, cx| {
                             *tl = TimelineModel::new(dur);
                             tl.show_trim_track = trim_on;
                             tl.has_audio = first.audio_codec.is_some();
+                            tl.waveform_chunk_secs = wf_stride;
                             cx.notify();
                         });
-                        // Extract real audio waveform via bundled FFmpeg if enabled in Settings
-                        if load_domain_settings().enable_audio_waveforms {
-                            let tl_ent = app.timeline_state.clone();
-                            let path_str = first.path.to_string_lossy().to_string();
-                            let host_app = crate::core::host::AppHandle::new();
-                            let chunk_secs = dur.min(3600.0).max(1.0);
-                            cx.spawn(async move |_this, cx| {
-                                let res = crate::core::host::spawn(async move {
-                                    crate::core::waveform::get_audio_waveform(
-                                        host_app,
-                                        path_str,
-                                        0,
-                                        0,
-                                        chunk_secs,
-                                        "main-timeline-wf".to_string(),
-                                    )
-                                    .await
-                                })
-                                .await
-                                .ok()
-                                .and_then(|r| r.ok());
-                                if let Some(bytes) = res {
-                                    let peaks = crate::ui::timeline_model::decode_waveform_peaks(&bytes);
-                                    if !peaks.is_empty() {
-                                        let _ = cx.update(|cx| {
-                                            tl_ent.update(cx, |tl, cx| {
-                                                tl.waveform_peaks = peaks;
-                                                cx.notify();
-                                            });
-                                        });
-                                    }
-                                }
-                            })
-                            .detach();
-                        }
+                        app.reset_info_state();
+                        app.reset_waveform_state();
+                        // Kick off lazy waveform loading for the visible
+                        // range; further chunks fetch as the view pages
+                        // or playback advances (observe-hook sync).
+                        app.sync_waveform_chunks(cx);
                     }
                     // No "Loaded N media files" toast: the loaded media
                     // itself appears immediately (video screen / grid).
@@ -974,6 +1306,7 @@ impl Render for CompressoApp {
                 &media,
                 &tokens,
                 (f32::from(vp.width), f32::from(vp.height)),
+                window,
                 cx,
             )
         } else {

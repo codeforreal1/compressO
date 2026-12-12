@@ -1025,6 +1025,7 @@
     "splitAtCursor": "Pressione <key>C</key> para dividir no cursor",
     "add": "Clique duas vezes em uma área livre para adicionar uma nova faixa",
     "delete": "Selecione e pressione <key>Delete</key> para apagar uma faixa",
+    "jumpTo": "Ir para",
     "hideInstructions": "Ocultar instruções"
   },
   "audio": {
@@ -1076,7 +1077,8 @@
   },
   "player": {
     "play": "Reproduzir",
-    "pause": "Pausar"
+    "pause": "Pausar",
+    "scrubber": "Arrastar o tempo"
   },
   "update": {
     "installed": "A atualização foi instalada. Reinicie o app para usar a nova versão.",

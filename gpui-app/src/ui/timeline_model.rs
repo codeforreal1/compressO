@@ -3,10 +3,51 @@
 //!
 //! Zero GPUI dependency in this module so every invariant is 100% unit-testable.
 
-use std::collections::VecDeque;
+use std::cell::Cell;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::rc::Rc;
 
 const MAX_UNDO_DEPTH: usize = 64;
 const MIN_SEGMENT_DURATION: f64 = 0.1;
+/// Horizontal padding at both track ends (px) so position 0 and the
+/// end are inset from the edges — easier to scrub to the extremes,
+/// and the 0/end ruler labels have room inside the track.
+pub const TRACK_PAD_PX: f32 = 12.0;
+/// Fixed timeline scale: pixels per second (Tauri VideoPlayer
+/// `scales.scaleWidth = 80`). The track is NOT fit-to-width: long
+/// media extends past the viewport and pages/scrolls instead.
+pub const PX_PER_SEC: f64 = 80.0;
+/// Retained for API compatibility (zoom UI removed; visibility no
+/// longer depends on it).
+pub const MAX_ZOOM: f64 = 10.0;
+/// Waveform extraction chunk length (seconds) for long/large media:
+/// only the visible chunk(s) plus one ahead are decoded (Tauri
+/// `useAudioWaveform` lazy model), never the whole file up front.
+pub const WAVEFORM_CHUNK_SECS: f64 = 30.0;
+/// Extra chunks prefetched beyond the visible range.
+pub const WAVEFORM_PREFETCH_CHUNKS: u32 = 1;
+/// In-memory chunk cache bound (LRU). 32 chunks = 16 minutes of peaks
+/// at the 30s stride; evicted chunks are re-fetched from the core's
+/// disk cache on return.
+pub const MAX_WAVEFORM_CHUNKS_IN_MEMORY: usize = 32;
+/// Small files use one single-pass waveform request (Tauri parity):
+/// at most 300s (the core's per-request cap) and 256MB.
+pub const WAVEFORM_SINGLE_PASS_MAX_SECS: f64 = 300.0;
+pub const WAVEFORM_SINGLE_PASS_MAX_BYTES: u64 = 256 * 1024 * 1024;
+
+/// Waveform request stride for a file: the whole duration for small
+/// files (single pass), otherwise fixed 30s chunks fetched lazily.
+pub fn waveform_chunk_secs(duration: f64, size_bytes: u64) -> f64 {
+    if duration <= WAVEFORM_SINGLE_PASS_MAX_SECS && size_bytes <= WAVEFORM_SINGLE_PASS_MAX_BYTES {
+        duration.max(0.1)
+    } else {
+        WAVEFORM_CHUNK_SECS
+    }
+}
+
+fn track_pad(track_width: f32) -> f32 {
+    TRACK_PAD_PX.min(track_width * 0.25)
+}
 
 /// A kept segment in the Video Trim track (seconds).
 #[derive(Debug, Clone, PartialEq)]
@@ -73,16 +114,30 @@ pub struct TimelineModel {
     pub current_time: f64,
     pub is_playing: bool,
     pub playback_rate: f64,
-    /// Horizontal zoom factor (`1.0` = fit entire duration in viewport; up to `20.0`).
+    /// Horizontal zoom factor. Retained for API compatibility; the
+    /// timeline scale is fixed at PX_PER_SEC (no zoom UI), so this no
+    /// longer affects visibility mapping.
     pub zoom: f64,
+    /// Last measured track viewport width (px), fed from the canvas
+    /// prepaint measurer each frame (shared cell — entities can't be
+    /// reliably updated during render); drives fixed-scale
+    /// visibility/paging from any context (render, poll loop).
+    pub viewport_width: Rc<Cell<f32>>,
     /// Leftmost visible time in seconds (`0.0..=(duration - visible_duration)`).
     pub scroll_start: f64,
     pub trim_segments: Vec<TrimSegment>,
     pub overlays: Vec<OverlayRange>,
     /// Optional clip-split markers in seconds (from `VideoClipsConfig`).
     pub clip_markers: Vec<f64>,
-    /// Normalized waveform peak amplitudes in `0.0..=1.0` across `0.0..duration`.
-    pub waveform_peaks: Vec<f32>,
+    /// Waveform request stride in seconds (see `waveform_chunk_secs`):
+    /// chunk `i` covers `[i * stride, (i + 1) * stride)`.
+    pub waveform_chunk_secs: f64,
+    /// Lazily-loaded waveform chunks: normalized peaks `0.0..=1.0` per
+    /// chunk index. Only visible/prefetched chunks are present; a
+    /// missing chunk paints as the flat baseline, never stretched data.
+    pub waveform_chunks: BTreeMap<u32, Vec<f32>>,
+    /// Chunk indices in last-touch order (front = eviction candidate).
+    waveform_chunk_order: VecDeque<u32>,
     pub selection: TimelineSelection,
     pub drag: TimelineDrag,
     /// When snapping fires during a drag, stores the snapped time (seconds) for the guide line.
@@ -114,11 +169,14 @@ impl TimelineModel {
             is_playing: false,
             playback_rate: 1.0,
             zoom: 1.0,
+            viewport_width: Rc::new(Cell::new(0.0)),
             scroll_start: 0.0,
             trim_segments: vec![initial_seg],
             overlays: Vec::new(),
             clip_markers: Vec::new(),
-            waveform_peaks: Vec::new(),
+            waveform_chunk_secs: WAVEFORM_CHUNK_SECS,
+            waveform_chunks: BTreeMap::new(),
+            waveform_chunk_order: VecDeque::new(),
             selection: TimelineSelection::None,
             drag: TimelineDrag::None,
             active_snap_time: None,
@@ -159,7 +217,13 @@ impl TimelineModel {
 
     /// Duration currently visible across the track viewport.
     pub fn visible_duration(&self) -> f64 {
-        (self.duration / self.zoom.clamp(1.0, 20.0)).max(0.1)
+        let vw = self.viewport_width.get();
+        if vw > 1.0 {
+            let usable = f64::from((vw - 2.0 * track_pad(vw)).max(1.0));
+            (usable / PX_PER_SEC).clamp(0.1, self.duration.max(0.1))
+        } else {
+            self.duration
+        }
     }
 
     pub fn clamp_scroll(&mut self) {
@@ -167,11 +231,96 @@ impl TimelineModel {
         self.scroll_start = self.scroll_start.clamp(0.0, max_start);
     }
 
+    /// Waveform chunk index containing `time` at the current stride.
+    pub fn waveform_chunk_of(&self, time: f64) -> u32 {
+        (time.max(0.0) / self.waveform_chunk_secs).floor() as u32
+    }
+
+    /// Highest valid chunk index for this duration/stride.
+    pub fn max_waveform_chunk(&self) -> u32 {
+        if self.waveform_chunk_secs <= 0.0 || self.duration <= self.waveform_chunk_secs {
+            0
+        } else {
+            ((self.duration - 1e-6) / self.waveform_chunk_secs).floor() as u32
+        }
+    }
+
+    /// Chunks the waveform loader should have: those covering the
+    /// visible range, the chunk containing the playhead, and
+    /// `WAVEFORM_PREFETCH_CHUNKS` ahead of the visible range. Before
+    /// the viewport width is measured, only the playhead chunk (so a
+    /// stale `visible_duration() == duration` can't request the whole
+    /// file).
+    pub fn needed_waveform_chunks(&self) -> Vec<u32> {
+        let max_idx = self.max_waveform_chunk();
+        let mut set: BTreeSet<u32> = BTreeSet::new();
+        set.insert(self.waveform_chunk_of(self.current_time).min(max_idx));
+        if self.viewport_width.get() > 1.0 {
+            let vis_end = (self.scroll_start + self.visible_duration()).min(self.duration);
+            let end_t = (vis_end - 1e-6).max(self.scroll_start).min(self.duration);
+            let first = self.waveform_chunk_of(self.scroll_start);
+            let last = self.waveform_chunk_of(end_t).min(max_idx);
+            for idx in first..=last {
+                set.insert(idx);
+            }
+            for ahead in 1..=WAVEFORM_PREFETCH_CHUNKS {
+                if let Some(idx) = last.checked_add(ahead).filter(|i| *i <= max_idx) {
+                    set.insert(idx);
+                }
+            }
+        }
+        set.into_iter().collect()
+    }
+
+    pub fn has_waveform_chunk(&self, idx: u32) -> bool {
+        self.waveform_chunks.contains_key(&idx)
+    }
+
+    /// Store a decoded chunk, touching it for LRU and evicting the
+    /// least-recently-used chunks beyond the in-memory bound.
+    pub fn set_waveform_chunk(&mut self, idx: u32, peaks: Vec<f32>) {
+        if peaks.is_empty() {
+            return;
+        }
+        self.waveform_chunks.insert(idx, peaks);
+        self.waveform_chunk_order.retain(|c| *c != idx);
+        self.waveform_chunk_order.push_back(idx);
+        while self.waveform_chunk_order.len() > MAX_WAVEFORM_CHUNKS_IN_MEMORY {
+            let Some(old) = self.waveform_chunk_order.pop_front() else {
+                break;
+            };
+            self.waveform_chunks.remove(&old);
+        }
+    }
+
+    pub fn clear_waveform_chunks(&mut self) {
+        self.waveform_chunks.clear();
+        self.waveform_chunk_order.clear();
+    }
+
+    /// Peak amplitude at `time` from its loaded chunk, or `None` when
+    /// that chunk hasn't been fetched yet (paints as flat baseline).
+    pub fn waveform_amp_at(&self, time: f64) -> Option<f32> {
+        let idx = self.waveform_chunk_of(time);
+        let chunk = self.waveform_chunks.get(&idx)?;
+        if chunk.is_empty() {
+            return None;
+        }
+        let start = f64::from(idx) * self.waveform_chunk_secs;
+        let span = self.waveform_chunk_secs.min((self.duration - start).max(0.0));
+        if span <= 0.0 {
+            return None;
+        }
+        let frac = ((time - start) / span).clamp(0.0, 0.9999);
+        let local = (frac * chunk.len() as f64) as usize;
+        chunk.get(local.min(chunk.len() - 1)).copied()
+    }
+
     /// Zoom around an anchor ratio (`0.0` = left edge, `0.5` = center, `1.0` = right edge).
     pub fn set_zoom_anchored(&mut self, next_zoom: f64, anchor_ratio: f64) {
         let anchor_ratio = anchor_ratio.clamp(0.0, 1.0);
         let anchor_time = self.scroll_start + self.visible_duration() * anchor_ratio;
-        self.zoom = next_zoom.clamp(1.0, 20.0);
+        self.zoom = next_zoom.clamp(1.0, MAX_ZOOM);
         self.scroll_start = anchor_time - self.visible_duration() * anchor_ratio;
         self.clamp_scroll();
     }
@@ -190,25 +339,37 @@ impl TimelineModel {
         if track_width <= 0.0 {
             return 0.0;
         }
-        let vis = self.visible_duration();
-        (((time - self.scroll_start) / vis) * f64::from(track_width)) as f32
+        let pad = track_pad(track_width);
+        // Fixed scale (Tauri: 80px/sec): position depends only on
+        // (time - scroll_start), not on the viewport width.
+        pad + ((time - self.scroll_start) * PX_PER_SEC) as f32
     }
 
     pub fn x_to_time(&self, x: f32, track_width: f32) -> f64 {
         if track_width <= 0.0 {
             return self.scroll_start;
         }
-        let ratio = f64::from(x) / f64::from(track_width);
-        (self.scroll_start + ratio * self.visible_duration()).clamp(0.0, self.duration)
+        let pad = track_pad(track_width);
+        (self.scroll_start + (f64::from(x) - f64::from(pad)) / PX_PER_SEC)
+            .clamp(0.0, self.duration)
     }
 
-    /// Ensure the playhead stays in view while playing or stepping.
+    /// Ensure the playhead stays in view while playing or stepping,
+    /// paging by whole viewports (Tauri-style): when the playhead
+    /// crosses the right edge, the view shifts forward one page and
+    /// the playhead re-enters at the left edge, at the same position
+    /// within the page — instead of follow-scrolling to 85%, which
+    /// made the cursor snap back from the edge every few frames.
     pub fn ensure_playhead_visible(&mut self) {
         let vis = self.visible_duration();
-        if self.current_time < self.scroll_start {
-            self.scroll_start = self.current_time;
-        } else if self.current_time > self.scroll_start + vis {
-            self.scroll_start = self.current_time - vis * 0.85;
+        if vis <= 0.0 {
+            return;
+        }
+        while self.current_time >= self.scroll_start + vis {
+            self.scroll_start += vis;
+        }
+        while self.current_time < self.scroll_start {
+            self.scroll_start -= vis;
         }
         self.clamp_scroll();
     }
@@ -580,6 +741,8 @@ pub fn decode_waveform_peaks(bytes: &[u8]) -> Vec<f32> {
     if bytes.len() < 16 || &bytes[0..4] != b"COWF" {
         return Vec::new();
     }
+    // Cache format (core::waveform::Peaks::bytes): each point is two
+    // u16s (peak, rms) — 4 bytes; we keep the peak.
     let payload = &bytes[16..];
     let mut peaks = Vec::with_capacity(payload.len() / 4);
     for chunk in payload.chunks_exact(4) {
@@ -644,16 +807,129 @@ mod tests {
 
     #[test]
     fn zoom_anchored_preserves_cursor_time_and_snaps_accurately() {
+        // Fixed 80px/sec scale: a 624px viewport (600px usable)
+        // shows 7.5s regardless of the legacy zoom field.
         let mut m = TimelineModel::new(60.0);
-        m.set_zoom_anchored(4.0, 0.5);
-        assert!((m.visible_duration() - 15.0).abs() < 1e-6);
-        let center_time = m.scroll_start + m.visible_duration() * 0.5;
-        assert!((center_time - 30.0).abs() < 1e-6);
+        m.viewport_width.set(624.0);
+        assert!((m.visible_duration() - 7.5).abs() < 1e-6);
 
         m.seek(32.0);
-        let (snapped_t, snapped) = m.snap_time(32.1, 600.0, 8.0, None);
+        let (snapped_t, snapped) = m.snap_time(32.05, 600.0, 8.0, None);
         assert!(snapped);
         assert!((snapped_t - 32.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn track_padding_insets_zero_and_end() {
+        let m = TimelineModel::new(60.0);
+        // Fixed scale: x = pad + t * 80px/s (scroll 0).
+        assert!((m.time_to_x(0.0, 600.0) - TRACK_PAD_PX).abs() < 1e-3);
+        assert!((m.time_to_x(1.0, 600.0) - (TRACK_PAD_PX + PX_PER_SEC as f32)).abs() < 1e-3);
+        assert!(m.x_to_time(TRACK_PAD_PX, 600.0).abs() < 1e-6);
+        assert!(m.x_to_time(0.0, 600.0).abs() < 1e-6);
+        assert!((m.x_to_time(TRACK_PAD_PX + 80.0, 600.0) - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn playhead_pages_by_viewport() {
+        let mut m = TimelineModel::new(10.0);
+        m.viewport_width.set(264.0); // usable 240px @80px/s = 3.0s view
+        assert!((m.visible_duration() - 3.0).abs() < 1e-6);
+        // Crossing the right edge pages forward a full viewport:
+        // playhead re-enters at the left edge of the next page.
+        m.seek(3.0);
+        assert!((m.scroll_start - 3.0).abs() < 1e-6);
+        m.seek(6.5);
+        assert!((m.scroll_start - 6.0).abs() < 1e-6);
+        // Seeking back before the window pages backward likewise.
+        m.seek(1.0);
+        assert!(m.scroll_start.abs() < 1e-6);
+        // The very end stays on the last page (clamped), playhead at right edge.
+        m.seek(10.0);
+        assert!((m.scroll_start - 7.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn zoom_capped_at_10x() {
+        // Legacy zoom field still clamps, but visibility is fixed-scale.
+        let mut m = TimelineModel::new(60.0);
+        m.viewport_width.set(624.0);
+        m.set_zoom_anchored(50.0, 0.5);
+        assert!((m.zoom - MAX_ZOOM).abs() < 1e-9);
+        assert!((m.visible_duration() - 7.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn waveform_stride_single_pass_only_for_small_files() {
+        assert_eq!(waveform_chunk_secs(120.0, 10 * 1024 * 1024), 120.0);
+        assert_eq!(waveform_chunk_secs(300.0, WAVEFORM_SINGLE_PASS_MAX_BYTES), 300.0);
+        assert_eq!(waveform_chunk_secs(301.0, 10 * 1024 * 1024), WAVEFORM_CHUNK_SECS);
+        assert_eq!(
+            waveform_chunk_secs(120.0, WAVEFORM_SINGLE_PASS_MAX_BYTES + 1),
+            WAVEFORM_CHUNK_SECS
+        );
+    }
+
+    #[test]
+    fn needed_waveform_chunks_covers_visible_plus_one_ahead() {
+        let mut m = TimelineModel::new(7200.0);
+        // Unknown viewport: only the playhead chunk, never the whole file.
+        assert_eq!(m.needed_waveform_chunks(), vec![0]);
+        m.viewport_width.set(2064.0); // usable 2040px @80px/s = 25.5s view
+        assert_eq!(m.needed_waveform_chunks(), vec![0, 1]);
+        // Paging far ahead requests only the new page + one ahead.
+        m.seek(100.0);
+        let needed = m.needed_waveform_chunks();
+        assert!(!needed.contains(&0), "stale chunk 0 in {needed:?}");
+        assert!(needed.contains(&3) && needed.contains(&4), "{needed:?}");
+        assert!(needed.len() <= 3, "{needed:?}");
+    }
+
+    #[test]
+    fn waveform_amp_at_maps_within_chunk_and_reports_missing() {
+        let mut m = TimelineModel::new(60.0);
+        m.set_waveform_chunk(0, vec![0.0, 0.5, 1.0]);
+        m.set_waveform_chunk(1, vec![0.25]);
+        assert_eq!(m.waveform_amp_at(0.0), Some(0.0));
+        assert_eq!(m.waveform_amp_at(15.0), Some(0.5));
+        assert_eq!(m.waveform_amp_at(29.9), Some(1.0));
+        assert_eq!(m.waveform_amp_at(30.0), Some(0.25));
+        assert_eq!(m.waveform_amp_at(45.0), Some(0.25));
+        assert_eq!(m.waveform_amp_at(59.9), Some(0.25));
+    }
+
+    #[test]
+    fn waveform_chunks_evict_lru_beyond_bound() {
+        let mut m = TimelineModel::new(3600.0);
+        for i in 0..40u32 {
+            m.set_waveform_chunk(i, vec![0.5]);
+        }
+        assert_eq!(m.waveform_chunks.len(), MAX_WAVEFORM_CHUNKS_IN_MEMORY);
+        assert!(!m.has_waveform_chunk(0));
+        assert!(m.has_waveform_chunk(39));
+        // Touching an old chunk protects it from eviction.
+        m.set_waveform_chunk(8, vec![0.75]);
+        m.set_waveform_chunk(40, vec![0.5]);
+        assert!(m.has_waveform_chunk(8));
+    }
+
+    #[test]
+    fn decode_waveform_peaks_reads_u16_peak_pairs() {
+        // COWF cache layout: header + per-point (peak, rms) u16 pairs.
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(b"COWF");
+        bytes.extend_from_slice(&1_u32.to_le_bytes());
+        bytes.extend_from_slice(&2_u32.to_le_bytes());
+        bytes.extend_from_slice(&100.0f32.to_le_bytes());
+        bytes.extend_from_slice(&32768u16.to_le_bytes());
+        bytes.extend_from_slice(&16384u16.to_le_bytes());
+        bytes.extend_from_slice(&58982u16.to_le_bytes());
+        bytes.extend_from_slice(&6553u16.to_le_bytes());
+        let peaks = decode_waveform_peaks(&bytes);
+        assert_eq!(peaks.len(), 2);
+        assert!((peaks[0] - 32768.0 / 65535.0).abs() < 1e-6);
+        assert!((peaks[1] - 58982.0 / 65535.0).abs() < 1e-6);
+        assert!(decode_waveform_peaks(b"bad").is_empty());
     }
 
     #[test]

@@ -1025,6 +1025,7 @@
     "splitAtCursor": "Appuyez sur <key>C</key> pour couper au curseur",
     "add": "Double-cliquez sur une zone libre pour ajouter une piste",
     "delete": "Sélectionnez une piste et appuyez sur <key>Suppr</key> pour la supprimer",
+    "jumpTo": "Aller à",
     "hideInstructions": "Masquer les instructions"
   },
   "audio": {
@@ -1076,7 +1077,8 @@
   },
   "player": {
     "play": "Lire",
-    "pause": "Pause"
+    "pause": "Pause",
+    "scrubber": "Parcourir le temps"
   },
   "update": {
     "installed": "La mise à jour a été installée. Redémarrez l’app pour utiliser la nouvelle version.",

@@ -1826,8 +1826,8 @@ mod tests {
 
     #[test]
     fn handshake_and_read_only_requests_over_mock_socket() {
-        let path = PathBuf::from(format!(
-            "/tmp/opencode/gpui-bridge-test-{}.sock",
+        let path = std::env::temp_dir().join(format!(
+            "gpui-bridge-test-{}.sock",
             std::process::id()
         ));
         mock_server(&path);
@@ -1876,8 +1876,8 @@ mod tests {
 
     #[test]
     fn domain_settings_typed_reads_every_field() {
-        let path = PathBuf::from(format!(
-            "/tmp/opencode/gpui-bridge-test2-{}.sock",
+        let path = std::env::temp_dir().join(format!(
+            "gpui-bridge-test2-{}.sock",
             std::process::id()
         ));
         mock_server(&path);
@@ -1918,8 +1918,8 @@ mod tests {
 
     #[test]
     fn settings_writeback_patch_round_trips_all_switches() {
-        let path = PathBuf::from(format!(
-            "/tmp/opencode/gpui-bridge-test3-{}.sock",
+        let path = std::env::temp_dir().join(format!(
+            "gpui-bridge-test3-{}.sock",
             std::process::id()
         ));
         let capture_path = path.with_extension("capture.jsonl");
@@ -1985,7 +1985,7 @@ mod tests {
 
     #[test]
     fn missing_socket_falls_back() {
-        let path = PathBuf::from("/tmp/opencode/gpui-bridge-test-does-not-exist.sock");
+        let path = std::env::temp_dir().join("gpui-bridge-test-does-not-exist.sock");
         let _ = std::fs::remove_file(&path);
         assert!(BridgeClient::connect_at(&path).is_err());
         assert!(socket_path().is_some());

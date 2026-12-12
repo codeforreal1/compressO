@@ -1010,6 +1010,7 @@
     "splitAtCursor": "<key>C</key> 키를 눌러 커서 위치에서 분할",
     "add": "빈 영역을 더블 클릭하여 새 트랙 추가",
     "delete": "트랙을 선택하고 <key>Delete</key> 키를 눌러 삭제",
+    "jumpTo": "이동",
     "hideInstructions": "사용 방법 숨기기"
   },
   "audio": {
@@ -1060,7 +1061,8 @@
   },
   "player": {
     "play": "재생",
-    "pause": "일시정지"
+    "pause": "일시정지",
+    "scrubber": "시간 스크럽"
   },
   "update": {
     "installed": "업데이트를 설치했습니다. 새 버전을 사용하려면 앱을 재시작하십시오.",

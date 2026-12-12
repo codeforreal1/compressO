@@ -15,7 +15,6 @@ use gpui_kit::{
 
 use crate::core::video_player::VideoPlayerEngine;
 
-use super::glass::glass_border;
 use super::icons::{CompressoIcon, CompressoIconName};
 use super::image::{Image, ImageFit, ImageRadius};
 use super::tokens::{rgb, ThemeTokens};
@@ -66,7 +65,6 @@ impl RenderOnce for VideoPlayer {
         let tokens = ThemeTokens::from_cx(cx);
         let is_playing = self.engine.is_playing();
         let latest_frame = self.engine.latest_frame();
-        let border = glass_border(tokens.dark);
 
         // Drop previous frame's GPU texture from GPUI's atlas so VRAM never leaks during 1080p playback!
         let last_tex = window.use_keyed_state(
@@ -91,7 +89,10 @@ impl RenderOnce for VideoPlayer {
         let frame_surface: AnyElement = if let Some(frame) = latest_frame {
             // Rounded + overflow_hidden on the image element itself
             // (same pattern as ui::Image): parent-only rounding leaves
-            // the texture's square corners mismatching the border arc.
+            // the texture's square corners mismatching the container
+            // arc (and a container border makes it worse — its 1px
+            // inset arc offsets from the image clip, showing a double
+            // edge at the corners; hence no border on the container).
             img(frame.image)
                 .w(px(self.width))
                 .h(px(self.height))
@@ -133,8 +134,6 @@ impl RenderOnce for VideoPlayer {
             .rounded(px(12.0))
             .overflow_hidden()
             .bg(rgb(0, 0, 0))
-            .border_1()
-            .border_color(border)
             .cursor_pointer()
             .on_click(move |_ev, w, cx| {
                 if let Some(ref cb) = cb_surface {
