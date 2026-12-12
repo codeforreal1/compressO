@@ -231,6 +231,13 @@ impl TimelineModel {
         self.scroll_start = self.scroll_start.clamp(0.0, max_start);
     }
 
+    /// Pan the visible window by a wheel/trackpad delta in pixels
+    /// (positive delta scrolls the view back toward the start).
+    pub fn pan_by_px(&mut self, delta_px: f64) {
+        self.scroll_start -= delta_px / PX_PER_SEC;
+        self.clamp_scroll();
+    }
+
     /// Waveform chunk index containing `time` at the current stride.
     pub fn waveform_chunk_of(&self, time: f64) -> u32 {
         (time.max(0.0) / self.waveform_chunk_secs).floor() as u32
@@ -817,6 +824,21 @@ mod tests {
         let (snapped_t, snapped) = m.snap_time(32.05, 600.0, 8.0, None);
         assert!(snapped);
         assert!((snapped_t - 32.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn wheel_pan_moves_and_clamps_scroll_start() {
+        let mut m = TimelineModel::new(100.0);
+        m.viewport_width.set(624.0); // usable 600px @80px/s = 7.5s view
+        m.pan_by_px(-800.0);
+        assert!((m.scroll_start - 10.0).abs() < 1e-6);
+        m.pan_by_px(400.0);
+        assert!((m.scroll_start - 5.0).abs() < 1e-6);
+        // Clamps at both ends.
+        m.pan_by_px(100_000.0);
+        assert!(m.scroll_start.abs() < 1e-6);
+        m.pan_by_px(-100_000.0);
+        assert!((m.scroll_start - 92.5).abs() < 1e-6);
     }
 
     #[test]

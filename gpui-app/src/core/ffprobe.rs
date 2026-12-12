@@ -776,6 +776,11 @@ fn is_quarter_turn(rotation: Option<f64>) -> bool {
 }
 
 /// A video stream's colour from ffprobe's JSON (see `get_video_color`)
+/// Dynamic range (SDR/HDR/unknown) of one probed video stream.
+pub fn dynamic_range_of_stream(stream: &Value) -> VideoDynamicRangeInfo {
+    video_dynamic_range::classify(&video_color(stream))
+}
+
 fn video_color(stream: &Value) -> VideoColor {
     let text = |key: &str| {
         stream

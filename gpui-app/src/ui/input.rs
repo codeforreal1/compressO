@@ -259,6 +259,7 @@ pub struct NumberInput {
     step: f64,
     disabled: bool,
     error_message: Option<SharedString>,
+    show_steppers: bool,
     on_step: Option<NumberStepHandler>,
 }
 
@@ -275,8 +276,16 @@ impl NumberInput {
             step: 1.0,
             disabled: false,
             error_message: None,
+            show_steppers: true,
             on_step: None,
         }
+    }
+
+    /// Show the integrated ▲▼ stepper chevrons (default true; the
+    /// resolution Width/Height inputs hide them — values are typed).
+    pub fn steppers(mut self, show: bool) -> Self {
+        self.show_steppers = show;
+        self
     }
 
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
@@ -411,15 +420,17 @@ impl RenderOnce for NumberInput {
                     .child(unit),
             );
         }
-        end_row = end_row.child(
-            div()
-                .flex()
-                .flex_col()
-                .items_center()
-                .justify_center()
-                .child(inc_btn)
-                .child(dec_btn),
-        );
+        if self.show_steppers {
+            end_row = end_row.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .justify_center()
+                    .child(inc_btn)
+                    .child(dec_btn),
+            );
+        }
 
         let mut input = TextInput::new(self.id, self.state)
             .disabled(disabled)

@@ -464,6 +464,11 @@ pub struct ResolvedMediaTransforms {
     pub transform_history: MediaTransformHistory,
 }
 
+/// `crop_ratio_pair` as a single width/height ratio value.
+pub fn crop_ratio_pair_pub(aspect_ratio: &str) -> Option<f64> {
+    crop_ratio_pair(aspect_ratio).map(|(w, h)| w / h)
+}
+
 fn crop_ratio_pair(aspect_ratio: &str) -> Option<(f64, f64)> {
     match aspect_ratio {
         "1:1" => Some((1.0, 1.0)),

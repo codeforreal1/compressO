@@ -21,7 +21,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     bounds, canvas, div, fill, point, px, size, AnyElement, Bounds, ElementId, Entity, FontWeight,
     Hsla, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, ParentElement, Pixels, RenderOnce, ScrollEvent, SharedString,
+    MouseUpEvent, ParentElement, Pixels, RenderOnce, ScrollDelta, ScrollEvent, SharedString,
     StatefulInteractiveElement, Styled, Window,
 };
 
@@ -30,7 +30,7 @@ use super::glass::glass_border;
 use super::icons::CompressoIconName;
 use super::popover::Popover;
 use super::shortcut_hint::ShortcutHint;
-use self::model::{format_timecode, TimelineDrag, TimelineModel, TimelineSelection};
+use self::model::{format_timecode, TimelineDrag, TimelineModel, TimelineSelection, PX_PER_SEC};
 use self::time_scrubber::TimeScrubber;
 use super::tokens::{rgb, rgba, ThemeTokens, WHITE1, ZINC_700, ZINC_800, ZINC_900};
 use super::tooltip::Tooltip;
@@ -519,14 +519,18 @@ impl RenderOnce for VideoTimeline {
         let show_edit_help = model.show_trim_track;
         let shortcuts_popover = Popover::new(
             ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "tl-help".into()),
-            Button::new(ElementId::NamedChild(
-                std::sync::Arc::new(self.id.clone()),
-                "tl-help-btn".into(),
-            ))
-            .size(ButtonSize::Xs)
-            .variant(ButtonVariant::Light)
-            .icon_only()
-            .icon(CompressoIconName::Info, 13.0),
+            Tooltip::new(
+                ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "tl-help-tip".into()),
+                "Timeline shortcuts",
+                Button::new(ElementId::NamedChild(
+                    std::sync::Arc::new(self.id.clone()),
+                    "tl-help-btn".into(),
+                ))
+                .size(ButtonSize::Xs)
+                .variant(ButtonVariant::Light)
+                .icon_only()
+                .icon(CompressoIconName::Info, 13.0),
+            ),
             div()
                 .w(px(230.0))
                 .flex()
@@ -620,8 +624,9 @@ impl RenderOnce for VideoTimeline {
 
         // Time scrubber at the exact center of the transport bar
         // (between the play/mute group and the right tools), revealed
-        // while the timeline is hovered — Tauri 5.0's hover overlay,
-        // hosted in the toolbar instead of floating over the track.
+        // only while the timeline is hovered — Tauri 5.0's
+        // `group-hover` overlay, hosted in the toolbar instead of
+        // floating over the track; hidden (spacer only) otherwise.
         let st_scrub_seek = self.state.clone();
         let cb_scrub_seek = self.on_seek.clone();
         let st_scrub_start = self.state.clone();
@@ -926,28 +931,6 @@ impl RenderOnce for VideoTimeline {
             }
         }
 
-        // Live floating drag timecode pill
-        let mut drag_pill: Option<AnyElement> = None;
-        if let Some((pill_time, pill_x)) = active_drag_pill(&model, track_w) {
-            let clamped_x = (pill_x - 30.0).clamp(4.0, (track_w - 64.0).max(4.0));
-            drag_pill = Some(
-                div()
-                    .absolute()
-                    .left(px(clamped_x))
-                    .top(px(2.0))
-                    .px(px(6.0))
-                    .py(px(2.0))
-                    .rounded(px(6.0))
-                    .bg(primary)
-                    .font_family("Menlo")
-                    .text_size(px(10.0))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(0, 0, 0))
-                    .child(format_timecode(pill_time, true))
-                    .into_any_element(),
-            );
-        }
-
         // Pointer interaction (MouseDown hit-test + ScrollWheel zoom/pan)
         let st_down = self.state.clone();
         let tb_down = track_bounds_cell.clone();
@@ -955,7 +938,6 @@ impl RenderOnce for VideoTimeline {
         let cb_change_down = self.on_change.clone();
 
         let st_wheel = self.state.clone();
-        let tb_wheel = track_bounds_cell.clone();
 
         let mut track_area = div()
             .id(ElementId::NamedChild(
@@ -967,6 +949,22 @@ impl RenderOnce for VideoTimeline {
             .h(px(track_h))
             .bg(track_bg)
             .overflow_hidden()
+            .on_scroll_wheel(move |ev: &ScrollEvent, _w, cx| {
+                // Touchpad/mouse-wheel horizontal pan (native-style
+                // scrolling of the fixed-scale timeline view).
+                let (dx, dy) = match ev.delta {
+                    ScrollDelta::Pixels(p) => (f32::from(p.x), f32::from(p.y)),
+                    ScrollDelta::Lines(p) => (p.x * 40.0, p.y * 40.0),
+                };
+                let pan_px = if dx.abs() >= dy.abs() { dx } else { dy };
+                if pan_px.abs() < 0.01 {
+                    return;
+                }
+                st_wheel.update(cx, |m, cx| {
+                    m.pan_by_px(f64::from(pan_px));
+                    cx.notify();
+                });
+            })
             .on_mouse_down(MouseButton::Left, move |ev: &MouseDownEvent, w, cx| {
                 let tb = tb_down.get();
                 let tw = f32::from(tb.size.width);
@@ -1047,11 +1045,28 @@ impl RenderOnce for VideoTimeline {
             })
             .child(track_canvas)
             .child(ruler_labels)
+            .child({
+                // Playhead hit-zone: the grab/drag cursor shows only
+                // over the playhead itself (14px around its x), never
+                // over the whole ruler. Placed above the ruler labels
+                // so the cap area gets the grab cursor too, but below
+                // the trim/overlay label layer so those handles keep
+                // their own cursors where they overlap.
+                let ph_x = model.time_to_x(model.current_time, track_w);
+                if ph_x >= -7.0 && ph_x <= track_w + 7.0 {
+                    div()
+                        .absolute()
+                        .left(px((ph_x - 7.0).max(0.0)))
+                        .top(px(0.0))
+                        .w(px(14.0))
+                        .h(px(track_h))
+                        .cursor_grab()
+                        .into_any_element()
+                } else {
+                    div().into_any_element()
+                }
+            })
             .child(labels_layer);
-
-        if let Some(pill) = drag_pill {
-            track_area = track_area.child(pill);
-        }
 
         let show_toolbar = model.show_toolbar;
         let st_hover = hover_state.clone();
@@ -1140,43 +1155,6 @@ fn hit_test_overlay(m: &TimelineModel, local_x: f32, track_w: f32) -> Option<Tim
         }
     }
     None
-}
-
-fn active_drag_pill(m: &TimelineModel, track_w: f32) -> Option<(f64, f32)> {
-    match &m.drag {
-        TimelineDrag::None => None,
-        TimelineDrag::Playhead => Some((m.current_time, m.time_to_x(m.current_time, track_w))),
-        TimelineDrag::TrimStart { id } => m
-            .trim_segments
-            .iter()
-            .find(|s| &s.id == id)
-            .map(|s| (s.start, m.time_to_x(s.start, track_w))),
-        TimelineDrag::TrimEnd { id } => m
-            .trim_segments
-            .iter()
-            .find(|s| &s.id == id)
-            .map(|s| (s.end, m.time_to_x(s.end, track_w))),
-        TimelineDrag::TrimBody { id, .. } => m
-            .trim_segments
-            .iter()
-            .find(|s| &s.id == id)
-            .map(|s| (s.start, m.time_to_x(s.start, track_w))),
-        TimelineDrag::OverlayStart { id } => m
-            .overlays
-            .iter()
-            .find(|o| &o.id == id)
-            .map(|o| (o.start, m.time_to_x(o.start, track_w))),
-        TimelineDrag::OverlayEnd { id } => m
-            .overlays
-            .iter()
-            .find(|o| &o.id == id)
-            .map(|o| (o.end, m.time_to_x(o.end, track_w))),
-        TimelineDrag::OverlayBody { id, .. } => m
-            .overlays
-            .iter()
-            .find(|o| &o.id == id)
-            .map(|o| (o.start, m.time_to_x(o.start, track_w))),
-    }
 }
 
 fn paint_timeline_canvas(

@@ -94,6 +94,8 @@ pub struct Slider {
     origin: Option<f64>,
     reset_value: Option<f64>,
     marks: Vec<SliderMark>,
+    show_ticks: bool,
+    label_outside: bool,
     disabled: bool,
     on_change: Option<ChangeHandler>,
 }
@@ -113,6 +115,8 @@ impl Slider {
             origin: None,
             reset_value: None,
             marks: Vec::new(),
+            show_ticks: true,
+            label_outside: false,
             disabled: false,
             on_change: None,
         }
@@ -151,6 +155,20 @@ impl Slider {
     /// Sets the step increment and draws faint step ticks (when `<= 40` steps).
     pub fn step(mut self, step: f64) -> Self {
         self.step = Some(step);
+        self
+    }
+
+    /// Draw the faint step ticks (default true). The quality slider
+    /// hides them — with a 1% step there would be a hundred.
+    pub fn ticks(mut self, show: bool) -> Self {
+        self.show_ticks = show;
+        self
+    }
+
+    /// Render the label (left) and value (right) on a row above the
+    /// track instead of inside it (HeroUI `labelPlacement="outside"`).
+    pub fn label_outside(mut self, show: bool) -> Self {
+        self.label_outside = show;
         self
     }
 
@@ -406,7 +424,8 @@ impl RenderOnce for Slider {
         );
 
         // Step ticks (if explicit step provided and <= MAX_TICKS)
-        if let Some(st) = self.step {
+        if self.show_ticks {
+            if let Some(st) = self.step {
             if st > 0.0 {
                 let tick_count = (range / st).round() as usize;
                 if tick_count > 1 && tick_count <= MAX_TICKS {
@@ -423,6 +442,7 @@ impl RenderOnce for Slider {
                         );
                     }
                 }
+            }
             }
         }
 
@@ -470,7 +490,10 @@ impl RenderOnce for Slider {
             );
         }
 
-        // Inline left label + right value
+        let label_text = self.label.clone().unwrap_or_default();
+        let shown_value_out = shown_value.clone();
+        // Inline left label + right value (unless placed outside)
+        if !self.label_outside {
         bar = bar.child(
             div()
                 .absolute()
@@ -488,7 +511,7 @@ impl RenderOnce for Slider {
                         .font_weight(FontWeight::NORMAL)
                         .text_size(px(12.0))
                         .text_color(label_color)
-                        .child(self.label.unwrap_or_default()),
+                        .child(label_text.clone()),
                 )
                 .child(
                     div()
@@ -499,6 +522,7 @@ impl RenderOnce for Slider {
                         .child(shown_value),
                 ),
         );
+        }
 
         // Pointer interactions (hover, press+drag, double-click reset)
         if !self.disabled {
@@ -538,7 +562,35 @@ impl RenderOnce for Slider {
             }
         }
 
-        let mut container = div().w_full().flex().flex_col().child(bar);
+        let mut container = div().w_full().flex().flex_col();
+        if self.label_outside {
+            container = container.child(
+                div()
+                    .w_full()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .justify_between()
+                    .mb(px(6.0))
+                    .child(
+                        div()
+                            .font_family("Poppins")
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_size(px(13.0))
+                            .text_color(label_color)
+                            .child(label_text),
+                    )
+                    .child(
+                        div()
+                            .font_family("Poppins")
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_size(px(12.0))
+                            .text_color(value_color)
+                            .child(shown_value_out),
+                    ),
+            );
+        }
+        container = container.child(bar);
 
         // Marks row below bar
         if !self.marks.is_empty() {

@@ -93,6 +93,7 @@ pub struct Button {
     loading: bool,
     custom_bg: Option<Hsla>,
     custom_hover_bg: Option<Hsla>,
+    min_w_override: Option<f32>,
     custom_text_color: Option<Hsla>,
     force_hover: bool,
     force_pressed: bool,
@@ -120,6 +121,7 @@ impl Button {
             loading: false,
             custom_bg: None,
             custom_hover_bg: None,
+            min_w_override: None,
             custom_text_color: None,
             force_hover: false,
             force_pressed: false,
@@ -248,6 +250,13 @@ impl Button {
 
     pub fn custom_hover_bg(mut self, bg: Hsla) -> Self {
         self.custom_hover_bg = Some(bg);
+        self
+    }
+
+    /// Override the size-derived minimum width (Tauri `min-w-[unset]`
+    /// for content-sized chip buttons).
+    pub fn min_w(mut self, w: f32) -> Self {
+        self.min_w_override = Some(w);
         self
     }
 
@@ -485,6 +494,7 @@ impl RenderOnce for Button {
             ButtonSize::Md => (40.0, 16.0, 80.0, 14.0),
         };
         let radius = self.radius.to_px();
+        let min_w = self.min_w_override.unwrap_or(min_w);
         let interactive = !self.disabled && !self.loading;
 
         let is_icon_only = self.is_icon_only;

@@ -52,6 +52,15 @@ impl MediaKind {
     }
 }
 
+/// One audio stream of a media file (for the Tracks selector).
+#[derive(Debug, Clone)]
+pub struct ProbedAudioTrack {
+    pub codec: String,
+    pub channels: u32,
+    pub language: Option<String>,
+    pub title: Option<String>,
+}
+
 #[derive(Debug, Clone)]
 pub struct ProbedMedia {
     pub id: String,
@@ -69,6 +78,11 @@ pub struct ProbedMedia {
     pub audio_codec: Option<String>,
     pub bitrate_bps: Option<u64>,
     pub thumbnail_path: Option<PathBuf>,
+    /// HDR/SDR classification of the main video stream, when probed
+    /// (drives the HDR Boost / Remove HDR settings row).
+    pub dynamic_range_info: Option<crate::core::video_dynamic_range::VideoDynamicRangeInfo>,
+    /// All audio streams, in file order (Tracks selector).
+    pub audio_tracks: Vec<ProbedAudioTrack>,
 }
 
 /// Expand files and folders recursively into supported `(path, relative_dir)` pairs.
@@ -158,6 +172,8 @@ pub fn probe_media(path: PathBuf, relative_dir: Option<String>) -> Result<Probed
     let mut video_codec = None;
     let mut audio_codec = None;
     let mut bitrate_bps = None;
+    let mut dynamic_range_info = None;
+    let mut audio_tracks: Vec<ProbedAudioTrack> = Vec::new();
 
     // Probe video/image primary stream using `-select_streams V:0` (skips attached cover art)
     if matches!(kind, MediaKind::Video | MediaKind::Image) {
@@ -197,6 +213,8 @@ pub fn probe_media(path: PathBuf, relative_dir: Option<String>) -> Result<Probed
                                 .or_else(|| stream.get("r_frame_rate"))
                                 .and_then(|v| v.as_str())
                                 .and_then(parse_fraction);
+                            dynamic_range_info =
+                                Some(crate::core::ffprobe::dynamic_range_of_stream(stream));
                         }
                         if let Some(fmt) = val.get("format") {
                             duration_secs = fmt
@@ -226,22 +244,40 @@ pub fn probe_media(path: PathBuf, relative_dir: Option<String>) -> Result<Probed
                     "-show_format",
                     "-show_streams",
                     "-select_streams",
-                    "a:0",
+                    "a",
                 ])
                 .arg(&path)
                 .output();
             if let Ok(out) = out {
                 if out.status.success() {
                     if let Ok(val) = serde_json::from_slice::<Value>(&out.stdout) {
-                        if let Some(stream) = val
-                            .get("streams")
-                            .and_then(|s| s.as_array())
-                            .and_then(|a| a.first())
-                        {
-                            audio_codec = stream
-                                .get("codec_name")
-                                .and_then(|v| v.as_str())
-                                .map(str::to_string);
+                        if let Some(streams) = val.get("streams").and_then(|s| s.as_array()) {
+                            for stream in streams {
+                                let codec = stream
+                                    .get("codec_name")
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or("")
+                                    .to_string();
+                                if audio_codec.is_none() && !codec.is_empty() {
+                                    audio_codec = Some(codec.clone());
+                                }
+                                let tag = |key: &str| {
+                                    stream
+                                        .get("tags")
+                                        .and_then(|t| t.get(key))
+                                        .and_then(|v| v.as_str())
+                                        .map(str::to_string)
+                                };
+                                audio_tracks.push(ProbedAudioTrack {
+                                    codec,
+                                    channels: stream
+                                        .get("channels")
+                                        .and_then(|v| v.as_u64())
+                                        .unwrap_or(0) as u32,
+                                    language: tag("language"),
+                                    title: tag("title"),
+                                });
+                            }
                         }
                         if duration_secs.is_none() {
                             if let Some(fmt) = val.get("format") {
@@ -286,6 +322,8 @@ pub fn probe_media(path: PathBuf, relative_dir: Option<String>) -> Result<Probed
         audio_codec,
         bitrate_bps,
         thumbnail_path,
+        dynamic_range_info,
+        audio_tracks,
     })
 }
 

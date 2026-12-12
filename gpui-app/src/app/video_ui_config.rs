@@ -1,0 +1,1394 @@
+//! Main-window video settings model (Phase 2 config unification).
+//!
+//! This is the GPUI equivalent of Tauri's frontend `VideoConfig`
+//! (`src/types/app.ts`): the editable settings state, expressed in
+//! preset-settings terms (`shouldDisableCompression`, custom
+//! dimensions, `dynamicRange`, ...). At compression time it is
+//! translated into the shared domain `VideoCompressionConfig`
+//! (`core::domain`, byte-identical to the Tauri core and the JSON
+//! contract) — see `to_domain_config`.
+//!
+//! It replaces the earlier simplified subset config, which could not
+//! represent custom dimensions, HDR/dynamic-range, or a lossless
+//! mode that survives preset save/apply.
+
+use serde_json::{json, Value};
+
+use crate::core::contract::spec::{
+    audio_codec_to_internal, internal_to_audio_codec, internal_to_video_codec,
+    video_codec_to_internal,
+};
+use crate::core::image_dynamic_range::{ImageDynamicRangeConfig, ImageDynamicRangeMode};
+use crate::core::video_compress::VideoCompressConfig;
+
+/// Crop rectangle as fractions (0..=1) of the displayed
+/// (post-rotation/flip/straighten) frame.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CropFractions {
+    pub left: f64,
+    pub top: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+impl CropFractions {
+    pub fn full() -> Self {
+        Self {
+            left: 0.0,
+            top: 0.0,
+            width: 1.0,
+            height: 1.0,
+        }
+    }
+
+    pub fn is_full(&self) -> bool {
+        self.left.abs() < 0.001
+            && self.top.abs() < 0.001
+            && (self.width - 1.0).abs() < 0.001
+            && (self.height - 1.0).abs() < 0.001
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct ExternalAudioTrackUi {
+    pub path: String,
+    pub file_name: Option<String>,
+    pub duration: Option<f64>,
+}
+
+#[derive(Debug, Clone)]
+pub struct ExternalSubtitleUi {
+    pub path: String,
+    pub language: String,
+    pub title: Option<String>,
+    pub file_name: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct VideoUiConfig {
+    /// `"quality"` or `"targetSize"`
+    pub mode: String,
+    /// Lossless compression (`shouldDisableCompression` in preset/
+    /// contract terms): constant-quality encoding is skipped entirely.
+    pub lossless: bool,
+    /// 0..=100 (higher = better quality, larger file)
+    pub quality: u16,
+    /// Target output size in MB (when `mode == "targetSize"`)
+    pub target_size_mb: f64,
+    pub enable_codec: bool,
+    /// Public codec name: `"h264"`, `"h265"`, `"vp9"`, `"av1"`
+    pub codec: String,
+    pub enable_dimensions: bool,
+    /// Custom output dimensions (width, height); `None` = original size.
+    pub dimensions: Option<(u32, u32)>,
+    pub enable_transform: bool,
+    /// Quarter turns clockwise: 0, 90, 180, 270 (editor axes)
+    pub rotate_deg: u16,
+    pub flip_h: bool,
+    pub flip_v: bool,
+    /// Slight tilt in degrees (-45..45), applied after flips
+    pub straighten: f64,
+    /// Crop in the displayed (post-transform) frame, as fractions
+    pub crop: Option<CropFractions>,
+    /// Locked crop shape (`"16:9"` etc.), `None` = free crop
+    pub crop_aspect: Option<String>,
+    pub enable_trim: bool,
+    pub trim_start_secs: f64,
+    pub trim_end_secs: f64,
+    pub enable_speed: bool,
+    pub speed: f64,
+    pub enable_fps: bool,
+    pub fps: u32,
+    /// `"same"`, `"mp4"`, `"mov"`, `"mkv"`, `"webm"`, `"mp3"`, `"m4a"`
+    pub extension: String,
+    // Audio tab
+    pub volume_pct: f64,
+    pub enable_audio_codec: bool,
+    pub audio_codec: String,
+    pub enable_audio_channels: bool,
+    pub audio_channels: u8,
+    pub audio_swap_channels: bool,
+    pub audio_mono_left: bool,
+    pub audio_mono_right: bool,
+    pub enable_audio_bitrate: bool,
+    pub audio_bitrate_kbps: u32,
+    pub enable_audio_tracks: bool,
+    /// Selected audio stream positions (0-based among audio streams)
+    pub selected_audio_tracks: Vec<usize>,
+    /// External audio files attached to the video (merged at encode)
+    pub external_audio_tracks: Vec<ExternalAudioTrackUi>,
+    // Others tab
+    pub enable_subtitles: bool,
+    pub preserve_existing_subtitles: bool,
+    pub external_subtitles: Vec<ExternalSubtitleUi>,
+    pub enable_custom_thumbnail: bool,
+    pub custom_thumbnail_path: Option<String>,
+    pub enable_clips: bool,
+    pub clips_mode: String,
+    pub clip_count: u32,
+    pub clip_length_secs: f64,
+    pub keep_metadata: bool,
+    pub dynamic_range: Option<ImageDynamicRangeConfig>,
+    pub preset_name: String,
+}
+
+impl Default for VideoUiConfig {
+    fn default() -> Self {
+        Self {
+            mode: "quality".to_string(),
+            lossless: false,
+            quality: 50,
+            target_size_mb: 10.0,
+            enable_codec: false,
+            codec: "default".to_string(),
+            enable_dimensions: false,
+            dimensions: None,
+            enable_transform: false,
+            rotate_deg: 0,
+            flip_h: false,
+            flip_v: false,
+            straighten: 0.0,
+            crop: None,
+            crop_aspect: None,
+            enable_trim: false,
+            trim_start_secs: 0.0,
+            trim_end_secs: 0.0,
+            enable_speed: false,
+            speed: 1.0,
+            enable_fps: false,
+            fps: 30,
+            extension: "same".to_string(),
+            volume_pct: 100.0,
+            enable_audio_codec: false,
+            audio_codec: "default".to_string(),
+            enable_audio_channels: false,
+            audio_channels: 2,
+            audio_swap_channels: false,
+            audio_mono_left: true,
+            audio_mono_right: true,
+            enable_audio_bitrate: false,
+            audio_bitrate_kbps: 128,
+            enable_audio_tracks: false,
+            selected_audio_tracks: Vec::new(),
+            external_audio_tracks: Vec::new(),
+            enable_subtitles: false,
+            preserve_existing_subtitles: false,
+            external_subtitles: Vec::new(),
+            enable_custom_thumbnail: false,
+            custom_thumbnail_path: None,
+            enable_clips: false,
+            clips_mode: "count".to_string(),
+            clip_count: 2,
+            clip_length_secs: 60.0,
+            keep_metadata: false,
+            dynamic_range: None,
+            preset_name: "Standard".to_string(),
+        }
+    }
+}
+
+/// `(width, height)` with the longer side set to `longer`, keeping the
+/// aspect ratio of `base` (the batch-resolution convention).
+pub fn longer_side_dimensions(base: (u32, u32), longer: u32) -> (u32, u32) {
+    let (w, h) = (base.0.max(1) as f64, base.1.max(1) as f64);
+    if h > w {
+        // Portrait: the height is the longer side
+        ((longer as f64 * w / h).round().max(1.0) as u32, longer)
+    } else {
+        (longer, (longer as f64 * h / w).round().max(1.0) as u32)
+    }
+}
+
+impl VideoUiConfig {
+    pub fn resolved_extension(&self, input_ext: &str) -> String {
+        if self.extension == "same" || self.extension.is_empty() {
+            match input_ext.to_ascii_lowercase().as_str() {
+                "m4v" => "mp4".to_string(),
+                "mts" | "m2ts" => "ts".to_string(),
+                other if !other.is_empty() => other.to_string(),
+                _ => "mp4".to_string(),
+            }
+        } else {
+            self.extension.to_ascii_lowercase()
+        }
+    }
+
+    pub fn is_audio_output(&self) -> bool {
+        matches!(self.extension.as_str(), "mp3" | "m4a" | "wav" | "flac" | "ogg" | "opus")
+    }
+
+    /// Source dimensions after the quarter rotation (no flip/crop).
+    pub fn rotated_dimensions(&self, source: (u32, u32)) -> (f64, f64) {
+        if self.enable_transform && self.rotate_deg % 180 == 90 {
+            (source.1 as f64, source.0 as f64)
+        } else {
+            (source.0 as f64, source.1 as f64)
+        }
+    }
+
+    /// Dimensions of the frame the editor displays (and the engine
+    /// crops in): the rotated size, expanded to hold the whole
+    /// tilted picture when straightening.
+    pub fn displayed_frame_dimensions(&self, source: (u32, u32)) -> (f64, f64) {
+        let (w, h) = self.rotated_dimensions(source);
+        if self.straighten.abs() >= 0.01 {
+            let rad = self.straighten.to_radians();
+            let (sin, cos) = (rad.sin().abs(), rad.cos().abs());
+            (w * cos + h * sin, w * sin + h * cos)
+        } else {
+            (w, h)
+        }
+    }
+
+    /// Crop size in output pixels (fractions of the displayed frame).
+    pub fn crop_pixel_size(&self, source: (u32, u32), crop: CropFractions) -> (u32, u32) {
+        let (dw, dh) = self.displayed_frame_dimensions(source);
+        (
+            ((crop.width * dw).round() as u32).max(1),
+            ((crop.height * dh).round() as u32).max(1),
+        )
+    }
+
+    /// Largest centered rect of the rotated frame fully covered after
+    /// tilting (the editor's crop when straightening starts), as
+    /// fractions of the displayed (expanded) frame.
+    pub fn inscribed_crop_fractions(&self, source: (u32, u32)) -> CropFractions {
+        let (w, h) = self.rotated_dimensions(source);
+        let (bw, bh) = self.displayed_frame_dimensions(source);
+        let rad = self.straighten.abs().to_radians();
+        let (sin, cos) = (rad.sin(), rad.cos());
+        let shorter = w.min(h);
+        let longer = w.max(h);
+        let scale = shorter / (shorter * cos + longer * sin);
+        let (cw, ch) = (w * scale, h * scale);
+        CropFractions {
+            left: (bw - cw) / 2.0 / bw.max(1.0),
+            top: (bh - ch) / 2.0 / bh.max(1.0),
+            width: cw / bw.max(1.0),
+            height: ch / bh.max(1.0),
+        }
+    }
+
+    /// This config's crop as engine pixels (in the displayed frame),
+    /// clamped inside it; `None` for a full-frame crop without tilt.
+    pub fn crop_pixels(
+        &self,
+        source: (u32, u32),
+    ) -> Option<crate::core::domain::MediaTransformCrop> {
+        let crop = self.crop?;
+        if crop.is_full() && self.straighten.abs() < 0.01 {
+            return None;
+        }
+        let (dw, dh) = self.displayed_frame_dimensions(source);
+        let left = (crop.left * dw).round().clamp(0.0, dw.max(0.0));
+        let top = (crop.top * dh).round().clamp(0.0, dh.max(0.0));
+        let width = ((crop.width * dw).round()).clamp(1.0, (dw - left).max(1.0));
+        let height = ((crop.height * dh).round()).clamp(1.0, (dh - top).max(1.0));
+        Some(crate::core::domain::MediaTransformCrop {
+            left,
+            top,
+            width,
+            height,
+        })
+    }
+
+    /// The dimensions the UI shows/edits: explicit custom dimensions
+    /// first, then the crop size, then the rotated source size.
+    pub fn displayed_dimensions(&self, source: Option<(u32, u32)>) -> Option<(u32, u32)> {
+        if self.enable_dimensions {
+            if let Some(d) = self.dimensions {
+                return Some(d);
+            }
+        }
+        match source {
+            Some(src) => {
+                if self.enable_transform {
+                    if let Some(crop) = self.crop {
+                        Some(self.crop_pixel_size(src, crop))
+                    } else {
+                        let (w, h) = self.rotated_dimensions(src);
+                        Some((w.round() as u32, h.round() as u32))
+                    }
+                } else {
+                    Some(src)
+                }
+            }
+            None => None,
+        }
+    }
+
+    /// FFmpeg filter list rendering the editor preview still —
+    /// mirrors the engine's canonical order (rotate, flip,
+    /// straighten; no crop, the crop stays an overlay).
+    pub fn preview_filters(&self) -> Vec<String> {
+        if !self.enable_transform {
+            return Vec::new();
+        }
+        let mut filters = Vec::new();
+        match self.rotate_deg % 360 {
+            90 => filters.push("transpose=1".to_string()),
+            180 => {
+                filters.push("hflip".to_string());
+                filters.push("vflip".to_string());
+            }
+            270 => filters.push("transpose=2".to_string()),
+            _ => {}
+        }
+        if self.flip_h {
+            filters.push("hflip".to_string());
+        }
+        if self.flip_v {
+            filters.push("vflip".to_string());
+        }
+        if self.straighten.abs() >= 0.01 {
+            let rad = format!("{:.6}", self.straighten.to_radians());
+            filters.push(format!(
+                "rotate={rad}:ow=rotw({rad}):oh=roth({rad}):fillcolor=black@0"
+            ));
+        }
+        filters
+    }
+
+    /// Reset every transform value (switching Transform off).
+    pub fn clear_transform(&mut self) {
+        self.rotate_deg = 0;
+        self.flip_h = false;
+        self.flip_v = false;
+        self.straighten = 0.0;
+        self.crop = None;
+        self.crop_aspect = None;
+    }
+
+    /// Mirror the current crop into the custom dimensions (Tauri
+    /// Dimensions follows the crop), so the inputs show the crop size.
+    pub fn sync_dimensions_from_crop(&mut self, source: (u32, u32)) {
+        if let Some(crop) = self.crop {
+            self.dimensions = Some(self.crop_pixel_size(source, crop));
+            self.enable_dimensions = true;
+        }
+    }
+
+    /// Longer side of the custom dimensions (the preset/contract
+    /// `resolution` representation), when custom dimensions are on.
+    pub fn longer_side(&self) -> Option<u32> {
+        if self.enable_dimensions {
+            self.dimensions.map(|(w, h)| w.max(h))
+        } else {
+            None
+        }
+    }
+
+    pub fn is_original_dimensions(&self, source: Option<(u32, u32)>) -> bool {
+        let Some(src) = source else { return true };
+        let base = if self.enable_transform {
+            match self.crop {
+                Some(crop) => self.crop_pixel_size(src, crop),
+                None => {
+                    let (w, h) = self.rotated_dimensions(src);
+                    (w.round() as u32, h.round() as u32)
+                }
+            }
+        } else {
+            src
+        };
+        self.displayed_dimensions(source) == Some(base)
+    }
+
+    /// Set custom dimensions by longer side (the 480p/720p/... chips),
+    /// keeping the aspect ratio of `base`.
+    pub fn set_longer_side(&mut self, longer: u32, base: (u32, u32)) {
+        self.dimensions = Some(longer_side_dimensions(base, longer));
+        self.enable_dimensions = true;
+    }
+
+    /// Set one side, deriving the other from the aspect ratio of
+    /// `base` (Tauri `Dimensions.handleChange`).
+    pub fn set_dimension(&mut self, width: bool, value: u32, base: (u32, u32)) {
+        if value == 0 || base.0 == 0 || base.1 == 0 {
+            return;
+        }
+        let aspect = base.0 as f64 / base.1 as f64;
+        let dims = if width {
+            (value, ((value as f64 / aspect).round() as u32).max(1))
+        } else {
+            (((value as f64 * aspect).round() as u32).max(1), value)
+        };
+        self.dimensions = Some(dims);
+        self.enable_dimensions = true;
+    }
+
+    /// Clear custom dimensions (revert to the original size).
+    pub fn clear_dimensions(&mut self) {
+        self.dimensions = None;
+        self.enable_dimensions = false;
+    }
+
+    /// Apply internal preset settings (the `presets.json` shape, as
+    /// produced by `to_preset_settings` / the contract translator)
+    /// onto this config. `source_dims` is the media's size, used to
+    /// turn a preset's longer-side `resolution` into dimensions.
+    pub fn apply_preset_settings(&mut self, settings: &Value, source_dims: Option<(u32, u32)>) {
+        let get_bool = |k: &str| settings.get(k).and_then(|v| v.as_bool());
+        self.mode = if get_bool("shouldUseTargetSize") == Some(true) {
+            "targetSize".to_string()
+        } else {
+            "quality".to_string()
+        };
+        if let Some(q) = settings.get("quality").and_then(|v| v.as_f64()) {
+            self.quality = q.round().clamp(0.0, 100.0) as u16;
+        }
+        if let Some(mb) = settings.get("targetSizeInMB").and_then(|v| v.as_f64()) {
+            self.target_size_mb = mb;
+        }
+        self.lossless = get_bool("shouldDisableCompression").unwrap_or(false);
+        if let Some(ext) = settings.get("convertToExtension").and_then(|v| v.as_str()) {
+            self.extension = if ext == "-" {
+                "same".to_string()
+            } else {
+                ext.to_string()
+            };
+        }
+        if let Some(ext) = settings.get("extension").and_then(|v| v.as_str()) {
+            self.extension = ext.to_string();
+        }
+        if let Some(strip) = get_bool("shouldStripMetadata") {
+            self.keep_metadata = !strip;
+        }
+        if let Some(keep) = settings.get("keepMetadata").and_then(|v| v.as_bool()) {
+            self.keep_metadata = keep;
+        }
+        self.enable_codec = get_bool("shouldEnableCustomVideoCodec").unwrap_or(false);
+        if !self.enable_codec {
+            self.codec = "default".to_string();
+        }
+        if let Some(internal) = settings.get("customVideoCodec").and_then(|v| v.as_str()) {
+            if internal == "-" {
+                self.codec = "default".to_string();
+            } else if let Some(c) = internal_to_video_codec(internal) {
+                // UI convention is "h265"; contract name is "hevc".
+                self.codec = if c == "hevc" {
+                    "h265".to_string()
+                } else {
+                    c.to_string()
+                };
+            }
+        }
+        // Custom dimensions: an explicit [w, h] pair wins; otherwise a
+        // preset's longer-side `resolution` against the source aspect.
+        let custom_dims = settings
+            .get("customDimensions")
+            .and_then(|v| v.as_array())
+            .and_then(|a| {
+                if a.len() == 2 {
+                    Some((
+                        a[0].as_u64()? as u32,
+                        a[1].as_u64()? as u32,
+                    ))
+                } else {
+                    None
+                }
+            })
+            .filter(|(w, h)| *w > 0 && *h > 0);
+        if let Some(dims) = custom_dims {
+            self.enable_dimensions = true;
+            self.dimensions = Some(dims);
+        } else {
+            match settings.get("resolution").and_then(|v| v.as_i64()) {
+                Some(px) if px > 0 => {
+                    self.enable_dimensions = true;
+                    self.dimensions =
+                        source_dims.map(|base| longer_side_dimensions(base, px as u32));
+                }
+                _ => {
+                    self.enable_dimensions = false;
+                    self.dimensions = None;
+                }
+            }
+        }
+        self.enable_fps = get_bool("shouldEnableCustomFPS").unwrap_or(false);
+        if let Some(f) = settings.get("customFPS").and_then(|v| v.as_f64()) {
+            self.fps = f.round().max(1.0) as u32;
+        }
+        self.enable_speed = get_bool("shouldEnableCustomSpeed").unwrap_or(false);
+        if let Some(s) = settings.get("customSpeed").and_then(|v| v.as_f64()) {
+            self.speed = s;
+        }
+        match settings.get("transform") {
+            Some(t) if !t.is_null() => {
+                self.enable_transform = true;
+                self.straighten = 0.0;
+                let rotate = t.get("rotate").and_then(|v| v.as_i64()).unwrap_or(0);
+                let flip_h = t
+                    .get("flip")
+                    .and_then(|f| f.get("horizontal"))
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                let flip_v = t
+                    .get("flip")
+                    .and_then(|f| f.get("vertical"))
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                self.crop_aspect = t
+                    .get("aspectRatio")
+                    .and_then(|v| v.as_str())
+                    .map(str::to_string);
+                // Portable flips are in output (engine) axes; the editor
+                // works in displayed (rotated) axes — swapped by a
+                // quarter turn. The shared resolver does the same
+                // conversion (and the aspect-ratio crop) when the
+                // source size is known.
+                let portable = crate::core::planning::PortableTransform {
+                    rotate,
+                    flip: crate::core::planning::PortableFlip {
+                        horizontal: flip_h,
+                        vertical: flip_v,
+                    },
+                    aspect_ratio: self.crop_aspect.clone(),
+                };
+                let resolved = source_dims.and_then(|(w, h)| {
+                    crate::core::planning::get_transforms_for_media(
+                        &portable,
+                        w as f64,
+                        h as f64,
+                    )
+                });
+                match resolved {
+                    Some(resolved) => {
+                        self.rotate_deg = resolved.transforms.rotate.rem_euclid(360) as u16;
+                        self.flip_h = resolved.transforms.flip.horizontal;
+                        self.flip_v = resolved.transforms.flip.vertical;
+                        let (rw, rh) = if resolved.transforms.rotate.rem_euclid(180) == 90 {
+                            match source_dims {
+                                Some((w, h)) => (h as f64, w as f64),
+                                None => (0.0, 0.0),
+                            }
+                        } else {
+                            match source_dims {
+                                Some((w, h)) => (w as f64, h as f64),
+                                None => (0.0, 0.0),
+                            }
+                        };
+                        let c = &resolved.transforms.crop;
+                        self.crop = if rw > 0.0
+                            && rh > 0.0
+                            && ((c.width - rw).abs() > 0.5 || (c.height - rh).abs() > 0.5)
+                        {
+                            Some(CropFractions {
+                                left: c.left / rw,
+                                top: c.top / rh,
+                                width: c.width / rw,
+                                height: c.height / rh,
+                            })
+                        } else {
+                            None
+                        };
+                    }
+                    None => {
+                        self.rotate_deg = rotate.rem_euclid(360) as u16;
+                        if rotate.rem_euclid(180) == 90 {
+                            self.flip_h = flip_v;
+                            self.flip_v = flip_h;
+                        } else {
+                            self.flip_h = flip_h;
+                            self.flip_v = flip_v;
+                        }
+                        self.crop = None;
+                    }
+                }
+            }
+            _ => {
+                self.enable_transform = false;
+                self.clear_transform();
+            }
+        }
+        if let Some(mode) = settings
+            .get("dynamicRange")
+            .and_then(|d| d.get("mode"))
+            .and_then(|v| v.as_str())
+        {
+            let intensity = settings
+                .get("dynamicRange")
+                .and_then(|d| d.get("intensity"))
+                .and_then(|v| v.as_f64())
+                .map(|v| v as f32)
+                .unwrap_or(2.0);
+            self.dynamic_range = Some(ImageDynamicRangeConfig {
+                mode: match mode {
+                    "boost" => ImageDynamicRangeMode::Boost,
+                    "sdr" => ImageDynamicRangeMode::Sdr,
+                    _ => ImageDynamicRangeMode::Original,
+                },
+                intensity,
+            });
+        } else {
+            self.dynamic_range = None;
+        }
+        if let Some(ac) = settings.get("audioConfig") {
+            if let Some(vol) = ac.get("volume").and_then(|v| v.as_f64()) {
+                // Tauri's volume slider goes to 200%; preserve preset values.
+                self.volume_pct = vol.clamp(0.0, 200.0);
+            }
+            if let Some(internal) = ac.get("audioCodec").and_then(|v| v.as_str()) {
+                if internal == "-" {
+                    self.audio_codec = "default".to_string();
+                } else if let Some(c) = internal_to_audio_codec(internal) {
+                    self.audio_codec = c.to_string();
+                }
+            }
+            if let Some(layout) = ac
+                .get("audioChannelConfig")
+                .and_then(|c| c.get("channelLayout"))
+                .and_then(|v| v.as_str())
+            {
+                self.audio_channels = if layout == "mono" { 1 } else { 2 };
+            }
+            if let Some(cc) = ac.get("audioChannelConfig") {
+                if let Some(swap) = cc.get("stereoSwapChannels").and_then(|v| v.as_bool()) {
+                    self.audio_swap_channels = swap;
+                }
+                if let Some(ms) = cc.get("monoSource") {
+                    if let Some(left) = ms.get("left").and_then(|v| v.as_bool()) {
+                        self.audio_mono_left = left;
+                    }
+                    if let Some(right) = ms.get("right").and_then(|v| v.as_bool()) {
+                        self.audio_mono_right = right;
+                    }
+                }
+            }
+            if let Some(kbps) = ac.get("bitrate").and_then(|v| v.as_f64()) {
+                if kbps > 0.0 {
+                    self.audio_bitrate_kbps = kbps.round() as u32;
+                }
+            }
+        }
+        self.enable_clips = get_bool("shouldEnableClips").unwrap_or(false);
+        if let Some(m) = settings.get("clipsMode").and_then(|v| v.as_str()) {
+            if m == "time" || m == "count" {
+                self.clips_mode = m.to_string();
+            }
+        }
+        if let Some(c) = settings.get("clipCount").and_then(|v| v.as_f64()) {
+            self.clip_count = (c.round() as u32).max(2);
+        }
+        if let Some(l) = settings.get("clipLengthInSeconds").and_then(|v| v.as_f64()) {
+            if l > 0.0 {
+                self.clip_length_secs = l;
+            }
+        }
+        self.enable_audio_codec = get_bool("shouldEnableCustomAudioCodec").unwrap_or(false);
+        if !self.enable_audio_codec {
+            self.audio_codec = "default".to_string();
+        }
+        self.enable_audio_channels = get_bool("shouldEnableCustomChannel").unwrap_or(false);
+        self.enable_audio_bitrate = get_bool("shouldEnableCustomBitrate").unwrap_or(false);
+    }
+
+    /// Inverse of `apply_preset_settings`: the internal
+    /// preset-settings JSON (the shape `presets.json` stores and the
+    /// contract translator consumes). The preset `resolution` is the
+    /// longer side of the custom dimensions, as in Tauri.
+    pub fn to_preset_settings(&self) -> Value {
+        let mut map = serde_json::Map::new();
+        let mut insert = |k: &str, v: Value| {
+            map.insert(k.to_string(), v);
+        };
+        insert(
+            "convertToExtension",
+            Value::String(if self.extension == "same" {
+                "-".to_string()
+            } else {
+                self.extension.clone()
+            }),
+        );
+        insert("shouldDisableCompression", Value::Bool(self.lossless));
+        insert("quality", json!(self.quality));
+        insert(
+            "shouldUseTargetSize",
+            Value::Bool(self.mode == "targetSize"),
+        );
+        insert("targetSizeInMB", json!(self.target_size_mb));
+        insert("shouldEnableClips", Value::Bool(self.enable_clips));
+        insert("clipsMode", Value::String(self.clips_mode.clone()));
+        insert("clipCount", json!(self.clip_count));
+        insert("clipLengthInSeconds", json!(self.clip_length_secs));
+        insert(
+            "shouldEnableCustomVideoCodec",
+            Value::Bool(self.enable_codec),
+        );
+        if self.enable_codec {
+            insert(
+                "customVideoCodec",
+                Value::String(
+                    if self.codec == "default" {
+                        "-".to_string()
+                    } else {
+                        video_codec_to_internal(if self.codec == "h265" {
+                            "hevc"
+                        } else {
+                            &self.codec
+                        })
+                        .unwrap_or("libx264")
+                        .to_string()
+                    },
+                ),
+            );
+        }
+        insert("shouldEnableCustomFPS", Value::Bool(self.enable_fps));
+        if self.enable_fps {
+            insert("customFPS", json!(self.fps));
+        }
+        insert("shouldEnableCustomSpeed", Value::Bool(self.enable_speed));
+        if self.enable_speed {
+            insert("customSpeed", json!(self.speed));
+        }
+        insert("shouldStripMetadata", Value::Bool(!self.keep_metadata));
+        insert(
+            "resolution",
+            match self.longer_side() {
+                Some(px) => json!(px),
+                None => Value::Null,
+            },
+        );
+        insert(
+            "transform",
+            if self.enable_transform {
+                // Portable flips are in output (engine) axes: swapped
+                // relative to the editor's displayed axes by a
+                // quarter turn.
+                let (fh, fv) = if self.rotate_deg % 180 == 90 {
+                    (self.flip_v, self.flip_h)
+                } else {
+                    (self.flip_h, self.flip_v)
+                };
+                json!({
+                    "rotate": self.rotate_deg,
+                    "flip": { "horizontal": fh, "vertical": fv },
+                    "aspectRatio": self.crop_aspect,
+                })
+            } else {
+                Value::Null
+            },
+        );
+        insert(
+            "dynamicRange",
+            match &self.dynamic_range {
+                Some(dr) => json!({
+                    "mode": match dr.mode {
+                        ImageDynamicRangeMode::Boost => "boost",
+                        ImageDynamicRangeMode::Sdr => "sdr",
+                        ImageDynamicRangeMode::Original => "original",
+                    },
+                    "intensity": dr.intensity,
+                }),
+                None => Value::Null,
+            },
+        );
+        insert(
+            "audioConfig",
+            json!({
+                "volume": self.volume_pct,
+                "audioCodec": if self.enable_audio_codec {
+                    audio_codec_to_internal(&self.audio_codec).unwrap_or("-")
+                } else {
+                    "-"
+                },
+                "audioChannelConfig": if self.enable_audio_channels {
+                    if self.audio_channels <= 1 {
+                        json!({ "channelLayout": "mono", "monoSource": { "left": self.audio_mono_left, "right": self.audio_mono_right } })
+                    } else {
+                        json!({ "channelLayout": "stereo", "stereoSwapChannels": self.audio_swap_channels })
+                    }
+                } else {
+                    Value::Null
+                },
+                "bitrate": if self.enable_audio_bitrate {
+                    json!(self.audio_bitrate_kbps)
+                } else {
+                    Value::Null
+                },
+            }),
+        );
+        insert(
+            "shouldEnableCustomAudioCodec",
+            Value::Bool(self.enable_audio_codec),
+        );
+        insert(
+            "shouldEnableCustomChannel",
+            Value::Bool(self.enable_audio_channels),
+        );
+        insert(
+            "shouldEnableCustomBitrate",
+            Value::Bool(self.enable_audio_bitrate),
+        );
+        insert(
+            "shouldEnableCustomVolume",
+            Value::Bool(self.volume_pct != 100.0),
+        );
+        Value::Object(map)
+    }
+
+    /// Temporary Slice-A adapter onto the simplified engine config.
+    /// Removed when the main window switches to the core domain
+    /// engine (Slice B); custom dimensions collapse to their longer
+    /// side, which is exact while aspect is preserved.
+    #[allow(dead_code)]
+    pub fn to_simplified(&self) -> VideoCompressConfig {
+        VideoCompressConfig {
+            mode: self.mode.clone(),
+            lossless: self.lossless,
+            quality: self.quality as f64,
+            target_size_mb: self.target_size_mb,
+            enable_codec: self.enable_codec && self.codec != "default",
+            codec: self.codec.clone(),
+            enable_resolution: self.enable_dimensions,
+            resolution: self.longer_side().unwrap_or(1080),
+            enable_transform: self.enable_transform,
+            rotate_deg: self.rotate_deg,
+            flip_h: self.flip_h,
+            flip_v: self.flip_v,
+            enable_trim: self.enable_trim,
+            trim_start_secs: self.trim_start_secs,
+            trim_end_secs: self.trim_end_secs,
+            enable_speed: self.enable_speed,
+            speed: self.speed,
+            enable_fps: self.enable_fps,
+            fps: self.fps,
+            extension: self.extension.clone(),
+            enable_volume: self.volume_pct != 100.0,
+            volume_pct: self.volume_pct,
+            remove_audio: false,
+            enable_audio_codec: self.enable_audio_codec,
+            audio_codec: self.audio_codec.clone(),
+            enable_audio_channels: self.enable_audio_channels,
+            audio_channels: self.audio_channels,
+            enable_audio_bitrate: self.enable_audio_bitrate,
+            audio_bitrate_kbps: self.audio_bitrate_kbps,
+            keep_metadata: self.keep_metadata,
+            preset_name: self.preset_name.clone(),
+        }
+    }
+}
+
+impl VideoUiConfig {
+    fn output_container(&self, source_ext: &str) -> String {
+        let ext = self.resolved_extension(source_ext);
+        match ext.as_str() {
+            "m4v" => "mp4".to_string(),
+            "mts" | "m2ts" => "ts".to_string(),
+            other => other.to_string(),
+        }
+    }
+
+    fn is_target_size_active(&self, convert_to: &str) -> bool {
+        self.mode == "targetSize" && !self.lossless && convert_to != "gif"
+    }
+
+    /// Build the shared domain config for the core engine, mirroring
+    /// the queue builder (`queue_runner::prepare_video_item`):
+    /// lossless is `preset_name: None` + quality 101, target size is
+    /// planned separately (`plan_target_size`), custom dimensions
+    /// are exact output dimensions, codec choices are internal names
+    /// dropped when incompatible with the container.
+    pub fn to_domain_config(
+        &self,
+        media: &crate::core::probe::ProbedMedia,
+        settings: &crate::core::settings::DomainSettings,
+    ) -> crate::core::domain::VideoCompressionConfig {
+        use crate::core::domain::{
+            AudioChannelConfig, AudioConfig, MediaTransform, MonoSource, SubtitleConfig,
+            SubtitlesConfig, VideoClipsConfig, VideoCompressionConfig, VideoTrimSegment,
+        };
+
+        let convert_to = self.output_container(&media.extension);
+        let is_audio = self.is_audio_output();
+        let source_dims = match (media.width, media.height) {
+            (Some(w), Some(h)) => Some((w, h)),
+            _ => None,
+        };
+
+        // Lossless (unless a target size is being aimed at): the
+        // engine treats an unset preset name as lossless encoding.
+        let (preset_name, quality) = if self.is_target_size_active(&convert_to) || !self.lossless
+        {
+            (Some("ironclad".to_string()), self.quality)
+        } else {
+            (None, 101)
+        };
+
+        // Custom dimensions are post-transform output dimensions
+        // (displayed_dimensions already accounts for rotation/crop).
+        let dimensions = if self.enable_dimensions {
+            self.displayed_dimensions(source_dims)
+                .map(|(w, h)| (w as f64, h as f64))
+        } else {
+            None
+        };
+
+        let fps = if self.enable_fps {
+            Some(self.fps.to_string())
+        } else {
+            None
+        };
+
+        let mut video_codec = if self.enable_codec && !is_audio {
+            let public = if self.codec == "h265" { "hevc" } else { &self.codec };
+            let internal = video_codec_to_internal(public).map(str::to_string);
+            match &internal {
+                Some(_) if crate::core::contract::spec::is_video_codec_compatible(
+                    public,
+                    &convert_to,
+                ) =>
+                {
+                    internal
+                }
+                _ => None,
+            }
+        } else {
+            None
+        };
+        // Canonical history order matching the engine's application:
+        // rotate/flip filters in sequence, then the latest straighten,
+        // then the latest crop (in post-transform pixels), then scale.
+        let transform_history = if self.enable_transform && !is_audio {
+            let mut history = Vec::new();
+            if self.rotate_deg % 360 != 0 {
+                history.push(MediaTransform::Rotate {
+                    value: self.rotate_deg as i64,
+                });
+            }
+            if self.flip_h || self.flip_v {
+                history.push(MediaTransform::Flip {
+                    value: crate::core::domain::MediaTransformFlip {
+                        horizontal: self.flip_h,
+                        vertical: self.flip_v,
+                    },
+                });
+            }
+            if self.straighten.abs() >= 0.01 {
+                history.push(MediaTransform::Straighten {
+                    value: self.straighten as f64,
+                });
+            }
+            if let Some(src) = source_dims {
+                if let Some(crop) = self.crop_pixels(src) {
+                    history.push(MediaTransform::Crop { value: crop });
+                }
+            }
+            if history.is_empty() {
+                None
+            } else {
+                Some(history)
+            }
+        } else {
+            None
+        };
+
+        let trim_segments = if self.enable_trim && self.trim_end_secs > self.trim_start_secs {
+            Some(vec![VideoTrimSegment {
+                start: self.trim_start_secs.max(0.0),
+                end: self.trim_end_secs,
+            }])
+        } else {
+            None
+        };
+
+        let speed = if self.enable_speed && (self.speed - 1.0).abs() > f64::EPSILON {
+            Some(self.speed.clamp(0.25, 4.0) as f32)
+        } else {
+            None
+        };
+
+        let volume = self.volume_pct.round().clamp(0.0, 200.0) as u16;
+        let mut audio_codec = if self.enable_audio_codec
+            && self.audio_codec != "copy"
+            && self.audio_codec != "default"
+        {
+            audio_codec_to_internal(&self.audio_codec).map(str::to_string)
+        } else {
+            None
+        };
+        if let Some(ref codec) = audio_codec {
+            let public = internal_to_audio_codec(codec).unwrap_or("");
+            if !crate::core::contract::spec::is_audio_codec_compatible(public, &convert_to) {
+                audio_codec = None;
+            }
+        }
+        let audio_config = AudioConfig {
+            volume,
+            audio_channel_config: if self.enable_audio_channels && volume != 0 {
+                Some(if self.audio_channels <= 1 {
+                    AudioChannelConfig {
+                        channel_layout: Some("mono".to_string()),
+                        mono_source: Some(MonoSource {
+                            left: self.audio_mono_left,
+                            right: self.audio_mono_right,
+                        }),
+                        stereo_swap_channels: None,
+                    }
+                } else {
+                    AudioChannelConfig {
+                        channel_layout: Some("stereo".to_string()),
+                        mono_source: None,
+                        stereo_swap_channels: Some(self.audio_swap_channels),
+                    }
+                })
+            } else {
+                None
+            },
+            bitrate: if self.enable_audio_bitrate && volume != 0 {
+                Some(self.audio_bitrate_kbps)
+            } else {
+                None
+            },
+            audio_codec,
+            selected_audio_tracks: if self.enable_audio_tracks {
+                Some(self.selected_audio_tracks.clone())
+            } else {
+                None
+            },
+            external_audio_paths: if self.external_audio_tracks.is_empty() {
+                None
+            } else {
+                Some(
+                    self.external_audio_tracks
+                        .iter()
+                        .map(|t| t.path.clone())
+                        .collect(),
+                )
+            },
+        };
+
+        let subtitles_config = if self.enable_subtitles {
+            Some(SubtitlesConfig {
+                subtitles: self
+                    .external_subtitles
+                    .iter()
+                    .map(|s| SubtitleConfig {
+                        subtitle_path: Some(s.path.clone()),
+                        language: s.language.clone(),
+                        title: s.title.clone(),
+                        file_name: s.file_name.clone(),
+                    })
+                    .collect(),
+                should_enable_subtitles: Some(true),
+                preserve_existing_subtitles: Some(self.preserve_existing_subtitles),
+            })
+        } else {
+            None
+        };
+        let clips = if self.enable_clips && !is_audio && convert_to != "gif" {
+            let mut out_dur = media.duration_secs.unwrap_or(0.0);
+            if self.enable_trim && self.trim_end_secs > self.trim_start_secs {
+                out_dur = self.trim_end_secs - self.trim_start_secs;
+            }
+            if self.enable_speed && self.speed > 0.0 {
+                out_dur /= self.speed.clamp(0.25, 4.0);
+            }
+            let clip_dur = if self.clips_mode == "time" {
+                self.clip_length_secs
+            } else {
+                out_dur / self.clip_count.max(1) as f64
+            };
+            if clip_dur >= 1.0 && out_dur > clip_dur {
+                Some(VideoClipsConfig {
+                    duration_seconds: clip_dur,
+                })
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+
+        VideoCompressionConfig {
+            video_id: media.id.clone(),
+            video_path: media.path.to_string_lossy().to_string(),
+            convert_to_extension: convert_to,
+            preset_name,
+            audio_config,
+            quality,
+            dimensions,
+            fps,
+            video_codec,
+            transform_history,
+            strip_metadata: Some(!self.keep_metadata),
+            metadata_config: None,
+            custom_thumbnail_path: if self.enable_custom_thumbnail {
+                self.custom_thumbnail_path.clone()
+            } else {
+                None
+            },
+            should_enable_custom_thumbnail: if self.enable_custom_thumbnail {
+                Some(true)
+            } else {
+                None
+            },
+            trim_segments,
+            subtitles_config,
+            speed,
+            target_size: None,
+            dynamic_range: self.dynamic_range.clone(),
+            use_hardware_acceleration: Some(settings.use_hardware_acceleration),
+            cpu_threads: settings.cpu_thread_limit,
+            clips,
+        }
+    }
+
+    /// Plan a target-size encode into `cfg.target_size` (mirrors the
+    /// queue builder): estimates the quality size, then budgets the
+    /// bitrate (lowering dimensions/fps when needed). No-op unless
+    /// target-size mode is active and not lossless.
+    pub async fn plan_target_size(
+        &self,
+        app: &crate::core::host::AppHandle,
+        media: &crate::core::probe::ProbedMedia,
+        settings: &crate::core::settings::DomainSettings,
+        cfg: &mut crate::core::domain::VideoCompressionConfig,
+    ) -> Result<(), String> {
+        use crate::core::domain::TargetSize;
+        use crate::core::planning::{
+            plan_audio_target_size, plan_video_target_size, supports_audio_target_size,
+            VideoTargetSizeInput,
+        };
+
+        if !self.is_target_size_active(&cfg.convert_to_extension) {
+            return Ok(());
+        }
+        let duration = media.duration_secs.unwrap_or(0.0);
+        let output_duration = {
+            let mut d = duration;
+            if let Some(spd) = cfg.speed {
+                d /= (spd as f64).clamp(0.25, 4.0);
+            }
+            d
+        };
+
+        if self.is_audio_output() {
+            if !supports_audio_target_size(
+                &cfg.convert_to_extension,
+                cfg.audio_config.audio_codec.as_deref(),
+            ) {
+                return Err("Target size is not supported for lossless audio.".to_string());
+            }
+            let mut probe = crate::core::ffprobe::FFPROBE::new(app)?;
+            let streams = probe
+                .get_audio_streams(&cfg.video_path)
+                .await
+                .ok();
+            let stream = streams.as_ref().and_then(|s| s.first());
+            let sample_rate = stream.and_then(|s| s.sample_rate.parse::<u32>().ok());
+            let channels = if cfg.audio_config
+                .audio_channel_config
+                .as_ref()
+                .and_then(|c| c.channel_layout.as_deref())
+                == Some("mono")
+            {
+                Some(1)
+            } else {
+                stream.and_then(|s| s.channels.parse::<u32>().ok())
+            };
+            let plan = plan_audio_target_size(
+                self.target_size_mb,
+                output_duration,
+                &cfg.convert_to_extension,
+                cfg.audio_config.audio_codec.as_deref(),
+                sample_rate,
+                channels,
+            )
+            .ok_or_else(|| "Audio duration is unknown for target size.".to_string())?;
+            if plan.is_too_small {
+                return Err(format!(
+                    "Target size is too small (minimum {:.1} MB).",
+                    plan.minimum_size_in_mb
+                ));
+            }
+            if cfg.audio_config.volume != 0 {
+                cfg.audio_config.bitrate = Some(plan.bitrate);
+            }
+            cfg.target_size = Some(TargetSize {
+                size_in_bytes: plan.size_in_bytes,
+                video_bitrate: 0,
+                audio_bitrate: Some(plan.bitrate),
+                retry_on_cpu: false,
+                quality_first: false,
+            });
+            return Ok(());
+        }
+
+        let Some(base_dims) = cfg.dimensions.or(match (media.width, media.height) {
+            (Some(w), Some(h)) => Some((w as f64, h as f64)),
+            _ => None,
+        }) else {
+            return Err("Video dimensions are unknown for target size.".to_string());
+        };
+        if duration <= 0.0 {
+            return Err("Video duration is unknown for target size.".to_string());
+        }
+        let source_fps = media.fps;
+        let plan_dims = base_dims;
+        let plan_fps = match cfg.fps.as_deref().and_then(|f| f.parse::<f64>().ok()) {
+            Some(cf) => Some(source_fps.map_or(cf, |sf| cf.min(sf))),
+            None => source_fps,
+        };
+        let plan_codec = cfg.video_codec.clone().or_else(|| {
+            if cfg.convert_to_extension == "webm" {
+                Some("libvpx-vp9".to_string())
+            } else {
+                None
+            }
+        });
+        let has_audio = {
+            let mut probe = crate::core::ffprobe::FFPROBE::new(app)?;
+            probe
+                .get_audio_streams(&cfg.video_path)
+                .await
+                .map(|s| !s.is_empty())
+                .unwrap_or(false)
+        };
+        let track_count = if cfg.audio_config.volume == 0 || !has_audio {
+            0
+        } else {
+            1
+        };
+
+        let est_size = {
+            let hw = settings.use_hardware_acceleration;
+            let mut ffmpeg = crate::core::ffmpeg::FFMPEG::new(app)?
+                .with_hardware_acceleration(Some(hw))
+                .with_cpu_thread_limit(cfg.cpu_threads);
+            ffmpeg
+                .estimate_video_size(&format!("estimate-{}", media.id), &*cfg, duration)
+                .await
+                .ok()
+        };
+
+        let plan = plan_video_target_size(&VideoTargetSizeInput {
+            target_size_in_mb: self.target_size_mb,
+            duration_in_seconds: output_duration,
+            width: plan_dims.0,
+            height: plan_dims.1,
+            fps: plan_fps,
+            source_size_in_bytes: Some(media.size_bytes),
+            source_duration_in_seconds: Some(duration),
+            audio_track_count: track_count,
+            audio_bitrate: cfg.audio_config.bitrate,
+            video_codec: plan_codec,
+            quality_size_in_bytes: est_size,
+        });
+        if !plan.fits_at_quality {
+            if plan.is_resolution_lowered {
+                cfg.dimensions = Some((plan.dimensions[0] as f64, plan.dimensions[1] as f64));
+            }
+            if let Some(fps_val) = plan.fps {
+                cfg.fps = Some((fps_val.round() as u32).to_string());
+            }
+            if cfg.audio_config.volume != 0 {
+                if let Some(ab) = plan.audio_bitrate {
+                    cfg.audio_config.bitrate = Some(ab);
+                }
+            }
+        }
+        cfg.target_size = Some(TargetSize {
+            size_in_bytes: plan.size_in_bytes,
+            video_bitrate: plan.video_bitrate,
+            audio_bitrate: None,
+            retry_on_cpu: settings.use_hardware_acceleration && settings.retry_target_size_on_cpu,
+            quality_first: plan.fits_at_quality,
+        });
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preset_settings_round_trip_covers_lossless_dimensions_and_hdr() {
+        let mut src = VideoUiConfig::default();
+        src.lossless = true;
+        src.quality = 72;
+        src.enable_codec = true;
+        src.codec = "h265".to_string();
+        src.enable_dimensions = true;
+        src.dimensions = Some((1920, 1080));
+        src.dynamic_range = Some(ImageDynamicRangeConfig {
+            mode: ImageDynamicRangeMode::Boost,
+            intensity: 3.0,
+        });
+        src.keep_metadata = true;
+
+        let settings = src.to_preset_settings();
+        assert_eq!(settings["shouldDisableCompression"], json!(true));
+        assert_eq!(settings["resolution"], json!(1920));
+        assert_eq!(settings["customVideoCodec"], json!("libx265"));
+        assert_eq!(settings["dynamicRange"]["mode"], json!("boost"));
+        assert_eq!(settings["dynamicRange"]["intensity"], json!(3.0));
+
+        let mut dst = VideoUiConfig::default();
+        dst.apply_preset_settings(&settings, Some((1280, 720)));
+        assert!(dst.lossless);
+        assert_eq!(dst.quality, 72);
+        assert_eq!(dst.codec, "h265");
+        assert_eq!(dst.dimensions, Some((1920, 1080)));
+        assert!(dst.keep_metadata);
+        let dr = dst.dynamic_range.expect("dynamic range applied");
+        assert_eq!(dr.mode, ImageDynamicRangeMode::Boost);
+        assert_eq!(dr.intensity, 3.0);
+    }
+
+    #[test]
+    fn resolution_preset_applies_longer_side_against_source_aspect() {
+        let settings = json!({ "resolution": 1080 });
+        let mut cfg = VideoUiConfig::default();
+        // Portrait source: 1080 is the longer side (height).
+        cfg.apply_preset_settings(&settings, Some((1078, 1920)));
+        assert!(cfg.enable_dimensions);
+        assert_eq!(cfg.dimensions, Some((606, 1080)));
+        assert_eq!(cfg.longer_side(), Some(1080));
+    }
+
+    #[test]
+    fn crop_pixels_convert_fractions_in_displayed_space() {
+        let mut cfg = VideoUiConfig::default();
+        cfg.enable_transform = true;
+        cfg.crop = Some(CropFractions {
+            left: 0.25,
+            top: 0.25,
+            width: 0.5,
+            height: 0.5,
+        });
+        let px = cfg.crop_pixels((1000, 500)).expect("crop px");
+        assert_eq!((px.left, px.top, px.width, px.height), (250.0, 125.0, 500.0, 250.0));
+        // Rotated 90: displayed space swaps axes.
+        cfg.rotate_deg = 90;
+        let px = cfg.crop_pixels((1000, 500)).expect("rotated crop px");
+        assert_eq!((px.left, px.top, px.width, px.height), (125.0, 250.0, 250.0, 500.0));
+        // Full crop without tilt is no engine crop.
+        cfg.rotate_deg = 0;
+        cfg.crop = Some(CropFractions::full());
+        assert!(cfg.crop_pixels((1000, 500)).is_none());
+    }
+
+    #[test]
+    fn inscribed_crop_at_45_degrees_is_centered_half() {
+        let mut cfg = VideoUiConfig::default();
+        cfg.enable_transform = true;
+        cfg.straighten = 45.0;
+        let ins = cfg.inscribed_crop_fractions((1000, 1000));
+        assert!((ins.left - 0.25).abs() < 0.001, "left={}", ins.left);
+        assert!((ins.width - 0.5).abs() < 0.001, "width={}", ins.width);
+    }
+
+    #[test]
+    fn longer_side_helpers_keep_aspect() {
+        let mut cfg = VideoUiConfig::default();
+        cfg.set_longer_side(720, (1078, 1920));
+        assert_eq!(cfg.dimensions, Some((404, 720)));
+        cfg.set_dimension(true, 800, (1078, 1920));
+        assert_eq!(cfg.dimensions, Some((800, 1425)));
+        assert!(!cfg.is_original_dimensions(Some((1078, 1920))));
+        cfg.clear_dimensions();
+        assert!(cfg.is_original_dimensions(Some((1078, 1920))));
+    }
+}

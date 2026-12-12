@@ -4,6 +4,7 @@
 //! Keeps `--gallery` permanently available for component parity inspection.
 
 mod video_screen;
+pub mod video_ui_config;
 
 use std::cell::Cell;
 use std::path::PathBuf;
@@ -24,14 +25,16 @@ use gpui_kit::{
     WindowBounds, WindowOptions,
 };
 
+use serde_json::{json, Value};
+
 use crate::core::history::{append_history, HistoryEntry};
 use crate::core::paths::format_bytes;
 use crate::core::probe::{collect_media_paths, format_duration, probe_media, MediaKind, ProbedMedia};
 use crate::core::settings::{load_domain_settings, SaveLocation};
 use crate::core::video_compress::{
-    available_output_path, compress_video, move_output_file, render_output_stem, CompressionOutput,
-    VideoCompressConfig,
+    available_output_path, move_output_file, render_output_stem, CompressionOutput,
 };
+use video_ui_config::VideoUiConfig;
 use crate::core::video_player::VideoPlayerEngine;
 use crate::i18n::t_or;
 use crate::ui::theme_switcher::ThemePreference;
@@ -45,6 +48,29 @@ use crate::ui::{
 
 actions!(compresso_app, [OpenSettings, CloseSettings, QuitApp]);
 
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum CropDragMode {
+    Move,
+    Tl,
+    T,
+    Tr,
+    R,
+    Br,
+    B,
+    Bl,
+    L,
+}
+
+#[derive(Clone)]
+pub struct CropDragState {
+    pub mode: CropDragMode,
+    pub start_fx: f64,
+    pub start_fy: f64,
+    pub start_crop: video_ui_config::CropFractions,
+    pub disp_w: f64,
+    pub disp_h: f64,
+}
+
 pub struct CompressoApp {
     pub settings_state: Entity<SettingsState>,
     pub timeline_state: Entity<TimelineModel>,
@@ -52,7 +78,7 @@ pub struct CompressoApp {
     pub media: Vec<ProbedMedia>,
     pub is_loading_media: bool,
     pub is_dragging_files: bool,
-    pub video_config: VideoCompressConfig,
+    pub video_config: VideoUiConfig,
     pub video_settings_tab: SharedString,
     pub is_compressing: bool,
     pub compression_progress: f32,
@@ -77,7 +103,28 @@ pub struct CompressoApp {
     pub is_cancelling: bool,
     cancel_confirm_gen: u64,
     cancel_btn_opacity: f32,
+    /// Currently applied preset (id; "standard" initially) and a Debug
+    /// snapshot of `video_config` taken at apply time, for revert/save
+    /// divergence detection (Tauri PresetSelector parity).
+    pub preset_applied_id: String,
+    pub preset_snapshot: Option<String>,
+    pub preset_save_open: bool,
+    pub is_saving_output: bool,
     pub cancel_flag: Option<Arc<AtomicBool>>,
+    /// Batch id of the in-flight main-window compression (the media
+    /// id), sent with the shared cancel event on confirm-cancel.
+    pub compression_batch_id: Option<String>,
+    pub target_size_unit_gb: bool,
+    pub clips_in_minutes: bool,
+    /// Transform editor (left preview surface) state.
+    pub transform_edit_mode: bool,
+    pub transform_still_path: Option<PathBuf>,
+    pub transform_render_path: Option<PathBuf>,
+    pub transform_render_gen: u64,
+    /// Measured (x, y, w, h) of the editor image box in window
+    /// coordinates, for crop-drag hit math.
+    pub transform_box_cell: Rc<Cell<(f32, f32, f32, f32)>>,
+    pub crop_drag: Option<CropDragState>,
     pub show_full_info: bool,
     /// Measured (w, h) of the video preview flex area, updated by a
     /// canvas measurer during paint; drives the player box size so the
@@ -172,7 +219,7 @@ impl CompressoApp {
             media: Vec::new(),
             is_loading_media: false,
             is_dragging_files: false,
-            video_config: VideoCompressConfig::default(),
+            video_config: VideoUiConfig::default(),
             video_settings_tab: "video".into(),
             is_compressing: false,
             compression_progress: 0.0,
@@ -187,7 +234,20 @@ impl CompressoApp {
             is_cancelling: false,
             cancel_confirm_gen: 0,
             cancel_btn_opacity: 1.0,
+            preset_applied_id: "standard".to_string(),
+            preset_snapshot: None,
+            preset_save_open: false,
+            is_saving_output: false,
             cancel_flag: None,
+            compression_batch_id: None,
+            target_size_unit_gb: false,
+            clips_in_minutes: true,
+            transform_edit_mode: false,
+            transform_still_path: None,
+            transform_render_path: None,
+            transform_render_gen: 0,
+            transform_box_cell: Rc::new(Cell::new((0.0, 0.0, 0.0, 0.0))),
+            crop_drag: None,
             show_full_info: false,
             preview_area_cell: Rc::new(Cell::new((0.0, 0.0))),
             info_tab: "container".into(),
@@ -234,10 +294,16 @@ impl CompressoApp {
         self.cancel_confirm_gen = self.cancel_confirm_gen.wrapping_add(1);
         self.cancel_btn_opacity = 1.0;
         self.cancel_flag = None;
+        self.compression_batch_id = None;
+        self.transform_edit_mode = false;
+        self.transform_still_path = None;
+        self.transform_render_path = None;
+        self.transform_render_gen = self.transform_render_gen.wrapping_add(1);
+        self.crop_drag = None;
         self.show_full_info = false;
         self.reset_info_state();
         self.reset_waveform_state();
-        self.video_config = VideoCompressConfig::default();
+        self.video_config = VideoUiConfig::default();
         self.video_settings_tab = "video".into();
         cx.notify();
     }
@@ -350,6 +416,246 @@ impl CompressoApp {
         self.cancel_btn_opacity = 1.0;
         if let Some(ref flag) = self.cancel_flag {
             flag.store(true, Ordering::SeqCst);
+        }
+        if let Some(ref batch_id) = self.compression_batch_id.clone() {
+            crate::core::host::emit_event(
+                crate::core::domain::CustomEvents::CancelInProgressCompression.as_ref(),
+                json!({ "ids": [batch_id] }),
+            );
+        }
+        cx.notify();
+    }
+
+    fn cfg_snapshot(&self) -> String {
+        format!("{:?}", self.video_config)
+    }
+
+    /// Whether the current config diverged from the applied preset
+    /// (drives the preset revert/update/save actions).
+    pub fn preset_diverged(&self) -> bool {
+        match &self.preset_snapshot {
+            Some(s) => *s != self.cfg_snapshot(),
+            None => false,
+        }
+    }
+
+    /// Map internal preset settings (contract-derived JSON, as stored
+    /// in `presets.json`) onto the simplified video config. Fields the
+    /// simplified config cannot represent (clips, dynamic range,
+    /// subtitles, crop, audio tracks) are ignored for now — they land
+    /// with the settings-parity phases that add those sections.
+    fn apply_preset_settings(&mut self, settings: &Value, name: &str) {
+        let source_dims = self
+            .media
+            .first()
+            .and_then(|m| Some((m.width?, m.height?)));
+        Self::apply_preset_settings_to(&mut self.video_config, settings, source_dims);
+        self.video_config.preset_name = name.to_string();
+    }
+
+    fn apply_preset_settings_to(
+        cfg: &mut VideoUiConfig,
+        settings: &Value,
+        source_dims: Option<(u32, u32)>,
+    ) {
+        cfg.apply_preset_settings(settings, source_dims);
+    }
+
+    /// Resolve a preset by id (or case-insensitive name), apply its
+    /// settings to the video config, and snapshot for revert/save.
+    pub fn apply_video_preset(&mut self, id_or_name: &str, cx: &mut Context<Self>) {
+        let resolved = {
+            let store = &self.settings_state.read(cx).presets_store;
+            if id_or_name.eq_ignore_ascii_case("standard") {
+                let p = crate::core::contract::translate::standard_preset("video");
+                Some(("standard".to_string(), p.name, p.settings))
+            } else {
+                store
+                    .presets
+                    .iter()
+                    .find(|p| {
+                        p.media_type == "video"
+                            && (p.id == id_or_name || p.name.eq_ignore_ascii_case(id_or_name))
+                    })
+                    .map(|p| (p.id.clone(), p.name.clone(), p.settings.clone()))
+            }
+        };
+        let Some((id, name, settings)) = resolved else {
+            return;
+        };
+        self.apply_preset_settings(&settings, &name);
+        self.preset_applied_id = id;
+        self.preset_snapshot = Some(self.cfg_snapshot());
+        cx.notify();
+    }
+
+    /// Inverse of `apply_preset_settings`: the internal preset-settings
+    /// JSON for the current config (the same shape `presets.json`
+    /// stores and the contract translator consumes).
+    fn cfg_to_preset_settings(cfg: &VideoUiConfig) -> Value {
+        cfg.to_preset_settings()
+    }
+
+    /// Save the current config as a new video preset (Tauri Save-as-new).
+    pub fn save_current_as_preset(&mut self, name: String, cx: &mut Context<Self>) {
+        let name = name.trim().to_string();
+        if name.is_empty() {
+            return;
+        }
+        let settings = Self::cfg_to_preset_settings(&self.video_config);
+        let applied = self.preset_applied_id.clone();
+        let new_id = self.settings_state.update(cx, |s, cx| {
+            let created = s.presets_store.duplicate(&applied, "video");
+            if let Some(p) = s
+                .presets_store
+                .presets
+                .iter_mut()
+                .find(|p| p.id == created.id)
+            {
+                p.name = name.clone();
+                p.settings = settings.clone();
+            }
+            s.persist_presets();
+            cx.notify();
+            created.id
+        });
+        self.preset_applied_id = new_id;
+        self.video_config.preset_name = name;
+        self.preset_snapshot = Some(self.cfg_snapshot());
+        self.preset_save_open = false;
+        cx.notify();
+    }
+
+    /// Overwrite the applied preset with the current settings (tick).
+    pub fn update_current_preset(&mut self, cx: &mut Context<Self>) {
+        if self.preset_applied_id == "standard" {
+            return;
+        }
+        let settings = Self::cfg_to_preset_settings(&self.video_config);
+        let id = self.preset_applied_id.clone();
+        self.settings_state.update(cx, |s, cx| {
+            if let Some(p) = s.presets_store.presets.iter_mut().find(|p| p.id == id) {
+                p.settings = settings;
+            }
+            s.persist_presets();
+            cx.notify();
+        });
+        self.preset_snapshot = Some(self.cfg_snapshot());
+        cx.notify();
+    }
+
+    /// Re-apply the applied preset, discarding config changes since.
+    pub fn revert_preset(&mut self, cx: &mut Context<Self>) {
+        let id = self.preset_applied_id.clone();
+        self.apply_video_preset(&id, cx);
+    }
+
+    /// Build the JSON Contract for the current video config (the same
+    /// document Tauri's Copy/Export JSON produces), via the shared
+    /// core translator.
+    pub fn build_export_contract_json(&self, cx: &mut Context<Self>) -> String {
+        let output = {
+            let store = &self.settings_state.read(cx).presets_store;
+            store
+                .presets
+                .iter()
+                .find(|p| p.id == self.preset_applied_id)
+                .and_then(|p| p.output.clone())
+        };
+        let preset = crate::core::presets::StoredPreset {
+            id: self.preset_applied_id.clone(),
+            name: self.video_config.preset_name.clone(),
+            media_type: "video".to_string(),
+            settings: Self::cfg_to_preset_settings(&self.video_config),
+            output,
+            revision: None,
+            updated_at: None,
+        };
+        let contract = crate::core::contract::translate::preset_to_contract(&preset);
+        serde_json::to_string_pretty(&contract).unwrap_or_default()
+    }
+
+    /// Tauri ExportContractButton "Copy" action: current contract
+    /// JSON to the clipboard.
+    pub fn copy_export_contract_json(&mut self, cx: &mut Context<Self>) {
+        let json = self.build_export_contract_json(cx);
+        cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(json));
+        crate::ui::toast::success(
+            cx,
+            t_or("contract.copied", "JSON contract copied to clipboard."),
+        );
+    }
+
+    /// Tauri "Save" action: save-file dialog defaulting to
+    /// `{stem}.contract.json` next to the source media.
+    pub fn save_export_contract_json(&mut self, cx: &mut Context<Self>) {
+        let Some(media) = self.media.first().cloned() else {
+            return;
+        };
+        let default_dir = media
+            .path
+            .parent()
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("."));
+        let stem = media
+            .file_name
+            .rsplit_once('.')
+            .map(|(s, _)| s.to_string())
+            .unwrap_or_else(|| media.file_name.clone());
+        let suggested = format!("{stem}.contract.json");
+        let rx = cx.prompt_for_new_path(&default_dir, Some(&suggested));
+        cx.spawn(async move |this, cx| {
+            let dest = match rx.await {
+                Ok(Ok(Some(d))) => Some(d),
+                _ => None,
+            };
+            if let Some(dest) = dest {
+                let _ = this.update(cx, |app, cx| {
+                    let json = app.build_export_contract_json(cx);
+                    match std::fs::write(&dest, json) {
+                        Ok(()) => crate::ui::toast::success(
+                            cx,
+                            format!("Exported {}", dest.display()),
+                        ),
+                        Err(_) => crate::ui::toast::error(
+                            cx,
+                            t_or(
+                                "contract.exportFailed",
+                                "Could not export JSON contract.",
+                            ),
+                        ),
+                    }
+                });
+            }
+        })
+        .detach();
+    }
+
+    /// Whether the compressed output replaced the original file
+    /// (reconfiguring would recompress the output — Tauri disables it).
+    pub fn output_replaced_original(&self) -> bool {
+        match (&self.compression_output, self.media.first()) {
+            (Some(out), Some(media)) => out
+                .saved_path
+                .as_ref()
+                .map(|p| p == &media.path)
+                .unwrap_or(false),
+            _ => false,
+        }
+    }
+
+    /// Restore the original media view after compression (the redo
+    /// action): source player back, output forgotten.
+    pub fn reconfigure_to_source(&mut self, cx: &mut Context<Self>) {
+        if self.compression_output.is_none() || self.is_compressing || self.output_replaced_original() {
+            return;
+        }
+        self.compression_output = None;
+        self.compression_progress = 0.0;
+        self.display_progress = 0.0;
+        self.output_dims = None;
+        if let Some(ref src) = self.source_player {
+            self.video_player = Some(src.clone());
         }
         cx.notify();
     }
@@ -474,10 +780,31 @@ impl CompressoApp {
         if self.settings_state.read(cx).is_open {
             return;
         }
+        // Escape saves & closes the transform editor (like its Save button).
+        if ev.keystroke.key == "escape"
+            && self.transform_edit_mode
+            && !self.preset_save_open
+        {
+            self.transform_edit_mode = false;
+            self.crop_drag = None;
+            cx.notify();
+            return;
+        }
         if !self.focus_handle.is_focused(window) {
             return;
         }
         let ks = &ev.keystroke;
+        // ⌘⇧R reconfigure (back to the original settings) after a
+        // completed compression — Tauri CompressionActions parity.
+        if ks.key == "r"
+            && ks.modifiers.platform
+            && ks.modifiers.shift
+            && self.compression_output.is_some()
+            && !self.is_compressing
+        {
+            self.reconfigure_to_source(cx);
+            return;
+        }
         if ks.modifiers.control || ks.modifiers.platform || ks.modifiers.alt {
             return;
         }
@@ -839,6 +1166,513 @@ impl CompressoApp {
         .detach();
     }
 
+    /// Enter the transform editor: pause playback, extract a still
+    /// frame at the current position, and render the transformed
+    /// preview (rotate/flip/straighten via FFmpeg, mirroring the
+    /// engine's filter order; the crop stays an overlay).
+    pub fn enter_transform_edit(&mut self, cx: &mut Context<Self>) {
+        self.set_video_playing(false, cx);
+        self.transform_edit_mode = true;
+        if self.video_config.crop.is_none() {
+            self.video_config.crop = Some(video_ui_config::CropFractions::full());
+        }
+        let Some(media) = self.media.first().cloned() else {
+            cx.notify();
+            return;
+        };
+        let dur = media.duration_secs.unwrap_or(0.0);
+        let t = self
+            .timeline_state
+            .read(cx)
+            .current_time
+            .clamp(0.0, (dur - 0.05).max(0.0));
+        let Ok(ffmpeg_path) = crate::core::tool_bundle::resolve_tool_path("ffmpeg") else {
+            // Fall back to the probed thumbnail as the still.
+            self.transform_still_path = media.thumbnail_path.clone();
+            self.render_transform_preview(cx);
+            cx.notify();
+            return;
+        };
+        let cache = crate::core::paths::app_cache_dir()
+            .map(|d| d.join("transform-preview"))
+            .unwrap_or_else(|| PathBuf::from("."));
+        let out_path = cache.join(format!("still-{}.jpg", media.id));
+        let src_path = media.path.clone();
+        let bg = cx.background_executor().clone();
+        cx.spawn(async move |this, cx| {
+            let out_bg = out_path.clone();
+            let ok = bg
+                .spawn(async move {
+                    let _ = std::fs::create_dir_all(out_bg.parent().unwrap_or(&out_bg));
+                    let mut cmd = std::process::Command::new(&ffmpeg_path);
+                    cmd.args(["-hide_banner", "-loglevel", "error", "-ss"])
+                        .arg(format!("{t:.3}"))
+                        .arg("-i")
+                        .arg(&src_path)
+                        .args(["-frames:v", "1", "-q:v", "3", "-y"])
+                        .arg(&out_bg);
+                    cmd.stdin(std::process::Stdio::null())
+                        .stdout(std::process::Stdio::null())
+                        .stderr(std::process::Stdio::null());
+                    matches!(cmd.status(), Ok(s) if s.success()) && out_bg.exists()
+                })
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                if ok && app.transform_edit_mode && app.video_config.enable_transform {
+                    app.transform_still_path = Some(out_path);
+                    app.render_transform_preview(cx);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub fn exit_transform_edit(&mut self, cx: &mut Context<Self>) {
+        self.transform_edit_mode = false;
+        self.crop_drag = None;
+        cx.notify();
+    }
+
+    /// Re-render the transformed still (rotate/flip/straighten) after
+    /// a control change. Generation-guarded against rapid changes.
+    pub fn render_transform_preview(&mut self, cx: &mut Context<Self>) {
+        let Some(still) = self.transform_still_path.clone() else {
+            return;
+        };
+        self.transform_render_gen = self.transform_render_gen.wrapping_add(1);
+        let gen = self.transform_render_gen;
+        let filters = self.video_config.preview_filters();
+        let cache = still
+            .parent()
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("."));
+        let out_path = cache.join(format!("render-{gen}.jpg"));
+        let Ok(ffmpeg_path) = crate::core::tool_bundle::resolve_tool_path("ffmpeg") else {
+            self.transform_render_path = Some(still);
+            return;
+        };
+        let bg = cx.background_executor().clone();
+        cx.spawn(async move |this, cx| {
+            let out_bg = out_path.clone();
+            let still_bg = still.clone();
+            let ok = bg
+                .spawn(async move {
+                    let mut cmd = std::process::Command::new(&ffmpeg_path);
+                    cmd.arg("-hide_banner")
+                        .arg("-loglevel")
+                        .arg("error")
+                        .arg("-i")
+                        .arg(&still_bg);
+                    if !filters.is_empty() {
+                        cmd.arg("-vf").arg(filters.join(","));
+                    }
+                    cmd.args(["-frames:v", "1", "-q:v", "3", "-y"]).arg(&out_bg);
+                    cmd.stdin(std::process::Stdio::null())
+                        .stdout(std::process::Stdio::null())
+                        .stderr(std::process::Stdio::null());
+                    matches!(cmd.status(), Ok(s) if s.success()) && out_bg.exists()
+                })
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                if ok && app.transform_render_gen == gen && app.transform_edit_mode {
+                    app.transform_render_path = Some(out_path);
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn source_dims(&self) -> Option<(u32, u32)> {
+        let m = self.media.first()?;
+        Some((m.width?, m.height?))
+    }
+
+    /// Begin a crop drag if the press lands on the crop rect, its
+    /// 8 handles, or inside it (move).
+    pub fn crop_drag_start(&mut self, pos: (f32, f32), cx: &mut Context<Self>) {
+        let (Some(src), Some(crop)) = (self.source_dims(), self.video_config.crop) else {
+            return;
+        };
+        let (bx, by, bw, bh) = self.transform_box_cell.get();
+        if bw < 10.0 || bh < 10.0 {
+            return;
+        }
+        let fx = ((pos.0 - bx) / bw) as f64;
+        let fy = ((pos.1 - by) / bh) as f64;
+        let tol_x = 10.0 / bw as f64;
+        let tol_y = 10.0 / bh as f64;
+        let (l, t, r, b) = (
+            crop.left,
+            crop.top,
+            crop.left + crop.width,
+            crop.top + crop.height,
+        );
+        let near = |v: f64, e: f64, tol: f64| (v - e).abs() <= tol;
+        let between = |v: f64, a: f64, b: f64| v >= a && v <= b;
+        let mode = if near(fx, l, tol_x) && near(fy, t, tol_y) {
+            Some(CropDragMode::Tl)
+        } else if near(fx, r, tol_x) && near(fy, t, tol_y) {
+            Some(CropDragMode::Tr)
+        } else if near(fx, r, tol_x) && near(fy, b, tol_y) {
+            Some(CropDragMode::Br)
+        } else if near(fx, l, tol_x) && near(fy, b, tol_y) {
+            Some(CropDragMode::Bl)
+        } else if near(fx, l, tol_x) && between(fy, t, b) {
+            Some(CropDragMode::L)
+        } else if near(fx, r, tol_x) && between(fy, t, b) {
+            Some(CropDragMode::R)
+        } else if near(fy, t, tol_y) && between(fx, l, r) {
+            Some(CropDragMode::T)
+        } else if near(fy, b, tol_y) && between(fx, l, r) {
+            Some(CropDragMode::B)
+        } else if between(fx, l, r) && between(fy, t, b) {
+            Some(CropDragMode::Move)
+        } else {
+            None
+        };
+        let Some(mode) = mode else { return };
+        let (dw, dh) = self.video_config.displayed_frame_dimensions(src);
+        self.crop_drag = Some(CropDragState {
+            mode,
+            start_fx: fx,
+            start_fy: fy,
+            start_crop: crop,
+            disp_w: dw,
+            disp_h: dh,
+        });
+        cx.notify();
+    }
+
+    pub fn crop_drag_move(&mut self, pos: (f32, f32), cx: &mut Context<Self>) {
+        let Some(drag) = self.crop_drag.clone() else {
+            return;
+        };
+        let Some(src) = self.source_dims() else { return };
+        let (bx, by, bw, bh) = self.transform_box_cell.get();
+        if bw < 10.0 || bh < 10.0 {
+            return;
+        }
+        let fx = ((pos.0 - bx) / bw) as f64;
+        let fy = ((pos.1 - by) / bh) as f64;
+        let dx = fx - drag.start_fx;
+        let dy = fy - drag.start_fy;
+        let s = drag.start_crop;
+        let (r0, b0) = (s.left + s.width, s.top + s.height);
+        let min_w = 0.02f64.min(s.width);
+        let min_h = 0.02f64.min(s.height);
+        let mut c = match drag.mode {
+            CropDragMode::Move => video_ui_config::CropFractions {
+                left: (s.left + dx).clamp(0.0, (1.0 - s.width).max(0.0)),
+                top: (s.top + dy).clamp(0.0, (1.0 - s.height).max(0.0)),
+                width: s.width,
+                height: s.height,
+            },
+            CropDragMode::Tl => {
+                let l = (s.left + dx).clamp(0.0, r0 - min_w);
+                let t = (s.top + dy).clamp(0.0, b0 - min_h);
+                video_ui_config::CropFractions {
+                    left: l,
+                    top: t,
+                    width: r0 - l,
+                    height: b0 - t,
+                }
+            }
+            CropDragMode::Tr => {
+                let r = (r0 + dx).clamp(s.left + min_w, 1.0);
+                let t = (s.top + dy).clamp(0.0, b0 - min_h);
+                video_ui_config::CropFractions {
+                    left: s.left,
+                    top: t,
+                    width: r - s.left,
+                    height: b0 - t,
+                }
+            }
+            CropDragMode::Br => {
+                let r = (r0 + dx).clamp(s.left + min_w, 1.0);
+                let b = (b0 + dy).clamp(s.top + min_h, 1.0);
+                video_ui_config::CropFractions {
+                    left: s.left,
+                    top: s.top,
+                    width: r - s.left,
+                    height: b - s.top,
+                }
+            }
+            CropDragMode::Bl => {
+                let l = (s.left + dx).clamp(0.0, r0 - min_w);
+                let b = (b0 + dy).clamp(s.top + min_h, 1.0);
+                video_ui_config::CropFractions {
+                    left: l,
+                    top: s.top,
+                    width: r0 - l,
+                    height: b - s.top,
+                }
+            }
+            CropDragMode::L => {
+                let l = (s.left + dx).clamp(0.0, r0 - min_w);
+                video_ui_config::CropFractions {
+                    left: l,
+                    top: s.top,
+                    width: r0 - l,
+                    height: s.height,
+                }
+            }
+            CropDragMode::R => {
+                let r = (r0 + dx).clamp(s.left + min_w, 1.0);
+                video_ui_config::CropFractions {
+                    left: s.left,
+                    top: s.top,
+                    width: r - s.left,
+                    height: s.height,
+                }
+            }
+            CropDragMode::T => {
+                let t = (s.top + dy).clamp(0.0, b0 - min_h);
+                video_ui_config::CropFractions {
+                    left: s.left,
+                    top: t,
+                    width: s.width,
+                    height: b0 - t,
+                }
+            }
+            CropDragMode::B => {
+                let b = (b0 + dy).clamp(s.top + min_h, 1.0);
+                video_ui_config::CropFractions {
+                    left: s.left,
+                    top: s.top,
+                    width: s.width,
+                    height: b - s.top,
+                }
+            }
+        };
+        // Aspect lock (crop_aspect): keep the locked pixel ratio,
+        // anchored at the opposite corner / centered on edge drags.
+        if drag.mode != CropDragMode::Move {
+            if let Some(ratio) = self
+                .video_config
+                .crop_aspect
+                .as_deref()
+                .and_then(crate::core::planning::crop_ratio_pair_pub)
+            {
+                let disp_aspect = drag.disp_w.max(1.0) / drag.disp_h.max(1.0);
+                let locked_h = |w_frac: f64| w_frac * disp_aspect / ratio;
+                let locked_w = |h_frac: f64| h_frac * ratio / disp_aspect;
+                match drag.mode {
+                    CropDragMode::Br => {
+                        c.height = locked_h(c.width).min(1.0 - c.top);
+                        c.width = locked_w(c.height).min(1.0 - c.left);
+                    }
+                    CropDragMode::Tl => {
+                        c.width = locked_w(c.height).min(r0);
+                        c.height = locked_h(c.width).min(b0);
+                        c.left = r0 - c.width;
+                        c.top = b0 - c.height;
+                    }
+                    CropDragMode::Tr => {
+                        c.width = locked_w(c.height).min(1.0 - c.left);
+                        c.left = c.left.min(1.0 - c.width);
+                        c.height = locked_h(c.width);
+                        c.top = b0 - c.height;
+                    }
+                    CropDragMode::Bl => {
+                        c.height = locked_h(c.width).min(1.0 - c.top);
+                        c.top = c.top.min(1.0 - c.height);
+                        c.width = locked_w(c.height);
+                        c.left = r0 - c.width;
+                    }
+                    CropDragMode::R | CropDragMode::L => {
+                        c.height = locked_h(c.width);
+                        let center = s.top + s.height / 2.0;
+                        c.top = (center - c.height / 2.0).clamp(0.0, (1.0 - c.height).max(0.0));
+                    }
+                    CropDragMode::T | CropDragMode::B => {
+                        c.width = locked_w(c.height);
+                        let center = s.left + s.width / 2.0;
+                        c.left = (center - c.width / 2.0).clamp(0.0, (1.0 - c.width).max(0.0));
+                    }
+                    CropDragMode::Move => {}
+                }
+                c.width = c.width.max(0.005);
+                c.height = c.height.max(0.005);
+            }
+        }
+        self.video_config.crop = Some(c);
+        self.video_config.sync_dimensions_from_crop(src);
+        cx.notify();
+    }
+
+    pub fn crop_drag_end(&mut self, cx: &mut Context<Self>) {
+        if self.crop_drag.take().is_some() {
+            if let Some(src) = self.source_dims() {
+                self.video_config.sync_dimensions_from_crop(src);
+            }
+            cx.notify();
+        }
+    }
+
+    /// Pick an external audio file and attach it to the video
+    /// (Tauri AudioTracks "Add audio file"): probed for its first
+    /// audio stream/duration, then merged at encode time.
+    pub fn add_external_audio_track(&mut self, cx: &mut Context<Self>) {
+        let rx = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some(t_or("audio.selectFile", "Select an audio file").into()),
+        });
+        cx.spawn(async move |this, cx| {
+            let path = match rx.await {
+                Ok(Ok(Some(paths))) => paths.into_iter().next(),
+                _ => None,
+            };
+            let Some(path) = path else { return };
+            // The native panel cannot filter by type (gpui-fast has
+            // no file-type filter), so validate after picking —
+            // only audio files can be attached (Tauri's list).
+            let ext_ok = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|e| {
+                    [
+                        "mp3", "wav", "aac", "m4a", "m4b", "flac", "ogg", "oga", "opus",
+                        "aiff", "aif", "wma", "mp2",
+                    ]
+                    .contains(&e.to_ascii_lowercase().as_str())
+                })
+                .unwrap_or(false);
+            if !ext_ok {
+                let _ = this.update(cx, |_app, cx| {
+                    crate::ui::toast::error(
+                        cx,
+                        t_or("audio.addFailed", "Could not add the audio file"),
+                    );
+                });
+                return;
+            }
+            let bg = cx.background_executor().clone();
+            let path_bg = path.clone();
+            let probed = bg
+                .spawn(async move { probe_media(path_bg, None) })
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                match probed {
+                    Ok(m) if !m.audio_tracks.is_empty() => {
+                        let path_str = path.to_string_lossy().to_string();
+                        if !app
+                            .video_config
+                            .external_audio_tracks
+                            .iter()
+                            .any(|t| t.path == path_str)
+                        {
+                            app.video_config
+                                .external_audio_tracks
+                                .push(video_ui_config::ExternalAudioTrackUi {
+                                    path: path_str,
+                                    file_name: Some(m.file_name.clone()),
+                                    duration: m.duration_secs,
+                                });
+                        }
+                        cx.notify();
+                    }
+                    _ => {
+                        crate::ui::toast::error(
+                            cx,
+                            t_or("audio.addFailed", "Could not add the audio file"),
+                        );
+                    }
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Pick an external subtitle file (.srt) and attach it with the
+    /// default English language (Tauri Subtitles parity). The native
+    /// panel cannot filter by type, so the extension is validated
+    /// after picking.
+    pub fn add_subtitle_file(&mut self, cx: &mut Context<Self>) {
+        let rx = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some(t_or("subtitles.selectFile", "Select subtitle file (SRT)").into()),
+        });
+        cx.spawn(async move |this, cx| {
+            let path = match rx.await {
+                Ok(Ok(Some(paths))) => paths.into_iter().next(),
+                _ => None,
+            };
+            let Some(path) = path else { return };
+            let is_srt = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|e| e.eq_ignore_ascii_case("srt"))
+                .unwrap_or(false);
+            let _ = this.update(cx, |app, cx| {
+                if !is_srt {
+                    crate::ui::toast::error(
+                        cx,
+                        t_or("subtitles.selectFailed", "Could not select subtitle file."),
+                    );
+                    return;
+                }
+                app.video_config.enable_subtitles = true;
+                app.video_config
+                    .external_subtitles
+                    .push(video_ui_config::ExternalSubtitleUi {
+                        path: path.to_string_lossy().to_string(),
+                        language: "eng".to_string(),
+                        title: Some("English".to_string()),
+                        file_name: path
+                            .file_name()
+                            .map(|n| n.to_string_lossy().to_string()),
+                    });
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Pick a custom thumbnail image (png/jpg/jpeg/webp, validated
+    /// after picking — see `add_subtitle_file`).
+    pub fn pick_custom_thumbnail(&mut self, cx: &mut Context<Self>) {
+        let rx = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some(t_or("thumbnail.select", "Select thumbnail image.").into()),
+        });
+        cx.spawn(async move |this, cx| {
+            let path = match rx.await {
+                Ok(Ok(Some(paths))) => paths.into_iter().next(),
+                _ => None,
+            };
+            let Some(path) = path else { return };
+            let ok = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|e| {
+                    ["png", "jpg", "jpeg", "webp"].contains(&e.to_ascii_lowercase().as_str())
+                })
+                .unwrap_or(false);
+            let _ = this.update(cx, |app, cx| {
+                if !ok {
+                    crate::ui::toast::error(
+                        cx,
+                        t_or("thumbnail.selectFailed", "Could not select thumbnail image."),
+                    );
+                    return;
+                }
+                app.video_config.custom_thumbnail_path =
+                    Some(path.to_string_lossy().to_string());
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     pub fn start_video_compression(&mut self, cx: &mut Context<Self>) {
         if let Some(ref player) = self.video_player {
             player.stop();
@@ -869,6 +1703,7 @@ impl CompressoApp {
         self.cancel_confirm_gen = self.cancel_confirm_gen.wrapping_add(1);
         self.cancel_btn_opacity = 1.0;
         self.cancel_flag = Some(cancel.clone());
+        self.compression_batch_id = Some(media.id.clone());
         // Plan the compression slideshow: one frame every ~10s of video
         // (capped at 12), extracted lazily during the encode so the
         // preview shows the frame at the timestamp being encoded.
@@ -1012,23 +1847,129 @@ impl CompressoApp {
         })
         .detach();
 
-        let bg = cx.background_executor().clone();
+        // Effective output duration (trim/speed aware) for turning
+        // batch progress events (encoded duration) into a fraction.
+        let eff_dur_ms = {
+            let mut d = media.duration_secs.unwrap_or(0.0);
+            if cfg.enable_trim && cfg.trim_end_secs > cfg.trim_start_secs {
+                d = cfg.trim_end_secs - cfg.trim_start_secs;
+            }
+            if cfg.enable_speed && cfg.speed > 0.0 {
+                d /= cfg.speed.clamp(0.25, 4.0);
+            }
+            (d * 1000.0).max(1.0)
+        };
         let prog_write = progress_bits.clone();
         cx.spawn(async move |this, cx| {
             let media_bg = media.clone();
             let cfg_bg = cfg.clone();
             let domain_bg = domain.clone();
-            let res = bg
-                .spawn(async move {
-                    compress_video(&media_bg, &cfg_bg, &domain_bg, cancel, move |p| {
-                        prog_write.store(p.to_bits(), Ordering::Relaxed);
-                    })
-                })
-                .await;
+            // Phase 2: build the shared domain config and run the
+            // core batch engine (the same path the queue uses);
+            // progress arrives as batch events and is forwarded into
+            // the existing poll/ease loop via progress_bits.
+            let app_handle = crate::core::host::AppHandle::new();
+            let domain_cfg = cfg_bg.to_domain_config(&media_bg, &domain_bg);
+            let out_ext = domain_cfg.convert_to_extension.clone();
+            // Forward batch progress events into the existing
+            // poll/ease loop (progress_bits). Subscribed before the
+            // encode starts so no early progress is missed.
+            let mut rx = crate::core::host::subscribe_events();
+            let prog_fwd = prog_write.clone();
+            let media_id_fwd = media_bg.id.clone();
+            let forwarder = crate::core::host::spawn(async move {
+                while let Ok(evt) = rx.recv().await {
+                    if evt.name
+                        != crate::core::domain::CustomEvents::BatchMediaCompressionProgress
+                            .as_ref()
+                    {
+                        continue;
+                    }
+                    let Ok(batch_prog) = serde_json::from_value::<
+                        crate::core::domain::BatchMediaCompressionProgress,
+                    >(evt.payload.clone()) else {
+                        continue;
+                    };
+                    if let crate::core::domain::MediaCompressionProgress::Video(vp) =
+                        batch_prog.media_progress
+                    {
+                        if vp.video_id == media_id_fwd {
+                            let p = (crate::core::queue_runner::parse_duration_ms(
+                                &vp.current_duration,
+                            ) / eff_dur_ms)
+                                .clamp(0.0, 1.0) as f32;
+                            prog_fwd.store(p.to_bits(), Ordering::Relaxed);
+                        }
+                    }
+                }
+            });
+            // The core batch engine spawns Tokio tasks and child
+            // processes, so planning + encoding must run inside the
+            // host Tokio runtime (like the queue's wrapper), with the
+            // result handed back over a oneshot channel.
+            let (tx, rx_res) = tokio::sync::oneshot::channel();
+            let app2 = app_handle.clone();
+            let media2 = media_bg.clone();
+            let cfg2 = cfg_bg.clone();
+            let dom2 = domain_bg.clone();
+            let _encode_task = crate::core::host::spawn(async move {
+                let mut domain_cfg = domain_cfg;
+                let plan_res = cfg2
+                    .plan_target_size(&app2, &media2, &dom2, &mut domain_cfg)
+                    .await;
+                let res: Result<CompressionOutput, String> = match plan_res {
+                    Err(e) => Err(e),
+                    Ok(()) => {
+                        let items = vec![crate::core::domain::MediaItemConfig {
+                            video_config: Some(domain_cfg),
+                            image_config: None,
+                            document_config: None,
+                        }];
+                        match crate::core::batch::compress_media_batch(
+                            app2.clone(),
+                            media2.id.clone(),
+                            items,
+                        )
+                        .await
+                        {
+                            Ok(batch_result) => {
+                                match batch_result.results.get(&media2.id) {
+                                    Some(crate::core::domain::MediaCompressionResult::Video(
+                                        result,
+                                    )) => {
+                                        let size = std::fs::metadata(&result.file_path)
+                                            .map(|m| m.len())
+                                            .unwrap_or(0);
+                                        Ok(CompressionOutput {
+                                            temp_path: PathBuf::from(&result.file_path),
+                                            output_size_bytes: size,
+                                            extension: out_ext.clone(),
+                                            saved_path: None,
+                                        })
+                                    }
+                                    Some(_) => {
+                                        Err("Unexpected compression result type.".to_string())
+                                    }
+                                    None => {
+                                        Err("Compression produced no output.".to_string())
+                                    }
+                                }
+                            }
+                            Err(e) => Err(e),
+                        }
+                    }
+                };
+                let _ = tx.send(res);
+            });
+            let res: Result<CompressionOutput, String> = rx_res
+                .await
+                .unwrap_or_else(|_| Err("Compression task ended unexpectedly".to_string()));
+            forwarder.abort();
 
             let _ = this.update(cx, |app, cx| {
                 app.is_compressing = false;
                 app.cancel_flag = None;
+                app.compression_batch_id = None;
                 app.sync_waveform_chunks(cx);
                 match res {
                     Ok(mut out) => {
@@ -1171,11 +2112,29 @@ impl CompressoApp {
         .detach();
     }
 
+    pub fn copy_output_to_clipboard(&mut self, cx: &mut Context<Self>) {
+        let Some(out) = self.compression_output.clone() else {
+            return;
+        };
+        let path = out.saved_path.clone().unwrap_or_else(|| out.temp_path.clone());
+        let mut ext_paths = gpui_kit::ExternalPaths::default();
+        ext_paths.0.push(path);
+        cx.write_to_clipboard(gpui_kit::ClipboardItem {
+            entries: vec![gpui_kit::ClipboardEntry::ExternalPaths(ext_paths)],
+        });
+        crate::ui::toast::success(cx, t_or("common.copied", "Copied to clipboard."));
+    }
+
     pub fn save_current_output(&mut self, cx: &mut Context<Self>) {
+        if self.is_saving_output {
+            return;
+        }
         let (Some(media), Some(out)) = (self.media.first().cloned(), self.compression_output.clone())
         else {
             return;
         };
+        self.is_saving_output = true;
+        cx.notify();
         let domain = load_domain_settings();
         let default_dir = media
             .path
@@ -1191,21 +2150,27 @@ impl CompressoApp {
         let rx = cx.prompt_for_new_path(&default_dir, Some(&suggested));
         let temp_path = out.temp_path.clone();
         cx.spawn(async move |this, cx| {
-            if let Ok(Ok(Some(dest))) = rx.await {
-                let res = move_output_file(&temp_path, &dest);
-                let _ = this.update(cx, |app, cx| match res {
-                    Ok(()) => {
+            let chosen = match rx.await {
+                Ok(Ok(Some(dest))) => Some(dest),
+                _ => None,
+            };
+            let res = chosen.as_ref().map(|dest| move_output_file(&temp_path, dest));
+            let _ = this.update(cx, |app, cx| {
+                app.is_saving_output = false;
+                match res {
+                    Some(Ok(())) => {
                         if let Some(ref mut cur) = app.compression_output {
-                            cur.saved_path = Some(dest);
+                            cur.saved_path = chosen;
                         }
                         crate::ui::toast::success(cx, "Saved compressed video");
-                        cx.notify();
                     }
-                    Err(err) => {
+                    Some(Err(err)) => {
                         crate::ui::toast::error(cx, err);
                     }
-                });
-            }
+                    None => {}
+                }
+                cx.notify();
+            });
         })
         .detach();
     }
@@ -1303,6 +2268,7 @@ impl CompressoApp {
                         });
                         app.reset_info_state();
                         app.reset_waveform_state();
+                        app.preset_snapshot = Some(app.cfg_snapshot());
                         // Kick off lazy waveform loading for the visible
                         // range; further chunks fetch as the view pages
                         // or playback advances (observe-hook sync).
@@ -1813,4 +2779,62 @@ pub fn run() {
             })
             .detach_and_log_err(cx);
         });
+}
+
+
+#[cfg(test)]
+mod preset_mapping_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn preset_settings_round_trip_through_cfg() {
+        // Start from a fully customized config, serialize to preset
+        // settings, apply onto a default config, compare the subset.
+        let mut src = VideoUiConfig::default();
+        src.mode = "targetSize".to_string();
+        src.quality = 72;
+        src.target_size_mb = 42.5;
+        src.enable_codec = true;
+        src.codec = "h265".to_string();
+        src.enable_dimensions = true;
+        src.dimensions = Some((1280, 720));
+        src.enable_fps = true;
+        src.fps = 24;
+        src.enable_speed = true;
+        src.speed = 1.5;
+        src.enable_transform = true;
+        src.rotate_deg = 90;
+        src.flip_h = true;
+        src.extension = "mkv".to_string();
+        src.keep_metadata = false;
+        src.volume_pct = 150.0;
+        src.enable_audio_codec = true;
+        src.audio_codec = "opus".to_string();
+        src.enable_audio_channels = true;
+        src.audio_channels = 1;
+        src.enable_audio_bitrate = true;
+        src.audio_bitrate_kbps = 192;
+
+        let settings = CompressoApp::cfg_to_preset_settings(&src);
+        let mut dst = VideoUiConfig::default();
+        CompressoApp::apply_preset_settings_to(&mut dst, &settings, Some((1280, 720)));
+
+        assert_eq!(dst.mode, src.mode);
+        assert_eq!(dst.quality, src.quality);
+        assert_eq!(dst.target_size_mb, src.target_size_mb);
+        assert!(dst.enable_codec && dst.codec == src.codec);
+        assert!(dst.enable_dimensions && dst.dimensions == src.dimensions);
+        assert_eq!(dst.longer_side(), Some(1280));
+        assert!(dst.enable_fps && dst.fps == src.fps);
+        assert!(dst.enable_speed && dst.speed == src.speed);
+        assert!(dst.enable_transform && dst.rotate_deg == 90 && dst.flip_h && !dst.flip_v);
+        assert_eq!(dst.extension, src.extension);
+        assert_eq!(dst.keep_metadata, src.keep_metadata);
+        assert_eq!(dst.volume_pct, 150.0);
+        assert!(dst.enable_audio_codec && dst.audio_codec == src.audio_codec);
+        assert!(dst.enable_audio_channels && dst.audio_channels == 1);
+        assert!(dst.enable_audio_bitrate && dst.audio_bitrate_kbps == 192);
+        let _ = json!(null);
+    }
 }

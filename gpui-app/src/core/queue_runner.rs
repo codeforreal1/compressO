@@ -160,7 +160,7 @@ fn get_output_file_name(original_name: &str, _source_ext: &str, output_ext: Opti
     }
 }
 
-fn parse_duration_ms(text: &str) -> f64 {
+pub(crate) fn parse_duration_ms(text: &str) -> f64 {
     let parts: Vec<&str> = text.trim().split(':').collect();
     let mut seconds = 0.0;
     for part in parts {

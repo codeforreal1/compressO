@@ -21,7 +21,6 @@ use gpui_kit::{
 
 use crate::ui::icons::{CompressoIcon, CompressoIconName};
 use crate::ui::tokens::{rgba, ThemeTokens};
-use crate::ui::tooltip::Tooltip;
 use crate::i18n::t_or;
 
 // ---------------------------------------------------------------------------
@@ -486,14 +485,8 @@ impl RenderOnce for TimeScrubber {
                         .size(12.0)
                         .color(muted),
                 );
-            let tip = Tooltip::new(
-                ElementId::NamedChild(
-                    std::sync::Arc::new(handle_id),
-                    "tip".into(),
-                ),
-                t_or("player.scrubber", "Scrub time"),
-                inner,
-            );
+            // No tooltip/accessibility title on the scrub handles
+            // (user annotation: the "Scrub time" tooltip is unwanted).
             let mut positioned = div()
                 .absolute()
                 .top(px(4.0))
@@ -505,11 +498,12 @@ impl RenderOnce for TimeScrubber {
             } else {
                 positioned.right(px(2.0))
             };
-            positioned.child(tip).into_any_element()
+            positioned.child(inner).into_any_element()
         };
 
         let mut pill = div()
             .id(scrub_id.clone())
+            .cursor_ew_resize()
             .h(px(20.0))
             .px(px(4.0))
             .flex()
