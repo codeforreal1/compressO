@@ -5,12 +5,13 @@
 
 use std::cell::Cell;
 use std::path::PathBuf;
+use std::time::Duration;
 use std::rc::Rc;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 use gpui_kit::{
-    canvas, div, px, AnimationExt, AnyElement, Context, ElementId, Entity, FontWeight,
+    canvas, div, px, relative, AnimationExt, AnyElement, Context, ElementId, Entity, FontWeight,
     InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement,
     Styled, Window,
 };
@@ -22,12 +23,12 @@ use crate::ui::motion::{anim, PANEL_MS};
 use crate::core::paths::{format_bytes, reveal_in_file_manager};
 use crate::core::probe::{format_duration, ProbedMedia};
 use crate::core::video_compress::VideoCompressConfig;
-use crate::i18n::t_or;
-use crate::ui::tokens::{rgb, ThemeTokens, WHITE1, ZINC_200, ZINC_800};
+use crate::i18n::{t_fmt, t_or};
+use crate::ui::tokens::{rgb, rgba, ThemeTokens, WHITE1, ZINC_200, ZINC_800};
 use crate::ui::{
     Button, ButtonColor, ButtonSize, ButtonVariant, CompressoIcon, CompressoIconName, Divider,
     GlidingToggle, GlidingToggleOption, Image, ImageFit, ImageRadius, Modal, ModalBody,
-    ModalHeader, ModalMotion, Progress, ProgressColor, Select, SelectOption, Slider,
+    ModalHeader, ModalMotion, Select, SelectOption, Slider,
     SlidingPanels, Spinner, SpinnerSize, StepperInput, Switch, TabItem, Tabs, Tooltip,
 };
 
@@ -61,6 +62,76 @@ struct InfoAnimState {
     from_h: f32,
     gen: usize,
     heights: Vec<Rc<Cell<f32>>>,
+}
+
+/// Collapse/expand animation state for the header and timeline bars.
+/// Heights are stepped by a short task (not `with_animation`, which
+/// freezes when the window is inactive and gets no display-link
+/// frames), so the preview area (flex_1) grows/shrinks smoothly.
+#[derive(Clone, Copy)]
+struct BarsAnimState {
+    header_visible: bool,
+    header_gen: usize,
+    header_h: f32,
+    header_animating: bool,
+    timeline_visible: bool,
+    timeline_gen: usize,
+    timeline_h: f32,
+    timeline_animating: bool,
+}
+
+/// Steps a bar's displayed height from `from` to `to` over ~380ms,
+/// updating `BarsAnimState` each tick (forcing redraws even when the
+/// window is inactive and gets no display-link frames). Aborts if a
+/// newer flip superseded this generation.
+fn spawn_bar_height_animator(
+    bars_state: Entity<BarsAnimState>,
+    is_header: bool,
+    gen: usize,
+    from: f32,
+    to: f32,
+    cx: &mut Context<CompressoApp>,
+) {
+    cx.spawn(async move |this, cx| {
+        let mut step: u32 = 0;
+        loop {
+            cx.background_executor()
+                .timer(Duration::from_millis(16))
+                .await;
+            step += 1;
+            let t = ((step * 16) as f32 / 380.0).min(1.0);
+            let ease = 1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t);
+            let h = if t >= 1.0 { to } else { from + (to - from) * ease };
+            let done = t >= 1.0;
+            let alive = this
+                .update(cx, |_app, cx| {
+                    bars_state.update(cx, |s, cx| {
+                        let cur_gen = if is_header { s.header_gen } else { s.timeline_gen };
+                        if cur_gen != gen {
+                            return false;
+                        }
+                        if is_header {
+                            s.header_h = h;
+                            if done {
+                                s.header_animating = false;
+                            }
+                        } else {
+                            s.timeline_h = h;
+                            if done {
+                                s.timeline_animating = false;
+                            }
+                        }
+                        cx.notify();
+                        true
+                    })
+                })
+                .unwrap_or(false);
+            if done || !alive {
+                break;
+            }
+        }
+    })
+    .detach();
 }
 
 fn setting_toggle_row(
@@ -331,11 +402,15 @@ impl CompressoApp {
                     })),
             );
 
-        // Centered preview frame (aspect-fitted)
-        let (src_w, src_h) = (
-            media.width.unwrap_or(1280) as f32,
-            media.height.unwrap_or(720) as f32,
-        );
+        // Centered preview frame (aspect-fitted). After compression the
+        // box refits to the probed output dimensions.
+        let (src_w, src_h) = match self.output_dims {
+            Some((w, h)) => (w as f32, h as f32),
+            None => (
+                media.width.unwrap_or(1280) as f32,
+                media.height.unwrap_or(720) as f32,
+            ),
+        };
         let aspect = (src_w / src_h.max(1.0)).clamp(0.4, 2.4);
         // Fill the measured preview area (like the Tauri preview, which
         // takes all available space) while preserving aspect. Before
@@ -362,15 +437,216 @@ impl CompressoApp {
         };
 
         let app_for_player = cx.entity().clone();
-        let preview_box: AnyElement = if let Some(ref engine) = self.video_player {
-            super::VideoPlayer::new("app-video-player", engine.clone(), box_w, box_h)
+        let preview_box: AnyElement = if self.is_compressing {
+            // Compression treatment, in place of the player (no decode
+            // while the encoder owns the CPU): lazily extracted frames
+            // crossfade at the timestamp being encoded, over a dimmed
+            // frame, with a giant % whose glyphs fill bottom-to-top in
+            // the primary color as progress advances.
+            let pct = self.display_progress.clamp(0.0, 1.0);
+            let comp_duration = media.duration_secs.unwrap_or(10.0).max(1.0);
+            let step = if self.comp_frame_times.len() > 1 {
+                (self.comp_frame_times[1] - self.comp_frame_times[0]).max(0.1)
+            } else {
+                comp_duration
+            };
+            let want = if self.comp_frame_times.is_empty() {
+                0
+            } else {
+                self.comp_frame_times
+                    .iter()
+                    .rposition(|ft| *ft <= f64::from(pct) * comp_duration + step * 0.5)
+                    .unwrap_or(0)
+            };
+            let avail = self.comp_frames.iter().rposition(|f| f.is_some());
+            let shown = avail.map(|a| a.min(want)).unwrap_or(0);
+            let frame_at = |i: usize| -> Option<PathBuf> {
+                self.comp_frames.get(i).and_then(|f| f.clone())
+            };
+            let poster = media.thumbnail_path.clone();
+            let base_path = if shown > 0 {
+                frame_at(shown - 1).or_else(|| poster.clone())
+            } else {
+                frame_at(0).or_else(|| poster.clone())
+            };
+            let top_path = if shown > 0 { frame_at(shown) } else { None };
+            let full_img = |path: &PathBuf| {
+                Image::file(path.clone())
+                    .w(box_w)
+                    .h(box_h)
+                    .object_fit(ImageFit::Cover)
+                    .radius(ImageRadius::Md)
+            };
+            let mut comp_box = div()
+                .relative()
+                .w(px(box_w))
+                .h(px(box_h))
+                .rounded(px(12.0))
+                .overflow_hidden()
+                .bg(rgb(10, 10, 12));
+            if let Some(ref base) = base_path {
+                comp_box = comp_box.child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .child(full_img(base)),
+                );
+            }
+            if let Some(ref top) = top_path {
+                comp_box = comp_box.child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .with_animation(
+                            ElementId::Name(format!("comp-fade-{shown}").into()),
+                            anim(600),
+                            |el, delta| el.opacity(delta),
+                        )
+                        .child(full_img(top)),
+                );
+            }
+            // Dim the whole frame so the white/primary % stays readable.
+            comp_box = comp_box.child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .bg(rgba(0, 0, 0, 0.42)),
+            );
+            // Status chip: COMPRESSING · codec · resolution · extension
+            let cfg = &self.video_config;
+            let mut chip = "COMPRESSING".to_string();
+            if cfg.enable_codec {
+                let label = match cfg.codec.as_str() {
+                    "h264" => "H.264",
+                    "h265" => "H.265",
+                    "vp9" => "VP9",
+                    "av1" => "AV1",
+                    other => other,
+                };
+                chip.push_str(&format!(" · {label}"));
+            }
+            if cfg.enable_resolution {
+                chip.push_str(&format!(" · {}p", cfg.resolution));
+            }
+            chip.push_str(&format!(
+                " · {}",
+                cfg.resolved_extension(&media.extension).to_uppercase()
+            ));
+            comp_box = comp_box.child(
+                div()
+                    .absolute()
+                    .top(px(12.0))
+                    .left(px(14.0))
+                    .px(px(9.0))
+                    .py(px(4.0))
+                    .rounded(px(999.0))
+                    .bg(rgba(0, 0, 0, 0.5))
+                    .border_1()
+                    .border_color(rgba(255, 255, 255, 0.18))
+                    .text_size(px(10.5))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(rgba(255, 255, 255, 0.92))
+                    .child(chip),
+            );
+            // Big % in the middle: bottom layer white, top layer primary
+            // clipped to the bottom `pct` of the box (liquid fill).
+            let pct_font = (box_h * 0.28).clamp(56.0, 120.0);
+            let pct_num = format!("{}%", (pct * 100.0).round() as u32);
+            // Single text run for number+% at one size: the fill then
+            // crosses every glyph at the same height (a smaller baseline
+            // % caught the fill early and looked displaced).
+            let make_pct = |color: gpui_kit::Hsla| -> AnyElement {
+                div()
+                    .font_family("Poppins")
+                    .font_weight(FontWeight::BOLD)
+                    .text_size(px(pct_font))
+                    .text_color(color)
+                    .child(pct_num.clone())
+                    .into_any_element()
+            };
+            // Fill is relative to the text wrapper, whose height is the
+            // Poppins cap height (0.72em) so glyph bottoms sit at the
+            // wrapper bottom: fill % maps 1:1 onto glyph height (at 64%
+            // the bottom ~64% of every glyph is primary).
+            comp_box = comp_box.child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(
+                        div()
+                            .relative()
+                            .h(px(pct_font * 0.72))
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .justify_center()
+                            .child(make_pct(rgb(255, 255, 255)))
+                            .child(
+                                div()
+                                    .absolute()
+                                    .inset_0()
+                                    .overflow_hidden()
+                                    .child(
+                                        div()
+                                            .absolute()
+                                            .left_0()
+                                            .right_0()
+                                            .bottom_0()
+                                            .h(relative(pct))
+                                            .overflow_hidden()
+                                            .child(
+                                                div()
+                                                    .absolute()
+                                                    .left_0()
+                                                    .right_0()
+                                                    .bottom_0()
+                                                    .h(px(pct_font * 0.72))
+                                                    .flex()
+                                                    .flex_row()
+                                                    .items_center()
+                                                    .justify_center()
+                                                    .child(make_pct(primary)),
+                                            ),
+                                    ),
+                            ),
+                    ),
+            );
+            comp_box.into_any_element()
+        } else if let Some(ref engine) = self.video_player {
+            {
+                let pv: AnyElement = super::VideoPlayer::new(
+                    "app-video-player",
+                    engine.clone(),
+                    box_w,
+                    box_h,
+                )
                 .poster(media.thumbnail_path.clone())
                 .on_play_toggle(move |playing, _w, cx| {
                     app_for_player.update(cx, |this, cx| {
                         this.set_video_playing(playing, cx);
                     });
                 })
-                .into_any_element()
+                .into_any_element();
+                // Fade the compressed output in over the compression
+                // treatment's rectangle when it first appears.
+                if let Some(ref out) = self.compression_output {
+                    div()
+                        .child(pv)
+                        .with_animation(
+                            ElementId::Name(
+                                format!("out-fade-{}", out.temp_path.display()).into(),
+                            ),
+                            anim(450),
+                            |el, delta| el.opacity(delta),
+                        )
+                        .into_any_element()
+                } else {
+                    pv
+                }
+            }
         } else if let Some(ref thumb) = media.thumbnail_path {
             // No container border here either: the Image's own rounded
             // clip is the single arc (a border inset arc doubles it).
@@ -453,7 +729,7 @@ impl CompressoApp {
         .w_full()
         .h_full();
 
-        let left_panel = div()
+        let mut left_panel = div()
             .flex_1()
             .min_w(px(0.0))
             .h_full()
@@ -465,21 +741,199 @@ impl CompressoApp {
             .flex()
             .flex_col()
             .justify_between()
-            .gap(px(12.0))
-            .child(left_header)
-            .child(
-                div()
-                    .id("vid-preview-area")
-                    .relative()
-                    .flex_1()
-                    .w_full()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(preview_measurer)
-                    .child(preview_box),
+            .gap(px(12.0));
+        // Animated bar collapse: header and timeline tween their
+        // wrapper heights (measured natural heights) so the preview
+        // area grows/shrinks smoothly instead of jumping. The header
+        // belongs to the original file only (hidden during compression
+        // and while the output is previewed); the timeline hides only
+        // during compression and returns with the output preview.
+        let header_h_cell = window
+            .use_keyed_state(
+                ElementId::Name("vid-header-h".into()),
+                cx,
+                |_w, _cx| Rc::new(Cell::new(36.0f32)),
             )
-            .child(timeline_el);
+            .read(cx)
+            .clone();
+        let timeline_h_cell = window
+            .use_keyed_state(
+                ElementId::Name("vid-timeline-h".into()),
+                cx,
+                |_w, _cx| Rc::new(Cell::new(90.0f32)),
+            )
+            .read(cx)
+            .clone();
+        let bars_state = window.use_keyed_state(
+            ElementId::Name("vid-bars-anim".into()),
+            cx,
+            |_w, _cx| BarsAnimState {
+                header_visible: true,
+                header_gen: 0,
+                header_h: 36.0,
+                header_animating: false,
+                timeline_visible: true,
+                timeline_gen: 0,
+                timeline_h: 90.0,
+                timeline_animating: false,
+            },
+        );
+        let bs = *bars_state.read(cx);
+        let want_header = !self.is_compressing && self.compression_output.is_none();
+        let want_timeline = !self.is_compressing;
+        let header_h_nat = header_h_cell.get().max(1.0);
+        let timeline_h_nat = timeline_h_cell.get().max(1.0);
+        let cur_header_h = if bs.header_animating {
+            bs.header_h
+        } else if bs.header_visible {
+            header_h_nat
+        } else {
+            0.0
+        };
+        let cur_timeline_h = if bs.timeline_animating {
+            bs.timeline_h
+        } else if bs.timeline_visible {
+            timeline_h_nat
+        } else {
+            0.0
+        };
+        let header_flipped = bs.header_visible != want_header;
+        let timeline_flipped = bs.timeline_visible != want_timeline;
+        let header_gen = if header_flipped {
+            bs.header_gen + 1
+        } else {
+            bs.header_gen
+        };
+        let timeline_gen = if timeline_flipped {
+            bs.timeline_gen + 1
+        } else {
+            bs.timeline_gen
+        };
+        if header_flipped || timeline_flipped {
+            bars_state.update(cx, |s, _cx| {
+                if header_flipped {
+                    s.header_visible = want_header;
+                    s.header_gen = header_gen;
+                    s.header_h = cur_header_h;
+                    s.header_animating = true;
+                }
+                if timeline_flipped {
+                    s.timeline_visible = want_timeline;
+                    s.timeline_gen = timeline_gen;
+                    s.timeline_h = cur_timeline_h;
+                    s.timeline_animating = true;
+                }
+            });
+            if header_flipped {
+                spawn_bar_height_animator(
+                    bars_state.clone(),
+                    true,
+                    header_gen,
+                    cur_header_h,
+                    if want_header { header_h_nat } else { 0.0 },
+                    cx,
+                );
+            }
+            if timeline_flipped {
+                spawn_bar_height_animator(
+                    bars_state.clone(),
+                    false,
+                    timeline_gen,
+                    cur_timeline_h,
+                    if want_timeline { timeline_h_nat } else { 0.0 },
+                    cx,
+                );
+            }
+        }
+        let header_disp_h = if header_flipped {
+            cur_header_h
+        } else if bs.header_animating {
+            bs.header_h
+        } else if want_header {
+            header_h_nat
+        } else {
+            0.0
+        };
+        let timeline_disp_h = if timeline_flipped {
+            cur_timeline_h
+        } else if bs.timeline_animating {
+            bs.timeline_h
+        } else if want_timeline {
+            timeline_h_nat
+        } else {
+            0.0
+        };
+        // Measurers only learn the natural height while the bar is
+        // fully shown and idle (never a partial mid-animation height).
+        let make_bar_measurer = |cell: Rc<Cell<f32>>, active: bool| -> AnyElement {
+            let app_ent = app.clone();
+            canvas(
+                move |b, _w, cx| {
+                    let h = f32::from(b.size.height);
+                    if active && h > 1.0 && (cell.get() - h).abs() > 0.5 {
+                        cell.set(h);
+                        app_ent.update(cx, |_this, cx| cx.notify());
+                    }
+                    b
+                },
+                |_b, _p, _w, _cx| {},
+            )
+            .absolute()
+            .inset_0()
+            .into_any_element()
+        };
+        // Unmount once fully collapsed (mount again on expand): a bar
+        // kept mounted at height 0 can stay unpainted after the clip
+        // reopens (gpui-fast paint culling keyed by element path).
+        let mount_header = want_header || bs.header_animating || header_flipped;
+        let mut header_wrapped = div()
+            .relative()
+            .w_full()
+            .flex()
+            .flex_col()
+            .h(px(header_disp_h.max(0.0)))
+            .overflow_hidden();
+        if mount_header {
+            header_wrapped = header_wrapped
+                .child(left_header)
+                .child(make_bar_measurer(
+                    header_h_cell.clone(),
+                    want_header && !bs.header_animating && !header_flipped,
+                ));
+        }
+        left_panel = left_panel.child(header_wrapped);
+        left_panel = left_panel.child(
+            div()
+                .id("vid-preview-area")
+                .relative()
+                .flex_1()
+                .min_h(px(0.0))
+                .w_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .overflow_hidden()
+                .child(preview_measurer)
+                .child(preview_box),
+        );
+        let mount_timeline = want_timeline || bs.timeline_animating || timeline_flipped;
+        let mut timeline_wrapped = div()
+            .relative()
+            .w_full()
+            .flex()
+            .flex_col()
+            .min_h(px(0.0))
+            .h(px(timeline_disp_h.max(0.0)))
+            .overflow_hidden();
+        if mount_timeline {
+            timeline_wrapped = timeline_wrapped
+                .child(timeline_el)
+                .child(make_bar_measurer(
+                    timeline_h_cell.clone(),
+                    want_timeline && !bs.timeline_animating && !timeline_flipped,
+                ));
+        }
+        left_panel = left_panel.child(timeline_wrapped);
 
         // -------------------------------------------------------------------
         // RIGHT PANEL: Output Settings + Tabs + Pinned Bottom Action Bar
@@ -1286,42 +1740,46 @@ impl CompressoApp {
         let muted = tokens.muted_foreground();
 
         if self.is_compressing {
-            let pct = (self.compression_progress * 100.0).clamp(0.0, 100.0);
-            let cancel_flag = self.cancel_flag.clone();
+            // Progress lives in the preview box now (slideshow + big
+            // filled %); the bottom bar keeps only Cancel, two-step
+            // like Tauri: first click arms "Confirm Cancel" (solid,
+            // auto-reverts after 5s), second click cancels and the
+            // button shows a disabled "Cancelling…" while it lands.
+            let (btn_label, btn_variant) = if self.is_cancelling {
+                (
+                    t_or("compression.cancelling", "Cancelling..."),
+                    ButtonVariant::Solid,
+                )
+            } else if self.cancel_confirm_pending {
+                (
+                    t_or("compression.confirmCancel", "Confirm Cancel"),
+                    ButtonVariant::Solid,
+                )
+            } else {
+                (t_or("common.cancel", "Cancel"), ButtonVariant::Flat)
+            };
             return div()
                 .w_full()
-                .flex()
-                .flex_col()
-                .gap(px(10.0))
-                .child(
-                    div()
-                        .w_full()
-                        .flex()
-                        .flex_row()
-                        .justify_between()
-                        .text_size(px(12.0))
-                        .text_color(muted)
-                        .child("Compressing…")
-                        .child(format!("{pct:.0}%")),
-                )
-                .child(
-                    Progress::new("vid-comp-progress")
-                        .value(pct)
-                        .color(ProgressColor::Primary),
-                )
+                .opacity(self.cancel_btn_opacity)
                 .child(
                     Button::new("vid-cancel-btn")
                         .size(ButtonSize::Md)
-                        .variant(ButtonVariant::Flat)
+                        .variant(btn_variant)
                         .color(ButtonColor::Danger)
                         .full_width()
-                        .label("Cancel")
-                        .on_click(move |_ev, _w, cx| {
-                            if let Some(ref flag) = cancel_flag {
-                                flag.store(true, Ordering::SeqCst);
+                        .label(btn_label)
+                        .loading(self.is_cancelling)
+                        .disabled(self.is_cancelling)
+                        .on_click(cx.listener(|this, _ev, _w, cx| {
+                            if this.is_cancelling {
+                                return;
                             }
-                            crate::ui::toast::info(cx, "Cancelling compression…");
-                        }),
+                            if !this.cancel_confirm_pending {
+                                this.set_cancel_confirm(true, cx);
+                            } else {
+                                this.confirm_cancel_compression(cx);
+                            }
+                        })),
                 )
                 .into_any_element();
         }
@@ -1383,6 +1841,11 @@ impl CompressoApp {
                         .on_click(cx.listener(|this, _ev, _w, cx| {
                             this.compression_output = None;
                             this.compression_progress = 0.0;
+                            this.display_progress = 0.0;
+                            this.output_dims = None;
+                            if let Some(ref src) = this.source_player {
+                                this.video_player = Some(src.clone());
+                            }
                             cx.notify();
                         })),
                 )
@@ -1661,12 +2124,14 @@ impl CompressoApp {
                 if self.info_subtitle_streams.is_empty() {
                     sections.push(empty_state("No subtitle streams found".to_string()));
                 }
-                let n = self.info_subtitle_streams.len();
                 for (i, s) in self.info_subtitle_streams.iter().enumerate() {
-                    sections.push(heading(format!(
-                        "{}{}",
-                        t_or("mediaInfo.subtitleStream", "Subtitle Stream"),
-                        if n > 1 { format!(" {}", i + 1) } else { String::new() }
+                    // Tauri always interpolates the number (the locale
+                    // string is "Subtitle Stream {{number}}").
+                    let num = (i + 1).to_string();
+                    sections.push(heading(t_fmt(
+                        "mediaInfo.subtitleStream",
+                        "Subtitle Stream {{number}}",
+                        &[("number", num.as_str())],
                     )));
                     let mut items: Vec<(String, String)> = Vec::new();
                     items.push((
@@ -1718,17 +2183,17 @@ impl CompressoApp {
                         .justify_between()
                         .gap(px(12.0))
                         .child(heading(format!(
-                            "{} {}",
-                            t_or("mediaInfo.chapter", "Chapter"),
-                            format!(
-                                "{}{}",
-                                i + 1,
-                                if ch.id != 0 {
-                                    format!(" (#{})", ch.id)
-                                } else {
-                                    String::new()
-                                }
-                            )
+                            "{}{}",
+                            t_fmt(
+                                "mediaInfo.chapter",
+                                "Chapter {{number}}",
+                                &[("number", (i + 1).to_string().as_str())],
+                            ),
+                            if ch.id != 0 {
+                                format!(" (#{})", ch.id)
+                            } else {
+                                String::new()
+                            }
                         )));
                     if let Some(title) = &ch.title {
                         head = head.child(

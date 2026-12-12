@@ -19,9 +19,9 @@ use gpui_kit::{
     ParentElement, RenderOnce, Styled, Subscription, Window,
 };
 
-use super::icons::{CompressoIcon, CompressoIconName};
-use super::tokens::{rgba, ThemeTokens};
-use super::tooltip::Tooltip;
+use crate::ui::icons::{CompressoIcon, CompressoIconName};
+use crate::ui::tokens::{rgba, ThemeTokens};
+use crate::ui::tooltip::Tooltip;
 use crate::i18n::t_or;
 
 // ---------------------------------------------------------------------------

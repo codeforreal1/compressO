@@ -56,7 +56,27 @@ pub struct CompressoApp {
     pub video_settings_tab: SharedString,
     pub is_compressing: bool,
     pub compression_progress: f32,
+    /// Smoothed copy of `compression_progress` for display (eases toward
+    /// the target so pass-boundary jumps don't jerk the big % counter).
+    pub display_progress: f32,
     pub compression_output: Option<CompressionOutput>,
+    /// Source player kept while the output player is previewed, so
+    /// "Compress Again" can restore it.
+    pub source_player: Option<VideoPlayerEngine>,
+    /// Probed dimensions of the compressed output (preview box aspect).
+    pub output_dims: Option<(u32, u32)>,
+    /// Lazily extracted slideshow frames shown during compression
+    /// (`comp_frames[i]` is the extracted JPG for `comp_frame_times[i]`,
+    /// `None` until extracted). Generation invalidates stale work.
+    pub comp_frames: Vec<Option<PathBuf>>,
+    pub comp_frame_times: Vec<f64>,
+    pub comp_generation: u64,
+    /// Two-step cancel (Tauri CancelCompression parity): first click
+    /// arms "Confirm Cancel" for 5s, second click actually cancels.
+    pub cancel_confirm_pending: bool,
+    pub is_cancelling: bool,
+    cancel_confirm_gen: u64,
+    cancel_btn_opacity: f32,
     pub cancel_flag: Option<Arc<AtomicBool>>,
     pub show_full_info: bool,
     /// Measured (w, h) of the video preview flex area, updated by a
@@ -156,7 +176,17 @@ impl CompressoApp {
             video_settings_tab: "video".into(),
             is_compressing: false,
             compression_progress: 0.0,
+            display_progress: 0.0,
             compression_output: None,
+            source_player: None,
+            output_dims: None,
+            comp_frames: Vec::new(),
+            comp_frame_times: Vec::new(),
+            comp_generation: 0,
+            cancel_confirm_pending: false,
+            is_cancelling: false,
+            cancel_confirm_gen: 0,
+            cancel_btn_opacity: 1.0,
             cancel_flag: None,
             show_full_info: false,
             preview_area_cell: Rc::new(Cell::new((0.0, 0.0))),
@@ -194,13 +224,133 @@ impl CompressoApp {
         self.media.clear();
         self.is_compressing = false;
         self.compression_progress = 0.0;
+        self.display_progress = 0.0;
         self.compression_output = None;
+        self.source_player = None;
+        self.output_dims = None;
+        self.cleanup_comp_frames(cx);
+        self.cancel_confirm_pending = false;
+        self.is_cancelling = false;
+        self.cancel_confirm_gen = self.cancel_confirm_gen.wrapping_add(1);
+        self.cancel_btn_opacity = 1.0;
         self.cancel_flag = None;
         self.show_full_info = false;
         self.reset_info_state();
         self.reset_waveform_state();
         self.video_config = VideoCompressConfig::default();
         self.video_settings_tab = "video".into();
+        cx.notify();
+    }
+
+    /// Delete the slideshow frames extracted during compression and
+    /// forget them (called on completion, cancellation, and clear so
+    /// no redundant JPGs linger in the cache).
+    fn cleanup_comp_frames(&mut self, cx: &mut Context<Self>) {
+        self.comp_generation = self.comp_generation.wrapping_add(1);
+        self.comp_frames.clear();
+        self.comp_frame_times.clear();
+        if let Some(dir) =
+            crate::core::paths::app_cache_dir().map(|d| d.join("compression-frames"))
+        {
+            cx.background_executor()
+                .spawn(async move {
+                    let _ = std::fs::remove_dir_all(&dir);
+                })
+                .detach();
+        }
+    }
+
+    /// Arm/disarm the two-step cancel confirmation with a quick
+    /// fade-out/swap/fade-in of the button label (Tauri AnimatedLabel
+    /// parity). Arming schedules a 5s auto-revert.
+    fn set_cancel_confirm(&mut self, pending: bool, cx: &mut Context<Self>) {
+        self.cancel_confirm_gen = self.cancel_confirm_gen.wrapping_add(1);
+        let gen = self.cancel_confirm_gen;
+        cx.spawn(async move |this, cx| {
+            // Fade out, swap mid-point, fade back in.
+            for step in 1..=6u32 {
+                cx.background_executor()
+                    .timer(Duration::from_millis(16))
+                    .await;
+                let o = 1.0 - step as f32 / 6.0;
+                let alive = this
+                    .update(cx, |app, cx| {
+                        if app.cancel_confirm_gen != gen {
+                            return false;
+                        }
+                        app.cancel_btn_opacity = o;
+                        cx.notify();
+                        true
+                    })
+                    .unwrap_or(false);
+                if !alive {
+                    return;
+                }
+            }
+            let swapped = this
+                .update(cx, |app, cx| {
+                    if app.cancel_confirm_gen != gen {
+                        return false;
+                    }
+                    app.cancel_confirm_pending = pending;
+                    cx.notify();
+                    true
+                })
+                .unwrap_or(false);
+            if !swapped {
+                return;
+            }
+            for step in 1..=6u32 {
+                cx.background_executor()
+                    .timer(Duration::from_millis(16))
+                    .await;
+                let o = step as f32 / 6.0;
+                let alive = this
+                    .update(cx, |app, cx| {
+                        if app.cancel_confirm_gen != gen {
+                            return false;
+                        }
+                        app.cancel_btn_opacity = o;
+                        cx.notify();
+                        true
+                    })
+                    .unwrap_or(false);
+                if !alive {
+                    return;
+                }
+            }
+            // Auto-revert after 5s if still armed and still compressing.
+            if pending {
+                cx.background_executor()
+                    .timer(Duration::from_secs(5))
+                    .await;
+                let _ = this.update(cx, |app, cx| {
+                    if app.cancel_confirm_gen == gen
+                        && app.cancel_confirm_pending
+                        && app.is_compressing
+                        && !app.is_cancelling
+                    {
+                        app.set_cancel_confirm(false, cx);
+                    }
+                });
+            }
+        })
+        .detach();
+        cx.notify();
+    }
+
+    /// Second click on the armed Cancel button: actually cancel.
+    fn confirm_cancel_compression(&mut self, cx: &mut Context<Self>) {
+        if !self.is_compressing || self.is_cancelling {
+            return;
+        }
+        self.is_cancelling = true;
+        self.cancel_confirm_pending = false;
+        self.cancel_confirm_gen = self.cancel_confirm_gen.wrapping_add(1);
+        self.cancel_btn_opacity = 1.0;
+        if let Some(ref flag) = self.cancel_flag {
+            flag.store(true, Ordering::SeqCst);
+        }
         cx.notify();
     }
 
@@ -627,7 +777,7 @@ impl CompressoApp {
                 match raw {
                     Ok(Ok(bytes)) => {
                         let peaks =
-                            crate::ui::timeline_model::decode_waveform_peaks(&bytes);
+                            crate::ui::timeline::model::decode_waveform_peaks(&bytes);
                         if peaks.is_empty() {
                             if !app.waveform_failed.contains(&chunk_idx) {
                                 app.waveform_failed.push(chunk_idx);
@@ -711,9 +861,111 @@ impl CompressoApp {
         // finishes and the sync hook resumes).
         self.cancel_waveform_inflight();
         self.compression_progress = 0.0;
+        self.display_progress = 0.0;
         self.compression_output = None;
+        self.output_dims = None;
+        self.cancel_confirm_pending = false;
+        self.is_cancelling = false;
+        self.cancel_confirm_gen = self.cancel_confirm_gen.wrapping_add(1);
+        self.cancel_btn_opacity = 1.0;
         self.cancel_flag = Some(cancel.clone());
+        // Plan the compression slideshow: one frame every ~10s of video
+        // (capped at 12), extracted lazily during the encode so the
+        // preview shows the frame at the timestamp being encoded.
+        let comp_duration = media.duration_secs.unwrap_or(10.0).max(1.0);
+        let frame_count = ((comp_duration / 10.0).ceil() as usize).clamp(2, 12);
+        // Cell midpoints: the first frame sits half a step into the film
+        // (t=0 is often black/fade-in) and the last half a step before
+        // the end.
+        let frame_times: Vec<f64> = (0..frame_count)
+            .map(|i| comp_duration * (i as f64 + 0.5) / frame_count as f64)
+            .collect();
+        self.comp_generation = self.comp_generation.wrapping_add(1);
+        let comp_gen = self.comp_generation;
+        self.comp_frames = vec![None; frame_count];
+        self.comp_frame_times = frame_times.clone();
         cx.notify();
+        if let Ok(ffmpeg_path) = crate::core::tool_bundle::resolve_tool_path("ffmpeg") {
+            let src_path = media.path.clone();
+            let bg_frames = cx.background_executor().clone();
+            cx.spawn(async move |this, cx| {
+                let Some(frames_dir) = crate::core::paths::app_cache_dir()
+                    .map(|d| d.join("compression-frames"))
+                else {
+                    return;
+                };
+                let bg_init = bg_frames.clone();
+                let frames_dir_init = frames_dir.clone();
+                let dir_ready = bg_init
+                    .spawn(async move {
+                        let _ = std::fs::remove_dir_all(&frames_dir_init);
+                        std::fs::create_dir_all(&frames_dir_init).is_ok()
+                    })
+                    .await;
+                if !dir_ready {
+                    return;
+                }
+                for (idx, t) in frame_times.iter().copied().enumerate() {
+                    if idx > 0 {
+                        cx.background_executor()
+                            .timer(Duration::from_millis(1500))
+                            .await;
+                    }
+                    let still_active = this
+                        .update(cx, |app, _cx| {
+                            app.comp_generation == comp_gen && app.is_compressing
+                        })
+                        .unwrap_or(false);
+                    if !still_active {
+                        break;
+                    }
+                    let out_path = frames_dir.join(format!("f{idx}.jpg"));
+                    let ff = ffmpeg_path.clone();
+                    let src = src_path.clone();
+                    let out_bg = out_path.clone();
+                    let ok = bg_frames
+                        .spawn(async move {
+                            let mut cmd = std::process::Command::new(&ff);
+                            cmd.args([
+                                "-hide_banner",
+                                "-loglevel",
+                                "error",
+                                "-ss",
+                                &format!("{t:.3}"),
+                                "-i",
+                            ])
+                            .arg(&src)
+                            .args([
+                                "-frames:v",
+                                "1",
+                                "-vf",
+                                "scale=640:-2",
+                                "-q:v",
+                                "4",
+                                "-y",
+                            ])
+                            .arg(&out_bg);
+                            cmd.stdin(std::process::Stdio::null())
+                                .stdout(std::process::Stdio::null())
+                                .stderr(std::process::Stdio::null());
+                            matches!(cmd.status(), Ok(s) if s.success()) && out_bg.exists()
+                        })
+                        .await;
+                    if !ok {
+                        continue;
+                    }
+                    let _ = this.update(cx, |app, cx| {
+                        if app.comp_generation == comp_gen {
+                            if let Some(slot) = app.comp_frames.get_mut(idx) {
+                                *slot = Some(out_path.clone());
+                            }
+                            cx.notify();
+                        }
+                    });
+                }
+            })
+            .detach();
+        }
 
         // Poll progress smoothly on the foreground task while FFmpeg runs on background executor
         let prog_read = progress_bits.clone();
@@ -729,8 +981,25 @@ impl CompressoApp {
                         if !app.is_compressing {
                             return false;
                         }
+                        let mut changed = false;
                         if (app.compression_progress - p).abs() > 0.002 {
                             app.compression_progress = p;
+                            changed = true;
+                        }
+                        // Ease the display value toward the target so the
+                        // big % counter and frame boundary don't jerk at
+                        // pass boundaries / stall ends.
+                        let d = app.display_progress;
+                        let nd = if (p - d).abs() < 0.003 {
+                            p
+                        } else {
+                            d + (p - d) * 0.18
+                        };
+                        if (nd - d).abs() > 0.0015 {
+                            app.display_progress = nd;
+                            changed = true;
+                        }
+                        if changed {
                             cx.notify();
                         }
                         true
@@ -822,30 +1091,76 @@ impl CompressoApp {
                             });
                         }
 
-                        let saved_msg = if out.saved_path.is_some() {
-                            format!(
-                                "Compressed & saved ({} → {})",
-                                format_bytes(media.size_bytes),
-                                format_bytes(out.output_size_bytes)
-                            )
-                        } else {
-                            format!(
-                                "Compressed ({} → {}) — click Save",
-                                format_bytes(media.size_bytes),
-                                format_bytes(out.output_size_bytes)
-                            )
-                        };
                         app.compression_output = Some(out);
                         if load_domain_settings().play_completion_sound {
                             crate::sys::sound::play_completion_sound();
                         }
-                        crate::ui::toast::success(cx, saved_msg);
+                        // No completion toast: the preview swap to the
+                        // output (and the Save actions) is the feedback.
+                        // Hand the preview over to the compressed video:
+                        // stop frame extraction, snap the counter to
+                        // 100%, then probe the output and swap the
+                        // player engine to it (paused at frame 0).
+                        app.display_progress = 1.0;
+                        app.is_cancelling = false;
+                        app.cancel_confirm_pending = false;
+                        app.cancel_confirm_gen = app.cancel_confirm_gen.wrapping_add(1);
+                        app.cancel_btn_opacity = 1.0;
+                        app.cleanup_comp_frames(cx);
+                        if let Some(ref o) = app.compression_output {
+                            let out_path = o
+                                .saved_path
+                                .clone()
+                                .unwrap_or_else(|| o.temp_path.clone());
+                            let src_path = media.path.clone();
+                            let bg_probe = cx.background_executor().clone();
+                            let out_for_probe = out_path.clone();
+                            cx.spawn(async move |this, cx| {
+                                let probed = bg_probe
+                                    .spawn(async move {
+                                        probe_media(out_for_probe, None)
+                                    })
+                                    .await;
+                                let _ = this.update(cx, |app, cx| {
+                                    let still_same = app
+                                        .media
+                                        .first()
+                                        .map(|m| &m.path == &src_path)
+                                        .unwrap_or(false);
+                                    if still_same {
+                                        if let Ok(p) = &probed {
+                                            let w = p.width.unwrap_or(1280);
+                                            let h = p.height.unwrap_or(720);
+                                            app.output_dims = Some((w, h));
+                                            app.video_player = Some(VideoPlayerEngine::new(
+                                                out_path.clone(),
+                                                w,
+                                                h,
+                                                p.duration_secs.unwrap_or(0.1),
+                                                p.fps.unwrap_or(30.0),
+                                                p.audio_codec.is_some(),
+                                            ));
+                                        }
+                                        cx.notify();
+                                    }
+                                });
+                            })
+                            .detach();
+                        }
                     }
                     Err(err) => {
                         app.compression_progress = 0.0;
-                        if err.contains("cancelled") {
-                            crate::ui::toast::info(cx, "Compression cancelled");
-                        } else {
+                        app.display_progress = 0.0;
+                        app.is_cancelling = false;
+                        app.cancel_confirm_pending = false;
+                        app.cancel_confirm_gen = app.cancel_confirm_gen.wrapping_add(1);
+                        app.cancel_btn_opacity = 1.0;
+                        // Restore the original form: frames deleted,
+                        // source player/preview untouched by the encode.
+                        app.cleanup_comp_frames(cx);
+                        // No cancelled toast (the UI returning to the idle
+                        // state is the feedback); real failures still report.
+                        if !err.contains("cancelled") {
                             crate::ui::toast::error(cx, err);
                         }
                     }
@@ -951,24 +1266,31 @@ impl CompressoApp {
                         if let Some(ref prev) = app.video_player {
                             prev.stop();
                         }
+                        app.output_dims = None;
+                        app.comp_generation = app.comp_generation.wrapping_add(1);
+                        app.comp_frames.clear();
+                        app.comp_frame_times.clear();
                         if first.kind == MediaKind::Video {
-                            app.video_player = Some(VideoPlayerEngine::new(
+                            let engine = VideoPlayerEngine::new(
                                 first.path.clone(),
                                 first.width.unwrap_or(1280),
                                 first.height.unwrap_or(720),
                                 dur,
                                 first.fps.unwrap_or(30.0),
                                 first.audio_codec.is_some(),
-                            ));
+                            );
+                            app.source_player = Some(engine.clone());
+                            app.video_player = Some(engine);
                             // Poll for the initial frame-0 decode (started
                             // inside the engine) so the player swaps the
                             // 480px poster for the sharp preview frame
                             // without needing playback or interaction.
                             app.seek_video(0.0, cx);
                         } else {
+                            app.source_player = None;
                             app.video_player = None;
                         }
-                        let wf_stride = crate::ui::timeline_model::waveform_chunk_secs(
+                        let wf_stride = crate::ui::timeline::model::waveform_chunk_secs(
                             dur,
                             first.size_bytes,
                         );

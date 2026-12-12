@@ -11,6 +11,9 @@
 //! - Multi-track architecture: Waveform/Boundary lane + Trim lane + Dynamic Overlay/Watermark lane.
 //! - Full undo/redo (`Cmd+Z` / `Cmd+Shift+Z`) and keyboard shortcuts (`Space`, `S`, `I`, `O`, `←/→`).
 
+pub mod model;
+pub mod time_scrubber;
+
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -27,10 +30,8 @@ use super::glass::glass_border;
 use super::icons::CompressoIconName;
 use super::popover::Popover;
 use super::shortcut_hint::ShortcutHint;
-use super::time_scrubber::TimeScrubber;
-use super::timeline_model::{
-    format_timecode, TimelineDrag, TimelineModel, TimelineSelection,
-};
+use self::model::{format_timecode, TimelineDrag, TimelineModel, TimelineSelection};
+use self::time_scrubber::TimeScrubber;
 use super::tokens::{rgb, rgba, ThemeTokens, WHITE1, ZINC_700, ZINC_800, ZINC_900};
 use super::tooltip::Tooltip;
 

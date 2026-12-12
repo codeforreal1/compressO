@@ -331,3 +331,31 @@ pub fn t_fmt(key: &str, fallback: &str, args: &[(&str, &str)]) -> String {
     }
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn t_fmt_interpolates_placeholders() {
+        // Fallback path (unwired key): placeholders in the fallback
+        // template must be replaced, never shown literally (the
+        // "Subtitle Stream {{number}}" modal bug).
+        assert_eq!(
+            t_fmt(
+                "nonexistent.key.for-test",
+                "Subtitle Stream {{number}}",
+                &[("number", "3")]
+            ),
+            "Subtitle Stream 3"
+        );
+        // Locale path: the shipped en string interpolates the same way.
+        let rendered = t_fmt(
+            "mediaInfo.subtitleStream",
+            "Subtitle Stream {{number}}",
+            &[("number", "2")],
+        );
+        assert!(!rendered.contains("{{"), "unreplaced placeholder: {rendered}");
+        assert!(rendered.ends_with('2'), "number not interpolated: {rendered}");
+    }
+}
