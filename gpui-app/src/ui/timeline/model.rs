@@ -216,11 +216,24 @@ impl TimelineModel {
     }
 
     /// Duration currently visible across the track viewport.
+    /// Effective pixels/second for a track width: the fixed
+    /// `PX_PER_SEC`, expanded (fit-to-width) only when the whole
+    /// file would occupy less than the usable track width — very
+    /// short clips (e.g. a 2s audio sting) otherwise render as an
+    /// 80px sliver at the left with cramped ruler labels.
+    pub fn px_per_sec(&self, track_width: f32) -> f64 {
+        if track_width <= 1.0 || self.duration <= 0.0 {
+            return PX_PER_SEC;
+        }
+        let usable = f64::from((track_width - 2.0 * track_pad(track_width)).max(1.0));
+        (usable / self.duration).max(PX_PER_SEC)
+    }
+
     pub fn visible_duration(&self) -> f64 {
         let vw = self.viewport_width.get();
         if vw > 1.0 {
             let usable = f64::from((vw - 2.0 * track_pad(vw)).max(1.0));
-            (usable / PX_PER_SEC).clamp(0.1, self.duration.max(0.1))
+            (usable / self.px_per_sec(vw)).clamp(0.1, self.duration.max(0.1))
         } else {
             self.duration
         }
@@ -234,7 +247,8 @@ impl TimelineModel {
     /// Pan the visible window by a wheel/trackpad delta in pixels
     /// (positive delta scrolls the view back toward the start).
     pub fn pan_by_px(&mut self, delta_px: f64) {
-        self.scroll_start -= delta_px / PX_PER_SEC;
+        let vw = self.viewport_width.get();
+        self.scroll_start -= delta_px / self.px_per_sec(vw);
         self.clamp_scroll();
     }
 
@@ -347,9 +361,9 @@ impl TimelineModel {
             return 0.0;
         }
         let pad = track_pad(track_width);
-        // Fixed scale (Tauri: 80px/sec): position depends only on
-        // (time - scroll_start), not on the viewport width.
-        pad + ((time - self.scroll_start) * PX_PER_SEC) as f32
+        // Fixed 80px/sec scale, expanded to fit very short files
+        // (see `px_per_sec`): position depends on (time - scroll_start).
+        pad + ((time - self.scroll_start) * self.px_per_sec(track_width)) as f32
     }
 
     pub fn x_to_time(&self, x: f32, track_width: f32) -> f64 {
@@ -357,7 +371,7 @@ impl TimelineModel {
             return self.scroll_start;
         }
         let pad = track_pad(track_width);
-        (self.scroll_start + (f64::from(x) - f64::from(pad)) / PX_PER_SEC)
+        (self.scroll_start + (f64::from(x) - f64::from(pad)) / self.px_per_sec(track_width))
             .clamp(0.0, self.duration)
     }
 
@@ -726,13 +740,16 @@ impl TimelineModel {
         }
     }
 
-    /// Adaptive major tick interval (seconds) so ruler labels never collide at any zoom level.
+    /// Adaptive major tick interval (seconds) so ruler labels never
+    /// collide at any zoom level. Whole seconds only (user
+    /// preference): sub-second steps (0.5s labels like "00:00.50")
+    /// are too granular to read — minor ticks remain unlabeled.
     pub fn ruler_step_seconds(&self, track_width: f32) -> f64 {
         let vis = self.visible_duration();
         let target_ticks = (f64::from(track_width) / 76.0).max(2.0);
         let raw_step = vis / target_ticks;
-        const NICE_STEPS: [f64; 14] = [
-            0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 15.0, 30.0, 60.0, 120.0, 300.0, 600.0, 1800.0,
+        const NICE_STEPS: [f64; 11] = [
+            1.0, 2.0, 5.0, 10.0, 15.0, 30.0, 60.0, 120.0, 300.0, 600.0, 1800.0,
         ];
         NICE_STEPS
             .iter()
@@ -839,6 +856,20 @@ mod tests {
         assert!(m.scroll_start.abs() < 1e-6);
         m.pan_by_px(-100_000.0);
         assert!((m.scroll_start - 92.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn short_duration_expands_to_fit_width() {
+        let m = TimelineModel::new(2.0);
+        // 1000px track, duration 2s: the whole file expands to fit.
+        let px = m.px_per_sec(1000.0);
+        assert!(px > PX_PER_SEC, "expected expanded scale, got {px}");
+        let end_x = m.time_to_x(2.0, 1000.0);
+        assert!((f64::from(end_x) - (1000.0 - f64::from(track_pad(1000.0)))).abs() < 1.0);
+        assert!((m.x_to_time(end_x, 1000.0) - 2.0).abs() < 1e-6);
+        // Long files keep the fixed scale.
+        let long = TimelineModel::new(3600.0);
+        assert_eq!(long.px_per_sec(1000.0), PX_PER_SEC);
     }
 
     #[test]

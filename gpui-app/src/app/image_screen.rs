@@ -304,7 +304,12 @@ impl CompressoApp {
         }
         self.image_info_loading = true;
         cx.notify();
-        let path = media.path.to_string_lossy().to_string();
+        let path = self
+            .info_path
+            .clone()
+            .unwrap_or_else(|| media.path.clone())
+            .to_string_lossy()
+            .to_string();
         let tab_s = tab.to_string();
         let bg = cx.background_executor().clone();
         cx.spawn(async move |this, cx| {
@@ -336,9 +341,10 @@ impl CompressoApp {
                     app.image_info_loading = false;
                 }
                 let same = app
-                    .media
-                    .first()
-                    .map(|m| m.path.to_string_lossy() == path.as_str())
+                    .info_path
+                    .clone()
+                    .or_else(|| app.media.first().map(|m| m.path.clone()))
+                    .map(|p| p.to_string_lossy() == path.as_str())
                     .unwrap_or(false);
                 if same {
                     if let Ok(v) = res {
@@ -376,7 +382,13 @@ impl CompressoApp {
         if media.extension == "svg" {
             self.image_preview_path.clone()
         } else {
-            Some(media.path.clone())
+            // Downscaled preview copy (probe-generated) when present;
+            // the encoding path still reads the original file.
+            media
+                .thumbnail_path
+                .clone()
+                .filter(|p| p != &media.path)
+                .or_else(|| Some(media.path.clone()))
         }
     }
 
@@ -666,6 +678,11 @@ impl CompressoApp {
                             });
                         }
                         app.compression_output = Some(out);
+                        app.reset_info_state();
+                        app.reset_image_info_state();
+                        app.info_path = app.compression_output.as_ref().map(|o| {
+                            o.saved_path.clone().unwrap_or_else(|| o.temp_path.clone())
+                        });
                         if domain_bg.play_completion_sound {
                             crate::sys::sound::play_completion_sound();
                         }
@@ -780,7 +797,7 @@ impl CompressoApp {
     pub fn update_image_compare(&mut self, pos: (f32, f32), cx: &mut Context<Self>) {
         let (bx, _by, bw, _bh) = self.transform_box_cell.get();
         if bw > 1.0 {
-            self.image_compare_frac = ((pos.0 - bx) / bw).clamp(0.01, 0.99);
+            self.image_compare_frac = ((pos.0 - bx) / bw).clamp(0.0, 1.0);
             cx.notify();
         }
     }
@@ -809,7 +826,17 @@ impl CompressoApp {
         let is_compressing = self.is_compressing;
         let inputs_disabled =
             self.is_compressing || self.compression_output.is_some() || self.is_loading_media;
-        let reveal_path = media.path.clone();
+        // Post-compression the header describes the OUTPUT file:
+        // folder button reveals it, ext/dims tokens show its values.
+        let output_path = self.compression_output.as_ref().map(|o| {
+            o.saved_path.clone().unwrap_or_else(|| o.temp_path.clone())
+        });
+        let reveal_path = output_path.clone().unwrap_or_else(|| media.path.clone());
+        let display_ext = output_path
+            .as_ref()
+            .and_then(|p| p.extension())
+            .map(|e| e.to_string_lossy().to_string())
+            .unwrap_or_else(|| media.extension.clone());
 
         let size_text = if let Some(ref out) = self.compression_output {
             let pct = if media.size_bytes > 0 {
@@ -839,8 +866,11 @@ impl CompressoApp {
                 tokens.danger_flat_text()
             }
         });
-        let dims_text = match (media.width, media.height) {
-            (Some(w), Some(h)) => format!("{w} × {h}"),
+        let dims_text = match self.output_dims.or(match (media.width, media.height) {
+            (Some(w), Some(h)) => Some((w, h)),
+            _ => None,
+        }) {
+            Some((w, h)) => format!("{w} × {h}"),
             _ => "—".to_string(),
         };
         let meta_value = |tip_id: &'static str,
@@ -863,7 +893,7 @@ impl CompressoApp {
             .flex_row()
             .items_center()
             .gap(px(10.0))
-            .ml(px(2.0))
+            .ml(px(if show_details { 2.0 } else { 0.0 }))
             .when(show_details, |d| {
                 d.child(div().h(px(16.0)).child(Divider::vertical()))
                     .child(meta_value("img-meta-size-tip", "Size", size_text, size_col))
@@ -871,7 +901,7 @@ impl CompressoApp {
                     .child(meta_value(
                         "img-meta-ext-tip",
                         "Extension",
-                        media.extension.clone(),
+                        display_ext.clone(),
                         None,
                     ))
                     .child(div().h(px(16.0)).child(Divider::vertical()))
@@ -953,6 +983,7 @@ impl CompressoApp {
                     .gap(px(6.0))
                     .child(
                         Switch::new("img-compare-switch")
+                            .size(crate::ui::SwitchSize::Xs)
                             .checked(self.image_compare)
                             .on_change(move |v, _w, cx| {
                                 a_compare.update(cx, |this, cx| {
@@ -996,18 +1027,25 @@ impl CompressoApp {
         }
         if self.compression_output.is_none() && !editing {
             header_right = header_right.child(
-                Button::new("img-add-more-btn")
-                    .variant(ButtonVariant::Flat)
-                    .disabled(is_compressing)
-                    .start_content(
-                        CompressoIcon::new(CompressoIconName::AddMedia)
-                            .size(16.0)
-                            .color(fg),
-                    )
-                    .label("Add more")
-                    .on_click(cx.listener(|this, _ev, _w, cx| {
-                        this.pick_media(cx);
-                    })),
+                Tooltip::new(
+                    "img-add-more-tip",
+                    t_or(
+                        "batch.addMoreTooltip",
+                        "Add more media. You can also drop or paste files.",
+                    ),
+                    Button::new("img-add-more-btn")
+                        .variant(ButtonVariant::Light)
+                        .icon_only()
+                        .disabled(is_compressing)
+                        .start_content(
+                            CompressoIcon::new(CompressoIconName::AddMedia)
+                                .size(16.0)
+                                .color(fg),
+                        )
+                        .on_click(cx.listener(|this, _ev, _w, cx| {
+                            this.pick_media(cx);
+                        })),
+                ),
             );
         }
 
@@ -1017,13 +1055,16 @@ impl CompressoApp {
             .flex_row()
             .items_center()
             .justify_between()
+            // Bottom room so button glass shadows aren't clipped by
+            // the collapsing header wrapper's overflow_hidden edge.
+            .pb(px(6.0))
             .gap(px(12.0))
             .child(
                 div()
                     .flex()
                     .flex_row()
                     .items_center()
-                    .gap(px(8.0))
+                    .gap(px(if show_details { 8.0 } else { 4.0 }))
                     .min_w(px(0.0))
                     .child(
                         Tooltip::new(
@@ -1043,24 +1084,23 @@ impl CompressoApp {
                                 })),
                         ),
                     )
-                    .when(show_details, |d| {
-                        d.child(
-                            Tooltip::new(
-                                "img-filename-tip",
+                    .child(
+                        Tooltip::new(
+                            "img-filename-tip",
                                 format!("File Name: {display_name}"),
                                 div()
                                     .text_size(px(12.5))
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(fg)
-                                    .max_w(px(260.0))
+                                    .max_w(px(if show_details { 260.0 } else { 170.0 }))
                                     .overflow_hidden()
+                                    .whitespace_nowrap()
                                     .child(super::video_screen::middle_truncate(
                                         &display_name,
-                                        32,
+                                        if show_details { 32 } else { 22 },
                                     )),
                             ),
-                        )
-                    })
+                    )
                     .child(header_meta),
             )
             .child(header_right);
@@ -1197,19 +1237,14 @@ impl CompressoApp {
                                 .size(crate::ui::CircularProgressSize::Lg)
                                 .stroke_width(3.0),
                         )
-                        .child(
-                            div()
-                                .text_size(px(12.0))
-                                .text_color(rgba(255, 255, 255, 0.85))
-                                .child(t_or("batch.processing", "Processing")),
-                        ),
+
                 );
             comp_box.into_any_element()
         } else if editing {
             self.render_image_transform_editor(media, tokens, (max_w, max_h), cx)
         } else if self.compression_output.is_some() && self.image_compare {
             // Before/after compare slider: original left, output right.
-            let frac = self.image_compare_frac.clamp(0.01, 0.99);
+            let frac = self.image_compare_frac.clamp(0.0, 1.0);
             let cell = self.transform_box_cell.clone();
             let mut frame = div()
                 .id("img-compare-box")
@@ -1613,7 +1648,7 @@ impl CompressoApp {
                             .min_w(px(0.0))
                             .child(
                                 Select::new("img-preset-select", preset_options)
-                                    .label("Preset:")
+                                    .trigger_prefix(t_or("presets.label", "Preset:"))
                                     .selected_value(self.image_preset_applied_id.clone())
                                     .disabled(inputs_disabled)
                                     .on_change(move |v: SharedString, _w, cx| {
@@ -1686,7 +1721,7 @@ impl CompressoApp {
                                     "Update \"{{name}}\"",
                                     &[("name", cfg.preset_name.as_str())],
                                 );
-                                actions_row = actions_row.child(Tooltip::new(
+                                actions_row = actions_row.child(div().flex_none().child(Tooltip::new(
                                     "img-preset-update-tip",
                                     upd_tip,
                                     Button::new("img-preset-update")
@@ -1699,10 +1734,10 @@ impl CompressoApp {
                                         .on_click(cx.listener(|this, _ev, _w, cx| {
                                             this.update_image_preset(cx);
                                         })),
-                                ));
+                                )));
                             }
                             actions_row = actions_row
-                                .child(Tooltip::new(
+                                .child(div().flex_none().child(Tooltip::new(
                                     "img-preset-save-tip",
                                     t_or("presets.saveAsNew", "Save as New Preset"),
                                     Button::new("img-preset-save")
@@ -1716,8 +1751,8 @@ impl CompressoApp {
                                             this.image_preset_save_open = true;
                                             cx.notify();
                                         })),
-                                ))
-                                .child(Tooltip::new(
+                                )))
+                                .child(div().flex_none().child(Tooltip::new(
                                     "img-preset-revert-tip",
                                     t_or("presets.revert", "Revert"),
                                     Button::new("img-preset-revert")
@@ -1730,7 +1765,7 @@ impl CompressoApp {
                                         .on_click(cx.listener(|this, _ev, _w, cx| {
                                             this.revert_image_preset(cx);
                                         })),
-                                ));
+                                )));
                             let st_meas = actions_state.clone();
                             let app_meas = cx.entity();
                             actions_row = actions_row.child(
@@ -1761,15 +1796,22 @@ impl CompressoApp {
                             );
                             actions_row = actions_row
                                 .absolute()
-                                .left(px(8.0))
+                                .left(px(0.0))
                                 .top(px(8.0));
                         }
                         let shadow_pad: f32 = if disp_w > 0.0 { 8.0 } else { 0.0 };
                         div()
+                            .when(!mount_actions, |d| d.hidden())
                             .relative()
                             .flex_shrink_0()
-                            .w(px(disp_w.max(0.0) + shadow_pad * 2.0))
+                            .w(px(disp_w.max(0.0) + shadow_pad))
                             .h(px(32.0 + shadow_pad * 2.0))
+                            // Compensate BOTH vertical shadow pads so
+                            // the wrapper's layout height stays 32px
+                            // whether shown or hidden — otherwise the
+                            // row grows 8px when the actions slide in
+                            // and everything below shifts.
+                            .mt(px(-shadow_pad))
                             .mb(px(-shadow_pad))
                             .mr(px(-shadow_pad))
                             .overflow_hidden()
@@ -1800,9 +1842,9 @@ impl CompressoApp {
             }
             _ => self.render_image_main_tab(cfg, media, tokens, app.clone(), window, cx),
         };
-        let bottom_actions = self.render_bottom_action_bar(tokens, cx);
+        let bottom_actions = self.render_bottom_action_bar(tokens, window, cx);
         let right_panel = div()
-            .w(px(330.0))
+            .w(px(if viewport.0 < 1050.0 { 280.0 } else { 330.0 }))
             .flex_shrink_0()
             .h_full()
             .p(px(16.0))
@@ -3598,7 +3640,11 @@ impl CompressoApp {
                 push_row(
                     &mut rows,
                     t_or("mediaInfo.fullPath", "Full Path"),
-                    media.path.to_string_lossy().to_string(),
+                    self.info_path
+                        .clone()
+                        .unwrap_or_else(|| media.path.clone())
+                        .to_string_lossy()
+                        .to_string(),
                 );
                 if let Some(info) = &self.image_info_basic {
                     push_row(&mut rows, t_or("mediaInfo.fileName", "File Name"), info.filename.clone());

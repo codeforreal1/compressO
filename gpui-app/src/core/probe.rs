@@ -204,6 +204,34 @@ pub fn probe_media(path: PathBuf, relative_dir: Option<String>) -> Result<Probed
                                 .get("height")
                                 .and_then(|v| v.as_u64())
                                 .map(|n| n as u32);
+                            // Display dimensions: a quarter-turn
+                            // rotation (phone photos/videos) swaps
+                            // width/height (Tauri ffprobe parity).
+                            // Without this the preview box uses the
+                            // stored landscape dims while the decoder
+                            // shows the rotated portrait bitmap, so
+                            // the image renders cropped.
+                            let rotation = stream
+                                .get("side_data_list")
+                                .and_then(|v| v.as_array())
+                                .and_then(|arr| {
+                                    arr.iter().find_map(|sd| {
+                                        sd.get("rotation").and_then(|r| r.as_f64())
+                                    })
+                                })
+                                .or_else(|| {
+                                    stream
+                                        .get("tags")
+                                        .and_then(|t| t.get("rotate"))
+                                        .and_then(|v| v.as_str())
+                                        .and_then(|v| v.parse::<f64>().ok())
+                                });
+                            if rotation
+                                .map(|r| (r.round() as i64).rem_euclid(180) == 90)
+                                .unwrap_or(false)
+                            {
+                                std::mem::swap(&mut width, &mut height);
+                            }
                             video_codec = stream
                                 .get("codec_name")
                                 .and_then(|v| v.as_str())
@@ -299,10 +327,30 @@ pub fn probe_media(path: PathBuf, relative_dir: Option<String>) -> Result<Probed
         }
     }
 
+    // Images: ffprobe does not surface JPEG EXIF orientation, so read
+    // it directly (Tauri orientation parity) and swap to display dims.
+    // Without this, portrait phone photos get a landscape preview box
+    // while the (autorotated) preview bitmap is portrait, cropping it.
+    if matches!(kind, MediaKind::Image) {
+        if crate::core::orientation::get_image_orientation(path.to_str().unwrap_or_default())
+            .is_some_and(crate::core::orientation::swaps_width_and_height)
+        {
+            std::mem::swap(&mut width, &mut height);
+        }
+    }
+
     // Generate or select thumbnail
     let thumbnail_path = match kind {
-        MediaKind::Image => Some(path.clone()),
+        // Downscaled preview (1280px) so the first paint does not
+        // decode the full-resolution original on the render thread.
+        MediaKind::Image => Some(
+            generate_image_preview(&path, hash).unwrap_or_else(|| path.clone()),
+        ),
         MediaKind::Video => generate_video_thumbnail(&path, hash),
+        // Cover art (attached picture) when the audio file has one.
+        // Only attempt extraction when ffprobe found a picture
+        // stream — otherwise ffmpeg's `-map 0:V:0` errors noisily.
+        MediaKind::Audio if video_codec.is_some() => generate_video_thumbnail(&path, hash),
         MediaKind::Audio => None,
     };
 
@@ -335,6 +383,9 @@ fn generate_video_thumbnail(path: &Path, hash: u64) -> Option<PathBuf> {
         return Some(thumb);
     }
     let mut cmd = tool_command(BundledTool::Ffmpeg).ok()?;
+    cmd.stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
     let status = cmd
         .args(["-y", "-v", "error", "-i"])
         .arg(path)
@@ -347,6 +398,40 @@ fn generate_video_thumbnail(path: &Path, hash: u64) -> Option<PathBuf> {
             "scale=480:-2",
             "-q:v",
             "4",
+        ])
+        .arg(&thumb)
+        .status()
+        .ok()?;
+    if status.success() && thumb.is_file() {
+        Some(thumb)
+    } else {
+        None
+    }
+}
+
+/// Preview-sized copy of a still image (max 1280px on the long
+/// side) for fast first paint; falls back to the original on error.
+fn generate_image_preview(path: &Path, hash: u64) -> Option<PathBuf> {
+    let cache_dir = app_cache_dir()?.join("thumbnails");
+    let _ = std::fs::create_dir_all(&cache_dir);
+    let thumb = cache_dir.join(format!("{hash:x}-preview.jpg"));
+    if thumb.is_file() {
+        return Some(thumb);
+    }
+    let mut cmd = tool_command(BundledTool::Ffmpeg).ok()?;
+    cmd.stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    let status = cmd
+        .args(["-y", "-v", "error", "-i"])
+        .arg(path)
+        .args([
+            "-frames:v",
+            "1",
+            "-vf",
+            "scale=1280:-2",
+            "-q:v",
+            "3",
         ])
         .arg(&thumb)
         .status()

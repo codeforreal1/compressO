@@ -79,6 +79,7 @@ struct SelectOverlayState {
 pub struct Select {
     id: ElementId,
     label: Option<SharedString>,
+    trigger_prefix: Option<SharedString>,
     placeholder: SharedString,
     options: Vec<SelectOption>,
     selected_value: Option<SharedString>,
@@ -93,6 +94,7 @@ impl Select {
         Self {
             id: id.into(),
             label: None,
+            trigger_prefix: None,
             placeholder: "Select an option".into(),
             options,
             selected_value: None,
@@ -104,6 +106,13 @@ impl Select {
 
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
+        self
+    }
+
+    /// Muted prefix inside the trigger, before the selected option's
+    /// label (e.g. "Preset:"); menu items keep their plain labels.
+    pub fn trigger_prefix(mut self, prefix: impl Into<SharedString>) -> Self {
+        self.trigger_prefix = Some(prefix.into());
         self
     }
 
@@ -196,6 +205,32 @@ impl RenderOnce for Select {
         let mb_outside = menu_bounds_cell.clone();
         let force_open = self.force_open;
 
+        // Label default: rendered as a muted in-trigger prefix
+        // (e.g. "Extension: Same as input") instead of a row above
+        // the select — saves a level everywhere. An explicit
+        // trigger_prefix wins over label.
+        let effective_prefix = self.trigger_prefix.clone().or_else(|| self.label.clone());
+        let trigger_text_el = {
+            let mut row = div().flex().flex_row().items_center().gap(px(4.0));
+            if let Some(prefix) = &effective_prefix {
+                row = row.child(
+                    div()
+                        .flex_none()
+                        .whitespace_nowrap()
+                        .text_color(muted)
+                        .child(prefix.clone()),
+                );
+            }
+            row.child(
+                div()
+                    .min_w(px(0.0))
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .child(trigger_text),
+            )
+            .into_any_element()
+        };
+
         let mut trigger = div()
             .id(self.id.clone())
             .w_full()
@@ -220,7 +255,7 @@ impl RenderOnce for Select {
                     .overflow_hidden()
                     .whitespace_nowrap()
                     .text_color(trigger_text_color)
-                    .child(trigger_text),
+                    .child(trigger_text_el),
             )
             .child(if anim_gen > 0 {
                 let chev_id = ElementId::NamedChild(
@@ -268,18 +303,6 @@ impl RenderOnce for Select {
         }
 
         let mut root = div().w_full().flex().flex_col();
-
-        if let Some(label) = self.label {
-            root = root.child(
-                div()
-                    .mb(px(6.0))
-                    .font_family("Poppins")
-                    .font_weight(FontWeight::NORMAL)
-                    .text_size(px(12.0))
-                    .text_color(fg)
-                    .child(label),
-            );
-        }
 
         // Zero-padding wrapper so `canvas` captures the trigger's exact outer border-box
         // (left edge, bottom edge, and full width) without any padding/border inset.

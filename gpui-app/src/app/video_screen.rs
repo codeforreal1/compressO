@@ -11,7 +11,8 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 use gpui_kit::{
-    canvas, div, px, relative, AnimationExt, AnyElement, Context, ElementId, Entity, FontWeight,
+    bounds, canvas, div, fill, point, px, relative, size, AnimationExt, AnyElement, Context,
+    ElementId, Entity, FontWeight,
     InteractiveElement, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
     ParentElement, SharedString, StatefulInteractiveElement, Styled, Window,
 };
@@ -21,7 +22,7 @@ use gpui_kit::prelude::FluentBuilder;
 use crate::ui::motion::{anim, PANEL_MS};
 
 use crate::core::paths::{format_bytes, reveal_in_file_manager};
-use crate::core::probe::{format_duration, ProbedMedia};
+use crate::core::probe::{format_duration, MediaKind, ProbedMedia};
 use super::video_ui_config::VideoUiConfig;
 use crate::i18n::{t_fmt, t_or};
 use crate::ui::tokens::{rgb, rgba, ThemeTokens, WHITE1, ZINC_200, ZINC_800};
@@ -195,6 +196,13 @@ pub(crate) struct PresetActionsAnim {
     pub(crate) shown_w: f32,
     pub(crate) natural_w: f32,
     pub(crate) animating: bool,
+}
+
+/// Shortcut-hint (⌘⇧↵) reveal animation state.
+#[derive(Clone, Copy)]
+pub(crate) struct ShortcutHintAnim {
+    pub(crate) shown: bool,
+    pub(crate) gen: u32,
 }
 
 pub(crate) fn spawn_preset_actions_animator(
@@ -454,9 +462,26 @@ impl CompressoApp {
         };
         let app: Entity<CompressoApp> = cx.entity();
         let cfg = &self.video_config;
+        let is_audio_file_media = matches!(media.kind, MediaKind::Audio);
         let is_compressing = self.is_compressing;
         let is_audio_out = cfg.is_audio_output();
-        let reveal_path = media.path.clone();
+        // Post-compression the header describes the OUTPUT file:
+        // name/ext/dims tokens and the folder button switch to it
+        // (size already shows input -> output).
+        let output_path = self.compression_output.as_ref().map(|o| {
+            o.saved_path.clone().unwrap_or_else(|| o.temp_path.clone())
+        });
+        let reveal_path = output_path.clone().unwrap_or_else(|| media.path.clone());
+        let display_name = output_path
+            .as_ref()
+            .and_then(|p| p.file_name())
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| media.file_name.clone());
+        let display_ext = output_path
+            .as_ref()
+            .and_then(|p| p.extension())
+            .map(|e| e.to_string_lossy().to_string())
+            .unwrap_or_else(|| media.extension.clone());
 
         // Compact media details, shown inline in the header row (minor
         // details up top in otherwise-empty space; frees the strip
@@ -489,8 +514,11 @@ impl CompressoApp {
                 tokens.danger_flat_text()
             }
         });
-        let dims_text = match (media.width, media.height) {
-            (Some(w), Some(h)) => format!("{w} × {h}"),
+        let dims_text = match self.output_dims.or(match (media.width, media.height) {
+            (Some(w), Some(h)) => Some((w, h)),
+            _ => None,
+        }) {
+            Some((w, h)) => format!("{w} × {h}"),
             _ => "—".to_string(),
         };
         let dur_text = media
@@ -536,29 +564,33 @@ impl CompressoApp {
             .flex_row()
             .items_center()
             .gap(px(10.0))
-            .ml(px(2.0))
+            .ml(px(if show_details { 2.0 } else { 0.0 }))
             .when(show_details, |d| {
-                d.child(div().h(px(16.0)).child(Divider::vertical()))
+                let mut d = d
+                    .child(div().h(px(16.0)).child(Divider::vertical()))
                     .child(meta_value("vid-meta-size-tip", "Size", size_text, size_col))
                     .child(div().h(px(16.0)).child(Divider::vertical()))
                     .child(meta_value(
                         "vid-meta-ext-tip",
                         "Extension",
-                        media.extension.clone(),
+                        display_ext.clone(),
                         None,
                     ))
                     .child(div().h(px(16.0)).child(Divider::vertical()))
-                    .child(meta_value("vid-meta-duration-tip", "Duration", dur_text, None))
-                    .child(div().h(px(16.0)).child(Divider::vertical()))
-                    .child(meta_value(
-                        "vid-meta-dimensions-tip",
-                        "Dimensions",
-                        dims_text,
-                        None,
-                    ))
-                    .child(div().h(px(16.0)).child(Divider::vertical()))
-                    .child(meta_value("vid-meta-fps-tip", "FPS", fps_value, None))
-                    .child(div().h(px(16.0)).child(Divider::vertical()))
+                    .child(meta_value("vid-meta-duration-tip", "Duration", dur_text, None));
+                if !is_audio_file_media {
+                    d = d
+                        .child(div().h(px(16.0)).child(Divider::vertical()))
+                        .child(meta_value(
+                            "vid-meta-dimensions-tip",
+                            "Dimensions",
+                            dims_text,
+                            None,
+                        ))
+                        .child(div().h(px(16.0)).child(Divider::vertical()))
+                        .child(meta_value("vid-meta-fps-tip", "FPS", fps_value, None));
+                }
+                d.child(div().h(px(16.0)).child(Divider::vertical()))
             })
             // Folder + info icon buttons grouped tight (small gap).
             .child(
@@ -614,13 +646,16 @@ impl CompressoApp {
             .flex_row()
             .items_center()
             .justify_between()
+            // Bottom room so button glass shadows aren't clipped by
+            // the collapsing header wrapper's overflow_hidden edge.
+            .pb(px(6.0))
             .gap(px(12.0))
             .child(
                 div()
                     .flex()
                     .flex_row()
                     .items_center()
-                    .gap(px(8.0))
+                    .gap(px(if show_details { 8.0 } else { 4.0 }))
                     .min_w(px(0.0))
                     .child(
                         Tooltip::new(
@@ -640,36 +675,45 @@ impl CompressoApp {
                                 })),
                         ),
                     )
-                    .when(show_details, |d| {
-                        d.child(
-                            Tooltip::new(
-                                "vid-filename-tip",
-                                format!("File Name: {}", media.file_name),
+                    .child(
+                        Tooltip::new(
+                            "vid-filename-tip",
+                                format!("File Name: {}", display_name),
                                 div()
                                     .text_size(px(12.5))
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(fg)
-                                    .max_w(px(260.0))
+                                    .max_w(px(if show_details { 260.0 } else { 170.0 }))
                                     .overflow_hidden()
-                                    .child(middle_truncate(&media.file_name, 32)),
+                                    .whitespace_nowrap()
+                                    .child(middle_truncate(
+                                        &display_name,
+                                        if show_details { 32 } else { 22 },
+                                    )),
                             ),
                         )
-                    })
                     .child(header_meta),
             )
             .child(
-                Button::new("vid-add-more-btn")
-                    .variant(ButtonVariant::Flat)
-                    .disabled(is_compressing)
-                    .start_content(
-                        CompressoIcon::new(CompressoIconName::AddMedia)
-                            .size(16.0)
-                            .color(fg),
-                    )
-                    .label("Add more")
-                    .on_click(cx.listener(|this, _ev, _w, cx| {
-                        this.pick_media(cx);
-                    })),
+                Tooltip::new(
+                    "vid-add-more-tip",
+                    t_or(
+                        "batch.addMoreTooltip",
+                        "Add more media. You can also drop or paste files.",
+                    ),
+                    Button::new("vid-add-more-btn")
+                        .variant(ButtonVariant::Light)
+                        .icon_only()
+                        .disabled(is_compressing)
+                        .start_content(
+                            CompressoIcon::new(CompressoIconName::AddMedia)
+                                .size(16.0)
+                                .color(fg),
+                        )
+                        .on_click(cx.listener(|this, _ev, _w, cx| {
+                            this.pick_media(cx);
+                        })),
+                ),
             );
 
         // Centered preview frame (aspect-fitted). After compression the
@@ -682,6 +726,10 @@ impl CompressoApp {
             ),
         };
         let aspect = (src_w / src_h.max(1.0)).clamp(0.4, 2.4);
+        // Audio has no picture/dimensions to fit: its preview fills
+        // the whole preview area edge-to-edge, aligning with the
+        // timeline edges above/below instead of a centered 16:9 box.
+        let audio_full_area = is_audio_file_media;
         // Fill the measured preview area (like the Tauri preview, which
         // takes all available space) while preserving aspect. Before
         // the measurer has reported (first frame, paused), estimate
@@ -700,7 +748,9 @@ impl CompressoApp {
                 (viewport.1 - 366.0).max(200.0),
             )
         };
-        let (box_w, box_h) = if max_w / aspect <= max_h {
+        let (box_w, box_h) = if audio_full_area {
+            (max_w, max_h)
+        } else if max_w / aspect <= max_h {
             (max_w, max_w / aspect)
         } else {
             (max_h * aspect, max_h)
@@ -782,42 +832,6 @@ impl CompressoApp {
                     .inset_0()
                     .bg(rgba(0, 0, 0, 0.42)),
             );
-            // Status chip: COMPRESSING · codec · resolution · extension
-            let cfg = &self.video_config;
-            let mut chip = "COMPRESSING".to_string();
-            if cfg.enable_codec {
-                let label = match cfg.codec.as_str() {
-                    "h264" => "H.264",
-                    "h265" => "H.265",
-                    "vp9" => "VP9",
-                    "av1" => "AV1",
-                    other => other,
-                };
-                chip.push_str(&format!(" · {label}"));
-            }
-            if let Some(px) = cfg.longer_side() {
-                chip.push_str(&format!(" · {px}p"));
-            }
-            chip.push_str(&format!(
-                " · {}",
-                cfg.resolved_extension(&media.extension).to_uppercase()
-            ));
-            comp_box = comp_box.child(
-                div()
-                    .absolute()
-                    .top(px(12.0))
-                    .left(px(14.0))
-                    .px(px(9.0))
-                    .py(px(4.0))
-                    .rounded(px(999.0))
-                    .bg(rgba(0, 0, 0, 0.5))
-                    .border_1()
-                    .border_color(rgba(255, 255, 255, 0.18))
-                    .text_size(px(10.5))
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(rgba(255, 255, 255, 0.92))
-                    .child(chip),
-            );
             // Big % in the middle: bottom layer white, top layer primary
             // clipped to the bottom `pct` of the box (liquid fill).
             let pct_font = (box_h * 0.28).clamp(56.0, 120.0);
@@ -887,6 +901,8 @@ impl CompressoApp {
             comp_box.into_any_element()
         } else if self.transform_edit_mode && self.video_config.enable_transform {
             self.render_transform_editor(media, tokens, (max_w, max_h), cx)
+        } else if matches!(media.kind, MediaKind::Audio) {
+            self.render_audio_preview(media, tokens, box_w, box_h, cx)
         } else if let Some(ref engine) = self.video_player {
             {
                 let pv: AnyElement = super::VideoPlayer::new(
@@ -1255,7 +1271,7 @@ impl CompressoApp {
             let mut opts = vec![SelectOption::new("standard", "Standard")];
             let store = &self.settings_state.read(cx).presets_store;
             for p in &store.presets {
-                if p.media_type == "video" {
+                if p.media_type == if is_audio_file_media { "audio" } else { "video" } {
                     opts.push(SelectOption::new(p.id.clone(), p.name.clone()));
                 }
             }
@@ -1385,7 +1401,7 @@ impl CompressoApp {
                             .min_w(px(0.0))
                             .child(
                                 Select::new("vid-preset-select", preset_options)
-                                    .label("Preset:")
+                                    .trigger_prefix(t_or("presets.label", "Preset:"))
                                     .selected_value(self.preset_applied_id.clone())
                                     .disabled(inputs_disabled)
                                     .on_change(move |v: SharedString, _w, cx| {
@@ -1461,7 +1477,7 @@ impl CompressoApp {
                                     "Update \"{{name}}\"",
                                     &[("name", cfg.preset_name.as_str())],
                                 );
-                                actions_row = actions_row.child(Tooltip::new(
+                                actions_row = actions_row.child(div().flex_none().child(Tooltip::new(
                                     "vid-preset-update-tip",
                                     upd_tip,
                                     Button::new("vid-preset-update")
@@ -1474,10 +1490,10 @@ impl CompressoApp {
                                         .on_click(cx.listener(|this, _ev, _w, cx| {
                                             this.update_current_preset(cx);
                                         })),
-                                ));
+                                )));
                             }
                             actions_row = actions_row
-                                .child(Tooltip::new(
+                                .child(div().flex_none().child(Tooltip::new(
                                     "vid-preset-save-tip",
                                     t_or("presets.saveAsNew", "Save as New Preset"),
                                     Button::new("vid-preset-save")
@@ -1491,8 +1507,8 @@ impl CompressoApp {
                                             this.preset_save_open = true;
                                             cx.notify();
                                         })),
-                                ))
-                                .child(Tooltip::new(
+                                )))
+                                .child(div().flex_none().child(Tooltip::new(
                                     "vid-preset-revert-tip",
                                     t_or("presets.revert", "Revert"),
                                     Button::new("vid-preset-revert")
@@ -1505,7 +1521,7 @@ impl CompressoApp {
                                         .on_click(cx.listener(|this, _ev, _w, cx| {
                                             this.revert_preset(cx);
                                         })),
-                                ));
+                                )));
                             let st_meas = actions_state.clone();
                             let app_meas = cx.entity();
                             actions_row = actions_row.child(
@@ -1544,7 +1560,7 @@ impl CompressoApp {
                             // box-shadows render inside the clip region.
                             actions_row = actions_row
                                 .absolute()
-                                .left(px(8.0))
+                                .left(px(0.0))
                                 .top(px(8.0));
                         }
                         // The wrapper clips (overflow hidden) for the
@@ -1557,10 +1573,17 @@ impl CompressoApp {
                         // unchanged and shadows render fully.
                         let shadow_pad: f32 = if disp_w > 0.0 { 8.0 } else { 0.0 };
                         div()
+                            .when(!mount_actions, |d| d.hidden())
                             .relative()
                             .flex_shrink_0()
-                            .w(px(disp_w.max(0.0) + shadow_pad * 2.0))
+                            .w(px(disp_w.max(0.0) + shadow_pad))
                             .h(px(32.0 + shadow_pad * 2.0))
+                            // Compensate BOTH vertical shadow pads so
+                            // the wrapper's layout height stays 32px
+                            // whether shown or hidden — otherwise the
+                            // row grows 8px when the actions slide in
+                            // and everything below shifts.
+                            .mt(px(-shadow_pad))
                             .mb(px(-shadow_pad))
                             .mr(px(-shadow_pad))
                             .overflow_hidden()
@@ -1570,14 +1593,27 @@ impl CompressoApp {
             .child(
                 Tabs::new(
                     "vid-settings-tabs",
-                    vec![
-                        TabItem::new("video", t_or("outputSettings.tabs.video", "Video")),
-                        TabItem::new("audio", t_or("outputSettings.tabs.audio", "Audio")),
-                        TabItem::new("others", t_or("outputSettings.tabs.others", "Others")),
-                    ],
+                    if is_audio_file_media {
+                        vec![
+                            TabItem::new("audio", t_or("outputSettings.tabs.audio", "Audio")),
+                            TabItem::new("others", t_or("outputSettings.tabs.others", "Others")),
+                        ]
+                    } else {
+                        vec![
+                            TabItem::new("video", t_or("outputSettings.tabs.video", "Video")),
+                            TabItem::new("audio", t_or("outputSettings.tabs.audio", "Audio")),
+                            TabItem::new("others", t_or("outputSettings.tabs.others", "Others")),
+                        ]
+                    },
                 )
                 .full_width()
-                .selected_key(self.video_settings_tab.clone())
+                .selected_key(if is_audio_file_media
+                    && self.video_settings_tab.as_ref() == "video"
+                {
+                    SharedString::from("audio")
+                } else {
+                    self.video_settings_tab.clone()
+                })
                 .on_change(move |k: SharedString, _w, cx| {
                     a_tabs.update(cx, |this, cx| {
                         this.video_settings_tab = k;
@@ -1586,16 +1622,26 @@ impl CompressoApp {
                 }),
             );
 
-        let settings_body = match self.video_settings_tab.as_ref() {
+        let effective_tab = if is_audio_file_media
+            && self.video_settings_tab.as_ref() == "video"
+        {
+            "audio"
+        } else {
+            self.video_settings_tab.as_ref()
+        };
+        let settings_body = match effective_tab {
+            "audio" if is_audio_file_media => {
+                self.render_audio_file_tab(cfg, media, tokens, app.clone(), window, cx)
+            }
             "audio" => self.render_video_audio_tab(cfg, media, tokens, app.clone(), window, cx),
             "others" => self.render_video_others_tab(cfg, media, tokens, app.clone(), window, cx),
             _ => self.render_video_main_tab(cfg, media, is_audio_out, tokens, app.clone(), window, cx),
         };
 
-        let bottom_actions = self.render_bottom_action_bar(tokens, cx);
+        let bottom_actions = self.render_bottom_action_bar(tokens, window, cx);
 
         let right_panel = div()
-            .w(px(330.0))
+            .w(px(if viewport.0 < 1050.0 { 280.0 } else { 330.0 }))
             .flex_shrink_0()
             .h_full()
             .p(px(16.0))
@@ -2012,7 +2058,7 @@ impl CompressoApp {
             .into_any_element()
     }
 
-    fn render_video_main_tab(
+    fn render_quality_target_card(
         &self,
         cfg: &VideoUiConfig,
         media: &ProbedMedia,
@@ -2025,12 +2071,8 @@ impl CompressoApp {
         let fg = tokens.foreground();
         let muted = tokens.muted_foreground();
         let border = tokens.border();
-        // Tauri shouldDisableInput parity: nothing is editable while
-        // compressing or after completion (until Reconfigure).
         let inputs_disabled =
             self.is_compressing || self.compression_output.is_some() || self.is_loading_media;
-        let dis_video = inputs_disabled || is_audio_out;
-
         let a_mode = app.clone();
         let a_lossless = app.clone();
         let a_qual = app.clone();
@@ -2309,8 +2351,97 @@ impl CompressoApp {
                 format!("{fps:.1}")
             }
         };
+        // Audio target-size message (Tauri AudioCompression parity):
+        // the planner's bitrate estimate, with lossless/too-small
+        // warnings; a locked size cannot be edited until the format
+        // or codec changes.
+        let (audio_message, audio_size_locked, audio_is_warning): (
+            Option<String>,
+            bool,
+            bool,
+        ) = if is_audio_out {
+            let ext = if cfg.extension == "same" {
+                match media.extension.to_ascii_lowercase().as_str() {
+                    "aac" | "m4b" => "m4a".to_string(),
+                    "aiff" | "aif" => "wav".to_string(),
+                    "oga" => "ogg".to_string(),
+                    other
+                        if matches!(
+                            other,
+                            "mp3" | "m4a" | "wav" | "flac" | "ogg" | "opus"
+                        ) =>
+                    {
+                        other.to_string()
+                    }
+                    _ => "mp3".to_string(),
+                }
+            } else {
+                cfg.extension.to_ascii_lowercase()
+            };
+            let codec_internal = if cfg.enable_audio_codec && cfg.audio_codec != "default" {
+                crate::core::contract::spec::audio_codec_to_internal(&cfg.audio_codec)
+                    .map(str::to_string)
+            } else {
+                None
+            };
+            let supported = crate::core::planning::supports_audio_target_size(
+                &ext,
+                codec_internal.as_deref(),
+            );
+            let channels = media
+                .audio_tracks
+                .first()
+                .and_then(|t| if t.channels > 0 { Some(t.channels) } else { None });
+            let plan = crate::core::planning::plan_audio_target_size(
+                cfg.target_size_mb,
+                out_dur,
+                &ext,
+                codec_internal.as_deref(),
+                None,
+                channels,
+            );
+            if !supported {
+                (
+                    Some(
+                        t_or(
+                            "targetSize.audioLossless",
+                            "The selected audio format or codec cannot reach an arbitrary target size with bitrate control. Choose another format or codec, or compress by quality. Your selections will not be changed automatically.",
+                        )
+                        .to_string(),
+                    ),
+                    true,
+                    true,
+                )
+            } else if plan.as_ref().is_some_and(|pl| pl.is_too_small) {
+                (
+                    Some(
+                        t_or(
+                            "targetSize.audioTooSmall",
+                            "This target is too small for the selected audio format and duration. Increase the size or trim the recording.",
+                        )
+                        .to_string(),
+                    ),
+                    false,
+                    true,
+                )
+            } else {
+                (
+                    plan.map(|pl| {
+                        t_fmt(
+                            "targetSize.audioEstimate",
+                            "About {{bitrate}} kbps.",
+                            &[("bitrate", &pl.bitrate.to_string())],
+                        )
+                    }),
+                    false,
+                    false,
+                )
+            }
+        } else {
+            (None, false, false)
+        };
         let helper_text: String = if is_audio_out {
-            "Automatically budgets video bitrate to fit under target size.".to_string()
+            audio_message.clone().unwrap_or_default()
         } else if let Some(plan) = &plan_opt {
             let fps_val = plan.fps.or(plan_fps).unwrap_or(30.0);
             if plan.is_resolution_lowered || plan.fps.is_some() {
@@ -2348,14 +2479,14 @@ impl CompressoApp {
             .gap(px(8.0))
             .child(
                 StepperInput::new("vid-target-mb", cfg.target_size_mb / unit_scale)
-                    .disabled(inputs_disabled)
+                    .disabled(inputs_disabled || audio_size_locked)
                     .min_value(minimum_size_mb / unit_scale)
                     .max_value(10000.0 / unit_scale)
                     .step(if is_gb { 0.1 } else { 1.0 })
                     .decimals(if is_gb { 2 } else { 1 })
                     .unit(
                         UnitSwitch::new("vid-target-unit", "MB", "GB", is_gb)
-                            .disabled(inputs_disabled)
+                            .disabled(inputs_disabled || audio_size_locked)
                             .on_toggle(move |_w, cx| {
                                 a_unit.update(cx, |this, cx| {
                                     this.target_size_unit_gb = !this.target_size_unit_gb;
@@ -2374,7 +2505,11 @@ impl CompressoApp {
             .child(
                 div()
                     .text_size(px(11.0))
-                    .text_color(muted)
+                    .text_color(if audio_is_warning {
+                        rgb(217, 119, 6)
+                    } else {
+                        muted
+                    })
                     .child(helper_text),
             )
             .into_any_element();
@@ -2413,6 +2548,31 @@ impl CompressoApp {
                 mode_idx,
                 vec![quality_panel, target_panel],
             ));
+
+        quality_card.into_any_element()
+    }
+
+    fn render_video_main_tab(
+        &self,
+        cfg: &VideoUiConfig,
+        media: &ProbedMedia,
+        is_audio_out: bool,
+        tokens: &ThemeTokens,
+        app: Entity<CompressoApp>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let fg = tokens.foreground();
+        let muted = tokens.muted_foreground();
+        let border = tokens.border();
+        // Tauri shouldDisableInput parity: nothing is editable while
+        // compressing or after completion (until Reconfigure).
+        let inputs_disabled =
+            self.is_compressing || self.compression_output.is_some() || self.is_loading_media;
+        let dis_video = inputs_disabled || is_audio_out;
+
+        let quality_card =
+            self.render_quality_target_card(cfg, media, is_audio_out, tokens, app.clone(), window, cx);
 
         let video_only_opacity = if is_audio_out { 0.45 } else { 1.0 };
 
@@ -2462,7 +2622,6 @@ impl CompressoApp {
                 });
             },
             Select::new("vid-codec-sel", codec_options)
-            .label(t_or("codecs.select", "Select Codec:"))
             .selected_value(codec_selected)
             .disabled(dis_video)
             .on_change(move |v, _w, cx| {
@@ -3226,35 +3385,15 @@ impl CompressoApp {
             .into_any_element()
     }
 
-    fn render_video_audio_tab(
+    fn render_volume_block(
         &self,
         cfg: &VideoUiConfig,
-        media: &ProbedMedia,
         tokens: &ThemeTokens,
         app: Entity<CompressoApp>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
+        dis_audio: bool,
     ) -> AnyElement {
-        let fg = tokens.foreground();
-        let muted = tokens.muted_foreground();
-        let border = tokens.border();
         let primary = tokens.primary();
-        let inputs_disabled =
-            self.is_compressing || self.compression_output.is_some() || self.is_loading_media;
-        // No audio streams: the audio controls have nothing to act on
-        // (Tauri AudioVolume/AudioCodec/AudioChannels parity).
-        let dis_audio =
-            inputs_disabled || (media.audio_tracks.is_empty() && cfg.external_audio_tracks.is_empty());
         let a_v2 = app.clone();
-        let a_ac1 = app.clone();
-        let a_ac2 = app.clone();
-        let a_ch1 = app.clone();
-        let a_ch2 = app.clone();
-        let a_br1 = app.clone();
-        let a_br2 = app.clone();
-        let a_at1 = app.clone();
-        let a_at2 = app.clone();
-
         // Volume: HeroUI-style outside label (no duplicate heading),
         // Mute/100%/200% marks below, primary value.
         let volume_block = div().w_full().child(
@@ -3281,6 +3420,54 @@ impl CompressoApp {
                     });
                 }),
         );
+
+        volume_block.into_any_element()
+    }
+
+    fn render_video_audio_tab(
+        &self,
+        cfg: &VideoUiConfig,
+        media: &ProbedMedia,
+        tokens: &ThemeTokens,
+        app: Entity<CompressoApp>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        self.render_audio_sections(cfg, media, tokens, app, window, cx, true, true)
+    }
+
+    fn render_audio_sections(
+        &self,
+        cfg: &VideoUiConfig,
+        media: &ProbedMedia,
+        tokens: &ThemeTokens,
+        app: Entity<CompressoApp>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        include_tracks: bool,
+        include_volume: bool,
+    ) -> AnyElement {
+        let fg = tokens.foreground();
+        let muted = tokens.muted_foreground();
+        let border = tokens.border();
+        let primary = tokens.primary();
+        let inputs_disabled =
+            self.is_compressing || self.compression_output.is_some() || self.is_loading_media;
+        // No audio streams: the audio controls have nothing to act on
+        // (Tauri AudioVolume/AudioCodec/AudioChannels parity).
+        let dis_audio =
+            inputs_disabled || (media.audio_tracks.is_empty() && cfg.external_audio_tracks.is_empty());
+        let a_v2 = app.clone();
+        let a_ac1 = app.clone();
+        let a_ac2 = app.clone();
+        let a_ch1 = app.clone();
+        let a_ch2 = app.clone();
+        let a_br1 = app.clone();
+        let a_br2 = app.clone();
+        let a_at1 = app.clone();
+        let a_at2 = app.clone();
+
+        let volume_block = self.render_volume_block(cfg, tokens, app.clone(), dis_audio);
 
         // Codec: Default + container-compatible codecs with
         // descriptions (Tauri AudioCodec parity), keeping GPUI's
@@ -3333,7 +3520,6 @@ impl CompressoApp {
                 });
             },
             Select::new("vid-acodec-sel", audio_codec_options)
-                .label(t_or("codecs.select", "Select Codec:"))
                 .selected_value(audio_codec_selected)
                 .disabled(dis_audio)
                 .on_change(move |v, _w, cx| {
@@ -3456,6 +3642,7 @@ impl CompressoApp {
                         .gap(px(10.0))
                         .child(
                             Switch::new("vid-ach-swap")
+                                .size(crate::ui::SwitchSize::Xs)
                                 .checked(cfg.audio_swap_channels)
                                 .disabled(dis_audio)
                                 .on_change(move |v, _w, cx| {
@@ -3752,22 +3939,336 @@ impl CompressoApp {
             },
             tracks_body.into_any_element(),
         );
-        div()
+        let mut col = div()
             .w_full()
             .flex()
             .flex_col()
             .gap(px(10.0))
-            .pb(px(12.0))
-            .child(volume_block)
-            .child(Divider::horizontal())
-            .child(codec_section)
+            .pb(if include_tracks { px(12.0) } else { px(0.0) });
+        if include_volume {
+            col = col.child(volume_block).child(Divider::horizontal());
+        }
+        col = col.child(codec_section)
             .child(Divider::horizontal())
             .child(channels_section)
             .child(Divider::horizontal())
-            .child(bitrate_section)
+            .child(bitrate_section);
+        if include_tracks {
+            col = col.child(Divider::horizontal()).child(tracks_section);
+        }
+        col.into_any_element()
+    }
+
+    fn render_audio_file_tab(
+        &self,
+        cfg: &VideoUiConfig,
+        media: &ProbedMedia,
+        tokens: &ThemeTokens,
+        app: Entity<CompressoApp>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        // Tauri audio-file tab composition: AudioCompression, Trim,
+        // Speed, Volume, Codec, Channels, Bitrate, Extension (no
+        // Tracks section for audio files).
+        let inputs_disabled =
+            self.is_compressing || self.compression_output.is_some() || self.is_loading_media;
+        let mut col = div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(px(10.0))
+            .pb(px(12.0));
+        col = col.child(self.render_quality_target_card(
+            cfg,
+            media,
+            true,
+            tokens,
+            app.clone(),
+            window,
+            cx,
+        ));
+        col = col.child(Divider::horizontal());
+        {
+            let dis_audio = inputs_disabled
+                || (media.audio_tracks.is_empty() && cfg.external_audio_tracks.is_empty());
+            col = col
+                .child(self.render_volume_block(cfg, tokens, app.clone(), dis_audio))
+                .child(Divider::horizontal());
+        }
+        if media.duration_secs.is_some() {
+            let max_dur = media.duration_secs.unwrap_or(60.0).max(1.0);
+            let a_tm1 = app.clone();
+            let trim_section = setting_toggle_row(
+                window,
+                cx,
+                "vid-sec-trim",
+                "Trim",
+                cfg.enable_trim,
+                inputs_disabled,
+                tokens,
+                move |v, _w, cx| {
+                    a_tm1.update(cx, |this, cx| {
+                        this.video_config.enable_trim = v;
+                        if v && this.video_config.trim_end_secs <= 0.0 {
+                            this.video_config.trim_end_secs = max_dur;
+                        }
+                        this.timeline_state.update(cx, |tl, cx| {
+                            tl.show_trim_track = v;
+                            cx.notify();
+                        });
+                        cx.notify();
+                    });
+                },
+                div().w_full().into_any_element(),
+            );
+            col = col.child(trim_section).child(Divider::horizontal());
+        }
+        let a_sp1 = app.clone();
+        let a_sp2 = app.clone();
+        let speed_section = setting_toggle_row(
+            window,
+            cx,
+            "vid-sec-speed",
+            "Speed",
+            cfg.enable_speed,
+            inputs_disabled,
+            tokens,
+            move |v, _w, cx| {
+                a_sp1.update(cx, |this, cx| {
+                    this.video_config.enable_speed = v;
+                    cx.notify();
+                });
+            },
+            Slider::new("vid-speed-slider")
+                .min(0.25)
+                .max(4.0)
+                .step(0.01)
+                .ticks(false)
+                .marks(vec![
+                    SliderMark::new(0.25, "0.25x"),
+                    SliderMark::new(1.0, "1x"),
+                    SliderMark::new(2.0, "2x"),
+                    SliderMark::new(3.0, "3x"),
+                    SliderMark::new(4.0, "4x"),
+                ])
+                .value(cfg.speed)
+                .disabled(inputs_disabled)
+                .value_text({
+                    let v = cfg.speed;
+                    if (v - v.round()).abs() < 0.001 {
+                        format!("{}", v.round() as i64)
+                    } else {
+                        format!("{v:.2}").trim_end_matches('0').trim_end_matches('.').to_string()
+                    }
+                })
+                .on_change(move |v, _w, cx| {
+                    a_sp2.update(cx, |this, cx| {
+                        this.video_config.speed = v;
+                        cx.notify();
+                    });
+                })
+                .into_any_element(),
+        );
+        col = col.child(speed_section).child(Divider::horizontal());
+        col = col.child(self.render_audio_sections(
+            cfg,
+            media,
+            tokens,
+            app.clone(),
+            window,
+            cx,
+            false,
+            false,
+        ));
+        let a_ext = app.clone();
+        let mut ext_options: Vec<SelectOption> = vec![SelectOption::new(
+            "same",
+            t_or("extension.sameAsInput", "Same as input"),
+        )];
+        for ext in ["mp3", "m4a", "wav", "flac", "ogg", "opus"] {
+            ext_options.push(SelectOption::new(ext, ext));
+        }
+        let ext_select = Select::new("vid-ext-sel", ext_options)
+            .label(t_or("extension.label", "Extension:"))
+            .selected_value(cfg.extension.clone())
+            .disabled(inputs_disabled)
+            .on_change(move |v, _w, cx| {
+                a_ext.update(cx, |this, cx| {
+                    this.video_config.extension = v.to_string();
+                    cx.notify();
+                });
+            });
+        col = col
             .child(Divider::horizontal())
-            .child(tracks_section)
-            .into_any_element()
+            .child(ext_select);
+        col.into_any_element()
+    }
+
+    fn render_audio_preview(
+        &self,
+        media: &ProbedMedia,
+        tokens: &ThemeTokens,
+        box_w: f32,
+        box_h: f32,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        // Tauri audio-file backdrop: waveform when available, else
+        // cover art, else a music icon. Clicking anywhere on the
+        // preview toggles play/pause (like the video player; the
+        // timeline toolbar already has its own play button).
+        let panel_border = if tokens.dark {
+            rgb(ZINC_800.0, ZINC_800.1, ZINC_800.2)
+        } else {
+            rgb(ZINC_200.0, ZINC_200.1, ZINC_200.2)
+        };
+        let primary = tokens.primary();
+        let fg = tokens.foreground();
+        let muted = tokens.muted_foreground();
+        let model = self.timeline_state.read(cx).clone();
+        let has_waveform = !model.waveform_chunks.is_empty() && model.duration > 0.0;
+        let mut frame = div()
+            .relative()
+            .w(px(box_w))
+            .h(px(box_h))
+            .rounded(px(12.0))
+            .overflow_hidden()
+            .border_1()
+            .border_color(panel_border)
+            .bg(if tokens.dark {
+                rgba(24, 24, 27, 0.65)
+            } else {
+                rgba(255, 255, 255, 0.6)
+            })
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _ev, _w, cx| {
+                    let playing = this
+                        .video_player
+                        .as_ref()
+                        .map(|e| e.is_playing())
+                        .unwrap_or(false);
+                    this.set_video_playing(!playing, cx);
+                }),
+            );
+        if has_waveform {
+            let model_c = model.clone();
+            let cur = model.current_time;
+            frame = frame.child(
+                canvas(
+                    move |b, _w, _cx| b,
+                    move |b, _pre, window, _cx| {
+                        let ox = f32::from(b.origin.x);
+                        let oy = f32::from(b.origin.y);
+                        let tw = f32::from(b.size.width);
+                        let th = f32::from(b.size.height);
+                        if tw <= 1.0 || th <= 1.0 {
+                            return;
+                        }
+                        let mid = oy + th * 0.5;
+                        let max_h = th * 0.42;
+                        let dur = model_c.duration.max(0.1);
+                        // Fit the whole file across the box (very
+                        // short clips would otherwise bunch at the
+                        // left under the timeline's fixed scale).
+                        // Silent spans paint as one continuous thin
+                        // line, not a row of minimum-height bars.
+                        let mut x = 1.0f32;
+                        let mut silent_start: Option<f32> = None;
+                        while x < tw - 1.0 {
+                            let t = (x / tw) as f64 * dur;
+                            let amp = model_c.waveform_amp_at(t).filter(|a| *a > 0.02);
+                            match amp {
+                                Some(amp) => {
+                                    if let Some(sx) = silent_start.take() {
+                                        if x > sx {
+                                            let st = (sx / tw) as f64 * dur;
+                                            let color = if st <= cur {
+                                                primary.opacity(0.5)
+                                            } else {
+                                                muted.opacity(0.35)
+                                            };
+                                            window.paint_quad(fill(
+                                                bounds(
+                                                    point(px(ox + sx), px(mid - 1.0)),
+                                                    size(px(x - sx), px(2.0)),
+                                                ),
+                                                color,
+                                            ));
+                                        }
+                                    }
+                                    let bh = (amp.clamp(0.06, 1.0) * max_h).max(2.0);
+                                    let color = if t <= cur {
+                                        primary
+                                    } else {
+                                        muted.opacity(0.35)
+                                    };
+                                    window.paint_quad(fill(
+                                        bounds(
+                                            point(px(ox + x), px(mid - bh * 0.5)),
+                                            size(px(2.0), px(bh)),
+                                        ),
+                                        color,
+                                    ));
+                                }
+                                None => {
+                                    if silent_start.is_none() {
+                                        silent_start = Some(x);
+                                    }
+                                }
+                            }
+                            x += 3.0;
+                        }
+                        if let Some(sx) = silent_start {
+                            if tw - 1.0 > sx {
+                                let st = (sx / tw) as f64 * dur;
+                                let color = if st <= cur {
+                                    primary.opacity(0.5)
+                                } else {
+                                    muted.opacity(0.35)
+                                };
+                                window.paint_quad(fill(
+                                    bounds(
+                                        point(px(ox + sx), px(mid - 1.0)),
+                                        size(px(tw - 1.0 - sx), px(2.0)),
+                                    ),
+                                    color,
+                                ));
+                            }
+                        }
+                    },
+                )
+                .absolute()
+                .inset_0(),
+            );
+        } else if let Some(ref thumb) = media.thumbnail_path {
+            frame = frame.child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .child(
+                        Image::file(thumb.clone())
+                            .w(box_w)
+                            .h(box_h)
+                            .object_fit(ImageFit::Contain),
+                    ),
+            );
+        } else {
+            frame = frame.child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(
+                        CompressoIcon::new(CompressoIconName::Music)
+                            .size(160.0)
+                            .color(primary),
+                    ),
+            );
+        }
+        frame.into_any_element()
     }
 
     fn render_video_others_tab(
@@ -4407,9 +4908,86 @@ impl CompressoApp {
         col.into_any_element()
     }
 
+    /// ⌘+Shift+Enter kbd hint on Process/Cancel, revealed while
+    /// ⌘/Ctrl is held with a smooth width/opacity transition
+    /// (Tauri ShortcutHint parity). Always mounted; width animates
+    /// 0 <-> full on held toggles only (never on first mount).
+    fn shortcut_hint_el(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        state_name: &'static str,
+        anim_prefix: &'static str,
+    ) -> AnyElement {
+        let state = window.use_keyed_state(
+            ElementId::Name(state_name.into()),
+            cx,
+            |_w, _cx| ShortcutHintAnim {
+                shown: false,
+                gen: 0,
+            },
+        );
+        let (shown, gen) = state.update(cx, |st, _cx| {
+            if st.shown != self.command_held {
+                st.shown = self.command_held;
+                st.gen += 1;
+            }
+            (st.shown, st.gen)
+        });
+        let text = if cfg!(target_os = "macos") {
+            "⌘ ⇧ ↵".to_string()
+        } else {
+            format!(
+                "{} {} {}",
+                t_or("keys.ctrl", "Ctrl"),
+                t_or("keys.shift", "Shift"),
+                t_or("keys.enter", "Enter")
+            )
+        };
+        let full_w: f32 = if cfg!(target_os = "macos") { 58.0 } else { 104.0 };
+        let chip = div()
+            .ml(px(4.0))
+            .px(px(6.0))
+            .py(px(1.0))
+            .rounded(px(6.0))
+            .bg(rgba(0, 0, 0, 0.15))
+            .text_size(px(11.0))
+            .whitespace_nowrap()
+            .flex_none()
+            .child(text);
+        // Negative right margin cancels the button's 8px content gap
+        // so the label stays centered while the hint is collapsed.
+        let wrap = div()
+            .flex_none()
+            .overflow_hidden()
+            .mr(px(-8.0))
+            .child(chip);
+        if gen == 0 {
+            wrap.w(px(if shown { full_w } else { 0.0 }))
+                .opacity(if shown { 1.0 } else { 0.0 })
+                .into_any_element()
+        } else {
+            wrap.with_animation(
+                ElementId::Name(format!("{anim_prefix}-{gen}").into()),
+                anim(150),
+                move |el, delta| {
+                    let w = if shown {
+                        full_w * delta
+                    } else {
+                        full_w * (1.0 - delta)
+                    };
+                    el.w(px(w))
+                        .opacity(if shown { delta } else { 1.0 - delta })
+                },
+            )
+            .into_any_element()
+        }
+    }
+
     pub(crate) fn render_bottom_action_bar(
         &self,
         tokens: &ThemeTokens,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let fg = tokens.foreground();
@@ -4434,29 +5012,30 @@ impl CompressoApp {
             } else {
                 (t_or("common.cancel", "Cancel"), ButtonVariant::Flat)
             };
+            let mut cancel_btn = Button::new("vid-cancel-btn")
+                .size(ButtonSize::Md)
+                .variant(btn_variant)
+                .color(ButtonColor::Danger)
+                .full_width()
+                .label(btn_label)
+                .loading(self.is_cancelling)
+                .disabled(self.is_cancelling)
+                .on_click(cx.listener(|this, _ev, _w, cx| {
+                    if this.is_cancelling {
+                        return;
+                    }
+                    if !this.cancel_confirm_pending {
+                        this.set_cancel_confirm(true, cx);
+                    } else {
+                        this.confirm_cancel_compression(cx);
+                    }
+                }));
+            cancel_btn = cancel_btn
+                .end_content(self.shortcut_hint_el(window, cx, "vid-cancel-hint-anim", "vid-cancel-hint"));
             return div()
                 .w_full()
                 .opacity(self.cancel_btn_opacity)
-                .child(
-                    Button::new("vid-cancel-btn")
-                        .size(ButtonSize::Md)
-                        .variant(btn_variant)
-                        .color(ButtonColor::Danger)
-                        .full_width()
-                        .label(btn_label)
-                        .loading(self.is_cancelling)
-                        .disabled(self.is_cancelling)
-                        .on_click(cx.listener(|this, _ev, _w, cx| {
-                            if this.is_cancelling {
-                                return;
-                            }
-                            if !this.cancel_confirm_pending {
-                                this.set_cancel_confirm(true, cx);
-                            } else {
-                                this.confirm_cancel_compression(cx);
-                            }
-                        })),
-                )
+                .child(cancel_btn)
                 .into_any_element();
         }
 
@@ -4485,6 +5064,7 @@ impl CompressoApp {
             };
             let mut main_btn = Button::new("vid-save-btn")
                 .size(ButtonSize::Md)
+                .full_width()
                 .variant(ButtonVariant::Solid)
                 .color(ButtonColor::Primary)
                 .label(save_label)
@@ -4500,6 +5080,10 @@ impl CompressoApp {
                         .color(rgb(WHITE1.0, WHITE1.1, WHITE1.2)),
                 );
             }
+            // Local 40px glass squares matching the Md CTA height
+            // (the shared Button's icon-only box is 32px; adjusted
+            // here only, per user direction).
+            let glass = crate::ui::glass::glass_surface(tokens.dark);
             let mut row = div()
                 .w_full()
                 .flex()
@@ -4509,35 +5093,87 @@ impl CompressoApp {
                 .child(div().flex_1().min_w(px(0.0)).child(main_btn));
             if let Some(ref dest) = out.saved_path {
                 let dest = dest.clone();
-                row = row.child(Tooltip::new(
+                row = row.child(div().flex_none().child(Tooltip::new(
                     "vid-show-saved-tip",
                     t_or("common.showInFileManager", "Show in File Explorer"),
-                    Button::new("vid-show-saved-btn")
-                        .variant(ButtonVariant::Light)
-                        .icon_only()
-                        .icon(CompressoIconName::FileExplorer, 20.0)
+                    div()
+                        .id("vid-show-saved-btn")
+                        .w(px(40.0))
+                        .h(px(40.0))
+                        .min_w(px(40.0))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(12.0))
+                        .border_1()
+                        .border_color(glass.border)
+                        .bg(glass.background.clone())
+                        .shadow(glass.shadows.clone())
+                        .cursor_pointer()
+                        .hover({
+                            let hov = crate::ui::glass::glass_surface_hover(tokens.dark);
+                            move |mut st| {
+                                st = st.bg(hov.background.clone());
+                                st = st.border_color(hov.border);
+                                if !hov.shadows.is_empty() {
+                                    st = st.shadow(hov.shadows.clone());
+                                }
+                                st
+                            }
+                        })
                         .on_click(move |_ev, _w, cx| {
                             if let Err(err) = reveal_in_file_manager(&dest) {
                                 crate::ui::toast::error(cx, err);
                             }
-                        }),
-                ));
+                        })
+                        .child(
+                            CompressoIcon::new(CompressoIconName::FileExplorer)
+                                .size(18.0)
+                                .color(fg),
+                        ),
+                )));
             }
-            row = row.child(Tooltip::new(
+            row = row.child(div().flex_none().child(Tooltip::new(
                 "vid-copy-output-tip",
                 t_or("batch.copyOutput", "Copy output to clipboard"),
-                Button::new("vid-copy-output-btn")
-                    .variant(ButtonVariant::Light)
-                    .icon_only()
-                    .icon(CompressoIconName::Copy, 28.0)
+                div()
+                    .id("vid-copy-output-btn")
+                    .w(px(40.0))
+                    .h(px(40.0))
+                    .min_w(px(40.0))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(12.0))
+                    .border_1()
+                    .border_color(glass.border)
+                    .bg(glass.background.clone())
+                    .shadow(glass.shadows.clone())
+                    .cursor_pointer()
+                    .hover({
+                        let hov = crate::ui::glass::glass_surface_hover(tokens.dark);
+                        move |mut st| {
+                            st = st.bg(hov.background.clone());
+                            st = st.border_color(hov.border);
+                            if !hov.shadows.is_empty() {
+                                st = st.shadow(hov.shadows.clone());
+                            }
+                            st
+                        }
+                    })
                     .on_click(cx.listener(|this, _ev, _w, cx| {
                         this.copy_output_to_clipboard(cx);
-                    })),
-            ));
+                    }))
+                    .child(
+                        CompressoIcon::new(CompressoIconName::Copy)
+                            .size(24.0)
+                            .color(fg),
+                    ),
+            )));
             return row.into_any_element();
         }
 
-        Button::new("vid-process-btn")
+        let mut process_btn = Button::new("vid-process-btn")
             .size(ButtonSize::Md)
             .variant(ButtonVariant::Solid)
             .color(ButtonColor::Primary)
@@ -4552,8 +5188,11 @@ impl CompressoApp {
                 } else {
                     this.start_video_compression(cx);
                 }
-            }))
-            .into_any_element()
+            }));
+        process_btn = process_btn.end_content(
+            self.shortcut_hint_el(window, cx, "vid-process-hint-anim", "vid-process-hint"),
+        );
+        process_btn.into_any_element()
     }
 
     /// One tab's content column (sections joined with spacing), built
@@ -4956,10 +5595,21 @@ impl CompressoApp {
                     sections.push(rows_col(items));
                 } else {
                     sections.push(rows_col(vec![
-                        ("File name".to_string(), media.file_name.clone()),
+                        (
+                            "File name".to_string(),
+                            self.info_path
+                                .as_ref()
+                                .and_then(|p| p.file_name())
+                                .map(|n| n.to_string_lossy().to_string())
+                                .unwrap_or_else(|| media.file_name.clone()),
+                        ),
                         (
                             "Path".to_string(),
-                            media.path.to_string_lossy().to_string(),
+                            self.info_path
+                                .clone()
+                                .unwrap_or_else(|| media.path.clone())
+                                .to_string_lossy()
+                                .to_string(),
                         ),
                         ("Size".to_string(), format_bytes(media.size_bytes)),
                         (
@@ -5105,8 +5755,15 @@ impl CompressoApp {
 
         const INFO_TABS: [&str; 6] =
             ["container", "video", "audio", "subtitles", "chapters", "metadata"];
+        // Audio files have no picture or subtitles (chapters kept) —
+        // Tauri VideoInfo's tab filter.
+        let info_tabs: Vec<&str> = if matches!(media.kind, MediaKind::Audio) {
+            vec!["container", "audio", "chapters", "metadata"]
+        } else {
+            INFO_TABS.to_vec()
+        };
         let tab = self.info_tab.to_string();
-        let idx = INFO_TABS.iter().position(|t| *t == tab).unwrap_or(0);
+        let idx = info_tabs.iter().position(|t| *t == tab.as_str()).unwrap_or(0);
 
         // Height-animation state (SlidingPanels pattern): per-tab
         // measured heights + a generation counter bumped on tab switch
@@ -5119,10 +5776,10 @@ impl CompressoApp {
             last_idx: idx,
             from_h: 0.0,
             gen: 0,
-            heights: (0..INFO_TABS.len()).map(|_| Rc::new(Cell::new(0.0))).collect(),
+            heights: (0..info_tabs.len()).map(|_| Rc::new(Cell::new(0.0))).collect(),
         });
         let (from_h, gen, heights) = state.update(cx, |st, _cx| {
-            while st.heights.len() < INFO_TABS.len() {
+            while st.heights.len() < info_tabs.len() {
                 st.heights.push(Rc::new(Cell::new(0.0)));
             }
             if st.last_idx != idx {
@@ -5187,7 +5844,7 @@ impl CompressoApp {
         // unfetched tabs re-measure automatically once their
         // prefetched data lands and this view re-renders.
         let mut hidden_measurers: Vec<AnyElement> = Vec::new();
-        for (i, t) in INFO_TABS.iter().enumerate() {
+        for (i, t) in info_tabs.iter().enumerate() {
             if i == idx {
                 continue;
             }
@@ -5269,17 +5926,22 @@ impl CompressoApp {
         let app_for_info_tabs = cx.entity().clone();
         let tabs = Tabs::new(
             "vid-info-tabs",
-            vec![
-                TabItem::new("container", t_or("mediaInfo.tabs.container", "Container")),
-                TabItem::new("video", t_or("mediaInfo.tabs.video", "Video")),
-                TabItem::new("audio", t_or("mediaInfo.tabs.audio", "Audio")),
-                TabItem::new(
-                    "subtitles",
-                    t_or("mediaInfo.tabs.subtitles", "Subtitles"),
-                ),
-                TabItem::new("chapters", t_or("mediaInfo.tabs.chapters", "Chapters")),
-                TabItem::new("metadata", t_or("mediaInfo.tabs.metadata", "Metadata")),
-            ],
+            info_tabs
+                .iter()
+                .map(|t| {
+                    TabItem::new(
+                        *t,
+                        match *t {
+                            "video" => t_or("mediaInfo.tabs.video", "Video"),
+                            "audio" => t_or("mediaInfo.tabs.audio", "Audio"),
+                            "subtitles" => t_or("mediaInfo.tabs.subtitles", "Subtitles"),
+                            "chapters" => t_or("mediaInfo.tabs.chapters", "Chapters"),
+                            "metadata" => t_or("mediaInfo.tabs.metadata", "Metadata"),
+                            _ => t_or("mediaInfo.tabs.container", "Container"),
+                        },
+                    )
+                })
+                .collect(),
         )
         .selected_key(self.info_tab.clone())
         .on_change(move |key: SharedString, _w, cx| {

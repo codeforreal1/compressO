@@ -21,7 +21,8 @@ use gpui_kit::component::ThemeMode;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     actions, div, point, px, size, AnyElement, AppContext, Bounds, Context, Entity, ExternalPaths,
-    FocusHandle, Focusable, FontWeight, InteractiveElement, IntoElement, KeyBinding, KeyDownEvent,
+    DragMoveEvent, FocusHandle, Focusable, FontWeight, InteractiveElement, IntoElement,
+    KeyBinding, KeyDownEvent, KeyUpEvent, ModifiersChangedEvent, MouseExitEvent,
     Menu,
     MenuItem, ParentElement, PathPromptOptions, Render, SharedString, StatefulInteractiveElement,
     Styled, TaskExt, TitlebarOptions, Window, WindowAppearance, WindowBackgroundAppearance,
@@ -31,6 +32,12 @@ use gpui_kit::{
 use serde_json::{json, Value};
 
 use crate::core::history::{append_history, HistoryEntry};
+
+/// Minimum main-window size (logical px). Tauri's was 1080x800,
+/// which users found too large; 900x540 keeps the two-panel layout
+/// (330px settings panel + preview/timeline) usable at small sizes.
+pub(crate) const MIN_WINDOW_W: f32 = 900.0;
+pub(crate) const MIN_WINDOW_H: f32 = 540.0;
 use crate::core::paths::format_bytes;
 use crate::core::probe::{collect_media_paths, format_duration, probe_media, MediaKind, ProbedMedia};
 use crate::core::settings::{load_domain_settings, SaveLocation};
@@ -155,10 +162,24 @@ pub struct CompressoApp {
     pub transform_box_cell: Rc<Cell<(f32, f32, f32, f32)>>,
     pub crop_drag: Option<CropDragState>,
     pub show_full_info: bool,
+    /// File the Media Info modal describes: the input before
+    /// compression, the OUTPUT afterwards (saved path once saved,
+    /// else the temp output) — the header fully switches to the
+    /// output file on completion, so the info must too.
+    pub info_path: Option<PathBuf>,
     /// Measured (w, h) of the video preview flex area, updated by a
     /// canvas measurer during paint; drives the player box size so the
     /// video fills the available space (like the Tauri preview).
     pub preview_area_cell: Rc<Cell<(f32, f32)>>,
+    /// Last viewport size seen by render + how many consecutive
+    /// renders it has been stable (settled-clamp for the window
+    /// minimum: only resize once the user stops dragging, so the
+    /// clamp never fights a live resize with jitter).
+    pub last_viewport: (f32, f32),
+    pub viewport_stable: u32,
+    pub clamp_scheduled: bool,
+    /// ⌘/Ctrl currently held (drives the ⌘⇧↵ hint on Process/Cancel).
+    pub command_held: bool,
     /// Media Info modal (ⓘ button) state: selected tab, lazily fetched
     /// per-tab ffprobe data (mirrors Tauri VideoInfo's tabbed modal).
     pub info_tab: SharedString,
@@ -301,7 +322,12 @@ impl CompressoApp {
             transform_box_cell: Rc::new(Cell::new((0.0, 0.0, 0.0, 0.0))),
             crop_drag: None,
             show_full_info: false,
+            info_path: None,
             preview_area_cell: Rc::new(Cell::new((0.0, 0.0))),
+            last_viewport: (0.0, 0.0),
+            viewport_stable: 0,
+            clamp_scheduled: false,
+            command_held: false,
             info_tab: "container".into(),
             info_container: None,
             info_video_streams: Vec::new(),
@@ -533,17 +559,22 @@ impl CompressoApp {
     /// Resolve a preset by id (or case-insensitive name), apply its
     /// settings to the video config, and snapshot for revert/save.
     pub fn apply_video_preset(&mut self, id_or_name: &str, cx: &mut Context<Self>) {
+        let preset_type = if self.active_media_is_audio_file() {
+            "audio"
+        } else {
+            "video"
+        };
         let resolved = {
             let store = &self.settings_state.read(cx).presets_store;
             if id_or_name.eq_ignore_ascii_case("standard") {
-                let p = crate::core::contract::translate::standard_preset("video");
+                let p = crate::core::contract::translate::standard_preset(preset_type);
                 Some(("standard".to_string(), p.name, p.settings))
             } else {
                 store
                     .presets
                     .iter()
                     .find(|p| {
-                        p.media_type == "video"
+                        p.media_type == preset_type
                             && (p.id == id_or_name || p.name.eq_ignore_ascii_case(id_or_name))
                     })
                     .map(|p| (p.id.clone(), p.name.clone(), p.settings.clone()))
@@ -565,16 +596,56 @@ impl CompressoApp {
         cfg.to_preset_settings()
     }
 
+    /// Audio-file preset settings only (`audioFilePresetFields` in
+    /// Tauri's preset.ts): the subset an audio preset carries.
+    fn cfg_to_audio_preset_settings(cfg: &VideoUiConfig) -> Value {
+        const AUDIO_KEYS: [&str; 11] = [
+            "shouldUseTargetSize",
+            "targetSizeInMB",
+            "convertToExtension",
+            "quality",
+            "shouldEnableCustomSpeed",
+            "customSpeed",
+            "shouldStripMetadata",
+            "shouldEnableCustomAudioCodec",
+            "shouldEnableCustomChannel",
+            "shouldEnableCustomBitrate",
+            "audioConfig",
+        ];
+        let full = cfg.to_preset_settings();
+        let mut map = serde_json::Map::new();
+        if let Some(obj) = full.as_object() {
+            for k in AUDIO_KEYS {
+                if let Some(v) = obj.get(k) {
+                    map.insert(k.to_string(), v.clone());
+                }
+            }
+        }
+        Value::Object(map)
+    }
+
+    fn active_media_is_audio_file(&self) -> bool {
+        matches!(
+            self.media.first().map(|m| m.kind),
+            Some(crate::core::probe::MediaKind::Audio)
+        )
+    }
+
     /// Save the current config as a new video preset (Tauri Save-as-new).
     pub fn save_current_as_preset(&mut self, name: String, cx: &mut Context<Self>) {
         let name = name.trim().to_string();
         if name.is_empty() {
             return;
         }
-        let settings = Self::cfg_to_preset_settings(&self.video_config);
+        let is_audio = self.active_media_is_audio_file();
+        let settings = if is_audio {
+            Self::cfg_to_audio_preset_settings(&self.video_config)
+        } else {
+            Self::cfg_to_preset_settings(&self.video_config)
+        };
         let applied = self.preset_applied_id.clone();
         let new_id = self.settings_state.update(cx, |s, cx| {
-            let created = s.presets_store.duplicate(&applied, "video");
+            let created = s.presets_store.duplicate(&applied, if is_audio { "audio" } else { "video" });
             if let Some(p) = s
                 .presets_store
                 .presets
@@ -600,7 +671,11 @@ impl CompressoApp {
         if self.preset_applied_id == "standard" {
             return;
         }
-        let settings = Self::cfg_to_preset_settings(&self.video_config);
+        let settings = if self.active_media_is_audio_file() {
+            Self::cfg_to_audio_preset_settings(&self.video_config)
+        } else {
+            Self::cfg_to_preset_settings(&self.video_config)
+        };
         let id = self.preset_applied_id.clone();
         self.settings_state.update(cx, |s, cx| {
             if let Some(p) = s.presets_store.presets.iter_mut().find(|p| p.id == id) {
@@ -640,6 +715,7 @@ impl CompressoApp {
                 .find(|p| p.id == applied_id)
                 .and_then(|p| p.output.clone())
         };
+        let is_audio = self.active_media_is_audio_file();
         let preset = crate::core::presets::StoredPreset {
             id: applied_id,
             name: if is_image {
@@ -647,9 +723,18 @@ impl CompressoApp {
             } else {
                 self.video_config.preset_name.clone()
             },
-            media_type: if is_image { "image" } else { "video" }.to_string(),
+            media_type: if is_image {
+                "image"
+            } else if is_audio {
+                "audio"
+            } else {
+                "video"
+            }
+            .to_string(),
             settings: if is_image {
                 self.image_config.to_preset_settings()
+            } else if is_audio {
+                Self::cfg_to_audio_preset_settings(&self.video_config)
             } else {
                 Self::cfg_to_preset_settings(&self.video_config)
             },
@@ -996,7 +1081,12 @@ impl CompressoApp {
         let Some(media) = self.media.first().cloned() else {
             return;
         };
-        let path = media.path.to_string_lossy().to_string();
+        let path = self
+            .info_path
+            .clone()
+            .unwrap_or_else(|| media.path.clone())
+            .to_string_lossy()
+            .to_string();
         self.info_inflight.push(tab.clone());
         let show_loading = tab == self.info_tab.as_ref();
         if show_loading {
@@ -1059,6 +1149,7 @@ impl CompressoApp {
 
     /// Drop cached Media Info data (called when the loaded media changes).
     fn reset_info_state(&mut self) {
+        self.info_path = None;
         self.info_tab = "container".into();
         self.info_container = None;
         self.info_video_streams.clear();
@@ -1109,6 +1200,12 @@ impl CompressoApp {
     /// compete with the encode; chunks resume afterwards.
     fn sync_waveform_chunks(&mut self, cx: &mut Context<Self>) {
         if self.is_compressing {
+            return;
+        }
+        if matches!(
+            self.media.first().map(|m| m.kind),
+            Some(MediaKind::Image)
+        ) {
             return;
         }
         let (needed, present, chunk_secs, duration) = {
@@ -2174,6 +2271,11 @@ impl CompressoApp {
                         }
 
                         app.compression_output = Some(out);
+                        app.reset_info_state();
+                        app.reset_image_info_state();
+                        app.info_path = app.compression_output.as_ref().map(|o| {
+                            o.saved_path.clone().unwrap_or_else(|| o.temp_path.clone())
+                        });
                         if load_domain_settings().play_completion_sound {
                             crate::sys::sound::play_completion_sound();
                         }
@@ -2214,14 +2316,21 @@ impl CompressoApp {
                                             let w = p.width.unwrap_or(1280);
                                             let h = p.height.unwrap_or(720);
                                             app.output_dims = Some((w, h));
-                                            app.video_player = Some(VideoPlayerEngine::new(
-                                                out_path.clone(),
-                                                w,
-                                                h,
-                                                p.duration_secs.unwrap_or(0.1),
-                                                p.fps.unwrap_or(30.0),
-                                                p.audio_codec.is_some(),
-                                            ));
+                                            app.video_player = Some(if p.kind == MediaKind::Audio {
+                                                VideoPlayerEngine::audio_only(
+                                                    out_path.clone(),
+                                                    p.duration_secs.unwrap_or(0.1),
+                                                )
+                                            } else {
+                                                VideoPlayerEngine::new(
+                                                    out_path.clone(),
+                                                    w,
+                                                    h,
+                                                    p.duration_secs.unwrap_or(0.1),
+                                                    p.fps.unwrap_or(30.0),
+                                                    p.audio_codec.is_some(),
+                                                )
+                                            });
                                         }
                                         cx.notify();
                                     }
@@ -2306,8 +2415,11 @@ impl CompressoApp {
                 match res {
                     Some(Ok(())) => {
                         if let Some(ref mut cur) = app.compression_output {
-                            cur.saved_path = chosen;
+                            cur.saved_path = chosen.clone();
                         }
+                        app.reset_info_state();
+                        app.reset_image_info_state();
+                        app.info_path = chosen.clone();
                         crate::ui::toast::success(
                             cx,
                             if app.media.first().map(|m| m.kind) == Some(MediaKind::Image) {
@@ -2345,8 +2457,164 @@ impl CompressoApp {
         .detach();
     }
 
+    /// ⌘V / Ctrl+V media paste (Tauri ReadFilesFromClipboard parity):
+    /// Finder-style file copies and copied images import exactly like
+    /// a picker selection; plain text never does. Skipped while a
+    /// text entry (or any other control) holds focus — the root view
+    /// then isn't the focused element — and while compressing/done.
+    /// ⌘⇧Enter / ⌘⇧R (Tauri useCommandShiftShortcut parity): Enter
+    /// starts compression, or cancels (two-step confirm) while
+    /// compressing; R reconfigures after completion. Never while a
+    /// text control holds focus, a dialog is open, or key auto-repeat.
+    fn handle_command_shortcut(
+        &mut self,
+        ev: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let ks = &ev.keystroke;
+        let cmd = ks.modifiers.platform || ks.modifiers.control;
+        if !cmd || !ks.modifiers.shift || ks.modifiers.alt || ev.is_held {
+            return;
+        }
+        if self.settings_state.read(cx).is_open
+            || self.show_full_info
+            || self.preset_save_open
+            || self.image_preset_save_open
+        {
+            return;
+        }
+        if !self.focus_handle.is_focused(window) {
+            return;
+        }
+        if ks.key == "r" {
+            if self.compression_output.is_some() && !self.is_compressing {
+                self.reconfigure_to_source(cx);
+            }
+            return;
+        }
+        if ks.key != "enter" && ks.key != "return" {
+            return;
+        }
+        if self.is_compressing {
+            if self.is_cancelling {
+                return;
+            }
+            if !self.cancel_confirm_pending {
+                self.set_cancel_confirm(true, cx);
+            } else {
+                self.confirm_cancel_compression(cx);
+            }
+        } else if self.compression_output.is_none()
+            && !self.is_loading_media
+            && !self.media.is_empty()
+        {
+            if matches!(self.media.first().map(|m| m.kind), Some(MediaKind::Image)) {
+                self.start_image_compression(cx);
+            } else {
+                self.start_video_compression(cx);
+            }
+        }
+    }
+
+    fn handle_paste_media(
+        &mut self,
+        ev: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let ks = &ev.keystroke;
+        if ks.key != "v"
+            || !(ks.modifiers.platform || ks.modifiers.control)
+            || ks.modifiers.shift
+            || ks.modifiers.alt
+        {
+            return;
+        }
+        if self.is_compressing || self.compression_output.is_some() || self.is_loading_media {
+            return;
+        }
+        if !self.focus_handle.is_focused(window) {
+            return;
+        }
+        let Some(item) = cx.read_from_clipboard() else {
+            return;
+        };
+        let mut paths: Vec<PathBuf> = Vec::new();
+        let mut image_bytes: Option<(gpui_kit::ImageFormat, Vec<u8>)> = None;
+        for entry in &item.entries {
+            match entry {
+                gpui_kit::ClipboardEntry::ExternalPaths(p) => {
+                    paths.extend(p.paths().iter().cloned());
+                }
+                gpui_kit::ClipboardEntry::Image(img) => {
+                    if image_bytes.is_none() {
+                        image_bytes = Some((img.format, img.bytes.clone()));
+                    }
+                }
+                gpui_kit::ClipboardEntry::String(text) => {
+                    // Linux/file managers often expose file copies only
+                    // as text/uri-list: accept lines that are real paths.
+                    if paths.is_empty() {
+                        for line in text.text.lines() {
+                            let t = line.trim();
+                            let t = t.strip_prefix("file://").unwrap_or(t);
+                            let cand = PathBuf::from(t);
+                            if cand.exists() {
+                                paths.push(cand);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if !paths.is_empty() {
+            self.import_paths(paths, cx);
+            return;
+        }
+        // Copied image blob (e.g. from a browser): save like Tauri's
+        // save_clipboard_image, then import the temp file.
+        if let Some((format, bytes)) = image_bytes {
+            let ext = match format {
+                gpui_kit::ImageFormat::Png => "png",
+                gpui_kit::ImageFormat::Jpeg => "jpg",
+                gpui_kit::ImageFormat::Webp => "webp",
+                gpui_kit::ImageFormat::Gif => "gif",
+                _ => "png",
+            };
+            let nanos = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
+            if let Some(dir) = crate::core::paths::app_cache_dir() {
+                let dir = dir.join("clipboard-import");
+                if std::fs::create_dir_all(&dir).is_ok() {
+                    let path = dir.join(format!("pasted-{nanos}.{ext}"));
+                    if std::fs::write(&path, &bytes).is_ok() {
+                        self.import_paths(vec![path], cx);
+                    }
+                }
+            }
+        }
+    }
+
     fn import_paths(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
         if paths.is_empty() {
+            return;
+        }
+        // Tauri canAddMedia parity (drop/paste/pick all funnel here):
+        // nothing may be added while compressing or after completion.
+        if self.is_compressing {
+            return;
+        }
+        if self.compression_output.is_some() {
+            crate::ui::toast::info(
+                cx,
+                t_or(
+                    "media.addAfterCompression",
+                    "Media cannot be added after compression. Start a new compression to add more media.",
+                ),
+            );
             return;
         }
         self.is_loading_media = true;
@@ -2427,6 +2695,13 @@ impl CompressoApp {
                             // 480px poster for the sharp preview frame
                             // without needing playback or interaction.
                             app.seek_video(0.0, cx);
+                        } else if first.kind == MediaKind::Audio {
+                            let engine = VideoPlayerEngine::audio_only(
+                                first.path.clone(),
+                                dur,
+                            );
+                            app.source_player = Some(engine.clone());
+                            app.video_player = Some(engine);
                         } else {
                             app.source_player = None;
                             app.video_player = None;
@@ -2462,7 +2737,13 @@ impl CompressoApp {
         .detach();
     }
 
-    fn render_home(&self, tokens: &ThemeTokens, cx: &mut Context<Self>) -> AnyElement {
+    fn render_home(
+        &self,
+        tokens: &ThemeTokens,
+        viewport_w: f32,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let compact_home = viewport_w < 900.0;
         let primary = tokens.primary();
         let text_col = if tokens.dark {
             rgb(ZINC_400.0, ZINC_400.1, ZINC_400.2)
@@ -2481,8 +2762,8 @@ impl CompressoApp {
                 div()
                     .id("home-dropzone-trigger")
                     .relative()
-                    .px(px(80.0))
-                    .py(px(64.0))
+                    .px(px(if compact_home { 32.0 } else { 80.0 }))
+                    .py(px(if compact_home { 36.0 } else { 64.0 }))
                     .rounded(px(24.0))
                     .cursor_pointer()
                     .flex()
@@ -2495,7 +2776,7 @@ impl CompressoApp {
                     .child(DashedBorder::new(24.0))
                     .child(
                         CompressoIcon::new(CompressoIconName::AddMedia)
-                            .size(60.0)
+                            .size(if compact_home { 44.0 } else { 60.0 })
                             .color(primary),
                     )
                     .child(
@@ -2722,6 +3003,52 @@ impl Focusable for CompressoApp {
 
 impl Render for CompressoApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Enforce the window minimum (780x480, set via
+        // WindowOptions.window_min_size at creation): gpui-fast's
+        // live-resize path can bypass AppKit's contentMinSize, and
+        // programmatic frames ignore it, so clamp here on render.
+        // Windowed windows only (never fullscreen/maximized).
+        if matches!(
+            window.window_bounds(),
+            gpui_kit::WindowBounds::Windowed(_)
+        ) {
+            let vp = window.viewport_size();
+            let (vw, vh) = (f32::from(vp.width), f32::from(vp.height));
+            if (vw - self.last_viewport.0).abs() > 0.5
+                || (vh - self.last_viewport.1).abs() > 0.5
+            {
+                self.last_viewport = (vw, vh);
+                self.viewport_stable = 0;
+            } else {
+                self.viewport_stable = self.viewport_stable.saturating_add(1);
+            }
+            if vw < MIN_WINDOW_W - 0.5 || vh < MIN_WINDOW_H - 0.5 {
+                if self.viewport_stable >= 3 {
+                    window.resize(gpui_kit::size(
+                        gpui_kit::px(vw.max(MIN_WINDOW_W)),
+                        gpui_kit::px(vh.max(MIN_WINDOW_H)),
+                    ));
+                    self.viewport_stable = 0;
+                } else if !self.clamp_scheduled {
+                    // No further renders happen once a drag ends, so
+                    // schedule delayed rechecks: each wake re-renders
+                    // once, letting the stability counter reach the
+                    // threshold only after the size settles. One
+                    // outstanding timer at a time.
+                    self.clamp_scheduled = true;
+                    cx.spawn(async move |this, cx| {
+                        cx.background_executor()
+                            .timer(Duration::from_millis(50))
+                            .await;
+                        let _ = this.update(cx, |this, cx| {
+                            this.clamp_scheduled = false;
+                            cx.notify();
+                        });
+                    })
+                    .detach();
+                }
+            }
+        }
         let (tinted_window, tint_opacity, theme_pref, has_new_version) = {
             let s = self.settings_state.read(cx);
             (s.tinted_window, s.tint_opacity, s.theme_pref, s.has_new_version)
@@ -2765,8 +3092,10 @@ impl Render for CompressoApp {
                 .child(Spinner::new("app-loading-media").size(SpinnerSize::Lg))
                 .into_any_element()
         } else if self.media.is_empty() {
-            self.render_home(&tokens, cx)
-        } else if self.media.len() == 1 && self.media[0].kind == MediaKind::Video {
+            self.render_home(&tokens, f32::from(window.viewport_size().width), cx)
+        } else if self.media.len() == 1
+            && matches!(self.media[0].kind, MediaKind::Video | MediaKind::Audio)
+        {
             let media = self.media[0].clone();
             let vp = window.viewport_size();
             self.render_video_screen(
@@ -2794,7 +3123,28 @@ impl Render for CompressoApp {
             .id("compresso-main-root")
             .track_focus(&self.focus_handle)
             .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
+                let held = ev.keystroke.modifiers.platform || ev.keystroke.modifiers.control;
+                if this.command_held != held {
+                    this.command_held = held;
+                    cx.notify();
+                }
+                this.handle_command_shortcut(ev, window, cx);
+                this.handle_paste_media(ev, window, cx);
                 this.handle_transport_key(ev, window, cx);
+            }))
+            .on_modifiers_changed(cx.listener(|this, ev: &ModifiersChangedEvent, _w, cx| {
+                let held = ev.modifiers.platform || ev.modifiers.control;
+                if this.command_held != held {
+                    this.command_held = held;
+                    cx.notify();
+                }
+            }))
+            .on_key_up(cx.listener(|this, ev: &KeyUpEvent, _w, cx| {
+                let held = ev.keystroke.modifiers.platform || ev.keystroke.modifiers.control;
+                if this.command_held != held {
+                    this.command_held = held;
+                    cx.notify();
+                }
             }))
             .on_action(cx.listener(|this, _: &OpenSettings, _w, cx| {
                 this.settings_state.update(cx, |s, cx| {
@@ -2817,6 +3167,23 @@ impl Render for CompressoApp {
             }))
             .on_drop(cx.listener(|this, paths: &ExternalPaths, _w, cx| {
                 this.import_paths(paths.paths().to_vec(), cx);
+            }))
+            .on_drag_move(
+                cx.listener(|this, _ev: &DragMoveEvent<ExternalPaths>, _w, cx| {
+                    if !this.is_dragging_files
+                        && !this.is_compressing
+                        && this.compression_output.is_none()
+                    {
+                        this.is_dragging_files = true;
+                        cx.notify();
+                    }
+                }),
+            )
+            .on_mouse_exit(cx.listener(|this, _ev: &MouseExitEvent, _w, cx| {
+                if this.is_dragging_files {
+                    this.is_dragging_files = false;
+                    cx.notify();
+                }
             }))
             .relative()
             .w_full()

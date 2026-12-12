@@ -166,6 +166,10 @@ fn restore_time_input(
 pub struct TimeScrubber {
     id: ElementId,
     duration: f64,
+    /// Current playback position: the field's resting value and the
+    /// drag start point follow it (Tauri's controlled `time` prop),
+    /// instead of the previously committed jump target.
+    current_time: f64,
     /// Rendered only while the timeline is hovered (or the field is
     /// focused / a scrub drag is active) — Tauri's `group-hover` overlay.
     visible: bool,
@@ -180,6 +184,7 @@ impl TimeScrubber {
         Self {
             id: id.into(),
             duration: 0.0,
+            current_time: 0.0,
             visible: true,
             is_overlay: false,
             on_seek: None,
@@ -190,6 +195,11 @@ impl TimeScrubber {
 
     pub fn duration(mut self, duration: f64) -> Self {
         self.duration = duration;
+        self
+    }
+
+    pub fn current_time(mut self, current_time: f64) -> Self {
+        self.current_time = current_time;
         self
     }
 
@@ -290,6 +300,19 @@ impl RenderOnce for TimeScrubber {
 
         let focused = input.read(cx).focus_handle(cx).is_focused(window);
         let scrubbing = shared.scrub.borrow().is_some();
+        // Keep the resting value synced to the playhead (Tauri's
+        // controlled `time` prop): without this the first handle
+        // drag starts from the stale jump target (0/last typed)
+        // instead of wherever the cursor currently is. While the
+        // field is focused (typing) or a scrub drag is active, the
+        // user's value wins.
+        if !focused && !scrubbing {
+            let now = self.current_time.clamp(0.0, max);
+            if (shared.jump_value.get() - now).abs() > 0.005 {
+                shared.jump_value.set(now);
+                restore_time_input(&shared, &input, window, cx);
+            }
+        }
         if !self.visible && !focused && !scrubbing {
             return div().w(px(field_w + 10.0)).h(px(20.0)).into_any_element();
         }

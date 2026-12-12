@@ -83,6 +83,7 @@ struct SharedPlayer {
     preview_h: u32,
     preview_fps: f64,
     has_audio: bool,
+    audio_only: bool,
     generation: AtomicU64,
     is_playing: AtomicBool,
     is_muted: AtomicBool,
@@ -183,6 +184,7 @@ impl VideoPlayerEngine {
                 preview_h,
                 preview_fps,
                 has_audio,
+                audio_only: false,
                 generation: AtomicU64::new(0),
                 is_playing: AtomicBool::new(false),
                 is_muted: AtomicBool::new(false),
@@ -203,6 +205,41 @@ impl VideoPlayerEngine {
         // playback starts. The poster only covers the brief decode.
         engine.seek_to(0.0);
         engine
+    }
+
+    /// Audio-only engine (single audio file preview): no video stream
+    /// is spawned; the playback clock runs on wall time from the seek
+    /// position while the audio thread streams PCM.
+    pub fn audio_only(path: PathBuf, duration_secs: f64) -> Self {
+        let duration_secs = duration_secs.max(0.1);
+        log::info!(
+            "[video-player] Audio-only initialized for {} (duration={:.2}s)",
+            path.display(),
+            duration_secs
+        );
+        Self {
+            shared: Arc::new(SharedPlayer {
+                path,
+                duration_secs,
+                preview_w: 1280,
+                preview_h: 720,
+                preview_fps: 30.0,
+                has_audio: true,
+                audio_only: true,
+                generation: AtomicU64::new(0),
+                is_playing: AtomicBool::new(false),
+                is_muted: AtomicBool::new(false),
+                frame_seq: AtomicU64::new(0),
+                latest_frame: Mutex::new(None),
+                playback_clock: Mutex::new((0.0, None)),
+                children: Mutex::new(ActiveChildren {
+                    video: None,
+                    audio: None,
+                }),
+                pending_seek: Mutex::new(None),
+                seek_worker_running: AtomicBool::new(false),
+            }),
+        }
     }
 
     pub fn path(&self) -> &Path {
@@ -252,7 +289,8 @@ impl VideoPlayerEngine {
         self.shared.kill_children();
         self.shared.is_playing.store(true, Ordering::SeqCst);
         // Hold clock at `start` until frame 0 lands so the opening frames don't burst/skip
-        self.shared.set_clock(start, false);
+        // (audio-only: run the wall clock immediately, nobody sets it per frame)
+        self.shared.set_clock(start, self.shared.audio_only);
 
         let ffmpeg = match resolve_bundled_ffmpeg() {
             Ok(p) => p,
@@ -272,12 +310,14 @@ impl VideoPlayerEngine {
             self.shared.preview_fps
         );
 
-        let shared_v = self.shared.clone();
-        let ffmpeg_v = ffmpeg.clone();
-        std::thread::Builder::new()
-            .name(format!("compresso-vid-{gen}"))
-            .spawn(move || run_video_stream(shared_v, ffmpeg_v, gen, start))
-            .ok();
+        if !self.shared.audio_only {
+            let shared_v = self.shared.clone();
+            let ffmpeg_v = ffmpeg.clone();
+            std::thread::Builder::new()
+                .name(format!("compresso-vid-{gen}"))
+                .spawn(move || run_video_stream(shared_v, ffmpeg_v, gen, start))
+                .ok();
+        }
 
         if self.shared.has_audio {
             let shared_a = self.shared.clone();
@@ -316,6 +356,16 @@ impl VideoPlayerEngine {
     /// and always finishes on the exact final timestamp.
     pub fn seek_to(&self, time_secs: f64) {
         let target = time_secs.clamp(0.0, self.shared.duration_secs);
+        if self.shared.audio_only {
+            // No frame to decode: restart the audio stream at the
+            // target when playing, otherwise just move the clock.
+            if self.is_playing() {
+                self.play_from(target);
+            } else {
+                self.shared.set_clock(target, false);
+            }
+            return;
+        }
         if self.is_playing() {
             self.shared.generation.fetch_add(1, Ordering::SeqCst);
             self.shared.is_playing.store(false, Ordering::SeqCst);

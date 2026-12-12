@@ -940,6 +940,7 @@ impl CompressoApp {
                         .pt(px(4.0))
                         .child(
                             Switch::new("wm-dynamic-switch")
+                                .size(crate::ui::SwitchSize::Xs)
                                 .checked(is_dynamic)
                                 .disabled(inputs_disabled)
                                 .on_change(move |v, _w, cx| {

@@ -638,6 +638,7 @@ impl RenderOnce for VideoTimeline {
             "tl-time-scrubber".into(),
         ))
         .duration(model.duration)
+        .current_time(model.current_time)
         .visible(tl_hovered)
         .on_seek(move |t, w, cx| {
             st_scrub_seek.update(cx, |m, cx| {
@@ -775,7 +776,7 @@ impl RenderOnce for VideoTimeline {
                             .font_family("Menlo")
                             .text_size(px(10.0))
                             .text_color(muted)
-                            .child(format_timecode(t, step < 1.0)),
+                            .child(format_ruler_label(t, step)),
                     );
                 }
                 t += step;
@@ -786,7 +787,11 @@ impl RenderOnce for VideoTimeline {
             let vis_end_t = (model.scroll_start + model.visible_duration()).min(model.duration);
             if model.duration >= model.scroll_start && model.duration <= vis_end_t + 1e-6 {
                 let x = model.time_to_x(model.duration, track_w);
-                let lx = (x + 4.0).min((track_w - 44.0).max(0.0));
+                let end_label = format_ruler_label(model.duration, step);
+                // Clamp by the label's actual width so centisecond
+                // labels ("00:02.50") are not clipped at the edge.
+                let label_w = end_label.chars().count() as f32 * 6.2;
+                let lx = (x + 4.0).min((track_w - label_w - 2.0).max(0.0));
                 ruler_labels = ruler_labels.child(
                     div()
                         .absolute()
@@ -795,7 +800,7 @@ impl RenderOnce for VideoTimeline {
                         .font_family("Menlo")
                         .text_size(px(10.0))
                         .text_color(muted)
-                        .child(format_timecode(model.duration, step < 1.0)),
+                        .child(end_label),
                 );
             }
         }
@@ -1060,7 +1065,7 @@ impl RenderOnce for VideoTimeline {
                         .top(px(0.0))
                         .w(px(14.0))
                         .h(px(track_h))
-                        .cursor_grab()
+                        .cursor_ew_resize()
                         .into_any_element()
                 } else {
                     div().into_any_element()
@@ -1092,6 +1097,20 @@ impl RenderOnce for VideoTimeline {
             container = container.child(toolbar);
         }
         container.child(track_area)
+    }
+}
+
+/// Ruler tick label: sub-second steps need centiseconds (tenths
+/// would floor 0.75 and 0.7 to the same "00:00.7" twice).
+fn format_ruler_label(seconds: f64, step: f64) -> String {
+    if step < 1.0 {
+        let total_cs = (seconds.max(0.0) * 100.0).round() as u64;
+        let mins = total_cs / 6000;
+        let secs = (total_cs % 6000) / 100;
+        let cs = total_cs % 100;
+        format!("{mins:02}:{secs:02}.{cs:02}")
+    } else {
+        format_timecode(seconds, false)
     }
 }
 
@@ -1241,15 +1260,29 @@ fn paint_timeline_canvas(
                 muted.opacity(0.2),
             ));
         }
+        // Silent spans (or not-yet-fetched chunks) paint as one
+        // continuous thin line, not a row of minimum-height bars.
+        let mut silent_start: Option<f32> = None;
         for i in 0..num_bars {
             let lx = i as f32 * bar_step + 1.0;
             if lx < x_start || lx > x_end {
                 continue;
             }
             let bar_time = m.x_to_time(lx, tw);
-            let Some(amp) = m.waveform_amp_at(bar_time) else {
+            let Some(amp) = m.waveform_amp_at(bar_time).filter(|a| *a > 0.02) else {
+                if silent_start.is_none() {
+                    silent_start = Some(lx);
+                }
                 continue;
             };
+            if let Some(sx) = silent_start.take() {
+                if lx > sx {
+                    window.paint_quad(fill(
+                        bounds(point(px(ox + sx), px(wf_mid - 1.0)), size(px(lx - sx), px(2.0))),
+                        muted.opacity(0.25),
+                    ));
+                }
+            }
             let amp = amp.clamp(0.06, 1.0);
             let bar_h = (amp * (WAVEFORM_H - 8.0)).max(2.0);
             let in_kept = m
@@ -1268,6 +1301,14 @@ fn paint_timeline_canvas(
                 ),
                 color,
             ));
+        }
+        if let Some(sx) = silent_start {
+            if x_end > sx {
+                window.paint_quad(fill(
+                    bounds(point(px(ox + sx), px(wf_mid - 1.0)), size(px(x_end - sx), px(2.0))),
+                    muted.opacity(0.25),
+                ));
+            }
         }
     } else {
         // Fallback solid kept-range bar when no waveform data is loaded

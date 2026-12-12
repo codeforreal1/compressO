@@ -88,6 +88,138 @@ Legend: `[x]` done & verified · `[~]` done, cleanup/verification pending ·
       small controls) — the editor reuses the user-verified video
       editor code with generalized crop state; needs a real-mouse pass.
 
+### Audio (single file)
+
+- [x] Single audio file routed to the video screen in audio-file mode:
+      `Audio | Others` tabs only, header details without
+      Dimensions/FPS, audio presets (apply/save/update/export),
+      Others tab shows only Strip Metadata (no watermark/clips/
+      subtitles/thumbnail, matching Tauri's hidden video options).
+- [x] Audio tab composition per Tauri: quality/target card (shared
+      extracted builder), Trim, Speed, Volume, Codec, Channels,
+      Bitrate, audio Extension select (no Tracks section).
+- [x] Preview: waveform backdrop (played portion in primary) with
+      cover-art and music-icon fallbacks, filling the whole preview
+      area edge-to-edge (audio has no dimensions to fit, so its
+      boundaries align with the timeline's); [click-to-toggle
+      play/pause was added later, replacing the bottom button.]
+      new audio-only player mode in `VideoPlayerEngine` (no video
+      stream spawn, wall-clock position, seek restarts the stream).
+      Probe now extracts cover-art thumbnails for audio files.
+- [x] Compression via the shared builder/engine verified live
+      (m4a -> m4a through the batch engine, auto-saved).
+- [x] Annotation fixes: preview click toggles play/pause (button
+      removed); timeline fit-expands very short files (whole-second
+      ruler labels only); silent spans paint as a single line in preview
+      + timeline waveforms; audio info modal drops Video/Subtitles
+      tabs; audio target-size helper uses the planner estimate
+      ("About N kbps." + lossless/too-small warnings + size lock);
+      nested switches (swap channels, watermark dynamic) use the
+      small XS switch; audio codec select's inner label removed;
+      bitrate->extension gap normalized to standard section spacing;
+      window minimum 900x540 (780x480 was too small to keep the
+      settings panel usable; Tauri's was 1080x800) with a settled
+      (anti-jitter) in-app clamp, compact 280px right panel below
+      1050px window width, responsive home dropzone, and 1280px
+      downscaled image previews for fast first paint;
+      scrubber field/drag start syncs to the playhead position
+      (was stuck at the last jump target, usually 0); audio preview
+      fills the whole preview area (edges align with the timeline);
+      timeline fit-expands very short files with whole-second ruler
+      labels (no sub-second/centisecond labels) and a width-clamped
+      end label; playhead hover cursor is
+      now ew-resize (same as the scrubber); Volume sits above Trim in
+      the audio-file tab; preset action gaps made uniform.
+      Thumbnail probe no longer spams ffmpeg errors for cover-less
+      audio (gated on a probed picture stream, silenced stdio).
+- [x] Annotation fixes (2026-12-12): preview play/pause button removed
+      (click anywhere on the preview toggles, like video); timeline
+      expands fit-to-width for very short files (px/sec = max(80,
+      usable/duration), whole-second ruler labels only — no
+      sub-second labels); silent spans paint as a single line in both the preview
+      and timeline waveforms; audio info modal drops Video/Subtitles
+      tabs (Container/Audio/Chapters/Metadata, matching Tauri);
+      bitrate->extension gap normalized to the standard section
+      spacing.
+- [x] Annotation fixes round 3: portrait/JPEG EXIF photos no longer
+      render cropped (probe swaps width/height for quarter-turn EXIF
+      orientation; ffprobe side-data added for video); post-compression
+      header fully describes the OUTPUT file on image + video screens
+      (name, extension, dimensions, folder-reveal target, and Media
+      Info target via `info_path` — input before compression, output
+      after, retargeted on manual save); size token shows
+      `input -> output (-%)` on all single-media screens; bottom
+      Saved bar aligned (full-width primary, folder/copy same Md
+      size + 20px icons, no shrink at compact widths; preset action
+      buttons likewise no-shrink); image compare slider now reaches
+      both edges (clamp 0..1). Video compare slider (Tauri parity)
+      still pending with batch work.
+- [x] Annotation fixes round 4: bottom folder/copy buttons rebuilt
+      with the exact preset-section construction (Md, Solid+Default
+      light square, 18px icon) so they match the preset + / redo
+      squares and align with the Saved button; Compare header switch
+      one step smaller (Sm -> Xs 36x18). (Process/Saved/Cancel were
+      briefly Sm, reverted to Md at user request — Sm felt too small
+      for the main CTAs.)
+- [x] Home-screen drag & drop + paste import: OS file drags land via
+      `on_drop::<ExternalPaths>` on the root (drag-move shows the
+      existing "Drop anywhere" overlay, mouse-exit hides it); Cmd/Ctrl+V
+      reads the clipboard (Finder file copies -> ExternalPaths, copied
+      image blobs -> temp PNG in cache, text/uri-list paths on Linux),
+      skipped while a text control holds focus; both funnel into
+      `import_paths` guarded by Tauri's canAddMedia rule (nothing added
+      during/after compression, with the addAfterCompression toast).
+      Copy icon glyph bumped 18 -> 24 (its viewBox glyph is inset
+      vs the folder glyph). Paste verified live (Finder-style file
+      clipboard -> audio screen); real Finder drag needs a manual
+      mouse check (synthetic cross-app drags unavailable).
+- [x] Annotation fixes round 5: preset dropdown right edge aligned
+      with the tabs row (animated actions wrapper display:none when
+      fully hidden so the flex gap no longer shortens the select);
+      filename stays visible at small widths (details still hide
+      <1150px) and ✕->folder gap equals folder->info gap there;
+      COMPRESSING chip + image "Processing" label removed (the %
+      alone remains); bottom folder/copy are local 40px glass
+      squares matching the Md CTA height (shared Button untouched);
+      keyboard shortcuts per Tauri: ⌘/Ctrl+⇧+Enter starts compression,
+      again while compressing arms/confirms cancel, ⌘/Ctrl+⇧+R
+      reconfigures (now also on image screen), with the ⌘⇧↵ hint
+      revealed on Process/Cancel while ⌘/Ctrl is held. Start +
+      reconfigure verified live via synthetic hotkeys.
+- [x] Annotation fixes round 6: header filename forced single-line
+      at small widths (whitespace_nowrap + shorter truncation);
+      ⌘-held tracking moved to ModifiersChangedEvent (⌘ alone fires
+      FlagsChanged, not keydown/up, so the hint previously stuck on
+      after release); left header gets 6px bottom padding so button
+      shadows aren't clipped by the collapsing header wrapper.
+- [x] Annotation fixes round 7: "Add more" is now an icon-only button
+      with the batch.addMoreTooltip tooltip (drop/paste wording) on
+      video + image headers; shortcut hint animates width/opacity
+      over 150ms both ways (keyed-state + with_animation, always
+      mounted, never animates on first mount) instead of popping;
+      preset Select shows a muted "Preset:" prefix inside the trigger
+      (new generic Select.trigger_prefix) and the separate label row
+      above the dropdown is removed on video + image.
+- [x] Tooltip placement rework: pill size estimated from text,
+      Top<->Bottom flips when the requested side lacks room in the
+      window, Top/Bottom pills centered on the anchor and clamped
+      to window margins, Left/Right vertically centered — the pill
+      is offset from the anchor and never renders over the hovered
+      component (previously Top near the window edge got snapped
+      down onto the button/heading).
+- [x] Preset-change layout shift fixed: the animated preset-actions
+      wrapper now compensates BOTH vertical shadow pads with negative
+      margins, so its layout height stays 32px shown or hidden
+      (was 40px when shown, pushing everything below down 8px).
+      Verified pixel-identical tabs/quality-card positions with the
+      actions slid in vs hidden.
+- [x] Select labels render inside the trigger by default (component
+      level: `.label(...)` becomes the muted in-trigger prefix;
+      explicit trigger_prefix still wins) — Extension, subtitle
+      Language, watermark Pattern, and settings-dialog selects all
+      converted; the redundant "Select Codec:" label removed
+      entirely (the Codec toggle already says it).
+
 ### Watermark (ported from `origin/5.0.0`)
 
 - [x] Domain: `VideoWatermarkConfig`/`WatermarkBounds` + fields on both
@@ -137,10 +269,10 @@ Legend: `[x]` done & verified · `[~]` done, cleanup/verification pending ·
       only — never the whole ruler.
 - [x] Tests: 115 passed, 0 failed, 7 ignored (full `cargo test` in `gpui-app/`).
 
-## Next: single audio, then batch video
+## Next: batch video
 
-Order revised 2026-12-12: single image (done above) → **single audio next**
-(single-media UI parity so the per-kind screens align) → batch video.
+Order revised 2026-12-12: single image → single audio (both done) →
+**batch video next** (S1–S5 below).
 Batch still gates the Clips cards/preview (they reuse the batch-card
 machinery) and mixed batches (video + image + audio files).
 
@@ -225,10 +357,8 @@ Source: `src/routes/(root)/ui/PreviewBatchMedia.tsx`, `MediaConfig.tsx`,
 
 ## Remaining after batch
 
-- [ ] Audio files (NEXT): single-media screen parity — mostly the video
-      screen's Audio tab with audio-only header/preview (cover art or
-      placeholder), no timeline trim/speed video sections; verify
-      audio-only batch cards + lanes in mixed batches (S6).
+- [x] Audio files: single-media screen parity (see Audio above);
+      audio-only batch cards + lanes land with mixed batches (S6).
 - [ ] Image batch cards use the S2 grid once batch lands (single done).
 - [ ] Documents: single + batch (backend lane exists; UI not started).
 - [ ] PreviewClips polish: read-only clip player, per-clip save/retry,

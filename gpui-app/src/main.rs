@@ -2746,6 +2746,13 @@ fn main() {
             // v49: sane window title in product mode only; the
             // default spike path keeps WindowOptions::default().
             let mut window_options = WindowOptions::default();
+            // Minimum window size: below this the two-panel layout
+            // (fixed 330px settings panel + preview/timeline) breaks
+            // up. Deliberately much smaller than Tauri's 1080x800
+            // (users found that too large): 780 wide still leaves
+            // ~360px for the preview/timeline column, 480 tall keeps
+            // ~200px of preview above the timeline.
+            window_options.window_min_size = Some(size(px(crate::app::MIN_WINDOW_W), px(crate::app::MIN_WINDOW_H)));
             if product_mode() {
                 if let Some(tb) = window_options.titlebar.as_mut() {
                     tb.title = Some("CompressO".into());
@@ -2756,7 +2763,7 @@ fn main() {
             if let Some(saved) = crate::bridge::load_window_state() {
                 let bounds = Bounds::new(
                     point(px(saved.x), px(saved.y)),
-                    size(px(saved.w), px(saved.h)),
+                    size(px(saved.w.max(crate::app::MIN_WINDOW_W)), px(saved.h.max(crate::app::MIN_WINDOW_H))),
                 );
                 window_options.window_bounds = Some(if saved.fullscreen {
                     WindowBounds::Fullscreen(bounds)
@@ -2765,6 +2772,17 @@ fn main() {
                 } else {
                     WindowBounds::Windowed(bounds)
                 });
+            }
+            // Default size when nothing was saved. Applied in spike
+            // mode too: gpui's own default (~555x315) is below the
+            // minimum above, and AppKit's setContentMinSize (called
+            // at window creation) does not grow an initially smaller
+            // window — only explicit bounds >= the minimum do.
+            if window_options.window_bounds.is_none() {
+                window_options.window_bounds = Some(WindowBounds::Windowed(Bounds::new(
+                    point(px(100.0), px(80.0)),
+                    size(px(1280.0), px(800.0)),
+                )));
             }
             gpui_kit::open_window(window_options, cx, |window, cx| {
                 let view = cx.new(|cx| AppView::new(window, cx, single_rx));

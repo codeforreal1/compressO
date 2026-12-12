@@ -128,11 +128,55 @@ impl RenderOnce for Tooltip {
 
         if show {
             let b = bounds_cell.get();
-            let (pos, slide_y) = match self.placement {
-                TooltipPlacement::Top => (point(b.origin.x, b.origin.y - px(34.0)), 4.0),
-                TooltipPlacement::Bottom => (point(b.origin.x, b.bottom() + px(6.0)), -4.0),
-                TooltipPlacement::Right => (point(b.right() + px(8.0), b.origin.y), 0.0),
-                TooltipPlacement::Left => (point(b.origin.x - px(180.0), b.origin.y), 0.0),
+            // Resolve placement so the pill never covers its anchor:
+            // flip Top<->Bottom when the requested side lacks room,
+            // center on the anchor, and clamp inside the window with
+            // an 8px margin (anchored snap is the final backstop).
+            let vp = window.viewport_size();
+            let vw = f32::from(vp.width);
+            let vh = f32::from(vp.height);
+            let text_len = self.content.len() as f32;
+            let est_w = (text_len * 6.0 + 28.0).min(256.0).max(48.0);
+            let lines = (text_len / 38.0).ceil().max(1.0);
+            let est_h = 14.0 + lines * 16.0;
+            let ax = f32::from(b.origin.x);
+            let ay = f32::from(b.origin.y);
+            let aw = f32::from(b.size.width);
+            let ah = f32::from(b.size.height);
+            let center_x = ax + aw / 2.0;
+            let center_y = ay + ah / 2.0;
+            let clamp_x = |x: f32| x.clamp(8.0, (vw - est_w - 8.0).max(8.0));
+            let clamp_y = |y: f32| y.clamp(8.0, (vh - est_h - 8.0).max(8.0));
+            let mut placement = self.placement;
+            if placement == TooltipPlacement::Top && ay < est_h + 16.0 {
+                placement = TooltipPlacement::Bottom;
+            }
+            if placement == TooltipPlacement::Bottom && vh - (ay + ah) < est_h + 16.0 {
+                placement = TooltipPlacement::Top;
+            }
+            let (pos, slide_y) = match placement {
+                TooltipPlacement::Top => (
+                    point(
+                        px(clamp_x(center_x - est_w / 2.0)),
+                        px((ay - est_h - 8.0).max(8.0)),
+                    ),
+                    4.0,
+                ),
+                TooltipPlacement::Bottom => (
+                    point(px(clamp_x(center_x - est_w / 2.0)), px(ay + ah + 8.0)),
+                    -4.0,
+                ),
+                TooltipPlacement::Right => (
+                    point(px(ax + aw + 8.0), px(clamp_y(center_y - est_h / 2.0))),
+                    0.0,
+                ),
+                TooltipPlacement::Left => (
+                    point(
+                        px((ax - est_w - 8.0).max(8.0)),
+                        px(clamp_y(center_y - est_h / 2.0)),
+                    ),
+                    0.0,
+                ),
             };
 
             let bg = if tokens.dark {
