@@ -287,16 +287,14 @@ impl BatchState {
     }
 }
 
-fn grid_columns(viewport_w: f32) -> usize {
-    if viewport_w >= 1660.0 {
-        4
-    } else if viewport_w >= 1440.0 {
-        3
-    } else if viewport_w >= 768.0 {
-        2
-    } else {
-        1
-    }
+/// Column count for the batch grid from the *available* grid width:
+/// pick the count that lands card width nearest the ~340px target, so
+/// cards stretch to fill the row exactly (no dead space) while staying
+/// in a consistent size band at any window width.
+fn grid_columns(avail_w: f32) -> usize {
+    const TARGET_CARD_W: f32 = 340.0;
+    const GAP: f32 = 16.0;
+    (((avail_w + GAP) / (TARGET_CARD_W + GAP)).round() as usize).clamp(1, 8)
 }
 
 /// Live batch progress/completion updates shared between Tokio event forwarder and GPUI poll loop.
@@ -1126,6 +1124,86 @@ impl CompressoApp {
                         }
                         if app.batch.items.values().any(|it| it.output.is_some()) {
                             app.batch.is_process_completed = true;
+                            // Tauri parity (CancelCompression.tsx): media
+                            // finished before the cancellation auto-save
+                            // like a completed batch when the output mode
+                            // doesn't ask; unfinished media has no output
+                            // and is skipped. The Ok branch above never
+                            // runs on cancel, so do it (and history) here.
+                            let domain = load_domain_settings();
+                            let now_ms = std::time::SystemTime::now()
+                                .duration_since(std::time::UNIX_EPOCH)
+                                .map(|d| d.as_millis() as i64)
+                                .unwrap_or(0);
+                            let mut any_unsaved = false;
+                            let mut saved_folder: Option<PathBuf> = None;
+                            for (id, item) in app.batch.items.iter_mut() {
+                                let Some(m) =
+                                    app.media.iter().find(|m| &m.id == id).cloned()
+                                else {
+                                    continue;
+                                };
+                                let preset_name = match m.kind {
+                                    MediaKind::Image => {
+                                        item.image_config.preset_name.clone()
+                                    }
+                                    _ => item.video_config.preset_name.clone(),
+                                };
+                                let Some(out) = item.output.as_mut() else {
+                                    continue;
+                                };
+                                if out.saved_path.is_none() {
+                                    let is_larger = out.output_size_bytes > m.size_bytes;
+                                    let should_auto_save =
+                                        domain.save_location != SaveLocation::Ask
+                                            && (!is_larger || domain.save_larger_outputs);
+                                    if should_auto_save {
+                                        if let Some(saved) = save_single_batch_output(
+                                            &m,
+                                            out,
+                                            &domain,
+                                            &preset_name,
+                                            None,
+                                        ) {
+                                            saved_folder =
+                                                saved.parent().map(PathBuf::from);
+                                            out.saved_path = Some(saved);
+                                        }
+                                    }
+                                }
+                                if out.saved_path.is_none() {
+                                    any_unsaved = true;
+                                }
+                                let entry = HistoryEntry {
+                                    id: format!("hist-{}-{now_ms}", m.id),
+                                    completed_at: now_ms,
+                                    media_type: match m.kind {
+                                        MediaKind::Audio => "audio".to_string(),
+                                        MediaKind::Image => "image".to_string(),
+                                        _ => "video".to_string(),
+                                    },
+                                    source: "main".to_string(),
+                                    watch_folder_name: None,
+                                    group_id: None,
+                                    folder_name: None,
+                                    relative_dir: m.relative_dir.clone(),
+                                    original_path: m.path.to_string_lossy().to_string(),
+                                    original_size: Some(m.size_bytes),
+                                    output_path: out
+                                        .saved_path
+                                        .as_ref()
+                                        .map(|p| p.to_string_lossy().to_string()),
+                                    output_size: Some(out.output_size_bytes),
+                                    preset_name: Some(preset_name),
+                                    contract: None,
+                                };
+                                append_history(entry);
+                            }
+                            if saved_folder.is_some() {
+                                app.batch.last_saved_folder = saved_folder;
+                            }
+                            app.batch.all_saved = !any_unsaved
+                                && app.batch.items.values().any(|it| it.output.is_some());
                         } else if !cancelled {
                             crate::ui::toast::error(cx, err);
                         }
@@ -1212,11 +1290,14 @@ impl CompressoApp {
         let (vp_w, vp_h) = viewport;
         let compact_panel = vp_w < 1050.0;
         let panel_w = if compact_panel { 280.0 } else { 330.0 };
-        let cols = grid_columns(vp_w);
-        let thumb_h = if vp_h >= 992.0 { 220.0 } else { 180.0 };
-        let card_w = ((vp_w - panel_w - 88.0 - 16.0 * (cols.saturating_sub(1) as f32))
-            / cols.max(1) as f32)
-            .max(160.0);
+        // Available grid width inside the left panel (screen padding,
+        // panel, card padding/scrollbar allowance), then auto-fit columns.
+        let avail_w = (vp_w - panel_w - 88.0).max(160.0);
+        let cols = grid_columns(avail_w);
+        let card_w =
+            ((avail_w - 16.0 * (cols.saturating_sub(1) as f32)) / cols.max(1) as f32).max(160.0);
+        let _ = vp_h;
+        let thumb_h = (card_w * 9.0 / 16.0).clamp(140.0, 240.0);
 
         let present_tabs = BatchState::present_tabs(&self.media);
         let filtered_indices = self.batch.filtered_indices(&self.media);
@@ -1859,16 +1940,20 @@ impl CompressoApp {
                 .child(t_or("batch.failed", "Compression failed"))
                 .into_any_element()
         } else {
+            // Narrow cards: shrink stat text so all four columns fit.
+            let compact = card_w < 300.0;
             let mut cols_el: Vec<AnyElement> = Vec::new();
             cols_el.push(stat_col(
                 t_or("mediaInfo.inputSize", "Input Size"),
                 format_bytes(media.size_bytes),
                 tokens,
+                compact,
             ));
             cols_el.push(stat_col(
                 t_or("mediaInfo.extension", "Extension"),
                 media.extension.clone(),
                 tokens,
+                compact,
             ));
             if matches!(media.kind, MediaKind::Video | MediaKind::Audio) {
                 if let Some(dur) = media.duration_secs {
@@ -1876,6 +1961,7 @@ impl CompressoApp {
                         t_or("mediaInfo.duration", "Duration"),
                         format_duration(dur),
                         tokens,
+                        compact,
                     ));
                 }
             }
@@ -1885,6 +1971,7 @@ impl CompressoApp {
                         t_or("mediaInfo.dimensions", "Dimensions"),
                         format!("{w} x {h}"),
                         tokens,
+                        compact,
                     ));
                 }
             }
@@ -2746,7 +2833,12 @@ fn scale_longer_side((w, h): (u32, u32), longer: u32) -> (u32, u32) {
 }
 
 
-fn stat_col(label: impl Into<SharedString>, value: String, tokens: &ThemeTokens) -> AnyElement {
+fn stat_col(
+    label: impl Into<SharedString>,
+    value: String,
+    tokens: &ThemeTokens,
+    compact: bool,
+) -> AnyElement {
     div()
         .flex()
         .flex_col()
@@ -2754,17 +2846,21 @@ fn stat_col(label: impl Into<SharedString>, value: String, tokens: &ThemeTokens)
         .min_w(px(0.0))
         .child(
             div()
-                .text_size(px(11.0))
+                .text_size(if compact { px(10.0) } else { px(11.0) })
                 .text_color(rgb(113, 113, 122))
+                .overflow_hidden()
                 .whitespace_nowrap()
+                .text_ellipsis()
                 .child(label.into()),
         )
         .child(
             div()
-                .text_size(px(12.0))
+                .text_size(if compact { px(11.0) } else { px(12.0) })
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(tokens.foreground())
+                .overflow_hidden()
                 .whitespace_nowrap()
+                .text_ellipsis()
                 .child(value),
         )
         .into_any_element()

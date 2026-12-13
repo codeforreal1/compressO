@@ -245,7 +245,6 @@ pub fn start_tray_controller(
         let state = TrayControllerState::default();
 
         cx.spawn(async move |cx| {
-            let mut last_title = String::new();
             let mut last_dock_active = false;
             let mut ticks: u32 = 0;
             loop {
@@ -254,21 +253,42 @@ pub fn start_tray_controller(
                     .await;
                 ticks = ticks.wrapping_add(1);
 
-                // Every ~210ms, keep the macOS menu bar & Dock progress in sync.
+                // Every ~210ms, keep the macOS menu bar & Dock progress in
+                // sync. The main window's own compression wins over the
+                // drop queue (Tauri parity); the queue shows only when
+                // the main window is idle. Both go through the dock
+                // funnel, which sets badge + menu bar title together.
                 if ticks % 6 == 0 {
+                    let main_pct: Option<f64> = cx
+                        .update(|cx| {
+                            main_app_slot.lock().ok().and_then(|g| {
+                                g.as_ref().map(|ent| {
+                                    let app = ent.read(cx);
+                                    app.is_compressing
+                                        .then_some((app.display_progress * 100.0) as f64)
+                                })
+                            })
+                        })
+                        .flatten();
                     let items = drop_queue::get_drop_queue(AppHandle::default());
                     let paused = drop_queue::is_drop_queue_paused();
-                    let (next_title, dock_pct) = compute_queue_progress(&items, paused);
-                    if next_title != last_title {
-                        crate::macos::bridge::ffi::setMenuBarProgressTitle(next_title.clone());
-                        last_title = next_title;
-                    }
-                    if let Some(pct) = dock_pct {
-                        let _ = crate::sys::dock::set_dock_progress(AppHandle::default(), pct);
-                        last_dock_active = true;
-                    } else if last_dock_active {
-                        let _ = crate::sys::dock::set_dock_progress(AppHandle::default(), 0.0);
-                        last_dock_active = false;
+                    let (_queue_title, queue_pct) =
+                        compute_queue_progress(&items, paused);
+                    match main_pct.or(queue_pct) {
+                        Some(pct) => {
+                            let _ =
+                                crate::sys::dock::set_dock_progress(AppHandle::default(), pct);
+                            last_dock_active = true;
+                        }
+                        None => {
+                            if last_dock_active {
+                                let _ = crate::sys::dock::set_dock_progress(
+                                    AppHandle::default(),
+                                    0.0,
+                                );
+                                last_dock_active = false;
+                            }
+                        }
                     }
                 }
 

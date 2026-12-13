@@ -1,7 +1,8 @@
 //! macOS/Windows Dock/taskbar progress & badge helpers.
 //!
 //! On macOS, drives `NSApp.dockTile.badgeLabel` via `objc` (`"45%"` while
-//! compressing, cleared to `""` on completion/cancel/quit). Throttled so
+//! compressing, cleared to `""` on completion/cancel/quit) and mirrors
+//! the same percentage into the menu bar status-item title. Throttled so
 //! AppKit is only called when the rounded integer percentage changes.
 
 use std::sync::atomic::{AtomicI32, Ordering};
@@ -38,8 +39,23 @@ fn set_macos_dock_badge_label(label: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Sets the macOS menu bar (status item) progress title next to the tray
+/// icon — Tauri parity (`set_tray_progress`): always 3 digits wide padded
+/// with figure spaces so the icon doesn't shift while counting; empty
+/// clears it.
+#[cfg(target_os = "macos")]
+fn set_macos_menu_bar_title(rounded: i32) {
+    let title = if rounded <= 0 {
+        String::new()
+    } else {
+        format!("{:\u{2007}>3}%", rounded)
+    };
+    crate::macos::bridge::ffi::setMenuBarProgressTitle(title);
+}
+
 /// Sets the macOS Dock badge to `"N%"` for `progress` in `0.0..=100.0`,
-/// or clears it when `progress <= 0.0`.
+/// or clears it when `progress <= 0.0`. Also mirrors the percentage
+/// into the menu bar title (Tauri's single funnel for both).
 pub fn set_dock_progress(_app: AppHandle, progress: f64) -> Result<(), String> {
     let clamped = progress.clamp(0.0, 100.0);
     let rounded = if clamped <= 0.0 {
@@ -59,6 +75,7 @@ pub fn set_dock_progress(_app: AppHandle, progress: f64) -> Result<(), String> {
         } else {
             set_macos_dock_badge_label(&format!("{rounded}%"))?;
         }
+        set_macos_menu_bar_title(rounded);
     }
 
     Ok(())
@@ -74,6 +91,7 @@ pub fn clear_dock_badge(_app: AppHandle) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
         set_macos_dock_badge_label("")?;
+        set_macos_menu_bar_title(0);
     }
 
     Ok(())

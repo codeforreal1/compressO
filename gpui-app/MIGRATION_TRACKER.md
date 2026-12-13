@@ -2,7 +2,7 @@
 
 Living status artifact for the Tauri → GPUI parity migration on branch
 `gpui-migration`. Update the checkboxes in the same commit that lands the work.
-Last updated: 2026-12-12.
+Last updated: 2026-12-13.
 
 Legend: `[x]` done & verified · `[~]` done, cleanup/verification pending ·
 `[ ]` not started · `Blocked` waiting on an external decision/branch.
@@ -50,10 +50,10 @@ Legend: `[x]` done & verified · `[~]` done, cleanup/verification pending ·
       stream copy; queue/CLI path saves every clip.
 - [x] Strip Metadata: toggle-only (maps to `-map_metadata -1`). No editor
       body — see Deferred.
-- [~] Clips in the **main window** only surface the first clip today
-      (`CompressionOutput` is single-file; `result.clips` is ignored by the
-      single-screen flow). Completed properly by the batch work below
-      (PreviewClips for a customized media + per-media clip outputs).
+- [~] Clips in the **main window**: grid + clip preview player exist via
+      batch machinery; Tauri-style PreviewClips polish (batch-style cards,
+      preview header, double-click open, per-clip save retry) in progress
+      2026-12-13.
 
 ### Image (single)
 
@@ -245,10 +245,12 @@ Legend: `[x]` done & verified · `[~]` done, cleanup/verification pending ·
 - [x] Verified: core encode test overlays a red watermark onto a
       generated PNG (pixel assertions); filter-builder unit tests
       ported from 5.0.0. 130 tests pass.
-- [~] Deferred within watermark: dynamic boundary-region drag and
-      time-range lane editing on the timeline, animated dynamic-path
-      preview playback (reroll only reseeds), SVG watermark preview
-      thumbnail in the drag overlay (placeholder box shown).
+- [x] Deferred watermark pieces — DONE 2026-12-13: dynamic boundary-region
+      drag (crop-style frame), time-range editing on the timeline overlay
+      track (replaced the standalone lane; shared split/bounds/undo with
+      trim, ranges sent regardless of trim state), animated dynamic-path
+      preview (overlay evaluates the dynamic frame per playhead), SVG
+      watermark preview via rasterized PNG in the drag overlay.
 - [x] macOS Swift/CoreImage bridge ported (was Phase-5 deferred):
       `swift-bridge` FFI + SwiftPM static lib built by `gpui-app/build.rs`
       (copy of Tauri's build integration, DR functions only);
@@ -268,6 +270,38 @@ Legend: `[x]` done & verified · `[~]` done, cleanup/verification pending ·
 - [x] Drag cursors scoped: scrubber handles/pill and the playhead hit-zone
       only — never the whole ruler.
 - [x] Tests: 115 passed, 0 failed, 7 ignored (full `cargo test` in `gpui-app/`).
+
+### Session fixes (2026-12-13)
+
+- Watermark visibility: hidden in trimmed-out gaps and outside its time
+  ranges in the editor (chrome/handles remain), never shown inside the
+  transform editor; watermark editor always previews the transformed
+  frame; media header animates away in watermark edit like trim/transform;
+  "Show transformations" toggle (trim only) at the left of the timeline
+  right toolbar group.
+- Directional resize cursors (nwse/nesw/ns/ew) on dynamic watermark
+  bounds, static watermark corners, and video/image crop handles.
+- Watermark settings controls disabled until an image is chosen
+  (enable switch/Edit/Choose stay live). Watermarked encodes get CRF
+  headroom (−6, floored at 18) via `quality_to_crf`.
+- Waveform output-preview mapping fixed (single + batch): peaks are
+  extracted from the file the preview shows, via one derived
+  `preview_source()` (path/duration/size/has_audio/is_output);
+  transform-preview gating consolidated into `transform_preview_shown()`.
+- Batch cancel auto-save parity: items finished before a cancel
+  auto-save + history like a completed batch when output mode doesn't
+  ask (Tauri `CancelCompression` behavior).
+- Menu bar/Dock progress funnel restored: `set_dock_progress` also sets
+  the menu-bar title; tray loop prefers main-window progress over the
+  drop queue (main wins, queue when idle); `update_compression_status`
+  mirrors progress again.
+- Batch grid: auto-fit columns from available width (~340px card
+  target, 1–8 cols, stretch-to-fill, no dead space); thumbnails 16:9
+  from card width; compact 40px stats row with centered info (w_full
+  fix); narrow cards (<300px) shrink stat fonts + ellipsis.
+- `Select` items: labels ellipsize one line; descriptions wrap to 2
+  lines then ellipsis, never crossing the checkmark column.
+  "Preserve existing subtitles" switch now Xs.
 
 ## Next: batch video
 
@@ -360,7 +394,7 @@ Source: `src/routes/(root)/ui/PreviewBatchMedia.tsx`, `MediaConfig.tsx`,
 
 - [x] Audio files: single-media screen parity (see Audio above);
       audio-only batch cards + lanes land with mixed batches (S6).
-- [ ] Image batch cards use the S2 grid once batch lands (single done).
+- [x] Image batch cards use the S2 grid (landed with mixed batches S6).
 - [ ] Documents: single + batch (backend lane exists; UI not started).
 - [ ] PreviewClips polish: read-only clip player, per-clip save/retry,
       compare slider parity.
@@ -370,12 +404,12 @@ Source: `src/routes/(root)/ui/PreviewBatchMedia.tsx`, `MediaConfig.tsx`,
       pause on a compressed output (needs a repro with process inspection).
 - [~] Settings audit (2026-12-12, vs Tauri SETTINGS_INDEX): most rows
       wired (General appearance/sound/performance/sleep, all Output,
-      Presets, Watched Folders, History). Gaps: tray window missing in
-      product app (Show tray icon / Open in menu bar only persist-only;
-      Drop Zone page lacks the 4 per-type preset selects and the queue
-      popover); Video previews row missing (Linux-only effect);
-      CLI installed-state detection missing (Install button always
-      shows Install); About update check is a stub toast (no updater).
+      Presets, Watched Folders, History). DONE since: tray window wired
+      in product app (status item + popover + queue, live menu-bar
+      progress); Drop Zone per-type preset selects (video/image/audio/
+      document) present. Remaining gaps: Video previews row missing
+      (Linux-only effect); About update check is a stub toast (no
+      updater — Phase 5).
 - [x] Open at Login: real OS registration via `sys/login_item`
       (LaunchAgent plist macOS — dev label in debug, product label in
       release — registry Run key Windows, autostart .desktop Linux;
@@ -457,27 +491,19 @@ Source: `src/routes/(root)/ui/PreviewBatchMedia.tsx`, `MediaConfig.tsx`,
   conflict — expect per-area resolution), and land everything so
   GPUI matches 5.0.0 features. Documents themselves remain the
   deferred UI (backend lane exists).
-- **Mute disabling audio settings (pending, user-requested
-  2026-12-12)** — when Volume is 0%, Tauri disables the Codec /
-  Channels / Bitrate / Tracks inputs (`shouldDisableInput` in
-  `audio/AudioCodec.tsx` et al.: `volume === 0`, unless the output is
-  an audio extraction, where silent-audio settings stay available).
-  GPUI currently only zeroes the builder's track count at volume 0;
-  the toggles/selects stay enabled. Implement the same gating in the
-  audio sections (video + audio-file screens, single + batch configs).
-- **Window-minimum jitter vs tiling WMs (researched 2026-12-12, fix
-  pending)** — recordings show ~10–20Hz oscillation between the tiled
-  size and our clamp size. Root causes: (1) product `WindowOptions`
-  never sets `window_min_size` (only the spike path in main.rs does),
-  so AppKit `contentMinSize` doesn't exist in production — the in-app
-  render clamp is the only enforcement; (2) the clamp retries every
-  ~150ms forever (stable counter counts renders, and resize events
-  flood renders), and grows from the current origin, pushing the
-  window offscreen where the WM snaps it back. Planned fix: set
-  `window_min_size` in product options + clamp once per settle
-  episode (suppress re-clamp at the same sub-min size, clear on any
-  different size) with on-screen growth. Verify with a real mouse
-  drag (does AppKit stop at 900?) and a half-screen tile test.
+- **Mute disabling audio settings — DONE**: when Volume is 0% (and the
+  output isn't an audio extraction / media isn't an audio file), the
+  Codec / Channels / Bitrate / Tracks inputs are disabled in GPUI too
+  (`muted_video` gate in the shared audio sections, `video_screen.rs`);
+  the Volume slider itself stays interactive.
+- **Window-minimum jitter vs tiling WMs (researched 2026-12-12,
+  partially fixed)** — recordings show ~10–20Hz oscillation between
+  the tiled size and our clamp size. DONE: product `WindowOptions`
+  now sets `window_min_size` (main.rs). Remaining: clamp once per
+  settle episode (suppress re-clamp at the same sub-min size, clear
+  on any different size) with on-screen growth, and verify with a
+  real mouse drag (does AppKit stop at 900?) and a half-screen tile
+  test.
 
 ## Verification checklist (per slice)
 

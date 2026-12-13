@@ -55,6 +55,11 @@ pub fn update_compression_status(app_handle: &AppHandle, status: CompressionStat
     if let Ok(mut current) = status_cell().lock() {
         *current = status.clone();
     }
+    // Tauri parity: while compressing, mirror progress into the Dock
+    // badge + menu bar title (single funnel in `sys::dock`).
+    if matches!(status.state, CompressionState::Compressing) && status.progress > 0.0 {
+        let _ = crate::sys::dock::set_dock_progress(app_handle.clone(), status.progress);
+    }
     let _ = app_handle.emit_to(TRAY_WINDOW_LABEL, COMPRESSION_STATUS_EVENT, status);
     if !is_compressing(app_handle) {
         crate::core::queue_runner::ensure_started(app_handle);
