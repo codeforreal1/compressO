@@ -328,32 +328,33 @@ Source: `src/routes/(root)/ui/PreviewBatchMedia.tsx`, `MediaConfig.tsx`,
 
 ### Implementation slices
 
-- [ ] **S1 State model**: per-media config storage (`VideoUiConfig` per
-      video/audio media, image config later), `commonConfigForBatchCompression`
-      {video, audio}, `selectedMediaIndexForCustomization`, per-media
-      `isConfigDirty`, filter tab state, remove-media cleanup (cache/player).
-      Route: `len > 1` → batch screen; single video unchanged.
-- [ ] **S2 Batch grid/cards**: `PreviewBatchMedia` + `BatchMediaCard` port
-      (components exist: Card, Tabs, CircularProgress, ScrollShadow,
-      Tooltip). Responsive columns, all overlays/states above, stats rows,
-      completed-success layout, clips-count pill.
-- [ ] **S3 Batch settings panel**: right panel in batch context bound to the
-      common configs (refactor setting rows to a config-source abstraction
-      like Tauri's `BatchVideoConfigKeyContext`); preset apply/save against
-      the common config; Export contract behavior in batch verified.
-- [ ] **S4 Customize-one + PreviewClips**: open single screen for the chosen
-      media from a card (existing video screen parameterized by media +
-      config), Apply/Reset/Escape flow, dirty propagation; after completion,
-      clips preview grid per media (also fixes the single-media clips gap:
-      `CompressionOutput` gains clip outputs).
-- [ ] **S5 Batch run**: build `Vec<MediaItemConfig>` for all media
-      (per-media target-size planning), one `batch_id`, per-card
-      progress/completion routing by media id, pause-after-current/resume,
-      two-step cancel, summary footer stats, per-item auto-save (incl.
-      clips saved individually with `{stem} - Clip N` naming), larger-output
-      per-item handling, history recording matching Tauri batch semantics.
-- [ ] **S6 Mixed batch**: image config + image settings in batch, filter
-      tabs complete (Documents last; lane already exists in backend).
+- [x] **S1 State model**: per-media config storage (`VideoUiConfig` /
+      `ImageUiConfig` per media), `common_video_config` /
+      `common_audio_config` / `common_image_config`, `selected_media_index`,
+      per-media `is_config_dirty`, filter tab state, remove-media cleanup.
+      Route: `len > 1` → batch screen; single media unchanged.
+- [x] **S2 Batch grid/cards**: `batch_screen.rs` full-bleed cover cards,
+      floating `All/Videos/Images/Audio` filter tabs (only loaded kinds),
+      floating top-left Exit button, responsive 1–4 columns, all overlays
+      (remove/pencil, compressing veil + CircularProgress/Spinner + Round/
+      Waiting/Paused pills, completed orange border + Copy/Compare/Folder
+      pills + clips count), 55px stats rows, summary footer.
+- [x] **S3 Batch settings panel**: right panel (`Batch Settings`) with
+      collapsible `Video Settings` / `Image Settings` / `Audio Settings`
+      accordion (or direct panel when filtered/single-kind), presets,
+      quality/lossless, Batch Resolution, speed/FPS, audio volume/codec,
+      strip metadata, extension — propagating to non-dirty items.
+- [x] **S4 Customize-one**: pencil/double-click/Compare opens the existing
+      single video/image screen with top-right `Reset` + `Apply` (`Close`
+      post-compression), `Escape` to apply, hidden bottom `Process` bar,
+      and dirty-state tracking.
+- [x] **S5 Batch run**: per-media `MediaItemConfig` builder (with target-size
+      planning & image DR), `compress_media_batch`, live `EventBus` progress/
+      completion/retry routing, Pause after current / Resume, two-step cancel,
+      auto-save & manual Save All (preserving `relative_dir`), completion
+      sound, history recording, Redo reconfigure.
+- [x] **S6 Mixed batch**: video + image + audio mixed batches live-verified
+      side-by-side against Tauri 5.0.0.
 
 ## Remaining after batch
 
@@ -480,7 +481,7 @@ Source: `src/routes/(root)/ui/PreviewBatchMedia.tsx`, `MediaConfig.tsx`,
 
 ## Verification checklist (per slice)
 
-1. `cargo test` in `gpui-app/` (and `cargo gc check`/`clippy` per repo policy).
+1. `cargo test` in `gpui-app/` (and `cargo check` / `cargo clippy`).
 2. Live smoke in the debug GPUI app (`gpui-app/target/debug/compresso`):
    add several videos (+ audio/image when mixed), batch-edit a setting,
    customize one media, run a batch with pause/cancel, verify per-card

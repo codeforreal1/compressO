@@ -213,6 +213,8 @@ pub struct VideoUiConfig {
     pub enable_trim: bool,
     pub trim_start_secs: f64,
     pub trim_end_secs: f64,
+    /// Multi-segment trim list synced live from `TimelineModel::trim_segments`.
+    pub trim_segments: Vec<crate::core::domain::VideoTrimSegment>,
     pub enable_speed: bool,
     pub speed: f64,
     pub enable_fps: bool,
@@ -273,6 +275,7 @@ impl Default for VideoUiConfig {
             enable_trim: false,
             trim_start_secs: 0.0,
             trim_end_secs: 0.0,
+            trim_segments: Vec::new(),
             enable_speed: false,
             speed: 1.0,
             enable_fps: false,
@@ -1105,11 +1108,26 @@ impl VideoUiConfig {
             None
         };
 
-        let trim_segments = if self.enable_trim && self.trim_end_secs > self.trim_start_secs {
-            Some(vec![VideoTrimSegment {
-                start: self.trim_start_secs.max(0.0),
-                end: self.trim_end_secs,
-            }])
+        let trim_segments = if self.enable_trim {
+            let valid: Vec<VideoTrimSegment> = self
+                .trim_segments
+                .iter()
+                .filter(|s| s.end > s.start)
+                .map(|s| VideoTrimSegment {
+                    start: s.start.max(0.0),
+                    end: s.end,
+                })
+                .collect();
+            if !valid.is_empty() {
+                Some(valid)
+            } else if self.trim_end_secs > self.trim_start_secs {
+                Some(vec![VideoTrimSegment {
+                    start: self.trim_start_secs.max(0.0),
+                    end: self.trim_end_secs,
+                }])
+            } else {
+                None
+            }
         } else {
             None
         };
@@ -1208,8 +1226,18 @@ impl VideoUiConfig {
         };
         let clips = if self.enable_clips && !is_audio && convert_to != "gif" {
             let mut out_dur = media.duration_secs.unwrap_or(0.0);
-            if self.enable_trim && self.trim_end_secs > self.trim_start_secs {
-                out_dur = self.trim_end_secs - self.trim_start_secs;
+            if self.enable_trim {
+                let seg_sum: f64 = self
+                    .trim_segments
+                    .iter()
+                    .filter(|s| s.end > s.start)
+                    .map(|s| s.end - s.start)
+                    .sum();
+                if seg_sum > 0.0 {
+                    out_dur = seg_sum;
+                } else if self.trim_end_secs > self.trim_start_secs {
+                    out_dur = self.trim_end_secs - self.trim_start_secs;
+                }
             }
             if self.enable_speed && self.speed > 0.0 {
                 out_dur /= self.speed.clamp(0.25, 4.0);

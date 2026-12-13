@@ -54,15 +54,10 @@ pnpm test:video-dynamic-range
 pnpm test:watched-folders
 node --test tests/test-dependency-sources.mjs
 
-# Local Rust/Tauri dev — cargo-gc only (see Disk policy)
-make rust.check
-make rust.clippy
-make rust.test    # unit tests; some need bundled tools/fixtures
-make tauri.build
-make tauri.build.debug
-make tauri.build.mac          # arm64 + x64
-
-# GitHub Actions / release path — package.json, plain Cargo, no cargo-gc
+# Local Rust/Tauri dev
+cargo check --manifest-path src-tauri/Cargo.toml
+cargo clippy --manifest-path src-tauri/Cargo.toml
+cargo test --manifest-path src-tauri/Cargo.toml
 pnpm tauri:build
 pnpm tauri:build:debug
 pnpm tauri:build:mac
@@ -79,30 +74,12 @@ Pre-commit runs `pnpm lint-staged` (Biome on staged files and translations) and
 Frontend dev server is **3001**. Iris (a separate project) uses 3002. Do not mix sessions,
 repos, or dev servers between the two.
 
-## Disk policy: local development only
-
-The project uses cargo-gc (https://cargo-gc.leostera.dev) (`cargo gc`) to keep local checkouts and build directories small.
-This policy applies to local development only.
-
-**GitHub Actions and release builds are exempt.** CI runs `pnpm tauri build` from
-`package.json` with plain Cargo. Never add cargo-gc, twig, or the Makefile to a workflow,
-a release command, or a `package.json` script.
+## Worktrees: local development
 
 - **Local worktrees:** The project uses twig (https://twig.leostera.dev), a lightweight git worktree alternative. From the main checkout run
   `git twig new -b <branch> ../compressO-<slug> HEAD`. Never use `git worktree add`.
   If `git twig` is unavailable, stop and report it instead of falling back.
   Run `git twig list` first; never reuse or remove another agent's checkout.
-- **Local Cargo commands:** use the Makefile — `make rust.check`, `make rust.clippy`,
-  `make rust.test`, `make rust.build`, `make rust.build.release`, `make rust.run` —
-  or `cargo gc check` etc. from `src-tauri`. Never run plain
-  `cargo build/check/clippy/test` for local work. If `cargo gc` is unavailable, stop
-  and report it.
-- **Local Tauri builds:** use `make tauri.build`, `make tauri.build.debug`, or
-  `make tauri.build.mac`. These pass `scripts/cargo-gc.sh` as Tauri's Cargo runner.
-  Do not use `pnpm tauri:build*` for local builds; those are the CI/release path and
-  bypass cargo-gc.
-- **`pnpm tauri:dev` is exempt:** Tauri's dev `--runner` is the app binary, not Cargo,
-  so it cannot route through cargo-gc.
 - Remove a worktree with `git twig remove <path>` only after its work is committed
   or merged and the checkout is clean; ask before removing another agent's worktree.
 

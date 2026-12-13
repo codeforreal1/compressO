@@ -3,6 +3,7 @@
 //! Replaces the old skeleton spike as the default entry point (`./target/debug/compresso`).
 //! Keeps `--gallery` permanently available for component parity inspection.
 
+mod batch_screen;
 mod image_screen;
 mod watermark_ui;
 pub mod image_ui_config;
@@ -20,10 +21,9 @@ use gpui_kit::component::Root;
 use gpui_kit::component::ThemeMode;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    actions, div, point, px, size, AnyElement, AppContext, Bounds, Context, Entity, ExternalPaths,
-    DragMoveEvent, FocusHandle, Focusable, FontWeight, InteractiveElement, IntoElement,
-    KeyBinding, KeyDownEvent, KeyUpEvent, ModifiersChangedEvent, MouseExitEvent,
-    Menu,
+    actions, div, point, px, size, AnimationExt, AnyElement, AppContext, Bounds, Context, Entity,
+    ExternalPaths, DragMoveEvent, FocusHandle, Focusable, FontWeight, InteractiveElement,
+    IntoElement, KeyBinding, KeyDownEvent, KeyUpEvent, ModifiersChangedEvent, MouseExitEvent, Menu,
     MenuItem, ParentElement, PathPromptOptions, Render, SharedString, StatefulInteractiveElement,
     Styled, TaskExt, TitlebarOptions, Window, WindowAppearance, WindowBackgroundAppearance,
     WindowBounds, WindowOptions,
@@ -86,6 +86,7 @@ pub struct CompressoApp {
     pub timeline_state: Entity<TimelineModel>,
     pub video_player: Option<VideoPlayerEngine>,
     pub media: Vec<ProbedMedia>,
+    pub batch: batch_screen::BatchState,
     pub is_loading_media: bool,
     pub is_dragging_files: bool,
     /// Forwarded launches from later instances (single-instance socket).
@@ -159,6 +160,8 @@ pub struct CompressoApp {
     pub transform_still_path: Option<PathBuf>,
     pub transform_render_path: Option<PathBuf>,
     pub transform_render_gen: u64,
+    pub transform_render_in_flight: bool,
+    pub transform_render_dirty: bool,
     /// Measured (x, y, w, h) of the editor image box in window
     /// coordinates, for crop-drag hit math.
     pub transform_box_cell: Rc<Cell<(f32, f32, f32, f32)>>,
@@ -263,7 +266,27 @@ impl CompressoApp {
         // Every timeline change (seek, page, playhead tick, first
         // viewport measure) re-evaluates which waveform chunks are
         // needed; `sync_waveform_chunks` no-ops when nothing is missing.
-        cx.observe(&timeline_state, |this, _tl, cx| {
+        cx.observe(&timeline_state, |this, tl_ent, cx| {
+            // Keep VideoUiConfig::trim_segments synced live with every
+            // timeline edit (drag handles, split, delete, undo, redo, reset).
+            let (show_trim, segs) = {
+                let tl = tl_ent.read(cx);
+                (
+                    tl.show_trim_track,
+                    tl.trim_segments
+                        .iter()
+                        .map(|s| crate::core::domain::VideoTrimSegment {
+                            start: s.start,
+                            end: s.end,
+                        })
+                        .collect::<Vec<_>>(),
+                )
+            };
+            if show_trim && !segs.is_empty() {
+                this.video_config.trim_start_secs = segs.first().map(|s| s.start).unwrap_or(0.0);
+                this.video_config.trim_end_secs = segs.last().map(|s| s.end).unwrap_or(0.0);
+                this.video_config.trim_segments = segs;
+            }
             this.sync_waveform_chunks(cx);
             cx.notify();
         })
@@ -327,6 +350,8 @@ impl CompressoApp {
             transform_still_path: None,
             transform_render_path: None,
             transform_render_gen: 0,
+            transform_render_in_flight: false,
+            transform_render_dirty: false,
             transform_box_cell: Rc::new(Cell::new((0.0, 0.0, 0.0, 0.0))),
             crop_drag: None,
             show_full_info: false,
@@ -352,11 +377,80 @@ impl CompressoApp {
             dark,
             accent,
             focus_handle,
+            batch: batch_screen::BatchState::default(),
         };
         if !initial_paths.is_empty() {
             app.import_paths(initial_paths, cx);
         }
         app
+    }
+
+    pub(crate) fn active_single_media(&self) -> Option<&ProbedMedia> {
+        self.batch
+            .selected_media_index
+            .and_then(|i| self.media.get(i))
+            .or_else(|| self.media.first())
+    }
+
+    /// Mutable access to the active `VideoUiConfig`: in mixed batch mode,
+    /// `Audio Settings` edits `batch.common_audio_config` independently of
+    /// `Video Settings` (`self.video_config`).
+    pub(crate) fn video_cfg_mut(&mut self, is_batch_audio: bool) -> &mut VideoUiConfig {
+        if is_batch_audio {
+            &mut self.batch.common_audio_config
+        } else {
+            &mut self.video_config
+        }
+    }
+
+    /// Unified Escape key handler matching Tauri's exact priority chain:
+    /// 1. Settings modal -> close
+    /// 2. Media Info modal -> close
+    /// 3. Save Preset modal -> close
+    /// 4. Transform / Watermark edit mode -> save & exit editor
+    /// 5. Customize-One in Batch Mode -> Apply & return to Batch Grid
+    /// 6. Single Media or Batch Grid (when idle) -> exit back to Home
+    pub fn handle_escape(&mut self, cx: &mut Context<Self>) {
+        if self.settings_state.read(cx).is_open {
+            self.settings_state.update(cx, |s, cx| {
+                s.is_open = false;
+                cx.notify();
+            });
+            cx.notify();
+            return;
+        }
+        if self.show_full_info {
+            self.show_full_info = false;
+            cx.notify();
+            return;
+        }
+        if self.preset_save_open || self.image_preset_save_open {
+            self.preset_save_open = false;
+            self.image_preset_save_open = false;
+            cx.notify();
+            return;
+        }
+        if self.transform_edit_mode {
+            self.exit_transform_edit(cx);
+            return;
+        }
+        if self.watermark_edit_mode {
+            self.watermark_edit_mode = false;
+            self.watermark_drag = None;
+            cx.notify();
+            return;
+        }
+        if self.batch.selected_media_index.is_some() {
+            self.apply_customize_media(cx);
+            return;
+        }
+        if !self.media.is_empty() && !self.is_compressing && !self.is_loading_media {
+            if self.media.len() > 1 {
+                self.exit_batch_media(cx);
+            } else {
+                self.clear_selection(cx);
+            }
+        }
     }
 
     pub fn clear_selection(&mut self, cx: &mut Context<Self>) {
@@ -368,6 +462,7 @@ impl CompressoApp {
             flag.store(true, Ordering::SeqCst);
         }
         self.media.clear();
+        self.batch.reset();
         self.is_compressing = false;
         self.compression_progress = 0.0;
         self.display_progress = 0.0;
@@ -634,7 +729,7 @@ impl CompressoApp {
 
     fn active_media_is_audio_file(&self) -> bool {
         matches!(
-            self.media.first().map(|m| m.kind),
+            self.active_single_media().map(|m| m.kind),
             Some(crate::core::probe::MediaKind::Audio)
         )
     }
@@ -709,7 +804,7 @@ impl CompressoApp {
     /// and history contract recording).
     pub fn current_contract_preset(&self, cx: &mut Context<Self>) -> crate::core::presets::StoredPreset {
         let is_image = matches!(
-            self.media.first().map(|m| m.kind),
+            self.active_single_media().map(|m| m.kind),
             Some(crate::core::probe::MediaKind::Image)
         );
         let applied_id = if is_image {
@@ -775,7 +870,7 @@ impl CompressoApp {
     /// Tauri "Save" action: save-file dialog defaulting to
     /// `{stem}.contract.json` next to the source media.
     pub fn save_export_contract_json(&mut self, cx: &mut Context<Self>) {
-        let Some(media) = self.media.first().cloned() else {
+        let Some(media) = self.active_single_media().cloned() else {
             return;
         };
         let default_dir = media
@@ -820,7 +915,7 @@ impl CompressoApp {
     /// Whether the compressed output replaced the original file
     /// (reconfiguring would recompress the output — Tauri disables it).
     pub fn output_replaced_original(&self) -> bool {
-        match (&self.compression_output, self.media.first()) {
+        match (&self.compression_output, self.active_single_media()) {
             (Some(out), Some(media)) => out
                 .saved_path
                 .as_ref()
@@ -1056,7 +1151,7 @@ impl CompressoApp {
     pub fn open_full_info(&mut self, cx: &mut Context<Self>) {
         self.show_full_info = true;
         if matches!(
-            self.media.first().map(|m| m.kind),
+            self.active_single_media().map(|m| m.kind),
             Some(crate::core::probe::MediaKind::Image)
         ) {
             let tab = self.image_info_tab.to_string();
@@ -1093,7 +1188,7 @@ impl CompressoApp {
             self.info_fetched.push(tab);
             return;
         }
-        let Some(media) = self.media.first().cloned() else {
+        let Some(media) = self.active_single_media().cloned() else {
             return;
         };
         let path = self
@@ -1218,7 +1313,7 @@ impl CompressoApp {
             return;
         }
         if matches!(
-            self.media.first().map(|m| m.kind),
+            self.active_single_media().map(|m| m.kind),
             Some(MediaKind::Image)
         ) {
             return;
@@ -1259,7 +1354,7 @@ impl CompressoApp {
         if missing.is_empty() {
             return;
         }
-        let Some(media) = self.media.first().cloned() else {
+        let Some(media) = self.active_single_media().cloned() else {
             return;
         };
         if media.audio_codec.is_none() || !self.settings_state.read(cx).audio_waveforms {
@@ -1385,7 +1480,7 @@ impl CompressoApp {
         if self.video_config.crop.is_none() {
             self.video_config.crop = Some(video_ui_config::CropFractions::full());
         }
-        let Some(media) = self.media.first().cloned() else {
+        let Some(media) = self.active_single_media().cloned() else {
             cx.notify();
             return;
         };
@@ -1418,7 +1513,7 @@ impl CompressoApp {
                         .arg(format!("{t:.3}"))
                         .arg("-i")
                         .arg(&src_path)
-                        .args(["-frames:v", "1", "-q:v", "3", "-y"])
+                        .args(["-map", "0:V:0", "-frames:v", "1", "-q:v", "3", "-y"])
                         .arg(&out_bg);
                     cmd.stdin(std::process::Stdio::null())
                         .stdout(std::process::Stdio::null())
@@ -1445,11 +1540,19 @@ impl CompressoApp {
     }
 
     /// Re-render the transformed still (rotate/flip/straighten) after
-    /// a control change. Generation-guarded against rapid changes.
+    /// a control change. Coalesces rapid drags (at most 1 FFmpeg render in
+    /// flight, displaying each completed frame immediately and chaining one
+    /// follow-up render if the slider moved while it ran).
     pub fn render_transform_preview(&mut self, cx: &mut Context<Self>) {
         let Some(still) = self.transform_still_path.clone() else {
             return;
         };
+        if self.transform_render_in_flight {
+            self.transform_render_dirty = true;
+            return;
+        }
+        self.transform_render_in_flight = true;
+        self.transform_render_dirty = false;
         self.transform_render_gen = self.transform_render_gen.wrapping_add(1);
         let gen = self.transform_render_gen;
         let filters = self.video_config.preview_filters();
@@ -1459,6 +1562,7 @@ impl CompressoApp {
             .unwrap_or_else(|| PathBuf::from("."));
         let out_path = cache.join(format!("render-{gen}.jpg"));
         let Ok(ffmpeg_path) = crate::core::tool_bundle::resolve_tool_path("ffmpeg") else {
+            self.transform_render_in_flight = false;
             self.transform_render_path = Some(still);
             return;
         };
@@ -1485,9 +1589,14 @@ impl CompressoApp {
                 })
                 .await;
             let _ = this.update(cx, |app, cx| {
-                if ok && app.transform_render_gen == gen && app.transform_edit_mode {
+                app.transform_render_in_flight = false;
+                if ok && app.transform_edit_mode {
                     app.transform_render_path = Some(out_path);
                     cx.notify();
+                }
+                if app.transform_render_dirty && app.transform_edit_mode {
+                    app.transform_render_dirty = false;
+                    app.render_transform_preview(cx);
                 }
             });
         })
@@ -1495,12 +1604,12 @@ impl CompressoApp {
     }
 
     fn source_dims(&self) -> Option<(u32, u32)> {
-        let m = self.media.first()?;
+        let m = self.active_single_media()?;
         Some((m.width?, m.height?))
     }
 
     fn active_is_image(&self) -> bool {
-        matches!(self.media.first().map(|m| m.kind), Some(MediaKind::Image))
+        matches!(self.active_single_media().map(|m| m.kind), Some(MediaKind::Image))
     }
 
     fn active_crop(&self) -> Option<video_ui_config::CropFractions> {
@@ -1934,7 +2043,7 @@ impl CompressoApp {
             tl.is_playing = false;
             cx.notify();
         });
-        let Some(media) = self.media.first().cloned() else {
+        let Some(media) = self.active_single_media().cloned() else {
             return;
         };
         let cfg = self.video_config.clone();
@@ -2403,7 +2512,7 @@ impl CompressoApp {
         if self.is_saving_output {
             return;
         }
-        let (Some(media), Some(out)) = (self.media.first().cloned(), self.compression_output.clone())
+        let (Some(media), Some(out)) = (self.active_single_media().cloned(), self.compression_output.clone())
         else {
             return;
         };
@@ -2446,7 +2555,7 @@ impl CompressoApp {
                         app.info_path = chosen.clone();
                         crate::ui::toast::success(
                             cx,
-                            if app.media.first().map(|m| m.kind) == Some(MediaKind::Image) {
+                            if app.active_single_media().map(|m| m.kind) == Some(MediaKind::Image) {
                                 "Saved compressed image"
                             } else {
                                 "Saved compressed video"
@@ -2497,6 +2606,10 @@ impl CompressoApp {
         cx: &mut Context<Self>,
     ) {
         let ks = &ev.keystroke;
+        if ks.key == "escape" && self.batch.selected_media_index.is_some() {
+            self.apply_customize_media(cx);
+            return;
+        }
         let cmd = ks.modifiers.platform || ks.modifiers.control;
         if !cmd || !ks.modifiers.shift || ks.modifiers.alt || ev.is_held {
             return;
@@ -2512,7 +2625,11 @@ impl CompressoApp {
             return;
         }
         if ks.key == "r" {
-            if self.compression_output.is_some() && !self.is_compressing {
+            if self.media.len() > 1 && self.batch.selected_media_index.is_none() {
+                if self.batch.is_process_completed && !self.is_compressing {
+                    self.redo_batch_compression(cx);
+                }
+            } else if self.compression_output.is_some() && !self.is_compressing {
                 self.reconfigure_to_source(cx);
             }
             return;
@@ -2530,10 +2647,13 @@ impl CompressoApp {
                 self.confirm_cancel_compression(cx);
             }
         } else if self.compression_output.is_none()
+            && !self.batch.is_process_completed
             && !self.is_loading_media
             && !self.media.is_empty()
         {
-            if matches!(self.media.first().map(|m| m.kind), Some(MediaKind::Image)) {
+            if self.media.len() > 1 && self.batch.selected_media_index.is_none() {
+                self.start_batch_compression(cx);
+            } else if matches!(self.active_single_media().map(|m| m.kind), Some(MediaKind::Image)) {
                 self.start_image_compression(cx);
             } else {
                 self.start_video_compression(cx);
@@ -2640,7 +2760,7 @@ impl CompressoApp {
         if self.is_compressing {
             return;
         }
-        if self.compression_output.is_some() {
+        if self.compression_output.is_some() || self.batch.is_process_completed {
             crate::ui::toast::info(
                 cx,
                 t_or(
@@ -2702,7 +2822,14 @@ impl CompressoApp {
                             app.media.push(item);
                         }
                     }
-                    if let Some(first) = app.media.first().cloned() {
+                    if app.media.len() > 1 {
+                        if let Some(ref prev) = app.video_player {
+                            prev.stop();
+                        }
+                        app.video_player = None;
+                        app.source_player = None;
+                        app.batch.sync_items(&app.media);
+                    } else if let Some(first) = app.media.first().cloned() {
                         let dur = first.duration_secs.unwrap_or(10.0).max(0.1);
                         let trim_on = app.video_config.enable_trim;
                         if let Some(ref prev) = app.video_player {
@@ -3297,6 +3424,37 @@ impl Render for CompressoApp {
                 window,
                 cx,
             )
+        } else if self.media.len() > 1 {
+            let vp = window.viewport_size();
+            let vp_tuple = (f32::from(vp.width), f32::from(vp.height));
+            if let Some(idx) = self.batch.selected_media_index {
+                if let Some(media) = self.media.get(idx).cloned() {
+                    let view_gen = self.batch.view_transition_gen;
+                    let inner = if media.kind == MediaKind::Image {
+                        self.render_image_screen(&media, &tokens, vp_tuple, window, cx)
+                    } else {
+                        self.render_video_screen(&media, &tokens, vp_tuple, window, cx)
+                    };
+                    div()
+                        .w_full()
+                        .flex_1()
+                        .min_h(px(0.0))
+                        .flex()
+                        .flex_col()
+                        .child(inner)
+                        .with_animation(
+                            SharedString::from(format!("batch-customize-in-{view_gen}")),
+                            crate::ui::motion::anim(crate::ui::motion::SMOOTH_MS),
+                            |el, delta| el.opacity(delta).mt(px((1.0 - delta) * 12.0)),
+                        )
+                        .into_any_element()
+                } else {
+                    self.batch.selected_media_index = None;
+                    self.render_batch_screen(&tokens, vp_tuple, window, cx)
+                }
+            } else {
+                self.render_batch_screen(&tokens, vp_tuple, window, cx)
+            }
         } else {
             self.render_probed_media(&tokens, cx)
         };
@@ -3336,13 +3494,7 @@ impl Render for CompressoApp {
                 cx.notify();
             }))
             .on_action(cx.listener(|this, _: &CloseSettings, _w, cx| {
-                if this.settings_state.read(cx).is_open {
-                    this.settings_state.update(cx, |s, cx| {
-                        s.is_open = false;
-                        cx.notify();
-                    });
-                    cx.notify();
-                }
+                this.handle_escape(cx);
             }))
             .on_action(cx.listener(|_this, _: &QuitApp, _w, cx| {
                 cx.quit();

@@ -29,6 +29,7 @@ pub struct AccordionItem {
     pub key: SharedString,
     pub title: SharedString,
     pub subtitle: Option<SharedString>,
+    pub icon: Option<CompressoIconName>,
     pub content: AnyElement,
 }
 
@@ -42,8 +43,14 @@ impl AccordionItem {
             key: key.into(),
             title: title.into(),
             subtitle: None,
+            icon: None,
             content: content.into_any_element(),
         }
+    }
+
+    pub fn icon(mut self, icon: CompressoIconName) -> Self {
+        self.icon = Some(icon);
+        self
     }
 
     pub fn subtitle(mut self, subtitle: impl Into<SharedString>) -> Self {
@@ -71,6 +78,7 @@ pub struct Accordion {
     items: Vec<AccordionItem>,
     default_expanded: Vec<SharedString>,
     multiple: bool,
+    splitted: bool,
 }
 
 impl Accordion {
@@ -80,7 +88,13 @@ impl Accordion {
             items: Vec::new(),
             default_expanded: Vec::new(),
             multiple: false,
+            splitted: false,
         }
+    }
+
+    pub fn splitted(mut self, splitted: bool) -> Self {
+        self.splitted = splitted;
+        self
     }
 
     pub fn item(mut self, item: AccordionItem) -> Self {
@@ -130,11 +144,15 @@ impl RenderOnce for Accordion {
         });
 
         let snapshot = state.read(cx).items.clone();
+        let splitted = self.splitted;
         let mut root = div().w_full().flex().flex_col().font_family("Poppins");
+        if splitted {
+            root = root.gap(px(8.0));
+        }
         let multiple = self.multiple;
 
         for (idx, item) in self.items.into_iter().enumerate() {
-            if idx > 0 {
+            if idx > 0 && !splitted {
                 root = root.child(Divider::horizontal());
             }
 
@@ -182,6 +200,13 @@ impl RenderOnce for Accordion {
             let from_rot = if was_open { 0.0 } else { FRAC_PI_2 };
             let to_rot = if is_open { 0.0 } else { FRAC_PI_2 };
 
+            let ind_icon = if splitted {
+                CompressoIconName::Caret
+            } else {
+                CompressoIconName::Chevron
+            };
+            let ind_size = if splitted { 18.0 } else { 16.0 };
+
             let chevron_el = if transitioned {
                 let chev_id = ElementId::NamedChild(
                     Arc::new(self.id.clone()),
@@ -197,8 +222,8 @@ impl RenderOnce for Accordion {
                         move |el, delta| {
                             let angle = from_rot + (to_rot - from_rot) * delta;
                             el.child(
-                                CompressoIcon::new(CompressoIconName::Chevron)
-                                    .size(16.0)
+                                CompressoIcon::new(ind_icon)
+                                    .size(ind_size)
                                     .color(muted)
                                     .rotate_rad(angle),
                             )
@@ -206,14 +231,14 @@ impl RenderOnce for Accordion {
                     )
                     .into_any_element()
             } else {
-                CompressoIcon::new(CompressoIconName::Chevron)
-                    .size(16.0)
+                CompressoIcon::new(ind_icon)
+                    .size(ind_size)
                     .color(muted)
                     .rotate_rad(to_rot)
                     .into_any_element()
             };
 
-            let header = div()
+            let mut header = div()
                 .id(ElementId::NamedChild(
                     Arc::new(self.id.clone()),
                     format!("acc-hdr-{idx}").into(),
@@ -224,8 +249,8 @@ impl RenderOnce for Accordion {
                 .flex_row()
                 .items_center()
                 .justify_between()
-                .gap(px(12.0))
-                .cursor_default()
+                .gap(px(10.0))
+                .cursor_pointer()
                 .on_click(move |_ev, _w, cx| {
                     st_toggle.update(cx, |s, cx| {
                         let currently_open =
@@ -255,11 +280,26 @@ impl RenderOnce for Accordion {
                         e.gen = e.gen.wrapping_add(1);
                         cx.notify();
                     });
-                })
-                .child(title_col)
-                .child(chevron_el);
+                });
+            if let Some(icon_name) = item.icon {
+                header = header.child(
+                    CompressoIcon::new(icon_name)
+                        .size(24.0)
+                        .color(fg),
+                );
+            }
+            let header = header.child(title_col).child(chevron_el);
 
-            let mut section = div().w_full().flex().flex_col().child(header);
+            let mut section = div().w_full().flex().flex_col();
+            if splitted {
+                section = section
+                    .rounded(px(12.0))
+                    .border_1()
+                    .border_color(tokens.border())
+                    .bg(tokens.surface())
+                    .px(px(12.0));
+            }
+            section = section.child(header);
 
             // Inner content block with invisible bounds canvas so we always know its exact natural height
             let h_measure = h_cell.clone();

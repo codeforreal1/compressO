@@ -291,7 +291,7 @@ impl CompressoApp {
     /// Lazily fetch one ImageInfo tab's data (sync core fns on the
     /// background executor).
     pub fn fetch_image_info_tab(&mut self, tab: &str, cx: &mut Context<Self>) {
-        let Some(media) = self.media.first().cloned() else {
+        let Some(media) = self.active_single_media().cloned() else {
             return;
         };
         let fetched = match tab {
@@ -343,7 +343,7 @@ impl CompressoApp {
                 let same = app
                     .info_path
                     .clone()
-                    .or_else(|| app.media.first().map(|m| m.path.clone()))
+                    .or_else(|| app.active_single_media().map(|m| m.path.clone()))
                     .map(|p| p.to_string_lossy() == path.as_str())
                     .unwrap_or(false);
                 if same {
@@ -397,7 +397,7 @@ impl CompressoApp {
         if self.image_config.crop.is_none() {
             self.image_config.crop = Some(CropFractions::full());
         }
-        let Some(media) = self.media.first().cloned() else {
+        let Some(media) = self.active_single_media().cloned() else {
             cx.notify();
             return;
         };
@@ -410,6 +410,12 @@ impl CompressoApp {
         let Some(still) = self.transform_still_path.clone() else {
             return;
         };
+        if self.transform_render_in_flight {
+            self.transform_render_dirty = true;
+            return;
+        }
+        self.transform_render_in_flight = true;
+        self.transform_render_dirty = false;
         self.transform_render_gen = self.transform_render_gen.wrapping_add(1);
         let gen = self.transform_render_gen;
         let filters = self.image_config.preview_filters();
@@ -418,6 +424,7 @@ impl CompressoApp {
             .unwrap_or_else(|| PathBuf::from("."));
         let out_path = cache.join(format!("img-render-{gen}.jpg"));
         let Ok(ffmpeg_path) = crate::core::tool_bundle::resolve_tool_path("ffmpeg") else {
+            self.transform_render_in_flight = false;
             self.transform_render_path = Some(still);
             return;
         };
@@ -447,9 +454,14 @@ impl CompressoApp {
                 })
                 .await;
             let _ = this.update(cx, |app, cx| {
-                if ok && app.transform_render_gen == gen && app.transform_edit_mode {
+                app.transform_render_in_flight = false;
+                if ok && app.transform_edit_mode {
                     app.transform_render_path = Some(out_path);
                     cx.notify();
+                }
+                if app.transform_render_dirty && app.transform_edit_mode {
+                    app.transform_render_dirty = false;
+                    app.render_image_transform_preview(cx);
                 }
             });
         })
@@ -472,7 +484,7 @@ impl CompressoApp {
     // -- Compression (core batch engine, 1-item image batch) --
 
     pub fn start_image_compression(&mut self, cx: &mut Context<Self>) {
-        let Some(media) = self.media.first().cloned() else {
+        let Some(media) = self.active_single_media().cloned() else {
             return;
         };
         let cfg = self.image_config.clone();
@@ -1029,7 +1041,9 @@ impl CompressoApp {
                     ),
             );
         }
-        if self.compression_output.is_none() && !editing {
+        if self.batch.selected_media_index.is_some() && !editing {
+            header_right = header_right.child(self.render_customize_batch_actions(cx));
+        } else if self.compression_output.is_none() && !editing {
             header_right = header_right.child(
                 Tooltip::new(
                     "img-add-more-tip",
@@ -1070,24 +1084,26 @@ impl CompressoApp {
                     .items_center()
                     .gap(px(if show_details { 8.0 } else { 4.0 }))
                     .min_w(px(0.0))
-                    .child(
-                        Tooltip::new(
-                            "img-exit-tip",
-                            "Close",
-                            Button::new("img-exit-btn")
-                                .variant(ButtonVariant::Light)
-                                .icon_only()
-                                .disabled(is_compressing)
-                                .start_content(
-                                    CompressoIcon::new(CompressoIconName::Cross)
-                                        .size(16.0)
-                                        .color(fg),
-                                )
-                                .on_click(cx.listener(|this, _ev, _w, cx| {
-                                    this.clear_selection(cx);
-                                })),
-                        ),
-                    )
+                    .when(self.batch.selected_media_index.is_none(), |d| {
+                        d.child(
+                            Tooltip::new(
+                                "img-exit-tip",
+                                "Close",
+                                Button::new("img-exit-btn")
+                                    .variant(ButtonVariant::Light)
+                                    .icon_only()
+                                    .disabled(is_compressing)
+                                    .start_content(
+                                        CompressoIcon::new(CompressoIconName::Cross)
+                                            .size(16.0)
+                                            .color(fg),
+                                    )
+                                    .on_click(cx.listener(|this, _ev, _w, cx| {
+                                        this.clear_selection(cx);
+                                    })),
+                            ),
+                        )
+                    })
                     .child(
                         Tooltip::new(
                             "img-filename-tip",
@@ -1894,7 +1910,7 @@ impl CompressoApp {
         layout.into_any_element()
     }
 
-    fn render_image_main_tab(
+    pub(crate) fn render_image_main_tab(
         &self,
         cfg: &ImageUiConfig,
         media: &ProbedMedia,
@@ -2001,7 +2017,7 @@ impl CompressoApp {
                         a_qual.update(cx, |this, cx| {
                             let out = this
                                 .image_config
-                                .resolved_extension(&this.media.first().map(|m| m.extension.clone()).unwrap_or_default());
+                                .resolved_extension(&this.active_single_media().map(|m| m.extension.clone()).unwrap_or_default());
                             let info = this.image_dr_info.as_ref().filter(|i| i.supported);
                             if !this.image_config.effective_lossless(info, &out) {
                                 this.image_config.quality =
@@ -2356,12 +2372,13 @@ impl CompressoApp {
                 );
         }
 
-        // Resolution + Transform (raster sources, non-SVG output).
+        let is_batch_ctx = self.media.len() > 1 && self.batch.selected_media_index.is_none();
+        // Resolution + Transform (raster sources, non-SVG output, single-image only).
         let raster_inputs = [
             "png", "jpg", "jpeg", "webp", "gif", "avif", "jxl", "heic", "heif", "bmp",
             "tiff", "tif",
         ];
-        if raster_inputs.contains(&media.extension.as_str()) && output_ext != "svg" {
+        if !is_batch_ctx && raster_inputs.contains(&media.extension.as_str()) && output_ext != "svg" {
             col = col.child(Divider::horizontal());
             col = col.child(self.render_image_dimensions_section(
                 cfg,
@@ -2957,7 +2974,7 @@ impl CompressoApp {
         )
     }
 
-    fn render_image_others_tab(
+    pub(crate) fn render_image_others_tab(
         &self,
         cfg: &ImageUiConfig,
         media: &ProbedMedia,
@@ -3006,7 +3023,9 @@ impl CompressoApp {
                     ),
             );
 
-        let show_watermark = output_ext != "svg"
+        let is_batch_ctx = self.media.len() > 1 && self.batch.selected_media_index.is_none();
+        let show_watermark = !is_batch_ctx
+            && output_ext != "svg"
             && !(media.extension == "svg" && cfg.extension == "same");
         if show_watermark {
             col = col
@@ -3349,20 +3368,14 @@ impl CompressoApp {
                 .value_text(straighten_text)
                 .on_change(move |v, _w, cx| {
                     a_straighten.update(cx, |this, cx| {
-                        let was_zero = this.image_config.straighten.abs() < 0.01;
-                        this.image_config.straighten = v.clamp(-45.0, 45.0);
-                        if was_zero && v.abs() >= 0.01 {
-                            let is_full = this
-                                .image_config
-                                .crop
-                                .map(|c| c.is_full())
-                                .unwrap_or(true);
-                            if is_full {
-                                if let Some(src) = this.source_dims() {
-                                    this.image_config.crop = Some(
-                                        this.image_config.inscribed_crop_fractions(src),
-                                    );
-                                }
+                        let clamped = v.clamp(-45.0, 45.0);
+                        this.image_config.straighten = clamped;
+                        if let Some(src) = this.source_dims() {
+                            if clamped.abs() >= 0.01 {
+                                this.image_config.crop =
+                                    Some(this.image_config.inscribed_crop_fractions(src));
+                            } else {
+                                this.image_config.crop = Some(CropFractions::full());
                             }
                         }
                         this.render_image_transform_preview(cx);

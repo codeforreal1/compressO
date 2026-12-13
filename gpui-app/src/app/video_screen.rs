@@ -657,24 +657,26 @@ impl CompressoApp {
                     .items_center()
                     .gap(px(if show_details { 8.0 } else { 4.0 }))
                     .min_w(px(0.0))
-                    .child(
-                        Tooltip::new(
-                            "vid-exit-tip",
-                            "Close",
-                            Button::new("vid-exit-btn")
-                                .variant(ButtonVariant::Light)
-                                .icon_only()
-                                .disabled(is_compressing)
-                                .start_content(
-                                    CompressoIcon::new(CompressoIconName::Cross)
-                                        .size(16.0)
-                                        .color(fg),
-                                )
-                                .on_click(cx.listener(|this, _ev, _w, cx| {
-                                    this.clear_selection(cx);
-                                })),
-                        ),
-                    )
+                    .when(self.batch.selected_media_index.is_none(), |d| {
+                        d.child(
+                            Tooltip::new(
+                                "vid-exit-tip",
+                                "Close",
+                                Button::new("vid-exit-btn")
+                                    .variant(ButtonVariant::Light)
+                                    .icon_only()
+                                    .disabled(is_compressing)
+                                    .start_content(
+                                        CompressoIcon::new(CompressoIconName::Cross)
+                                            .size(16.0)
+                                            .color(fg),
+                                    )
+                                    .on_click(cx.listener(|this, _ev, _w, cx| {
+                                        this.clear_selection(cx);
+                                    })),
+                            ),
+                        )
+                    })
                     .child(
                         Tooltip::new(
                             "vid-filename-tip",
@@ -694,7 +696,9 @@ impl CompressoApp {
                         )
                     .child(header_meta),
             )
-            .child(
+            .child(if self.batch.selected_media_index.is_some() {
+                self.render_customize_batch_actions(cx)
+            } else {
                 Tooltip::new(
                     "vid-add-more-tip",
                     t_or(
@@ -713,8 +717,9 @@ impl CompressoApp {
                         .on_click(cx.listener(|this, _ev, _w, cx| {
                             this.pick_media(cx);
                         })),
-                ),
-            );
+                )
+                .into_any_element()
+            });
 
         // Centered preview frame (aspect-fitted). After compression the
         // box refits to the probed output dimensions.
@@ -1277,8 +1282,11 @@ impl CompressoApp {
             }
             opts
         };
-        let inputs_disabled =
-            self.is_compressing || self.compression_output.is_some() || self.is_loading_media;
+        let is_batch_ctx = self.media.len() > 1 && self.batch.selected_media_index.is_none();
+        let inputs_disabled = self.is_compressing
+            || self.compression_output.is_some()
+            || (is_batch_ctx && self.batch.is_process_completed)
+            || self.is_loading_media;
         let can_revert = self.preset_diverged();
 
         let a_preset = app.clone();
@@ -2025,19 +2033,14 @@ impl CompressoApp {
                 .value_text(straighten_text)
                 .on_change(move |v, _w, cx| {
                     a_straighten.update(cx, |this, cx| {
-                        let was_zero = this.video_config.straighten.abs() < 0.01;
-                        this.video_config.straighten = v.clamp(-45.0, 45.0);
-                        if was_zero && v.abs() >= 0.01 {
-                            let is_full = this
-                                .video_config
-                                .crop
-                                .map(|c| c.is_full())
-                                .unwrap_or(true);
-                            if is_full {
-                                if let Some(src) = this.source_dims() {
-                                    this.video_config.crop =
-                                        Some(this.video_config.inscribed_crop_fractions(src));
-                                }
+                        let clamped = v.clamp(-45.0, 45.0);
+                        this.video_config.straighten = clamped;
+                        if let Some(src) = this.source_dims() {
+                            if clamped.abs() >= 0.01 {
+                                this.video_config.crop =
+                                    Some(this.video_config.inscribed_crop_fractions(src));
+                            } else {
+                                this.video_config.crop = Some(CropFractions::full());
                             }
                         }
                         this.render_transform_preview(cx);
@@ -2071,8 +2074,12 @@ impl CompressoApp {
         let fg = tokens.foreground();
         let muted = tokens.muted_foreground();
         let border = tokens.border();
-        let inputs_disabled =
-            self.is_compressing || self.compression_output.is_some() || self.is_loading_media;
+        let is_batch_ctx = self.media.len() > 1 && self.batch.selected_media_index.is_none();
+        let is_batch_audio = self.media.len() > 1 && self.batch.selected_media_index.is_none() && matches!(media.kind, crate::core::probe::MediaKind::Audio);
+        let inputs_disabled = self.is_compressing
+            || self.compression_output.is_some()
+            || (is_batch_ctx && self.batch.is_process_completed)
+            || self.is_loading_media;
         let a_mode = app.clone();
         let a_lossless = app.clone();
         let a_qual = app.clone();
@@ -2158,8 +2165,8 @@ impl CompressoApp {
                     .value_color(tokens.primary())
                     .on_change(move |v, _w, cx| {
                         a_qual.update(cx, |this, cx| {
-                            if !this.video_config.lossless {
-                                this.video_config.quality = v.round().clamp(0.0, 100.0) as u16;
+                            if !this.video_cfg_mut(is_batch_audio).lossless {
+                                this.video_cfg_mut(is_batch_audio).quality = v.round().clamp(0.0, 100.0) as u16;
                                 cx.notify();
                             }
                         });
@@ -2228,7 +2235,7 @@ impl CompressoApp {
                             .disabled(inputs_disabled)
                             .on_change(move |v, _w, cx| {
                                 a_lossless.update(cx, |this, cx| {
-                                    this.video_config.lossless = v;
+                                    this.video_cfg_mut(is_batch_audio).lossless = v;
                                     cx.notify();
                                 });
                             }),
@@ -2328,8 +2335,8 @@ impl CompressoApp {
             let app_raise = app.clone();
             cx.spawn(async move |this, cx| {
                 let _ = app_raise.update(cx, |this, cx| {
-                    if this.video_config.target_size_mb < minimum_size_mb {
-                        this.video_config.target_size_mb = minimum_size_mb;
+                    if this.video_cfg_mut(is_batch_audio).target_size_mb < minimum_size_mb {
+                        this.video_cfg_mut(is_batch_audio).target_size_mb = minimum_size_mb;
                     }
                     cx.notify();
                 });
@@ -2496,7 +2503,7 @@ impl CompressoApp {
                     )
                     .on_change(move |v, _w, cx| {
                         a_target.update(cx, |this, cx| {
-                            this.video_config.target_size_mb =
+                            this.video_cfg_mut(is_batch_audio).target_size_mb =
                                 (v * unit_scale * 10.0).round() / 10.0;
                             cx.notify();
                         });
@@ -2537,7 +2544,7 @@ impl CompressoApp {
                             .disabled(inputs_disabled)
                     .on_change(move |v, _w, cx| {
                         a_mode.update(cx, |this, cx| {
-                            this.video_config.mode = v.to_string();
+                            this.video_cfg_mut(is_batch_audio).mode = v.to_string();
                             cx.notify();
                         });
                     }),
@@ -2552,7 +2559,7 @@ impl CompressoApp {
         quality_card.into_any_element()
     }
 
-    fn render_video_main_tab(
+    pub(crate) fn render_video_main_tab(
         &self,
         cfg: &VideoUiConfig,
         media: &ProbedMedia,
@@ -2567,8 +2574,11 @@ impl CompressoApp {
         let border = tokens.border();
         // Tauri shouldDisableInput parity: nothing is editable while
         // compressing or after completion (until Reconfigure).
-        let inputs_disabled =
-            self.is_compressing || self.compression_output.is_some() || self.is_loading_media;
+        let is_batch_ctx = self.media.len() > 1 && self.batch.selected_media_index.is_none();
+        let inputs_disabled = self.is_compressing
+            || self.compression_output.is_some()
+            || (is_batch_ctx && self.batch.is_process_completed)
+            || self.is_loading_media;
         let dis_video = inputs_disabled || is_audio_out;
 
         let quality_card =
@@ -3308,7 +3318,7 @@ impl CompressoApp {
             .into_any_element(),
         );
 
-        let a_ext = app;
+        let a_ext = app.clone();
         let is_audio_file = matches!(media.kind, crate::core::probe::MediaKind::Audio);
         let has_no_audio_ext =
             media.audio_tracks.is_empty() && cfg.external_audio_tracks.is_empty();
@@ -3348,6 +3358,34 @@ impl CompressoApp {
             });
         });
 
+        let batch_res_el: Option<AnyElement> = if is_batch_ctx {
+            let a_bres = app.clone();
+            let res_options = vec![
+                SelectOption::new("original", t_or("dimensions.original", "Original")),
+                SelectOption::new("480p", "480p"),
+                SelectOption::new("720p", "720p"),
+                SelectOption::new("1080p", "1080p"),
+                SelectOption::new("2k", "2K"),
+                SelectOption::new("4k", "4K"),
+            ];
+            Some(
+                Select::new("batch-vid-resolution", res_options)
+                    .label(t_or("dimensions.resolutionLabel", "Resolution:"))
+                    .selected_value(self.batch.batch_video_resolution.clone())
+                    .disabled(inputs_disabled || is_audio_out)
+                    .on_change(move |val, _w, cx| {
+                        a_bres.update(cx, |this, cx| {
+                            this.batch.batch_video_resolution = val.to_string();
+                            this.batch.normalize_to_non_dirty(&this.media);
+                            cx.notify();
+                        });
+                    })
+                    .into_any_element(),
+            )
+        } else {
+            None
+        };
+
         div()
             .w_full()
             .flex()
@@ -3366,16 +3404,20 @@ impl CompressoApp {
                 )
             })
             .child(Divider::horizontal())
-            .child(div().w_full().opacity(video_only_opacity).child(res_section))
-            .child(Divider::horizontal())
-            .child(
-                div()
-                    .w_full()
-                    .opacity(video_only_opacity)
-                    .child(transform_section),
-            )
-            .child(Divider::horizontal())
-            .child(trim_section)
+            .child(div().w_full().opacity(video_only_opacity).child(
+                batch_res_el.unwrap_or(res_section),
+            ))
+            .when(!is_batch_ctx, |d| {
+                d.child(Divider::horizontal())
+                    .child(
+                        div()
+                            .w_full()
+                            .opacity(video_only_opacity)
+                            .child(transform_section),
+                    )
+                    .child(Divider::horizontal())
+                    .child(trim_section)
+            })
             .child(Divider::horizontal())
             .child(speed_section)
             .child(Divider::horizontal())
@@ -3391,6 +3433,7 @@ impl CompressoApp {
         tokens: &ThemeTokens,
         app: Entity<CompressoApp>,
         dis_audio: bool,
+        is_batch_audio: bool,
     ) -> AnyElement {
         let primary = tokens.primary();
         let a_v2 = app.clone();
@@ -3415,7 +3458,7 @@ impl CompressoApp {
                 .value_text(format!("{:.0}%", cfg.volume_pct))
                 .on_change(move |v, _w, cx| {
                     a_v2.update(cx, |this, cx| {
-                        this.video_config.volume_pct = v;
+                        this.video_cfg_mut(is_batch_audio).volume_pct = v;
                         cx.notify();
                     });
                 }),
@@ -3424,7 +3467,7 @@ impl CompressoApp {
         volume_block.into_any_element()
     }
 
-    fn render_video_audio_tab(
+    pub(crate) fn render_video_audio_tab(
         &self,
         cfg: &VideoUiConfig,
         media: &ProbedMedia,
@@ -3451,8 +3494,12 @@ impl CompressoApp {
         let muted = tokens.muted_foreground();
         let border = tokens.border();
         let primary = tokens.primary();
-        let inputs_disabled =
-            self.is_compressing || self.compression_output.is_some() || self.is_loading_media;
+        let is_batch_ctx = self.media.len() > 1 && self.batch.selected_media_index.is_none();
+        let is_batch_audio = self.media.len() > 1 && self.batch.selected_media_index.is_none() && matches!(media.kind, crate::core::probe::MediaKind::Audio);
+        let inputs_disabled = self.is_compressing
+            || self.compression_output.is_some()
+            || (is_batch_ctx && self.batch.is_process_completed)
+            || self.is_loading_media;
         // No audio streams: the audio controls have nothing to act on
         // (Tauri AudioVolume/AudioCodec/AudioChannels parity).
         let dis_audio =
@@ -3467,7 +3514,7 @@ impl CompressoApp {
         let a_at1 = app.clone();
         let a_at2 = app.clone();
 
-        let volume_block = self.render_volume_block(cfg, tokens, app.clone(), dis_audio);
+        let volume_block = self.render_volume_block(cfg, tokens, app.clone(), dis_audio, is_batch_audio);
 
         // Codec: Default + container-compatible codecs with
         // descriptions (Tauri AudioCodec parity), keeping GPUI's
@@ -3515,7 +3562,7 @@ impl CompressoApp {
             tokens,
             move |v, _w, cx| {
                 a_ac1.update(cx, |this, cx| {
-                    this.video_config.enable_audio_codec = v;
+                    this.video_cfg_mut(is_batch_audio).enable_audio_codec = v;
                     cx.notify();
                 });
             },
@@ -3524,7 +3571,7 @@ impl CompressoApp {
                 .disabled(dis_audio)
                 .on_change(move |v, _w, cx| {
                     a_ac2.update(cx, |this, cx| {
-                        this.video_config.audio_codec = v.to_string();
+                        this.video_cfg_mut(is_batch_audio).audio_codec = v.to_string();
                         cx.notify();
                     });
                 })
@@ -3555,9 +3602,9 @@ impl CompressoApp {
                     .disabled(dis_audio)
                     .on_change(move |v, _w, cx| {
                         a_ch2.update(cx, |this, cx| {
-                            this.video_config.audio_channels = 1;
-                            this.video_config.audio_mono_left = true;
-                            this.video_config.audio_mono_right = true;
+                            this.video_cfg_mut(is_batch_audio).audio_channels = 1;
+                            this.video_cfg_mut(is_batch_audio).audio_mono_left = true;
+                            this.video_cfg_mut(is_batch_audio).audio_mono_right = true;
                             let _ = v;
                             cx.notify();
                         });
@@ -3587,7 +3634,7 @@ impl CompressoApp {
                                         .disabled(dis_audio)
                                         .on_change(move |v, _w, cx| {
                                             a_ch_ml.update(cx, |this, cx| {
-                                                this.video_config.audio_mono_left = v;
+                                                this.video_cfg_mut(is_batch_audio).audio_mono_left = v;
                                                 cx.notify();
                                             });
                                         }),
@@ -3599,7 +3646,7 @@ impl CompressoApp {
                                         .disabled(dis_audio)
                                         .on_change(move |v, _w, cx| {
                                             a_ch_mr.update(cx, |this, cx| {
-                                                this.video_config.audio_mono_right = v;
+                                                this.video_cfg_mut(is_batch_audio).audio_mono_right = v;
                                                 cx.notify();
                                             });
                                         }),
@@ -3625,8 +3672,8 @@ impl CompressoApp {
                     .disabled(dis_audio)
                     .on_change(move |v, _w, cx| {
                         a_ch2.update(cx, |this, cx| {
-                            this.video_config.audio_channels = 2;
-                            this.video_config.audio_swap_channels = false;
+                            this.video_cfg_mut(is_batch_audio).audio_channels = 2;
+                            this.video_cfg_mut(is_batch_audio).audio_swap_channels = false;
                             let _ = v;
                             cx.notify();
                         });
@@ -3647,7 +3694,7 @@ impl CompressoApp {
                                 .disabled(dis_audio)
                                 .on_change(move |v, _w, cx| {
                                     a_ch_swap.update(cx, |this, cx| {
-                                        this.video_config.audio_swap_channels = v;
+                                        this.video_cfg_mut(is_batch_audio).audio_swap_channels = v;
                                         cx.notify();
                                     });
                                 }),
@@ -3674,9 +3721,9 @@ impl CompressoApp {
             tokens,
             move |v, _w, cx| {
                 a_ch1.update(cx, |this, cx| {
-                    this.video_config.enable_audio_channels = v;
-                    if v && this.video_config.audio_channels == 0 {
-                        this.video_config.audio_channels = 2;
+                    this.video_cfg_mut(is_batch_audio).enable_audio_channels = v;
+                    if v && this.video_cfg_mut(is_batch_audio).audio_channels == 0 {
+                        this.video_cfg_mut(is_batch_audio).audio_channels = 2;
                     }
                     cx.notify();
                 });
@@ -3694,7 +3741,7 @@ impl CompressoApp {
             tokens,
             move |v, _w, cx| {
                 a_br1.update(cx, |this, cx| {
-                    this.video_config.enable_audio_bitrate = v;
+                    this.video_cfg_mut(is_batch_audio).enable_audio_bitrate = v;
                     cx.notify();
                 });
             },
@@ -3714,7 +3761,7 @@ impl CompressoApp {
             .on_change(move |v, _w, cx| {
                 if let Ok(n) = v.parse::<u32>() {
                     a_br2.update(cx, |this, cx| {
-                        this.video_config.audio_bitrate_kbps = n;
+                        this.video_cfg_mut(is_batch_audio).audio_bitrate_kbps = n;
                         cx.notify();
                     });
                 }
@@ -3763,13 +3810,15 @@ impl CompressoApp {
                         .disabled(dis_audio || (is_selected && cfg.selected_audio_tracks.len() + cfg.external_audio_tracks.len() <= 1))
                         .on_change(move |v, _w, cx| {
                             a_track.update(cx, |this, cx| {
-                                let sel = &mut this.video_config.selected_audio_tracks;
+                                let vcfg = this.video_cfg_mut(is_batch_audio);
+                                let ext_len = vcfg.external_audio_tracks.len();
+                                let sel = &mut vcfg.selected_audio_tracks;
                                 if v {
                                     if !sel.contains(&i) {
                                         sel.push(i);
                                         sel.sort_unstable();
                                     }
-                                } else if sel.len() + this.video_config.external_audio_tracks.len() > 1 {
+                                } else if sel.len() + ext_len > 1 {
                                     sel.retain(|x| *x != i);
                                 }
                                 cx.notify();
@@ -3858,18 +3907,18 @@ impl CompressoApp {
                         .disabled(inputs_disabled)
                         .on_click(move |_ev, _w, cx| {
                             a_ext_remove.update(cx, |this, cx| {
-                                if i < this.video_config.external_audio_tracks.len() {
-                                    this.video_config.external_audio_tracks.remove(i);
+                                if i < this.video_cfg_mut(is_batch_audio).external_audio_tracks.len() {
+                                    this.video_cfg_mut(is_batch_audio).external_audio_tracks.remove(i);
                                 }
                                 // Removing the last added audio may leave no
                                 // selected track: keep the first own track.
-                                if this.video_config.external_audio_tracks.is_empty()
-                                    && this.video_config.enable_audio_tracks
-                                    && this.video_config.selected_audio_tracks.is_empty()
+                                if this.video_cfg_mut(is_batch_audio).external_audio_tracks.is_empty()
+                                    && this.video_cfg_mut(is_batch_audio).enable_audio_tracks
+                                    && this.video_cfg_mut(is_batch_audio).selected_audio_tracks.is_empty()
                                 {
-                                    if let Some(m) = this.media.first() {
+                                    if let Some(m) = this.active_single_media() {
                                         if !m.audio_tracks.is_empty() {
-                                            this.video_config.selected_audio_tracks = vec![0];
+                                            this.video_cfg_mut(is_batch_audio).selected_audio_tracks = vec![0];
                                         }
                                     }
                                 }
@@ -3925,8 +3974,8 @@ impl CompressoApp {
             tokens,
             move |v, _w, cx| {
                 a_at1.update(cx, |this, cx| {
-                    this.video_config.enable_audio_tracks = v;
-                    this.video_config.selected_audio_tracks = if v {
+                    this.video_cfg_mut(is_batch_audio).enable_audio_tracks = v;
+                    this.video_cfg_mut(is_batch_audio).selected_audio_tracks = if v {
                         this.media
                             .first()
                             .map(|m| (0..m.audio_tracks.len()).collect())
@@ -3953,13 +4002,14 @@ impl CompressoApp {
             .child(channels_section)
             .child(Divider::horizontal())
             .child(bitrate_section);
-        if include_tracks {
+        let is_batch_ctx = self.media.len() > 1 && self.batch.selected_media_index.is_none();
+        if include_tracks && !is_batch_ctx {
             col = col.child(Divider::horizontal()).child(tracks_section);
         }
         col.into_any_element()
     }
 
-    fn render_audio_file_tab(
+    pub(crate) fn render_audio_file_tab(
         &self,
         cfg: &VideoUiConfig,
         media: &ProbedMedia,
@@ -3971,8 +4021,12 @@ impl CompressoApp {
         // Tauri audio-file tab composition: AudioCompression, Trim,
         // Speed, Volume, Codec, Channels, Bitrate, Extension (no
         // Tracks section for audio files).
-        let inputs_disabled =
-            self.is_compressing || self.compression_output.is_some() || self.is_loading_media;
+        let is_batch_ctx = self.media.len() > 1 && self.batch.selected_media_index.is_none();
+        let is_batch_audio = self.media.len() > 1 && self.batch.selected_media_index.is_none();
+        let inputs_disabled = self.is_compressing
+            || self.compression_output.is_some()
+            || (is_batch_ctx && self.batch.is_process_completed)
+            || self.is_loading_media;
         let mut col = div()
             .w_full()
             .flex()
@@ -3993,7 +4047,7 @@ impl CompressoApp {
             let dis_audio = inputs_disabled
                 || (media.audio_tracks.is_empty() && cfg.external_audio_tracks.is_empty());
             col = col
-                .child(self.render_volume_block(cfg, tokens, app.clone(), dis_audio))
+                .child(self.render_volume_block(cfg, tokens, app.clone(), dis_audio, is_batch_audio))
                 .child(Divider::horizontal());
         }
         if media.duration_secs.is_some() {
@@ -4009,9 +4063,9 @@ impl CompressoApp {
                 tokens,
                 move |v, _w, cx| {
                     a_tm1.update(cx, |this, cx| {
-                        this.video_config.enable_trim = v;
-                        if v && this.video_config.trim_end_secs <= 0.0 {
-                            this.video_config.trim_end_secs = max_dur;
+                        this.video_cfg_mut(is_batch_audio).enable_trim = v;
+                        if v && this.video_cfg_mut(is_batch_audio).trim_end_secs <= 0.0 {
+                            this.video_cfg_mut(is_batch_audio).trim_end_secs = max_dur;
                         }
                         this.timeline_state.update(cx, |tl, cx| {
                             tl.show_trim_track = v;
@@ -4022,7 +4076,10 @@ impl CompressoApp {
                 },
                 div().w_full().into_any_element(),
             );
+        let is_batch_ctx = self.media.len() > 1 && self.batch.selected_media_index.is_none();
+        if !is_batch_ctx {
             col = col.child(trim_section).child(Divider::horizontal());
+        }
         }
         let a_sp1 = app.clone();
         let a_sp2 = app.clone();
@@ -4036,7 +4093,7 @@ impl CompressoApp {
             tokens,
             move |v, _w, cx| {
                 a_sp1.update(cx, |this, cx| {
-                    this.video_config.enable_speed = v;
+                    this.video_cfg_mut(is_batch_audio).enable_speed = v;
                     cx.notify();
                 });
             },
@@ -4064,7 +4121,7 @@ impl CompressoApp {
                 })
                 .on_change(move |v, _w, cx| {
                     a_sp2.update(cx, |this, cx| {
-                        this.video_config.speed = v;
+                        this.video_cfg_mut(is_batch_audio).speed = v;
                         cx.notify();
                     });
                 })
@@ -4095,7 +4152,7 @@ impl CompressoApp {
             .disabled(inputs_disabled)
             .on_change(move |v, _w, cx| {
                 a_ext.update(cx, |this, cx| {
-                    this.video_config.extension = v.to_string();
+                    this.video_cfg_mut(is_batch_audio).extension = v.to_string();
                     cx.notify();
                 });
             });
@@ -4271,7 +4328,7 @@ impl CompressoApp {
         frame.into_any_element()
     }
 
-    fn render_video_others_tab(
+    pub(crate) fn render_video_others_tab(
         &self,
         cfg: &VideoUiConfig,
         media: &ProbedMedia,
@@ -4283,8 +4340,11 @@ impl CompressoApp {
         let fg = tokens.foreground();
         let muted = tokens.muted_foreground();
         let border = tokens.border();
-        let inputs_disabled =
-            self.is_compressing || self.compression_output.is_some() || self.is_loading_media;
+        let is_batch_ctx = self.media.len() > 1 && self.batch.selected_media_index.is_none();
+        let inputs_disabled = self.is_compressing
+            || self.compression_output.is_some()
+            || (is_batch_ctx && self.batch.is_process_completed)
+            || self.is_loading_media;
         let is_audio_out = cfg.is_audio_output();
         let is_audio_file = matches!(
             media.kind,
@@ -4295,8 +4355,10 @@ impl CompressoApp {
         let output_container = cfg.resolved_extension(&media.extension);
         let (track_bg, track_border) = crate::ui::glass::glass_track(tokens.dark);
 
+        let is_batch_ctx = self.media.len() > 1 && self.batch.selected_media_index.is_none();
         let mut sections: Vec<AnyElement> = Vec::new();
         if !is_audio_file {
+            if !is_batch_ctx {
             // ---- Subtitles ----
             let subtitles_unsupported =
                 output_container == "avi" || output_container == "ts";
@@ -4639,6 +4701,7 @@ impl CompressoApp {
             );
             sections.push(Divider::horizontal().into_any_element());
 
+            }
             // ---- Clips ----
             let a_cl1 = app.clone();
             let a_cl_mode = app.clone();
@@ -4873,7 +4936,8 @@ impl CompressoApp {
             tokens,
             move |v, _w, cx| {
                 a_strip.update(cx, |this, cx| {
-                    this.video_config.keep_metadata = !v;
+                    let is_ba = is_audio_file && is_batch_ctx;
+                this.video_cfg_mut(is_ba).keep_metadata = !v;
                     cx.notify();
                 });
             },
@@ -4883,7 +4947,7 @@ impl CompressoApp {
 
         // Watermark (Tauri 5.0 parity): after Metadata, single-video
         // only (needs preview dimensions), faded for audio outputs.
-        if !is_audio_file && media.width.is_some() && media.height.is_some() {
+        if !is_audio_file && !is_batch_ctx && media.width.is_some() && media.height.is_some() {
             sections.push(Divider::horizontal().into_any_element());
             sections.push(
                 div()
@@ -4990,6 +5054,9 @@ impl CompressoApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        if self.batch.selected_media_index.is_some() {
+            return div().into_any_element();
+        }
         let fg = tokens.foreground();
         let muted = tokens.muted_foreground();
 
@@ -5181,7 +5248,7 @@ impl CompressoApp {
             .label("Process")
             .on_click(cx.listener(|this, _ev, _w, cx| {
                 if matches!(
-                    this.media.first().map(|m| m.kind),
+                    this.active_single_media().map(|m| m.kind),
                     Some(crate::core::probe::MediaKind::Image)
                 ) {
                     this.start_image_compression(cx);

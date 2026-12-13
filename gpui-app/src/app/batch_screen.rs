@@ -1,0 +1,2717 @@
+//! Native GPUI Batch Mode screen (mixed Video / Image / Audio batches).
+//!
+//! Matches Tauri 5.0 `PreviewBatchMedia.tsx`, `MediaConfig.tsx`,
+//! `output-settings/-index.tsx`, `CustomizeMediaOnBatchActions.tsx`,
+//! `PauseCompression.tsx`, and `StartCompression.tsx`.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use gpui_kit::prelude::FluentBuilder;
+use gpui_kit::{
+    div, px, AnimationExt, AnyElement, ClickEvent, Context, FontWeight, InteractiveElement,
+    IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, Window,
+};
+
+use super::image_ui_config::ImageUiConfig;
+use super::video_ui_config::VideoUiConfig;
+use super::CompressoApp;
+use crate::core::history::{append_history, HistoryEntry};
+use crate::core::paths::format_bytes;
+use crate::core::probe::{format_duration, MediaKind, ProbedMedia};
+use crate::core::settings::{load_domain_settings, SaveLocation};
+use crate::core::video_compress::{
+    available_output_path, move_output_file, render_output_stem, CompressionOutput,
+};
+use crate::i18n::t_or;
+use crate::ui::motion::{anim, NORMAL_MS, SMOOTH_MS};
+use crate::ui::progress::CircularProgressSize;
+use crate::ui::tokens::{rgb, rgba, ThemeTokens};
+use crate::ui::{
+    Accordion, AccordionItem, Button, ButtonColor, ButtonRadius, ButtonSize, ButtonVariant,
+    CircularProgress, CompressoIcon, CompressoIconName, Divider, Dropdown, DropdownItem, Image,
+    ImageFit, ImageRadius, Select, SelectOption, Spinner, SpinnerSize, TabItem, Tabs, Tooltip,
+    TooltipPlacement,
+};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum BatchFilterTab {
+    #[default]
+    All,
+    Videos,
+    Images,
+    Audio,
+}
+
+impl BatchFilterTab {
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::All => "all",
+            Self::Videos => "videos",
+            Self::Images => "images",
+            Self::Audio => "audio",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Self {
+        match key {
+            "videos" => Self::Videos,
+            "images" => Self::Images,
+            "audio" => Self::Audio,
+            _ => Self::All,
+        }
+    }
+
+    pub fn matches(self, kind: MediaKind) -> bool {
+        match self {
+            Self::All => true,
+            Self::Videos => kind == MediaKind::Video,
+            Self::Images => kind == MediaKind::Image,
+            Self::Audio => kind == MediaKind::Audio,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum BatchAccordionKey {
+    Video,
+    Image,
+    Audio,
+}
+
+/// Resolution presets for batch video compression (longer side in px).
+pub fn batch_resolution_px(key: &str) -> Option<u32> {
+    match key {
+        "480p" => Some(854),
+        "720p" => Some(1280),
+        "1080p" => Some(1920),
+        "2k" => Some(2560),
+        "4k" => Some(3840),
+        _ => None,
+    }
+}
+
+#[derive(Clone)]
+pub struct BatchItemState {
+    pub video_config: VideoUiConfig,
+    pub image_config: ImageUiConfig,
+    pub is_config_dirty: bool,
+    pub is_compressing: bool,
+    pub progress: f32,
+    pub target_size_round: Option<u32>,
+    pub is_completed: bool,
+    pub is_failed: bool,
+    pub output: Option<CompressionOutput>,
+    pub clips_count: usize,
+    pub missed_target_size: bool,
+}
+
+impl Default for BatchItemState {
+    fn default() -> Self {
+        Self {
+            video_config: VideoUiConfig::default(),
+            image_config: ImageUiConfig::default(),
+            is_config_dirty: false,
+            is_compressing: false,
+            progress: 0.0,
+            target_size_round: None,
+            is_completed: false,
+            is_failed: false,
+            output: None,
+            clips_count: 0,
+            missed_target_size: false,
+        }
+    }
+}
+
+pub struct BatchState {
+    pub active_tab: BatchFilterTab,
+    pub selected_media_index: Option<usize>,
+    pub items: HashMap<String, BatchItemState>,
+    pub common_video_config: VideoUiConfig,
+    pub common_audio_config: VideoUiConfig,
+    pub common_image_config: ImageUiConfig,
+    pub batch_video_resolution: String,
+    pub video_preset_id: String,
+    pub audio_preset_id: String,
+    pub image_preset_id: String,
+    pub video_tab: SharedString,
+    pub audio_tab: SharedString,
+    pub image_tab: SharedString,
+    pub expanded_accordion: Option<BatchAccordionKey>,
+    pub is_process_completed: bool,
+    pub is_paused: bool,
+    pub is_cancelled: bool,
+    pub is_saving_all: bool,
+    pub all_saved: bool,
+    pub last_saved_folder: Option<PathBuf>,
+    /// Generation counter bumped on Batch <-> Customize-One screen transitions.
+    pub view_transition_gen: u64,
+    /// Generation counter bumped when switching Media Filter tabs.
+    pub filter_transition_gen: u64,
+}
+
+impl Default for BatchState {
+    fn default() -> Self {
+        Self {
+            active_tab: BatchFilterTab::All,
+            selected_media_index: None,
+            items: HashMap::new(),
+            common_video_config: VideoUiConfig::default(),
+            common_audio_config: VideoUiConfig::default(),
+            common_image_config: ImageUiConfig::default(),
+            batch_video_resolution: "original".to_string(),
+            video_preset_id: "standard".to_string(),
+            audio_preset_id: "standard".to_string(),
+            image_preset_id: "standard".to_string(),
+            video_tab: SharedString::from("video"),
+            audio_tab: SharedString::from("audio"),
+            image_tab: SharedString::from("image"),
+            expanded_accordion: None,
+            is_process_completed: false,
+            is_paused: false,
+            is_cancelled: false,
+            is_saving_all: false,
+            all_saved: false,
+            last_saved_folder: None,
+            view_transition_gen: 0,
+            filter_transition_gen: 0,
+        }
+    }
+}
+
+impl BatchState {
+    pub fn reset(&mut self) {
+        *self = Self::default();
+    }
+
+    pub fn present_tabs(media: &[ProbedMedia]) -> Vec<BatchFilterTab> {
+        let mut tabs = Vec::new();
+        if media.iter().any(|m| m.kind == MediaKind::Video) {
+            tabs.push(BatchFilterTab::Videos);
+        }
+        if media.iter().any(|m| m.kind == MediaKind::Image) {
+            tabs.push(BatchFilterTab::Images);
+        }
+        if media.iter().any(|m| m.kind == MediaKind::Audio) {
+            tabs.push(BatchFilterTab::Audio);
+        }
+        tabs
+    }
+
+    /// Ensure every `ProbedMedia` has a `BatchItemState`, initialized from the
+    /// current common config for its kind. Removes orphaned entries.
+    pub fn sync_items(&mut self, media: &[ProbedMedia]) {
+        let valid_ids: std::collections::HashSet<&str> =
+            media.iter().map(|m| m.id.as_str()).collect();
+        self.items.retain(|id, _| valid_ids.contains(id.as_str()));
+
+        for m in media {
+            if !self.items.contains_key(&m.id) {
+                let mut item = BatchItemState::default();
+                match m.kind {
+                    MediaKind::Video => {
+                        item.video_config = self.common_video_config.clone();
+                        Self::apply_batch_resolution(
+                            &mut item.video_config,
+                            &self.batch_video_resolution,
+                            m,
+                        );
+                    }
+                    MediaKind::Audio => {
+                        item.video_config = self.common_audio_config.clone();
+                    }
+                    MediaKind::Image => {
+                        item.image_config = self.common_image_config.clone();
+                    }
+                }
+                self.items.insert(m.id.clone(), item);
+            }
+        }
+
+        let present = Self::present_tabs(media);
+        if self.active_tab != BatchFilterTab::All && !present.contains(&self.active_tab) {
+            self.active_tab = BatchFilterTab::All;
+        }
+    }
+
+    fn apply_batch_resolution(cfg: &mut VideoUiConfig, res_key: &str, m: &ProbedMedia) {
+        if let Some(longer) = batch_resolution_px(res_key) {
+            if let (Some(w), Some(h)) = (m.width, m.height) {
+                let (nw, nh) = scale_longer_side((w, h), longer);
+                cfg.enable_dimensions = true;
+                cfg.dimensions = Some((nw, nh));
+            }
+        } else {
+            cfg.enable_dimensions = false;
+            cfg.dimensions = None;
+        }
+    }
+
+    /// Propagate common batch configs to every non-customized (`!is_config_dirty`) item.
+    pub fn normalize_to_non_dirty(&mut self, media: &[ProbedMedia]) {
+        for m in media {
+            if let Some(item) = self.items.get_mut(&m.id) {
+                if item.is_config_dirty {
+                    continue;
+                }
+                match m.kind {
+                    MediaKind::Video => {
+                        item.video_config = self.common_video_config.clone();
+                        Self::apply_batch_resolution(
+                            &mut item.video_config,
+                            &self.batch_video_resolution,
+                            m,
+                        );
+                    }
+                    MediaKind::Audio => {
+                        item.video_config = self.common_audio_config.clone();
+                    }
+                    MediaKind::Image => {
+                        item.image_config = self.common_image_config.clone();
+                    }
+                }
+            }
+        }
+    }
+
+    pub fn filtered_indices(&self, media: &[ProbedMedia]) -> Vec<usize> {
+        media
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| self.active_tab.matches(m.kind))
+            .map(|(i, _)| i)
+            .collect()
+    }
+}
+
+fn grid_columns(viewport_w: f32) -> usize {
+    if viewport_w >= 1660.0 {
+        4
+    } else if viewport_w >= 1440.0 {
+        3
+    } else if viewport_w >= 768.0 {
+        2
+    } else {
+        1
+    }
+}
+
+/// Live batch progress/completion updates shared between Tokio event forwarder and GPUI poll loop.
+#[derive(Default)]
+struct LiveBatchUpdates {
+    progress: HashMap<String, f32>,
+    active: HashMap<String, bool>,
+    completed: HashMap<String, (bool, Option<CompressionOutput>, usize, bool)>,
+    rounds: HashMap<String, u32>,
+}
+
+impl CompressoApp {
+    /// Header buttons rendered on the single video/image screen when opened via
+    /// Customize-One from a batch (`Reset` + `Apply`, or `Close` after completion).
+    pub fn render_customize_batch_actions(&self, cx: &mut Context<Self>) -> AnyElement {
+        let completed = self.batch.is_process_completed;
+        let app_reset = cx.entity().clone();
+        let app_apply = cx.entity().clone();
+        div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(8.0))
+            .when(!completed, |d| {
+                d.child(
+                    Button::new("batch-customize-reset")
+                        .label(t_or("common.reset", "Reset"))
+                        .color(ButtonColor::Danger)
+                        .variant(ButtonVariant::Flat)
+                        .size(ButtonSize::Xs)
+                        .on_click(move |_ev, _w, cx| {
+                            app_reset.update(cx, |this, cx| this.reset_customize_media(cx));
+                        }),
+                )
+            })
+            .child(
+                Button::new("batch-customize-apply")
+                    .label(if completed {
+                        t_or("common.close", "Close")
+                    } else {
+                        t_or("common.apply", "Apply")
+                    })
+                    .variant(ButtonVariant::Flat)
+                    .size(ButtonSize::Xs)
+                    .on_click(move |_ev, _w, cx| {
+                        app_apply.update(cx, |this, cx| this.apply_customize_media(cx));
+                    }),
+            )
+            .into_any_element()
+    }
+
+    /// Sync the live `self.video_config` / `self.image_config` (used by the
+    /// reused single-mode settings panels) into `batch.common_*` and propagate
+    /// to non-dirty items.
+    fn sync_batch_common_from_live(&mut self) {
+        if self.batch.selected_media_index.is_some() {
+            return;
+        }
+        self.batch.common_video_config = self.video_config.clone();
+        self.batch.common_image_config = self.image_config.clone();
+        self.batch.normalize_to_non_dirty(&self.media);
+    }
+
+    /// Enter Customize-One mode for `media[index]` from the batch grid.
+    pub fn enter_customize_media(&mut self, index: usize, cx: &mut Context<Self>) {
+        let Some(media) = self.media.get(index).cloned() else {
+            return;
+        };
+        if self.is_compressing || self.is_loading_media {
+            return;
+        }
+        self.sync_batch_common_from_live();
+        self.batch.sync_items(&self.media);
+        if let Some(item) = self.batch.items.get(&media.id).cloned() {
+            if self.batch.is_process_completed && item.is_failed {
+                return;
+            }
+            // Set selected_media_index BEFORE setup_single_media_preview so
+            // sync_waveform_chunks / active_single_media() see this item!
+            self.batch.selected_media_index = Some(index);
+            self.batch.view_transition_gen = self.batch.view_transition_gen.wrapping_add(1);
+            match media.kind {
+                MediaKind::Video | MediaKind::Audio => {
+                    self.video_config = item.video_config.clone();
+                    self.compression_output = item.output.clone();
+                    self.setup_single_media_preview(&media, cx);
+                }
+                MediaKind::Image => {
+                    self.image_config = item.image_config.clone();
+                    self.compression_output = item.output.clone();
+                    self.reset_image_for_media(&media, cx);
+                    self.image_config = item.image_config.clone();
+                    self.compression_output = item.output.clone();
+                }
+            }
+        } else {
+            self.batch.selected_media_index = Some(index);
+        }
+        cx.notify();
+    }
+
+    fn setup_single_media_preview(&mut self, media: &ProbedMedia, cx: &mut Context<Self>) {
+        let dur = media.duration_secs.unwrap_or(10.0).max(0.1);
+        let trim_on = self.video_config.enable_trim;
+        if let Some(ref prev) = self.video_player {
+            prev.stop();
+        }
+        self.output_dims = None;
+        if media.kind == MediaKind::Video {
+            let play_path = self
+                .compression_output
+                .as_ref()
+                .map(|o| o.saved_path.clone().unwrap_or_else(|| o.temp_path.clone()))
+                .unwrap_or_else(|| media.path.clone());
+            let engine = crate::core::video_player::VideoPlayerEngine::new(
+                play_path,
+                media.width.unwrap_or(1280),
+                media.height.unwrap_or(720),
+                dur,
+                media.fps.unwrap_or(30.0),
+                media.audio_codec.is_some(),
+            );
+            self.source_player = Some(engine.clone());
+            self.video_player = Some(engine);
+            self.seek_video(0.0, cx);
+        } else if media.kind == MediaKind::Audio {
+            let play_path = self
+                .compression_output
+                .as_ref()
+                .map(|o| o.saved_path.clone().unwrap_or_else(|| o.temp_path.clone()))
+                .unwrap_or_else(|| media.path.clone());
+            let engine = crate::core::video_player::VideoPlayerEngine::audio_only(play_path, dur);
+            self.source_player = Some(engine.clone());
+            self.video_player = Some(engine);
+        }
+        let wf_stride =
+            crate::ui::timeline::model::waveform_chunk_secs(dur, media.size_bytes);
+        let saved_segs = self.video_config.trim_segments.clone();
+        self.timeline_state.update(cx, |tl, cx| {
+            *tl = crate::ui::TimelineModel::new(dur);
+            tl.show_trim_track = trim_on;
+            tl.has_audio = media.audio_codec.is_some();
+            tl.waveform_chunk_secs = wf_stride;
+            if !saved_segs.is_empty() {
+                tl.trim_segments = saved_segs
+                    .iter()
+                    .enumerate()
+                    .map(|(i, s)| crate::ui::timeline::model::TrimSegment {
+                        id: format!("seg-{}", i + 1),
+                        start: s.start.clamp(0.0, dur),
+                        end: s.end.clamp(0.0, dur),
+                    })
+                    .filter(|s| s.end > s.start)
+                    .collect();
+            }
+            cx.notify();
+        });
+        self.reset_info_state();
+        self.reset_waveform_state();
+        self.sync_waveform_chunks(cx);
+    }
+
+    /// Save changes from Customize-One back to the batch item and return to the batch grid.
+    pub fn apply_customize_media(&mut self, cx: &mut Context<Self>) {
+        let Some(idx) = self.batch.selected_media_index.take() else {
+            return;
+        };
+        if let Some(ref player) = self.video_player {
+            player.stop();
+        }
+        self.video_player = None;
+        self.source_player = None;
+        self.transform_edit_mode = false;
+        self.watermark_edit_mode = false;
+        self.image_compare = false;
+
+        if let Some(media) = self.media.get(idx).cloned() {
+            if !self.batch.is_process_completed {
+                let common_v = self.batch.common_video_config.clone();
+                let common_a = self.batch.common_audio_config.clone();
+                let common_i = self.batch.common_image_config.clone();
+                let batch_res = self.batch.batch_video_resolution.clone();
+                if let Some(item) = self.batch.items.get_mut(&media.id) {
+                    match media.kind {
+                        MediaKind::Video => {
+                            item.video_config = self.video_config.clone();
+                            let mut expected = common_v;
+                            BatchState::apply_batch_resolution(&mut expected, &batch_res, &media);
+                            item.is_config_dirty =
+                                format!("{:?}", item.video_config) != format!("{:?}", expected);
+                        }
+                        MediaKind::Audio => {
+                            item.video_config = self.video_config.clone();
+                            item.is_config_dirty =
+                                format!("{:?}", item.video_config) != format!("{:?}", common_a);
+                        }
+                        MediaKind::Image => {
+                            item.image_config = self.image_config.clone();
+                            item.is_config_dirty =
+                                format!("{:?}", item.image_config) != format!("{:?}", common_i);
+                        }
+                    }
+                }
+            }
+        }
+        self.video_config = self.batch.common_video_config.clone();
+        self.image_config = self.batch.common_image_config.clone();
+        self.compression_output = None;
+        self.batch.view_transition_gen = self.batch.view_transition_gen.wrapping_add(1);
+        cx.notify();
+    }
+
+    /// Reset the customized item back to the batch common config and return to the batch grid.
+    pub fn reset_customize_media(&mut self, cx: &mut Context<Self>) {
+        let Some(idx) = self.batch.selected_media_index.take() else {
+            return;
+        };
+        if let Some(ref player) = self.video_player {
+            player.stop();
+        }
+        self.video_player = None;
+        self.source_player = None;
+        self.transform_edit_mode = false;
+        self.watermark_edit_mode = false;
+
+        if let Some(media) = self.media.get(idx).cloned() {
+            let common_v = self.batch.common_video_config.clone();
+            let common_a = self.batch.common_audio_config.clone();
+            let common_i = self.batch.common_image_config.clone();
+            let batch_res = self.batch.batch_video_resolution.clone();
+            if let Some(item) = self.batch.items.get_mut(&media.id) {
+                match media.kind {
+                    MediaKind::Video => {
+                        item.video_config = common_v;
+                        BatchState::apply_batch_resolution(
+                            &mut item.video_config,
+                            &batch_res,
+                            &media,
+                        );
+                    }
+                    MediaKind::Audio => {
+                        item.video_config = common_a;
+                    }
+                    MediaKind::Image => {
+                        item.image_config = common_i;
+                    }
+                }
+                item.is_config_dirty = false;
+            }
+        }
+        self.video_config = self.batch.common_video_config.clone();
+        self.image_config = self.batch.common_image_config.clone();
+        self.compression_output = None;
+        self.batch.view_transition_gen = self.batch.view_transition_gen.wrapping_add(1);
+        cx.notify();
+    }
+
+    /// Remove a single media item from the batch; if 1 item remains, hand its
+    /// config/preview over to the single-media screen.
+    pub fn remove_batch_media(&mut self, index: usize, cx: &mut Context<Self>) {
+        if self.is_compressing || self.batch.is_process_completed || index >= self.media.len() {
+            return;
+        }
+        let removed = self.media.remove(index);
+        self.batch.items.remove(&removed.id);
+        self.batch.sync_items(&self.media);
+
+        if self.media.len() == 1 {
+            let last = self.media[0].clone();
+            if let Some(item) = self.batch.items.get(&last.id).cloned() {
+                match last.kind {
+                    MediaKind::Video | MediaKind::Audio => {
+                        self.video_config = item.video_config;
+                        self.setup_single_media_preview(&last, cx);
+                    }
+                    MediaKind::Image => {
+                        self.image_config = item.image_config.clone();
+                        self.reset_image_for_media(&last, cx);
+                        self.image_config = item.image_config;
+                    }
+                }
+            }
+            self.batch.selected_media_index = None;
+        }
+        cx.notify();
+    }
+
+    /// Exit batch mode back to Home Dropzone.
+    pub fn exit_batch_media(&mut self, cx: &mut Context<Self>) {
+        if self.is_compressing {
+            return;
+        }
+        if let Some(ref p) = self.video_player {
+            p.stop();
+        }
+        self.video_player = None;
+        self.source_player = None;
+        self.media.clear();
+        self.compression_output = None;
+        self.batch.reset();
+        cx.notify();
+    }
+
+    /// Reconfigure batch after completion (Redo button).
+    pub fn redo_batch_compression(&mut self, cx: &mut Context<Self>) {
+        if self.is_compressing {
+            return;
+        }
+        self.batch.is_process_completed = false;
+        self.batch.is_cancelled = false;
+        self.batch.is_paused = false;
+        self.batch.all_saved = false;
+        self.batch.is_saving_all = false;
+        self.batch.last_saved_folder = None;
+        for item in self.batch.items.values_mut() {
+            item.is_compressing = false;
+            item.progress = 0.0;
+            item.target_size_round = None;
+            item.is_completed = false;
+            item.is_failed = false;
+            item.output = None;
+            item.clips_count = 0;
+            item.missed_target_size = false;
+        }
+        cx.notify();
+    }
+
+    /// Toggle pause-after-current for an active batch compression.
+    pub fn toggle_batch_pause(&mut self, cx: &mut Context<Self>) {
+        if !self.is_compressing {
+            return;
+        }
+        if let Some(batch_id) = self.compression_batch_id.clone() {
+            self.batch.is_paused = !self.batch.is_paused;
+            crate::core::batch::set_batch_paused(batch_id, self.batch.is_paused);
+            cx.notify();
+        }
+    }
+
+    /// Start compressing every media item in the batch via `compress_media_batch`.
+    pub fn start_batch_compression(&mut self, cx: &mut Context<Self>) {
+        if self.is_compressing || self.media.len() < 2 {
+            return;
+        }
+        self.sync_batch_common_from_live();
+        self.batch.sync_items(&self.media);
+        self.batch.is_process_completed = false;
+        self.batch.is_cancelled = false;
+        self.batch.is_paused = false;
+        self.batch.all_saved = false;
+        self.batch.is_saving_all = false;
+        self.batch.last_saved_folder = None;
+        for item in self.batch.items.values_mut() {
+            item.is_compressing = false;
+            item.progress = 0.0;
+            item.target_size_round = None;
+            item.is_completed = false;
+            item.is_failed = false;
+            item.output = None;
+            item.clips_count = 0;
+            item.missed_target_size = false;
+        }
+
+        let batch_id = format!(
+            "batch-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis())
+                .unwrap_or(0)
+        );
+        self.is_compressing = true;
+        self.cancel_confirm_pending = false;
+        self.is_cancelling = false;
+        self.compression_batch_id = Some(batch_id.clone());
+
+        let domain = load_domain_settings();
+        let media_list = self.media.clone();
+        let item_map: HashMap<String, BatchItemState> = self.batch.items.clone();
+        let live = Arc::new(Mutex::new(LiveBatchUpdates::default()));
+
+        let mut eff_durs_ms: HashMap<String, f64> = HashMap::new();
+        for m in &media_list {
+            if matches!(m.kind, MediaKind::Video | MediaKind::Audio) {
+                let cfg = item_map
+                    .get(&m.id)
+                    .map(|it| &it.video_config)
+                    .cloned()
+                    .unwrap_or_default();
+                let mut d = m.duration_secs.unwrap_or(1.0).max(0.1);
+                if cfg.enable_speed && cfg.speed > 0.0 {
+                    d /= cfg.speed.clamp(0.25, 4.0);
+                }
+                eff_durs_ms.insert(m.id.clone(), (d * 1000.0).max(1.0));
+            }
+        }
+
+        let live_poll = live.clone();
+        cx.spawn(async move |this, cx| loop {
+            cx.background_executor()
+                .timer(Duration::from_millis(66))
+                .await;
+            let keep_going = this
+                .update(cx, |app, cx| {
+                    if !app.is_compressing {
+                        return false;
+                    }
+                    let mut dirty = false;
+                    if let Ok(mut guard) = live_poll.lock() {
+                        for (id, p) in guard.progress.drain() {
+                            if let Some(it) = app.batch.items.get_mut(&id) {
+                                it.is_compressing = true;
+                                it.progress = p;
+                                dirty = true;
+                            }
+                        }
+                        for (id, active) in guard.active.drain() {
+                            if let Some(it) = app.batch.items.get_mut(&id) {
+                                it.is_compressing = active;
+                                dirty = true;
+                            }
+                        }
+                        for (id, r) in guard.rounds.drain() {
+                            if let Some(it) = app.batch.items.get_mut(&id) {
+                                it.target_size_round = Some(r);
+                                dirty = true;
+                            }
+                        }
+                        for (id, (ok, out, clips, missed)) in guard.completed.drain() {
+                            if let Some(it) = app.batch.items.get_mut(&id) {
+                                it.is_compressing = false;
+                                it.is_completed = true;
+                                it.is_failed = !ok;
+                                it.progress = if ok { 100.0 } else { it.progress };
+                                it.output = out;
+                                it.clips_count = clips;
+                                it.missed_target_size = missed;
+                                dirty = true;
+                            }
+                        }
+                    }
+                    if dirty {
+                        cx.notify();
+                    }
+                    true
+                })
+                .unwrap_or(false);
+            if !keep_going {
+                break;
+            }
+        })
+        .detach();
+
+        let live_evt = live.clone();
+        cx.spawn(async move |this, cx| {
+            let app_handle = crate::core::host::AppHandle::new();
+            let mut rx = crate::core::host::subscribe_events();
+            let batch_id_fwd = batch_id.clone();
+            let eff_durs_fwd = eff_durs_ms.clone();
+            let live_fwd = live_evt.clone();
+
+            let forwarder = crate::core::host::spawn(async move {
+                while let Ok(evt) = rx.recv().await {
+                    let name = evt.name.as_str();
+                    if name
+                        == crate::core::domain::CustomEvents::BatchMediaCompressionProgress
+                            .as_ref()
+                    {
+                        if let Ok(bp) = serde_json::from_value::<
+                            crate::core::domain::BatchMediaCompressionProgress,
+                        >(evt.payload.clone())
+                        {
+                            if bp.batch_id != batch_id_fwd {
+                                continue;
+                            }
+                            if let Ok(mut g) = live_fwd.lock() {
+                                match bp.media_progress {
+                                    crate::core::domain::MediaCompressionProgress::Video(vp) => {
+                                        let dur_ms = eff_durs_fwd
+                                            .get(&vp.video_id)
+                                            .copied()
+                                            .unwrap_or(1000.0);
+                                        let pct = ((crate::core::queue_runner::parse_duration_ms(
+                                            &vp.current_duration,
+                                        ) / dur_ms)
+                                            .clamp(0.0, 1.0)
+                                            * 100.0) as f32;
+                                        g.progress.insert(vp.video_id, pct);
+                                    }
+                                    crate::core::domain::MediaCompressionProgress::Image(ip) => {
+                                        g.active.insert(ip.image_id, true);
+                                    }
+                                    _ => {}
+                                }
+                            }
+                        }
+                    } else if name
+                        == crate::core::domain::CustomEvents::BatchMediaIndividualCompressionCompletion
+                            .as_ref()
+                    {
+                        if let Ok(done) = serde_json::from_value::<
+                            crate::core::domain::BatchMediaIndividualCompressionResult,
+                        >(evt.payload.clone())
+                        {
+                            if done.batch_id != batch_id_fwd {
+                                continue;
+                            }
+                            if let Ok(mut g) = live_fwd.lock() {
+                                match done.result {
+                                    crate::core::domain::MediaCompressionResult::Video(vr) => {
+                                        let size = std::fs::metadata(&vr.file_path)
+                                            .map(|m| m.len())
+                                            .unwrap_or(0);
+                                        let ext = PathBuf::from(&vr.file_path)
+                                            .extension()
+                                            .and_then(|e| e.to_str())
+                                            .unwrap_or("mp4")
+                                            .to_string();
+                                        let clips = vr.clips.len();
+                                        let out = CompressionOutput {
+                                            temp_path: PathBuf::from(&vr.file_path),
+                                            output_size_bytes: size,
+                                            extension: ext,
+                                            saved_path: None,
+                                        };
+                                        g.completed
+                                            .insert(vr.video_id, (true, Some(out), clips, false));
+                                    }
+                                    crate::core::domain::MediaCompressionResult::Image(ir) => {
+                                        let size = std::fs::metadata(&ir.file_path)
+                                            .map(|m| m.len())
+                                            .unwrap_or(0);
+                                        let ext = PathBuf::from(&ir.file_path)
+                                            .extension()
+                                            .and_then(|e| e.to_str())
+                                            .unwrap_or("png")
+                                            .to_string();
+                                        let out = CompressionOutput {
+                                            temp_path: PathBuf::from(&ir.file_path),
+                                            output_size_bytes: size,
+                                            extension: ext,
+                                            saved_path: None,
+                                        };
+                                        g.completed
+                                            .insert(ir.image_id, (true, Some(out), 0, false));
+                                    }
+                                    _ => {}
+                                }
+                            }
+                        }
+                    } else if name == "target-size-retry" {
+                        if let (Some(id), Some(pass)) = (
+                            evt.payload.get("videoId").and_then(|v| v.as_str()),
+                            evt.payload.get("pass").and_then(|v| v.as_u64()),
+                        ) {
+                            if let Ok(mut g) = live_fwd.lock() {
+                                g.rounds.insert(id.to_string(), pass as u32);
+                            }
+                        }
+                    }
+                }
+            });
+
+            let (tx, rx_res) = tokio::sync::oneshot::channel();
+            let app2 = app_handle.clone();
+            let batch_id2 = batch_id.clone();
+            let media_bg = media_list.clone();
+            let items_bg = item_map.clone();
+            let dom_bg = domain.clone();
+
+            let _encode_task = crate::core::host::spawn(async move {
+                let mut configs = Vec::with_capacity(media_bg.len());
+                for m in &media_bg {
+                    let st = items_bg.get(&m.id).cloned().unwrap_or_default();
+                    match m.kind {
+                        MediaKind::Video | MediaKind::Audio => {
+                            let mut dc = st.video_config.to_domain_config(m, &dom_bg);
+                            let _ = st
+                                .video_config
+                                .plan_target_size(&app2, m, &dom_bg, &mut dc)
+                                .await;
+                            configs.push(crate::core::domain::MediaItemConfig {
+                                video_config: Some(dc),
+                                image_config: None,
+                                document_config: None,
+                            });
+                        }
+                        MediaKind::Image => {
+                            let dr = crate::core::image_dynamic_range::inspect(
+                                &m.path.to_string_lossy(),
+                            )
+                            .ok();
+                            let dc = st.image_config.to_domain_config(m, dr.as_ref());
+                            configs.push(crate::core::domain::MediaItemConfig {
+                                video_config: None,
+                                image_config: Some(dc),
+                                document_config: None,
+                            });
+                        }
+                    }
+                }
+                let res = crate::core::batch::compress_media_batch(app2, batch_id2, configs).await;
+                let _ = tx.send(res);
+            });
+
+            let res = rx_res
+                .await
+                .unwrap_or_else(|_| Err("Batch compression task ended unexpectedly".to_string()));
+            forwarder.abort();
+
+            let _ = this.update(cx, |app, cx| {
+                app.is_compressing = false;
+                app.is_cancelling = false;
+                app.cancel_confirm_pending = false;
+                app.compression_batch_id = None;
+                app.batch.is_paused = false;
+
+                match res {
+                    Ok(batch_result) => {
+                        app.batch.is_process_completed = true;
+                        let now_ms = std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .map(|d| d.as_millis() as i64)
+                            .unwrap_or(0);
+                        let mut any_unsaved = false;
+
+                        for m in &app.media {
+                            let Some(item) = app.batch.items.get_mut(&m.id) else {
+                                continue;
+                            };
+                            item.is_compressing = false;
+                            item.is_completed = true;
+                            match batch_result.results.get(&m.id) {
+                                Some(crate::core::domain::MediaCompressionResult::Video(vr)) => {
+                                    let size = std::fs::metadata(&vr.file_path)
+                                        .map(|meta| meta.len())
+                                        .unwrap_or(0);
+                                    let ext = PathBuf::from(&vr.file_path)
+                                        .extension()
+                                        .and_then(|e| e.to_str())
+                                        .unwrap_or("mp4")
+                                        .to_string();
+                                    let mut out = CompressionOutput {
+                                        temp_path: PathBuf::from(&vr.file_path),
+                                        output_size_bytes: size,
+                                        extension: ext,
+                                        saved_path: None,
+                                    };
+                                    let is_larger = out.output_size_bytes > m.size_bytes;
+                                    let should_auto_save = domain.save_location != SaveLocation::Ask
+                                        && (!is_larger || domain.save_larger_outputs);
+                                    if should_auto_save {
+                                        if let Some(saved) = save_single_batch_output(
+                                            m,
+                                            &out,
+                                            &domain,
+                                            &item.video_config.preset_name,
+                                            None,
+                                        ) {
+                                            app.batch.last_saved_folder =
+                                                saved.parent().map(PathBuf::from);
+                                            out.saved_path = Some(saved);
+                                        }
+                                    }
+                                    if out.saved_path.is_none() {
+                                        any_unsaved = true;
+                                    }
+                                    let entry = HistoryEntry {
+                                        id: format!("hist-{}-{now_ms}", m.id),
+                                        completed_at: now_ms,
+                                        media_type: if m.kind == MediaKind::Audio {
+                                            "audio".to_string()
+                                        } else {
+                                            "video".to_string()
+                                        },
+                                        source: "main".to_string(),
+                                        watch_folder_name: None,
+                                        group_id: None,
+                                        folder_name: None,
+                                        relative_dir: m.relative_dir.clone(),
+                                        original_path: m.path.to_string_lossy().to_string(),
+                                        original_size: Some(m.size_bytes),
+                                        output_path: out
+                                            .saved_path
+                                            .as_ref()
+                                            .map(|p| p.to_string_lossy().to_string()),
+                                        output_size: Some(out.output_size_bytes),
+                                        preset_name: Some(item.video_config.preset_name.clone()),
+                                        contract: None,
+                                    };
+                                    append_history(entry);
+                                    item.clips_count = vr.clips.len();
+                                    item.is_failed = false;
+                                    item.progress = 100.0;
+                                    item.output = Some(out);
+                                }
+                                Some(crate::core::domain::MediaCompressionResult::Image(ir)) => {
+                                    let size = std::fs::metadata(&ir.file_path)
+                                        .map(|meta| meta.len())
+                                        .unwrap_or(0);
+                                    let ext = PathBuf::from(&ir.file_path)
+                                        .extension()
+                                        .and_then(|e| e.to_str())
+                                        .unwrap_or("png")
+                                        .to_string();
+                                    let mut out = CompressionOutput {
+                                        temp_path: PathBuf::from(&ir.file_path),
+                                        output_size_bytes: size,
+                                        extension: ext,
+                                        saved_path: None,
+                                    };
+                                    let is_larger = out.output_size_bytes > m.size_bytes;
+                                    let should_auto_save = domain.save_location != SaveLocation::Ask
+                                        && (!is_larger || domain.save_larger_outputs);
+                                    if should_auto_save {
+                                        if let Some(saved) = save_single_batch_output(
+                                            m,
+                                            &out,
+                                            &domain,
+                                            &item.image_config.preset_name,
+                                            None,
+                                        ) {
+                                            app.batch.last_saved_folder =
+                                                saved.parent().map(PathBuf::from);
+                                            out.saved_path = Some(saved);
+                                        }
+                                    }
+                                    if out.saved_path.is_none() {
+                                        any_unsaved = true;
+                                    }
+                                    let entry = HistoryEntry {
+                                        id: format!("hist-{}-{now_ms}", m.id),
+                                        completed_at: now_ms,
+                                        media_type: "image".to_string(),
+                                        source: "main".to_string(),
+                                        watch_folder_name: None,
+                                        group_id: None,
+                                        folder_name: None,
+                                        relative_dir: m.relative_dir.clone(),
+                                        original_path: m.path.to_string_lossy().to_string(),
+                                        original_size: Some(m.size_bytes),
+                                        output_path: out
+                                            .saved_path
+                                            .as_ref()
+                                            .map(|p| p.to_string_lossy().to_string()),
+                                        output_size: Some(out.output_size_bytes),
+                                        preset_name: Some(item.image_config.preset_name.clone()),
+                                        contract: None,
+                                    };
+                                    append_history(entry);
+                                    item.is_failed = false;
+                                    item.progress = 100.0;
+                                    item.output = Some(out);
+                                }
+                                _ => {
+                                    item.is_failed = true;
+                                }
+                            }
+                        }
+
+                        app.batch.all_saved = !any_unsaved
+                            && app.batch.items.values().any(|it| it.output.is_some());
+                        if load_domain_settings().play_completion_sound {
+                            crate::sys::sound::play_completion_sound();
+                        }
+                    }
+                    Err(err) => {
+                        let cancelled = err.to_lowercase().contains("cancel");
+                        app.batch.is_cancelled = cancelled;
+                        for item in app.batch.items.values_mut() {
+                            item.is_compressing = false;
+                        }
+                        if app.batch.items.values().any(|it| it.output.is_some()) {
+                            app.batch.is_process_completed = true;
+                        } else if !cancelled {
+                            crate::ui::toast::error(cx, err);
+                        }
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    /// Manually save all unsaved batch outputs (when SaveLocation::Ask or larger output skipped).
+    pub fn save_all_batch_outputs(&mut self, cx: &mut Context<Self>) {
+        if self.batch.is_saving_all || self.batch.all_saved {
+            return;
+        }
+        let domain = load_domain_settings();
+        if domain.save_location == SaveLocation::Ask {
+            let prompt = cx.prompt_for_paths(gpui_kit::PathPromptOptions {
+                files: false,
+                directories: true,
+                multiple: false,
+                prompt: Some(t_or("save.chooseFolder", "Choose folder").into()),
+            });
+            cx.spawn(async move |this, cx| {
+                if let Ok(Ok(Some(paths))) = prompt.await {
+                    if let Some(dir) = paths.into_iter().next() {
+                        let _ = this.update(cx, |app, cx| {
+                            app.perform_batch_save(Some(dir), cx);
+                        });
+                    }
+                }
+            })
+            .detach();
+        } else {
+            self.perform_batch_save(None, cx);
+        }
+    }
+
+    fn perform_batch_save(&mut self, chosen_dir: Option<PathBuf>, cx: &mut Context<Self>) {
+        let domain = load_domain_settings();
+        self.batch.is_saving_all = true;
+        cx.notify();
+        let mut any_unsaved = false;
+        for m in &self.media {
+            let Some(item) = self.batch.items.get_mut(&m.id) else {
+                continue;
+            };
+            let Some(out) = item.output.as_mut() else {
+                continue;
+            };
+            if out.saved_path.is_some() {
+                continue;
+            }
+            let preset_name = match m.kind {
+                MediaKind::Image => item.image_config.preset_name.clone(),
+                _ => item.video_config.preset_name.clone(),
+            };
+            if let Some(saved) =
+                save_single_batch_output(m, out, &domain, &preset_name, chosen_dir.as_deref())
+            {
+                self.batch.last_saved_folder = saved.parent().map(PathBuf::from);
+                out.saved_path = Some(saved);
+            } else {
+                any_unsaved = true;
+            }
+        }
+        self.batch.is_saving_all = false;
+        self.batch.all_saved = !any_unsaved;
+        cx.notify();
+    }
+
+    /// Render the full Batch Mode screen (left card grid + right Batch Settings panel).
+    pub fn render_batch_screen(
+        &mut self,
+        tokens: &ThemeTokens,
+        viewport: (f32, f32),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        self.sync_batch_common_from_live();
+        self.batch.sync_items(&self.media);
+        let (vp_w, vp_h) = viewport;
+        let compact_panel = vp_w < 1050.0;
+        let panel_w = if compact_panel { 280.0 } else { 330.0 };
+        let cols = grid_columns(vp_w);
+        let thumb_h = if vp_h >= 992.0 { 220.0 } else { 180.0 };
+        let card_w = ((vp_w - panel_w - 88.0 - 16.0 * (cols.saturating_sub(1) as f32))
+            / cols.max(1) as f32)
+            .max(160.0);
+
+        let present_tabs = BatchState::present_tabs(&self.media);
+        let filtered_indices = self.batch.filtered_indices(&self.media);
+
+        let left_panel = self.render_batch_left_panel(
+            tokens,
+            &present_tabs,
+            &filtered_indices,
+            cols,
+            card_w,
+            thumb_h,
+            cx,
+        );
+        let right_panel =
+            self.render_batch_right_panel(tokens, &present_tabs, panel_w, window, cx);
+
+        let view_gen = self.batch.view_transition_gen;
+        div()
+            .w_full()
+            .flex_1()
+            .min_h(px(0.0))
+            .px(px(20.0))
+            .pt(px(44.0))
+            .pb(px(20.0))
+            .flex()
+            .flex_row()
+            .gap(px(16.0))
+            .child(left_panel)
+            .child(right_panel)
+            .with_animation(
+                SharedString::from(format!("batch-screen-in-{view_gen}")),
+                anim(NORMAL_MS),
+                |el, delta| el.opacity(delta).mt(px((1.0 - delta) * 8.0)),
+            )
+            .into_any_element()
+    }
+
+    fn render_batch_left_panel(
+        &self,
+        tokens: &ThemeTokens,
+        present_tabs: &[BatchFilterTab],
+        filtered_indices: &[usize],
+        cols: usize,
+        card_w: f32,
+        thumb_h: f32,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let app_ent = cx.entity().clone();
+        let show_exit = !self.is_compressing && !self.is_loading_media;
+        let show_filter_tabs = present_tabs.len() > 1;
+
+        let stagger_enabled = filtered_indices.len() <= 24;
+        let filter_gen = self.batch.filter_transition_gen;
+        let mut rows: Vec<AnyElement> = Vec::new();
+        for (row_idx, chunk) in filtered_indices.chunks(cols.max(1)).enumerate() {
+            let mut row = div().w_full().flex().flex_row().gap(px(16.0));
+            for (col_idx, &idx) in chunk.iter().enumerate() {
+                let card = self.render_batch_card(idx, card_w, thumb_h, tokens, cx);
+                if stagger_enabled {
+                    let order = (row_idx * cols + col_idx).min(12) as f32;
+                    let delay = (order * 0.035).min(0.42);
+                    let anim_card = div()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .child(card)
+                        .with_animation(
+                            SharedString::from(format!("batch-card-in-{filter_gen}-{idx}")),
+                            anim(SMOOTH_MS),
+                            move |el, delta| {
+                                let local = ((delta - delay) / (1.0 - delay)).clamp(0.0, 1.0);
+                                el.opacity(local).mt(px((1.0 - local) * 10.0))
+                            },
+                        );
+                    row = row.child(anim_card);
+                } else {
+                    row = row.child(card);
+                }
+            }
+            for _ in chunk.len()..cols {
+                row = row.child(div().flex_1().min_w(px(0.0)));
+            }
+            rows.push(row.into_any_element());
+        }
+
+        let footer = self.render_batch_footer(tokens, cx);
+
+        let left_card = div()
+            .w_full()
+            .h_full()
+            .rounded(px(14.0))
+            .border_1()
+            .border_color(tokens.border())
+            .bg(tokens.surface().opacity(0.6))
+            .flex()
+            .flex_col()
+            .px(px(16.0))
+            .pt(px(24.0))
+            .pb(px(14.0))
+            // Scrollable grid area
+            .child(
+                div()
+                    .id("batch-grid-scroll")
+                    .flex_1()
+                    .min_h(px(0.0))
+                    .overflow_y_scroll()
+                    .flex()
+                    .flex_col()
+                    .gap(px(16.0))
+                    .pb(px(12.0))
+                    .children(rows),
+            )
+            // Bottom Summary Footer
+            .child(footer);
+
+        // Outer wrapper so floating Filter Tabs and Exit button paint ABOVE
+        // the left_card border line (never cut through by the border).
+        div()
+            .relative()
+            .flex_1()
+            .min_w(px(0.0))
+            .h_full()
+            .child(left_card)
+            // Top-center floating Media Filter tabs (compact size, only when >1 kind)
+            .when(show_filter_tabs, |d| {
+                let mut tab_items = vec![TabItem::new("all", t_or("mediaConfig.all", "All"))];
+                for tab in present_tabs {
+                    let label = match tab {
+                        BatchFilterTab::Videos => t_or("batch.label_videos", "Videos"),
+                        BatchFilterTab::Images => t_or("batch.label_images", "Images"),
+                        BatchFilterTab::Audio => t_or("batch.label_audio", "Audio"),
+                        BatchFilterTab::All => continue,
+                    };
+                    tab_items.push(TabItem::new(tab.key(), label));
+                }
+                let a = app_ent.clone();
+                d.child(
+                    div()
+                        .absolute()
+                        .top(px(-14.0))
+                        .left(px(0.0))
+                        .right(px(0.0))
+                        .flex()
+                        .justify_center()
+                        .child(
+                            div()
+                                .rounded(px(12.0))
+                                .bg(tokens.surface())
+                                .child(
+                                    Tabs::new("batch-filter-tabs", tab_items)
+                                        .tab_height(20.0)
+                                        .font_size(11.0)
+                                        .selected_key(self.batch.active_tab.key())
+                                        .on_change(move |key, _w, cx| {
+                                            let next = BatchFilterTab::from_key(key.as_ref());
+                                            a.update(cx, |this, cx| {
+                                                if this.batch.active_tab != next {
+                                                    this.batch.active_tab = next;
+                                                    this.batch.filter_transition_gen =
+                                                        this.batch.filter_transition_gen.wrapping_add(1);
+                                                    cx.notify();
+                                                }
+                                            });
+                                        }),
+                                ),
+                        ),
+                )
+            })
+            // Top-left floating Exit button (opaque surface above the border line)
+            .when(show_exit, |d| {
+                let a = app_ent.clone();
+                d.child(
+                    div()
+                        .id("batch-exit-btn")
+                        .absolute()
+                        .left(px(14.0))
+                        .top(px(-14.0))
+                        .w(px(28.0))
+                        .h(px(28.0))
+                        .rounded_full()
+                        .bg(tokens.surface())
+                        .border_1()
+                        .border_color(tokens.border())
+                        .shadow_xs()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .cursor_pointer()
+                        .hover(|s| s.bg(tokens.default_light_hover_bg()))
+                        .on_click(move |_, _, cx| {
+                            a.update(cx, |this, cx| this.exit_batch_media(cx));
+                        })
+                        .child(
+                            CompressoIcon::new(CompressoIconName::Cross)
+                                .size(14.0)
+                                .color(tokens.muted_foreground()),
+                        ),
+                )
+            })
+            .into_any_element()
+    }
+
+    fn render_batch_card(
+        &self,
+        media_index: usize,
+        card_w: f32,
+        thumb_h: f32,
+        tokens: &ThemeTokens,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let Some(media) = self.media.get(media_index) else {
+            return div().into_any_element();
+        };
+        let item = self.batch.items.get(&media.id);
+        let is_dirty = item.is_some_and(|it| it.is_config_dirty);
+        let is_item_comp = self.is_compressing && item.is_some_and(|it| it.is_compressing);
+        let is_done = item.is_some_and(|it| it.is_completed);
+        let is_failed = item.is_some_and(|it| it.is_failed);
+        let progress = item.map(|it| it.progress).unwrap_or(0.0);
+        let round = item.and_then(|it| it.target_size_round);
+        let clips_count = item.map(|it| it.clips_count).unwrap_or(0);
+        let output = item.and_then(|it| it.output.as_ref());
+        let is_successful = is_done && !is_failed && output.is_some();
+
+        let app_ent = cx.entity().clone();
+        let primary = tokens.primary();
+        let border_col = if is_done && !is_failed {
+            primary
+        } else {
+            tokens.border()
+        };
+
+        let thumb_path: Option<PathBuf> = match media.kind {
+            MediaKind::Image => Some(media.path.clone()),
+            _ => media.thumbnail_path.clone(),
+        };
+
+        let thumb_el: AnyElement = if let Some(tp) = thumb_path {
+            let iw = media.width.unwrap_or(16).max(1) as f32;
+            let ih = media.height.unwrap_or(9).max(1) as f32;
+            let cover_scale = (card_w / iw).max(thumb_h / ih);
+            let draw_w = (iw * cover_scale).ceil();
+            let draw_h = (ih * cover_scale).ceil();
+            div()
+                .relative()
+                .w_full()
+                .h(px(thumb_h))
+                .overflow_hidden()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(
+                    Image::file(tp)
+                        .w(draw_w)
+                        .h(draw_h)
+                        .object_fit(ImageFit::Fill)
+                        .radius(ImageRadius::None),
+                )
+                .into_any_element()
+        } else {
+            div()
+                .w_full()
+                .h(px(thumb_h))
+                .bg(if tokens.dark {
+                    rgba(39, 39, 42, 0.8)
+                } else {
+                    rgba(228, 228, 231, 0.7)
+                })
+                .into_any_element()
+        };
+
+        let show_pre_actions =
+            !self.is_compressing && !self.batch.is_process_completed && !self.is_loading_media;
+        let show_waiting = self.is_compressing && !is_done && !is_item_comp;
+
+        let thumb_area = div()
+            .relative()
+            .w_full()
+            .h(px(thumb_h))
+            .overflow_hidden()
+            .child(thumb_el)
+            // Pre-compression top-right Remove (X) button & bottom-left Pencil button
+            .when(show_pre_actions, |d| {
+                let a_rm = app_ent.clone();
+                let a_ed = app_ent.clone();
+                d.child(
+                    div()
+                        .id(SharedString::from(format!("batch-rm-{media_index}")))
+                        .absolute()
+                        .top(px(8.0))
+                        .right(px(8.0))
+                        .w(px(32.0))
+                        .h(px(32.0))
+                        .rounded_full()
+                        .bg(rgba(39, 39, 42, 0.8))
+                        .hover(|s| s.bg(rgb(39, 39, 42)))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .cursor_pointer()
+                        .on_click(move |_, _, cx| {
+                            cx.stop_propagation();
+                            a_rm.update(cx, |this, cx| this.remove_batch_media(media_index, cx));
+                        })
+                        .child(
+                            CompressoIcon::new(CompressoIconName::Cross)
+                                .size(18.0)
+                                .color(rgb(255, 255, 255)),
+                        ),
+                )
+                .child(
+                    div()
+                        .id(SharedString::from(format!("batch-edit-{media_index}")))
+                        .absolute()
+                        .bottom(px(8.0))
+                        .left(px(8.0))
+                        .w(px(32.0))
+                        .h(px(32.0))
+                        .rounded_full()
+                        .bg(if is_dirty {
+                            primary
+                        } else {
+                            rgba(39, 39, 42, 0.8)
+                        })
+                        .hover(|s| s.bg(if is_dirty { primary } else { rgb(39, 39, 42) }))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .cursor_pointer()
+                        .on_click(move |_, _, cx| {
+                            cx.stop_propagation();
+                            a_ed.update(cx, |this, cx| {
+                                this.enter_customize_media(media_index, cx);
+                            });
+                        })
+                        .child(
+                            CompressoIcon::new(CompressoIconName::Pencil)
+                                .size(18.0)
+                                .color(rgb(255, 255, 255)),
+                        ),
+                )
+            })
+            // Completed top-left action pills: Copy, Compare, Show in folder
+            .when(is_successful, |d| {
+                let copy_path = output
+                    .map(|o| o.saved_path.clone().unwrap_or_else(|| o.temp_path.clone()))
+                    .unwrap_or_default();
+                let saved_path = output.and_then(|o| o.saved_path.clone());
+                let a_cmp = app_ent.clone();
+                d.child(
+                    div()
+                        .absolute()
+                        .top(px(8.0))
+                        .left(px(8.0))
+                        .flex()
+                        .flex_row()
+                        .gap(px(6.0))
+                        .child(
+                            Tooltip::new(
+                                SharedString::from(format!("batch-copy-tt-{media_index}")),
+                                t_or("batch.copyOutput", "Copy output"),
+                                div()
+                                    .id(SharedString::from(format!("batch-copy-{media_index}")))
+                                    .w(px(28.0))
+                                    .h(px(28.0))
+                                    .rounded_full()
+                                    .bg(rgb(255, 255, 255))
+                                    .shadow_sm()
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .cursor_pointer()
+                                    .on_click(move |_, _, cx| {
+                                        cx.stop_propagation();
+                                        let mut ext_paths = gpui_kit::ExternalPaths::default();
+                                        ext_paths.0.push(copy_path.clone());
+                                        cx.write_to_clipboard(gpui_kit::ClipboardItem {
+                                            entries: vec![gpui_kit::ClipboardEntry::ExternalPaths(
+                                                ext_paths,
+                                            )],
+                                        });
+                                        crate::ui::toast::success(
+                                            cx,
+                                            t_or("common.copied", "Copied to clipboard"),
+                                        );
+                                    })
+                                    .child(
+                                        CompressoIcon::new(CompressoIconName::Copy)
+                                            .size(16.0)
+                                            .color(primary),
+                                    ),
+                            )
+                            .placement(TooltipPlacement::Bottom),
+                        )
+                        .child(
+                            Tooltip::new(
+                                SharedString::from(format!("batch-cmp-tt-{media_index}")),
+                                t_or("batch.previewOutput", "Preview"),
+                                div()
+                                    .id(SharedString::from(format!("batch-cmp-{media_index}")))
+                                    .w(px(28.0))
+                                    .h(px(28.0))
+                                    .rounded_full()
+                                    .bg(rgb(255, 255, 255))
+                                    .shadow_sm()
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .cursor_pointer()
+                                    .on_click(move |_, _, cx| {
+                                        cx.stop_propagation();
+                                        a_cmp.update(cx, |this, cx| {
+                                            this.enter_customize_media(media_index, cx);
+                                        });
+                                    })
+                                    .child(
+                                        CompressoIcon::new(CompressoIconName::Compare)
+                                            .size(15.0)
+                                            .color(primary),
+                                    ),
+                            )
+                            .placement(TooltipPlacement::Bottom),
+                        )
+                        .when_some(saved_path, |row, sp| {
+                            row.child(
+                                Tooltip::new(
+                                    SharedString::from(format!("batch-dir-tt-{media_index}")),
+                                    t_or("common.showInFileManager", "Show in folder"),
+                                    div()
+                                        .id(SharedString::from(format!("batch-dir-{media_index}")))
+                                        .w(px(28.0))
+                                        .h(px(28.0))
+                                        .rounded_full()
+                                        .bg(rgb(255, 255, 255))
+                                        .shadow_sm()
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .cursor_pointer()
+                                        .on_click(move |_, _, cx| {
+                                            cx.stop_propagation();
+                                            let _ = crate::core::paths::reveal_in_file_manager(&sp);
+                                        })
+                                        .child(
+                                            CompressoIcon::new(CompressoIconName::FileExplorer)
+                                                .size(15.0)
+                                                .color(primary),
+                                        ),
+                                )
+                                .placement(TooltipPlacement::Bottom),
+                            )
+                        }),
+                )
+            })
+            // Compressing veil + CircularProgress (video/audio) or Spinner (image)
+            .when(is_item_comp, |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .bg(rgba(0, 0, 0, 0.7))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(if media.kind == MediaKind::Image {
+                            Spinner::new(SharedString::from(format!("batch-spin-{media_index}")))
+                                .size(SpinnerSize::Md)
+                                .into_any_element()
+                        } else {
+                            CircularProgress::new(SharedString::from(format!(
+                                "batch-cp-{media_index}"
+                            )))
+                            .value(progress)
+                            .size(CircularProgressSize::Lg)
+                            .stroke_width(2.5)
+                            .show_value_label(true)
+                            .into_any_element()
+                        }),
+                )
+                .when_some(round, |d, r| {
+                    d.child(
+                        div()
+                            .absolute()
+                            .bottom(px(8.0))
+                            .left(px(8.0))
+                            .rounded_full()
+                            .bg(rgba(0, 0, 0, 0.6))
+                            .px(px(8.0))
+                            .py(px(2.0))
+                            .text_size(px(11.0))
+                            .text_color(rgb(255, 255, 255))
+                            .child(format!("Round {r}")),
+                    )
+                })
+            })
+            // Queued waiting / paused pill
+            .when(show_waiting, |d| {
+                let paused = self.batch.is_paused;
+                d.child(
+                    div()
+                        .absolute()
+                        .bottom(px(8.0))
+                        .left(px(8.0))
+                        .rounded_full()
+                        .bg(rgba(0, 0, 0, 0.6))
+                        .px(px(8.0))
+                        .py(px(2.0))
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(4.0))
+                        .text_size(px(11.0))
+                        .text_color(rgb(255, 255, 255))
+                        .child(
+                            CompressoIcon::new(if paused {
+                                CompressoIconName::Pause
+                            } else {
+                                CompressoIconName::Clock
+                            })
+                            .size(11.0)
+                            .color(rgb(255, 255, 255)),
+                        )
+                        .child(if paused {
+                            t_or("batch.paused", "Paused")
+                        } else {
+                            t_or("queue.status.waiting", "Waiting")
+                        }),
+                )
+            })
+            // Clips count pill
+            .when(clips_count > 1, |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .bottom(px(8.0))
+                        .left(px(8.0))
+                        .rounded_full()
+                        .bg(rgba(0, 0, 0, 0.6))
+                        .px(px(8.0))
+                        .py(px(2.0))
+                        .text_size(px(11.0))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(rgb(255, 255, 255))
+                        .child(format!("{clips_count} clips")),
+                )
+            });
+
+        // Bottom 55px stats row
+        let stats_row: AnyElement = if is_successful {
+            let out_bytes = output.map(|o| o.output_size_bytes).unwrap_or(0);
+            let pct = if media.size_bytes > 0 && out_bytes < media.size_bytes {
+                ((media.size_bytes - out_bytes) as f64 * 100.0) / media.size_bytes as f64
+            } else {
+                0.0
+            };
+            div()
+                .w_full()
+                .h(px(55.0))
+                .flex()
+                .flex_row()
+                .items_center()
+                .justify_center()
+                .gap(px(8.0))
+                .child(
+                    div()
+                        .text_size(px(13.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(tokens.foreground())
+                        .child(format_bytes(media.size_bytes)),
+                )
+                .child(
+                    div()
+                        .text_size(px(14.0))
+                        .text_color(tokens.foreground())
+                        .child("→"),
+                )
+                .child(
+                    div()
+                        .text_size(px(13.0))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(primary)
+                        .child(format_bytes(out_bytes)),
+                )
+                .when(pct > 0.0, |d| {
+                    d.child(div().w(px(1.0)).h(px(16.0)).bg(tokens.border()))
+                        .child(
+                            div()
+                                .text_size(px(12.0))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(primary)
+                                .child(format!("{pct:.2}% smaller")),
+                        )
+                })
+                .into_any_element()
+        } else if is_done && is_failed {
+            div()
+                .w_full()
+                .h(px(55.0))
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_size(px(12.0))
+                .text_color(tokens.danger())
+                .child(t_or("batch.failed", "Compression failed"))
+                .into_any_element()
+        } else {
+            let mut cols_el: Vec<AnyElement> = Vec::new();
+            cols_el.push(stat_col(
+                t_or("mediaInfo.inputSize", "Input Size"),
+                format_bytes(media.size_bytes),
+                tokens,
+            ));
+            cols_el.push(stat_col(
+                t_or("mediaInfo.extension", "Extension"),
+                media.extension.clone(),
+                tokens,
+            ));
+            if matches!(media.kind, MediaKind::Video | MediaKind::Audio) {
+                if let Some(dur) = media.duration_secs {
+                    cols_el.push(stat_col(
+                        t_or("mediaInfo.duration", "Duration"),
+                        format_duration(dur),
+                        tokens,
+                    ));
+                }
+            }
+            if matches!(media.kind, MediaKind::Video | MediaKind::Image) {
+                if let (Some(w), Some(h)) = (media.width, media.height) {
+                    cols_el.push(stat_col(
+                        t_or("mediaInfo.dimensions", "Dimensions"),
+                        format!("{w} x {h}"),
+                        tokens,
+                    ));
+                }
+            }
+            let mut row = div()
+                .w_full()
+                .h(px(55.0))
+                .flex()
+                .flex_row()
+                .items_center()
+                .overflow_hidden();
+            if media.kind == MediaKind::Video {
+                row = row.justify_between().gap(px(8.0));
+            } else {
+                row = row.gap(px(16.0));
+            }
+            for (i, c) in cols_el.into_iter().enumerate() {
+                if i > 0 {
+                    row = row.child(div().w(px(1.0)).h(px(26.0)).bg(tokens.border()));
+                }
+                row = row.child(c);
+            }
+            row.into_any_element()
+        };
+
+        let kind_icon = match media.kind {
+            MediaKind::Video => CompressoIconName::Video,
+            MediaKind::Image => CompressoIconName::Image,
+            MediaKind::Audio => CompressoIconName::Music,
+        };
+        let a_dbl = app_ent.clone();
+        div()
+            .id(SharedString::from(format!("batch-card-{media_index}")))
+            .flex_1()
+            .min_w(px(0.0))
+            .rounded(px(12.0))
+            .border_1()
+            .border_color(border_col)
+            .bg(tokens.surface())
+            .shadow_sm()
+            .overflow_hidden()
+            .cursor_pointer()
+            .on_click(move |ev: &ClickEvent, _, cx| {
+                if ev.click_count() == 2 {
+                    a_dbl.update(cx, |this, cx| this.enter_customize_media(media_index, cx));
+                }
+            })
+            .child(thumb_area)
+            .child(
+                div()
+                    .px(px(12.0))
+                    .py(px(8.0))
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .w_full()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap(px(8.0))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w(px(0.0))
+                                    .text_size(px(13.0))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(tokens.foreground())
+                                    .overflow_hidden()
+                                    .whitespace_nowrap()
+                                    .text_ellipsis()
+                                    .child(media.file_name.clone()),
+                            )
+                            .child(
+                                div().flex_shrink_0().child(
+                                    CompressoIcon::new(kind_icon)
+                                        .size(16.0)
+                                        .color(tokens.muted_foreground()),
+                                ),
+                            ),
+                    )
+                    .child(div().mt(px(8.0)).child(Divider::horizontal()))
+                    .child(stats_row),
+            )
+            .into_any_element()
+    }
+
+    fn render_batch_footer(&self, tokens: &ThemeTokens, cx: &mut Context<Self>) -> AnyElement {
+        let total = self.media.len();
+        let total_input: u64 = self.media.iter().map(|m| m.size_bytes).sum();
+        let completed = self
+            .batch
+            .items
+            .values()
+            .filter(|it| it.is_completed)
+            .count();
+        let total_output: u64 = self
+            .batch
+            .items
+            .values()
+            .filter_map(|it| it.output.as_ref().map(|o| o.output_size_bytes))
+            .sum();
+        let saved_bytes: u64 = self
+            .media
+            .iter()
+            .filter_map(|m| {
+                self.batch
+                    .items
+                    .get(&m.id)
+                    .and_then(|it| it.output.as_ref())
+                    .map(|o| m.size_bytes.saturating_sub(o.output_size_bytes))
+            })
+            .sum();
+        let saved_pct = if total_input > 0 {
+            (saved_bytes as f64 * 100.0) / total_input as f64
+        } else {
+            0.0
+        };
+        let overall_pct = if total > 0 {
+            let sum: f32 = self
+                .media
+                .iter()
+                .map(|m| {
+                    self.batch
+                        .items
+                        .get(&m.id)
+                        .map(|it| if it.is_completed { 100.0 } else { it.progress })
+                        .unwrap_or(0.0)
+                })
+                .sum();
+            sum / total as f32
+        } else {
+            0.0
+        };
+
+        let app_ent = cx.entity().clone();
+
+        let mut footer = div()
+            .w_full()
+            .pt(px(10.0))
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_center()
+            .gap(px(20.0));
+
+        if self.is_compressing {
+            footer = footer
+                .child(footer_stat(
+                    t_or("batch.completed", "Completed"),
+                    format!("{completed}/{total}"),
+                    tokens.foreground(),
+                    tokens,
+                ))
+                .child(div().w(px(1.0)).h(px(28.0)).bg(tokens.border()))
+                .child(footer_stat(
+                    t_or("batch.sizeSaved", "Size Saved"),
+                    format_bytes(saved_bytes),
+                    tokens.primary(),
+                    tokens,
+                ))
+                .child(div().w(px(1.0)).h(px(28.0)).bg(tokens.border()))
+                .child(
+                    CircularProgress::new("batch-footer-progress")
+                        .value(overall_pct)
+                        .size(CircularProgressSize::Md)
+                        .stroke_width(3.0)
+                        .show_value_label(true),
+                );
+        } else if self.batch.is_process_completed {
+            footer = footer
+                .child(footer_stat(
+                    t_or("batch.media", "Media"),
+                    total.to_string(),
+                    tokens.foreground(),
+                    tokens,
+                ))
+                .child(div().w(px(1.0)).h(px(28.0)).bg(tokens.border()))
+                .child(footer_stat(
+                    t_or("mediaInfo.inputSize", "Input Size"),
+                    format_bytes(total_input),
+                    tokens.foreground(),
+                    tokens,
+                ))
+                .child(div().w(px(1.0)).h(px(28.0)).bg(tokens.border()))
+                .child(footer_stat(
+                    t_or("mediaInfo.outputSize", "Output Size"),
+                    format_bytes(total_output),
+                    tokens.foreground(),
+                    tokens,
+                ))
+                .child(div().w(px(1.0)).h(px(28.0)).bg(tokens.border()))
+                .child(footer_stat(
+                    t_or("batch.sizeSaved", "Size Saved"),
+                    format!("{} ({:.2}%)", format_bytes(saved_bytes), saved_pct),
+                    tokens.primary(),
+                    tokens,
+                ));
+        } else {
+            footer = footer
+                .child(footer_stat(
+                    t_or("batch.media", "Media"),
+                    total.to_string(),
+                    tokens.foreground(),
+                    tokens,
+                ))
+                .child(div().w(px(1.0)).h(px(28.0)).bg(tokens.border()))
+                .child(footer_stat(
+                    t_or("mediaInfo.inputSize", "Input Size"),
+                    format_bytes(total_input),
+                    tokens.foreground(),
+                    tokens,
+                ))
+                .child(div().w(px(1.0)).h(px(28.0)).bg(tokens.border()))
+                .child(
+                    Button::new("batch-add-more")
+                        .label(t_or("batch.addMore", "Add more"))
+                        .variant(ButtonVariant::Flat)
+                        .size(ButtonSize::Sm)
+                        .start_content(
+                            CompressoIcon::new(CompressoIconName::AddMedia)
+                                .size(14.0)
+                                .color(tokens.foreground()),
+                        )
+                        .on_click(move |_ev, _w, cx| {
+                            app_ent.update(cx, |this, cx| this.pick_media(cx));
+                        }),
+                );
+        }
+
+        footer.into_any_element()
+    }
+
+    fn render_batch_right_panel(
+        &mut self,
+        tokens: &ThemeTokens,
+        present_tabs: &[BatchFilterTab],
+        panel_w: f32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let app_ent = cx.entity().clone();
+        let disabled =
+            self.is_compressing || self.batch.is_process_completed || self.is_loading_media;
+
+        let mut sections: Vec<(BatchAccordionKey, &'static str, &'static str, CompressoIconName)> =
+            Vec::new();
+        let tab = self.batch.active_tab;
+        if (tab == BatchFilterTab::All || tab == BatchFilterTab::Videos)
+            && present_tabs.contains(&BatchFilterTab::Videos)
+        {
+            sections.push((
+                BatchAccordionKey::Video,
+                "video",
+                t_or("outputSettings.video", "Video Settings"),
+                CompressoIconName::Video,
+            ));
+        }
+        if (tab == BatchFilterTab::All || tab == BatchFilterTab::Images)
+            && present_tabs.contains(&BatchFilterTab::Images)
+        {
+            sections.push((
+                BatchAccordionKey::Image,
+                "image",
+                t_or("outputSettings.image", "Image Settings"),
+                CompressoIconName::Image,
+            ));
+        }
+        if (tab == BatchFilterTab::All || tab == BatchFilterTab::Audio)
+            && present_tabs.contains(&BatchFilterTab::Audio)
+        {
+            sections.push((
+                BatchAccordionKey::Audio,
+                "audio",
+                t_or("outputSettings.audio", "Audio Settings"),
+                CompressoIconName::Music,
+            ));
+        }
+
+        let body_el: AnyElement = if sections.len() == 1 {
+            let key = sections[0].0;
+            self.render_batch_section_body(key, disabled, tokens, window, cx)
+        } else {
+            let mut acc = Accordion::new("batch-settings-accordion").splitted(true);
+            for (key, str_key, title, icon) in sections {
+                let body = self.render_batch_section_body(key, disabled, tokens, window, cx);
+                acc = acc.item(AccordionItem::new(str_key, title, body).icon(icon));
+            }
+            acc.into_any_element()
+        };
+
+        // Bottom CTA area
+        let cta_bar: AnyElement = if self.is_compressing {
+            let a_pause = app_ent.clone();
+            let a_cancel = app_ent.clone();
+            let paused = self.batch.is_paused;
+            let confirm_cancel = self.cancel_confirm_pending;
+            div()
+                .w_full()
+                .flex()
+                .flex_col()
+                .gap(px(8.0))
+                .child(
+                    Button::new("batch-pause-btn")
+                        .label(if paused {
+                            t_or("batch.resume", "Resume")
+                        } else {
+                            t_or("batch.pauseAfterCurrent", "Pause after current")
+                        })
+                        .variant(ButtonVariant::Flat)
+                        .size(ButtonSize::Md)
+                        .full_width()
+                        .on_click(move |_ev, _w, cx| {
+                            a_pause.update(cx, |this, cx| this.toggle_batch_pause(cx));
+                        }),
+                )
+                .child(
+                    Button::new("batch-cancel-btn")
+                        .label(if confirm_cancel {
+                            t_or("compression.confirmCancel", "Confirm Cancel")
+                        } else {
+                            t_or("common.cancel", "Cancel")
+                        })
+                        .color(ButtonColor::Danger)
+                        .variant(if confirm_cancel {
+                            ButtonVariant::Solid
+                        } else {
+                            ButtonVariant::Flat
+                        })
+                        .size(ButtonSize::Md)
+                        .full_width()
+                        .on_click(move |_ev, _w, cx| {
+                            a_cancel.update(cx, |this, cx| {
+                                if this.is_cancelling {
+                                    return;
+                                }
+                                if !this.cancel_confirm_pending {
+                                    this.set_cancel_confirm(true, cx);
+                                } else {
+                                    this.confirm_cancel_compression(cx);
+                                }
+                            });
+                        }),
+                )
+                .into_any_element()
+        } else if self.batch.is_process_completed {
+            let a_save = app_ent.clone();
+            let folder = self.batch.last_saved_folder.clone();
+            let save_label: SharedString = if self.batch.is_saving_all {
+                t_or("save.saving", "Saving...").into()
+            } else if self.batch.all_saved {
+                format!("{} ✓", t_or("save.saved", "Saved")).into()
+            } else {
+                t_or("save.saveMedia", "Save Media").into()
+            };
+            div()
+                .w_full()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(8.0))
+                .child(
+                    div().flex_1().child(
+                        Button::new("batch-save-btn")
+                            .label(save_label)
+                            .color(ButtonColor::Primary)
+                            .variant(ButtonVariant::Solid)
+                            .size(ButtonSize::Md)
+                            .full_width()
+                            .disabled(self.batch.all_saved || self.batch.is_saving_all)
+                            .on_click(move |_ev, _w, cx| {
+                                a_save.update(cx, |this, cx| this.save_all_batch_outputs(cx));
+                            }),
+                    ),
+                )
+                .when_some(folder, |d, dir| {
+                    d.child(
+                        div()
+                            .id("batch-open-saved-folder")
+                            .w(px(40.0))
+                            .h(px(40.0))
+                            .rounded(px(10.0))
+                            .border_1()
+                            .border_color(tokens.border())
+                            .bg(tokens.surface())
+                            .hover(|s| s.bg(tokens.default_light_hover_bg()))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .cursor_pointer()
+                            .on_click(move |_, _, _| {
+                                let _ = crate::core::paths::reveal_in_file_manager(&dir);
+                            })
+                            .child(
+                                CompressoIcon::new(CompressoIconName::FileExplorer)
+                                    .size(18.0)
+                                    .color(tokens.primary()),
+                            ),
+                    )
+                })
+                .into_any_element()
+        } else {
+            let a_go = app_ent.clone();
+            Button::new("batch-process-btn")
+                .label(t_or("compression.process", "Process"))
+                .color(ButtonColor::Primary)
+                .variant(ButtonVariant::Solid)
+                .size(ButtonSize::Md)
+                .full_width()
+                .on_click(move |_ev, _w, cx| {
+                    a_go.update(cx, |this, cx| this.start_batch_compression(cx));
+                })
+                .into_any_element()
+        };
+
+        div()
+            .w(px(panel_w))
+            .flex_shrink_0()
+            .h_full()
+            .rounded(px(14.0))
+            .border_1()
+            .border_color(tokens.border())
+            .bg(tokens.surface().opacity(0.6))
+            .p(px(16.0))
+            .flex()
+            .flex_col()
+            .gap(px(12.0))
+            // Header
+            .child(
+                div()
+                    .w_full()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .justify_between()
+                    .child(
+                        div()
+                            .text_size(px(18.0))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(tokens.foreground())
+                            .child(t_or("mediaConfig.batchSettings", "Batch Settings")),
+                    )
+                    .when(!self.is_compressing, |d| {
+                        let a_export_save = app_ent.clone();
+                        let a_export_copy = app_ent.clone();
+                        let a_redo = app_ent.clone();
+                        d.child(
+                            div()
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .gap(px(6.0))
+                                .child(
+                                    Dropdown::new(
+                                        "batch-export-dd",
+                                        Tooltip::new(
+                                            "batch-export-tip",
+                                            t_or(
+                                                "contract.exportTooltip",
+                                                "Export JSON contract",
+                                            ),
+                                            Button::new("batch-export-btn")
+                                                .size(ButtonSize::Sm)
+                                                .variant(ButtonVariant::Light)
+                                                .radius(ButtonRadius::Full)
+                                                .icon_only()
+                                                .icon(CompressoIconName::Terminal, 18.0),
+                                        ),
+                                    )
+                                    .items(vec![
+                                        DropdownItem::new(
+                                            "save",
+                                            t_or("contract.saveFile", "Save contract as .json"),
+                                        )
+                                        .icon(CompressoIconName::Download),
+                                        DropdownItem::new(
+                                            "copy",
+                                            t_or("contract.copy", "Copy contract JSON"),
+                                        )
+                                        .icon(CompressoIconName::Copy),
+                                    ])
+                                    .on_action(move |key, _window, cx| {
+                                        let is_save = key.as_ref() == "save";
+                                        let app = if is_save {
+                                            a_export_save.clone()
+                                        } else {
+                                            a_export_copy.clone()
+                                        };
+                                        app.update(cx, |this, cx| {
+                                            if is_save {
+                                                this.save_export_contract_json(cx);
+                                            } else {
+                                                this.copy_export_contract_json(cx);
+                                            }
+                                        });
+                                    }),
+                                )
+                                .when(self.batch.is_process_completed, |row| {
+                                    row.child(
+                                        Tooltip::new(
+                                            "batch-redo-tt",
+                                            t_or("compression.reconfigure", "Reconfigure"),
+                                            div()
+                                                .id("batch-redo-btn")
+                                                .w(px(28.0))
+                                                .h(px(28.0))
+                                                .rounded(px(8.0))
+                                                .hover(|s| s.bg(tokens.default_light_hover_bg()))
+                                                .flex()
+                                                .items_center()
+                                                .justify_center()
+                                                .cursor_pointer()
+                                                .on_click(move |_, _, cx| {
+                                                    a_redo.update(cx, |this, cx| {
+                                                        this.redo_batch_compression(cx);
+                                                    });
+                                                })
+                                                .child(
+                                                    CompressoIcon::new(CompressoIconName::Redo)
+                                                        .size(16.0)
+                                                        .color(tokens.foreground()),
+                                                ),
+                                        )
+                                        .placement(TooltipPlacement::Bottom),
+                                    )
+                                }),
+                        )
+                    }),
+            )
+            // Scrollable settings body
+            .child(
+                div()
+                    .id("batch-settings-scroll")
+                    .flex_1()
+                    .min_h(px(0.0))
+                    .overflow_y_scroll()
+                    .pr(px(2.0))
+                    .child(body_el),
+            )
+            // Bottom CTA
+            .child(cta_bar)
+            .into_any_element()
+    }
+
+    fn render_batch_section_body(
+        &self,
+        key: BatchAccordionKey,
+        disabled: bool,
+        tokens: &ThemeTokens,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        match key {
+            BatchAccordionKey::Video => self.render_batch_video_settings(disabled, tokens, window, cx),
+            BatchAccordionKey::Image => self.render_batch_image_settings(disabled, tokens, window, cx),
+            BatchAccordionKey::Audio => self.render_batch_audio_settings(disabled, tokens, window, cx),
+        }
+    }
+
+    fn render_batch_video_settings(
+        &self,
+        disabled: bool,
+        tokens: &ThemeTokens,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let Some(rep_media) = self.media.iter().find(|m| m.kind == MediaKind::Video) else {
+            return div().into_any_element();
+        };
+        let app_ent = cx.entity().clone();
+        let cfg = &self.video_config;
+        let is_audio_out = cfg.is_audio_output();
+        let active_tab = self.batch.video_tab.clone();
+
+        let preset_options: Vec<SelectOption> = {
+            let mut opts = vec![SelectOption::new(
+                "standard",
+                t_or("presets.standard", "Standard"),
+            )];
+            for p in crate::core::presets::load_presets()
+                .presets
+                .into_iter()
+                .filter(|p| p.media_type == "video")
+            {
+                opts.push(SelectOption::new(p.id, p.name));
+            }
+            opts
+        };
+
+        let a_preset = app_ent.clone();
+        let a_tab = app_ent.clone();
+        let tab_body: AnyElement = match active_tab.as_ref() {
+            "audio" => self.render_video_audio_tab(cfg, rep_media, tokens, app_ent.clone(), window, cx),
+            "others" => self.render_video_others_tab(cfg, rep_media, tokens, app_ent.clone(), window, cx),
+            _ => self.render_video_main_tab(cfg, rep_media, is_audio_out, tokens, app_ent.clone(), window, cx),
+        };
+
+        div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(px(10.0))
+            .child(
+                Select::new("batch-vid-preset", preset_options)
+                    .trigger_prefix(t_or("presets.label", "Preset:"))
+                    .selected_value(self.batch.video_preset_id.clone())
+                    .disabled(disabled)
+                    .on_change(move |val, _w, cx| {
+                        a_preset.update(cx, |this, cx| {
+                            this.batch.video_preset_id = val.to_string();
+                            if val.as_ref() == "standard" {
+                                this.video_config = VideoUiConfig::default();
+                            } else if let Some(preset) = crate::core::presets::load_presets()
+                                .presets
+                                .into_iter()
+                                .find(|p| p.id == val.as_ref())
+                            {
+                                this.video_config.apply_preset_settings(&preset.settings, None);
+                                this.video_config.preset_name = preset.name;
+                            }
+                            this.sync_batch_common_from_live();
+                            cx.notify();
+                        });
+                    }),
+            )
+            .child(
+                Tabs::new(
+                    "batch-vid-tabs",
+                    vec![
+                        TabItem::new("video", t_or("outputSettings.tabs.video", "Video")),
+                        TabItem::new("audio", t_or("outputSettings.tabs.audio", "Audio")),
+                        TabItem::new("others", t_or("outputSettings.tabs.others", "Others")),
+                    ],
+                )
+                .full_width()
+                .selected_key(active_tab)
+                .on_change(move |k, _w, cx| {
+                    a_tab.update(cx, |this, cx| {
+                        this.batch.video_tab = k;
+                        cx.notify();
+                    });
+                }),
+            )
+            .child(tab_body)
+            .into_any_element()
+    }
+
+    fn render_batch_image_settings(
+        &self,
+        disabled: bool,
+        tokens: &ThemeTokens,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let Some(rep_media) = self.media.iter().find(|m| m.kind == MediaKind::Image) else {
+            return div().into_any_element();
+        };
+        let app_ent = cx.entity().clone();
+        let cfg = &self.image_config;
+        let active_tab = self.batch.image_tab.clone();
+
+        let preset_options: Vec<SelectOption> = {
+            let mut opts = vec![SelectOption::new(
+                "standard",
+                t_or("presets.standard", "Standard"),
+            )];
+            for p in crate::core::presets::load_presets()
+                .presets
+                .into_iter()
+                .filter(|p| p.media_type == "image")
+            {
+                opts.push(SelectOption::new(p.id, p.name));
+            }
+            opts
+        };
+
+        let a_preset = app_ent.clone();
+        let a_tab = app_ent.clone();
+        let tab_body: AnyElement = if active_tab.as_ref() == "others" {
+            self.render_image_others_tab(cfg, rep_media, tokens, app_ent.clone(), window, cx)
+        } else {
+            self.render_image_main_tab(cfg, rep_media, tokens, app_ent.clone(), window, cx)
+        };
+
+        div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(px(10.0))
+            .child(
+                Select::new("batch-img-preset", preset_options)
+                    .trigger_prefix(t_or("presets.label", "Preset:"))
+                    .selected_value(self.batch.image_preset_id.clone())
+                    .disabled(disabled)
+                    .on_change(move |val, _w, cx| {
+                        a_preset.update(cx, |this, cx| {
+                            this.batch.image_preset_id = val.to_string();
+                            if val.as_ref() == "standard" {
+                                this.image_config = ImageUiConfig::default();
+                            } else if let Some(preset) = crate::core::presets::load_presets()
+                                .presets
+                                .into_iter()
+                                .find(|p| p.id == val.as_ref())
+                            {
+                                this.image_config.apply_preset_settings(&preset.settings, None, "");
+                                this.image_config.preset_name = preset.name;
+                            }
+                            this.sync_batch_common_from_live();
+                            cx.notify();
+                        });
+                    }),
+            )
+            .child(
+                Tabs::new(
+                    "batch-img-tabs",
+                    vec![
+                        TabItem::new("image", t_or("outputSettings.tabs.image", "Image")),
+                        TabItem::new("others", t_or("outputSettings.tabs.others", "Others")),
+                    ],
+                )
+                .full_width()
+                .selected_key(active_tab)
+                .on_change(move |k, _w, cx| {
+                    a_tab.update(cx, |this, cx| {
+                        this.batch.image_tab = k;
+                        cx.notify();
+                    });
+                }),
+            )
+            .child(tab_body)
+            .into_any_element()
+    }
+
+    fn render_batch_audio_settings(
+        &self,
+        disabled: bool,
+        tokens: &ThemeTokens,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let Some(rep_media) = self.media.iter().find(|m| m.kind == MediaKind::Audio) else {
+            return div().into_any_element();
+        };
+        let app_ent = cx.entity().clone();
+        let cfg = &self.batch.common_audio_config;
+        let active_tab = self.batch.audio_tab.clone();
+
+        let preset_options: Vec<SelectOption> = {
+            let mut opts = vec![SelectOption::new(
+                "standard",
+                t_or("presets.standard", "Standard"),
+            )];
+            for p in crate::core::presets::load_presets()
+                .presets
+                .into_iter()
+                .filter(|p| p.media_type == "audio")
+            {
+                opts.push(SelectOption::new(p.id, p.name));
+            }
+            opts
+        };
+
+        let a_preset = app_ent.clone();
+        let a_tab = app_ent.clone();
+        let tab_body: AnyElement = if active_tab.as_ref() == "others" {
+            self.render_video_others_tab(cfg, rep_media, tokens, app_ent.clone(), window, cx)
+        } else {
+            self.render_audio_file_tab(cfg, rep_media, tokens, app_ent.clone(), window, cx)
+        };
+
+        div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(px(10.0))
+            .child(
+                Select::new("batch-aud-preset", preset_options)
+                    .trigger_prefix(t_or("presets.label", "Preset:"))
+                    .selected_value(self.batch.audio_preset_id.clone())
+                    .disabled(disabled)
+                    .on_change(move |val, _w, cx| {
+                        a_preset.update(cx, |this, cx| {
+                            this.batch.audio_preset_id = val.to_string();
+                            if val.as_ref() == "standard" {
+                                this.batch.common_audio_config = VideoUiConfig::default();
+                            } else if let Some(preset) = crate::core::presets::load_presets()
+                                .presets
+                                .into_iter()
+                                .find(|p| p.id == val.as_ref())
+                            {
+                                this.batch
+                                    .common_audio_config
+                                    .apply_preset_settings(&preset.settings, None);
+                                this.batch.common_audio_config.preset_name = preset.name;
+                            }
+                            this.batch.normalize_to_non_dirty(&this.media);
+                            cx.notify();
+                        });
+                    }),
+            )
+            .child(
+                Tabs::new(
+                    "batch-aud-tabs",
+                    vec![
+                        TabItem::new("audio", t_or("outputSettings.tabs.audio", "Audio")),
+                        TabItem::new("others", t_or("outputSettings.tabs.others", "Others")),
+                    ],
+                )
+                .full_width()
+                .selected_key(active_tab)
+                .on_change(move |k, _w, cx| {
+                    a_tab.update(cx, |this, cx| {
+                        this.batch.audio_tab = k;
+                        cx.notify();
+                    });
+                }),
+            )
+            .child(tab_body)
+            .into_any_element()
+    }
+}
+
+fn scale_longer_side((w, h): (u32, u32), longer: u32) -> (u32, u32) {
+    if w == 0 || h == 0 {
+        return (longer, longer);
+    }
+    let even = |n: u32| (n.max(2) / 2) * 2;
+    if w >= h {
+        let nh = ((h as f64) * (longer as f64) / (w as f64)).round() as u32;
+        (even(longer), even(nh))
+    } else {
+        let nw = ((w as f64) * (longer as f64) / (h as f64)).round() as u32;
+        (even(nw), even(longer))
+    }
+}
+
+
+fn stat_col(label: impl Into<SharedString>, value: String, tokens: &ThemeTokens) -> AnyElement {
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(2.0))
+        .min_w(px(0.0))
+        .child(
+            div()
+                .text_size(px(11.0))
+                .text_color(rgb(113, 113, 122))
+                .whitespace_nowrap()
+                .child(label.into()),
+        )
+        .child(
+            div()
+                .text_size(px(12.0))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(tokens.foreground())
+                .whitespace_nowrap()
+                .child(value),
+        )
+        .into_any_element()
+}
+
+fn footer_stat(
+    label: impl Into<SharedString>,
+    value: String,
+    value_color: gpui_kit::Hsla,
+    _tokens: &ThemeTokens,
+) -> AnyElement {
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(2.0))
+        .child(
+            div()
+                .text_size(px(12.0))
+                .text_color(rgb(82, 82, 91))
+                .whitespace_nowrap()
+                .child(label.into()),
+        )
+        .child(
+            div()
+                .text_size(px(14.0))
+                .font_weight(FontWeight::BOLD)
+                .text_color(value_color)
+                .whitespace_nowrap()
+                .child(value),
+        )
+        .into_any_element()
+}
+
+fn save_single_batch_output(
+    media: &ProbedMedia,
+    out: &CompressionOutput,
+    domain: &crate::core::settings::DomainSettings,
+    preset_name: &str,
+    chosen_dir: Option<&std::path::Path>,
+) -> Option<PathBuf> {
+    let base_dir = if let Some(d) = chosen_dir {
+        Some(d.to_path_buf())
+    } else {
+        match domain.save_location {
+            SaveLocation::FixedFolder => domain
+                .save_folder
+                .as_deref()
+                .map(PathBuf::from)
+                .filter(|p| p.is_dir())
+                .or_else(|| media.path.parent().map(PathBuf::from)),
+            _ => media.path.parent().map(PathBuf::from),
+        }
+    }?;
+    let target_dir = if let Some(rel) = &media.relative_dir {
+        let joined = base_dir.join(rel);
+        let _ = std::fs::create_dir_all(&joined);
+        joined
+    } else {
+        base_dir
+    };
+    let stem = render_output_stem(&media.path, &domain.output_file_name_template, preset_name);
+    let dest = available_output_path(&target_dir, &stem, &out.extension);
+    if move_output_file(&out.temp_path, &dest).is_ok() {
+        Some(dest)
+    } else {
+        None
+    }
+}
