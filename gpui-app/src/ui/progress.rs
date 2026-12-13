@@ -66,6 +66,7 @@ pub struct Progress {
     label: Option<SharedString>,
     show_value_label: bool,
     indeterminate: bool,
+    dark_override: Option<bool>,
 }
 
 impl Progress {
@@ -78,7 +79,13 @@ impl Progress {
             label: None,
             show_value_label: false,
             indeterminate: false,
+            dark_override: None,
         }
+    }
+
+    pub fn dark(mut self, dark: bool) -> Self {
+        self.dark_override = Some(dark);
+        self
     }
 
     pub fn value(mut self, value: f32) -> Self {
@@ -114,7 +121,10 @@ impl Progress {
 
 impl RenderOnce for Progress {
     fn render(self, _window: &mut Window, cx: &mut gpui_kit::App) -> impl IntoElement {
-        let tokens = ThemeTokens::from_cx(cx);
+        let mut tokens = ThemeTokens::from_cx(cx);
+        if let Some(dark) = self.dark_override {
+            tokens.dark = dark;
+        }
         let h = self.size.height_px();
         let fill_color = self.color.resolve(&tokens);
         let track_color = if tokens.dark {
@@ -231,6 +241,7 @@ pub struct CircularProgress {
     stroke_width: f32,
     show_value_label: bool,
     indeterminate: bool,
+    on_dark: bool,
 }
 
 impl CircularProgress {
@@ -243,7 +254,14 @@ impl CircularProgress {
             stroke_width: 3.0,
             show_value_label: false,
             indeterminate: false,
+            on_dark: false,
         }
+    }
+
+    /// Use crisp white value text and translucent white track (for rings over dark media scrims).
+    pub fn on_dark(mut self, on_dark: bool) -> Self {
+        self.on_dark = on_dark;
+        self
     }
 
     pub fn value(mut self, value: f32) -> Self {
@@ -317,10 +335,17 @@ impl RenderOnce for CircularProgress {
         let side = self.size.diameter_px();
         let stroke_w = self.stroke_width;
         let fill_color = self.color.resolve(&tokens);
-        let track_color = if tokens.dark {
+        let track_color = if self.on_dark {
+            rgba(255, 255, 255, 0.24)
+        } else if tokens.dark {
             rgba(63, 63, 70, 0.55)
         } else {
             rgba(212, 212, 216, 0.55)
+        };
+        let value_color = if self.on_dark {
+            rgba(255, 255, 255, 0.96)
+        } else {
+            tokens.foreground()
         };
         let frac = (self.value / 100.0).clamp(0.0, 1.0);
 
@@ -415,7 +440,7 @@ impl RenderOnce for CircularProgress {
                 div()
                     .text_size(px(self.size.font_px()))
                     .font_weight(FontWeight::MEDIUM)
-                    .text_color(tokens.foreground())
+                    .text_color(value_color)
                     .child(format!("{}%", self.value.round() as i32)),
             );
         }

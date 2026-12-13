@@ -1,0 +1,2274 @@
+//! Native macOS Menu Bar Icon + GPUI `WindowKind::PopUp` Tray Popover & Drop Zone.
+//!
+//! Uses CompressO's `tray.png` template icon in the macOS menu bar (`NSStatusItem`
+//! via `swift-library/tray_status_item.swift`) and opens a frosted-glass GPUI `PopUp`
+//! window (real macOS `NSVisualEffectView` `.popover` material + fixed 30% tint,
+//! always following the OS Light/Dark appearance) anchored directly beneath the icon.
+//!
+//! Feature & UI parity with Tauri's `TrayWindow` (`src/routes/webviews/tray/index.tsx`)
+//! and `DropQueueList` (`src/ui/DropQueueList/index.tsx`):
+//! - Left-click toggles popover; right-click shows native `Open App` / `Quit App` menu.
+//! - Clicking outside dismisses unless Pinned; dragging over the menu bar icon opens it.
+//! - Auto-compress ON: dropped/pasted/clipboard files queue into `core::drop_queue` &
+//!   `core::queue_runner` with live progress, Pause/Resume, Stop/Clear, Reveal, Retry, Remove,
+//!   and live `%` progress in the macOS menu bar title.
+//! - Auto-compress OFF: dropped/pasted/clipboard files are staged in `"N items ready"` until
+//!   the user clicks the CompressO logo button to open them in the main window.
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
+
+use gpui_kit::prelude::FluentBuilder;
+use gpui_kit::{
+    div, point, px, size, AnimationExt, AnyElement, AnyWindowHandle, AppContext, Bounds, Context,
+    DragMoveEvent, ExternalPaths, FontWeight, InteractiveElement, IntoElement, KeyDownEvent,
+    MouseButton, MouseExitEvent, ParentElement, Render, StatefulInteractiveElement, Styled,
+    TaskExt, Window, WindowAppearance, WindowBackgroundAppearance, WindowBounds, WindowKind,
+    WindowOptions,
+};
+
+use crate::core::drop_queue::{self, DropQueueItem, DropQueueItemStatus};
+use crate::core::host::AppHandle;
+use crate::core::paths::{format_bytes, reveal_in_file_manager};
+use crate::core::probe::is_supported_media;
+use crate::i18n::{t_fmt, t_or};
+use crate::ui::motion::{anim, FAST_MS};
+use crate::ui::tokens::{rgba, ThemeTokens, UiAccent, ZINC_900};
+use crate::ui::{
+    CompressoIcon, CompressoIconName, DashedBorder, Image, InfoTooltip, Progress, ProgressSize,
+    Switch, Tooltip, TooltipPlacement,
+};
+
+pub const TRAY_POPOVER_W: f32 = 336.0;
+pub const TRAY_POPOVER_H_EMPTY: f32 = 268.0;
+pub const TRAY_POPOVER_H_MAX: f32 = 388.0;
+
+#[cfg(target_os = "macos")]
+const TRAY_ICON_PNG: &[u8] = include_bytes!("../../assets/images/tray.png");
+
+// ---------------------------------------------------------------------------
+// Staged dropped files (when auto-compress is OFF)
+// ---------------------------------------------------------------------------
+
+static STAGED_FILES: OnceLock<Mutex<Vec<String>>> = OnceLock::new();
+
+fn staged_store() -> &'static Mutex<Vec<String>> {
+    STAGED_FILES.get_or_init(|| Mutex::new(Vec::new()))
+}
+
+fn is_supported_drop_path(path: &str) -> bool {
+    let p = Path::new(path);
+    p.is_dir() || is_supported_media(p)
+}
+
+/// Add supported files/folders to the tray's staged list (deduplicated).
+pub fn add_staged_files(paths: Vec<String>) -> usize {
+    let mut skipped = 0usize;
+    if let Ok(mut guard) = staged_store().lock() {
+        for p in paths {
+            if !is_supported_drop_path(&p) {
+                skipped += 1;
+                continue;
+            }
+            if !guard.iter().any(|existing| existing == &p) {
+                guard.push(p);
+            }
+        }
+    }
+    skipped
+}
+
+pub fn get_staged_files() -> Vec<String> {
+    staged_store()
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_default()
+}
+
+pub fn remove_staged_file(path: &str) {
+    if let Ok(mut guard) = staged_store().lock() {
+        guard.retain(|p| p != path);
+    }
+}
+
+pub fn clear_staged_files() {
+    if let Ok(mut guard) = staged_store().lock() {
+        guard.clear();
+    }
+}
+
+pub fn take_staged_files() -> Vec<String> {
+    staged_store()
+        .lock()
+        .map(|mut g| std::mem::take(&mut *g))
+        .unwrap_or_default()
+}
+
+/// Route dropped / pasted / clipboard paths according to `auto_compress`.
+pub fn ingest_drop_zone_paths(paths: Vec<String>) {
+    if paths.is_empty() {
+        return;
+    }
+    let host = AppHandle::default();
+    drop_queue::sync_auto_compress_from_core(&host);
+    if drop_queue::is_auto_compress_enabled() {
+        drop_queue::add_to_queue(&host, paths, is_supported_drop_path);
+    } else {
+        add_staged_files(paths);
+    }
+}
+
+/// Whether at least one Drop Zone preset saves automatically without asking where.
+pub fn can_auto_compress_from_core() -> bool {
+    let host = AppHandle::default();
+    let settings = crate::core::settings::get(&host);
+    let presets = crate::core::presets::get(&host);
+    let can_any = [
+        ("video", Some(settings.drop_zone_video_preset_id.as_str())),
+        ("image", Some(settings.drop_zone_image_preset_id.as_str())),
+        ("audio", Some(settings.drop_zone_audio_preset_id.as_str())),
+        ("document", Some(settings.drop_zone_document_preset_id.as_str())),
+    ]
+    .into_iter()
+    .any(|(media_type, choice)| {
+        let id = crate::core::planning::resolve_preset_choice_id(choice, media_type, &presets);
+        crate::core::planning::resolve_preset_output(Some(&id), &presets, &settings)
+            .saves_automatically()
+    });
+    can_any
+}
+
+fn update_domain_setting(mutate: impl FnOnce(&mut crate::core::settings::DomainSettings)) {
+    let host = AppHandle::default();
+    let _ = crate::core::settings::update_with(&host, |d| {
+        mutate(d);
+        Ok(())
+    });
+    let domain = crate::core::settings::get(&host);
+    drop_queue::sync_auto_compress_from_core(&host);
+    crate::sys::clipboard_watch::set_enabled(&host, domain.watch_clipboard);
+}
+
+// ---------------------------------------------------------------------------
+// Controller state & macOS menu bar lifecycle
+// ---------------------------------------------------------------------------
+
+/// Shared handle to the currently open tray popover window (if any) and pinned state.
+#[derive(Clone, Default)]
+struct TrayControllerState {
+    popover_window: Arc<Mutex<Option<AnyWindowHandle>>>,
+    is_pinned: Arc<Mutex<bool>>,
+}
+
+/// Ensure the embedded `tray.png` exists on disk and initialize the macOS menu bar icon.
+#[cfg(target_os = "macos")]
+pub fn sync_menu_bar_icon(show: bool) {
+    if !show {
+        crate::macos::bridge::ffi::destroyMenuBarItem();
+        return;
+    }
+    let Some(cache_dir) = crate::core::paths::app_cache_dir() else {
+        return;
+    };
+    let _ = std::fs::create_dir_all(&cache_dir);
+    let icon_path = cache_dir.join("tray-icon.png");
+    if !icon_path.is_file() {
+        let _ = std::fs::write(&icon_path, TRAY_ICON_PNG);
+    }
+    crate::macos::bridge::ffi::initMenuBarItem(
+        icon_path.to_string_lossy().to_string(),
+        t_or("dropZone.openApp", "Open App").to_string(),
+        t_or("dropZone.quitApp", "Quit App").to_string(),
+    );
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn sync_menu_bar_icon(_show: bool) {}
+
+/// Compute the live menu bar progress title (`" 42%"` while compressing, `""` otherwise)
+/// and numeric percentage (for the macOS Dock icon badge).
+#[cfg(target_os = "macos")]
+fn compute_queue_progress(items: &[DropQueueItem], is_paused: bool) -> (String, Option<f64>) {
+    if is_paused {
+        return (String::new(), None);
+    }
+    let active_batch = items
+        .iter()
+        .find(|i| i.status == DropQueueItemStatus::Compressing)
+        .or_else(|| {
+            items
+                .iter()
+                .find(|i| i.status == DropQueueItemStatus::Waiting)
+        })
+        .map(|i| i.batch_id.as_str());
+    let Some(batch_id) = active_batch else {
+        return (String::new(), None);
+    };
+    let mut count = 0usize;
+    let mut sum = 0.0f64;
+    for item in items.iter().filter(|i| i.batch_id == batch_id) {
+        count += 1;
+        match item.status {
+            DropQueueItemStatus::Done
+            | DropQueueItemStatus::Failed
+            | DropQueueItemStatus::Cancelled => sum += 100.0,
+            DropQueueItemStatus::Compressing => sum += item.progress.clamp(0.0, 100.0),
+            DropQueueItemStatus::Waiting => {}
+        }
+    }
+    if count == 0 {
+        return (String::new(), None);
+    }
+    let pct_f = (sum / count as f64).clamp(0.0, 100.0);
+    let pct = pct_f.round() as u32;
+    (format!(" {pct}%"), Some(pct_f))
+}
+
+/// Start the macOS menu bar status item and background event bridge that toggles
+/// the GPUI `PopUp` tray popover window and updates menu bar progress.
+pub fn start_tray_controller(
+    main_window_slot: Arc<Mutex<Option<AnyWindowHandle>>>,
+    main_app_slot: Arc<Mutex<Option<gpui_kit::Entity<super::CompressoApp>>>>,
+    cx: &mut gpui_kit::App,
+) {
+    let host = AppHandle::default();
+    let domain = crate::core::settings::load_domain_settings();
+    drop_queue::sync_auto_compress_from_core(&host);
+    crate::sys::clipboard_watch::set_enabled(&host, domain.watch_clipboard);
+
+    #[cfg(target_os = "macos")]
+    {
+        sync_menu_bar_icon(domain.show_menu_bar_icon);
+
+        let rx = crate::macos::bridge::tray_event_receiver();
+        let state = TrayControllerState::default();
+
+        cx.spawn(async move |cx| {
+            let mut last_title = String::new();
+            let mut last_dock_active = false;
+            let mut ticks: u32 = 0;
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(35))
+                    .await;
+                ticks = ticks.wrapping_add(1);
+
+                // Every ~210ms, keep the macOS menu bar & Dock progress in sync.
+                if ticks % 6 == 0 {
+                    let items = drop_queue::get_drop_queue(AppHandle::default());
+                    let paused = drop_queue::is_drop_queue_paused();
+                    let (next_title, dock_pct) = compute_queue_progress(&items, paused);
+                    if next_title != last_title {
+                        crate::macos::bridge::ffi::setMenuBarProgressTitle(next_title.clone());
+                        last_title = next_title;
+                    }
+                    if let Some(pct) = dock_pct {
+                        let _ = crate::sys::dock::set_dock_progress(AppHandle::default(), pct);
+                        last_dock_active = true;
+                    } else if last_dock_active {
+                        let _ = crate::sys::dock::set_dock_progress(AppHandle::default(), 0.0);
+                        last_dock_active = false;
+                    }
+                }
+
+                while let Ok(evt) = rx.try_recv() {
+                    match evt {
+                        crate::macos::bridge::TrayIconEvent::Activated {
+                            x,
+                            y,
+                            w,
+                            h,
+                            open_only,
+                        } => {
+                            let st = state.clone();
+                            let mw = main_window_slot.clone();
+                            let ma = main_app_slot.clone();
+                            let _ = cx.update(|cx| {
+                                handle_tray_activated(
+                                    &st,
+                                    mw,
+                                    ma,
+                                    (x as f32, y as f32, w as f32, h as f32),
+                                    open_only,
+                                    cx,
+                                );
+                            });
+                        }
+                        crate::macos::bridge::TrayIconEvent::FilesDropped(paths) => {
+                            let strs: Vec<String> = paths
+                                .into_iter()
+                                .map(|p| p.to_string_lossy().to_string())
+                                .collect();
+                            ingest_drop_zone_paths(strs);
+                        }
+                        crate::macos::bridge::TrayIconEvent::OpenApp => {
+                            let st = state.clone();
+                            let mw = main_window_slot.clone();
+                            let ma = main_app_slot.clone();
+                            let _ = cx.update(|cx| {
+                                close_popover_if_open(&st, cx);
+                                open_main_and_flush_staged(&mw, &ma, cx);
+                            });
+                        }
+                        crate::macos::bridge::TrayIconEvent::QuitApp => {
+                            let st = state.clone();
+                            let _ = cx.update(|cx| {
+                                close_popover_if_open(&st, cx);
+                                cx.quit();
+                            });
+                        }
+                    }
+                }
+            }
+        })
+        .detach();
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (main_window_slot, main_app_slot, cx);
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn compute_popover_height(queue_len: usize, staged_len: usize, is_auto_compressing: bool) -> f32 {
+    let list_len = if is_auto_compressing && queue_len > 0 {
+        queue_len
+    } else if staged_len > 0 {
+        staged_len
+    } else if queue_len > 0 {
+        queue_len
+    } else {
+        0
+    };
+    if list_len == 0 {
+        TRAY_POPOVER_H_EMPTY
+    } else {
+        (132.0 + list_len as f32 * 40.0).clamp(TRAY_POPOVER_H_EMPTY, TRAY_POPOVER_H_MAX)
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn handle_tray_activated(
+    state: &TrayControllerState,
+    main_window_slot: Arc<Mutex<Option<AnyWindowHandle>>>,
+    main_app_slot: Arc<Mutex<Option<gpui_kit::Entity<super::CompressoApp>>>>,
+    icon_rect: (f32, f32, f32, f32),
+    open_only: bool,
+    cx: &mut gpui_kit::App,
+) {
+    let existing = state.popover_window.lock().ok().and_then(|g| *g);
+    if let Some(handle) = existing {
+        if open_only {
+            let _ = handle.update(cx, |_, window, _| {
+                window.activate_window();
+            });
+            return;
+        }
+        // Toggle closed
+        if let Ok(mut g) = state.popover_window.lock() {
+            *g = None;
+        }
+        if let Ok(mut p) = state.is_pinned.lock() {
+            *p = false;
+        }
+        let _ = handle.update(cx, |_, window, _| {
+            window.remove_window();
+        });
+        return;
+    }
+
+    // Compute initial height based on current queue / staged items.
+    let queue_len = drop_queue::get_drop_queue(AppHandle::default()).len();
+    let staged_len = get_staged_files().len();
+    let initial_h =
+        compute_popover_height(queue_len, staged_len, drop_queue::is_auto_compress_enabled());
+
+    // Compute screen bounds to clamp the popover horizontally below the icon.
+    let (ix, iy, iw, ih) = icon_rect;
+    let screen_w = cx
+        .displays()
+        .into_iter()
+        .find(|d| {
+            let b = d.bounds();
+            let ox = f32::from(b.origin.x);
+            let w = f32::from(b.size.width);
+            ix >= ox && ix <= ox + w
+        })
+        .map(|d| (f32::from(d.bounds().origin.x), f32::from(d.bounds().size.width)))
+        .unwrap_or((0.0, 1440.0));
+
+    let min_x = screen_w.0 + 8.0;
+    let max_x = (screen_w.0 + screen_w.1 - TRAY_POPOVER_W - 8.0).max(min_x);
+    let pop_x = (ix + iw * 0.5 - TRAY_POPOVER_W * 0.5).clamp(min_x, max_x);
+    let pop_y = (iy + ih + 6.0).max(26.0);
+
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+            point(px(pop_x), px(pop_y)),
+            size(px(TRAY_POPOVER_W), px(initial_h)),
+        ))),
+        titlebar: None,
+        focus: true,
+        show: true,
+        kind: WindowKind::PopUp,
+        is_movable: false,
+        is_resizable: false,
+        is_minimizable: false,
+        window_background: WindowBackgroundAppearance::Transparent,
+        ..Default::default()
+    };
+
+    let pop_slot = state.popover_window.clone();
+    let pin_slot = state.is_pinned.clone();
+    cx.activate(true);
+    // Open directly via `cx.open_window` (without `gpui_kit::Root`) so the tray
+    // popover is never painted over by the main window's `theme.colors.background`
+    // and stays 100% independent of the main window's Tinted Window setting.
+    cx.open_window(options, move |window, cx| {
+        let win_handle = window.window_handle();
+        if let Ok(mut g) = pop_slot.lock() {
+            *g = Some(win_handle);
+        }
+        cx.new(|cx| {
+            TrayPopoverView::new(
+                pop_slot.clone(),
+                pin_slot.clone(),
+                main_window_slot.clone(),
+                main_app_slot.clone(),
+                initial_h,
+                window,
+                cx,
+            )
+        })
+    })
+    .detach_and_log_err(cx);
+}
+
+fn close_popover_if_open(state: &TrayControllerState, cx: &mut gpui_kit::App) {
+    let existing = state.popover_window.lock().ok().and_then(|mut g| g.take());
+    if let Ok(mut p) = state.is_pinned.lock() {
+        *p = false;
+    }
+    if let Some(handle) = existing {
+        let _ = handle.update(cx, |_, window, _| {
+            window.remove_window();
+        });
+    }
+}
+
+fn focus_main_window(
+    main_window_slot: &Arc<Mutex<Option<AnyWindowHandle>>>,
+    cx: &mut gpui_kit::App,
+) {
+    cx.activate(true);
+    if let Ok(guard) = main_window_slot.lock() {
+        if let Some(handle) = *guard {
+            let _ = handle.update(cx, |_, window, _| {
+                window.activate_window();
+            });
+        }
+    }
+}
+
+fn open_main_and_flush_staged(
+    main_window_slot: &Arc<Mutex<Option<AnyWindowHandle>>>,
+    main_app_slot: &Arc<Mutex<Option<gpui_kit::Entity<super::CompressoApp>>>>,
+    cx: &mut gpui_kit::App,
+) {
+    focus_main_window(main_window_slot, cx);
+    let staged = take_staged_files();
+    if staged.is_empty() {
+        return;
+    }
+    let paths: Vec<PathBuf> = staged.into_iter().map(PathBuf::from).collect();
+    if let Ok(guard) = main_app_slot.lock() {
+        if let Some(ref app_ent) = *guard {
+            app_ent.update(cx, |app, cx| {
+                app.import_paths(paths, cx);
+            });
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Queue formatting helpers (1:1 with `src/ui/DropQueueList/index.tsx`)
+// ---------------------------------------------------------------------------
+
+pub(crate) fn file_name_of(path: &str) -> String {
+    Path::new(path)
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| path.to_string())
+}
+
+fn media_icon_for_path(path: &str) -> CompressoIconName {
+    let p = Path::new(path);
+    if p.is_dir() {
+        return CompressoIconName::FileExplorer;
+    }
+    let ext = p
+        .extension()
+        .and_then(|s| s.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .unwrap_or_default();
+    match ext.as_str() {
+        "mp3" | "wav" | "flac" | "ogg" | "m4a" | "aac" | "opus" | "wma" | "aiff" | "aif" => {
+            CompressoIconName::Music
+        }
+        "mp4" | "mov" | "mkv" | "webm" | "avi" | "m4v" | "mts" | "m2ts" | "ts" | "flv"
+        | "wmv" | "ogv" | "3gp" => CompressoIconName::Video,
+        _ => CompressoIconName::Image,
+    }
+}
+
+/// Truncate long filenames in the middle so the extension at the end always stays visible
+/// (e.g. `Welcome to MKBHQ! The…udio.mp4`).
+fn truncate_middle_filename(name: &str, max_chars: usize) -> String {
+    let total = name.chars().count();
+    if total <= max_chars || max_chars < 8 {
+        return name.to_string();
+    }
+    // Keep extension (up to 10 chars) + last 3 stem chars intact at the tail.
+    let tail_len = match name.rfind('.') {
+        Some(dot_byte) if dot_byte > 0 => {
+            let ext_chars = name[dot_byte..].chars().count();
+            if ext_chars <= 10 {
+                (ext_chars + 3).min(max_chars / 2)
+            } else {
+                (max_chars / 3).max(4)
+            }
+        }
+        _ => (max_chars / 3).max(4),
+    };
+    let head_len = max_chars.saturating_sub(tail_len + 1).max(3);
+    let head: String = name.chars().take(head_len).collect();
+    let tail: String = name
+        .chars()
+        .skip(total.saturating_sub(tail_len))
+        .collect();
+    format!("{head}…{tail}")
+}
+
+pub(crate) fn queue_item_message(item: &DropQueueItem) -> Option<String> {
+    match item.reason.as_deref() {
+        Some("larger") => Some(t_or("queue.notSavedLarger", "Not saved (larger than original)").to_string()),
+        Some("noSaveLocation") => Some(t_or("queue.noSaveLocation", "Set a save location in Settings").to_string()),
+        Some("saveFailed") => Some(t_or("queue.saveFailed", "Could not save output").to_string()),
+        Some("accessDenied") => Some(t_or("queue.accessDenied", "Permission denied").to_string()),
+        Some("compressFailed") => Some(t_or("queue.compressFailed", "Compression failed").to_string()),
+        _ => item.message.clone(),
+    }
+}
+
+pub(crate) fn has_replaced_original(item: &DropQueueItem) -> bool {
+    if item.replaced_original {
+        return true;
+    }
+    if let Some(ref saved) = item.saved_path {
+        return saved.replace('\\', "/") == item.path.replace('\\', "/");
+    }
+    false
+}
+
+pub(crate) fn is_progress_unknown(item: &DropQueueItem) -> bool {
+    item.status == DropQueueItemStatus::Compressing && item.progress <= 0.0
+}
+
+pub(crate) fn retry_unprocessed_items(items: &[DropQueueItem]) {
+    let host = AppHandle::default();
+    for item in items {
+        if matches!(
+            item.status,
+            DropQueueItemStatus::Cancelled | DropQueueItemStatus::Failed
+        ) {
+            drop_queue::retry_drop_queue_item(host.clone(), item.id.clone());
+        }
+    }
+}
+
+pub(crate) fn queue_summary(items: &[DropQueueItem], is_paused: bool) -> String {
+    let pending_count = items
+        .iter()
+        .filter(|i| {
+            matches!(
+                i.status,
+                DropQueueItemStatus::Waiting | DropQueueItemStatus::Compressing
+            )
+        })
+        .count();
+    if pending_count == 0 {
+        let failed_count = items
+            .iter()
+            .filter(|i| i.status == DropQueueItemStatus::Failed)
+            .count();
+        let cancelled_count = items
+            .iter()
+            .filter(|i| i.status == DropQueueItemStatus::Cancelled)
+            .count();
+        if cancelled_count > 0 {
+            let cancelled = t_fmt(
+                "queue.summary.cancelled",
+                "{{count}} cancelled",
+                &[("count", &cancelled_count.to_string())],
+            );
+            if failed_count > 0 {
+                let failed = t_fmt(
+                    "queue.summary.failed",
+                    "{{count}} failed",
+                    &[("count", &failed_count.to_string())],
+                );
+                return t_fmt(
+                    "queue.summary.cancelledAndFailed",
+                    "{{cancelled}}, {{failed}}",
+                    &[("cancelled", &cancelled), ("failed", &failed)],
+                );
+            }
+            return cancelled;
+        }
+        return if failed_count > 0 {
+            t_fmt(
+                "queue.summary.failed",
+                "{{count}} failed",
+                &[("count", &failed_count.to_string())],
+            )
+        } else {
+            t_or("queue.summary.complete", "Complete").to_string()
+        };
+    }
+
+    let finished_count = items.len().saturating_sub(pending_count);
+    let position = finished_count + 1;
+    let is_compressing = items
+        .iter()
+        .any(|i| i.status == DropQueueItemStatus::Compressing);
+    if is_paused {
+        if is_compressing {
+            t_fmt(
+                "queue.summary.pausing",
+                "Pausing ({{position}} of {{total}})",
+                &[
+                    ("position", &position.to_string()),
+                    ("total", &items.len().to_string()),
+                ],
+            )
+        } else {
+            t_fmt(
+                "queue.summary.paused",
+                "Paused ({{count}})",
+                &[("count", &pending_count.to_string())],
+            )
+        }
+    } else if is_compressing {
+        t_fmt(
+            "queue.summary.compressing",
+            "Compressing {{position}} of {{total}}",
+            &[
+                ("position", &position.to_string()),
+                ("total", &items.len().to_string()),
+            ],
+        )
+    } else {
+        t_fmt(
+            "queue.summary.waiting",
+            "Waiting ({{count}})",
+            &[("count", &pending_count.to_string())],
+        )
+    }
+}
+
+/// Fingerprint of queue + staged + settings state so our 120ms sync loop only calls
+/// `cx.notify()` when visible data actually changes.
+#[derive(PartialEq)]
+struct TrayStateSnapshot {
+    queue_sig: Vec<(String, u8, i32, Option<u64>, Option<u64>, Option<String>)>,
+    staged_files: Vec<String>,
+    is_paused: bool,
+    auto_compress: bool,
+    can_auto_compress: bool,
+    watch_clipboard: bool,
+    main_busy: bool,
+}
+
+fn capture_snapshot(
+    main_app_slot: &Arc<Mutex<Option<gpui_kit::Entity<super::CompressoApp>>>>,
+    cx: &gpui_kit::App,
+) -> (TrayStateSnapshot, Vec<DropQueueItem>) {
+    let host = AppHandle::default();
+    let items = drop_queue::get_drop_queue(host.clone());
+    let staged_files = get_staged_files();
+    let is_paused = drop_queue::is_drop_queue_paused();
+    let domain = crate::core::settings::get(&host);
+    let can_auto = can_auto_compress_from_core();
+    let main_busy = main_app_slot
+        .lock()
+        .ok()
+        .and_then(|g| g.clone())
+        .map(|ent| ent.read(cx).is_compressing)
+        .unwrap_or(false);
+
+    let queue_sig = items
+        .iter()
+        .map(|i| {
+            let st = match i.status {
+                DropQueueItemStatus::Waiting => 0,
+                DropQueueItemStatus::Compressing => 1,
+                DropQueueItemStatus::Done => 2,
+                DropQueueItemStatus::Failed => 3,
+                DropQueueItemStatus::Cancelled => 4,
+            };
+            (
+                i.id.clone(),
+                st,
+                (i.progress * 10.0) as i32,
+                i.original_size,
+                i.output_size,
+                i.saved_path.clone(),
+            )
+        })
+        .collect();
+
+    let snap = TrayStateSnapshot {
+        queue_sig,
+        staged_files,
+        is_paused,
+        auto_compress: domain.auto_compress,
+        can_auto_compress: can_auto,
+        watch_clipboard: domain.watch_clipboard,
+        main_busy,
+    };
+    (snap, items)
+}
+
+// ---------------------------------------------------------------------------
+// TrayPopoverView
+// ---------------------------------------------------------------------------
+
+struct TrayPopoverView {
+    popover_window: Arc<Mutex<Option<AnyWindowHandle>>>,
+    is_pinned: Arc<Mutex<bool>>,
+    main_window_slot: Arc<Mutex<Option<AnyWindowHandle>>>,
+    main_app_slot: Arc<Mutex<Option<gpui_kit::Entity<super::CompressoApp>>>>,
+    is_dragging: bool,
+    queue_items: Vec<DropQueueItem>,
+    staged_files: Vec<String>,
+    is_paused: bool,
+    auto_compress: bool,
+    can_auto_compress: bool,
+    watch_clipboard: bool,
+    main_busy: bool,
+    current_height: f32,
+    _poll_task: gpui_kit::Task<()>,
+}
+
+impl TrayPopoverView {
+    fn new(
+        popover_window: Arc<Mutex<Option<AnyWindowHandle>>>,
+        is_pinned: Arc<Mutex<bool>>,
+        main_window_slot: Arc<Mutex<Option<AnyWindowHandle>>>,
+        main_app_slot: Arc<Mutex<Option<gpui_kit::Entity<super::CompressoApp>>>>,
+        initial_height: f32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let pop_clear = popover_window.clone();
+        let pin_check = is_pinned.clone();
+        cx.observe_window_activation(window, move |_this, window, _cx| {
+            if !window.is_window_active() {
+                let pinned = pin_check.lock().map(|g| *g).unwrap_or(false);
+                if !pinned {
+                    if let Ok(mut g) = pop_clear.lock() {
+                        *g = None;
+                    }
+                    window.remove_window();
+                }
+            }
+        })
+        .detach();
+
+        #[cfg(target_os = "macos")]
+        crate::macos::bridge::ffi::applyPopoverVibrancy();
+
+        cx.observe_window_appearance(window, |_this, _window, cx| {
+            cx.notify();
+        })
+        .detach();
+
+        let (initial_snap, initial_items) = capture_snapshot(&main_app_slot, cx);
+        let poll_app_slot = main_app_slot.clone();
+        let poll_win = window.window_handle();
+
+        let poll_task = cx.spawn(async move |this, cx| {
+            let mut prev_snap = initial_snap;
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(120))
+                    .await;
+                let keep_going = cx.update(|cx| {
+                    let (next_snap, next_items) = capture_snapshot(&poll_app_slot, cx);
+                    if next_snap == prev_snap {
+                        return this.upgrade().is_some();
+                    }
+                    let is_auto = next_snap.auto_compress && next_snap.can_auto_compress;
+                    #[cfg(target_os = "macos")]
+                    let target_h = compute_popover_height(
+                        next_items.len(),
+                        next_snap.staged_files.len(),
+                        is_auto,
+                    );
+                    #[cfg(not(target_os = "macos"))]
+                    let target_h = TRAY_POPOVER_H_EMPTY;
+
+                    let updated = this
+                        .update(cx, |view, cx| {
+                            view.queue_items = next_items;
+                            view.staged_files = next_snap.staged_files.clone();
+                            view.is_paused = next_snap.is_paused;
+                            view.auto_compress = next_snap.auto_compress;
+                            view.can_auto_compress = next_snap.can_auto_compress;
+                            view.watch_clipboard = next_snap.watch_clipboard;
+                            view.main_busy = next_snap.main_busy;
+                            let height_changed = (view.current_height - target_h).abs() > 0.5;
+                            if height_changed {
+                                view.current_height = target_h;
+                                let _ = poll_win.update(cx, |_, window, _| {
+                                    window.resize(size(px(TRAY_POPOVER_W), px(target_h)));
+                                });
+                            }
+                            cx.notify();
+                        })
+                        .is_ok();
+                    prev_snap = next_snap;
+                    updated
+                });
+                if !keep_going {
+                    break;
+                }
+            }
+        });
+
+        let (staged_files, is_paused, auto_compress, can_auto_compress, watch_clipboard, main_busy) = {
+            let host = AppHandle::default();
+            let domain = crate::core::settings::get(&host);
+            let can_auto = can_auto_compress_from_core();
+            let main_busy = main_app_slot
+                .lock()
+                .ok()
+                .and_then(|g| g.clone())
+                .map(|ent| ent.read(cx).is_compressing)
+                .unwrap_or(false);
+            (
+                get_staged_files(),
+                drop_queue::is_drop_queue_paused(),
+                domain.auto_compress,
+                can_auto,
+                domain.watch_clipboard,
+                main_busy,
+            )
+        };
+
+        Self {
+            popover_window,
+            is_pinned,
+            main_window_slot,
+            main_app_slot,
+            is_dragging: false,
+            queue_items: initial_items,
+            staged_files,
+            is_paused,
+            auto_compress,
+            can_auto_compress,
+            watch_clipboard,
+            main_busy,
+            current_height: initial_height,
+            _poll_task: poll_task,
+        }
+    }
+
+    fn close_self(&self, window: &mut Window) {
+        if let Ok(mut g) = self.popover_window.lock() {
+            *g = None;
+        }
+        if let Ok(mut p) = self.is_pinned.lock() {
+            *p = false;
+        }
+        window.remove_window();
+    }
+
+    fn refresh_now(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (snap, items) = capture_snapshot(&self.main_app_slot, cx);
+        self.queue_items = items;
+        self.staged_files = snap.staged_files;
+        self.is_paused = snap.is_paused;
+        self.auto_compress = snap.auto_compress;
+        self.can_auto_compress = snap.can_auto_compress;
+        self.watch_clipboard = snap.watch_clipboard;
+        self.main_busy = snap.main_busy;
+
+        let is_auto = self.auto_compress && self.can_auto_compress;
+        #[cfg(target_os = "macos")]
+        let target_h = compute_popover_height(self.queue_items.len(), self.staged_files.len(), is_auto);
+        #[cfg(not(target_os = "macos"))]
+        let target_h = TRAY_POPOVER_H_EMPTY;
+        if (self.current_height - target_h).abs() > 0.5 {
+            self.current_height = target_h;
+            window.resize(size(px(TRAY_POPOVER_W), px(target_h)));
+        }
+        cx.notify();
+    }
+
+    fn render_clipboard_switch(
+        &self,
+        id: &'static str,
+        system_dark: bool,
+        muted: gpui_kit::Hsla,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let view = cx.entity();
+        div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(6.0))
+            .child(
+                Switch::new(id)
+                    .xs()
+                    .dark(system_dark)
+                    .checked(self.watch_clipboard)
+                    .on_change(move |v, window, cx| {
+                        update_domain_setting(|d| d.watch_clipboard = v);
+                        view.update(cx, |this, cx| this.refresh_now(window, cx));
+                    }),
+            )
+            .child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(muted)
+                    .child(t_or("settings.dropZone.clipboard.watch.title", "Watch clipboard")),
+            )
+            .into_any_element()
+    }
+
+    fn render_empty_drop_zone(
+        &self,
+        system_dark: bool,
+        fg: gpui_kit::Hsla,
+        muted: gpui_kit::Hsla,
+        primary: gpui_kit::Hsla,
+        drop_bg: gpui_kit::Hsla,
+        is_auto_compressing: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        div()
+            .id("tray-drop-zone")
+            .relative()
+            .flex_1()
+            .w_full()
+            .rounded(px(14.0))
+            .bg(drop_bg)
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap(px(6.0))
+            .px(px(14.0))
+            .child(
+                DashedBorder::new(14.0)
+                    .active(self.is_dragging)
+                    .dark(system_dark),
+            )
+            .child(
+                CompressoIcon::new(CompressoIconName::AddMedia)
+                    .size(38.0)
+                    .color(primary),
+            )
+            .child(
+                div()
+                    .text_size(px(12.5))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(if self.is_dragging { primary } else { fg })
+                    .text_center()
+                    .child(if self.is_dragging {
+                        t_or("dropZone.release", "Release to add the media")
+                    } else if is_auto_compressing {
+                        t_or("dropZone.dropToCompress", "Drop or paste media here to compress")
+                    } else {
+                        t_or("dropZone.dropToStore", "Drop or paste media here to store")
+                    }),
+            )
+            .child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(muted)
+                    .text_center()
+                    .child(t_or(
+                        "dropZone.mediaTypes",
+                        "Videos, images, or folders...",
+                    )),
+            )
+            // Inline Settings -> Drop Zone switches (matching Tauri 1:1)
+            .child(
+                div()
+                    .mt(px(6.0))
+                    .flex()
+                    .flex_col()
+                    .items_start()
+                    .gap(px(5.0))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap(px(6.0))
+                            .child({
+                                let view = cx.entity();
+                                Switch::new("tray-auto-compress-sw")
+                                    .xs()
+                                    .dark(system_dark)
+                                    .checked(is_auto_compressing)
+                                    .disabled(!self.can_auto_compress)
+                                    .on_change(move |v, window, cx| {
+                                        update_domain_setting(|d| d.auto_compress = v);
+                                        view.update(cx, |this, cx| this.refresh_now(window, cx));
+                                    })
+                            })
+                            .child(
+                                div()
+                                    .text_size(px(11.0))
+                                    .text_color(muted)
+                                    .child(t_or(
+                                        "settings.dropZone.compression.autoCompress.title",
+                                        "Compress automatically",
+                                    )),
+                            )
+                            .when(!self.can_auto_compress, |d| {
+                                d.child(
+                                    InfoTooltip::new("tray-auto-compress-info").content(
+                                        "Set a save location in Settings → Output to compress automatically.",
+                                    ),
+                                )
+                            }),
+                    )
+                    .child(self.render_clipboard_switch(
+                        "tray-clip-empty-sw",
+                        system_dark,
+                        muted,
+                        cx,
+                    )),
+            )
+            .into_any_element()
+    }
+
+    fn render_staged_files(
+        &self,
+        system_dark: bool,
+        fg: gpui_kit::Hsla,
+        muted: gpui_kit::Hsla,
+        primary: gpui_kit::Hsla,
+        drop_bg: gpui_kit::Hsla,
+        row_hover_bg: gpui_kit::Hsla,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let mut list = div()
+            .id("tray-staged-scroll")
+            .flex_1()
+            .min_h(px(0.0))
+            .w_full()
+            .overflow_y_scroll()
+            .pt(px(6.0))
+            .px(px(6.0))
+            .flex()
+            .flex_col()
+            .gap(px(2.0));
+
+        for (idx, path) in self.staged_files.iter().enumerate() {
+            let name = truncate_middle_filename(&file_name_of(path), 30);
+            let kind_icon = media_icon_for_path(path);
+            let path_rm = path.clone();
+            list = list.child(
+                div()
+                    .id(("tray-staged-row", idx))
+                    .w_full()
+                    .h(px(34.0))
+                    .px(px(8.0))
+                    .rounded(px(8.0))
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(6.0))
+                    .hover(move |s| s.bg(row_hover_bg))
+                    .child(
+                        div()
+                            .flex_shrink_0()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(CompressoIcon::new(kind_icon).size(13.0).color(muted)),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_ellipsis()
+                            .text_size(px(12.0))
+                            .text_color(fg)
+                            .child(name),
+                    )
+                    .child(
+                        div()
+                            .id(("tray-staged-rm", idx))
+                            .w(px(20.0))
+                            .h(px(20.0))
+                            .rounded_full()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(row_hover_bg))
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(move |this, _ev, window, cx| {
+                                    remove_staged_file(&path_rm);
+                                    this.refresh_now(window, cx);
+                                }),
+                            )
+                            .child(
+                                CompressoIcon::new(CompressoIconName::Cross)
+                                    .size(11.0)
+                                    .color(muted),
+                            ),
+                    ),
+            );
+        }
+
+        div()
+            .id("tray-staged-card")
+            .relative()
+            .flex_1()
+            .min_h(px(0.0))
+            .w_full()
+            .rounded(px(14.0))
+            .bg(drop_bg)
+            .flex()
+            .flex_col()
+            .child(
+                DashedBorder::new(14.0)
+                    .active(self.is_dragging)
+                    .dark(system_dark),
+            )
+            .child(list)
+            .when(self.is_dragging, |d| {
+                d.child(
+                    div()
+                        .px(px(10.0))
+                        .py(px(4.0))
+                        .text_size(px(11.0))
+                        .text_center()
+                        .text_color(primary)
+                        .child(t_or("dropZone.release", "Release to add the media")),
+                )
+            })
+            .child(
+                div()
+                    .w_full()
+                    .pt(px(6.0))
+                    .pb(px(8.0))
+                    .flex()
+                    .justify_center()
+                    .child(self.render_clipboard_switch(
+                        "tray-clip-staged-sw",
+                        system_dark,
+                        muted,
+                        cx,
+                    )),
+            )
+            .into_any_element()
+    }
+
+    fn render_drop_queue(
+        &self,
+        system_dark: bool,
+        fg: gpui_kit::Hsla,
+        muted: gpui_kit::Hsla,
+        primary: gpui_kit::Hsla,
+        danger: gpui_kit::Hsla,
+        drop_bg: gpui_kit::Hsla,
+        row_hover_bg: gpui_kit::Hsla,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let badge_bg = if system_dark {
+            rgba(255, 255, 255, 0.12)
+        } else {
+            rgba(0, 0, 0, 0.08)
+        };
+
+        let mut list = div()
+            .id("tray-queue-scroll")
+            .flex_1()
+            .min_h(px(0.0))
+            .w_full()
+            .overflow_y_scroll()
+            .pt(px(6.0))
+            .px(px(6.0))
+            .flex()
+            .flex_col()
+            .gap(px(2.0));
+
+        for (idx, item) in self.queue_items.iter().enumerate() {
+            let has_badge = item.cli_job.is_some()
+                || item.watch_folder_name.is_some()
+                || item.clip_count > 1;
+            let name = truncate_middle_filename(
+                &file_name_of(&item.path),
+                if has_badge { 21 } else { 28 },
+            );
+            let kind_icon = media_icon_for_path(&item.path);
+            let display_msg = queue_item_message(item);
+            let unknown_prog = is_progress_unknown(item);
+            let reduction = match (item.original_size, item.output_size) {
+                (Some(orig), Some(out)) if orig > 0 => {
+                    Some((((orig as i64 - out as i64) * 100) as f64 / orig as f64).round() as i64)
+                }
+                _ => None,
+            };
+
+            let mut title_row = div()
+                .w_full()
+                .min_w(px(0.0))
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(5.0))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .text_ellipsis()
+                        .text_size(px(12.0))
+                        .text_color(fg)
+                        .child(name.clone()),
+                );
+
+            if item.cli_job.is_some() || item.watch_folder_name.is_some() {
+                let badge_text = if item.cli_job.is_some() {
+                    t_or("queue.commandLine", "CLI").to_string()
+                } else {
+                    item.watch_folder_name.clone().unwrap_or_default()
+                };
+                title_row = title_row.child(
+                    div()
+                        .flex_shrink_0()
+                        .max_w(px(90.0))
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .text_ellipsis()
+                        .rounded(px(4.0))
+                        .px(px(4.0))
+                        .bg(badge_bg)
+                        .text_size(px(9.0))
+                        .text_color(muted)
+                        .child(badge_text),
+                );
+            }
+
+            if item.clip_count > 1 {
+                title_row = title_row.child(
+                    div()
+                        .flex_shrink_0()
+                        .rounded(px(4.0))
+                        .px(px(4.0))
+                        .bg(primary.opacity(0.14))
+                        .text_size(px(9.0))
+                        .text_color(primary)
+                        .child(t_fmt(
+                            "clips.count",
+                            "{{count}} clips",
+                            &[("count", &item.clip_count.to_string())],
+                        )),
+                );
+            }
+
+            let subtitle: AnyElement = if item.status == DropQueueItemStatus::Compressing {
+                div()
+                    .w_full()
+                    .mt(px(3.0))
+                    .child(
+                        Progress::new(("tray-q-prog", idx))
+                            .size(ProgressSize::Sm)
+                            .dark(system_dark)
+                            .value(item.progress as f32)
+                            .indeterminate(unknown_prog),
+                    )
+                    .into_any_element()
+            } else if item.status == DropQueueItemStatus::Waiting {
+                div()
+                    .text_size(px(10.0))
+                    .text_color(muted)
+                    .child(t_or("queue.status.waiting", "Waiting..."))
+                    .into_any_element()
+            } else if item.status == DropQueueItemStatus::Cancelled {
+                div()
+                    .text_size(px(10.0))
+                    .text_color(muted)
+                    .child(t_or("queue.status.cancelled", "Cancelled"))
+                    .into_any_element()
+            } else if item.status == DropQueueItemStatus::Failed {
+                div()
+                    .w_full()
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_ellipsis()
+                    .text_size(px(10.0))
+                    .text_color(danger)
+                    .child(
+                        display_msg
+                            .clone()
+                            .unwrap_or_else(|| t_or("queue.compressFailed", "Failed").to_string()),
+                    )
+                    .into_any_element()
+            } else if let (Some(orig), Some(out)) = (item.original_size, item.output_size) {
+                let size_change = t_fmt(
+                    "common.sizeChange",
+                    "{{from}} → {{to}}",
+                    &[("from", &format_bytes(orig)), ("to", &format_bytes(out))],
+                );
+                let mut sub = div()
+                    .w_full()
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_ellipsis()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(3.0))
+                    .text_size(px(10.0))
+                    .text_color(muted)
+                    .child(size_change);
+                if let Some(red) = reduction.filter(|&r| r > 0) {
+                    sub = sub
+                        .child(",")
+                        .child(
+                            div()
+                                .text_color(primary)
+                                .child(t_fmt(
+                                    "queue.status.smaller",
+                                    "{{value}}% smaller",
+                                    &[("value", &red.to_string())],
+                                )),
+                        );
+                }
+                if let Some(ref msg) = display_msg {
+                    sub = sub.child(format!("· {msg}"));
+                }
+                sub.into_any_element()
+            } else {
+                div()
+                    .text_size(px(10.0))
+                    .text_color(muted)
+                    .child(
+                        display_msg
+                            .clone()
+                            .unwrap_or_else(|| t_or("queue.status.done", "Done").to_string()),
+                    )
+                    .into_any_element()
+            };
+
+            let mut actions = div()
+                .flex_shrink_0()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(2.0));
+
+            if item.status == DropQueueItemStatus::Compressing {
+                actions = actions.child(
+                    div()
+                        .w(px(28.0))
+                        .text_right()
+                        .text_size(px(10.0))
+                        .text_color(if unknown_prog {
+                            rgba(0, 0, 0, 0.0)
+                        } else {
+                            muted
+                        })
+                        .child(format!("{}%", item.progress.round() as i32)),
+                );
+            }
+
+            if item.status == DropQueueItemStatus::Done {
+                if let Some(saved_path) = item.saved_path.clone() {
+                    actions = actions.child(
+                        Tooltip::new(
+                            ("tray-q-reveal-tip", idx),
+                            t_or("common.showInFileManager", "Show in Finder"),
+                            div()
+                                .id(("tray-q-reveal", idx))
+                                .w(px(20.0))
+                                .h(px(20.0))
+                                .rounded_full()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .cursor_pointer()
+                                .hover(move |s| s.bg(row_hover_bg))
+                                .on_mouse_down(MouseButton::Left, move |_, _, _| {
+                                    let _ = reveal_in_file_manager(Path::new(&saved_path));
+                                })
+                                .child(
+                                    CompressoIcon::new(CompressoIconName::FileExplorer)
+                                        .size(13.0)
+                                        .color(muted),
+                                ),
+                        )
+                        .dark(system_dark)
+                        .placement(TooltipPlacement::Top),
+                    );
+                }
+            }
+
+            let can_retry = matches!(
+                item.status,
+                DropQueueItemStatus::Failed | DropQueueItemStatus::Cancelled
+            ) || (item.status == DropQueueItemStatus::Done && !has_replaced_original(item));
+            if can_retry {
+                let id_retry = item.id.clone();
+                let tip = if item.status == DropQueueItemStatus::Done {
+                    t_or("queue.compressAgain", "Compress again")
+                } else {
+                    t_or("queue.tryAgain", "Try again")
+                };
+                actions = actions.child(
+                    Tooltip::new(
+                        ("tray-q-retry-tip", idx),
+                        tip,
+                        div()
+                            .id(("tray-q-retry", idx))
+                            .w(px(20.0))
+                            .h(px(20.0))
+                            .rounded_full()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(row_hover_bg))
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(move |this, _ev, window, cx| {
+                                    drop_queue::retry_drop_queue_item(
+                                        AppHandle::default(),
+                                        id_retry.clone(),
+                                    );
+                                    this.refresh_now(window, cx);
+                                }),
+                            )
+                            .child(
+                                CompressoIcon::new(CompressoIconName::Redo)
+                                    .size(12.0)
+                                    .color(muted),
+                            ),
+                    )
+                    .placement(TooltipPlacement::Top),
+                );
+            }
+
+            if item.status != DropQueueItemStatus::Compressing {
+                let id_rm = item.id.clone();
+                actions = actions.child(
+                    div()
+                        .id(("tray-q-rm", idx))
+                        .w(px(20.0))
+                        .h(px(20.0))
+                        .rounded_full()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .cursor_pointer()
+                        .hover(move |s| s.bg(row_hover_bg))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _ev, window, cx| {
+                                drop_queue::remove_drop_queue_item(
+                                    AppHandle::default(),
+                                    id_rm.clone(),
+                                );
+                                this.refresh_now(window, cx);
+                            }),
+                        )
+                        .child(
+                            CompressoIcon::new(CompressoIconName::Cross)
+                                .size(12.0)
+                                .color(muted),
+                        ),
+                );
+            }
+
+            list = list.child(
+                div()
+                    .id(("tray-q-row", idx))
+                    .w_full()
+                    .h(px(46.0))
+                    .px(px(8.0))
+                    .rounded(px(8.0))
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(7.0))
+                    .hover(move |s| s.bg(row_hover_bg))
+                    .child(
+                        div()
+                            .flex_shrink_0()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(CompressoIcon::new(kind_icon).size(14.0).color(muted)),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .flex()
+                            .flex_col()
+                            .justify_center()
+                            .child(title_row)
+                            .child(subtitle),
+                    )
+                    .child(actions),
+            );
+        }
+
+        div()
+            .id("tray-queue-card")
+            .relative()
+            .flex_1()
+            .min_h(px(0.0))
+            .w_full()
+            .rounded(px(14.0))
+            .bg(drop_bg)
+            .flex()
+            .flex_col()
+            .child(
+                DashedBorder::new(14.0)
+                    .active(self.is_dragging)
+                    .dark(system_dark),
+            )
+            .child(list)
+            .when(self.is_dragging, |d| {
+                d.child(
+                    div()
+                        .px(px(10.0))
+                        .py(px(4.0))
+                        .text_size(px(11.0))
+                        .text_center()
+                        .text_color(primary)
+                        .child(t_or("dropZone.release", "Release to add the media")),
+                )
+            })
+            .child(
+                div()
+                    .w_full()
+                    .pt(px(4.0))
+                    .pb(px(8.0))
+                    .flex()
+                    .justify_center()
+                    .child(self.render_clipboard_switch(
+                        "tray-clip-queue-sw",
+                        system_dark,
+                        muted,
+                        cx,
+                    )),
+            )
+            .into_any_element()
+    }
+
+    /// Compact status pill + controls placed in the center of the top header bar
+    /// (reusing the empty space between Pin and Open App / Quit).
+    fn render_header_center(
+        &self,
+        showing_queue: bool,
+        showing_staged: bool,
+        system_dark: bool,
+        fg: gpui_kit::Hsla,
+        muted: gpui_kit::Hsla,
+        primary: gpui_kit::Hsla,
+        danger: gpui_kit::Hsla,
+        success: gpui_kit::Hsla,
+        btn_hover_bg: gpui_kit::Hsla,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let pill_bg = if system_dark {
+            rgba(255, 255, 255, 0.08)
+        } else {
+            rgba(0, 0, 0, 0.06)
+        };
+
+        if showing_staged {
+            let n = self.staged_files.len();
+            let can_start = self.can_auto_compress;
+            return Some(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(3.0))
+                    .child(
+                        div()
+                            .h(px(20.0))
+                            .px(px(8.0))
+                            .rounded_full()
+                            .bg(pill_bg)
+                            .flex()
+                            .items_center()
+                            .text_size(px(10.5))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(fg)
+                            .child(format!("{n} ready")),
+                    )
+                    .child(
+                        Tooltip::new(
+                            "tray-hdr-start-tip",
+                            if can_start {
+                                t_or("dropZone.startCompression", "Start compression")
+                            } else {
+                                "Set a save location in Settings → Output to compress here"
+                            },
+                            div()
+                                .id("tray-hdr-start-btn")
+                                .w(px(22.0))
+                                .h(px(22.0))
+                                .rounded_full()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .when(can_start, |d| {
+                                    d.cursor_pointer()
+                                        .hover(move |s| s.bg(btn_hover_bg))
+                                        .on_mouse_down(
+                                            MouseButton::Left,
+                                            cx.listener(|this, _ev, window, cx| {
+                                                let staged = take_staged_files();
+                                                if !staged.is_empty() {
+                                                    drop_queue::add_to_queue(
+                                                        &AppHandle::default(),
+                                                        staged,
+                                                        is_supported_drop_path,
+                                                    );
+                                                }
+                                                this.refresh_now(window, cx);
+                                            }),
+                                        )
+                                })
+                                .when(!can_start, |d| d.opacity(0.40))
+                                .child(
+                                    CompressoIcon::new(CompressoIconName::Play)
+                                        .size(12.0)
+                                        .color(if can_start { primary } else { muted }),
+                                ),
+                        )
+                        .dark(system_dark)
+                        .placement(TooltipPlacement::Bottom),
+                    )
+                    .child(
+                        Tooltip::new(
+                            "tray-hdr-discard-tip",
+                            t_or("dropZone.discardAll", "Discard all"),
+                            div()
+                                .id("tray-hdr-discard-btn")
+                                .w(px(22.0))
+                                .h(px(22.0))
+                                .rounded_full()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .cursor_pointer()
+                                .hover(move |s| s.bg(btn_hover_bg))
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, _ev, window, cx| {
+                                        clear_staged_files();
+                                        this.refresh_now(window, cx);
+                                    }),
+                                )
+                                .child(
+                                    CompressoIcon::new(CompressoIconName::Cross)
+                                        .size(12.0)
+                                        .color(muted),
+                                ),
+                        )
+                        .dark(system_dark)
+                        .placement(TooltipPlacement::Bottom),
+                    )
+                    .into_any_element(),
+            );
+        }
+
+        if !showing_queue {
+            return None;
+        }
+
+        let total = self.queue_items.len();
+        let pending_count = self
+            .queue_items
+            .iter()
+            .filter(|i| {
+                matches!(
+                    i.status,
+                    DropQueueItemStatus::Waiting | DropQueueItemStatus::Compressing
+                )
+            })
+            .count();
+        let is_active = pending_count > 0;
+        let is_compressing = self
+            .queue_items
+            .iter()
+            .any(|i| i.status == DropQueueItemStatus::Compressing);
+        let paused_now = self.is_paused;
+
+        if is_active {
+            let position = total.saturating_sub(pending_count) + 1;
+            let short_label = if paused_now {
+                if is_compressing {
+                    format!("Pausing {position}/{total}")
+                } else {
+                    format!("Paused · {pending_count}")
+                }
+            } else if is_compressing {
+                format!("{position}/{total}")
+            } else {
+                format!("Waiting · {pending_count}")
+            };
+
+            return Some(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(3.0))
+                    .child(
+                        div()
+                            .h(px(20.0))
+                            .px(px(8.0))
+                            .rounded_full()
+                            .bg(pill_bg)
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap(px(5.0))
+                            .child(
+                                div()
+                                    .w(px(5.0))
+                                    .h(px(5.0))
+                                    .rounded_full()
+                                    .bg(if paused_now { muted } else { primary }),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(10.5))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(fg)
+                                    .child(short_label),
+                            ),
+                    )
+                    .child(
+                        Tooltip::new(
+                            "tray-hdr-pause-tip",
+                            if paused_now {
+                                t_or("queue.resume", "Resume")
+                            } else {
+                                t_or("queue.pauseAfterCurrent", "Pause after current")
+                            },
+                            div()
+                                .id("tray-hdr-pause-btn")
+                                .w(px(22.0))
+                                .h(px(22.0))
+                                .rounded_full()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .cursor_pointer()
+                                .hover(move |s| s.bg(btn_hover_bg))
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(move |this, _ev, window, cx| {
+                                        drop_queue::set_drop_queue_paused(
+                                            AppHandle::default(),
+                                            !paused_now,
+                                        );
+                                        this.refresh_now(window, cx);
+                                    }),
+                                )
+                                .child(
+                                    CompressoIcon::new(if paused_now {
+                                        CompressoIconName::Play
+                                    } else {
+                                        CompressoIconName::Pause
+                                    })
+                                    .size(12.0)
+                                    .color(fg),
+                                ),
+                        )
+                        .dark(system_dark)
+                        .placement(TooltipPlacement::Bottom),
+                    )
+                    .child(
+                        Tooltip::new(
+                            "tray-hdr-stop-tip",
+                            t_or("queue.stopAndCancel", "Stop and cancel"),
+                            div()
+                                .id("tray-hdr-stop-btn")
+                                .w(px(22.0))
+                                .h(px(22.0))
+                                .rounded_full()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .cursor_pointer()
+                                .hover(move |s| s.bg(btn_hover_bg))
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, _ev, window, cx| {
+                                        drop_queue::cancel_drop_queue(AppHandle::default());
+                                        this.refresh_now(window, cx);
+                                    }),
+                                )
+                                .child(
+                                    CompressoIcon::new(CompressoIconName::Stop)
+                                        .size(12.0)
+                                        .color(danger),
+                                ),
+                        )
+                        .dark(system_dark)
+                        .placement(TooltipPlacement::Bottom),
+                    )
+                    .into_any_element(),
+            );
+        }
+
+        // Finished queue: compact status pill (✓ N / N failed / N stopped) + Clear button.
+        let failed_count = self
+            .queue_items
+            .iter()
+            .filter(|i| i.status == DropQueueItemStatus::Failed)
+            .count();
+        let cancelled_count = self
+            .queue_items
+            .iter()
+            .filter(|i| i.status == DropQueueItemStatus::Cancelled)
+            .count();
+
+        let status_pill: AnyElement = if failed_count > 0 {
+            div()
+                .h(px(20.0))
+                .px(px(8.0))
+                .rounded_full()
+                .bg(danger.opacity(0.16))
+                .flex()
+                .items_center()
+                .text_size(px(10.5))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(danger)
+                .child(format!("{failed_count} failed"))
+                .into_any_element()
+        } else if cancelled_count > 0 {
+            div()
+                .h(px(20.0))
+                .px(px(8.0))
+                .rounded_full()
+                .bg(pill_bg)
+                .flex()
+                .items_center()
+                .text_size(px(10.5))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(muted)
+                .child(format!("{cancelled_count} stopped"))
+                .into_any_element()
+        } else {
+            div()
+                .h(px(20.0))
+                .px(px(8.0))
+                .rounded_full()
+                .bg(success.opacity(0.16))
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(4.0))
+                .child(
+                    CompressoIcon::new(CompressoIconName::Tick)
+                        .size(11.0)
+                        .color(success),
+                )
+                .child(
+                    div()
+                        .text_size(px(10.5))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(success)
+                        .child(format!("{total}")),
+                )
+                .into_any_element()
+        };
+
+        let has_unprocessed = failed_count > 0 || cancelled_count > 0;
+        Some(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(3.0))
+                .child(status_pill)
+                .when(has_unprocessed, |d| {
+                    d.child(
+                        Tooltip::new(
+                            "tray-hdr-retry-all-tip",
+                            t_or("queue.retryUnprocessed", "Retry unprocessed"),
+                            div()
+                                .id("tray-hdr-retry-all-btn")
+                                .w(px(22.0))
+                                .h(px(22.0))
+                                .rounded_full()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .cursor_pointer()
+                                .hover(move |s| s.bg(btn_hover_bg))
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, _ev, window, cx| {
+                                        retry_unprocessed_items(&this.queue_items);
+                                        this.refresh_now(window, cx);
+                                    }),
+                                )
+                                .child(
+                                    CompressoIcon::new(CompressoIconName::Redo)
+                                        .size(12.0)
+                                        .color(primary),
+                                ),
+                        )
+                        .dark(system_dark)
+                        .placement(TooltipPlacement::Bottom),
+                    )
+                })
+                .child(
+                    Tooltip::new(
+                        "tray-hdr-clear-tip",
+                        t_or("queue.clearFinished", "Clear finished"),
+                        div()
+                            .id("tray-hdr-clear-btn")
+                            .w(px(22.0))
+                            .h(px(22.0))
+                            .rounded_full()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(btn_hover_bg))
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _ev, window, cx| {
+                                    drop_queue::clear_finished_drop_queue(AppHandle::default());
+                                    this.refresh_now(window, cx);
+                                }),
+                            )
+                            .child(
+                                CompressoIcon::new(CompressoIconName::Cross)
+                                    .size(12.0)
+                                    .color(muted),
+                            ),
+                    )
+                    .dark(system_dark)
+                    .placement(TooltipPlacement::Bottom),
+                )
+                .into_any_element(),
+        )
+    }
+}
+
+impl Render for TrayPopoverView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let system_dark = matches!(
+            window.appearance(),
+            WindowAppearance::Dark | WindowAppearance::VibrantDark
+        );
+        let tokens = ThemeTokens::new(system_dark, UiAccent::current(cx));
+        let pinned = self.is_pinned.lock().map(|g| *g).unwrap_or(false);
+        let fg = tokens.foreground();
+        let muted = if system_dark {
+            rgba(255, 255, 255, 0.72)
+        } else {
+            rgba(0, 0, 0, 0.56)
+        };
+        let primary = tokens.primary();
+        let danger = tokens.danger();
+        let success = tokens.success();
+        // Fixed 30% frosted tint over native macOS `.popover` vibrancy — completely
+        // independent of the main window's Tinted Window setting.
+        let root_tint = if system_dark {
+            rgba(ZINC_900.0, ZINC_900.1, ZINC_900.2, 0.30)
+        } else {
+            rgba(255, 255, 255, 0.30)
+        };
+        let btn_hover_bg = if system_dark {
+            rgba(255, 255, 255, 0.12)
+        } else {
+            rgba(0, 0, 0, 0.08)
+        };
+        let pin_active_bg = if system_dark {
+            primary.opacity(0.20)
+        } else {
+            primary.opacity(0.14)
+        };
+        let drop_bg = if self.is_dragging {
+            primary.opacity(0.16)
+        } else if system_dark {
+            rgba(255, 255, 255, 0.04)
+        } else {
+            rgba(0, 0, 0, 0.03)
+        };
+
+        let is_auto_compressing = self.auto_compress && self.can_auto_compress;
+        let showing_queue = (is_auto_compressing && !self.queue_items.is_empty())
+            || (self.staged_files.is_empty() && !self.queue_items.is_empty());
+        let showing_staged = !showing_queue && !self.staged_files.is_empty();
+        let header_center = self.render_header_center(
+            showing_queue,
+            showing_staged,
+            system_dark,
+            fg,
+            muted,
+            primary,
+            danger,
+            success,
+            btn_hover_bg,
+            cx,
+        );
+
+        let header = div()
+            .w_full()
+            .h(px(24.0))
+            .px(px(2.0))
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .child(
+                Tooltip::new(
+                    "tray-pin-tip",
+                    if pinned {
+                        t_or("dropZone.unpin", "Unpin")
+                    } else {
+                        t_or("dropZone.pin", "Pin")
+                    },
+                    div()
+                        .id("tray-pin-btn")
+                        .w(px(24.0))
+                        .h(px(24.0))
+                        .rounded_full()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .cursor_pointer()
+                        .when(pinned, |d| d.bg(pin_active_bg))
+                        .hover(move |s| s.bg(if pinned { pin_active_bg } else { btn_hover_bg }))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, _ev, _w, cx| {
+                                if let Ok(mut g) = this.is_pinned.lock() {
+                                    *g = !*g;
+                                }
+                                cx.notify();
+                            }),
+                        )
+                        .child(
+                            CompressoIcon::new(if pinned {
+                                CompressoIconName::PinFilled
+                            } else {
+                                CompressoIconName::Pin
+                            })
+                            .size(13.0)
+                            .color(if pinned { primary } else { muted }),
+                        ),
+                )
+                .dark(system_dark)
+                .placement(TooltipPlacement::Bottom),
+            )
+            .when_some(header_center, |d, center| d.child(center))
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(2.0))
+                    .child(
+                        Tooltip::new(
+                            "tray-open-app-tip",
+                            t_or("dropZone.openApp", "Open App"),
+                            div()
+                                .id("tray-open-app-btn")
+                                .w(px(24.0))
+                                .h(px(24.0))
+                                .rounded_full()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .cursor_pointer()
+                                .hover(move |s| s.bg(btn_hover_bg))
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, _ev, window, cx| {
+                                        open_main_and_flush_staged(
+                                            &this.main_window_slot,
+                                            &this.main_app_slot,
+                                            cx,
+                                        );
+                                        this.close_self(window);
+                                    }),
+                                )
+                                .child(Image::asset("images/logo.png").size(16.0)),
+                        )
+                        .dark(system_dark)
+                        .placement(TooltipPlacement::Bottom),
+                    )
+                    .child(
+                        Tooltip::new(
+                            "tray-quit-tip",
+                            t_or("dropZone.quitApp", "Quit App"),
+                            div()
+                                .id("tray-quit-btn")
+                                .w(px(24.0))
+                                .h(px(24.0))
+                                .rounded_full()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .cursor_pointer()
+                                .hover(move |s| s.bg(btn_hover_bg))
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, _ev, window, cx| {
+                                        this.close_self(window);
+                                        cx.quit();
+                                    }),
+                                )
+                                .child(
+                                    CompressoIcon::new(CompressoIconName::Power)
+                                        .size(13.0)
+                                        .color(muted),
+                                ),
+                        )
+                        .dark(system_dark)
+                        .placement(TooltipPlacement::Bottom),
+                    ),
+            );
+
+        // Exact Tauri view precedence:
+        // 1. Auto-compressing with queue items -> DropQueue
+        // 2. Staged dropped files -> DroppedFiles ("N items ready")
+        // 3. Any remaining queue items (e.g. from watched folders / CLI) -> DropQueue
+        // 4. Empty -> DropZone
+        let body: AnyElement = if is_auto_compressing && !self.queue_items.is_empty() {
+            self.render_drop_queue(
+                system_dark,
+                fg,
+                muted,
+                primary,
+                danger,
+                drop_bg,
+                btn_hover_bg,
+                cx,
+            )
+        } else if !self.staged_files.is_empty() {
+            self.render_staged_files(
+                system_dark,
+                fg,
+                muted,
+                primary,
+                drop_bg,
+                btn_hover_bg,
+                cx,
+            )
+        } else if !self.queue_items.is_empty() {
+            self.render_drop_queue(
+                system_dark,
+                fg,
+                muted,
+                primary,
+                danger,
+                drop_bg,
+                btn_hover_bg,
+                cx,
+            )
+        } else {
+            self.render_empty_drop_zone(
+                system_dark,
+                fg,
+                muted,
+                primary,
+                drop_bg,
+                is_auto_compressing,
+                cx,
+            )
+        };
+
+        div()
+            .id("tray-popover-root")
+            .w_full()
+            .h_full()
+            .p(px(8.0))
+            .rounded(px(14.0))
+            .bg(root_tint)
+            .flex()
+            .flex_col()
+            .gap(px(6.0))
+            .font_family("Poppins")
+            .text_color(fg)
+            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
+                // Cmd+V / Ctrl+V pastes clipboard media into the Drop Zone.
+                let is_paste = (ev.keystroke.modifiers.platform || ev.keystroke.modifiers.control)
+                    && ev.keystroke.key.eq_ignore_ascii_case("v");
+                if is_paste {
+                    let paths = crate::sys::clipboard_watch::read_clipboard_media(&AppHandle::default());
+                    if !paths.is_empty() {
+                        ingest_drop_zone_paths(paths);
+                        this.refresh_now(window, cx);
+                    }
+                } else if ev.keystroke.key == "escape" {
+                    let pinned = this.is_pinned.lock().map(|g| *g).unwrap_or(false);
+                    if !pinned {
+                        this.close_self(window);
+                    }
+                }
+            }))
+            .on_drag_move(cx.listener(|this, _ev: &DragMoveEvent<ExternalPaths>, _w, cx| {
+                if !this.is_dragging {
+                    this.is_dragging = true;
+                    cx.notify();
+                }
+            }))
+            .on_mouse_exit(cx.listener(|this, _ev: &MouseExitEvent, _w, cx| {
+                if this.is_dragging {
+                    this.is_dragging = false;
+                    cx.notify();
+                }
+            }))
+            .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
+                this.is_dragging = false;
+                let strs: Vec<String> = paths
+                    .paths()
+                    .iter()
+                    .map(|p| p.to_string_lossy().to_string())
+                    .collect();
+                ingest_drop_zone_paths(strs);
+                this.refresh_now(window, cx);
+            }))
+            .child(header)
+            .child(body)
+            .with_animation("tray-pop-in", anim(FAST_MS), |el, delta| {
+                el.opacity(delta)
+            })
+    }
+}

@@ -15,6 +15,7 @@ use super::tokens::{rgba, ThemeTokens};
 pub struct DashedBorder {
     radius: f32,
     active: bool,
+    dark_override: Option<bool>,
 }
 
 impl DashedBorder {
@@ -22,11 +23,17 @@ impl DashedBorder {
         Self {
             radius,
             active: false,
+            dark_override: None,
         }
     }
 
     pub fn active(mut self, active: bool) -> Self {
         self.active = active;
+        self
+    }
+
+    pub fn dark(mut self, dark: bool) -> Self {
+        self.dark_override = Some(dark);
         self
     }
 }
@@ -43,9 +50,10 @@ fn push_corner_arc(pb: &mut PathBuilder, cx: f32, cy: f32, r: f32, start_rad: f3
 impl RenderOnce for DashedBorder {
     fn render(self, _window: &mut Window, cx: &mut gpui_kit::App) -> impl IntoElement {
         let tokens = ThemeTokens::from_cx(cx);
+        let is_dark = self.dark_override.unwrap_or(tokens.dark);
         let stroke_color = if self.active {
             tokens.primary()
-        } else if tokens.dark {
+        } else if is_dark {
             rgba(255, 255, 255, 0.24)
         } else {
             rgba(113, 113, 122, 0.65)

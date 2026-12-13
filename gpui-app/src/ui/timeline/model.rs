@@ -671,7 +671,10 @@ impl TimelineModel {
             }
             TimelineSelection::Overlay(id) => {
                 let before = self.overlays.len();
-                if before == 0 {
+                // Keep at least one range (the full-duration range means
+                // "watermark visible throughout"); Tauri's delete has the
+                // same guard for both editable rows.
+                if before <= 1 {
                     return false;
                 }
                 self.push_undo();
@@ -703,40 +706,111 @@ impl TimelineModel {
         let id = self.gen_id("ov");
         let s = start.clamp(0.0, (self.duration - MIN_SEGMENT_DURATION).max(0.0));
         let e = end.clamp((s + MIN_SEGMENT_DURATION).min(self.duration), self.duration);
-        self.overlays.push(OverlayRange {
+        let ov = OverlayRange {
             id: id.clone(),
             label: label.into(),
             start: s,
             end: e,
             color_rgb: None,
-        });
+        };
+        // Keep the list sorted by start so `overlay_bounds` neighbor
+        // math (and therefore the non-overlap invariant) holds.
+        let pos = self
+            .overlays
+            .partition_point(|o| o.start <= ov.start);
+        self.overlays.insert(pos, ov);
         self.show_overlay_track = true;
         self.selection = TimelineSelection::Overlay(id.clone());
         id
     }
 
+    /// Bounds `[min_start, max_end]` for overlay `id` based on left/right
+    /// neighbors — the overlay twin of `trim_bounds` (Tauri's
+    /// `updateActionConstraints` applies to both editable rows).
+    pub fn overlay_bounds(&self, id: &str) -> (f64, f64) {
+        let Some(idx) = self.overlays.iter().position(|o| o.id == id) else {
+            return (0.0, self.duration);
+        };
+        let min_start = if idx > 0 {
+            self.overlays[idx - 1].end
+        } else {
+            0.0
+        };
+        let max_end = if idx + 1 < self.overlays.len() {
+            self.overlays[idx + 1].start
+        } else {
+            self.duration
+        };
+        (min_start, max_end)
+    }
+
     pub fn set_overlay_start(&mut self, id: &str, new_start: f64) {
+        let (min_start, _) = self.overlay_bounds(id);
         if let Some(ov) = self.overlays.iter_mut().find(|o| o.id == id) {
-            let max_start = (ov.end - MIN_SEGMENT_DURATION).max(0.0);
-            ov.start = new_start.clamp(0.0, max_start);
+            let max_start = (ov.end - MIN_SEGMENT_DURATION).max(min_start);
+            ov.start = new_start.clamp(min_start, max_start);
         }
     }
 
     pub fn set_overlay_end(&mut self, id: &str, new_end: f64) {
-        let dur = self.duration;
+        let (_, max_end) = self.overlay_bounds(id);
         if let Some(ov) = self.overlays.iter_mut().find(|o| o.id == id) {
-            let min_end = (ov.start + MIN_SEGMENT_DURATION).min(dur);
-            ov.end = new_end.clamp(min_end, dur);
+            let min_end = (ov.start + MIN_SEGMENT_DURATION).min(max_end);
+            ov.end = new_end.clamp(min_end, max_end);
         }
     }
 
     pub fn move_overlay_body(&mut self, id: &str, new_start: f64, span: f64) {
-        let dur = self.duration;
-        let max_start = (dur - span).max(0.0);
-        let start = new_start.clamp(0.0, max_start);
+        let (min_start, max_end) = self.overlay_bounds(id);
+        let max_start = (max_end - span).max(min_start);
+        let start = new_start.clamp(min_start, max_start);
         if let Some(ov) = self.overlays.iter_mut().find(|o| o.id == id) {
             ov.start = start;
-            ov.end = (start + span).min(dur);
+            ov.end = (start + span).min(max_end);
+        }
+    }
+
+    /// Splits whichever overlay range contains `split_time` into two
+    /// adjacent ranges — the overlay twin of `split_trim_at` (contiguous
+    /// split at the point, like Tauri's `handleSplitAction`).
+    pub fn split_overlay_at(&mut self, split_time: f64) -> bool {
+        let Some(idx) = self.overlays.iter().position(|o| {
+            split_time > o.start + MIN_SEGMENT_DURATION
+                && split_time < o.end - MIN_SEGMENT_DURATION
+        }) else {
+            return false;
+        };
+        self.push_undo();
+        let right_end = self.overlays[idx].end;
+        let label = self.overlays[idx].label.clone();
+        let color_rgb = self.overlays[idx].color_rgb;
+        self.overlays[idx].end = split_time;
+        let new_id = self.gen_id("ov");
+        self.overlays.insert(
+            idx + 1,
+            OverlayRange {
+                id: new_id.clone(),
+                label,
+                start: split_time,
+                end: right_end,
+                color_rgb,
+            },
+        );
+        self.selection = TimelineSelection::Overlay(new_id);
+        true
+    }
+
+    /// Split-at-time for the toolbar/keyboard: prefer the selected row's
+    /// track (Tauri `handleSplitAtCursor`), otherwise split whichever
+    /// shown track contains the point.
+    pub fn split_at(&mut self, split_time: f64) -> bool {
+        match self.selection.clone() {
+            TimelineSelection::Overlay(_) => self.split_overlay_at(split_time),
+            TimelineSelection::Trim(_) => self.split_trim_at(split_time),
+            TimelineSelection::None => {
+                (self.show_trim_track && self.split_trim_at(split_time))
+                    || (self.show_overlay_track && self.split_overlay_at(split_time))
+            }
         }
     }
 
@@ -826,6 +900,56 @@ mod tests {
         assert!(m.undo());
         assert_eq!(m.trim_segments.len(), 2);
         assert!(m.redo());
+        assert_eq!(m.trim_segments.len(), 1);
+    }
+
+    #[test]
+    fn overlay_split_bounds_and_delete_preserve_invariants() {
+        // Watermark ranges ride the overlay track with the same rules as
+        // trim: contiguous split, neighbor-bounded drags, keep >= 1 range.
+        let mut m = TimelineModel::new(30.0);
+        m.add_overlay("", 0.0, 30.0);
+        assert!(m.show_overlay_track);
+        assert_eq!(m.overlays.len(), 1);
+
+        // Can't delete the only range.
+        assert!(!m.delete_selected());
+        assert_eq!(m.overlays.len(), 1);
+
+        // Contiguous split at the point (no gap).
+        assert!(m.split_overlay_at(10.0));
+        assert_eq!(m.overlays.len(), 2);
+        assert_eq!(m.overlays[0].end, 10.0);
+        assert_eq!(m.overlays[1].start, 10.0);
+        assert_eq!(m.overlays[1].end, 30.0);
+
+        // Dragging the second range's start left of the first range's end
+        // clamps to the shared boundary.
+        let second_id = m.overlays[1].id.clone();
+        m.set_overlay_start(&second_id, 5.0);
+        assert_eq!(m.overlays[1].start, 10.0);
+        // Moving the second body left also clamps at the boundary.
+        m.move_overlay_body(&second_id, 0.0, 20.0);
+        assert_eq!(m.overlays[1].start, 10.0);
+
+        // split_at prefers the selected row's track.
+        m.selection = TimelineSelection::Overlay(second_id.clone());
+        assert!(m.split_at(20.0));
+        assert_eq!(m.overlays.len(), 3);
+        assert_eq!(m.trim_segments.len(), 1);
+
+        // Delete works now that more than one range exists; undo restores.
+        m.selection = TimelineSelection::Overlay(second_id);
+        assert!(m.delete_selected());
+        assert_eq!(m.overlays.len(), 2);
+        assert!(m.undo());
+        assert_eq!(m.overlays.len(), 3);
+
+        // With no selection and only the overlay track shown, split_at
+        // splits the overlay — never the hidden trim track.
+        assert_eq!(m.selection, TimelineSelection::None);
+        assert!(m.split_at(25.0));
+        assert_eq!(m.overlays.len(), 4);
         assert_eq!(m.trim_segments.len(), 1);
     }
 

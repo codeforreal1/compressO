@@ -703,11 +703,7 @@ impl CompressoApp {
                 right_row.into_any_element()
             });
 
-        let show_tf_preview = if self.trim_edit_mode {
-            self.trim_show_transform
-        } else {
-            !self.video_show_original
-        };
+        let show_tf_preview = self.transform_preview_shown();
         let showing_video_edits = !is_audio_file_media
             && !self.is_compressing
             && self.compression_output.is_none()
@@ -1249,22 +1245,24 @@ impl CompressoApp {
                 .into_any_element()
         };
 
-        let preview_box: AnyElement =
-            if self.watermark_edit_mode
-                && !self.is_compressing
-                && self.compression_output.is_none()
-            {
-                match self.watermark_overlay(tokens, box_w, box_h, cx) {
-                    Some(overlay) => div()
-                        .relative()
-                        .child(preview_box)
-                        .child(overlay)
-                        .into_any_element(),
-                    None => preview_box,
-                }
-            } else {
-                preview_box
-            };
+        let show_video_wm = !self.is_compressing
+            && self.compression_output.is_none()
+            // Never draw the watermark inside the transform editor.
+            && !(self.transform_edit_mode && self.video_config.enable_transform)
+            && (self.watermark_edit_mode
+                || (self.video_config.enable_watermark && !self.video_show_original));
+        let preview_box: AnyElement = if show_video_wm {
+            match self.watermark_overlay(tokens, box_w, box_h, cx) {
+                Some(overlay) => div()
+                    .relative()
+                    .child(preview_box)
+                    .child(overlay)
+                    .into_any_element(),
+                None => preview_box,
+            }
+        } else {
+            preview_box
+        };
 
         if self.watermark_drag.is_some() {
             let app_move = cx.entity().clone();
@@ -1289,6 +1287,11 @@ impl CompressoApp {
                 app_up.update(cx, |this, cx| this.crop_drag_end(cx));
             });
         }
+
+        // Watermark time ranges ride the timeline's overlay track;
+        // reconcile visibility here so direct `watermark_edit_mode = false`
+        // assignments elsewhere also hide it (no-op when already in sync).
+        self.sync_watermark_overlay_track(cx);
 
         let app_for_tl_play = cx.entity().clone();
         let app_for_tl_seek = cx.entity().clone();
@@ -1343,7 +1346,7 @@ impl CompressoApp {
                         div()
                             .text_size(px(11.0))
                             .text_color(muted)
-                            .child("Show transformation"),
+                            .child("Show transformations"),
                     ),
             );
         }
@@ -1354,15 +1357,16 @@ impl CompressoApp {
         let preview_cell = self.preview_area_cell.clone();
         let app_for_measure = cx.entity().clone();
         let preview_measurer = canvas(
-            move |b, _w, cx| {
+            move |b, w, cx| {
                 let (pw, ph) = preview_cell.get();
                 let nw = f32::from(b.size.width);
                 let nh = f32::from(b.size.height);
                 if (nw - pw).abs() > 0.5 || (nh - ph).abs() > 0.5 {
                     preview_cell.set((nw, nh));
-                    // window.refresh() alone does not re-run this view's
-                    // render while paused; notify so the box resizes.
-                    app_for_measure.update(cx, |_this, cx| cx.notify());
+                    let app_defer = app_for_measure.clone();
+                    w.defer(cx, move |_w, cx| {
+                        app_defer.update(cx, |_this, cx| cx.notify());
+                    });
                 }
                 b
             },
@@ -1423,8 +1427,10 @@ impl CompressoApp {
             },
         );
         let bs = *bars_state.read(cx);
-        let want_header =
-            !self.is_compressing && !self.transform_edit_mode && !self.trim_edit_mode;
+        let want_header = !self.is_compressing
+            && !self.transform_edit_mode
+            && !self.trim_edit_mode
+            && !self.watermark_edit_mode;
         let want_timeline = !self.is_compressing && !self.transform_edit_mode;
         let header_h_nat = header_h_cell.get().max(1.0);
         let timeline_h_nat = timeline_h_cell.get().max(1.0);
@@ -2185,7 +2191,8 @@ impl CompressoApp {
                     .h(px(1.0))
                     .bg(rgba(255, 255, 255, 0.4)),
             );
-        for (hx, hy) in [
+        // Handle order: NW, N, NE, E, SE, S, SW, W — directional resize cursor per position.
+        for (idx, (hx, hy)) in [
             (cx0, cy0),
             (cx0 + cw / 2.0, cy0),
             (cx0 + cw, cy0),
@@ -2194,17 +2201,25 @@ impl CompressoApp {
             (cx0 + cw / 2.0, cy0 + ch),
             (cx0, cy0 + ch),
             (cx0, cy0 + ch / 2.0),
-        ] {
-            inner = inner.child(
-                div()
-                    .absolute()
-                    .left(px((hx - 5.0) as f32))
-                    .top(px((hy - 5.0) as f32))
-                    .w(px(10.0))
-                    .h(px(10.0))
-                    .rounded(px(2.0))
-                    .bg(rgb(255, 255, 255)),
-            );
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut handle = div()
+                .absolute()
+                .left(px((hx - 5.0) as f32))
+                .top(px((hy - 5.0) as f32))
+                .w(px(10.0))
+                .h(px(10.0))
+                .rounded(px(2.0))
+                .bg(rgb(255, 255, 255));
+            handle = match idx {
+                0 | 4 => handle.cursor_nwse_resize(),
+                2 | 6 => handle.cursor_nesw_resize(),
+                1 | 5 => handle.cursor_ns_resize(),
+                _ => handle.cursor_ew_resize(),
+            };
+            inner = inner.child(handle);
         }
         inner = inner.child(
             canvas(
@@ -3646,8 +3661,8 @@ impl CompressoApp {
                                 this.video_config.clear_transform();
                                 this.transform_edit_mode = false;
                                 this.crop_drag = None;
-                                this.img_tf_render = None;
-                                this.img_edited_render = None;
+                                this.set_img_tf_render(None, cx);
+                                this.set_img_edited_render(None, cx);
                                 this.video_show_original = false;
                                 this.sync_video_player_transform();
                                 this.img_tf_anim_rotate = 0.0;
@@ -5095,6 +5110,7 @@ impl CompressoApp {
                             .mb(px(12.0))
                             .child(
                                 Switch::new("vid-sub-preserve")
+                                    .size(crate::ui::SwitchSize::Xs)
                                     .checked(cfg.preserve_existing_subtitles)
                                     .disabled(dis_sub)
                                     .on_change(move |v, _w, cx| {

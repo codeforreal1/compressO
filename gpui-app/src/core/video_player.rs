@@ -344,6 +344,16 @@ impl VideoPlayerEngine {
         self.shared.latest_frame.lock().ok().and_then(|g| g.clone())
     }
 
+    /// Take the last cached frame so the caller can drop its GPU texture via `cx.drop_image`.
+    pub fn take_latest_frame(&self) -> Option<Arc<RenderImage>> {
+        self.shared
+            .latest_frame
+            .lock()
+            .ok()
+            .and_then(|mut g| g.take())
+            .map(|f| f.image)
+    }
+
     /// Starts streaming video (and audio if present) from `start_secs`.
     pub fn play_from(&self, start_secs: f64) {
         let start = if start_secs >= self.shared.duration_secs - 0.05 {

@@ -114,11 +114,12 @@ impl WatermarkUi {
     }
 
     /// Domain conversion mirroring Tauri's `-compression.ts` builder:
-    /// dynamic fields only for video; time ranges only when trimming.
+    /// dynamic fields only for video. Time ranges are included whenever
+    /// set — in GPUI they are edited on the timeline overlay track during
+    /// watermark edit, independently of trim being enabled.
     pub fn to_domain(
         &self,
         allow_dynamic: bool,
-        include_time_ranges: bool,
     ) -> crate::core::domain::VideoWatermarkConfig {
         crate::core::domain::VideoWatermarkConfig {
             image_path: self.image_path.clone().unwrap_or_default(),
@@ -157,22 +158,18 @@ impl WatermarkUi {
             } else {
                 true
             },
-            time_ranges: if include_time_ranges {
-                self.time_ranges.as_ref().and_then(|ranges| {
-                    let filtered: Vec<_> = ranges
-                        .iter()
-                        .filter(|r| r.end > r.start)
-                        .cloned()
-                        .collect();
-                    if filtered.is_empty() {
-                        None
-                    } else {
-                        Some(filtered)
-                    }
-                })
-            } else {
-                None
-            },
+            time_ranges: self.time_ranges.as_ref().and_then(|ranges| {
+                let filtered: Vec<_> = ranges
+                    .iter()
+                    .filter(|r| r.end > r.start)
+                    .cloned()
+                    .collect();
+                if filtered.is_empty() {
+                    None
+                } else {
+                    Some(filtered)
+                }
+            }),
             dynamic_bounds: if allow_dynamic && self.is_dynamic {
                 self.dynamic_bounds.clone()
             } else {
@@ -1270,7 +1267,7 @@ impl VideoUiConfig {
             self.watermark
                 .as_ref()
                 .filter(|w| w.has_image())
-                .map(|w| w.to_domain(true, self.enable_trim))
+                .map(|w| w.to_domain(true))
         } else {
             None
         };

@@ -88,12 +88,22 @@ pub fn resolve_tool(tool: BundledTool) -> Result<PathBuf, String> {
     let plain_name = format!("{stem}{suffix}");
     let suffixed_name = format!("{stem}-{}{suffix}", target_triple());
 
-    // 1. Extracted tool bundle under app_data_dir/tools/
+    // 1. Extracted tool bundle under app_data_dir/tools/ (supports both
+    //    `tools/<plain>` and Tauri's `tools/<target>/<sha256>/<plain>`)
     if let Some(data_dir) = app_data_dir() {
         let tools_root = data_dir.join("tools");
         let direct = tools_root.join(&plain_name);
         if direct.is_file() {
             return Ok(direct);
+        }
+        let target_dir = tools_root.join(target_triple());
+        if let Ok(entries) = std::fs::read_dir(&target_dir) {
+            for entry in entries.flatten() {
+                let candidate = entry.path().join(&plain_name);
+                if candidate.is_file() && entry.path().join("ready.json").is_file() {
+                    return Ok(candidate);
+                }
+            }
         }
         if let Ok(entries) = std::fs::read_dir(&tools_root) {
             for entry in entries.flatten() {
@@ -105,13 +115,15 @@ pub fn resolve_tool(tool: BundledTool) -> Result<PathBuf, String> {
         }
     }
 
-    // 2. Sibling of executable (packaged app) or repo-relative `src-tauri/bin/` (dev)
+    // 2. Sibling of executable (packaged app) or macOS .app Contents/Resources/bin
     if let Ok(exe) = std::env::current_exe() {
         if let Some(exe_dir) = exe.parent() {
             for rel in [
                 exe_dir.join(&plain_name),
                 exe_dir.join("bin").join(&plain_name),
                 exe_dir.join("bin").join(&suffixed_name),
+                exe_dir.join("../Resources/bin").join(&plain_name),
+                exe_dir.join("../Resources/bin").join(&suffixed_name),
             ] {
                 if rel.is_file() {
                     return Ok(rel);

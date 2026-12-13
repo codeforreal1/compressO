@@ -113,7 +113,12 @@ pub fn init(app_handle: &AppHandle) {
         }
         log::info!("[clipboard-watch] Copied {} media: {:?}", paths.len(), paths);
         if crate::core::drop_queue::is_auto_compress_enabled() {
-            crate::core::drop_queue::add_to_queue(&app_handle, paths, |_| true);
+            crate::core::drop_queue::add_to_queue(&app_handle, paths, |p| {
+                let path = std::path::Path::new(p);
+                path.is_dir() || crate::core::probe::is_supported_media(path)
+            });
+        } else {
+            crate::app::tray_window::add_staged_files(paths);
         }
     });
 }

@@ -89,9 +89,9 @@ fn assets_dir_opt(app: Option<&AppHandle>) -> Result<PathBuf, String> {
     match app {
         Some(app) => ensure_assets_dir(app),
         None => {
-            let dir = crate::core::host::host_paths()
-                .and_then(|h| h.app_data_dir())
-                .ok_or_else(|| "plain host not installed: call host::init_plain_host first".to_string())?
+            let dir = crate::core::paths::app_cache_dir()
+                .or_else(|| crate::core::host::host_paths().and_then(|h| h.app_data_dir()))
+                .ok_or_else(|| "app cache/data dir unavailable".to_string())?
                 .join("assets");
             fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
             Ok(dir)

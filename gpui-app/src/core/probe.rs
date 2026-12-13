@@ -409,12 +409,27 @@ fn generate_video_thumbnail(path: &Path, hash: u64) -> Option<PathBuf> {
     }
 }
 
-/// Preview-sized copy of a still image (max 1280px on the long
-/// side) for fast first paint; falls back to the original on error.
+/// Thumbnail-sized copy of a still image (max 480px on the long side) so
+/// batch grids and fast first paints never decode full 12–48 MP originals into RAM/VRAM.
+/// Uses `.png` for alpha-capable formats (PNG, WebP, GIF, AVIF, etc.) so transparency
+/// is preserved instead of exposing hidden RGB bytes under alpha=0 in a `.jpg`.
 fn generate_image_preview(path: &Path, hash: u64) -> Option<PathBuf> {
     let cache_dir = app_cache_dir()?.join("thumbnails");
     let _ = std::fs::create_dir_all(&cache_dir);
-    let thumb = cache_dir.join(format!("{hash:x}-preview.jpg"));
+    let ext_lower = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .unwrap_or_default();
+    let keep_alpha = matches!(
+        ext_lower.as_str(),
+        "png" | "webp" | "gif" | "avif" | "tiff" | "tif" | "heic" | "heif" | "jxl" | "svg"
+    );
+    let thumb = cache_dir.join(if keep_alpha {
+        format!("{hash:x}-thumb480.png")
+    } else {
+        format!("{hash:x}-thumb480.jpg")
+    });
     if thumb.is_file() {
         return Some(thumb);
     }
@@ -422,20 +437,18 @@ fn generate_image_preview(path: &Path, hash: u64) -> Option<PathBuf> {
     cmd.stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null());
-    let status = cmd
-        .args(["-y", "-v", "error", "-i"])
+    cmd.args(["-y", "-v", "error", "-i"])
         .arg(path)
         .args([
             "-frames:v",
             "1",
             "-vf",
-            "scale=1280:-2",
-            "-q:v",
-            "3",
-        ])
-        .arg(&thumb)
-        .status()
-        .ok()?;
+            "scale='if(gte(iw,ih),min(480,iw),-2)':'if(gte(iw,ih),-2,min(480,ih))'",
+        ]);
+    if !keep_alpha {
+        cmd.args(["-q:v", "4"]);
+    }
+    let status = cmd.arg(&thumb).status().ok()?;
     if status.success() && thumb.is_file() {
         Some(thumb)
     } else {

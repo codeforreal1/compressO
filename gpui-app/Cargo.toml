@@ -58,5 +58,11 @@ x11rb = "=0.13.2"
 debug = 1
 debug-assertions = false
 
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+
 [target.'cfg(target_os = "macos")'.build-dependencies]
 swift-bridge-build = "0.1"

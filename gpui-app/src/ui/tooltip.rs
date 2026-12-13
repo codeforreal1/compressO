@@ -46,6 +46,7 @@ pub struct Tooltip {
     placement: TooltipPlacement,
     disabled: bool,
     force_open: bool,
+    dark_override: Option<bool>,
 }
 
 impl Tooltip {
@@ -61,7 +62,13 @@ impl Tooltip {
             placement: TooltipPlacement::Top,
             disabled: false,
             force_open: false,
+            dark_override: None,
         }
+    }
+
+    pub fn dark(mut self, dark: bool) -> Self {
+        self.dark_override = Some(dark);
+        self
     }
 
     pub fn placement(mut self, placement: TooltipPlacement) -> Self {
@@ -83,7 +90,10 @@ impl Tooltip {
 
 impl RenderOnce for Tooltip {
     fn render(self, window: &mut Window, cx: &mut gpui_kit::App) -> impl IntoElement {
-        let tokens = ThemeTokens::from_cx(cx);
+        let mut tokens = ThemeTokens::from_cx(cx);
+        if let Some(dark) = self.dark_override {
+            tokens.dark = dark;
+        }
         let state_id = ElementId::NamedChild(Arc::new(self.id.clone()), "tip-state".into());
         let state = window.use_keyed_state(state_id, cx, |_w, _cx| TooltipState {
             hovered: false,

@@ -15,12 +15,15 @@ pub fn setup_app_data_dir(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(app_data_directory)
 }
 
-/// Ensure the assets directory exists
+/// Ensure the temporary assets directory exists under the OS cache directory
+/// (macOS `Library/Caches`, Windows `LocalAppData/cache`, Linux `~/.cache`),
+/// keeping disposable temp media out of user data / Time Machine backups.
 pub fn ensure_assets_dir(app_handle: &AppHandle) -> Result<PathBuf, String> {
-    let app_data_dir = crate::core::host::app_data_dir(app_handle)
-        .ok_or_else(|| "app data dir unavailable (host resolver)".to_string())?;
+    let base_dir = crate::core::paths::app_cache_dir()
+        .or_else(|| crate::core::host::app_data_dir(app_handle))
+        .ok_or_else(|| "app cache dir unavailable".to_string())?;
 
-    let assets_dir = app_data_dir.join("assets");
+    let assets_dir = base_dir.join("assets");
 
     fs::create_dir_all(&assets_dir)
         .map_err(|err| format!("Failed to create assets directory: {}", err))?;

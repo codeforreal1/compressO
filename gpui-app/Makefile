@@ -1,0 +1,25 @@
+.PHONY: help dev build release test app dmg clean
+
+help: ## Show available targets
+	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
+
+dev: ## Run GPUI app in dev mode (com.compresso.dev)
+	cargo run
+
+build: ## Build debug binary
+	cargo build
+
+release: ## Build optimized release binary (com.compresso.app)
+	cargo build --release
+
+test: ## Run all GPUI unit tests
+	cargo test --bin compresso
+
+app: ## Build release macOS CompressO.app bundle (no DMG)
+	node ../scripts/build-gpui-mac.mjs --no-dmg
+
+dmg: ## Build release macOS CompressO.app bundle and .dmg installer
+	node ../scripts/build-gpui-mac.mjs
+
+clean: ## Clean Cargo build artifacts
+	cargo clean

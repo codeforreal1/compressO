@@ -171,9 +171,7 @@ impl CompressoApp {
         self.image_settings_tab = "image".into();
         self.image_dr_info = None;
         self.image_preview_path = None;
-        self.img_decoded = None;
-        self.img_tf_render = None;
-        self.img_edited_render = None;
+        self.clear_all_img_renders(cx);
         self.img_tf_anim_rotate = 0.0;
         self.img_tf_anim_flip_x = 1.0;
         self.img_tf_anim_flip_y = 1.0;
@@ -326,7 +324,7 @@ impl CompressoApp {
                     .unwrap_or(false);
                 if same {
                     if let Some(d) = decoded {
-                        app.img_decoded = Some(d);
+                        app.set_img_decoded(Some(d), cx);
                         if app.image_config.enable_transform {
                             app.render_image_transform_preview(cx);
                             app.refresh_image_edited_preview(cx);
@@ -433,12 +431,10 @@ impl CompressoApp {
         if media.extension == "svg" {
             self.image_preview_path.clone()
         } else {
-            // Downscaled preview copy (probe-generated) when present;
-            // the encoding path still reads the original file.
-            media
-                .thumbnail_path
+            // Single-image preview uses the full-resolution source (or prepared
+            // preview copy for HEIC/JXL/AVIF/etc.), never the 480px batch thumbnail.
+            self.image_preview_path
                 .clone()
-                .filter(|p| p != &media.path)
                 .or_else(|| Some(media.path.clone()))
         }
     }
@@ -482,10 +478,8 @@ impl CompressoApp {
             crop: None,
             bilinear: false,
         };
-        self.img_tf_render = Some(super::image_transform::warp_bgra_to_render(
-            &decoded.work_bgra,
-            params,
-        ));
+        let rendered = super::image_transform::warp_bgra_to_render(&decoded.work_bgra, params);
+        self.set_img_tf_render(Some(rendered), cx);
         self.schedule_image_transform_settle(cx);
     }
 
@@ -542,8 +536,8 @@ impl CompressoApp {
                 .await;
             let _ = this.update(cx, |app, cx| {
                 if app.img_tf_settle_gen == gen {
-                    app.img_tf_render = Some(tf_img);
-                    app.img_edited_render = Some(edited_img);
+                    app.set_img_tf_render(Some(tf_img), cx);
+                    app.set_img_edited_render(Some(edited_img), cx);
                     cx.notify();
                 }
             });
@@ -566,10 +560,8 @@ impl CompressoApp {
             crop: self.image_config.crop,
             bilinear: false,
         };
-        self.img_edited_render = Some(super::image_transform::warp_bgra_to_render(
-            &decoded.work_bgra,
-            params,
-        ));
+        let rendered = super::image_transform::warp_bgra_to_render(&decoded.work_bgra, params);
+        self.set_img_edited_render(Some(rendered), cx);
         self.schedule_image_transform_settle(cx);
     }
 
@@ -648,7 +640,7 @@ impl CompressoApp {
                                 bilinear: false,
                             },
                         );
-                        app.img_tf_render = Some(rendered);
+                        app.set_img_tf_render(Some(rendered), cx);
                         if done {
                             app.schedule_image_transform_settle(cx);
                         }
@@ -885,7 +877,7 @@ impl CompressoApp {
                         };
                         if let Ok(updated) = crate::core::history::append_history(entry) {
                             app.settings_state.update(cx, |s, cx| {
-                                s.history_entries = updated;
+                                s.history_entries = Arc::new(updated);
                                 cx.notify();
                             });
                         }
@@ -1750,13 +1742,16 @@ impl CompressoApp {
         let preview_cell = self.preview_area_cell.clone();
         let app_for_measure = cx.entity().clone();
         let preview_measurer = canvas(
-            move |b, _w, cx| {
+            move |b, w, cx| {
                 let (pw, ph) = preview_cell.get();
                 let nw = f32::from(b.size.width);
                 let nh = f32::from(b.size.height);
                 if (nw - pw).abs() > 0.5 || (nh - ph).abs() > 0.5 {
                     preview_cell.set((nw, nh));
-                    app_for_measure.update(cx, |_this, cx| cx.notify());
+                    let app_defer = app_for_measure.clone();
+                    w.defer(cx, move |_w, cx| {
+                        app_defer.update(cx, |_this, cx| cx.notify());
+                    });
                 }
                 b
             },
@@ -1767,10 +1762,13 @@ impl CompressoApp {
         .w_full()
         .h_full();
 
-        let preview_box: AnyElement = if self.watermark_edit_mode
-            && !self.is_compressing
+        let show_image_wm = !self.is_compressing
             && self.compression_output.is_none()
-        {
+            // Never draw the watermark inside the transform editor.
+            && !(self.transform_edit_mode && self.image_config.enable_transform)
+            && (self.watermark_edit_mode
+                || (self.image_config.enable_watermark && !self.image_show_original));
+        let preview_box: AnyElement = if show_image_wm {
             match self.watermark_overlay(tokens, box_w, box_h, cx) {
                 Some(overlay) => div()
                     .relative()
@@ -2785,8 +2783,8 @@ impl CompressoApp {
                                     this.crop_drag = None;
                                     this.transform_still_path = None;
                                     this.transform_render_path = None;
-                                    this.img_tf_render = None;
-                                    this.img_edited_render = None;
+                                    this.set_img_tf_render(None, cx);
+                                    this.set_img_edited_render(None, cx);
                                     this.img_tf_anim_rotate = 0.0;
                                     this.img_tf_anim_flip_x = 1.0;
                                     this.img_tf_anim_flip_y = 1.0;
@@ -3556,7 +3554,8 @@ impl CompressoApp {
                     .h(px(1.0))
                     .bg(rgba(255, 255, 255, 0.4)),
             );
-        for (hx, hy) in [
+        // Handle order: NW, N, NE, E, SE, S, SW, W — directional resize cursor per position.
+        for (idx, (hx, hy)) in [
             (cx0, cy0),
             (cx0 + cw / 2.0, cy0),
             (cx0 + cw, cy0),
@@ -3565,17 +3564,25 @@ impl CompressoApp {
             (cx0 + cw / 2.0, cy0 + ch),
             (cx0, cy0 + ch),
             (cx0, cy0 + ch / 2.0),
-        ] {
-            inner = inner.child(
-                div()
-                    .absolute()
-                    .left(px((hx - 5.0) as f32))
-                    .top(px((hy - 5.0) as f32))
-                    .w(px(10.0))
-                    .h(px(10.0))
-                    .rounded(px(2.0))
-                    .bg(rgb(255, 255, 255)),
-            );
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut handle = div()
+                .absolute()
+                .left(px((hx - 5.0) as f32))
+                .top(px((hy - 5.0) as f32))
+                .w(px(10.0))
+                .h(px(10.0))
+                .rounded(px(2.0))
+                .bg(rgb(255, 255, 255));
+            handle = match idx {
+                0 | 4 => handle.cursor_nwse_resize(),
+                2 | 6 => handle.cursor_nesw_resize(),
+                1 | 5 => handle.cursor_ns_resize(),
+                _ => handle.cursor_ew_resize(),
+            };
+            inner = inner.child(handle);
         }
         inner = inner.child(
             canvas(

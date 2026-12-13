@@ -320,10 +320,10 @@ impl ImageCompressor {
     /// Plain-host constructor (v34): assets dir from the installed
     /// plain host resolver; tool resolution via `command_plain`.
     pub fn new_plain() -> Result<Self, String> {
-        let data_dir = crate::core::host::host_paths()
-            .and_then(|h| h.app_data_dir())
-            .ok_or_else(|| "plain host not installed: call host::init_plain_host first".to_string())?;
-        let assets_dir = data_dir.join("assets");
+        let base_dir = crate::core::paths::app_cache_dir()
+            .or_else(|| crate::core::host::host_paths().and_then(|h| h.app_data_dir()))
+            .ok_or_else(|| "app cache/data dir unavailable".to_string())?;
+        let assets_dir = base_dir.join("assets");
         std::fs::create_dir_all(&assets_dir).map_err(|e| e.to_string())?;
         Ok(Self {
             app: None,

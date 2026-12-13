@@ -399,48 +399,61 @@ impl CompressoApp {
     }
 
     fn setup_single_media_preview(&mut self, media: &ProbedMedia, cx: &mut Context<Self>) {
-        let dur = media.duration_secs.unwrap_or(10.0).max(0.1);
+        // One derivation for what the preview describes (source being
+        // edited vs compressed output) — see `preview_source`. The
+        // selected index is already set by the caller, so the descriptor
+        // resolves against this item.
+        let src = self.preview_source();
+        let dur = src
+            .as_ref()
+            .map(|s| s.duration_secs)
+            .unwrap_or_else(|| media.duration_secs.unwrap_or(10.0).max(0.1));
+        let has_output = src.as_ref().is_some_and(|s| s.is_output);
+        let src_has_audio = src
+            .as_ref()
+            .map(|s| s.has_audio)
+            .unwrap_or_else(|| media.audio_codec.is_some());
+        let play_path = src
+            .as_ref()
+            .map(|s| s.path.clone())
+            .unwrap_or_else(|| media.path.clone());
         let trim_on = self.video_config.enable_trim;
         if let Some(ref prev) = self.video_player {
             prev.stop();
         }
         self.output_dims = None;
         if media.kind == MediaKind::Video {
-            let play_path = self
-                .compression_output
-                .as_ref()
-                .map(|o| o.saved_path.clone().unwrap_or_else(|| o.temp_path.clone()))
-                .unwrap_or_else(|| media.path.clone());
             let engine = crate::core::video_player::VideoPlayerEngine::new(
                 play_path,
                 media.width.unwrap_or(1280),
                 media.height.unwrap_or(720),
                 dur,
                 media.fps.unwrap_or(30.0),
-                media.audio_codec.is_some(),
+                src_has_audio,
             );
             self.source_player = Some(engine.clone());
             self.video_player = Some(engine);
             self.seek_video(0.0, cx);
         } else if media.kind == MediaKind::Audio {
-            let play_path = self
-                .compression_output
-                .as_ref()
-                .map(|o| o.saved_path.clone().unwrap_or_else(|| o.temp_path.clone()))
-                .unwrap_or_else(|| media.path.clone());
             let engine = crate::core::video_player::VideoPlayerEngine::audio_only(play_path, dur);
             self.source_player = Some(engine.clone());
             self.video_player = Some(engine);
         }
-        let wf_stride =
-            crate::ui::timeline::model::waveform_chunk_secs(dur, media.size_bytes);
+        let wf_size = src
+            .as_ref()
+            .map(|s| s.size_bytes)
+            .unwrap_or(media.size_bytes);
+        let wf_stride = crate::ui::timeline::model::waveform_chunk_secs(dur, wf_size);
         let saved_segs = self.video_config.trim_segments.clone();
         self.timeline_state.update(cx, |tl, cx| {
             *tl = crate::ui::TimelineModel::new(dur);
-            tl.show_trim_track = trim_on;
-            tl.has_audio = media.audio_codec.is_some();
+            // Trim editing targets the source; like the single-media
+            // output preview, don't show/seed source trim segments on
+            // the output timeline.
+            tl.show_trim_track = trim_on && !has_output;
+            tl.has_audio = src_has_audio;
             tl.waveform_chunk_secs = wf_stride;
-            if !saved_segs.is_empty() {
+            if !has_output && !saved_segs.is_empty() {
                 tl.trim_segments = saved_segs
                     .iter()
                     .enumerate()
@@ -589,15 +602,7 @@ impl CompressoApp {
         if self.is_compressing {
             return;
         }
-        if let Some(ref p) = self.video_player {
-            p.stop();
-        }
-        self.video_player = None;
-        self.source_player = None;
-        self.media.clear();
-        self.compression_output = None;
-        self.batch.reset();
-        cx.notify();
+        self.clear_selection(cx);
     }
 
     /// Reconfigure batch after completion (Redo button).
@@ -738,12 +743,29 @@ impl CompressoApp {
                         }
                     }
                     if dirty {
+                        let total = app.media.len().max(1);
+                        let sum: f32 = app
+                            .media
+                            .iter()
+                            .map(|m| {
+                                app.batch
+                                    .items
+                                    .get(&m.id)
+                                    .map(|it| if it.is_completed { 100.0 } else { it.progress })
+                                    .unwrap_or(0.0)
+                            })
+                            .sum();
+                        let _ = crate::sys::dock::set_dock_progress(
+                            crate::core::host::AppHandle::new(),
+                            (sum / total as f32) as f64,
+                        );
                         cx.notify();
                     }
                     true
                 })
                 .unwrap_or(false);
             if !keep_going {
+                let _ = crate::sys::dock::clear_dock_badge(crate::core::host::AppHandle::new());
                 break;
             }
         })
@@ -1427,7 +1449,10 @@ impl CompressoApp {
         };
 
         let thumb_path: Option<PathBuf> = match media.kind {
-            MediaKind::Image => Some(media.path.clone()),
+            MediaKind::Image => media
+                .thumbnail_path
+                .clone()
+                .or_else(|| Some(media.path.clone())),
             _ => media.thumbnail_path.clone(),
         };
 
@@ -1685,6 +1710,7 @@ impl CompressoApp {
                             .size(CircularProgressSize::Lg)
                             .stroke_width(2.5)
                             .show_value_label(true)
+                            .on_dark(true)
                             .into_any_element()
                         }),
                 )
@@ -1756,7 +1782,7 @@ impl CompressoApp {
                 )
             });
 
-        // Bottom 55px stats row
+        // Bottom 40px stats row
         let stats_row: AnyElement = if is_successful {
             let out_bytes = output.map(|o| o.output_size_bytes).unwrap_or(0);
             let pct = if media.size_bytes > 0 && out_bytes < media.size_bytes {
@@ -1766,7 +1792,7 @@ impl CompressoApp {
             };
             div()
                 .w_full()
-                .h(px(55.0))
+                .h(px(40.0))
                 .flex()
                 .flex_row()
                 .items_center()
@@ -1824,7 +1850,7 @@ impl CompressoApp {
         } else if is_done && is_failed {
             div()
                 .w_full()
-                .h(px(55.0))
+                .h(px(40.0))
                 .flex()
                 .items_center()
                 .justify_center()
@@ -1864,7 +1890,7 @@ impl CompressoApp {
             }
             let mut row = div()
                 .w_full()
-                .h(px(55.0))
+                .h(px(40.0))
                 .flex()
                 .flex_row()
                 .items_center()
@@ -1908,6 +1934,7 @@ impl CompressoApp {
             .child(thumb_area)
             .child(
                 div()
+                    .w_full()
                     .px(px(12.0))
                     .py(px(8.0))
                     .flex()

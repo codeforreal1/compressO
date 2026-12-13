@@ -526,7 +526,7 @@ impl ImageUiConfig {
             self.watermark
                 .as_ref()
                 .filter(|w| w.has_image())
-                .map(|w| w.to_domain(false, false))
+                .map(|w| w.to_domain(false))
         } else {
             None
         };

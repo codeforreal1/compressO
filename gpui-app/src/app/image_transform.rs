@@ -73,10 +73,18 @@ impl Default for TransformWarpParams {
     }
 }
 
-/// Convert an RGBA `RgbaImage` in-place to GPUI's BGRA byte order.
+/// Convert an RGBA `RgbaImage` in-place to GPUI's BGRA byte order, clearing
+/// RGB channels on fully-transparent pixels (`a == 0`) so GPU linear filtering
+/// never bleeds hidden garbage RGB values into semi-transparent edges.
 fn rgba_to_bgra_in_place(img: &mut RgbaImage) {
     for px in img.chunks_exact_mut(4) {
-        px.swap(0, 2);
+        if px[3] == 0 {
+            px[0] = 0;
+            px[1] = 0;
+            px[2] = 0;
+        } else {
+            px.swap(0, 2);
+        }
     }
 }
 

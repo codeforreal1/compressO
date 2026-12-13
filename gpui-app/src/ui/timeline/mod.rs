@@ -412,7 +412,7 @@ impl RenderOnce for VideoTimeline {
             .icon(CompressoIconName::Scissors, 13.0)
             .on_click(move |_ev, w, cx| {
                 let did = st_split.update(cx, |m, cx| {
-                    let ok = m.split_trim_at(m.current_time);
+                    let ok = m.split_at(m.current_time);
                     if ok {
                         cx.notify();
                     }
@@ -429,7 +429,7 @@ impl RenderOnce for VideoTimeline {
 
         let can_delete = match &model.selection {
             TimelineSelection::Trim(_) => model.trim_segments.len() > 1,
-            TimelineSelection::Overlay(_) => true,
+            TimelineSelection::Overlay(_) => model.overlays.len() > 1,
             TimelineSelection::None => false,
         };
         let st_del = self.state.clone();
@@ -526,7 +526,7 @@ impl RenderOnce for VideoTimeline {
             }),
         );
 
-        let show_edit_help = model.show_trim_track;
+        let show_edit_help = model.show_trim_track || model.show_overlay_track;
         let shortcuts_popover = Popover::new(
             ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "tl-help".into()),
             Tooltip::new(
@@ -592,9 +592,15 @@ impl RenderOnce for VideoTimeline {
             .flex_row()
             .items_center()
             .gap(px(6.0));
-        // Editing tools (split / delete / undo / redo / reset) only exist in the trim timeline;
+        // Extra control (e.g. trim's "Show transformations") sits at the
+        // left edge of the right toolbar group, before the edit tools.
+        if let Some(extra) = self.right_extra {
+            right_toolbar = right_toolbar.child(extra);
+        }
+        // Editing tools (split / delete / undo / redo / reset) only exist in
+        // an editable timeline (trim and/or watermark overlay track);
         // plain playback stays read-only with just play, time, zoom and help.
-        if model.show_trim_track {
+        if model.show_trim_track || model.show_overlay_track {
             right_toolbar = right_toolbar
                 .child(split_btn)
                 .child(del_btn)
@@ -631,9 +637,6 @@ impl RenderOnce for VideoTimeline {
             }
         }
         right_toolbar = right_toolbar.child(shortcuts_popover);
-        if let Some(extra) = self.right_extra {
-            right_toolbar = right_toolbar.child(extra);
-        }
 
         // Time scrubber at the exact center of the transport bar
         // (between the play/mute group and the right tools), revealed
@@ -916,10 +919,17 @@ impl RenderOnce for VideoTimeline {
                                 .items_center()
                                 .overflow_hidden()
                                 .when(body_w > 34.0, |el| {
+                                    // Empty label (watermark ranges) shows the
+                                    // range duration, like the trim row.
+                                    let text = if ov.label.is_empty() {
+                                        format!("{:.1}s", ov.duration())
+                                    } else {
+                                        ov.label.clone()
+                                    };
                                     el.text_size(px(11.0))
                                         .font_weight(FontWeight::MEDIUM)
                                         .text_color(rgb(WHITE1.0, WHITE1.1, WHITE1.2))
-                                        .child(SharedString::from(ov.label.clone()))
+                                        .child(SharedString::from(text))
                                 }),
                         );
                     }
@@ -1025,6 +1035,11 @@ impl RenderOnce for VideoTimeline {
                     }
 
                     if m.show_overlay_track && local_y >= ov_top && local_y < ov_bot {
+                        if is_double_click && m.split_overlay_at(t) {
+                            changed = true;
+                            cx.notify();
+                            return;
+                        }
                         if let Some(hit) = hit_test_overlay(m, local_x, tw) {
                             m.push_undo();
                             match &hit {

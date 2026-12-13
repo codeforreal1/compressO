@@ -404,15 +404,21 @@ impl RenderOnce for Select {
                         div()
                             .text_size(px(12.0))
                             .text_color(fg)
+                            .overflow_hidden()
                             .whitespace_nowrap()
+                            .text_ellipsis()
                             .child(opt.label),
                     );
                 if let Some(desc) = opt.description {
+                    // Wrap to at most 2 lines, then ellipsize — and never
+                    // run past the column into the checkmark.
                     label_col = label_col.child(
                         div()
                             .text_size(px(11.0))
                             .text_color(muted)
-                            .whitespace_nowrap()
+                            .overflow_hidden()
+                            .text_ellipsis()
+                            .line_clamp(2)
                             .child(desc),
                     );
                 }
@@ -435,11 +441,11 @@ impl RenderOnce for Select {
                     .child(label_col);
 
                 if is_selected {
-                    row = row.child(
+                    row = row.child(div().flex_none().child(
                         CompressoIcon::new(CompressoIconName::Tick)
                             .size(14.0)
                             .color(fg),
-                    );
+                    ));
                 }
 
                 if opt.disabled {

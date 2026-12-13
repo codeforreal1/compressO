@@ -1,5 +1,15 @@
 # CompressO GPUI Migration — Changelog
 
+## Watermark Timeline Editing & Preview Correctness (2026-12-13)
+
+- **Watermark time ranges on the timeline overlay track**: removed the standalone watermark lane card; ranges now edit on the timeline's overlay row (same split/delete/undo/bounds invariants as trim), seeded from and synced back to `watermark.time_ranges`, and sent to the backend regardless of trim being enabled.
+- **Watermark visibility correctness**: the watermark image no longer draws in trimmed-out gaps or outside its time ranges in the editor (chrome/handles remain for positioning), never draws inside the transform editor, and the watermark editor always previews the transformed frame (backend overlays after transforms); the media header animates away in watermark edit like in trim/transform, with the timeline "Show transformations" toggle at the left of the right toolbar group (trim edit only).
+- **Resize cursors**: directional resize cursors (nwse/nesw/ns/ew) on dynamic watermark bounds, static watermark corners, and video/image transform crop handles.
+- **Watermark encode quality**: watermarked encodes get CRF headroom (−6, floored at 18) via `quality_to_crf`, since sharp/saturated graphics degrade far faster than photographic content at the same CRF.
+- **Waveform output-preview sync**: waveform peaks are extracted from the file the preview actually shows (output file in output preview, incl. batch customize via the shared `preview_source()` derivation), fixing flat/misaligned waveforms after speed/trim changes; transform-preview gating consolidated into `transform_preview_shown()`.
+- **Polish**: watermark settings controls disabled until an image is chosen; `Select` item labels ellipsize and descriptions wrap to 2 lines before the checkmark; batch cards get a compact 40px stats row with centered info; "Preserve existing subtitles" switch uses `Xs` size.
+- **Carried over**: previous session's macOS tray window, drop-zone island, and macOS build script work landed in the same commit.
+
 ## Batch 2 — Single Image Screen, Watermark, Swift CoreImage Bridge
 
 - **Single-image screen (`app/image_screen.rs`, `app/image_ui_config.rs`)**: Header with inline details, aspect-fitted preview (no fullscreen toggle), `Image | Others` tabs. Image tab: Quality/Target Size card (lossless collapse, KB/MB stepper + unsupported warning, HDR-JPEG lossless gating), HDR Boost/Remove row, Resolution (typed W/H + chips + revert, follows crop), Transform editor overlay (shared crop-drag machinery), SVG scale/advanced sections, Extension select. Others tab: Strip Metadata toggle + Watermark. Builder mirrors Tauri's `getMediaItemConfig` image branch; image presets + contract export supported; SVG sources rasterized for preview; animated WebP rejected at import; Image Info modal (Container/Color/EXIF) with the video modal's tab-transition animation. Both info modals lost their titles.

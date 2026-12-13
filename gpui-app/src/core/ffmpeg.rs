@@ -291,10 +291,10 @@ impl FFMPEG {
     /// event sink, process execution via the plain builder.
     /// Requires `host::init_plain_host` + `prepare_tools_plain`.
     pub fn new_plain() -> Result<Self, String> {
-        let data_dir = crate::core::host::host_paths()
-            .and_then(|h| h.app_data_dir())
-            .ok_or_else(|| "plain host not installed: call host::init_plain_host first".to_string())?;
-        let assets_dir = data_dir.join("assets");
+        let base_dir = crate::core::paths::app_cache_dir()
+            .or_else(|| crate::core::host::host_paths().and_then(|h| h.app_data_dir()))
+            .ok_or_else(|| "app cache/data dir unavailable".to_string())?;
+        let assets_dir = base_dir.join("assets");
         std::fs::create_dir_all(&assets_dir).map_err(|e| e.to_string())?;
         Ok(Self {
             app: None,
@@ -1017,17 +1017,8 @@ impl FFMPEG {
         }
 
         // Quality
-        let compression_quality: String = {
-            let default_crf: u16 = 28;
-            let max_crf: u16 = 36;
-            let min_crf: u16 = 24;
-            if (0..=100).contains(&quality) {
-                let diff = (max_crf - min_crf) - ((max_crf - min_crf) * quality) / 100;
-                format!("{}", min_crf + diff)
-            } else {
-                format!("{default_crf}")
-            }
-        };
+        let compression_quality =
+            quality_to_crf(quality, watermark_input.is_some()).to_string();
         if is_audio_target {
             // No video is encoded
         } else if bitrate_target.is_some() {
@@ -3366,6 +3357,25 @@ fn next_target_bitrate(
     next
 }
 
+/// Maps the 0..=100 quality slider to an encoder CRF (36 at 0, 24 at
+/// 100; out-of-range falls back to 28). When a watermark is baked into
+/// the encode, subtract 6 (floored at 18): sharp-edged, saturated
+/// graphics degrade far faster than photographic content at the same
+/// CRF, so the encoder gets headroom to keep them legible.
+pub fn quality_to_crf(quality: u16, has_watermark: bool) -> u16 {
+    let crf = if (0..=100).contains(&quality) {
+        let (min_crf, max_crf) = (24_u16, 36_u16);
+        min_crf + (max_crf - min_crf) - ((max_crf - min_crf) * quality) / 100
+    } else {
+        28
+    };
+    if has_watermark {
+        crf.saturating_sub(6).max(18)
+    } else {
+        crf
+    }
+}
+
 /// Combines transforms (crop, rotate, flip) + scale (dimensions) + padding
 pub fn build_ffmpeg_filters(
     transform_history: Option<&MediaTransformHistory>,
@@ -4342,6 +4352,20 @@ mod watermark_filter_tests {
             time_ranges: None,
             dynamic_bounds: None,
         }
+    }
+
+    #[test]
+    fn quality_to_crf_gives_watermarked_encodes_headroom() {
+        // Unchanged mapping without a watermark.
+        assert_eq!(quality_to_crf(50, false), 30);
+        assert_eq!(quality_to_crf(100, false), 24);
+        assert_eq!(quality_to_crf(0, false), 36);
+        assert_eq!(quality_to_crf(101, false), 28);
+        // Watermarked: -6, floored at 18.
+        assert_eq!(quality_to_crf(50, true), 24);
+        assert_eq!(quality_to_crf(100, true), 18);
+        assert_eq!(quality_to_crf(0, true), 30);
+        assert_eq!(quality_to_crf(101, true), 22);
     }
 
     #[test]

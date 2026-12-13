@@ -63,6 +63,7 @@ pub struct Switch {
     size: SwitchSize,
     label: Option<SharedString>,
     disabled: bool,
+    dark_override: Option<bool>,
     on_change: Option<ChangeHandler>,
 }
 
@@ -75,8 +76,14 @@ impl Switch {
             size: SwitchSize::Sm,
             label: None,
             disabled: false,
+            dark_override: None,
             on_change: None,
         }
+    }
+
+    pub fn dark(mut self, dark: bool) -> Self {
+        self.dark_override = Some(dark);
+        self
     }
 
     pub fn checked(mut self, checked: bool) -> Self {
@@ -118,7 +125,10 @@ impl Switch {
 
 impl RenderOnce for Switch {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let tokens = ThemeTokens::from_cx(cx);
+        let mut tokens = ThemeTokens::from_cx(cx);
+        if let Some(dark) = self.dark_override {
+            tokens.dark = dark;
+        }
 
         let (track_w, track_h, pad_x, thumb_w, thumb_h, travel, font_size, label_gap) =
             match self.size {

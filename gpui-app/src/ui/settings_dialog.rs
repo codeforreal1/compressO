@@ -203,6 +203,10 @@ pub struct SettingsState {
     pub presets_store: PresetsStoreData,
     pub drop_auto_compress: bool,
     pub drop_watch_clipboard: bool,
+    pub drop_video_preset_id: String,
+    pub drop_image_preset_id: String,
+    pub drop_audio_preset_id: String,
+    pub drop_document_preset_id: String,
     pub watched_folders: Vec<StoredWatchedFolder>,
     pub cli_status: Option<crate::sys::cli_install::CliInstallStatus>,
     pub cli_busy: bool,
@@ -210,8 +214,8 @@ pub struct SettingsState {
     pub flash_title: Option<SharedString>,
     pub flash_gen: u64,
     pub cli_examples_open: bool,
-    // History
-    pub history_entries: Vec<HistoryEntry>,
+    // History (Arc-wrapped so cloning SettingsState on render is O(1))
+    pub history_entries: Arc<Vec<HistoryEntry>>,
     pub confirm_clear_history: bool,
     // About
     pub auto_check_updates: bool,
@@ -253,13 +257,17 @@ impl Default for SettingsState {
             presets_store: PresetsStoreData::default(),
             drop_auto_compress: false,
             drop_watch_clipboard: false,
+            drop_video_preset_id: "default".to_string(),
+            drop_image_preset_id: "default".to_string(),
+            drop_audio_preset_id: "default".to_string(),
+            drop_document_preset_id: "default".to_string(),
             watched_folders: Vec::new(),
             cli_status: None,
             cli_busy: false,
             flash_title: None,
             flash_gen: 0,
             cli_examples_open: false,
-            history_entries: Vec::new(),
+            history_entries: Arc::new(Vec::new()),
             confirm_clear_history: false,
             auto_check_updates: true,
         }
@@ -309,13 +317,17 @@ impl SettingsState {
             presets_store,
             drop_auto_compress: domain.auto_compress,
             drop_watch_clipboard: domain.watch_clipboard,
+            drop_video_preset_id: domain.drop_zone_video_preset_id,
+            drop_image_preset_id: domain.drop_zone_image_preset_id,
+            drop_audio_preset_id: domain.drop_zone_audio_preset_id,
+            drop_document_preset_id: domain.drop_zone_document_preset_id,
             watched_folders: domain.watched_folders,
             cli_status: Some(crate::sys::cli_install::get_cli_install_status()),
             cli_busy: false,
             flash_title: None,
             flash_gen: 0,
             cli_examples_open: false,
-            history_entries,
+            history_entries: Arc::new(history_entries),
             confirm_clear_history: false,
             auto_check_updates: true,
         }
@@ -338,6 +350,10 @@ impl SettingsState {
             play_completion_sound: self.completion_sound,
             enable_audio_waveforms: self.audio_waveforms,
             auto_compress: self.drop_auto_compress,
+            drop_zone_video_preset_id: self.drop_video_preset_id.clone(),
+            drop_zone_image_preset_id: self.drop_image_preset_id.clone(),
+            drop_zone_audio_preset_id: self.drop_audio_preset_id.clone(),
+            drop_zone_document_preset_id: self.drop_document_preset_id.clone(),
             watched_folders: self.watched_folders.clone(),
             use_hardware_acceleration: self.hardware_acceleration,
             cpu_thread_limit: if limit_usize >= max_cores {
@@ -773,6 +789,28 @@ fn settings_row(
 
 impl RenderOnce for SettingsDialog {
     fn render(self, window: &mut Window, cx: &mut gpui_kit::App) -> impl IntoElement {
+        // Fast path when closed: avoid cloning `SettingsState` (history_entries,
+        // presets, watched_folders) on every single frame of the main app.
+        let is_open = self.state.read(cx).is_open;
+        if !is_open {
+            let login_sync = window.use_keyed_state(
+                ElementId::Name("login-status-sync".into()),
+                cx,
+                |_w, _cx| false,
+            );
+            if *login_sync.read(cx) {
+                login_sync.update(cx, |s, _cx| *s = false);
+            }
+            let cli_sync = window.use_keyed_state(
+                ElementId::Name("cli-status-sync".into()),
+                cx,
+                |_w, _cx| false,
+            );
+            if *cli_sync.read(cx) {
+                cli_sync.update(cx, |s, _cx| *s = false);
+            }
+            return div().into_any_element();
+        }
         let st = self.state.read(cx).clone();
         // Re-read the OS login-item state on each dialog open (Tauri
         // General parity), so changes made in System Settings show up.
@@ -1658,6 +1696,7 @@ impl SettingsDialog {
                             s_tray.update(cx, |s, cx| {
                                 s.show_menu_bar_icon = v;
                                 s.persist_settings();
+                                crate::app::tray_window::sync_menu_bar_icon(v);
                                 cx.notify();
                             });
                         }),
@@ -2460,6 +2499,26 @@ impl SettingsDialog {
     fn render_drop_zone(&self, st: &SettingsState, tokens: &ThemeTokens) -> AnyElement {
         let s_auto = self.state.clone();
         let s_clip = self.state.clone();
+        let s_vid = self.state.clone();
+        let s_img = self.state.clone();
+        let s_aud = self.state.clone();
+        let s_doc = self.state.clone();
+
+        let preset_opts_for = |media_type: &str| {
+            let mut opts = vec![
+                SelectOption::new("default", t_or("presets.default", "Default")),
+                SelectOption::new("standard", t_or("presets.standard", "Standard")),
+            ];
+            for p in &st.presets_store.presets {
+                if p.media_type == media_type {
+                    opts.push(SelectOption::new(p.id.clone(), p.name.clone()));
+                }
+            }
+            opts
+        };
+
+        let can_auto = crate::app::tray_window::can_auto_compress_from_core();
+
         div()
             .w_full()
             .flex()
@@ -2468,24 +2527,87 @@ impl SettingsDialog {
                 t_or("settings.dropZone.compression.title", "Compression"),
                 None,
                 tokens,
-                vec![settings_row(
-                    t_or("settings.dropZone.compression.autoCompress.title", "Compress automatically"),
-                    t_or(
-                        "settings.dropZone.compression.autoCompress.description",
-                        "Compress media as soon as it is added to the drop zone, one at a time, and save it to the save location of its preset.",
+                vec![
+                    settings_row(
+                        t_or("settings.dropZone.compression.autoCompress.title", "Compress automatically"),
+                        t_or(
+                            "settings.dropZone.compression.autoCompress.description",
+                            "Compress media as soon as it is added to the drop zone, one at a time, and save it to the save location of its preset.",
+                        ),
+                        false,
+                        tokens,
+                        Switch::new("set-dz-auto")
+                            .checked(st.drop_auto_compress && can_auto)
+                            .disabled(!can_auto)
+                            .on_change(move |v, _w, cx| {
+                                s_auto.update(cx, |s, cx| {
+                                    s.drop_auto_compress = v;
+                                    s.persist_settings();
+                                    cx.notify();
+                                });
+                            }),
                     ),
-                    false,
-                    tokens,
-                    Switch::new("set-dz-auto")
-                        .checked(st.drop_auto_compress)
-                        .on_change(move |v, _w, cx| {
-                            s_auto.update(cx, |s, cx| {
-                                s.drop_auto_compress = v;
-                                s.persist_settings();
-                                cx.notify();
-                            });
-                        }),
-                )],
+                    settings_row(
+                        t_or("settings.dropZone.presets.video", "Video preset"),
+                        "Preset applied to videos dropped into the menu bar drop zone.",
+                        false,
+                        tokens,
+                        Select::new("set-dz-vid-preset", preset_opts_for("video"))
+                            .selected_value(st.drop_video_preset_id.clone())
+                            .on_change(move |v, _w, cx| {
+                                s_vid.update(cx, |s, cx| {
+                                    s.drop_video_preset_id = v.to_string();
+                                    s.persist_settings();
+                                    cx.notify();
+                                });
+                            }),
+                    ),
+                    settings_row(
+                        t_or("settings.dropZone.presets.image", "Image preset"),
+                        "Preset applied to images dropped into the menu bar drop zone.",
+                        false,
+                        tokens,
+                        Select::new("set-dz-img-preset", preset_opts_for("image"))
+                            .selected_value(st.drop_image_preset_id.clone())
+                            .on_change(move |v, _w, cx| {
+                                s_img.update(cx, |s, cx| {
+                                    s.drop_image_preset_id = v.to_string();
+                                    s.persist_settings();
+                                    cx.notify();
+                                });
+                            }),
+                    ),
+                    settings_row(
+                        t_or("settings.dropZone.presets.audio", "Audio preset"),
+                        "Preset applied to audio files dropped into the menu bar drop zone.",
+                        false,
+                        tokens,
+                        Select::new("set-dz-aud-preset", preset_opts_for("audio"))
+                            .selected_value(st.drop_audio_preset_id.clone())
+                            .on_change(move |v, _w, cx| {
+                                s_aud.update(cx, |s, cx| {
+                                    s.drop_audio_preset_id = v.to_string();
+                                    s.persist_settings();
+                                    cx.notify();
+                                });
+                            }),
+                    ),
+                    settings_row(
+                        t_or("settings.dropZone.presets.document", "Document preset"),
+                        "Preset applied to documents dropped into the menu bar drop zone.",
+                        false,
+                        tokens,
+                        Select::new("set-dz-doc-preset", preset_opts_for("document"))
+                            .selected_value(st.drop_document_preset_id.clone())
+                            .on_change(move |v, _w, cx| {
+                                s_doc.update(cx, |s, cx| {
+                                    s.drop_document_preset_id = v.to_string();
+                                    s.persist_settings();
+                                    cx.notify();
+                                });
+                            }),
+                    ),
+                ],
             ))
             .child(settings_section(
                 t_or("settings.dropZone.clipboard.title", "Clipboard"),
@@ -3521,7 +3643,7 @@ impl SettingsDialog {
                                 s_clr.update(cx, |s, cx| {
                                     if was_confirming {
                                         let _ = crate::core::history::clear_history();
-                                        s.history_entries.clear();
+                                        s.history_entries = Arc::new(Vec::new());
                                         s.confirm_clear_history = false;
                                     } else {
                                         s.confirm_clear_history = true;
