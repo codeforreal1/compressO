@@ -86,10 +86,11 @@ Legend: `[x]` done & verified · `[~]` done, cleanup/verification pending ·
       and image "Image Information") per annotation feedback.
       SVG sources rasterized for preview (and SVG outputs likewise);
       animated WebP rejected at import like Tauri.
-- [~] Transform editor click-through could not be landed with synthetic
-      Orca clicks (small switch target; same known limitation as other
-      small controls) — the editor reuses the user-verified video
-      editor code with generalized crop state; needs a real-mouse pass.
+- [x] Transform editor DONE on video+image (user-confirmed
+      2026-12-13): FFmpeg-still preview with draggable crop rect,
+      aspect chips/lock, rotate/flip/expand/straighten, zoom/pan,
+      Dimensions sync. The image editor reuses the video editor code
+      with generalized crop state.
 
 ### Audio (single file)
 
@@ -155,8 +156,8 @@ Legend: `[x]` done & verified · `[~]` done, cleanup/verification pending ·
       Saved bar aligned (full-width primary, folder/copy same Md
       size + 20px icons, no shrink at compact widths; preset action
       buttons likewise no-shrink); image compare slider now reaches
-      both edges (clamp 0..1). Video compare slider (Tauri parity)
-      still pending with batch work.
+      both edges (clamp 0..1). Video compare slider intentionally NOT
+      ported (compare is image-only; user decision 2026-12-13).
 - [x] Annotation fixes round 4: bottom folder/copy buttons rebuilt
       with the exact preset-section construction (Md, Solid+Default
       light square, 18px icon) so they match the preset + / redo
@@ -262,8 +263,8 @@ Legend: `[x]` done & verified · `[~]` done, cleanup/verification pending ·
       output on macOS 15+ and live-verified (gain-map JPEG out);
       test fixture `gain-map.jpg` ported. Windows/Linux keep the
       portable path (bridge is cfg-macos only).
-- [~] Transform editor issues on video+image: user deferred
-      (2026-12-12) — revisit after audio/batch.
+- [x] Transform editor on video+image: DONE (user-confirmed
+      2026-12-13; see Image section above).
 
 ### Timeline
 
@@ -416,7 +417,7 @@ Source: `src/routes/(root)/ui/PreviewBatchMedia.tsx`, `MediaConfig.tsx`,
 - [ ] Documents: single + batch (backend lane exists; UI not started).
 - [x] PreviewClips polish: read-only clip player with header, per-clip
       save/retry in manual save (see Clips above). Video compare slider
-      parity still pending.
+      intentionally skipped (image-only; user decision 2026-12-13).
 - [~] Leftover reported bugs to reproduce/re-test once batch lands:
       timeline missing after compression on the portrait test file
       (intermittent; not reproduced in single mode), audio continuing after
@@ -488,10 +489,52 @@ Source: `src/routes/(root)/ui/PreviewBatchMedia.tsx`, `MediaConfig.tsx`,
   earlier skip decision was reversed).
 - **Metadata editor** — intentionally omitted for now (reportedly buggy in
   Tauri; being reworked separately). Strip Metadata is toggle-only.
+- **Updater (Phase 5, researched 2026-12-13)** — GPUI Kit has NO built-in
+  updater: its auto-update guide states the app owns release discovery,
+  verification, installation, and recovery, and recommends matching the
+  installer to the package format (replace whole signed `.app` on macOS,
+  hand off to the installer on Windows, package manager on Linux
+  deb/RPM, self-replace only for portable/AppImage). Third-party options
+  exist (`gpui-updater` incl. a blocking `gpui-updater-core` with no GPUI
+  types and minisign/SHA-256 verification; `gpui-auto-update` using
+  Sparkle 2 on macOS), but their GPUI adapters target upstream
+  `gpui`/`gpui-pre`, not our `gpui-fast` — the core crate or a small
+  in-house checker is the compatible path. We can reuse the existing
+  release contract: the `latest.json` endpoint on GitHub Releases, its
+  per-platform url+minisign signature, and the pubkey already pinned in
+  `src-tauri/tauri.conf.json` (`scripts/generate-latest-json.mjs`). The
+  About "Check for updates" UI and the menu item already exist as a stub
+  toast; wiring = fetch latest.json → semver compare → download →
+  minisign-verify → per-platform install (whole-.app swap / run
+  installer / AppImage replace) → relaunch. Note the app is otherwise
+  offline; the updater endpoint is the one allowed network exception
+  (same as Tauri). Per the official guide
+  (https://gpui-kit.com/docs/auto-update/ + /docs/packaging/): model
+  phases as app-owned state (Idle/Checking/Available/Downloading/
+  Verifying/ReadyToRestart/Failed) on a background worker (never block
+  render/click handlers); pin the exact release found at check time and
+  revalidate its asset before installing (a separate check+install can
+  observe different "latest" releases); never silently switch install
+  owner — the guide's `self_update` snippet suits only a writable
+  single-binary portable install, NOT our bundled `.app`/installer/deb
+  formats; verify the complete payload/signature after staging, keep
+  mutable data outside the install dir, and test with downloaded
+  release artifacts on clean machines (N → N+1 upgrade, uninstall,
+  offline/bad-signature/read-only cases) per the guide's matrix.
 - **Picker-level file filtering** — gpui-fast `PathPromptOptions` has no
-  file-type filter, so audio/subtitle/thumbnail pickers validate the
-  extension after picking and toast on mismatch. Revisit if a filterable
-  panel API becomes available.
+  file-type filter (only files/directories/multiple/prompt; the macOS
+  `NSOpenPanel` code sets those and never `allowedContentTypes`), so
+  audio/subtitle/thumbnail/watermark pickers validate the extension
+  after picking and toast on mismatch. Researched 2026-12-13: Tauri got
+  filtering from `@tauri-apps/plugin-dialog` → `rfd`, whose
+  `add_filter(name, exts)` maps to
+  `NSOpenPanel.setAllowedFileTypes` (macOS), GTK filters (Linux), and
+  COMDLG filters (Windows) — gpui-fast simply never exposed that knob.
+  Options: (a) upstream/patch gpui-fast to add filters to
+  `PathPromptOptions`, (b) bypass gpui's prompt for the filtered pickers
+  with a direct `rfd` dependency (blocking modal call; must run on the
+  main thread, and replaces the sheet-style panel), or (c) keep
+  post-pick validation. Media/folder pickers need no filter either way.
 - **Align with `origin/5.0.0` (pending, user-requested 2026-12-12)** —
   20 commits exist on `origin/5.0.0` that are not in `gpui-migration`
   (merge-base `afa0d3946`, website cleanup): watermark trim-timeline
@@ -515,14 +558,10 @@ Source: `src/routes/(root)/ui/PreviewBatchMedia.tsx`, `MediaConfig.tsx`,
   Codec / Channels / Bitrate / Tracks inputs are disabled in GPUI too
   (`muted_video` gate in the shared audio sections, `video_screen.rs`);
   the Volume slider itself stays interactive.
-- **Window-minimum jitter vs tiling WMs (researched 2026-12-12,
-  partially fixed)** — recordings show ~10–20Hz oscillation between
-  the tiled size and our clamp size. DONE: product `WindowOptions`
-  now sets `window_min_size` (main.rs). Remaining: clamp once per
-  settle episode (suppress re-clamp at the same sub-min size, clear
-  on any different size) with on-screen growth, and verify with a
-  real mouse drag (does AppKit stop at 900?) and a half-screen tile
-  test.
+- **Window-minimum jitter vs tiling WMs — DONE/FIXED** (user-confirmed
+  2026-12-13). Was: ~10–20Hz oscillation between the tiled size and our
+  clamp size. `WindowOptions.window_min_size` is set and the settled
+  (once-per-episode) in-app clamp is in; no longer tracked as remaining.
 
 ## Verification checklist (per slice)
 
