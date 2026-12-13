@@ -117,6 +117,7 @@ impl RenderOnce for TextInput {
             base_border
         };
 
+        let has_start = self.start_content.is_some();
         let mut field = div()
             .id(self.id.clone())
             .w_full()
@@ -129,7 +130,7 @@ impl RenderOnce for TextInput {
             .flex()
             .flex_row()
             .items_center()
-            .gap(px(6.0))
+            .gap(px(if has_start { 3.0 } else { 6.0 }))
             .font_family("Poppins")
             .text_size(px(12.0))
             .text_color(tokens.foreground());

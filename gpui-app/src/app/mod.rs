@@ -88,6 +88,8 @@ pub struct CompressoApp {
     pub media: Vec<ProbedMedia>,
     pub is_loading_media: bool,
     pub is_dragging_files: bool,
+    /// Forwarded launches from later instances (single-instance socket).
+    pub single_rx: Option<std::sync::mpsc::Receiver<(Vec<String>, bool)>>,
     pub video_config: VideoUiConfig,
     pub video_settings_tab: SharedString,
     /// Single-image config/state (Tauri `ImageConfig` parity).
@@ -213,7 +215,12 @@ enum InfoFetch {
 }
 
 impl CompressoApp {
-    pub fn new(initial_paths: Vec<PathBuf>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        initial_paths: Vec<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        single_rx: Option<std::sync::mpsc::Receiver<(Vec<String>, bool)>>,
+    ) -> Self {
         let focus_handle = cx.focus_handle();
         window.focus(&focus_handle, cx);
 
@@ -269,6 +276,7 @@ impl CompressoApp {
             media: Vec::new(),
             is_loading_media: false,
             is_dragging_files: false,
+            single_rx,
             video_config: VideoUiConfig::default(),
             video_settings_tab: "video".into(),
             image_config: image_ui_config::ImageUiConfig::default(),
@@ -697,7 +705,9 @@ impl CompressoApp {
     /// Build the JSON Contract for the current video config (the same
     /// document Tauri's Copy/Export JSON produces), via the shared
     /// core translator.
-    pub fn build_export_contract_json(&self, cx: &mut Context<Self>) -> String {
+    /// The current config as a StoredPreset (shared by JSON export
+    /// and history contract recording).
+    pub fn current_contract_preset(&self, cx: &mut Context<Self>) -> crate::core::presets::StoredPreset {
         let is_image = matches!(
             self.media.first().map(|m| m.kind),
             Some(crate::core::probe::MediaKind::Image)
@@ -742,6 +752,11 @@ impl CompressoApp {
             revision: None,
             updated_at: None,
         };
+        preset
+    }
+
+    pub fn build_export_contract_json(&self, cx: &mut Context<Self>) -> String {
+        let preset = self.current_contract_preset(cx);
         let contract = crate::core::contract::translate::preset_to_contract(&preset);
         serde_json::to_string_pretty(&contract).unwrap_or_default()
     }
@@ -2247,7 +2262,12 @@ impl CompressoApp {
                         let entry = HistoryEntry {
                             id: format!("hist-{now_ms}"),
                             completed_at: now_ms,
-                            media_type: "video".to_string(),
+                            media_type: match media.kind {
+                                crate::core::probe::MediaKind::Audio => {
+                                    "audio".to_string()
+                                }
+                                _ => "video".to_string(),
+                            },
                             source: "main".to_string(),
                             watch_folder_name: None,
                             group_id: None,
@@ -2261,7 +2281,11 @@ impl CompressoApp {
                                 .map(|p| p.to_string_lossy().to_string()),
                             output_size: Some(out.output_size_bytes),
                             preset_name: Some(cfg.preset_name.clone()),
-                            contract: None,
+                            contract: Some(
+                                crate::core::contract::translate::preset_to_contract(
+                                    &app.current_contract_preset(cx),
+                                ),
+                            ),
                         };
                         if let Ok(updated) = append_history(entry) {
                             app.settings_state.update(cx, |s, cx| {
@@ -2599,6 +2623,15 @@ impl CompressoApp {
     }
 
     fn import_paths(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
+        self.import_paths_then(paths, cx, None);
+    }
+
+    fn import_paths_then(
+        &mut self,
+        paths: Vec<PathBuf>,
+        cx: &mut Context<Self>,
+        on_done: Option<Box<dyn FnOnce(&mut Self, &mut Context<Self>)>>,
+    ) {
         if paths.is_empty() {
             return;
         }
@@ -2720,6 +2753,9 @@ impl CompressoApp {
                         app.reset_info_state();
                         app.reset_waveform_state();
                         app.preset_snapshot = Some(app.cfg_snapshot());
+                        if let Some(done) = on_done {
+                            done(app, cx);
+                        }
                         if first.kind == MediaKind::Image {
                             app.reset_image_for_media(&first, cx);
                         }
@@ -2735,6 +2771,132 @@ impl CompressoApp {
             });
         })
         .detach();
+    }
+
+    /// History "Open with same settings" (Tauri reopenHistoryEntryWithSettings
+    /// parity): reloads the original file with its saved contract applied.
+    pub fn reopen_history_entry(
+        &mut self,
+        entry: &crate::core::history::HistoryEntry,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(contract) = entry.contract.clone() else {
+            return;
+        };
+        if self.is_compressing {
+            crate::ui::toast::warning(
+                cx,
+                t_or(
+                    "settings.history.cannotReopenWhileCompressing",
+                    "Wait for the current compression to finish before reopening from history.",
+                ),
+            );
+            return;
+        }
+        if self
+            .compression_output
+            .as_ref()
+            .is_some_and(|o| o.saved_path.is_none())
+        {
+            crate::ui::toast::warning(
+                cx,
+                t_or(
+                    "settings.history.cannotReopenUnsaved",
+                    "Save or discard your current compressed media before reopening from history.",
+                ),
+            );
+            return;
+        }
+        let path = PathBuf::from(&entry.original_path);
+        if !path.exists() {
+            crate::ui::toast::error(
+                cx,
+                t_or(
+                    "settings.history.missing",
+                    "The original file was moved or deleted.",
+                ),
+            );
+            return;
+        }
+        self.settings_state.update(cx, |s, cx| {
+            s.is_open = false;
+            cx.notify();
+        });
+        self.clear_selection(cx);
+        let preset_hint = entry.preset_name.clone();
+        self.import_paths_then(
+            vec![path],
+            cx,
+            Some(Box::new(move |app, cx| {
+                app.apply_history_contract(&contract, preset_hint.as_deref(), cx);
+            })),
+        );
+    }
+
+    fn apply_history_contract(
+        &mut self,
+        contract: &serde_json::Value,
+        preset_name_hint: Option<&str>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(first) = self.media.first().cloned() else {
+            return;
+        };
+        let media_type = contract
+            .get("mediaType")
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        let matches = matches!(
+            (first.kind, media_type),
+            (MediaKind::Image, "image") | (MediaKind::Audio, "audio") | (MediaKind::Video, "video")
+        );
+        if !matches {
+            return;
+        }
+        let target_name = contract
+            .get("name")
+            .and_then(|v| v.as_str())
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .or_else(|| preset_name_hint.map(|s| s.trim().to_string()))
+            .unwrap_or_default();
+        let matched_id = {
+            let store = &self.settings_state.read(cx).presets_store;
+            store
+                .presets
+                .iter()
+                .find(|p| p.media_type == media_type && p.name == target_name)
+                .map(|p| p.id.clone())
+        };
+        let converted = crate::core::contract::translate::contract_to_preset(
+            matched_id.unwrap_or_else(|| "standard".to_string()),
+            contract,
+        );
+        let dims = match (first.width, first.height) {
+            (Some(w), Some(h)) => Some((w, h)),
+            _ => None,
+        };
+        if matches!(first.kind, MediaKind::Image) {
+            self.image_preset_snapshot = Some(self.image_cfg_snapshot());
+            self.image_config
+                .apply_preset_settings(&converted.settings, dims, &first.extension);
+            self.image_preset_applied_id = converted.id.clone();
+            self.image_config.preset_name = converted.name.clone();
+        } else {
+            // Internal apply (no snapshot): the import-time snapshot
+            // stays, so the reopened config reads as diverged/dirty.
+            self.apply_preset_settings(&converted.settings, &converted.name);
+            self.preset_applied_id = converted.id.clone();
+            self.video_config.preset_name = converted.name.clone();
+        }
+        crate::ui::toast::success(
+            cx,
+            t_or(
+                "settings.history.reopened",
+                "Opened with saved compression settings.",
+            ),
+        );
+        cx.notify();
     }
 
     fn render_home(
@@ -3003,6 +3165,26 @@ impl Focusable for CompressoApp {
 
 impl Render for CompressoApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Drain forwarded launches from later instances.
+        let forwarded: Vec<(Vec<String>, bool)> = match &self.single_rx {
+            Some(rx) => {
+                let mut v = Vec::new();
+                while let Ok(item) = rx.try_recv() {
+                    v.push(item);
+                }
+                v
+            }
+            None => Vec::new(),
+        };
+        for (paths, focus) in forwarded {
+            if !paths.is_empty() {
+                let pbs: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
+                self.import_paths(pbs, cx);
+            }
+            if focus {
+                window.activate_window();
+            }
+        }
         // Enforce the window minimum (780x480, set via
         // WindowOptions.window_min_size at creation): gpui-fast's
         // live-resize path can bypass AppKit's contentMinSize, and
@@ -3214,6 +3396,15 @@ impl Render for CompressoApp {
             })
             .child(
                 SettingsDialog::new(self.settings_state.clone())
+                    .on_reopen_history({
+                        let app_ent = cx.entity().clone();
+                        move |entry, cx| {
+                            let entry = entry.clone();
+                            app_ent.update(cx, |app, cx| {
+                                app.reopen_history_entry(&entry, cx);
+                            });
+                        }
+                    })
                     .on_theme_change(move |next_dark, _w, cx| {
                         view_theme.update(cx, |this, cx| {
                             this.dark = next_dark;
@@ -3275,6 +3466,15 @@ impl Render for CompressoApp {
 
 /// Launch the native GPUI CompressO desktop application.
 pub fn run() {
+    // Single-instance: a launch while CompressO is already running
+    // (e.g. the login item firing at boot next to a manual launch, or
+    // an open-with invocation) forwards its paths to the running
+    // instance and exits, instead of opening a second window.
+    let forward_paths = crate::bridge::argv_import_paths();
+    if crate::bridge::try_forward_to_running_instance(&forward_paths) {
+        return;
+    }
+    let single_rx = crate::bridge::start_single_instance_listener();
     crate::core::host::init_native_host();
     crate::sys::logging::init_logging();
     let host_app = crate::core::host::AppHandle::new();
@@ -3303,7 +3503,7 @@ pub fn run() {
             ])]);
 
             let ui_prefs = crate::core::settings::load_ui_preferences();
-            let window_options = WindowOptions {
+            let mut window_options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(Bounds::new(
                     point(px(160.0), px(80.0)),
                     size(px(1000.0), px(760.0)),
@@ -3321,6 +3521,17 @@ pub fn run() {
                 ..Default::default()
             };
 
+            // App/window icon (dock, task switcher, Alt-Tab): the
+            // embedded logo, decoded once at startup.
+            window_options.icon = gpui_kit::AssetSource::load(
+                &crate::ui::icons::CompressoAssets,
+                "images/logo.png",
+            )
+            .ok()
+            .flatten()
+            .and_then(|bytes| image::load_from_memory(&bytes).ok())
+            .map(|img| std::sync::Arc::new(img.to_rgba8()));
+
             let initial_paths: Vec<PathBuf> = std::env::args()
                 .skip(1)
                 .filter(|a| !a.starts_with('-'))
@@ -3330,7 +3541,7 @@ pub fn run() {
 
             cx.activate(true);
             gpui_kit::open_window(window_options, cx, move |window, cx| {
-                let view = cx.new(|cx| CompressoApp::new(initial_paths, window, cx));
+                let view = cx.new(|cx| CompressoApp::new(initial_paths, window, cx, single_rx));
                 cx.new(|cx| Root::new(view, window, cx))
             })
             .detach_and_log_err(cx);

@@ -20,6 +20,7 @@ pub mod fs_ops;
 pub mod history;
 #[allow(dead_code)]
 pub mod keep_awake;
+pub mod login_item;
 #[allow(dead_code)]
 pub mod logging;
 #[allow(dead_code)]

@@ -6,7 +6,7 @@
 //! Mirrors `src/global.css`, `tailwind.config.ts`, `src/hooks/usePrimaryColor.ts`,
 //! and `@heroui/theme` semantic colors.
 
-use gpui_kit::{App, Global, Hsla};
+use gpui_kit::{App, Global, Hsla, SharedString};
 
 /// Convert 8-bit RGB + alpha (0.0..=1.0) to GPUI `Hsla`.
 pub fn rgba(r: u8, g: u8, b: u8, a: f32) -> Hsla {
@@ -134,21 +134,35 @@ impl UiAccent {
 }
 
 /// Resolved palette snapshot for the current theme mode + accent color.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct ThemeTokens {
     pub dark: bool,
     pub primary_rgb: (u8, u8, u8),
+    /// Settings deep-link flash: row title to highlight + generation
+    /// (only set by the settings dialog render; empty everywhere else).
+    pub flash_title: Option<SharedString>,
+    pub flash_gen: u64,
 }
 
 impl ThemeTokens {
     pub fn from_cx(cx: &App) -> Self {
         let dark = gpui_kit::component::Theme::global(cx).mode.is_dark();
         let primary_rgb = UiAccent::current(cx);
-        Self { dark, primary_rgb }
+        Self {
+            dark,
+            primary_rgb,
+            flash_title: None,
+            flash_gen: 0,
+        }
     }
 
     pub fn new(dark: bool, primary_rgb: (u8, u8, u8)) -> Self {
-        Self { dark, primary_rgb }
+        Self {
+            dark,
+            primary_rgb,
+            flash_title: None,
+            flash_gen: 0,
+        }
     }
 
     pub fn canvas(&self) -> Hsla {

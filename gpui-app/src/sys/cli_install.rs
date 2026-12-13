@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CliInstallStatus {
     /// `installed`, `notInstalled`, `broken` (pointing to a CompressO that was moved or removed),

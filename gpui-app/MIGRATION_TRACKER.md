@@ -367,6 +367,63 @@ Source: `src/routes/(root)/ui/PreviewBatchMedia.tsx`, `MediaConfig.tsx`,
       timeline missing after compression on the portrait test file
       (intermittent; not reproduced in single mode), audio continuing after
       pause on a compressed output (needs a repro with process inspection).
+- [~] Settings audit (2026-12-12, vs Tauri SETTINGS_INDEX): most rows
+      wired (General appearance/sound/performance/sleep, all Output,
+      Presets, Watched Folders, History). Gaps: tray window missing in
+      product app (Show tray icon / Open in menu bar only persist-only;
+      Drop Zone page lacks the 4 per-type preset selects and the queue
+      popover); Video previews row missing (Linux-only effect);
+      CLI installed-state detection missing (Install button always
+      shows Install); About update check is a stub toast (no updater).
+- [x] Open at Login: real OS registration via `sys/login_item`
+      (LaunchAgent plist macOS — dev label in debug, product label in
+      release — registry Run key Windows, autostart .desktop Linux;
+      `--autostart` arg). Toggle reads OS truth back after writing;
+      dialog re-syncs status on every open; macOS needs-approval row
+      (launchctl print-disabled) with Open Login Items deep link.
+      Roundtrip verified by ignored manual test. Tray-only launch
+      behavior still pending the tray window. Crash follow-up: the
+      original quit-unexpectedly was our `launchctl bootstrap` on
+      enable launching a second instance that died in gpui-fast's
+      AppleEvent handling — bootstrap removed (plist-only, plugin
+      parity), login item now launches via `/usr/bin/open`, and the
+      product entry point gained single-instance forwarding (later
+      launches forward paths + focus to the running instance and
+      exit; verified terminal↔terminal). Remaining: a launchd/LS
+      launch of the *unbundled dev binary* can still wedge/crash in
+      gpui-fast's AE path (dev-only context; retest with the packaged
+      .app in Phase 5).
+- [x] CLI install-state detection parity: CommandLine page re-reads
+      `get_cli_install_status` on open, shows the localized
+      per-state description (installed/notInstalled/broken/
+      unavailable), hides the button when not installable, primary
+      Install / glass Remove with busy loading, CANCELLED password
+      prompts stay silent. (Install machinery itself already existed.)
+- [x] Annotation fixes round 8 (settings side-by-side vs Tauri):
+      search-input icon gap widened (sidebar + history);
+      filename-template chips tiny single-row; presets page
+      "New from contract" label + tighter row gaps; deep-link
+      flash highlight on settings rows (primary/15 bg, 1.4s
+      fade-hold-fade, generation-keyed) for search results and
+      SettingLinks; CLI code blocks symmetric padding + bigger
+      copy icon; History: search icon, frosted-glass Clear button
+      (danger text, solid red to confirm, normal weight), stats
+      labels 12px normal + values medium, localized date in each
+      row meta, and per-row "Open with same settings" (redo icon,
+      disabled with missing-original tooltip when the input is
+      gone) backed by contracts now saved on main-window history
+      entries (video/audio/image; queue entries already had them).
+      Reopen verified live (dialog closes, original re-imported
+      with contract applied). Watched folders confirmed working
+      without tray (in-process watcher + core queue at startup)
+- [x] Annotation fixes round 9: search-input leading-icon gap
+      10px -> 3px (user: smaller, not wider); history stats strip
+      cells min-width 0 + nowrap labels (no right-edge overflow);
+      history row folder/external buttons are Tauri FileButtons
+      (folder reveals ORIGINAL, external reveals OUTPUT, tooltips
+      "Original"/"Output"/why-missing, disabled without a path,
+      existence checked on click); app window icon set from the
+      embedded logo (WindowOptions.icon)
 
 ## Deferred / blocked
 
@@ -381,6 +438,45 @@ Source: `src/routes/(root)/ui/PreviewBatchMedia.tsx`, `MediaConfig.tsx`,
   file-type filter, so audio/subtitle/thumbnail pickers validate the
   extension after picking and toast on mismatch. Revisit if a filterable
   panel API becomes available.
+- **Align with `origin/5.0.0` (pending, user-requested 2026-12-12)** —
+  20 commits exist on `origin/5.0.0` that are not in `gpui-migration`
+  (merge-base `afa0d3946`, website cleanup): watermark trim-timeline
+  ranges + dynamic boundary frame (`ee31623`, the deferred watermark
+  pieces), watermark preview controls (`e6c06e2`), compress public
+  images (`92e8900`), preview fallbacks for unsupported/>1GB webviews
+  (`0787ba8`, `812ce74`), trim time scrubber + compact timelines
+  (`fc97f1a`), missed-target-size icon (`c7e36e2`), batch tabs only
+  for loaded media (`dd8601a`), the documents series (Office
+  compression + PDF page tools `eab0711`, contract grayscale/strip
+  `3f8949d`, split/image-output fixes `2a10121`/`341b057`/`fb8919a`/
+  `d22ca9e`/`94c517e`/`a1302a9`, CLI saved-files report `420f4c1`),
+  Makefile dev command (`549a5d0`). Task: audit each commit against
+  what was already ported (watermark base was), decide
+  merge/cherry-pick/port per commit (81 gpui-only commits will
+  conflict — expect per-area resolution), and land everything so
+  GPUI matches 5.0.0 features. Documents themselves remain the
+  deferred UI (backend lane exists).
+- **Mute disabling audio settings (pending, user-requested
+  2026-12-12)** — when Volume is 0%, Tauri disables the Codec /
+  Channels / Bitrate / Tracks inputs (`shouldDisableInput` in
+  `audio/AudioCodec.tsx` et al.: `volume === 0`, unless the output is
+  an audio extraction, where silent-audio settings stay available).
+  GPUI currently only zeroes the builder's track count at volume 0;
+  the toggles/selects stay enabled. Implement the same gating in the
+  audio sections (video + audio-file screens, single + batch configs).
+- **Window-minimum jitter vs tiling WMs (researched 2026-12-12, fix
+  pending)** — recordings show ~10–20Hz oscillation between the tiled
+  size and our clamp size. Root causes: (1) product `WindowOptions`
+  never sets `window_min_size` (only the spike path in main.rs does),
+  so AppKit `contentMinSize` doesn't exist in production — the in-app
+  render clamp is the only enforcement; (2) the clamp retries every
+  ~150ms forever (stable counter counts renders, and resize events
+  flood renders), and grows from the current origin, pushing the
+  window offscreen where the WM snaps it back. Planned fix: set
+  `window_min_size` in product options + clamp once per settle
+  episode (suppress re-clamp at the same sub-min size, clear on any
+  different size) with on-screen growth. Verify with a real mouse
+  drag (does AppKit stop at 900?) and a half-screen tile test.
 
 ## Verification checklist (per slice)
 

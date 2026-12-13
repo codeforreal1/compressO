@@ -14,6 +14,7 @@ use std::sync::Arc;
 
 use gpui_kit::component::input::InputState;
 use gpui_kit::component::ThemeMode;
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     canvas, div, point, px, AnimationExt, AnyElement, BoxShadow, ElementId, Entity, FontWeight,
     InteractiveElement, IntoElement, ParentElement, PathBuilder, PathPromptOptions, RenderOnce,
@@ -178,6 +179,7 @@ pub struct SettingsState {
     pub tint_opacity: f64,
     pub show_menu_bar_icon: bool,
     pub open_at_login: bool,
+    pub open_at_login_needs_approval: bool,
     pub open_in_menu_bar_only: bool,
     pub hardware_acceleration: bool,
     pub retry_target_size_on_cpu: bool,
@@ -202,7 +204,11 @@ pub struct SettingsState {
     pub drop_auto_compress: bool,
     pub drop_watch_clipboard: bool,
     pub watched_folders: Vec<StoredWatchedFolder>,
-    pub cli_installed: bool,
+    pub cli_status: Option<crate::sys::cli_install::CliInstallStatus>,
+    pub cli_busy: bool,
+    /// Deep-link flash: row title to highlight + generation counter.
+    pub flash_title: Option<SharedString>,
+    pub flash_gen: u64,
     pub cli_examples_open: bool,
     // History
     pub history_entries: Vec<HistoryEntry>,
@@ -225,6 +231,7 @@ impl Default for SettingsState {
             tint_opacity: 75.0,
             show_menu_bar_icon: true,
             open_at_login: false,
+            open_at_login_needs_approval: false,
             open_in_menu_bar_only: false,
             hardware_acceleration: true,
             retry_target_size_on_cpu: true,
@@ -247,7 +254,10 @@ impl Default for SettingsState {
             drop_auto_compress: false,
             drop_watch_clipboard: false,
             watched_folders: Vec::new(),
-            cli_installed: false,
+            cli_status: None,
+            cli_busy: false,
+            flash_title: None,
+            flash_gen: 0,
             cli_examples_open: false,
             history_entries: Vec::new(),
             confirm_clear_history: false,
@@ -263,6 +273,7 @@ impl SettingsState {
         let ui = load_ui_preferences();
         let presets_store = load_presets();
         let history_entries = load_history();
+        let login_status = crate::sys::login_item::status();
         i18n::set_language(&ui.language);
         let max_cores = cpu_thread_count() as f64;
         Self {
@@ -275,7 +286,8 @@ impl SettingsState {
             tinted_window: ui.tinted_window,
             tint_opacity: ui.tint_opacity,
             show_menu_bar_icon: domain.show_menu_bar_icon,
-            open_at_login: domain.open_at_login,
+            open_at_login: login_status.enabled,
+            open_at_login_needs_approval: login_status.needs_approval,
             open_in_menu_bar_only: domain.open_in_menu_bar_only,
             hardware_acceleration: domain.use_hardware_acceleration,
             retry_target_size_on_cpu: domain.retry_target_size_on_cpu,
@@ -298,7 +310,10 @@ impl SettingsState {
             drop_auto_compress: domain.auto_compress,
             drop_watch_clipboard: domain.watch_clipboard,
             watched_folders: domain.watched_folders,
-            cli_installed: crate::sys::cli_install::get_cli_install_status().state == "installed",
+            cli_status: Some(crate::sys::cli_install::get_cli_install_status()),
+            cli_busy: false,
+            flash_title: None,
+            flash_gen: 0,
             cli_examples_open: false,
             history_entries,
             confirm_clear_history: false,
@@ -430,6 +445,9 @@ impl RenderOnce for SettingsTriggerButton {
 #[derive(IntoElement)]
 pub struct SettingsDialog {
     state: Entity<SettingsState>,
+    on_reopen_history: Option<
+        Rc<dyn Fn(&crate::core::history::HistoryEntry, &mut gpui_kit::App)>,
+    >,
     on_theme_change: Option<Rc<dyn Fn(bool, &mut Window, &mut gpui_kit::App)>>,
     on_accent_change: Option<Rc<dyn Fn((u8, u8, u8), &mut Window, &mut gpui_kit::App)>>,
 }
@@ -440,6 +458,7 @@ impl SettingsDialog {
             state,
             on_theme_change: None,
             on_accent_change: None,
+            on_reopen_history: None,
         }
     }
 
@@ -456,6 +475,16 @@ impl SettingsDialog {
         f: impl Fn((u8, u8, u8), &mut Window, &mut gpui_kit::App) + 'static,
     ) -> Self {
         self.on_accent_change = Some(Rc::new(f));
+        self
+    }
+
+    /// History "Open with same settings" (reload) action, handled by
+    /// the main window (needs the live media/config state).
+    pub fn on_reopen_history(
+        mut self,
+        f: impl Fn(&crate::core::history::HistoryEntry, &mut gpui_kit::App) + 'static,
+    ) -> Self {
+        self.on_reopen_history = Some(Rc::new(f));
         self
     }
 }
@@ -616,6 +645,38 @@ impl RenderOnce for CollapsibleRow {
     }
 }
 
+/// "Dec 12, 2026 at 7:27 PM" from epoch milliseconds (local time),
+/// matching Tauri's Intl date+time format for history rows.
+fn format_history_date(completed_at_ms: i64) -> String {
+    let Ok(dt) = time::OffsetDateTime::from_unix_timestamp_nanos(
+        (completed_at_ms as i128) * 1_000_000,
+    ) else {
+        return String::new();
+    };
+    let local = dt.to_offset(
+        time::UtcOffset::local_offset_at(dt).unwrap_or(time::UtcOffset::UTC),
+    );
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let hour = local.hour();
+    let (h12, ampm) = match hour {
+        0 => (12, "AM"),
+        1..=11 => (hour, "AM"),
+        12 => (12, "PM"),
+        _ => (hour - 12, "PM"),
+    };
+    format!(
+        "{} {}, {} at {}:{:02} {}",
+        MONTHS[(local.month() as usize - 1) as usize],
+        local.day(),
+        local.year(),
+        h12,
+        local.minute(),
+        ampm
+    )
+}
+
 fn settings_row(
     title: impl Into<SharedString>,
     description: impl Into<SharedString>,
@@ -627,6 +688,10 @@ fn settings_row(
     let description: SharedString = description.into();
     let fg = tokens.foreground();
     let muted = tokens.muted_foreground();
+    let flash_this = tokens
+        .flash_title
+        .as_ref()
+        .is_some_and(|t| t == &title);
 
     let mut row = div()
         .relative()
@@ -653,6 +718,34 @@ fn settings_row(
                 ),
         )
         .child(div().flex_shrink_0().child(control));
+
+    if flash_this {
+        let gen = tokens.flash_gen;
+        row = row.child(
+            div()
+                .absolute()
+                .left(px(-12.0))
+                .right(px(-12.0))
+                .top(px(4.0))
+                .bottom(px(4.0))
+                .rounded(px(8.0))
+                .bg(tokens.primary_alpha(0.15))
+                .with_animation(
+                    ElementId::Name(format!("row-flash-{gen}").into()),
+                    anim(1400),
+                    move |el, delta| {
+                        let o = if delta < 0.15 {
+                            delta / 0.15
+                        } else if delta < 0.7 {
+                            1.0
+                        } else {
+                            1.0 - (delta - 0.7) / 0.3
+                        };
+                        el.opacity(o.clamp(0.0, 1.0))
+                    },
+                ),
+        );
+    }
 
     if nested {
         let thread_color = if tokens.dark {
@@ -696,11 +789,79 @@ fn settings_row(
 impl RenderOnce for SettingsDialog {
     fn render(self, window: &mut Window, cx: &mut gpui_kit::App) -> impl IntoElement {
         let st = self.state.read(cx).clone();
+        // Re-read the OS login-item state on each dialog open (Tauri
+        // General parity), so changes made in System Settings show up.
+        let login_sync = window.use_keyed_state(
+            ElementId::Name("login-status-sync".into()),
+            cx,
+            |_w, _cx| false,
+        );
+        let do_login_sync = login_sync.update(cx, |synced, _cx| {
+            if !st.is_open {
+                *synced = false;
+                return false;
+            }
+            let do_sync = !*synced;
+            *synced = true;
+            do_sync
+        });
+        let cli_sync = window.use_keyed_state(
+            ElementId::Name("cli-status-sync".into()),
+            cx,
+            |_w, _cx| false,
+        );
+        let do_cli_sync = cli_sync.update(cx, |synced, _cx| {
+            if !st.is_open || st.page != SettingsPageId::CommandLine {
+                *synced = false;
+                return false;
+            }
+            let do_sync = !*synced;
+            *synced = true;
+            do_sync
+        });
+        if do_cli_sync {
+            let state_ent = self.state.clone();
+            cx.spawn(async move |cx| {
+                let res = crate::core::host::spawn(async move {
+                    crate::sys::cli_install::get_cli_install_status()
+                })
+                .await;
+                if let Ok(status) = res {
+                    let _ = cx.update(|cx| {
+                        state_ent.update(cx, |s, cx| {
+                            s.cli_status = Some(status);
+                            cx.notify();
+                        });
+                    });
+                }
+            })
+            .detach();
+        }
+        if do_login_sync {
+            let state_ent = self.state.clone();
+            cx.spawn(async move |cx| {
+                let status = crate::sys::login_item::status();
+                let _ = cx.update(|cx| {
+                    state_ent.update(cx, |s, cx| {
+                        if s.open_at_login != status.enabled
+                            || s.open_at_login_needs_approval != status.needs_approval
+                        {
+                            s.open_at_login = status.enabled;
+                            s.open_at_login_needs_approval = status.needs_approval;
+                            cx.notify();
+                        }
+                    });
+                });
+            })
+            .detach();
+        }
         if !st.is_open {
             return div().into_any_element();
         }
 
-        let tokens = ThemeTokens::from_cx(cx);
+        let mut tokens = ThemeTokens::from_cx(cx);
+        tokens.flash_title = st.flash_title.clone();
+        tokens.flash_gen = st.flash_gen;
         let fg = tokens.foreground();
         let muted = tokens.muted_foreground();
         let primary = tokens.primary();
@@ -794,6 +955,7 @@ impl RenderOnce for SettingsDialog {
                 for (i, entry) in matches.into_iter().enumerate() {
                     let st_go = self.state.clone();
                     let target_page = entry.page;
+                    let entry_title = entry.title;
                     nav_content = nav_content.child(
                         div()
                             .id(ElementId::Name(format!("set-sr-{i}").into()))
@@ -808,6 +970,8 @@ impl RenderOnce for SettingsDialog {
                             .on_click(move |_ev, _w, cx| {
                                 st_go.update(cx, |s, cx| {
                                     s.page = target_page;
+                                    s.flash_title = Some(entry_title.into());
+                                    s.flash_gen += 1;
                                     cx.notify();
                                 });
                             })
@@ -1304,11 +1468,45 @@ impl SettingsDialog {
                     .checked(st.open_at_login)
                     .on_change(move |v, _w, cx| {
                         s_login.update(cx, |s, cx| {
-                            s.open_at_login = v;
+                            if let Err(err) = crate::sys::login_item::set_enabled(v) {
+                                crate::ui::toast::error(cx, err);
+                            }
+                            // Read back the OS truth (e.g. still needs
+                            // approval in System Settings).
+                            let status = crate::sys::login_item::status();
+                            s.open_at_login = status.enabled;
+                            s.open_at_login_needs_approval = status.needs_approval;
                             s.persist_settings();
                             cx.notify();
                         });
                     }),
+            ))
+            .child(CollapsibleRow::new(
+                "col-login-approval",
+                st.open_at_login_needs_approval,
+                settings_row(
+                    t_or(
+                        "settings.general.startup.needsApproval.title",
+                        "Turned off in System Settings",
+                    ),
+                    t_or(
+                        "settings.general.startup.needsApproval.description",
+                        "CompressO is not allowed to open at login. Allow it in System Settings, under General and Login Items.",
+                    ),
+                    true,
+                    tokens,
+                    Button::new("set-login-items-btn")
+                        .size(ButtonSize::Sm)
+                        .label(t_or(
+                            "settings.general.startup.needsApproval.button",
+                            "Open Login Items",
+                        ))
+                        .on_click(|_ev, _w, cx| {
+                            let _ = open_url(
+                                "x-apple.systempreferences:com.apple.LoginItems-Settings.extension",
+                            );
+                        }),
+                ),
             ))
             .child(CollapsibleRow::new(
                 "col-login-tray",
@@ -1740,17 +1938,34 @@ impl SettingsDialog {
                             .flex_col()
                             .gap(px(6.0))
                             .child(TextInput::new("set-out-tpl", template_input))
-                            .child(
+                            .child({
+                                let chip_bg = if tokens.dark {
+                                    rgba(255, 255, 255, 0.07)
+                                } else {
+                                    rgba(0, 0, 0, 0.06)
+                                };
+                                let chip_fg = tokens.foreground();
+                                let chip = |text: &'static str| {
+                                    div()
+                                        .flex_none()
+                                        .px(px(5.0))
+                                        .py(px(2.0))
+                                        .rounded(px(4.0))
+                                        .bg(chip_bg)
+                                        .font_family("Menlo")
+                                        .text_size(px(10.0))
+                                        .text_color(chip_fg)
+                                        .child(text)
+                                };
                                 div()
                                     .flex()
                                     .flex_row()
-                                    .flex_wrap()
                                     .gap(px(4.0))
-                                    .child(Code::new("{name}"))
-                                    .child(Code::new("{date}"))
-                                    .child(Code::new("{time}"))
-                                    .child(Code::new("{preset}")),
-                            )
+                                    .child(chip("{name}"))
+                                    .child(chip("{date}"))
+                                    .child(chip("{time}"))
+                                    .child(chip("{preset}"))
+                            })
                             .child(
                                 div()
                                     .text_size(px(11.0))
@@ -1950,7 +2165,7 @@ impl SettingsDialog {
                     .size(ButtonSize::Sm)
                     .variant(ButtonVariant::Flat)
                     .start_content(CompressoIcon::new(CompressoIconName::Plus).size(15.0).color(fg))
-                    .label("New preset")
+                    .label(t_or("presets.newFromContract", "New from contract"))
                     .on_click(move |_ev, _w, cx| {
                         s_new.update(cx, |s, cx| {
                             s.presets_store.duplicate(STANDARD_PRESET_ID, &mt_new);
@@ -2004,10 +2219,10 @@ impl SettingsDialog {
 
         let std_row = div()
             .w_full()
-            .py(px(14.0))
+            .py(px(10.0))
             .flex()
             .flex_col()
-            .gap(px(6.0))
+            .gap(px(4.0))
             .child(
                 div()
                     .w_full()
@@ -2041,6 +2256,11 @@ impl SettingsDialog {
                         SettingLink::new("set-preset-go-out", "Output.").on_click(move |_w, cx| {
                             s_go_out.update(cx, |s, cx| {
                                 s.page = SettingsPageId::Output;
+                                s.flash_title = Some(
+                                    t_or("settings.output.saving.location.title", "Save location")
+                                        .into(),
+                                );
+                                s.flash_gen += 1;
                                 cx.notify();
                             });
                         }),
@@ -2200,10 +2420,10 @@ impl SettingsDialog {
 
             let row = div()
                 .w_full()
-                .py(px(14.0))
+                .py(px(10.0))
                 .flex()
                 .flex_col()
-                .gap(px(8.0))
+                .gap(px(4.0))
                 .child(
                     div()
                         .w_full()
@@ -2619,7 +2839,7 @@ impl SettingsDialog {
             div()
                 .w_full()
                 .px(px(14.0))
-                .py(px(12.0))
+                .py(px(8.0))
                 .rounded(px(10.0))
                 .bg(code_bg)
                 .flex()
@@ -2630,6 +2850,7 @@ impl SettingsDialog {
                 .child(
                     div()
                         .flex_1()
+                        .py(px(4.0))
                         .font_family("Menlo")
                         .text_size(px(12.0))
                         .text_color(fg)
@@ -2641,7 +2862,7 @@ impl SettingsDialog {
                         .icon_only()
                         .start_content(
                             CompressoIcon::new(CompressoIconName::Copy)
-                                .size(15.0)
+                                .size(20.0)
                                 .color(muted),
                         )
                         .on_click(move |_ev, _w, cx| {
@@ -2767,6 +2988,124 @@ impl SettingsDialog {
             ))
             .into_any_element();
 
+        let cli_status_text: Option<String> = st.cli_status.as_ref().map(|status| {
+            let fallback = match status.state {
+                "installed" => "It is installed. Open a new terminal window to use it.",
+                "broken" => {
+                    "It refers to a copy of CompressO that was moved or removed. Install it again."
+                }
+                "unavailable" => "It is not included in this version of CompressO.",
+                _ => "It is not installed.",
+            };
+            t_or(
+                &format!(
+                    "settings.commandLine.terminal.command.status_{}",
+                    status.state
+                ),
+                fallback,
+            )
+            .to_string()
+        });
+        let cli_description = match &cli_status_text {
+            Some(status_text) => format!(
+                "Compress media from a terminal with the compresso command, using your presets and output settings. Installing it asks for your password. {status_text}"
+            ),
+            None => "Compress media from a terminal with the compresso command, using your presets and output settings. Installing it asks for your password.".to_string(),
+        };
+        let cli_installed_now = st
+            .cli_status
+            .as_ref()
+            .map(|status| status.state == "installed")
+            .unwrap_or(false);
+        let cli_can_install = st
+            .cli_status
+            .as_ref()
+            .map(|status| status.can_install)
+            .unwrap_or(false);
+        let cli_control: AnyElement = if cli_can_install {
+            let (label_key, label_fallback, failed_key, failed_fallback) = if cli_installed_now {
+                (
+                    "settings.commandLine.terminal.command.remove",
+                    "Remove",
+                    "settings.commandLine.terminal.command.removeFailed",
+                    "The command could not be removed.",
+                )
+            } else {
+                (
+                    "settings.commandLine.terminal.command.install",
+                    "Install",
+                    "settings.commandLine.terminal.command.installFailed",
+                    "The command could not be installed.",
+                )
+            };
+            let currently_installed = cli_installed_now;
+            let s_ent = s_cli.clone();
+            let failed_msg: &'static str = t_or(failed_key, failed_fallback);
+            let mut btn = Button::new("set-cli-toggle")
+                .size(ButtonSize::Sm)
+                .variant(ButtonVariant::Solid)
+                .color(if cli_installed_now {
+                    ButtonColor::Default
+                } else {
+                    ButtonColor::Primary
+                })
+                .label(t_or(label_key, label_fallback))
+                .loading(st.cli_busy)
+                .disabled(st.cli_busy)
+                .on_click(move |_ev, _w, cx| {
+                    s_ent.update(cx, |s, cx| {
+                        if s.cli_busy {
+                            return;
+                        }
+                        s.cli_busy = true;
+                        cx.notify();
+                    });
+                    let s_ent2 = s_ent.clone();
+                    cx.spawn(async move |cx| {
+                        let res = crate::core::host::spawn(async move {
+                            if currently_installed {
+                                crate::sys::cli_install::uninstall_cli().await
+                            } else {
+                                crate::sys::cli_install::install_cli().await
+                            }
+                        })
+                        .await
+                        .map_err(|e| e.to_string())
+                        .and_then(|inner| inner);
+                        let refreshed = match &res {
+                            Ok(status) => Some(status.clone()),
+                            Err(_) => {
+                                crate::core::host::spawn(async move {
+                                    crate::sys::cli_install::get_cli_install_status()
+                                })
+                                .await
+                                .ok()
+                            }
+                        };
+                        let _ = cx.update(|cx| {
+                            if let Err(err) = &res {
+                                // Cancelled at the password prompt: nothing to tell
+                                if err != "CANCELLED" {
+                                    super::toast::error(cx, failed_msg);
+                                }
+                            }
+                            s_ent2.update(cx, |s, cx| {
+                                s.cli_busy = false;
+                                if let Some(status) = refreshed {
+                                    s.cli_status = Some(status);
+                                }
+                                cx.notify();
+                            });
+                        });
+                    })
+                    .detach();
+                });
+            let _ = &mut btn;
+            btn.into_any_element()
+        } else {
+            div().into_any_element()
+        };
+
         div()
             .w_full()
             .flex()
@@ -2776,53 +3115,7 @@ impl SettingsDialog {
                 None,
                 tokens,
                 vec![
-                    settings_row(
-                        "Terminal command",
-                        "Compress media from a terminal with the compresso command, using your presets and output settings. Installing it asks for your password. It is installed. Open a new terminal window to use it.",
-                        false,
-                        tokens,
-                        Button::new("set-cli-toggle")
-                            .size(ButtonSize::Sm)
-                            .variant(ButtonVariant::Flat)
-                            .label(if st.cli_installed { "Remove" } else { "Install" })
-                            .on_click(move |_ev, _w, cx| {
-                                let currently_installed = s_cli.read(cx).cli_installed;
-                                let s_ent = s_cli.clone();
-                                cx.spawn(async move |cx| {
-                                    let res = crate::core::host::spawn(async move {
-                                        if currently_installed {
-                                            crate::sys::cli_install::uninstall_cli().await
-                                        } else {
-                                            crate::sys::cli_install::install_cli().await
-                                        }
-                                    })
-                                    .await
-                                    .map_err(|e| e.to_string())
-                                    .and_then(|inner| inner);
-                                    let _ = cx.update(|cx| match res {
-                                        Ok(status) => {
-                                            let installed = status.state == "installed";
-                                            s_ent.update(cx, |s, cx| {
-                                                s.cli_installed = installed;
-                                                cx.notify();
-                                            });
-                                            super::toast::success(
-                                                cx,
-                                                if installed {
-                                                    "CLI installed"
-                                                } else {
-                                                    "CLI removed"
-                                                },
-                                            );
-                                        }
-                                        Err(err) => {
-                                            super::toast::error(cx, err);
-                                        }
-                                    });
-                                })
-                                .detach();
-                            }),
-                    ),
+                    settings_row("Terminal command", &cli_description, false, tokens, cli_control),
                     usage_block,
                 ],
             ))
@@ -2882,12 +3175,20 @@ impl SettingsDialog {
         let stat_cell = |label: &'static str, value: AnyElement, right_border: bool| {
             let mut c = div()
                 .flex_1()
+                .min_w(px(0.0))
                 .px(px(12.0))
                 .py(px(10.0))
                 .flex()
                 .flex_col()
                 .gap(px(2.0))
-                .child(div().text_size(px(11.0)).text_color(muted).child(label))
+                .child(
+                    div()
+                        .text_size(px(12.0))
+                        .text_color(muted)
+                        .whitespace_nowrap()
+                        .overflow_hidden()
+                        .child(label),
+                )
                 .child(value);
             if right_border {
                 c = c.border_r_1().border_color(border);
@@ -2899,11 +3200,12 @@ impl SettingsDialog {
         let saved_val = if saved_gb >= 1.0 {
             AnimatedNumber::new("set-hist-saved", saved_gb, |v| format!("{v:.2} GB"))
                 .font_size(15.0)
+                .font_weight(FontWeight::MEDIUM)
                 .into_any_element()
         } else {
             div()
                 .text_size(px(15.0))
-                .font_weight(FontWeight::SEMIBOLD)
+                .font_weight(FontWeight::MEDIUM)
                 .text_color(fg)
                 .child(format_bytes(stats.total_saved_bytes))
                 .into_any_element()
@@ -2921,7 +3223,7 @@ impl SettingsDialog {
                 "Files compressed",
                 div()
                     .text_size(px(15.0))
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .font_weight(FontWeight::MEDIUM)
                     .text_color(fg)
                     .child(stats.total_files.to_string())
                     .into_any_element(),
@@ -2931,7 +3233,7 @@ impl SettingsDialog {
                 "Original size",
                 div()
                     .text_size(px(15.0))
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .font_weight(FontWeight::MEDIUM)
                     .text_color(fg)
                     .child(format_bytes(total_orig))
                     .into_any_element(),
@@ -2941,7 +3243,7 @@ impl SettingsDialog {
                 "Compressed size",
                 div()
                     .text_size(px(15.0))
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .font_weight(FontWeight::MEDIUM)
                     .text_color(fg)
                     .child(format_bytes(total_out))
                     .into_any_element(),
@@ -2951,7 +3253,7 @@ impl SettingsDialog {
                 "Average reduction",
                 div()
                     .text_size(px(15.0))
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .font_weight(FontWeight::MEDIUM)
                     .text_color(fg)
                     .child(format!("{:.0}%", stats.avg_reduction_pct))
                     .into_any_element(),
@@ -2988,7 +3290,12 @@ impl SettingsDialog {
                     "commandLine" => "CLI",
                     _ => "Main window",
                 };
-                let meta = format!("{src} · {preset}");
+                let date = format_history_date(entry.completed_at);
+                let meta = if date.is_empty() {
+                    format!("{src} · {preset}")
+                } else {
+                    format!("{date} · {src} · {preset}")
+                };
                 let sizes = match (entry.original_size, entry.output_size) {
                     (Some(o), Some(out)) => format!("{} to {}", format_bytes(o), format_bytes(out)),
                     (Some(o), None) => format_bytes(o),
@@ -2998,12 +3305,11 @@ impl SettingsDialog {
                     .reduction_pct()
                     .map(|p| format!("{p:.0}% smaller"))
                     .unwrap_or_default();
-                let target_path = entry
-                    .output_path
-                    .clone()
-                    .unwrap_or_else(|| entry.original_path.clone());
-                let reveal_path = target_path.clone();
-                let open_target = target_path.clone();
+                // Tauri FileButton parity: folder reveals the ORIGINAL
+                // file, external-link reveals the OUTPUT; tooltips are
+                // the labels, or why-missing when there is no path.
+                let original_path = entry.original_path.clone();
+                let output_path = entry.output_path.clone();
                 let eid = entry.id.clone();
 
                 table = table.child(
@@ -3046,7 +3352,48 @@ impl SettingsDialog {
                                 .flex_row()
                                 .items_center()
                                 .gap(px(2.0))
-                                .child(
+                                .when(entry.contract.is_some(), |d| {
+                                    let missing =
+                                        !std::path::Path::new(&entry.original_path).exists();
+                                    let tooltip = if missing {
+                                        t_or(
+                                            "settings.history.missingOriginal",
+                                            "The original file was moved or deleted.",
+                                        )
+                                    } else {
+                                        t_or(
+                                            "settings.history.reopenWithSettings",
+                                            "Open with same settings",
+                                        )
+                                    };
+                                    let reopen_entry = entry.clone();
+                                    let on_reopen = self.on_reopen_history.clone();
+                                    d.child(Tooltip::new(
+                                        ElementId::Name(
+                                            format!("hist-reopen-tip-{eid}").into(),
+                                        ),
+                                        tooltip,
+                                        Button::new(ElementId::Name(
+                                            format!("hist-reopen-{eid}").into(),
+                                        ))
+                                        .variant(ButtonVariant::Light)
+                                        .icon_only()
+                                        .disabled(missing)
+                                        .start_content(
+                                            CompressoIcon::new(CompressoIconName::Redo)
+                                                .size(15.0)
+                                                .color(muted),
+                                        )
+                                        .on_click(move |_ev, _w, cx| {
+                                            if let Some(cb) = &on_reopen {
+                                                cb(&reopen_entry, cx);
+                                            }
+                                        }),
+                                    ))
+                                })
+                                .child(Tooltip::new(
+                                    ElementId::Name(format!("hist-orig-tip-{eid}").into()),
+                                    t_or("settings.history.original", "Original"),
                                     Button::new(ElementId::Name(format!("hist-rev-{eid}").into()))
                                         .variant(ButtonVariant::Light)
                                         .icon_only()
@@ -3055,29 +3402,73 @@ impl SettingsDialog {
                                                 .size(15.0)
                                                 .color(muted),
                                         )
-                                        .on_click(move |_ev, _w, cx| {
-                                            if let Err(err) =
-                                                reveal_in_file_manager(&PathBuf::from(&reveal_path))
-                                            {
-                                                super::toast::error(cx, err);
+                                        .on_click({
+                                            let original_path = original_path.clone();
+                                            move |_ev, _w, cx| {
+                                                let path = PathBuf::from(&original_path);
+                                                if !path.exists() {
+                                                    super::toast::error(
+                                                        cx,
+                                                        t_or(
+                                                            "settings.history.missing",
+                                                            "This file was moved or deleted.",
+                                                        ),
+                                                    );
+                                                    return;
+                                                }
+                                                if let Err(err) =
+                                                    reveal_in_file_manager(&path)
+                                                {
+                                                    super::toast::error(cx, err);
+                                                }
                                             }
                                         }),
-                                )
-                                .child(
+                                ))
+                                .child(Tooltip::new(
+                                    ElementId::Name(format!("hist-out-tip-{eid}").into()),
+                                    match &output_path {
+                                        Some(_) => {
+                                            t_or("settings.history.output", "Output")
+                                        }
+                                        None => t_or(
+                                            "settings.history.notSaved",
+                                            "This output was not saved.",
+                                        ),
+                                    },
                                     Button::new(ElementId::Name(format!("hist-open-{eid}").into()))
                                         .variant(ButtonVariant::Light)
                                         .icon_only()
+                                        .disabled(output_path.is_none())
                                         .start_content(
                                             CompressoIcon::new(CompressoIconName::ExternalLink)
                                                 .size(15.0)
                                                 .color(muted),
                                         )
-                                        .on_click(move |_ev, _w, cx| {
-                                            if let Err(err) = open_path(&PathBuf::from(&open_target)) {
-                                                super::toast::error(cx, err);
+                                        .on_click({
+                                            let output_path = output_path.clone();
+                                            move |_ev, _w, cx| {
+                                                let Some(out) = &output_path else {
+                                                    return;
+                                                };
+                                                let path = PathBuf::from(out);
+                                                if !path.exists() {
+                                                    super::toast::error(
+                                                        cx,
+                                                        t_or(
+                                                            "settings.history.missing",
+                                                            "This file was moved or deleted.",
+                                                        ),
+                                                    );
+                                                    return;
+                                                }
+                                                if let Err(err) =
+                                                    reveal_in_file_manager(&path)
+                                                {
+                                                    super::toast::error(cx, err);
+                                                }
                                             }
                                         }),
-                                ),
+                                )),
                         ),
                 );
             }
@@ -3098,21 +3489,34 @@ impl SettingsDialog {
                     .child(
                         div()
                             .flex_1()
-                            .child(TextInput::new("set-hist-search", history_search_input)),
+                            .child(
+                                TextInput::new("set-hist-search", history_search_input)
+                                    .start_content(
+                                        CompressoIcon::new(CompressoIconName::Search)
+                                            .size(16.0)
+                                            .color(muted),
+                                    ),
+                            ),
                     )
                     .child(
                         Button::new("set-hist-clear")
                             .size(ButtonSize::Sm)
-                            .variant(if st.confirm_clear_history {
-                                ButtonVariant::Solid
+                            .font_weight(FontWeight::NORMAL)
+                            .variant(ButtonVariant::Solid)
+                            .color(if st.confirm_clear_history {
+                                ButtonColor::Danger
                             } else {
-                                ButtonVariant::Flat
+                                ButtonColor::Default
                             })
-                            .color(ButtonColor::Danger)
+                            .custom_text_color(if st.confirm_clear_history {
+                                rgb(WHITE1.0, WHITE1.1, WHITE1.2)
+                            } else {
+                                tokens.danger_flat_text()
+                            })
                             .disabled(st.history_entries.is_empty())
                             .start_content(
                                 CompressoIcon::new(CompressoIconName::Trash)
-                                    .size(15.0)
+                                    .size(14.0)
                                     .color(if st.confirm_clear_history {
                                         rgb(WHITE1.0, WHITE1.1, WHITE1.2)
                                     } else {
@@ -3122,9 +3526,9 @@ impl SettingsDialog {
                             .end_content(AnimatedLabel::new(
                                 "set-hist-clear-lbl",
                                 if st.confirm_clear_history {
-                                    "Clear now"
+                                    t_or("settings.history.clearConfirm", "Clear all entries")
                                 } else {
-                                    "Clear history"
+                                    t_or("settings.history.clear", "Clear history")
                                 },
                             ))
                             .on_click(move |_ev, _w, cx| {
@@ -3197,6 +3601,7 @@ impl SettingsDialog {
                         false,
                         tokens,
                         Button::new("set-about-check")
+                            .font_weight(FontWeight::NORMAL)
                             .size(ButtonSize::Sm)
                             .variant(ButtonVariant::Flat)
                             .label("Check for updates")
@@ -3213,6 +3618,7 @@ impl SettingsDialog {
                         false,
                         tokens,
                         Button::new("set-about-changelog")
+                            .font_weight(FontWeight::NORMAL)
                             .size(ButtonSize::Sm)
                             .variant(ButtonVariant::Flat)
                             .label("View changelog")

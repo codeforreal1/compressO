@@ -95,6 +95,7 @@ pub struct Button {
     custom_hover_bg: Option<Hsla>,
     min_w_override: Option<f32>,
     custom_text_color: Option<Hsla>,
+    font_weight_override: Option<FontWeight>,
     force_hover: bool,
     force_pressed: bool,
     on_click: Option<ClickHandler>,
@@ -123,6 +124,7 @@ impl Button {
             custom_hover_bg: None,
             min_w_override: None,
             custom_text_color: None,
+            font_weight_override: None,
             force_hover: false,
             force_pressed: false,
             on_click: None,
@@ -257,6 +259,11 @@ impl Button {
     /// for content-sized chip buttons).
     pub fn min_w(mut self, w: f32) -> Self {
         self.min_w_override = Some(w);
+        self
+    }
+
+    pub fn font_weight(mut self, weight: FontWeight) -> Self {
+        self.font_weight_override = Some(weight);
         self
     }
 
@@ -555,7 +562,7 @@ impl RenderOnce for Button {
             .h(px(height))
             .rounded(px(radius))
             .font_family("Poppins")
-            .font_weight(FontWeight::MEDIUM)
+            .font_weight(self.font_weight_override.unwrap_or(FontWeight::MEDIUM))
             .text_size(px(font_size))
             .text_color(text_color)
             .whitespace_nowrap()

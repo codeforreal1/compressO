@@ -49,7 +49,7 @@ use super::CompressoApp;
 impl CompressoApp {
     // -- Presets (mirror the video preset machinery for images) --
 
-    fn image_cfg_snapshot(&self) -> String {
+    pub(crate) fn image_cfg_snapshot(&self) -> String {
         format!("{:?}", self.image_config)
     }
 
@@ -669,7 +669,11 @@ impl CompressoApp {
                                 .map(|p| p.to_string_lossy().to_string()),
                             output_size: Some(out.output_size_bytes),
                             preset_name: Some(cfg_bg.preset_name.clone()),
-                            contract: None,
+                            contract: Some(
+                                crate::core::contract::translate::preset_to_contract(
+                                    &app.current_contract_preset(cx),
+                                ),
+                            ),
                         };
                         if let Ok(updated) = crate::core::history::append_history(entry) {
                             app.settings_state.update(cx, |s, cx| {
