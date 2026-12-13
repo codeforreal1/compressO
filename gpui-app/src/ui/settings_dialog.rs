@@ -50,7 +50,7 @@ use super::image::Image;
 use super::input::TextInput;
 use super::link::SettingLink;
 use super::modal::{Modal, ModalMotion};
-use super::motion::{anim, PANEL_MS, SMOOTH_MS};
+use super::motion::{anim, spring_to, PANEL_MS, SMOOTH_MS, SPRING_GENTLE};
 use super::select::{Select, SelectOption};
 use super::slider::Slider;
 use super::switch::Switch;
@@ -586,20 +586,7 @@ impl RenderOnce for CollapsibleRow {
             measured_h: Rc::new(Cell::new(0.0)),
         });
 
-        let (was_visible, gen, h_cell) = state.update(cx, |st, _cx| {
-            if st.last_visible != visible {
-                st.was_visible = st.last_visible;
-                st.last_visible = visible;
-                st.gen = st.gen.wrapping_add(1);
-            }
-            (st.was_visible, st.gen, st.measured_h.clone())
-        });
-
-        let transitioned = gen > 0 && (visible != was_visible);
-        if !visible && !transitioned {
-            return div().into_any_element();
-        }
-
+        let h_cell = state.read(cx).measured_h.clone();
         let h_write = h_cell.clone();
         let measured = div()
             .relative()
@@ -619,26 +606,24 @@ impl RenderOnce for CollapsibleRow {
                 .inset_0(),
             );
 
-        if visible && !transitioned {
-            return measured.into_any_element();
-        }
-
-        let anim_id =
-            ElementId::NamedChild(Arc::new(self.id.clone()), format!("col-anim-{gen}").into());
-        let dur = if visible { PANEL_MS } else { SMOOTH_MS };
+        let anim_id = ElementId::NamedChild(Arc::new(self.id.clone()), "col-spring".into());
         let h_read = h_cell.clone();
+        let target = if visible { 1.0_f32 } else { 0.0_f32 };
         div()
             .w_full()
             .overflow_hidden()
             .child(measured)
-            .with_animation(anim_id, anim(dur), move |el, delta| {
-                let p = if visible { delta } else { 1.0 - delta };
+            .with_spring(anim_id, spring_to(SPRING_GENTLE, target), move |el, val| {
                 let target_h = h_read.get();
-                let natural_h = if target_h > 1.0 { target_h } else { 68.0 };
-                if visible && delta >= 0.999 {
+                let opacity = val.clamp(0.0, 1.0);
+                if !visible && val <= 0.002 {
+                    el.h(px(0.0)).opacity(0.0).invisible()
+                } else if visible && (val - 1.0).abs() < 0.002 {
                     el.opacity(1.0)
+                } else if target_h > 1.0 {
+                    el.h(px((target_h * val).max(0.0))).opacity(opacity)
                 } else {
-                    el.h(px(natural_h * p)).opacity(p)
+                    el.opacity(opacity)
                 }
             })
             .into_any_element()

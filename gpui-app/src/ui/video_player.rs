@@ -82,7 +82,12 @@ impl RenderOnce for VideoPlayer {
                 old
             });
             if let Some(old_img) = prev_to_drop {
-                let _ = window.drop_image(old_img);
+                // Only drop from GPUI's atlas when no other holder (e.g.
+                // `img_edited_render` or `img_decoded.full_render`) still
+                // references this RenderImage.
+                if std::sync::Arc::strong_count(&old_img) == 1 {
+                    let _ = window.drop_image(old_img);
+                }
             }
         }
 
@@ -96,7 +101,7 @@ impl RenderOnce for VideoPlayer {
             img(frame.image)
                 .w(px(self.width))
                 .h(px(self.height))
-                .object_fit(ObjectFit::Contain)
+                .object_fit(ObjectFit::Fill)
                 .rounded(px(12.0))
                 .overflow_hidden()
                 .into_any_element()
@@ -133,7 +138,6 @@ impl RenderOnce for VideoPlayer {
             .h(px(self.height))
             .rounded(px(12.0))
             .overflow_hidden()
-            .bg(rgb(0, 0, 0))
             .cursor_pointer()
             .on_click(move |_ev, w, cx| {
                 if let Some(ref cb) = cb_surface {

@@ -100,6 +100,18 @@ impl Image {
         }
     }
 
+    /// Render a pre-decoded in-memory `RenderImage` synchronously (zero decode latency / zero flash).
+    pub fn render_image(img: std::sync::Arc<gpui_kit::RenderImage>) -> Self {
+        Self {
+            source: ImageSource::Render(img),
+            fallback: None,
+            width: None,
+            height: None,
+            object_fit: ImageFit::Contain,
+            radius: ImageRadius::None,
+        }
+    }
+
     pub fn w(mut self, width: f32) -> Self {
         self.width = Some(width);
         self

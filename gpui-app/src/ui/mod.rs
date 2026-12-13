@@ -98,7 +98,7 @@ pub use shortcut_hint::ShortcutHint;
 #[allow(unused_imports)]
 pub use slider::{Slider, SliderMark};
 #[allow(unused_imports)]
-pub use spinner::{Spinner, SpinnerColor, SpinnerSize};
+pub use spinner::{CompressionBars, CompressionBarsSize, Spinner, SpinnerColor, SpinnerSize};
 #[allow(unused_imports)]
 pub use stepper_input::StepperInput;
 #[allow(unused_imports)]

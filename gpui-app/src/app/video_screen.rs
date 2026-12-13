@@ -12,14 +12,14 @@ use std::sync::Arc;
 
 use gpui_kit::{
     bounds, canvas, div, fill, point, px, relative, size, AnimationExt, AnyElement, Context,
-    ElementId, Entity, FontWeight,
-    InteractiveElement, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    ParentElement, SharedString, StatefulInteractiveElement, Styled, Window,
+    ElementId, Entity, FontWeight, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, ParentElement, ScrollDelta, ScrollEvent, SharedString,
+    StatefulInteractiveElement, Styled, Window,
 };
 
 use gpui_kit::prelude::FluentBuilder;
 
-use crate::ui::motion::{anim, PANEL_MS};
+use crate::ui::motion::{anim, spring_to, PANEL_MS, SPRING_CRISP, SPRING_GENTLE};
 
 use crate::core::paths::{format_bytes, reveal_in_file_manager};
 use crate::core::probe::{format_duration, MediaKind, ProbedMedia};
@@ -155,16 +155,22 @@ pub(crate) fn spawn_row_height_animator(
     cx: &mut Context<CompressoApp>,
 ) {
     cx.spawn(async move |this, cx| {
-        let mut step: u32 = 0;
+        let mut spring_state = gpui_kit::SpringState {
+            position: from,
+            velocity: 0.0,
+        };
+        let mut last = std::time::Instant::now();
+        let epsilon = 0.25_f32;
         loop {
             cx.background_executor()
-                .timer(Duration::from_millis(16))
+                .timer(Duration::from_millis(8))
                 .await;
-            step += 1;
-            let t = ((step * 16) as f32 / 340.0).min(1.0);
-            let ease = 1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t);
-            let h = if t >= 1.0 { to } else { from + (to - from) * ease };
-            let done = t >= 1.0;
+            let now = std::time::Instant::now();
+            let dt = now.duration_since(last).as_secs_f32().clamp(0.001, 0.05);
+            last = now;
+            spring_state = SPRING_GENTLE.step(spring_state, to, dt);
+            let done = SPRING_GENTLE.is_settled(spring_state, to, epsilon);
+            let h = if done { to } else { spring_state.position.max(0.0) };
             let alive = this
                 .update(cx, |_app, cx| {
                     state.update(cx, |s, cx| {
@@ -188,62 +194,11 @@ pub(crate) fn spawn_row_height_animator(
     .detach();
 }
 
-/// Preset action icons (update/save/revert) width animation state.
-#[derive(Clone, Copy)]
-pub(crate) struct PresetActionsAnim {
-    pub(crate) was_visible: bool,
-    pub(crate) gen: usize,
-    pub(crate) shown_w: f32,
-    pub(crate) natural_w: f32,
-    pub(crate) animating: bool,
-}
-
 /// Shortcut-hint (⌘⇧↵) reveal animation state.
 #[derive(Clone, Copy)]
 pub(crate) struct ShortcutHintAnim {
     pub(crate) shown: bool,
     pub(crate) gen: u32,
-}
-
-pub(crate) fn spawn_preset_actions_animator(
-    state: Entity<PresetActionsAnim>,
-    gen: usize,
-    from: f32,
-    to: f32,
-    cx: &mut Context<CompressoApp>,
-) {
-    cx.spawn(async move |this, cx| {
-        let mut step: u32 = 0;
-        loop {
-            cx.background_executor()
-                .timer(Duration::from_millis(16))
-                .await;
-            step += 1;
-            let t = ((step * 16) as f32 / 280.0).min(1.0);
-            let ease = 1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t);
-            let w = if t >= 1.0 { to } else { from + (to - from) * ease };
-            let done = t >= 1.0;
-            let alive = this
-                .update(cx, |_app, cx| {
-                    state.update(cx, |st, cx| {
-                        if st.gen != gen {
-                            return false;
-                        }
-                        st.shown_w = w;
-                        if done {
-                            st.animating = false;
-                        }
-                        cx.notify();
-                        true
-                    })
-                })
-                .unwrap_or(false);
-            if done || !alive {
-                break;
-            }
-        }
-    })
-    .detach();
 }
 
 pub(crate) fn setting_toggle_row(
@@ -273,66 +228,13 @@ pub(crate) fn setting_toggle_row_ex(
     trailing: Option<AnyElement>,
 ) -> AnyElement {
     let fg = tokens.foreground();
-    let state = window.use_keyed_state(
-        ElementId::Name(format!("{id}-anim").into()),
+    let natural_cell = window.use_keyed_state(
+        ElementId::Name(format!("{id}-natural-h").into()),
         cx,
-        |_w, _cx| RowAnimState {
-            was_enabled: enabled,
-            gen: 0,
-            h: 0.0,
-            natural: 0.0,
-            animating: false,
-        },
+        |_w, _cx| Rc::new(Cell::new(0.0_f32)),
     );
-    let st = *state.read(cx);
-    let flipped = st.was_enabled != enabled;
-    let natural = if st.natural > 8.5 { st.natural } else { 0.0 };
-    let cur_h = if st.animating {
-        st.h
-    } else if st.was_enabled {
-        natural
-    } else {
-        0.0
-    };
-    if flipped {
-        let gen = st.gen + 1;
-        // Bodies stay mounted (invisible) while collapsed, so the
-        // natural height is measured long before the first toggle —
-        // the first expand animates like every later one. This snap
-        // path is now only a safety net for an unmeasured body.
-        let can_animate = !(enabled && natural <= 0.0);
-        state.update(cx, |s, _cx| {
-            s.was_enabled = enabled;
-            s.gen = gen;
-            s.h = cur_h;
-            s.animating = can_animate;
-        });
-        if can_animate {
-            spawn_row_height_animator(
-                state.clone(),
-                gen,
-                cur_h,
-                if enabled { natural } else { 0.0 },
-                cx,
-            );
-        }
-    }
-    let disp_h = if flipped {
-        cur_h
-    } else if st.animating {
-        st.h
-    } else if enabled {
-        natural
-    } else {
-        0.0
-    };
-    // The 8px between the switch row and an expanded body is NOT a
-    // static column gap: bodies are always mounted (see below), so a
-    // static gap would also apply while collapsed, making the gap
-    // below the row 8px larger than the gap above it. Instead the
-    // wrapper below carries an animated top margin (8px * expansion
-    // ratio) — zero while collapsed, full when expanded, smooth in
-    // between.
+    let h_cell = natural_cell.read(cx).clone();
+
     let mut label_div = div().text_size(px(13.0)).text_color(fg).child(label);
     if trailing.is_some() {
         label_div = label_div.flex_1().min_w(px(0.0));
@@ -353,68 +255,64 @@ pub(crate) fn setting_toggle_row_ex(
     if let Some(tr) = trailing {
         header_row = header_row.child(tr);
     }
-    let mut col = div().w_full().flex().flex_col().child(header_row);
-    {
-        // Always mount the body: while collapsed the wrapper is
-        // height 0 + overflow hidden and the body is invisible (no
-        // paint, no hit-testing, no focus), but layout/prepaint
-        // still run — the canvas measurer learns the natural height
-        // up front, so even the first toggle animates smoothly
-        // instead of flashing open unmeasured.
-        let st_meas = state.clone();
-        let app_meas = cx.entity();
-        let mut body_div = div()
-            .relative()
-            .w_full()
-            .pl(px(4.0))
-            .pr(px(6.0))
-            .pb(px(8.0))
-            .child(body)
-            .child(
-                canvas(
-                    move |b, _w, cx| {
-                        let h = f32::from(b.size.height);
-                        if h > 1.0 {
-                            let changed = st_meas.update(cx, |s, _cx| {
-                                if (s.natural - h).abs() > 0.5 {
-                                    s.natural = h;
-                                    true
-                                } else {
-                                    false
-                                }
-                            });
-                            if changed {
-                                app_meas.update(cx, |_app, cx| {
-                                    cx.notify();
-                                });
-                            }
-                        }
-                        b
-                    },
-                    |_b, _p, _w, _cx| {},
-                )
-                .absolute()
-                .inset_0(),
-            );
-        if disp_h <= 0.0 {
-            body_div = body_div.invisible();
-        }
-        let body_gap = if natural > 0.5 {
-            8.0 * (disp_h.max(0.0) / natural).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
-        col = col.child(
-            div()
-                .relative()
-                .w_full()
-                .mt(px(body_gap))
-                .h(px(disp_h.max(0.0)))
-                .overflow_hidden()
-                .child(body_div),
+
+    let h_write = h_cell.clone();
+    let body_div = div()
+        .relative()
+        .w_full()
+        .pl(px(4.0))
+        .pr(px(6.0))
+        .pb(px(8.0))
+        .child(body)
+        .child(
+            canvas(
+                move |b, _w, _cx| {
+                    let h = f32::from(b.size.height);
+                    if h > 8.5 {
+                        h_write.set(h);
+                    }
+                },
+                |_b, (), _w, _cx| {},
+            )
+            .absolute()
+            .inset_0(),
         );
-    }
-    col.into_any_element()
+
+    let h_read = h_cell.clone();
+    let spring_id = ElementId::Name(format!("{id}-spring").into());
+    let target = if enabled { 1.0_f32 } else { 0.0_f32 };
+    let animated_body = div()
+        .relative()
+        .w_full()
+        .overflow_hidden()
+        .child(body_div)
+        .with_spring(spring_id, spring_to(SPRING_GENTLE, target), move |el, val| {
+            let natural = h_read.get();
+            let opacity = val.clamp(0.0, 1.0);
+            let gap = (8.0 * val).max(0.0);
+            if !enabled && val <= 0.002 {
+                // Collapsed and settled: zero height, invisible (no paint/hit-test/focus).
+                el.h(px(0.0)).mt(px(0.0)).opacity(0.0).invisible()
+            } else if enabled && (val - 1.0).abs() < 0.002 {
+                // Expanded and settled: release height constraint so dynamic children never clip.
+                el.mt(px(8.0)).opacity(1.0)
+            } else if natural > 8.5 {
+                el.mt(px(gap))
+                    .h(px((natural * val).max(0.0)))
+                    .opacity(opacity)
+            } else {
+                // Fallback before first canvas measurement.
+                el.mt(px(gap)).opacity(opacity)
+            }
+        });
+
+    div()
+        .w_full()
+        .flex()
+        .flex_col()
+        .child(header_row)
+        .child(animated_body)
+        .into_any_element()
 }
 
 fn format_duration_secs(total: f64) -> String {
@@ -521,12 +419,14 @@ impl CompressoApp {
             Some((w, h)) => format!("{w} × {h}"),
             _ => "—".to_string(),
         };
-        let dur_text = media
-            .duration_secs
+        let dur_text = self
+            .output_duration_secs
+            .or(media.duration_secs)
             .map(format_duration)
             .unwrap_or_else(|| "—".to_string());
-        let fps_text = media
-            .fps
+        let fps_text = self
+            .output_fps
+            .or(media.fps)
             .map(|f| format!("{f:.0}"))
             .unwrap_or_else(|| "—".to_string());
 
@@ -569,6 +469,23 @@ impl CompressoApp {
                 let mut d = d
                     .child(div().h(px(16.0)).child(Divider::vertical()))
                     .child(meta_value("vid-meta-size-tip", "Size", size_text, size_col))
+                    .when(
+                        self.compression_output
+                            .as_ref()
+                            .is_some_and(|o| o.target_size_not_reached),
+                        |d| {
+                            d.child(Tooltip::new(
+                                "vid-missed-ts-tip",
+                                t_or(
+                                    "targetSize.notReached",
+                                    "Could not reach the target size",
+                                ),
+                                CompressoIcon::new(CompressoIconName::Warning)
+                                    .size(14.0)
+                                    .color(tokens.warning()),
+                            ))
+                        },
+                    )
                     .child(div().h(px(16.0)).child(Divider::vertical()))
                     .child(meta_value(
                         "vid-meta-ext-tip",
@@ -578,7 +495,7 @@ impl CompressoApp {
                     ))
                     .child(div().h(px(16.0)).child(Divider::vertical()))
                     .child(meta_value("vid-meta-duration-tip", "Duration", dur_text, None));
-                if !is_audio_file_media {
+                if !is_audio_file_media && !(self.compression_output.is_some() && is_audio_out) {
                     d = d
                         .child(div().h(px(16.0)).child(Divider::vertical()))
                         .child(meta_value(
@@ -634,6 +551,31 @@ impl CompressoApp {
                                     this.open_full_info(cx);
                                 })),
                         ),
+                    )
+                    .when(
+                        self.batch.selected_media_index.is_none()
+                            && self.compression_output.is_none(),
+                        |d| {
+                            d.child(Tooltip::new(
+                                "vid-add-more-tip",
+                                t_or(
+                                    "batch.addMoreTooltip",
+                                    "Add more media. You can also drop or paste files.",
+                                ),
+                                Button::new("vid-add-more-btn")
+                                    .variant(ButtonVariant::Light)
+                                    .icon_only()
+                                    .disabled(is_compressing)
+                                    .start_content(
+                                        CompressoIcon::new(CompressoIconName::AddMedia)
+                                            .size(16.0)
+                                            .color(muted),
+                                    )
+                                    .on_click(cx.listener(|this, _ev, _w, cx| {
+                                        this.pick_media(cx);
+                                    })),
+                            ))
+                        },
                     ),
             );
 
@@ -698,43 +640,110 @@ impl CompressoApp {
             )
             .child(if self.batch.selected_media_index.is_some() {
                 self.render_customize_batch_actions(cx)
+            } else if self.previewing_clip_index.is_some() {
+                let a_back = cx.entity().clone();
+                Button::new("vid-back-to-clips")
+                    .size(ButtonSize::Xs)
+                    .variant(ButtonVariant::Flat)
+                    .label(t_or("clips.backToClips", "Back to clips"))
+                    .on_click(move |_ev, _w, cx| {
+                        a_back.update(cx, |this, cx| {
+                            this.previewing_clip_index = None;
+                            if let Some(ref p) = this.video_player {
+                                p.stop();
+                            }
+                            cx.notify();
+                        });
+                    })
+                    .into_any_element()
             } else {
-                Tooltip::new(
-                    "vid-add-more-tip",
-                    t_or(
-                        "batch.addMoreTooltip",
-                        "Add more media. You can also drop or paste files.",
-                    ),
-                    Button::new("vid-add-more-btn")
-                        .variant(ButtonVariant::Light)
-                        .icon_only()
-                        .disabled(is_compressing)
-                        .start_content(
-                            CompressoIcon::new(CompressoIconName::AddMedia)
-                                .size(16.0)
-                                .color(fg),
-                        )
-                        .on_click(cx.listener(|this, _ev, _w, cx| {
-                            this.pick_media(cx);
-                        })),
-                )
-                .into_any_element()
+                let has_transform_edits = !is_audio_file_media
+                    && self.video_config.enable_transform
+                    && self.video_config.has_transform();
+                let has_trim_edits = self.video_config.enable_trim
+                    && self.timeline_state.read(cx).is_trimmed();
+                let has_vid_edits = !is_compressing
+                    && self.compression_output.is_none()
+                    && !self.transform_edit_mode
+                    && !self.trim_edit_mode
+                    && (has_transform_edits || has_trim_edits);
+                let mut right_row = div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(10.0));
+                if has_vid_edits {
+                    let a_edits = cx.entity().clone();
+                    right_row = right_row.child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap(px(6.0))
+                            .child(
+                                Switch::new("vid-show-edits-switch")
+                                    .size(crate::ui::SwitchSize::Xs)
+                                    .checked(!self.video_show_original)
+                                    .on_change(move |v, _w, cx| {
+                                        a_edits.update(cx, |this, cx| {
+                                            this.video_show_original = !v;
+                                            this.sync_video_player_transform();
+                                            cx.notify();
+                                        });
+                                    }),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(12.0))
+                                    .text_color(muted)
+                                    .child(t_or("preview.showEdits", "Show edits")),
+                            ),
+                    );
+                }
+                right_row.into_any_element()
             });
+
+        let show_tf_preview = if self.trim_edit_mode {
+            self.trim_show_transform
+        } else {
+            !self.video_show_original
+        };
+        let showing_video_edits = !is_audio_file_media
+            && !self.is_compressing
+            && self.compression_output.is_none()
+            && !self.transform_edit_mode
+            && self.video_config.enable_transform
+            && self.video_config.has_transform()
+            && show_tf_preview;
 
         // Centered preview frame (aspect-fitted). After compression the
         // box refits to the probed output dimensions.
         let (src_w, src_h) = match self.output_dims {
             Some((w, h)) => (w as f32, h as f32),
+            None if showing_video_edits => {
+                if let (Some(w), Some(h)) = (media.width, media.height) {
+                    if let Some(crop) = self.video_config.crop {
+                        let (cw, ch) = self.video_config.crop_pixel_size((w, h), crop);
+                        (cw as f32, ch as f32)
+                    } else {
+                        let (dw, dh) = self.video_config.displayed_frame_dimensions((w, h));
+                        (dw as f32, dh as f32)
+                    }
+                } else {
+                    (1280.0, 720.0)
+                }
+            }
             None => (
                 media.width.unwrap_or(1280) as f32,
                 media.height.unwrap_or(720) as f32,
             ),
         };
-        let aspect = (src_w / src_h.max(1.0)).clamp(0.4, 2.4);
+        let aspect = (src_w / src_h.max(1.0)).clamp(0.1, 10.0);
         // Audio has no picture/dimensions to fit: its preview fills
         // the whole preview area edge-to-edge, aligning with the
         // timeline edges above/below instead of a centered 16:9 box.
-        let audio_full_area = is_audio_file_media;
+        let is_audio_output_preview = self.compression_output.is_some() && is_audio_out;
+        let audio_full_area = is_audio_file_media || is_audio_output_preview;
         // Fill the measured preview area (like the Tauri preview, which
         // takes all available space) while preserving aspect. Before
         // the measurer has reported (first frame, paused), estimate
@@ -838,25 +847,138 @@ impl CompressoApp {
                     .bg(rgba(0, 0, 0, 0.42)),
             );
             // Big % in the middle: bottom layer white, top layer primary
-            // clipped to the bottom `pct` of the box (liquid fill).
+            // clipped to the bottom `pct` of the box (liquid fill), with
+            // smooth per-digit upward slot transitions whenever a digit changes.
             let pct_font = (box_h * 0.28).clamp(56.0, 120.0);
-            let pct_num = format!("{}%", (pct * 100.0).round() as u32);
-            // Single text run for number+% at one size: the fill then
-            // crosses every glyph at the same height (a smaller baseline
-            // % caught the fill early and looked displaced).
-            let make_pct = |color: gpui_kit::Hsla| -> AnyElement {
-                div()
+            let pct_int = (pct * 100.0).round().clamp(0.0, 100.0) as u32;
+            let cap_h = pct_font * 0.72;
+            let slot_h = pct_font * 1.12;
+            let digit_w = pct_font * 0.64;
+
+            #[derive(Clone, Copy)]
+            struct PctRollState {
+                last_pct: u32,
+                // Indexed right-to-left: [0] = ones, [1] = tens, [2] = hundreds.
+                // Each tuple: (prev_digit, curr_digit, anim_gen).
+                slots: [(char, char, u64); 3],
+            }
+            let roll_state = window.use_keyed_state(
+                ElementId::Name("vid-pct-roll-state".into()),
+                cx,
+                |_w, _cx| {
+                    let s = format!("{pct_int}");
+                    let chars: Vec<char> = s.chars().rev().collect();
+                    let ch = |i: usize| chars.get(i).copied().unwrap_or(' ');
+                    PctRollState {
+                        last_pct: pct_int,
+                        slots: [
+                            (ch(0), ch(0), 0),
+                            (ch(1), ch(1), 0),
+                            (ch(2), ch(2), 0),
+                        ],
+                    }
+                },
+            );
+            let roll_snap = roll_state.update(cx, |st, _cx| {
+                if st.last_pct != pct_int {
+                    let s = format!("{pct_int}");
+                    let chars: Vec<char> = s.chars().rev().collect();
+                    let reset = pct_int < st.last_pct;
+                    for i in 0..3 {
+                        let next_c = chars.get(i).copied().unwrap_or(' ');
+                        let (_, curr_c, gen) = st.slots[i];
+                        if reset {
+                            st.slots[i] = (next_c, next_c, 0);
+                        } else if next_c != curr_c {
+                            st.slots[i] = (curr_c, next_c, gen.wrapping_add(1));
+                        }
+                    }
+                    st.last_pct = pct_int;
+                }
+                *st
+            });
+
+            let make_pct = |layer: &'static str, color: gpui_kit::Hsla| -> AnyElement {
+                let mut row = div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .justify_center()
+                    .h(px(slot_h))
                     .font_family("Poppins")
                     .font_weight(FontWeight::BOLD)
                     .text_size(px(pct_font))
-                    .text_color(color)
-                    .child(pct_num.clone())
-                    .into_any_element()
+                    .text_color(color);
+                // Render visible digit slots left-to-right (hundreds -> tens -> ones).
+                for idx in (0..3).rev() {
+                    let (prev_c, curr_c, gen) = roll_snap.slots[idx];
+                    if curr_c == ' ' {
+                        continue;
+                    }
+                    let slot_cell = |ch: char| {
+                        div()
+                            .w(px(digit_w))
+                            .h(px(slot_h))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(ch.to_string())
+                    };
+                    if gen > 0 && prev_c != curr_c {
+                        let out_id = ElementId::Name(
+                            format!("vid-pct-{layer}-d{idx}-out-{gen}").into(),
+                        );
+                        let in_id = ElementId::Name(
+                            format!("vid-pct-{layer}-d{idx}-in-{gen}").into(),
+                        );
+                        let travel = cap_h * 0.85;
+                        let mut slot_box = div()
+                            .relative()
+                            .w(px(digit_w))
+                            .h(px(slot_h))
+                            .overflow_hidden();
+                        if prev_c != ' ' {
+                            slot_box = slot_box.child(
+                                div()
+                                    .absolute()
+                                    .left_0()
+                                    .top_0()
+                                    .child(slot_cell(prev_c))
+                                    .with_animation(out_id, anim(200), move |el, delta| {
+                                        el.top(px(-travel * delta)).opacity(1.0 - delta)
+                                    }),
+                            );
+                        }
+                        slot_box = slot_box.child(
+                            div()
+                                .absolute()
+                                .left_0()
+                                .top_0()
+                                .child(slot_cell(curr_c))
+                                .with_animation(in_id, anim(200), move |el, delta| {
+                                    el.top(px(travel * (1.0 - delta))).opacity(delta)
+                                }),
+                        );
+                        row = row.child(slot_box);
+                    } else {
+                        row = row.child(slot_cell(curr_c));
+                    }
+                }
+                row.child(
+                    div()
+                        .h(px(slot_h))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child("%"),
+                )
+                .into_any_element()
             };
-            // Fill is relative to the text wrapper, whose height is the
-            // Poppins cap height (0.72em) so glyph bottoms sit at the
-            // wrapper bottom: fill % maps 1:1 onto glyph height (at 64%
-            // the bottom ~64% of every glyph is primary).
+            // Vertical offset from the full `slot_h` box bottom to the glyph
+            // cap-height band so the liquid fill maps 1:1 onto the glyph height
+            // while `slot_h` gives full ascender/descender room during rolls.
+            let fill_bottom_pad = (slot_h - cap_h) * 0.5;
+            let fill_h = fill_bottom_pad + cap_h * pct;
             comp_box = comp_box.child(
                 div()
                     .absolute()
@@ -867,12 +989,12 @@ impl CompressoApp {
                     .child(
                         div()
                             .relative()
-                            .h(px(pct_font * 0.72))
+                            .h(px(slot_h))
                             .flex()
                             .flex_row()
                             .items_center()
                             .justify_center()
-                            .child(make_pct(rgb(255, 255, 255)))
+                            .child(make_pct("w", rgb(255, 255, 255)))
                             .child(
                                 div()
                                     .absolute()
@@ -884,7 +1006,7 @@ impl CompressoApp {
                                             .left_0()
                                             .right_0()
                                             .bottom_0()
-                                            .h(relative(pct))
+                                            .h(px(fill_h))
                                             .overflow_hidden()
                                             .child(
                                                 div()
@@ -892,12 +1014,12 @@ impl CompressoApp {
                                                     .left_0()
                                                     .right_0()
                                                     .bottom_0()
-                                                    .h(px(pct_font * 0.72))
+                                                    .h(px(slot_h))
                                                     .flex()
                                                     .flex_row()
                                                     .items_center()
                                                     .justify_center()
-                                                    .child(make_pct(primary)),
+                                                    .child(make_pct("p", primary)),
                                             ),
                                     ),
                             ),
@@ -905,8 +1027,161 @@ impl CompressoApp {
             );
             comp_box.into_any_element()
         } else if self.transform_edit_mode && self.video_config.enable_transform {
-            self.render_transform_editor(media, tokens, (max_w, max_h), cx)
-        } else if matches!(media.kind, MediaKind::Audio) {
+            self.render_video_transform_canvas(media, (max_w, max_h), cx)
+        } else if self
+            .compression_output
+            .as_ref()
+            .is_some_and(|o| o.clips.len() > 1)
+            && self.previewing_clip_index.is_none()
+        {
+            let clips = self
+                .compression_output
+                .as_ref()
+                .map(|o| o.clips.clone())
+                .unwrap_or_default();
+            let mut rows = Vec::new();
+            for chunk in clips.chunks(2) {
+                let mut row = div().w_full().flex().flex_row().gap(px(12.0));
+                for clip in chunk {
+                    let clip_idx = (clip.index as usize).saturating_sub(1);
+                    let clip_path = clip
+                        .saved_path
+                        .clone()
+                        .unwrap_or_else(|| clip.temp_path.clone());
+                    let saved_path = clip.saved_path.clone();
+                    let a_play = cx.entity().clone();
+                    row = row.child(
+                        div()
+                            .id(SharedString::from(format!("clip-card-{}", clip.index)))
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .rounded(px(12.0))
+                            .border_1()
+                            .border_color(primary)
+                            .bg(tokens.surface())
+                            .p(px(12.0))
+                            .flex()
+                            .flex_col()
+                            .gap(px(8.0))
+                            .cursor_pointer()
+                            .on_click(move |_ev, _w, cx| {
+                                a_play.update(cx, |this, cx| this.preview_clip(clip_idx, cx));
+                            })
+                            .child(
+                                div()
+                                    .w_full()
+                                    .flex()
+                                    .flex_row()
+                                    .items_center()
+                                    .justify_between()
+                                    .child(
+                                        div()
+                                            .text_size(px(13.0))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(fg)
+                                            .child(format!("Clip {}", clip.index)),
+                                    )
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .flex_row()
+                                            .items_center()
+                                            .gap(px(6.0))
+                                            .child(
+                                                div()
+                                                    .id(SharedString::from(format!(
+                                                        "clip-copy-{}",
+                                                        clip.index
+                                                    )))
+                                                    .w(px(26.0))
+                                                    .h(px(26.0))
+                                                    .rounded_full()
+                                                    .bg(tokens.default_light_hover_bg())
+                                                    .flex()
+                                                    .items_center()
+                                                    .justify_center()
+                                                    .on_click(move |_, _, cx| {
+                                                        cx.stop_propagation();
+                                                        let mut ep = gpui_kit::ExternalPaths::default();
+                                                        ep.0.push(clip_path.clone());
+                                                        cx.write_to_clipboard(gpui_kit::ClipboardItem {
+                                                            entries: vec![
+                                                                gpui_kit::ClipboardEntry::ExternalPaths(
+                                                                    ep,
+                                                                ),
+                                                            ],
+                                                        });
+                                                        crate::ui::toast::success(
+                                                            cx,
+                                                            t_or("common.copied", "Copied to clipboard"),
+                                                        );
+                                                    })
+                                                    .child(
+                                                        CompressoIcon::new(CompressoIconName::Copy)
+                                                            .size(14.0)
+                                                            .color(primary),
+                                                    ),
+                                            )
+                                            .when_some(saved_path, |d, sp| {
+                                                d.child(
+                                                    div()
+                                                        .id(SharedString::from(format!(
+                                                            "clip-dir-{}",
+                                                            clip.index
+                                                        )))
+                                                        .w(px(26.0))
+                                                        .h(px(26.0))
+                                                        .rounded_full()
+                                                        .bg(tokens.default_light_hover_bg())
+                                                        .flex()
+                                                        .items_center()
+                                                        .justify_center()
+                                                        .on_click(move |_, _, cx| {
+                                                            cx.stop_propagation();
+                                                            let _ = reveal_in_file_manager(&sp);
+                                                        })
+                                                        .child(
+                                                            CompressoIcon::new(
+                                                                CompressoIconName::FileExplorer,
+                                                            )
+                                                            .size(14.0)
+                                                            .color(primary),
+                                                        ),
+                                                )
+                                            }),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_row()
+                                    .items_center()
+                                    .gap(px(12.0))
+                                    .text_size(px(12.0))
+                                    .text_color(muted)
+                                    .child(format_bytes(clip.output_size_bytes))
+                                    .child("·")
+                                    .child(format_duration(clip.duration_secs)),
+                            ),
+                    );
+                }
+                if chunk.len() == 1 {
+                    row = row.child(div().flex_1().min_w(px(0.0)));
+                }
+                rows.push(row.into_any_element());
+            }
+            div()
+                .id("vid-clips-grid")
+                .w_full()
+                .h(px(max_h))
+                .overflow_y_scroll()
+                .flex()
+                .flex_col()
+                .gap(px(12.0))
+                .p(px(8.0))
+                .children(rows)
+                .into_any_element()
+        } else if matches!(media.kind, MediaKind::Audio) || is_audio_output_preview {
             self.render_audio_preview(media, tokens, box_w, box_h, cx)
         } else if let Some(ref engine) = self.video_player {
             {
@@ -1018,25 +1293,60 @@ impl CompressoApp {
         let app_for_tl_play = cx.entity().clone();
         let app_for_tl_seek = cx.entity().clone();
         let app_for_tl_mute = cx.entity().clone();
-        let timeline_el = super::VideoTimeline::new("app-video-timeline", self.timeline_state.clone())
-            .on_seek(move |t, _w, cx| {
-                app_for_tl_seek.update(cx, |this, cx| {
-                    this.seek_video(t, cx);
+        let mut timeline_el =
+            super::VideoTimeline::new("app-video-timeline", self.timeline_state.clone())
+                .on_seek(move |t, _w, cx| {
+                    app_for_tl_seek.update(cx, |this, cx| {
+                        this.seek_video(t, cx);
+                    });
+                })
+                .on_mute_toggle(move |muted, _w, cx| {
+                    app_for_tl_mute.update(cx, |this, cx| {
+                        if let Some(ref player) = this.video_player {
+                            player.set_muted(muted);
+                        }
+                        cx.notify();
+                    });
+                })
+                .on_play_toggle(move |playing, _w, cx| {
+                    app_for_tl_play.update(cx, |this, cx| {
+                        this.set_video_playing(playing, cx);
+                    });
                 });
-            })
-            .on_mute_toggle(move |muted, _w, cx| {
-                app_for_tl_mute.update(cx, |this, cx| {
-                    if let Some(ref player) = this.video_player {
-                        player.set_muted(muted);
-                    }
-                    cx.notify();
-                });
-            })
-            .on_play_toggle(move |playing, _w, cx| {
-                app_for_tl_play.update(cx, |this, cx| {
-                    this.set_video_playing(playing, cx);
-                });
-            });
+        if !is_audio_file_media
+            && self.trim_edit_mode
+            && self.compression_output.is_none()
+            && self.video_config.enable_transform
+            && self.video_config.has_transform()
+        {
+            let app_for_tf_toggle = cx.entity().clone();
+            timeline_el = timeline_el.right_extra(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(6.0))
+                    .child(div().h(px(14.0)).child(Divider::vertical()))
+                    .child(
+                        Switch::new("trim-show-transform-sw")
+                            .size(crate::ui::SwitchSize::Xs)
+                            .checked(self.trim_show_transform)
+                            .on_change(move |v, _w, cx| {
+                                app_for_tf_toggle.update(cx, |this, cx| {
+                                    this.trim_show_transform = v;
+                                    this.sync_video_player_transform();
+                                    cx.notify();
+                                });
+                            }),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.0))
+                            .text_color(muted)
+                            .child("Show transformation"),
+                    ),
+            );
+        }
 
         // Measure the preview flex area during paint (same canvas
         // pattern as the timeline track bounds) so the player box can
@@ -1113,7 +1423,8 @@ impl CompressoApp {
             },
         );
         let bs = *bars_state.read(cx);
-        let want_header = !self.is_compressing && self.compression_output.is_none();
+        let want_header =
+            !self.is_compressing && !self.transform_edit_mode && !self.trim_edit_mode;
         let want_timeline = !self.is_compressing && !self.transform_edit_mode;
         let header_h_nat = header_h_cell.get().max(1.0);
         let timeline_h_nat = timeline_h_cell.get().max(1.0);
@@ -1220,19 +1531,21 @@ impl CompressoApp {
         // kept mounted at height 0 can stay unpainted after the clip
         // reopens (gpui-fast paint culling keyed by element path).
         let mount_header = want_header || bs.header_animating || header_flipped;
+        let header_resting_open = want_header && !bs.header_animating && !header_flipped;
         let mut header_wrapped = div()
             .relative()
             .w_full()
             .flex()
             .flex_col()
-            .h(px(header_disp_h.max(0.0)))
-            .overflow_hidden();
+            .when(!header_resting_open, |d| {
+                d.h(px(header_disp_h.max(0.0))).overflow_hidden()
+            });
         if mount_header {
             header_wrapped = header_wrapped
                 .child(left_header)
                 .child(make_bar_measurer(
                     header_h_cell.clone(),
-                    want_header && !bs.header_animating && !header_flipped,
+                    header_resting_open,
                 ));
         }
         left_panel = left_panel.child(header_wrapped);
@@ -1251,23 +1564,76 @@ impl CompressoApp {
                 .child(preview_box),
         );
         let mount_timeline = want_timeline || bs.timeline_animating || timeline_flipped;
+        let timeline_resting_open = want_timeline && !bs.timeline_animating && !timeline_flipped;
         let mut timeline_wrapped = div()
             .relative()
             .w_full()
             .flex()
             .flex_col()
             .min_h(px(0.0))
-            .h(px(timeline_disp_h.max(0.0)))
-            .overflow_hidden();
+            .when(!timeline_resting_open, |d| {
+                d.h(px(timeline_disp_h.max(0.0))).overflow_hidden()
+            });
         if mount_timeline {
             timeline_wrapped = timeline_wrapped
                 .child(timeline_el)
                 .child(make_bar_measurer(
                     timeline_h_cell.clone(),
-                    want_timeline && !bs.timeline_animating && !timeline_flipped,
+                    timeline_resting_open,
                 ));
         }
         left_panel = left_panel.child(timeline_wrapped);
+        if !is_audio_file_media {
+            let vid_tf_editing = self.transform_edit_mode && self.video_config.enable_transform;
+            let vid_controls_h_cell = window
+                .use_keyed_state(
+                    ElementId::Name("vid-tf-controls-nat-h".into()),
+                    cx,
+                    |_w, _cx| Rc::new(Cell::new(0.0_f32)),
+                )
+                .read(cx)
+                .clone();
+            let vid_controls_h_write = vid_controls_h_cell.clone();
+            let measured_vid_controls = div()
+                .relative()
+                .w_full()
+                .child(self.render_video_transform_controls(tokens, max_w, cx))
+                .child(
+                    canvas(
+                        move |b, _w, _cx| {
+                            let h = f32::from(b.size.height);
+                            if h > 1.0 {
+                                vid_controls_h_write.set(h);
+                            }
+                        },
+                        |_b, (), _w, _cx| {},
+                    )
+                    .absolute()
+                    .inset_0(),
+                );
+            let vid_controls_h_read = vid_controls_h_cell.clone();
+            let vid_controls_wrap = div()
+                .w_full()
+                .overflow_hidden()
+                .child(measured_vid_controls)
+                .with_spring(
+                    ElementId::Name("vid-tf-controls-slide".into()),
+                    spring_to(SPRING_GENTLE, if vid_tf_editing { 1.0 } else { 0.0 }),
+                    move |el, val| {
+                        let p = val.clamp(0.0, 1.0);
+                        let nat_h = vid_controls_h_read.get();
+                        let h_ref = if nat_h > 1.0 { nat_h } else { 128.0 };
+                        if !vid_tf_editing && p <= 0.002 {
+                            el.h(px(0.0)).mt(px(0.0)).opacity(0.0).invisible()
+                        } else if vid_tf_editing && (p - 1.0).abs() < 0.002 {
+                            el.mt(px(12.0)).opacity(1.0)
+                        } else {
+                            el.h(px(h_ref * p)).mt(px(12.0 * p)).opacity(p)
+                        }
+                    },
+                );
+            left_panel = left_panel.child(vid_controls_wrap);
+        }
 
         // -------------------------------------------------------------------
         // RIGHT PANEL: Output Settings + Tabs + Pinned Bottom Action Bar
@@ -1402,7 +1768,6 @@ impl CompressoApp {
                     .flex()
                     .flex_row()
                     .items_end()
-                    .gap(px(6.0))
                     .child(
                         div()
                             .flex_1()
@@ -1420,182 +1785,131 @@ impl CompressoApp {
                             ),
                     )
                     .child({
-                        // Animated-width actions container (Tauri
-                        // PresetSelector width animation): icons slide
-                        // in/out beside the select instead of popping.
-                        let actions_state = window.use_keyed_state(
-                            ElementId::Name("vid-preset-actions-anim".into()),
+                        // Physics-based spring width reveal (Tauri PresetSelector
+                        // parity): the 6px gap lives inside `actions_row` (`pl(6)`)
+                        // so width smoothly springs all the way to 0px with zero
+                        // end-of-exit gap snap.
+                        let natural_w_cell = window.use_keyed_state(
+                            ElementId::Name("vid-preset-actions-w".into()),
                             cx,
-                            |_w, _cx| PresetActionsAnim {
-                                was_visible: false,
-                                gen: 0,
-                                shown_w: 0.0,
-                                natural_w: 0.0,
-                                animating: false,
-                            },
+                            |_w, _cx| Rc::new(Cell::new(0.0_f32)),
                         );
-                        let ast = *actions_state.read(cx);
-                        let actions_flipped = ast.was_visible != can_revert;
-                        let cur_w = if ast.animating {
-                            ast.shown_w
-                        } else if ast.was_visible {
-                            ast.natural_w
+                        let w_cell = natural_w_cell.read(cx).clone();
+                        let fallback_w: f32 = if self.preset_applied_id != "standard" {
+                            114.0
                         } else {
-                            0.0
+                            76.0
                         };
-                        let actions_gen = if actions_flipped {
-                            ast.gen + 1
-                        } else {
-                            ast.gen
-                        };
-                        if actions_flipped {
-                            let can_animate = !(can_revert && ast.natural_w <= 0.0);
-                            actions_state.update(cx, |st, _cx| {
-                                st.was_visible = can_revert;
-                                st.gen = actions_gen;
-                                st.shown_w = cur_w;
-                                st.animating = can_animate;
-                            });
-                            if can_animate {
-                                spawn_preset_actions_animator(
-                                    actions_state.clone(),
-                                    actions_gen,
-                                    cur_w,
-                                    if can_revert { ast.natural_w } else { 0.0 },
-                                    cx,
-                                );
-                            }
+                        let mut actions_row = div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .pl(px(6.0))
+                            .gap(px(6.0));
+                        if self.preset_applied_id != "standard" {
+                            let upd_tip = crate::i18n::t_fmt(
+                                "presets.update",
+                                "Update \"{{name}}\"",
+                                &[("name", cfg.preset_name.as_str())],
+                            );
+                            actions_row = actions_row.child(div().flex_none().child(Tooltip::new(
+                                "vid-preset-update-tip",
+                                upd_tip,
+                                Button::new("vid-preset-update")
+                                    .size(ButtonSize::Md)
+                                    .variant(ButtonVariant::Solid)
+                                    .color(ButtonColor::Primary)
+                                    .icon_only()
+                                    .icon(CompressoIconName::Tick, 18.0)
+                                    .disabled(inputs_disabled)
+                                    .on_click(cx.listener(|this, _ev, _w, cx| {
+                                        this.update_current_preset(cx);
+                                    })),
+                            )));
                         }
-                        let disp_w = if actions_flipped {
-                            cur_w
-                        } else if ast.animating {
-                            ast.shown_w
-                        } else if can_revert {
-                            ast.natural_w
-                        } else {
-                            0.0
-                        };
-                        let mount_actions =
-                            can_revert || ast.animating || actions_flipped;
-                        let mut actions_row = div().flex().flex_row().items_center().gap(px(6.0));
-                        if mount_actions {
-                            if self.preset_applied_id != "standard" {
-                                let upd_tip = crate::i18n::t_fmt(
-                                    "presets.update",
-                                    "Update \"{{name}}\"",
-                                    &[("name", cfg.preset_name.as_str())],
-                                );
-                                actions_row = actions_row.child(div().flex_none().child(Tooltip::new(
-                                    "vid-preset-update-tip",
-                                    upd_tip,
-                                    Button::new("vid-preset-update")
-                                        .size(ButtonSize::Md)
-                                        .variant(ButtonVariant::Solid)
-                                        .color(ButtonColor::Primary)
-                                        .icon_only()
-                                        .icon(CompressoIconName::Tick, 18.0)
-                                        .disabled(inputs_disabled)
-                                        .on_click(cx.listener(|this, _ev, _w, cx| {
-                                            this.update_current_preset(cx);
-                                        })),
-                                )));
-                            }
-                            actions_row = actions_row
-                                .child(div().flex_none().child(Tooltip::new(
-                                    "vid-preset-save-tip",
-                                    t_or("presets.saveAsNew", "Save as New Preset"),
-                                    Button::new("vid-preset-save")
-                                        .size(ButtonSize::Md)
-                                        .variant(ButtonVariant::Solid)
-                                        .color(ButtonColor::Primary)
-                                        .icon_only()
-                                        .icon(CompressoIconName::Plus, 18.0)
-                                        .disabled(inputs_disabled)
-                                        .on_click(cx.listener(|this, _ev, _w, cx| {
-                                            this.preset_save_open = true;
-                                            cx.notify();
-                                        })),
-                                )))
-                                .child(div().flex_none().child(Tooltip::new(
-                                    "vid-preset-revert-tip",
-                                    t_or("presets.revert", "Revert"),
-                                    Button::new("vid-preset-revert")
-                                        .size(ButtonSize::Md)
-                                        .variant(ButtonVariant::Solid)
-                                        .color(ButtonColor::Default)
-                                        .icon_only()
-                                        .icon(CompressoIconName::Redo, 18.0)
-                                        .disabled(inputs_disabled)
-                                        .on_click(cx.listener(|this, _ev, _w, cx| {
-                                            this.revert_preset(cx);
-                                        })),
-                                )));
-                            let st_meas = actions_state.clone();
-                            let app_meas = cx.entity();
-                            actions_row = actions_row.child(
+                        actions_row = actions_row
+                            .child(div().flex_none().child(Tooltip::new(
+                                "vid-preset-save-tip",
+                                t_or("presets.saveAsNew", "Save as New Preset"),
+                                Button::new("vid-preset-save")
+                                    .size(ButtonSize::Md)
+                                    .variant(ButtonVariant::Solid)
+                                    .color(ButtonColor::Primary)
+                                    .icon_only()
+                                    .icon(CompressoIconName::Plus, 18.0)
+                                    .disabled(inputs_disabled)
+                                    .on_click(cx.listener(|this, _ev, _w, cx| {
+                                        this.preset_save_open = true;
+                                        cx.notify();
+                                    })),
+                            )))
+                            .child(div().flex_none().child(Tooltip::new(
+                                "vid-preset-revert-tip",
+                                t_or("presets.revert", "Revert"),
+                                Button::new("vid-preset-revert")
+                                    .size(ButtonSize::Md)
+                                    .variant(ButtonVariant::Solid)
+                                    .color(ButtonColor::Default)
+                                    .icon_only()
+                                    .icon(CompressoIconName::Redo, 18.0)
+                                    .disabled(inputs_disabled)
+                                    .on_click(cx.listener(|this, _ev, _w, cx| {
+                                        this.revert_preset(cx);
+                                    })),
+                            )));
+                        let w_write = w_cell.clone();
+                        actions_row = actions_row
+                            .child(
                                 canvas(
-                                    move |b, _w, cx| {
+                                    move |b, _w, _cx| {
                                         let w = f32::from(b.size.width);
                                         if w > 1.0 {
-                                            let changed = st_meas.update(cx, |st, _cx| {
-                                                if (st.natural_w - w).abs() > 0.5 {
-                                                    st.natural_w = w;
-                                                    true
-                                                } else {
-                                                    false
-                                                }
-                                            });
-                                            if changed {
-                                                app_meas.update(cx, |_app, cx| {
-                                                    cx.notify();
-                                                });
-                                            }
+                                            w_write.set(w);
                                         }
-                                        b
                                     },
-                                    |_b, _p, _w, _cx| {},
+                                    |_b, (), _w, _cx| {},
                                 )
                                 .absolute()
                                 .inset_0(),
-                            );
-                            // Shrink-wrap (absolute) so the row lays
-                            // out at its natural width even while the
-                            // wrapper is clipped to the animated width
-                            // — otherwise the measurer only ever sees
-                            // the clipped width and natural_w stays 0
-                            // forever. Offset by the shadow pad (see
-                            // wrapper below) so the buttons' glass
-                            // box-shadows render inside the clip region.
-                            actions_row = actions_row
-                                .absolute()
-                                .left(px(0.0))
-                                .top(px(8.0));
-                        }
-                        // The wrapper clips (overflow hidden) for the
-                        // width animation, which sliced the buttons'
-                        // glass shadows into a hard rectangle. Pad the
-                        // clip region by 8px on every side (enough for
-                        // the blur+offset shadow) and cancel the extra
-                        // layout size with negative right/bottom
-                        // margins, so the select/buttons alignment is
-                        // unchanged and shadows render fully.
-                        let shadow_pad: f32 = if disp_w > 0.0 { 8.0 } else { 0.0 };
+                            )
+                            .absolute()
+                            .left(px(0.0))
+                            .top(px(8.0));
+
+                        let w_read = w_cell.clone();
+                        let target = if can_revert { 1.0_f32 } else { 0.0_f32 };
                         div()
-                            .when(!mount_actions, |d| d.hidden())
                             .relative()
                             .flex_shrink_0()
-                            .w(px(disp_w.max(0.0) + shadow_pad))
-                            .h(px(32.0 + shadow_pad * 2.0))
-                            // Compensate BOTH vertical shadow pads so
-                            // the wrapper's layout height stays 32px
-                            // whether shown or hidden — otherwise the
-                            // row grows 8px when the actions slide in
-                            // and everything below shifts.
-                            .mt(px(-shadow_pad))
-                            .mb(px(-shadow_pad))
-                            .mr(px(-shadow_pad))
                             .overflow_hidden()
                             .child(actions_row)
+                            .with_spring(
+                                ElementId::Name("vid-preset-actions-spring".into()),
+                                spring_to(SPRING_CRISP, target),
+                                move |el, val| {
+                                    let nat = w_read.get();
+                                    let natural_w = if nat > 1.0 { nat } else { fallback_w };
+                                    if !can_revert && val <= 0.002 {
+                                        return el
+                                            .w(px(0.0))
+                                            .h(px(32.0))
+                                            .mt(px(0.0))
+                                            .mb(px(0.0))
+                                            .mr(px(0.0))
+                                            .opacity(0.0)
+                                            .invisible();
+                                    }
+                                    let opacity = val.clamp(0.0, 1.0);
+                                    let disp_w = (natural_w * val).max(0.0);
+                                    let shadow_pad = 8.0_f32;
+                                    el.w(px(disp_w + shadow_pad))
+                                        .h(px(32.0 + shadow_pad * 2.0))
+                                        .mt(px(-shadow_pad))
+                                        .mb(px(-shadow_pad))
+                                        .mr(px(-shadow_pad))
+                                        .opacity(opacity)
+                                },
+                            )
                     }),
             )
             .child(
@@ -1701,72 +2015,99 @@ impl CompressoApp {
     /// toolbar, and the straighten slider. The still is rendered by
     /// FFmpeg with the engine's filter order (no crop baked in);
     /// the crop is an overlay in displayed-frame fractions.
-    fn render_transform_editor(
+    fn render_video_transform_canvas(
         &self,
         media: &ProbedMedia,
-        tokens: &ThemeTokens,
         max_size: (f32, f32),
         cx: &mut Context<Self>,
     ) -> AnyElement {
         use super::video_ui_config::CropFractions;
 
-        let fg = tokens.foreground();
-        let muted = tokens.muted_foreground();
-        let border = tokens.border();
         let cfg = &self.video_config;
-        let dis = self.is_compressing || self.compression_output.is_some();
         let src_dims = (
             media.width.unwrap_or(1280),
             media.height.unwrap_or(720),
         );
-        let (dw, dh) = cfg.displayed_frame_dimensions(src_dims);
-        let controls_h = 158.0f32;
-        let avail_h = (max_size.1 - controls_h).max(140.0);
-        let scale = (max_size.0 / dw.max(1.0) as f32)
-            .min(avail_h / dh.max(1.0) as f32)
+        let (dw, dh) = super::image_transform::warped_canvas_size(
+            src_dims.0 as f32,
+            src_dims.1 as f32,
+            self.img_tf_anim_rotate,
+            cfg.straighten as f32,
+        );
+        let scale = (max_size.0 / dw.max(1.0))
+            .min(max_size.1.max(80.0) / dh.max(1.0))
             .max(0.01);
-        let box_w = (dw as f32 * scale).max(40.0);
-        let box_h = (dh as f32 * scale).max(40.0);
+        let box_w = (dw * scale).max(40.0);
+        let box_h = (dh * scale).max(40.0);
+        let zoom = self.img_tf_zoom.clamp(1.0, 4.0);
+        let view_w = box_w * zoom;
+        let view_h = box_h * zoom;
         let crop = cfg.crop.unwrap_or(CropFractions::full());
-        let (cx0, cy0) = (crop.left * box_w as f64, crop.top * box_h as f64);
-        let (cw, ch) = (crop.width * box_w as f64, crop.height * box_h as f64);
+        // Keep the zoomed frame stationary while dragging crop handles.
+        let view_off_x = if zoom > 1.001 {
+            ((box_w - view_w) * 0.5 + self.img_tf_pan.0).clamp(box_w - view_w, 0.0)
+        } else {
+            0.0
+        };
+        let view_off_y = if zoom > 1.001 {
+            ((box_h - view_h) * 0.5 + self.img_tf_pan.1).clamp(box_h - view_h, 0.0)
+        } else {
+            0.0
+        };
+        let (cx0, cy0) = (crop.left * view_w as f64, crop.top * view_h as f64);
+        let (cw, ch) = (crop.width * view_w as f64, crop.height * view_h as f64);
         let dim_bg = rgba(0, 0, 0, 0.45);
 
-        let img_path = self
-            .transform_render_path
+        let sync_render = self
+            .img_tf_render
             .clone()
-            .or_else(|| self.transform_still_path.clone())
+            .or_else(|| self.img_decoded.as_ref().map(|d| d.full_render.clone()))
+            .or_else(|| {
+                self.video_player
+                    .as_ref()
+                    .and_then(|p| p.latest_frame())
+                    .map(|f| f.image)
+            });
+        let fallback_path = self
+            .transform_still_path
+            .clone()
             .or_else(|| media.thumbnail_path.clone());
         let cell = self.transform_box_cell.clone();
-        let mut frame = div()
-            .id("vid-transform-box")
+        let mut inner = div()
             .relative()
-            .w(px(box_w))
-            .h(px(box_h))
-            .rounded(px(12.0))
-            .overflow_hidden()
-            .bg(rgb(10, 10, 12))
+            .left(px(view_off_x))
+            .top(px(view_off_y))
+            .w(px(view_w))
+            .h(px(view_h))
             .on_mouse_down(MouseButton::Left, cx.listener(|this, ev: &MouseDownEvent, _w, cx| {
                 let pos = (f32::from(ev.position.x), f32::from(ev.position.y));
                 this.crop_drag_start(pos, cx);
             }));
-        if let Some(ref path) = img_path {
-            frame = frame.child(
-                Image::file(path.clone())
-                    .w(box_w)
-                    .h(box_h)
+        if let Some(render_img) = sync_render {
+            inner = inner.child(
+                Image::render_image(render_img)
+                    .w(view_w)
+                    .h(view_h)
                     .object_fit(ImageFit::Contain)
-                    .radius(ImageRadius::Md),
+                    .radius(ImageRadius::None),
+            );
+        } else if let Some(ref path) = fallback_path {
+            inner = inner.child(
+                Image::file(path.clone())
+                    .w(view_w)
+                    .h(view_h)
+                    .object_fit(ImageFit::Contain)
+                    .radius(ImageRadius::None),
             );
         }
         // Dimmed area outside the crop.
-        frame = frame
+        inner = inner
             .child(
                 div()
                     .absolute()
                     .left(px(0.0))
                     .top(px(0.0))
-                    .w(px(box_w))
+                    .w(px(view_w))
                     .h(px(cy0 as f32))
                     .bg(dim_bg),
             )
@@ -1775,8 +2116,8 @@ impl CompressoApp {
                     .absolute()
                     .left(px(0.0))
                     .top(px((cy0 + ch) as f32))
-                    .w(px(box_w))
-                    .h(px((box_h as f64 - cy0 - ch).max(0.0) as f32))
+                    .w(px(view_w))
+                    .h(px((view_h as f64 - cy0 - ch).max(0.0) as f32))
                     .bg(dim_bg),
             )
             .child(
@@ -1793,7 +2134,7 @@ impl CompressoApp {
                     .absolute()
                     .left(px((cx0 + cw) as f32))
                     .top(px(cy0 as f32))
-                    .w(px((box_w as f64 - cx0 - cw).max(0.0) as f32))
+                    .w(px((view_w as f64 - cx0 - cw).max(0.0) as f32))
                     .h(px(ch as f32))
                     .bg(dim_bg),
             )
@@ -1844,7 +2185,6 @@ impl CompressoApp {
                     .h(px(1.0))
                     .bg(rgba(255, 255, 255, 0.4)),
             );
-        // Handles (visual; hit-tested by the container handler).
         for (hx, hy) in [
             (cx0, cy0),
             (cx0 + cw / 2.0, cy0),
@@ -1855,7 +2195,7 @@ impl CompressoApp {
             (cx0, cy0 + ch),
             (cx0, cy0 + ch / 2.0),
         ] {
-            frame = frame.child(
+            inner = inner.child(
                 div()
                     .absolute()
                     .left(px((hx - 5.0) as f32))
@@ -1866,7 +2206,7 @@ impl CompressoApp {
                     .bg(rgb(255, 255, 255)),
             );
         }
-        frame = frame.child(
+        inner = inner.child(
             canvas(
                 move |b, _w, _cx| {
                     cell.set((
@@ -1882,6 +2222,66 @@ impl CompressoApp {
             .absolute()
             .inset_0(),
         );
+        div()
+            .id("vid-transform-box")
+            .relative()
+            .w(px(box_w))
+            .h(px(box_h))
+            .rounded(px(12.0))
+            .overflow_hidden()
+            .bg(rgb(18, 18, 22))
+            .on_scroll_wheel(cx.listener(|this, ev: &ScrollEvent, _w, cx| {
+                let dy = match ev.delta {
+                    ScrollDelta::Pixels(p) => f32::from(p.y),
+                    ScrollDelta::Lines(p) => p.y * 24.0,
+                };
+                if dy.abs() < 0.01 {
+                    return;
+                }
+                let old_zoom = this.img_tf_zoom.clamp(1.0, 4.0);
+                let factor = (1.0 + dy * 0.004).clamp(0.85, 1.18);
+                let next_zoom = (old_zoom * factor).clamp(1.0, 4.0);
+                if (next_zoom - old_zoom).abs() < 0.0005 {
+                    return;
+                }
+                let ratio = (old_zoom / next_zoom) as f64;
+                let cur = this.video_config.crop.unwrap_or(CropFractions::full());
+                let cx_f = cur.left + cur.width * 0.5;
+                let cy_f = cur.top + cur.height * 0.5;
+                let new_w = (cur.width * ratio).clamp(0.05, 1.0);
+                let new_h = (cur.height * ratio).clamp(0.05, 1.0);
+                let new_left = (cx_f - new_w * 0.5).clamp(0.0, (1.0 - new_w).max(0.0));
+                let new_top = (cy_f - new_h * 0.5).clamp(0.0, (1.0 - new_h).max(0.0));
+                this.video_config.crop = Some(CropFractions {
+                    left: new_left,
+                    top: new_top,
+                    width: new_w,
+                    height: new_h,
+                });
+                if let Some(src) = this.source_dims() {
+                    this.video_config.sync_dimensions_from_crop(src);
+                }
+                this.img_tf_zoom = if next_zoom <= 1.01 { 1.0 } else { next_zoom };
+                if this.img_tf_zoom <= 1.0 {
+                    this.img_tf_pan = (0.0, 0.0);
+                }
+                cx.notify();
+            }))
+            .child(inner)
+            .into_any_element()
+    }
+
+    fn render_video_transform_controls(
+        &self,
+        tokens: &ThemeTokens,
+        max_w: f32,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        use super::video_ui_config::CropFractions;
+
+        let border = tokens.border();
+        let cfg = &self.video_config;
+        let dis = self.is_compressing || self.compression_output.is_some();
 
         // Aspect-ratio chips (Free + locked shapes).
         let mut chips_row = div()
@@ -1908,19 +2308,7 @@ impl CompressoApp {
                 .on_click(cx.listener(move |this, _ev, _w, cx| {
                     this.video_config.crop_aspect = ratio.map(str::to_string);
                     if let Some(src) = this.source_dims() {
-                        let (dw2, dh2) = this.video_config.displayed_frame_dimensions(src);
-                        let crop = match ratio {
-                            Some(r) => {
-                                let px = crate::core::planning::get_aspect_ratio_crop(dw2, dh2, r);
-                                CropFractions {
-                                    left: px.left / dw2.max(1.0),
-                                    top: px.top / dh2.max(1.0),
-                                    width: px.width / dw2.max(1.0),
-                                    height: px.height / dh2.max(1.0),
-                                }
-                            }
-                            None => CropFractions::full(),
-                        };
+                        let crop = this.video_config.fitted_crop_for_current_state(src);
                         this.video_config.crop = Some(crop);
                         this.video_config.sync_dimensions_from_crop(src);
                     }
@@ -1957,7 +2345,7 @@ impl CompressoApp {
                     .on_click(cx.listener(|this, _ev, _w, cx| {
                         this.video_config.rotate_deg =
                             (this.video_config.rotate_deg + 270) % 360;
-                        this.render_transform_preview(cx);
+                        this.animate_video_transform_spring(-90.0, cx);
                         cx.notify();
                     })),
             ))
@@ -1972,7 +2360,7 @@ impl CompressoApp {
                     .disabled(dis)
                     .on_click(cx.listener(|this, _ev, _w, cx| {
                         this.video_config.flip_v = !this.video_config.flip_v;
-                        this.render_transform_preview(cx);
+                        this.animate_video_transform_spring(0.0, cx);
                         cx.notify();
                     })),
             ))
@@ -1987,7 +2375,41 @@ impl CompressoApp {
                     .disabled(dis)
                     .on_click(cx.listener(|this, _ev, _w, cx| {
                         this.video_config.flip_h = !this.video_config.flip_h;
-                        this.render_transform_preview(cx);
+                        this.animate_video_transform_spring(0.0, cx);
+                        cx.notify();
+                    })),
+            ))
+            .child(sep())
+            .child(Tooltip::new(
+                "vid-tf-reset-zoom-tip",
+                t_or("transform.resetZoom", "Reset Zoom"),
+                Button::new("vid-tf-reset-zoom")
+                    .variant(ButtonVariant::Light)
+                    .icon_only()
+                    .icon(CompressoIconName::Zoom, 20.0)
+                    .disabled(dis)
+                    .on_click(cx.listener(|this, _ev, _w, cx| {
+                        let old_zoom = this.img_tf_zoom.clamp(1.0, 4.0);
+                        if old_zoom > 1.001 {
+                            let cur = this.video_config.crop.unwrap_or(CropFractions::full());
+                            let cx_f = cur.left + cur.width * 0.5;
+                            let cy_f = cur.top + cur.height * 0.5;
+                            let new_w = (cur.width * old_zoom as f64).clamp(0.05, 1.0);
+                            let new_h = (cur.height * old_zoom as f64).clamp(0.05, 1.0);
+                            let new_left = (cx_f - new_w * 0.5).clamp(0.0, (1.0 - new_w).max(0.0));
+                            let new_top = (cy_f - new_h * 0.5).clamp(0.0, (1.0 - new_h).max(0.0));
+                            this.video_config.crop = Some(CropFractions {
+                                left: new_left,
+                                top: new_top,
+                                width: new_w,
+                                height: new_h,
+                            });
+                            if let Some(src) = this.source_dims() {
+                                this.video_config.sync_dimensions_from_crop(src);
+                            }
+                        }
+                        this.img_tf_zoom = 1.0;
+                        this.img_tf_pan = (0.0, 0.0);
                         cx.notify();
                     })),
             ))
@@ -2002,13 +2424,8 @@ impl CompressoApp {
                     .disabled(dis)
                     .on_click(cx.listener(|this, _ev, _w, cx| {
                         if let Some(src) = this.source_dims() {
-                            this.video_config.crop = Some(
-                                if this.video_config.straighten.abs() >= 0.01 {
-                                    this.video_config.inscribed_crop_fractions(src)
-                                } else {
-                                    CropFractions::full()
-                                },
-                            );
+                            this.video_config.crop =
+                                Some(this.video_config.fitted_crop_for_current_state(src));
                             this.video_config.sync_dimensions_from_crop(src);
                         }
                         cx.notify();
@@ -2022,39 +2439,67 @@ impl CompressoApp {
             format!("{:.1}\u{00b0}", straighten)
         };
         let a_straighten = cx.entity().clone();
-        let slider_row = div().w(px(288.0)).max_w(px(max_size.0)).child(
-            Slider::new("vid-tf-straighten")
-                .label(t_or("transform.straighten", "Straighten"))
-                .min(-45.0)
-                .max(45.0)
-                .step(0.1)
-                .value(straighten)
-                .disabled(dis)
-                .value_text(straighten_text)
-                .on_change(move |v, _w, cx| {
-                    a_straighten.update(cx, |this, cx| {
-                        let clamped = v.clamp(-45.0, 45.0);
-                        this.video_config.straighten = clamped;
+        let mut slider_row = div()
+            .w(px(288.0))
+            .max_w(px(max_w))
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(6.0))
+            .child(
+                div().flex_1().min_w(px(0.0)).child(
+                    Slider::new("vid-tf-straighten")
+                        .label(t_or("transform.straighten", "Straighten"))
+                        .min(-45.0)
+                        .max(45.0)
+                        .step(0.1)
+                        .origin(0.0)
+                        .reset_value(0.0)
+                        .value(straighten)
+                        .disabled(dis)
+                        .value_text(straighten_text)
+                        .on_change(move |v, _w, cx| {
+                            a_straighten.update(cx, |this, cx| {
+                                let clamped = v.clamp(-45.0, 45.0);
+                                this.video_config.straighten = clamped;
+                                if let Some(src) = this.source_dims() {
+                                    this.video_config.crop =
+                                        Some(this.video_config.fitted_crop_for_current_state(src));
+                                }
+                                this.render_transform_preview(cx);
+                                cx.notify();
+                            });
+                        }),
+                ),
+            );
+        if straighten.abs() >= 0.05 {
+            slider_row = slider_row.child(Tooltip::new(
+                "vid-tf-straighten-reset-tip",
+                t_or("common.reset", "Reset"),
+                Button::new("vid-tf-straighten-reset")
+                    .size(ButtonSize::Xs)
+                    .variant(ButtonVariant::Light)
+                    .icon_only()
+                    .icon(CompressoIconName::Cross, 14.0)
+                    .disabled(dis)
+                    .on_click(cx.listener(|this, _ev, _w, cx| {
+                        this.video_config.straighten = 0.0;
                         if let Some(src) = this.source_dims() {
-                            if clamped.abs() >= 0.01 {
-                                this.video_config.crop =
-                                    Some(this.video_config.inscribed_crop_fractions(src));
-                            } else {
-                                this.video_config.crop = Some(CropFractions::full());
-                            }
+                            this.video_config.crop =
+                                Some(this.video_config.fitted_crop_for_current_state(src));
                         }
                         this.render_transform_preview(cx);
                         cx.notify();
-                    });
-                }),
-        );
+                    })),
+            ));
+        }
 
         div()
+            .w_full()
             .flex()
             .flex_col()
             .items_center()
             .gap(px(12.0))
-            .child(frame)
             .child(chips_row)
             .child(toolbar)
             .child(slider_row)
@@ -3182,56 +3627,131 @@ impl CompressoApp {
             None
         };
         let _ = a_tr_save;
-        let transform_section = setting_toggle_row_ex(
-            window,
-            cx,
-            "vid-sec-transform",
-            t_or("transform.title", "Transform"),
-            cfg.enable_transform,
-            dis_video,
-            tokens,
-            move |v, _w, cx| {
-                a_tr.update(cx, |this, cx| {
-                    this.video_config.enable_transform = v;
-                    if v {
-                        this.enter_transform_edit(cx);
-                    } else {
-                        this.video_config.clear_transform();
-                        this.transform_edit_mode = false;
-                        this.crop_drag = None;
-                    }
-                    cx.notify();
-                });
-            },
-            div().into_any_element(),
-            transform_trailing,
-        );
+        let mut transform_row = div()
+            .w_full()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(10.0))
+            .child(
+                Switch::new("vid-sec-transform")
+                    .checked(cfg.enable_transform)
+                    .disabled(dis_video)
+                    .on_change(move |v, _w, cx| {
+                        a_tr.update(cx, |this, cx| {
+                            this.video_config.enable_transform = v;
+                            if v {
+                                this.enter_transform_edit(cx);
+                            } else {
+                                this.video_config.clear_transform();
+                                this.transform_edit_mode = false;
+                                this.crop_drag = None;
+                                this.img_tf_render = None;
+                                this.img_edited_render = None;
+                                this.video_show_original = false;
+                                this.sync_video_player_transform();
+                                this.img_tf_anim_rotate = 0.0;
+                                this.img_tf_anim_flip_x = 1.0;
+                                this.img_tf_anim_flip_y = 1.0;
+                                this.img_tf_zoom = 1.0;
+                                this.img_tf_pan = (0.0, 0.0);
+                            }
+                            cx.notify();
+                        });
+                    }),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .text_size(px(13.0))
+                    .text_color(fg)
+                    .child(t_or("transform.title", "Transform")),
+            );
+        if let Some(tr) = transform_trailing {
+            transform_row = transform_row.child(tr);
+        }
+        let transform_section = transform_row.into_any_element();
 
-        let max_dur = media.duration_secs.unwrap_or(60.0).max(1.0);
         let a_tm1 = app.clone();
-        let trim_section = setting_toggle_row(
-            window,
-            cx,
-            "vid-sec-trim",
-            "Trim",
-            cfg.enable_trim,
-            inputs_disabled,
-            tokens,
-            move |v, _w, cx| {
-                a_tm1.update(cx, |this, cx| {
-                    this.video_config.enable_trim = v;
-                    if v && this.video_config.trim_end_secs <= 0.0 {
-                        this.video_config.trim_end_secs = max_dur;
-                    }
-                    this.timeline_state.update(cx, |tl, cx| {
-                        tl.show_trim_track = v;
-                        cx.notify();
-                    });
-                    cx.notify();
-                });
-            },
-            div().w_full().into_any_element(),
-        );
+        let trim_trailing: Option<AnyElement> = if cfg.enable_trim {
+            if self.trim_edit_mode {
+                Some(
+                    Button::new("vid-trim-save")
+                        .size(ButtonSize::Xs)
+                        .variant(ButtonVariant::Flat)
+                        .color(ButtonColor::Success)
+                        .label(t_or("common.save", "Save"))
+                        .disabled(inputs_disabled)
+                        .on_click(cx.listener(|this, _ev, _w, cx| {
+                            this.exit_trim_edit(cx);
+                        }))
+                        .into_any_element(),
+                )
+            } else {
+                Some(
+                    Button::new("vid-trim-edit")
+                        .size(ButtonSize::Xs)
+                        .variant(ButtonVariant::Solid)
+                        .color(ButtonColor::Default)
+                        .start_content(
+                            CompressoIcon::new(CompressoIconName::Pencil)
+                                .size(16.0)
+                                .color(fg),
+                        )
+                        .label(t_or("common.edit", "Edit"))
+                        .disabled(inputs_disabled)
+                        .on_click(cx.listener(|this, _ev, _w, cx| {
+                            this.enter_trim_edit(cx);
+                        }))
+                        .into_any_element(),
+                )
+            }
+        } else {
+            None
+        };
+        let mut trim_row = div()
+            .w_full()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(10.0))
+            .child(
+                Switch::new("vid-sec-trim")
+                    .checked(cfg.enable_trim)
+                    .disabled(inputs_disabled)
+                    .on_change(move |v, _w, cx| {
+                        a_tm1.update(cx, |this, cx| {
+                            if v {
+                                this.enter_trim_edit(cx);
+                            } else {
+                                this.video_config.enable_trim = false;
+                                this.video_config.trim_segments.clear();
+                                this.video_config.trim_start_secs = 0.0;
+                                this.video_config.trim_end_secs = 0.0;
+                                this.trim_edit_mode = false;
+                                this.timeline_state.update(cx, |tl, cx| {
+                                    tl.show_trim_track = false;
+                                    tl.reset_trim();
+                                    cx.notify();
+                                });
+                            }
+                            cx.notify();
+                        });
+                    }),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .text_size(px(13.0))
+                    .text_color(fg)
+                    .child(t_or("trim.title", "Trim")),
+            );
+        if let Some(tr) = trim_trailing {
+            trim_row = trim_row.child(tr);
+        }
+        let trim_section = trim_row.into_any_element();
 
         let a_sp1 = app.clone();
         let a_sp2 = app.clone();
@@ -3515,6 +4035,13 @@ impl CompressoApp {
         let a_at2 = app.clone();
 
         let volume_block = self.render_volume_block(cfg, tokens, app.clone(), dis_audio, is_batch_audio);
+        // Audio Mute Gating (Tauri AudioCodec/AudioChannels/AudioBitrate/AudioTracks parity):
+        // When Volume is 0% (unless extracting audio or editing an audio file), disable audio
+        // encoding controls while keeping the Volume slider interactive so the user can unmute.
+        let muted_video = cfg.volume_pct <= 0.0
+            && !cfg.is_audio_output()
+            && !matches!(media.kind, crate::core::probe::MediaKind::Audio);
+        let dis_audio = dis_audio || muted_video;
 
         // Codec: Default + container-compatible codecs with
         // descriptions (Tauri AudioCodec parity), keeping GPUI's
@@ -4051,35 +4578,90 @@ impl CompressoApp {
                 .child(Divider::horizontal());
         }
         if media.duration_secs.is_some() {
-            let max_dur = media.duration_secs.unwrap_or(60.0).max(1.0);
+            let fg = tokens.foreground();
             let a_tm1 = app.clone();
-            let trim_section = setting_toggle_row(
-                window,
-                cx,
-                "vid-sec-trim",
-                "Trim",
-                cfg.enable_trim,
-                inputs_disabled,
-                tokens,
-                move |v, _w, cx| {
-                    a_tm1.update(cx, |this, cx| {
-                        this.video_cfg_mut(is_batch_audio).enable_trim = v;
-                        if v && this.video_cfg_mut(is_batch_audio).trim_end_secs <= 0.0 {
-                            this.video_cfg_mut(is_batch_audio).trim_end_secs = max_dur;
-                        }
-                        this.timeline_state.update(cx, |tl, cx| {
-                            tl.show_trim_track = v;
-                            cx.notify();
-                        });
-                        cx.notify();
-                    });
-                },
-                div().w_full().into_any_element(),
-            );
-        let is_batch_ctx = self.media.len() > 1 && self.batch.selected_media_index.is_none();
-        if !is_batch_ctx {
-            col = col.child(trim_section).child(Divider::horizontal());
-        }
+            let trim_trailing: Option<AnyElement> = if cfg.enable_trim {
+                if self.trim_edit_mode {
+                    Some(
+                        Button::new("aud-trim-save")
+                            .size(ButtonSize::Xs)
+                            .variant(ButtonVariant::Flat)
+                            .color(ButtonColor::Success)
+                            .label(t_or("common.save", "Save"))
+                            .disabled(inputs_disabled)
+                            .on_click(cx.listener(|this, _ev, _w, cx| {
+                                this.exit_trim_edit(cx);
+                            }))
+                            .into_any_element(),
+                    )
+                } else {
+                    Some(
+                        Button::new("aud-trim-edit")
+                            .size(ButtonSize::Xs)
+                            .variant(ButtonVariant::Solid)
+                            .color(ButtonColor::Default)
+                            .start_content(
+                                CompressoIcon::new(CompressoIconName::Pencil)
+                                    .size(16.0)
+                                    .color(fg),
+                            )
+                            .label(t_or("common.edit", "Edit"))
+                            .disabled(inputs_disabled)
+                            .on_click(cx.listener(|this, _ev, _w, cx| {
+                                this.enter_trim_edit(cx);
+                            }))
+                            .into_any_element(),
+                    )
+                }
+            } else {
+                None
+            };
+            let mut trim_row = div()
+                .w_full()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(10.0))
+                .child(
+                    Switch::new("aud-sec-trim")
+                        .checked(cfg.enable_trim)
+                        .disabled(inputs_disabled)
+                        .on_change(move |v, _w, cx| {
+                            a_tm1.update(cx, |this, cx| {
+                                if v {
+                                    this.enter_trim_edit(cx);
+                                } else {
+                                    this.video_cfg_mut(is_batch_audio).enable_trim = false;
+                                    this.video_cfg_mut(is_batch_audio).trim_segments.clear();
+                                    this.video_cfg_mut(is_batch_audio).trim_start_secs = 0.0;
+                                    this.video_cfg_mut(is_batch_audio).trim_end_secs = 0.0;
+                                    this.trim_edit_mode = false;
+                                    this.timeline_state.update(cx, |tl, cx| {
+                                        tl.show_trim_track = false;
+                                        tl.reset_trim();
+                                        cx.notify();
+                                    });
+                                }
+                                cx.notify();
+                            });
+                        }),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .text_size(px(13.0))
+                        .text_color(fg)
+                        .child(t_or("trim.title", "Trim")),
+                );
+            if let Some(tr) = trim_trailing {
+                trim_row = trim_row.child(tr);
+            }
+            let trim_section = trim_row.into_any_element();
+            let is_batch_ctx = self.media.len() > 1 && self.batch.selected_media_index.is_none();
+            if !is_batch_ctx {
+                col = col.child(trim_section).child(Divider::horizontal());
+            }
         }
         let a_sp1 = app.clone();
         let a_sp2 = app.clone();
@@ -4298,7 +4880,11 @@ impl CompressoApp {
                 .absolute()
                 .inset_0(),
             );
-        } else if let Some(ref thumb) = media.thumbnail_path {
+        } else if let Some(thumb) = media
+            .thumbnail_path
+            .as_ref()
+            .filter(|_| matches!(media.kind, MediaKind::Audio))
+        {
             frame = frame.child(
                 div()
                     .absolute()

@@ -56,6 +56,7 @@ pub struct VideoTimeline {
     on_play_toggle: Option<Rc<dyn Fn(bool, &mut Window, &mut gpui_kit::App)>>,
     on_mute_toggle: Option<Rc<dyn Fn(bool, &mut Window, &mut gpui_kit::App)>>,
     on_change: Option<Rc<dyn Fn(&TimelineModel, &mut Window, &mut gpui_kit::App)>>,
+    right_extra: Option<AnyElement>,
 }
 
 impl VideoTimeline {
@@ -67,6 +68,7 @@ impl VideoTimeline {
             on_play_toggle: None,
             on_mute_toggle: None,
             on_change: None,
+            right_extra: None,
         }
     }
 
@@ -96,6 +98,11 @@ impl VideoTimeline {
         f: impl Fn(&TimelineModel, &mut Window, &mut gpui_kit::App) + 'static,
     ) -> Self {
         self.on_change = Some(Rc::new(f));
+        self
+    }
+
+    pub fn right_extra(mut self, el: impl IntoElement) -> Self {
+        self.right_extra = Some(el.into_any_element());
         self
     }
 }
@@ -371,16 +378,19 @@ impl RenderOnce for VideoTimeline {
         let kept_badge: Option<AnyElement> = if model.is_trimmed() {
             Some(
                 div()
-                    .px(px(8.0))
-                    .py(px(2.0))
+                    .px(px(6.0))
+                    .py(px(1.5))
                     .rounded(px(999.0))
-                    .bg(primary.opacity(0.16))
+                    .bg(primary.opacity(0.14))
                     .border_1()
-                    .border_color(primary.opacity(0.35))
-                    .text_size(px(11.0))
+                    .border_color(primary.opacity(0.32))
+                    .text_size(px(10.0))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(primary)
-                    .child(format!("Kept {}", format_timecode(model.kept_duration(), true)))
+                    .child(format!(
+                        "Final: {}",
+                        format_timecode(model.kept_duration(), true)
+                    ))
                     .into_any_element(),
             )
         } else {
@@ -606,7 +616,7 @@ impl RenderOnce for VideoTimeline {
                     .size(ButtonSize::Xs)
                     .variant(ButtonVariant::Light)
                     .icon_only()
-                    .icon(CompressoIconName::RotateLeft, 13.0)
+                    .icon(CompressoIconName::Cross, 13.0)
                     .on_click(move |_ev, w, cx| {
                         st_reset.update(cx, |m, cx| {
                             m.reset_trim();
@@ -621,6 +631,9 @@ impl RenderOnce for VideoTimeline {
             }
         }
         right_toolbar = right_toolbar.child(shortcuts_popover);
+        if let Some(extra) = self.right_extra {
+            right_toolbar = right_toolbar.child(extra);
+        }
 
         // Time scrubber at the exact center of the transport bar
         // (between the play/mute group and the right tools), revealed

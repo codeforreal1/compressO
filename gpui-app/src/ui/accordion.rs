@@ -19,7 +19,7 @@ use gpui_kit::{
     Window,
 };
 
-use super::motion::{anim, PANEL_MS, SMOOTH_MS};
+use super::motion::{spring_to, SPRING_GENTLE, SPRING_SNAPPY};
 
 use super::divider::Divider;
 use super::icons::{CompressoIcon, CompressoIconName};
@@ -197,7 +197,6 @@ impl RenderOnce for Accordion {
             }
 
             // HeroUI chevron: pointing left (FRAC_PI_2) when closed, down (0.0) when open
-            let from_rot = if was_open { 0.0 } else { FRAC_PI_2 };
             let to_rot = if is_open { 0.0 } else { FRAC_PI_2 };
 
             let ind_icon = if splitted {
@@ -207,36 +206,23 @@ impl RenderOnce for Accordion {
             };
             let ind_size = if splitted { 18.0 } else { 16.0 };
 
-            let chevron_el = if transitioned {
-                let chev_id = ElementId::NamedChild(
-                    Arc::new(self.id.clone()),
-                    format!("acc-chev-{idx}-{gen}").into(),
-                );
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .with_animation(
-                        chev_id,
-                        anim(SMOOTH_MS),
-                        move |el, delta| {
-                            let angle = from_rot + (to_rot - from_rot) * delta;
-                            el.child(
-                                CompressoIcon::new(ind_icon)
-                                    .size(ind_size)
-                                    .color(muted)
-                                    .rotate_rad(angle),
-                            )
-                        },
+            let chev_id = ElementId::NamedChild(
+                Arc::new(self.id.clone()),
+                format!("acc-chev-{idx}").into(),
+            );
+            let chevron_el = div()
+                .flex()
+                .items_center()
+                .justify_center()
+                .with_spring(chev_id, spring_to(SPRING_SNAPPY, to_rot), move |el, angle| {
+                    el.child(
+                        CompressoIcon::new(ind_icon)
+                            .size(ind_size)
+                            .color(muted)
+                            .rotate_rad(angle),
                     )
-                    .into_any_element()
-            } else {
-                CompressoIcon::new(ind_icon)
-                    .size(ind_size)
-                    .color(muted)
-                    .rotate_rad(to_rot)
-                    .into_any_element()
-            };
+                })
+                .into_any_element();
 
             let mut header = div()
                 .id(ElementId::NamedChild(
@@ -322,49 +308,32 @@ impl RenderOnce for Accordion {
                     .inset_0(),
                 );
 
-            if is_open && !transitioned {
-                // Initially expanded (resting open): full natural height + measures height on first paint
-                section = section.child(measured_body);
-            } else if transitioned {
-                // Smoothly expanding (0 -> H) or smoothly collapsing (H -> 0)
-                let body_id = ElementId::NamedChild(
-                    Arc::new(self.id.clone()),
-                    format!("acc-body-{idx}-{gen}").into(),
-                );
-                let h_read = h_cell.clone();
-                let dur = if is_open { PANEL_MS } else { SMOOTH_MS };
-                section = section.child(
-                    div()
-                        .w_full()
-                        .overflow_hidden()
-                        .child(measured_body)
-                        .with_animation(
-                            body_id,
-                            anim(dur),
-                            move |el, delta| {
-                                let p = if is_open { delta } else { 1.0 - delta };
-                                let natural_h = h_read.get();
-                                if natural_h > 1.0 {
-                                    // At resting open (is_open && delta >= 0.999), leave unconstrained
-                                    // so dynamic/wrapping content never clips.
-                                    if is_open && delta >= 0.999 {
-                                        el.opacity(1.0)
-                                    } else {
-                                        el.h(px(natural_h * p)).opacity(p)
-                                    }
-                                } else {
-                                    // Very first open before height was measured once:
-                                    // animate from 0 -> 48px fallback while canvas measures actual height.
-                                    if is_open && delta >= 0.999 {
-                                        el.opacity(1.0)
-                                    } else {
-                                        el.h(px(48.0 * p)).opacity(p)
-                                    }
-                                }
-                            },
-                        ),
-                );
-            }
+            let body_id = ElementId::NamedChild(
+                Arc::new(self.id.clone()),
+                format!("acc-body-{idx}").into(),
+            );
+            let h_read = h_cell.clone();
+            let target = if is_open { 1.0_f32 } else { 0.0_f32 };
+            section = section.child(
+                div()
+                    .w_full()
+                    .overflow_hidden()
+                    .child(measured_body)
+                    .with_spring(body_id, spring_to(SPRING_GENTLE, target), move |el, val| {
+                        let natural_h = h_read.get();
+                        let opacity = val.clamp(0.0, 1.0);
+                        if !is_open && val <= 0.002 {
+                            el.h(px(0.0)).opacity(0.0).invisible()
+                        } else if is_open && (val - 1.0).abs() < 0.002 {
+                            // At resting open, leave height unconstrained so dynamic/wrapping content never clips.
+                            el.opacity(1.0)
+                        } else if natural_h > 1.0 {
+                            el.h(px((natural_h * val).max(0.0))).opacity(opacity)
+                        } else {
+                            el.opacity(opacity)
+                        }
+                    }),
+            );
 
             root = root.child(section);
         }

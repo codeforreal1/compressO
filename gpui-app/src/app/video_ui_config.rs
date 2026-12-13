@@ -417,6 +417,39 @@ impl VideoUiConfig {
         })
     }
 
+    pub fn has_transform(&self) -> bool {
+        self.rotate_deg % 360 != 0
+            || self.flip_h
+            || self.flip_v
+            || self.straighten.abs() >= 0.01
+            || self.crop.map(|c| !c.is_full()).unwrap_or(false)
+    }
+
+    /// Maximum valid crop area for the current `straighten` angle, fitted to
+    /// `crop_aspect` if an aspect ratio (e.g. `4:5`, `1:1`) is active.
+    pub fn fitted_crop_for_current_state(&self, source: (u32, u32)) -> CropFractions {
+        let bounds = if self.straighten.abs() >= 0.01 {
+            self.inscribed_crop_fractions(source)
+        } else {
+            CropFractions::full()
+        };
+        let Some(ref ratio_str) = self.crop_aspect else {
+            return bounds;
+        };
+        let (dw, dh) = self.displayed_frame_dimensions(source);
+        let avail_w = (bounds.width * dw).max(1.0);
+        let avail_h = (bounds.height * dh).max(1.0);
+        let pxr = crate::core::planning::get_aspect_ratio_crop(avail_w, avail_h, ratio_str);
+        let left_px = bounds.left * dw + pxr.left;
+        let top_px = bounds.top * dh + pxr.top;
+        CropFractions {
+            left: (left_px / dw.max(1.0)).clamp(0.0, 1.0),
+            top: (top_px / dh.max(1.0)).clamp(0.0, 1.0),
+            width: (pxr.width / dw.max(1.0)).clamp(0.05, 1.0),
+            height: (pxr.height / dh.max(1.0)).clamp(0.05, 1.0),
+        }
+    }
+
     /// The dimensions the UI shows/edits: explicit custom dimensions
     /// first, then the crop size, then the rotated source size.
     pub fn displayed_dimensions(&self, source: Option<(u32, u32)>) -> Option<(u32, u32)> {
@@ -487,9 +520,10 @@ impl VideoUiConfig {
     /// Mirror the current crop into the custom dimensions (Tauri
     /// Dimensions follows the crop), so the inputs show the crop size.
     pub fn sync_dimensions_from_crop(&mut self, source: (u32, u32)) {
-        if let Some(crop) = self.crop {
-            self.dimensions = Some(self.crop_pixel_size(source, crop));
-            self.enable_dimensions = true;
+        if self.enable_dimensions {
+            if let Some(crop) = self.crop {
+                self.dimensions = Some(self.crop_pixel_size(source, crop));
+            }
         }
     }
 
@@ -1014,6 +1048,40 @@ impl VideoUiConfig {
     /// planned separately (`plan_target_size`), custom dimensions
     /// are exact output dimensions, codec choices are internal names
     /// dropped when incompatible with the container.
+    /// Effective output duration in seconds after applying trim segments and speed.
+    /// Used for accurate compression progress % across single & batch modes.
+    pub fn effective_output_duration_secs(&self, source_duration_secs: f64) -> f64 {
+        let mut d = source_duration_secs.max(0.0);
+        if self.enable_trim {
+            let kept: f64 = self
+                .trim_segments
+                .iter()
+                .filter(|s| s.end > s.start)
+                .map(|s| s.end - s.start)
+                .sum();
+            if kept > 0.0 {
+                d = kept;
+            } else if self.trim_end_secs > self.trim_start_secs {
+                d = self.trim_end_secs - self.trim_start_secs;
+            }
+        }
+        if self.enable_speed && self.speed > 0.0 {
+            d /= self.speed.clamp(0.25, 4.0);
+        }
+        d.max(0.1)
+    }
+
+    /// Expected total progress duration in milliseconds for `VideoCompressionProgress`.
+    /// GIF output runs two passes (intermediate video + `ffmpeg -> gifski` with duration
+    /// offset), so its total emitted duration is `2 × effective_output_duration_secs`.
+    pub fn progress_duration_ms(&self, source_duration_secs: f64, output_ext: &str) -> f64 {
+        let mut d = self.effective_output_duration_secs(source_duration_secs);
+        if output_ext.eq_ignore_ascii_case("gif") {
+            d *= 2.0;
+        }
+        (d * 1000.0).max(1.0)
+    }
+
     pub fn to_domain_config(
         &self,
         media: &crate::core::probe::ProbedMedia,

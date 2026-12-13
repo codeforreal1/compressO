@@ -120,11 +120,22 @@ impl VideoCompressConfig {
 }
 
 #[derive(Debug, Clone)]
+pub struct ClipOutput {
+    pub index: u32,
+    pub temp_path: PathBuf,
+    pub output_size_bytes: u64,
+    pub duration_secs: f64,
+    pub saved_path: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone)]
 pub struct CompressionOutput {
     pub temp_path: PathBuf,
     pub output_size_bytes: u64,
     pub extension: String,
     pub saved_path: Option<PathBuf>,
+    pub clips: Vec<ClipOutput>,
+    pub target_size_not_reached: bool,
 }
 
 /// Compress `media` to a temporary file inside `app_cache_dir()/outputs/` using bundled `compresso_ffmpeg`.
@@ -219,6 +230,8 @@ pub fn compress_video(
         output_size_bytes,
         extension: out_ext,
         saved_path: None,
+        clips: Vec::new(),
+        target_size_not_reached: false,
     })
 }
 

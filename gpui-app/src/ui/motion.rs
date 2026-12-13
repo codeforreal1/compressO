@@ -7,7 +7,7 @@
 
 use std::time::Duration;
 
-use gpui_kit::Animation;
+use gpui_kit::{Animation, SpringAnimation, SpringConfig};
 
 /// Smooth cubic ease-out (`1 - (1 - t)^3`), closely matching CSS `ease-out` and
 /// critically-damped Framer Motion springs.
@@ -27,6 +27,25 @@ pub const SMOOTH_MS: u64 = 300;
 /// Layout-morphing panels: accordion height expand/collapse, sliding panels (`340ms`).
 pub const PANEL_MS: u64 = 340;
 
+/// Critically-damped snappy spring (damping ratio ~1.0, zero overshoot/bounce).
+/// Ideal for interactive controls: chevrons, pills, icons, rotate/flip.
+pub const SPRING_SNAPPY: SpringConfig = SpringConfig::new(380.0, 39.0, 1.0);
+
+/// Critically-damped crisp spring (damping ratio ~1.0, zero overshoot/bounce).
+/// Ideal for compact horizontal reveals like preset action buttons (`+` / `↺`).
+pub const SPRING_CRISP: SpringConfig = SpringConfig::new(420.0, 41.0, 1.0);
+
+/// Critically-damped gentle spring (damping ratio ~1.0, zero overshoot/bounce).
+/// Ideal for layout-morphing height containers: toggle sections, accordions, header bars.
+pub const SPRING_GENTLE: SpringConfig = SpringConfig::new(280.0, 33.5, 1.0);
+
 pub fn anim(duration_ms: u64) -> Animation {
     Animation::new(Duration::from_millis(duration_ms)).with_easing(ease_out_cubic())
+}
+
+/// Stateful, velocity-preserving spring animation targeting a normalized `f32` value.
+pub fn spring_to(config: SpringConfig, target: f32) -> SpringAnimation<f32> {
+    SpringAnimation::new(config)
+        .to(target)
+        .with_epsilon(0.001)
 }

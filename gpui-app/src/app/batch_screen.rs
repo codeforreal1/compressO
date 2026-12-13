@@ -638,7 +638,7 @@ impl CompressoApp {
 
     /// Start compressing every media item in the batch via `compress_media_batch`.
     pub fn start_batch_compression(&mut self, cx: &mut Context<Self>) {
-        if self.is_compressing || self.media.len() < 2 {
+        if self.is_compressing || self.is_loading_media || self.media.len() < 2 {
             return;
         }
         self.sync_batch_common_from_live();
@@ -685,11 +685,11 @@ impl CompressoApp {
                     .map(|it| &it.video_config)
                     .cloned()
                     .unwrap_or_default();
-                let mut d = m.duration_secs.unwrap_or(1.0).max(0.1);
-                if cfg.enable_speed && cfg.speed > 0.0 {
-                    d /= cfg.speed.clamp(0.25, 4.0);
-                }
-                eff_durs_ms.insert(m.id.clone(), (d * 1000.0).max(1.0));
+                let dur_ms = cfg.progress_duration_ms(
+                    m.duration_secs.unwrap_or(1.0),
+                    &cfg.extension,
+                );
+                eff_durs_ms.insert(m.id.clone(), dur_ms);
             }
         }
 
@@ -820,6 +820,8 @@ impl CompressoApp {
                                             output_size_bytes: size,
                                             extension: ext,
                                             saved_path: None,
+                                            clips: Vec::new(),
+                                            target_size_not_reached: false,
                                         };
                                         g.completed
                                             .insert(vr.video_id, (true, Some(out), clips, false));
@@ -838,6 +840,8 @@ impl CompressoApp {
                                             output_size_bytes: size,
                                             extension: ext,
                                             saved_path: None,
+                                            clips: Vec::new(),
+                                            target_size_not_reached: false,
                                         };
                                         g.completed
                                             .insert(ir.image_id, (true, Some(out), 0, false));
@@ -938,11 +942,36 @@ impl CompressoApp {
                                         .and_then(|e| e.to_str())
                                         .unwrap_or("mp4")
                                         .to_string();
+                                    let clips: Vec<crate::core::video_compress::ClipOutput> = vr
+                                        .clips
+                                        .iter()
+                                        .enumerate()
+                                        .map(|(i, c)| crate::core::video_compress::ClipOutput {
+                                            index: (i + 1) as u32,
+                                            temp_path: PathBuf::from(&c.file_path),
+                                            output_size_bytes: std::fs::metadata(&c.file_path)
+                                                .map(|meta| meta.len())
+                                                .unwrap_or(0),
+                                            duration_secs: (c.end_seconds - c.start_seconds).max(0.0),
+                                            saved_path: None,
+                                        })
+                                        .collect();
+                                    let total_out_size = if !clips.is_empty() {
+                                        clips.iter().map(|c| c.output_size_bytes).sum()
+                                    } else {
+                                        size
+                                    };
+                                    let missed_ts = item.video_config.mode == "targetSize"
+                                        && total_out_size
+                                            > (item.video_config.target_size_mb * 1_000_000.0)
+                                                as u64;
                                     let mut out = CompressionOutput {
                                         temp_path: PathBuf::from(&vr.file_path),
-                                        output_size_bytes: size,
+                                        output_size_bytes: total_out_size,
                                         extension: ext,
                                         saved_path: None,
+                                        clips,
+                                        target_size_not_reached: missed_ts,
                                     };
                                     let is_larger = out.output_size_bytes > m.size_bytes;
                                     let should_auto_save = domain.save_location != SaveLocation::Ask
@@ -950,7 +979,7 @@ impl CompressoApp {
                                     if should_auto_save {
                                         if let Some(saved) = save_single_batch_output(
                                             m,
-                                            &out,
+                                            &mut out,
                                             &domain,
                                             &item.video_config.preset_name,
                                             None,
@@ -1001,11 +1030,16 @@ impl CompressoApp {
                                         .and_then(|e| e.to_str())
                                         .unwrap_or("png")
                                         .to_string();
+                                    let missed_ts = item.image_config.mode == "targetSize"
+                                        && size
+                                            > (item.image_config.target_size_kb * 1_000.0) as u64;
                                     let mut out = CompressionOutput {
                                         temp_path: PathBuf::from(&ir.file_path),
                                         output_size_bytes: size,
                                         extension: ext,
                                         saved_path: None,
+                                        clips: Vec::new(),
+                                        target_size_not_reached: missed_ts,
                                     };
                                     let is_larger = out.output_size_bytes > m.size_bytes;
                                     let should_auto_save = domain.save_location != SaveLocation::Ask
@@ -1013,7 +1047,7 @@ impl CompressoApp {
                                     if should_auto_save {
                                         if let Some(saved) = save_single_batch_output(
                                             m,
-                                            &out,
+                                            &mut out,
                                             &domain,
                                             &item.image_config.preset_name,
                                             None,
@@ -1420,6 +1454,11 @@ impl CompressoApp {
                 )
                 .into_any_element()
         } else {
+            let fallback_icon = match media.kind {
+                MediaKind::Audio => CompressoIconName::Music,
+                MediaKind::Image => CompressoIconName::Image,
+                _ => CompressoIconName::Video,
+            };
             div()
                 .w_full()
                 .h(px(thumb_h))
@@ -1428,6 +1467,14 @@ impl CompressoApp {
                 } else {
                     rgba(228, 228, 231, 0.7)
                 })
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(
+                    CompressoIcon::new(fallback_icon)
+                        .size(52.0)
+                        .color(primary),
+                )
                 .into_any_element()
         };
 
@@ -1625,9 +1672,11 @@ impl CompressoApp {
                         .items_center()
                         .justify_center()
                         .child(if media.kind == MediaKind::Image {
-                            Spinner::new(SharedString::from(format!("batch-spin-{media_index}")))
-                                .size(SpinnerSize::Md)
-                                .into_any_element()
+                            crate::ui::CompressionBars::new(SharedString::from(format!(
+                                "batch-bars-{media_index}"
+                            )))
+                            .size(crate::ui::CompressionBarsSize::Md)
+                            .into_any_element()
                         } else {
                             CircularProgress::new(SharedString::from(format!(
                                 "batch-cp-{media_index}"
@@ -1742,6 +1791,24 @@ impl CompressoApp {
                         .font_weight(FontWeight::BOLD)
                         .text_color(primary)
                         .child(format_bytes(out_bytes)),
+                )
+                .when(
+                    output.is_some_and(|o| o.target_size_not_reached),
+                    |d| {
+                        d.child(
+                            Tooltip::new(
+                                SharedString::from(format!("batch-missed-ts-{media_index}")),
+                                t_or(
+                                    "targetSize.notReached",
+                                    "Could not reach the target size",
+                                ),
+                                CompressoIcon::new(CompressoIconName::Warning)
+                                    .size(14.0)
+                                    .color(tokens.warning()),
+                            )
+                            .placement(TooltipPlacement::Top),
+                        )
+                    },
                 )
                 .when(pct > 0.0, |d| {
                     d.child(div().w(px(1.0)).h(px(16.0)).bg(tokens.border()))
@@ -2010,6 +2077,7 @@ impl CompressoApp {
                         .label(t_or("batch.addMore", "Add more"))
                         .variant(ButtonVariant::Flat)
                         .size(ButtonSize::Sm)
+                        .disabled(self.is_loading_media)
                         .start_content(
                             CompressoIcon::new(CompressoIconName::AddMedia)
                                 .size(14.0)
@@ -2021,7 +2089,29 @@ impl CompressoApp {
                 );
         }
 
-        footer.into_any_element()
+        if self.is_loading_media {
+            let load_pct = if self.total_loading_media_count > 0 {
+                ((total as f32 * 100.0) / self.total_loading_media_count as f32).clamp(0.0, 100.0)
+            } else {
+                0.0
+            };
+            let prog = crate::ui::Progress::new("batch-loading-line")
+                .size(crate::ui::ProgressSize::Sm)
+                .value(load_pct)
+                .indeterminate(self.total_loading_media_count == 0);
+            div()
+                .w_full()
+                .pt(px(6.0))
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap(px(4.0))
+                .child(div().w(px(120.0)).child(prog))
+                .child(footer)
+                .into_any_element()
+        } else {
+            footer.into_any_element()
+        }
     }
 
     fn render_batch_right_panel(
@@ -2200,6 +2290,7 @@ impl CompressoApp {
                 .variant(ButtonVariant::Solid)
                 .size(ButtonSize::Md)
                 .full_width()
+                .disabled(self.is_loading_media)
                 .on_click(move |_ev, _w, cx| {
                     a_go.update(cx, |this, cx| this.start_batch_compression(cx));
                 })
@@ -2682,7 +2773,7 @@ fn footer_stat(
 
 fn save_single_batch_output(
     media: &ProbedMedia,
-    out: &CompressionOutput,
+    out: &mut CompressionOutput,
     domain: &crate::core::settings::DomainSettings,
     preset_name: &str,
     chosen_dir: Option<&std::path::Path>,
@@ -2708,10 +2799,25 @@ fn save_single_batch_output(
         base_dir
     };
     let stem = render_output_stem(&media.path, &domain.output_file_name_template, preset_name);
-    let dest = available_output_path(&target_dir, &stem, &out.extension);
-    if move_output_file(&out.temp_path, &dest).is_ok() {
-        Some(dest)
+    if !out.clips.is_empty() {
+        let mut first_saved = None;
+        for clip in &mut out.clips {
+            let clip_stem = format!("{stem} - Clip {}", clip.index);
+            let dest = available_output_path(&target_dir, &clip_stem, &out.extension);
+            if move_output_file(&clip.temp_path, &dest).is_ok() {
+                if first_saved.is_none() {
+                    first_saved = Some(dest.clone());
+                }
+                clip.saved_path = Some(dest);
+            }
+        }
+        first_saved
     } else {
-        None
+        let dest = available_output_path(&target_dir, &stem, &out.extension);
+        if move_output_file(&out.temp_path, &dest).is_ok() {
+            Some(dest)
+        } else {
+            None
+        }
     }
 }

@@ -237,6 +237,31 @@ impl ImageUiConfig {
         }
     }
 
+    /// Maximum valid crop area for the current `straighten` angle, fitted to
+    /// `crop_aspect` if an aspect ratio (e.g. `4:5`, `1:1`) is active.
+    pub fn fitted_crop_for_current_state(&self, source: (u32, u32)) -> CropFractions {
+        let bounds = if self.straighten.abs() >= 0.01 {
+            self.inscribed_crop_fractions(source)
+        } else {
+            CropFractions::full()
+        };
+        let Some(ref ratio_str) = self.crop_aspect else {
+            return bounds;
+        };
+        let (dw, dh) = self.displayed_frame_dimensions(source);
+        let avail_w = (bounds.width * dw).max(1.0);
+        let avail_h = (bounds.height * dh).max(1.0);
+        let pxr = crate::core::planning::get_aspect_ratio_crop(avail_w, avail_h, ratio_str);
+        let left_px = bounds.left * dw + pxr.left;
+        let top_px = bounds.top * dh + pxr.top;
+        CropFractions {
+            left: (left_px / dw.max(1.0)).clamp(0.0, 1.0),
+            top: (top_px / dh.max(1.0)).clamp(0.0, 1.0),
+            width: (pxr.width / dw.max(1.0)).clamp(0.05, 1.0),
+            height: (pxr.height / dh.max(1.0)).clamp(0.05, 1.0),
+        }
+    }
+
     pub fn crop_pixels(
         &self,
         source: (u32, u32),
@@ -322,12 +347,14 @@ impl ImageUiConfig {
         self.crop_aspect = None;
     }
 
-    /// Mirror the current crop into the custom dimensions (Tauri
-    /// Dimensions follows the crop), so the inputs show the crop size.
+    /// Mirror the current crop into the custom dimensions only when
+    /// Resolution is already enabled — cropping or clicking Expand must
+    /// never turn the Resolution toggle on by itself (Tauri parity).
     pub fn sync_dimensions_from_crop(&mut self, source: (u32, u32)) {
-        if let Some(crop) = self.crop {
-            self.dimensions = Some(self.crop_pixel_size(source, crop));
-            self.enable_dimensions = true;
+        if self.enable_dimensions {
+            if let Some(crop) = self.crop {
+                self.dimensions = Some(self.crop_pixel_size(source, crop));
+            }
         }
     }
 

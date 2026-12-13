@@ -5,6 +5,7 @@
 
 mod batch_screen;
 mod image_screen;
+pub mod image_transform;
 mod watermark_ui;
 pub mod image_ui_config;
 mod video_screen;
@@ -88,6 +89,10 @@ pub struct CompressoApp {
     pub media: Vec<ProbedMedia>,
     pub batch: batch_screen::BatchState,
     pub is_loading_media: bool,
+    /// True when appending files onto an existing selection (keeps current screen visible).
+    pub is_appending_media: bool,
+    /// Total expected media count (existing + collected) for the bottom loading progress bar.
+    pub total_loading_media_count: usize,
     pub is_dragging_files: bool,
     /// Forwarded launches from later instances (single-instance socket).
     pub single_rx: Option<std::sync::mpsc::Receiver<(Vec<String>, bool)>>,
@@ -99,10 +104,28 @@ pub struct CompressoApp {
     pub image_dr_info: Option<crate::core::image_dynamic_range::ImageDynamicRangeInfo>,
     /// Rasterized preview for SVG sources (GPUI cannot render SVG).
     pub image_preview_path: Option<PathBuf>,
+    /// Pre-decoded in-memory BGRA preview buffers + synchronous RenderImage
+    /// (eliminates black flash on image open & real-time transforms).
+    pub img_decoded: Option<image_transform::DecodedPreview>,
+    /// Live Transform Editor image (rotated + flipped + straightened, synchronous).
+    pub img_tf_render: Option<Arc<gpui_kit::RenderImage>>,
+    /// Cropped + transformed Edited preview image (shown by default when editor closes).
+    pub img_edited_render: Option<Arc<gpui_kit::RenderImage>>,
+    /// Smoothly spring-animated Transform Editor parameters.
+    pub img_tf_anim_rotate: f32,
+    pub img_tf_anim_flip_x: f32,
+    pub img_tf_anim_flip_y: f32,
+    pub img_tf_anim_gen: u64,
+    pub img_tf_settle_gen: u64,
+    /// Transform Editor zoom level (1.0..=4.0) and pan offset.
+    pub img_tf_zoom: f32,
+    pub img_tf_pan: (f32, f32),
     pub image_compare: bool,
     pub image_compare_frac: f32,
     pub image_compare_drag: bool,
+    pub previewing_clip_index: Option<usize>,
     pub image_show_original: bool,
+    pub video_show_original: bool,
     pub image_target_in_mb: bool,
     pub image_preset_applied_id: String,
     pub image_preset_snapshot: Option<String>,
@@ -130,6 +153,9 @@ pub struct CompressoApp {
     pub source_player: Option<VideoPlayerEngine>,
     /// Probed dimensions of the compressed output (preview box aspect).
     pub output_dims: Option<(u32, u32)>,
+    /// Probed duration (secs) and FPS of the compressed output (header metadata).
+    pub output_duration_secs: Option<f64>,
+    pub output_fps: Option<f64>,
     /// Lazily extracted slideshow frames shown during compression
     /// (`comp_frames[i]` is the extracted JPG for `comp_frame_times[i]`,
     /// `None` until extracted). Generation invalidates stale work.
@@ -157,6 +183,12 @@ pub struct CompressoApp {
     pub clips_in_minutes: bool,
     /// Transform editor (left preview surface) state.
     pub transform_edit_mode: bool,
+    /// Trim editor (expanded timeline with trim track) state.
+    pub trim_edit_mode: bool,
+    /// When editing trim on a video that also has a transform, lets the user
+    /// toggle between previewing the transformed video (default ON) and the
+    /// original untransformed video without discarding the transform config.
+    pub trim_show_transform: bool,
     pub transform_still_path: Option<PathBuf>,
     pub transform_render_path: Option<PathBuf>,
     pub transform_render_gen: u64,
@@ -176,13 +208,6 @@ pub struct CompressoApp {
     /// canvas measurer during paint; drives the player box size so the
     /// video fills the available space (like the Tauri preview).
     pub preview_area_cell: Rc<Cell<(f32, f32)>>,
-    /// Last viewport size seen by render + how many consecutive
-    /// renders it has been stable (settled-clamp for the window
-    /// minimum: only resize once the user stops dragging, so the
-    /// clamp never fights a live resize with jitter).
-    pub last_viewport: (f32, f32),
-    pub viewport_stable: u32,
-    pub clamp_scheduled: bool,
     /// ⌘/Ctrl currently held (drives the ⌘⇧↵ hint on Process/Cancel).
     pub command_held: bool,
     /// Media Info modal (ⓘ button) state: selected tab, lazily fetched
@@ -292,12 +317,30 @@ impl CompressoApp {
         })
         .detach();
 
+        // Persist window position, size, and maximized/fullscreen state across restarts.
+        let initial_saved = saved_bounds_from_window(window.window_bounds());
+        crate::bridge::store_last_bounds(initial_saved);
+        cx.observe_window_bounds(window, |_this, window, _cx| {
+            let b = saved_bounds_from_window(window.window_bounds());
+            crate::bridge::store_last_bounds(b.clone());
+            let _ = crate::bridge::save_window_state(&b);
+        })
+        .detach();
+        window.on_window_should_close(cx, |window, _cx| {
+            let b = saved_bounds_from_window(window.window_bounds());
+            crate::bridge::store_last_bounds(b.clone());
+            let _ = crate::bridge::save_window_state(&b);
+            true
+        });
+
         let mut app = Self {
             settings_state,
             timeline_state,
             video_player: None,
             media: Vec::new(),
             is_loading_media: false,
+            is_appending_media: false,
+            total_loading_media_count: 0,
             is_dragging_files: false,
             single_rx,
             video_config: VideoUiConfig::default(),
@@ -306,10 +349,22 @@ impl CompressoApp {
             image_settings_tab: "image".into(),
             image_dr_info: None,
             image_preview_path: None,
+            img_decoded: None,
+            img_tf_render: None,
+            img_edited_render: None,
+            img_tf_anim_rotate: 0.0,
+            img_tf_anim_flip_x: 1.0,
+            img_tf_anim_flip_y: 1.0,
+            img_tf_anim_gen: 0,
+            img_tf_settle_gen: 0,
+            img_tf_zoom: 1.0,
+            img_tf_pan: (0.0, 0.0),
             image_compare: false,
             image_compare_frac: 0.5,
             image_compare_drag: false,
+            previewing_clip_index: None,
             image_show_original: false,
+            video_show_original: false,
             image_target_in_mb: false,
             image_preset_applied_id: "standard".to_string(),
             image_preset_snapshot: None,
@@ -331,6 +386,8 @@ impl CompressoApp {
             compression_output: None,
             source_player: None,
             output_dims: None,
+            output_duration_secs: None,
+            output_fps: None,
             comp_frames: Vec::new(),
             comp_frame_times: Vec::new(),
             comp_generation: 0,
@@ -347,6 +404,8 @@ impl CompressoApp {
             target_size_unit_gb: false,
             clips_in_minutes: true,
             transform_edit_mode: false,
+            trim_edit_mode: false,
+            trim_show_transform: true,
             transform_still_path: None,
             transform_render_path: None,
             transform_render_gen: 0,
@@ -357,9 +416,6 @@ impl CompressoApp {
             show_full_info: false,
             info_path: None,
             preview_area_cell: Rc::new(Cell::new((0.0, 0.0))),
-            last_viewport: (0.0, 0.0),
-            viewport_stable: 0,
-            clamp_scheduled: false,
             command_held: false,
             info_tab: "container".into(),
             info_container: None,
@@ -434,9 +490,21 @@ impl CompressoApp {
             self.exit_transform_edit(cx);
             return;
         }
+        if self.trim_edit_mode {
+            self.exit_trim_edit(cx);
+            return;
+        }
         if self.watermark_edit_mode {
             self.watermark_edit_mode = false;
             self.watermark_drag = None;
+            cx.notify();
+            return;
+        }
+        if self.previewing_clip_index.is_some() {
+            self.previewing_clip_index = None;
+            if let Some(ref p) = self.video_player {
+                p.stop();
+            }
             cx.notify();
             return;
         }
@@ -451,6 +519,39 @@ impl CompressoApp {
                 self.clear_selection(cx);
             }
         }
+    }
+
+    /// Open a specific finished clip in the read-only video player.
+    pub fn preview_clip(&mut self, clip_idx: usize, cx: &mut Context<Self>) {
+        let Some(clip) = self
+            .compression_output
+            .as_ref()
+            .and_then(|o| o.clips.get(clip_idx))
+            .cloned()
+        else {
+            return;
+        };
+        let path = clip.saved_path.clone().unwrap_or(clip.temp_path);
+        let dur = clip.duration_secs.max(0.1);
+        let (w, h, fps, has_audio) = self
+            .active_single_media()
+            .map(|m| {
+                (
+                    m.width.unwrap_or(1280),
+                    m.height.unwrap_or(720),
+                    m.fps.unwrap_or(30.0),
+                    m.audio_codec.is_some(),
+                )
+            })
+            .unwrap_or((1280, 720, 30.0, true));
+        if let Some(ref prev) = self.video_player {
+            prev.stop();
+        }
+        let engine = VideoPlayerEngine::new(path, w, h, dur, fps, has_audio);
+        self.video_player = Some(engine);
+        self.previewing_clip_index = Some(clip_idx);
+        self.seek_video(0.0, cx);
+        cx.notify();
     }
 
     pub fn clear_selection(&mut self, cx: &mut Context<Self>) {
@@ -469,6 +570,8 @@ impl CompressoApp {
         self.compression_output = None;
         self.source_player = None;
         self.output_dims = None;
+        self.output_duration_secs = None;
+        self.output_fps = None;
         self.cleanup_comp_frames(cx);
         self.cancel_confirm_pending = false;
         self.is_cancelling = false;
@@ -477,6 +580,8 @@ impl CompressoApp {
         self.cancel_flag = None;
         self.compression_batch_id = None;
         self.transform_edit_mode = false;
+        self.trim_edit_mode = false;
+        self.trim_show_transform = true;
         self.transform_still_path = None;
         self.transform_render_path = None;
         self.transform_render_gen = self.transform_render_gen.wrapping_add(1);
@@ -490,10 +595,22 @@ impl CompressoApp {
         self.image_settings_tab = "image".into();
         self.image_dr_info = None;
         self.image_preview_path = None;
+        self.img_decoded = None;
+        self.img_tf_render = None;
+        self.img_edited_render = None;
+        self.img_tf_anim_rotate = 0.0;
+        self.img_tf_anim_flip_x = 1.0;
+        self.img_tf_anim_flip_y = 1.0;
+        self.img_tf_anim_gen = self.img_tf_anim_gen.wrapping_add(1);
+        self.img_tf_settle_gen = self.img_tf_settle_gen.wrapping_add(1);
+        self.img_tf_zoom = 1.0;
+        self.img_tf_pan = (0.0, 0.0);
         self.image_compare = false;
         self.image_compare_frac = 0.5;
         self.image_compare_drag = false;
+        self.previewing_clip_index = None;
         self.image_show_original = false;
+        self.video_show_original = false;
         self.image_target_in_mb = false;
         self.image_preset_applied_id = "standard".to_string();
         self.image_preset_snapshot = None;
@@ -931,14 +1048,69 @@ impl CompressoApp {
         if self.compression_output.is_none() || self.is_compressing || self.output_replaced_original() {
             return;
         }
+        // Stop any playing output player (and pause source_player) before swapping
+        // so its FFmpeg video/audio threads and poll loop terminate immediately.
+        if let Some(ref p) = self.video_player {
+            p.stop();
+        }
+        if let Some(ref src) = self.source_player {
+            src.stop();
+        }
         self.compression_output = None;
         self.compression_progress = 0.0;
         self.display_progress = 0.0;
         self.output_dims = None;
+        self.output_duration_secs = None;
+        self.output_fps = None;
+        self.reset_info_state();
+        self.reset_image_info_state();
+        self.info_path = self.active_single_media().map(|m| m.path.clone());
         self.transform_edit_mode = false;
+        self.trim_edit_mode = false;
+        self.trim_show_transform = true;
         self.crop_drag = None;
+        self.image_compare = false;
+        self.previewing_clip_index = None;
+        let src_info = self.active_single_media().map(|m| {
+            (
+                m.duration_secs.unwrap_or(10.0).max(0.1),
+                m.size_bytes,
+                m.audio_codec.is_some(),
+            )
+        });
+        let saved_segs = self.video_config.trim_segments.clone();
+        self.reset_waveform_state();
+        self.timeline_state.update(cx, |tl, cx| {
+            if let Some((dur, sz, has_audio)) = src_info {
+                *tl = TimelineModel::new(dur);
+                tl.has_audio = has_audio;
+                tl.waveform_chunk_secs =
+                    crate::ui::timeline::model::waveform_chunk_secs(dur, sz);
+                if !saved_segs.is_empty() {
+                    tl.trim_segments = saved_segs
+                        .iter()
+                        .enumerate()
+                        .map(|(i, s)| crate::ui::timeline::model::TrimSegment {
+                            id: format!("trim-{}", i + 1),
+                            start: s.start.clamp(0.0, dur),
+                            end: s.end.clamp(0.0, dur),
+                        })
+                        .filter(|s| s.end > s.start + 0.05)
+                        .collect();
+                    if tl.trim_segments.is_empty() {
+                        tl.reset_trim();
+                    }
+                }
+            } else {
+                tl.is_playing = false;
+                tl.current_time = 0.0;
+            }
+            cx.notify();
+        });
         if let Some(ref src) = self.source_player {
             self.video_player = Some(src.clone());
+            self.sync_video_player_transform();
+            src.seek_to(0.0);
         }
         cx.notify();
     }
@@ -957,9 +1129,41 @@ impl CompressoApp {
             cx.notify();
             return;
         }
-        let start_t = self.timeline_state.read(cx).current_time;
+        let trim_skip_enabled = self.compression_output.is_none()
+            && !self.video_show_original
+            && self.video_config.enable_trim;
+        let start_t = {
+            let tl = self.timeline_state.read(cx);
+            let mut t = tl.current_time;
+            if (tl.show_trim_track || trim_skip_enabled)
+                && tl.is_trimmed()
+                && !tl.trim_segments.is_empty()
+            {
+                let first_start = tl.trim_segments[0].start;
+                let last_end = tl.trim_segments.last().unwrap().end;
+                if t >= last_end - 0.05 {
+                    // At or past the end of the final kept segment: restart from the
+                    // beginning of the first kept segment (matching normal EOF replay).
+                    t = first_start;
+                } else if !tl
+                    .trim_segments
+                    .iter()
+                    .any(|s| t >= s.start - 0.02 && t < s.end - 0.02)
+                {
+                    // Inside a trimmed-out gap: jump to the next kept segment (or wrap).
+                    t = tl
+                        .trim_segments
+                        .iter()
+                        .find(|s| s.start > t)
+                        .map(|s| s.start)
+                        .unwrap_or(first_start);
+                }
+            }
+            t
+        };
         player.play_from(start_t);
         self.timeline_state.update(cx, |tl, cx| {
+            tl.current_time = start_t;
             tl.is_playing = true;
             cx.notify();
         });
@@ -989,9 +1193,16 @@ impl CompressoApp {
                     let mut jump_to: Option<f64> = None;
                     let mut stop_eof = false;
                     let mut end_reached = false;
+                    let trim_active = app.compression_output.is_none()
+                        && !app.video_show_original
+                        && app.video_config.enable_trim;
                     tl_ent.update(cx, |tl, cx| {
                         // Skip trimmed-out regions during playback when trim is enabled
-                        if tl.show_trim_track && tl.is_trimmed() && !tl.trim_segments.is_empty() {
+                        // and Show edits is ON (never on the already-trimmed output video).
+                        if (tl.show_trim_track || trim_active)
+                            && tl.is_trimmed()
+                            && !tl.trim_segments.is_empty()
+                        {
                             let in_seg = tl
                                 .trim_segments
                                 .iter()
@@ -1014,9 +1225,12 @@ impl CompressoApp {
                         }
                         // Reached the end on the wall clock (the video
                         // stream may have EOF'd earlier, e.g. an audio
-                        // tail beyond the last video frame): pause here
-                        // instead of the engine slamming the clock.
-                        if tl.current_time >= tl.duration - 0.01 {
+                        // tail beyond the last video frame): wait until
+                        // the audio stream finishes draining its channel
+                        // and CoreAudio buffer before pausing, otherwise
+                        // `pause()` kills CoreAudio and cuts off the
+                        // final 0.5–1.5s of sound.
+                        if tl.current_time >= tl.duration - 0.01 && player_poll.is_audio_done() {
                             end_reached = true;
                             tl.is_playing = false;
                         }
@@ -1088,8 +1302,63 @@ impl CompressoApp {
             self.reconfigure_to_source(cx);
             return;
         }
+        // Trim editor Undo / Redo (⌘Z / ⌘⇧Z or Ctrl+Z / Ctrl+Shift+Z).
+        if self.trim_edit_mode
+            && ks.key == "z"
+            && (ks.modifiers.platform || ks.modifiers.control)
+            && !ks.modifiers.alt
+        {
+            let is_redo = ks.modifiers.shift;
+            self.timeline_state.update(cx, |tl, cx| {
+                if is_redo {
+                    tl.redo();
+                } else {
+                    tl.undo();
+                }
+                cx.notify();
+            });
+            return;
+        }
         if ks.modifiers.control || ks.modifiers.platform || ks.modifiers.alt {
             return;
+        }
+        if self.trim_edit_mode && !ev.is_held {
+            match ks.key.as_str() {
+                "s" => {
+                    self.timeline_state.update(cx, |tl, cx| {
+                        let t = tl.current_time;
+                        if tl.split_trim_at(t) {
+                            cx.notify();
+                        }
+                    });
+                    return;
+                }
+                "i" => {
+                    self.timeline_state.update(cx, |tl, cx| {
+                        if tl.set_in_point_at_playhead() {
+                            cx.notify();
+                        }
+                    });
+                    return;
+                }
+                "o" => {
+                    self.timeline_state.update(cx, |tl, cx| {
+                        if tl.set_out_point_at_playhead() {
+                            cx.notify();
+                        }
+                    });
+                    return;
+                }
+                "backspace" | "delete" => {
+                    self.timeline_state.update(cx, |tl, cx| {
+                        if tl.delete_selected() {
+                            cx.notify();
+                        }
+                    });
+                    return;
+                }
+                _ => {}
+            }
         }
         match ks.key.as_str() {
             "space" => {
@@ -1472,11 +1741,23 @@ impl CompressoApp {
 
     /// Enter the transform editor: pause playback, extract a still
     /// frame at the current position, and render the transformed
-    /// preview (rotate/flip/straighten via FFmpeg, mirroring the
-    /// engine's filter order; the crop stays an overlay).
+    /// Enter Video Transform edit mode: pauses playback, extracts a crisp still
+    /// at the current playhead once, decodes it into our in-memory BGRA preview
+    /// buffers, and warps all subsequent Straighten / Rotate / Flip / Zoom edits
+    /// in real time with zero FFmpeg spawns and zero black flash.
     pub fn enter_transform_edit(&mut self, cx: &mut Context<Self>) {
         self.set_video_playing(false, cx);
+        if self.trim_edit_mode {
+            self.exit_trim_edit(cx);
+        }
+        self.watermark_edit_mode = false;
+        self.watermark_drag = None;
         self.transform_edit_mode = true;
+        self.img_tf_zoom = 1.0;
+        self.img_tf_pan = (0.0, 0.0);
+        self.img_tf_anim_rotate = self.video_config.rotate_deg as f32;
+        self.img_tf_anim_flip_x = if self.video_config.flip_h { -1.0 } else { 1.0 };
+        self.img_tf_anim_flip_y = if self.video_config.flip_v { -1.0 } else { 1.0 };
         if self.video_config.crop.is_none() {
             self.video_config.crop = Some(video_ui_config::CropFractions::full());
         }
@@ -1484,6 +1765,20 @@ impl CompressoApp {
             cx.notify();
             return;
         };
+        // Clear any stale decoded/rendered transform buffers from a prior media
+        // so the Transform editor never flashes the previous video's frame.
+        let still_matches_media = self
+            .transform_still_path
+            .as_ref()
+            .and_then(|p| p.file_name())
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n.contains(&media.id));
+        if !still_matches_media {
+            self.img_decoded = None;
+            self.img_tf_render = None;
+            self.img_edited_render = None;
+            self.transform_still_path = None;
+        }
         let dur = media.duration_secs.unwrap_or(0.0);
         let t = self
             .timeline_state
@@ -1491,21 +1786,25 @@ impl CompressoApp {
             .current_time
             .clamp(0.0, (dur - 0.05).max(0.0));
         let Ok(ffmpeg_path) = crate::core::tool_bundle::resolve_tool_path("ffmpeg") else {
-            // Fall back to the probed thumbnail as the still.
-            self.transform_still_path = media.thumbnail_path.clone();
-            self.render_transform_preview(cx);
+            if let Some(thumb) = media.thumbnail_path.clone() {
+                self.transform_still_path = Some(thumb.clone());
+                self.spawn_decode_video_transform_still(thumb, media.path.clone(), cx);
+            }
             cx.notify();
             return;
         };
         let cache = crate::core::paths::app_cache_dir()
             .map(|d| d.join("transform-preview"))
             .unwrap_or_else(|| PathBuf::from("."));
-        let out_path = cache.join(format!("still-{}.jpg", media.id));
+        self.transform_render_gen = self.transform_render_gen.wrapping_add(1);
+        let still_gen = self.transform_render_gen;
+        let out_path = cache.join(format!("still-{}-{still_gen}.jpg", media.id));
         let src_path = media.path.clone();
+        let expected_path = media.path.clone();
         let bg = cx.background_executor().clone();
         cx.spawn(async move |this, cx| {
             let out_bg = out_path.clone();
-            let ok = bg
+            let decoded = bg
                 .spawn(async move {
                     let _ = std::fs::create_dir_all(out_bg.parent().unwrap_or(&out_bg));
                     let mut cmd = std::process::Command::new(&ffmpeg_path);
@@ -1518,87 +1817,317 @@ impl CompressoApp {
                     cmd.stdin(std::process::Stdio::null())
                         .stdout(std::process::Stdio::null())
                         .stderr(std::process::Stdio::null());
-                    matches!(cmd.status(), Ok(s) if s.success()) && out_bg.exists()
+                    if matches!(cmd.status(), Ok(s) if s.success()) && out_bg.exists() {
+                        image_transform::load_decoded_preview(&out_bg)
+                    } else {
+                        None
+                    }
                 })
                 .await;
             let _ = this.update(cx, |app, cx| {
-                if ok && app.transform_edit_mode && app.video_config.enable_transform {
-                    app.transform_still_path = Some(out_path);
-                    app.render_transform_preview(cx);
+                let same = app
+                    .active_single_media()
+                    .map(|m| m.path == expected_path)
+                    .unwrap_or(false);
+                if same {
+                    if let Some(d) = decoded {
+                        app.transform_still_path = Some(out_path);
+                        app.img_decoded = Some(d);
+                        app.render_transform_preview(cx);
+                    }
+                    cx.notify();
                 }
-                cx.notify();
             });
         })
         .detach();
         cx.notify();
     }
 
+    fn spawn_decode_video_transform_still(
+        &mut self,
+        still_path: PathBuf,
+        expected_path: PathBuf,
+        cx: &mut Context<Self>,
+    ) {
+        let bg = cx.background_executor().clone();
+        cx.spawn(async move |this, cx| {
+            let decoded = bg
+                .spawn(async move { image_transform::load_decoded_preview(&still_path) })
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                let same = app
+                    .active_single_media()
+                    .map(|m| m.path == expected_path)
+                    .unwrap_or(false);
+                if same {
+                    if let Some(d) = decoded {
+                        app.img_decoded = Some(d);
+                        app.render_transform_preview(cx);
+                        cx.notify();
+                    }
+                }
+            });
+        })
+        .detach();
+    }
+
     pub fn exit_transform_edit(&mut self, cx: &mut Context<Self>) {
         self.transform_edit_mode = false;
+        self.trim_edit_mode = false;
+        self.trim_show_transform = true;
         self.crop_drag = None;
+        self.img_tf_zoom = 1.0;
+        self.img_tf_pan = (0.0, 0.0);
+        match self.active_single_media().map(|m| m.kind) {
+            Some(MediaKind::Image) => {
+                self.image_show_original = false;
+                self.refresh_image_edited_preview(cx);
+            }
+            Some(MediaKind::Video) => {
+                self.video_show_original = false;
+                self.refresh_video_edited_preview(cx);
+                self.sync_video_player_transform();
+            }
+            _ => {}
+        }
         cx.notify();
     }
 
-    /// Re-render the transformed still (rotate/flip/straighten) after
-    /// a control change. Coalesces rapid drags (at most 1 FFmpeg render in
-    /// flight, displaying each completed frame immediately and chaining one
-    /// follow-up render if the slider moved while it ran).
-    pub fn render_transform_preview(&mut self, cx: &mut Context<Self>) {
-        let Some(still) = self.transform_still_path.clone() else {
+    /// Sync the live `VideoPlayerEngine` transform filter with `video_config`
+    /// and `video_show_original` so `Show edits` plays the cropped/rotated/
+    /// flipped/straightened video live inside the exact transformed area.
+    pub(crate) fn sync_video_player_transform(&self) {
+        let Some(ref player) = self.video_player else {
             return;
         };
-        if self.transform_render_in_flight {
-            self.transform_render_dirty = true;
+        let show_tf = if self.trim_edit_mode {
+            self.trim_show_transform
+        } else {
+            !self.video_show_original
+        };
+        let active = self.compression_output.is_none()
+            && self.video_config.enable_transform
+            && self.video_config.has_transform()
+            && show_tf;
+        if !active {
+            let orig_seed = self.img_decoded.as_ref().map(|d| d.full_render.clone());
+            player.set_transform(None, orig_seed);
             return;
         }
-        self.transform_render_in_flight = true;
-        self.transform_render_dirty = false;
-        self.transform_render_gen = self.transform_render_gen.wrapping_add(1);
-        let gen = self.transform_render_gen;
-        let filters = self.video_config.preview_filters();
-        let cache = still
-            .parent()
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from("."));
-        let out_path = cache.join(format!("render-{gen}.jpg"));
-        let Ok(ffmpeg_path) = crate::core::tool_bundle::resolve_tool_path("ffmpeg") else {
-            self.transform_render_in_flight = false;
-            self.transform_render_path = Some(still);
+        let Some(src) = self.source_dims() else {
+            player.set_transform(None, None);
             return;
         };
+        let mut filters = self.video_config.preview_filters();
+        let (target_w, target_h) = if let Some(cp) = self.video_config.crop_pixels(src) {
+            let cw = (cp.width.round() as u32).max(2);
+            let ch = (cp.height.round() as u32).max(2);
+            let cx = cp.left.round().max(0.0) as u32;
+            let cy = cp.top.round().max(0.0) as u32;
+            filters.push(format!("crop={cw}:{ch}:{cx}:{cy}"));
+            (cw, ch)
+        } else {
+            let (dw, dh) = self.video_config.displayed_frame_dimensions(src);
+            ((dw.round() as u32).max(2), (dh.round() as u32).max(2))
+        };
+        let (out_w, out_h) =
+            crate::core::video_player::compute_preview_dimensions(target_w, target_h, 1280);
+        player.set_transform(
+            Some(crate::core::video_player::PreviewTransform {
+                vf_prefix: filters.join(","),
+                out_w,
+                out_h,
+            }),
+            self.img_edited_render.clone(),
+        );
+    }
+
+    pub(crate) fn refresh_video_edited_preview(&mut self, cx: &mut Context<Self>) {
+        let Some(ref decoded) = self.img_decoded else {
+            return;
+        };
+        let params = image_transform::TransformWarpParams {
+            rotate_deg: self.video_config.rotate_deg as f32,
+            flip_x: if self.video_config.flip_h { -1.0 } else { 1.0 },
+            flip_y: if self.video_config.flip_v { -1.0 } else { 1.0 },
+            straighten_deg: self.video_config.straighten as f32,
+            crop: self.video_config.crop,
+            bilinear: false,
+        };
+        self.img_edited_render = Some(image_transform::warp_bgra_to_render(
+            &decoded.work_bgra,
+            params,
+        ));
+        self.schedule_video_transform_settle(cx);
+    }
+
+    /// Real-time in-memory BGRA warp for Video Transform (Straighten / Rotate / Flip):
+    /// synchronous RenderImage on every tick (zero FFmpeg, zero black flash),
+    /// followed by a crisp 1200px bilinear settle render 80ms later.
+    pub fn render_transform_preview(&mut self, cx: &mut Context<Self>) {
+        let Some(ref decoded) = self.img_decoded else {
+            return;
+        };
+        let params = image_transform::TransformWarpParams {
+            rotate_deg: self.img_tf_anim_rotate,
+            flip_x: self.img_tf_anim_flip_x,
+            flip_y: self.img_tf_anim_flip_y,
+            straighten_deg: self.video_config.straighten as f32,
+            crop: None,
+            bilinear: false,
+        };
+        self.img_tf_render = Some(image_transform::warp_bgra_to_render(
+            &decoded.work_bgra,
+            params,
+        ));
+        self.schedule_video_transform_settle(cx);
+    }
+
+    fn schedule_video_transform_settle(&mut self, cx: &mut Context<Self>) {
+        self.img_tf_settle_gen = self.img_tf_settle_gen.wrapping_add(1);
+        let gen = self.img_tf_settle_gen;
+        let Some(full_bgra) = self.img_decoded.as_ref().map(|d| d.full_bgra.clone()) else {
+            return;
+        };
+        let target_rot = self.video_config.rotate_deg as f32;
+        let target_fx = if self.video_config.flip_h { -1.0 } else { 1.0 };
+        let target_fy = if self.video_config.flip_v { -1.0 } else { 1.0 };
+        let straighten = self.video_config.straighten as f32;
+        let crop = self.video_config.crop;
         let bg = cx.background_executor().clone();
         cx.spawn(async move |this, cx| {
-            let out_bg = out_path.clone();
-            let still_bg = still.clone();
-            let ok = bg
+            cx.background_executor()
+                .timer(Duration::from_millis(80))
+                .await;
+            let still_current = this
+                .update(cx, |app, _cx| app.img_tf_settle_gen == gen)
+                .unwrap_or(false);
+            if !still_current {
+                return;
+            }
+            let (tf_img, edited_img) = bg
                 .spawn(async move {
-                    let mut cmd = std::process::Command::new(&ffmpeg_path);
-                    cmd.arg("-hide_banner")
-                        .arg("-loglevel")
-                        .arg("error")
-                        .arg("-i")
-                        .arg(&still_bg);
-                    if !filters.is_empty() {
-                        cmd.arg("-vf").arg(filters.join(","));
-                    }
-                    cmd.args(["-frames:v", "1", "-q:v", "3", "-y"]).arg(&out_bg);
-                    cmd.stdin(std::process::Stdio::null())
-                        .stdout(std::process::Stdio::null())
-                        .stderr(std::process::Stdio::null());
-                    matches!(cmd.status(), Ok(s) if s.success()) && out_bg.exists()
+                    let tf = image_transform::warp_bgra_to_render(
+                        &full_bgra,
+                        image_transform::TransformWarpParams {
+                            rotate_deg: target_rot,
+                            flip_x: target_fx,
+                            flip_y: target_fy,
+                            straighten_deg: straighten,
+                            crop: None,
+                            bilinear: true,
+                        },
+                    );
+                    let edited = image_transform::warp_bgra_to_render(
+                        &full_bgra,
+                        image_transform::TransformWarpParams {
+                            rotate_deg: target_rot,
+                            flip_x: target_fx,
+                            flip_y: target_fy,
+                            straighten_deg: straighten,
+                            crop,
+                            bilinear: true,
+                        },
+                    );
+                    (tf, edited)
                 })
                 .await;
             let _ = this.update(cx, |app, cx| {
-                app.transform_render_in_flight = false;
-                if ok && app.transform_edit_mode {
-                    app.transform_render_path = Some(out_path);
+                if app.img_tf_settle_gen == gen {
+                    app.img_tf_render = Some(tf_img);
+                    app.img_edited_render = Some(edited_img);
                     cx.notify();
                 }
-                if app.transform_render_dirty && app.transform_edit_mode {
-                    app.transform_render_dirty = false;
-                    app.render_transform_preview(cx);
-                }
             });
+        })
+        .detach();
+    }
+
+    /// Smoothly critically-damped spring animation for Video Rotate 90° and Flip H/V.
+    pub(crate) fn animate_video_transform_spring(
+        &mut self,
+        target_rot_delta: f32,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(work_bgra) = self.img_decoded.as_ref().map(|d| d.work_bgra.clone()) else {
+            return;
+        };
+        self.img_tf_anim_gen = self.img_tf_anim_gen.wrapping_add(1);
+        let gen = self.img_tf_anim_gen;
+        let target_rot = self.img_tf_anim_rotate + target_rot_delta;
+        let target_fx = if self.video_config.flip_h { -1.0 } else { 1.0 };
+        let target_fy = if self.video_config.flip_v { -1.0 } else { 1.0 };
+        let start_rot = self.img_tf_anim_rotate;
+        let start_fx = self.img_tf_anim_flip_x;
+        let start_fy = self.img_tf_anim_flip_y;
+
+        cx.spawn(async move |this, cx| {
+            let spring_cfg = crate::ui::motion::SPRING_SNAPPY;
+            let mut s_rot = gpui_kit::SpringState {
+                position: start_rot,
+                velocity: 0.0,
+            };
+            let mut s_fx = gpui_kit::SpringState {
+                position: start_fx,
+                velocity: 0.0,
+            };
+            let mut s_fy = gpui_kit::SpringState {
+                position: start_fy,
+                velocity: 0.0,
+            };
+            let mut last = std::time::Instant::now();
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(8))
+                    .await;
+                let now = std::time::Instant::now();
+                let dt = now.duration_since(last).as_secs_f32().clamp(0.001, 0.05);
+                last = now;
+                s_rot = spring_cfg.step(s_rot, target_rot, dt);
+                s_fx = spring_cfg.step(s_fx, target_fx, dt);
+                s_fy = spring_cfg.step(s_fy, target_fy, dt);
+                let done = spring_cfg.is_settled(s_rot, target_rot, 0.15)
+                    && spring_cfg.is_settled(s_fx, target_fx, 0.004)
+                    && spring_cfg.is_settled(s_fy, target_fy, 0.004);
+                let cur_rot = if done { target_rot } else { s_rot.position };
+                let cur_fx = if done { target_fx } else { s_fx.position };
+                let cur_fy = if done { target_fy } else { s_fy.position };
+
+                let alive = this
+                    .update(cx, |app, cx| {
+                        if app.img_tf_anim_gen != gen {
+                            return false;
+                        }
+                        app.img_tf_anim_rotate = if done {
+                            app.video_config.rotate_deg as f32
+                        } else {
+                            cur_rot
+                        };
+                        app.img_tf_anim_flip_x = cur_fx;
+                        app.img_tf_anim_flip_y = cur_fy;
+                        let rendered = image_transform::warp_bgra_to_render(
+                            &work_bgra,
+                            image_transform::TransformWarpParams {
+                                rotate_deg: cur_rot,
+                                flip_x: cur_fx,
+                                flip_y: cur_fy,
+                                straighten_deg: app.video_config.straighten as f32,
+                                crop: None,
+                                bilinear: false,
+                            },
+                        );
+                        app.img_tf_render = Some(rendered);
+                        if done {
+                            app.schedule_video_transform_settle(cx);
+                        }
+                        cx.notify();
+                        true
+                    })
+                    .unwrap_or(false);
+                if done || !alive {
+                    break;
+                }
+            }
         })
         .detach();
     }
@@ -1870,6 +2399,11 @@ impl CompressoApp {
             if let Some(src) = self.source_dims() {
                 self.sync_active_crop_dimensions(src);
             }
+            match self.active_single_media().map(|m| m.kind) {
+                Some(MediaKind::Image) => self.refresh_image_edited_preview(cx),
+                Some(MediaKind::Video) => self.refresh_video_edited_preview(cx),
+                _ => {}
+            }
             cx.notify();
         }
     }
@@ -2035,7 +2569,54 @@ impl CompressoApp {
         .detach();
     }
 
+    pub fn enter_trim_edit(&mut self, cx: &mut Context<Self>) {
+        if self.transform_edit_mode {
+            self.exit_transform_edit(cx);
+        }
+        self.watermark_edit_mode = false;
+        self.watermark_drag = None;
+        self.trim_edit_mode = true;
+        self.trim_show_transform = true;
+        self.video_config.enable_trim = true;
+        let max_dur = self
+            .active_single_media()
+            .and_then(|m| m.duration_secs)
+            .unwrap_or(60.0)
+            .max(1.0);
+        if self.video_config.trim_end_secs <= 0.0 {
+            self.video_config.trim_end_secs = max_dur;
+        }
+        self.timeline_state.update(cx, |tl, cx| {
+            tl.show_trim_track = true;
+            cx.notify();
+        });
+        self.sync_video_player_transform();
+        cx.notify();
+    }
+
+    pub fn exit_trim_edit(&mut self, cx: &mut Context<Self>) {
+        self.trim_edit_mode = false;
+        self.trim_show_transform = true;
+        self.timeline_state.update(cx, |tl, cx| {
+            tl.show_trim_track = false;
+            cx.notify();
+        });
+        self.sync_video_player_transform();
+        cx.notify();
+    }
+
     pub fn start_video_compression(&mut self, cx: &mut Context<Self>) {
+        // Exit any open editor overlays (Transform, Trim, Watermark) without toggling
+        // off the underlying enabled settings.
+        if self.transform_edit_mode {
+            self.exit_transform_edit(cx);
+        }
+        if self.trim_edit_mode {
+            self.exit_trim_edit(cx);
+        }
+        self.watermark_edit_mode = false;
+        self.watermark_drag = None;
+
         if let Some(ref player) = self.video_player {
             player.stop();
         }
@@ -2060,6 +2641,8 @@ impl CompressoApp {
         self.display_progress = 0.0;
         self.compression_output = None;
         self.output_dims = None;
+        self.output_duration_secs = None;
+        self.output_fps = None;
         self.cancel_confirm_pending = false;
         self.is_cancelling = false;
         self.cancel_confirm_gen = self.cancel_confirm_gen.wrapping_add(1);
@@ -2116,7 +2699,9 @@ impl CompressoApp {
                     if !still_active {
                         break;
                     }
-                    let out_path = frames_dir.join(format!("f{idx}.jpg"));
+                    // Include comp_generation in filename so GPUI's PathBuf
+                    // image cache never serves a frame from a previous video.
+                    let out_path = frames_dir.join(format!("g{comp_gen}-f{idx}.jpg"));
                     let ff = ffmpeg_path.clone();
                     let src = src_path.clone();
                     let out_bg = out_path.clone();
@@ -2133,6 +2718,8 @@ impl CompressoApp {
                             ])
                             .arg(&src)
                             .args([
+                                "-map",
+                                "0:V:0",
                                 "-frames:v",
                                 "1",
                                 "-vf",
@@ -2209,18 +2796,6 @@ impl CompressoApp {
         })
         .detach();
 
-        // Effective output duration (trim/speed aware) for turning
-        // batch progress events (encoded duration) into a fraction.
-        let eff_dur_ms = {
-            let mut d = media.duration_secs.unwrap_or(0.0);
-            if cfg.enable_trim && cfg.trim_end_secs > cfg.trim_start_secs {
-                d = cfg.trim_end_secs - cfg.trim_start_secs;
-            }
-            if cfg.enable_speed && cfg.speed > 0.0 {
-                d /= cfg.speed.clamp(0.25, 4.0);
-            }
-            (d * 1000.0).max(1.0)
-        };
         let prog_write = progress_bits.clone();
         cx.spawn(async move |this, cx| {
             let media_bg = media.clone();
@@ -2233,6 +2808,12 @@ impl CompressoApp {
             let app_handle = crate::core::host::AppHandle::new();
             let domain_cfg = cfg_bg.to_domain_config(&media_bg, &domain_bg);
             let out_ext = domain_cfg.convert_to_extension.clone();
+            // Effective output duration (trim segments + speed + 2-pass GIF aware)
+            // for turning batch progress events (encoded duration) into a fraction.
+            let eff_dur_ms = cfg_bg.progress_duration_ms(
+                media_bg.duration_secs.unwrap_or(0.0),
+                &out_ext,
+            );
             // Forward batch progress events into the existing
             // poll/ease loop (progress_bits). Subscribed before the
             // encode starts so no early progress is missed.
@@ -2302,11 +2883,35 @@ impl CompressoApp {
                                         let size = std::fs::metadata(&result.file_path)
                                             .map(|m| m.len())
                                             .unwrap_or(0);
+                                        let clips: Vec<crate::core::video_compress::ClipOutput> = result
+                                            .clips
+                                            .iter()
+                                            .enumerate()
+                                            .map(|(i, c)| crate::core::video_compress::ClipOutput {
+                                                index: (i + 1) as u32,
+                                                temp_path: PathBuf::from(&c.file_path),
+                                                output_size_bytes: std::fs::metadata(&c.file_path)
+                                                    .map(|m| m.len())
+                                                    .unwrap_or(0),
+                                                duration_secs: (c.end_seconds - c.start_seconds).max(0.0),
+                                                saved_path: None,
+                                            })
+                                            .collect();
+                                        let total_out_size = if !clips.is_empty() {
+                                            clips.iter().map(|c| c.output_size_bytes).sum()
+                                        } else {
+                                            size
+                                        };
+                                        let missed_ts = cfg2.mode == "targetSize"
+                                            && total_out_size
+                                                > (cfg2.target_size_mb * 1_000_000.0) as u64;
                                         Ok(CompressionOutput {
                                             temp_path: PathBuf::from(&result.file_path),
-                                            output_size_bytes: size,
+                                            output_size_bytes: total_out_size,
                                             extension: out_ext.clone(),
                                             saved_path: None,
+                                            clips,
+                                            target_size_not_reached: missed_ts,
                                         })
                                     }
                                     Some(_) => {
@@ -2356,9 +2961,24 @@ impl CompressoApp {
                                     &domain.output_file_name_template,
                                     &cfg.preset_name,
                                 );
-                                let dest = available_output_path(&dir, &stem, &out.extension);
-                                if move_output_file(&out.temp_path, &dest).is_ok() {
-                                    out.saved_path = Some(dest);
+                                if !out.clips.is_empty() {
+                                    let mut first_saved = None;
+                                    for clip in &mut out.clips {
+                                        let clip_stem = format!("{stem} - Clip {}", clip.index);
+                                        let dest = available_output_path(&dir, &clip_stem, &out.extension);
+                                        if move_output_file(&clip.temp_path, &dest).is_ok() {
+                                            if first_saved.is_none() {
+                                                first_saved = Some(dest.clone());
+                                            }
+                                            clip.saved_path = Some(dest);
+                                        }
+                                    }
+                                    out.saved_path = first_saved;
+                                } else {
+                                    let dest = available_output_path(&dir, &stem, &out.extension);
+                                    if move_output_file(&out.temp_path, &dest).is_ok() {
+                                        out.saved_path = Some(dest);
+                                    }
                                 }
                             }
                         }
@@ -2448,21 +3068,40 @@ impl CompressoApp {
                                         if let Ok(p) = &probed {
                                             let w = p.width.unwrap_or(1280);
                                             let h = p.height.unwrap_or(720);
-                                            app.output_dims = Some((w, h));
+                                            let out_dur = p.duration_secs.unwrap_or(0.1).max(0.1);
+                                            app.output_dims = p.width.zip(p.height);
+                                            app.output_duration_secs = p.duration_secs;
+                                            app.output_fps = p.fps;
                                             app.video_player = Some(if p.kind == MediaKind::Audio {
                                                 VideoPlayerEngine::audio_only(
                                                     out_path.clone(),
-                                                    p.duration_secs.unwrap_or(0.1),
+                                                    out_dur,
                                                 )
                                             } else {
                                                 VideoPlayerEngine::new(
                                                     out_path.clone(),
                                                     w,
                                                     h,
-                                                    p.duration_secs.unwrap_or(0.1),
+                                                    out_dur,
                                                     p.fps.unwrap_or(30.0),
                                                     p.audio_codec.is_some(),
                                                 )
+                                            });
+                                            // Reset the timeline & waveform cleanly to the finished
+                                            // output video (fresh duration, no old trim segments or
+                                            // "Final:" badge from before compression).
+                                            app.reset_waveform_state();
+                                            let wf_stride =
+                                                crate::ui::timeline::model::waveform_chunk_secs(
+                                                    out_dur,
+                                                    p.size_bytes,
+                                                );
+                                            app.timeline_state.update(cx, |tl, cx| {
+                                                *tl = TimelineModel::new(out_dur);
+                                                tl.show_trim_track = false;
+                                                tl.has_audio = p.audio_codec.is_some();
+                                                tl.waveform_chunk_secs = wf_stride;
+                                                cx.notify();
                                             });
                                         }
                                         cx.notify();
@@ -2771,17 +3410,28 @@ impl CompressoApp {
             return;
         }
         self.is_loading_media = true;
+        self.is_appending_media = !self.media.is_empty();
+        self.total_loading_media_count = 0;
         self.is_dragging_files = false;
         cx.notify();
 
         let bg = cx.background_executor().clone();
         cx.spawn(async move |this, cx| {
-            let probed = bg
-                .spawn(async move {
-                    let collected = collect_media_paths(&paths);
-                    let mut results = Vec::with_capacity(collected.len());
-                    let mut animated_webp = false;
-                    for (path, rel) in collected {
+            let collected = bg
+                .spawn(async move { collect_media_paths(&paths) })
+                .await;
+            let collected_len = collected.len();
+            let _ = this.update(cx, |app, cx| {
+                app.total_loading_media_count = app.media.len() + collected_len;
+                cx.notify();
+            });
+
+            let mut loaded_count: usize = 0;
+            let mut animated_webp = false;
+
+            for (path, rel) in collected {
+                let probe_res = bg
+                    .spawn(async move {
                         let is_animated_webp = path
                             .extension()
                             .and_then(|e| e.to_str())
@@ -2791,20 +3441,53 @@ impl CompressoApp {
                                 &path.to_string_lossy(),
                             );
                         if is_animated_webp {
-                            animated_webp = true;
-                            continue;
+                            return (None, true);
                         }
-                        if let Ok(item) = probe_media(path, rel) {
-                            results.push(item);
-                        }
-                    }
-                    (results, animated_webp)
-                })
-                .await;
+                        (probe_media(path, rel).ok(), false)
+                    })
+                    .await;
 
-            let (probed, animated_webp) = probed;
+                if probe_res.1 {
+                    animated_webp = true;
+                    let _ = this.update(cx, |app, cx| {
+                        app.total_loading_media_count =
+                            app.total_loading_media_count.saturating_sub(1);
+                        cx.notify();
+                    });
+                    continue;
+                }
+                if let Some(item) = probe_res.0 {
+                    loaded_count += 1;
+                    let _ = this.update(cx, |app, cx| {
+                        if !app.media.iter().any(|m| m.path == item.path) {
+                            app.media.push(item);
+                            if app.media.len() > 1 {
+                                if let Some(ref prev) = app.video_player {
+                                    prev.stop();
+                                }
+                                app.video_player = None;
+                                app.source_player = None;
+                                app.batch.sync_items(&app.media);
+                            }
+                        } else {
+                            app.total_loading_media_count =
+                                app.total_loading_media_count.saturating_sub(1);
+                        }
+                        cx.notify();
+                    });
+                } else {
+                    let _ = this.update(cx, |app, cx| {
+                        app.total_loading_media_count =
+                            app.total_loading_media_count.saturating_sub(1);
+                        cx.notify();
+                    });
+                }
+            }
+
             let _ = this.update(cx, |app, cx| {
                 app.is_loading_media = false;
+                app.is_appending_media = false;
+                app.total_loading_media_count = 0;
                 if animated_webp {
                     crate::ui::toast::error(
                         cx,
@@ -2814,85 +3497,78 @@ impl CompressoApp {
                         ),
                     );
                 }
-                if probed.is_empty() && !animated_webp {
+                if loaded_count == 0 && !animated_webp {
                     crate::ui::toast::error(cx, t_or("media.invalidFiles", "No supported media files found"));
-                } else {
-                    for item in probed {
-                        if !app.media.iter().any(|m| m.path == item.path) {
-                            app.media.push(item);
-                        }
+                } else if app.media.len() > 1 {
+                    if let Some(ref prev) = app.video_player {
+                        prev.stop();
                     }
-                    if app.media.len() > 1 {
-                        if let Some(ref prev) = app.video_player {
-                            prev.stop();
-                        }
-                        app.video_player = None;
-                        app.source_player = None;
-                        app.batch.sync_items(&app.media);
-                    } else if let Some(first) = app.media.first().cloned() {
-                        let dur = first.duration_secs.unwrap_or(10.0).max(0.1);
-                        let trim_on = app.video_config.enable_trim;
-                        if let Some(ref prev) = app.video_player {
-                            prev.stop();
-                        }
-                        app.output_dims = None;
-                        app.comp_generation = app.comp_generation.wrapping_add(1);
-                        app.comp_frames.clear();
-                        app.comp_frame_times.clear();
-                        if first.kind == MediaKind::Video {
-                            let engine = VideoPlayerEngine::new(
-                                first.path.clone(),
-                                first.width.unwrap_or(1280),
-                                first.height.unwrap_or(720),
-                                dur,
-                                first.fps.unwrap_or(30.0),
-                                first.audio_codec.is_some(),
-                            );
-                            app.source_player = Some(engine.clone());
-                            app.video_player = Some(engine);
-                            // Poll for the initial frame-0 decode (started
-                            // inside the engine) so the player swaps the
-                            // 480px poster for the sharp preview frame
-                            // without needing playback or interaction.
-                            app.seek_video(0.0, cx);
-                        } else if first.kind == MediaKind::Audio {
-                            let engine = VideoPlayerEngine::audio_only(
-                                first.path.clone(),
-                                dur,
-                            );
-                            app.source_player = Some(engine.clone());
-                            app.video_player = Some(engine);
-                        } else {
-                            app.source_player = None;
-                            app.video_player = None;
-                        }
-                        let wf_stride = crate::ui::timeline::model::waveform_chunk_secs(
+                    app.video_player = None;
+                    app.source_player = None;
+                    app.batch.sync_items(&app.media);
+                } else if let Some(first) = app.media.first().cloned() {
+                    let dur = first.duration_secs.unwrap_or(10.0).max(0.1);
+                    let trim_on = app.video_config.enable_trim;
+                    if let Some(ref prev) = app.video_player {
+                        prev.stop();
+                    }
+                    app.output_dims = None;
+                    app.output_duration_secs = None;
+                    app.output_fps = None;
+                    app.comp_generation = app.comp_generation.wrapping_add(1);
+                    app.comp_frames.clear();
+                    app.comp_frame_times.clear();
+                    if first.kind == MediaKind::Video {
+                        let engine = VideoPlayerEngine::new(
+                            first.path.clone(),
+                            first.width.unwrap_or(1280),
+                            first.height.unwrap_or(720),
                             dur,
-                            first.size_bytes,
+                            first.fps.unwrap_or(30.0),
+                            first.audio_codec.is_some(),
                         );
-                        app.timeline_state.update(cx, |tl, cx| {
-                            *tl = TimelineModel::new(dur);
-                            tl.show_trim_track = trim_on;
-                            tl.has_audio = first.audio_codec.is_some();
-                            tl.waveform_chunk_secs = wf_stride;
-                            cx.notify();
-                        });
-                        app.reset_info_state();
-                        app.reset_waveform_state();
-                        app.preset_snapshot = Some(app.cfg_snapshot());
-                        if let Some(done) = on_done {
-                            done(app, cx);
-                        }
-                        if first.kind == MediaKind::Image {
-                            app.reset_image_for_media(&first, cx);
-                        }
-                        // Kick off lazy waveform loading for the visible
-                        // range; further chunks fetch as the view pages
-                        // or playback advances (observe-hook sync).
-                        app.sync_waveform_chunks(cx);
+                        app.source_player = Some(engine.clone());
+                        app.video_player = Some(engine);
+                        // Poll for the initial frame-0 decode (started
+                        // inside the engine) so the player swaps the
+                        // 480px poster for the sharp preview frame
+                        // without needing playback or interaction.
+                        app.seek_video(0.0, cx);
+                    } else if first.kind == MediaKind::Audio {
+                        let engine = VideoPlayerEngine::audio_only(
+                            first.path.clone(),
+                            dur,
+                        );
+                        app.source_player = Some(engine.clone());
+                        app.video_player = Some(engine);
+                    } else {
+                        app.source_player = None;
+                        app.video_player = None;
                     }
-                    // No "Loaded N media files" toast: the loaded media
-                    // itself appears immediately (video screen / grid).
+                    let wf_stride = crate::ui::timeline::model::waveform_chunk_secs(
+                        dur,
+                        first.size_bytes,
+                    );
+                    app.timeline_state.update(cx, |tl, cx| {
+                        *tl = TimelineModel::new(dur);
+                        tl.show_trim_track = trim_on;
+                        tl.has_audio = first.audio_codec.is_some();
+                        tl.waveform_chunk_secs = wf_stride;
+                        cx.notify();
+                    });
+                    app.reset_info_state();
+                    app.reset_waveform_state();
+                    app.preset_snapshot = Some(app.cfg_snapshot());
+                    if let Some(done) = on_done {
+                        done(app, cx);
+                    }
+                    if first.kind == MediaKind::Image {
+                        app.reset_image_for_media(&first, cx);
+                    }
+                    // Kick off lazy waveform loading for the visible
+                    // range; further chunks fetch as the view pages
+                    // or playback advances (observe-hook sync).
+                    app.sync_waveform_chunks(cx);
                 }
                 cx.notify();
             });
@@ -3312,52 +3988,10 @@ impl Render for CompressoApp {
                 window.activate_window();
             }
         }
-        // Enforce the window minimum (780x480, set via
-        // WindowOptions.window_min_size at creation): gpui-fast's
-        // live-resize path can bypass AppKit's contentMinSize, and
-        // programmatic frames ignore it, so clamp here on render.
-        // Windowed windows only (never fullscreen/maximized).
-        if matches!(
-            window.window_bounds(),
-            gpui_kit::WindowBounds::Windowed(_)
-        ) {
-            let vp = window.viewport_size();
-            let (vw, vh) = (f32::from(vp.width), f32::from(vp.height));
-            if (vw - self.last_viewport.0).abs() > 0.5
-                || (vh - self.last_viewport.1).abs() > 0.5
-            {
-                self.last_viewport = (vw, vh);
-                self.viewport_stable = 0;
-            } else {
-                self.viewport_stable = self.viewport_stable.saturating_add(1);
-            }
-            if vw < MIN_WINDOW_W - 0.5 || vh < MIN_WINDOW_H - 0.5 {
-                if self.viewport_stable >= 3 {
-                    window.resize(gpui_kit::size(
-                        gpui_kit::px(vw.max(MIN_WINDOW_W)),
-                        gpui_kit::px(vh.max(MIN_WINDOW_H)),
-                    ));
-                    self.viewport_stable = 0;
-                } else if !self.clamp_scheduled {
-                    // No further renders happen once a drag ends, so
-                    // schedule delayed rechecks: each wake re-renders
-                    // once, letting the stability counter reach the
-                    // threshold only after the size settles. One
-                    // outstanding timer at a time.
-                    self.clamp_scheduled = true;
-                    cx.spawn(async move |this, cx| {
-                        cx.background_executor()
-                            .timer(Duration::from_millis(50))
-                            .await;
-                        let _ = this.update(cx, |this, cx| {
-                            this.clamp_scheduled = false;
-                            cx.notify();
-                        });
-                    })
-                    .detach();
-                }
-            }
-        }
+        // Native window minimum size is enforced directly by AppKit via
+        // `WindowOptions.window_min_size` (`NSWindow.setContentMinSize:`),
+        // hard-blocking resizes below 900x540 without any post-hoc resize
+        // bounce or tiling-WM jitter.
         let (tinted_window, tint_opacity, theme_pref, has_new_version) = {
             let s = self.settings_state.read(cx);
             (s.tinted_window, s.tint_opacity, s.theme_pref, s.has_new_version)
@@ -3391,7 +4025,16 @@ impl Render for CompressoApp {
         let view_theme = cx.entity();
         let view_accent = cx.entity();
 
-        let main_content: AnyElement = if self.is_loading_media && self.media.is_empty() {
+        // Match Tauri's Root screen switch: show a centered spinner only until
+        // a fresh multi-file drop has at least 2 files (avoiding a 1-frame flash
+        // of single-media view); when appending to an existing selection, keep
+        // the current UI visible while the bottom progress bar streams files in.
+        let show_center_loading = self.is_loading_media
+            && (self.media.is_empty()
+                || (!self.is_appending_media
+                    && self.total_loading_media_count > 1
+                    && self.media.len() == 1));
+        let main_content: AnyElement = if show_center_loading {
             div()
                 .w_full()
                 .flex_1()
@@ -3496,7 +4139,10 @@ impl Render for CompressoApp {
             .on_action(cx.listener(|this, _: &CloseSettings, _w, cx| {
                 this.handle_escape(cx);
             }))
-            .on_action(cx.listener(|_this, _: &QuitApp, _w, cx| {
+            .on_action(cx.listener(|_this, _: &QuitApp, window, cx| {
+                let b = saved_bounds_from_window(window.window_bounds());
+                crate::bridge::store_last_bounds(b.clone());
+                let _ = crate::bridge::save_window_state(&b);
                 cx.quit();
             }))
             .on_drop(cx.listener(|this, paths: &ExternalPaths, _w, cx| {
@@ -3654,12 +4300,16 @@ pub fn run() {
                 MenuItem::action("Quit CompressO", QuitApp),
             ])]);
 
+            std::mem::forget(cx.on_window_closed(|_cx, _window_id| {
+                if let Some(b) = crate::bridge::last_bounds() {
+                    let _ = crate::bridge::save_window_state(&b);
+                }
+            }));
+
             let ui_prefs = crate::core::settings::load_ui_preferences();
             let mut window_options = WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                    point(px(160.0), px(80.0)),
-                    size(px(1000.0), px(760.0)),
-                ))),
+                window_bounds: Some(restored_window_bounds(cx)),
+                window_min_size: Some(size(px(MIN_WINDOW_W), px(MIN_WINDOW_H))),
                 window_background: if ui_prefs.tinted_window {
                     WindowBackgroundAppearance::Blurred
                 } else {
@@ -3698,6 +4348,74 @@ pub fn run() {
             })
             .detach_and_log_err(cx);
         });
+}
+
+fn saved_bounds_from_window(wb: WindowBounds) -> crate::bridge::SavedWindowBounds {
+    let (b, maximized, fullscreen) = match wb {
+        WindowBounds::Windowed(b) => (b, false, false),
+        WindowBounds::Maximized(b) => (b, true, false),
+        WindowBounds::Fullscreen(b) => (b, false, true),
+    };
+    crate::bridge::SavedWindowBounds {
+        x: f32::from(b.origin.x),
+        y: f32::from(b.origin.y),
+        w: f32::from(b.size.width),
+        h: f32::from(b.size.height),
+        maximized,
+        fullscreen,
+    }
+}
+
+fn restored_window_bounds(cx: &gpui_kit::App) -> WindowBounds {
+    let default_bounds = || {
+        WindowBounds::Windowed(Bounds::new(
+            point(px(160.0), px(80.0)),
+            size(px(1000.0), px(760.0)),
+        ))
+    };
+    let Some(saved) = crate::bridge::load_window_state() else {
+        return default_bounds();
+    };
+    let w = saved.w.max(MIN_WINDOW_W);
+    let h = saved.h.max(MIN_WINDOW_H);
+    let mut x = saved.x;
+    let mut y = saved.y;
+
+    // Ensure at least a 64x64 portion of the restored window is visible on a
+    // connected display (e.g. if an external monitor was disconnected).
+    let displays = cx.displays();
+    if !displays.is_empty() {
+        let visible_on_any = displays.iter().any(|d| {
+            let db = d.bounds();
+            let dx = f32::from(db.origin.x);
+            let dy = f32::from(db.origin.y);
+            let dw = f32::from(db.size.width);
+            let dh = f32::from(db.size.height);
+            let ix0 = x.max(dx);
+            let iy0 = y.max(dy);
+            let ix1 = (x + w).min(dx + dw);
+            let iy1 = (y + h).min(dy + dh);
+            (ix1 - ix0) >= 64.0 && (iy1 - iy0) >= 64.0
+        });
+        if !visible_on_any {
+            let db = displays[0].bounds();
+            let dx = f32::from(db.origin.x);
+            let dy = f32::from(db.origin.y);
+            let dw = f32::from(db.size.width);
+            let dh = f32::from(db.size.height);
+            x = (dx + (dw - w).max(0.0) * 0.5).max(dx);
+            y = (dy + (dh - h).max(0.0) * 0.5).max(dy);
+        }
+    }
+
+    let bounds = Bounds::new(point(px(x), px(y)), size(px(w), px(h)));
+    if saved.fullscreen {
+        WindowBounds::Fullscreen(bounds)
+    } else if saved.maximized {
+        WindowBounds::Maximized(bounds)
+    } else {
+        WindowBounds::Windowed(bounds)
+    }
 }
 
 
