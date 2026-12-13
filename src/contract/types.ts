@@ -73,6 +73,33 @@ export type SubtitleTrack = {
   title?: string | null
 }
 
+export type WatermarkDynamicMode =
+  | 'randomJump'
+  | 'bounce'
+  | 'cornerHop'
+  | 'pulse'
+
+export type StaticWatermarkSettings = {
+  /** Absolute path to a supported static image (png, jpg, jpeg, webp, svg, avif, jxl, heic, heif, bmp, tiff, tif) */
+  imagePath: string
+  x?: number
+  y?: number
+  width?: number
+  opacity?: number
+  saturation?: number
+}
+
+export type WatermarkSettings = StaticWatermarkSettings & {
+  /** Absolute path to a supported image (png, jpg, jpeg, webp, gif, svg, avif, jxl, heic, heif, bmp, tiff, tif) */
+  imagePath: string
+  isDynamic?: boolean
+  dynamicMode?: WatermarkDynamicMode
+  dynamicInterval?: number
+  dynamicSpeed?: number
+  dynamicSeed?: number
+  dynamicStartFromCenter?: boolean
+}
+
 export type SubtitlesSettings = {
   preserveExisting: boolean
   tracks: SubtitleTrack[]
@@ -112,7 +139,13 @@ export type ImageOutputFormat =
 
 export type AudioOutputFormat = 'mp3' | 'm4a' | 'wav' | 'flac' | 'ogg' | 'opus'
 
-export type DocumentOutputFormat = 'pdf'
+export type DocumentOutputFormat =
+  | 'pdf'
+  | 'png'
+  | 'jpg'
+  | 'jpeg'
+  | 'webp'
+  | 'avif'
 
 type ContractBase<M extends ContractMediaType, S> = {
   $schema?: string
@@ -170,6 +203,8 @@ export type VideoContract = ContractBase<
       hdr: Hdr
       /** One-shot only (single file or batch); rejected when saving a preset */
       thumbnail?: string | null
+      /** One-shot only (single file or batch); rejected when saving a preset */
+      watermark?: WatermarkSettings | null
     }
     audio: AudioSettings
     /** One-shot only (single file or batch); rejected when saving a preset */
@@ -201,6 +236,8 @@ export type ImageContract = ContractBase<
       resolution: Resolution
       transform: Transform
       hdr: Hdr
+      /** One-shot only (single file or batch); rejected when saving a preset */
+      watermark?: StaticWatermarkSettings | null
     }
     svg: {
       scale: number
@@ -247,11 +284,34 @@ export type DocumentContract = ContractBase<
       | { mode: 'lossless' }
       | { mode: 'targetSize'; targetSizeMB: number }
     stripMetadata: boolean
+    grayscale: boolean
+    stripAnnotations: boolean
+    stripBookmarks: boolean
+    stripThumbnails: boolean
     document: {
       imageDpi: number | null
     }
+    /** `set` is one-shot only (single file or batch); rejected when saving a preset */
+    metadata: DocumentMetadataSettings
+    /** One-shot only, for one PDF: page selection, order, rotation and splitting */
+    modify: DocumentModifySettings
   }
 >
+
+export type DocumentModifySettings = {
+  /** 1-based original pages to keep, in output order; omitted keeps every page */
+  pages?: number[]
+  /** Clockwise rotation per 1-based original page */
+  rotate?: Record<string, 90 | 180 | 270>
+  /** Save each page as its own PDF */
+  split?: boolean
+}
+
+export type DocumentMetadataSettings = {
+  set?: Partial<Record<DocumentMetadataKey, string | null>>
+}
+
+export type DocumentMetadataKey = 'title' | 'author' | 'subject' | 'keywords'
 
 export type DocumentPresetContract = DocumentContract
 

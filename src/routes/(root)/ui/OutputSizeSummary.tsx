@@ -1,16 +1,19 @@
 import { motion } from 'framer-motion'
-import { useMemo } from 'react'
+import { type ReactNode, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSnapshot } from 'valtio'
 
 import AnimatedNumber from '@/components/AnimatedNumber'
 import Icon from '@/components/Icon'
 import ImpactPop from '@/components/ImpactPop'
+import InfoTooltip from '@/components/InfoTooltip'
 import { formatBytes } from '@/utils/fs'
 import { appProxy } from '../-state'
 
 type OutputSizeSummaryProps = {
   mediaIndex: number
+  /** Shown in a warning icon beside the output size (e.g. why a target size was missed) */
+  sizeNote?: ReactNode
 }
 
 /** How long the result's numbers count (in seconds) before they land */
@@ -23,7 +26,7 @@ const formatPercentage = (value: number) => {
 }
 
 /** The original & output sizes, & how much smaller the output became */
-function OutputSizeSummary({ mediaIndex }: OutputSizeSummaryProps) {
+function OutputSizeSummary({ mediaIndex, sizeNote }: OutputSizeSummaryProps) {
   const { t } = useTranslation()
   const {
     state: { media },
@@ -63,19 +66,24 @@ function OutputSizeSummary({ mediaIndex }: OutputSizeSummaryProps) {
           />
         </motion.div>
         <p className="mx-2 text-xl font-bold text-primary sm:mx-4 sm:text-3xl">
-          <ImpactPop
-            trigger={outputSizeInBytes}
-            delay={RESULT_COUNT_SECONDS}
-            isDisabled={!isSmaller}
-          >
-            <AnimatedNumber
-              value={outputSizeInBytes ?? 0}
-              from={sizeInBytes ?? 0}
-              format={formatBytes}
-              duration={RESULT_COUNT_SECONDS}
-              isStatic={!isSmaller}
-            />
-          </ImpactPop>
+          <span className="inline-flex items-center gap-1">
+            <ImpactPop
+              trigger={outputSizeInBytes}
+              delay={RESULT_COUNT_SECONDS}
+              isDisabled={!isSmaller}
+            >
+              <AnimatedNumber
+                value={outputSizeInBytes ?? 0}
+                from={sizeInBytes ?? 0}
+                format={formatBytes}
+                duration={RESULT_COUNT_SECONDS}
+                isStatic={!isSmaller}
+              />
+            </ImpactPop>
+            {sizeNote ? (
+              <InfoTooltip variant="warning" content={sizeNote} />
+            ) : null}
+          </span>
         </p>
       </div>
       {isSmaller ? (

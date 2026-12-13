@@ -15,8 +15,11 @@ import {
   DEFAULT_DOCUMENT_CONTRACT,
   DEFAULT_IMAGE_CONTRACT,
   DEFAULT_VIDEO_CONTRACT,
+  DOCUMENT_IMAGE_OUTPUT_FORMATS,
+  DOCUMENT_METADATA_KEYS,
   DOCUMENT_OUTPUT_FORMATS,
   IMAGE_OUTPUT_FORMATS,
+  IMAGE_WATERMARK_EXTENSIONS,
   METADATA_TAG_KEYS,
   MONO_SOURCES,
   RESOLUTION_PRESETS,
@@ -27,6 +30,8 @@ import {
   VIDEO_CODEC_NAMES,
   VIDEO_CODEC_TO_INTERNAL,
   VIDEO_OUTPUT_FORMATS,
+  WATERMARK_DYNAMIC_MODES,
+  WATERMARK_EXTENSIONS,
 } from './spec'
 import {
   type AudioBitrateKbps,
@@ -39,6 +44,7 @@ import {
   type ContractValidationMode,
   type ContractValidationResult,
   type DocumentContract,
+  type DocumentModifySettings,
   type Hdr,
   type ImageContract,
   type MediaContract,
@@ -46,6 +52,7 @@ import {
   type MetadataTags,
   type OutputSettings,
   type Resolution,
+  type StaticWatermarkSettings,
   type SubtitlesSettings,
   type SubtitleTrack,
   type SvgTracingSettings,
@@ -53,6 +60,8 @@ import {
   type VideoClips,
   type VideoCompression,
   type VideoContract,
+  type WatermarkDynamicMode,
+  type WatermarkSettings,
 } from './types'
 
 type ValidateOptions = {
@@ -662,6 +671,256 @@ function validateSubtitles(
   return { preserveExisting, tracks }
 }
 
+function validateWatermark(
+  rawValue: unknown,
+  mode: ContractValidationMode,
+  basePath: string,
+  errors: ContractValidationIssue[],
+  supportsDynamic?: true,
+): WatermarkSettings | null
+function validateWatermark(
+  rawValue: unknown,
+  mode: ContractValidationMode,
+  basePath: string,
+  errors: ContractValidationIssue[],
+  supportsDynamic: false,
+): StaticWatermarkSettings | null
+function validateWatermark(
+  rawValue: unknown,
+  mode: ContractValidationMode,
+  basePath: string,
+  errors: ContractValidationIssue[],
+  supportsDynamic = true,
+): WatermarkSettings | StaticWatermarkSettings | null {
+  if (rawValue === undefined || rawValue === null) return null
+  if (!isPlainObject(rawValue)) {
+    addError(
+      errors,
+      basePath,
+      'invalidType',
+      'watermark must be an object or null.',
+    )
+    return null
+  }
+  if (mode === 'preset') {
+    addError(
+      errors,
+      basePath,
+      'presetDisallowedField',
+      `Watermark is one-shot only (single file or batch) and cannot be saved in presets. Use --contract for one-shot compression or set ${supportsDynamic ? 'settings.video.watermark' : 'settings.image.watermark'} to null.`,
+    )
+    return null
+  }
+  const allowedKeys = supportsDynamic
+    ? [
+        'imagePath',
+        'x',
+        'y',
+        'width',
+        'opacity',
+        'saturation',
+        'isDynamic',
+        'dynamicMode',
+        'dynamicInterval',
+        'dynamicSpeed',
+        'dynamicSeed',
+        'dynamicStartFromCenter',
+      ]
+    : ['imagePath', 'x', 'y', 'width', 'opacity', 'saturation']
+  const allowedExtensions = supportsDynamic
+    ? WATERMARK_EXTENSIONS
+    : IMAGE_WATERMARK_EXTENSIONS
+  rejectUnknownKeys(rawValue, allowedKeys, basePath, errors)
+
+  let imagePath = ''
+  if (typeof rawValue.imagePath !== 'string') {
+    addError(
+      errors,
+      `${basePath}/imagePath`,
+      'invalidType',
+      'watermark.imagePath must be a non-empty file path string.',
+    )
+  } else {
+    const trimmed = rawValue.imagePath.trim()
+    if (!trimmed) {
+      addError(
+        errors,
+        `${basePath}/imagePath`,
+        'invalidValue',
+        'watermark.imagePath cannot be empty.',
+      )
+    } else if (!isAbsolutePath(trimmed)) {
+      addError(
+        errors,
+        `${basePath}/imagePath`,
+        'relativePath',
+        'watermark.imagePath must be an absolute file path.',
+      )
+    } else {
+      const ext = getExtensionLower(trimmed)
+      if (!allowedExtensions.includes(ext)) {
+        addError(
+          errors,
+          `${basePath}/imagePath`,
+          'unsupportedExtension',
+          `Unsupported watermark extension ".${ext}".`,
+          allowedExtensions,
+        )
+      }
+      imagePath = trimmed
+    }
+  }
+
+  const wmLimits = CONTRACT_LIMITS.watermark
+  const x =
+    rawValue.x === undefined
+      ? wmLimits.x.default
+      : (validateNumberRange(
+          rawValue.x,
+          wmLimits.x.min,
+          wmLimits.x.max,
+          `${basePath}/x`,
+          errors,
+        ) ?? wmLimits.x.default)
+  const y =
+    rawValue.y === undefined
+      ? wmLimits.y.default
+      : (validateNumberRange(
+          rawValue.y,
+          wmLimits.y.min,
+          wmLimits.y.max,
+          `${basePath}/y`,
+          errors,
+        ) ?? wmLimits.y.default)
+  const width =
+    rawValue.width === undefined
+      ? wmLimits.width.default
+      : (validateNumberRange(
+          rawValue.width,
+          wmLimits.width.min,
+          wmLimits.width.max,
+          `${basePath}/width`,
+          errors,
+        ) ?? wmLimits.width.default)
+  const opacity =
+    rawValue.opacity === undefined
+      ? wmLimits.opacity.default
+      : (validateNumberRange(
+          rawValue.opacity,
+          wmLimits.opacity.min,
+          wmLimits.opacity.max,
+          `${basePath}/opacity`,
+          errors,
+        ) ?? wmLimits.opacity.default)
+  const saturation =
+    rawValue.saturation === undefined
+      ? wmLimits.saturation.default
+      : (validateNumberRange(
+          rawValue.saturation,
+          wmLimits.saturation.min,
+          wmLimits.saturation.max,
+          `${basePath}/saturation`,
+          errors,
+        ) ?? wmLimits.saturation.default)
+
+  if (!supportsDynamic) {
+    return {
+      imagePath,
+      x,
+      y,
+      width,
+      opacity,
+      saturation,
+    }
+  }
+
+  let isDynamic = false
+  if (rawValue.isDynamic !== undefined) {
+    if (typeof rawValue.isDynamic !== 'boolean') {
+      addError(
+        errors,
+        `${basePath}/isDynamic`,
+        'invalidType',
+        'watermark.isDynamic must be a boolean.',
+      )
+    } else {
+      isDynamic = rawValue.isDynamic
+    }
+  }
+
+  const dynamicMode: WatermarkDynamicMode =
+    rawValue.dynamicMode === undefined
+      ? 'randomJump'
+      : (validateEnum(
+          rawValue.dynamicMode,
+          WATERMARK_DYNAMIC_MODES,
+          `${basePath}/dynamicMode`,
+          errors,
+        ) ?? 'randomJump')
+
+  const dynamicInterval =
+    rawValue.dynamicInterval === undefined
+      ? wmLimits.dynamicInterval.default
+      : (validateNumberRange(
+          rawValue.dynamicInterval,
+          wmLimits.dynamicInterval.min,
+          wmLimits.dynamicInterval.max,
+          `${basePath}/dynamicInterval`,
+          errors,
+        ) ?? wmLimits.dynamicInterval.default)
+
+  const dynamicSpeed =
+    rawValue.dynamicSpeed === undefined
+      ? wmLimits.dynamicSpeed.default
+      : (validateNumberRange(
+          rawValue.dynamicSpeed,
+          wmLimits.dynamicSpeed.min,
+          wmLimits.dynamicSpeed.max,
+          `${basePath}/dynamicSpeed`,
+          errors,
+        ) ?? wmLimits.dynamicSpeed.default)
+
+  const dynamicSeed =
+    rawValue.dynamicSeed === undefined
+      ? wmLimits.dynamicSeed.default
+      : (validateNumberRange(
+          rawValue.dynamicSeed,
+          wmLimits.dynamicSeed.min,
+          wmLimits.dynamicSeed.max,
+          `${basePath}/dynamicSeed`,
+          errors,
+        ) ?? wmLimits.dynamicSeed.default)
+
+  let dynamicStartFromCenter = true
+  if (rawValue.dynamicStartFromCenter !== undefined) {
+    if (typeof rawValue.dynamicStartFromCenter !== 'boolean') {
+      addError(
+        errors,
+        `${basePath}/dynamicStartFromCenter`,
+        'invalidType',
+        'watermark.dynamicStartFromCenter must be a boolean.',
+      )
+    } else {
+      dynamicStartFromCenter = rawValue.dynamicStartFromCenter
+    }
+  }
+
+  return {
+    imagePath,
+    x,
+    y,
+    width,
+    opacity,
+    saturation,
+    isDynamic,
+    dynamicMode,
+    dynamicInterval,
+    dynamicSpeed,
+    dynamicSeed,
+    dynamicStartFromCenter,
+  }
+}
+
 function validateOutput(
   value: unknown,
   path: string,
@@ -899,7 +1158,7 @@ function validateVideoSettings(
     fps: videoDefaults.fps,
     transform: videoDefaults.transform,
     hdr: videoDefaults.hdr,
-    ...(mode === 'oneShot' ? { thumbnail: null } : {}),
+    ...(mode === 'oneShot' ? { thumbnail: null, watermark: null } : {}),
   }
   if (rawSettings.video !== undefined) {
     if (!isPlainObject(rawSettings.video)) {
@@ -912,7 +1171,15 @@ function validateVideoSettings(
     } else {
       rejectUnknownKeys(
         rawSettings.video,
-        ['codec', 'resolution', 'fps', 'transform', 'hdr', 'thumbnail'],
+        [
+          'codec',
+          'resolution',
+          'fps',
+          'transform',
+          'hdr',
+          'thumbnail',
+          'watermark',
+        ],
         '/settings/video',
         errors,
       )
@@ -1008,13 +1275,19 @@ function validateVideoSettings(
           }
         }
       }
+      const watermark = validateWatermark(
+        rawSettings.video.watermark,
+        mode,
+        '/settings/video/watermark',
+        errors,
+      )
       video = {
         codec,
         resolution,
         fps,
         transform,
         hdr,
-        ...(mode === 'oneShot' ? { thumbnail } : {}),
+        ...(mode === 'oneShot' ? { thumbnail, watermark } : {}),
       }
     }
   }
@@ -1169,6 +1442,7 @@ function validateVideoSettings(
       video.transform !== null ||
       video.hdr !== null ||
       video.thumbnail ||
+      (video.watermark !== null && video.watermark !== undefined) ||
       subtitles !== null ||
       clips !== null
     ) {
@@ -1235,6 +1509,7 @@ function validateVideoSettings(
 
 function validateImageSettings(
   rawSettings: unknown,
+  mode: ContractValidationMode,
   errors: ContractValidationIssue[],
   warnings: ContractValidationIssue[],
 ): ImageContract['settings'] {
@@ -1342,7 +1617,12 @@ function validateImageSettings(
     }
   }
 
-  let image = { ...defaults.image }
+  let image: ImageContract['settings']['image'] = {
+    resolution: defaults.image.resolution,
+    transform: defaults.image.transform,
+    hdr: defaults.image.hdr,
+    ...(mode === 'oneShot' ? { watermark: null } : {}),
+  }
   if (rawSettings.image !== undefined) {
     if (!isPlainObject(rawSettings.image)) {
       addError(
@@ -1354,9 +1634,16 @@ function validateImageSettings(
     } else {
       rejectUnknownKeys(
         rawSettings.image,
-        ['resolution', 'transform', 'hdr'],
+        ['resolution', 'transform', 'hdr', 'watermark'],
         '/settings/image',
         errors,
+      )
+      const watermark = validateWatermark(
+        rawSettings.image.watermark,
+        mode,
+        '/settings/image/watermark',
+        errors,
+        false,
       )
       image = {
         resolution: validateResolution(
@@ -1377,6 +1664,7 @@ function validateImageSettings(
           '/settings/image/hdr',
           errors,
         ),
+        ...(mode === 'oneShot' ? { watermark } : {}),
       }
     }
   }
@@ -1504,12 +1792,16 @@ function validateImageSettings(
         'Target size compression is not supported for SVG output.',
       )
     }
-    if (image.resolution !== null || image.transform !== null) {
+    if (
+      image.resolution !== null ||
+      image.transform !== null ||
+      (image.watermark !== null && image.watermark !== undefined)
+    ) {
       addWarning(
         warnings,
         '/settings/image',
         'ignoredForSvg',
-        'Resolution and transform are ignored for SVG output (use svg.scale instead).',
+        'Resolution, transform, and watermark are ignored for SVG output (use svg.scale instead).',
       )
     }
   }
@@ -1658,8 +1950,290 @@ function validateAudioOnlySettings(
   return { format, compression, speed, metadata, audio }
 }
 
+function readDocumentFlag(
+  raw: Record<string, unknown>,
+  key: 'grayscale' | 'stripAnnotations' | 'stripBookmarks' | 'stripThumbnails',
+  errors: ContractValidationIssue[],
+): boolean {
+  const value = raw[key]
+  if (value === undefined) return false
+  if (typeof value !== 'boolean') {
+    addError(errors, `/settings/${key}`, 'invalidType', 'Expected a boolean.')
+    return false
+  }
+  return value
+}
+
+function validateDocumentMetadata(
+  value: unknown,
+  mode: ContractValidationMode,
+  errors: ContractValidationIssue[],
+): DocumentContract['settings']['metadata'] {
+  if (value === undefined) return {}
+  if (!isPlainObject(value)) {
+    addError(
+      errors,
+      '/settings/metadata',
+      'invalidType',
+      'metadata must be an object.',
+    )
+    return {}
+  }
+  rejectUnknownKeys(value, ['set'], '/settings/metadata', errors)
+  if (value.set === undefined || value.set === null) return {}
+  if (!isPlainObject(value.set)) {
+    addError(
+      errors,
+      '/settings/metadata/set',
+      'invalidType',
+      'metadata.set must be an object or null.',
+    )
+    return {}
+  }
+  rejectUnknownKeys(
+    value.set,
+    [...DOCUMENT_METADATA_KEYS],
+    '/settings/metadata/set',
+    errors,
+  )
+  const set: Partial<
+    Record<(typeof DOCUMENT_METADATA_KEYS)[number], string | null>
+  > = {}
+  let hasAny = false
+  for (const key of DOCUMENT_METADATA_KEYS) {
+    const raw = value.set[key]
+    if (raw === undefined) continue
+    if (raw === null) {
+      set[key] = null
+      continue
+    }
+    if (typeof raw !== 'string') {
+      addError(
+        errors,
+        `/settings/metadata/set/${key}`,
+        'invalidType',
+        'Expected a string or null.',
+      )
+      continue
+    }
+    const trimmed = raw.trim()
+    if (trimmed.length > 0) {
+      set[key] = trimmed
+      hasAny = true
+    } else {
+      set[key] = null
+    }
+  }
+  if (hasAny && mode === 'preset') {
+    addError(
+      errors,
+      '/settings/metadata/set',
+      'presetDisallowedField',
+      'Document metadata (metadata.set) is one-shot only (single file or batch) and cannot be saved in presets. Use --contract for one-shot compression or omit metadata.set.',
+    )
+  }
+  return hasAny ? { set } : {}
+}
+
+function validateDocumentModify(
+  value: unknown,
+  mode: ContractValidationMode,
+  errors: ContractValidationIssue[],
+): DocumentModifySettings {
+  if (value === undefined || value === null) return {}
+  if (!isPlainObject(value)) {
+    addError(
+      errors,
+      '/settings/modify',
+      'invalidType',
+      'modify must be an object or null.',
+    )
+    return {}
+  }
+  rejectUnknownKeys(
+    value,
+    ['pages', 'rotate', 'split'],
+    '/settings/modify',
+    errors,
+  )
+  const out: DocumentModifySettings = {}
+  let hasAny = false
+
+  if (value.pages !== undefined && value.pages !== null) {
+    if (!Array.isArray(value.pages)) {
+      addError(
+        errors,
+        '/settings/modify/pages',
+        'invalidType',
+        'pages must be an array of page numbers.',
+      )
+    } else if (value.pages.length === 0) {
+      addError(
+        errors,
+        '/settings/modify/pages',
+        'invalidValue',
+        'pages must list at least one page.',
+      )
+    } else {
+      const pages: number[] = []
+      const seen = new Set<number>()
+      value.pages.forEach((item, i) => {
+        if (!Number.isInteger(item) || (item as number) < 1) {
+          addError(
+            errors,
+            `/settings/modify/pages/${i}`,
+            'invalidValue',
+            'Page numbers are whole numbers, 1 or higher.',
+          )
+          return
+        }
+        const page = item as number
+        if (seen.has(page)) {
+          addError(
+            errors,
+            `/settings/modify/pages/${i}`,
+            'duplicatePage',
+            `Page ${page} is listed more than once.`,
+          )
+          return
+        }
+        seen.add(page)
+        pages.push(page)
+      })
+      if (pages.length > 0) hasAny = true
+      out.pages = pages
+    }
+  }
+
+  if (value.rotate !== undefined && value.rotate !== null) {
+    if (!isPlainObject(value.rotate)) {
+      addError(
+        errors,
+        '/settings/modify/rotate',
+        'invalidType',
+        'rotate must be an object keyed by page number.',
+      )
+    } else {
+      const rotate: DocumentModifySettings['rotate'] = {}
+      for (const [key, deg] of Object.entries(value.rotate)) {
+        const page = Number(key)
+        if (!Number.isInteger(page) || page < 1) {
+          addError(
+            errors,
+            `/settings/modify/rotate/${key}`,
+            'invalidKey',
+            'Rotation keys are page numbers, 1 or higher.',
+          )
+          continue
+        }
+        if (deg !== 90 && deg !== 180 && deg !== 270) {
+          addError(
+            errors,
+            `/settings/modify/rotate/${key}`,
+            'invalidValue',
+            'Rotation is 90, 180 or 270 degrees clockwise.',
+          )
+          continue
+        }
+        rotate[String(page)] = deg
+      }
+      if (Object.keys(rotate).length > 0) hasAny = true
+      out.rotate = rotate
+    }
+  }
+
+  if (value.split !== undefined) {
+    if (typeof value.split !== 'boolean') {
+      addError(
+        errors,
+        '/settings/modify/split',
+        'invalidType',
+        'Expected a boolean.',
+      )
+    } else {
+      if (value.split) hasAny = true
+      out.split = value.split
+    }
+  }
+
+  // `split` with images is accepted and has no effect: image export is one file per page
+  if (hasAny && mode === 'preset') {
+    addError(
+      errors,
+      '/settings/modify',
+      'presetDisallowedField',
+      'Page changes (modify) are one-shot only, for one PDF, and cannot be saved in presets.',
+    )
+  }
+
+  return hasAny ? out : {}
+}
+
+/**
+ * Checks page changes (`modify`) against the document they are applied to: only a PDF can change
+ * pages, and every selected or rotated page must exist in it.
+ */
+export function validateDocumentModifyForMedia(
+  modify: DocumentModifySettings | null | undefined,
+  media: { pageCount: number | null | undefined; isPdf: boolean },
+): ContractValidationIssue[] {
+  const issues: ContractValidationIssue[] = []
+  if (!modify) return issues
+  const pages = modify.pages ?? []
+  const rotatePages = Object.keys(modify.rotate ?? {})
+  if (pages.length === 0 && rotatePages.length === 0 && !modify.split) {
+    return issues
+  }
+  if (!media.isPdf) {
+    addError(
+      issues,
+      '/settings/modify',
+      'unsupportedMedia',
+      'Page changes (modify) apply to a PDF only.',
+    )
+    return issues
+  }
+  const pageCount = media.pageCount ?? 0
+  if (pageCount < 1) {
+    addError(
+      issues,
+      '/settings/modify',
+      'unknownPageCount',
+      "The PDF's page count is unknown, so its page changes cannot be checked.",
+    )
+    return issues
+  }
+  pages.forEach((page, i) => {
+    if (page < 1 || page > pageCount) {
+      addError(
+        issues,
+        `/settings/modify/pages/${i}`,
+        'pageOutOfRange',
+        `Page ${page} is outside the PDF's ${pageCount} pages.`,
+      )
+    }
+  })
+  for (const page of rotatePages) {
+    const pageNumber = Number(page)
+    if (
+      !Number.isInteger(pageNumber) ||
+      pageNumber < 1 ||
+      pageNumber > pageCount
+    ) {
+      addError(
+        issues,
+        `/settings/modify/rotate/${page}`,
+        'pageOutOfRange',
+        `Page ${page} is outside the PDF's ${pageCount} pages.`,
+      )
+    }
+  }
+  return issues
+}
+
 function validateDocumentSettings(
   rawSettings: unknown,
+  mode: ContractValidationMode,
   errors: ContractValidationIssue[],
 ): DocumentContract['settings'] {
   const defaults = DEFAULT_DOCUMENT_CONTRACT.settings
@@ -1672,7 +2246,18 @@ function validateDocumentSettings(
   }
   rejectUnknownKeys(
     rawSettings,
-    ['format', 'compression', 'stripMetadata', 'document'],
+    [
+      'format',
+      'compression',
+      'stripMetadata',
+      'grayscale',
+      'stripAnnotations',
+      'stripBookmarks',
+      'stripThumbnails',
+      'document',
+      'metadata',
+      'modify',
+    ],
     '/settings',
     errors,
   )
@@ -1791,7 +2376,53 @@ function validateDocumentSettings(
     }
   }
 
-  return { format, compression, stripMetadata, document }
+  const grayscale = readDocumentFlag(rawSettings, 'grayscale', errors)
+  const stripAnnotations = readDocumentFlag(
+    rawSettings,
+    'stripAnnotations',
+    errors,
+  )
+  const stripBookmarks = readDocumentFlag(rawSettings, 'stripBookmarks', errors)
+  const stripThumbnails = readDocumentFlag(
+    rawSettings,
+    'stripThumbnails',
+    errors,
+  )
+  const metadata = validateDocumentMetadata(rawSettings.metadata, mode, errors)
+  const modify = validateDocumentModify(rawSettings.modify, mode, errors)
+
+  const isImageFormat =
+    typeof format === 'string' &&
+    (DOCUMENT_IMAGE_OUTPUT_FORMATS as readonly string[]).includes(format)
+  if (isImageFormat && compression.mode === 'targetSize') {
+    addError(
+      errors,
+      '/settings/compression/mode',
+      'invalidValue',
+      'Target size is not supported when pages are saved as images.',
+    )
+  } else if (modify.split === true && compression.mode === 'targetSize') {
+    // One target size cannot cover each split PDF (the app switches split to quality instead)
+    addError(
+      errors,
+      '/settings/modify/split',
+      'invalidValue',
+      'Target size is not supported when pages are split into separate PDFs.',
+    )
+  }
+
+  return {
+    format,
+    compression,
+    stripMetadata,
+    grayscale,
+    stripAnnotations,
+    stripBookmarks,
+    stripThumbnails,
+    document,
+    metadata,
+    modify,
+  }
 }
 
 export function validateAndNormalizeContract(
@@ -1877,7 +2508,7 @@ export function validateAndNormalizeContract(
       version: CONTRACT_VERSION,
       mediaType: 'image',
       ...(name ? { name } : {}),
-      settings: validateImageSettings(input.settings, errors, warnings),
+      settings: validateImageSettings(input.settings, mode, errors, warnings),
       output,
     }
   } else if (mediaType === 'audio') {
@@ -1900,7 +2531,7 @@ export function validateAndNormalizeContract(
       version: CONTRACT_VERSION,
       mediaType: 'document',
       ...(name ? { name } : {}),
-      settings: validateDocumentSettings(input.settings, errors),
+      settings: validateDocumentSettings(input.settings, mode, errors),
       output,
     }
   } else {

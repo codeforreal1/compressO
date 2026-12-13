@@ -69,10 +69,11 @@ static SUPPORTED_EXTENSIONS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static WATCHER: Mutex<Option<Debouncer<RecommendedWatcher>>> = Mutex::new(None);
 
 /// All extensions CompressO can pick up in watched folders.
-const ALL_WATCHED_EXTENSIONS: [&str; 35] = [
+const ALL_WATCHED_EXTENSIONS: [&str; 39] = [
     "mp4", "mov", "mkv", "webm", "avi", "ts", "gif", "m4v", "mts", "m2ts", "png", "jpg", "jpeg",
     "webp", "svg", "avif", "jxl", "heic", "heif", "bmp", "tiff", "tif", "mp3", "m4a", "wav",
-    "flac", "ogg", "opus", "aac", "m4b", "aiff", "aif", "wma", "oga", "mp2",
+    "flac", "ogg", "opus", "aac", "m4b", "aiff", "aif", "wma", "oga", "mp2", "pdf", "docx",
+    "pptx", "xlsx",
 ];
 
 fn folder_display_name(path: &str) -> String {

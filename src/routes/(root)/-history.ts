@@ -4,6 +4,7 @@ import { toast } from '@/components/Toast'
 import { t } from '@/i18n'
 import { presetsStore } from '@/stores/presetsStore'
 import { settingsDialogStore } from '@/stores/settingsDialogStore'
+import { logError } from '@/tauri/commands/app'
 import { deleteFile, readFilesFromPaths } from '@/tauri/commands/fs'
 import {
   addHistoryEntries,
@@ -52,7 +53,11 @@ function getMediaType(media: {
         : 'video'
 }
 
-/** Records the media compressed by the main window in a batch (each gets its entry's id) */
+/**
+ * Records each media compressed by the main window in a batch: one entry per compression, even
+ * when it produced many files (video clips, PDF pages). Its output path is the first of them, its
+ * size their total, & `outputCount` says how many there are.
+ */
 export function recordMainWindowHistory(batchId: string) {
   const now = Date.now()
   const entries: HistoryEntry[] = []
@@ -64,30 +69,10 @@ export function recordMainWindowHistory(batchId: string) {
       mediaFile.type === 'video'
         ? (file as Video['compressedFile'])?.clips
         : undefined
-    if (clips?.length) {
-      for (const clip of clips) {
-        const clipId = `${batchId}:${mediaFile.id}:clip-${clip.index}`
-        clip.historyId = clipId
-        entries.push({
-          id: clipId,
-          completedAt: now,
-          mediaType: 'video',
-          source: 'main',
-          groupId: batchId,
-          folderName: getFolderName(mediaFile.relativeDir),
-          relativeDir: mediaFile.relativeDir || null,
-          originalPath: mediaFile.pathRaw,
-          // The original is counted once, with its first clip
-          originalSize:
-            clip.index === 1 ? (mediaFile.sizeInBytes ?? null) : null,
-          outputPath: clip.isSaved ? (clip.savedPath ?? null) : null,
-          outputSize: clip.sizeInBytes ?? null,
-          presetName: getPresetName(mediaFile.config?.presetId),
-          contract,
-        })
-      }
-      continue
-    }
+    const pageOutputs =
+      mediaFile.type === 'document'
+        ? mediaFile.compressedFile?.pageOutputs
+        : undefined
     const id = `${batchId}:${mediaFile.id}`
     file.historyId = id
     entries.push({
@@ -104,6 +89,7 @@ export function recordMainWindowHistory(batchId: string) {
       originalSize: mediaFile.sizeInBytes ?? null,
       outputPath: file.isSaved ? (file.savedPath ?? null) : null,
       outputSize: file.sizeInBytes ?? null,
+      outputCount: clips?.length ?? pageOutputs?.length ?? 1,
       presetName: getPresetName(mediaFile.config?.presetId),
       contract,
     })
@@ -251,7 +237,18 @@ export async function reopenHistoryEntryWithSettings(
   await addMedia(files)
   if (!appProxy.state.media.length) return false
 
-  await applyContractToMediaFile(0, entry.contract, entry.presetName)
+  const applied = await applyContractToMediaFile(
+    0,
+    entry.contract,
+    entry.presetName,
+  )
+  if (!applied.ok) {
+    logError(
+      `[history] Rejected saved contract for ${entry.originalPath}: ${applied.error}`,
+    )
+    toast.error(applied.error)
+    return false
+  }
   appProxy.state.media[0].isConfigDirty = true
   toast.success(t('settings.history.reopened'))
   return true

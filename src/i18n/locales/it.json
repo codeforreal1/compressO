@@ -150,9 +150,9 @@
       "standardOutput": "La posizione di salvataggio e la denominazione dei file si impostano in <setting>Output</setting>.",
       "cannotDeleteStandard": "La preimpostazione Standard non può essere eliminata.",
       "newFromContract": "Nuovo da contratto",
-      "isDefault_document": "Default for new documents. Select to use the Standard preset instead.",
-      "setDefault_document": "Set as default for new documents",
-      "empty_document": "There are no document presets yet. Adjust the settings of a document and select the plus button next to the Preset menu to save them as a preset."
+      "isDefault_document": "Predefinito per i nuovi documenti. Seleziona per usare invece il preset Standard.",
+      "setDefault_document": "Imposta come predefinito per i nuovi documenti",
+      "empty_document": "Non ci sono ancora preset per i documenti. Regola le impostazioni di un documento e seleziona il pulsante + accanto al menu dei preset per salvarle come preset."
     },
     "dropZone": {
       "turnOnTrayIcon_macos": "La zona di rilascio si trova nella barra dei menu. Attivi prima «<setting>Mostra icona nella barra dei menu</setting>» in Generali.",
@@ -172,8 +172,8 @@
         "description_video": "Impostazioni usate per i video.",
         "description_image": "Impostazioni usate per le immagini.",
         "description_audio": "Impostazioni usate per i file audio.",
-        "title_document": "Document preset",
-        "description_document": "Settings used for PDF documents."
+        "title_document": "Preset documento",
+        "description_document": "Impostazioni usate per i documenti."
       },
       "clipboard": {
         "title": "Appunti",
@@ -202,7 +202,7 @@
         "preset_video": "Video",
         "preset_image": "Immagini",
         "preset_audio": "Audio",
-        "preset_document": "Documents"
+        "preset_document": "Documenti"
       }
     },
     "output": {
@@ -354,6 +354,9 @@
       "missingOriginal": "Il file originale è stato spostato o eliminato.",
       "notSaved": "Questo risultato non è stato salvato.",
       "fileCount": "File: {{count}}",
+      "pageOutputs_one": "{{count}} pagina",
+      "pageOutputs_other": "{{count}} pagine",
+      "pageOutputs_many": "{{count}} pagine",
       "showFiles": "Mostra i file di {{name}}",
       "hideFiles": "Nascondi i file di {{name}}",
       "stats": {
@@ -493,8 +496,8 @@
       "placeholder_audio": "ad es. Podcast",
       "nameTaken": "Esiste già un preset con questo nome.",
       "hint": "I preset possono essere rinominati, riordinati ed eliminati in Impostazioni, in <setting>Preset</setting>.",
-      "title_document": "Save Document Preset",
-      "placeholder_document": "e.g. Ebook 150 DPI"
+      "title_document": "Salva preset documento",
+      "placeholder_document": "es. Ebook 150 DPI"
     },
     "updated": "Il preset «{{name}}» è stato aggiornato.",
     "saved": "Il preset «{{name}}» è stato salvato.",
@@ -772,8 +775,8 @@
     "addMoreTooltip": "Aggiungi altri contenuti. Può anche rilasciare o incollare file.",
     "addMoreMedia": "Aggiungi altri contenuti",
     "addMore": "Aggiungi altri",
-    "compressed_documents": "Compressed Documents",
-    "label_documents": "Documents",
+    "compressed_documents": "Documenti compressi",
+    "label_documents": "Documenti",
     "previewOutput": "Anteprima output"
   },
   "preview": {
@@ -991,10 +994,10 @@
       "video": "Video",
       "audio": "Audio",
       "others": "Altro",
-      "document": "Document"
+      "document": "Documento"
     },
     "noAudio": "Nessun audio trovato",
-    "document": "Document Settings"
+    "document": "Impostazioni documento"
   },
   "quality": {
     "unsupportedAudio": "Il formato o codec audio selezionato non consente di regolare la qualità.",
@@ -1026,6 +1029,11 @@
     "add": "Faccia doppio clic su un’area libera per aggiungere una nuova traccia",
     "delete": "Selezioni e prema <key>Canc</key> per eliminare una traccia",
     "jumpTo": "Vai a",
+    "selectedTrack": "Traccia selezionata",
+    "trackStart": "Inizio",
+    "trackEnd": "Fine",
+    "timeInputHint": "Digita un tempo per saltarci",
+    "editTrackTimes": "Seleziona una traccia per modificarne inizio e fine",
     "hideInstructions": "Nascondi istruzioni"
   },
   "audio": {
@@ -1139,7 +1147,8 @@
     "fitsAtQuality": "La qualità scelta rientra già, con circa {{size}}, quindi viene utilizzata.",
     "switchUnit": "Mostra la dimensione in {{unit}}",
     "notForSvgOrGif": "Gli SVG e le GIF non possono essere compressi a una dimensione. Scegli un altro formato o comprimi per qualità.",
-    "notReachedImage": "L'immagine non può essere più piccola senza diventare troppo ridotta. La dimensione obiettivo era {{size}}."
+    "notReachedImage": "L'immagine non può essere più piccola senza diventare troppo ridotta. La dimensione obiettivo era {{size}}.",
+    "notReachedDocument": "Il documento non può essere più piccolo senza diventare troppo ridotto. La dimensione obiettivo era {{size}}."
   },
   "outputOptions": {
     "title": "Altre opzioni",
@@ -1212,72 +1221,112 @@
       "create": "Crea preset",
       "invalidJson": "JSON non valido: {{message}}",
       "readFailed": "Impossibile leggere il file del contratto."
+    },
+    "modify": {
+      "notPdf": "Questo contratto modifica le pagine del PDF, quindi può essere applicato solo a un PDF.",
+      "unknownPages": "Impossibile leggere le pagine del PDF, quindi le modifiche alle pagine del contratto non sono state applicate.",
+      "pageOutOfRange": "Il contratto modifica pagine che questo PDF non ha. Il contratto non è stato applicato."
     }
   },
   "documentSettings": {
     "imageDpi": {
-      "label": "Image Resolution:",
+      "label": "Risoluzione immagini:",
       "options": {
         "original": "Original (keep resolution)",
-        "printer": "300 DPI (High / Print)",
-        "ebook": "150 DPI (Balanced / Ebook)",
-        "screen": "72 DPI (Compact / Screen)"
+        "printer": "300 DPI (Alta / Stampa)",
+        "ebook": "150 DPI (Bilanciata / Ebook)",
+        "screen": "72 DPI (Compatta / Schermo)"
       }
     },
     "grayscale": {
       "label": "Grayscale images",
-      "hint": "Convert embedded color images to grayscale for smaller PDFs (great for scans and documents)."
+      "hint": "Converte le immagini a colori incorporate in scala di grigi per file più piccoli (ideale per scansioni e documenti)."
     },
     "stripExtras": {
-      "title": "Strip Extras",
+      "title": "Rimuovi extra",
       "thumbnails": "Strip page thumbnails",
       "annotations": "Strip annotations & comments",
       "bookmarks": "Strip bookmarks"
     },
     "metadata": {
-      "editTitle": "Edit Document Metadata",
+      "editTitle": "Modifica metadati documento",
       "fields": {
-        "title": "Title",
-        "author": "Author",
-        "subject": "Subject",
-        "keywords": "Keywords"
+        "title": "Titolo",
+        "author": "Autore",
+        "subject": "Oggetto",
+        "keywords": "Parole chiave"
       },
       "placeholders": {
-        "title": "e.g. Quarterly Report",
-        "author": "e.g. Jane Doe",
-        "subject": "e.g. Annual summary",
-        "keywords": "e.g. report, finance"
+        "title": "es. Report trimestrale",
+        "author": "es. Mario Rossi",
+        "subject": "es. Riepilogo annuale",
+        "keywords": "es. report, finanza"
       }
     },
     "pageSelection": {
       "label": "Modifica pagine",
-      "selectAll": "Select all",
-      "unselectAll": "Unselect all",
-      "selectAtLeastOne": "Select at least one page.",
-      "shiftHint": "Shift + click to select a range.",
+      "selectAll": "Seleziona tutto",
+      "unselectAll": "Deseleziona tutto",
+      "selectAtLeastOne": "Seleziona almeno una pagina.",
+      "shiftHint": "Maiusc + clic per selezionare un intervallo.",
       "rotateLeft": "Ruota a sinistra",
       "rotateRight": "Ruota a destra",
       "resetAll": "Ripristina tutto",
       "rangePlaceholder": "es. 1-5, 8, 12-20",
       "rangeHint": "Inserisci numeri o intervalli di pagine separati da virgole (es. 1-5, 8, 12-20). Premi Invio per applicare.",
-      "splitPages": "Dividi in PDF separati"
+      "splitPages": "Dividi in PDF separati",
+      "splitDisabledByMerge": "Unisci PDF è attivo, quindi questo PDF viene unito intero. La divisione è disattivata."
     },
     "mergePdfs": {
       "label": "Unisci PDF"
     }
   },
   "documentInfo": {
-    "pages": "Pages",
-    "pageSize": "Page Size",
-    "embeddedImages": "Embedded Images",
-    "pdfVersion": "PDF Version"
+    "pages": "Pagine",
+    "pageSize": "Dimensione pagina",
+    "embeddedImages": "Immagini incorporate",
+    "pdfVersion": "Versione PDF"
   },
   "pdfViewer": {
-    "previousPage": "Previous page",
-    "nextPage": "Next page",
+    "previousPage": "Pagina precedente",
+    "currentPage": "Pagina corrente",
+    "nextPage": "Pagina successiva",
     "pageOf": "{{current}} / {{total}}",
-    "zoomIn": "Zoom in",
-    "zoomOut": "Zoom out",
-    "resetZoom": "Reset zoom"
+    "zoomIn": "Ingrandisci",
+    "zoomOut": "Riduci",
+    "resetZoom": "Ripristina zoom"
+  },
+  "watermark": {
+    "title": "Filigrana",
+    "select": "Seleziona immagine della filigrana.",
+    "selectFailed": "Impossibile selezionare l’immagine della filigrana.",
+    "noneSelected": "Nessuna filigrana selezionata",
+    "choose": "Scegli",
+    "change": "Cambia",
+    "size": "Dimensione",
+    "opacity": "Opacità",
+    "saturation": "Saturazione",
+    "bw": "B/N",
+    "dynamicTitle": "Filigrana dinamica",
+    "dynamicDescription": "Sposta o fa lampeggiare la filigrana nel video così non può essere ritagliata.",
+    "dynamicPattern": "Modello",
+    "dynamicInterval": "Intervallo",
+    "dynamicSpeed": "Velocità",
+    "reroll": "Nuovo percorso casuale",
+    "patterns": {
+      "randomJump": "Salto casuale",
+      "bounce": "Rimbalzo",
+      "cornerHop": "Cambio angolo",
+      "pulse": "Impulso"
+    },
+    "patternDescriptions": {
+      "randomJump": "Salta in una posizione casuale ogni pochi secondi",
+      "bounce": "Scivola in modo fluido e rimbalza sui bordi",
+      "cornerHop": "Ruota casualmente tra bordi e angoli sicuri",
+      "pulse": "Appare brevemente in tempi e posizioni casuali"
+    },
+    "startFromCenter": "Inizia dal centro",
+    "dynamicBoundaryHint": "Trascina il bordo nell’anteprima per impostare l’area attiva.",
+    "resetBoundary": "Ripristina area"
   }
 }

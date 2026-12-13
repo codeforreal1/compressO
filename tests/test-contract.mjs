@@ -67,15 +67,19 @@ const contract = loadTsModule('src/contract/index.ts', stubs)
 const {
   CONTRACT_VERSION,
   DEFAULT_AUDIO_CONTRACT,
+  DEFAULT_DOCUMENT_CONTRACT,
   DEFAULT_IMAGE_CONTRACT,
   DEFAULT_VIDEO_CONTRACT,
   applyMergePatch,
   applyOneShotContractOverrides,
+  applyOneShotImageContractOverrides,
   contractToPreset,
   getContractCapabilities,
   getContractJsonSchema,
+  imageConfigToContract,
   presetToContract,
   validateAndNormalizeContract,
+  validateDocumentModifyForMedia,
   videoConfigToContract,
 } = contract
 
@@ -94,6 +98,224 @@ test('round-trips Standard defaults for video, image, and audio presets', () => 
     const back = presetToContract(preset)
     assert.deepEqual(back, validated.contract)
   }
+})
+
+test('document contracts carry grayscale, strip flags, and one-shot metadata', () => {
+  const base = {
+    version: 1,
+    mediaType: 'document',
+    settings: {
+      compression: { mode: 'quality', quality: 60 },
+      grayscale: true,
+      stripAnnotations: true,
+      stripThumbnails: true,
+      metadata: { set: { title: '  Q3 Report  ', author: null } },
+    },
+  }
+
+  const oneShot = validateAndNormalizeContract(base, { mode: 'oneShot' })
+  assert.equal(oneShot.ok, true, 'one-shot document contract should validate')
+  assert.equal(oneShot.contract.settings.metadata.set.title, 'Q3 Report')
+
+  const preset = contractToPreset('id-1', oneShot.contract)
+  assert.equal(preset.settings.grayscale, true)
+  assert.equal(preset.settings.stripThumbnails, true)
+  assert.equal(preset.settings.title, undefined)
+  assert.equal(presetToContract(preset).settings.grayscale, true)
+  assert.deepEqual(presetToContract(preset).settings.metadata, {})
+
+  const asPreset = validateAndNormalizeContract(
+    { ...base, name: 'Scans' },
+    { mode: 'preset', requireName: true },
+  )
+  assert.equal(asPreset.ok, false)
+  assert.ok(
+    asPreset.errors.some(
+      (issue) =>
+        issue.code === 'presetDisallowedField' &&
+        issue.path === '/settings/metadata/set',
+    ),
+  )
+
+  const defaults = validateAndNormalizeContract(
+    { ...DEFAULT_DOCUMENT_CONTRACT, name: 'Docs' },
+    { mode: 'preset', requireName: true },
+  )
+  assert.equal(defaults.ok, true)
+  assert.deepEqual(
+    presetToContract(contractToPreset('id-2', defaults.contract)),
+    defaults.contract,
+  )
+})
+
+test('document contracts save pages as images and change pages for one PDF', () => {
+  const images = validateAndNormalizeContract(
+    {
+      version: 1,
+      mediaType: 'document',
+      settings: {
+        format: 'png',
+        compression: { mode: 'quality', quality: 70 },
+      },
+    },
+    { mode: 'oneShot' },
+  )
+  assert.equal(images.ok, true, 'PNG output should validate')
+  assert.equal(images.contract.settings.format, 'png')
+
+  const modify = validateAndNormalizeContract(
+    {
+      version: 1,
+      mediaType: 'document',
+      settings: {
+        modify: { pages: [3, 1], rotate: { 1: 90 }, split: true },
+      },
+    },
+    { mode: 'oneShot' },
+  )
+  assert.equal(modify.ok, true, 'page changes should validate')
+  assert.deepEqual(modify.contract.settings.modify.pages, [3, 1])
+  assert.equal(modify.contract.settings.modify.rotate['1'], 90)
+  assert.equal(modify.contract.settings.modify.split, true)
+
+  const asPreset = validateAndNormalizeContract(
+    {
+      version: 1,
+      mediaType: 'document',
+      name: 'Pages',
+      settings: { modify: { split: true } },
+    },
+    { mode: 'preset', requireName: true },
+  )
+  assert.equal(asPreset.ok, false, 'presets cannot hold page changes')
+
+  const splitImages = validateAndNormalizeContract(
+    {
+      version: 1,
+      mediaType: 'document',
+      settings: { format: 'png', modify: { split: true } },
+    },
+    { mode: 'oneShot' },
+  )
+  assert.equal(splitImages.ok, true, 'split is ignored for images, not refused')
+
+  for (const format of ['jpg', 'jpeg']) {
+    const jpeg = validateAndNormalizeContract(
+      { version: 1, mediaType: 'document', settings: { format } },
+      { mode: 'oneShot' },
+    )
+    assert.equal(jpeg.ok, true, `${format} output should validate`)
+  }
+
+  const targetImages = validateAndNormalizeContract(
+    {
+      version: 1,
+      mediaType: 'document',
+      settings: {
+        format: 'png',
+        compression: { mode: 'targetSize', targetSizeMB: 1 },
+      },
+    },
+    { mode: 'oneShot' },
+  )
+  assert.equal(targetImages.ok, false, 'target size cannot be met with images')
+})
+
+test('target size cannot be combined with split pages', () => {
+  const splitTarget = validateAndNormalizeContract(
+    {
+      version: 1,
+      mediaType: 'document',
+      settings: {
+        compression: { mode: 'targetSize', targetSizeMB: 1 },
+        modify: { split: true },
+      },
+    },
+    { mode: 'oneShot' },
+  )
+  assert.equal(splitTarget.ok, false, 'split pages are quality-only')
+  assert.ok(
+    splitTarget.errors.some((issue) => issue.path === '/settings/modify/split'),
+  )
+
+  const splitQuality = validateAndNormalizeContract(
+    {
+      version: 1,
+      mediaType: 'document',
+      settings: {
+        compression: { mode: 'quality', quality: 70 },
+        modify: { split: true },
+      },
+    },
+    { mode: 'oneShot' },
+  )
+  assert.equal(splitQuality.ok, true, 'quality still works with split pages')
+
+  const pagesTarget = validateAndNormalizeContract(
+    {
+      version: 1,
+      mediaType: 'document',
+      settings: {
+        compression: { mode: 'targetSize', targetSizeMB: 1 },
+        modify: { pages: [1, 3] },
+      },
+    },
+    { mode: 'oneShot' },
+  )
+  assert.equal(
+    pagesTarget.ok,
+    true,
+    'target size still works with selected pages in one PDF',
+  )
+})
+
+test('page changes are checked against the PDF they are applied to', () => {
+  const pdf = { pageCount: 10, isPdf: true }
+  assert.deepEqual(
+    validateDocumentModifyForMedia(
+      { pages: [1, 3, 10], rotate: { 5: 90 }, split: true },
+      pdf,
+    ),
+    [],
+    'pages inside the PDF should be accepted',
+  )
+  assert.deepEqual(validateDocumentModifyForMedia({}, pdf), [])
+  assert.deepEqual(validateDocumentModifyForMedia(null, pdf), [])
+
+  const tooMany = validateDocumentModifyForMedia({ pages: [1, 11, 15] }, pdf)
+  assert.equal(tooMany.length, 2, 'each missing page should be reported')
+  assert.ok(tooMany.every((issue) => issue.code === 'pageOutOfRange'))
+  assert.equal(tooMany[0].path, '/settings/modify/pages/1')
+  assert.equal(tooMany[1].path, '/settings/modify/pages/2')
+
+  const pageZero = validateDocumentModifyForMedia({ pages: [0] }, pdf)
+  assert.equal(pageZero.length, 1, 'page 0 does not exist')
+
+  const rotated = validateDocumentModifyForMedia({ rotate: { 12: 90 } }, pdf)
+  assert.equal(rotated.length, 1)
+  assert.equal(rotated[0].path, '/settings/modify/rotate/12')
+  assert.equal(rotated[0].code, 'pageOutOfRange')
+
+  const notPdf = validateDocumentModifyForMedia(
+    { pages: [1] },
+    { pageCount: 10, isPdf: false },
+  )
+  assert.equal(notPdf[0].code, 'unsupportedMedia')
+
+  const unknown = validateDocumentModifyForMedia(
+    { split: true },
+    { pageCount: null, isPdf: true },
+  )
+  assert.equal(unknown[0].code, 'unknownPageCount')
+
+  assert.deepEqual(
+    validateDocumentModifyForMedia(
+      { pages: [] },
+      { pageCount: null, isPdf: false },
+    ),
+    [],
+    'an empty modify has nothing to check',
+  )
 })
 
 test('round-trips full custom video, image, and audio preset contracts', () => {
@@ -314,7 +536,15 @@ test('rejects one-shot-only fields in preset mode, allows them in oneShot mode',
     settings: {
       format: 'mp4',
       metadata: { mode: 'keep', set: { title: 'My Movie', artist: 'Me' } },
-      video: { thumbnail: '/Users/me/cover.jpg' },
+      video: {
+        thumbnail: '/Users/me/cover.jpg',
+        watermark: {
+          imagePath: '/Users/me/logo.png',
+          isDynamic: true,
+          dynamicMode: 'bounce',
+          dynamicInterval: 20,
+        },
+      },
       subtitles: {
         preserveExisting: true,
         tracks: [{ path: '/Users/me/subs.srt', language: 'eng' }],
@@ -330,7 +560,7 @@ test('rejects one-shot-only fields in preset mode, allows them in oneShot mode',
   assert.equal(
     presetAttempt.errors.filter((e) => e.code === 'presetDisallowedField')
       .length,
-    3,
+    4,
   )
 
   const oneShotAttempt = validateAndNormalizeContract(payload, {
@@ -341,6 +571,22 @@ test('rejects one-shot-only fields in preset mode, allows them in oneShot mode',
   assert.equal(
     oneShotAttempt.contract.settings.video.thumbnail,
     '/Users/me/cover.jpg',
+  )
+  assert.equal(
+    oneShotAttempt.contract.settings.video.watermark.imagePath,
+    '/Users/me/logo.png',
+  )
+  assert.equal(
+    oneShotAttempt.contract.settings.video.watermark.dynamicMode,
+    'bounce',
+  )
+  assert.equal(
+    oneShotAttempt.contract.settings.video.watermark.dynamicInterval,
+    20,
+  )
+  assert.equal(
+    oneShotAttempt.contract.settings.video.watermark.dynamicStartFromCenter,
+    true,
   )
   assert.equal(oneShotAttempt.contract.settings.subtitles.tracks.length, 1)
 
@@ -357,6 +603,10 @@ test('rejects one-shot-only fields in preset mode, allows them in oneShot mode',
   assert.equal(applied.shouldStripMetadata, false)
   assert.equal(applied.metadataConfig.title, 'My Movie')
   assert.equal(applied.customThumbnailPath, '/Users/me/cover.jpg')
+  assert.equal(applied.shouldWatermarkVideo, true)
+  assert.equal(applied.watermarkVideoConfig.imagePath, '/Users/me/logo.png')
+  assert.equal(applied.watermarkVideoConfig.dynamicMode, 'bounce')
+  assert.equal(applied.watermarkVideoConfig.dynamicInterval, 20)
   assert.equal(applied.subtitlesConfig.preserveExistingSubtitles, true)
   assert.equal(
     applied.subtitlesConfig.subtitles[0].subtitlePath,
@@ -370,7 +620,151 @@ test('rejects one-shot-only fields in preset mode, allows them in oneShot mode',
   })
   assert.equal(exported.settings.metadata.set.title, 'My Movie')
   assert.equal(exported.settings.video.thumbnail, '/Users/me/cover.jpg')
+  assert.equal(
+    exported.settings.video.watermark.imagePath,
+    '/Users/me/logo.png',
+  )
+  assert.equal(exported.settings.video.watermark.dynamicMode, 'bounce')
   assert.equal(exported.settings.subtitles.tracks[0].path, '/Users/me/subs.srt')
+
+  const badWatermark = validateAndNormalizeContract(
+    {
+      version: 1,
+      mediaType: 'video',
+      settings: {
+        video: { watermark: { imagePath: 'relative/logo.txt' } },
+      },
+    },
+    { mode: 'oneShot' },
+  )
+  assert.equal(badWatermark.ok, false)
+  assert.ok(badWatermark.errors.some((e) => e.code === 'relativePath'))
+})
+
+test('supports static image watermarks in oneShot mode only and rejects animated/dynamic options', () => {
+  const imagePayload = {
+    version: 1,
+    mediaType: 'image',
+    name: 'Image With Watermark',
+    settings: {
+      format: 'png',
+      image: {
+        watermark: {
+          imagePath: '/Users/me/logo.png',
+          x: 0.7,
+          y: 0.8,
+          width: 0.25,
+          opacity: 80,
+          saturation: 120,
+        },
+      },
+    },
+  }
+
+  const presetAttempt = validateAndNormalizeContract(imagePayload, {
+    mode: 'preset',
+    requireName: true,
+  })
+  assert.equal(presetAttempt.ok, false)
+  assert.ok(
+    presetAttempt.errors.some((e) => e.code === 'presetDisallowedField'),
+  )
+
+  const oneShotAttempt = validateAndNormalizeContract(imagePayload, {
+    mode: 'oneShot',
+  })
+  assert.equal(oneShotAttempt.ok, true)
+  assert.deepEqual(oneShotAttempt.contract.settings.image.watermark, {
+    imagePath: '/Users/me/logo.png',
+    x: 0.7,
+    y: 0.8,
+    width: 0.25,
+    opacity: 80,
+    saturation: 120,
+  })
+
+  const applied = applyOneShotImageContractOverrides(
+    {
+      convertToExtension: 'png',
+      isLossless: false,
+      quality: 80,
+      stripMetadata: true,
+      svgScaleFactor: 1,
+      svgConfig: {
+        filterSpeckle: 4,
+        colorPrecision: 6,
+        layerDifference: 16,
+        cornerThreshold: 60,
+        lengthThreshold: 4,
+        spliceThreshold: 45,
+        blackAndWhite: false,
+      },
+    },
+    oneShotAttempt.contract,
+  )
+  assert.equal(applied.shouldWatermarkImage, true)
+  assert.equal(applied.watermarkImageConfig.imagePath, '/Users/me/logo.png')
+  assert.equal(applied.watermarkImageConfig.isDynamic, false)
+  assert.equal(applied.watermarkImageConfig.x, 0.7)
+
+  const exported = imageConfigToContract(applied, {
+    mediaType: 'image',
+    resolution: null,
+    includeOneShot: true,
+  })
+  assert.deepEqual(exported.settings.image.watermark, {
+    imagePath: '/Users/me/logo.png',
+    x: 0.7,
+    y: 0.8,
+    width: 0.25,
+    opacity: 80,
+    saturation: 120,
+  })
+
+  const gifWatermark = validateAndNormalizeContract(
+    {
+      version: 1,
+      mediaType: 'image',
+      settings: {
+        image: { watermark: { imagePath: '/Users/me/anim.gif' } },
+      },
+    },
+    { mode: 'oneShot' },
+  )
+  assert.equal(gifWatermark.ok, false)
+  assert.ok(gifWatermark.errors.some((e) => e.code === 'unsupportedExtension'))
+
+  const dynamicFieldsRejected = validateAndNormalizeContract(
+    {
+      version: 1,
+      mediaType: 'image',
+      settings: {
+        image: {
+          watermark: {
+            imagePath: '/Users/me/logo.png',
+            isDynamic: true,
+          },
+        },
+      },
+    },
+    { mode: 'oneShot' },
+  )
+  assert.equal(dynamicFieldsRejected.ok, false)
+  assert.ok(dynamicFieldsRejected.errors.some((e) => e.code === 'unknownField'))
+
+  const svgWarn = validateAndNormalizeContract(
+    {
+      version: 1,
+      mediaType: 'image',
+      settings: {
+        format: 'svg',
+        image: { watermark: { imagePath: '/Users/me/logo.png' } },
+      },
+    },
+    { mode: 'oneShot' },
+  )
+  assert.equal(svgWarn.ok, true)
+  assert.ok(svgWarn.warnings.some((w) => w.code === 'ignoredForSvg'))
 })
 
 test('emits non-fatal warnings for same-as-input codecs, audio extraction, SVG, and ask output', () => {
@@ -416,9 +810,19 @@ test('generates schemas with x-compresso-scope annotations and capabilities', ()
     videoOneShot.properties.settings.properties.subtitles['x-compresso-scope'],
     'oneShot',
   )
+  assert.equal(
+    videoOneShot.properties.settings.properties.video.properties.watermark[
+      'x-compresso-scope'
+    ],
+    'oneShot',
+  )
   assert.equal(videoPreset.properties.settings.properties.subtitles, undefined)
   assert.equal(
     videoPreset.properties.settings.properties.video.properties.thumbnail,
+    undefined,
+  )
+  assert.equal(
+    videoPreset.properties.settings.properties.video.properties.watermark,
     undefined,
   )
 

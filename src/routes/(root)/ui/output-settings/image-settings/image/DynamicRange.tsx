@@ -1,3 +1,4 @@
+import { AnimatePresence, motion } from 'framer-motion'
 import { useTranslation } from 'react-i18next'
 import { useSnapshot } from 'valtio'
 
@@ -7,6 +8,7 @@ import Slider from '@/components/Slider'
 import Switch from '@/components/Switch'
 import { appProxy, normalizeBatchMediaConfig } from '@/routes/(root)/-state'
 import type { ImageConfig } from '@/types/app'
+import { slideDownTransition } from '@/utils/animation'
 import {
   MAX_HDR_BOOST_INTENSITY,
   supportsHdrBoostOutput,
@@ -107,30 +109,36 @@ function DynamicRange({ mediaIndex }: DynamicRangeProps) {
               }
             />
           </div>
-          {enabled && mode === 'boost' ? (
-            <Slider
-              label={t('dynamicRange.intensity')}
-              aria-label={t('dynamicRange.intensity')}
-              minValue={1}
-              maxValue={MAX_HDR_BOOST_INTENSITY}
-              step={0.1}
-              value={intensity}
-              renderValue={() => (
-                <span className="text-primary text-xs">
-                  {intensity.toFixed(1)}×
-                </span>
-              )}
-              onChange={(value) => {
-                if (typeof value === 'number')
-                  update((target) => {
-                    target.dynamicRange = { mode: 'boost', intensity: value }
-                  })
-              }}
-              isDisabled={disabled}
-              className="mt-3 mb-2"
-              classNames={{ label: 'text-xs' }}
-            />
-          ) : null}
+          <AnimatePresence initial={false}>
+            {enabled && mode === 'boost' ? (
+              <motion.div {...slideDownTransition} className="pt-3 pb-2">
+                <Slider
+                  label={t('dynamicRange.intensity')}
+                  aria-label={t('dynamicRange.intensity')}
+                  minValue={1}
+                  maxValue={MAX_HDR_BOOST_INTENSITY}
+                  step={0.1}
+                  value={intensity}
+                  renderValue={() => (
+                    <span className="text-primary text-xs">
+                      {intensity.toFixed(1)}×
+                    </span>
+                  )}
+                  onChange={(value) => {
+                    if (typeof value === 'number')
+                      update((target) => {
+                        target.dynamicRange = {
+                          mode: 'boost',
+                          intensity: value,
+                        }
+                      })
+                  }}
+                  isDisabled={disabled}
+                  classNames={{ label: 'text-xs' }}
+                />
+              </motion.div>
+            ) : null}
+          </AnimatePresence>
         </>
       ) : (
         <p className="text-xs text-gray-500">

@@ -55,9 +55,8 @@ function getTitleFromTags(
   return titleTag ? titleTag[1] : null
 }
 
-function AudioTracks({ mediaIndex }: AudioTracksProps) {
+function AudioTracksContent({ mediaIndex }: AudioTracksProps) {
   const { t } = useTranslation()
-  if (mediaIndex < 0) return null
 
   const {
     state: {
@@ -399,8 +398,9 @@ function AudioTracks({ mediaIndex }: AudioTracksProps) {
                     isDisabled={shouldDisableInput}
                     color="danger"
                     isIconOnly
+                    className="h-7 w-7 min-w-7"
                   >
-                    <Icon name="cross" size={16} />
+                    <Icon name="cross" size={14} />
                   </Button>
                 </div>
               ))}
@@ -411,7 +411,7 @@ function AudioTracks({ mediaIndex }: AudioTracksProps) {
               fullWidth
               size="sm"
               isDisabled={shouldDisableInput}
-              className="mt-2"
+              className="mt-2 h-7 text-xs"
             >
               {t('audio.addTrack')}
               <Icon name="plus" size={14} />
@@ -426,6 +426,11 @@ function AudioTracks({ mediaIndex }: AudioTracksProps) {
       </AnimatePresence>
     </>
   )
+}
+
+function AudioTracks(props: AudioTracksProps) {
+  if (props.mediaIndex < 0) return null
+  return <AudioTracksContent {...props} />
 }
 
 export default AudioTracks

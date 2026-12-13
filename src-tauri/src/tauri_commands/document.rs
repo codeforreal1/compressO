@@ -1,5 +1,7 @@
-use crate::core::document::{inspect_and_render_pdf_for_import, inspect_pdf, read_pdf_metadata};
-use crate::core::domain::DocumentBasicInfo;
+use crate::core::document::{
+    inspect_and_render_pdf_for_import, inspect_pdf, merge_pdf_files_to_target, read_pdf_metadata,
+};
+use crate::core::domain::{DocumentBasicInfo, DocumentTargetSize};
 use crate::sys::fs::ensure_assets_dir;
 use nanoid::nanoid;
 use serde::Serialize;
@@ -95,15 +97,19 @@ pub async fn merge_documents(
     app: AppHandle,
     input_paths: Vec<String>,
     output_id: String,
+    target_size_in_kb: Option<f64>,
 ) -> Result<crate::core::domain::DocumentCompressionResult, String> {
     let assets_dir = ensure_assets_dir(&app)?;
     let file_name = format!("{output_id}.pdf");
     let output_path = assets_dir.join(&file_name);
     let output_path_clone = output_path.clone();
     let paths: Vec<PathBuf> = input_paths.into_iter().map(PathBuf::from).collect();
+    let target_size = target_size_in_kb.map(|kb| DocumentTargetSize {
+        size_in_bytes: (kb * 1000.0).round() as u64,
+    });
 
-    tokio::task::spawn_blocking(move || {
-        crate::core::document::merge_pdf_files(&paths, &output_path_clone)
+    let is_target_size_reached = tokio::task::spawn_blocking(move || {
+        merge_pdf_files_to_target(&paths, &output_path_clone, target_size, &|| false)
     })
     .await
     .map_err(|e| format!("PDF merge task failed: {e}"))??;
@@ -116,7 +122,7 @@ pub async fn merge_documents(
         file_name,
         file_path: output_str,
         file_metadata,
-        is_target_size_reached: None,
+        is_target_size_reached,
         page_outputs: None,
     })
 }

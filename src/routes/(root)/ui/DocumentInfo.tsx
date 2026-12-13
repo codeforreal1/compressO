@@ -10,6 +10,7 @@ import ScrollShadow from '@/components/ScrollShadow'
 import Spinner from '@/components/Spinner'
 import Tabs from '@/components/Tabs'
 import { getDocumentMetadata } from '@/tauri/commands/document'
+import { isPdfExtension } from '@/types/compression'
 import { formatBytes } from '@/utils/fs'
 import { appProxy } from '../-state'
 
@@ -170,13 +171,15 @@ function DocumentInfo({ mediaIndex }: DocumentInfoProps) {
                     <Divider className="!my-2" />
                   </div>
                 ) : null}
-                <div>
-                  <InfoItem
-                    label={t('documentInfo.pdfVersion')}
-                    value={info.pdfVersion ? `PDF ${info.pdfVersion}` : null}
-                  />
-                  <Divider className="!my-2" />
-                </div>
+                {isPdfExtension(docItem.extension) ? (
+                  <div>
+                    <InfoItem
+                      label={t('documentInfo.pdfVersion')}
+                      value={info.pdfVersion ? `PDF ${info.pdfVersion}` : null}
+                    />
+                    <Divider className="!my-2" />
+                  </div>
+                ) : null}
               </div>
             ) : null}
           </div>

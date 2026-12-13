@@ -29,6 +29,23 @@ pub fn is_ooxml_extension(ext: &str) -> bool {
     )
 }
 
+/// The error for saving an Office file as another format; `-` or the file's own format is fine
+pub fn office_conversion_error(source_ext: &str, requested_ext: &str) -> Option<String> {
+    let source = source_ext.trim().trim_start_matches('.').to_ascii_lowercase();
+    if !is_ooxml_extension(&source) {
+        return None;
+    }
+    let requested = requested_ext.trim().trim_start_matches('.').to_ascii_lowercase();
+    if requested.is_empty() || requested == "-" || requested == source {
+        return None;
+    }
+    Some(format!(
+        "Office documents can only be saved as {}, not {}.",
+        source.to_ascii_uppercase(),
+        requested.to_ascii_uppercase()
+    ))
+}
+
 fn dpi_to_max_long_side(dpi: Option<u32>) -> Option<u32> {
     dpi.map(|d| match d {
         0..=90 => 1024,
@@ -153,6 +170,7 @@ pub fn inspect_ooxml(
 
     let mut image_count: u32 = 0;
     let mut sheet_count: u32 = 0;
+    let mut slide_count: u32 = 0;
     let mut app_xml = String::new();
     let mut thumb_entry_name: Option<String> = None;
 
@@ -166,6 +184,8 @@ pub fn inspect_ooxml(
             image_count += 1;
         } else if lower.starts_with("xl/worksheets/sheet") && lower.ends_with(".xml") {
             sheet_count += 1;
+        } else if lower.starts_with("ppt/slides/slide") && lower.ends_with(".xml") {
+            slide_count += 1;
         } else if lower == "docprops/app.xml" {
             let _ = entry.read_to_string(&mut app_xml);
         } else if is_thumbnail_entry(&name)
@@ -182,6 +202,7 @@ pub fn inspect_ooxml(
         .to_ascii_lowercase();
 
     let page_count = match ext.as_str() {
+        "pptx" if slide_count > 0 => slide_count,
         "pptx" => extract_xml_tag(&app_xml, "Slides")
             .and_then(|v| v.parse::<u32>().ok())
             .unwrap_or(1),
@@ -364,8 +385,8 @@ fn rewrite_core_xml(
     strip_metadata: bool,
     metadata: Option<&DocumentMetadataConfig>,
 ) -> String {
+    let mut out = xml.to_string();
     if strip_metadata {
-        let mut out = xml.to_string();
         for tag in [
             "dc:title",
             "dc:creator",
@@ -376,10 +397,8 @@ fn rewrite_core_xml(
         ] {
             out = replace_or_clear_xml_tag(&out, tag, None);
         }
-        return out;
     }
     if let Some(meta) = metadata {
-        let mut out = xml.to_string();
         if let Some(ref v) = meta.title {
             out = replace_or_clear_xml_tag(&out, "dc:title", Some(v));
         }
@@ -392,9 +411,8 @@ fn rewrite_core_xml(
         if let Some(ref v) = meta.keywords {
             out = replace_or_clear_xml_tag(&out, "cp:keywords", Some(v));
         }
-        return out;
     }
-    xml.to_string()
+    out
 }
 
 fn optimize_ooxml_bytes(
@@ -648,18 +666,15 @@ pub fn compress_ooxml_file(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::domain::DocumentTargetSize;
     use image::RgbImage;
+    use nanoid::nanoid;
     use std::path::PathBuf;
-    use std::time::{SystemTime, UNIX_EPOCH};
 
     struct Fixture(PathBuf);
     impl Fixture {
         fn new() -> Self {
-            let nanos = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap()
-                .as_nanos();
-            let dir = std::env::temp_dir().join(format!("compresso_ooxml_test_{nanos}"));
+            let dir = std::env::temp_dir().join(format!("compresso_ooxml_test_{}", nanoid!()));
             fs::create_dir_all(&dir).unwrap();
             Self(dir)
         }
@@ -766,5 +781,337 @@ mod tests {
         let mut archive = ZipArchive::new(Cursor::new(out_bytes)).unwrap();
         assert!(archive.by_name("word/comments.xml").is_err());
         assert!(archive.by_name("docProps/thumbnail.jpeg").is_err());
+    }
+
+    fn sample_jpeg() -> Vec<u8> {
+        let mut rgb = RgbImage::new(1200, 900);
+        for (x, y, px) in rgb.enumerate_pixels_mut() {
+            *px = image::Rgb([(x % 256) as u8, (y % 256) as u8, ((x + y) % 256) as u8]);
+        }
+        let mut jpeg = Vec::new();
+        JpegEncoder::new_with_quality(&mut jpeg, 98)
+            .encode(&rgb, 1200, 900, ColorType::Rgb8.into())
+            .unwrap();
+        jpeg
+    }
+
+    fn build_office_package(path: &Path, entries: &[(&str, Vec<u8>)]) {
+        let mut cursor = Cursor::new(Vec::new());
+        {
+            let mut writer = ZipWriter::new(&mut cursor);
+            let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+            for (name, bytes) in entries {
+                writer.start_file(*name, stored).unwrap();
+                writer.write_all(bytes).unwrap();
+            }
+            writer.finish().unwrap();
+        }
+        fs::write(path, cursor.into_inner()).unwrap();
+    }
+
+    fn core_xml(title: &str, creator: &str) -> Vec<u8> {
+        format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>{title}</dc:title><dc:creator>{creator}</dc:creator></cp:coreProperties>"#
+        )
+        .into_bytes()
+    }
+
+    fn build_synthetic_pptx(path: &Path) {
+        let mut entries: Vec<(&str, Vec<u8>)> = vec![
+            ("docProps/core.xml", core_xml("Deck Title", "Alice")),
+            (
+                "docProps/app.xml",
+                br#"<Properties><Slides>3</Slides><Application>Microsoft Office PowerPoint</Application></Properties>"#.to_vec(),
+            ),
+            ("ppt/presentation.xml", b"<p:presentation/>".to_vec()),
+            ("ppt/comments/comment1.xml", b"<p:cmLst/>".to_vec()),
+            ("ppt/media/image1.jpg", sample_jpeg()),
+        ];
+        for name in [
+            "ppt/slides/slide1.xml",
+            "ppt/slides/slide2.xml",
+            "ppt/slides/slide3.xml",
+        ] {
+            entries.push((name, b"<p:sld/>".to_vec()));
+        }
+        build_office_package(path, &entries);
+    }
+
+    fn build_synthetic_xlsx(path: &Path) {
+        let entries: Vec<(&str, Vec<u8>)> = vec![
+            ("docProps/core.xml", core_xml("Secret Figures", "Bob")),
+            (
+                "docProps/app.xml",
+                br#"<Properties><Application>Microsoft Excel</Application></Properties>"#.to_vec(),
+            ),
+            ("xl/workbook.xml", b"<workbook/>".to_vec()),
+            ("xl/worksheets/sheet1.xml", b"<worksheet/>".to_vec()),
+            ("xl/worksheets/sheet2.xml", b"<worksheet/>".to_vec()),
+            ("xl/media/image1.jpg", sample_jpeg()),
+        ];
+        build_office_package(path, &entries);
+    }
+
+    fn entry_names(path: &Path) -> Vec<String> {
+        let bytes = fs::read(path).unwrap();
+        let archive = ZipArchive::new(Cursor::new(bytes)).unwrap();
+        archive.file_names().map(str::to_string).collect()
+    }
+
+    #[test]
+    fn inspects_pptx_slides_and_keeps_slide_parts() {
+        let dir = Fixture::new();
+        let input = dir.path("deck.pptx");
+        let output = dir.path("out.pptx");
+        build_synthetic_pptx(&input);
+
+        let (info, _) = inspect_ooxml(&input, None).unwrap();
+        assert_eq!(info.page_count, 3);
+        assert_eq!(info.image_count, 1);
+
+        let cfg = DocumentCompressionConfig {
+            document_id: "pptx-1".to_string(),
+            document_path: input.to_string_lossy().into_owned(),
+            convert_to_extension: "pptx".to_string(),
+            quality: 40,
+            image_dpi: Some(72),
+            strip_annotations: Some(true),
+            ..Default::default()
+        };
+        let reached = compress_ooxml_file(&input, &output, &cfg, &|| false, &|_| {}).unwrap();
+        assert_eq!(reached, None);
+
+        assert!(fs::metadata(&output).unwrap().len() < fs::metadata(&input).unwrap().len());
+        let names = entry_names(&output);
+        for slide in ["ppt/slides/slide1.xml", "ppt/slides/slide2.xml", "ppt/slides/slide3.xml"] {
+            assert!(names.iter().any(|n| n == slide), "missing {slide}");
+        }
+        assert!(!names.iter().any(|n| n == "ppt/comments/comment1.xml"));
+    }
+
+    #[test]
+    fn counts_pptx_slides_when_app_xml_has_no_slide_count() {
+        let dir = Fixture::new();
+        let input = dir.path("no-count.pptx");
+        let entries: Vec<(&str, Vec<u8>)> = vec![
+            (
+                "docProps/app.xml",
+                br#"<Properties><Application>Keynote</Application></Properties>"#.to_vec(),
+            ),
+            ("ppt/presentation.xml", b"<p:presentation/>".to_vec()),
+            ("ppt/slides/_rels/slide1.xml.rels", b"<Relationships/>".to_vec()),
+            ("ppt/slides/slide1.xml", b"<p:sld/>".to_vec()),
+            ("ppt/slides/slide2.xml", b"<p:sld/>".to_vec()),
+            ("ppt/slides/slide3.xml", b"<p:sld/>".to_vec()),
+        ];
+        build_office_package(&input, &entries);
+
+        let (info, _) = inspect_ooxml(&input, None).unwrap();
+        assert_eq!(info.page_count, 3);
+    }
+
+    #[test]
+    fn inspects_xlsx_sheets_and_strips_metadata_by_default() {
+        let dir = Fixture::new();
+        let input = dir.path("book.xlsx");
+        let output = dir.path("out.xlsx");
+        build_synthetic_xlsx(&input);
+
+        let (info, _) = inspect_ooxml(&input, None).unwrap();
+        assert_eq!(info.page_count, 2);
+        assert_eq!(info.image_count, 1);
+
+        let cfg = DocumentCompressionConfig {
+            document_id: "xlsx-1".to_string(),
+            document_path: input.to_string_lossy().into_owned(),
+            convert_to_extension: "xlsx".to_string(),
+            quality: 40,
+            image_dpi: Some(72),
+            ..Default::default()
+        };
+        compress_ooxml_file(&input, &output, &cfg, &|| false, &|_| {}).unwrap();
+
+        let names = entry_names(&output);
+        assert!(names.iter().any(|n| n == "xl/worksheets/sheet1.xml"));
+        assert!(names.iter().any(|n| n == "xl/worksheets/sheet2.xml"));
+        let meta = get_ooxml_metadata(&output).unwrap();
+        assert!(meta.get("Title").is_none_or(|t| t.is_empty()));
+        assert!(meta.get("Author").is_none_or(|t| t.is_empty()));
+    }
+
+    #[test]
+    fn metadata_edits_apply_to_pptx() {
+        let dir = Fixture::new();
+        let input = dir.path("deck.pptx");
+        let output = dir.path("out.pptx");
+        build_synthetic_pptx(&input);
+
+        let cfg = DocumentCompressionConfig {
+            document_id: "pptx-meta".to_string(),
+            document_path: input.to_string_lossy().into_owned(),
+            convert_to_extension: "pptx".to_string(),
+            quality: 80,
+            strip_metadata: Some(false),
+            metadata: Some(DocumentMetadataConfig {
+                title: Some("Board Deck".to_string()),
+                author: None,
+                subject: Some("Q3 & Q4".to_string()),
+                keywords: Some("finance, plan".to_string()),
+            }),
+            ..Default::default()
+        };
+        compress_ooxml_file(&input, &output, &cfg, &|| false, &|_| {}).unwrap();
+
+        let meta = get_ooxml_metadata(&output).unwrap();
+        assert_eq!(meta.get("Title").map(String::as_str), Some("Board Deck"));
+        assert_eq!(meta.get("Subject").map(String::as_str), Some("Q3 & Q4"));
+        assert_eq!(meta.get("Keywords").map(String::as_str), Some("finance, plan"));
+        assert_eq!(meta.get("Author").map(String::as_str), Some("Alice"));
+    }
+
+    #[test]
+    fn strip_metadata_clears_pptx_properties() {
+        let dir = Fixture::new();
+        let input = dir.path("deck.pptx");
+        let output = dir.path("out.pptx");
+        build_synthetic_pptx(&input);
+
+        let cfg = DocumentCompressionConfig {
+            document_id: "pptx-strip".to_string(),
+            document_path: input.to_string_lossy().into_owned(),
+            convert_to_extension: "pptx".to_string(),
+            quality: 80,
+            strip_metadata: Some(true),
+            ..Default::default()
+        };
+        compress_ooxml_file(&input, &output, &cfg, &|| false, &|_| {}).unwrap();
+
+        let meta = get_ooxml_metadata(&output).unwrap();
+        assert!(meta.get("Title").is_none_or(|t| t.is_empty()));
+        assert!(meta.get("Author").is_none_or(|t| t.is_empty()));
+    }
+
+    #[test]
+    fn one_shot_metadata_is_written_even_when_stripping() {
+        let dir = Fixture::new();
+        let input = dir.path("deck.pptx");
+        let output = dir.path("out.pptx");
+        build_synthetic_pptx(&input);
+
+        let cfg = DocumentCompressionConfig {
+            document_id: "pptx-set".to_string(),
+            document_path: input.to_string_lossy().into_owned(),
+            convert_to_extension: "pptx".to_string(),
+            quality: 80,
+            strip_metadata: Some(true),
+            metadata: Some(DocumentMetadataConfig {
+                title: Some("Board Deck".to_string()),
+                author: None,
+                subject: None,
+                keywords: None,
+            }),
+            ..Default::default()
+        };
+        compress_ooxml_file(&input, &output, &cfg, &|| false, &|_| {}).unwrap();
+
+        let meta = get_ooxml_metadata(&output).unwrap();
+        assert_eq!(meta.get("Title").map(String::as_str), Some("Board Deck"));
+        assert!(meta.get("Author").is_none_or(|t| t.is_empty()));
+    }
+
+    #[test]
+    fn target_size_reports_whether_the_goal_was_reached() {
+        let dir = Fixture::new();
+        let input = dir.path("deck.pptx");
+        build_synthetic_pptx(&input);
+
+        let base = DocumentCompressionConfig {
+            document_id: "pptx-target".to_string(),
+            document_path: input.to_string_lossy().into_owned(),
+            convert_to_extension: "pptx".to_string(),
+            quality: 80,
+            image_dpi: Some(150),
+            ..Default::default()
+        };
+
+        let generous = dir.path("generous.pptx");
+        let cfg = DocumentCompressionConfig {
+            target_size: Some(DocumentTargetSize {
+                size_in_bytes: 50_000_000,
+            }),
+            ..base.clone()
+        };
+        let reached = compress_ooxml_file(&input, &generous, &cfg, &|| false, &|_| {}).unwrap();
+        assert_eq!(reached, Some(true));
+        assert!(fs::metadata(&generous).unwrap().len() <= 50_000_000);
+
+        let tight = dir.path("tight.pptx");
+        let cfg = DocumentCompressionConfig {
+            target_size: Some(DocumentTargetSize { size_in_bytes: 1 }),
+            ..base
+        };
+        let reached = compress_ooxml_file(&input, &tight, &cfg, &|| false, &|_| {}).unwrap();
+        assert_eq!(reached, Some(false));
+        assert!(tight.exists(), "the smallest attempt is still written");
+    }
+
+    #[test]
+    fn target_size_is_refused_with_lossless_compression() {
+        let dir = Fixture::new();
+        let input = dir.path("deck.pptx");
+        let output = dir.path("out.pptx");
+        build_synthetic_pptx(&input);
+
+        let cfg = DocumentCompressionConfig {
+            document_id: "pptx-lossless".to_string(),
+            document_path: input.to_string_lossy().into_owned(),
+            convert_to_extension: "pptx".to_string(),
+            is_lossless: Some(true),
+            quality: 80,
+            target_size: Some(DocumentTargetSize {
+                size_in_bytes: 1_000_000,
+            }),
+            ..Default::default()
+        };
+        let err = compress_ooxml_file(&input, &output, &cfg, &|| false, &|_| {}).unwrap_err();
+        assert!(err.contains("Target size is not supported with lossless"));
+        assert!(!output.exists());
+    }
+
+    #[test]
+    fn encrypted_office_files_are_refused() {
+        let dir = Fixture::new();
+        let input = dir.path("locked.docx");
+        let output = dir.path("out.docx");
+        let mut bytes = OLE2_MAGIC.to_vec();
+        bytes.extend_from_slice(&[0u8; 64]);
+        fs::write(&input, bytes).unwrap();
+
+        let cfg = DocumentCompressionConfig {
+            document_id: "locked".to_string(),
+            document_path: input.to_string_lossy().into_owned(),
+            convert_to_extension: "docx".to_string(),
+            quality: 80,
+            ..Default::default()
+        };
+        let err = compress_ooxml_file(&input, &output, &cfg, &|| false, &|_| {}).unwrap_err();
+        assert_eq!(err, ENCRYPTED_OFFICE_ERROR);
+        assert!(inspect_ooxml(&input, None).is_err());
+    }
+
+    #[test]
+    fn office_files_cannot_be_saved_as_another_format() {
+        assert_eq!(office_conversion_error("docx", "docx"), None);
+        assert_eq!(office_conversion_error("pptx", "-"), None);
+        assert_eq!(office_conversion_error("xlsx", ""), None);
+        assert_eq!(office_conversion_error("docx", ".DOCX"), None);
+
+        let err = office_conversion_error("docx", "pdf").unwrap();
+        assert_eq!(err, "Office documents can only be saved as DOCX, not PDF.");
+        // A PDF may be saved as images; only Office files keep their own format
+        assert_eq!(office_conversion_error("pdf", "png"), None);
+        assert!(office_conversion_error("pptx", "png").is_some());
+        assert!(office_conversion_error("xlsx", "pdf").is_some());
     }
 }

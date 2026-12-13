@@ -19,6 +19,33 @@ export function convertDurationToMilliseconds(duration: string) {
 }
 
 /**
+ * Parses a time typed as seconds ("75"), minutes and seconds ("1:15"), or hours, minutes and
+ * seconds ("01:02:03.5").
+ *
+ * @param {string} text: The typed time
+ * @returns {number | null}: The time in seconds, or null when the text is not a valid time
+ */
+export function parseTimecode(text: string): number | null {
+  const parts = text
+    .trim()
+    .split(':')
+    .map((part) => part.trim())
+  if (parts.length === 0 || parts.length > 3) return null
+
+  const numbers: number[] = []
+  for (const part of parts) {
+    // A whole number, or seconds with a decimal part (e.g. "03.5")
+    if (!/^\d+(?:\.\d+)?$/.test(part)) return null
+    numbers.push(Number(part))
+  }
+
+  return numbers.reduce(
+    (total, value, index) => total + value * 60 ** (numbers.length - index - 1),
+    0,
+  )
+}
+
+/**
  *  Converts duration in seconds to HH:MM:SS.mm
  *
  * @param {number} totalSeconds: Time duration in seconds

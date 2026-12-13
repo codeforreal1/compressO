@@ -17,10 +17,11 @@ use tokio::sync::Mutex as AsyncMutex;
 use crate::core::contract::{spec, translate};
 use crate::core::domain::{
     AudioChannelConfig, AudioConfig, BatchMediaCompressionProgress, CustomEvents,
-    DocumentCompressionConfig, DocumentTargetSize, ImageCompressionConfig, ImageTargetSize,
+    DocumentCompressionConfig, DocumentMetadataConfig, DocumentPageOutput, DocumentTargetSize,
+    ImageCompressionConfig, ImageTargetSize,
     MediaCompressionProgress, MediaCompressionResult, MediaItemConfig, MediaMetadataConfig,
     MediaTransformHistory, MonoSource, SubtitleConfig, SubtitlesConfig, SvgConfig, TargetSize,
-    VideoClipsConfig, VideoCompressionConfig, VideoTrimSegment,
+    VideoClipsConfig, VideoCompressionConfig, VideoTrimSegment, VideoWatermarkConfig,
 };
 use crate::core::ffmpeg::FFMPEG;
 use crate::core::ffprobe::FFPROBE;
@@ -59,7 +60,7 @@ const INPUT_IMAGE_EXTENSIONS: [&str; 13] = [
     "tif",
 ];
 const IMAGE_INPUT_ONLY_EXTENSIONS: [&str; 3] = ["bmp", "tiff", "tif"];
-const INPUT_DOCUMENT_EXTENSIONS: [&str; 1] = ["pdf"];
+const INPUT_DOCUMENT_EXTENSIONS: [&str; 4] = crate::core::document::EXTENSIONS;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Lane {
@@ -667,6 +668,63 @@ fn parse_audio_config_fields(
     )
 }
 
+fn parse_contract_watermark(
+    wm: &serde_json::Map<String, Value>,
+    allow_dynamic: bool,
+) -> Option<VideoWatermarkConfig> {
+    let path = wm
+        .get("imagePath")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.is_empty())?;
+    Some(VideoWatermarkConfig {
+        image_path: path.to_string(),
+        x: wm.get("x").and_then(|v| v.as_f64()).unwrap_or(0.05),
+        y: wm.get("y").and_then(|v| v.as_f64()).unwrap_or(0.05),
+        width: wm.get("width").and_then(|v| v.as_f64()).unwrap_or(0.2),
+        opacity: wm.get("opacity").and_then(|v| v.as_f64()).unwrap_or(100.0),
+        saturation: wm
+            .get("saturation")
+            .and_then(|v| v.as_f64())
+            .unwrap_or(100.0),
+        is_dynamic: allow_dynamic
+            && wm
+                .get("isDynamic")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false),
+        dynamic_mode: if allow_dynamic {
+            wm.get("dynamicMode")
+                .and_then(|v| v.as_str())
+                .map(str::to_string)
+        } else {
+            None
+        },
+        dynamic_interval: if allow_dynamic {
+            wm.get("dynamicInterval").and_then(|v| v.as_f64())
+        } else {
+            None
+        },
+        dynamic_speed: if allow_dynamic {
+            wm.get("dynamicSpeed").and_then(|v| v.as_f64())
+        } else {
+            None
+        },
+        dynamic_seed: if allow_dynamic {
+            wm.get("dynamicSeed").and_then(|v| v.as_f64())
+        } else {
+            None
+        },
+        dynamic_start_from_center: if allow_dynamic {
+            wm.get("dynamicStartFromCenter")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(true)
+        } else {
+            true
+        },
+        time_ranges: None,
+        dynamic_bounds: None,
+    })
+}
+
 fn parse_one_shot_metadata_and_assets(
     contract: &Value,
     strip_metadata: &mut bool,
@@ -674,6 +732,7 @@ fn parse_one_shot_metadata_and_assets(
     custom_thumbnail_path: &mut Option<String>,
     should_enable_custom_thumbnail: &mut Option<bool>,
     subtitles_config: &mut Option<SubtitlesConfig>,
+    watermark: &mut Option<VideoWatermarkConfig>,
 ) {
     let settings = &contract["settings"];
     if settings["metadata"]["mode"].as_str() == Some("keep") {
@@ -707,6 +766,11 @@ fn parse_one_shot_metadata_and_assets(
         {
             *should_enable_custom_thumbnail = Some(true);
             *custom_thumbnail_path = Some(thumb.to_string());
+        }
+        if let Some(wm) = settings["video"]["watermark"].as_object() {
+            if let Some(parsed) = parse_contract_watermark(wm, true) {
+                *watermark = Some(parsed);
+            }
         }
         if let Some(subs) = settings["subtitles"].as_object() {
             let preserve_existing = subs.get("preserveExisting").and_then(|v| v.as_bool());
@@ -913,6 +977,7 @@ async fn prepare_audio_item(
     let mut unused_thumb = None;
     let mut unused_thumb_flag = None;
     let mut unused_subs = None;
+    let mut unused_watermark = None;
     if let Some(c) = &contract {
         parse_one_shot_metadata_and_assets(
             c,
@@ -921,6 +986,7 @@ async fn prepare_audio_item(
             &mut unused_thumb,
             &mut unused_thumb_flag,
             &mut unused_subs,
+            &mut unused_watermark,
         );
     }
 
@@ -993,6 +1059,7 @@ async fn prepare_audio_item(
                 fps: None,
                 video_codec: None,
                 transform_history: None,
+                watermark: None,
                 strip_metadata: Some(strip_metadata),
                 metadata_config,
                 custom_thumbnail_path: None,
@@ -1192,6 +1259,7 @@ async fn prepare_video_item(
     let mut custom_thumbnail_path = None;
     let mut should_enable_custom_thumbnail = None;
     let mut subtitles_config = None;
+    let mut watermark = None;
     if let Some(c) = &contract {
         parse_one_shot_metadata_and_assets(
             c,
@@ -1200,7 +1268,11 @@ async fn prepare_video_item(
             &mut custom_thumbnail_path,
             &mut should_enable_custom_thumbnail,
             &mut subtitles_config,
+            &mut watermark,
         );
+    }
+    if is_audio_output_ext(&convert_to_ext) {
+        watermark = None;
     }
 
     let mut output_duration_ms = duration.unwrap_or(0.0) * 1000.0;
@@ -1326,6 +1398,7 @@ async fn prepare_video_item(
                 fps: final_fps.clone(),
                 video_codec: video_codec.clone(),
                 transform_history: transform_history.clone(),
+                watermark: watermark.clone(),
                 strip_metadata: Some(strip_metadata),
                 metadata_config: metadata_config.clone(),
                 custom_thumbnail_path: custom_thumbnail_path.clone(),
@@ -1407,6 +1480,7 @@ async fn prepare_video_item(
                 fps: final_fps,
                 video_codec,
                 transform_history,
+                watermark,
                 strip_metadata: Some(strip_metadata),
                 metadata_config,
                 custom_thumbnail_path,
@@ -1583,6 +1657,15 @@ async fn prepare_image_item(
         None
     };
 
+    let watermark = if image_output != "svg" {
+        contract
+            .as_ref()
+            .and_then(|c| c["settings"]["image"]["watermark"].as_object())
+            .and_then(|wm| parse_contract_watermark(wm, false))
+    } else {
+        None
+    };
+
     let (preset_output, preset_name) =
         resolve_output_for_item(&preset, &preset_id, contract.as_ref(), settings, presets);
 
@@ -1603,6 +1686,7 @@ async fn prepare_image_item(
                 dimensions: output_dimensions,
                 transform_history,
                 target_size,
+                watermark,
             }),
             document_config: None,
         },
@@ -1615,6 +1699,23 @@ async fn prepare_image_item(
         preset_output,
         preset_name,
         contract: effective_queue_contract(contract.as_ref(), preset.as_ref(), "image", cli_ext),
+    })
+}
+
+/// One-shot document metadata (`settings.metadata.set`); presets never carry it
+fn document_metadata_from_contract(contract: Option<&Value>) -> Option<DocumentMetadataConfig> {
+    let set = contract?["settings"]["metadata"]["set"].as_object()?;
+    let opt_str = |key: &str| {
+        set.get(key)
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+    };
+    Some(DocumentMetadataConfig {
+        title: opt_str("title"),
+        author: opt_str("author"),
+        subject: opt_str("subject"),
+        keywords: opt_str("keywords"),
     })
 }
 
@@ -1656,11 +1757,54 @@ async fn prepare_document_item(
         })
         .unwrap_or_else(|| String::from("-"));
 
-    let document_output = if convert_to_ext == "-" {
-        source_ext.to_string()
-    } else {
-        convert_to_ext.clone()
-    };
+    // A format asked for by the CLI or by a one-shot contract: Office files keep their own
+    let contract_format = contract
+        .as_ref()
+        .and_then(|c| c["settings"]["format"].as_str())
+        .filter(|format| !format.is_empty());
+    if let Some(requested) = contract_format.or(cli_ext) {
+        if let Some(message) = crate::core::ooxml::office_conversion_error(source_ext, requested) {
+            return Err(message);
+        }
+    }
+
+    let document_output = crate::core::document::document_output_extension(source_ext, &convert_to_ext);
+
+    // Page changes (`modify`) are for one PDF: selection, order, rotation and splitting
+    let modify = contract
+        .as_ref()
+        .and_then(|c| c["settings"]["modify"].as_object())
+        .filter(|modify| !modify.is_empty());
+    if modify.is_some() && source_ext != "pdf" {
+        return Err(String::from(
+            "Page changes (modify) apply to a PDF only.",
+        ));
+    }
+    let selected_pages = modify
+        .and_then(|m| m.get("pages"))
+        .and_then(|v| v.as_array())
+        .map(|list| {
+            list.iter()
+                .filter_map(|v| v.as_u64())
+                .map(|n| n as u32)
+                .collect::<Vec<u32>>()
+        })
+        .filter(|pages| !pages.is_empty());
+    let page_rotations = modify
+        .and_then(|m| m.get("rotate"))
+        .and_then(|v| v.as_object())
+        .map(|map| {
+            map.iter()
+                .filter_map(|(key, value)| {
+                    Some((key.parse::<u32>().ok()?, value.as_i64()? as i32))
+                })
+                .collect::<std::collections::HashMap<u32, i32>>()
+        })
+        .filter(|rotations| !rotations.is_empty());
+    let split_pages = modify
+        .and_then(|m| m.get("split"))
+        .and_then(|v| v.as_bool())
+        .filter(|split| *split);
 
     let is_lossless = psettings
         .and_then(|s| s.get("isLossless"))
@@ -1693,6 +1837,13 @@ async fn prepare_document_item(
     } else {
         None
     };
+    // A target size is one output's size; the app refuses this pair, so queued presets &
+    // contracts must not fall back to quality silently either
+    if split_pages.is_some() && target_size.is_some() {
+        return Err(String::from(
+            "Target size is not supported when splitting a PDF into separate PDFs. Use quality or lossless compression instead.",
+        ));
+    }
 
     let (preset_output, preset_name) =
         resolve_output_for_item(&preset, &preset_id, contract.as_ref(), settings, presets);
@@ -1721,18 +1872,10 @@ async fn prepare_document_item(
                 strip_thumbnails: psettings
                     .and_then(|s| s.get("stripThumbnails"))
                     .and_then(|v| v.as_bool()),
-                metadata: None,
-                selected_pages: psettings
-                    .and_then(|s| s.get("selectedPages"))
-                    .and_then(|v| v.as_array())
-                    .map(|arr| {
-                        arr.iter()
-                            .filter_map(|v| v.as_u64().map(|n| n as u32))
-                            .collect::<Vec<u32>>()
-                    })
-                    .filter(|pages| !pages.is_empty()),
-                page_rotations: None,
-                split_pages: None,
+                metadata: document_metadata_from_contract(contract.as_ref()),
+                selected_pages,
+                page_rotations,
+                split_pages,
                 target_size,
             }),
         },
@@ -1824,6 +1967,36 @@ enum SaveOutcome {
     SkippedLarger,
     NoSaveLocation,
     Failed,
+}
+
+/// One save entry per exported or split PDF page, named like video clips
+fn document_page_entries(pages: &[DocumentPageOutput], original_stem: &str) -> Vec<OutputFileEntry> {
+    pages
+        .iter()
+        .filter(|page| Path::new(&page.file_path).exists())
+        .map(|page| {
+            let ext = Path::new(&page.file_name)
+                .extension()
+                .and_then(|e| e.to_str())
+                .unwrap_or("")
+                .to_string();
+            let page_number = if page.original_page > 0 {
+                page.original_page
+            } else {
+                page.index
+            };
+            let suffix = if ext.is_empty() {
+                format!(" - Page {page_number}")
+            } else {
+                format!(" - Page {page_number}.{ext}")
+            };
+            OutputFileEntry {
+                path: page.file_path.clone(),
+                size: page.file_metadata.as_ref().map(|m| m.size).unwrap_or(0),
+                file_name: format!("{original_stem}{suffix}"),
+            }
+        })
+        .collect()
 }
 
 async fn save_queue_outputs(
@@ -2146,10 +2319,14 @@ async fn compress_queue_item(app_handle: &AppHandle, item: &DropQueueItem) -> bo
         return false;
     };
 
-    let (output_meta, clips): (_, Vec<_>) = match &result {
-        MediaCompressionResult::Video(v) => (v.file_metadata.as_ref(), v.clips.clone()),
-        MediaCompressionResult::Image(i) => (i.file_metadata.as_ref(), Vec::new()),
-        MediaCompressionResult::Document(d) => (d.file_metadata.as_ref(), Vec::new()),
+    let (output_meta, clips, page_outputs): (_, Vec<_>, Vec<_>) = match &result {
+        MediaCompressionResult::Video(v) => (v.file_metadata.as_ref(), v.clips.clone(), Vec::new()),
+        MediaCompressionResult::Image(i) => (i.file_metadata.as_ref(), Vec::new(), Vec::new()),
+        MediaCompressionResult::Document(d) => (
+            d.file_metadata.as_ref(),
+            Vec::new(),
+            d.page_outputs.clone().unwrap_or_default(),
+        ),
     };
 
     let Some(output_meta) = output_meta else {
@@ -2168,7 +2345,16 @@ async fn compress_queue_item(app_handle: &AppHandle, item: &DropQueueItem) -> bo
     };
 
     let original_stem = planning::split_file_name(&prepared.original_name).0;
-    let output_files: Vec<OutputFileEntry> = if !clips.is_empty() {
+    let main_file_name = get_output_file_name(
+        &prepared.original_name,
+        &prepared.source_extension,
+        Some(&output_meta.extension),
+    );
+    // A PDF exported to images or split into separate PDFs saves every page, not just the first
+    let page_files = document_page_entries(&page_outputs, &original_stem);
+    let output_files: Vec<OutputFileEntry> = if !page_files.is_empty() {
+        page_files
+    } else if !clips.is_empty() {
         clips
             .iter()
             .map(|clip| {
@@ -2208,11 +2394,7 @@ async fn compress_queue_item(app_handle: &AppHandle, item: &DropQueueItem) -> bo
         vec![OutputFileEntry {
             path: output_meta.path.clone(),
             size: output_meta.size,
-            file_name: get_output_file_name(
-                &prepared.original_name,
-                &prepared.source_extension,
-                Some(&output_meta.extension),
-            ),
+            file_name: main_file_name,
         }]
     };
     let output_size: u64 = output_files.iter().map(|f| f.size).sum();
@@ -2269,61 +2451,32 @@ async fn compress_queue_item(app_handle: &AppHandle, item: &DropQueueItem) -> bo
         }
     });
 
-    if !clips.is_empty() {
-        let entries: Vec<HistoryEntry> = clips
-            .iter()
-            .enumerate()
-            .map(|(index, clip)| HistoryEntry {
-                id: format!("{}:clip-{}:{}", item.id, clip.index, completed_at),
-                completed_at,
-                media_type: String::from("video"),
-                source: String::from(history_source),
-                watch_folder_name: item.watch_folder_name.clone(),
-                group_id: Some(item.group_id.clone()),
-                folder_name: folder_name.clone(),
-                relative_dir: if item.relative_dir.is_empty() {
-                    None
-                } else {
-                    Some(item.relative_dir.clone())
-                },
-                original_path: item.path.clone(),
-                original_size: if clip.index == 1 {
-                    Some(prepared.original_size)
-                } else {
-                    None
-                },
-                output_path: saved_paths_for_history.get(index).cloned(),
-                output_size: clip.file_metadata.as_ref().map(|m| m.size),
-                preset_name: history_preset_name.clone(),
-                contract: Some(prepared.contract.clone()),
-            })
-            .collect();
-        history::add_entries(app_handle, entries);
-    } else {
-        history::add_entries(
-            app_handle,
-            vec![HistoryEntry {
-                id: format!("{}:{}", item.id, completed_at),
-                completed_at,
-                media_type: String::from(prepared.media_type),
-                source: String::from(history_source),
-                watch_folder_name: item.watch_folder_name.clone(),
-                group_id: Some(item.group_id.clone()),
-                folder_name,
-                relative_dir: if item.relative_dir.is_empty() {
-                    None
-                } else {
-                    Some(item.relative_dir.clone())
-                },
-                original_path: item.path.clone(),
-                original_size: Some(prepared.original_size),
-                output_path: saved_paths_for_history.first().cloned(),
-                output_size: Some(output_meta.size),
-                preset_name: history_preset_name,
-                contract: Some(prepared.contract.clone()),
-            }],
-        );
-    }
+    // One entry per compression, even with many files (video clips, PDF pages): it names the first
+    // file saved, gives their total size, & counts them
+    history::add_entries(
+        app_handle,
+        vec![HistoryEntry {
+            id: format!("{}:{}", item.id, completed_at),
+            completed_at,
+            media_type: String::from(prepared.media_type),
+            source: String::from(history_source),
+            watch_folder_name: item.watch_folder_name.clone(),
+            group_id: Some(item.group_id.clone()),
+            folder_name,
+            relative_dir: if item.relative_dir.is_empty() {
+                None
+            } else {
+                Some(item.relative_dir.clone())
+            },
+            original_path: item.path.clone(),
+            original_size: Some(prepared.original_size),
+            output_path: saved_paths_for_history.first().cloned(),
+            output_size: Some(output_size),
+            output_count: output_files.len() as u32,
+            preset_name: history_preset_name,
+            contract: Some(prepared.contract.clone()),
+        }],
+    );
 
     match save_outcome {
         SaveOutcome::Saved {
@@ -2337,8 +2490,9 @@ async fn compress_queue_item(app_handle: &AppHandle, item: &DropQueueItem) -> bo
                     status: Some(DropQueueItemStatus::Done),
                     progress: Some(100.0),
                     output_size: Some(output_size),
-                    clip_count: Some(clips.len()),
+                    clip_count: Some(output_files.len()),
                     saved_path: saved_paths.first().cloned(),
+                    saved_paths: Some(saved_paths.clone()),
                     replaced_original: Some(replaced_original),
                     output_paths: Some(Vec::new()),
                     ..Default::default()
@@ -2430,6 +2584,70 @@ mod tests {
         assert_eq!(lane_for_path("/tmp/vector.svg"), Lane::Image);
         assert_eq!(lane_for_path("/tmp/clip.mp4"), Lane::Video);
         assert_eq!(lane_for_path("/tmp/recording.M4V"), Lane::Video);
+        assert_eq!(lane_for_path("/tmp/manual.pdf"), Lane::Document);
+        assert_eq!(lane_for_path("/tmp/report.DOCX"), Lane::Document);
+        assert_eq!(lane_for_path("/tmp/deck.pptx"), Lane::Document);
+        assert_eq!(lane_for_path("/tmp/sheet.xlsx"), Lane::Document);
+    }
+
+    #[test]
+    fn document_pages_become_one_save_entry_each() {
+        let dir = std::env::temp_dir().join(format!("compresso-pages-{}", nanoid::nanoid!()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let page = |name: &str, bytes: usize| {
+            let path = dir.join(name);
+            std::fs::write(&path, vec![0u8; bytes]).unwrap();
+            path
+        };
+        let file_metadata = |path: &std::path::Path, size: u64| {
+            Some(crate::core::domain::FileMetadata {
+                path: path.to_string_lossy().into_owned(),
+                file_name: path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default(),
+                mime_type: String::from("image/png"),
+                extension: String::from("png"),
+                size,
+            })
+        };
+
+        let first = page("doc_page_1.png", 10);
+        let second = page("doc_page_2.png", 20);
+        let missing = dir.join("doc_page_3.png");
+        let outputs = vec![
+            DocumentPageOutput {
+                index: 1,
+                original_page: 1,
+                file_name: String::from("doc_page_1.png"),
+                file_path: first.to_string_lossy().into_owned(),
+                thumbnail_path: None,
+                file_metadata: file_metadata(&first, 10),
+            },
+            DocumentPageOutput {
+                index: 2,
+                original_page: 4,
+                file_name: String::from("doc_page_2.png"),
+                file_path: second.to_string_lossy().into_owned(),
+                thumbnail_path: None,
+                file_metadata: file_metadata(&second, 20),
+            },
+            DocumentPageOutput {
+                index: 3,
+                original_page: 3,
+                file_name: String::from("doc_page_3.png"),
+                file_path: missing.to_string_lossy().into_owned(),
+                thumbnail_path: None,
+                file_metadata: None,
+            },
+        ];
+
+        let entries = document_page_entries(&outputs, "live-preview-test");
+        assert_eq!(entries.len(), 2, "a page whose file is gone is skipped");
+        assert_eq!(entries[0].file_name, "live-preview-test - Page 1.png");
+        assert_eq!(entries[1].file_name, "live-preview-test - Page 4.png");
+        assert_eq!(entries[1].size, 20);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -31,11 +31,20 @@ function MergePdfs({ mediaIndex }: MergePdfsProps) {
     <div>
       <Switch
         isSelected={Boolean(config.mergePdfs)}
-        onValueChange={(isSelected) =>
+        onValueChange={(isSelected) => {
           updateConfig((draft) => {
             draft.mergePdfs = isSelected
+            // The merge takes whole PDFs, so a split set on a customized PDF is cleared
+            if (isSelected) draft.splitPages = false
           })
-        }
+          if (isSelected) {
+            for (const mediaFile of appProxy.state.media) {
+              if (mediaFile.type === 'document') {
+                mediaFile.config.splitPages = false
+              }
+            }
+          }
+        }}
         isDisabled={shouldDisableInput}
       >
         <p className="text-gray-600 dark:text-gray-400 text-sm mr-2 w-full">

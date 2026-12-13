@@ -64,6 +64,12 @@ function CustomizeMediaOnBatchActions() {
             selectedMediaIndexForCustomization
           ].config.isVideoTransformEditMode = false
         }
+        appProxy.state.media[
+          selectedMediaIndexForCustomization
+        ].config.isVideoWatermarkEditMode = false
+        appProxy.state.media[
+          selectedMediaIndexForCustomization
+        ].config.isVideoTrimEditMode = false
       } else if (
         appProxy.state.media[selectedMediaIndexForCustomization].type ===
         'image'
@@ -84,6 +90,9 @@ function CustomizeMediaOnBatchActions() {
             selectedMediaIndexForCustomization
           ].config.isImageTransformEditMode = false
         }
+        appProxy.state.media[
+          selectedMediaIndexForCustomization
+        ].config.isImageWatermarkEditMode = false
       }
     }
   }, [])
@@ -152,9 +161,11 @@ function CustomizeMediaOnBatchActions() {
         (mediaFile) =>
           (mediaFile.type === 'video' &&
             (mediaFile.config.isVideoTransformEditMode ||
-              mediaFile.config.isVideoTrimEditMode)) ||
+              mediaFile.config.isVideoTrimEditMode ||
+              mediaFile.config.isVideoWatermarkEditMode)) ||
           (mediaFile.type === 'image' &&
-            mediaFile.config.isImageTransformEditMode),
+            (mediaFile.config.isImageTransformEditMode ||
+              mediaFile.config.isImageWatermarkEditMode)),
       )
       if (
         isEditing ||

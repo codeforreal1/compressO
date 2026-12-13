@@ -616,6 +616,7 @@ mod tests {
             ("video", default_video_contract()),
             ("image", default_image_contract()),
             ("audio", default_audio_contract()),
+            ("document", default_document_contract()),
         ] {
             let mut input = def.clone();
             input
@@ -676,6 +677,149 @@ mod tests {
     }
 
     #[test]
+    fn document_contract_carries_flags_and_one_shot_metadata() {
+        let contract = json!({
+            "version": 1,
+            "mediaType": "document",
+            "name": "Scans",
+            "settings": {
+                "compression": { "mode": "quality", "quality": 60 },
+                "grayscale": true,
+                "stripAnnotations": true,
+                "stripBookmarks": true,
+                "stripThumbnails": true,
+                "metadata": { "set": { "title": "  Q3 Report  ", "author": null } }
+            }
+        });
+
+        let one_shot = validate_and_normalize_contract(&contract, ValidationMode::OneShot, false);
+        assert!(one_shot.ok, "{:?}", one_shot.errors);
+        let normalized = one_shot.contract.unwrap();
+        assert_eq!(normalized["settings"]["grayscale"], json!(true));
+        assert_eq!(normalized["settings"]["stripBookmarks"], json!(true));
+        assert_eq!(normalized["settings"]["metadata"]["set"]["title"], json!("Q3 Report"));
+        assert_eq!(normalized["settings"]["metadata"]["set"]["author"], Value::Null);
+
+        let preset = translate::contract_to_preset(String::from("p1"), &normalized);
+        assert_eq!(preset.settings["grayscale"], json!(true));
+        assert_eq!(preset.settings["stripAnnotations"], json!(true));
+        assert!(preset.settings.get("title").is_none());
+        let back = translate::preset_to_contract(&preset);
+        assert_eq!(back["settings"]["stripThumbnails"], json!(true));
+        assert!(back["settings"].get("metadata").is_none_or(|m| m.get("set").is_none()));
+
+        let as_preset = validate_and_normalize_contract(&contract, ValidationMode::Preset, true);
+        assert!(as_preset
+            .errors
+            .iter()
+            .any(|e| e.code == "presetDisallowedField" && e.path == "/settings/metadata/set"));
+
+        let bad_flag = json!({
+            "version": 1,
+            "mediaType": "document",
+            "settings": { "grayscale": "yes" }
+        });
+        let bad = validate_and_normalize_contract(&bad_flag, ValidationMode::OneShot, false);
+        assert!(bad.errors.iter().any(|e| e.path == "/settings/grayscale"));
+    }
+
+    #[test]
+    fn document_page_changes_are_one_shot_and_accept_image_output() {
+        let contract = json!({
+            "version": 1,
+            "mediaType": "document",
+            "settings": {
+                "modify": { "pages": [3, 1, 4], "rotate": { "1": 90, "4": 270 }, "split": true }
+            }
+        });
+        let one_shot = validate_and_normalize_contract(&contract, ValidationMode::OneShot, false);
+        assert!(one_shot.ok, "{:?}", one_shot.errors);
+        let normalized = one_shot.contract.unwrap();
+        assert_eq!(normalized["settings"]["modify"]["pages"], json!([3, 1, 4]));
+        assert_eq!(normalized["settings"]["modify"]["rotate"]["4"], json!(270));
+        assert_eq!(normalized["settings"]["modify"]["split"], json!(true));
+
+        let as_preset = validate_and_normalize_contract(&contract, ValidationMode::Preset, true);
+        assert!(as_preset
+            .errors
+            .iter()
+            .any(|e| e.code == "presetDisallowedField" && e.path == "/settings/modify"));
+
+        let schema = get_contract_json_schema("document", true);
+        let settings = &schema["properties"]["settings"]["properties"];
+        assert!(settings["modify"].is_object(), "the schema documents modify");
+        assert_eq!(
+            settings["format"]["anyOf"][0]["enum"],
+            json!(["pdf", "png", "jpg", "jpeg", "webp", "avif"])
+        );
+
+        let images = json!({
+            "version": 1,
+            "mediaType": "document",
+            "settings": { "format": "png", "compression": { "mode": "quality", "quality": 70 } }
+        });
+        let ok = validate_and_normalize_contract(&images, ValidationMode::OneShot, false);
+        assert!(ok.ok, "{:?}", ok.errors);
+
+        // `split` with images is accepted and ignored: images are one file per page already
+        let split_images = json!({
+            "version": 1,
+            "mediaType": "document",
+            "settings": { "format": "webp", "modify": { "split": true } }
+        });
+        let ok = validate_and_normalize_contract(&split_images, ValidationMode::OneShot, false);
+        assert!(ok.ok, "{:?}", ok.errors);
+
+        // jpg and jpeg are both accepted, as in the app
+        for format in ["jpg", "jpeg"] {
+            let contract = json!({
+                "version": 1,
+                "mediaType": "document",
+                "settings": { "format": format }
+            });
+            let ok = validate_and_normalize_contract(&contract, ValidationMode::OneShot, false);
+            assert!(ok.ok, "{format}: {:?}", ok.errors);
+        }
+
+        let target_images = json!({
+            "version": 1,
+            "mediaType": "document",
+            "settings": {
+                "format": "jpg",
+                "compression": { "mode": "targetSize", "targetSizeMB": 1 }
+            }
+        });
+        let bad = validate_and_normalize_contract(&target_images, ValidationMode::OneShot, false);
+        assert!(bad
+            .errors
+            .iter()
+            .any(|e| e.path == "/settings/compression/mode"));
+
+        let bad_pages = json!({
+            "version": 1,
+            "mediaType": "document",
+            "settings": { "modify": { "pages": [2, 2, 0] } }
+        });
+        let bad = validate_and_normalize_contract(&bad_pages, ValidationMode::OneShot, false);
+        assert!(bad.errors.iter().any(|e| e.code == "duplicatePage"));
+        assert!(bad
+            .errors
+            .iter()
+            .any(|e| e.path == "/settings/modify/pages/2"));
+
+        let bad_rotate = json!({
+            "version": 1,
+            "mediaType": "document",
+            "settings": { "modify": { "rotate": { "1": 45 } } }
+        });
+        let bad = validate_and_normalize_contract(&bad_rotate, ValidationMode::OneShot, false);
+        assert!(bad
+            .errors
+            .iter()
+            .any(|e| e.path == "/settings/modify/rotate/1"));
+    }
+
+    #[test]
     fn enforces_one_shot_vs_preset_and_cross_field_rules() {
         let one_shot_only = json!({
             "version": 1,
@@ -683,7 +827,15 @@ mod tests {
             "name": "Bad Preset",
             "settings": {
                 "metadata": { "mode": "keep", "set": { "title": "Hello" } },
-                "video": { "thumbnail": "/tmp/cover.png" },
+                "video": {
+                    "thumbnail": "/tmp/cover.png",
+                    "watermark": {
+                        "imagePath": "/tmp/logo.png",
+                        "isDynamic": true,
+                        "dynamicMode": "bounce",
+                        "dynamicInterval": 20
+                    }
+                },
                 "subtitles": {
                     "preserveExisting": false,
                     "tracks": [{ "path": "/tmp/sub.srt", "language": "en" }]
@@ -694,11 +846,16 @@ mod tests {
             validate_and_normalize_contract(&one_shot_only, ValidationMode::Preset, true);
         assert!(!preset_res.ok);
         let codes: Vec<&str> = preset_res.errors.iter().map(|e| e.code.as_str()).collect();
-        assert!(codes.iter().filter(|c| **c == "presetDisallowedField").count() == 3);
+        assert!(codes.iter().filter(|c| **c == "presetDisallowedField").count() == 4);
 
         let one_shot_res =
             validate_and_normalize_contract(&one_shot_only, ValidationMode::OneShot, false);
         assert!(one_shot_res.ok, "unexpected errors: {:?}", one_shot_res.errors);
+        assert_eq!(
+            one_shot_res.contract.as_ref().unwrap()["settings"]["video"]["watermark"]
+                ["dynamicStartFromCenter"],
+            json!(true)
+        );
 
         let gif_err = validate_and_normalize_contract(
             &json!({
@@ -722,6 +879,75 @@ mod tests {
             .errors
             .iter()
             .any(|e| e.code == "clipsNotSupportedForGif"));
+    }
+
+    #[test]
+    fn enforces_static_image_watermark_rules() {
+        let img_wm = json!({
+            "version": 1,
+            "mediaType": "image",
+            "name": "Bad Image Preset",
+            "settings": {
+                "format": "png",
+                "image": {
+                    "watermark": {
+                        "imagePath": "/tmp/logo.png",
+                        "x": 0.6,
+                        "y": 0.7,
+                        "width": 0.3,
+                        "opacity": 75,
+                        "saturation": 110
+                    }
+                }
+            }
+        });
+        let preset_res = validate_and_normalize_contract(&img_wm, ValidationMode::Preset, true);
+        assert!(!preset_res.ok);
+        assert!(preset_res
+            .errors
+            .iter()
+            .any(|e| e.code == "presetDisallowedField"));
+
+        let one_shot_res = validate_and_normalize_contract(&img_wm, ValidationMode::OneShot, false);
+        assert!(one_shot_res.ok, "unexpected errors: {:?}", one_shot_res.errors);
+        assert_eq!(
+            one_shot_res.contract.as_ref().unwrap()["settings"]["image"]["watermark"]["opacity"],
+            json!(75)
+        );
+
+        let gif_wm = validate_and_normalize_contract(
+            &json!({
+                "version": 1,
+                "mediaType": "image",
+                "settings": { "image": { "watermark": { "imagePath": "/tmp/anim.gif" } } }
+            }),
+            ValidationMode::OneShot,
+            false,
+        );
+        assert!(!gif_wm.ok);
+        assert!(gif_wm
+            .errors
+            .iter()
+            .any(|e| e.code == "unsupportedExtension"));
+
+        let dynamic_wm = validate_and_normalize_contract(
+            &json!({
+                "version": 1,
+                "mediaType": "image",
+                "settings": {
+                    "image": {
+                        "watermark": {
+                            "imagePath": "/tmp/logo.png",
+                            "isDynamic": true
+                        }
+                    }
+                }
+            }),
+            ValidationMode::OneShot,
+            false,
+        );
+        assert!(!dynamic_wm.ok);
+        assert!(dynamic_wm.errors.iter().any(|e| e.code == "unknownField"));
     }
 
     #[test]

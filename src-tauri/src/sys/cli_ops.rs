@@ -91,7 +91,17 @@ async fn inspect_single_file(app_handle: &AppHandle, path: &str, media_type: &st
         });
     }
     if media_type == "document" {
-        let basic = crate::core::document::inspect_pdf(Path::new(path)).ok();
+        let is_office = Path::new(path)
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(crate::core::ooxml::is_ooxml_extension);
+        let basic = if is_office {
+            crate::core::ooxml::inspect_ooxml(Path::new(path), None)
+                .ok()
+                .map(|(info, _)| info)
+        } else {
+            crate::core::document::inspect_pdf(Path::new(path)).ok()
+        };
         return json!({
             "path": path,
             "mediaType": media_type,

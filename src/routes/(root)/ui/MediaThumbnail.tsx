@@ -1,4 +1,5 @@
 import { core } from '@tauri-apps/api'
+import { TimelineAction, TimelineRow } from '@xzdarcy/timeline-engine'
 import { motion } from 'framer-motion'
 import isEqual from 'lodash/isEqual'
 import {
@@ -26,8 +27,10 @@ import Popover, { PopoverContent, PopoverTrigger } from '@/components/Popover'
 import SettingLink from '@/components/SettingLink'
 import Spinner from '@/components/Spinner'
 import useTimelineEngine from '@/components/Timeline/useTimelineEngine'
+import TimeScrubber from '@/components/TimeScrubber'
 import Tooltip from '@/components/Tooltip'
 import VideoPlayer, { VideoPlayerRef } from '@/components/VideoPlayer'
+import WatermarkOverlay from '@/components/WatermarkOverlay'
 import { useAudioWaveform } from '@/hooks/useAudioWaveform'
 import { useImagePreview } from '@/hooks/useImagePreview'
 import { usePlayPauseOnSpace } from '@/hooks/usePlayPauseOnSpace'
@@ -48,7 +51,11 @@ const OfficeViewer = lazy(() => import('@/components/OfficeViewer'))
 
 import { formatDuration } from '@/utils/string'
 import { getTransformPreview, renderTransformPreview } from '@/utils/transform'
-import { constructVideoUrl, isVideoPreviewAvailable } from '@/utils/video'
+import {
+  canPreviewVideoInWebview,
+  constructVideoUrl,
+  isVideoPreviewAvailable,
+} from '@/utils/video'
 import MediaTransformer from './MediaTransformer'
 import { appProxy } from '../-state'
 
@@ -59,13 +66,12 @@ type MediaThumbnailProps = {
   isMuted?: boolean
 }
 
-function MediaThumbnail({
+function MediaThumbnailContent({
   mediaIndex,
   showOriginal,
   isMuted = false,
 }: MediaThumbnailProps) {
   const { t } = useTranslation()
-  if (mediaIndex < 0) return
 
   const {
     state: { media, isCompressing, isSaving },
@@ -88,13 +94,21 @@ function MediaThumbnail({
   const {
     shouldTransformVideo,
     isVideoTransformEditMode,
+    shouldWatermarkVideo,
+    watermarkVideoConfig,
+    isVideoWatermarkEditMode,
     trimConfig,
     isVideoTrimEditMode,
     shouldTrimVideo,
   } = mediaFile?.type === 'video' ? (mediaFile?.config ?? {}) : {}
 
-  const { shouldTransformImage, isImageTransformEditMode } =
-    mediaFile?.type === 'image' ? (mediaFile?.config ?? {}) : {}
+  const {
+    shouldTransformImage,
+    isImageTransformEditMode,
+    shouldWatermarkImage,
+    watermarkImageConfig,
+    isImageWatermarkEditMode,
+  } = mediaFile?.type === 'image' ? (mediaFile?.config ?? {}) : {}
 
   const { enableAudioWaveforms: isWaveformSettingOn } =
     useSnapshot(settingsStore)
@@ -103,8 +117,15 @@ function MediaThumbnail({
   const playerRef = useRef<VideoPlayerRef | null>(null)
   const trimmerRef = useRef<VideoTrimmerTimelineRef | null>(null)
   const trimConfigSetDebounceRef = useRef<NodeJS.Timeout | null>(null)
+  const pendingTimelineDataRef = useRef<TimelineRow[] | null>(null)
+  const resumeAfterSeekTimeoutRef = useRef<NodeJS.Timeout | null>(null)
+  const resumeAfterSeekRef = useRef(false)
+  const isSyncingTimelineFromPlayerRef = useRef(false)
+  const ignorePlayerProgressRef = useRef(false)
+  const isTimelineInteractionRef = useRef(false)
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const lastPreviewSourceRef = useRef(mediaPathRaw)
+  const notifiedUnplayableSourceRef = useRef<string | null>(null)
   const [isAudioPlaying, setIsAudioPlaying] = useState(false)
   const [waveformPlayer, setWaveformPlayer] = useState<HTMLMediaElement | null>(
     null,
@@ -153,16 +174,120 @@ function MediaThumbnail({
     }
   }, [mediaPathRaw, mediaIndex, t])
 
-  const seekPlayerTo = useCallback((time: number, onPausedOnly = true) => {
-    if (playerRef.current?.playerRef) {
-      const playbackState = playerRef.current.getPlaybackState()
-      if (onPausedOnly) {
-        playbackState === 'paused' && playerRef.current.playerRef.seekTo(time)
-      } else {
-        playerRef.current.playerRef.seekTo(time, 'seconds')
-      }
+  const beginTimelineInteraction = useCallback(() => {
+    if (isTimelineInteractionRef.current) return
+    isTimelineInteractionRef.current = true
+    ignorePlayerProgressRef.current = true
+    if (resumeAfterSeekTimeoutRef.current) {
+      clearTimeout(resumeAfterSeekTimeoutRef.current)
+      resumeAfterSeekTimeoutRef.current = null
+    }
+
+    const player = playerRef.current
+    if (player?.playerRef && player.getPlaybackState() === 'playing') {
+      resumeAfterSeekRef.current = true
+      player.pauseVideo()
+      // Pauses the media now, before the render that applies `pauseVideo`
+      player.getInternalPlayer()?.pause()
     }
   }, [])
+
+  const endTimelineInteraction = useCallback(() => {
+    if (!isTimelineInteractionRef.current) return
+    isTimelineInteractionRef.current = false
+    ignorePlayerProgressRef.current = false
+    if (resumeAfterSeekRef.current) {
+      resumeAfterSeekRef.current = false
+      playerRef.current?.playVideo()
+    }
+  }, [])
+
+  /**
+   * Jumps the preview to a time chosen from the trim timeline, its time field or a trim handle.
+   * Seeking while the video plays can be overridden by its progress, so playback is paused for the
+   * seek and resumed afterwards if it was playing.
+   */
+  const seekTimelinePreview = useCallback((time: number) => {
+    // The player's own progress is written to the timeline here; that must not seek it back
+    if (isSyncingTimelineFromPlayerRef.current) return
+
+    const player = playerRef.current
+    if (!player?.playerRef) return
+
+    ignorePlayerProgressRef.current = true
+    if (!isTimelineInteractionRef.current) {
+      if (player.getPlaybackState() === 'playing') {
+        resumeAfterSeekRef.current = true
+        player.pauseVideo()
+        // Pauses the media now, before the render that applies `pauseVideo`
+        player.getInternalPlayer()?.pause()
+      }
+
+      if (resumeAfterSeekTimeoutRef.current) {
+        clearTimeout(resumeAfterSeekTimeoutRef.current)
+      }
+      resumeAfterSeekTimeoutRef.current = setTimeout(() => {
+        resumeAfterSeekTimeoutRef.current = null
+        ignorePlayerProgressRef.current = false
+        if (resumeAfterSeekRef.current) {
+          resumeAfterSeekRef.current = false
+          playerRef.current?.playVideo()
+        }
+      }, 300)
+    }
+
+    player.playerRef.seekTo(time, 'seconds')
+    // Keeps the player's own timeline on the jumped time while playback is paused
+    player.setTimelineTime(time)
+  }, [])
+
+  const commitTimelineData = useCallback(
+    (data: TimelineRow[]) => {
+      const trimRow = data.find((d) => d.id === rowIds.videoTrim)
+      const watermarkRow = data.find((d) => d.id === rowIds.watermarkTrim)
+      const target = appProxy.state.media[mediaIndex]
+      if (target?.type === 'video' && target.config) {
+        if (trimRow) {
+          target.config.trimConfig = trimRow.actions
+        }
+        if (
+          target.config.shouldWatermarkVideo &&
+          target.config.watermarkVideoConfig
+        ) {
+          target.config.watermarkVideoConfig.timeRanges = watermarkRow
+            ? watermarkRow.actions
+            : undefined
+        }
+      }
+    },
+    [mediaIndex],
+  )
+
+  const flushPendingTimelineData = useCallback(() => {
+    if (trimConfigSetDebounceRef.current) {
+      clearTimeout(trimConfigSetDebounceRef.current)
+      trimConfigSetDebounceRef.current = null
+    }
+    if (pendingTimelineDataRef.current) {
+      commitTimelineData(pendingTimelineDataRef.current)
+      pendingTimelineDataRef.current = null
+    }
+  }, [commitTimelineData])
+
+  // A queued resume or seek flag must not outlive the preview; flush any pending timeline edits too
+  useEffect(
+    () => () => {
+      if (resumeAfterSeekTimeoutRef.current) {
+        clearTimeout(resumeAfterSeekTimeoutRef.current)
+      }
+      resumeAfterSeekTimeoutRef.current = null
+      resumeAfterSeekRef.current = false
+      ignorePlayerProgressRef.current = false
+      isTimelineInteractionRef.current = false
+      flushPendingTimelineData()
+    },
+    [flushPendingTimelineData],
+  )
 
   const {
     setTime: setTimelineTime,
@@ -181,7 +306,7 @@ function MediaThumbnail({
     onEnd: () => {
       playerRef.current?.pauseVideo?.()
     },
-    onSeek: seekPlayerTo,
+    onSeek: seekTimelinePreview,
   })
 
   // Crop on the frame at the current playback time when the transform editor opens. Driven by the
@@ -246,6 +371,27 @@ function MediaThumbnail({
     thumbnailCacheRef.current = {}
   }, [mediaIndex])
 
+  // When the user clicks "New random path", restart playback from 0s so they can watch the new
+  // dynamic trajectory across the configured interval.
+  const watermarkPreviewSeq =
+    mediaFile?.type === 'video' ? mediaFile.watermarkPreviewSeq : undefined
+  const previousWatermarkPreviewSeqRef = useRef(watermarkPreviewSeq)
+  useEffect(() => {
+    if (
+      watermarkPreviewSeq == null ||
+      watermarkPreviewSeq === previousWatermarkPreviewSeqRef.current
+    ) {
+      previousWatermarkPreviewSeqRef.current = watermarkPreviewSeq
+      return
+    }
+    previousWatermarkPreviewSeqRef.current = watermarkPreviewSeq
+    const player = playerRef.current
+    if (!player) return
+    player.playerRef?.seekTo(0, 'seconds')
+    player.setTimelineTime(0)
+    player.playVideo()
+  }, [watermarkPreviewSeq])
+
   // When the trim editor opens/closes, pause (on open) and move the timeline playhead to the
   // player's current time. Driven by the snapshot value rather than `subscribeKey` on the config
   // object, which went stale whenever the config/media objects were replaced.
@@ -253,6 +399,10 @@ function MediaThumbnail({
   useEffect(() => {
     if (previousTrimEditModeRef.current === isVideoTrimEditMode) return
     previousTrimEditModeRef.current = isVideoTrimEditMode
+
+    if (!isVideoTrimEditMode) {
+      flushPendingTimelineData()
+    }
 
     if (!playerRef.current) return
     if (isVideoTrimEditMode) {
@@ -269,7 +419,12 @@ function MediaThumbnail({
       }
     }, 100)
     return () => clearTimeout(timeoutId)
-  }, [isVideoTrimEditMode, autoScrollCursorToCurrentTime, setTimelineTime])
+  }, [
+    isVideoTrimEditMode,
+    autoScrollCursorToCurrentTime,
+    setTimelineTime,
+    flushPendingTimelineData,
+  ])
 
   const showTrimmerLayout =
     shouldTrimVideo && isVideoTrimEditMode && !isProcessCompleted
@@ -336,6 +491,9 @@ function MediaThumbnail({
     ((shouldTransformVideo && isVideoTransformEditMode) ||
       (shouldTransformImage && isImageTransformEditMode)) &&
     !isProcessCompleted
+  const showMainTimelinePlayer =
+    isVideoPreviewAvailable &&
+    !(showTrimmerLayout || showTransformerLayout || isProcessCompleted)
 
   // Rendered result of the crop/rotate/flip, so the preview reflects the applied transforms
   const transformedThumbnailPreview = showOriginal
@@ -416,11 +574,61 @@ function MediaThumbnail({
       compressedFile?.savedPath ??
       compressedFile?.pathRaw)
     : mediaPathRaw
+  const activeVideoExtension =
+    isProcessCompleted && compressedFile?.isSuccessful
+      ? (compressedFile.extension ?? mediaFile?.extension)
+      : mediaFile?.extension
+  const activeVideoCodec =
+    mediaFile?.type === 'video' && !isProcessCompleted
+      ? mediaFile.videoInfoRaw?.videoStreams?.find(
+          (s) => s.codec !== 'mjpeg' && s.codec !== 'png',
+        )?.codec
+      : undefined
+  const activeAudioCodec =
+    mediaFile?.type === 'video' && mediaFile.isAudioFile && !isProcessCompleted
+      ? mediaFile.videoInfoRaw?.audioStreams?.[0]?.codec
+      : undefined
+  const canPreviewCurrentVideo =
+    mediaFile?.type === 'video' &&
+    canPreviewVideoInWebview({
+      extension: activeVideoExtension,
+      videoCodec: activeVideoCodec,
+      audioCodec: activeAudioCodec,
+      isAudioFile: mediaFile.isAudioFile,
+    })
+
   const isPlaybackSourceStable = !outputPreviewPending
+  const isAudioMedia =
+    mediaFile?.type === 'video' && Boolean(mediaFile.isAudioFile)
   useEffect(() => {
     if (
       mediaFile?.type !== 'video' ||
       !isVideoPreviewAvailable ||
+      canPreviewCurrentVideo ||
+      !isPlaybackSourceStable ||
+      !playbackSourcePath ||
+      notifiedUnplayableSourceRef.current === playbackSourcePath
+    ) {
+      return
+    }
+    notifiedUnplayableSourceRef.current = playbackSourcePath
+    toast.warning(
+      isAudioMedia
+        ? t('thumbnail.audioUnplayable')
+        : t('thumbnail.switchingToImage'),
+    )
+  }, [
+    mediaFile?.type,
+    isAudioMedia,
+    canPreviewCurrentVideo,
+    isPlaybackSourceStable,
+    playbackSourcePath,
+    t,
+  ])
+
+  useEffect(() => {
+    if (
+      mediaFile?.type !== 'video' ||
       !isPlaybackSourceStable ||
       !playbackSourcePath ||
       lastPreviewSourceRef.current === playbackSourcePath
@@ -430,7 +638,7 @@ function MediaThumbnail({
     lastPreviewSourceRef.current = playbackSourcePath
     const current = appProxy.state.media[mediaIndex]
     if (current?.type === 'video' && current.pathRaw === mediaPathRaw) {
-      current.previewMode = 'video'
+      current.previewMode = canPreviewCurrentVideo ? 'video' : 'image'
     }
   }, [
     mediaFile?.type,
@@ -438,6 +646,7 @@ function MediaThumbnail({
     mediaPathRaw,
     isPlaybackSourceStable,
     playbackSourcePath,
+    canPreviewCurrentVideo,
   ])
 
   // Audio extracted from a video: show the video's thumbnail with an audio player
@@ -500,6 +709,7 @@ function MediaThumbnail({
       : mediaFile?.sizeInBytes,
     enabled:
       enableAudioWaveforms &&
+      canPreviewCurrentVideo &&
       !isCompressing &&
       !isSaving &&
       isPlaybackSourceStable &&
@@ -513,15 +723,141 @@ function MediaThumbnail({
 
   // An audio file plays like a video, over its cover art (or a music icon), as it has no picture
   const isAudioFile = mediaFile?.type === 'video' && !!mediaFile.isAudioFile
+  const isSvgImageOutput =
+    mediaFile?.type === 'image' &&
+    (mediaFile.config.convertToExtension === 'svg' ||
+      (mediaFile.extension === 'svg' &&
+        mediaFile.config.convertToExtension === '-'))
+  const isVideoWatermarkEditActive = Boolean(
+    mediaFile?.type === 'video' &&
+      !isAudioFile &&
+      !isProcessCompleted &&
+      shouldWatermarkVideo &&
+      isVideoWatermarkEditMode &&
+      watermarkVideoConfig?.imagePath,
+  )
+  const isImageWatermarkEditActive = Boolean(
+    mediaFile?.type === 'image' &&
+      !isSvgImageOutput &&
+      !isProcessCompleted &&
+      shouldWatermarkImage &&
+      isImageWatermarkEditMode &&
+      watermarkImageConfig?.imagePath,
+  )
+  const showVideoWatermarkOverlay = Boolean(
+    mediaFile?.type === 'video' &&
+      !isAudioFile &&
+      !isProcessCompleted &&
+      !showOriginal &&
+      !isAudioOutput &&
+      !isAudioExtension(mediaFile.config.convertToExtension) &&
+      shouldWatermarkVideo &&
+      watermarkVideoConfig?.imagePath,
+  )
+  const showImageWatermarkOverlay = Boolean(
+    mediaFile?.type === 'image' &&
+      !isSvgImageOutput &&
+      !isProcessCompleted &&
+      !showOriginal &&
+      shouldWatermarkImage &&
+      watermarkImageConfig?.imagePath,
+  )
+  const activeWatermarkSource = showVideoWatermarkOverlay
+    ? watermarkVideoConfig
+    : showImageWatermarkOverlay
+      ? watermarkImageConfig
+      : null
+  const activeWatermarkConfig = activeWatermarkSource
+    ? {
+        imagePath: activeWatermarkSource.imagePath,
+        x: activeWatermarkSource.x,
+        y: activeWatermarkSource.y,
+        width: activeWatermarkSource.width,
+        opacity: activeWatermarkSource.opacity,
+        saturation: activeWatermarkSource.saturation,
+        isDynamic: showVideoWatermarkOverlay
+          ? Boolean(activeWatermarkSource.isDynamic)
+          : false,
+        dynamicMode: activeWatermarkSource.dynamicMode,
+        dynamicInterval: activeWatermarkSource.dynamicInterval,
+        dynamicSpeed: activeWatermarkSource.dynamicSpeed,
+        dynamicSeed: activeWatermarkSource.dynamicSeed,
+        dynamicStartFromCenter: activeWatermarkSource.dynamicStartFromCenter,
+        dynamicBounds:
+          showVideoWatermarkOverlay && activeWatermarkSource.dynamicBounds
+            ? {
+                x: activeWatermarkSource.dynamicBounds.x,
+                y: activeWatermarkSource.dynamicBounds.y,
+                width: activeWatermarkSource.dynamicBounds.width,
+                height: activeWatermarkSource.dynamicBounds.height,
+              }
+            : null,
+        timeRanges:
+          showVideoWatermarkOverlay && shouldTrimVideo
+            ? activeWatermarkSource.timeRanges?.map((range) => ({
+                start: range.start,
+                end: range.end,
+              }))
+            : undefined,
+      }
+    : null
+  const watermarkOverlay = activeWatermarkConfig ? (
+    <WatermarkOverlay
+      config={activeWatermarkConfig}
+      isEditMode={isVideoWatermarkEditActive || isImageWatermarkEditActive}
+      mediaElement={
+        showVideoWatermarkOverlay
+          ? (waveformPlayer ??
+            (playerRef.current?.getInternalPlayer() as HTMLMediaElement | null))
+          : null
+      }
+      onChange={(updates) => {
+        const target = appProxy.state.media[mediaIndex]
+        if (target?.type === 'video' && target.config?.watermarkVideoConfig) {
+          target.config.watermarkVideoConfig.x = updates.x
+          target.config.watermarkVideoConfig.y = updates.y
+          target.config.watermarkVideoConfig.width = updates.width
+          if (updates.dynamicBounds !== undefined) {
+            target.config.watermarkVideoConfig.dynamicBounds =
+              updates.dynamicBounds
+          }
+          target.isConfigDirty = true
+        } else if (
+          target?.type === 'image' &&
+          target.config?.watermarkImageConfig
+        ) {
+          target.config.watermarkImageConfig.x = updates.x
+          target.config.watermarkImageConfig.y = updates.y
+          target.config.watermarkImageConfig.width = updates.width
+          target.isConfigDirty = true
+        }
+      }}
+    />
+  ) : null
   // The source dimensions can be unknown for unusual files; 16:9 keeps the preview in a sane box
   const videoWidth =
     mediaFile?.type === 'video' ? mediaFile.dimensions?.width : undefined
   const videoHeight =
     mediaFile?.type === 'video' ? mediaFile.dimensions?.height : undefined
+  const transformedAspectRatio = useMemo(() => {
+    if (
+      isAudioFile ||
+      !videoWidth ||
+      !videoHeight ||
+      !videoTransformHistory?.length
+    ) {
+      return null
+    }
+    return (
+      getTransformPreview(videoTransformHistory, videoWidth, videoHeight)
+        ?.aspectRatio ?? null
+    )
+  }, [isAudioFile, videoWidth, videoHeight, videoTransformHistory])
   const videoAspectRatio =
-    !isAudioFile && videoWidth && videoHeight
+    transformedAspectRatio ??
+    (!isAudioFile && videoWidth && videoHeight
       ? videoWidth / videoHeight
-      : 16 / 9
+      : 16 / 9)
   const audioFileBackdrop = isAudioFile ? (
     <div className="absolute inset-0 flex items-center justify-center overflow-hidden rounded-3xl border-1 border-zinc-200 dark:border-zinc-900">
       {waveform ? (
@@ -561,6 +897,7 @@ function MediaThumbnail({
       <div className="relative w-full">
         <div className="relative w-full px-4">
           {mediaFile?.type === 'video' &&
+          canPreviewCurrentVideo &&
           mediaFile.previewMode === 'video' &&
           mediaPath &&
           isPlaybackSourceStable &&
@@ -589,18 +926,15 @@ function MediaThumbnail({
                     ? (savedOutputSrc ?? compressedFile.path!)
                     : mediaPath!
                 }
-                enableTimelinePlayer={
-                  !(
-                    showTrimmerLayout ||
-                    showTransformerLayout ||
-                    isProcessCompleted
-                  )
-                }
+                enableTimelinePlayer={showMainTimelinePlayer}
                 progressInterval={10}
                 controls={false}
                 transformHistory={videoTransformHistory}
                 trimSegments={trimSegments}
                 playPauseOnSpaceKeydown={!showTransformerLayout}
+                disablePlayPauseControlAtCenter={false}
+                disablePlayPauseViaContainerClick={isVideoWatermarkEditActive}
+                videoOverlay={watermarkOverlay}
                 autoFocus
                 containerClassName="w-full h-full"
                 mediaContainerClassName="mx-auto overflow-hidden"
@@ -642,8 +976,11 @@ function MediaThumbnail({
                     forceAudio: isAudioFile,
                   },
                 }}
-                // Like the audio player after a compression
-                isPlayPauseControlAtBottom={isAudioFile}
+                // Like the audio player after a compression; also at the bottom while editing
+                // watermark so the center play button never covers the watermark
+                isPlayPauseControlAtBottom={
+                  isAudioFile || isVideoWatermarkEditActive
+                }
                 disableClosedCaptions
                 onError={(error: any) => {
                   if (error.name !== 'AbortError') {
@@ -671,10 +1008,17 @@ function MediaThumbnail({
                   }
                 }}
                 onProgress={({ playedSeconds }: OnProgressProps) => {
-                  if (playerRef.current?.playerRef) {
-                    setTimelineTime(playedSeconds)
-                    autoScrollCursorToCurrentTime(scales)
+                  if (
+                    !playerRef.current?.playerRef ||
+                    ignorePlayerProgressRef.current
+                  ) {
+                    return
                   }
+                  // The timeline follows the player here; this is not a seek request
+                  isSyncingTimelineFromPlayerRef.current = true
+                  setTimelineTime(playedSeconds)
+                  isSyncingTimelineFromPlayerRef.current = false
+                  autoScrollCursorToCurrentTime(scales)
                 }}
                 // ffmpeg duration is sometimes incorrect, so force set this duration to particular video
                 onDuration={(duration: number) => {
@@ -701,6 +1045,18 @@ function MediaThumbnail({
                     smoothScrolling: true,
                   })
                 }}
+                timelineOverlay={
+                  showMainTimelinePlayer ? (
+                    <TimeScrubber
+                      key={mediaFile.id ?? mediaPathRaw}
+                      duration={mediaFile.videoDuration || playbackDuration}
+                      onSeek={seekTimelinePreview}
+                      onScrubStart={beginTimelineInteraction}
+                      onScrubEnd={endTimelineInteraction}
+                      isOverlay
+                    />
+                  ) : null
+                }
               />
             </motion.div>
           ) : audioOutputSrc ? (
@@ -870,8 +1226,10 @@ function MediaThumbnail({
                   className="object-contain rounded-3xl max-h-[60vh] border-1 border-zinc-200 dark:border-zinc-900 min-w-[100px] min-h-[100px]"
                 />
               )}
+              {(mediaFile?.type === 'video' || mediaFile?.type === 'image') &&
+                watermarkOverlay}
               {!showTransformerLayout && mediaFile?.type !== 'document' ? (
-                <div className="absolute bottom-3 right-3 z-[10] flex items-center gap-3 bg-zinc-900/10 dark:bg-zinc-900/40 min-h-[25px] px-2 rounded-2xl">
+                <div className="absolute bottom-3 right-3 z-[20] flex items-center gap-3 bg-zinc-900/10 dark:bg-zinc-900/40 min-h-[25px] px-2 rounded-2xl">
                   {mediaFile?.type === 'video' &&
                   mediaFile?.previewMode === 'image' ? (
                     <Popover>
@@ -954,42 +1312,46 @@ function MediaThumbnail({
                 waveform={waveform}
                 ref={trimmerRef}
                 duration={mediaFile.videoDuration}
+                onScrubStart={beginTimelineInteraction}
+                onScrubEnd={endTimelineInteraction}
+                onCursorDragStart={beginTimelineInteraction}
+                onCursorDragEnd={endTimelineInteraction}
+                onActionResizeStart={beginTimelineInteraction}
+                onActionResizeEnd={endTimelineInteraction}
+                showWatermarkTrack={Boolean(
+                  shouldWatermarkVideo &&
+                    !isAudioFile &&
+                    !isAudioOutput &&
+                    !isAudioExtension(mediaFile.config.convertToExtension),
+                )}
+                {...(watermarkVideoConfig?.timeRanges
+                  ? {
+                      initialWatermarkActions:
+                        watermarkVideoConfig.timeRanges as TimelineAction[],
+                    }
+                  : {})}
                 {...(trimConfig
                   ? {
-                      initialTrimActions: trimConfig as any,
+                      initialTrimActions: trimConfig as TimelineAction[],
                     }
                   : {})}
                 onActionResizing={(data) => {
-                  if (playerRef.current?.playerRef) {
-                    playerRef.current.playerRef.seekTo(
-                      data.dir === 'left' ? data.start : data.end,
-                    )
-                  }
+                  seekTimelinePreview(
+                    data.dir === 'left' ? data.start : data.end,
+                  )
                 }}
-                onCursorDrag={seekPlayerTo}
-                onClickTimeArea={(time) => {
-                  seekPlayerTo(time, false)
-                  return true
-                }}
+                onClickTimeArea={() => true}
                 onClickActionOnly={(_, { time }) => {
-                  seekPlayerTo(time, false)
                   setTimelineTime(time)
                 }}
                 onEditorDataChange={(data) => {
+                  pendingTimelineDataRef.current = data
                   if (trimConfigSetDebounceRef.current) {
                     clearTimeout(trimConfigSetDebounceRef.current)
                   }
                   trimConfigSetDebounceRef.current = setTimeout(() => {
-                    const trimRow = data.find((d) => d.id === rowIds.videoTrim)
-                    if (
-                      trimRow &&
-                      appProxy.state.media[mediaIndex].type === 'video' &&
-                      appProxy.state.media[mediaIndex]?.config
-                    ) {
-                      appProxy.state.media[mediaIndex].config.trimConfig =
-                        trimRow.actions
-                    }
-                  }, 250)
+                    flushPendingTimelineData()
+                  }, 150)
                 }}
               />
             </div>
@@ -999,13 +1361,18 @@ function MediaThumbnail({
       {showTransformerLayout ? (
         <div
           data-tint-overlay=""
-          className="absolute top-0 right-0 bottom-0 left-0 w-full h-full m-auto z-[10] p-4 bg-white1 dark:bg-black1 flex flex-col"
+          className="absolute top-0 right-0 bottom-0 left-0 w-full h-full m-auto z-[30] p-4 bg-white1 dark:bg-black1 flex flex-col"
         >
           <MediaTransformer mediaIndex={mediaIndex} />
         </div>
       ) : null}
     </>
   )
+}
+
+function MediaThumbnail(props: MediaThumbnailProps) {
+  if (props.mediaIndex < 0) return null
+  return <MediaThumbnailContent {...props} />
 }
 
 export default MediaThumbnail

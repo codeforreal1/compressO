@@ -3,7 +3,9 @@ import {
   AUDIO_CODECS,
   batchResolutions,
   cropAspectRatios,
+  documentImageOutputExtensions,
   extensions,
+  inputExtensions,
   VIDEO_CODECS,
 } from '@/types/compression'
 import {
@@ -102,9 +104,14 @@ export const IMAGE_OUTPUT_FORMATS: readonly ImageOutputFormat[] = (
   Object.keys(extensions.image) as (keyof typeof extensions.image)[]
 ).filter((ext): ext is ImageOutputFormat => ext !== 'gif')
 
-export const DOCUMENT_OUTPUT_FORMATS = Object.keys(
-  extensions.document,
-) as DocumentOutputFormat[]
+/** PDF pages saved as images (PDF input only) */
+export const DOCUMENT_IMAGE_OUTPUT_FORMATS =
+  documentImageOutputExtensions as readonly DocumentOutputFormat[]
+
+export const DOCUMENT_OUTPUT_FORMATS = [
+  ...Object.keys(extensions.document),
+  ...DOCUMENT_IMAGE_OUTPUT_FORMATS,
+] as DocumentOutputFormat[]
 
 export const RESOLUTION_PRESETS = Object.keys(batchResolutions).filter(
   (key): key is ResolutionPreset => key !== 'original',
@@ -135,6 +142,18 @@ export const METADATA_TAG_KEYS = [
 
 export const THUMBNAIL_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp'] as const
 export const SUBTITLE_EXTENSIONS = ['srt'] as const
+export const WATERMARK_EXTENSIONS = [
+  ...inputExtensions.image,
+] as readonly string[]
+export const IMAGE_WATERMARK_EXTENSIONS = WATERMARK_EXTENSIONS.filter(
+  (ext) => ext !== 'gif',
+) as readonly string[]
+export const WATERMARK_DYNAMIC_MODES = [
+  'randomJump',
+  'bounce',
+  'cornerHop',
+  'pulse',
+] as const
 
 export const ALLOWED_FILE_NAME_TOKENS = FILE_NAME_TOKENS
 
@@ -170,6 +189,16 @@ export const CONTRACT_LIMITS = {
   speed: { min: 0.25, max: 4 },
   volumePercent: { min: 0, max: 200 },
   hdrIntensity: { min: 1, max: MAX_HDR_BOOST_INTENSITY },
+  watermark: {
+    x: { min: 0, max: 1, default: 0.05 },
+    y: { min: 0, max: 1, default: 0.05 },
+    width: { min: 0.02, max: 1, default: 0.2 },
+    opacity: { min: 0, max: 100, default: 100 },
+    saturation: { min: 0, max: 200, default: 100 },
+    dynamicInterval: { min: 1, max: 30, default: 3 },
+    dynamicSpeed: { min: 0.2, max: 5, default: 1 },
+    dynamicSeed: { min: 0, max: 1000000000, default: 1 },
+  },
   clipsCount: { min: 2, max: 1440 },
   clipsDurationSeconds: { min: 1, max: 24 * 60 * 60 },
   svgScale: { min: 1, max: 8 },
@@ -198,6 +227,7 @@ export const DEFAULT_VIDEO_CONTRACT: VideoContract = {
       transform: null,
       hdr: null,
       thumbnail: null,
+      watermark: null,
     },
     audio: {
       volumePercent: 100,
@@ -222,6 +252,7 @@ export const DEFAULT_IMAGE_CONTRACT: ImageContract = {
       resolution: null,
       transform: null,
       hdr: null,
+      watermark: null,
     },
     svg: {
       scale: 1,
@@ -249,6 +280,13 @@ export const DEFAULT_AUDIO_CONTRACT: AudioContract = {
   output: null,
 }
 
+export const DOCUMENT_METADATA_KEYS = [
+  'title',
+  'author',
+  'subject',
+  'keywords',
+] as const
+
 export const DEFAULT_DOCUMENT_CONTRACT: DocumentContract = {
   version: CONTRACT_VERSION,
   mediaType: 'document',
@@ -256,9 +294,15 @@ export const DEFAULT_DOCUMENT_CONTRACT: DocumentContract = {
     format: null,
     compression: { mode: 'quality', quality: 50 },
     stripMetadata: true,
+    grayscale: false,
+    stripAnnotations: false,
+    stripBookmarks: false,
+    stripThumbnails: false,
     document: {
       imageDpi: 150,
     },
+    metadata: {},
+    modify: {},
   },
   output: null,
 }
@@ -471,6 +515,96 @@ function metadataSchema(mode: ContractValidationMode) {
   }
 }
 
+function watermarkSchema({
+  supportsDynamic = true,
+}: {
+  supportsDynamic?: boolean
+} = {}) {
+  const properties: Record<string, unknown> = {
+    imagePath: {
+      type: 'string',
+      minLength: 1,
+      description: supportsDynamic
+        ? 'Absolute path to a supported image (png, jpg, jpeg, webp, gif, svg, avif, jxl, heic, heif, bmp, tiff, tif).'
+        : 'Absolute path to a supported static image (png, jpg, jpeg, webp, svg, avif, jxl, heic, heif, bmp, tiff, tif). Animated GIF/WebP watermarks are not supported for images.',
+    },
+    x: {
+      type: 'number',
+      minimum: CONTRACT_LIMITS.watermark.x.min,
+      maximum: CONTRACT_LIMITS.watermark.x.max,
+      default: CONTRACT_LIMITS.watermark.x.default,
+    },
+    y: {
+      type: 'number',
+      minimum: CONTRACT_LIMITS.watermark.y.min,
+      maximum: CONTRACT_LIMITS.watermark.y.max,
+      default: CONTRACT_LIMITS.watermark.y.default,
+    },
+    width: {
+      type: 'number',
+      minimum: CONTRACT_LIMITS.watermark.width.min,
+      maximum: CONTRACT_LIMITS.watermark.width.max,
+      default: CONTRACT_LIMITS.watermark.width.default,
+    },
+    opacity: {
+      type: 'number',
+      minimum: CONTRACT_LIMITS.watermark.opacity.min,
+      maximum: CONTRACT_LIMITS.watermark.opacity.max,
+      default: CONTRACT_LIMITS.watermark.opacity.default,
+    },
+    saturation: {
+      type: 'number',
+      minimum: CONTRACT_LIMITS.watermark.saturation.min,
+      maximum: CONTRACT_LIMITS.watermark.saturation.max,
+      default: CONTRACT_LIMITS.watermark.saturation.default,
+    },
+  }
+  if (supportsDynamic) {
+    properties.isDynamic = {
+      type: 'boolean',
+      default: false,
+    }
+    properties.dynamicMode = {
+      type: 'string',
+      enum: [...WATERMARK_DYNAMIC_MODES],
+      default: 'randomJump',
+    }
+    properties.dynamicInterval = {
+      type: 'number',
+      minimum: CONTRACT_LIMITS.watermark.dynamicInterval.min,
+      maximum: CONTRACT_LIMITS.watermark.dynamicInterval.max,
+      default: CONTRACT_LIMITS.watermark.dynamicInterval.default,
+    }
+    properties.dynamicSpeed = {
+      type: 'number',
+      minimum: CONTRACT_LIMITS.watermark.dynamicSpeed.min,
+      maximum: CONTRACT_LIMITS.watermark.dynamicSpeed.max,
+      default: CONTRACT_LIMITS.watermark.dynamicSpeed.default,
+    }
+    properties.dynamicSeed = {
+      type: 'number',
+      minimum: CONTRACT_LIMITS.watermark.dynamicSeed.min,
+      maximum: CONTRACT_LIMITS.watermark.dynamicSeed.max,
+      default: CONTRACT_LIMITS.watermark.dynamicSeed.default,
+    }
+    properties.dynamicStartFromCenter = {
+      type: 'boolean',
+      default: true,
+    }
+  }
+  return {
+    ...nullable({
+      type: 'object',
+      additionalProperties: false,
+      required: ['imagePath'],
+      properties,
+    }),
+    'x-compresso-scope': 'oneShot',
+    description:
+      'One-shot compression only (single file or batch). Rejected when saving a preset.',
+  }
+}
+
 function subtitlesSchema() {
   return {
     ...nullable({
@@ -634,6 +768,7 @@ export function getContractJsonSchema(
         description:
           'One-shot compression only (single file or batch). Rejected when saving a preset.',
       }
+      videoProperties.watermark = watermarkSchema()
     }
 
     const settingsProperties: Record<string, unknown> = {
@@ -797,6 +932,9 @@ export function getContractJsonSchema(
                 resolution: resolutionSchema(),
                 transform: transformSchema(),
                 hdr: hdrSchema(),
+                ...(mode === 'oneShot'
+                  ? { watermark: watermarkSchema({ supportsDynamic: false }) }
+                  : {}),
               },
             },
             svg: {

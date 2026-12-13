@@ -22,9 +22,8 @@ type VideoDimensionsProps = {
   mediaIndex: number
 }
 
-function Dimensions({ mediaIndex }: VideoDimensionsProps) {
+function DimensionsContent({ mediaIndex }: VideoDimensionsProps) {
   const { t } = useTranslation()
-  if (mediaIndex < 0) return
 
   const {
     state: { media, isCompressing, isProcessCompleted, isLoadingMediaFiles },
@@ -326,7 +325,7 @@ function Dimensions({ mediaIndex }: VideoDimensionsProps) {
                   variant={longerSide === preset.width ? 'solid' : 'flat'}
                   aria-pressed={longerSide === preset.width}
                   isDisabled={shouldDisableInput}
-                  className="min-w-[unset]"
+                  className="min-w-[unset] h-7 text-xs"
                 >
                   {preset.label}
                 </Button>
@@ -337,6 +336,11 @@ function Dimensions({ mediaIndex }: VideoDimensionsProps) {
       </AnimatePresence>
     </>
   )
+}
+
+function Dimensions(props: VideoDimensionsProps) {
+  if (props.mediaIndex < 0) return null
+  return <DimensionsContent {...props} />
 }
 
 export default React.memo(Dimensions)

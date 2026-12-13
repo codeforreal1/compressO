@@ -2,6 +2,7 @@ import { SelectItem, SelectSection } from '@heroui/react'
 import { useTranslation } from 'react-i18next'
 
 import Select from '@/components/Select'
+import { appProxy } from '@/routes/(root)/-state'
 import {
   type DocumentOutputExtension,
   documentImageOutputExtensions,
@@ -28,13 +29,31 @@ function Extension({ mediaIndex }: ExtensionProps) {
       selectedKeys={[isOfficeDoc ? '-' : config.convertToExtension]}
       onChange={(evt) => {
         const value = evt.target.value as DocumentOutputExtension
-        if (value?.length > 0) {
-          updateConfig((draft) => {
-            draft.convertToExtension = value
-            if (isDocumentImageExtension(value)) {
-              draft.shouldUseTargetSize = false
+        if (!value?.length) return
+        const isImageOutput = isDocumentImageExtension(value)
+        updateConfig((draft) => {
+          draft.convertToExtension = value
+          if (isImageOutput) {
+            draft.shouldUseTargetSize = false
+            draft.mergePdfs = false
+          }
+        })
+        // The batch's output format applies to every PDF of the batch, including customized ones
+        // (their page edits & other settings stay theirs)
+        if (mediaIndex === -1) {
+          for (const mediaFile of appProxy.state.media) {
+            if (
+              mediaFile.type !== 'document' ||
+              isOfficeDocumentExtension(mediaFile.extension)
+            ) {
+              continue
             }
-          })
+            mediaFile.config.convertToExtension = value
+            if (isImageOutput) {
+              mediaFile.config.shouldUseTargetSize = false
+              mediaFile.config.mergePdfs = false
+            }
+          }
         }
       }}
       className="w-full"

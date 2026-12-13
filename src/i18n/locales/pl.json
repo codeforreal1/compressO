@@ -151,9 +151,9 @@
       "standardOutput": "Jego miejsce zapisu i nazewnictwo plików ustawia się w sekcji <setting>Wyjście</setting>.",
       "cannotDeleteStandard": "Nie można usunąć ustawienia Standardowego.",
       "newFromContract": "Nowy z kontraktu",
-      "isDefault_document": "Default for new documents. Select to use the Standard preset instead.",
-      "setDefault_document": "Set as default for new documents",
-      "empty_document": "There are no document presets yet. Adjust the settings of a document and select the plus button next to the Preset menu to save them as a preset."
+      "isDefault_document": "Domyślny dla nowych dokumentów. Wybierz, aby zamiast tego użyć ustawienia Standardowego.",
+      "setDefault_document": "Ustaw jako domyślne dla nowych dokumentów",
+      "empty_document": "Nie ma jeszcze ustawień predefiniowanych dla dokumentów. Dostosuj ustawienia dokumentu i wybierz przycisk plus obok menu ustawień, aby zapisać je jako ustawienie predefiniowane."
     },
     "dropZone": {
       "turnOnTrayIcon_macos": "Strefa upuszczania znajduje się na pasku menu. Najpierw włącz opcję „<setting>Pokazuj ikonę na pasku menu</setting>” w sekcji Ogólne.",
@@ -173,8 +173,8 @@
         "description_video": "Ustawienia używane dla filmów.",
         "description_image": "Ustawienia używane dla obrazów.",
         "description_audio": "Ustawienia używane dla plików audio.",
-        "title_document": "Document preset",
-        "description_document": "Settings used for PDF documents."
+        "title_document": "Ustawienie predefiniowane dokumentu",
+        "description_document": "Ustawienia używane dla dokumentów."
       },
       "clipboard": {
         "title": "Schowek",
@@ -203,7 +203,7 @@
         "preset_video": "Wideo",
         "preset_image": "Obrazy",
         "preset_audio": "Audio",
-        "preset_document": "Documents"
+        "preset_document": "Dokumenty"
       }
     },
     "output": {
@@ -355,6 +355,10 @@
       "missingOriginal": "Oryginalny plik został przeniesiony lub usunięty.",
       "notSaved": "Ten wynik nie został zapisany.",
       "fileCount": "Pliki: {{count}}",
+      "pageOutputs_one": "{{count}} strona",
+      "pageOutputs_other": "{{count}} stron",
+      "pageOutputs_few": "{{count}} strony",
+      "pageOutputs_many": "{{count}} stron",
       "showFiles": "Pokaż pliki z {{name}}",
       "hideFiles": "Ukryj pliki z {{name}}",
       "stats": {
@@ -494,8 +498,8 @@
       "placeholder_audio": "np. Podcast",
       "nameTaken": "Ustawienie wstępne o tej nazwie już istnieje.",
       "hint": "Ustawienia wstępne można zmieniać, porządkować i usuwać w Ustawieniach, w sekcji <setting>Ustawienia wstępne</setting>.",
-      "title_document": "Save Document Preset",
-      "placeholder_document": "e.g. Ebook 150 DPI"
+      "title_document": "Zapisz ustawienie predefiniowane dokumentu",
+      "placeholder_document": "np. E-book 150 DPI"
     },
     "updated": "Zaktualizowano ustawienie wstępne „{{name}}”.",
     "saved": "Zapisano ustawienie wstępne „{{name}}”.",
@@ -779,8 +783,8 @@
     "addMoreTooltip": "Dodaj więcej multimediów. Pliki można też upuścić lub wkleić.",
     "addMoreMedia": "Dodaj więcej multimediów",
     "addMore": "Dodaj więcej",
-    "compressed_documents": "Compressed Documents",
-    "label_documents": "Documents",
+    "compressed_documents": "Skompresowane dokumenty",
+    "label_documents": "Dokumenty",
     "previewOutput": "Podgląd wyniku"
   },
   "preview": {
@@ -1006,10 +1010,10 @@
       "video": "Wideo",
       "audio": "Audio",
       "others": "Inne",
-      "document": "Document"
+      "document": "Dokument"
     },
     "noAudio": "Nie znaleziono dźwięku",
-    "document": "Document Settings"
+    "document": "Ustawienia dokumentu"
   },
   "quality": {
     "unsupportedAudio": "Wybrany format lub kodek audio nie obsługuje regulacji jakości.",
@@ -1041,6 +1045,11 @@
     "add": "Kliknij dwukrotnie wolny obszar, aby dodać nową ścieżkę",
     "delete": "Wybierz ścieżkę i naciśnij <key>Delete</key>, aby ją usunąć",
     "jumpTo": "Przejdź do",
+    "selectedTrack": "Wybrana ścieżka",
+    "trackStart": "Początek",
+    "trackEnd": "Koniec",
+    "timeInputHint": "Wpisz czas, aby do niego przejść",
+    "editTrackTimes": "Wybierz ścieżkę, aby edytować jej początek i koniec",
     "hideInstructions": "Ukryj instrukcję"
   },
   "audio": {
@@ -1155,7 +1164,8 @@
     "fitsAtQuality": "Wybrana jakość już się mieści (około {{size}}), dlatego zostanie użyta.",
     "switchUnit": "Pokaż rozmiar w {{unit}}",
     "notForSvgOrGif": "Plików SVG i GIF nie można skompresować do rozmiaru. Wybierz inny format lub kompresuj według jakości.",
-    "notReachedImage": "Obrazu nie można bardziej zmniejszyć, nie czyniąc go zbyt małym. Rozmiar docelowy wynosił {{size}}."
+    "notReachedImage": "Obrazu nie można bardziej zmniejszyć, nie czyniąc go zbyt małym. Rozmiar docelowy wynosił {{size}}.",
+    "notReachedDocument": "Dokumentu nie można bardziej zmniejszyć, nie czyniąc go zbyt małym. Rozmiar docelowy wynosił {{size}}."
   },
   "outputOptions": {
     "title": "Inne opcje",
@@ -1230,72 +1240,112 @@
       "create": "Utwórz preset",
       "invalidJson": "Nieprawidłowy JSON: {{message}}",
       "readFailed": "Nie udało się odczytać pliku kontraktu."
+    },
+    "modify": {
+      "notPdf": "Ten kontrakt zmienia strony PDF, więc można go zastosować tylko do pliku PDF.",
+      "unknownPages": "Nie udało się odczytać stron PDF, więc zmiany stron z kontraktu nie zostały zastosowane.",
+      "pageOutOfRange": "Kontrakt zmienia strony, których nie ma w tym PDF. Kontrakt nie został zastosowany."
     }
   },
   "documentSettings": {
     "imageDpi": {
-      "label": "Image Resolution:",
+      "label": "Rozdzielczość obrazów:",
       "options": {
         "original": "Original (keep resolution)",
-        "printer": "300 DPI (High / Print)",
-        "ebook": "150 DPI (Balanced / Ebook)",
-        "screen": "72 DPI (Compact / Screen)"
+        "printer": "300 DPI (Wysoka / Druk)",
+        "ebook": "150 DPI (Zrównoważona / E-book)",
+        "screen": "72 DPI (Kompaktowa / Ekran)"
       }
     },
     "grayscale": {
       "label": "Grayscale images",
-      "hint": "Convert embedded color images to grayscale for smaller PDFs (great for scans and documents)."
+      "hint": "Konwertuj osadzone obrazy kolorowe na skalę szarości, aby zmniejszyć rozmiar plików (idealne do skanów i dokumentów)."
     },
     "stripExtras": {
-      "title": "Strip Extras",
+      "title": "Usuń dodatki",
       "thumbnails": "Strip page thumbnails",
       "annotations": "Strip annotations & comments",
       "bookmarks": "Strip bookmarks"
     },
     "metadata": {
-      "editTitle": "Edit Document Metadata",
+      "editTitle": "Edytuj metadane dokumentu",
       "fields": {
-        "title": "Title",
-        "author": "Author",
-        "subject": "Subject",
-        "keywords": "Keywords"
+        "title": "Tytuł",
+        "author": "Autor",
+        "subject": "Temat",
+        "keywords": "Słowa kluczowe"
       },
       "placeholders": {
-        "title": "e.g. Quarterly Report",
-        "author": "e.g. Jane Doe",
-        "subject": "e.g. Annual summary",
-        "keywords": "e.g. report, finance"
+        "title": "np. Raport kwartalny",
+        "author": "np. Jan Kowalski",
+        "subject": "np. Podsumowanie roczne",
+        "keywords": "np. raport, finanse"
       }
     },
     "pageSelection": {
       "label": "Edytuj strony",
-      "selectAll": "Select all",
-      "unselectAll": "Unselect all",
-      "selectAtLeastOne": "Select at least one page.",
-      "shiftHint": "Shift + click to select a range.",
+      "selectAll": "Zaznacz wszystko",
+      "unselectAll": "Odznacz wszystko",
+      "selectAtLeastOne": "Zaznacz co najmniej jedną stronę.",
+      "shiftHint": "Shift + kliknięcie, aby zaznaczyć zakres.",
       "rotateLeft": "Obróć w lewo",
       "rotateRight": "Obróć w prawo",
       "resetAll": "Resetuj wszystko",
       "rangePlaceholder": "np. 1-5, 8, 12-20",
       "rangeHint": "Wpisz numery lub zakresy stron oddzielone przecinkami (np. 1-5, 8, 12-20). Naciśnij Enter, aby zastosować.",
-      "splitPages": "Podziel na osobne pliki PDF"
+      "splitPages": "Podziel na osobne pliki PDF",
+      "splitDisabledByMerge": "Połącz pliki PDF jest włączone, więc ten PDF zostanie połączony w całości. Dzielenie jest wyłączone."
     },
     "mergePdfs": {
       "label": "Połącz pliki PDF"
     }
   },
   "documentInfo": {
-    "pages": "Pages",
-    "pageSize": "Page Size",
-    "embeddedImages": "Embedded Images",
-    "pdfVersion": "PDF Version"
+    "pages": "Strony",
+    "pageSize": "Rozmiar strony",
+    "embeddedImages": "Osadzone obrazy",
+    "pdfVersion": "Wersja PDF"
   },
   "pdfViewer": {
-    "previousPage": "Previous page",
-    "nextPage": "Next page",
+    "previousPage": "Poprzednia strona",
+    "currentPage": "Bieżąca strona",
+    "nextPage": "Następna strona",
     "pageOf": "{{current}} / {{total}}",
-    "zoomIn": "Zoom in",
-    "zoomOut": "Zoom out",
-    "resetZoom": "Reset zoom"
+    "zoomIn": "Powiększ",
+    "zoomOut": "Pomniejsz",
+    "resetZoom": "Resetuj powiększenie"
+  },
+  "watermark": {
+    "title": "Znak wodny",
+    "select": "Wybierz obraz znaku wodnego.",
+    "selectFailed": "Nie udało się wybrać obrazu znaku wodnego.",
+    "noneSelected": "Nie wybrano znaku wodnego",
+    "choose": "Wybierz",
+    "change": "Zmień",
+    "size": "Rozmiar",
+    "opacity": "Krycie",
+    "saturation": "Nasycenie",
+    "bw": "Cz-B",
+    "dynamicTitle": "Dynamiczny znak wodny",
+    "dynamicDescription": "Przesuwa lub wyświetla znak wodny losowo, aby uniemożliwić jego wycięcie.",
+    "dynamicPattern": "Wzór",
+    "dynamicInterval": "Interwał",
+    "dynamicSpeed": "Prędkość",
+    "reroll": "Nowa losowa ścieżka",
+    "patterns": {
+      "randomJump": "Losowy skok",
+      "bounce": "Odbicie",
+      "cornerHop": "Skok po rogach",
+      "pulse": "Puls"
+    },
+    "patternDescriptions": {
+      "randomJump": "Przeskakuje w losowe miejsce co kilka sekund",
+      "bounce": "Płynnie przesuwa się i odbija od krawędzi",
+      "cornerHop": "Krąży losowo między bezpiecznymi strefami krawędzi i rogów",
+      "pulse": "Pojawia się krótko w losowych momentach i miejscach"
+    },
+    "startFromCenter": "Zacznij od środka",
+    "dynamicBoundaryHint": "Przeciągnij ramkę na podglądzie, aby ustawić aktywny obszar.",
+    "resetBoundary": "Resetuj obszar"
   }
 }

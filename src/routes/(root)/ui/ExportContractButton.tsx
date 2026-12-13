@@ -53,6 +53,10 @@ function buildCurrentContract(
         state.commonConfigForBatchCompression.videoConfig.batchResolution,
       batchLongerSide:
         state.commonConfigForBatchCompression.imageConfig.batchLongerSide,
+      documentPageCount:
+        mediaFile?.type === 'document'
+          ? mediaFile.documentInfoRaw?.pageCount
+          : undefined,
     }),
     suggestedName,
   }

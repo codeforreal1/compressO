@@ -19,6 +19,8 @@ import { playCompletionSound } from '@/tauri/commands/sound'
 import {
   CustomEvents,
   getBatchResolutionLongerSide,
+  isDocumentImageExtension,
+  isPdfExtension,
   MediaBatchCompressionResult,
 } from '@/types/compression'
 import { formatBytes, getOutputFileName } from '@/utils/fs'
@@ -136,8 +138,10 @@ function StartCompression() {
       if (appProxy.state.media[index].type === 'video') {
         appProxy.state.media[index].config.isVideoTransformEditMode = false
         appProxy.state.media[index].config.isVideoTrimEditMode = false
+        appProxy.state.media[index].config.isVideoWatermarkEditMode = false
       } else if (appProxy.state.media[index].type === 'image') {
         appProxy.state.media[index].config.isImageTransformEditMode = false
+        appProxy.state.media[index].config.isImageWatermarkEditMode = false
       }
     }
 
@@ -171,6 +175,7 @@ function StartCompression() {
               ]?.config?.transformImageConfig?.previewUrl
           }
           appProxy.state.media[index].config.isImageTransformEditMode = false
+          appProxy.state.media[index].config.isImageWatermarkEditMode = false
         }
       }
 
@@ -273,6 +278,16 @@ function StartCompression() {
               : { sizeInBytes: plan.sizeInBytes, isUpTo: true }
       }
 
+      // Merge PDFs takes whole PDFs: its batch ignores split (page edits still apply first)
+      const batchDocumentConfig =
+        appSnapshot.state.commonConfigForBatchCompression.documentConfig
+      const documentMergePdfs =
+        batchDocumentConfig.mergePdfs &&
+        !isDocumentImageExtension(batchDocumentConfig.convertToExtension) &&
+        appSnapshot.state.media.length >= 2 &&
+        appSnapshot.state.media.every(
+          (m) => m.type === 'document' && isPdfExtension(m.extension),
+        )
       const { results } = (await Promise.race([
         compressMediaBatch(
           batchId,
@@ -280,6 +295,7 @@ function StartCompression() {
             getMediaItemConfig(v as MediaFile, {
               batchVideoLongerSide,
               batchImageLongerSide,
+              documentMergePdfs: Boolean(documentMergePdfs),
             }),
           ),
         ),
@@ -374,6 +390,10 @@ function StartCompression() {
       if (
         appProxy.state.commonConfigForBatchCompression.documentConfig
           .mergePdfs &&
+        !isDocumentImageExtension(
+          appProxy.state.commonConfigForBatchCompression.documentConfig
+            .convertToExtension,
+        ) &&
         appProxy.state.media.length >= 2 &&
         appProxy.state.media.every((m) => m.type === 'document')
       ) {
@@ -389,9 +409,16 @@ function StartCompression() {
           const inputPaths = mergeableDocs
             .map((d) => d.compressedFile?.pathRaw)
             .filter((p): p is string => Boolean(p))
+          // The target size applies to the merged PDF itself, not to each file it came from
+          const mergeTargetSizeInKB =
+            mergeableDocs[0].config.shouldUseTargetSize &&
+            !mergeableDocs[0].config.isLossless
+              ? (mergeableDocs[0].config.targetSizeInKB ?? 1000)
+              : undefined
           const mergedResult = await mergeDocuments(
             inputPaths,
             `${batchId}_merged`,
+            mergeTargetSizeInKB,
           )
           const firstDoc = mergeableDocs[0]
           const baseName =
@@ -433,7 +460,17 @@ function StartCompression() {
               sizeInBytes: mergedResult.fileMetadata?.size ?? 0,
               size: formatBytes(mergedResult.fileMetadata?.size ?? 0),
               extension: 'pdf',
+              isTargetSizeReached:
+                mergedResult.isTargetSizeReached ?? undefined,
             },
+          }
+          if (mergedItem.type === 'document') {
+            // Page edits were applied before the merge: the merged PDF is the final file
+            mergedItem.config.shouldSelectPages = false
+            mergedItem.config.selectedPages = undefined
+            mergedItem.config.pageOrder = undefined
+            mergedItem.config.pageRotations = undefined
+            mergedItem.config.splitPages = false
           }
           const mergedIds = new Set(mergeableDocs.map((d) => d.id))
           const remaining = appProxy.state.media.filter(

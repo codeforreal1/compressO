@@ -149,9 +149,9 @@
       "standardOutput": "Vị trí lưu và cách đặt tên tệp của nó được đặt trong <setting>Đầu ra</setting>.",
       "cannotDeleteStandard": "Không thể xóa cài đặt sẵn Tiêu chuẩn.",
       "newFromContract": "Tạo từ hợp đồng",
-      "isDefault_document": "Default for new documents. Select to use the Standard preset instead.",
-      "setDefault_document": "Set as default for new documents",
-      "empty_document": "There are no document presets yet. Adjust the settings of a document and select the plus button next to the Preset menu to save them as a preset."
+      "isDefault_document": "Mặc định cho tài liệu mới. Chọn để dùng cấu hình sẵn Standard thay thế.",
+      "setDefault_document": "Đặt làm mặc định cho tài liệu mới",
+      "empty_document": "Chưa có cấu hình sẵn tài liệu nào. Hãy điều chỉnh cài đặt của một tài liệu rồi chọn nút dấu cộng cạnh menu Cấu hình sẵn để lưu thành cấu hình sẵn."
     },
     "dropZone": {
       "turnOnTrayIcon_macos": "Vùng thả nằm trên thanh menu. Trước tiên, hãy bật “<setting>Hiển thị biểu tượng trên thanh menu</setting>” trong Chung.",
@@ -171,8 +171,8 @@
         "description_video": "Cài đặt dùng cho video.",
         "description_image": "Cài đặt dùng cho hình ảnh.",
         "description_audio": "Cài đặt dùng cho tệp âm thanh.",
-        "title_document": "Document preset",
-        "description_document": "Settings used for PDF documents."
+        "title_document": "Cấu hình sẵn tài liệu",
+        "description_document": "Cài đặt dùng cho tài liệu."
       },
       "clipboard": {
         "title": "Bảng nhớ tạm",
@@ -201,7 +201,7 @@
         "preset_video": "Video",
         "preset_image": "Hình ảnh",
         "preset_audio": "Âm thanh",
-        "preset_document": "Documents"
+        "preset_document": "Tài liệu"
       }
     },
     "output": {
@@ -353,6 +353,8 @@
       "missingOriginal": "Tệp gốc đã bị di chuyển hoặc xóa.",
       "notSaved": "Đầu ra này chưa được lưu.",
       "fileCount": "Tệp: {{count}}",
+      "pageOutputs_one": "{{count}} trang",
+      "pageOutputs_other": "{{count}} trang",
       "showFiles": "Hiện các tệp của {{name}}",
       "hideFiles": "Ẩn các tệp của {{name}}",
       "stats": {
@@ -492,8 +494,8 @@
       "placeholder_audio": "ví dụ: Podcast",
       "nameTaken": "Đã có cài đặt sẵn mang tên này.",
       "hint": "Có thể đổi tên, sắp xếp lại và xóa cài đặt sẵn trong Cài đặt, mục <setting>Cài đặt sẵn</setting>.",
-      "title_document": "Save Document Preset",
-      "placeholder_document": "e.g. Ebook 150 DPI"
+      "title_document": "Lưu cấu hình sẵn tài liệu",
+      "placeholder_document": "vd. Ebook 150 DPI"
     },
     "updated": "Đã cập nhật cài đặt sẵn “{{name}}”.",
     "saved": "Đã lưu cài đặt sẵn “{{name}}”.",
@@ -765,8 +767,8 @@
     "addMoreTooltip": "Thêm tệp phương tiện. Bạn cũng có thể thả hoặc dán tệp.",
     "addMoreMedia": "Thêm tệp phương tiện",
     "addMore": "Thêm",
-    "compressed_documents": "Compressed Documents",
-    "label_documents": "Documents",
+    "compressed_documents": "Tài liệu đã nén",
+    "label_documents": "Tài liệu",
     "previewOutput": "Xem trước kết quả"
   },
   "preview": {
@@ -976,10 +978,10 @@
       "video": "Video",
       "audio": "Âm thanh",
       "others": "Khác",
-      "document": "Document"
+      "document": "Tài liệu"
     },
     "noAudio": "Không tìm thấy âm thanh",
-    "document": "Document Settings"
+    "document": "Cài đặt tài liệu"
   },
   "quality": {
     "unsupportedAudio": "Định dạng hoặc bộ mã hóa âm thanh đã chọn không hỗ trợ điều chỉnh chất lượng.",
@@ -1011,6 +1013,11 @@
     "add": "Nhấp đúp vào vùng trống để thêm đoạn mới",
     "delete": "Chọn đoạn rồi nhấn <key>Delete</key> để xóa",
     "jumpTo": "Chuyển đến",
+    "selectedTrack": "Đoạn đã chọn",
+    "trackStart": "Bắt đầu",
+    "trackEnd": "Kết thúc",
+    "timeInputHint": "Nhập thời gian để chuyển đến đó",
+    "editTrackTimes": "Chọn một đoạn để chỉnh sửa thời gian bắt đầu và kết thúc",
     "hideInstructions": "Ẩn hướng dẫn"
   },
   "audio": {
@@ -1123,7 +1130,8 @@
     "fitsAtQuality": "Chất lượng đã chọn đã vừa, khoảng {{size}}, nên chất lượng này được sử dụng.",
     "switchUnit": "Hiển thị kích thước theo {{unit}}",
     "notForSvgOrGif": "Không thể nén SVG và GIF theo kích thước. Hãy chọn định dạng khác hoặc nén theo chất lượng.",
-    "notReachedImage": "Không thể làm hình ảnh nhỏ hơn nữa mà không khiến nó quá nhỏ. Kích thước mục tiêu là {{size}}."
+    "notReachedImage": "Không thể làm hình ảnh nhỏ hơn nữa mà không khiến nó quá nhỏ. Kích thước mục tiêu là {{size}}.",
+    "notReachedDocument": "Không thể làm tài liệu nhỏ hơn nữa mà không khiến nó quá nhỏ. Kích thước mục tiêu là {{size}}."
   },
   "outputOptions": {
     "title": "Tùy chọn khác",
@@ -1194,72 +1202,112 @@
       "create": "Tạo cấu hình",
       "invalidJson": "JSON không hợp lệ: {{message}}",
       "readFailed": "Không thể đọc tệp hợp đồng."
+    },
+    "modify": {
+      "notPdf": "Hợp đồng này thay đổi các trang PDF, nên chỉ có thể áp dụng cho PDF.",
+      "unknownPages": "Không thể đọc các trang PDF, nên các thay đổi trang của hợp đồng không được áp dụng.",
+      "pageOutOfRange": "Hợp đồng thay đổi các trang không có trong PDF này. Hợp đồng không được áp dụng."
     }
   },
   "documentSettings": {
     "imageDpi": {
-      "label": "Image Resolution:",
+      "label": "Độ phân giải hình ảnh:",
       "options": {
         "original": "Original (keep resolution)",
-        "printer": "300 DPI (High / Print)",
-        "ebook": "150 DPI (Balanced / Ebook)",
-        "screen": "72 DPI (Compact / Screen)"
+        "printer": "300 DPI (Cao / In ấn)",
+        "ebook": "150 DPI (Cân bằng / Ebook)",
+        "screen": "72 DPI (Gọn / Màn hình)"
       }
     },
     "grayscale": {
       "label": "Grayscale images",
-      "hint": "Convert embedded color images to grayscale for smaller PDFs (great for scans and documents)."
+      "hint": "Chuyển các hình ảnh màu được nhúng sang thang xám để tệp nhỏ hơn (phù hợp với bản quét và tài liệu)."
     },
     "stripExtras": {
-      "title": "Strip Extras",
+      "title": "Xóa thông tin thừa",
       "thumbnails": "Strip page thumbnails",
       "annotations": "Strip annotations & comments",
       "bookmarks": "Strip bookmarks"
     },
     "metadata": {
-      "editTitle": "Edit Document Metadata",
+      "editTitle": "Chỉnh sửa siêu dữ liệu tài liệu",
       "fields": {
-        "title": "Title",
-        "author": "Author",
-        "subject": "Subject",
-        "keywords": "Keywords"
+        "title": "Tiêu đề",
+        "author": "Tác giả",
+        "subject": "Chủ đề",
+        "keywords": "Từ khóa"
       },
       "placeholders": {
-        "title": "e.g. Quarterly Report",
-        "author": "e.g. Jane Doe",
-        "subject": "e.g. Annual summary",
-        "keywords": "e.g. report, finance"
+        "title": "vd. Báo cáo quý",
+        "author": "vd. Nguyễn Văn A",
+        "subject": "vd. Tóm tắt năm",
+        "keywords": "vd. báo cáo, tài chính"
       }
     },
     "pageSelection": {
       "label": "Modify pages",
-      "selectAll": "Select all",
-      "unselectAll": "Unselect all",
-      "selectAtLeastOne": "Select at least one page.",
-      "shiftHint": "Shift + click to select a range.",
-      "rotateLeft": "Rotate left",
-      "rotateRight": "Rotate right",
+      "selectAll": "Chọn tất cả",
+      "unselectAll": "Bỏ chọn tất cả",
+      "selectAtLeastOne": "Chọn ít nhất một trang.",
+      "shiftHint": "Shift + nhấp để chọn một khoảng.",
+      "rotateLeft": "Xoay sang trái",
+      "rotateRight": "Xoay sang phải",
       "resetAll": "Đặt lại tất cả",
       "rangePlaceholder": "vd. 1-5, 8, 12-20",
       "rangeHint": "Nhập số trang hoặc phạm vi cách nhau bằng dấu phẩy (vd. 1-5, 8, 12-20). Nhấn Enter để áp dụng.",
-      "splitPages": "Tách thành các PDF riêng"
+      "splitPages": "Tách thành các PDF riêng",
+      "splitDisabledByMerge": "Gộp các PDF đang bật, nên PDF này được gộp nguyên vẹn. Tách bị tắt."
     },
     "mergePdfs": {
       "label": "Gộp các PDF"
     }
   },
   "documentInfo": {
-    "pages": "Pages",
-    "pageSize": "Page Size",
-    "embeddedImages": "Embedded Images",
-    "pdfVersion": "PDF Version"
+    "pages": "Trang",
+    "pageSize": "Kích thước trang",
+    "embeddedImages": "Hình ảnh nhúng",
+    "pdfVersion": "Phiên bản PDF"
   },
   "pdfViewer": {
-    "previousPage": "Previous page",
-    "nextPage": "Next page",
+    "previousPage": "Trang trước",
+    "currentPage": "Trang hiện tại",
+    "nextPage": "Trang tiếp",
     "pageOf": "{{current}} / {{total}}",
-    "zoomIn": "Zoom in",
-    "zoomOut": "Zoom out",
-    "resetZoom": "Reset zoom"
+    "zoomIn": "Phóng to",
+    "zoomOut": "Thu nhỏ",
+    "resetZoom": "Đặt lại thu phóng"
+  },
+  "watermark": {
+    "title": "Hình mờ",
+    "select": "Chọn ảnh hình mờ.",
+    "selectFailed": "Không thể chọn ảnh hình mờ.",
+    "noneSelected": "Chưa chọn hình mờ",
+    "choose": "Chọn",
+    "change": "Thay đổi",
+    "size": "Kích thước",
+    "opacity": "Độ mờ",
+    "saturation": "Độ bão hòa",
+    "bw": "Đ&T",
+    "dynamicTitle": "Hình mờ động",
+    "dynamicDescription": "Di chuyển hoặc nhấp nháy hình mờ trên video để không thể cắt bỏ.",
+    "dynamicPattern": "Kiểu",
+    "dynamicInterval": "Chu kỳ",
+    "dynamicSpeed": "Tốc độ",
+    "reroll": "Đường ngẫu nhiên mới",
+    "patterns": {
+      "randomJump": "Nhảy ngẫu nhiên",
+      "bounce": "Nảy cạnh",
+      "cornerHop": "Đổi góc",
+      "pulse": "Nhấp nháy"
+    },
+    "patternDescriptions": {
+      "randomJump": "Nhảy đến vị trí ngẫu nhiên sau mỗi vài giây",
+      "bounce": "Trượt mượt và nảy lại khi chạm mép video",
+      "cornerHop": "Luân phiên ngẫu nhiên giữa các vùng an toàn ở góc và cạnh",
+      "pulse": "Hiện thoáng qua ở thời điểm và vị trí ngẫu nhiên"
+    },
+    "startFromCenter": "Bắt đầu từ giữa",
+    "dynamicBoundaryHint": "Kéo khung trên bản xem trước để đặt vùng hoạt động.",
+    "resetBoundary": "Đặt lại vùng"
   }
 }

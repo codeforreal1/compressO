@@ -535,6 +535,36 @@ export type AudioChannelConfig = {
   stereoSwapChannels?: boolean
 }
 
+export type WatermarkDynamicMode =
+  | 'randomJump'
+  | 'bounce'
+  | 'cornerHop'
+  | 'pulse'
+
+export type WatermarkBounds = {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+export type VideoWatermarkConfig = {
+  imagePath: string
+  x: number
+  y: number
+  width: number
+  opacity: number
+  saturation: number
+  isDynamic?: boolean
+  dynamicMode?: WatermarkDynamicMode
+  dynamicInterval?: number
+  dynamicSpeed?: number
+  dynamicSeed?: number
+  dynamicStartFromCenter?: boolean
+  timeRanges?: VideoTrimSegment[] | null
+  dynamicBounds?: WatermarkBounds | null
+}
+
 export type VideoCompressionConfig = {
   videoPath: string
   convertToExtension: string
@@ -547,6 +577,7 @@ export type VideoCompressionConfig = {
   fps?: string | null
   videoCodec?: string | null
   transformHistory?: MediaTransformHistory[] | null
+  watermark?: VideoWatermarkConfig | null
   stripMetadata?: boolean
   metadataConfig?: MediaMetadataConfig | null
   customThumbnailPath?: string | null
@@ -614,6 +645,8 @@ export type ImageCompressionConfig = {
   svgConfig?: SvgConfig | null
   dimensions?: [number, number] | null
   transformHistory?: MediaTransformHistory[] | null
+  /** Static image watermark overlay configuration */
+  watermark?: VideoWatermarkConfig | null
   /** Compressed to fit within a size instead of at `quality` (see `utils/imageTargetSize.ts`) */
   targetSize?: ImageTargetSize | null
 }
@@ -649,6 +682,7 @@ export type DocumentCompressionProgress = {
 export const documentImageOutputExtensions = [
   'png',
   'jpg',
+  'jpeg',
   'webp',
   'avif',
 ] as const

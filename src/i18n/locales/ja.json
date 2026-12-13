@@ -149,9 +149,9 @@
       "standardOutput": "保存場所とファイル名の付け方は「<setting>出力</setting>」で設定します。",
       "cannotDeleteStandard": "標準プリセットは削除できません。",
       "newFromContract": "コントラクトから作成",
-      "isDefault_document": "Default for new documents. Select to use the Standard preset instead.",
-      "setDefault_document": "Set as default for new documents",
-      "empty_document": "There are no document presets yet. Adjust the settings of a document and select the plus button next to the Preset menu to save them as a preset."
+      "isDefault_document": "新しいドキュメントの既定値です。選択すると代わりに標準のプリセットを使用します。",
+      "setDefault_document": "新しいドキュメントの既定に設定",
+      "empty_document": "ドキュメントのプリセットはまだありません。ドキュメントの設定を調整し、プリセットメニューの横の＋ボタンを選択してプリセットとして保存してください。"
     },
     "dropZone": {
       "turnOnTrayIcon_macos": "ドロップゾーンはメニューバーにあります。先に「一般」で「<setting>メニューバーにアイコンを表示</setting>」をオンにしてください。",
@@ -171,8 +171,8 @@
         "description_video": "ビデオに使用する設定です。",
         "description_image": "画像に使用する設定です。",
         "description_audio": "オーディオファイルに使用する設定です。",
-        "title_document": "Document preset",
-        "description_document": "Settings used for PDF documents."
+        "title_document": "ドキュメントのプリセット",
+        "description_document": "ドキュメントに使用する設定です。"
       },
       "clipboard": {
         "title": "クリップボード",
@@ -201,7 +201,7 @@
         "preset_video": "ビデオ",
         "preset_image": "画像",
         "preset_audio": "オーディオ",
-        "preset_document": "Documents"
+        "preset_document": "ドキュメント"
       }
     },
     "output": {
@@ -353,6 +353,8 @@
       "missingOriginal": "元のファイルは移動または削除されました。",
       "notSaved": "この出力は保存されていません。",
       "fileCount": "ファイル：{{count}}",
+      "pageOutputs_one": "{{count}} ページ",
+      "pageOutputs_other": "{{count}} ページ",
       "showFiles": "{{name}} のファイルを表示",
       "hideFiles": "{{name}} のファイルを隠す",
       "stats": {
@@ -492,8 +494,8 @@
       "placeholder_audio": "例：ポッドキャスト",
       "nameTaken": "この名前のプリセットはすでに存在します。",
       "hint": "プリセットの名前変更、並べ替え、削除は「設定」の「<setting>プリセット</setting>」で行えます。",
-      "title_document": "Save Document Preset",
-      "placeholder_document": "e.g. Ebook 150 DPI"
+      "title_document": "ドキュメントのプリセットを保存",
+      "placeholder_document": "例: 電子書籍 150 DPI"
     },
     "updated": "プリセット「{{name}}」をアップデートしました。",
     "saved": "プリセット「{{name}}」を保存しました。",
@@ -765,8 +767,8 @@
     "addMoreTooltip": "メディアを追加します。ファイルをドロップまたはペーストすることもできます。",
     "addMoreMedia": "メディアを追加",
     "addMore": "追加",
-    "compressed_documents": "Compressed Documents",
-    "label_documents": "Documents",
+    "compressed_documents": "圧縮されたドキュメント",
+    "label_documents": "ドキュメント",
     "previewOutput": "出力をプレビュー"
   },
   "preview": {
@@ -976,10 +978,10 @@
       "video": "ビデオ",
       "audio": "オーディオ",
       "others": "その他",
-      "document": "Document"
+      "document": "ドキュメント"
     },
     "noAudio": "オーディオが見つかりません",
-    "document": "Document Settings"
+    "document": "ドキュメント設定"
   },
   "quality": {
     "unsupportedAudio": "選択した音声形式またはコーデックは品質の調整に対応していません。",
@@ -1011,6 +1013,11 @@
     "add": "空いている場所をダブルクリックして新しいトラックを追加",
     "delete": "トラックを選択して <key>Delete</key> キーを押すと削除",
     "jumpTo": "ジャンプ",
+    "selectedTrack": "選択中のトラック",
+    "trackStart": "開始",
+    "trackEnd": "終了",
+    "timeInputHint": "時間を入力してその位置へ移動",
+    "editTrackTimes": "トラックを選択して開始と終了を編集",
     "hideInstructions": "使い方を隠す"
   },
   "audio": {
@@ -1123,7 +1130,8 @@
     "fitsAtQuality": "選択した品質で既に収まるため（約 {{size}}）、その品質を使用します。",
     "switchUnit": "サイズを {{unit}} で表示",
     "notForSvgOrGif": "SVG と GIF はサイズを指定して圧縮できません。別の形式を選ぶか、画質で圧縮してください。",
-    "notReachedImage": "画像を小さくしすぎずに、これ以上小さくすることはできません。目標サイズは {{size}} でした。"
+    "notReachedImage": "画像を小さくしすぎずに、これ以上小さくすることはできません。目標サイズは {{size}} でした。",
+    "notReachedDocument": "ドキュメントを小さくしすぎずに、これ以上小さくすることはできません。目標サイズは {{size}} でした。"
   },
   "outputOptions": {
     "title": "その他の候補",
@@ -1194,72 +1202,112 @@
       "create": "プリセットを作成",
       "invalidJson": "無効な JSON: {{message}}",
       "readFailed": "コントラクトファイルを読み込めませんでした。"
+    },
+    "modify": {
+      "notPdf": "このコントラクトは PDF のページを変更するため、PDF にのみ適用できます。",
+      "unknownPages": "PDF のページを読み取れなかったため、コントラクトのページ変更は適用されませんでした。",
+      "pageOutOfRange": "この PDF に存在しないページがコントラクトで指定されています。コントラクトは適用されませんでした。"
     }
   },
   "documentSettings": {
     "imageDpi": {
-      "label": "Image Resolution:",
+      "label": "画像の解像度:",
       "options": {
         "original": "Original (keep resolution)",
-        "printer": "300 DPI (High / Print)",
-        "ebook": "150 DPI (Balanced / Ebook)",
-        "screen": "72 DPI (Compact / Screen)"
+        "printer": "300 DPI（高品質／印刷）",
+        "ebook": "150 DPI（バランス／電子書籍）",
+        "screen": "72 DPI（小さめ／画面表示）"
       }
     },
     "grayscale": {
       "label": "Grayscale images",
-      "hint": "Convert embedded color images to grayscale for smaller PDFs (great for scans and documents)."
+      "hint": "埋め込まれたカラー画像をグレースケールに変換してファイルを小さくします（スキャンや文書に最適）。"
     },
     "stripExtras": {
-      "title": "Strip Extras",
+      "title": "余分な情報を削除",
       "thumbnails": "Strip page thumbnails",
       "annotations": "Strip annotations & comments",
       "bookmarks": "Strip bookmarks"
     },
     "metadata": {
-      "editTitle": "Edit Document Metadata",
+      "editTitle": "ドキュメントのメタデータを編集",
       "fields": {
-        "title": "Title",
-        "author": "Author",
-        "subject": "Subject",
-        "keywords": "Keywords"
+        "title": "タイトル",
+        "author": "作成者",
+        "subject": "件名",
+        "keywords": "キーワード"
       },
       "placeholders": {
-        "title": "e.g. Quarterly Report",
-        "author": "e.g. Jane Doe",
-        "subject": "e.g. Annual summary",
-        "keywords": "e.g. report, finance"
+        "title": "例: 四半期報告書",
+        "author": "例: 山田 太郎",
+        "subject": "例: 年間まとめ",
+        "keywords": "例: レポート, 財務"
       }
     },
     "pageSelection": {
       "label": "ページを編集",
-      "selectAll": "Select all",
-      "unselectAll": "Unselect all",
-      "selectAtLeastOne": "Select at least one page.",
-      "shiftHint": "Shift + click to select a range.",
+      "selectAll": "すべて選択",
+      "unselectAll": "すべての選択を解除",
+      "selectAtLeastOne": "少なくとも 1 ページを選択してください。",
+      "shiftHint": "Shift + クリックで範囲を選択します。",
       "rotateLeft": "左に回転",
       "rotateRight": "右に回転",
       "resetAll": "すべてリセット",
       "rangePlaceholder": "例: 1-5, 8, 12-20",
       "rangeHint": "ページ番号や範囲をカンマ区切りで入力します（例: 1-5, 8, 12-20）。Enterで適用します。",
-      "splitPages": "個別のPDFに分割"
+      "splitPages": "個別のPDFに分割",
+      "splitDisabledByMerge": "PDFを結合がオンのため、この PDF はそのまま結合されます。分割はオフです。"
     },
     "mergePdfs": {
       "label": "PDFを結合"
     }
   },
   "documentInfo": {
-    "pages": "Pages",
-    "pageSize": "Page Size",
-    "embeddedImages": "Embedded Images",
-    "pdfVersion": "PDF Version"
+    "pages": "ページ",
+    "pageSize": "ページサイズ",
+    "embeddedImages": "埋め込み画像",
+    "pdfVersion": "PDF バージョン"
   },
   "pdfViewer": {
-    "previousPage": "Previous page",
-    "nextPage": "Next page",
+    "previousPage": "前のページ",
+    "currentPage": "現在のページ",
+    "nextPage": "次のページ",
     "pageOf": "{{current}} / {{total}}",
-    "zoomIn": "Zoom in",
-    "zoomOut": "Zoom out",
-    "resetZoom": "Reset zoom"
+    "zoomIn": "拡大",
+    "zoomOut": "縮小",
+    "resetZoom": "ズームをリセット"
+  },
+  "watermark": {
+    "title": "透かし",
+    "select": "透かし画像を選択。",
+    "selectFailed": "透かし画像を選択できませんでした。",
+    "noneSelected": "透かしが選択されていません",
+    "choose": "選択",
+    "change": "変更",
+    "size": "サイズ",
+    "opacity": "不透明度",
+    "saturation": "彩度",
+    "bw": "白黒",
+    "dynamicTitle": "ダイナミック透かし",
+    "dynamicDescription": "切り抜きやトリミングを防ぐため、透かしをランダムに移動・点滅させます。",
+    "dynamicPattern": "パターン",
+    "dynamicInterval": "間隔",
+    "dynamicSpeed": "速度",
+    "reroll": "新しいランダム経路",
+    "patterns": {
+      "randomJump": "ランダムジャンプ",
+      "bounce": "バウンス",
+      "cornerHop": "コーナー移動",
+      "pulse": "パルス"
+    },
+    "patternDescriptions": {
+      "randomJump": "数秒ごとにランダムな位置へ移動します",
+      "bounce": "滑らかに移動して画面の端で跳ね返ります",
+      "cornerHop": "端や四隅の安全エリアをランダムに移動します",
+      "pulse": "ランダムな時間と位置で一時的に表示します"
+    },
+    "startFromCenter": "中央から開始",
+    "dynamicBoundaryHint": "プレビューの枠をドラッグして表示範囲を設定します。",
+    "resetBoundary": "範囲をリセット"
   }
 }

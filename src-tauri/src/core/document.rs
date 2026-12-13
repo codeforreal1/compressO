@@ -1,7 +1,7 @@
 use crate::core::domain::{
     CancelInProgressCompressionPayload, CustomEvents, DocumentBasicInfo,
     DocumentCompressionConfig, DocumentCompressionResult, DocumentMetadataConfig,
-    DocumentPageOutput, ImageCompressionConfig,
+    DocumentPageOutput, DocumentTargetSize, ImageCompressionConfig,
 };
 use crate::core::image::ImageCompressor;
 use crate::sys::fs::{ensure_assets_dir, get_file_metadata};
@@ -348,15 +348,27 @@ fn dedup_pages_in_order(pages: &[u32], total_pages: u32) -> Vec<u32> {
     ordered
 }
 
+/// The requested pages in order; a page the PDF does not have is an error, not a silent drop
+fn checked_pages(pages: &[u32], total_pages: u32) -> Result<Vec<u32>, String> {
+    if let Some(&missing) = pages.iter().find(|p| **p == 0 || **p > total_pages) {
+        return Err(format!(
+            "Page {missing} does not exist: the PDF has {total_pages} page{}.",
+            if total_pages == 1 { "" } else { "s" }
+        ));
+    }
+    let ordered = dedup_pages_in_order(pages, total_pages);
+    if ordered.is_empty() {
+        return Err("At least one page must be selected.".to_string());
+    }
+    Ok(ordered)
+}
+
 /// Filters and reorders the PDF's `/Pages` tree to match `keep_pages` (1-based original page
 /// numbers) in the exact order given.
 fn reorder_and_filter_pdf_pages(doc: &mut Document, keep_pages: &[u32]) -> Result<(), String> {
     let page_map = doc.get_pages();
     let total_pages = page_map.len() as u32;
-    let ordered = dedup_pages_in_order(keep_pages, total_pages);
-    if ordered.is_empty() {
-        return Err("At least one page must be selected.".to_string());
-    }
+    let ordered = checked_pages(keep_pages, total_pages)?;
 
     let is_identity = ordered.len() == total_pages as usize
         && ordered
@@ -427,7 +439,8 @@ fn optimize_pdf_from_doc(
 
     if options.strip_metadata {
         strip_pdf_metadata(&mut doc);
-    } else if let Some(meta) = metadata {
+    }
+    if let Some(meta) = metadata {
         apply_pdf_metadata(&mut doc, meta);
     }
 
@@ -1716,7 +1729,7 @@ impl DocumentCompressor {
             .and_then(|e| e.to_str())
             .unwrap_or("pdf")
             .to_ascii_lowercase();
-        let output_ext = normalize_document_extension(&config.convert_to_extension, &input_ext);
+        let output_ext = document_output_extension(&input_ext, &config.convert_to_extension);
         let output_filename = format!("{}.{}", config.document_id, output_ext);
         let output_path = self.assets_dir.join(&output_filename);
 
@@ -1823,6 +1836,13 @@ impl DocumentCompressor {
         cancel_flag: Arc<AtomicBool>,
         on_progress: impl Fn(f32) + Send + Sync + 'static,
     ) -> Result<DocumentCompressionResult, String> {
+        // A target size is one output's size: split pages each need their own, so it is refused
+        // rather than silently compressing at a quality that is not shown
+        if config.target_size.is_some() {
+            return Err(String::from(
+                "Target size is not supported when splitting a PDF into separate PDFs.",
+            ));
+        }
         let input_path = PathBuf::from(&config.document_path);
         let assets_dir = self.assets_dir.clone();
         let config_clone = config.clone();
@@ -1842,13 +1862,7 @@ impl DocumentCompressor {
             }
 
             let target_pages: Vec<u32> = match config_clone.selected_pages.as_deref() {
-                Some(list) => {
-                    let ordered = dedup_pages_in_order(list, total_pages);
-                    if ordered.is_empty() {
-                        return Err("At least one page must be selected.".to_string());
-                    }
-                    ordered
-                }
+                Some(list) => checked_pages(list, total_pages)?,
                 None => (1..=total_pages).collect(),
             };
 
@@ -1984,13 +1998,7 @@ impl DocumentCompressor {
                 }
 
                 let target_pages: Vec<u32> = match selected_pages {
-                    Some(list) => {
-                        let ordered = dedup_pages_in_order(&list, total_pages);
-                        if ordered.is_empty() {
-                            return Err("At least one page must be selected.".to_string());
-                        }
-                        ordered
-                    }
+                    Some(list) => checked_pages(&list, total_pages)?,
                     None => (1..=total_pages).collect(),
                 };
 
@@ -2051,6 +2059,7 @@ impl DocumentCompressor {
                 svg_config: None,
                 dimensions: None,
                 transform_history: None,
+                watermark: None,
                 target_size: None,
             };
 
@@ -2215,6 +2224,51 @@ pub fn merge_pdf_files(input_paths: &[PathBuf], output_path: &Path) -> Result<()
     Ok(())
 }
 
+/// Merges PDFs into `output_path`, then fits that one merged PDF within `target_size` when it is
+/// given: the target is the merged file's size, not each input's (see `merge_pdf_files`).
+pub fn merge_pdf_files_to_target(
+    input_paths: &[PathBuf],
+    output_path: &Path,
+    target_size: Option<DocumentTargetSize>,
+    is_cancelled: &dyn Fn() -> bool,
+) -> Result<Option<bool>, String> {
+    let Some(target_size) = target_size else {
+        merge_pdf_files(input_paths, output_path)?;
+        return Ok(None);
+    };
+
+    let merged_path = output_path.with_extension("merged.pdf");
+    merge_pdf_files(input_paths, &merged_path)?;
+
+    // The inputs were already compressed with their own settings: this pass only fits their
+    // merged result, so it keeps its metadata & colors as they are
+    let config = DocumentCompressionConfig {
+        document_id: output_path
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .unwrap_or("merged")
+            .to_string(),
+        document_path: merged_path.to_string_lossy().into_owned(),
+        convert_to_extension: String::from("pdf"),
+        is_lossless: Some(false),
+        quality: 75,
+        image_dpi: None,
+        grayscale: None,
+        strip_metadata: Some(false),
+        strip_annotations: None,
+        strip_bookmarks: None,
+        strip_thumbnails: None,
+        metadata: None,
+        selected_pages: None,
+        page_rotations: None,
+        split_pages: None,
+        target_size: Some(target_size),
+    };
+    let result = compress_pdf_file(&merged_path, output_path, &config, is_cancelled, &|_| {});
+    let _ = fs::remove_file(&merged_path);
+    result
+}
+
 fn read_inherited_page_entry(doc: &Document, page_id: ObjectId, key: &[u8]) -> Option<Object> {
     let mut current = Some(page_id);
     let mut depth = 0;
@@ -2298,6 +2352,15 @@ fn render_hayro_page_at_dpi(
         .map_err(|e| format!("Failed to save rendered PDF page: {e}"))?;
 
     Ok(())
+}
+
+/// The format a document is saved in: Office files keep their own format, others follow the request
+pub fn document_output_extension(input_ext: &str, requested_ext: &str) -> String {
+    if crate::core::ooxml::is_ooxml_extension(input_ext) {
+        input_ext.trim().trim_start_matches('.').to_ascii_lowercase()
+    } else {
+        normalize_document_extension(requested_ext, input_ext)
+    }
 }
 
 fn normalize_document_extension(ext: &str, input_ext: &str) -> String {
@@ -2764,5 +2827,69 @@ mod tests {
         merge_pdf_files(&[pdf_a, pdf_b], &merged).unwrap();
         let reloaded = Document::load(&merged).unwrap();
         assert_eq!(reloaded.get_pages().len(), 5);
+    }
+
+    #[test]
+    fn merged_pdfs_are_fitted_within_the_target_size() {
+        let dir = Fixture::new();
+        let pdf_a = dir.path("a.pdf");
+        let pdf_b = dir.path("b.pdf");
+        let merged = dir.path("merged.pdf");
+        build_synthetic_pdf(&pdf_a, 2, 600, 600, true, true);
+        build_synthetic_pdf(&pdf_b, 2, 600, 600, true, true);
+
+        let reached =
+            merge_pdf_files_to_target(&[pdf_a.clone(), pdf_b.clone()], &merged, None, &|| false)
+                .unwrap();
+        assert_eq!(reached, None, "without a target the merge is not resized");
+        assert_eq!(Document::load(&merged).unwrap().get_pages().len(), 4);
+
+        // The target is the merged file's size, not each input's
+        let target_bytes = 30 * 1024;
+        let reached = merge_pdf_files_to_target(
+            &[pdf_a, pdf_b],
+            &merged,
+            Some(DocumentTargetSize {
+                size_in_bytes: target_bytes,
+            }),
+            &|| false,
+        )
+        .unwrap();
+        assert_eq!(reached, Some(true));
+        let merged_len = fs::metadata(&merged).unwrap().len();
+        assert!(
+            merged_len <= target_bytes,
+            "Merged output ({merged_len}) must fit within {target_bytes}"
+        );
+        assert_eq!(Document::load(&merged).unwrap().get_pages().len(), 4);
+    }
+
+    #[test]
+    fn office_files_always_keep_their_own_format() {
+        for input in ["docx", "pptx", "xlsx"] {
+            assert_eq!(document_output_extension(input, "pdf"), input);
+            assert_eq!(document_output_extension(input, "png"), input);
+            assert_eq!(document_output_extension(input, "-"), input);
+            assert_eq!(document_output_extension(input, ""), input);
+        }
+        assert_eq!(document_output_extension("DOCX", "pdf"), "docx");
+    }
+
+    #[test]
+    fn pages_beyond_the_pdf_are_an_error() {
+        assert_eq!(checked_pages(&[1, 2, 3], 3).unwrap(), vec![1, 2, 3]);
+        assert_eq!(checked_pages(&[3, 1], 3).unwrap(), vec![3, 1]);
+        assert_eq!(checked_pages(&[1, 1, 2], 3).unwrap(), vec![1, 2]);
+        let err = checked_pages(&[9], 3).unwrap_err();
+        assert!(err.contains("Page 9 does not exist"), "{err}");
+        assert!(checked_pages(&[0], 3).is_err());
+    }
+
+    #[test]
+    fn pdf_requests_follow_the_requested_format() {
+        assert_eq!(document_output_extension("pdf", "pdf"), "pdf");
+        assert_eq!(document_output_extension("pdf", "-"), "pdf");
+        assert_eq!(document_output_extension("pdf", ""), "pdf");
+        assert_eq!(document_output_extension("pdf", ".PNG"), "png");
     }
 }

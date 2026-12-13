@@ -23,7 +23,11 @@ import { getTransformPreview } from '@/utils/transform'
 import { constructVideoUrl, isTauriAssetUrl } from '@/utils/video'
 import Button from '../Button'
 import Icon from '../Icon'
-import { BoundaryRowActionRender, ScaleRender } from '../Timeline'
+import {
+  BoundaryRowActionRender,
+  ScaleRender,
+  TimelineHoverOverlay,
+} from '../Timeline'
 import useTimelineEngine, {
   TimelineScales,
 } from '../Timeline/useTimelineEngine'
@@ -40,6 +44,7 @@ export interface VideoPlayerRef {
   playVideo: () => void
   pauseVideo: () => void
   getPlaybackState: () => 'playing' | 'paused'
+  setTimelineTime: (time: number) => void
   captureVideoFrame: () => Promise<string | null>
 }
 
@@ -67,6 +72,10 @@ export interface VideoPlayerProps extends BaseReactPlayerProps {
   /** Marks everything outside these segments as trimmed out on the timeline */
   trimSegments?: readonly { start: number; end: number }[] | null
   waveform?: WaveformData | null
+  /** Shown over the timeline while it is hovered or focused, e.g. the time scrubber */
+  timelineOverlay?: React.ReactNode
+  /** Rendered directly over the active video frame box (e.g. watermark editor) */
+  videoOverlay?: React.ReactNode
 }
 
 const scales: TimelineScales = {
@@ -103,6 +112,8 @@ const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(
       transformHistory,
       trimSegments,
       waveform,
+      timelineOverlay,
+      videoOverlay,
       style,
 
       ...props
@@ -414,6 +425,12 @@ const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(
           getPlaybackState() {
             return isPlaying ? 'playing' : 'paused'
           },
+          setTimelineTime: (time: number) => {
+            timelinePlayerRef.current?.setTime(time)
+            autoScrollCursorToCurrentTime(scales, {
+              onlyOnOutOfView: false,
+            })
+          },
           captureVideoFrame,
         }) satisfies VideoPlayerRef,
     )
@@ -430,11 +447,23 @@ const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(
           : null,
       [transformHistory, videoSize],
     )
+    const activeAspectRatio = transformPreview
+      ? transformPreview.aspectRatio
+      : videoSize
+        ? videoSize.width / videoSize.height
+        : null
+    const useBoxWrapper = Boolean(
+      transformPreview || (videoOverlay && activeAspectRatio),
+    )
 
     return (
       <div className={cn('w-full h-full', containerClassName)}>
         <div
-          className={cn('relative w-full h-full', mediaContainerClassName)}
+          className={cn(
+            'relative w-full h-full',
+            useBoxWrapper && 'flex items-center justify-center',
+            mediaContainerClassName,
+          )}
           style={mediaContainerStyle}
           {...(!disablePlayPauseViaContainerClick
             ? {
@@ -452,16 +481,17 @@ const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(
           preview doesn't remount & reload the video */}
           <div
             className={
-              transformPreview ? 'relative overflow-hidden mx-auto' : ''
+              useBoxWrapper ? 'relative overflow-hidden mx-auto shrink-0' : ''
             }
             style={
-              transformPreview
+              useBoxWrapper && activeAspectRatio
                 ? {
-                    aspectRatio: transformPreview.aspectRatio,
+                    aspectRatio: activeAspectRatio,
                     // fit within the max height while keeping the output's aspect ratio
                     width: style?.maxHeight
-                      ? `min(100%, calc(${style.maxHeight} * ${transformPreview.aspectRatio}))`
+                      ? `min(100%, calc(${style.maxHeight} * ${activeAspectRatio}))`
                       : '100%',
+                    maxHeight: '100%',
                   }
                 : { display: 'contents' }
             }
@@ -527,6 +557,7 @@ const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(
                 {...props}
               />
             </div>
+            {videoOverlay}
           </div>
           {!disablePlayPauseControlAtCenter ? (
             isPlayPauseControlAtBottom ? (
@@ -537,7 +568,7 @@ const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(
                 isIconOnly
                 radius="full"
                 aria-label={isPlaying ? t('player.pause') : t('player.play')}
-                className="absolute bottom-4 left-1/2 -translate-x-1/2 cursor-pointer"
+                className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 cursor-pointer"
               >
                 <Icon
                   name={isPlaying ? 'pause' : 'play'}
@@ -553,7 +584,7 @@ const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(
                 isIconOnly
                 radius="full"
                 aria-label={isPlaying ? t('player.pause') : t('player.play')}
-                className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 cursor-pointer"
+                className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-20 cursor-pointer"
               >
                 <Icon
                   name={isPlaying ? 'pause' : 'play'}
@@ -580,69 +611,75 @@ const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(
           </div>
         ) : null}
         {enableTimelinePlayer && duration ? (
-          <Timeline
-            key={id}
-            ref={timelinePlayerRef}
-            editorData={[
-              {
-                id: 'videoPlayer',
-                actions: [
-                  {
-                    id: 'videoPlayer',
-                    start: 0,
-                    minStart: 0,
-                    end: duration,
-                    maxEnd: duration,
-                    effectId: 'videoPlayer',
-                    disable: true,
-                    movable: false,
-                    flexible: false,
-                  },
-                ],
-              },
-            ]}
-            effects={{
-              videoPlayer: { id: 'videoPlayer', name: '' },
-            }}
-            scale={scales.scale}
-            scaleWidth={scales.scaleWidth}
-            startLeft={scales.startLeft}
-            autoScroll
-            style={{
-              width: '100%',
-              height: '75px',
-              margin: '10px 0',
-            }}
-            getActionRender={(action, row) => {
-              if (action.effectId === 'videoPlayer') {
-                return (
-                  <BoundaryRowActionRender
-                    action={action}
-                    row={row}
-                    keptSegments={trimSegments}
-                    waveform={waveform}
-                  />
-                )
-              }
-            }}
-            getScaleRender={(scale) => <ScaleRender scale={scale} />}
-            onCursorDrag={(time) => {
-              if (playerRef.current) {
-                playerRef.current.seekTo(time, 'seconds')
-              }
-            }}
-            onClickTimeArea={(time) => {
-              if (playerRef.current) {
-                playerRef.current.seekTo(time, 'seconds')
-              }
-              return true
-            }}
-            onClickRow={(_, { time }) => {
-              if (playerRef.current) {
-                playerRef.current.seekTo(time, 'seconds')
-              }
-            }}
-          />
+          <div className="compact-timeline group relative">
+            <Timeline
+              key={id}
+              ref={timelinePlayerRef}
+              rowHeight={24}
+              editorData={[
+                {
+                  id: 'videoPlayer',
+                  actions: [
+                    {
+                      id: 'videoPlayer',
+                      start: 0,
+                      minStart: 0,
+                      end: duration,
+                      maxEnd: duration,
+                      effectId: 'videoPlayer',
+                      disable: true,
+                      movable: false,
+                      flexible: false,
+                    },
+                  ],
+                },
+              ]}
+              effects={{
+                videoPlayer: { id: 'videoPlayer', name: '' },
+              }}
+              scale={scales.scale}
+              scaleWidth={scales.scaleWidth}
+              startLeft={scales.startLeft}
+              autoScroll
+              style={{
+                width: '100%',
+                height: '58px',
+                margin: '8px 0',
+              }}
+              getActionRender={(action, row) => {
+                if (action.effectId === 'videoPlayer') {
+                  return (
+                    <BoundaryRowActionRender
+                      action={action}
+                      row={row}
+                      keptSegments={trimSegments}
+                      waveform={waveform}
+                    />
+                  )
+                }
+              }}
+              getScaleRender={(scale) => <ScaleRender scale={scale} />}
+              onCursorDrag={(time) => {
+                if (playerRef.current) {
+                  playerRef.current.seekTo(time, 'seconds')
+                }
+              }}
+              onClickTimeArea={(time) => {
+                if (playerRef.current) {
+                  playerRef.current.seekTo(time, 'seconds')
+                }
+                return true
+              }}
+              onClickRow={(_, { time }) => {
+                if (playerRef.current) {
+                  playerRef.current.seekTo(time, 'seconds')
+                }
+              }}
+            />
+            {timelineOverlay ? (
+              <TimelineHoverOverlay>{timelineOverlay}</TimelineHoverOverlay>
+            ) : null}
+          </div>
         ) : null}
       </div>
     )

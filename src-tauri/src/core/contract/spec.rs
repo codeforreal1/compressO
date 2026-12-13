@@ -17,7 +17,14 @@ pub const VIDEO_OUTPUT_FORMATS: &[&str] = &[
 pub const IMAGE_OUTPUT_FORMATS: &[&str] = &[
     "png", "jpg", "jpeg", "webp", "svg", "avif", "jxl", "heic", "heif",
 ];
-pub const DOCUMENT_OUTPUT_FORMATS: &[&str] = &["pdf"];
+/// PDF pages saved as images (PDF input only)
+pub const DOCUMENT_IMAGE_OUTPUT_FORMATS: &[&str] = &["png", "jpg", "jpeg", "webp", "avif"];
+pub const DOCUMENT_OUTPUT_FORMATS: &[&str] =
+    &["pdf", "png", "jpg", "jpeg", "webp", "avif"];
+
+pub fn is_document_image_format(ext: &str) -> bool {
+    DOCUMENT_IMAGE_OUTPUT_FORMATS.contains(&ext)
+}
 
 pub const VIDEO_INPUT_EXTENSIONS: &[&str] = &[
     "mp4", "mov", "mkv", "webm", "avi", "ts", "gif", "m4v", "mts", "m2ts",
@@ -29,7 +36,7 @@ pub const IMAGE_INPUT_EXTENSIONS: &[&str] = &[
 pub const AUDIO_INPUT_EXTENSIONS: &[&str] = &[
     "mp3", "m4a", "wav", "flac", "ogg", "opus", "aac", "m4b", "aiff", "aif", "wma", "oga", "mp2",
 ];
-pub const DOCUMENT_INPUT_EXTENSIONS: &[&str] = &["pdf"];
+pub const DOCUMENT_INPUT_EXTENSIONS: &[&str] = &["pdf", "docx", "pptx", "xlsx"];
 
 pub const VIDEO_CODEC_NAMES: &[&str] = &["h264", "hevc", "vp9", "av1", "mpeg4"];
 pub const AUDIO_CODEC_NAMES: &[&str] = &[
@@ -43,6 +50,8 @@ pub const AUDIO_BITRATES: &[i64] = &[64, 96, 128, 160, 192, 256, 320];
 pub const ROTATION_VALUES: &[i64] = &[0, 90, 180, 270];
 pub const MONO_SOURCES: &[&str] = &["mix", "left", "right"];
 pub const SAVE_LOCATIONS: &[&str] = &["sameFolder", "folder", "ask"];
+pub const DOCUMENT_METADATA_KEYS: &[&str] = &["title", "author", "subject", "keywords"];
+
 pub const METADATA_TAG_KEYS: &[&str] = &[
     "title",
     "artist",
@@ -57,6 +66,14 @@ pub const METADATA_TAG_KEYS: &[&str] = &[
 ];
 pub const THUMBNAIL_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "webp"];
 pub const SUBTITLE_EXTENSIONS: &[&str] = &["srt"];
+pub const WATERMARK_EXTENSIONS: &[&str] = &[
+    "png", "jpg", "jpeg", "webp", "gif", "svg", "avif", "jxl", "heic", "heif", "bmp", "tiff",
+    "tif",
+];
+pub const IMAGE_WATERMARK_EXTENSIONS: &[&str] = &[
+    "png", "jpg", "jpeg", "webp", "svg", "avif", "jxl", "heic", "heif", "bmp", "tiff", "tif",
+];
+pub const WATERMARK_DYNAMIC_MODES: &[&str] = &["randomJump", "bounce", "cornerHop", "pulse"];
 pub const ALLOWED_FILE_NAME_TOKENS: &[&str] = &["{name}", "{date}", "{time}", "{preset}"];
 
 pub fn video_codec_to_internal(name: &str) -> Option<&'static str> {
@@ -181,7 +198,8 @@ pub fn default_video_contract() -> Value {
                 "fps": null,
                 "transform": null,
                 "hdr": null,
-                "thumbnail": null
+                "thumbnail": null,
+                "watermark": null
             },
             "audio": {
                 "volumePercent": 100,
@@ -207,7 +225,8 @@ pub fn default_image_contract() -> Value {
             "image": {
                 "resolution": null,
                 "transform": null,
-                "hdr": null
+                "hdr": null,
+                "watermark": null
             },
             "svg": {
                 "scale": 1,
@@ -246,11 +265,15 @@ pub fn default_document_contract() -> Value {
             "format": null,
             "compression": { "mode": "quality", "quality": 50 },
             "stripMetadata": true,
+            "grayscale": false,
+            "stripAnnotations": false,
+            "stripBookmarks": false,
+            "stripThumbnails": false,
             "document": {
-                "imageDpi": 150,
-                "grayscale": null,
-                "selectedPages": null
-            }
+                "imageDpi": 150
+            },
+            "metadata": {},
+            "modify": {}
         },
         "output": null
     })
@@ -311,6 +334,16 @@ pub fn get_contract_capabilities() -> Value {
             "speed": { "min": 0.25, "max": 4 },
             "volumePercent": { "min": 0, "max": 200 },
             "hdrIntensity": { "min": 1, "max": 8 },
+            "watermark": {
+                "x": { "min": 0, "max": 1, "default": 0.05 },
+                "y": { "min": 0, "max": 1, "default": 0.05 },
+                "width": { "min": 0.02, "max": 1, "default": 0.2 },
+                "opacity": { "min": 0, "max": 100, "default": 100 },
+                "saturation": { "min": 0, "max": 200, "default": 100 },
+                "dynamicInterval": { "min": 1, "max": 30, "default": 3 },
+                "dynamicSpeed": { "min": 0.2, "max": 5, "default": 1 },
+                "dynamicSeed": { "min": 0, "max": 1000000000, "default": 1 },
+            },
             "clipsCount": { "min": 2, "max": 1440 },
             "clipsDurationSeconds": { "min": 1, "max": 86400 },
             "svgScale": { "min": 1, "max": 8 },
@@ -335,6 +368,64 @@ pub fn get_contract_capabilities() -> Value {
 
 fn nullable(schema: Value) -> Value {
     json!({ "anyOf": [schema, { "type": "null" }] })
+}
+
+fn watermark_schema(supports_dynamic: bool) -> Value {
+    let mut props = json!({
+        "imagePath": {
+            "type": "string",
+            "minLength": 1,
+            "description": if supports_dynamic {
+                "Absolute path to a supported image (png, jpg, jpeg, webp, gif, svg, avif, jxl, heic, heif, bmp, tiff, tif)."
+            } else {
+                "Absolute path to a supported static image (png, jpg, jpeg, webp, svg, avif, jxl, heic, heif, bmp, tiff, tif). Animated GIF/WebP watermarks are not supported for images."
+            }
+        },
+        "x": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.05 },
+        "y": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.05 },
+        "width": { "type": "number", "minimum": 0.02, "maximum": 1, "default": 0.2 },
+        "opacity": { "type": "number", "minimum": 0, "maximum": 100, "default": 100 },
+        "saturation": { "type": "number", "minimum": 0, "maximum": 200, "default": 100 },
+    })
+    .as_object()
+    .unwrap()
+    .clone();
+    if supports_dynamic {
+        props.insert(String::from("isDynamic"), json!({ "type": "boolean", "default": false }));
+        props.insert(
+            String::from("dynamicMode"),
+            json!({ "type": "string", "enum": WATERMARK_DYNAMIC_MODES, "default": "randomJump" }),
+        );
+        props.insert(
+            String::from("dynamicInterval"),
+            json!({ "type": "number", "minimum": 1, "maximum": 30, "default": 3 }),
+        );
+        props.insert(
+            String::from("dynamicSpeed"),
+            json!({ "type": "number", "minimum": 0.2, "maximum": 5, "default": 1 }),
+        );
+        props.insert(
+            String::from("dynamicSeed"),
+            json!({ "type": "number", "minimum": 0, "maximum": 1000000000, "default": 1 }),
+        );
+        props.insert(
+            String::from("dynamicStartFromCenter"),
+            json!({ "type": "boolean", "default": true }),
+        );
+    }
+    json!({
+        "anyOf": [
+            {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["imagePath"],
+                "properties": props
+            },
+            { "type": "null" }
+        ],
+        "x-compresso-scope": "oneShot",
+        "description": "One-shot compression only (single file or batch). Rejected when saving a preset."
+    })
 }
 
 fn resolution_schema() -> Value {
@@ -501,6 +592,17 @@ pub fn get_contract_json_schema(media_type: &str, one_shot: bool) -> Value {
 
     match media_type {
         "image" => {
+            let mut image_props = json!({
+                "resolution": resolution_schema(),
+                "transform": transform_schema(),
+                "hdr": hdr_schema(),
+            })
+            .as_object()
+            .unwrap()
+            .clone();
+            if one_shot {
+                image_props.insert(String::from("watermark"), watermark_schema(false));
+            }
             let mut root_props = base_props("image").as_object().unwrap().clone();
             root_props.insert(
                 String::from("settings"),
@@ -541,11 +643,7 @@ pub fn get_contract_json_schema(media_type: &str, one_shot: bool) -> Value {
                         "image": {
                             "type": "object",
                             "additionalProperties": false,
-                            "properties": {
-                                "resolution": resolution_schema(),
-                                "transform": transform_schema(),
-                                "hdr": hdr_schema(),
-                            }
+                            "properties": image_props
                         },
                         "svg": {
                             "type": "object",
@@ -663,6 +761,10 @@ pub fn get_contract_json_schema(media_type: &str, one_shot: bool) -> Value {
                             ]
                         },
                         "stripMetadata": { "type": "boolean" },
+                        "grayscale": { "type": "boolean" },
+                        "stripAnnotations": { "type": "boolean" },
+                        "stripBookmarks": { "type": "boolean" },
+                        "stripThumbnails": { "type": "boolean" },
                         "document": {
                             "type": "object",
                             "additionalProperties": false,
@@ -670,6 +772,46 @@ pub fn get_contract_json_schema(media_type: &str, one_shot: bool) -> Value {
                                 "imageDpi": nullable(json!({ "type": "integer", "minimum": 36, "maximum": 600 })),
                                 "grayscale": nullable(json!({ "type": "boolean" })),
                                 "selectedPages": nullable(json!({ "type": "array", "items": { "type": "integer", "minimum": 1 }, "uniqueItems": true })),
+                            }
+                        },
+                        "metadata": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "description": "One-shot only (single file or batch); rejected when saving a preset",
+                            "properties": {
+                                "set": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "properties": {
+                                        "title": nullable(json!({ "type": "string" })),
+                                        "author": nullable(json!({ "type": "string" })),
+                                        "subject": nullable(json!({ "type": "string" })),
+                                        "keywords": nullable(json!({ "type": "string" })),
+                                    }
+                                }
+                            }
+                        },
+                        "modify": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "description": "One-shot only, for one PDF: page selection, order, rotation and splitting",
+                            "properties": {
+                                "pages": {
+                                    "type": "array",
+                                    "description": "1-based original pages to keep, in output order; omit for every page",
+                                    "items": { "type": "integer", "minimum": 1 },
+                                    "minItems": 1,
+                                    "uniqueItems": true
+                                },
+                                "rotate": {
+                                    "type": "object",
+                                    "description": "Clockwise rotation per 1-based original page",
+                                    "additionalProperties": { "enum": [90, 180, 270] }
+                                },
+                                "split": {
+                                    "type": "boolean",
+                                    "description": "Save each page as its own PDF; no effect when pages are saved as images, which are one file per page"
+                                }
                             }
                         }
                     }
@@ -707,6 +849,7 @@ pub fn get_contract_json_schema(media_type: &str, one_shot: bool) -> Value {
                         "description": "One-shot compression only (single file or batch). Rejected when saving a preset."
                     }),
                 );
+                video_props.insert(String::from("watermark"), watermark_schema(true));
             }
             let mut settings_props = json!({
                 "format": nullable(json!({ "type": "string", "enum": VIDEO_OUTPUT_FORMATS })),

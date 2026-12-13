@@ -1,6 +1,6 @@
 import { ScrollShadow, Tab } from '@heroui/react'
 import { AnimatePresence, motion } from 'framer-motion'
-import React from 'react'
+import React, { useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSnapshot } from 'valtio'
 
@@ -9,6 +9,7 @@ import Tabs from '@/components/Tabs'
 import Title from '@/components/Title'
 import type { MediaTab } from '@/types/app'
 import { zoomInTransition } from '@/utils/animation'
+import { presentMediaTabs } from '@/utils/mediaTab'
 import { cn } from '@/utils/tailwind'
 import CompressionActions from './CompressionActions'
 import CompressionProgress from './CompressionProgress'
@@ -23,6 +24,13 @@ import PreviewSingleVideo from './PreviewSingleMedia'
 import StartCompression from './StartCompression'
 import styles from './styles.module.css'
 import { appProxy } from '../-state'
+
+const TAB_LABELS = {
+  videos: 'batch.label_videos',
+  images: 'batch.label_images',
+  audio: 'batch.label_audio',
+  documents: 'batch.label_documents',
+} as const
 
 function MediaConfig() {
   const { t } = useTranslation()
@@ -48,6 +56,14 @@ function MediaConfig() {
     isProcessCompleted &&
     (singleFile.compressedFile?.pageOutputs?.length ?? 0) > 1
 
+  // Only the kinds of media in the batch get a tab, and only when there are several
+  const presentTabs = useMemo(() => presentMediaTabs(media), [media])
+  useEffect(() => {
+    if (activeTab !== 'all' && !presentTabs.includes(activeTab)) {
+      appProxy.state.activeTab = 'all'
+    }
+  }, [activeTab, presentTabs])
+
   return (
     <Layout
       containerProps={{ className: 'relative' }}
@@ -68,7 +84,9 @@ function MediaConfig() {
             'relative min-w-0 w-full h-full px-4 py-6 rounded-xl border-2 border-zinc-200 dark:border-zinc-800',
           )}
         >
-          {media.length > 1 && selectedMediaIndexForCustomization === -1 ? (
+          {media.length > 1 &&
+          selectedMediaIndexForCustomization === -1 &&
+          presentTabs.length > 1 ? (
             <motion.div
               className="flex justify-center absolute left-1/2 top-[-16px]"
               {...zoomInTransition}
@@ -88,22 +106,9 @@ function MediaConfig() {
                 }}
               >
                 <Tab key="all" value="all" title={t('mediaConfig.all')} />
-                <Tab
-                  key="videos"
-                  value="videos"
-                  title={t('batch.label_videos')}
-                />
-                <Tab
-                  key="images"
-                  value="images"
-                  title={t('batch.label_images')}
-                />
-                <Tab key="audio" value="audio" title={t('batch.label_audio')} />
-                <Tab
-                  key="documents"
-                  value="documents"
-                  title={t('batch.label_documents')}
-                />
+                {presentTabs.map((tab) => (
+                  <Tab key={tab} value={tab} title={t(TAB_LABELS[tab])} />
+                ))}
               </Tabs>
             </motion.div>
           ) : null}

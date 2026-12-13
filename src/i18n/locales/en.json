@@ -172,7 +172,7 @@
         "description_video": "Settings used for videos.",
         "description_image": "Settings used for images.",
         "description_audio": "Settings used for audio files.",
-        "description_document": "Settings used for PDF documents."
+        "description_document": "Settings used for documents."
       },
       "clipboard": {
         "title": "Clipboard",
@@ -353,6 +353,8 @@
       "missingOriginal": "The original file was moved or deleted.",
       "notSaved": "This output was not saved.",
       "fileCount": "Files: {{count}}",
+      "pageOutputs_one": "{{count}} page",
+      "pageOutputs_other": "{{count}} pages",
       "showFiles": "Show the files of {{name}}",
       "hideFiles": "Hide the files of {{name}}",
       "stats": {
@@ -993,7 +995,7 @@
     },
     "grayscale": {
       "label": "Grayscale Images",
-      "hint": "Convert embedded color images to grayscale for smaller PDFs (great for scans and documents)."
+      "hint": "Convert embedded color images to grayscale for smaller files (great for scans and documents)."
     },
     "stripExtras": {
       "title": "Strip Extras",
@@ -1027,7 +1029,8 @@
       "resetAll": "Reset all",
       "rangePlaceholder": "e.g. 1-5, 8, 12-20",
       "rangeHint": "Enter page numbers or ranges separated by commas (e.g. 1-5, 8, 12-20). Press Enter to apply.",
-      "splitPages": "Split Into Separate PDFs"
+      "splitPages": "Split Into Separate PDFs",
+      "splitDisabledByMerge": "Merge PDFs is on, so this PDF is merged whole. Split is off."
     },
     "mergePdfs": {
       "label": "Merge PDFs"
@@ -1069,6 +1072,11 @@
     "add": "Double click on a free area to add a new track",
     "delete": "Select and press <key>Delete</key> to delete a track",
     "jumpTo": "Jump to",
+    "selectedTrack": "Selected track",
+    "trackStart": "Start",
+    "trackEnd": "End",
+    "timeInputHint": "Type a time to jump to it",
+    "editTrackTimes": "Select a track to edit its start and end times",
     "hideInstructions": "Hide Instructions"
   },
   "audio": {
@@ -1181,7 +1189,8 @@
     "fitsAtQuality": "The chosen quality already fits, at about {{size}}, so it is used.",
     "switchUnit": "Show the size in {{unit}}",
     "notForSvgOrGif": "SVGs and GIFs cannot be compressed to a size. Choose another format, or compress by quality.",
-    "notReachedImage": "This is as small as the image can be made without becoming too small. The target size was {{size}}."
+    "notReachedImage": "This is as small as the image can be made without becoming too small. The target size was {{size}}.",
+    "notReachedDocument": "This is as small as the document can be made without becoming too small. The target size was {{size}}."
   },
   "outputOptions": {
     "title": "Other options",
@@ -1252,14 +1261,53 @@
       "create": "Create preset",
       "invalidJson": "Invalid JSON: {{message}}",
       "readFailed": "Could not read the contract file."
+    },
+    "modify": {
+      "notPdf": "This contract changes PDF pages, so it can only be applied to a PDF.",
+      "unknownPages": "The PDF's pages could not be read, so the contract's page changes were not applied.",
+      "pageOutOfRange": "The contract changes pages this PDF does not have. The contract was not applied."
     }
   },
   "pdfViewer": {
     "previousPage": "Previous page",
+    "currentPage": "Current page",
     "nextPage": "Next page",
     "pageOf": "{{current}} / {{total}}",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
     "resetZoom": "Reset zoom"
+  },
+  "watermark": {
+    "title": "Watermark",
+    "select": "Select watermark image.",
+    "selectFailed": "Could not select watermark image.",
+    "noneSelected": "No watermark selected",
+    "choose": "Choose",
+    "change": "Change",
+    "size": "Size",
+    "opacity": "Opacity",
+    "saturation": "Saturation",
+    "bw": "B&W",
+    "dynamicTitle": "Dynamic watermark",
+    "dynamicDescription": "Moves or flashes the watermark across the video so it cannot be cropped or trimmed out.",
+    "dynamicPattern": "Pattern",
+    "dynamicInterval": "Interval",
+    "dynamicSpeed": "Speed",
+    "reroll": "New random path",
+    "patterns": {
+      "randomJump": "Random Jump",
+      "bounce": "Bounce",
+      "cornerHop": "Corner Hop",
+      "pulse": "Pulse"
+    },
+    "patternDescriptions": {
+      "randomJump": "Jumps to a random position every few seconds",
+      "bounce": "Glides smoothly and bounces off video edges",
+      "cornerHop": "Rotates randomly across edge & corner safe zones",
+      "pulse": "Flashes briefly at random times and positions"
+    },
+    "startFromCenter": "Start from center",
+    "dynamicBoundaryHint": "Drag the preview border to set the active area.",
+    "resetBoundary": "Reset boundary"
   }
 }

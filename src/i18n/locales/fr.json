@@ -150,9 +150,9 @@
       "standardOutput": "Son emplacement d’enregistrement et le nommage des fichiers se règlent dans <setting>Sortie</setting>.",
       "cannotDeleteStandard": "Le préréglage Standard ne peut pas être supprimé.",
       "newFromContract": "Nouveau depuis un contrat",
-      "isDefault_document": "Default for new documents. Select to use the Standard preset instead.",
-      "setDefault_document": "Set as default for new documents",
-      "empty_document": "There are no document presets yet. Adjust the settings of a document and select the plus button next to the Preset menu to save them as a preset."
+      "isDefault_document": "Par défaut pour les nouveaux documents. Sélectionnez pour utiliser le préréglage Standard à la place.",
+      "setDefault_document": "Définir par défaut pour les nouveaux documents",
+      "empty_document": "Aucun préréglage de document pour le moment. Ajustez les réglages d'un document puis cliquez sur le bouton plus à côté du menu des préréglages pour les enregistrer."
     },
     "dropZone": {
       "turnOnTrayIcon_macos": "La zone de dépôt se trouve dans la barre des menus. Activez d’abord « <setting>Afficher l’icône dans la barre des menus</setting> » dans Général.",
@@ -172,8 +172,8 @@
         "description_video": "Réglages utilisés pour les vidéos.",
         "description_image": "Réglages utilisés pour les images.",
         "description_audio": "Réglages utilisés pour les fichiers audio.",
-        "title_document": "Document preset",
-        "description_document": "Settings used for PDF documents."
+        "title_document": "Préréglage de document",
+        "description_document": "Réglages utilisés pour les documents."
       },
       "clipboard": {
         "title": "Presse-papiers",
@@ -354,6 +354,9 @@
       "missingOriginal": "Le fichier d’origine a été déplacé ou supprimé.",
       "notSaved": "Ce résultat n’a pas été enregistré.",
       "fileCount": "Fichiers : {{count}}",
+      "pageOutputs_one": "{{count}} page",
+      "pageOutputs_other": "{{count}} pages",
+      "pageOutputs_many": "{{count}} pages",
       "showFiles": "Afficher les fichiers de {{name}}",
       "hideFiles": "Masquer les fichiers de {{name}}",
       "stats": {
@@ -493,8 +496,8 @@
       "placeholder_audio": "p. ex. Podcast",
       "nameTaken": "Un préréglage portant ce nom existe déjà.",
       "hint": "Les préréglages peuvent être renommés, réorganisés et supprimés dans les Réglages, sous <setting>Préréglages</setting>.",
-      "title_document": "Save Document Preset",
-      "placeholder_document": "e.g. Ebook 150 DPI"
+      "title_document": "Enregistrer le préréglage de document",
+      "placeholder_document": "p. ex. Ebook 150 DPI"
     },
     "updated": "Le préréglage « {{name}} » a été mis à jour.",
     "saved": "Le préréglage « {{name}} » a été enregistré.",
@@ -772,7 +775,7 @@
     "addMoreTooltip": "Ajouter d’autres médias. Vous pouvez aussi déposer ou coller des fichiers.",
     "addMoreMedia": "Ajouter d’autres médias",
     "addMore": "Ajouter",
-    "compressed_documents": "Compressed Documents",
+    "compressed_documents": "Documents compressés",
     "label_documents": "Documents",
     "previewOutput": "Aperçu du résultat"
   },
@@ -994,7 +997,7 @@
       "document": "Document"
     },
     "noAudio": "Aucun audio trouvé",
-    "document": "Document Settings"
+    "document": "Réglages du document"
   },
   "quality": {
     "unsupportedAudio": "Le format ou le codec audio sélectionné ne permet pas de régler la qualité.",
@@ -1026,6 +1029,11 @@
     "add": "Double-cliquez sur une zone libre pour ajouter une piste",
     "delete": "Sélectionnez une piste et appuyez sur <key>Suppr</key> pour la supprimer",
     "jumpTo": "Aller à",
+    "selectedTrack": "Piste sélectionnée",
+    "trackStart": "Début",
+    "trackEnd": "Fin",
+    "timeInputHint": "Saisissez un temps pour y accéder",
+    "editTrackTimes": "Sélectionnez une piste pour modifier son début et sa fin",
     "hideInstructions": "Masquer les instructions"
   },
   "audio": {
@@ -1139,7 +1147,8 @@
     "fitsAtQuality": "La qualité choisie tient déjà, avec environ {{size}}, elle est donc utilisée.",
     "switchUnit": "Afficher la taille en {{unit}}",
     "notForSvgOrGif": "Les SVG et les GIF ne peuvent pas être compressés à une taille. Choisissez un autre format ou compressez selon la qualité.",
-    "notReachedImage": "L'image ne peut pas être plus petite sans devenir trop réduite. La taille cible était de {{size}}."
+    "notReachedImage": "L'image ne peut pas être plus petite sans devenir trop réduite. La taille cible était de {{size}}.",
+    "notReachedDocument": "Le document ne peut pas être plus petit sans devenir trop réduit. La taille cible était de {{size}}."
   },
   "outputOptions": {
     "title": "Autres options",
@@ -1212,55 +1221,61 @@
       "create": "Créer le préréglage",
       "invalidJson": "JSON invalide : {{message}}",
       "readFailed": "Impossible de lire le fichier du contrat."
+    },
+    "modify": {
+      "notPdf": "Ce contrat modifie les pages d’un PDF : il ne peut donc s’appliquer qu’à un PDF.",
+      "unknownPages": "Impossible de lire les pages du PDF : les modifications de pages du contrat n’ont pas été appliquées.",
+      "pageOutOfRange": "Le contrat modifie des pages absentes de ce PDF. Le contrat n’a pas été appliqué."
     }
   },
   "documentSettings": {
     "imageDpi": {
-      "label": "Image Resolution:",
+      "label": "Résolution des images :",
       "options": {
         "original": "Original (keep resolution)",
-        "printer": "300 DPI (High / Print)",
-        "ebook": "150 DPI (Balanced / Ebook)",
-        "screen": "72 DPI (Compact / Screen)"
+        "printer": "300 DPI (Élevée / Impression)",
+        "ebook": "150 DPI (Équilibrée / Ebook)",
+        "screen": "72 DPI (Compacte / Écran)"
       }
     },
     "grayscale": {
       "label": "Grayscale images",
-      "hint": "Convert embedded color images to grayscale for smaller PDFs (great for scans and documents)."
+      "hint": "Convertit les images couleur intégrées en niveaux de gris pour réduire la taille des fichiers (idéal pour les scans et documents)."
     },
     "stripExtras": {
-      "title": "Strip Extras",
+      "title": "Supprimer les extras",
       "thumbnails": "Strip page thumbnails",
       "annotations": "Strip annotations & comments",
       "bookmarks": "Strip bookmarks"
     },
     "metadata": {
-      "editTitle": "Edit Document Metadata",
+      "editTitle": "Modifier les métadonnées du document",
       "fields": {
-        "title": "Title",
-        "author": "Author",
-        "subject": "Subject",
-        "keywords": "Keywords"
+        "title": "Titre",
+        "author": "Auteur",
+        "subject": "Sujet",
+        "keywords": "Mots-clés"
       },
       "placeholders": {
-        "title": "e.g. Quarterly Report",
-        "author": "e.g. Jane Doe",
-        "subject": "e.g. Annual summary",
-        "keywords": "e.g. report, finance"
+        "title": "p. ex. Rapport trimestriel",
+        "author": "p. ex. Jean Dupont",
+        "subject": "p. ex. Synthèse annuelle",
+        "keywords": "p. ex. rapport, finance"
       }
     },
     "pageSelection": {
       "label": "Modifier les pages",
-      "selectAll": "Select all",
-      "unselectAll": "Unselect all",
-      "selectAtLeastOne": "Select at least one page.",
-      "shiftHint": "Shift + click to select a range.",
+      "selectAll": "Tout sélectionner",
+      "unselectAll": "Tout désélectionner",
+      "selectAtLeastOne": "Sélectionnez au moins une page.",
+      "shiftHint": "Maj + clic pour sélectionner une plage.",
       "rotateLeft": "Pivoter à gauche",
       "rotateRight": "Pivoter à droite",
       "resetAll": "Tout réinitialiser",
       "rangePlaceholder": "ex. 1-5, 8, 12-20",
       "rangeHint": "Saisissez des numéros ou plages de pages séparés par des virgules (ex. 1-5, 8, 12-20). Appuyez sur Entrée pour appliquer.",
-      "splitPages": "Diviser en PDF séparés"
+      "splitPages": "Diviser en PDF séparés",
+      "splitDisabledByMerge": "La fusion des PDF est activée : ce PDF est fusionné en entier. La division est désactivée."
     },
     "mergePdfs": {
       "label": "Fusionner les PDF"
@@ -1268,16 +1283,50 @@
   },
   "documentInfo": {
     "pages": "Pages",
-    "pageSize": "Page Size",
-    "embeddedImages": "Embedded Images",
-    "pdfVersion": "PDF Version"
+    "pageSize": "Taille de page",
+    "embeddedImages": "Images intégrées",
+    "pdfVersion": "Version PDF"
   },
   "pdfViewer": {
-    "previousPage": "Previous page",
-    "nextPage": "Next page",
+    "previousPage": "Page précédente",
+    "currentPage": "Page actuelle",
+    "nextPage": "Page suivante",
     "pageOf": "{{current}} / {{total}}",
-    "zoomIn": "Zoom in",
-    "zoomOut": "Zoom out",
-    "resetZoom": "Reset zoom"
+    "zoomIn": "Zoom avant",
+    "zoomOut": "Zoom arrière",
+    "resetZoom": "Réinitialiser le zoom"
+  },
+  "watermark": {
+    "title": "Filigrane",
+    "select": "Sélectionner une image de filigrane.",
+    "selectFailed": "Impossible de sélectionner l’image de filigrane.",
+    "noneSelected": "Aucun filigrane sélectionné",
+    "choose": "Choisir",
+    "change": "Modifier",
+    "size": "Taille",
+    "opacity": "Opacité",
+    "saturation": "Saturation",
+    "bw": "N&B",
+    "dynamicTitle": "Filigrane dynamique",
+    "dynamicDescription": "Déplace ou fait apparaître le filigrane aléatoirement pour empêcher tout recadrage ou découpe.",
+    "dynamicPattern": "Motif",
+    "dynamicInterval": "Intervalle",
+    "dynamicSpeed": "Vitesse",
+    "reroll": "Nouveau tracé aléatoire",
+    "patterns": {
+      "randomJump": "Saut aléatoire",
+      "bounce": "Rebond",
+      "cornerHop": "Saut de coins",
+      "pulse": "Impulsion"
+    },
+    "patternDescriptions": {
+      "randomJump": "Saute vers une position aléatoire à intervalle régulier",
+      "bounce": "Glisse en douceur et rebondit sur les bords",
+      "cornerHop": "Alterne aléatoirement entre les zones sûres des bords et coins",
+      "pulse": "Apparaît brièvement à des moments et positions aléatoires"
+    },
+    "startFromCenter": "Démarrer depuis le centre",
+    "dynamicBoundaryHint": "Faites glisser le cadre dans l’aperçu pour définir la zone active.",
+    "resetBoundary": "Réinitialiser la zone"
   }
 }

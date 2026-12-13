@@ -5,7 +5,7 @@ use crate::error::CliError;
 use crate::job::{absolute_path, CompressOptions};
 use crate::watched_folders::PresetChanges;
 
-pub const HELP: &str = r#"The CompressO CLI: compresses videos, images, audio, and PDFs with the presets or JSON contracts
+pub const HELP: &str = r#"The CompressO CLI: compresses videos, images, audio, and documents (PDF, DOCX, PPTX, XLSX) with the presets or JSON contracts
 of the CompressO app, as if they were dropped on the app.
 
 Usage:
@@ -57,11 +57,13 @@ Presets & Contracts (a media type without one uses its default preset in the app
   --video-preset=<name>    Preset for videos, by name or id
   --image-preset=<name>    Preset for images
   --audio-preset=<name>    Preset for audio files
-  --document-preset=<name> Preset for PDF documents
+  --document-preset=<name> Preset for documents (PDF, DOCX, PPTX, XLSX)
   --preset=<name>          For a single file: its preset, whatever its media type
   --contract=<file or ->   One-shot CompressO JSON contract (repeatable, one per mediaType).
                            Reads JSON from stdin with --contract=-. Supports one-shot fields
-                           (metadata.set, video.thumbnail, subtitles) for single files or batches.
+                           (metadata.set, video.thumbnail, video.watermark, subtitles) for single files or batches.
+                           A document contract saves PDF pages as images (format png, jpg, jpeg,
+                           webp or avif) and changes one PDF's pages (modify: pages, rotate, split).
 
 Output:
   --output=<folder>        Save to this folder instead of the presets' save location.
@@ -92,7 +94,7 @@ Watch folders (compresso watch ...; CompressO must be running to watch them):
   --video-preset=<name>    With add or update: the preset for videos in it (or default)
   --image-preset=<name>    With add or update: the preset for images in it (or default)
   --audio-preset=<name>    With add or update: the preset for audio files in it (or default)
-  --document-preset=<name> With add or update: the preset for PDF documents in it (or default)
+  --document-preset=<name> With add or update: the preset for documents (PDF, DOCX, PPTX, XLSX) in it (or default)
   --json                   Print the folders, or the change, as JSON
 
 Other options:

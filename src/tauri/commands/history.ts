@@ -31,6 +31,11 @@ export type HistoryEntry = {
   /** Where the output was saved (`null` while it is not) */
   outputPath?: string | null
   outputSize?: number | null
+  /**
+   * How many files the compression produced (video clips, PDF pages), & `outputPath`/`outputSize`
+   * cover all of them. `0`/`1` for a single output.
+   */
+  outputCount?: number
   /** `null` for the Standard preset */
   presetName?: string | null
   /** Exact JSON Contract snapshot used for compression (`null` on legacy entries) */

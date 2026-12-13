@@ -149,9 +149,9 @@
       "standardOutput": "저장 위치와 파일 이름 지정은 [<setting>출력</setting>]에서 설정합니다.",
       "cannotDeleteStandard": "표준 프리셋은 삭제할 수 없습니다.",
       "newFromContract": "계약에서 새로 만들기",
-      "isDefault_document": "Default for new documents. Select to use the Standard preset instead.",
-      "setDefault_document": "Set as default for new documents",
-      "empty_document": "There are no document presets yet. Adjust the settings of a document and select the plus button next to the Preset menu to save them as a preset."
+      "isDefault_document": "새 문서의 기본값입니다. 선택하면 대신 표준 프리셋을 사용합니다.",
+      "setDefault_document": "새 문서의 기본값으로 설정",
+      "empty_document": "아직 문서 프리셋이 없습니다. 문서 설정을 조정한 다음 프리셋 메뉴 옆의 더하기 버튼을 선택하여 프리셋으로 저장하세요."
     },
     "dropZone": {
       "turnOnTrayIcon_macos": "드롭 영역은 메뉴 막대에 있습니다. 먼저 일반에서 '<setting>메뉴 막대 아이콘 표시</setting>'를 켜십시오.",
@@ -171,8 +171,8 @@
         "description_video": "비디오에 사용되는 설정입니다.",
         "description_image": "이미지에 사용되는 설정입니다.",
         "description_audio": "오디오 파일에 사용되는 설정입니다.",
-        "title_document": "Document preset",
-        "description_document": "Settings used for PDF documents."
+        "title_document": "문서 프리셋",
+        "description_document": "문서에 사용되는 설정입니다."
       },
       "clipboard": {
         "title": "클립보드",
@@ -201,7 +201,7 @@
         "preset_video": "비디오",
         "preset_image": "이미지",
         "preset_audio": "오디오",
-        "preset_document": "Documents"
+        "preset_document": "문서"
       }
     },
     "output": {
@@ -353,6 +353,8 @@
       "missingOriginal": "원본 파일이 이동되었거나 삭제되었습니다.",
       "notSaved": "이 출력은 저장되지 않았습니다.",
       "fileCount": "파일: {{count}}",
+      "pageOutputs_one": "페이지 {{count}}개",
+      "pageOutputs_other": "페이지 {{count}}개",
       "showFiles": "{{name}}의 파일 보기",
       "hideFiles": "{{name}}의 파일 숨기기",
       "stats": {
@@ -492,8 +494,8 @@
       "placeholder_audio": "예: 팟캐스트",
       "nameTaken": "같은 이름의 프리셋이 이미 있습니다.",
       "hint": "프리셋은 설정의 <setting>프리셋</setting>에서 이름 변경, 순서 변경 및 삭제할 수 있습니다.",
-      "title_document": "Save Document Preset",
-      "placeholder_document": "e.g. Ebook 150 DPI"
+      "title_document": "문서 프리셋 저장",
+      "placeholder_document": "예: 전자책 150 DPI"
     },
     "updated": "'{{name}}' 프리셋을 업데이트했습니다.",
     "saved": "'{{name}}' 프리셋을 저장했습니다.",
@@ -765,8 +767,8 @@
     "addMoreTooltip": "미디어를 더 추가합니다. 파일을 드롭하거나 붙여넣을 수도 있습니다.",
     "addMoreMedia": "미디어 더 추가",
     "addMore": "더 추가",
-    "compressed_documents": "Compressed Documents",
-    "label_documents": "Documents",
+    "compressed_documents": "압축된 문서",
+    "label_documents": "문서",
     "previewOutput": "출력 미리보기"
   },
   "preview": {
@@ -976,10 +978,10 @@
       "video": "비디오",
       "audio": "오디오",
       "others": "기타",
-      "document": "Document"
+      "document": "문서"
     },
     "noAudio": "오디오를 찾을 수 없음",
-    "document": "Document Settings"
+    "document": "문서 설정"
   },
   "quality": {
     "unsupportedAudio": "선택한 오디오 형식이나 코덱은 품질 조절을 지원하지 않습니다.",
@@ -1011,6 +1013,11 @@
     "add": "빈 영역을 더블 클릭하여 새 트랙 추가",
     "delete": "트랙을 선택하고 <key>Delete</key> 키를 눌러 삭제",
     "jumpTo": "이동",
+    "selectedTrack": "선택한 트랙",
+    "trackStart": "시작",
+    "trackEnd": "끝",
+    "timeInputHint": "시간을 입력하여 해당 위치로 이동",
+    "editTrackTimes": "트랙을 선택하여 시작과 끝 편집",
     "hideInstructions": "사용 방법 숨기기"
   },
   "audio": {
@@ -1123,7 +1130,8 @@
     "fitsAtQuality": "선택한 품질로 이미 맞으므로(약 {{size}}) 해당 품질을 사용합니다.",
     "switchUnit": "크기를 {{unit}}(으)로 표시",
     "notForSvgOrGif": "SVG와 GIF는 크기를 지정하여 압축할 수 없습니다. 다른 형식을 선택하거나 화질로 압축하십시오.",
-    "notReachedImage": "이미지를 너무 작게 만들지 않고는 더 줄일 수 없습니다. 목표 크기는 {{size}}였습니다."
+    "notReachedImage": "이미지를 너무 작게 만들지 않고는 더 줄일 수 없습니다. 목표 크기는 {{size}}였습니다.",
+    "notReachedDocument": "문서를 너무 작게 만들지 않고는 더 줄일 수 없습니다. 목표 크기는 {{size}}였습니다."
   },
   "outputOptions": {
     "title": "다른 옵션",
@@ -1194,72 +1202,112 @@
       "create": "프리셋 만들기",
       "invalidJson": "잘못된 JSON: {{message}}",
       "readFailed": "계약 파일을 읽을 수 없습니다."
+    },
+    "modify": {
+      "notPdf": "이 계약은 PDF 페이지를 변경하므로 PDF에만 적용할 수 있습니다.",
+      "unknownPages": "PDF 페이지를 읽을 수 없어 계약의 페이지 변경을 적용하지 않았습니다.",
+      "pageOutOfRange": "이 PDF에 없는 페이지가 계약에 포함되어 있습니다. 계약을 적용하지 않았습니다."
     }
   },
   "documentSettings": {
     "imageDpi": {
-      "label": "Image Resolution:",
+      "label": "이미지 해상도:",
       "options": {
         "original": "Original (keep resolution)",
-        "printer": "300 DPI (High / Print)",
-        "ebook": "150 DPI (Balanced / Ebook)",
-        "screen": "72 DPI (Compact / Screen)"
+        "printer": "300 DPI (고품질 / 인쇄)",
+        "ebook": "150 DPI (균형 / 전자책)",
+        "screen": "72 DPI (소형 / 화면)"
       }
     },
     "grayscale": {
       "label": "Grayscale images",
-      "hint": "Convert embedded color images to grayscale for smaller PDFs (great for scans and documents)."
+      "hint": "포함된 컬러 이미지를 흑백으로 변환하여 파일 크기를 줄입니다 (스캔본과 문서에 적합)."
     },
     "stripExtras": {
-      "title": "Strip Extras",
+      "title": "추가 항목 제거",
       "thumbnails": "Strip page thumbnails",
       "annotations": "Strip annotations & comments",
       "bookmarks": "Strip bookmarks"
     },
     "metadata": {
-      "editTitle": "Edit Document Metadata",
+      "editTitle": "문서 메타데이터 편집",
       "fields": {
-        "title": "Title",
-        "author": "Author",
-        "subject": "Subject",
-        "keywords": "Keywords"
+        "title": "제목",
+        "author": "작성자",
+        "subject": "주제",
+        "keywords": "키워드"
       },
       "placeholders": {
-        "title": "e.g. Quarterly Report",
-        "author": "e.g. Jane Doe",
-        "subject": "e.g. Annual summary",
-        "keywords": "e.g. report, finance"
+        "title": "예: 분기 보고서",
+        "author": "예: 홍길동",
+        "subject": "예: 연간 요약",
+        "keywords": "예: 보고서, 재무"
       }
     },
     "pageSelection": {
       "label": "페이지 편집",
-      "selectAll": "Select all",
-      "unselectAll": "Unselect all",
-      "selectAtLeastOne": "Select at least one page.",
-      "shiftHint": "Shift + click to select a range.",
+      "selectAll": "모두 선택",
+      "unselectAll": "모두 선택 해제",
+      "selectAtLeastOne": "페이지를 한 개 이상 선택하세요.",
+      "shiftHint": "Shift + 클릭으로 범위를 선택합니다.",
       "rotateLeft": "왼쪽으로 회전",
       "rotateRight": "오른쪽으로 회전",
       "resetAll": "모두 초기화",
       "rangePlaceholder": "예: 1-5, 8, 12-20",
       "rangeHint": "페이지 번호나 범위를 쉼표로 구분해 입력하세요 (예: 1-5, 8, 12-20). Enter를 눌러 적용합니다.",
-      "splitPages": "개별 PDF로 분할"
+      "splitPages": "개별 PDF로 분할",
+      "splitDisabledByMerge": "PDF 병합이 켜져 있어 이 PDF는 통째로 병합됩니다. 분할은 꺼져 있습니다."
     },
     "mergePdfs": {
       "label": "PDF 병합"
     }
   },
   "documentInfo": {
-    "pages": "Pages",
-    "pageSize": "Page Size",
-    "embeddedImages": "Embedded Images",
-    "pdfVersion": "PDF Version"
+    "pages": "페이지",
+    "pageSize": "페이지 크기",
+    "embeddedImages": "포함된 이미지",
+    "pdfVersion": "PDF 버전"
   },
   "pdfViewer": {
-    "previousPage": "Previous page",
-    "nextPage": "Next page",
+    "previousPage": "이전 페이지",
+    "currentPage": "현재 페이지",
+    "nextPage": "다음 페이지",
     "pageOf": "{{current}} / {{total}}",
-    "zoomIn": "Zoom in",
-    "zoomOut": "Zoom out",
-    "resetZoom": "Reset zoom"
+    "zoomIn": "확대",
+    "zoomOut": "축소",
+    "resetZoom": "확대/축소 초기화"
+  },
+  "watermark": {
+    "title": "워터마크",
+    "select": "워터마크 이미지를 선택하세요.",
+    "selectFailed": "워터마크 이미지를 선택할 수 없습니다.",
+    "noneSelected": "선택된 워터마크 없음",
+    "choose": "선택",
+    "change": "변경",
+    "size": "크기",
+    "opacity": "불투명도",
+    "saturation": "채도",
+    "bw": "흑백",
+    "dynamicTitle": "동적 워터마크",
+    "dynamicDescription": "잘라내기나 트리밍을 방지하기 위해 워터마크를 무작위로 이동하거나 깜빡입니다.",
+    "dynamicPattern": "패턴",
+    "dynamicInterval": "간격",
+    "dynamicSpeed": "속도",
+    "reroll": "새 무작위 경로",
+    "patterns": {
+      "randomJump": "무작위 점프",
+      "bounce": "바운스",
+      "cornerHop": "모서리 이동",
+      "pulse": "펄스"
+    },
+    "patternDescriptions": {
+      "randomJump": "몇 초마다 무작위 위치로 이동합니다",
+      "bounce": "부드럽게 이동하며 화면 가장자리에서 튕깁니다",
+      "cornerHop": "가장자리와 모서리 안전 영역을 무작위로 순환합니다",
+      "pulse": "무작위 시간과 위치에 짧게 나타납니다"
+    },
+    "startFromCenter": "가운데에서 시작",
+    "dynamicBoundaryHint": "미리보기 테두리를 드래그해 활성 영역을 설정하세요.",
+    "resetBoundary": "영역 초기화"
   }
 }

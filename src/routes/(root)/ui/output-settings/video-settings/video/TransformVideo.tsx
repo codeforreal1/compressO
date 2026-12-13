@@ -13,13 +13,14 @@ type TransformVideoProps = {
 
 function TransformVideo({ mediaIndex }: TransformVideoProps) {
   const { t } = useTranslation()
-  if (mediaIndex < 0) return
 
   const {
     state: { media, isCompressing, isProcessCompleted, isLoadingMediaFiles },
   } = useSnapshot(appProxy)
+  if (mediaIndex < 0) return null
+
   const video =
-    media.length > 0 && media[mediaIndex].type === 'video'
+    media.length > 0 && media[mediaIndex]?.type === 'video'
       ? media[mediaIndex]
       : null
   const { config } = video ?? {}
@@ -45,6 +46,8 @@ function TransformVideo({ mediaIndex }: TransformVideoProps) {
             appProxy.state.media[mediaIndex].config.isVideoTransformEditMode =
               !shouldTransformVideo
             appProxy.state.media[mediaIndex].config.isVideoTrimEditMode = false
+            appProxy.state.media[mediaIndex].config.isVideoWatermarkEditMode =
+              false
             appProxy.state.media[mediaIndex].isConfigDirty = true
 
             if (shouldTransformVideo) {
@@ -96,6 +99,9 @@ function TransformVideo({ mediaIndex }: TransformVideoProps) {
                 ].config.isVideoTransformEditMode = true
                 appProxy.state.media[mediaIndex].config.isVideoTrimEditMode =
                   false
+                appProxy.state.media[
+                  mediaIndex
+                ].config.isVideoWatermarkEditMode = false
               }
             }}
             className="h-[unset] py-1 ml-auto"

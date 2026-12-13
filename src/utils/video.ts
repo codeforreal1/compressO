@@ -14,6 +14,97 @@ export const isVideoPreviewAvailable =
   !getPlatform().isLinux ||
   localStorage.getItem(constants.enableVideoPreviews) === 'true'
 
+const MACOS_VIDEO_CONTAINERS = new Set(['mp4', 'mov', 'm4v', 'webm'])
+const WINDOWS_VIDEO_CONTAINERS = new Set(['mp4', 'webm', 'mkv', 'mov', 'm4v'])
+const LINUX_VIDEO_CONTAINERS = new Set(['mp4', 'm4v', 'webm', 'mov'])
+
+const MACOS_AUDIO_CONTAINERS = new Set([
+  'mp3',
+  'm4a',
+  'wav',
+  'aac',
+  'aiff',
+  'aif',
+  'flac',
+  'caf',
+])
+const CHROMIUM_LINUX_AUDIO_CONTAINERS = new Set([
+  'mp3',
+  'm4a',
+  'wav',
+  'aac',
+  'ogg',
+  'opus',
+  'flac',
+])
+
+const MACOS_VIDEO_CODECS = new Set(['h264', 'hevc', 'vp9', 'av1', 'prores'])
+const WINDOWS_VIDEO_CODECS = new Set(['h264', 'hevc', 'vp9', 'vp8', 'av1'])
+const LINUX_VIDEO_CODECS = new Set(['h264', 'hevc', 'vp9', 'vp8', 'av1'])
+
+export type VideoPreviewCheckInput = {
+  extension?: string | null
+  videoCodec?: string | null
+  audioCodec?: string | null
+  isAudioFile?: boolean
+}
+
+/**
+ * Early compatibility check before mounting `<VideoPlayer>`: rejects containers and video codecs
+ * that the current OS WebView cannot natively decode (e.g. `.mkv`/`.avi` on macOS WKWebView or
+ * Linux WebKitGTK, or legacy codecs like `mpeg2video`/`wmv3`/`vc1`). Files that pass this check
+ * still have `<VideoPlayer>`'s `onError` fallback as a runtime safety net.
+ */
+export function canPreviewVideoInWebview({
+  extension,
+  videoCodec,
+  audioCodec,
+  isAudioFile,
+}: VideoPreviewCheckInput): boolean {
+  if (!isVideoPreviewAvailable) return false
+
+  const platform = getPlatform()
+  const ext = extension?.trim().replace(/^\./, '').toLowerCase()
+  const vCodec = videoCodec?.trim().toLowerCase()
+  const aCodec = audioCodec?.trim().toLowerCase()
+
+  if (isAudioFile) {
+    if (ext) {
+      const allowedAudio = platform.isMacOS
+        ? MACOS_AUDIO_CONTAINERS
+        : CHROMIUM_LINUX_AUDIO_CONTAINERS
+      if (!allowedAudio.has(ext)) return false
+    }
+    if (
+      aCodec &&
+      (aCodec.startsWith('wma') || aCodec === 'dts' || aCodec === 'truehd')
+    ) {
+      return false
+    }
+    return true
+  }
+
+  if (ext) {
+    const allowedContainers = platform.isMacOS
+      ? MACOS_VIDEO_CONTAINERS
+      : platform.isWindows
+        ? WINDOWS_VIDEO_CONTAINERS
+        : LINUX_VIDEO_CONTAINERS
+    if (!allowedContainers.has(ext)) return false
+  }
+
+  if (vCodec) {
+    const allowedCodecs = platform.isMacOS
+      ? MACOS_VIDEO_CODECS
+      : platform.isWindows
+        ? WINDOWS_VIDEO_CODECS
+        : LINUX_VIDEO_CODECS
+    if (!allowedCodecs.has(vCodec)) return false
+  }
+
+  return true
+}
+
 /** Starts Linux's video server (with video previews on) and returns its URL */
 export async function getServerUrl(): Promise<string | null> {
   if (!getPlatform().isLinux || !isVideoPreviewAvailable) {

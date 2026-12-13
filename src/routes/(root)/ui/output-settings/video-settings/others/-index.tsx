@@ -4,6 +4,7 @@ import Subtitles from './Subtitles'
 import VideoOnlySection from '../VideoOnlySection'
 import Clips from '../video/Clips'
 import CustomThumbnail from '../video/CustomThumbnail'
+import WatermarkVideo from '../video/WatermarkVideo'
 
 type OthersProps = {
   mediaIndex: number
@@ -11,12 +12,15 @@ type OthersProps = {
   disableVideoOptions?: boolean
   /** Audio files never have video options, so only their metadata is shown */
   hideVideoOptions?: boolean
+  /** Per-video visual watermark needs a single video's preview and dimensions */
+  showWatermark?: boolean
 }
 
 function Others({
   mediaIndex,
   disableVideoOptions,
   hideVideoOptions,
+  showWatermark,
 }: OthersProps) {
   return (
     <div>
@@ -33,6 +37,14 @@ function Others({
         </>
       ) : null}
       <Metadata mediaIndex={mediaIndex} />
+      {!hideVideoOptions && showWatermark ? (
+        <>
+          <Divider className="my-3" />
+          <VideoOnlySection isDisabled={disableVideoOptions}>
+            <WatermarkVideo mediaIndex={mediaIndex} />
+          </VideoOnlySection>
+        </>
+      ) : null}
     </div>
   )
 }

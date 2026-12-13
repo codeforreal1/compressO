@@ -22,9 +22,8 @@ type DimensionsProps = {
   mediaIndex: number
 }
 
-function Dimensions({ mediaIndex }: DimensionsProps) {
+function DimensionsContent({ mediaIndex }: DimensionsProps) {
   const { t } = useTranslation()
-  if (mediaIndex < 0) return
 
   const {
     state: { media, isCompressing, isProcessCompleted, isLoadingMediaFiles },
@@ -326,7 +325,7 @@ function Dimensions({ mediaIndex }: DimensionsProps) {
                   variant={longerSide === preset.width ? 'solid' : 'flat'}
                   aria-pressed={longerSide === preset.width}
                   isDisabled={shouldDisableInput}
-                  className="min-w-[unset]"
+                  className="min-w-[unset] h-7 text-xs"
                 >
                   {preset.label}
                 </Button>
@@ -337,6 +336,11 @@ function Dimensions({ mediaIndex }: DimensionsProps) {
       </AnimatePresence>
     </>
   )
+}
+
+function Dimensions(props: DimensionsProps) {
+  if (props.mediaIndex < 0) return null
+  return <DimensionsContent {...props} />
 }
 
 export default React.memo(Dimensions)

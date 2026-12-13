@@ -79,6 +79,9 @@ pub struct FileResult {
     pub status: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub output: Option<String>,
+    /// Every saved file when one media saved several (video clips, PDF pages)
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub saved_paths: Vec<String>,
     /// Where it would be saved (dry run)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub output_folder: Option<String>,
@@ -166,21 +169,7 @@ impl Report {
     }
 
     fn finish(&mut self) {
-        let mut summary = Summary::default();
-        for file in &self.files {
-            match file.status.as_str() {
-                "saved" => {
-                    summary.saved += 1;
-                    if let (Some(original), Some(output)) = (file.original_size, file.output_size) {
-                        summary.bytes_saved += original as i64 - output as i64;
-                    }
-                }
-                "notSaved" => summary.not_saved += 1,
-                "failed" => summary.failed += 1,
-                "cancelled" | "waiting" => summary.cancelled += 1,
-                _ => {}
-            }
-        }
+        let summary = summarize(&self.files);
         let total = self.files.len();
         self.status = if self.is_interrupted || (summary.cancelled > 0 && summary.failed == 0) {
             "cancelled"
@@ -194,6 +183,26 @@ impl Report {
         .to_string();
         self.summary = summary;
     }
+}
+
+/// Counts a media that saved several files (clips, PDF pages) once per file
+fn summarize(files: &[FileResult]) -> Summary {
+    let mut summary = Summary::default();
+    for file in files {
+        match file.status.as_str() {
+            "saved" => {
+                summary.saved += file.saved_paths.len().max(1);
+                if let (Some(original), Some(output)) = (file.original_size, file.output_size) {
+                    summary.bytes_saved += original as i64 - output as i64;
+                }
+            }
+            "notSaved" => summary.not_saved += 1,
+            "failed" => summary.failed += 1,
+            "cancelled" | "waiting" => summary.cancelled += 1,
+            _ => {}
+        }
+    }
+    summary
 }
 
 /// Inputs given relative to the current folder, made absolute (the app has another one)
@@ -251,6 +260,49 @@ fn is_file_output(path: &Path, settings: &Settings) -> bool {
                 .values()
                 .any(|extensions| extensions.contains(&extension))
         })
+}
+
+fn is_office_extension(extension: &str) -> bool {
+    matches!(extension, "docx" | "pptx" | "xlsx")
+}
+
+/// Whether `--output=` names a file in the same Office format as its single input (Office
+/// documents are saved in their own format only)
+fn is_own_office_output(path: &Path, inputs: &[PathBuf]) -> bool {
+    let Some(extension) = extension_of(path) else {
+        return false;
+    };
+    !path.is_dir()
+        && is_office_extension(&extension)
+        && inputs.len() == 1
+        && extension_of(&inputs[0]).as_deref() == Some(extension.as_str())
+}
+
+/// Page changes (contract `modify`) apply to one PDF file, never a folder or several files
+fn document_modify_input_error(
+    files: &[Value],
+    inputs: &[PathBuf],
+    contracts: &HashMap<&'static str, Value>,
+) -> Option<String> {
+    let modify = contracts.get("document")?["settings"]["modify"].as_object()?;
+    if modify.is_empty() {
+        return None;
+    }
+    if !(inputs.len() == 1 && inputs[0].is_file() && files.len() == 1) {
+        return Some(String::from(
+            "Page changes (modify) apply to one PDF file; give a single .pdf file, not a folder or several files.",
+        ));
+    }
+    let is_pdf = files[0]["mediaType"].as_str() == Some("document")
+        && files[0]["path"]
+            .as_str()
+            .and_then(|path| extension_of(Path::new(path)))
+            .as_deref()
+            == Some("pdf");
+    if !is_pdf {
+        return Some(String::from("Page changes (modify) apply to a PDF only."));
+    }
+    None
 }
 
 /// The folder a media would be saved in (see `saveQueueOutput` in the app)
@@ -444,7 +496,10 @@ pub async fn run(
     let output_file = options
         .output
         .as_ref()
-        .filter(|path| !options.output_is_folder && is_file_output(path, &settings))
+        .filter(|path| {
+            !options.output_is_folder
+                && (is_file_output(path, &settings) || is_own_office_output(path, &options.inputs))
+        })
         .cloned();
     let mut convert_to_extension: Option<String> = None;
     if let Some(path) = &output_file {
@@ -457,11 +512,16 @@ pub async fn run(
         }
         let media_type = files[0]["mediaType"].as_str().unwrap_or("video");
         let extension = extension_of(path).unwrap_or_default();
-        let allowed = settings
-            .output_extensions
-            .get(media_type)
-            .cloned()
-            .unwrap_or_default();
+        let input_extension = extension_of(&options.inputs[0]).unwrap_or_default();
+        let allowed = if media_type == "document" && is_office_extension(&input_extension) {
+            vec![input_extension]
+        } else {
+            settings
+                .output_extensions
+                .get(media_type)
+                .cloned()
+                .unwrap_or_default()
+        };
         if !allowed.contains(&extension) {
             let media = match media_type {
                 "image" => "An image",
@@ -532,6 +592,10 @@ pub async fn run(
             effective_outputs.insert(media_type.to_string(), preset.output.clone());
         }
     }
+    if let Some(message) = document_modify_input_error(&files, &options.inputs, &contracts) {
+        return Err(CliError::new(exit_code::USAGE, "modifySinglePdf", message));
+    }
+
     // Nothing here can ask where to save
     if options.output.is_none() {
         for (media_type, label) in &used {
@@ -600,6 +664,7 @@ pub async fn run(
             media_type,
             status: status.to_string(),
             output: None,
+            saved_paths: Vec::new(),
             output_folder: None,
             original_size: None,
             output_size: None,
@@ -759,6 +824,15 @@ fn apply_item(file: &mut FileResult, item: &Value) {
             Some(saved_path) => {
                 file.replaced_original = item["replacedOriginal"].as_bool().unwrap_or(false)
                     || saved_path == file.input;
+                file.saved_paths = item["savedPaths"]
+                    .as_array()
+                    .map(|paths| {
+                        paths
+                            .iter()
+                            .filter_map(|p| p.as_str().map(String::from))
+                            .collect()
+                    })
+                    .unwrap_or_default();
                 file.output = Some(saved_path);
                 file.error = None;
                 "saved"
@@ -771,5 +845,119 @@ fn apply_item(file: &mut FileResult, item: &Value) {
     .to_string();
     if file.status == "notSaved" {
         file.error = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn office_file_outputs_keep_their_own_format() {
+        let input = vec![PathBuf::from("/tmp/report.docx")];
+        assert!(is_own_office_output(Path::new("/tmp/copy.docx"), &input));
+        assert!(!is_own_office_output(Path::new("/tmp/copy.pdf"), &input));
+        assert!(!is_own_office_output(Path::new("/tmp/copy.pptx"), &input));
+    }
+
+    #[test]
+    fn office_output_rule_needs_one_input_of_the_same_format() {
+        let two = vec![PathBuf::from("/tmp/a.docx"), PathBuf::from("/tmp/b.docx")];
+        assert!(!is_own_office_output(Path::new("/tmp/copy.docx"), &two));
+        let pdf = vec![PathBuf::from("/tmp/a.pdf")];
+        assert!(!is_own_office_output(Path::new("/tmp/copy.docx"), &pdf));
+    }
+
+    fn saved_file(input: &str, saved_paths: &[&str]) -> FileResult {
+        FileResult {
+            input: input.to_string(),
+            media_type: String::from("document"),
+            preset: String::from("Standard"),
+            status: String::from("saved"),
+            output: saved_paths.first().map(|p| p.to_string()),
+            saved_paths: saved_paths.iter().map(|p| p.to_string()).collect(),
+            output_folder: None,
+            original_size: Some(1000),
+            output_size: Some(100),
+            reason: None,
+            error: None,
+            replaced_original: false,
+            id: String::from("1"),
+            progress: 100,
+        }
+    }
+
+    #[test]
+    fn a_media_saved_as_several_files_counts_each_file() {
+        let files = vec![saved_file(
+            "/tmp/report.pdf",
+            &["/tmp/report - Page 1.png", "/tmp/report - Page 2.png", "/tmp/report - Page 3.png"],
+        )];
+        let summary = summarize(&files);
+        assert_eq!(summary.saved, 3);
+        assert_eq!(summary.bytes_saved, 900);
+    }
+
+    #[test]
+    fn a_media_saved_once_still_counts_one() {
+        let summary = summarize(&[saved_file("/tmp/report.pdf", &[])]);
+        assert_eq!(summary.saved, 1);
+    }
+
+    #[test]
+    fn page_changes_need_one_pdf() {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("compresso-modify-{nanos}"));
+        std::fs::create_dir_all(&dir).unwrap();
+        let pdf = dir.join("report.pdf");
+        std::fs::write(&pdf, b"%PDF-1.4\n").unwrap();
+        let docx = dir.join("report.docx");
+        std::fs::write(&docx, b"PK").unwrap();
+
+        let files = |path: &Path| {
+            vec![json!({ "path": path.to_string_lossy(), "mediaType": "document" })]
+        };
+        let mut contracts: HashMap<&'static str, Value> = HashMap::new();
+        contracts.insert(
+            "document",
+            json!({ "settings": { "modify": { "split": true } } }),
+        );
+
+        assert_eq!(
+            document_modify_input_error(&files(&pdf), std::slice::from_ref(&pdf), &contracts),
+            None
+        );
+        assert!(
+            document_modify_input_error(&files(&docx), std::slice::from_ref(&docx), &contracts)
+                .is_some(),
+            "a Word file cannot take page changes"
+        );
+
+        let two_inputs = vec![pdf.clone(), pdf.clone()];
+        let two_files = [files(&pdf), files(&pdf)].concat();
+        assert!(
+            document_modify_input_error(&two_files, &two_inputs, &contracts).is_some(),
+            "two files are not one PDF"
+        );
+
+        let mut no_changes: HashMap<&'static str, Value> = HashMap::new();
+        no_changes.insert("document", json!({ "settings": { "modify": {} } }));
+        assert_eq!(
+            document_modify_input_error(&two_files, &two_inputs, &no_changes),
+            None
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn office_extensions_are_recognized() {
+        assert!(is_office_extension("docx"));
+        assert!(is_office_extension("pptx"));
+        assert!(is_office_extension("xlsx"));
+        assert!(!is_office_extension("pdf"));
+        assert!(!is_office_extension("doc"));
     }
 }

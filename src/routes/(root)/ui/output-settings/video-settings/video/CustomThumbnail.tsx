@@ -196,6 +196,7 @@ function CustomThumbnail({ mediaIndex }: CustomThumbnailProps) {
                     onPress={handleThumbnailSelect}
                     fullWidth
                     size="sm"
+                    className="h-7 text-xs"
                     isDisabled={shouldDisableInput || isThumbnailUnsupported}
                   >
                     {t('thumbnail.choose')}
@@ -207,6 +208,7 @@ function CustomThumbnail({ mediaIndex }: CustomThumbnailProps) {
                     onPress={handleClearThumbnail}
                     fullWidth
                     size="sm"
+                    className="h-7 text-xs"
                     isDisabled={shouldDisableInput || isThumbnailUnsupported}
                     color="danger"
                   >

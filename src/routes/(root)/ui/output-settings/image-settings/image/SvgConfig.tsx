@@ -457,11 +457,12 @@ function SvgConfig({ mediaIndex }: SvgConfigProps) {
                 />
               </div>
               <Switch
+                size="xs"
                 isSelected={isBw}
                 onValueChange={setIsBw}
                 isDisabled={shouldDisableInput}
               >
-                <p className="text-gray-600 dark:text-gray-400 text-sm mr-2 w-full">
+                <p className="text-gray-600 dark:text-gray-400 text-xs mr-2 w-full">
                   {t('svg.blackAndWhite')}
                 </p>
               </Switch>

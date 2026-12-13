@@ -5,6 +5,7 @@ import {
   useViewerState,
 } from '@p10node/office-engine'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 
 import Icon from '@/components/Icon'
 import { isTextEntryElement } from '@/utils/keyboard'
@@ -15,6 +16,11 @@ const MAX_ZOOM = 2.5
 const ZOOM_STEP = 0.25
 const DEFAULT_VIEWER_WIDTH = 560
 const MIN_VIEWER_WIDTH = 340
+// Office and PDF pages are always light, like the documents themselves, in both app themes
+const VIEWER_THEME = createTheme({
+  mode: 'light',
+  tokens: { bg: 'transparent' },
+})
 
 type OfficeViewerProps = {
   src: string
@@ -29,6 +35,7 @@ function OfficeViewer({
   extension,
   className,
 }: OfficeViewerProps) {
+  const { t } = useTranslation()
   const controller = useMemo(() => createViewerController(), [])
   const viewerState = useViewerState(controller)
   const [errorSrc, setErrorSrc] = useState<string | null>(null)
@@ -38,29 +45,11 @@ function OfficeViewer({
   const [viewerWidth, setViewerWidth] = useState(DEFAULT_VIEWER_WIDTH)
   const [pageInput, setPageInput] = useState('1')
   const [isEditingPage, setIsEditingPage] = useState(false)
-  const [isDark, setIsDark] = useState(() =>
-    document.documentElement.classList.contains('dark'),
-  )
 
-  useEffect(() => {
-    const observer = new MutationObserver(() => {
-      setIsDark(document.documentElement.classList.contains('dark'))
-    })
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ['class'],
-    })
-    return () => observer.disconnect()
-  }, [])
-
-  const viewerTheme = useMemo(
-    () =>
-      createTheme({
-        mode: isDark ? 'dark' : 'light',
-        tokens: { bg: 'transparent' },
-      }),
-    [isDark],
-  )
+  const isSpreadsheet =
+    extension?.toLowerCase() === 'xlsx' ||
+    extension?.toLowerCase() === 'csv' ||
+    viewerState.kind === 'xlsx'
 
   const currentPage = viewerState.page?.current ?? 1
   const pageCount = viewerState.page?.count ?? 0
@@ -70,11 +59,6 @@ function OfficeViewer({
       setPageInput(String(currentPage))
     }
   }, [currentPage, isEditingPage])
-
-  const isSpreadsheet =
-    extension?.toLowerCase() === 'xlsx' ||
-    extension?.toLowerCase() === 'csv' ||
-    viewerState.kind === 'xlsx'
 
   // Auto-fit viewer width to available height (matching PdfViewer's exact sizing)
   useEffect(() => {
@@ -279,13 +263,16 @@ function OfficeViewer({
         ) : null}
         <div
           ref={viewerContainerRef}
-          className="relative w-full h-[calc(100vh-350px)] rounded-3xl border-1 border-zinc-200 dark:border-zinc-800 bg-zinc-100/80 dark:bg-zinc-900/70 overflow-hidden [&_*::-webkit-scrollbar]:w-[6px] [&_*::-webkit-scrollbar]:h-[6px] [&_*::-webkit-scrollbar-track]:bg-transparent [&_*::-webkit-scrollbar-thumb]:rounded-full [&_*::-webkit-scrollbar-thumb]:bg-zinc-400/45 [&_*::-webkit-scrollbar-thumb]:border-2 [&_*::-webkit-scrollbar-thumb]:border-solid [&_*::-webkit-scrollbar-thumb]:border-transparent [&_*::-webkit-scrollbar-thumb]:bg-clip-padding [&_*::-webkit-scrollbar-thumb:hover]:border-0 [&_*::-webkit-scrollbar-thumb:hover]:bg-zinc-400/80 [&_*::-webkit-scrollbar-thumb:active]:border-0 [&_*::-webkit-scrollbar-thumb:active]:bg-zinc-500 dark:[&_*::-webkit-scrollbar-thumb]:bg-zinc-400/55 dark:[&_*::-webkit-scrollbar-thumb:hover]:bg-zinc-300/80 dark:[&_*::-webkit-scrollbar-thumb:active]:bg-zinc-200"
+          className={cn(
+            'relative w-full h-[calc(100vh-350px)] rounded-3xl border-1 border-zinc-200 dark:border-zinc-800 bg-zinc-100/80 dark:bg-zinc-900/70 overflow-hidden [&_*::-webkit-scrollbar]:w-[6px] [&_*::-webkit-scrollbar]:h-[6px] [&_*::-webkit-scrollbar-track]:bg-transparent [&_*::-webkit-scrollbar-thumb]:rounded-full [&_*::-webkit-scrollbar-thumb]:bg-zinc-400/45 [&_*::-webkit-scrollbar-thumb]:border-2 [&_*::-webkit-scrollbar-thumb]:border-solid [&_*::-webkit-scrollbar-thumb]:border-transparent [&_*::-webkit-scrollbar-thumb]:bg-clip-padding [&_*::-webkit-scrollbar-thumb:hover]:border-0 [&_*::-webkit-scrollbar-thumb:hover]:bg-zinc-400/80 [&_*::-webkit-scrollbar-thumb:active]:border-0 [&_*::-webkit-scrollbar-thumb:active]:bg-zinc-500 dark:[&_*::-webkit-scrollbar-thumb]:bg-zinc-400/55 dark:[&_*::-webkit-scrollbar-thumb:hover]:bg-zinc-300/80 dark:[&_*::-webkit-scrollbar-thumb:active]:bg-zinc-200',
+            isSpreadsheet && '[&_.de-fx]:hidden',
+          )}
         >
           <DocViewer
             src={src}
             name={fileName}
             zoom="fit"
-            theme={viewerTheme}
+            theme={VIEWER_THEME}
             headless
             controller={controller}
             allowEdit={false}
@@ -311,7 +298,7 @@ function OfficeViewer({
                 onClick={() => goToPage(currentPage - 1)}
                 disabled={currentPage <= 1}
                 className="w-5 h-5 rounded-full flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-35 transition-colors"
-                aria-label="Previous page"
+                aria-label={t('pdfViewer.previousPage')}
               >
                 <Icon name="chevron" size={14} className="rotate-90" />
               </button>
@@ -331,7 +318,7 @@ function OfficeViewer({
                     }
                   }}
                   className="w-7 text-center bg-transparent rounded hover:bg-zinc-100 dark:hover:bg-zinc-800 focus:bg-zinc-100 dark:focus:bg-zinc-800 outline-none text-xs tabular-nums"
-                  aria-label="Current page"
+                  aria-label={t('pdfViewer.currentPage')}
                 />
                 <span className="text-zinc-400 dark:text-zinc-500">/</span>
                 <span className="text-zinc-600 dark:text-zinc-300">
@@ -343,7 +330,7 @@ function OfficeViewer({
                 onClick={() => goToPage(currentPage + 1)}
                 disabled={currentPage >= pageCount}
                 className="w-5 h-5 rounded-full flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-35 transition-colors"
-                aria-label="Next page"
+                aria-label={t('pdfViewer.nextPage')}
               >
                 <Icon name="chevron" size={14} className="-rotate-90" />
               </button>
@@ -359,7 +346,7 @@ function OfficeViewer({
                 onClick={handleZoomOut}
                 disabled={effectiveZoom <= MIN_ZOOM}
                 className="w-5 h-5 rounded-full flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-35 transition-colors"
-                aria-label="Zoom out"
+                aria-label={t('pdfViewer.zoomOut')}
               >
                 −
               </button>
@@ -375,7 +362,7 @@ function OfficeViewer({
                 onClick={handleZoomIn}
                 disabled={effectiveZoom >= MAX_ZOOM}
                 className="w-5 h-5 rounded-full flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-35 transition-colors"
-                aria-label="Zoom in"
+                aria-label={t('pdfViewer.zoomIn')}
               >
                 +
               </button>

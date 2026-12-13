@@ -23,7 +23,24 @@ import {
   ImageConfig,
   MediaMetadataConfig,
   VideoConfig,
+  VideoWatermarkConfig,
 } from '../../types/app'
+
+export const videoWatermarkConfigInitialState: VideoWatermarkConfig = {
+  imagePath: null,
+  x: 0.05,
+  y: 0.05,
+  width: 0.2,
+  opacity: 100,
+  saturation: 100,
+  isDynamic: false,
+  dynamicMode: 'randomJump',
+  dynamicInterval: 3,
+  dynamicSpeed: 1,
+  dynamicSeed: 1,
+  dynamicStartFromCenter: true,
+  dynamicBounds: null,
+}
 
 export const videoMetadataConfigInitialState: MediaMetadataConfig = {
   title: '',
@@ -46,6 +63,9 @@ export const videoConfigInitialState: VideoConfig = {
   shouldEnableCustomDimensions: false,
   shouldEnableCustomFPS: false,
   shouldTransformVideo: false,
+  shouldWatermarkVideo: false,
+  watermarkVideoConfig: null,
+  isVideoWatermarkEditMode: false,
   shouldEnableCustomAudioCodec: false,
   audioConfig: {
     volume: 100,
@@ -106,6 +126,9 @@ export const imageConfigInitialState: ImageConfig = {
   svgScaleFactor: 1,
   shouldEnableAdvancedSvgSetting: false,
   svgConfig: svgSettingInitialState,
+  shouldWatermarkImage: false,
+  watermarkImageConfig: null,
+  isImageWatermarkEditMode: false,
 }
 
 export const documentConfigInitialState: DocumentConfig = {

@@ -490,9 +490,12 @@ export function getMediaItemConfig(
   {
     batchVideoLongerSide,
     batchImageLongerSide,
+    documentMergePdfs = false,
   }: {
     batchVideoLongerSide: number | null
     batchImageLongerSide: number | null
+    /** The batch's PDFs are merged: split is ignored, as the merge takes whole PDFs */
+    documentMergePdfs?: boolean
   },
 ): MediaItem {
   if (v.type === 'video' && v.isAudioFile) {
@@ -532,6 +535,14 @@ export function getMediaItemConfig(
           Math.max(2, Math.floor(v.config.clipCount ?? 2))
         : (v.config?.clipLengthInSeconds ?? 60)
       : 0
+  // One file per split page: a single target size cannot cover them, so they are quality-only.
+  // Merge PDFs ignores split: the PDFs are merged whole (page edits still apply first)
+  const isSplitOutput =
+    v.type === 'document' &&
+    !documentMergePdfs &&
+    Boolean(v.config.shouldSelectPages && v.config.splitPages) &&
+    !isDocumentImageExtension(v.config.convertToExtension)
+
   return {
     videoConfig:
       v.type === 'video'
@@ -649,6 +660,59 @@ export function getMediaItemConfig(
               ? ((v.config.transformVideoConfig?.transformHistory ??
                   []) as MediaTransformHistory[])
               : null,
+            watermark:
+              v.config?.shouldWatermarkVideo &&
+              v.config?.watermarkVideoConfig?.imagePath?.length &&
+              !isAudioExtension(
+                v.config?.convertToExtension === '-'
+                  ? v.extension
+                  : v.config?.convertToExtension,
+              )
+                ? {
+                    imagePath: v.config.watermarkVideoConfig.imagePath,
+                    x: v.config.watermarkVideoConfig.x,
+                    y: v.config.watermarkVideoConfig.y,
+                    width: v.config.watermarkVideoConfig.width,
+                    opacity: v.config.watermarkVideoConfig.opacity,
+                    saturation: v.config.watermarkVideoConfig.saturation,
+                    isDynamic: Boolean(v.config.watermarkVideoConfig.isDynamic),
+                    dynamicMode:
+                      v.config.watermarkVideoConfig.dynamicMode ?? 'randomJump',
+                    dynamicInterval:
+                      v.config.watermarkVideoConfig.dynamicInterval ?? 3,
+                    dynamicSpeed:
+                      v.config.watermarkVideoConfig.dynamicSpeed ?? 1,
+                    dynamicSeed: v.config.watermarkVideoConfig.dynamicSeed ?? 1,
+                    dynamicStartFromCenter:
+                      v.config.watermarkVideoConfig.dynamicStartFromCenter ??
+                      true,
+                    dynamicBounds:
+                      v.config.watermarkVideoConfig.isDynamic &&
+                      v.config.watermarkVideoConfig.dynamicBounds
+                        ? {
+                            x: v.config.watermarkVideoConfig.dynamicBounds.x,
+                            y: v.config.watermarkVideoConfig.dynamicBounds.y,
+                            width:
+                              v.config.watermarkVideoConfig.dynamicBounds.width,
+                            height:
+                              v.config.watermarkVideoConfig.dynamicBounds
+                                .height,
+                          }
+                        : null,
+                    timeRanges:
+                      v.config.shouldTrimVideo &&
+                      v.config.watermarkVideoConfig.timeRanges?.length
+                        ? v.config.watermarkVideoConfig.timeRanges
+                            .filter((a) => a.end > a.start)
+                            .map(
+                              (action): VideoTrimSegment => ({
+                                start: action.start,
+                                end: action.end,
+                              }),
+                            )
+                        : null,
+                  }
+                : null,
             stripMetadata: v.config?.shouldStripMetadata,
             metadataConfig:
               !v.config?.shouldStripMetadata && v.config?.metadataConfig
@@ -725,6 +789,20 @@ export function getMediaItemConfig(
                   | MediaTransformHistory[]
                   | null)
               : null,
+            watermark:
+              v.config?.shouldWatermarkImage &&
+              v.config?.watermarkImageConfig?.imagePath?.length &&
+              imageOutput !== 'svg'
+                ? {
+                    imagePath: v.config.watermarkImageConfig.imagePath,
+                    x: v.config.watermarkImageConfig.x,
+                    y: v.config.watermarkImageConfig.y,
+                    width: v.config.watermarkImageConfig.width,
+                    opacity: v.config.watermarkImageConfig.opacity,
+                    saturation: v.config.watermarkImageConfig.saturation,
+                    isDynamic: false,
+                  }
+                : null,
             targetSize: getImageTargetSize(v, batchImageLongerSide),
           } satisfies ImageCompressionConfig)
         : undefined,
@@ -781,13 +859,11 @@ export function getMediaItemConfig(
                     ),
                   )
                 : null,
-            splitPages: Boolean(
-              v.config.shouldSelectPages &&
-                v.config.splitPages &&
-                !isDocumentImageExtension(v.config.convertToExtension),
-            ),
+            splitPages: isSplitOutput,
             targetSize:
-              v.config.shouldUseTargetSize && !v.config.isLossless
+              v.config.shouldUseTargetSize &&
+              !v.config.isLossless &&
+              !isSplitOutput
                 ? {
                     sizeInBytes: Math.round(
                       (v.config.targetSizeInKB ?? 1000) * BYTES_PER_KB,
@@ -820,6 +896,7 @@ function getAudioFileForCompression(
       shouldEnableCustomFPS: false,
       shouldEnableCustomVideoCodec: false,
       shouldTransformVideo: false,
+      shouldWatermarkVideo: false,
       shouldEnableCustomThumbnail: false,
       subtitlesConfig: null,
       audioConfig: {

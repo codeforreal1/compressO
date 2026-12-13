@@ -177,6 +177,8 @@ pub struct VideoCompressionConfig {
     pub fps: Option<String>,
     pub video_codec: Option<String>,
     pub transform_history: Option<MediaTransformHistory>,
+    #[serde(default)]
+    pub watermark: Option<VideoWatermarkConfig>,
     pub strip_metadata: Option<bool>,
     pub metadata_config: Option<MediaMetadataConfig>,
     pub custom_thumbnail_path: Option<String>,
@@ -206,6 +208,47 @@ pub struct VideoCompressionConfig {
 #[serde(rename_all = "camelCase")]
 pub struct VideoClipsConfig {
     pub duration_seconds: f64,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct WatermarkBounds {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+/// Image watermark overlay configuration for video compression
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoWatermarkConfig {
+    pub image_path: String,
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub opacity: f64,
+    pub saturation: f64,
+    #[serde(default)]
+    pub is_dynamic: bool,
+    #[serde(default)]
+    pub dynamic_mode: Option<String>,
+    #[serde(default)]
+    pub dynamic_interval: Option<f64>,
+    #[serde(default)]
+    pub dynamic_speed: Option<f64>,
+    #[serde(default)]
+    pub dynamic_seed: Option<f64>,
+    #[serde(default = "default_true")]
+    pub dynamic_start_from_center: bool,
+    #[serde(default)]
+    pub time_ranges: Option<Vec<VideoTrimSegment>>,
+    #[serde(default)]
+    pub dynamic_bounds: Option<WatermarkBounds>,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 /// A file size for video or audio-only output. The frontend budgets its bitrate from the output
@@ -474,6 +517,8 @@ pub struct ImageCompressionConfig {
     pub svg_config: Option<SvgConfig>,
     pub dimensions: Option<(f64, f64)>,
     pub transform_history: Option<MediaTransformHistory>,
+    #[serde(default)]
+    pub watermark: Option<VideoWatermarkConfig>,
     /// Compressed to fit within a size instead of at `quality` (not for SVGs & GIFs)
     #[serde(default)]
     pub target_size: Option<ImageTargetSize>,
