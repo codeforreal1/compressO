@@ -1018,6 +1018,13 @@ impl RenderOnce for VideoTimeline {
                             cx.notify();
                             return;
                         }
+                        // Double-click in a trimmed-out gap re-includes a
+                        // small block there (Tauri handleInsertNewAction).
+                        if is_double_click && m.insert_trim_at(t) {
+                            changed = true;
+                            cx.notify();
+                            return;
+                        }
                         if let Some(hit) = hit_test_trim(m, local_x, tw) {
                             m.push_undo();
                             match &hit {
@@ -1036,6 +1043,11 @@ impl RenderOnce for VideoTimeline {
 
                     if m.show_overlay_track && local_y >= ov_top && local_y < ov_bot {
                         if is_double_click && m.split_overlay_at(t) {
+                            changed = true;
+                            cx.notify();
+                            return;
+                        }
+                        if is_double_click && m.insert_overlay_at(t) {
                             changed = true;
                             cx.notify();
                             return;

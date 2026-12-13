@@ -31,7 +31,7 @@ use crate::ui::{
     CompressoIconName, Divider, Dropdown, DropdownItem, GlidingToggle, GlidingToggleOption,
     Image, ImageFit, ImageRadius, InfoTooltip, Modal, ModalBody, ModalHeader, ModalMotion, Select,
     Checkbox, NumberInput, SelectOption, Slider, SliderMark, SlidingPanels, Spinner, SpinnerSize, StepperInput, Switch, TabItem,
-    Tabs, TextInput, Tooltip, UnitSwitch,
+    Tabs, TextInput, Tooltip, TooltipPlacement, UnitSwitch,
 };
 
 use super::CompressoApp;
@@ -315,6 +315,19 @@ pub(crate) fn setting_toggle_row_ex(
         .into_any_element()
 }
 
+/// A clip time as shown in Tauri's PreviewClips: hundredths only when
+/// they are not zero (e.g. `00:05` or `00:05.25`).
+fn format_clip_time(total: f64) -> String {
+    let rounded = (total.max(0.0) * 100.0).round() / 100.0;
+    let base = format_duration_secs(rounded.floor());
+    let hundredths = ((rounded - rounded.floor()) * 100.0).round() as u64;
+    if hundredths == 0 {
+        base
+    } else {
+        format!("{base}.{hundredths:02}")
+    }
+}
+
 fn format_duration_secs(total: f64) -> String {
     let total = total.max(0.0);
     let hours = (total / 3600.0).floor() as u64;
@@ -369,12 +382,53 @@ impl CompressoApp {
         let output_path = self.compression_output.as_ref().map(|o| {
             o.saved_path.clone().unwrap_or_else(|| o.temp_path.clone())
         });
-        let reveal_path = output_path.clone().unwrap_or_else(|| media.path.clone());
-        let display_name = output_path
+        // Inside a clip preview the header describes that clip (like a
+        // single video): its name, size, duration, and folder/info targets.
+        let preview_clip = self.previewing_clip_index.and_then(|idx| {
+            self.compression_output
+                .as_ref()
+                .and_then(|o| o.clips.get(idx))
+                .cloned()
+        });
+        // With clip outputs the header describes the original media
+        // (Tauri's clips header), not the first clip's saved name.
+        let has_clips_output = self
+            .compression_output
             .as_ref()
-            .and_then(|p| p.file_name())
-            .map(|n| n.to_string_lossy().to_string())
-            .unwrap_or_else(|| media.file_name.clone());
+            .is_some_and(|o| o.clips.len() > 1);
+        let in_clips_grid = has_clips_output && self.previewing_clip_index.is_none();
+        let reveal_path = preview_clip
+            .as_ref()
+            .map(|c| c.saved_path.clone().unwrap_or_else(|| c.temp_path.clone()))
+            .or_else(|| output_path.clone())
+            .unwrap_or_else(|| media.path.clone());
+        let display_name = if let Some(ref clip) = preview_clip {
+            clip.saved_path
+                .as_ref()
+                .and_then(|p| p.file_name())
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_else(|| {
+                    let stem = media
+                        .path
+                        .file_stem()
+                        .map(|s| s.to_string_lossy().to_string())
+                        .unwrap_or_default();
+                    let ext = self
+                        .compression_output
+                        .as_ref()
+                        .map(|o| o.extension.clone())
+                        .unwrap_or_default();
+                    format!("{} - Clip {}.{}", stem, clip.index, ext)
+                })
+        } else if has_clips_output {
+            media.file_name.clone()
+        } else {
+            output_path
+                .as_ref()
+                .and_then(|p| p.file_name())
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_else(|| media.file_name.clone())
+        };
         let display_ext = output_path
             .as_ref()
             .and_then(|p| p.extension())
@@ -384,9 +438,14 @@ impl CompressoApp {
         // Compact media details, shown inline in the header row (minor
         // details up top in otherwise-empty space; frees the strip
         // below the timeline so the preview gets the height).
-        let size_text = if let Some(ref out) = self.compression_output {
+        let size_text = if let Some(ref clip) = preview_clip {
+            // Single clip: just its own size — a before→after comparison
+            // against the whole source doesn't apply here.
+            format_bytes(clip.output_size_bytes)
+        } else if let Some(ref out) = self.compression_output {
+            let out_size = out.output_size_bytes;
             let pct = if media.size_bytes > 0 {
-                let diff = media.size_bytes as f64 - out.output_size_bytes as f64;
+                let diff = media.size_bytes as f64 - out_size as f64;
                 let p = (diff / media.size_bytes as f64) * 100.0;
                 if p >= 0.0 {
                     format!(" (-{p:.0}%)")
@@ -399,19 +458,23 @@ impl CompressoApp {
             format!(
                 "{} → {}{}",
                 format_bytes(media.size_bytes),
-                format_bytes(out.output_size_bytes),
+                format_bytes(out_size),
                 pct
             )
         } else {
             format_bytes(media.size_bytes)
         };
-        let size_col = self.compression_output.as_ref().map(|out| {
-            if out.output_size_bytes <= media.size_bytes {
-                success_fg
-            } else {
-                tokens.danger_flat_text()
-            }
-        });
+        let size_col = if preview_clip.is_some() {
+            None
+        } else {
+            self.compression_output.as_ref().map(|out| {
+                if out.output_size_bytes <= media.size_bytes {
+                    success_fg
+                } else {
+                    tokens.danger_flat_text()
+                }
+            })
+        };
         let dims_text = match self.output_dims.or(match (media.width, media.height) {
             (Some(w), Some(h)) => Some((w, h)),
             _ => None,
@@ -419,11 +482,14 @@ impl CompressoApp {
             Some((w, h)) => format!("{w} × {h}"),
             _ => "—".to_string(),
         };
-        let dur_text = self
-            .output_duration_secs
-            .or(media.duration_secs)
-            .map(format_duration)
-            .unwrap_or_else(|| "—".to_string());
+        let dur_text = if let Some(ref clip) = preview_clip {
+            format_duration(clip.duration_secs)
+        } else {
+            self.output_duration_secs
+                .or(media.duration_secs)
+                .map(format_duration)
+                .unwrap_or_else(|| "—".to_string())
+        };
         let fps_text = self
             .output_fps
             .or(media.fps)
@@ -468,7 +534,7 @@ impl CompressoApp {
             .when(show_details, |d| {
                 let mut d = d
                     .child(div().h(px(16.0)).child(Divider::vertical()))
-                    .child(meta_value("vid-meta-size-tip", "Size", size_text, size_col))
+                    .child(meta_value("vid-meta-size-tip", "Size", size_text.clone(), size_col))
                     .when(
                         self.compression_output
                             .as_ref()
@@ -486,16 +552,40 @@ impl CompressoApp {
                             ))
                         },
                     )
+                    // Clips grid header keeps only filename | size | clips
+                    // count — ext/dimensions/fps are redundant there.
+                    .when(!in_clips_grid, |d| {
+                        d.child(div().h(px(16.0)).child(Divider::vertical()))
+                            .child(meta_value(
+                                "vid-meta-ext-tip",
+                                "Extension",
+                                display_ext.clone(),
+                                None,
+                            ))
+                    })
                     .child(div().h(px(16.0)).child(Divider::vertical()))
-                    .child(meta_value(
-                        "vid-meta-ext-tip",
-                        "Extension",
-                        display_ext.clone(),
-                        None,
-                    ))
-                    .child(div().h(px(16.0)).child(Divider::vertical()))
-                    .child(meta_value("vid-meta-duration-tip", "Duration", dur_text, None));
-                if !is_audio_file_media && !(self.compression_output.is_some() && is_audio_out) {
+                    // With clip outputs the probed duration is just the
+                    // first clip's — misleading as a whole-video length.
+                    // Show the clip count in primary instead.
+                    .child(if has_clips_output && preview_clip.is_none() {
+                        let n = self
+                            .compression_output
+                            .as_ref()
+                            .map(|o| o.clips.len())
+                            .unwrap_or(0);
+                        meta_value(
+                            "vid-meta-duration-tip",
+                            "Clips",
+                            format!("{n} clips"),
+                            Some(primary),
+                        )
+                    } else {
+                        meta_value("vid-meta-duration-tip", "Duration", dur_text, None)
+                    });
+                if !in_clips_grid
+                    && !is_audio_file_media
+                    && !(self.compression_output.is_some() && is_audio_out)
+                {
                     d = d
                         .child(div().h(px(16.0)).child(Divider::vertical()))
                         .child(meta_value(
@@ -507,10 +597,44 @@ impl CompressoApp {
                         .child(div().h(px(16.0)).child(Divider::vertical()))
                         .child(meta_value("vid-meta-fps-tip", "FPS", fps_value, None));
                 }
+                if in_clips_grid {
+                    d
+                } else {
+                    d.child(div().h(px(16.0)).child(Divider::vertical()))
+                }
+            })
+            // Small widths hide the details, but after compression the
+            // before→after size comparison always stays visible.
+            .when(!show_details && self.compression_output.is_some(), |d| {
                 d.child(div().h(px(16.0)).child(Divider::vertical()))
+                    .child(meta_value(
+                        "vid-meta-size-tip",
+                        "Size",
+                        size_text.clone(),
+                        size_col,
+                    ))
+                    .when(
+                        self.compression_output
+                            .as_ref()
+                            .is_some_and(|o| o.target_size_not_reached),
+                        |d| {
+                            d.child(Tooltip::new(
+                                "vid-missed-ts-tip",
+                                t_or(
+                                    "targetSize.notReached",
+                                    "Could not reach the target size",
+                                ),
+                                CompressoIcon::new(CompressoIconName::Warning)
+                                    .size(14.0)
+                                    .color(tokens.warning()),
+                            ))
+                        },
+                    )
             })
             // Folder + info icon buttons grouped tight (small gap).
-            .child(
+            // Hidden in clips grid view (each clip card has its own).
+            .when(!in_clips_grid, |d| {
+                d.child(
                 div()
                     .flex()
                     .flex_row()
@@ -577,7 +701,8 @@ impl CompressoApp {
                             ))
                         },
                     ),
-            );
+                )
+            });
 
         // -------------------------------------------------------------------
         // LEFT PANEL: Header (with details) + Video Frame Preview + Timeline
@@ -599,7 +724,10 @@ impl CompressoApp {
                     .items_center()
                     .gap(px(if show_details { 8.0 } else { 4.0 }))
                     .min_w(px(0.0))
-                    .when(self.batch.selected_media_index.is_none(), |d| {
+                    .when(
+                        self.batch.selected_media_index.is_none()
+                            && self.previewing_clip_index.is_none(),
+                        |d| {
                         d.child(
                             Tooltip::new(
                                 "vid-exit-tip",
@@ -645,14 +773,10 @@ impl CompressoApp {
                 Button::new("vid-back-to-clips")
                     .size(ButtonSize::Xs)
                     .variant(ButtonVariant::Flat)
-                    .label(t_or("clips.backToClips", "Back to clips"))
+                    .label(t_or("common.close", "Close"))
                     .on_click(move |_ev, _w, cx| {
                         a_back.update(cx, |this, cx| {
-                            this.previewing_clip_index = None;
-                            if let Some(ref p) = this.video_player {
-                                p.stop();
-                            }
-                            cx.notify();
+                            this.close_clip_preview(cx);
                         });
                     })
                     .into_any_element()
@@ -1035,8 +1159,24 @@ impl CompressoApp {
                 .as_ref()
                 .map(|o| o.clips.clone())
                 .unwrap_or_default();
+            let out_ext = self
+                .compression_output
+                .as_ref()
+                .map(|o| o.extension.clone())
+                .unwrap_or_default();
+            let src_stem = media
+                .path
+                .file_stem()
+                .map(|s| s.to_string_lossy().to_string())
+                .unwrap_or_default();
+            // Same grid config as the batch grid: auto-fit columns from
+            // the available width (~340px card target), fixed-width cards.
+            let clip_cols = super::batch_screen::grid_columns((max_w - 16.0).max(160.0));
+            let cell_w =
+                ((max_w - 16.0 - 12.0 * (clip_cols as f32 - 1.0)) / clip_cols as f32).max(120.0);
+            let thumb_h = (cell_w * 9.0 / 16.0).clamp(140.0, 240.0);
             let mut rows = Vec::new();
-            for chunk in clips.chunks(2) {
+            for chunk in clips.chunks(clip_cols) {
                 let mut row = div().w_full().flex().flex_row().gap(px(12.0));
                 for clip in chunk {
                     let clip_idx = (clip.index as usize).saturating_sub(1);
@@ -1045,137 +1185,307 @@ impl CompressoApp {
                         .clone()
                         .unwrap_or_else(|| clip.temp_path.clone());
                     let saved_path = clip.saved_path.clone();
+                    let display_name = saved_path
+                        .as_ref()
+                        .and_then(|p| p.file_name())
+                        .map(|n| n.to_string_lossy().to_string())
+                        .unwrap_or_else(|| {
+                            format!("{} - Clip {}.{}", src_stem, clip.index, out_ext)
+                        });
+                    let time_label = format!(
+                        "{} \u{2013} {}",
+                        format_clip_time(clip.start_seconds),
+                        format_clip_time(clip.end_seconds)
+                    );
                     let a_play = cx.entity().clone();
+                    let a_cmp = a_play.clone();
                     row = row.child(
                         div()
                             .id(SharedString::from(format!("clip-card-{}", clip.index)))
-                            .flex_1()
-                            .min_w(px(0.0))
+                            .w(px(cell_w))
+                            .flex_none()
                             .rounded(px(12.0))
                             .border_1()
-                            .border_color(primary)
+                            .border_color(tokens.border())
                             .bg(tokens.surface())
-                            .p(px(12.0))
-                            .flex()
-                            .flex_col()
-                            .gap(px(8.0))
+                            .overflow_hidden()
                             .cursor_pointer()
-                            .on_click(move |_ev, _w, cx| {
-                                a_play.update(cx, |this, cx| this.preview_clip(clip_idx, cx));
+                            .on_click(move |ev: &gpui_kit::ClickEvent, _w, cx| {
+                                if ev.click_count() >= 2 {
+                                    a_play.update(cx, |this, cx| {
+                                        this.preview_clip(clip_idx, cx)
+                                    });
+                                }
                             })
                             .child(
                                 div()
+                                    .relative()
                                     .w_full()
-                                    .flex()
-                                    .flex_row()
-                                    .items_center()
-                                    .justify_between()
+                                    .h(px(thumb_h))
+                                    .overflow_hidden()
                                     .child(
-                                        div()
-                                            .text_size(px(13.0))
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .text_color(fg)
-                                            .child(format!("Clip {}", clip.index)),
+                                        if let Some(ref thumb) = media.thumbnail_path {
+                                            let (iw, ih) = (
+                                                media.width.unwrap_or(1280) as f32,
+                                                media.height.unwrap_or(720) as f32,
+                                            );
+                                            let cover =
+                                                (cell_w / iw).max(thumb_h / ih.max(1.0));
+                                            div()
+                                                .w_full()
+                                                .h_full()
+                                                .flex()
+                                                .items_center()
+                                                .justify_center()
+                                                .child(
+                                                    Image::file(thumb.clone())
+                                                        .w((iw * cover).ceil())
+                                                        .h((ih * cover).ceil())
+                                                        .object_fit(ImageFit::Fill)
+                                                        .radius(ImageRadius::None),
+                                                )
+                                                .into_any_element()
+                                        } else {
+                                            div()
+                                                .w_full()
+                                                .h_full()
+                                                .bg(if tokens.dark {
+                                                    rgba(39, 39, 42, 0.8)
+                                                } else {
+                                                    rgba(228, 228, 231, 0.7)
+                                                })
+                                                .flex()
+                                                .items_center()
+                                                .justify_center()
+                                                .child(
+                                                    CompressoIcon::new(CompressoIconName::Video)
+                                                        .size(52.0)
+                                                        .color(primary),
+                                                )
+                                                .into_any_element()
+                                        },
                                     )
+                                    // Same completed-action pills as batch cards:
+                                    // Copy, Compare (opens preview), Show in folder.
                                     .child(
                                         div()
+                                            .absolute()
+                                            .top(px(8.0))
+                                            .left(px(8.0))
                                             .flex()
                                             .flex_row()
-                                            .items_center()
                                             .gap(px(6.0))
                                             .child(
-                                                div()
-                                                    .id(SharedString::from(format!(
-                                                        "clip-copy-{}",
+                                                Tooltip::new(
+                                                    SharedString::from(format!(
+                                                        "clip-copy-tt-{}",
                                                         clip.index
-                                                    )))
-                                                    .w(px(26.0))
-                                                    .h(px(26.0))
-                                                    .rounded_full()
-                                                    .bg(tokens.default_light_hover_bg())
-                                                    .flex()
-                                                    .items_center()
-                                                    .justify_center()
-                                                    .on_click(move |_, _, cx| {
-                                                        cx.stop_propagation();
-                                                        let mut ep = gpui_kit::ExternalPaths::default();
-                                                        ep.0.push(clip_path.clone());
-                                                        cx.write_to_clipboard(gpui_kit::ClipboardItem {
-                                                            entries: vec![
-                                                                gpui_kit::ClipboardEntry::ExternalPaths(
-                                                                    ep,
-                                                                ),
-                                                            ],
-                                                        });
-                                                        crate::ui::toast::success(
-                                                            cx,
-                                                            t_or("common.copied", "Copied to clipboard"),
-                                                        );
-                                                    })
-                                                    .child(
-                                                        CompressoIcon::new(CompressoIconName::Copy)
-                                                            .size(14.0)
-                                                            .color(primary),
-                                                    ),
-                                            )
-                                            .when_some(saved_path, |d, sp| {
-                                                d.child(
+                                                    )),
+                                                    t_or("batch.copyOutput", "Copy output"),
                                                     div()
                                                         .id(SharedString::from(format!(
-                                                            "clip-dir-{}",
+                                                            "clip-copy-{}",
                                                             clip.index
                                                         )))
-                                                        .w(px(26.0))
-                                                        .h(px(26.0))
+                                                        .w(px(28.0))
+                                                        .h(px(28.0))
                                                         .rounded_full()
-                                                        .bg(tokens.default_light_hover_bg())
+                                                        .bg(rgb(255, 255, 255))
+                                                        .shadow_sm()
                                                         .flex()
                                                         .items_center()
                                                         .justify_center()
+                                                        .cursor_pointer()
                                                         .on_click(move |_, _, cx| {
                                                             cx.stop_propagation();
-                                                            let _ = reveal_in_file_manager(&sp);
+                                                            let mut ep =
+                                                                gpui_kit::ExternalPaths::default();
+                                                            ep.0.push(clip_path.clone());
+                                                            cx.write_to_clipboard(
+                                                                gpui_kit::ClipboardItem {
+                                                                    entries: vec![
+                                                                        gpui_kit::ClipboardEntry::ExternalPaths(
+                                                                            ep,
+                                                                        ),
+                                                                    ],
+                                                                },
+                                                            );
+                                                            crate::ui::toast::success(
+                                                                cx,
+                                                                t_or("common.copied", "Copied to clipboard"),
+                                                            );
                                                         })
                                                         .child(
                                                             CompressoIcon::new(
-                                                                CompressoIconName::FileExplorer,
+                                                                CompressoIconName::Copy,
                                                             )
-                                                            .size(14.0)
+                                                            .size(16.0)
                                                             .color(primary),
                                                         ),
+                                                )
+                                                .placement(TooltipPlacement::Bottom),
+                                            )
+                                            .child(
+                                                Tooltip::new(
+                                                    SharedString::from(format!(
+                                                        "clip-cmp-tt-{}",
+                                                        clip.index
+                                                    )),
+                                                    t_or("batch.previewOutput", "Preview"),
+                                                    div()
+                                                        .id(SharedString::from(format!(
+                                                            "clip-cmp-{}",
+                                                            clip.index
+                                                        )))
+                                                        .w(px(28.0))
+                                                        .h(px(28.0))
+                                                        .rounded_full()
+                                                        .bg(rgb(255, 255, 255))
+                                                        .shadow_sm()
+                                                        .flex()
+                                                        .items_center()
+                                                        .justify_center()
+                                                        .cursor_pointer()
+                                                        .on_click(move |_, _, cx| {
+                                                            cx.stop_propagation();
+                                                            a_cmp.update(cx, |this, cx| {
+                                                                this.preview_clip(clip_idx, cx)
+                                                            });
+                                                        })
+                                                        .child(
+                                                            CompressoIcon::new(
+                                                                CompressoIconName::Compare,
+                                                            )
+                                                            .size(15.0)
+                                                            .color(primary),
+                                                        ),
+                                                )
+                                                .placement(TooltipPlacement::Bottom),
+                                            )
+                                            .when_some(saved_path, |d, sp| {
+                                                d.child(
+                                                    Tooltip::new(
+                                                        SharedString::from(format!(
+                                                            "clip-dir-tt-{}",
+                                                            clip.index
+                                                        )),
+                                                        t_or(
+                                                            "common.showInFileManager",
+                                                            "Show in folder",
+                                                        ),
+                                                        div()
+                                                            .id(SharedString::from(format!(
+                                                                "clip-dir-{}",
+                                                                clip.index
+                                                            )))
+                                                            .w(px(28.0))
+                                                            .h(px(28.0))
+                                                            .rounded_full()
+                                                            .bg(rgb(255, 255, 255))
+                                                            .shadow_sm()
+                                                            .flex()
+                                                            .items_center()
+                                                            .justify_center()
+                                                            .cursor_pointer()
+                                                            .on_click(move |_, _, cx| {
+                                                                cx.stop_propagation();
+                                                                let _ =
+                                                                    reveal_in_file_manager(&sp);
+                                                            })
+                                                            .child(
+                                                                CompressoIcon::new(
+                                                                    CompressoIconName::FileExplorer,
+                                                                )
+                                                                .size(15.0)
+                                                                .color(primary),
+                                                            ),
+                                                    )
+                                                    .placement(TooltipPlacement::Bottom),
                                                 )
                                             }),
                                     ),
                             )
                             .child(
                                 div()
+                                    .w_full()
+                                    .px(px(12.0))
+                                    .py(px(8.0))
                                     .flex()
-                                    .flex_row()
-                                    .items_center()
-                                    .gap(px(12.0))
-                                    .text_size(px(12.0))
-                                    .text_color(muted)
-                                    .child(format_bytes(clip.output_size_bytes))
-                                    .child("·")
-                                    .child(format_duration(clip.duration_secs)),
+                                    .flex_col()
+                                    .child(
+                                        div()
+                                            .w_full()
+                                            .flex()
+                                            .flex_row()
+                                            .items_center()
+                                            .gap(px(8.0))
+                                            .child(
+                                                div()
+                                                    .flex_1()
+                                                    .min_w(px(0.0))
+                                                    .text_size(px(13.0))
+                                                    .font_weight(FontWeight::MEDIUM)
+                                                    .text_color(fg)
+                                                    .overflow_hidden()
+                                                    .whitespace_nowrap()
+                                                    .text_ellipsis()
+                                                    .child(display_name),
+                                            )
+                                            .child(
+                                                div().flex_shrink_0().child(
+                                                    CompressoIcon::new(CompressoIconName::Video)
+                                                        .size(16.0)
+                                                        .color(muted),
+                                                ),
+                                            ),
+                                    )
+                                    .child(div().mt(px(8.0)).child(Divider::horizontal()))
+                                    .child(
+                                        div()
+                                            .w_full()
+                                            .h(px(40.0))
+                                            .flex()
+                                            .flex_row()
+                                            .items_center()
+                                            .justify_between()
+                                            .gap(px(8.0))
+                                            .child(
+                                                div()
+                                                    .text_size(px(13.0))
+                                                    .font_weight(FontWeight::SEMIBOLD)
+                                                    .text_color(fg)
+                                                    .child(format_bytes(clip.output_size_bytes)),
+                                            )
+                                            .child(
+                                                div()
+                                                    .text_size(px(12.0))
+                                                    .text_color(muted)
+                                                    .child(time_label),
+                                            ),
+                                    ),
                             ),
                     );
-                }
-                if chunk.len() == 1 {
-                    row = row.child(div().flex_1().min_w(px(0.0)));
                 }
                 rows.push(row.into_any_element());
             }
             div()
-                .id("vid-clips-grid")
                 .w_full()
                 .h(px(max_h))
-                .overflow_y_scroll()
                 .flex()
                 .flex_col()
-                .gap(px(12.0))
-                .p(px(8.0))
-                .children(rows)
+                .child(
+                    div()
+                        .id("vid-clips-grid")
+                        .flex_1()
+                        .min_h(px(0.0))
+                        .overflow_y_scroll()
+                        .flex()
+                        .flex_col()
+                        .gap(px(12.0))
+                        .px(px(8.0))
+                        .pb(px(8.0))
+                        .children(rows),
+                )
                 .into_any_element()
         } else if matches!(media.kind, MediaKind::Audio) || is_audio_output_preview {
             self.render_audio_preview(media, tokens, box_w, box_h, cx)
@@ -1431,7 +1741,12 @@ impl CompressoApp {
             && !self.transform_edit_mode
             && !self.trim_edit_mode
             && !self.watermark_edit_mode;
-        let want_timeline = !self.is_compressing && !self.transform_edit_mode;
+        // No timeline in the clips grid (it would ambiguously apply to
+        // whichever clip); inside a single clip preview the timeline
+        // belongs to that clip's player, like a single video.
+        let want_timeline = !self.is_compressing
+            && !self.transform_edit_mode
+            && !(has_clips_output && self.previewing_clip_index.is_none());
         let header_h_nat = header_h_cell.get().max(1.0);
         let timeline_h_nat = timeline_h_cell.get().max(1.0);
         let cur_header_h = if bs.header_animating {
@@ -1471,8 +1786,16 @@ impl CompressoApp {
                 if timeline_flipped {
                     s.timeline_visible = want_timeline;
                     s.timeline_gen = timeline_gen;
-                    s.timeline_h = cur_timeline_h;
-                    s.timeline_animating = true;
+                    if has_clips_output {
+                        // Snap (no height animation) on clips grid↔preview
+                        // transitions — animating the timeline height made
+                        // the grid below it jitter/reflow every frame.
+                        s.timeline_h = if want_timeline { timeline_h_nat } else { 0.0 };
+                        s.timeline_animating = false;
+                    } else {
+                        s.timeline_h = cur_timeline_h;
+                        s.timeline_animating = true;
+                    }
                 }
             });
             if header_flipped {
@@ -1485,7 +1808,7 @@ impl CompressoApp {
                     cx,
                 );
             }
-            if timeline_flipped {
+            if timeline_flipped && !has_clips_output {
                 spawn_bar_height_animator(
                     bars_state.clone(),
                     false,
@@ -1505,7 +1828,9 @@ impl CompressoApp {
         } else {
             0.0
         };
-        let timeline_disp_h = if timeline_flipped {
+        let timeline_disp_h = if timeline_flipped && has_clips_output {
+            if want_timeline { timeline_h_nat } else { 0.0 }
+        } else if timeline_flipped {
             cur_timeline_h
         } else if bs.timeline_animating {
             bs.timeline_h

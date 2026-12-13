@@ -617,6 +617,93 @@ impl TimelineModel {
         true
     }
 
+    /// Inserts a new trim segment at `time` when it falls in a gap
+    /// (Tauri `handleInsertNewAction`): a default 0.3s block centered on
+    /// the click, shifted to fit inside the surrounding gap. Returns
+    /// false when `time` is inside an existing segment (that's a split)
+    /// or the gap is narrower than the default block.
+    pub fn insert_trim_at(&mut self, time: f64) -> bool {
+        const DEFAULT_LEN: f64 = 0.3;
+        if self.trim_segments.iter().any(|s| time >= s.start && time <= s.end) {
+            return false;
+        }
+        let mut left = 0.0;
+        let mut right = self.duration;
+        for s in &self.trim_segments {
+            if s.end <= time {
+                left = s.end;
+            } else if s.start >= time {
+                right = s.start;
+                break;
+            }
+        }
+        if right - left < DEFAULT_LEN {
+            return false;
+        }
+        let mut start = time - DEFAULT_LEN / 2.0;
+        let mut end = start + DEFAULT_LEN;
+        if end > right {
+            end = right;
+            start = end - DEFAULT_LEN;
+        }
+        if start < left {
+            start = left;
+            end = start + DEFAULT_LEN;
+        }
+        self.push_undo();
+        let id = self.gen_id("trim");
+        self.trim_segments.push(TrimSegment { id: id.clone(), start, end });
+        self.trim_segments
+            .sort_by(|a, b| a.start.partial_cmp(&b.start).unwrap_or(std::cmp::Ordering::Equal));
+        self.selection = TimelineSelection::Trim(id);
+        true
+    }
+
+    /// Overlay twin of `insert_trim_at` (double-click a gap on the
+    /// watermark row to add a range there).
+    pub fn insert_overlay_at(&mut self, time: f64) -> bool {
+        const DEFAULT_LEN: f64 = 0.3;
+        if self.overlays.iter().any(|o| time >= o.start && time <= o.end) {
+            return false;
+        }
+        let mut left = 0.0;
+        let mut right = self.duration;
+        for o in &self.overlays {
+            if o.end <= time {
+                left = o.end;
+            } else if o.start >= time {
+                right = o.start;
+                break;
+            }
+        }
+        if right - left < DEFAULT_LEN {
+            return false;
+        }
+        let mut start = time - DEFAULT_LEN / 2.0;
+        let mut end = start + DEFAULT_LEN;
+        if end > right {
+            end = right;
+            start = end - DEFAULT_LEN;
+        }
+        if start < left {
+            start = left;
+            end = start + DEFAULT_LEN;
+        }
+        self.push_undo();
+        let id = self.gen_id("ov");
+        self.overlays.push(OverlayRange {
+            id: id.clone(),
+            label: String::new(),
+            start,
+            end,
+            color_rgb: None,
+        });
+        self.overlays
+            .sort_by(|a, b| a.start.partial_cmp(&b.start).unwrap_or(std::cmp::Ordering::Equal));
+        self.selection = TimelineSelection::Overlay(id);
+        true
+    }
+
     /// Sets the start of the active/containing trim segment to `current_time` (`I` key).
     pub fn set_in_point_at_playhead(&mut self) -> bool {
         let t = self.current_time;
@@ -951,6 +1038,55 @@ mod tests {
         assert!(m.split_at(25.0));
         assert_eq!(m.overlays.len(), 4);
         assert_eq!(m.trim_segments.len(), 1);
+    }
+
+    #[test]
+    fn double_click_gap_inserts_small_block_clamped_to_gap() {
+        // Tauri handleInsertNewAction: 0.3s block centered on the click,
+        // shifted to fit the surrounding gap; on-segment is a split, not insert.
+        let mut m = TimelineModel::new(30.0);
+        m.trim_segments = vec![
+            TrimSegment { id: "a".into(), start: 0.0, end: 10.0 },
+            TrimSegment { id: "b".into(), start: 20.0, end: 30.0 },
+        ];
+        assert!(!m.insert_trim_at(5.0));
+        assert_eq!(m.trim_segments.len(), 2);
+
+        assert!(m.insert_trim_at(15.0));
+        assert_eq!(m.trim_segments.len(), 3);
+        let ins = &m.trim_segments[1];
+        assert_eq!(ins.start, 14.85);
+        assert_eq!(ins.end, 15.15);
+
+        // Near the right gap edge it shifts left to fit ending at 20.0.
+        let mut m2 = TimelineModel::new(30.0);
+        m2.trim_segments = vec![
+            TrimSegment { id: "a".into(), start: 0.0, end: 10.0 },
+            TrimSegment { id: "b".into(), start: 20.0, end: 30.0 },
+        ];
+        assert!(m2.insert_trim_at(19.95));
+        let ins2 = &m2.trim_segments[1];
+        assert_eq!(ins2.end, 20.0);
+        assert!((ins2.start - 19.7).abs() < 1e-9);
+
+        // Gap narrower than the default block: nothing inserted.
+        let mut m3 = TimelineModel::new(30.0);
+        m3.trim_segments = vec![
+            TrimSegment { id: "a".into(), start: 0.0, end: 10.0 },
+            TrimSegment { id: "b".into(), start: 10.2, end: 30.0 },
+        ];
+        assert!(!m3.insert_trim_at(10.1));
+        assert_eq!(m3.trim_segments.len(), 2);
+
+        // Overlay twin behaves the same on the watermark row.
+        let mut m4 = TimelineModel::new(30.0);
+        m4.add_overlay("", 0.0, 10.0);
+        m4.add_overlay("", 20.0, 30.0);
+        assert!(!m4.insert_overlay_at(5.0));
+        assert!(m4.insert_overlay_at(15.0));
+        assert_eq!(m4.overlays.len(), 3);
+        assert_eq!(m4.overlays[1].start, 14.85);
+        assert_eq!(m4.selection, TimelineSelection::Overlay(m4.overlays[1].id.clone()));
     }
 
     #[test]

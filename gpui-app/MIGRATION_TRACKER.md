@@ -50,10 +50,13 @@ Legend: `[x]` done & verified · `[~]` done, cleanup/verification pending ·
       stream copy; queue/CLI path saves every clip.
 - [x] Strip Metadata: toggle-only (maps to `-map_metadata -1`). No editor
       body — see Deferred.
-- [~] Clips in the **main window**: grid + clip preview player exist via
-      batch machinery; Tauri-style PreviewClips polish (batch-style cards,
-      preview header, double-click open, per-clip save retry) in progress
-      2026-12-13.
+- [x] Clips in the **main window**: Tauri-style PreviewClips (2026-12-13) —
+      batch-style cards (thumbnail + overlay copy/folder pills, Clip N /
+      filename / size / time-range footer), responsive 1–4 col grid with
+      count header, double-click opens the read-only clip player with
+      filename/Clip N/size/range header + Copy/Folder/Close and Escape to
+      exit; manual Save with clips prompts a folder and saves each unsaved
+      clip (skip-saved retry semantics + partial-failure toast).
 
 ### Image (single)
 
@@ -302,6 +305,21 @@ Legend: `[x]` done & verified · `[~]` done, cleanup/verification pending ·
 - `Select` items: labels ellipsize one line; descriptions wrap to 2
   lines then ellipsis, never crossing the checkmark column.
   "Preserve existing subtitles" switch now Xs.
+- PreviewClips parity: Tauri-style cards (batch-card pills incl.
+  compare, filename/size/time-range footer), double-click opens the
+  read-only player; outer header adapts to the previewed clip
+  (name/size/duration/folder/info targets, ✕ hidden, Close button),
+  grid header trims to filename | size | "{n} clips"; timeline hidden
+  only in grid view and snaps (no height animation) on clips
+  transitions to avoid return jitter. Manual Save with clips prompts
+  a folder and saves each unsaved clip (skip-saved retry).
+- Batch/clips grids share `grid_columns` (auto-fit ~340px target,
+  fixed card widths, 16:9 thumbs); narrow batch cards shrink stat
+  fonts + ellipsis. Small-width headers keep the before→after size
+  token after compression (video + image). `StepperInput` is now
+  typeable (clips count/length, target size) via the W/H synced-input
+  pattern. Double-click a trim/watermark gap inserts a 0.3s block
+  clamped into the gap (Tauri `handleInsertNewAction`).
 
 ## Next: batch video
 
@@ -396,8 +414,9 @@ Source: `src/routes/(root)/ui/PreviewBatchMedia.tsx`, `MediaConfig.tsx`,
       audio-only batch cards + lanes land with mixed batches (S6).
 - [x] Image batch cards use the S2 grid (landed with mixed batches S6).
 - [ ] Documents: single + batch (backend lane exists; UI not started).
-- [ ] PreviewClips polish: read-only clip player, per-clip save/retry,
-      compare slider parity.
+- [x] PreviewClips polish: read-only clip player with header, per-clip
+      save/retry in manual save (see Clips above). Video compare slider
+      parity still pending.
 - [~] Leftover reported bugs to reproduce/re-test once batch lands:
       timeline missing after compression on the portrait test file
       (intermittent; not reproduced in single mode), audio continuing after

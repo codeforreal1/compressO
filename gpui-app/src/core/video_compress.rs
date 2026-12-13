@@ -125,6 +125,8 @@ pub struct ClipOutput {
     pub temp_path: PathBuf,
     pub output_size_bytes: u64,
     pub duration_secs: f64,
+    pub start_seconds: f64,
+    pub end_seconds: f64,
     pub saved_path: Option<PathBuf>,
 }
 

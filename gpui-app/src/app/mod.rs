@@ -809,11 +809,55 @@ impl CompressoApp {
         if let Some(ref prev) = self.video_player {
             prev.stop();
         }
+        let info_p = path.clone();
         let engine = VideoPlayerEngine::new(path, w, h, dur, fps, has_audio);
         self.video_player = Some(engine);
         self.previewing_clip_index = Some(clip_idx);
+        // Header folder/info targets describe this clip while previewing.
+        // Reset first: it clears info_path, so assignment must come after.
+        self.reset_info_state();
+        self.info_path = Some(info_p);
+        self.reset_timeline_to_preview_source(cx);
         self.seek_video(0.0, cx);
         cx.notify();
+    }
+
+    /// Reset the timeline model to whatever the preview currently
+    /// describes (clip file inside a clip preview, whole output in the
+    /// clips grid, source while editing) — one derivation for all three.
+    fn reset_timeline_to_preview_source(&mut self, cx: &mut Context<Self>) {
+        self.reset_waveform_state();
+        if let Some(src) = self.preview_source() {
+            let wf_stride = crate::ui::timeline::model::waveform_chunk_secs(
+                src.duration_secs,
+                src.size_bytes,
+            );
+            self.timeline_state.update(cx, |tl, cx| {
+                *tl = TimelineModel::new(src.duration_secs);
+                tl.has_audio = src.has_audio;
+                tl.waveform_chunk_secs = wf_stride;
+                cx.notify();
+            });
+        }
+    }
+
+    /// Leave the read-only clip preview and return to the clips grid
+    /// (Tauri PreviewClips Close button / Escape).
+    pub fn close_clip_preview(&mut self, cx: &mut Context<Self>) {
+        if self.previewing_clip_index.take().is_some() {
+            if let Some(ref prev) = self.video_player {
+                prev.stop();
+            }
+            // Header targets return to the whole output (first clip).
+            self.reset_info_state();
+            self.info_path = self.compression_output.as_ref().map(|o| {
+                o.saved_path
+                    .clone()
+                    .unwrap_or_else(|| o.temp_path.clone())
+            });
+            self.reset_timeline_to_preview_source(cx);
+            cx.notify();
+        }
     }
 
     /// Returns why closing or quitting right now requires user confirmation
@@ -1962,6 +2006,24 @@ impl CompressoApp {
     pub(crate) fn preview_source(&self) -> Option<PreviewSource> {
         let media = self.active_single_media()?;
         let src_dur = media.duration_secs.unwrap_or(10.0).max(0.1);
+        // Inside a clip preview the preview describes that clip file.
+        if let Some(idx) = self.previewing_clip_index {
+            if let Some(out) = &self.compression_output {
+                if let Some(clip) = out.clips.get(idx) {
+                    return Some(PreviewSource {
+                        path: clip
+                            .saved_path
+                            .clone()
+                            .unwrap_or_else(|| clip.temp_path.clone()),
+                        duration_secs: clip.duration_secs.max(0.1),
+                        size_bytes: clip.output_size_bytes,
+                        has_audio: media.audio_codec.is_some()
+                            && !out.extension.eq_ignore_ascii_case("gif"),
+                        is_output: true,
+                    });
+                }
+            }
+        }
         if self.previewing_clip_index.is_none() {
             if let Some(out) = &self.compression_output {
                 let dur = self
@@ -3334,6 +3396,8 @@ impl CompressoApp {
                                                     .map(|m| m.len())
                                                     .unwrap_or(0),
                                                 duration_secs: (c.end_seconds - c.start_seconds).max(0.0),
+                                                start_seconds: c.start_seconds,
+                                                end_seconds: c.end_seconds,
                                                 saved_path: None,
                                             })
                                             .collect();
@@ -3614,6 +3678,84 @@ impl CompressoApp {
             &preset_name,
         );
         let suggested = format!("{stem}.{}", out.extension);
+        if !out.clips.is_empty() {
+            // Tauri parity (saveCompressedMediaWithPrompt clips branch):
+            // pick a folder, then save each unsaved clip into it —
+            // already-saved clips are skipped, so a partial save can be
+            // retried from the same button.
+            let rx = cx.prompt_for_paths(PathPromptOptions {
+                files: false,
+                directories: true,
+                multiple: false,
+                prompt: Some(t_or("clips.chooseFolder", "Choose folder").into()),
+            });
+            let stem2 = stem.clone();
+            cx.spawn(async move |this, cx| {
+                let chosen = match rx.await {
+                    Ok(Ok(Some(mut paths))) => paths.pop().map(PathBuf::from),
+                    _ => None,
+                };
+                let _ = this.update(cx, |app, cx| {
+                    app.is_saving_output = false;
+                    if let Some(dir) = chosen {
+                        let mut saved_count = 0usize;
+                        let mut failed_count = 0usize;
+                        let mut first_saved: Option<PathBuf> = None;
+                        if let Some(ref mut cur) = app.compression_output {
+                            let ext = cur.extension.clone();
+                            for clip in &mut cur.clips {
+                                if clip.saved_path.is_some() {
+                                    continue;
+                                }
+                                let clip_stem =
+                                    format!("{stem2} - Clip {}", clip.index);
+                                let dest =
+                                    available_output_path(&dir, &clip_stem, &ext);
+                                match move_output_file(&clip.temp_path, &dest) {
+                                    Ok(()) => {
+                                        if first_saved.is_none() {
+                                            first_saved = Some(dest.clone());
+                                        }
+                                        clip.saved_path = Some(dest);
+                                        saved_count += 1;
+                                    }
+                                    Err(_) => failed_count += 1,
+                                }
+                            }
+                            if let Some(f) = first_saved.clone() {
+                                cur.saved_path = Some(f);
+                            }
+                        }
+                        if failed_count > 0 {
+                            if saved_count > 0 {
+                                crate::ui::toast::error(
+                                    cx,
+                                    format!(
+                                        "Saved {saved_count} of {} clips; {failed_count} failed",
+                                        saved_count + failed_count
+                                    ),
+                                );
+                            } else {
+                                crate::ui::toast::error(
+                                    cx,
+                                    t_or("save.failed", "Save failed"),
+                                );
+                            }
+                        } else if saved_count > 0 {
+                            crate::ui::toast::success(cx, "Saved compressed video");
+                        }
+                        if first_saved.is_some() {
+                            app.reset_info_state();
+                            app.reset_image_info_state();
+                            app.info_path = first_saved;
+                        }
+                    }
+                    cx.notify();
+                });
+            })
+            .detach();
+            return;
+        }
         let rx = cx.prompt_for_new_path(&default_dir, Some(&suggested));
         let temp_path = out.temp_path.clone();
         cx.spawn(async move |this, cx| {
@@ -3685,6 +3827,10 @@ impl CompressoApp {
         cx: &mut Context<Self>,
     ) {
         let ks = &ev.keystroke;
+        if ks.key == "escape" && self.previewing_clip_index.is_some() {
+            self.close_clip_preview(cx);
+            return;
+        }
         if ks.key == "escape" && self.batch.selected_media_index.is_some() {
             self.apply_customize_media(cx);
             return;

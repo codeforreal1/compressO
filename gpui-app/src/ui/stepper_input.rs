@@ -1,12 +1,18 @@
 //! CompressO StepperInput (`src/components/StepperInput/index.tsx`).
 //!
-//! Row with `−` icon button (reusing `Button`), centered numeric value inside CompressO's
-//! `h=32px` `rounded-[8px]` `glass_track` shell with optional right-aligned `unit` slot
-//! (plain text or `UnitSwitch`), and `+` icon button.
+//! Row with `−` icon button (reusing `Button`), centered editable numeric
+//! value inside CompressO's `h=32px` `rounded-[8px]` `glass_track` shell
+//! with optional right-aligned `unit` slot (plain text or `UnitSwitch`),
+//! and `+` icon button. Typing a value parses and clamps it through the
+//! same `on_change` path as the buttons (synced-cell pattern from the
+//! Resolution W/H inputs).
 
+use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::Sizable;
 use gpui_kit::{
     div, px, AnyElement, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement,
     RenderOnce, SharedString, Styled, Window,
@@ -102,7 +108,7 @@ impl StepperInput {
 }
 
 impl RenderOnce for StepperInput {
-    fn render(self, _window: &mut Window, cx: &mut gpui_kit::App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut gpui_kit::App) -> impl IntoElement {
         let tokens = ThemeTokens::from_cx(cx);
         let (track_bg, track_border) = glass_track(tokens.dark);
         let track_hover = glass_track_hover(tokens.dark);
@@ -117,6 +123,46 @@ impl RenderOnce for StepperInput {
         let max = self.max_value;
         let step = self.step;
         let formatted = format_stepper_value(val, self.decimals);
+
+        // Editable value (Tauri StepperInput is a typeable number field):
+        // keyed InputState + synced-cell pattern from the Resolution W/H
+        // inputs — typed text commits (clamped) through on_change, while
+        // external value changes (buttons/presets) push back into the
+        // input while it isn't being edited.
+        let input_state = window.use_keyed_state(
+            ElementId::NamedChild(Arc::new(self.id.clone()), "text".into()),
+            cx,
+            |w, cx| InputState::new(w, cx).default_value(formatted.clone()),
+        );
+        let synced = window.use_keyed_state(
+            ElementId::NamedChild(Arc::new(self.id.clone()), "synced".into()),
+            cx,
+            |_w, _cx| Rc::new(RefCell::new(formatted.clone())),
+        );
+        {
+            let synced_cell = synced.read(cx).clone();
+            let cur = input_state.read(cx).value().trim().to_string();
+            if cur != *synced_cell.borrow() {
+                let typed = cur.clone();
+                *synced_cell.borrow_mut() = cur;
+                if !self.disabled {
+                    if let Ok(v) = typed.parse::<f64>() {
+                        let clamped = v.clamp(min, max);
+                        if (clamped - val).abs() > f64::EPSILON {
+                            if let Some(cb) = self.on_change.clone() {
+                                window.defer(cx, move |w, cx| cb(clamped, w, cx));
+                            }
+                        }
+                    }
+                }
+            } else if cur != formatted {
+                *synced_cell.borrow_mut() = formatted.clone();
+                let text = formatted.clone();
+                input_state.update(cx, |st, cx| {
+                    st.set_value(text, window, cx);
+                });
+            }
+        }
 
         let dec_id = ElementId::NamedChild(Arc::new(self.id.clone()), "dec".into());
         let mut dec_btn = Button::new(dec_id)
@@ -170,7 +216,20 @@ impl RenderOnce for StepperInput {
             .text_size(px(13.0))
             .font_weight(FontWeight::NORMAL)
             .text_color(tokens.foreground())
-            .child(formatted);
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .text_center()
+                    .child(
+                        Input::new(&input_state)
+                            .small()
+                            .appearance(false)
+                            .bordered(false)
+                            .text_align(gpui_kit::TextAlign::Center)
+                            .disabled(self.disabled),
+                    ),
+            );
 
         if let Some(unit_el) = self.unit {
             field = field.child(

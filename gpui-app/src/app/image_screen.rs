@@ -1105,7 +1105,7 @@ impl CompressoApp {
             .ml(px(if show_details { 2.0 } else { 0.0 }))
             .when(show_details, |d| {
                 d.child(div().h(px(16.0)).child(Divider::vertical()))
-                    .child(meta_value("img-meta-size-tip", "Size", size_text, size_col))
+                    .child(meta_value("img-meta-size-tip", "Size", size_text.clone(), size_col))
                     .when(
                         self.compression_output
                             .as_ref()
@@ -1138,6 +1138,34 @@ impl CompressoApp {
                         None,
                     ))
                     .child(div().h(px(16.0)).child(Divider::vertical()))
+            })
+            // Small widths hide the details, but after compression the
+            // before→after size comparison always stays visible.
+            .when(!show_details && self.compression_output.is_some(), |d| {
+                d.child(div().h(px(16.0)).child(Divider::vertical()))
+                    .child(meta_value(
+                        "img-meta-size-tip",
+                        "Size",
+                        size_text.clone(),
+                        size_col,
+                    ))
+                    .when(
+                        self.compression_output
+                            .as_ref()
+                            .is_some_and(|o| o.target_size_not_reached),
+                        |d| {
+                            d.child(Tooltip::new(
+                                "img-missed-ts-tip",
+                                t_or(
+                                    "targetSize.notReached",
+                                    "Could not reach the target size",
+                                ),
+                                CompressoIcon::new(CompressoIconName::Warning)
+                                    .size(14.0)
+                                    .color(tokens.warning()),
+                            ))
+                        },
+                    )
             })
             .child(
                 div()

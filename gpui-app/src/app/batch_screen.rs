@@ -291,7 +291,7 @@ impl BatchState {
 /// pick the count that lands card width nearest the ~340px target, so
 /// cards stretch to fill the row exactly (no dead space) while staying
 /// in a consistent size band at any window width.
-fn grid_columns(avail_w: f32) -> usize {
+pub(crate) fn grid_columns(avail_w: f32) -> usize {
     const TARGET_CARD_W: f32 = 340.0;
     const GAP: f32 = 16.0;
     (((avail_w + GAP) / (TARGET_CARD_W + GAP)).round() as usize).clamp(1, 8)
@@ -973,6 +973,8 @@ impl CompressoApp {
                                                 .map(|meta| meta.len())
                                                 .unwrap_or(0),
                                             duration_secs: (c.end_seconds - c.start_seconds).max(0.0),
+                                            start_seconds: c.start_seconds,
+                                            end_seconds: c.end_seconds,
                                             saved_path: None,
                                         })
                                         .collect();
