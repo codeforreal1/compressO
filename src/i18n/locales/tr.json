@@ -318,7 +318,9 @@
         "title": "Değişiklik günlüğü",
         "description": "CompressO’nun her sürümündeki yenilikler.",
         "view": "Değişiklik günlüğünü görüntüle"
-      }
+      },
+      "inPublicBy": "Code For Real ⚡ tarafından herkese açık",
+      "madeWith": "Şununla yapıldı"
     },
     "credits": {
       "tools": {
@@ -460,7 +462,9 @@
     "yes": "Evet",
     "edit": "Düzenle",
     "decrease": "Azalt",
-    "increase": "Artır"
+    "increase": "Artır",
+    "back": "Geri",
+    "chooseFolder": "Klasör seç"
   },
   "presets": {
     "standard": "Standart",
@@ -508,7 +512,8 @@
     "output": {
       "location": "Kaydetme konumu",
       "followStandard": "Standart ön ayarla aynı"
-    }
+    },
+    "newFromContract": "Sözleşmeden yeni"
   },
   "dropZone": {
     "unsupportedType": "Bu dosya türü desteklenmiyor.",
@@ -532,7 +537,8 @@
     "remove": "{{name}} öğesini kaldır",
     "storedBusy": "Saklandı. Geçerli medyadan sonra sıkıştırmak için uygulamayı açın.",
     "storedIdle": "Daha fazla medya bırakın veya sıkıştırmayı başlatmak için uygulamayı açın.",
-    "needsSaveLocation": "Sıkıştırılan medyanın sormadan kaydedilebilmesi için Ayarlar’da, <setting>Çıktı</setting> bölümünde veya bırakma alanının bir ön ayarında bir kaydetme konumu seçin."
+    "needsSaveLocation": "Sıkıştırılan medyanın sormadan kaydedilebilmesi için Ayarlar’da, <setting>Çıktı</setting> bölümünde veya bırakma alanının bir ön ayarında bir kaydetme konumu seçin.",
+    "startCompression": "Sıkıştırmayı başlat"
   },
   "queue": {
     "notSavedLarger": "Orijinalinden büyük olduğu için kaydedilmedi.",
@@ -554,7 +560,11 @@
       "paused_other": "Duraklatıldı, {{count}} bekliyor",
       "compressing": "Sıkıştırılıyor {{position}}/{{total}}",
       "waiting_one": "{{count}} bekliyor",
-      "waiting_other": "{{count}} bekliyor"
+      "waiting_other": "{{count}} bekliyor",
+      "cancelled": "{{count}} iptal edildi",
+      "failed": "{{count}} başarısız",
+      "paused": "Duraklatıldı ({{count}})",
+      "waiting": "Bekliyor ({{count}})"
     },
     "compressingName": "{{name}} sıkıştırılıyor",
     "status": {
@@ -582,7 +592,9 @@
     "accessDenied": "Bu dosyayı açma izni yok. Sistem ayarlarında erişime izin verin.",
     "fromWatchedFolder": "İzlenen {{name}} klasöründen",
     "compressAgain": "Yeniden sıkıştır",
-    "compressNameAgain": "{{name}} dosyasını yeniden sıkıştır"
+    "compressNameAgain": "{{name}} dosyasını yeniden sıkıştır",
+    "filesCompressed": "{{count}} sıkıştırıldı",
+    "retryUnprocessed": "İşlenmeyenleri yeniden dene"
   },
   "subtitles": {
     "unknownLanguage": "Bilinmiyor",
@@ -769,7 +781,9 @@
     "addMore": "Daha fazla ekle",
     "compressed_documents": "Sıkıştırılmış Belgeler",
     "label_documents": "Belgeler",
-    "previewOutput": "Çıktıyı önizle"
+    "previewOutput": "Çıktıyı önizle",
+    "completed": "Tamamlandı",
+    "failed": "Sıkıştırma başarısız oldu"
   },
   "preview": {
     "showFailed": "Dosya gösterilemedi.",
@@ -966,7 +980,8 @@
     "resetZoom": "Yakınlaştırmayı Sıfırla",
     "expand": "Genişlet",
     "straighten": "Düzleştir",
-    "title": "Dönüştür"
+    "title": "Dönüştür",
+    "showTransformations": "Dönüşümleri göster"
   },
   "outputSettings": {
     "video": "Video Ayarları",
@@ -1131,7 +1146,8 @@
     "switchUnit": "Boyutu {{unit}} olarak göster",
     "notForSvgOrGif": "SVG ve GIF dosyaları bir boyuta sıkıştırılamaz. Başka bir biçim seçin veya kaliteye göre sıkıştırın.",
     "notReachedImage": "Görüntü, fazla küçülmeden bundan daha küçük yapılamaz. Hedef boyut {{size}} idi.",
-    "notReachedDocument": "Belge, fazla küçülmeden bundan daha küçük yapılamaz. Hedef boyut {{size}} idi."
+    "notReachedDocument": "Belge, fazla küçülmeden bundan daha küçük yapılamaz. Hedef boyut {{size}} idi.",
+    "notReached": "Hedef boyuta ulaşılamadı"
   },
   "outputOptions": {
     "title": "Diğer seçenekler",
@@ -1182,7 +1198,8 @@
     "invalidCount": "En az 2 klip girin.",
     "tooMany": "Çok fazla klip. Her klip en az 1 saniye olmalıdır.",
     "eachClip": "her biri {{duration}}",
-    "batchInvalid": "Bazı videolar bu klip ayarlarıyla bölünemiyor."
+    "batchInvalid": "Bazı videolar bu klip ayarlarıyla bölünemiyor.",
+    "count": "{{count}} klip"
   },
   "contract": {
     "exportTooltip": "JSON sözleşmesini dışa aktar",
@@ -1309,5 +1326,23 @@
     "startFromCenter": "Ortadan başla",
     "dynamicBoundaryHint": "Etkin alanı belirlemek için önizleme çerçevesini sürükleyin.",
     "resetBoundary": "Sınırı sıfırla"
+  },
+  "timeline": {
+    "shortcuts": {
+      "title": "Zaman çizelgesi kısayolları",
+      "playPause": "Oynat / Duraklat",
+      "muteUnmute": "Sessize al / Aç",
+      "seek": "−3 sn / +3 sn atla",
+      "splitSegment": "Segmenti böl",
+      "setInOut": "Giriş / Çıkış ayarla",
+      "disableSnap": "Yapışmayı devre dışı bırak",
+      "undoRedo": "Geri al / Yinele"
+    },
+    "splitAtPlayhead": "Oynatma konumunda böl (S)",
+    "deleteSelected": "Seçileni sil",
+    "undo": "Geri al (⌘Z)",
+    "redo": "Yinele (⇧⌘Z)",
+    "resetTrim": "Kırpmayı sıfırla",
+    "noAudioTrack": "Ses parçası yok"
   }
 }

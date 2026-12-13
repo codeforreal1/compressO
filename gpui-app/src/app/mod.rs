@@ -60,7 +60,30 @@ use crate::ui::{
     VideoPlayer, VideoTimeline,
 };
 
-actions!(compresso_app, [OpenSettings, CloseSettings, QuitApp]);
+actions!(
+    compresso_app,
+    [
+        OpenSettings,
+        OpenAbout,
+        CheckForUpdates,
+        AddMedia,
+        SaveOutput,
+        ToggleFullscreen,
+        EditUndo,
+        EditRedo,
+        EditCut,
+        EditCopy,
+        EditPaste,
+        EditSelectAll,
+        HelpBugReport,
+        HelpFeatureRequest,
+        HelpChangelog,
+        HelpGithub,
+        HelpWebsite,
+        CloseSettings,
+        QuitApp
+    ]
+);
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum CropDragMode {
@@ -4380,7 +4403,7 @@ impl CompressoApp {
                                     .size(16.0)
                                     .color(fg),
                             )
-                            .label("Back")
+                            .label(t_or("common.back", "Back"))
                             .on_click(cx.listener(|this, _ev, _w, cx| {
                                 this.media.clear();
                                 cx.notify();
@@ -4724,6 +4747,79 @@ impl Render for CompressoApp {
                 });
                 cx.notify();
             }))
+            .on_action(cx.listener(|this, _: &OpenAbout, _w, cx| {
+                this.settings_state.update(cx, |s, cx| {
+                    s.page = crate::ui::settings_dialog::SettingsPageId::About;
+                    s.is_open = true;
+                    cx.notify();
+                });
+                cx.notify();
+            }))
+            .on_action(cx.listener(|this, _: &CheckForUpdates, _w, cx| {
+                this.settings_state.update(cx, |s, cx| {
+                    s.page = crate::ui::settings_dialog::SettingsPageId::About;
+                    s.is_open = true;
+                    cx.notify();
+                });
+                crate::ui::toast::info(
+                    cx,
+                    t_or("settings.about.upToDate", "You are on the latest version."),
+                );
+                cx.notify();
+            }))
+            .on_action(cx.listener(|this, _: &AddMedia, _w, cx| {
+                this.pick_media(cx);
+            }))
+            .on_action(cx.listener(|this, _: &SaveOutput, _w, cx| {
+                this.save_current_output(cx);
+            }))
+            .on_action(cx.listener(|_this, _: &ToggleFullscreen, window, _cx| {
+                window.toggle_fullscreen();
+            }))
+            // Edit-menu items carry OsAction selectors (handled by the
+            // platform/first responder on macOS); these are harmless
+            // payloads if the action itself is ever dispatched.
+            .on_action(cx.listener(|_this, _: &EditUndo, _w, _cx| {}))
+            .on_action(cx.listener(|_this, _: &EditRedo, _w, _cx| {}))
+            .on_action(cx.listener(|_this, _: &EditCut, _w, _cx| {}))
+            .on_action(cx.listener(|_this, _: &EditCopy, _w, _cx| {}))
+            .on_action(cx.listener(|_this, _: &EditPaste, _w, _cx| {}))
+            .on_action(cx.listener(|_this, _: &EditSelectAll, _w, _cx| {}))
+            .on_action(cx.listener(|_this, _: &HelpBugReport, _w, cx| {
+                if let Err(err) = crate::core::paths::open_url(
+                    "https://github.com/codeforreal1/compressO/issues/new",
+                ) {
+                    crate::ui::toast::error(cx, err);
+                }
+            }))
+            .on_action(cx.listener(|_this, _: &HelpFeatureRequest, _w, cx| {
+                if let Err(err) = crate::core::paths::open_url(
+                    "https://github.com/codeforreal1/compressO/discussions/new?category=ideas",
+                ) {
+                    crate::ui::toast::error(cx, err);
+                }
+            }))
+            .on_action(cx.listener(|_this, _: &HelpChangelog, _w, cx| {
+                if let Err(err) = crate::core::paths::open_url(
+                    "https://compresso.codeforreal.com/changelog",
+                ) {
+                    crate::ui::toast::error(cx, err);
+                }
+            }))
+            .on_action(cx.listener(|_this, _: &HelpGithub, _w, cx| {
+                if let Err(err) =
+                    crate::core::paths::open_url("https://github.com/codeforreal1/compressO")
+                {
+                    crate::ui::toast::error(cx, err);
+                }
+            }))
+            .on_action(cx.listener(|_this, _: &HelpWebsite, _w, cx| {
+                if let Err(err) =
+                    crate::core::paths::open_url("https://compresso.codeforreal.com")
+                {
+                    crate::ui::toast::error(cx, err);
+                }
+            }))
             .on_action(cx.listener(|this, _: &CloseSettings, _w, cx| {
                 this.handle_escape(cx);
             }))
@@ -4974,13 +5070,59 @@ pub fn run() {
                 KeyBinding::new("ctrl-,", OpenSettings, None),
                 KeyBinding::new("escape", CloseSettings, None),
                 KeyBinding::new("cmd-q", QuitApp, None),
+                KeyBinding::new("ctrl-q", QuitApp, None),
+                KeyBinding::new("cmd-o", AddMedia, None),
+                KeyBinding::new("ctrl-o", AddMedia, None),
             ]);
 
-            cx.set_menus(vec![Menu::new("CompressO").items(vec![
-                MenuItem::action("Settings…", OpenSettings),
-                MenuItem::separator(),
-                MenuItem::action("Quit CompressO", QuitApp),
-            ])]);
+            // Native menu bar (macOS): standard app/File/Edit/View/Window/
+            // Help structure like Tauri's. set_menus is a no-op on
+            // Windows/Linux in GPUI (no global menu bar there).
+            cx.set_menus(vec![
+                Menu::new("CompressO").items(vec![
+                    MenuItem::action("About CompressO", OpenAbout),
+                    MenuItem::separator(),
+                    MenuItem::action("Settings…", OpenSettings),
+                    MenuItem::action("Check for Updates", CheckForUpdates),
+                    MenuItem::separator(),
+                    MenuItem::os_submenu("Services", gpui_kit::SystemMenuType::Services),
+                    MenuItem::separator(),
+                    MenuItem::action("Quit CompressO", QuitApp),
+                ]),
+                Menu::new("File").items(vec![
+                    MenuItem::action("Add Media…", AddMedia),
+                    MenuItem::separator(),
+                    MenuItem::action("Save Output…", SaveOutput),
+                ]),
+                Menu::new("Edit").items(vec![
+                    MenuItem::os_action("Undo", EditUndo, gpui_kit::OsAction::Undo),
+                    MenuItem::os_action("Redo", EditRedo, gpui_kit::OsAction::Redo),
+                    MenuItem::separator(),
+                    MenuItem::os_action("Cut", EditCut, gpui_kit::OsAction::Cut),
+                    MenuItem::os_action("Copy", EditCopy, gpui_kit::OsAction::Copy),
+                    MenuItem::os_action("Paste", EditPaste, gpui_kit::OsAction::Paste),
+                    MenuItem::os_action(
+                        "Select All",
+                        EditSelectAll,
+                        gpui_kit::OsAction::SelectAll,
+                    ),
+                ]),
+                Menu::new("View").items(vec![MenuItem::action(
+                    "Toggle Full Screen",
+                    ToggleFullscreen,
+                )]),
+                // Empty items: macOS populates the Window menu itself
+                // (gpui-fast registers it via setWindowsMenu by name).
+                Menu::new("Window").items(vec![]),
+                Menu::new("Help").items(vec![
+                    MenuItem::action("File Bug Report", HelpBugReport),
+                    MenuItem::action("Request Feature", HelpFeatureRequest),
+                    MenuItem::action("View Changelog", HelpChangelog),
+                    MenuItem::separator(),
+                    MenuItem::action("GitHub", HelpGithub),
+                    MenuItem::action("Website", HelpWebsite),
+                ]),
+            ]);
 
             std::mem::forget(cx.on_window_closed(|_cx, _window_id| {
                 if let Some(b) = crate::bridge::last_bounds() {

@@ -318,7 +318,9 @@
         "title": "बदलावों की सूची",
         "description": "CompressO के हर संस्करण में नया क्या है।",
         "view": "बदलावों की सूची देखें"
-      }
+      },
+      "inPublicBy": "Code For Real ⚡ द्वारा सार्वजनिक रूप से",
+      "madeWith": "निर्मित"
     },
     "credits": {
       "tools": {
@@ -460,7 +462,9 @@
     "yes": "हाँ",
     "edit": "संपादित करें",
     "decrease": "घटाएँ",
-    "increase": "बढ़ाएँ"
+    "increase": "बढ़ाएँ",
+    "back": "वापस",
+    "chooseFolder": "फ़ोल्डर चुनें"
   },
   "presets": {
     "standard": "मानक",
@@ -508,7 +512,8 @@
     "output": {
       "location": "सहेजने का स्थान",
       "followStandard": "मानक प्रीसेट के समान"
-    }
+    },
+    "newFromContract": "अनुबंध से नया"
   },
   "dropZone": {
     "unsupportedType": "यह फ़ाइल प्रकार समर्थित नहीं है।",
@@ -532,7 +537,8 @@
     "remove": "{{name}} हटाएँ",
     "storedBusy": "रख लिया गया। वर्तमान मीडिया के बाद इन्हें कंप्रेस करने के लिए ऐप खोलें।",
     "storedIdle": "और मीडिया ड्रॉप करें, या कंप्रेशन शुरू करने के लिए ऐप खोलें।",
-    "needsSaveLocation": "सेटिंग्स में, <setting>आउटपुट</setting> के अंतर्गत या ड्रॉप ज़ोन के किसी प्रीसेट में सहेजने का स्थान चुनें, ताकि कंप्रेस की गई मीडिया बिना पूछे सहेजी जा सके।"
+    "needsSaveLocation": "सेटिंग्स में, <setting>आउटपुट</setting> के अंतर्गत या ड्रॉप ज़ोन के किसी प्रीसेट में सहेजने का स्थान चुनें, ताकि कंप्रेस की गई मीडिया बिना पूछे सहेजी जा सके।",
+    "startCompression": "संपीड़न शुरू करें"
   },
   "queue": {
     "notSavedLarger": "सहेजा नहीं गया, क्योंकि यह मूल से बड़ा है।",
@@ -554,7 +560,11 @@
       "paused_other": "रुका हुआ, {{count}} प्रतीक्षा में",
       "compressing": "{{total}} में से {{position}} कंप्रेस हो रहा है",
       "waiting_one": "{{count}} प्रतीक्षा में",
-      "waiting_other": "{{count}} प्रतीक्षा में"
+      "waiting_other": "{{count}} प्रतीक्षा में",
+      "cancelled": "{{count}} रद्द",
+      "failed": "{{count}} विफल",
+      "paused": "विरामित ({{count}})",
+      "waiting": "प्रतीक्षा ({{count}})"
     },
     "compressingName": "{{name}} कंप्रेस हो रहा है",
     "status": {
@@ -582,7 +592,9 @@
     "accessDenied": "इस फ़ाइल को खोलने की अनुमति नहीं है। सिस्टम सेटिंग्ज़ में पहुँच की अनुमति दें।",
     "fromWatchedFolder": "निगरानी वाले फ़ोल्डर {{name}} से",
     "compressAgain": "फिर से कंप्रेस करें",
-    "compressNameAgain": "{{name}} को फिर से कंप्रेस करें"
+    "compressNameAgain": "{{name}} को फिर से कंप्रेस करें",
+    "filesCompressed": "{{count}} संपीड़ित",
+    "retryUnprocessed": "अप्रसंस्कृत फिर से प्रयास करें"
   },
   "subtitles": {
     "unknownLanguage": "अज्ञात",
@@ -769,7 +781,9 @@
     "addMore": "और जोड़ें",
     "compressed_documents": "संपीड़ित दस्तावेज़",
     "label_documents": "दस्तावेज़",
-    "previewOutput": "आउटपुट पूर्वावलोकन"
+    "previewOutput": "आउटपुट पूर्वावलोकन",
+    "completed": "पूर्ण",
+    "failed": "संपीड़न विफल"
   },
   "preview": {
     "showFailed": "फ़ाइल दिखाई नहीं जा सकी।",
@@ -966,7 +980,8 @@
     "resetZoom": "ज़ूम रीसेट करें",
     "expand": "विस्तृत करें",
     "straighten": "सीधा करें",
-    "title": "रूपांतरण"
+    "title": "रूपांतरण",
+    "showTransformations": "रूपांतरण दिखाएँ"
   },
   "outputSettings": {
     "video": "वीडियो सेटिंग्ज़",
@@ -1131,7 +1146,8 @@
     "switchUnit": "आकार {{unit}} में दिखाएँ",
     "notForSvgOrGif": "SVG और GIF को किसी आकार तक कंप्रेस नहीं किया जा सकता। कोई दूसरा फ़ॉर्मेट चुनें या गुणवत्ता के अनुसार कंप्रेस करें।",
     "notReachedImage": "इमेज को बहुत छोटा किए बिना इससे छोटा नहीं बनाया जा सकता। लक्ष्य आकार {{size}} था।",
-    "notReachedDocument": "दस्तावेज़ को बहुत छोटा किए बिना इससे छोटा नहीं बनाया जा सकता। लक्ष्य आकार {{size}} था।"
+    "notReachedDocument": "दस्तावेज़ को बहुत छोटा किए बिना इससे छोटा नहीं बनाया जा सकता। लक्ष्य आकार {{size}} था।",
+    "notReached": "लक्ष्य आकार तक नहीं पहुँच सका"
   },
   "outputOptions": {
     "title": "अन्य विकल्प",
@@ -1182,7 +1198,8 @@
     "invalidCount": "कम से कम 2 क्लिप दर्ज करें।",
     "tooMany": "बहुत अधिक क्लिप। प्रत्येक क्लिप कम से कम 1 सेकंड की होनी चाहिए।",
     "eachClip": "प्रत्येक {{duration}}",
-    "batchInvalid": "इन क्लिप सेटिंग्स के साथ कुछ वीडियो विभाजित नहीं किए जा सकते।"
+    "batchInvalid": "इन क्लिप सेटिंग्स के साथ कुछ वीडियो विभाजित नहीं किए जा सकते।",
+    "count": "{{count}} क्लिप"
   },
   "contract": {
     "exportTooltip": "JSON कॉन्ट्रैक्ट एक्सपोर्ट करें",
@@ -1309,5 +1326,23 @@
     "startFromCenter": "केंद्र से शुरू करें",
     "dynamicBoundaryHint": "सक्रिय क्षेत्र सेट करने के लिए प्रीव्यू बॉर्डर को खींचें।",
     "resetBoundary": "सीमा रीसेट करें"
+  },
+  "timeline": {
+    "shortcuts": {
+      "title": "टाइमलाइन शॉर्टकट",
+      "playPause": "चलाएँ / रोकें",
+      "muteUnmute": "म्यूट / अनम्यूट",
+      "seek": "−3 सेकंड / +3 सेकंड जाएँ",
+      "splitSegment": "खंड विभाजित करें",
+      "setInOut": "In / Out सेट करें",
+      "disableSnap": "स्नैप अक्षम करें",
+      "undoRedo": "पूर्ववत करें / फिर से करें"
+    },
+    "splitAtPlayhead": "प्लेहेड पर विभाजित करें (S)",
+    "deleteSelected": "चयनित हटाएँ",
+    "undo": "पूर्ववत करें (⌘Z)",
+    "redo": "फिर से करें (⇧⌘Z)",
+    "resetTrim": "ट्रिम रीसेट करें",
+    "noAudioTrack": "कोई ऑडियो ट्रैक नहीं"
   }
 }

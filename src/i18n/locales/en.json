@@ -318,7 +318,9 @@
         "title": "Changelog",
         "description": "What's new in every version of CompressO?",
         "view": "View changelog"
-      }
+      },
+      "inPublicBy": "in public by Code For Real ⚡",
+      "madeWith": "Made with"
     },
     "credits": {
       "tools": {
@@ -460,7 +462,9 @@
     "yes": "Yes",
     "edit": "Edit",
     "decrease": "Decrease",
-    "increase": "Increase"
+    "increase": "Increase",
+    "back": "Back",
+    "chooseFolder": "Choose folder"
   },
   "presets": {
     "standard": "Standard",
@@ -508,7 +512,8 @@
     "output": {
       "location": "Save location",
       "followStandard": "Same as the Standard preset"
-    }
+    },
+    "newFromContract": "New from contract"
   },
   "dropZone": {
     "unsupportedType": "This file type is not supported.",
@@ -532,7 +537,8 @@
     "remove": "Remove {{name}}",
     "storedBusy": "Stored. Open the app to compress them after the current media.",
     "storedIdle": "Drop more media, or open the app to start compression.",
-    "needsSaveLocation": "Choose a save location in Settings, under <setting>Output</setting> or in a preset of the drop zone, so the compressed media can be saved without asking."
+    "needsSaveLocation": "Choose a save location in Settings, under <setting>Output</setting> or in a preset of the drop zone, so the compressed media can be saved without asking.",
+    "startCompression": "Start compression"
   },
   "queue": {
     "notSavedLarger": "Not saved, as it is larger than the original.",
@@ -554,7 +560,11 @@
       "paused_other": "Paused, {{count}} waiting",
       "compressing": "Compressing {{position}} of {{total}}",
       "waiting_one": "{{count}} waiting",
-      "waiting_other": "{{count}} waiting"
+      "waiting_other": "{{count}} waiting",
+      "cancelled": "{{count}} cancelled",
+      "failed": "{{count}} failed",
+      "paused": "Paused ({{count}})",
+      "waiting": "Waiting ({{count}})"
     },
     "compressingName": "Compressing {{name}}",
     "status": {
@@ -582,7 +592,9 @@
     "accessDenied": "Not allowed to open this file. Allow access in your system settings.",
     "fromWatchedFolder": "From the watched folder {{name}}",
     "compressAgain": "Compress again",
-    "compressNameAgain": "Compress {{name}} again"
+    "compressNameAgain": "Compress {{name}} again",
+    "filesCompressed": "{{count}} compressed",
+    "retryUnprocessed": "Retry unprocessed"
   },
   "subtitles": {
     "unknownLanguage": "Unknown",
@@ -769,7 +781,9 @@
     "addMoreTooltip": "Add more media. You can also drop or paste files.",
     "addMoreMedia": "Add more media",
     "addMore": "Add more",
-    "previewOutput": "Preview output"
+    "previewOutput": "Preview output",
+    "completed": "Completed",
+    "failed": "Compression failed"
   },
   "preview": {
     "showFailed": "The file could not be shown.",
@@ -966,7 +980,8 @@
     "resetZoom": "Reset Zoom",
     "expand": "Expand",
     "straighten": "Straighten",
-    "title": "Transform"
+    "title": "Transform",
+    "showTransformations": "Show transformations"
   },
   "outputSettings": {
     "video": "Video Settings",
@@ -1190,7 +1205,8 @@
     "switchUnit": "Show the size in {{unit}}",
     "notForSvgOrGif": "SVGs and GIFs cannot be compressed to a size. Choose another format, or compress by quality.",
     "notReachedImage": "This is as small as the image can be made without becoming too small. The target size was {{size}}.",
-    "notReachedDocument": "This is as small as the document can be made without becoming too small. The target size was {{size}}."
+    "notReachedDocument": "This is as small as the document can be made without becoming too small. The target size was {{size}}.",
+    "notReached": "Could not reach the target size"
   },
   "outputOptions": {
     "title": "Other options",
@@ -1241,7 +1257,8 @@
     "invalidCount": "Enter at least 2 clips.",
     "tooMany": "Too many clips. Each clip must be at least 1 second.",
     "eachClip": "{{duration}} each",
-    "batchInvalid": "Some videos cannot be split with these clip settings."
+    "batchInvalid": "Some videos cannot be split with these clip settings.",
+    "count": "{{count}} clips"
   },
   "contract": {
     "exportTooltip": "Export JSON contract",
@@ -1309,5 +1326,23 @@
     "startFromCenter": "Start from center",
     "dynamicBoundaryHint": "Drag the preview border to set the active area.",
     "resetBoundary": "Reset boundary"
+  },
+  "timeline": {
+    "shortcuts": {
+      "title": "Timeline Shortcuts",
+      "playPause": "Play / Pause",
+      "muteUnmute": "Mute / Unmute",
+      "seek": "Seek -3s / +3s",
+      "splitSegment": "Split segment",
+      "setInOut": "Set In / Out",
+      "disableSnap": "Disable snap",
+      "undoRedo": "Undo / Redo"
+    },
+    "splitAtPlayhead": "Split at playhead (S)",
+    "deleteSelected": "Delete selected",
+    "undo": "Undo (⌘Z)",
+    "redo": "Redo (⇧⌘Z)",
+    "resetTrim": "Reset trim",
+    "noAudioTrack": "No audio track"
   }
 }

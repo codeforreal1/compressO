@@ -516,6 +516,9 @@ impl VideoUiConfig {
 
     /// Mirror the current crop into the custom dimensions (Tauri
     /// Dimensions follows the crop), so the inputs show the crop size.
+    /// Only runs when Resolution is enabled; enabling Resolution with an
+    /// active crop syncs first (see the toggle handler) so stale
+    /// pre-crop dimensions never resurface.
     pub fn sync_dimensions_from_crop(&mut self, source: (u32, u32)) {
         if self.enable_dimensions {
             if let Some(crop) = self.crop {

@@ -1229,7 +1229,7 @@ impl CompressoApp {
                 files: false,
                 directories: true,
                 multiple: false,
-                prompt: Some(t_or("save.chooseFolder", "Choose folder").into()),
+                prompt: Some(t_or("save.chooseDirectory", "Choose folder").into()),
             });
             cx.spawn(async move |this, cx| {
                 if let Ok(Ok(Some(paths))) = prompt.await {
@@ -1946,13 +1946,13 @@ impl CompressoApp {
             let compact = card_w < 300.0;
             let mut cols_el: Vec<AnyElement> = Vec::new();
             cols_el.push(stat_col(
-                t_or("mediaInfo.inputSize", "Input Size"),
+                t_or("batch.inputSize", "Input Size"),
                 format_bytes(media.size_bytes),
                 tokens,
                 compact,
             ));
             cols_el.push(stat_col(
-                t_or("mediaInfo.extension", "Extension"),
+                t_or("batch.extension", "Extension"),
                 media.extension.clone(),
                 tokens,
                 compact,
@@ -1970,7 +1970,7 @@ impl CompressoApp {
             if matches!(media.kind, MediaKind::Video | MediaKind::Image) {
                 if let (Some(w), Some(h)) = (media.width, media.height) {
                     cols_el.push(stat_col(
-                        t_or("mediaInfo.dimensions", "Dimensions"),
+                        t_or("batch.dimensions", "Dimensions"),
                         format!("{w} x {h}"),
                         tokens,
                         compact,
@@ -2146,21 +2146,21 @@ impl CompressoApp {
         } else if self.batch.is_process_completed {
             footer = footer
                 .child(footer_stat(
-                    t_or("batch.media", "Media"),
+                    t_or("batch.label_media", "Media"),
                     total.to_string(),
                     tokens.foreground(),
                     tokens,
                 ))
                 .child(div().w(px(1.0)).h(px(28.0)).bg(tokens.border()))
                 .child(footer_stat(
-                    t_or("mediaInfo.inputSize", "Input Size"),
+                    t_or("batch.inputSize", "Input Size"),
                     format_bytes(total_input),
                     tokens.foreground(),
                     tokens,
                 ))
                 .child(div().w(px(1.0)).h(px(28.0)).bg(tokens.border()))
                 .child(footer_stat(
-                    t_or("mediaInfo.outputSize", "Output Size"),
+                    t_or("batch.outputSize", "Output Size"),
                     format_bytes(total_output),
                     tokens.foreground(),
                     tokens,
@@ -2175,14 +2175,14 @@ impl CompressoApp {
         } else {
             footer = footer
                 .child(footer_stat(
-                    t_or("batch.media", "Media"),
+                    t_or("batch.label_media", "Media"),
                     total.to_string(),
                     tokens.foreground(),
                     tokens,
                 ))
                 .child(div().w(px(1.0)).h(px(28.0)).bg(tokens.border()))
                 .child(footer_stat(
-                    t_or("mediaInfo.inputSize", "Input Size"),
+                    t_or("batch.inputSize", "Input Size"),
                     format_bytes(total_input),
                     tokens.foreground(),
                     tokens,
@@ -2302,9 +2302,9 @@ impl CompressoApp {
                 .child(
                     Button::new("batch-pause-btn")
                         .label(if paused {
-                            t_or("batch.resume", "Resume")
+                            t_or("queue.resume", "Resume")
                         } else {
-                            t_or("batch.pauseAfterCurrent", "Pause after current")
+                            t_or("queue.pauseAfterCurrent", "Pause after current")
                         })
                         .variant(ButtonVariant::Flat)
                         .size(ButtonSize::Md)

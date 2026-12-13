@@ -34,6 +34,7 @@ use self::model::{format_timecode, TimelineDrag, TimelineModel, TimelineSelectio
 use self::time_scrubber::TimeScrubber;
 use super::tokens::{rgb, rgba, ThemeTokens, WHITE1, ZINC_700, ZINC_800, ZINC_900};
 use super::tooltip::Tooltip;
+use crate::i18n::t_or;
 
 const RULER_H: f32 = 22.0;
 const WAVEFORM_H: f32 = 30.0;
@@ -279,7 +280,7 @@ impl RenderOnce for VideoTimeline {
         let cb_play = self.on_play_toggle.clone();
         let play_btn = Tooltip::new(
             ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "tl-play-tip".into()),
-            if model.is_playing { "Pause" } else { "Play" },
+            if model.is_playing { t_or("queue.pause", "Pause") } else { t_or("player.play", "Play") },
             Button::new(ElementId::NamedChild(
                 std::sync::Arc::new(self.id.clone()),
                 "tl-play".into(),
@@ -319,11 +320,11 @@ impl RenderOnce for VideoTimeline {
         let mute_btn = Tooltip::new(
             ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "tl-mute-tip".into()),
             if !has_audio {
-                "No audio track"
+                t_or("timeline.noAudioTrack", "No audio track")
             } else if is_muted {
-                "Unmute"
+                t_or("preview.unmutePreview", "Unmute")
             } else {
-                "Mute"
+                t_or("preview.mutePreview", "Mute")
             },
             Button::new(ElementId::NamedChild(
                 std::sync::Arc::new(self.id.clone()),
@@ -401,7 +402,7 @@ impl RenderOnce for VideoTimeline {
         let cb_split = self.on_change.clone();
         let split_btn = Tooltip::new(
             ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "tl-split-tip".into()),
-            "Split at playhead (S)",
+            t_or("timeline.splitAtPlayhead", "Split at playhead (S)"),
             Button::new(ElementId::NamedChild(
                 std::sync::Arc::new(self.id.clone()),
                 "tl-split".into(),
@@ -436,7 +437,7 @@ impl RenderOnce for VideoTimeline {
         let cb_del = self.on_change.clone();
         let del_btn = Tooltip::new(
             ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "tl-del-tip".into()),
-            "Delete selected",
+            t_or("timeline.deleteSelected", "Delete selected"),
             Button::new(ElementId::NamedChild(
                 std::sync::Arc::new(self.id.clone()),
                 "tl-del".into(),
@@ -468,7 +469,7 @@ impl RenderOnce for VideoTimeline {
         let cb_undo = self.on_change.clone();
         let undo_btn = Tooltip::new(
             ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "tl-undo-tip".into()),
-            "Undo (⌘Z)",
+            t_or("timeline.undo", "Undo (⌘Z)"),
             Button::new(ElementId::NamedChild(
                 std::sync::Arc::new(self.id.clone()),
                 "tl-undo".into(),
@@ -499,7 +500,7 @@ impl RenderOnce for VideoTimeline {
         let cb_redo = self.on_change.clone();
         let redo_btn = Tooltip::new(
             ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "tl-redo-tip".into()),
-            "Redo (⇧⌘Z)",
+            t_or("timeline.redo", "Redo (⇧⌘Z)"),
             Button::new(ElementId::NamedChild(
                 std::sync::Arc::new(self.id.clone()),
                 "tl-redo".into(),
@@ -551,18 +552,18 @@ impl RenderOnce for VideoTimeline {
                         .text_size(px(12.0))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(fg)
-                        .child("Timeline Shortcuts"),
+                        .child(t_or("timeline.shortcuts.title", "Timeline Shortcuts")),
                 )
-                .child(shortcut_row("Play / Pause", "Space", muted))
-                .child(shortcut_row("Mute / Unmute", "M", muted))
-                .child(shortcut_row("Seek -3s / +3s", "← / →", muted))
+                .child(shortcut_row(t_or("timeline.shortcuts.playPause", "Play / Pause"), "Space", muted))
+                .child(shortcut_row(t_or("timeline.shortcuts.muteUnmute", "Mute / Unmute"), "M", muted))
+                .child(shortcut_row(t_or("timeline.shortcuts.seek", "Seek -3s / +3s"), "← / →", muted))
                 .when(show_edit_help, |el| {
-                    el.child(shortcut_row("Split segment", "S", muted))
-                        .child(shortcut_row("Set In / Out", "I / O", muted))
-                        .child(shortcut_row("Disable snap", "⌥", muted))
+                    el.child(shortcut_row(t_or("timeline.shortcuts.splitSegment", "Split segment"), "S", muted))
+                        .child(shortcut_row(t_or("timeline.shortcuts.setInOut", "Set In / Out"), "I / O", muted))
+                        .child(shortcut_row(t_or("timeline.shortcuts.disableSnap", "Disable snap"), "⌥", muted))
                 })
                 .when(show_edit_help, |el| {
-                    el.child(shortcut_row("Undo / Redo", "⌘ Z", muted))
+                    el.child(shortcut_row(t_or("timeline.shortcuts.undoRedo", "Undo / Redo"), "⌘ Z", muted))
                 }),
         )
         .width(248.0);
@@ -614,7 +615,7 @@ impl RenderOnce for VideoTimeline {
                         std::sync::Arc::new(self.id.clone()),
                         "tl-reset-tip".into(),
                     ),
-                    "Reset trim",
+                    t_or("timeline.resetTrim", "Reset trim"),
                     Button::new(ElementId::NamedChild(
                         std::sync::Arc::new(self.id.clone()),
                         "tl-reset".into(),

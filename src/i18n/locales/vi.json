@@ -318,7 +318,9 @@
         "title": "Nhật ký thay đổi",
         "description": "Những điểm mới trong mỗi phiên bản CompressO.",
         "view": "Xem nhật ký thay đổi"
-      }
+      },
+      "inPublicBy": "công khai bởi Code For Real ⚡",
+      "madeWith": "Được tạo với"
     },
     "credits": {
       "tools": {
@@ -460,7 +462,9 @@
     "yes": "Có",
     "edit": "Sửa",
     "decrease": "Giảm",
-    "increase": "Tăng"
+    "increase": "Tăng",
+    "back": "Quay lại",
+    "chooseFolder": "Chọn thư mục"
   },
   "presets": {
     "standard": "Tiêu chuẩn",
@@ -508,7 +512,8 @@
     "output": {
       "location": "Vị trí lưu",
       "followStandard": "Giống cài đặt sẵn Tiêu chuẩn"
-    }
+    },
+    "newFromContract": "Mới từ hợp đồng"
   },
   "dropZone": {
     "unsupportedType": "Loại tệp này không được hỗ trợ.",
@@ -532,7 +537,8 @@
     "storedBusy": "Đã lưu tạm. Mở ứng dụng để nén các tệp này sau tệp phương tiện hiện tại.",
     "storedIdle": "Thả thêm tệp phương tiện hoặc mở ứng dụng để bắt đầu nén.",
     "needsSaveLocation": "Hãy chọn vị trí lưu trong Cài đặt, ở <setting>Đầu ra</setting> hoặc trong một cài đặt sẵn của vùng thả, để phương tiện đã nén được lưu mà không cần hỏi.",
-    "itemsReady_one": "{{count}} item ready"
+    "itemsReady_one": "{{count}} item ready",
+    "startCompression": "Bắt đầu nén"
   },
   "queue": {
     "notSavedLarger": "Không được lưu vì lớn hơn tệp gốc.",
@@ -554,7 +560,11 @@
       "cancelled_one": "{{count}} cancelled",
       "failed_one": "{{count}} could not be compressed",
       "paused_one": "Paused, {{count}} waiting",
-      "waiting_one": "{{count}} waiting"
+      "waiting_one": "{{count}} waiting",
+      "cancelled": "{{count}} đã hủy",
+      "failed": "{{count}} thất bại",
+      "paused": "Đã tạm dừng ({{count}})",
+      "waiting": "Đang chờ ({{count}})"
     },
     "compressingName": "Đang nén {{name}}",
     "status": {
@@ -582,7 +592,9 @@
     "fromWatchedFolder": "Từ thư mục theo dõi {{name}}",
     "compressAgain": "Nén lại",
     "compressNameAgain": "Nén lại {{name}}",
-    "filesCompressed_one": "{{count}} file compressed"
+    "filesCompressed_one": "{{count}} file compressed",
+    "filesCompressed": "Đã nén {{count}}",
+    "retryUnprocessed": "Thử lại các mục chưa xử lý"
   },
   "subtitles": {
     "unknownLanguage": "Không xác định",
@@ -769,7 +781,9 @@
     "addMore": "Thêm",
     "compressed_documents": "Tài liệu đã nén",
     "label_documents": "Tài liệu",
-    "previewOutput": "Xem trước kết quả"
+    "previewOutput": "Xem trước kết quả",
+    "completed": "Đã hoàn thành",
+    "failed": "Nén thất bại"
   },
   "preview": {
     "showFailed": "Không thể hiển thị tệp.",
@@ -966,7 +980,8 @@
     "resetZoom": "Đặt lại thu phóng",
     "expand": "Mở rộng",
     "straighten": "Làm thẳng",
-    "title": "Biến đổi"
+    "title": "Biến đổi",
+    "showTransformations": "Hiển thị biến đổi"
   },
   "outputSettings": {
     "video": "Cài đặt video",
@@ -1131,7 +1146,8 @@
     "switchUnit": "Hiển thị kích thước theo {{unit}}",
     "notForSvgOrGif": "Không thể nén SVG và GIF theo kích thước. Hãy chọn định dạng khác hoặc nén theo chất lượng.",
     "notReachedImage": "Không thể làm hình ảnh nhỏ hơn nữa mà không khiến nó quá nhỏ. Kích thước mục tiêu là {{size}}.",
-    "notReachedDocument": "Không thể làm tài liệu nhỏ hơn nữa mà không khiến nó quá nhỏ. Kích thước mục tiêu là {{size}}."
+    "notReachedDocument": "Không thể làm tài liệu nhỏ hơn nữa mà không khiến nó quá nhỏ. Kích thước mục tiêu là {{size}}.",
+    "notReached": "Không đạt được kích thước mục tiêu"
   },
   "outputOptions": {
     "title": "Tùy chọn khác",
@@ -1182,7 +1198,8 @@
     "invalidCount": "Nhập ít nhất 2 clip.",
     "tooMany": "Quá nhiều clip. Mỗi clip phải dài ít nhất 1 giây.",
     "eachClip": "{{duration}} mỗi clip",
-    "batchInvalid": "Một số video không thể chia với cài đặt clip này."
+    "batchInvalid": "Một số video không thể chia với cài đặt clip này.",
+    "count": "{{count}} đoạn clip"
   },
   "contract": {
     "exportTooltip": "Xuất hợp đồng JSON",
@@ -1309,5 +1326,23 @@
     "startFromCenter": "Bắt đầu từ giữa",
     "dynamicBoundaryHint": "Kéo khung trên bản xem trước để đặt vùng hoạt động.",
     "resetBoundary": "Đặt lại vùng"
+  },
+  "timeline": {
+    "shortcuts": {
+      "title": "Phím tắt dòng thời gian",
+      "playPause": "Phát / Tạm dừng",
+      "muteUnmute": "Tắt tiếng / Bật tiếng",
+      "seek": "Nhảy −3 giây / +3 giây",
+      "splitSegment": "Chia đoạn",
+      "setInOut": "Đặt điểm vào / ra",
+      "disableSnap": "Tắt bám dính",
+      "undoRedo": "Hoàn tác / Làm lại"
+    },
+    "splitAtPlayhead": "Chia tại vị trí phát (S)",
+    "deleteSelected": "Xóa mục đã chọn",
+    "undo": "Hoàn tác (⌘Z)",
+    "redo": "Làm lại (⇧⌘Z)",
+    "resetTrim": "Đặt lại cắt",
+    "noAudioTrack": "Không có bản âm thanh"
   }
 }

@@ -318,7 +318,9 @@
         "title": "変更履歴",
         "description": "CompressO の各バージョンの新機能。",
         "view": "変更履歴を見る"
-      }
+      },
+      "inPublicBy": "Code For Real ⚡ によって公開開発",
+      "madeWith": "使用技術"
     },
     "credits": {
       "tools": {
@@ -460,7 +462,9 @@
     "yes": "はい",
     "edit": "編集",
     "decrease": "減らす",
-    "increase": "増やす"
+    "increase": "増やす",
+    "back": "戻る",
+    "chooseFolder": "フォルダを選択"
   },
   "presets": {
     "standard": "標準",
@@ -508,7 +512,8 @@
     "output": {
       "location": "保存場所",
       "followStandard": "標準プリセットと同じ"
-    }
+    },
+    "newFromContract": "コントラクトから新規作成"
   },
   "dropZone": {
     "unsupportedType": "このファイルの種類には対応していません。",
@@ -532,7 +537,8 @@
     "storedBusy": "保管しました。アプリを開くと、現在のメディアの後に圧縮されます。",
     "storedIdle": "さらにメディアをドロップするか、アプリを開いて圧縮を開始してください。",
     "needsSaveLocation": "圧縮したメディアを確認なしで保存できるよう、「設定」の「<setting>出力</setting>」またはドロップゾーンのプリセットで保存場所を選択してください。",
-    "itemsReady_one": "{{count}} item ready"
+    "itemsReady_one": "{{count}} item ready",
+    "startCompression": "圧縮を開始"
   },
   "queue": {
     "notSavedLarger": "元のファイルより大きいため保存しませんでした。",
@@ -554,7 +560,11 @@
       "cancelled_one": "{{count}} cancelled",
       "failed_one": "{{count}} could not be compressed",
       "paused_one": "Paused, {{count}} waiting",
-      "waiting_one": "{{count}} waiting"
+      "waiting_one": "{{count}} waiting",
+      "cancelled": "{{count}} 件キャンセル",
+      "failed": "{{count}} 件失敗",
+      "paused": "一時停止中（{{count}}）",
+      "waiting": "待機中（{{count}}）"
     },
     "compressingName": "{{name}} を圧縮中",
     "status": {
@@ -582,7 +592,9 @@
     "fromWatchedFolder": "監視フォルダ {{name}} から",
     "compressAgain": "もう一度圧縮",
     "compressNameAgain": "{{name}} をもう一度圧縮",
-    "filesCompressed_one": "{{count}} file compressed"
+    "filesCompressed_one": "{{count}} file compressed",
+    "filesCompressed": "{{count}} 件を圧縮",
+    "retryUnprocessed": "未処理分を再試行"
   },
   "subtitles": {
     "unknownLanguage": "不明",
@@ -769,7 +781,9 @@
     "addMore": "追加",
     "compressed_documents": "圧縮されたドキュメント",
     "label_documents": "ドキュメント",
-    "previewOutput": "出力をプレビュー"
+    "previewOutput": "出力をプレビュー",
+    "completed": "完了",
+    "failed": "圧縮に失敗しました"
   },
   "preview": {
     "showFailed": "ファイルを表示できませんでした。",
@@ -966,7 +980,8 @@
     "resetZoom": "ズームをリセット",
     "expand": "拡大",
     "straighten": "傾き補正",
-    "title": "変形"
+    "title": "変形",
+    "showTransformations": "変換を表示"
   },
   "outputSettings": {
     "video": "ビデオ設定",
@@ -1131,7 +1146,8 @@
     "switchUnit": "サイズを {{unit}} で表示",
     "notForSvgOrGif": "SVG と GIF はサイズを指定して圧縮できません。別の形式を選ぶか、画質で圧縮してください。",
     "notReachedImage": "画像を小さくしすぎずに、これ以上小さくすることはできません。目標サイズは {{size}} でした。",
-    "notReachedDocument": "ドキュメントを小さくしすぎずに、これ以上小さくすることはできません。目標サイズは {{size}} でした。"
+    "notReachedDocument": "ドキュメントを小さくしすぎずに、これ以上小さくすることはできません。目標サイズは {{size}} でした。",
+    "notReached": "目標サイズに達しませんでした"
   },
   "outputOptions": {
     "title": "その他の候補",
@@ -1182,7 +1198,8 @@
     "invalidCount": "2 つ以上のクリップを入力してください。",
     "tooMany": "クリップが多すぎます。各クリップは 1 秒以上必要です。",
     "eachClip": "各 {{duration}}",
-    "batchInvalid": "このクリップ設定では分割できない動画があります。"
+    "batchInvalid": "このクリップ設定では分割できない動画があります。",
+    "count": "{{count}} 件のクリップ"
   },
   "contract": {
     "exportTooltip": "JSON コントラクトを書き出す",
@@ -1309,5 +1326,23 @@
     "startFromCenter": "中央から開始",
     "dynamicBoundaryHint": "プレビューの枠をドラッグして表示範囲を設定します。",
     "resetBoundary": "範囲をリセット"
+  },
+  "timeline": {
+    "shortcuts": {
+      "title": "タイムラインのショートカット",
+      "playPause": "再生 / 一時停止",
+      "muteUnmute": "ミュート / ミュート解除",
+      "seek": "−3秒 / +3秒シーク",
+      "splitSegment": "セグメントを分割",
+      "setInOut": "In / Out を設定",
+      "disableSnap": "スナップを無効化",
+      "undoRedo": "元に戻す / やり直し"
+    },
+    "splitAtPlayhead": "再生位置で分割 (S)",
+    "deleteSelected": "選択項目を削除",
+    "undo": "元に戻す (⌘Z)",
+    "redo": "やり直し (⇧⌘Z)",
+    "resetTrim": "トリムをリセット",
+    "noAudioTrack": "オーディオトラックなし"
   }
 }

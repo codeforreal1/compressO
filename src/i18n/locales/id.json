@@ -318,7 +318,9 @@
         "title": "Catatan perubahan",
         "description": "Hal baru di setiap versi CompressO.",
         "view": "Lihat catatan perubahan"
-      }
+      },
+      "inPublicBy": "secara publik oleh Code For Real ⚡",
+      "madeWith": "Dibuat dengan"
     },
     "credits": {
       "tools": {
@@ -460,7 +462,9 @@
     "yes": "Ya",
     "edit": "Edit",
     "decrease": "Kurangi",
-    "increase": "Tambah"
+    "increase": "Tambah",
+    "back": "Kembali",
+    "chooseFolder": "Pilih folder"
   },
   "presets": {
     "standard": "Standar",
@@ -508,7 +512,8 @@
     "output": {
       "location": "Lokasi penyimpanan",
       "followStandard": "Sama dengan preset Standar"
-    }
+    },
+    "newFromContract": "Baru dari kontrak"
   },
   "dropZone": {
     "unsupportedType": "Jenis file ini tidak didukung.",
@@ -532,7 +537,8 @@
     "storedBusy": "Disimpan sementara. Buka aplikasi untuk mengompresinya setelah media saat ini.",
     "storedIdle": "Taruh media lainnya, atau buka aplikasi untuk memulai kompresi.",
     "needsSaveLocation": "Pilih lokasi penyimpanan di Pengaturan, di <setting>Keluaran</setting> atau di preset zona letak, agar media terkompresi dapat disimpan tanpa bertanya.",
-    "itemsReady_one": "{{count}} item ready"
+    "itemsReady_one": "{{count}} item ready",
+    "startCompression": "Mulai kompresi"
   },
   "queue": {
     "notSavedLarger": "Tidak disimpan, karena ukurannya lebih besar dari aslinya.",
@@ -554,7 +560,11 @@
       "cancelled_one": "{{count}} cancelled",
       "failed_one": "{{count}} could not be compressed",
       "paused_one": "Paused, {{count}} waiting",
-      "waiting_one": "{{count}} waiting"
+      "waiting_one": "{{count}} waiting",
+      "cancelled": "{{count}} dibatalkan",
+      "failed": "{{count}} gagal",
+      "paused": "Dijeda ({{count}})",
+      "waiting": "Menunggu ({{count}})"
     },
     "compressingName": "Mengompresi {{name}}",
     "status": {
@@ -582,7 +592,9 @@
     "fromWatchedFolder": "Dari folder yang dipantau {{name}}",
     "compressAgain": "Kompres lagi",
     "compressNameAgain": "Kompres {{name}} lagi",
-    "filesCompressed_one": "{{count}} file compressed"
+    "filesCompressed_one": "{{count}} file compressed",
+    "filesCompressed": "{{count}} terkompresi",
+    "retryUnprocessed": "Coba lagi yang belum diproses"
   },
   "subtitles": {
     "unknownLanguage": "Tidak diketahui",
@@ -769,7 +781,9 @@
     "addMore": "Tambah lagi",
     "compressed_documents": "Dokumen Terkompresi",
     "label_documents": "Dokumen",
-    "previewOutput": "Pratinjau output"
+    "previewOutput": "Pratinjau output",
+    "completed": "Selesai",
+    "failed": "Kompresi gagal"
   },
   "preview": {
     "showFailed": "File tidak dapat ditampilkan.",
@@ -966,7 +980,8 @@
     "resetZoom": "Atur Ulang Zoom",
     "expand": "Perluas",
     "straighten": "Luruskan",
-    "title": "Transformasi"
+    "title": "Transformasi",
+    "showTransformations": "Tampilkan transformasi"
   },
   "outputSettings": {
     "video": "Pengaturan Video",
@@ -1131,7 +1146,8 @@
     "switchUnit": "Tampilkan ukuran dalam {{unit}}",
     "notForSvgOrGif": "SVG dan GIF tidak dapat dikompres ke suatu ukuran. Pilih format lain, atau kompres berdasarkan kualitas.",
     "notReachedImage": "Gambar tidak dapat dibuat lebih kecil lagi tanpa menjadi terlalu kecil. Ukuran targetnya adalah {{size}}.",
-    "notReachedDocument": "Dokumen tidak dapat dibuat lebih kecil lagi tanpa menjadi terlalu kecil. Ukuran targetnya adalah {{size}}."
+    "notReachedDocument": "Dokumen tidak dapat dibuat lebih kecil lagi tanpa menjadi terlalu kecil. Ukuran targetnya adalah {{size}}.",
+    "notReached": "Tidak dapat mencapai ukuran target"
   },
   "outputOptions": {
     "title": "Opsi lainnya",
@@ -1182,7 +1198,8 @@
     "invalidCount": "Masukkan minimal 2 klip.",
     "tooMany": "Terlalu banyak klip. Setiap klip harus minimal 1 detik.",
     "eachClip": "{{duration}} per klip",
-    "batchInvalid": "Beberapa video tidak dapat dibagi dengan pengaturan klip ini."
+    "batchInvalid": "Beberapa video tidak dapat dibagi dengan pengaturan klip ini.",
+    "count": "{{count}} klip"
   },
   "contract": {
     "exportTooltip": "Ekspor kontrak JSON",
@@ -1309,5 +1326,23 @@
     "startFromCenter": "Mulai dari tengah",
     "dynamicBoundaryHint": "Seret batas pratinjau untuk mengatur area aktif.",
     "resetBoundary": "Reset batas"
+  },
+  "timeline": {
+    "shortcuts": {
+      "title": "Pintasan linimasa",
+      "playPause": "Putar / Jeda",
+      "muteUnmute": "Bisukan / Bersuara",
+      "seek": "Lompat −3 dtk / +3 dtk",
+      "splitSegment": "Bagi segmen",
+      "setInOut": "Atur Masuk / Keluar",
+      "disableSnap": "Nonaktifkan jepret",
+      "undoRedo": "Urungkan / Ulangi"
+    },
+    "splitAtPlayhead": "Bagi pada posisi putar (S)",
+    "deleteSelected": "Hapus yang dipilih",
+    "undo": "Urungkan (⌘Z)",
+    "redo": "Ulangi (⇧⌘Z)",
+    "resetTrim": "Atur ulang pangkasan",
+    "noAudioTrack": "Tidak ada trek audio"
   }
 }

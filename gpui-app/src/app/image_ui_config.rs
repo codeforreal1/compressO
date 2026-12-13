@@ -350,6 +350,8 @@ impl ImageUiConfig {
     /// Mirror the current crop into the custom dimensions only when
     /// Resolution is already enabled — cropping or clicking Expand must
     /// never turn the Resolution toggle on by itself (Tauri parity).
+    /// Enabling Resolution with an active crop syncs first (see the
+    /// toggle handler) so stale pre-crop dimensions never resurface.
     pub fn sync_dimensions_from_crop(&mut self, source: (u32, u32)) {
         if self.enable_dimensions {
             if let Some(crop) = self.crop {

@@ -20,6 +20,7 @@ use gpui_kit::{
 use super::button::{Button, ButtonColor, ButtonSize, ButtonVariant};
 use super::popover::Popover;
 use super::tokens::{rgb, rgba, ThemeTokens, DEFAULT_PRIMARY_RGB, WHITE1, ZINC_200, ZINC_700};
+use crate::i18n::t_or;
 
 fn rgb_to_hsv(r: u8, g: u8, b: u8) -> (f32, f32, f32) {
     let rf = r as f32 / 255.0;
@@ -491,7 +492,7 @@ impl RenderOnce for ColorPicker {
             .variant(ButtonVariant::Solid)
             .color(ButtonColor::Danger)
             .full_width()
-            .label("Reset");
+            .label(t_or("common.reset", "Reset"));
             if let Some(f) = cb {
                 reset = reset.on_click(move |_ev, w, cx| f(def, w, cx));
             }

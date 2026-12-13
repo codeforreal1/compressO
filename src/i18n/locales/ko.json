@@ -318,7 +318,9 @@
         "title": "변경 내역",
         "description": "CompressO 각 버전의 새로운 기능.",
         "view": "변경 내역 보기"
-      }
+      },
+      "inPublicBy": "Code For Real ⚡ 공개 개발",
+      "madeWith": "함께 제작"
     },
     "credits": {
       "tools": {
@@ -460,7 +462,9 @@
     "yes": "예",
     "edit": "편집",
     "decrease": "줄이기",
-    "increase": "늘리기"
+    "increase": "늘리기",
+    "back": "뒤로",
+    "chooseFolder": "폴더 선택"
   },
   "presets": {
     "standard": "표준",
@@ -508,7 +512,8 @@
     "output": {
       "location": "저장 위치",
       "followStandard": "표준 프리셋과 동일"
-    }
+    },
+    "newFromContract": "계약에서 새로 만들기"
   },
   "dropZone": {
     "unsupportedType": "지원되지 않는 파일 형식입니다.",
@@ -532,7 +537,8 @@
     "storedBusy": "보관했습니다. 앱을 열면 현재 미디어 다음에 압축합니다.",
     "storedIdle": "미디어를 더 드롭하거나 앱을 열어 압축을 시작하십시오.",
     "needsSaveLocation": "압축된 미디어를 묻지 않고 저장할 수 있도록 설정의 [<setting>출력</setting>] 또는 드롭 존의 프리셋에서 저장 위치를 선택하세요.",
-    "itemsReady_one": "{{count}} item ready"
+    "itemsReady_one": "{{count}} item ready",
+    "startCompression": "압축 시작"
   },
   "queue": {
     "notSavedLarger": "원본보다 크기 때문에 저장하지 않았습니다.",
@@ -554,7 +560,11 @@
       "cancelled_one": "{{count}} cancelled",
       "failed_one": "{{count}} could not be compressed",
       "paused_one": "Paused, {{count}} waiting",
-      "waiting_one": "{{count}} waiting"
+      "waiting_one": "{{count}} waiting",
+      "cancelled": "{{count}}개 취소됨",
+      "failed": "{{count}}개 실패",
+      "paused": "일시 중지됨 ({{count}})",
+      "waiting": "대기 중 ({{count}})"
     },
     "compressingName": "{{name}} 압축 중",
     "status": {
@@ -582,7 +592,9 @@
     "fromWatchedFolder": "감시 폴더 {{name}}에서",
     "compressAgain": "다시 압축",
     "compressNameAgain": "{{name}} 다시 압축",
-    "filesCompressed_one": "{{count}} file compressed"
+    "filesCompressed_one": "{{count}} file compressed",
+    "filesCompressed": "{{count}}개 압축됨",
+    "retryUnprocessed": "처리되지 않은 항목 재시도"
   },
   "subtitles": {
     "unknownLanguage": "알 수 없음",
@@ -769,7 +781,9 @@
     "addMore": "더 추가",
     "compressed_documents": "압축된 문서",
     "label_documents": "문서",
-    "previewOutput": "출력 미리보기"
+    "previewOutput": "출력 미리보기",
+    "completed": "완료",
+    "failed": "압축 실패"
   },
   "preview": {
     "showFailed": "파일을 표시할 수 없습니다.",
@@ -966,7 +980,8 @@
     "resetZoom": "확대/축소 재설정",
     "expand": "확장",
     "straighten": "수평 맞추기",
-    "title": "변형"
+    "title": "변형",
+    "showTransformations": "변환 표시"
   },
   "outputSettings": {
     "video": "비디오 설정",
@@ -1131,7 +1146,8 @@
     "switchUnit": "크기를 {{unit}}(으)로 표시",
     "notForSvgOrGif": "SVG와 GIF는 크기를 지정하여 압축할 수 없습니다. 다른 형식을 선택하거나 화질로 압축하십시오.",
     "notReachedImage": "이미지를 너무 작게 만들지 않고는 더 줄일 수 없습니다. 목표 크기는 {{size}}였습니다.",
-    "notReachedDocument": "문서를 너무 작게 만들지 않고는 더 줄일 수 없습니다. 목표 크기는 {{size}}였습니다."
+    "notReachedDocument": "문서를 너무 작게 만들지 않고는 더 줄일 수 없습니다. 목표 크기는 {{size}}였습니다.",
+    "notReached": "목표 크기에 도달할 수 없었습니다"
   },
   "outputOptions": {
     "title": "다른 옵션",
@@ -1182,7 +1198,8 @@
     "invalidCount": "클립을 2개 이상 입력하세요.",
     "tooMany": "클립이 너무 많습니다. 각 클립은 최소 1초여야 합니다.",
     "eachClip": "각 {{duration}}",
-    "batchInvalid": "이 클립 설정으로 분할할 수 없는 동영상이 있습니다."
+    "batchInvalid": "이 클립 설정으로 분할할 수 없는 동영상이 있습니다.",
+    "count": "{{count}}개 클립"
   },
   "contract": {
     "exportTooltip": "JSON 계약 내보내기",
@@ -1309,5 +1326,23 @@
     "startFromCenter": "가운데에서 시작",
     "dynamicBoundaryHint": "미리보기 테두리를 드래그해 활성 영역을 설정하세요.",
     "resetBoundary": "영역 초기화"
+  },
+  "timeline": {
+    "shortcuts": {
+      "title": "타임라인 단축키",
+      "playPause": "재생 / 일시 중지",
+      "muteUnmute": "음소거 / 음소거 해제",
+      "seek": "−3초 / +3초 탐색",
+      "splitSegment": "세그먼트 나누기",
+      "setInOut": "In / Out 설정",
+      "disableSnap": "스냅 비활성화",
+      "undoRedo": "실행 취소 / 다시 실행"
+    },
+    "splitAtPlayhead": "재생 위치에서 나누기 (S)",
+    "deleteSelected": "선택 항목 삭제",
+    "undo": "실행 취소 (⌘Z)",
+    "redo": "다시 실행 (⇧⌘Z)",
+    "resetTrim": "다듬기 초기화",
+    "noAudioTrack": "오디오 트랙 없음"
   }
 }

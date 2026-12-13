@@ -71,7 +71,7 @@ if (!skipBuild) {
   run('cargo', ['build', '--release'], { cwd: GPUI_DIR })
 }
 
-const releaseBin = path.join(GPUI_DIR, 'target', 'release', 'compresso')
+const releaseBin = path.join(GPUI_DIR, 'target', 'release', 'CompressO')
 if (!fs.existsSync(releaseBin)) {
   console.error(`Release binary not found at ${releaseBin}`)
   process.exit(1)

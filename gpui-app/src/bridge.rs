@@ -1339,27 +1339,6 @@ pub fn get_history_entries_via_bridge() -> Result<Vec<Value>, String> {
     Ok(v["entries"].as_array().cloned().unwrap_or_default())
 }
 
-/// Spawn a queue-channel bridge op (v29): parallel to the main
-/// bridge_op channel so Queue refresh/pause/clear work while a
-/// long compress op is in flight. Result arrives on
-/// `view.queue_op_rx`, polled in render alongside the main channel.
-pub fn spawn_queue_op<F>(view: &mut crate::AppView, kind: BridgeOpKind, work: F)
-where
-    F: FnOnce() -> Result<Value, String> + Send + 'static,
-{
-    if view.queue_op_rx.is_some() {
-        return;
-    }
-    let (tx, rx) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let _ = tx.send(BridgeOpResult {
-            kind,
-            outcome: work(),
-        });
-    });
-    view.queue_op_rx = Some(rx);
-}
-
 /// One-shot domain-settings read via a fresh bridge connection.
 pub fn fetch_domain_settings_via_bridge() -> Result<Value, String> {
     let path = socket_path().ok_or_else(|| "no socket path".to_string())?;
@@ -1374,62 +1353,6 @@ pub fn update_settings_via_bridge(patch: Value) -> Result<Value, String> {
     let mut client = BridgeClient::connect_at(&path)?;
     client.handshake()?;
     client.update_settings_config(patch)
-}
-
-/// Kind of a background bridge write op, for applying its result.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeOpKind {
-    QueuePause,
-    QueueClear,
-    QueueRefresh,
-    SettingsSound,
-    SettingsRead,
-    SettingsWriteAll,
-    PdfHayro,
-    CompressFile,
-    InspectFiles,
-    PresetApply,
-    CfgLoad,
-    CfgValidate,
-    ClearCache,
-    PresetCreate,
-    PresetDelete,
-    PresetDefault,
-    PresetsReload,
-    WatchAdd,
-    HistoryLoad,
-    HistoryClear,
-    PdfCompress,
-    OfficeConvert,
-    PrepPoll,
-    UpdateCheck,
-}
-
-pub struct BridgeOpResult {
-    pub kind: BridgeOpKind,
-    pub outcome: Result<Value, String>,
-}
-
-/// Spawn a blocking bridge op on a thread; result arrives on
-/// `view.bridge_op_rx` and is applied by the render poll. This is
-/// the v10 async-write path (no UI-thread blocking; at most one
-/// op in flight — concurrent calls are dropped with status text
-/// handled by the caller checking `bridge_op_rx.is_none()`).
-pub fn spawn_bridge_op<F>(view: &mut crate::AppView, kind: BridgeOpKind, work: F)
-where
-    F: FnOnce() -> Result<Value, String> + Send + 'static,
-{
-    if view.bridge_op_rx.is_some() {
-        return;
-    }
-    let (tx, rx) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let _ = tx.send(BridgeOpResult {
-            kind,
-            outcome: work(),
-        });
-    });
-    view.bridge_op_rx = Some(rx);
 }
 
 /// Result of the background startup probe, delivered over mpsc.

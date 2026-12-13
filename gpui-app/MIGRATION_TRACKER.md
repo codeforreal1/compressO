@@ -527,7 +527,7 @@ Source: `src/routes/(root)/ui/PreviewBatchMedia.tsx`, `MediaConfig.tsx`,
 ## Verification checklist (per slice)
 
 1. `cargo test` in `gpui-app/` (and `cargo check` / `cargo clippy`).
-2. Live smoke in the debug GPUI app (`gpui-app/target/debug/compresso`):
+2. Live smoke in the debug GPUI app (`gpui-app/target/debug/CompressO`):
    add several videos (+ audio/image when mixed), batch-edit a setting,
    customize one media, run a batch with pause/cancel, verify per-card
    progress + completion stats, save paths, clips outputs, history.

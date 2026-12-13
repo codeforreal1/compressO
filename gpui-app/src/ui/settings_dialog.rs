@@ -35,7 +35,7 @@ use crate::core::settings::{
     DomainSettings, SaveLocation, StoredWatchedFolder, UiPreferences, WatchedFolderPresetIds,
     DEFAULT_FILE_NAME_TEMPLATE,
 };
-use crate::i18n::{self, t_or};
+use crate::i18n::{self, t_fmt, t_or};
 
 use super::animated_label::AnimatedLabel;
 use super::animated_number::AnimatedNumber;
@@ -137,33 +137,35 @@ struct SearchIndexEntry {
     page: SettingsPageId,
 }
 
-const SEARCH_INDEX: &[SearchIndexEntry] = &[
-    SearchIndexEntry { title: "Language", keywords: "language locale i18n general", page: SettingsPageId::General },
-    SearchIndexEntry { title: "Theme", keywords: "theme dark light system appearance general", page: SettingsPageId::General },
-    SearchIndexEntry { title: "Accent Color", keywords: "accent primary color appearance general", page: SettingsPageId::General },
-    SearchIndexEntry { title: "Tinted Window", keywords: "tinted window translucent blur opacity general", page: SettingsPageId::General },
-    SearchIndexEntry { title: "Show Menu Bar Icon", keywords: "menu bar tray icon general", page: SettingsPageId::General },
-    SearchIndexEntry { title: "Open at Login", keywords: "startup login boot general", page: SettingsPageId::General },
-    SearchIndexEntry { title: "Hardware Acceleration", keywords: "gpu videotoolbox hardware performance general", page: SettingsPageId::General },
-    SearchIndexEntry { title: "CPU Thread Limit", keywords: "cpu threads cores performance general", page: SettingsPageId::General },
-    SearchIndexEntry { title: "Prevent Sleep", keywords: "sleep screen awake general", page: SettingsPageId::General },
-    SearchIndexEntry { title: "Completion Sound", keywords: "sound audio waveforms general", page: SettingsPageId::General },
-    SearchIndexEntry { title: "Log Files", keywords: "logs diagnostics troubleshooting general", page: SettingsPageId::General },
-    SearchIndexEntry { title: "Save Location", keywords: "save folder destination output", page: SettingsPageId::Output },
-    SearchIndexEntry { title: "File Name Template", keywords: "prefix suffix filename template output", page: SettingsPageId::Output },
-    SearchIndexEntry { title: "Preserve Folder Structure", keywords: "folders directory structure output", page: SettingsPageId::Output },
-    SearchIndexEntry { title: "Skip Larger Outputs", keywords: "larger skip size output", page: SettingsPageId::Output },
-    SearchIndexEntry { title: "Replace Original Files", keywords: "replace trash overwrite output", page: SettingsPageId::Output },
-    SearchIndexEntry { title: "Copy Output to Clipboard", keywords: "clipboard copy paste output", page: SettingsPageId::Output },
-    SearchIndexEntry { title: "Clear Cache", keywords: "cache storage temp delete output", page: SettingsPageId::Output },
-    SearchIndexEntry { title: "Presets", keywords: "presets standard default video image audio", page: SettingsPageId::Presets },
-    SearchIndexEntry { title: "Drop Zone", keywords: "drop zone tray auto compress queue", page: SettingsPageId::DropZone },
-    SearchIndexEntry { title: "Watched Folders", keywords: "watch folders auto monitor", page: SettingsPageId::WatchedFolders },
-    SearchIndexEntry { title: "Command Line & MCP", keywords: "cli terminal mcp ai agent compresso", page: SettingsPageId::CommandLine },
-    SearchIndexEntry { title: "Compression History", keywords: "history saved stats log", page: SettingsPageId::History },
-    SearchIndexEntry { title: "About & Updates", keywords: "about version update check", page: SettingsPageId::About },
-    SearchIndexEntry { title: "Credits & Open Source", keywords: "credits ffmpeg gifski pngquant license", page: SettingsPageId::Credits },
-];
+fn search_index() -> Vec<SearchIndexEntry> {
+    vec![
+        SearchIndexEntry { title: t_or("settings.general.appearance.language.title", "Language"), keywords: "language locale i18n general", page: SettingsPageId::General },
+        SearchIndexEntry { title: t_or("settings.general.appearance.theme.title", "Theme"), keywords: "theme dark light system appearance general", page: SettingsPageId::General },
+        SearchIndexEntry { title: t_or("settings.general.appearance.accentColor.title", "Accent Color"), keywords: "accent primary color appearance general", page: SettingsPageId::General },
+        SearchIndexEntry { title: t_or("settings.general.appearance.tintedWindow.title", "Tinted Window"), keywords: "tinted window translucent blur opacity general", page: SettingsPageId::General },
+        SearchIndexEntry { title: t_or(if cfg!(target_os = "windows") { "settings.general.tray.showIcon.title_windows" } else { "settings.general.tray.showIcon.title_macos" }, "Show Menu Bar Icon"), keywords: "menu bar tray icon general", page: SettingsPageId::General },
+        SearchIndexEntry { title: t_or("settings.general.startup.openAtLogin.title", "Open at Login"), keywords: "startup login boot general", page: SettingsPageId::General },
+        SearchIndexEntry { title: t_or("settings.general.performance.hardwareAcceleration.title", "Hardware Acceleration"), keywords: "gpu videotoolbox hardware performance general", page: SettingsPageId::General },
+        SearchIndexEntry { title: t_or("settings.general.performance.cpuThreadLimit.title", "CPU Thread Limit"), keywords: "cpu threads cores performance general", page: SettingsPageId::General },
+        SearchIndexEntry { title: t_or("settings.general.sleep.preventSleep.title", "Prevent Sleep"), keywords: "sleep screen awake general", page: SettingsPageId::General },
+        SearchIndexEntry { title: t_or("settings.general.sound.completionSound.title", "Completion Sound"), keywords: "sound audio waveforms general", page: SettingsPageId::General },
+        SearchIndexEntry { title: t_or("settings.general.troubleshooting.logFiles.title", "Log Files"), keywords: "logs diagnostics troubleshooting general", page: SettingsPageId::General },
+        SearchIndexEntry { title: t_or("settings.output.saving.location.title", "Save Location"), keywords: "save folder destination output", page: SettingsPageId::Output },
+        SearchIndexEntry { title: t_or("settings.output.saving.prefix.title", "File Name Template"), keywords: "prefix suffix filename template output", page: SettingsPageId::Output },
+        SearchIndexEntry { title: t_or("settings.output.saving.preserveFolders.title", "Preserve Folder Structure"), keywords: "folders directory structure output", page: SettingsPageId::Output },
+        SearchIndexEntry { title: t_or("settings.output.saving.skipLarger.title", "Skip Larger Outputs"), keywords: "larger skip size output", page: SettingsPageId::Output },
+        SearchIndexEntry { title: t_or("settings.output.saving.replaceOriginal.title", "Replace Original Files"), keywords: "replace trash overwrite output", page: SettingsPageId::Output },
+        SearchIndexEntry { title: t_or("settings.output.clipboard.copyOutput.title", "Copy Output to Clipboard"), keywords: "clipboard copy paste output", page: SettingsPageId::Output },
+        SearchIndexEntry { title: t_or("settings.output.storage.clearCache.title", "Clear Cache"), keywords: "cache storage temp delete output", page: SettingsPageId::Output },
+        SearchIndexEntry { title: t_or("settings.pages.presets", "Presets"), keywords: "presets standard default video image audio", page: SettingsPageId::Presets },
+        SearchIndexEntry { title: t_or("settings.pages.dropZone", "Drop Zone"), keywords: "drop zone tray auto compress queue", page: SettingsPageId::DropZone },
+        SearchIndexEntry { title: t_or("settings.pages.watchedFolders", "Watched Folders"), keywords: "watch folders auto monitor", page: SettingsPageId::WatchedFolders },
+        SearchIndexEntry { title: t_or("settings.pages.commandLine", "Command Line & MCP"), keywords: "cli terminal mcp ai agent compresso", page: SettingsPageId::CommandLine },
+        SearchIndexEntry { title: t_or("settings.pages.history", "Compression History"), keywords: "history saved stats log", page: SettingsPageId::History },
+        SearchIndexEntry { title: t_or("settings.pages.about", "About & Updates"), keywords: "about version update check", page: SettingsPageId::About },
+        SearchIndexEntry { title: t_or("settings.pages.credits", "Credits & Open Source"), keywords: "credits ffmpeg gifski pngquant license", page: SettingsPageId::Credits },
+    ]
+}
 
 /// Reactive Settings state persisted natively to `app_data_dir/{settings,ui_preferences,presets,history}.json`.
 #[derive(Clone)]
@@ -957,7 +959,8 @@ impl RenderOnce for SettingsDialog {
 
         if is_searching {
             let words: Vec<&str> = query_trimmed.split_whitespace().collect();
-            let matches: Vec<&SearchIndexEntry> = SEARCH_INDEX
+            let index = search_index();
+            let matches: Vec<&SearchIndexEntry> = index
                 .iter()
                 .filter(|e| {
                     let hay = format!("{} {}", e.title.to_ascii_lowercase(), e.keywords);
@@ -972,7 +975,7 @@ impl RenderOnce for SettingsDialog {
                         .px(px(12.0))
                         .text_size(px(13.0))
                         .text_color(muted)
-                        .child("No settings found."),
+                        .child(t_or("settings.search.noResults", "No settings found.")),
                 );
             } else {
                 for (i, entry) in matches.into_iter().enumerate() {
@@ -1919,13 +1922,13 @@ impl SettingsDialog {
                                 tokens,
                                 Button::new("set-out-choose-folder")
                                     .variant(ButtonVariant::Flat)
-                                    .label("Choose folder")
+                                    .label(t_or("common.chooseFolder", "Choose folder"))
                                     .on_click(move |_ev, _w, cx| {
                                         let rx = cx.prompt_for_paths(PathPromptOptions {
                                             files: false,
                                             directories: true,
                                             multiple: false,
-                                            prompt: Some("Choose output folder".into()),
+                                            prompt: Some(t_or("common.chooseFolder", "Choose folder").into()),
                                         });
                                         let state_ent = s_folder.clone();
                                         cx.spawn(async move |cx| {
@@ -2477,7 +2480,7 @@ impl SettingsDialog {
                                 SelectOption::new("ask", "Ask every time"),
                             ],
                         )
-                        .label("Save location")
+                        .label(t_or("presets.output.location", "Save location"))
                         .selected_value(preset.save_location())
                         .on_change(move |v, _w, cx| {
                             s_loc.update(cx, |s, cx| {
@@ -2506,7 +2509,7 @@ impl SettingsDialog {
 
         let preset_opts_for = |media_type: &str| {
             let mut opts = vec![
-                SelectOption::new("default", t_or("presets.default", "Default")),
+                SelectOption::new("default", t_or("codecs.default", "Default")),
                 SelectOption::new("standard", t_or("presets.standard", "Standard")),
             ];
             for p in &st.presets_store.presets {
@@ -2548,7 +2551,7 @@ impl SettingsDialog {
                             }),
                     ),
                     settings_row(
-                        t_or("settings.dropZone.presets.video", "Video preset"),
+                        t_or("settings.dropZone.preset.title_video", "Video preset"),
                         "Preset applied to videos dropped into the menu bar drop zone.",
                         false,
                         tokens,
@@ -2563,7 +2566,7 @@ impl SettingsDialog {
                             }),
                     ),
                     settings_row(
-                        t_or("settings.dropZone.presets.image", "Image preset"),
+                        t_or("settings.dropZone.preset.title_image", "Image preset"),
                         "Preset applied to images dropped into the menu bar drop zone.",
                         false,
                         tokens,
@@ -2578,7 +2581,7 @@ impl SettingsDialog {
                             }),
                     ),
                     settings_row(
-                        t_or("settings.dropZone.presets.audio", "Audio preset"),
+                        t_or("settings.dropZone.preset.title_audio", "Audio preset"),
                         "Preset applied to audio files dropped into the menu bar drop zone.",
                         false,
                         tokens,
@@ -2593,7 +2596,7 @@ impl SettingsDialog {
                             }),
                     ),
                     settings_row(
-                        t_or("settings.dropZone.presets.document", "Document preset"),
+                        t_or("settings.dropZone.preset.title_document", "Document preset"),
                         "Preset applied to documents dropped into the menu bar drop zone.",
                         false,
                         tokens,
@@ -2840,7 +2843,7 @@ impl SettingsDialog {
                                 ElementId::Name(format!("set-wf-vid-{wf_id}").into()),
                                 preset_opts_for("video"),
                             )
-                            .label("Videos")
+                            .label(t_or("settings.dropZone.watchedFolders.preset_video", "Videos"))
                             .selected_value(sel_vid)
                             .on_change(move |v, _w, cx| {
                                 s_vid.update(cx, |s, cx| {
@@ -2862,7 +2865,7 @@ impl SettingsDialog {
                                 ElementId::Name(format!("set-wf-img-{wf_id}").into()),
                                 preset_opts_for("image"),
                             )
-                            .label("Images")
+                            .label(t_or("settings.dropZone.watchedFolders.preset_image", "Images"))
                             .selected_value(sel_img)
                             .on_change(move |v, _w, cx| {
                                 s_img.update(cx, |s, cx| {
@@ -2884,7 +2887,7 @@ impl SettingsDialog {
                                 ElementId::Name(format!("set-wf-aud-{wf_id}").into()),
                                 preset_opts_for("audio"),
                             )
-                            .label("Audio")
+                            .label(t_or("settings.dropZone.watchedFolders.preset_audio", "Audio"))
                             .selected_value(sel_aud)
                             .on_change(move |v, _w, cx| {
                                 s_aud.update(cx, |s, cx| {
@@ -2906,7 +2909,7 @@ impl SettingsDialog {
                                 ElementId::Name(format!("set-wf-doc-{wf_id}").into()),
                                 preset_opts_for("document"),
                             )
-                            .label("Documents")
+                            .label(t_or("settings.dropZone.watchedFolders.preset_document", "Documents"))
                             .selected_value(sel_doc)
                             .on_change(move |v, _w, cx| {
                                 s_doc.update(cx, |s, cx| {
@@ -3037,12 +3040,12 @@ impl SettingsDialog {
             .flex()
             .flex_col()
             .gap(px(10.0))
-            .child(div().text_size(px(13.5)).text_color(fg).child("Usage"))
+            .child(div().text_size(px(13.5)).text_color(fg).child(t_or("settings.commandLine.terminal.usage.title", "Usage")))
             .child(
                 div()
                     .text_size(px(12.0))
                     .text_color(muted)
-                    .child("Add files or folders after the command. Media is compressed with the default presets unless a preset is chosen. To see every option, run compresso --help."),
+                    .child(t_or("settings.commandLine.terminal.usage.description", "Add files or folders after the command. Media is compressed with the default presets unless a preset is chosen. To see every option, run compresso --help.")),
             )
             .child(code_block(
                 "usage",
@@ -3054,7 +3057,7 @@ impl SettingsDialog {
                         .size(ButtonSize::Sm)
                         .variant(ButtonVariant::Light)
                         .color(ButtonColor::Primary)
-                        .label("View Examples")
+                        .label(t_or("settings.commandLine.terminal.examples.title", "View Examples"))
                         .end_content(
                             CompressoIcon::new(CompressoIconName::Caret)
                                 .size(14.0)
@@ -3082,12 +3085,12 @@ impl SettingsDialog {
             .flex()
             .flex_col()
             .gap(px(10.0))
-            .child(div().text_size(px(13.5)).text_color(fg).child("MCP server"))
+            .child(div().text_size(px(13.5)).text_color(fg).child(t_or("settings.commandLine.agents.mcp.title", "MCP server")))
             .child(
                 div()
                     .text_size(px(12.0))
                     .text_color(muted)
-                    .child("AI agents, such as Claude, can compress media with your presets. Add this server to the MCP settings of the agent."),
+                    .child(t_or("settings.commandLine.agents.mcp.description", "AI agents, such as Claude, can compress media with your presets. Add this server to the MCP settings of the agent.")),
             )
             .child(code_block(
                 "mcp",
@@ -3693,7 +3696,7 @@ impl SettingsDialog {
                                 div()
                                     .text_size(px(13.0))
                                     .text_color(muted)
-                                    .child("Compress any image/video into a tiny size."),
+                                    .child(t_or("settings.about.tagline", "Compress any image/video into a tiny size.")),
                             ),
                     ),
             )
@@ -3703,17 +3706,17 @@ impl SettingsDialog {
                 tokens,
                 vec![
                     settings_row(
-                        "Version 5.0.0",
-                        "You are on the latest version.",
+                        t_fmt("settings.about.version", "Version {{version}}", &[("version", "5.0.0")]),
+                        t_or("settings.about.upToDate", "You are on the latest version."),
                         false,
                         tokens,
                         Button::new("set-about-check")
                             .font_weight(FontWeight::NORMAL)
                             .size(ButtonSize::Sm)
                             .variant(ButtonVariant::Flat)
-                            .label("Check for updates")
+                            .label(t_or("settings.about.checkForUpdates", "Check for updates"))
                             .on_click(|_ev, _w, cx| {
-                                super::toast::info(cx, "You are on the latest version");
+                                super::toast::info(cx, t_or("settings.about.upToDate", "You are on the latest version."));
                             }),
                     ),
                     settings_row(
@@ -3728,7 +3731,7 @@ impl SettingsDialog {
                             .font_weight(FontWeight::NORMAL)
                             .size(ButtonSize::Sm)
                             .variant(ButtonVariant::Flat)
-                            .label("View changelog")
+                            .label(t_or("settings.about.changelog.view", "View changelog"))
                             .end_content(
                                 CompressoIcon::new(CompressoIconName::ExternalLink)
                                     .size(16.0)
@@ -3762,7 +3765,7 @@ impl SettingsDialog {
                     ),
                     settings_row(
                         t_or("settings.about.openSource.title", "Free and open-source"),
-                        "Licensed under AGPL-3.0",
+                        t_or("settings.about.openSource.license", "Licensed under AGPL-3.0"),
                         false,
                         tokens,
                         div()
@@ -3793,13 +3796,13 @@ impl SettingsDialog {
                         .gap(px(5.0))
                         .text_size(px(12.0))
                         .text_color(muted)
-                        .child("Made with")
+                        .child(t_or("settings.about.madeWith", "Made with"))
                         .child(
                             CompressoIcon::new(CompressoIconName::LowResHeart)
                                 .size(14.0)
                                 .color(primary),
                         )
-                        .child("in public by Code For Real ⚡")
+                        .child(t_or("settings.about.inPublicBy", "in public by Code For Real ⚡"))
                         .into_any_element(),
                 ],
             ))

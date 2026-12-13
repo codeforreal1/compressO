@@ -318,7 +318,9 @@
         "title": "Änderungsprotokoll",
         "description": "Die Neuerungen jeder Version von CompressO.",
         "view": "Änderungsprotokoll ansehen"
-      }
+      },
+      "inPublicBy": "öffentlich von Code For Real ⚡",
+      "madeWith": "Made with"
     },
     "credits": {
       "tools": {
@@ -460,7 +462,9 @@
     "yes": "Ja",
     "edit": "Bearbeiten",
     "decrease": "Verringern",
-    "increase": "Erhöhen"
+    "increase": "Erhöhen",
+    "back": "Zurück",
+    "chooseFolder": "Ordner wählen"
   },
   "presets": {
     "standard": "Standard",
@@ -508,7 +512,8 @@
     "output": {
       "location": "Speicherort",
       "followStandard": "Wie die Standard-Voreinstellung"
-    }
+    },
+    "newFromContract": "Neu aus Vertrag"
   },
   "dropZone": {
     "unsupportedType": "Dieser Dateityp wird nicht unterstützt.",
@@ -532,7 +537,8 @@
     "remove": "{{name}} entfernen",
     "storedBusy": "Gesammelt. Öffnen Sie die App, um sie nach den aktuellen Medien zu komprimieren.",
     "storedIdle": "Legen Sie weitere Medien ab oder öffnen Sie die App, um die Komprimierung zu starten.",
-    "needsSaveLocation": "Wählen Sie in den Einstellungen unter „<setting>Ausgabe</setting>“ oder in einer Voreinstellung der Ablagezone einen Speicherort, damit die komprimierten Medien ohne Nachfrage gespeichert werden können."
+    "needsSaveLocation": "Wählen Sie in den Einstellungen unter „<setting>Ausgabe</setting>“ oder in einer Voreinstellung der Ablagezone einen Speicherort, damit die komprimierten Medien ohne Nachfrage gespeichert werden können.",
+    "startCompression": "Komprimierung starten"
   },
   "queue": {
     "notSavedLarger": "Nicht gespeichert, da größer als das Original.",
@@ -554,7 +560,11 @@
       "paused_other": "Pausiert, {{count}} wartend",
       "compressing": "Komprimierung {{position}} von {{total}}",
       "waiting_one": "{{count}} wartend",
-      "waiting_other": "{{count}} wartend"
+      "waiting_other": "{{count}} wartend",
+      "cancelled": "{{count}} abgebrochen",
+      "failed": "{{count}} fehlgeschlagen",
+      "paused": "Pausiert ({{count}})",
+      "waiting": "Wartend ({{count}})"
     },
     "compressingName": "{{name}} wird komprimiert",
     "status": {
@@ -582,7 +592,9 @@
     "accessDenied": "Diese Datei darf nicht geöffnet werden. Erlauben Sie den Zugriff in den Systemeinstellungen.",
     "fromWatchedFolder": "Aus dem überwachten Ordner {{name}}",
     "compressAgain": "Erneut komprimieren",
-    "compressNameAgain": "{{name}} erneut komprimieren"
+    "compressNameAgain": "{{name}} erneut komprimieren",
+    "filesCompressed": "{{count}} komprimiert",
+    "retryUnprocessed": "Unverarbeitete erneut versuchen"
   },
   "subtitles": {
     "unknownLanguage": "Unbekannt",
@@ -769,7 +781,9 @@
     "addMore": "Hinzufügen",
     "compressed_documents": "Komprimierte Dokumente",
     "label_documents": "Dokumente",
-    "previewOutput": "Ausgabe vorschauen"
+    "previewOutput": "Ausgabe vorschauen",
+    "completed": "Abgeschlossen",
+    "failed": "Komprimierung fehlgeschlagen"
   },
   "preview": {
     "showFailed": "Die Datei konnte nicht angezeigt werden.",
@@ -966,7 +980,8 @@
     "resetZoom": "Zoom zurücksetzen",
     "expand": "Erweitern",
     "straighten": "Begradigen",
-    "title": "Transformieren"
+    "title": "Transformieren",
+    "showTransformations": "Transformationen anzeigen"
   },
   "outputSettings": {
     "video": "Videoeinstellungen",
@@ -1131,7 +1146,8 @@
     "switchUnit": "Größe in {{unit}} anzeigen",
     "notForSvgOrGif": "SVGs und GIFs können nicht auf eine Größe komprimiert werden. Wählen Sie ein anderes Format oder komprimieren Sie nach Qualität.",
     "notReachedImage": "Kleiner lässt sich das Bild nicht machen, ohne zu klein zu werden. Die Zielgröße war {{size}}.",
-    "notReachedDocument": "Kleiner lässt sich das Dokument nicht machen, ohne zu klein zu werden. Die Zielgröße war {{size}}."
+    "notReachedDocument": "Kleiner lässt sich das Dokument nicht machen, ohne zu klein zu werden. Die Zielgröße war {{size}}.",
+    "notReached": "Zielgröße konnte nicht erreicht werden"
   },
   "outputOptions": {
     "title": "Weitere Optionen",
@@ -1182,7 +1198,8 @@
     "invalidCount": "Mindestens 2 Clips eingeben.",
     "tooMany": "Zu viele Clips. Jeder Clip muss mindestens 1 Sekunde lang sein.",
     "eachClip": "je {{duration}}",
-    "batchInvalid": "Einige Videos können mit diesen Clip-Einstellungen nicht aufgeteilt werden."
+    "batchInvalid": "Einige Videos können mit diesen Clip-Einstellungen nicht aufgeteilt werden.",
+    "count": "{{count}} Clips"
   },
   "contract": {
     "exportTooltip": "JSON-Vertrag exportieren",
@@ -1309,5 +1326,23 @@
     "startFromCenter": "In der Mitte starten",
     "dynamicBoundaryHint": "Ziehe den Vorschaurahmen, um den aktiven Bereich festzulegen.",
     "resetBoundary": "Bereich zurücksetzen"
+  },
+  "timeline": {
+    "shortcuts": {
+      "title": "Tastaturkürzel der Zeitleiste",
+      "playPause": "Abspielen / Pausieren",
+      "muteUnmute": "Stumm / Ton an",
+      "seek": "−3s / +3s springen",
+      "splitSegment": "Segment teilen",
+      "setInOut": "In / Out setzen",
+      "disableSnap": "Einrasten deaktivieren",
+      "undoRedo": "Rückgängig / Wiederholen"
+    },
+    "splitAtPlayhead": "An Abspielposition teilen (S)",
+    "deleteSelected": "Ausgewähltes löschen",
+    "undo": "Rückgängig (⌘Z)",
+    "redo": "Wiederholen (⇧⌘Z)",
+    "resetTrim": "Trim zurücksetzen",
+    "noAudioTrack": "Keine Audiospur"
   }
 }

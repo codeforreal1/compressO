@@ -318,7 +318,9 @@
         "title": "更新日志",
         "description": "CompressO 每个版本的新功能。",
         "view": "查看更新日志"
-      }
+      },
+      "inPublicBy": "由 Code For Real ⚡ 公开开发",
+      "madeWith": "使用以下工具制作"
     },
     "credits": {
       "tools": {
@@ -460,7 +462,9 @@
     "yes": "是",
     "edit": "编辑",
     "decrease": "减少",
-    "increase": "增加"
+    "increase": "增加",
+    "back": "返回",
+    "chooseFolder": "选择文件夹"
   },
   "presets": {
     "standard": "标准",
@@ -508,7 +512,8 @@
     "output": {
       "location": "保存位置",
       "followStandard": "与标准预设相同"
-    }
+    },
+    "newFromContract": "从合同新建"
   },
   "dropZone": {
     "unsupportedType": "不支持此文件类型。",
@@ -532,7 +537,8 @@
     "storedBusy": "已暂存。打开应用，可在当前媒体之后压缩它们。",
     "storedIdle": "拖入更多媒体，或打开应用开始压缩。",
     "needsSaveLocation": "请在“设置”的“<setting>输出</setting>”或投放区的预设中选择保存位置，以便无需询问即可保存压缩后的媒体。",
-    "itemsReady_one": "{{count}} item ready"
+    "itemsReady_one": "{{count}} item ready",
+    "startCompression": "开始压缩"
   },
   "queue": {
     "notSavedLarger": "未保存，因为比原文件更大。",
@@ -554,7 +560,11 @@
       "cancelled_one": "{{count}} cancelled",
       "failed_one": "{{count}} could not be compressed",
       "paused_one": "Paused, {{count}} waiting",
-      "waiting_one": "{{count}} waiting"
+      "waiting_one": "{{count}} waiting",
+      "cancelled": "已取消 {{count}} 个",
+      "failed": "失败 {{count}} 个",
+      "paused": "已暂停（{{count}}）",
+      "waiting": "等待中（{{count}}）"
     },
     "compressingName": "正在压缩 {{name}}",
     "status": {
@@ -582,7 +592,9 @@
     "fromWatchedFolder": "来自监视的文件夹 {{name}}",
     "compressAgain": "再次压缩",
     "compressNameAgain": "再次压缩 {{name}}",
-    "filesCompressed_one": "{{count}} file compressed"
+    "filesCompressed_one": "{{count}} file compressed",
+    "filesCompressed": "已压缩 {{count}} 个",
+    "retryUnprocessed": "重试未处理项"
   },
   "subtitles": {
     "unknownLanguage": "未知",
@@ -769,7 +781,9 @@
     "addMore": "添加更多",
     "compressed_documents": "已压缩的文档",
     "label_documents": "文档",
-    "previewOutput": "预览输出"
+    "previewOutput": "预览输出",
+    "completed": "已完成",
+    "failed": "压缩失败"
   },
   "preview": {
     "showFailed": "无法显示该文件。",
@@ -966,7 +980,8 @@
     "resetZoom": "重置缩放",
     "expand": "展开",
     "straighten": "拉直",
-    "title": "变换"
+    "title": "变换",
+    "showTransformations": "显示变换"
   },
   "outputSettings": {
     "video": "视频设置",
@@ -1131,7 +1146,8 @@
     "switchUnit": "以 {{unit}} 显示大小",
     "notForSvgOrGif": "SVG 和 GIF 无法按大小压缩。请选择其他格式，或按质量压缩。",
     "notReachedImage": "图片已无法在不变得过小的情况下进一步缩小。目标大小为 {{size}}。",
-    "notReachedDocument": "文档已无法在不变得过小的情况下进一步缩小。目标大小为 {{size}}。"
+    "notReachedDocument": "文档已无法在不变得过小的情况下进一步缩小。目标大小为 {{size}}。",
+    "notReached": "无法达到目标大小"
   },
   "outputOptions": {
     "title": "其他选项",
@@ -1182,7 +1198,8 @@
     "invalidCount": "请至少输入 2 个片段。",
     "tooMany": "片段过多。每个片段至少需要 1 秒。",
     "eachClip": "每个 {{duration}}",
-    "batchInvalid": "部分视频无法使用此片段设置进行分割。"
+    "batchInvalid": "部分视频无法使用此片段设置进行分割。",
+    "count": "{{count}} 个片段"
   },
   "contract": {
     "exportTooltip": "导出 JSON 契约",
@@ -1309,5 +1326,23 @@
     "startFromCenter": "从中心开始",
     "dynamicBoundaryHint": "拖动预览边框即可设置水印活动区域。",
     "resetBoundary": "重置区域"
+  },
+  "timeline": {
+    "shortcuts": {
+      "title": "时间轴快捷键",
+      "playPause": "播放 / 暂停",
+      "muteUnmute": "静音 / 取消静音",
+      "seek": "快退 -3 秒 / 快进 +3 秒",
+      "splitSegment": "分割片段",
+      "setInOut": "设置入点 / 出点",
+      "disableSnap": "禁用磁吸",
+      "undoRedo": "撤销 / 重做"
+    },
+    "splitAtPlayhead": "在播放头处分割 (S)",
+    "deleteSelected": "删除所选",
+    "undo": "撤销 (⌘Z)",
+    "redo": "重做 (⇧⌘Z)",
+    "resetTrim": "重置裁剪",
+    "noAudioTrack": "无音轨"
   }
 }

@@ -643,7 +643,7 @@ impl CompressoApp {
                     .child(
                         Tooltip::new(
                             "vid-reveal-tip",
-                            "Reveal in File Manager",
+                            t_or("common.showInFileManager", "Show in File Explorer"),
                             Button::new("vid-reveal-btn")
                                 .variant(ButtonVariant::Light)
                                 .icon_only()
@@ -662,7 +662,7 @@ impl CompressoApp {
                     .child(
                         Tooltip::new(
                             "vid-full-info-tip",
-                            "View Full Info",
+                            t_or("preview.viewFullInfo", "View Full Info"),
                             Button::new("vid-full-info-btn")
                                 .variant(ButtonVariant::Light)
                                 .icon_only()
@@ -1656,7 +1656,7 @@ impl CompressoApp {
                         div()
                             .text_size(px(11.0))
                             .text_color(muted)
-                            .child("Show transformations"),
+                            .child(t_or("transform.showTransformations", "Show transformations")),
                     ),
             );
         }
@@ -2939,7 +2939,7 @@ impl CompressoApp {
             .gap(px(10.0))
             .child(
                 Slider::new("vid-quality-slider")
-                    .label("Quality")
+                    .label(t_or("quality.title", "Quality"))
                     .min(1.0)
                     .max(100.0)
                     .step(1.0)
@@ -2965,9 +2965,9 @@ impl CompressoApp {
                     .justify_between()
                     .text_size(px(11.0))
                     .text_color(muted)
-                    .child("Low")
-                    .child("Medium")
-                    .child("High"),
+                    .child(t_or("svg.levels.low", "Low"))
+                    .child(t_or("svg.levels.medium", "Medium"))
+                    .child(t_or("svg.levels.high", "High")),
             );
         let qst_meas = qual_state.clone();
         let app_meas = cx.entity();
@@ -3029,7 +3029,7 @@ impl CompressoApp {
                         div()
                             .text_size(px(13.0))
                             .text_color(fg)
-                            .child("Lossless Compression"),
+                            .child(t_or("quality.lossless", "Lossless Compression")),
                     ),
             )
             .child(
@@ -3919,6 +3919,14 @@ impl CompressoApp {
             move |v, _w, cx| {
                 a_r1.update(cx, |this, cx| {
                     this.video_config.enable_dimensions = v;
+                    if v {
+                        // Enabling Resolution with an active crop shows the
+                        // crop size, not stale pre-crop dimensions (Tauri
+                        // Dimensions follows the crop).
+                        if let Some(src) = this.source_dims() {
+                            this.video_config.sync_dimensions_from_crop(src);
+                        }
+                    }
                     cx.notify();
                 });
             },
@@ -4822,6 +4830,9 @@ impl CompressoApp {
                     .justify_center()
                     .child(
                         div()
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .text_center()
                             .text_size(px(12.0))
                             .text_color(muted)
                             .child(t_or(
@@ -6172,7 +6183,7 @@ impl CompressoApp {
             .variant(ButtonVariant::Solid)
             .color(ButtonColor::Primary)
             .full_width()
-            .label("Process")
+            .label(t_or("compression.process", "Process"))
             .on_click(cx.listener(|this, _ev, _w, cx| {
                 if matches!(
                     this.active_single_media().map(|m| m.kind),
@@ -6699,7 +6710,7 @@ impl CompressoApp {
                         div()
                             .text_size(px(12.5))
                             .text_color(fg)
-                            .child(t_or("presets.name", "Preset name")),
+                            .child(t_or("presets.save.name", "Preset name")),
                     )
                     .child(TextInput::new("vid-save-preset-input", name_input.clone()))
                     .child(
