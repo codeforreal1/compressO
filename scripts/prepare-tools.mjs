@@ -26,6 +26,31 @@ const extension = isWindows ? '.exe' : ''
 const destination = path.join(root, 'src-tauri/tool-bundle')
 const sha256 = (file) =>
   createHash('sha256').update(fs.readFileSync(file)).digest('hex')
+// vtracer is built from the pinned crates.io source (gpui-app's Cargo.lock
+// pins vtracer 0.6.5) rather than a pinned prebuilt, so it runs as a
+// killable sidecar like every other tool (cancel + memory isolation).
+const vtracerTargetDir = path.join(root, 'src-tauri/target/tool-archive-vtracer')
+run(
+  'cargo',
+  [
+    'build',
+    '--release',
+    '--locked',
+    '--target',
+    target,
+    '-p',
+    'vtracer',
+    '--manifest-path',
+    path.join(root, 'gpui-app/Cargo.toml'),
+    '--target-dir',
+    vtracerTargetDir,
+  ],
+  { stdio: 'inherit' },
+)
+const vtracerSource = [
+  path.join(vtracerTargetDir, target, 'release', `vtracer${extension}`),
+  path.join(root, 'gpui-app/target', target, 'release', `vtracer${extension}`),
+].find((candidate) => fs.existsSync(candidate))
 const sources = [
   ...[...names, ...imageTools].map((name) => ({
     name: `compresso_${name}${extension}`,
@@ -39,6 +64,7 @@ const sources = [
     name: file,
     source: path.join(imageCodecs.directory, file),
   })),
+  { name: `compresso_vtracer${extension}`, source: vtracerSource },
 ]
 for (const { source } of sources) {
   if (!fs.existsSync(source))

@@ -766,11 +766,15 @@ impl ImageCompressor {
             match original_extension.as_str() {
                 "png" | "jpg" | "jpeg" | "webp" | "bmp" | "tiff" | "tif" | "avif" => {
                     if convert_to_ext.eq("svg") {
-                        let svg_result = self.convert_raster_to_svg_img(
-                            compression_output_path.to_str().unwrap(),
-                            output_path.to_str().unwrap(),
-                            svg_config.clone(),
-                        );
+                        let svg_result = self
+                            .convert_raster_to_svg_img(
+                                compression_output_path.to_str().unwrap(),
+                                output_path.to_str().unwrap(),
+                                svg_config.clone(),
+                                image_id,
+                                batch_id.as_str(),
+                            )
+                            .await;
 
                         // If above conversion fails, retry with png
                         if svg_result.is_err() && original_extension != "png" {
@@ -791,11 +795,15 @@ impl ImageCompressor {
                                 .await
                             {
                                 Ok(_) => {
-                                    let retry_result = self.convert_raster_to_svg_img(
-                                        &temp_png_path,
-                                        output_path.to_str().unwrap(),
-                                        svg_config.clone(),
-                                    );
+                                    let retry_result = self
+                                        .convert_raster_to_svg_img(
+                                            &temp_png_path,
+                                            output_path.to_str().unwrap(),
+                                            svg_config.clone(),
+                                            image_id,
+                                            batch_id.as_str(),
+                                        )
+                                        .await;
 
                                     let _ = fs::remove_file(&temp_png_path);
 
@@ -2260,8 +2268,7 @@ impl ImageCompressor {
         Ok(())
     }
 
-    pub fn convert_raster_to_svg_img(
-        &self,
+    fn convert_raster_to_svg_sync(
         input_path: &str,
         output_path: &str,
         svg_config: Option<SvgConfig>,
@@ -2291,6 +2298,89 @@ impl ImageCompressor {
         .map_err(|err| err.to_string())?;
 
         Ok(())
+    }
+
+    /// Convert raster → SVG via the bundled vtracer sidecar so cancel can
+    /// kill it through media_process (the in-process library call cannot
+    /// be interrupted and blocked the executor for the whole trace).
+    /// Falls back to the in-process library on a blocking thread when the
+    /// sidecar is missing (stale tool bundle).
+    async fn convert_raster_to_svg_img(
+        &self,
+        input_path: &str,
+        output_path: &str,
+        svg_config: Option<SvgConfig>,
+        image_id: &str,
+        batch_id: &str,
+    ) -> Result<(), String> {
+        if let Ok(mut cmd) = self.tool_command("vtracer") {
+            let config = svg_config.clone().unwrap_or_default();
+            // The vtracer CLI panics on out-of-range values; clamp to its
+            // accepted ranges (the library path accepted wider values).
+            cmd.args([
+                "-i",
+                input_path,
+                "-o",
+                output_path,
+                "--preset",
+                if config.is_bw.unwrap_or(false) {
+                    "bw"
+                } else {
+                    "poster"
+                },
+                "--filter_speckle",
+                &config.filter_speckle.unwrap_or(4).clamp(0, 16).to_string(),
+                "--color_precision",
+                &config.color_precision.unwrap_or(6).clamp(1, 8).to_string(),
+                "--gradient_step",
+                &config
+                    .layer_difference
+                    .unwrap_or(16)
+                    .clamp(0, 255)
+                    .to_string(),
+                "--corner_threshold",
+                &config
+                    .corner_threshold
+                    .unwrap_or(60)
+                    .clamp(0, 180)
+                    .to_string(),
+                "--segment_length",
+                &config
+                    .length_threshold
+                    .unwrap_or(4.0)
+                    .clamp(3.5, 10.0)
+                    .to_string(),
+                "--splice_threshold",
+                &config.splice_threshold.unwrap_or(45).clamp(0, 180).to_string(),
+            ]);
+            let cancel_callback = Arc::new(|| {
+                log::info!("CANCELLED VTRACER");
+            });
+            let executor = self
+                .executor_builder()
+                .owner_window_opt(self.owner_window.as_deref())
+                .command(cmd)
+                .with_cancel_support(
+                    vec![image_id.to_string(), batch_id.to_string()],
+                    Some(cancel_callback),
+                )
+                .build()?;
+            let result = executor.spawn_and_wait().await?;
+            if !result.success() {
+                return Err(format!(
+                    "vtracer failed to convert image to SVG (exit {})",
+                    result.code()
+                ));
+            }
+            return Ok(());
+        }
+        let input = input_path.to_string();
+        let output = output_path.to_string();
+        tokio::task::spawn_blocking(move || {
+            Self::convert_raster_to_svg_sync(&input, &output, svg_config)
+        })
+        .await
+        .map_err(|e| e.to_string())?
     }
 
     pub fn convert_svg_to_raster_img(

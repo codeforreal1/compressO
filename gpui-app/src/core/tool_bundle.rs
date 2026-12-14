@@ -516,6 +516,7 @@ fn map_tool(tool: &str) -> Result<BundledTool, String> {
         "jxlinfo" | "compresso_jxlinfo" => Ok(BundledTool::Jxlinfo),
         "heif-enc" | "compresso_heif-enc" => Ok(BundledTool::HeifEnc),
         "heif-dec" | "compresso_heif-dec" => Ok(BundledTool::HeifDec),
+        "vtracer" | "compresso_vtracer" => Ok(BundledTool::Vtracer),
         other => Err(format!("Unknown bundled tool: {other}")),
     }
 }

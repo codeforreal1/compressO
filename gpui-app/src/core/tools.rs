@@ -25,6 +25,7 @@ pub enum BundledTool {
     Jxlinfo,
     HeifEnc,
     HeifDec,
+    Vtracer,
 }
 
 impl BundledTool {
@@ -40,6 +41,7 @@ impl BundledTool {
             Self::Jxlinfo => "compresso_jxlinfo",
             Self::HeifEnc => "compresso_heif-enc",
             Self::HeifDec => "compresso_heif-dec",
+            Self::Vtracer => "compresso_vtracer",
         }
     }
 }
