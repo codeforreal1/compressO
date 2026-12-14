@@ -285,6 +285,11 @@ pub struct CompressoApp {
     /// canvas measurer during paint; drives the player box size so the
     /// video fills the available space (like the Tauri preview).
     pub preview_area_cell: Rc<Cell<(f32, f32)>>,
+    /// Display-tied static preview decode cap (long side, px), derived
+    /// from the measured pane physical size each render and read at
+    /// engine creation. Fixed per engine: resizes/monitor moves never
+    /// respawn the stream — the GPU resamples the texture instead.
+    pub preview_cap_cell: Rc<Cell<u32>>,
     /// ⌘/Ctrl currently held (drives the ⌘⇧↵ hint on Process/Cancel).
     pub command_held: bool,
     /// Media Info modal (ⓘ button) state: selected tab, lazily fetched
@@ -555,6 +560,7 @@ impl CompressoApp {
             show_full_info: false,
             info_path: None,
             preview_area_cell: Rc::new(Cell::new((0.0, 0.0))),
+            preview_cap_cell: Rc::new(Cell::new(1920)),
             command_held: false,
             info_tab: "container".into(),
             info_container: None,
@@ -847,6 +853,24 @@ impl CompressoApp {
         }
     }
 
+    /// Display-tied cap from a pane's physical long side: 1.5× headroom
+    /// for later resizes/monitor moves, clamped to [1280, 1600]. The 1600
+    /// ceiling is what makes this useful on large panes (e.g. external
+    /// 1440p/4K-scaled): a 1600px texture GPU-upscaled ≤1.2× into the
+    /// pane is visually indistinguishable from 1920 for preview, at
+    /// ~30% fewer pixels through scale/convert/pipe/upload.
+    fn cap_from_physical(physical_long_side: f32) -> u32 {
+        (((physical_long_side * 1.5).round() as u32).clamp(1280, 1600)) & !1
+    }
+
+    /// Current display-tied preview decode cap (see `preview_cap_cell`).
+    fn preview_cap_long_side(&self) -> u32 {
+        match self.preview_cap_cell.get() {
+            0 => 1920,
+            c => c,
+        }
+    }
+
     /// Open a specific finished clip in the read-only video player.
     pub fn preview_clip(&mut self, clip_idx: usize, cx: &mut Context<Self>) {
         let Some(clip) = self
@@ -874,7 +898,15 @@ impl CompressoApp {
             prev.stop();
         }
         let info_p = path.clone();
-        let engine = VideoPlayerEngine::new(path, w, h, dur, fps, has_audio);
+        let engine = VideoPlayerEngine::new(
+            path,
+            w,
+            h,
+            dur,
+            fps,
+            has_audio,
+            self.preview_cap_long_side(),
+        );
         self.video_player = Some(engine);
         self.previewing_clip_index = Some(clip_idx);
         // Header folder/info targets describe this clip while previewing.
@@ -3907,6 +3939,7 @@ impl CompressoApp {
                                                     out_dur,
                                                     p.fps.unwrap_or(30.0),
                                                     p.audio_codec.is_some(),
+                                                    app.preview_cap_long_side(),
                                                 )
                                             });
                                             // Reset the timeline & waveform cleanly to the finished
@@ -4515,6 +4548,7 @@ impl CompressoApp {
                             dur,
                             first.fps.unwrap_or(30.0),
                             first.audio_codec.is_some(),
+                            app.preview_cap_long_side(),
                         );
                         app.source_player = Some(engine.clone());
                         app.video_player = Some(engine);
@@ -4976,6 +5010,18 @@ impl Focusable for CompressoApp {
 
 impl Render for CompressoApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Seed the display-tied preview decode cap from the viewport
+        // estimate (same chrome subtraction as the video screen's
+        // pre-measurer fallback) so engines created by an import before
+        // the first video-screen render still get a tied cap. The video
+        // screen refines this with the measured pane box every render.
+        {
+            let vw = f32::from(window.viewport_size().width);
+            let est_physical_long =
+                (vw - 466.0).max(200.0) * window.scale_factor().max(0.5);
+            self.preview_cap_cell
+                .set(Self::cap_from_physical(est_physical_long));
+        }
         // Drain forwarded launches from later instances.
         let forwarded: Vec<(Vec<String>, bool)> = match &self.single_rx {
             Some(rx) => {

@@ -27,6 +27,176 @@ const MAX_PREVIEW_FPS: f64 = 30.0;
 const AUDIO_SAMPLE_RATE: u32 = 48_000;
 const AUDIO_CHANNELS: usize = 2;
 
+// ---------------------------------------------------------------------------
+// NV12 + CVPixelBuffer surface path (macOS default; env overrides for A/B):
+// FFmpeg outputs NV12 instead of BGRA; frames are copied into IOSurface-backed
+// CVPixelBuffers and painted with gpui-fast's `surface()` element (GPU-side
+// YUV conversion/scaling, no sprite-atlas upload, reused read buffer).
+// `COMPRESSO_NV12_SPIKE` semantics:
+//   unset or =2 → NV12 + VideoToolbox stream decode (default)
+//   =1          → NV12 + software decode
+//   =0          → legacy BGRA pipe (pre-spike behavior)
+// The BGRA latest-frame slot stays empty in NV12 mode; its consumers
+// (transform canvas stills, watermark math) do not depend on live BGRA
+// frames. Measured on the 4K AV1 test file (15s CPU-time deltas, cap=1600):
+// software BGRA ~91% total vs NV12+VT ~72% (child decode 85%→54%).
+// ---------------------------------------------------------------------------
+
+fn nv12_spike_enabled() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        use std::sync::OnceLock;
+        static ENABLED: OnceLock<bool> = OnceLock::new();
+        *ENABLED.get_or_init(|| {
+            std::env::var_os("COMPRESSO_NV12_SPIKE").map_or(true, |v| v != "0")
+        })
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        false
+    }
+}
+
+/// Force VideoToolbox hardware decode in FFmpeg (`-hwaccel videotoolbox`
+/// instead of `auto`) for the playback stream, with a one-shot software
+/// respawn fallback when VT yields no frames (unsupported codec on this
+/// machine). Seeks always decode in software (see seek worker). Default
+/// on macOS; `COMPRESSO_NV12_SPIKE=0` or `=1` disables it.
+fn nv12_hw_vt_enabled() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        std::env::var_os("COMPRESSO_NV12_SPIKE").map_or(true, |v| v != "0" && v != "1")
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        false
+    }
+}
+
+fn frame_buffer_bytes(w: u32, h: u32, nv12: bool) -> usize {
+    let px = w as usize * h as usize;
+    if nv12 { px * 3 / 2 } else { px * 4 }
+}
+
+/// Latest NV12 frame as an IOSurface-backed `CVPixelBuffer` (macOS).
+#[cfg(target_os = "macos")]
+#[derive(Clone)]
+pub struct Nv12Frame {
+    pub buffer: objc2_core_foundation::CFRetained<objc2_core_video::CVPixelBuffer>,
+    pub timestamp_secs: f64,
+    pub seq: u64,
+}
+
+// CVPixelBuffers are thread-safe reference-counted CF objects.
+#[cfg(target_os = "macos")]
+unsafe impl Send for Nv12Frame {}
+#[cfg(target_os = "macos")]
+unsafe impl Sync for Nv12Frame {}
+
+#[cfg(target_os = "macos")]
+struct SharedPixelBufferAttrs(
+    objc2_core_foundation::CFRetained<
+        objc2_core_foundation::CFDictionary<
+            objc2_core_foundation::CFString,
+            objc2_core_foundation::CFType,
+        >,
+    >,
+);
+// CF dictionaries are thread-safe reference-counted objects.
+#[cfg(target_os = "macos")]
+unsafe impl Sync for SharedPixelBufferAttrs {}
+#[cfg(target_os = "macos")]
+unsafe impl Send for SharedPixelBufferAttrs {}
+
+#[cfg(target_os = "macos")]
+fn nv12_pixel_buffer_attrs() -> &'static objc2_core_foundation::CFDictionary {
+    use objc2_core_foundation::{CFDictionary, CFRetained, CFType, Type};
+    use std::sync::OnceLock;
+    static ATTRS: OnceLock<SharedPixelBufferAttrs> = OnceLock::new();
+    let shared = ATTRS.get_or_init(|| {
+        let empty_dict: CFRetained<CFDictionary<objc2_core_foundation::CFString, CFType>> =
+            CFDictionary::empty();
+        let ios_props: CFRetained<CFType> = unsafe { CFRetained::cast_unchecked(empty_dict) };
+        let metal_true: CFRetained<CFType> = unsafe {
+            CFRetained::cast_unchecked(
+                objc2_core_foundation::kCFBooleanTrue
+                    .expect("kCFBooleanTrue must exist on macOS")
+                    .retain(),
+            )
+        };
+        // SAFETY: these are immutable CFString constants.
+        let metal_key = unsafe { objc2_core_video::kCVPixelBufferMetalCompatibilityKey };
+        let ios_key = unsafe { objc2_core_video::kCVPixelBufferIOSurfacePropertiesKey };
+        SharedPixelBufferAttrs(CFDictionary::from_slices(
+            &[metal_key, ios_key],
+            &[&*metal_true, &*ios_props],
+        ))
+    });
+    shared.0.as_opaque()
+}
+
+#[cfg(target_os = "macos")]
+fn make_nv12_pixel_buffer(
+    data: &[u8],
+    w: u32,
+    h: u32,
+) -> Option<objc2_core_foundation::CFRetained<objc2_core_video::CVPixelBuffer>> {
+    use objc2_core_foundation::CFRetained;
+    use objc2_core_video::{
+        CVPixelBuffer, CVPixelBufferCreate, CVPixelBufferGetBaseAddressOfPlane,
+        CVPixelBufferGetBytesPerRowOfPlane, CVPixelBufferLockBaseAddress,
+        CVPixelBufferLockFlags, CVPixelBufferUnlockBaseAddress,
+        kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
+    };
+    use std::ptr::NonNull;
+
+    let y_size = w as usize * h as usize;
+    if data.len() < y_size * 3 / 2 {
+        return None;
+    }
+    let mut out: *mut CVPixelBuffer = std::ptr::null_mut();
+    let rc = unsafe {
+        CVPixelBufferCreate(
+            None,
+            w as usize,
+            h as usize,
+            kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
+            Some(nv12_pixel_buffer_attrs()),
+            NonNull::new(&mut out)?,
+        )
+    };
+    if rc != 0 || out.is_null() {
+        return None;
+    }
+    let pb = unsafe { CFRetained::from_raw(NonNull::new(out)?) };
+    let lock_rc = unsafe { CVPixelBufferLockBaseAddress(&pb, CVPixelBufferLockFlags(0)) };
+    if lock_rc != 0 {
+        return None;
+    }
+    // Plane 0 (Y): rows of `w` bytes from `data[0..y_size]`.
+    // Plane 1 (UV interleaved): rows of `w` bytes from `data[y_size..]`.
+    for plane in 0..2usize {
+        let base = unsafe { CVPixelBufferGetBaseAddressOfPlane(&pb, plane) };
+        if base.is_null() {
+            continue;
+        }
+        let stride = unsafe { CVPixelBufferGetBytesPerRowOfPlane(&pb, plane) };
+        let rows = if plane == 0 { h as usize } else { h as usize / 2 };
+        let src_off = if plane == 0 { 0 } else { y_size };
+        for row in 0..rows {
+            unsafe {
+                std::ptr::copy_nonoverlapping(
+                    data.as_ptr().add(src_off + row * w as usize),
+                    base.cast::<u8>().add(row * stride),
+                    w as usize,
+                );
+            }
+        }
+    }
+    unsafe { CVPixelBufferUnlockBaseAddress(&pb, CVPixelBufferLockFlags(0)) };
+    Some(pb)
+}
+
 /// Latest decoded frame ready for zero-copy GPUI `img(frame.image.clone())` rendering.
 #[derive(Clone)]
 pub struct VideoFrame {
@@ -101,8 +271,19 @@ struct SharedPlayer {
     /// the media has no audio, playback isn't running, or `run_audio_stream`
     /// has finished draining its channel and CoreAudio buffer).
     audio_done: AtomicBool,
+    /// A/V sync gate: set once the current generation's first video frame
+    /// is stored. The audio thread waits for it (bounded) before starting
+    /// the cpal stream, so audio cannot lead video by the first-frame
+    /// decode latency (notably ~100-300ms with VideoToolbox).
+    video_ready: AtomicBool,
     frame_seq: AtomicU64,
     latest_frame: Mutex<Option<VideoFrame>>,
+    /// NV12 path (macOS default): stream NV12 + CVPixelBuffer surfaces instead of BGRA.
+    nv12: bool,
+    /// Force VideoToolbox hardware decode for the stream.
+    hw_vt: bool,
+    #[cfg(target_os = "macos")]
+    latest_nv12: Mutex<Option<Nv12Frame>>,
     playback_clock: Mutex<(f64, Option<Instant>)>,
     children: Mutex<ActiveChildren>,
     pending_seek: Mutex<Option<f64>>,
@@ -159,6 +340,30 @@ impl SharedPlayer {
         }
     }
 
+    /// NV12 store: copy planes into a CVPixelBuffer and publish it.
+    /// Borrows the read buffer so the stream loop can reuse one allocation.
+    fn store_frame_nv12(&self, nv12: &[u8], w: u32, h: u32, timestamp_secs: f64) {
+        #[cfg(target_os = "macos")]
+        {
+            let Some(buffer) = make_nv12_pixel_buffer(nv12, w, h) else {
+                log::warn!("[video-player] NV12 CVPixelBuffer creation failed for {w}x{h}");
+                return;
+            };
+            let seq = self.frame_seq.fetch_add(1, Ordering::SeqCst) + 1;
+            if let Ok(mut slot) = self.latest_nv12.lock() {
+                *slot = Some(Nv12Frame {
+                    buffer,
+                    timestamp_secs,
+                    seq,
+                });
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = (nv12, w, h, timestamp_secs);
+        }
+    }
+
     fn kill_children(&self) {
         if let Ok(mut ch) = self.children.lock() {
             ch.kill_all();
@@ -181,12 +386,22 @@ impl VideoPlayerEngine {
         duration_secs: f64,
         src_fps: f64,
         has_audio: bool,
+        // Display-tied static cap (caller's measured pane physical size,
+        // clamped here to [320, MAX_PREVIEW_LONG_SIDE]; 0 = full cap).
+        // Fixed for the engine's lifetime — window resizes and monitor
+        // moves never respawn the stream, the GPU resamples the texture.
+        max_long_side: u32,
     ) -> Self {
-        let (preview_w, preview_h) = compute_preview_dimensions(src_w, src_h, MAX_PREVIEW_LONG_SIDE);
+        let cap = if max_long_side == 0 {
+            MAX_PREVIEW_LONG_SIDE
+        } else {
+            max_long_side.clamp(320, MAX_PREVIEW_LONG_SIDE)
+        };
+        let (preview_w, preview_h) = compute_preview_dimensions(src_w, src_h, cap);
         let preview_fps = src_fps.clamp(1.0, MAX_PREVIEW_FPS);
         let duration_secs = duration_secs.max(0.1);
         log::info!(
-            "[video-player] Initialized for {} ({}x{} -> preview {}x{} @ {:.1}fps, duration={:.2}s, audio={})",
+            "[video-player] Initialized for {} ({}x{} -> preview {}x{} @ {:.1}fps, duration={:.2}s, audio={}, nv12={}, hw_vt={}, cap={})",
             path.display(),
             src_w,
             src_h,
@@ -194,7 +409,10 @@ impl VideoPlayerEngine {
             preview_h,
             preview_fps,
             duration_secs,
-            has_audio
+            has_audio,
+            nv12_spike_enabled(),
+            nv12_hw_vt_enabled(),
+            cap
         );
         let engine = Self {
             shared: Arc::new(SharedPlayer {
@@ -209,8 +427,13 @@ impl VideoPlayerEngine {
                 is_playing: AtomicBool::new(false),
                 is_muted: AtomicBool::new(false),
                 audio_done: AtomicBool::new(true),
+                video_ready: AtomicBool::new(false),
                 frame_seq: AtomicU64::new(0),
                 latest_frame: Mutex::new(None),
+                nv12: nv12_spike_enabled(),
+                hw_vt: nv12_hw_vt_enabled(),
+                #[cfg(target_os = "macos")]
+                latest_nv12: Mutex::new(None),
                 playback_clock: Mutex::new((0.0, None)),
                 children: Mutex::new(ActiveChildren {
                     video: None,
@@ -252,8 +475,13 @@ impl VideoPlayerEngine {
                 is_playing: AtomicBool::new(false),
                 is_muted: AtomicBool::new(false),
                 audio_done: AtomicBool::new(true),
+                video_ready: AtomicBool::new(false),
                 frame_seq: AtomicU64::new(0),
                 latest_frame: Mutex::new(None),
+                nv12: false,
+                hw_vt: false,
+                #[cfg(target_os = "macos")]
+                latest_nv12: Mutex::new(None),
                 playback_clock: Mutex::new((0.0, None)),
                 children: Mutex::new(ActiveChildren {
                     video: None,
@@ -344,6 +572,17 @@ impl VideoPlayerEngine {
         self.shared.latest_frame.lock().ok().and_then(|g| g.clone())
     }
 
+    /// Whether this engine streams NV12/CVPixelBuffer surfaces.
+    pub fn nv12_enabled(&self) -> bool {
+        self.shared.nv12
+    }
+
+    /// Latest CVPixelBuffer surface frame (macOS only).
+    #[cfg(target_os = "macos")]
+    pub fn latest_nv12_frame(&self) -> Option<Nv12Frame> {
+        self.shared.latest_nv12.lock().ok().and_then(|g| g.clone())
+    }
+
     /// Take the last cached frame so the caller can drop its GPU texture via `cx.drop_image`.
     pub fn take_latest_frame(&self) -> Option<Arc<RenderImage>> {
         self.shared
@@ -370,6 +609,11 @@ impl VideoPlayerEngine {
         self.shared
             .audio_done
             .store(!self.shared.has_audio, Ordering::SeqCst);
+        // Re-arm the A/V sync gate for this generation (audio-only engines
+        // have no video thread, so they start ready).
+        self.shared
+            .video_ready
+            .store(self.shared.audio_only, Ordering::SeqCst);
         // Hold clock at `start` until frame 0 lands so the opening frames don't burst/skip
         // (audio-only: run the wall clock immediately, nobody sets it per frame)
         self.shared.set_clock(start, self.shared.audio_only);
@@ -505,14 +749,15 @@ fn spawn_video_ffmpeg(
     fps: f64,
     vf_prefix: Option<&str>,
     single_frame: bool,
+    nv12: bool,
+    hw_vt: bool,
 ) -> std::io::Result<Child> {
     let mut cmd = Command::new(ffmpeg);
+    cmd.args(["-hide_banner", "-loglevel", "error", "-hwaccel"]);
+    // hw_vt forces VideoToolbox; the caller respawns with `auto` software
+    // fallback if VT produces no frames. Normal path keeps `auto`.
+    cmd.arg(if hw_vt { "videotoolbox" } else { "auto" });
     cmd.args([
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-hwaccel",
-        "auto",
         "-threads",
         "2",
         "-ss",
@@ -522,18 +767,26 @@ fn spawn_video_ffmpeg(
     cmd.arg(path);
     cmd.args(["-map", "0:V:0", "-an", "-sn", "-dn"]);
     let scale_part = format!("scale={w}:{h}:flags=fast_bilinear");
+    // fps-drop BEFORE scaling: on >30fps sources this halves the number
+    // of frames the CPU scaler touches (no-op at <=30fps).
     let vf = match (vf_prefix.filter(|s| !s.is_empty()), single_frame) {
         (Some(p), true) => format!("{p},{scale_part}"),
-        (Some(p), false) => format!("{p},{scale_part},fps={fps:.3}"),
+        (Some(p), false) => format!("{p},fps={fps:.3},{scale_part}"),
         (None, true) => scale_part,
-        (None, false) => format!("{scale_part},fps={fps:.3}"),
+        (None, false) => format!("fps={fps:.3},{scale_part}"),
     };
     if single_frame {
         cmd.args(["-frames:v", "1", "-vf", &vf]);
     } else {
         cmd.args(["-vf", &vf]);
     }
-    cmd.args(["-f", "rawvideo", "-pix_fmt", "bgra", "pipe:1"]);
+    cmd.args([
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        if nv12 { "nv12" } else { "bgra" },
+        "pipe:1",
+    ]);
     cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -577,6 +830,13 @@ fn run_seek_worker(shared: Arc<SharedPlayer>, ffmpeg: PathBuf) {
             shared.preview_fps,
             vf_prefix.as_deref(),
             true,
+            shared.nv12,
+            // Seeks always decode in software. VT session setup +
+            // decode-from-keyframe made single-frame seeks ~3-25x slower
+            // (measured 986ms mid-file vs ~38ms SW at t=0); one frame in
+            // software is cheap, and playback (the long-running stream)
+            // keeps the VT savings.
+            false,
         ) {
             Ok(c) => c,
             Err(err) => {
@@ -591,13 +851,19 @@ fn run_seek_worker(shared: Arc<SharedPlayer>, ffmpeg: PathBuf) {
             continue;
         };
         let mut reader = BufReader::with_capacity(256 * 1024, stdout);
-        let frame_bytes = (w as usize) * (h as usize) * 4;
+        let frame_bytes = frame_buffer_bytes(w, h, shared.nv12);
         let mut buf = vec![0u8; frame_bytes];
-        let ok = reader.read_exact(&mut buf).is_ok();
+        let mut ok = reader.read_exact(&mut buf).is_ok();
         let _ = child.wait();
 
+
+
         if !shared.is_playing.load(Ordering::SeqCst) && ok {
-            shared.store_frame(buf, w, h, time_secs);
+            if shared.nv12 {
+                shared.store_frame_nv12(&buf, w, h, time_secs);
+            } else {
+                shared.store_frame(buf, w, h, time_secs);
+            }
             log::info!(
                 "[video-player] Seeked frame at {:.2}s in {}ms",
                 time_secs,
@@ -618,6 +884,8 @@ fn run_video_stream(shared: Arc<SharedPlayer>, ffmpeg: PathBuf, gen: u64, start_
         shared.preview_fps,
         vf_prefix.as_deref(),
         false,
+        shared.nv12,
+        shared.hw_vt,
     ) {
         Ok(c) => c,
         Err(err) => {
@@ -626,12 +894,14 @@ fn run_video_stream(shared: Arc<SharedPlayer>, ffmpeg: PathBuf, gen: u64, start_
             return;
         }
     };
+    // VT fallback state: dropped to false after a software respawn.
+    let mut hw_vt = shared.hw_vt;
 
     let Some(stdout) = child.stdout.take() else {
         let _ = child.kill();
         return;
     };
-    let stderr = child.stderr.take();
+    let mut stderr = child.stderr.take();
 
     if let Ok(mut ch) = shared.children.lock() {
         if shared.generation.load(Ordering::SeqCst) != gen {
@@ -643,16 +913,18 @@ fn run_video_stream(shared: Arc<SharedPlayer>, ffmpeg: PathBuf, gen: u64, start_
     }
 
     let mut reader = BufReader::with_capacity(256 * 1024, stdout);
-    let frame_bytes = (w as usize) * (h as usize) * 4;
+    let frame_bytes = frame_buffer_bytes(w, h, shared.nv12);
     let frame_interval = Duration::from_secs_f64(1.0 / shared.preview_fps.max(1.0));
     let mut stream_start: Option<Instant> = None;
     let mut frame_index: u64 = 0;
+    // Reused across frames; the NV12 store borrows it (the BGRA store takes
+    // ownership, so that path swaps in a fresh buffer after each frame).
+    let mut buf = vec![0u8; frame_bytes];
 
     loop {
         if shared.generation.load(Ordering::SeqCst) != gen {
             break;
         }
-        let mut buf = vec![0u8; frame_bytes];
         match reader.read_exact(&mut buf) {
             Ok(()) => {
                 if shared.generation.load(Ordering::SeqCst) != gen {
@@ -680,12 +952,88 @@ fn run_video_stream(shared: Arc<SharedPlayer>, ffmpeg: PathBuf, gen: u64, start_
                 }
                 let ts = (start_secs + frame_index as f64 / shared.preview_fps)
                     .min(shared.duration_secs);
-                shared.store_frame(buf, w, h, ts);
+                if shared.nv12 {
+                    shared.store_frame_nv12(&buf, w, h, ts);
+                } else {
+                    let owned = std::mem::take(&mut buf);
+                    shared.store_frame(owned, w, h, ts);
+                    buf = vec![0u8; frame_bytes];
+                }
+                if frame_index == 0 {
+                    // Release the audio gate: both timelines start together.
+                    shared.video_ready.store(true, Ordering::SeqCst);
+                }
                 frame_index += 1;
             }
             Err(_) => {
+                // VT fallback: VideoToolbox yielded no frames (codec
+                // unsupported on this machine) — respawn once with software
+                // decode and retry frame 0 instead of ending playback.
+                if hw_vt
+                    && frame_index == 0
+                    && shared.generation.load(Ordering::SeqCst) == gen
+                {
+                    log::warn!(
+                        "[video-player] VideoToolbox produced no frames; respawning software decode"
+                    );
+                    if let Some(mut err_pipe) = stderr.take() {
+                        let mut msg = String::new();
+                        let _ = err_pipe.read_to_string(&mut msg);
+                        if !msg.trim().is_empty() {
+                            log::warn!("[video-player] ffmpeg (vt) stderr: {}", msg.trim());
+                        }
+                    }
+                    if let Ok(mut ch) = shared.children.lock() {
+                        if let Some(mut c) = ch.video.take() {
+                            let _ = c.kill();
+                            let _ = c.wait();
+                        }
+                    }
+                    hw_vt = false;
+                    let respawned = spawn_video_ffmpeg(
+                        &ffmpeg,
+                        &shared.path,
+                        start_secs,
+                        w,
+                        h,
+                        shared.preview_fps,
+                        vf_prefix.as_deref(),
+                        false,
+                        shared.nv12,
+                        hw_vt,
+                    );
+                    match respawned {
+                        Ok(mut c2) => {
+                            let stdout2 = c2.stdout.take();
+                            stderr = c2.stderr.take();
+                            let gen_ok =
+                                shared.generation.load(Ordering::SeqCst) == gen;
+                            if gen_ok {
+                                if let Ok(mut ch) = shared.children.lock() {
+                                    ch.video = Some(c2);
+                                } else {
+                                    let _ = c2.kill();
+                                    let _ = c2.wait();
+                                }
+                            } else {
+                                let _ = c2.kill();
+                                let _ = c2.wait();
+                            }
+                            if gen_ok {
+                                if let Some(s2) = stdout2 {
+                                    reader = BufReader::with_capacity(256 * 1024, s2);
+                                    continue;
+                                }
+                            }
+                        }
+                        Err(err) => {
+                            log::error!("[video-player] Software respawn failed: {err}");
+                        }
+                    }
+                    break;
+                }
                 if shared.generation.load(Ordering::SeqCst) == gen {
-                    if let Some(mut err_pipe) = stderr {
+                    if let Some(mut err_pipe) = stderr.take() {
                         let mut msg = String::new();
                         let _ = err_pipe.read_to_string(&mut msg);
                         if !msg.trim().is_empty() {
@@ -839,6 +1187,26 @@ fn run_audio_stream(shared: Arc<SharedPlayer>, ffmpeg: PathBuf, gen: u64, start_
         }
     };
 
+    // A/V sync gate: hold audio until the first video frame of this
+    // generation is stored (the video clock starts at that moment), so
+    // audio cannot lead video by the first-frame decode latency. Bounded
+    // so a broken/empty video stream still starts audio after 4s; the
+    // generation check aborts promptly on pause/seek.
+    if !shared.audio_only {
+        let gate_start = Instant::now();
+        while shared.generation.load(Ordering::SeqCst) == gen
+            && !shared.video_ready.load(Ordering::SeqCst)
+            && gate_start.elapsed() < Duration::from_secs(4)
+        {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        if !shared.video_ready.load(Ordering::SeqCst)
+            && shared.generation.load(Ordering::SeqCst) == gen
+        {
+            log::warn!("[video-player] Audio start gate timed out waiting for first video frame");
+        }
+    }
+
     if let Err(err) = stream.play() {
         log::warn!("[video-player] Could not start audio playback ({err})");
         return;
@@ -966,7 +1334,7 @@ mod tests {
             .expect("spawn bundled ffmpeg");
         assert!(status.success(), "failed to generate test portrait video");
 
-        let engine = VideoPlayerEngine::new(path.clone(), 360, 640, 5.0, 24.0, true);
+        let engine = VideoPlayerEngine::new(path.clone(), 360, 640, 5.0, 24.0, true, 1920);
         // Keep test silent on developer machines while still exercising the full cpal + ffmpeg audio pipeline.
         engine.set_muted(true);
         engine.play_from(0.0);

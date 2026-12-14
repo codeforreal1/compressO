@@ -436,6 +436,7 @@ impl CompressoApp {
                 dur,
                 media.fps.unwrap_or(30.0),
                 src_has_audio,
+                self.preview_cap_long_side(),
             );
             self.source_player = Some(engine.clone());
             self.video_player = Some(engine);

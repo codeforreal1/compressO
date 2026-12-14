@@ -1194,6 +1194,8 @@ dependencies = [
  "nanoid",
  "notify-debouncer-mini",
  "objc",
+ "objc2-core-foundation",
+ "objc2-core-video",
  "oxipng",
  "regex",
  "resvg 0.44.0",

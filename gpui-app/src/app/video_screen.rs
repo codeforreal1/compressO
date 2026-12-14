@@ -954,6 +954,16 @@ impl CompressoApp {
         } else {
             (max_h * aspect, max_h)
         };
+        // Display-tied static decode cap for engines created from now on:
+        // pane physical long side (logical × backing scale, e.g. Retina
+        // 2× or external 1×) via `cap_from_physical` (1.5× headroom,
+        // [1280, 1600]). Existing engines keep their creation-time cap —
+        // resizing never respawns a stream.
+        if box_w > 10.0 && box_h > 10.0 {
+            let physical_long = box_w.max(box_h) * window.scale_factor().max(0.5);
+            self.preview_cap_cell
+                .set(Self::cap_from_physical(physical_long));
+        }
 
         let app_for_player = cx.entity().clone();
         let preview_box: AnyElement = if self.is_compressing {

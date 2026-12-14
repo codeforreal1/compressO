@@ -67,6 +67,37 @@ impl VideoPlayer {
     }
 }
 
+/// NV12 path: render the latest CVPixelBuffer surface when the engine is
+/// in NV12 mode (macOS only). Square corners in this mode (gpui-fast's
+/// Surface element has no corner-radius support yet).
+#[cfg(target_os = "macos")]
+fn nv12_surface_element(
+    engine: &VideoPlayerEngine,
+    width: f32,
+    height: f32,
+) -> Option<AnyElement> {
+    if !engine.nv12_enabled() {
+        return None;
+    }
+    let frame = engine.latest_nv12_frame()?;
+    Some(
+        gpui_kit::surface(frame.buffer)
+            .w(px(width))
+            .h(px(height))
+            .object_fit(ObjectFit::Fill)
+            .into_any_element(),
+    )
+}
+
+#[cfg(not(target_os = "macos"))]
+fn nv12_surface_element(
+    _engine: &VideoPlayerEngine,
+    _width: f32,
+    _height: f32,
+) -> Option<AnyElement> {
+    None
+}
+
 impl RenderOnce for VideoPlayer {
     fn render(self, window: &mut Window, cx: &mut gpui_kit::App) -> impl IntoElement {
         let tokens = ThemeTokens::from_cx(cx);
@@ -99,7 +130,10 @@ impl RenderOnce for VideoPlayer {
         }
 
         let rounded = self.rounded_corners;
-        let frame_surface: AnyElement = if let Some(frame) = latest_frame {
+        let frame_surface: AnyElement =
+            if let Some(el) = nv12_surface_element(&self.engine, self.width, self.height) {
+                el
+            } else if let Some(frame) = latest_frame {
             // Apply rounded corners ONLY on the `img` element itself (using
             // GPUI's native SDF rounded-rect shader) and never in edit modes
             // (Transform / Trim / Watermark) so crop & watermark edges stay

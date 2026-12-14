@@ -52,6 +52,9 @@ notify-debouncer-mini = "0.4.1"
 core-foundation = "0.10"
 objc = "0.2"
 swift-bridge = "0.1"
+# NV12/CVPixelBuffer video surfaces via gpui-fast (macOS default player path).
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["CFDictionary", "CFNumber", "CFString"] }
+objc2-core-video = { version = "0.3.2", default-features = false, features = ["CVBuffer", "CVImageBuffer", "CVPixelBuffer", "CVReturn"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
