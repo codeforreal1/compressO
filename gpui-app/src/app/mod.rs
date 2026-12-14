@@ -56,7 +56,7 @@ use crate::ui::tokens::{rgb, rgba, ThemeTokens, UiAccent, ZINC_400, ZINC_600};
 use crate::ui::{
     Button, ButtonColor, ButtonSize, ButtonVariant, Card, CardBody, CompressoAssets, CompressoIcon,
     CompressoIconName, DashedBorder, Divider, Image, ImageFit, ImageRadius, SettingsDialog,
-    SettingsState, SettingsTriggerButton, Spinner, SpinnerSize, TimelineModel, Toaster,
+    SettingsState, SettingsTriggerButton, TimelineModel, HeroSpinner, Toaster,
     VideoPlayer, VideoTimeline,
 };
 
@@ -5097,7 +5097,7 @@ impl Render for CompressoApp {
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(Spinner::new("app-loading-media").size(SpinnerSize::Lg))
+                .child(HeroSpinner::new("app-loading-media").size_px(36.0))
                 .into_any_element()
         } else if self.media.is_empty() {
             self.render_home(&tokens, f32::from(window.viewport_size().width), cx)

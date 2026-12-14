@@ -1,7 +1,7 @@
-.PHONY: help dev build release test check clippy i18n-check gallery fmt app dmg clean
+.PHONY: help dev build release test check clippy i18n-check gallery fmt app dmg dmg.intel clean
 
 help: ## Show available targets
-	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
+	@grep -E '^[a-zA-Z_.-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
 
 dev: ## Run GPUI app in dev mode (com.compresso.dev)
 	cargo run
@@ -35,6 +35,9 @@ app: ## Build release macOS CompressO.app bundle (no DMG)
 
 dmg: ## Build release macOS CompressO.app bundle and .dmg installer
 	node ../scripts/build-gpui-mac.mjs
+
+dmg.intel: ## Build Intel (x86_64) macOS .app bundle and .dmg (cross-build)
+	node ../scripts/build-gpui-mac.mjs --target x86_64-apple-darwin
 
 clean: ## Clean Cargo build artifacts
 	cargo clean

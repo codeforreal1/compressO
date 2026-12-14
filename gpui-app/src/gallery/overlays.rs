@@ -1,7 +1,8 @@
 //! Overlays & Dialogs Gallery section — mirrors `src/dev/sections/OverlaysSection.tsx` 1:1.
 
 use gpui_kit::{
-    div, px, AnyElement, ElementId, FontWeight, IntoElement, ParentElement, Styled, Window,
+    div, px, AnyElement, ElementId, FontWeight, IntoElement, ParentElement,
+    StatefulInteractiveElement, Styled, Window,
 };
 
 use crate::ui::tokens::{rgb, ThemeTokens, ZINC_400, ZINC_600};

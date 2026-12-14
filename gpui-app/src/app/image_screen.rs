@@ -30,12 +30,12 @@ use crate::ui::motion::{anim, spring_to, PANEL_MS, SPRING_CRISP, SPRING_GENTLE};
 use crate::core::paths::{format_bytes, reveal_in_file_manager};
 use crate::core::probe::ProbedMedia;
 use crate::i18n::{t_fmt, t_or};
-use crate::ui::tokens::{rgb, rgba, ThemeTokens, WHITE1, ZINC_200, ZINC_800};
+use crate::ui::tokens::{rgb, rgba, ThemeTokens, ZINC_200, ZINC_800};
 use crate::ui::{
     Button, ButtonColor, ButtonSize, ButtonVariant, CompressoIcon, CompressoIconName, Divider,
     GlidingToggle, GlidingToggleOption, Image, ImageFit, ImageRadius, InfoTooltip, Modal,
     ModalBody, ModalHeader, ModalMotion, NumberInput, Select, SelectOption, Slider, SliderMark,
-    SlidingPanels, Spinner, SpinnerSize, StepperInput, Switch, TabItem, Tabs, TextInput, Tooltip,
+    SlidingPanels, StepperInput, HeroSpinner, Switch, TabItem, Tabs, TextInput, Tooltip,
     UnitSwitch,
 };
 
@@ -1888,8 +1888,9 @@ impl CompressoApp {
                         .justify_center()
                         .gap(px(10.0))
                         .child(
-                            crate::ui::CompressionBars::new("img-compress-bars")
-                                .size(crate::ui::CompressionBarsSize::Lg),
+                            // XL HeroUI spinner: image compression has no
+                            // progress % (indeterminate throughout).
+                            crate::ui::HeroSpinner::new("img-compress-hero").size_px(96.0),
                         ),
                 );
             comp_box.into_any_element()
@@ -2103,7 +2104,7 @@ impl CompressoApp {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child(Spinner::new("img-preview-loading").size(SpinnerSize::Lg))
+                    .child(HeroSpinner::new("img-preview-loading").size_px(36.0))
                     .into_any_element()
             } else {
                 div()
@@ -4755,7 +4756,7 @@ impl CompressoApp {
                 .py(px(36.0))
                 .flex()
                 .justify_center()
-                .child(Spinner::new("img-info-spinner").size(SpinnerSize::Sm))
+                .child(HeroSpinner::new("img-info-spinner").size_px(20.0))
                 .into_any_element()
         } else {
             self.image_info_tab_body(media, tokens, &tab)

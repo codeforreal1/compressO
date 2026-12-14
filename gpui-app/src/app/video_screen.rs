@@ -30,7 +30,7 @@ use crate::ui::{
     Button, ButtonColor, ButtonRadius, ButtonSize, ButtonVariant, CompressoIcon,
     CompressoIconName, Divider, Dropdown, DropdownItem, GlidingToggle, GlidingToggleOption,
     Image, ImageFit, ImageRadius, InfoTooltip, Modal, ModalBody, ModalHeader, ModalMotion, Select,
-    Checkbox, NumberInput, SelectOption, Slider, SliderMark, SlidingPanels, Spinner, SpinnerSize, StepperInput, Switch, TabItem,
+    Checkbox, NumberInput, SelectOption, Slider, SliderMark, SlidingPanels, StepperInput, HeroSpinner, Switch, TabItem,
     Tabs, TextInput, Tooltip, TooltipPlacement, UnitSwitch,
 };
 
@@ -1041,6 +1041,46 @@ impl CompressoApp {
                     .inset_0()
                     .bg(rgba(0, 0, 0, 0.42)),
             );
+            // Compression loader: XL HeroUI spinner while progress is
+            // unknown (0), crossfading to the giant % once progress
+            // arrives. (Main window only; batch cards keep the ring,
+            // drop-zone/tray keep linear.)
+            let pct_positive = pct > 0.0;
+            let loader_state = window.use_keyed_state(
+                ElementId::Name("vid-comp-loader-state".into()),
+                cx,
+                |_w, _cx| (false, None::<std::time::Instant>, self.comp_generation),
+            );
+            let mut lst = *loader_state.read(cx);
+            if lst.2 != self.comp_generation {
+                // New compression run: reset latch without replaying a
+                // transition (stale has_progress from the previous run
+                // used to flash the 0% spinner before progress arrived).
+                lst = (false, None, self.comp_generation);
+                let new_lst = lst;
+                loader_state.update(cx, |v, _cx| *v = new_lst);
+            }
+            // Latch within the run: once progress arrives it stays known
+            // even if a round restart momentarily reports 0.
+            let has_progress = pct_positive || lst.0;
+            if lst.0 != has_progress {
+                lst.0 = has_progress;
+                lst.1 = Some(std::time::Instant::now());
+                let new_lst = lst;
+                loader_state.update(cx, |v, _cx| *v = new_lst);
+            }
+            let in_trans = lst
+                .1
+                .is_some_and(|t| t.elapsed() < std::time::Duration::from_millis(500));
+            let make_hero_layer = move || {
+                div()
+                    .absolute()
+                    .inset_0()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(crate::ui::HeroSpinner::new("vid-comp-hero").size_px(96.0))
+            };
             // Big % in the middle: bottom layer white, top layer primary
             // clipped to the bottom `pct` of the box (liquid fill), with
             // smooth per-digit upward slot transitions whenever a digit changes.
@@ -1093,7 +1133,7 @@ impl CompressoApp {
                 *st
             });
 
-            let make_pct = |layer: &'static str, color: gpui_kit::Hsla| -> AnyElement {
+            let make_pct = move |layer: &'static str, color: gpui_kit::Hsla| -> AnyElement {
                 let mut row = div()
                     .flex()
                     .flex_row()
@@ -1174,7 +1214,7 @@ impl CompressoApp {
             // while `slot_h` gives full ascender/descender room during rolls.
             let fill_bottom_pad = (slot_h - cap_h) * 0.5;
             let fill_h = fill_bottom_pad + cap_h * pct;
-            comp_box = comp_box.child(
+            let make_pct_layer = move || {
                 div()
                     .absolute()
                     .inset_0()
@@ -1218,8 +1258,48 @@ impl CompressoApp {
                                             ),
                                     ),
                             ),
-                    ),
-            );
+                    )
+                .into_any_element()
+            };
+            if in_trans {
+                let trans_id = ElementId::Name(
+                    if has_progress {
+                        "vid-comp-trans-det"
+                    } else {
+                        "vid-comp-trans-ind"
+                    }
+                    .into(),
+                );
+                comp_box = comp_box.child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .with_animation(
+                            trans_id,
+                            gpui_kit::Animation::new(std::time::Duration::from_millis(500)),
+                            move |el, delta| {
+                                let e = delta * delta * (3.0 - 2.0 * delta);
+                                let (hero_a, pct_a) = if has_progress {
+                                    (1.0 - e, e)
+                                } else {
+                                    (e, 1.0 - e)
+                                };
+                                el.child(make_hero_layer().opacity(hero_a))
+                                    .child(
+                                        div()
+                                            .absolute()
+                                            .inset_0()
+                                            .opacity(pct_a)
+                                            .child(make_pct_layer()),
+                                    )
+                            },
+                        ),
+                );
+            } else if has_progress {
+                comp_box = comp_box.child(make_pct_layer());
+            } else {
+                comp_box = comp_box.child(make_hero_layer());
+            }
             comp_box.into_any_element()
         } else if self.transform_edit_mode && self.video_config.enable_transform {
             self.render_video_transform_canvas(media, (max_w, max_h), cx)
@@ -7316,7 +7396,7 @@ impl CompressoApp {
                 .py(px(36.0))
                 .flex()
                 .justify_center()
-                .child(Spinner::new("vid-info-spinner").size(SpinnerSize::Sm))
+                .child(HeroSpinner::new("vid-info-spinner").size_px(20.0))
                 .into_any_element()
         } else if let Some(err) = &self.info_error {
             div()

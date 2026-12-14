@@ -6,6 +6,14 @@
  *
  * Usage:
  *   node scripts/build-gpui-mac.mjs [--skip-build] [--no-dmg]
+ *                                   [--target aarch64-apple-darwin|x86_64-apple-darwin]
+ *
+ * Without --target the host architecture is built natively. With --target
+ * the given arch is cross-built (cargo --target + matching tool-bundle via
+ * prepare-tools' TARGET env + matching Swift slice) and packaged as its
+ * own per-arch DMG, mirroring the Tauri per-arch release artifacts.
+ * Cross-building x86_64 on Apple silicon needs:
+ *   rustup target add x86_64-apple-darwin
  */
 
 import { execFileSync } from 'node:child_process'
@@ -20,18 +28,34 @@ const TOOL_BUNDLE_DIR = path.join(ROOT, 'src-tauri', 'tool-bundle')
 const ICON_ICNS = path.join(ROOT, 'src-tauri', 'icons', 'icon.icns')
 const PKG = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
 
-const args = new Set(process.argv.slice(2))
+const argv = process.argv.slice(2)
+const args = new Set(argv)
 const skipBuild = args.has('--skip-build')
 const noDmg = args.has('--no-dmg')
+const targetFlagIdx = argv.indexOf('--target')
+const requestedTarget = targetFlagIdx >= 0 ? argv[targetFlagIdx + 1] : null
+if (
+  requestedTarget !== null &&
+  !['aarch64-apple-darwin', 'x86_64-apple-darwin'].includes(requestedTarget)
+) {
+  console.error(
+    `--target must be aarch64-apple-darwin or x86_64-apple-darwin, got: ${requestedTarget}`,
+  )
+  process.exit(1)
+}
 
 if (process.platform !== 'darwin') {
   console.error('build-gpui-mac.mjs can only run on macOS.')
   process.exit(1)
 }
 
-const arch = process.arch === 'arm64' ? 'aarch64' : 'x86_64'
-const targetTriple = `${arch}-apple-darwin`
-const dmgArch = process.arch === 'arm64' ? 'aarch64' : 'x64'
+const hostArch = process.arch === 'arm64' ? 'aarch64' : 'x86_64'
+const arch = requestedTarget
+  ? requestedTarget.split('-')[0]
+  : hostArch
+const targetTriple = requestedTarget || `${hostArch}-apple-darwin`
+const dmgArch = targetTriple.startsWith('aarch64') ? 'aarch64' : 'x64'
+const isCrossBuild = targetTriple !== `${hostArch}-apple-darwin`
 const version = PKG.version || '5.0.0'
 
 const BUNDLED_TOOLS = [
@@ -63,15 +87,24 @@ if (!needsToolBundle) {
   }
 }
 if (needsToolBundle) {
-  run('node', [path.join(ROOT, 'scripts', 'prepare-tools.mjs')], { cwd: ROOT })
+  // prepare-tools selects its target via TARGET env (pinned per-target
+  // sidecars + cross-built lrzip decompressor).
+  run('node', [path.join(ROOT, 'scripts', 'prepare-tools.mjs')], {
+    cwd: ROOT,
+    env: { ...process.env, TARGET: targetTriple },
+  })
 }
 
 // 2. Build GPUI release binary (PROFILE=release enables cfg(compresso_release) -> com.compresso.app)
 if (!skipBuild) {
-  run('cargo', ['build', '--release'], { cwd: GPUI_DIR })
+  const cargoArgs = ['build', '--release']
+  if (isCrossBuild) cargoArgs.push('--target', targetTriple)
+  run('cargo', cargoArgs, { cwd: GPUI_DIR })
 }
 
-const releaseBin = path.join(GPUI_DIR, 'target', 'release', 'CompressO')
+const releaseBin = isCrossBuild
+  ? path.join(GPUI_DIR, 'target', targetTriple, 'release', 'CompressO')
+  : path.join(GPUI_DIR, 'target', 'release', 'CompressO')
 if (!fs.existsSync(releaseBin)) {
   console.error(`Release binary not found at ${releaseBin}`)
   process.exit(1)

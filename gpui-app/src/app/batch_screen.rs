@@ -28,11 +28,11 @@ use crate::core::video_compress::{
 use crate::i18n::t_or;
 use crate::ui::motion::{anim, NORMAL_MS, SMOOTH_MS};
 use crate::ui::progress::CircularProgressSize;
-use crate::ui::tokens::{rgb, rgba, ThemeTokens};
+use crate::ui::tokens::{rgb, rgba, ThemeTokens, RADIUS_MD};
 use crate::ui::{
     Accordion, AccordionItem, Button, ButtonColor, ButtonRadius, ButtonSize, ButtonVariant,
     CircularProgress, CompressoIcon, CompressoIconName, Divider, Dropdown, DropdownItem, Image,
-    ImageFit, ImageRadius, Select, SelectOption, Spinner, SpinnerSize, TabItem, Tabs, Tooltip,
+    ImageFit, ImageRadius, Select, SelectOption, TabItem, Tabs, Tooltip,
     TooltipPlacement,
 };
 
@@ -99,6 +99,10 @@ pub struct BatchItemState {
     pub image_config: ImageUiConfig,
     pub is_config_dirty: bool,
     pub is_compressing: bool,
+    /// When this item's lane started it (indeterminate minimum display:
+    /// the first progress tick can arrive bundled with the start
+    /// event, which would otherwise skip the indeterminate phase).
+    pub started_at: Option<std::time::Instant>,
     pub progress: f32,
     pub target_size_round: Option<u32>,
     pub is_completed: bool,
@@ -117,6 +121,7 @@ impl Default for BatchItemState {
             image_config: ImageUiConfig::default(),
             is_config_dirty: false,
             is_compressing: false,
+            started_at: None,
             progress: 0.0,
             target_size_round: None,
             is_completed: false,
@@ -811,6 +816,9 @@ impl CompressoApp {
                     if let Ok(mut guard) = live_poll.lock() {
                         for (id, p) in guard.progress.drain() {
                             if let Some(it) = app.batch.items.get_mut(&id) {
+                                if !it.is_compressing {
+                                    it.started_at = Some(std::time::Instant::now());
+                                }
                                 it.is_compressing = true;
                                 it.progress = p;
                                 dirty = true;
@@ -818,7 +826,13 @@ impl CompressoApp {
                         }
                         for (id, active) in guard.active.drain() {
                             if let Some(it) = app.batch.items.get_mut(&id) {
+                                if active && !it.is_compressing {
+                                    it.started_at = Some(std::time::Instant::now());
+                                }
                                 it.is_compressing = active;
+                                if !active {
+                                    it.started_at = None;
+                                }
                                 dirty = true;
                             }
                         }
@@ -831,6 +845,7 @@ impl CompressoApp {
                         for (id, (ok, out, clips, missed)) in guard.completed.drain() {
                             if let Some(it) = app.batch.items.get_mut(&id) {
                                 it.is_compressing = false;
+                                it.started_at = None;
                                 it.is_completed = true;
                                 it.is_failed = !ok;
                                 it.progress = if ok { 100.0 } else { it.progress };
@@ -1853,6 +1868,9 @@ impl CompressoApp {
         let is_done = item.is_some_and(|it| it.is_completed);
         let is_failed = item.is_some_and(|it| it.is_failed);
         let progress = item.map(|it| it.progress).unwrap_or(0.0);
+        let ind_hold = item
+            .and_then(|it| it.started_at)
+            .is_some_and(|t| t.elapsed() < std::time::Duration::from_millis(800));
         let round = item.and_then(|it| it.target_size_round);
         let clips_count = item.map(|it| it.clips_count).unwrap_or(0);
         let output = item.and_then(|it| it.output.as_ref());
@@ -1920,6 +1938,9 @@ impl CompressoApp {
         let show_pre_actions =
             !self.is_compressing && !self.batch.is_process_completed && !self.is_loading_media;
         let show_waiting = self.is_compressing && !is_done && !is_item_comp;
+        // Loading veil only for the actively compressing item — items
+        // still waiting for their lane turn show no loader, just the
+        // Waiting pill below.
 
         let thumb_area = div()
             .relative()
@@ -2094,7 +2115,7 @@ impl CompressoApp {
                         }),
                 )
             })
-            // Compressing veil + CircularProgress (video/audio) or Spinner (image)
+            // Compressing veil + CircularProgress (video/audio) or HeroSpinner (image)
             .when(is_item_comp, |d| {
                 d.child(
                     div()
@@ -2105,22 +2126,31 @@ impl CompressoApp {
                         .items_center()
                         .justify_center()
                         .child(if media.kind == MediaKind::Image {
-                            crate::ui::CompressionBars::new(SharedString::from(format!(
-                                "batch-bars-{media_index}"
+                            // Unified tool-preparation ring style: same
+                            // Md/stroke-5 geometry, indeterminate (no %).
+                            CircularProgress::new(SharedString::from(format!(
+                                "batch-cp-{media_index}"
                             )))
-                            .size(crate::ui::CompressionBarsSize::Md)
+                            .size(CircularProgressSize::Md)
+                            .stroke_width(5.0)
+                            .indeterminate(true)
+                            .on_dark(true)
                             .into_any_element()
                         } else {
+                            // CircularProgress treats value 0 as
+                            // indeterminate (spinner face) internally and
+                            // crossfades to the ring on the first tick.
                             CircularProgress::new(SharedString::from(format!(
                                 "batch-cp-{media_index}"
                             )))
                             .value(progress)
-                            .size(CircularProgressSize::Lg)
-                            .stroke_width(2.5)
+                            .size(CircularProgressSize::Md)
+                            .stroke_width(5.0)
                             .show_value_label(true)
+                            .indeterminate(ind_hold)
                             .on_dark(true)
                             .into_any_element()
-                        }),
+                        })
                 )
                 .when_some(round, |d, r| {
                     d.child(
@@ -2619,26 +2649,70 @@ impl CompressoApp {
             let a_cancel = app_ent.clone();
             let paused = self.batch.is_paused;
             let confirm_cancel = self.cancel_confirm_pending;
+            // Tauri PauseCompression: pause/play icons stacked, crossfading
+            // (150ms) inside a flat icon-only button with a tooltip.
+            let pause_stack = {
+                let fg_ic = tokens.foreground();
+                div()
+                    .id("batch-pause-icons")
+                    .relative()
+                    .w(px(18.0))
+                    .h(px(18.0))
+                    .with_animation(
+                        gpui_kit::ElementId::Name(
+                            if paused {
+                                "batch-pause-fade-out"
+                            } else {
+                                "batch-pause-fade-in"
+                            }
+                            .into(),
+                        ),
+                        gpui_kit::Animation::new(std::time::Duration::from_millis(150)),
+                        move |el, delta| {
+                            let (pause_op, play_op) = if paused {
+                                (1.0 - delta, delta)
+                            } else {
+                                (delta, 1.0 - delta)
+                            };
+                            el.child(
+                                div()
+                                    .absolute()
+                                    .inset_0()
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .opacity(pause_op)
+                                    .child(
+                                        CompressoIcon::new(CompressoIconName::Pause)
+                                            .size(18.0)
+                                            .color(fg_ic),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .absolute()
+                                    .inset_0()
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .opacity(play_op)
+                                    .child(
+                                        CompressoIcon::new(CompressoIconName::Play)
+                                            .size(18.0)
+                                            .color(fg_ic),
+                                    ),
+                            )
+                        },
+                    )
+            };
             div()
                 .w_full()
                 .flex()
-                .flex_col()
+                .flex_row()
+                .items_center()
                 .gap(px(8.0))
                 .child(
-                    Button::new("batch-pause-btn")
-                        .label(if paused {
-                            t_or("queue.resume", "Resume")
-                        } else {
-                            t_or("queue.pauseAfterCurrent", "Pause after current")
-                        })
-                        .variant(ButtonVariant::Flat)
-                        .size(ButtonSize::Md)
-                        .full_width()
-                        .on_click(move |_ev, _w, cx| {
-                            a_pause.update(cx, |this, cx| this.toggle_batch_pause(cx));
-                        }),
-                )
-                .child(
+                    div().flex_1().min_w(px(0.0)).child(
                     Button::new("batch-cancel-btn")
                         .label(if confirm_cancel {
                             t_or("compression.confirmCancel", "Confirm Cancel")
@@ -2665,7 +2739,47 @@ impl CompressoApp {
                                 }
                             });
                         }),
+                    ),
                 )
+                .when(self.media.len() >= 2, |d| {
+                    // Tauri-exact: 40x40 flat icon-only button (same height
+                    // as Cancel) with the Button Flat/Default glass paint.
+                    let glass = crate::ui::glass::glass_surface(tokens.dark);
+                    let glass_hover = crate::ui::glass::glass_surface_hover(tokens.dark);
+                    d.child(Tooltip::new(
+                        "batch-pause-tip",
+                        if paused {
+                            t_or("queue.resume", "Resume")
+                        } else {
+                            t_or("queue.pauseAfterCurrent", "Pause after current")
+                        },
+                        div()
+                            .id("batch-pause-btn")
+                            .w(px(40.0))
+                            .h(px(40.0))
+                            .flex_shrink_0()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded(px(RADIUS_MD))
+                            .bg(glass.background)
+                            .border_1()
+                            .border_color(glass.border)
+                            .shadow(glass.shadows)
+                            .cursor_pointer()
+                            .hover(move |s| {
+                                s.bg(glass_hover.background.clone())
+                                    .border_color(glass_hover.border)
+                                    .shadow(glass_hover.shadows.clone())
+                            })
+                            .on_click(move |_ev, _w, cx| {
+                                a_pause.update(cx, |this, cx| {
+                                    this.toggle_batch_pause(cx);
+                                });
+                            })
+                            .child(pause_stack),
+                    ))
+                })
                 .into_any_element()
         } else if self.batch.is_process_completed {
             let a_save = app_ent.clone();

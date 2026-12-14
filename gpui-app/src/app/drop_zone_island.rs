@@ -341,9 +341,9 @@ impl DropZoneIslandView {
                         .justify_center()
                         .child(
                             CircularProgress::new(("island-tile-cprog", idx))
-                                .size(CircularProgressSize::Md)
+                                .size(CircularProgressSize::Lg)
                                 .color(ProgressColor::Primary)
-                                .stroke_width(3.0)
+                                .stroke_width(5.0)
                                 .value(item.progress as f32)
                                 .indeterminate(unknown_prog)
                                 .show_value_label(!unknown_prog)

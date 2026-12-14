@@ -1,452 +1,263 @@
-//! CompressO Spinner (`src/components/Spinner/index.tsx` + HeroUI `Spinner`).
-//!
-//! Smooth continuous 750ms rotating arc drawn via `PathBuilder::stroke` in `Sm` (20px),
-//! `Md` (28px), and `Lg` (36px) sizes.
+//! The app's single loading spinner: `HeroSpinner`, a GPUI port of
+//! HeroUI's `Spinner` default variant (see the HeroSpinner section
+//! below). Every loading state uses it; `CircularProgress` reuses
+//! the same paint for its indeterminate face.
 
-use std::f32::consts::{FRAC_PI_2, TAU};
-use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use gpui_kit::{
-    canvas, div, img, px, Animation, AnimationExt, ElementId, Hsla, ImageSource, IntoElement,
-    ParentElement, RenderImage, RenderOnce, Styled, Window,
+    canvas, div, point, px, Animation, AnimationExt, ElementId, Hsla, IntoElement, ParentElement,
+    PathBuilder, RenderOnce, Styled, Window,
 };
 
-use super::progress::paint_arc;
-use crate::ui::tokens::{rgba, ThemeTokens};
+use crate::ui::tokens::ThemeTokens;
+
+// ---------------------------------------------------------------------------
+// HeroSpinner — GPUI port of HeroUI's `Spinner` (default variant)
+// (https://v2.heroui.com/docs/components/spinner, MIT License,
+// Copyright (c) HeroUI Inc. / NextUI contributors).
+//
+// Specs from `@heroui/theme` `spinner.ts` + `animations/index.ts`:
+// - sizes: wrapper sm 20px / md 32px / lg 40px; border sm 2px /
+//   md 3px / lg 3px; label 14/16/18px below an 8px gap.
+// - two bottom-only border arcs rotating 0.8s — solid with CSS
+//   `ease`, dotted at 75% opacity linear; their phase drift
+//   produces the trailing-dots look.
+// (HeroUI's gradient/simple/bars/wave/dots variants were removed:
+// the app keeps a single spinner look.)
+// ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum SpinnerSize {
-    Xs,
+pub enum HeroSpinnerSize {
     Sm,
     #[default]
     Md,
     Lg,
 }
 
-impl SpinnerSize {
-    fn diameter_px(self) -> f32 {
-        match self {
-            Self::Xs => 14.0,
-            Self::Sm => 20.0,
-            Self::Md => 28.0,
-            Self::Lg => 36.0,
-        }
-    }
-
-    fn stroke_px(self) -> f32 {
-        match self {
-            Self::Xs => 1.8,
-            Self::Sm => 2.2,
-            Self::Md => 2.8,
-            Self::Lg => 3.2,
-        }
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-#[allow(dead_code)]
-pub enum SpinnerColor {
+pub enum HeroSpinnerColor {
+    Current,
+    White,
+    Default,
     #[default]
     Primary,
-    Default,
-    White,
+    Secondary,
+    Success,
+    Warning,
     Danger,
 }
 
-impl SpinnerColor {
-    fn resolve(self, tokens: &ThemeTokens) -> Hsla {
-        match self {
-            Self::Primary => tokens.primary(),
-            Self::Default => tokens.muted_foreground(),
-            Self::White => rgba(255, 255, 255, 1.0),
-            Self::Danger => tokens.danger(),
-        }
-    }
-}
-
 #[derive(IntoElement)]
-pub struct Spinner {
+pub struct HeroSpinner {
     id: ElementId,
-    size: SpinnerSize,
-    color: SpinnerColor,
-    custom_color: Option<Hsla>,
+    size: HeroSpinnerSize,
+    /// Explicit wrapper size in px (wins over `.size(..)`), for
+    /// production sites that used the former loader's exact
+    /// pixel sizes (14px button, 28/36px loaders, 96px XL veils).
+    /// Border scales proportionally (7.5% of wrapper, clamped 1.5-5px).
+    size_px: Option<f32>,
+    color: HeroSpinnerColor,
+    color_override: Option<Hsla>,
+    label: Option<String>,
 }
 
-impl Spinner {
+impl HeroSpinner {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
-            size: SpinnerSize::Md,
-            color: SpinnerColor::Primary,
-            custom_color: None,
+            size: HeroSpinnerSize::Md,
+            size_px: None,
+            color: HeroSpinnerColor::Primary,
+            color_override: None,
+            label: None,
         }
     }
 
-    pub fn size(mut self, size: SpinnerSize) -> Self {
+    pub fn size(mut self, size: HeroSpinnerSize) -> Self {
         self.size = size;
         self
     }
 
-    pub fn color(mut self, color: SpinnerColor) -> Self {
+    /// Explicit wrapper size in px (wins over `.size(..)`).
+    pub fn size_px(mut self, px: f32) -> Self {
+        self.size_px = Some(px);
+        self
+    }
+
+    pub fn color(mut self, color: HeroSpinnerColor) -> Self {
         self.color = color;
         self
     }
 
+    /// Explicit color override (wins over `.color(..)`).
     pub fn custom_color(mut self, color: Hsla) -> Self {
-        self.custom_color = Some(color);
+        self.color_override = Some(color);
         self
+    }
+
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+
+    fn resolve_color(&self, tokens: &ThemeTokens) -> Hsla {
+        if let Some(c) = self.color_override {
+            return c;
+        }
+        match self.color {
+            HeroSpinnerColor::Current => tokens.foreground(),
+            HeroSpinnerColor::White => crate::ui::tokens::rgba(255, 255, 255, 1.0),
+            HeroSpinnerColor::Default => tokens.muted_foreground(),
+            HeroSpinnerColor::Primary => tokens.primary(),
+            // HeroUI secondary (#9353d3 purple); CompressO tokens have
+            // no secondary color.
+            HeroSpinnerColor::Secondary => crate::ui::tokens::rgba(147, 83, 211, 1.0),
+            HeroSpinnerColor::Success => tokens.success(),
+            HeroSpinnerColor::Warning => tokens.warning(),
+            HeroSpinnerColor::Danger => tokens.danger(),
+        }
     }
 }
 
-impl RenderOnce for Spinner {
+fn hero_wrapper_px(size: HeroSpinnerSize) -> f32 {
+    match size {
+        HeroSpinnerSize::Sm => 20.0,
+        HeroSpinnerSize::Md => 32.0,
+        HeroSpinnerSize::Lg => 40.0,
+    }
+}
+
+fn hero_border_px(size: HeroSpinnerSize) -> f32 {
+    match size {
+        HeroSpinnerSize::Sm => 2.0,
+        _ => 3.0,
+    }
+}
+
+/// CSS `ease` = cubic-bezier(0.25, 0.1, 0.25, 1): solve x(u)=t, return y(u).
+fn hero_css_ease(t: f32) -> f32 {
+    let (x1, y1, x2, y2) = (0.25f32, 0.1f32, 0.25f32, 1.0f32);
+    let t = t.clamp(0.0, 1.0);
+    let mut lo = 0.0f32;
+    let mut hi = 1.0f32;
+    let mut u = t;
+    for _ in 0..14 {
+        let x = 3.0 * (1.0 - u) * (1.0 - u) * u * x1 + 3.0 * (1.0 - u) * u * u * x2 + u * u * u;
+        if x < t {
+            lo = u;
+        } else {
+            hi = u;
+        }
+        u = (lo + hi) * 0.5;
+    }
+    3.0 * (1.0 - u) * (1.0 - u) * u * y1 + 3.0 * (1.0 - u) * u * u * y2 + u * u * u
+}
+
+impl RenderOnce for HeroSpinner {
     fn render(self, _window: &mut Window, cx: &mut gpui_kit::App) -> impl IntoElement {
         let tokens = ThemeTokens::from_cx(cx);
-        let side = self.size.diameter_px();
-        let stroke_w = self.size.stroke_px();
-        let color = self.custom_color.unwrap_or_else(|| self.color.resolve(&tokens));
-
-        div()
-            .w(px(side))
-            .h(px(side))
-            .flex_shrink_0()
-            .with_animation(
-                self.id,
-                Animation::new(Duration::from_millis(750)).repeat(),
-                move |el, delta| {
-                    let start = -FRAC_PI_2 + delta * TAU;
-                    el.child(
-                        canvas(
-                            |_b, _w, _cx| {},
-                            move |bounds, (), window, _cx| {
-                                let cx_p = f32::from(bounds.origin.x)
-                                    + f32::from(bounds.size.width) * 0.5;
-                                let cy_p = f32::from(bounds.origin.y)
-                                    + f32::from(bounds.size.height) * 0.5;
-                                let r = (f32::from(bounds.size.width)
-                                    .min(f32::from(bounds.size.height))
-                                    * 0.5)
-                                    - stroke_w * 0.5
-                                    - 1.0;
-                                // HeroUI spinner: primary arc sweeping ~145 deg
-                                paint_arc(
-                                    window,
-                                    cx_p,
-                                    cy_p,
-                                    r,
-                                    start,
-                                    TAU * 0.40,
-                                    stroke_w,
-                                    color,
-                                );
-                            },
+        let color = self.resolve_color(&tokens);
+        let label_color = tokens.foreground();
+        let wrapper = self
+            .size_px
+            .unwrap_or_else(|| hero_wrapper_px(self.size));
+        let border_px = if self.size_px.is_some() {
+            (wrapper * 0.075).clamp(1.5, 5.0)
+        } else {
+            hero_border_px(self.size)
+        };
+        let mut root = div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap(px(8.0));
+        root = root.child(
+            div()
+                .w(px(wrapper))
+                .h(px(wrapper))
+                .flex_shrink_0()
+                .with_animation(
+                    self.id,
+                    Animation::new(Duration::from_millis(800)).repeat(),
+                    move |el, delta| {
+                        el.child(
+                            canvas(
+                                |_b, _w, _cx| {},
+                                move |bounds, (), window, _cx| {
+                                    paint_hero_spinner(window, bounds, border_px, color, delta);
+                                },
+                            )
+                            .size_full(),
                         )
-                        .size_full(),
-                    )
-                },
-            )
-    }
-}
-
-/// Size presets for [`CompressionBars`] (3D Voxel Pack compression loader).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-#[allow(dead_code)]
-pub enum CompressionBarsSize {
-    Sm,
-    #[default]
-    Md,
-    Lg,
-}
-
-impl CompressionBarsSize {
-    fn side_px(self) -> f32 {
-        match self {
-            Self::Sm => 36.0,
-            Self::Md => 56.0,
-            Self::Lg => 112.0,
+                    },
+                ),
+        );
+        if let Some(label) = self.label {
+            let label_px = match self.size {
+                HeroSpinnerSize::Sm => 14.0,
+                HeroSpinnerSize::Md => 16.0,
+                HeroSpinnerSize::Lg => 18.0,
+            };
+            root = root.child(
+                div()
+                    .text_size(px(label_px))
+                    .text_color(label_color)
+                    .child(label),
+            );
         }
+        root
     }
 }
 
-/// Brand-native indeterminate compression loader ("Voxel Pack"): 8 3D sub-cubes
-/// shaded in the app's primary color that smoothly rotate and pack tightly into
-/// a dense glowing core, pre-baked into a seamless 60-frame `RenderImage` loop
-/// (~0% runtime CPU, 60/120fps silky motion).
-#[derive(IntoElement)]
-pub struct CompressionBars {
-    id: ElementId,
-    size: CompressionBarsSize,
-    custom_color: Option<Hsla>,
-}
+/// Paint the HeroUI default spinner arcs for cycle phase `t` (0..1 of
+/// the 0.8s loop) into `bounds`. Shared with `CircularProgress`'s
+/// indeterminate face (which insets the bounds by 1px to match the
+/// determinate ring's outer edge).
+pub(crate) fn paint_hero_spinner(
+    window: &mut Window,
+    bounds: gpui_kit::Bounds<gpui_kit::Pixels>,
+    border_px: f32,
+    color: Hsla,
+    t: f32,
+) {
+    let (ox, oy) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
+    let w = f32::from(bounds.size.width);
+    let h = f32::from(bounds.size.height);
+    let (cx, cy) = (ox + w * 0.5, oy + h * 0.5);
 
-impl CompressionBars {
-    pub fn new(id: impl Into<ElementId>) -> Self {
-        Self {
-            id: id.into(),
-            size: CompressionBarsSize::Md,
-            custom_color: None,
-        }
-    }
-
-    pub fn size(mut self, size: CompressionBarsSize) -> Self {
-        self.size = size;
-        self
-    }
-
-    #[allow(dead_code)]
-    pub fn custom_color(mut self, color: Hsla) -> Self {
-        self.custom_color = Some(color);
-        self
-    }
-}
-
-fn hsla_to_rgb_u8(c: Hsla) -> (u8, u8, u8) {
-    let rgba = c.to_rgb();
-    (
-        (rgba.r.clamp(0.0, 1.0) * 255.0).round() as u8,
-        (rgba.g.clamp(0.0, 1.0) * 255.0).round() as u8,
-        (rgba.b.clamp(0.0, 1.0) * 255.0).round() as u8,
-    )
-}
-
-const VOXEL_FRAMES: usize = 60;
-const VOXEL_TEX_SIZE: usize = 160;
-
-struct VoxelFrameCache {
-    color: (u8, u8, u8),
-    frames: Arc<Vec<Arc<RenderImage>>>,
-}
-
-static VOXEL_CACHE: OnceLock<Mutex<Option<VoxelFrameCache>>> = OnceLock::new();
-
-fn voxel_frames_for_color(color: (u8, u8, u8)) -> Arc<Vec<Arc<RenderImage>>> {
-    let lock = VOXEL_CACHE.get_or_init(|| Mutex::new(None));
-    if let Ok(guard) = lock.lock() {
-        if let Some(ref cached) = *guard {
-            if cached.color == color {
-                return Arc::clone(&cached.frames);
-            }
-        }
-    }
-    let frames: Vec<Arc<RenderImage>> = (0..VOXEL_FRAMES)
-        .map(|i| render_voxel_frame(i as f32 / VOXEL_FRAMES as f32, color))
-        .collect();
-    let frames = Arc::new(frames);
-    if let Ok(mut guard) = lock.lock() {
-        *guard = Some(VoxelFrameCache {
-            color,
-            frames: Arc::clone(&frames),
-        });
-    }
-    frames
-}
-
-fn render_voxel_frame(t: f32, primary_rgb: (u8, u8, u8)) -> Arc<RenderImage> {
-    let w = VOXEL_TEX_SIZE;
-    let h = VOXEL_TEX_SIZE;
-    let cx = w as f32 * 0.5;
-    let cy = h as f32 * 0.5;
-    let scale = w as f32 / 180.0;
-
-    let pr = primary_rgb.0 as f32;
-    let pg = primary_rgb.1 as f32;
-    let pb = primary_rgb.2 as f32;
-
-    // 0 = expanded, 1 = tightly packed; rotY sweeps 90 deg (exact cube symmetry)
-    // so frame N wraps seamlessly back to frame 0 with directional world lighting.
-    let pack = 0.5 - 0.5 * (t * TAU).cos();
-    let rot_y = t * FRAC_PI_2;
-    let rot_x = 0.62 + (t * TAU).sin() * 0.12;
-    let (sin_y, cos_y) = rot_y.sin_cos();
-    let (sin_x, cos_x) = rot_x.sin_cos();
-
-    // Floating-point RGBA accumulator (straight alpha, converted to BGRA at end).
-    let mut buf = vec![0.0f32; w * h * 4];
-
-    // Soft radial ambient glow in primary color behind the voxel cube.
-    let glow_r = 56.0 * scale;
-    let glow_a = 0.22 + pack * 0.34;
-    for y in 0..h {
-        let dy = y as f32 + 0.5 - cy;
-        for x in 0..w {
-            let dx = x as f32 + 0.5 - cx;
-            let dist = (dx * dx + dy * dy).sqrt();
-            if dist < glow_r {
-                let u = 1.0 - dist / glow_r;
-                let a = glow_a * u * u;
-                let idx = (y * w + x) * 4;
-                buf[idx] = (pr + 18.0).min(255.0);
-                buf[idx + 1] = (pg + 22.0).min(255.0);
-                buf[idx + 2] = (pb + 12.0).min(255.0);
-                buf[idx + 3] = a;
-            }
-        }
-    }
-
-    let proj = |x: f32, y: f32, z: f32| -> (f32, f32, f32) {
-        let x1 = x * cos_y - z * sin_y;
-        let z1 = x * sin_y + z * cos_y;
-        let y2 = y * cos_x - z1 * sin_x;
-        let z2 = y * sin_x + z1 * cos_x;
-        let s = 260.0 / (260.0 - z2);
-        (cx + x1 * s * scale, cy + y2 * s * scale, z2)
+    // Both arcs are bottom-border-only quarters (45deg..135deg
+    // in y-down polar coords), rotating with the element.
+    let r = (w.min(h) * 0.5) - border_px * 0.5;
+    // Dotted arc under: linear timing, 75% opacity.
+    let dotted = Hsla {
+        a: color.a * 0.75,
+        ..color
     };
-    let rot_normal = |nx: f32, ny: f32, nz: f32| -> (f32, f32, f32) {
-        let x1 = nx * cos_y - nz * sin_y;
-        let z1 = nx * sin_y + nz * cos_y;
-        let y2 = ny * cos_x - z1 * sin_x;
-        let z2 = ny * sin_x + z1 * cos_x;
-        (x1, y2, z2)
-    };
-
-    // Fixed world-space directional light (top-front-right) so 90-degree loop is seamless.
-    let light = (0.34f32, -0.78f32, 0.52f32);
-    let l_len = (light.0 * light.0 + light.1 * light.1 + light.2 * light.2).sqrt();
-    let (lx, ly, lz) = (light.0 / l_len, light.1 / l_len, light.2 / l_len);
-
-    const FACE_DEFS: [([f32; 3], [[f32; 3]; 4]); 6] = [
-        ([0.0, 0.0, 1.0], [[-1.0, -1.0, 1.0], [1.0, -1.0, 1.0], [1.0, 1.0, 1.0], [-1.0, 1.0, 1.0]]),
-        ([0.0, 0.0, -1.0], [[1.0, -1.0, -1.0], [-1.0, -1.0, -1.0], [-1.0, 1.0, -1.0], [1.0, 1.0, -1.0]]),
-        ([1.0, 0.0, 0.0], [[1.0, -1.0, 1.0], [1.0, -1.0, -1.0], [1.0, 1.0, -1.0], [1.0, 1.0, 1.0]]),
-        ([-1.0, 0.0, 0.0], [[-1.0, -1.0, -1.0], [-1.0, -1.0, 1.0], [-1.0, 1.0, 1.0], [-1.0, 1.0, -1.0]]),
-        ([0.0, -1.0, 0.0], [[-1.0, -1.0, -1.0], [1.0, -1.0, -1.0], [1.0, -1.0, 1.0], [-1.0, -1.0, 1.0]]),
-        ([0.0, 1.0, 0.0], [[-1.0, 1.0, 1.0], [1.0, 1.0, 1.0], [1.0, 1.0, -1.0], [-1.0, 1.0, -1.0]]),
-    ];
-
-    struct Face {
-        pts: [(f32, f32); 4],
-        avg_z: f32,
-        shade: f32,
+    let start2 = 45.0f32 + 360.0 * t;
+    let arc_len = (90.0f32).to_radians() * r;
+    let count = ((arc_len / border_px) as usize).max(2);
+    for i in 0..count {
+        let a = (start2 + 90.0 * i as f32 / (count - 1) as f32).to_radians();
+        super::progress::paint_cap_circle(
+            window,
+            cx + r * a.cos(),
+            cy + r * a.sin(),
+            border_px * 0.5,
+            dotted,
+        );
     }
-
-    let gap = 22.0 - pack * 11.4;
-    let half = 9.6;
-    let mut faces: Vec<Face> = Vec::with_capacity(24);
-
-    for sx in [-1.0f32, 1.0] {
-        for sy in [-1.0f32, 1.0] {
-            for sz in [-1.0f32, 1.0] {
-                let (bx, by, bz) = (sx * gap, sy * gap, sz * gap);
-                for &(n, verts) in &FACE_DEFS {
-                    let p0 = proj(bx + verts[0][0] * half, by + verts[0][1] * half, bz + verts[0][2] * half);
-                    let p1 = proj(bx + verts[1][0] * half, by + verts[1][1] * half, bz + verts[1][2] * half);
-                    let p2 = proj(bx + verts[2][0] * half, by + verts[2][1] * half, bz + verts[2][2] * half);
-                    let p3 = proj(bx + verts[3][0] * half, by + verts[3][1] * half, bz + verts[3][2] * half);
-                    let cross = (p1.0 - p0.0) * (p2.1 - p0.1) - (p1.1 - p0.1) * (p2.0 - p0.0);
-                    if cross <= 0.0 {
-                        continue;
-                    }
-                    let (rnx, rny, rnz) = rot_normal(n[0], n[1], n[2]);
-                    let ndotl = (rnx * lx + rny * ly + rnz * lz).clamp(-1.0, 1.0);
-                    let shade = 0.46 + 0.68 * (ndotl * 0.5 + 0.5);
-                    faces.push(Face {
-                        pts: [(p0.0, p0.1), (p1.0, p1.1), (p2.0, p2.1), (p3.0, p3.1)],
-                        avg_z: (p0.2 + p1.2 + p2.2 + p3.2) * 0.25,
-                        shade,
-                    });
-                }
-            }
-        }
-    }
-
-    faces.sort_by(|a, b| a.avg_z.partial_cmp(&b.avg_z).unwrap_or(std::cmp::Ordering::Equal));
-
-    // Rasterize each quad with analytical sub-pixel anti-aliasing + crisp specular rim.
-    for face in &faces {
-        let pts = face.pts;
-        let min_x = pts.iter().map(|p| p.0).fold(f32::INFINITY, f32::min).floor().max(0.0) as usize;
-        let max_x = pts.iter().map(|p| p.0).fold(f32::NEG_INFINITY, f32::max).ceil().min((w - 1) as f32) as usize;
-        let min_y = pts.iter().map(|p| p.1).fold(f32::INFINITY, f32::min).floor().max(0.0) as usize;
-        let max_y = pts.iter().map(|p| p.1).fold(f32::NEG_INFINITY, f32::max).ceil().min((h - 1) as f32) as usize;
-
-        // Precompute inward-pointing unit edge normals (screen-space CW winding).
-        let mut edges = [(0.0f32, 0.0f32, 0.0f32, 0.0f32); 4];
-        for i in 0..4 {
-            let (x0, y0) = pts[i];
-            let (x1, y1) = pts[(i + 1) % 4];
-            let ex = x1 - x0;
-            let ey = y1 - y0;
-            let len = (ex * ex + ey * ey).sqrt().max(1e-5);
-            // Inward normal for CW screen coordinates (+Y down): (-ey, ex) / len
-            edges[i] = (x0, y0, -ey / len, ex / len);
-        }
-
-        // Base face color derived from primary RGB; brightens warmly as cubes pack tight.
-        let heat = pack * 0.22;
-        let fr = (pr * face.shade + (255.0 - pr) * heat).clamp(0.0, 255.0);
-        let fg = (pg * face.shade + (240.0 - pg) * heat).clamp(0.0, 255.0);
-        let fb = (pb * face.shade + (210.0 - pb) * heat).clamp(0.0, 255.0);
-
-        for y in min_y..=max_y {
-            let py = y as f32 + 0.5;
-            for x in min_x..=max_x {
-                let px_f = x as f32 + 0.5;
-                let mut min_d = f32::INFINITY;
-                for &(x0, y0, nx, ny) in &edges {
-                    let d = (px_f - x0) * nx + (py - y0) * ny;
-                    if d < min_d {
-                        min_d = d;
-                    }
-                }
-                if min_d <= -0.75 {
-                    continue;
-                }
-                let cov = (min_d + 0.5).clamp(0.0, 1.0);
-                // Crisp warm rim highlight along cube edges.
-                let rim = (1.0 - (min_d.max(0.0) / 1.15).clamp(0.0, 1.0)) * 0.28;
-                let sr = fr + (255.0 - fr) * rim;
-                let sg = fg + (242.0 - fg) * rim;
-                let sb = fb + (215.0 - fb) * rim;
-                let sa = 0.96 * cov;
-
-                let idx = (y * w + x) * 4;
-                let da = buf[idx + 3];
-                let out_a = sa + da * (1.0 - sa);
-                if out_a > 1e-5 {
-                    buf[idx] = (sr * sa + buf[idx] * da * (1.0 - sa)) / out_a;
-                    buf[idx + 1] = (sg * sa + buf[idx + 1] * da * (1.0 - sa)) / out_a;
-                    buf[idx + 2] = (sb * sa + buf[idx + 2] * da * (1.0 - sa)) / out_a;
-                    buf[idx + 3] = out_a;
-                }
-            }
-        }
-    }
-
-    // Pack to BGRA for GPUI RenderImage.
-    let mut bgra = vec![0u8; w * h * 4];
-    for i in 0..(w * h) {
-        let s = i * 4;
-        bgra[s] = buf[s + 2].round().clamp(0.0, 255.0) as u8;     // B
-        bgra[s + 1] = buf[s + 1].round().clamp(0.0, 255.0) as u8; // G
-        bgra[s + 2] = buf[s].round().clamp(0.0, 255.0) as u8;     // R
-        bgra[s + 3] = (buf[s + 3].clamp(0.0, 1.0) * 255.0).round() as u8; // A
-    }
-    let rgba_img = image::RgbaImage::from_raw(w as u32, h as u32, bgra).unwrap();
-    Arc::new(RenderImage::new(vec![image::Frame::new(rgba_img)]))
-}
-
-impl RenderOnce for CompressionBars {
-    fn render(self, _window: &mut Window, cx: &mut gpui_kit::App) -> impl IntoElement {
-        let tokens = ThemeTokens::from_cx(cx);
-        let base_color = self.custom_color.unwrap_or_else(|| tokens.primary());
-        let side = self.size.side_px();
-        let frames = voxel_frames_for_color(hsla_to_rgb_u8(base_color));
-
-        div()
-            .w(px(side))
-            .h(px(side))
-            .flex_shrink_0()
-            .with_animation(
-                self.id,
-                Animation::new(Duration::from_millis(2200)).repeat(),
-                move |el, delta| {
-                    let idx = ((delta * VOXEL_FRAMES as f32).floor() as usize) % VOXEL_FRAMES;
-                    el.child(
-                        img(ImageSource::Render(Arc::clone(&frames[idx])))
-                            .w(px(side))
-                            .h(px(side)),
-                    )
-                },
-            )
-    }
+    // Solid arc over: CSS ease timing.
+    let eased = hero_css_ease(t);
+    super::progress::paint_arc(
+        window,
+        cx,
+        cy,
+        r,
+        (45.0 + 360.0 * eased).to_radians(),
+        (90.0f32).to_radians(),
+        border_px,
+        color,
+    );
 }

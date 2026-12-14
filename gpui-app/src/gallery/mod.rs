@@ -450,15 +450,23 @@ impl Render for ComponentGalleryView {
             .child(
                 div()
                     .relative()
-                    .w(px(1080.0))
-                    .h(px(720.0))
+                    .w_full()
+                    .h_full()
                     .bg(tokens.canvas())
                     .text_color(tokens.foreground())
                     .font_family("Poppins")
                     .flex()
                     .flex_row()
                     .child(self.render_sidebar(&tokens, cx))
-                    .child(div().flex_1().p(px(24.0)).child(content))
+                    .child(
+                        div()
+                            .id("gallery-content-scroll")
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .min_h(px(0.0))
+                            .overflow_y_scroll()
+                            .child(div().p(px(24.0)).child(content)),
+                    )
                     .child(
                         SettingsDialog::new(self.settings_state.clone())
                             .on_theme_change(move |next_dark, _w, cx| {

@@ -259,6 +259,12 @@ pub fn start_tray_controller(
                 // the main window is idle. Both go through the dock
                 // funnel, which sets badge + menu bar title together.
                 if ticks % 6 == 0 {
+                    // display_progress is the single-media value and stays
+                    // 0 during batch compression (the batch poll drives
+                    // the dock funnel itself with sum/total). Treat 0 as
+                    // "no signal" here, otherwise this loop would clear
+                    // the batch's dock progress every tick and the title
+                    // would flicker on every batch progress update.
                     let main_pct: Option<f64> = cx
                         .update(|cx| {
                             main_app_slot.lock().ok().and_then(|g| {
@@ -269,12 +275,13 @@ pub fn start_tray_controller(
                                 })
                             })
                         })
-                        .flatten();
+                        .flatten()
+                        .filter(|p| *p > 0.0);
                     let items = drop_queue::get_drop_queue(AppHandle::default());
                     let paused = drop_queue::is_drop_queue_paused();
                     let (_queue_title, queue_pct) =
                         compute_queue_progress(&items, paused);
-                    match main_pct.or(queue_pct) {
+                    match main_pct.or(queue_pct.filter(|p| *p > 0.0)) {
                         Some(pct) => {
                             let _ =
                                 crate::sys::dock::set_dock_progress(AppHandle::default(), pct);
