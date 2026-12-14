@@ -374,10 +374,7 @@ impl WatermarkTarget {
     }
 }
 
-const IMAGE_INPUT_EXTENSIONS: [&str; 13] = [
-    "png", "jpg", "jpeg", "webp", "gif", "svg", "avif", "jxl", "heic", "heif", "bmp", "tiff",
-    "tif",
-];
+use crate::core::contract::spec::IMAGE_INPUT_EXTENSIONS;
 
 impl CompressoApp {
     fn watermark_get(&self, target: WatermarkTarget) -> Option<&WatermarkUi> {
@@ -513,8 +510,9 @@ impl CompressoApp {
     ) {
         self.watermark_edit_mode = v;
         if v {
-            // Tauri: entering watermark edit exits the transform edit.
+            // Tauri: entering watermark edit exits transform and trim edit modes.
             self.transform_edit_mode = false;
+            self.trim_edit_mode = false;
             self.crop_drag = None;
         }
         if target == WatermarkTarget::Video {
@@ -528,15 +526,22 @@ impl CompressoApp {
     }
 
     fn pick_watermark_image(&mut self, target: WatermarkTarget, cx: &mut Context<Self>) {
-        let rx = cx.prompt_for_paths(gpui_kit::PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: false,
-            prompt: Some(t_or("watermark.select", "Select watermark image.").into()),
-        });
+        let exts: Vec<&str> = IMAGE_INPUT_EXTENSIONS
+            .iter()
+            .copied()
+            .filter(|ext| !(target == WatermarkTarget::Image && *ext == "gif"))
+            .collect();
+        let rx = Self::prompt_filtered_paths(
+            t_or("watermark.select", "Select watermark image."),
+            true,
+            false,
+            false,
+            &exts,
+            cx,
+        );
         cx.spawn(async move |this, cx| {
             let path = match rx.await {
-                Ok(Ok(Some(paths))) => paths.into_iter().next(),
+                Ok(Some(paths)) => paths.into_iter().next(),
                 _ => None,
             };
             let Some(path) = path else { return };
@@ -545,8 +550,6 @@ impl CompressoApp {
                 .and_then(|e| e.to_str())
                 .map(|e| e.to_ascii_lowercase())
                 .unwrap_or_default();
-            // The native panel cannot filter by type (gpui-fast has
-            // no file-type filter), so validate after picking.
             let ok = IMAGE_INPUT_EXTENSIONS.contains(&ext.as_str())
                 && !(target == WatermarkTarget::Image && ext == "gif");
             let _ = this.update(cx, |app, cx| {

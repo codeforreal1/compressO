@@ -241,7 +241,11 @@
           "description": "使用 {name}、{date}、{time} 或 {preset} 等占位符的保存文件名模板。留空则保留原文件名。",
           "preview": "示例：{{example}}"
         },
-        "appliesTo": "这些设置仅适用于标准预设。"
+        "appliesTo": "这些设置仅适用于标准预设。",
+        "allowLargeImages": {
+          "title": "允许超大图片",
+          "description": "压缩超过 2 亿像素的图片时跳过高内存确认提示。"
+        }
       },
       "clipboard": {
         "title": "剪贴板",
@@ -1344,5 +1348,13 @@
     "redo": "重做 (⇧⌘Z)",
     "resetTrim": "重置裁剪",
     "noAudioTrack": "无音轨"
+  },
+  "largeImageWarning": {
+    "titleSingle": "检测到超大图片",
+    "titleBatch": "检测到多张超大图片",
+    "descriptionSingle": "此图片尺寸为 {{dims}}（{{mp}}）。压缩超过 200 MP 的图片可能会占用大量内存，导致设备变慢或卡顿。",
+    "descriptionBatch": "此批次中有 {{count}} 张图片超过 200 MP（最大：{{dims}}，{{mp}}）。压缩它们可能会占用大量内存，导致设备变慢或卡顿。",
+    "allowAlways": "允许超大图片（不再提示）",
+    "continue": "仍然继续"
   }
 }

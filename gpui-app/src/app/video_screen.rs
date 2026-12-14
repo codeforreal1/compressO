@@ -735,14 +735,14 @@ impl CompressoApp {
                                 Button::new("vid-exit-btn")
                                     .variant(ButtonVariant::Light)
                                     .icon_only()
-                                    .disabled(is_compressing)
+                                    .disabled(is_compressing || self.is_loading_media)
                                     .start_content(
                                         CompressoIcon::new(CompressoIconName::Cross)
                                             .size(16.0)
                                             .color(fg),
                                     )
                                     .on_click(cx.listener(|this, _ev, _w, cx| {
-                                        this.clear_selection(cx);
+                                        this.request_exit_media(cx);
                                     })),
                             ),
                         )
@@ -786,16 +786,81 @@ impl CompressoApp {
                     && self.video_config.has_transform();
                 let has_trim_edits = self.video_config.enable_trim
                     && self.timeline_state.read(cx).is_trimmed();
+                let has_watermark_edits = !is_audio_file_media
+                    && self
+                        .video_config
+                        .watermark
+                        .as_ref()
+                        .is_some_and(|w| w.image_path.as_deref().is_some_and(|p| !p.is_empty()));
                 let has_vid_edits = !is_compressing
                     && self.compression_output.is_none()
                     && !self.transform_edit_mode
                     && !self.trim_edit_mode
-                    && (has_transform_edits || has_trim_edits);
+                    && !self.watermark_edit_mode
+                    && (has_transform_edits || has_trim_edits || has_watermark_edits);
                 let mut right_row = div()
                     .flex()
                     .flex_row()
                     .items_center()
                     .gap(px(10.0));
+                let can_video_compare = !is_compressing
+                    && self.compression_output.is_some()
+                    && !is_audio_file_media
+                    && !self.video_config.is_audio_output()
+                    && !self
+                        .compression_output
+                        .as_ref()
+                        .is_some_and(|o| !o.clips.is_empty())
+                    && self.source_player.is_some()
+                    && self.video_player.is_some();
+                if can_video_compare {
+                    let a_cmp = cx.entity().clone();
+                    right_row = right_row.child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap(px(6.0))
+                            .child(
+                                Switch::new("vid-compare-switch")
+                                    .size(crate::ui::SwitchSize::Xs)
+                                    .checked(self.video_compare)
+                                    .on_change(move |v, _w, cx| {
+                                        a_cmp.update(cx, |this, cx| {
+                                            this.video_compare = v;
+                                            if let Some(ref src) = this.source_player {
+                                                if v {
+                                                    src.set_muted(true);
+                                                    let cur_t = this
+                                                        .video_player
+                                                        .as_ref()
+                                                        .map(|p| p.current_time_secs())
+                                                        .unwrap_or(0.0);
+                                                    let playing = this
+                                                        .video_player
+                                                        .as_ref()
+                                                        .is_some_and(|p| p.is_playing());
+                                                    if playing {
+                                                        src.play_from(cur_t);
+                                                    } else {
+                                                        src.seek_to(cur_t);
+                                                    }
+                                                } else {
+                                                    src.pause();
+                                                }
+                                            }
+                                            cx.notify();
+                                        });
+                                    }),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(12.0))
+                                    .text_color(muted)
+                                    .child(t_or("preview.compare", "Compare")),
+                            ),
+                    );
+                }
                 if has_vid_edits {
                     let a_edits = cx.entity().clone();
                     right_row = right_row.child(
@@ -1489,8 +1554,160 @@ impl CompressoApp {
                 .into_any_element()
         } else if matches!(media.kind, MediaKind::Audio) || is_audio_output_preview {
             self.render_audio_preview(media, tokens, box_w, box_h, cx)
+        } else if self.compression_output.is_some()
+            && self.video_compare
+            && self.source_player.is_some()
+            && self.video_player.is_some()
+        {
+            let src_engine = self.source_player.clone().unwrap();
+            let out_engine = self.video_player.clone().unwrap();
+            let frac = self.image_compare_frac.clamp(0.0, 1.0);
+            let cell = self.transform_box_cell.clone();
+            let right_w = box_w * (1.0 - frac);
+            let handle_x = box_w * frac;
+            let app_play = app_for_player.clone();
+            if self.image_compare_drag {
+                let a_move = cx.entity().clone();
+                let a_up = cx.entity().clone();
+                window.on_mouse_event(move |ev: &MouseMoveEvent, _phase, _w, cx| {
+                    let pos = (f32::from(ev.position.x), f32::from(ev.position.y));
+                    a_move.update(cx, |this, cx| this.update_image_compare(pos, cx));
+                });
+                window.on_mouse_event(move |_ev: &MouseUpEvent, _phase, _w, cx| {
+                    a_up.update(cx, |this, cx| {
+                        this.image_compare_drag = false;
+                        cx.notify();
+                    });
+                });
+            }
+            div()
+                .id("vid-compare-box")
+                .relative()
+                .w(px(box_w))
+                .h(px(box_h))
+                .rounded(px(12.0))
+                .overflow_hidden()
+                .bg(rgb(10, 10, 12))
+                .cursor_col_resize()
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, ev: &MouseDownEvent, _w, cx| {
+                        let pos = (f32::from(ev.position.x), f32::from(ev.position.y));
+                        this.image_compare_drag = true;
+                        this.update_image_compare(pos, cx);
+                    }),
+                )
+                .child(
+                    div().absolute().inset_0().child(
+                        super::VideoPlayer::new("vid-compare-src", src_engine, box_w, box_h)
+                            .poster(media.thumbnail_path.clone())
+                            .rounded_corners(true)
+                            .on_play_toggle(move |playing, _w, cx| {
+                                app_play.update(cx, |this, cx| {
+                                    this.set_video_playing(playing, cx);
+                                });
+                            }),
+                    ),
+                )
+                .child(
+                    div()
+                        .absolute()
+                        .right_0()
+                        .top_0()
+                        .h(px(box_h))
+                        .w(px(right_w.max(0.0)))
+                        .overflow_hidden()
+                        .child(
+                            div().absolute().right_0().top_0().child(
+                                super::VideoPlayer::new(
+                                    "vid-compare-out",
+                                    out_engine,
+                                    box_w,
+                                    box_h,
+                                )
+                                .poster(media.thumbnail_path.clone())
+                                .rounded_corners(true),
+                            ),
+                        ),
+                )
+                .child(
+                    div()
+                        .absolute()
+                        .left(px((handle_x - 1.0).max(0.0)))
+                        .top_0()
+                        .w(px(2.0))
+                        .h(px(box_h))
+                        .bg(rgb(255, 255, 255)),
+                )
+                .child(
+                    div()
+                        .absolute()
+                        .left(px((handle_x - 16.0).clamp(0.0, (box_w - 32.0).max(0.0))))
+                        .top(px(((box_h - 32.0) * 0.5).max(0.0)))
+                        .w(px(32.0))
+                        .h(px(32.0))
+                        .rounded_full()
+                        .bg(rgba(255, 255, 255, 0.92))
+                        .border_1()
+                        .border_color(rgba(0, 0, 0, 0.15))
+                        .shadow_sm()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(
+                            div()
+                                .text_size(px(12.0))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(rgb(24, 24, 27))
+                                .child("↔"),
+                        ),
+                )
+                .child(
+                    div()
+                        .absolute()
+                        .top(px(10.0))
+                        .left(px(10.0))
+                        .px(px(8.0))
+                        .py(px(3.0))
+                        .rounded_full()
+                        .bg(rgba(0, 0, 0, 0.55))
+                        .text_size(px(11.0))
+                        .text_color(rgb(255, 255, 255))
+                        .child(t_or("compare.input", "Input")),
+                )
+                .child(
+                    div()
+                        .absolute()
+                        .top(px(10.0))
+                        .right(px(10.0))
+                        .px(px(8.0))
+                        .py(px(3.0))
+                        .rounded_full()
+                        .bg(rgba(0, 0, 0, 0.55))
+                        .text_size(px(11.0))
+                        .text_color(rgb(255, 255, 255))
+                        .child(t_or("compare.output", "Output")),
+                )
+                .child(
+                    canvas(
+                        move |b, _w, _cx| {
+                            cell.set((
+                                f32::from(b.origin.x),
+                                f32::from(b.origin.y),
+                                f32::from(b.size.width),
+                                f32::from(b.size.height),
+                            ));
+                        },
+                        |_b, (), _w, _cx| {},
+                    )
+                    .absolute()
+                    .inset_0(),
+                )
+                .into_any_element()
         } else if let Some(ref engine) = self.video_player {
             {
+                let video_editing =
+                    self.transform_edit_mode || self.trim_edit_mode || self.watermark_edit_mode;
                 let pv: AnyElement = super::VideoPlayer::new(
                     "app-video-player",
                     engine.clone(),
@@ -1498,6 +1715,7 @@ impl CompressoApp {
                     box_h,
                 )
                 .poster(media.thumbnail_path.clone())
+                .rounded_corners(!video_editing)
                 .on_play_toggle(move |playing, _w, cx| {
                     app_for_player.update(cx, |this, cx| {
                         this.set_video_playing(playing, cx);
@@ -1522,19 +1740,21 @@ impl CompressoApp {
                 }
             }
         } else if let Some(ref thumb) = media.thumbnail_path {
-            // No container border here either: the Image's own rounded
-            // clip is the single arc (a border inset arc doubles it).
+            let video_editing =
+                self.transform_edit_mode || self.trim_edit_mode || self.watermark_edit_mode;
             div()
                 .w(px(box_w))
                 .h(px(box_h))
-                .rounded(px(12.0))
-                .overflow_hidden()
                 .child(
                     Image::file(thumb.clone())
                         .w(box_w)
                         .h(box_h)
                         .object_fit(ImageFit::Contain)
-                        .radius(ImageRadius::Md),
+                        .radius(if video_editing {
+                            ImageRadius::None
+                        } else {
+                            ImageRadius::Md
+                        }),
                 )
                 .into_any_element()
         } else {
@@ -1865,6 +2085,7 @@ impl CompressoApp {
         let header_resting_open = want_header && !bs.header_animating && !header_flipped;
         let mut header_wrapped = div()
             .relative()
+            .flex_shrink_0()
             .w_full()
             .flex()
             .flex_col()
@@ -1898,6 +2119,7 @@ impl CompressoApp {
         let timeline_resting_open = want_timeline && !bs.timeline_animating && !timeline_flipped;
         let mut timeline_wrapped = div()
             .relative()
+            .flex_shrink_0()
             .w_full()
             .flex()
             .flex_col()
@@ -2330,10 +2552,10 @@ impl CompressoApp {
             .child(left_panel)
             .child(right_panel);
 
-        if self.show_full_info {
+        if Modal::should_mount("vid-full-info-modal", self.show_full_info, window, cx) {
             layout = layout.child(self.render_full_info_modal(media, tokens, app.clone(), window, cx));
         }
-        if self.preset_save_open {
+        if Modal::should_mount("vid-save-preset-modal", self.preset_save_open, window, cx) {
             layout = layout.child(self.render_preset_save_modal(tokens, app.clone(), window, cx));
         }
 
@@ -2567,7 +2789,6 @@ impl CompressoApp {
             .relative()
             .w(px(box_w))
             .h(px(box_h))
-            .rounded(px(12.0))
             .overflow_hidden()
             .bg(rgb(18, 18, 22))
             .on_scroll_wheel(cx.listener(|this, ev: &ScrollEvent, _w, cx| {
@@ -2700,6 +2921,9 @@ impl CompressoApp {
                     .disabled(dis)
                     .on_click(cx.listener(|this, _ev, _w, cx| {
                         this.video_config.flip_v = !this.video_config.flip_v;
+                        if this.video_config.straighten.abs() > 0.01 {
+                            this.video_config.straighten = -this.video_config.straighten;
+                        }
                         this.animate_video_transform_spring(0.0, cx);
                         cx.notify();
                     })),
@@ -2715,6 +2939,9 @@ impl CompressoApp {
                     .disabled(dis)
                     .on_click(cx.listener(|this, _ev, _w, cx| {
                         this.video_config.flip_h = !this.video_config.flip_h;
+                        if this.video_config.straighten.abs() > 0.01 {
+                            this.video_config.straighten = -this.video_config.straighten;
+                        }
                         this.animate_video_transform_spring(0.0, cx);
                         cx.notify();
                     })),
@@ -2889,7 +3116,16 @@ impl CompressoApp {
             },
         );
         let qst = *qual_state.read(cx);
-        let qual_expanded = !cfg.lossless;
+        let is_gif = cfg.extension.eq_ignore_ascii_case("gif");
+        let is_audio_mode =
+            is_audio_out || matches!(media.kind, crate::core::probe::MediaKind::Audio);
+        let resolved_audio_ext = cfg.resolved_extension(&media.extension);
+        let audio_quality_disabled = is_audio_mode
+            && (matches!(resolved_audio_ext.as_str(), "wav" | "flac")
+                || (cfg.enable_audio_codec
+                    && matches!(cfg.audio_codec.as_str(), "alac" | "pcm" | "flac"))
+                || cfg.enable_audio_bitrate);
+        let qual_expanded = is_audio_mode || !cfg.lossless;
         let qual_flipped = qst.was_enabled != qual_expanded;
         let qual_natural = qst.natural;
         let qual_cur = if qst.animating {
@@ -2945,12 +3181,12 @@ impl CompressoApp {
                     .step(1.0)
                     .ticks(false)
                     .value((cfg.quality.max(1)) as f64)
-                    .disabled(inputs_disabled || cfg.lossless)
+                    .disabled(inputs_disabled || (!is_audio_mode && cfg.lossless) || audio_quality_disabled)
                     .value_text(format!("{:.0}%", cfg.quality))
                     .value_color(tokens.primary())
                     .on_change(move |v, _w, cx| {
                         a_qual.update(cx, |this, cx| {
-                            if !this.video_cfg_mut(is_batch_audio).lossless {
+                            if is_audio_mode || !this.video_cfg_mut(is_batch_audio).lossless {
                                 this.video_cfg_mut(is_batch_audio).quality = v.round().clamp(0.0, 100.0) as u16;
                                 cx.notify();
                             }
@@ -3004,44 +3240,60 @@ impl CompressoApp {
         if qual_disp <= 0.0 {
             qual_body_div = qual_body_div.invisible();
         }
-        let quality_panel = div()
-            .w_full()
-            .flex()
-            .flex_col()
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(10.0))
-                    .child(
-                        Switch::new("vid-lossless")
-                            .checked(cfg.lossless)
-                            .disabled(inputs_disabled)
-                            .on_change(move |v, _w, cx| {
-                                a_lossless.update(cx, |this, cx| {
-                                    this.video_cfg_mut(is_batch_audio).lossless = v;
-                                    cx.notify();
-                                });
-                            }),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(13.0))
-                            .text_color(fg)
-                            .child(t_or("quality.lossless", "Lossless Compression")),
-                    ),
-            )
-            .child(
-                div()
-                    .relative()
-                    .w_full()
-                    .mt(px(qual_gap))
-                    .h(px(qual_disp.max(0.0)))
-                    .overflow_hidden()
-                    .child(qual_body_div),
-            )
-            .into_any_element();
+        let quality_panel = if is_audio_mode {
+            let mut col = div().w_full().flex().flex_col().gap(px(6.0)).child(qual_body_div);
+            if audio_quality_disabled {
+                col = col.child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(rgb(217, 119, 6))
+                        .child(t_or(
+                            "quality.unsupportedAudio",
+                            "Quality slider is not used for lossless audio or custom bitrate.",
+                        )),
+                );
+            }
+            col.into_any_element()
+        } else {
+            div()
+                .w_full()
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(10.0))
+                        .child(
+                            Switch::new("vid-lossless")
+                                .checked(cfg.lossless)
+                                .disabled(inputs_disabled)
+                                .on_change(move |v, _w, cx| {
+                                    a_lossless.update(cx, |this, cx| {
+                                        this.video_cfg_mut(is_batch_audio).lossless = v;
+                                        cx.notify();
+                                    });
+                                }),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(13.0))
+                                .text_color(fg)
+                                .child(t_or("quality.lossless", "Lossless Compression")),
+                        ),
+                )
+                .child(
+                    div()
+                        .relative()
+                        .w_full()
+                        .mt(px(qual_gap))
+                        .h(px(qual_disp.max(0.0)))
+                        .overflow_hidden()
+                        .child(qual_body_div),
+                )
+                .into_any_element()
+        };
 
         // Target Size panel (Tauri TargetSize parity): no field
         // label (the tab says it), an MB/GB unit switch at the
@@ -3262,49 +3514,111 @@ impl CompressoApp {
         } else {
             String::new()
         };
-        let is_gb = self.target_size_unit_gb;
-        let unit_scale = if is_gb { 1000.0 } else { 1.0 };
-        let target_panel = div()
-            .w_full()
-            .flex()
-            .flex_col()
-            .gap(px(8.0))
-            .child(
-                StepperInput::new("vid-target-mb", cfg.target_size_mb / unit_scale)
-                    .disabled(inputs_disabled || audio_size_locked)
-                    .min_value(minimum_size_mb / unit_scale)
-                    .max_value(10000.0 / unit_scale)
-                    .step(if is_gb { 0.1 } else { 1.0 })
-                    .decimals(if is_gb { 2 } else { 1 })
-                    .unit(
-                        UnitSwitch::new("vid-target-unit", "MB", "GB", is_gb)
-                            .disabled(inputs_disabled || audio_size_locked)
-                            .on_toggle(move |_w, cx| {
-                                a_unit.update(cx, |this, cx| {
-                                    this.target_size_unit_gb = !this.target_size_unit_gb;
-                                    cx.notify();
-                                });
-                            }),
-                    )
-                    .on_change(move |v, _w, cx| {
-                        a_target.update(cx, |this, cx| {
-                            this.video_cfg_mut(is_batch_audio).target_size_mb =
-                                (v * unit_scale * 10.0).round() / 10.0;
-                            cx.notify();
-                        });
-                    }),
-            )
-            .child(
-                div()
-                    .text_size(px(11.0))
-                    .text_color(if audio_is_warning {
-                        rgb(217, 119, 6)
-                    } else {
-                        muted
-                    })
-                    .child(helper_text),
-            )
-            .into_any_element();
+        let target_disabled = inputs_disabled || audio_size_locked || is_gif;
+        let target_helper_text = if is_gif {
+            t_or("targetSize.notForGif", "Target size is not supported for GIF output.").to_string()
+        } else {
+            helper_text
+        };
+        let target_is_warning = audio_is_warning || is_gif;
+        let target_panel = if is_audio_mode {
+            // Tauri AudioCompression parity: KB / MB unit switch (min 0.05 MB = 50 KB).
+            let is_kb = self.target_size_unit_gb;
+            let disp_val = if is_kb {
+                cfg.target_size_mb * 1000.0
+            } else {
+                cfg.target_size_mb
+            };
+            let min_mb = minimum_size_mb.max(0.05);
+            let min_disp = if is_kb { min_mb * 1000.0 } else { min_mb };
+            let max_disp = if is_kb { 10000.0 * 1000.0 } else { 10000.0 };
+            div()
+                .w_full()
+                .flex()
+                .flex_col()
+                .gap(px(8.0))
+                .child(
+                    StepperInput::new("vid-target-mb", disp_val)
+                        .disabled(target_disabled)
+                        .min_value(min_disp)
+                        .max_value(max_disp)
+                        .step(if is_kb { 10.0 } else { 0.1 })
+                        .decimals(if is_kb { 0 } else { 2 })
+                        .unit(
+                            UnitSwitch::new("vid-target-unit", "KB", "MB", !is_kb)
+                                .disabled(target_disabled)
+                                .on_toggle(move |_w, cx| {
+                                    a_unit.update(cx, |this, cx| {
+                                        this.target_size_unit_gb = !this.target_size_unit_gb;
+                                        cx.notify();
+                                    });
+                                }),
+                        )
+                        .on_change(move |v, _w, cx| {
+                            a_target.update(cx, |this, cx| {
+                                let mb = if is_kb { v / 1000.0 } else { v };
+                                this.video_cfg_mut(is_batch_audio).target_size_mb =
+                                    (mb * 1000.0).round() / 1000.0;
+                                cx.notify();
+                            });
+                        }),
+                )
+                .child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(if target_is_warning {
+                            rgb(217, 119, 6)
+                        } else {
+                            muted
+                        })
+                        .child(target_helper_text),
+                )
+                .into_any_element()
+        } else {
+            let is_gb = self.target_size_unit_gb;
+            let unit_scale = if is_gb { 1000.0 } else { 1.0 };
+            div()
+                .w_full()
+                .flex()
+                .flex_col()
+                .gap(px(8.0))
+                .child(
+                    StepperInput::new("vid-target-mb", cfg.target_size_mb / unit_scale)
+                        .disabled(target_disabled)
+                        .min_value(minimum_size_mb / unit_scale)
+                        .max_value(10000.0 / unit_scale)
+                        .step(if is_gb { 0.1 } else { 1.0 })
+                        .decimals(if is_gb { 2 } else { 1 })
+                        .unit(
+                            UnitSwitch::new("vid-target-unit", "MB", "GB", is_gb)
+                                .disabled(target_disabled)
+                                .on_toggle(move |_w, cx| {
+                                    a_unit.update(cx, |this, cx| {
+                                        this.target_size_unit_gb = !this.target_size_unit_gb;
+                                        cx.notify();
+                                    });
+                                }),
+                        )
+                        .on_change(move |v, _w, cx| {
+                            a_target.update(cx, |this, cx| {
+                                this.video_cfg_mut(is_batch_audio).target_size_mb =
+                                    (v * unit_scale * 10.0).round() / 10.0;
+                                cx.notify();
+                            });
+                        }),
+                )
+                .child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(if target_is_warning {
+                            rgb(217, 119, 6)
+                        } else {
+                            muted
+                        })
+                        .child(target_helper_text),
+                )
+                .into_any_element()
+        };
 
         let mode_idx = if cfg.mode == "targetSize" { 1 } else { 0 };
         let quality_card = div()
@@ -3364,7 +3678,9 @@ impl CompressoApp {
             || self.compression_output.is_some()
             || (is_batch_ctx && self.batch.is_process_completed)
             || self.is_loading_media;
+        let is_gif_out = cfg.extension.eq_ignore_ascii_case("gif");
         let dis_video = inputs_disabled || is_audio_out;
+        let dis_codec = dis_video || is_gif_out;
 
         let quality_card =
             self.render_quality_target_card(cfg, media, is_audio_out, tokens, app.clone(), window, cx);
@@ -3408,7 +3724,7 @@ impl CompressoApp {
             "vid-sec-codec",
             "Codec",
             cfg.enable_codec,
-            dis_video,
+            dis_codec,
             tokens,
             move |v, _w, cx| {
                 a_c1.update(cx, |this, cx| {
@@ -3418,7 +3734,7 @@ impl CompressoApp {
             },
             Select::new("vid-codec-sel", codec_options)
             .selected_value(codec_selected)
-            .disabled(dis_video)
+            .disabled(dis_codec)
             .on_change(move |v, _w, cx| {
                 a_c2.update(cx, |this, cx| {
                     this.video_config.codec = v.to_string();
@@ -4077,6 +4393,9 @@ impl CompressoApp {
                                 this.video_config.trim_segments.clear();
                                 this.video_config.trim_start_secs = 0.0;
                                 this.video_config.trim_end_secs = 0.0;
+                                if let Some(ref mut wm) = this.video_config.watermark {
+                                    wm.time_ranges = None;
+                                }
                                 this.trim_edit_mode = false;
                                 this.timeline_state.update(cx, |tl, cx| {
                                     tl.show_trim_track = false;
@@ -4164,26 +4483,47 @@ impl CompressoApp {
                     cx.notify();
                 });
             },
-            Select::new(
-                "vid-fps-sel",
-                vec![
-                    SelectOption::new("60", "60 fps"),
-                    SelectOption::new("30", "30 fps"),
-                    SelectOption::new("24", "24 fps"),
-                    SelectOption::new("15", "15 fps"),
-                ],
-            )
-            .selected_value(cfg.fps.to_string())
-            .disabled(dis_video)
-            .on_change(move |v, _w, cx| {
-                if let Ok(n) = v.parse::<u32>() {
-                    a_f2.update(cx, |this, cx| {
-                        this.video_config.fps = n;
-                        cx.notify();
-                    });
-                }
-            })
-            .into_any_element(),
+            if is_gif_out {
+                Slider::new("vid-gif-fps-slider")
+                    .label("FPS")
+                    .min(1.0)
+                    .max(60.0)
+                    .step(1.0)
+                    .ticks(false)
+                    .value(cfg.fps.clamp(1, 60) as f64)
+                    .disabled(dis_video)
+                    .value_text(format!("{} fps", cfg.fps.clamp(1, 60)))
+                    .value_color(tokens.primary())
+                    .on_change(move |v, _w, cx| {
+                        a_f2.update(cx, |this, cx| {
+                            this.video_config.fps = v.round().clamp(1.0, 60.0) as u32;
+                            cx.notify();
+                        });
+                    })
+                    .into_any_element()
+            } else {
+                Select::new(
+                    "vid-fps-sel",
+                    vec![
+                        SelectOption::new("24", "24 fps"),
+                        SelectOption::new("25", "25 fps"),
+                        SelectOption::new("30", "30 fps"),
+                        SelectOption::new("50", "50 fps"),
+                        SelectOption::new("60", "60 fps"),
+                    ],
+                )
+                .selected_value(cfg.fps.to_string())
+                .disabled(dis_video)
+                .on_change(move |v, _w, cx| {
+                    if let Ok(n) = v.parse::<u32>() {
+                        a_f2.update(cx, |this, cx| {
+                            this.video_config.fps = n;
+                            cx.notify();
+                        });
+                    }
+                })
+                .into_any_element()
+            },
         );
 
         let a_ext = app.clone();
@@ -4370,8 +4710,10 @@ impl CompressoApp {
             || self.is_loading_media;
         // No audio streams: the audio controls have nothing to act on
         // (Tauri AudioVolume/AudioCodec/AudioChannels parity).
-        let dis_audio =
-            inputs_disabled || (media.audio_tracks.is_empty() && cfg.external_audio_tracks.is_empty());
+        let is_gif_out = cfg.extension.eq_ignore_ascii_case("gif");
+        let dis_audio = inputs_disabled
+            || is_gif_out
+            || (media.audio_tracks.is_empty() && cfg.external_audio_tracks.is_empty());
         let a_v2 = app.clone();
         let a_ac1 = app.clone();
         let a_ac2 = app.clone();
@@ -4477,10 +4819,15 @@ impl CompressoApp {
                     .disabled(dis_audio)
                     .on_change(move |v, _w, cx| {
                         a_ch2.update(cx, |this, cx| {
-                            this.video_cfg_mut(is_batch_audio).audio_channels = 1;
-                            this.video_cfg_mut(is_batch_audio).audio_mono_left = true;
-                            this.video_cfg_mut(is_batch_audio).audio_mono_right = true;
-                            let _ = v;
+                            let cfg = this.video_cfg_mut(is_batch_audio);
+                            if v.as_ref() == "mono" {
+                                cfg.audio_channels = 1;
+                                cfg.audio_mono_left = true;
+                                cfg.audio_mono_right = true;
+                            } else {
+                                cfg.audio_channels = 2;
+                                cfg.audio_swap_channels = false;
+                            }
                             cx.notify();
                         });
                     })
@@ -4547,9 +4894,15 @@ impl CompressoApp {
                     .disabled(dis_audio)
                     .on_change(move |v, _w, cx| {
                         a_ch2.update(cx, |this, cx| {
-                            this.video_cfg_mut(is_batch_audio).audio_channels = 2;
-                            this.video_cfg_mut(is_batch_audio).audio_swap_channels = false;
-                            let _ = v;
+                            let cfg = this.video_cfg_mut(is_batch_audio);
+                            if v.as_ref() == "mono" {
+                                cfg.audio_channels = 1;
+                                cfg.audio_mono_left = true;
+                                cfg.audio_mono_right = true;
+                            } else {
+                                cfg.audio_channels = 2;
+                                cfg.audio_swap_channels = false;
+                            }
                             cx.notify();
                         });
                     })
@@ -4606,13 +4959,16 @@ impl CompressoApp {
             channels_body,
         );
 
+        let dis_audio_bitrate = dis_audio
+            || ((cfg.is_audio_output() || matches!(media.kind, crate::core::probe::MediaKind::Audio))
+                && cfg.mode == "targetSize");
         let bitrate_section = setting_toggle_row(
             window,
             cx,
             "vid-sec-abr",
             t_or("audio.bitrate", "Bitrate"),
             cfg.enable_audio_bitrate,
-            dis_audio,
+            dis_audio_bitrate,
             tokens,
             move |v, _w, cx| {
                 a_br1.update(cx, |this, cx| {
@@ -4632,7 +4988,7 @@ impl CompressoApp {
                 ],
             )
             .selected_value(cfg.audio_bitrate_kbps.to_string())
-            .disabled(dis_audio)
+            .disabled(dis_audio_bitrate)
             .on_change(move |v, _w, cx| {
                 if let Ok(n) = v.parse::<u32>() {
                     a_br2.update(cx, |this, cx| {
@@ -5288,7 +5644,9 @@ impl CompressoApp {
             crate::core::probe::MediaKind::Audio
         );
         let video_only_opacity = if is_audio_out { 0.45 } else { 1.0 };
+        let is_gif_out = cfg.extension.eq_ignore_ascii_case("gif");
         let dis_video = inputs_disabled || is_audio_out;
+        let dis_codec = dis_video || is_gif_out;
         let output_container = cfg.resolved_extension(&media.extension);
         let (track_bg, track_border) = crate::ui::glass::glass_track(tokens.dark);
 
@@ -5860,28 +6218,140 @@ impl CompressoApp {
             sections.push(Divider::horizontal().into_any_element());
         }
 
-        // ---- Strip Metadata (toggle only; the metadata editor is
-        //      being reworked separately, so nothing shows when off) ----
+        let is_gif_out = cfg.extension.eq_ignore_ascii_case("gif");
+        let resolved_ext = cfg.resolved_extension(&media.extension);
         let app_wm = app.clone();
-        let a_strip = app;
+        let a_strip = app.clone();
         let strip_section = setting_toggle_row(
             window,
             cx,
             "vid-sec-strip",
             t_or("metadata.strip", "Strip Metadata"),
             !cfg.keep_metadata,
-            inputs_disabled,
+            inputs_disabled || is_gif_out,
             tokens,
             move |v, _w, cx| {
                 a_strip.update(cx, |this, cx| {
                     let is_ba = is_audio_file && is_batch_ctx;
-                this.video_cfg_mut(is_ba).keep_metadata = !v;
+                    this.video_cfg_mut(is_ba).keep_metadata = !v;
                     cx.notify();
                 });
             },
             div().into_any_element(),
         );
         sections.push(strip_section);
+
+        // Custom Metadata editor fields (Tauri Metadata.tsx parity): shown when
+        // Strip Metadata is OFF on single media (not GIF, not batch).
+        if cfg.keep_metadata && !is_gif_out && !is_batch_ctx {
+            let hide_video_fields =
+                matches!(resolved_ext.as_str(), "wav" | "flac" | "ogg" | "opus");
+            let limited_container = matches!(resolved_ext.as_str(), "mov" | "avi" | "ts");
+            let mut fields: Vec<(&'static str, &'static str, Option<String>)> = vec![
+                ("title", t_or("metadata.title", "Title"), cfg.custom_metadata.title.clone()),
+                ("artist", t_or("metadata.artist", "Artist"), cfg.custom_metadata.artist.clone()),
+                ("album", t_or("metadata.album", "Album"), cfg.custom_metadata.album.clone()),
+                ("genre", t_or("metadata.genre", "Genre"), cfg.custom_metadata.genre.clone()),
+                ("year", t_or("metadata.year", "Year"), cfg.custom_metadata.year.clone()),
+            ];
+            if !hide_video_fields {
+                fields.push((
+                    "description",
+                    t_or("metadata.description", "Description"),
+                    cfg.custom_metadata.description.clone(),
+                ));
+                fields.push((
+                    "synopsis",
+                    t_or("metadata.synopsis", "Synopsis"),
+                    cfg.custom_metadata.synopsis.clone(),
+                ));
+            }
+            fields.push((
+                "comment",
+                t_or("metadata.comment", "Comment"),
+                cfg.custom_metadata.comment.clone(),
+            ));
+            fields.push((
+                "copyright",
+                t_or("metadata.copyright", "Copyright"),
+                cfg.custom_metadata.copyright.clone(),
+            ));
+
+            let mut meta_col = div().w_full().flex().flex_col().gap(px(8.0));
+            if limited_container {
+                meta_col = meta_col.child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(rgb(217, 119, 6))
+                        .child(t_or(
+                            "metadata.limitedSupport",
+                            "Some metadata fields may not be supported by this container format.",
+                        )),
+                );
+            }
+            let mut pending_updates: Vec<(&'static str, String)> = Vec::new();
+            for (field_key, label, cur_val) in fields {
+                let cur_str = cur_val.unwrap_or_default();
+                let inp = window.use_keyed_state(
+                    ElementId::Name(format!("vid-meta-{field_key}").into()),
+                    cx,
+                    |w, cx| {
+                        gpui_kit::component::input::InputState::new(w, cx)
+                            .placeholder(label)
+                            .default_value(cur_str.clone())
+                    },
+                );
+                let synced = window.use_keyed_state(
+                    ElementId::Name(format!("vid-meta-sync-{field_key}").into()),
+                    cx,
+                    |_w, _cx| Rc::new(std::cell::RefCell::new(cur_str.clone())),
+                );
+                let synced_cell = synced.read(cx).clone();
+                let typed = inp.read(cx).value().to_string();
+                if typed != *synced_cell.borrow() {
+                    *synced_cell.borrow_mut() = typed.clone();
+                    pending_updates.push((field_key, typed));
+                } else if typed != cur_str {
+                    *synced_cell.borrow_mut() = cur_str.clone();
+                    inp.update(cx, |st, cx| {
+                        st.set_value(cur_str, window, cx);
+                    });
+                }
+                meta_col = meta_col.child(
+                    crate::ui::TextInput::new(
+                        ElementId::Name(format!("vid-meta-ti-{field_key}").into()),
+                        inp,
+                    )
+                    .label(label)
+                    .disabled(inputs_disabled),
+                );
+            }
+            if !pending_updates.is_empty() {
+                cx.spawn(async move |this, cx| {
+                    let _ = this.update(cx, |this, cx| {
+                        let m = &mut this.video_config.custom_metadata;
+                        for (k, v) in pending_updates {
+                            let val = if v.trim().is_empty() { None } else { Some(v) };
+                            match k {
+                                "title" => m.title = val,
+                                "artist" => m.artist = val,
+                                "album" => m.album = val,
+                                "genre" => m.genre = val,
+                                "year" => m.year = val,
+                                "description" => m.description = val,
+                                "synopsis" => m.synopsis = val,
+                                "comment" => m.comment = val,
+                                "copyright" => m.copyright = val,
+                                _ => {}
+                            }
+                        }
+                        cx.notify();
+                    });
+                })
+                .detach();
+            }
+            sections.push(meta_col.into_any_element());
+        }
 
         // Watermark (Tauri 5.0 parity): after Metadata, single-video
         // only (needs preview dimensions), faded for audio outputs.
@@ -6178,11 +6648,23 @@ impl CompressoApp {
             return row.into_any_element();
         }
 
+        let invalid_target_size = match self.active_single_media() {
+            Some(m) if m.kind == crate::core::probe::MediaKind::Image => {
+                self.image_config.mode == "targetSize"
+                    && !self.image_config.supports_target_size(&m.extension)
+            }
+            Some(_) => {
+                self.video_config.mode == "targetSize"
+                    && self.video_config.extension.eq_ignore_ascii_case("gif")
+            }
+            None => false,
+        };
         let mut process_btn = Button::new("vid-process-btn")
             .size(ButtonSize::Md)
             .variant(ButtonVariant::Solid)
             .color(ButtonColor::Primary)
             .full_width()
+            .disabled(self.is_loading_media || self.image_preview_loading || invalid_target_size)
             .label(t_or("compression.process", "Process"))
             .on_click(cx.listener(|this, _ev, _w, cx| {
                 if matches!(
@@ -6688,7 +7170,7 @@ impl CompressoApp {
         );
         let a_close = app.clone();
         let name_for_save = name_input.clone();
-        Modal::new("vid-save-preset-modal", true)
+        Modal::new("vid-save-preset-modal", self.preset_save_open)
             .max_width(420.0)
             .motion(ModalMotion::ZoomIn)
             .on_close(move |_w, cx| {
@@ -6956,7 +7438,7 @@ impl CompressoApp {
             });
         });
 
-        Modal::new("vid-full-info-modal", true)
+        Modal::new("vid-full-info-modal", self.show_full_info)
             .max_width(560.0)
             .motion(ModalMotion::ZoomIn)
             .on_close(move |_w, cx| {

@@ -241,7 +241,11 @@
           "description": "{name}, {date}, {time}, {preset} 같은 토큰을 사용하는 저장 파일 이름 템플릿입니다. 원래 이름을 유지하려면 비워 두십시오.",
           "preview": "예: {{example}}"
         },
-        "appliesTo": "이 설정은 표준 프리셋에만 적용됩니다."
+        "appliesTo": "이 설정은 표준 프리셋에만 적용됩니다.",
+        "allowLargeImages": {
+          "title": "매우 큰 이미지 허용",
+          "description": "200메가픽셀을 초과하는 이미지를 압축할 때 메모리 사용량 확인을 건너뜁니다."
+        }
       },
       "clipboard": {
         "title": "클립보드",
@@ -1344,5 +1348,13 @@
     "redo": "다시 실행 (⇧⌘Z)",
     "resetTrim": "다듬기 초기화",
     "noAudioTrack": "오디오 트랙 없음"
+  },
+  "largeImageWarning": {
+    "titleSingle": "매우 큰 이미지가 감지됨",
+    "titleBatch": "매우 큰 이미지가 감지됨",
+    "descriptionSingle": "이 이미지는 {{dims}}({{mp}})입니다. 200 MP를 초과하는 이미지를 압축하면 매우 많은 메모리를 사용하여 기기가 느려지거나 멈출 수 있습니다.",
+    "descriptionBatch": "이 배치의 {{count}}개 이미지가 200 MP를 초과합니다(최대: {{dims}}, {{mp}}). 압축 시 매우 많은 메모리를 사용하여 기기가 느려지거나 멈출 수 있습니다.",
+    "allowAlways": "매우 큰 이미지 허용(다시 묻지 않음)",
+    "continue": "계속 진행"
   }
 }

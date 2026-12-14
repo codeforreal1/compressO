@@ -160,7 +160,7 @@ pub fn warped_canvas_size(src_w: f32, src_h: f32, rotate_deg: f32, straighten_de
 /// Uses a scanline-stepped 2×2 inverse affine matrix (2 float additions per pixel)
 /// so interactive Straighten, Rotate 90° spring, and Flip H/V spring run smoothly
 /// at 60–120fps with zero allocations beyond the output frame buffer.
-pub fn warp_bgra_to_render(src: &RgbaImage, params: TransformWarpParams) -> Arc<RenderImage> {
+pub fn warp_bgra_to_image(src: &RgbaImage, params: TransformWarpParams) -> RgbaImage {
     let sw = src.width() as f32;
     let sh = src.height() as f32;
     let (bw, bh) = warped_canvas_size(sw, sh, params.rotate_deg, params.straighten_deg);
@@ -182,8 +182,7 @@ pub fn warp_bgra_to_render(src: &RgbaImage, params: TransformWarpParams) -> Arc<
 
     // If a flip animation is momentarily edge-on (|scale| < 0.02), return transparent frame.
     if params.flip_x.abs() < 0.02 || params.flip_y.abs() < 0.02 {
-        let img = RgbaImage::from_raw(out_w, out_h, dst_buf).unwrap();
-        return bgra_to_render_image(img);
+        return RgbaImage::from_raw(out_w, out_h, dst_buf).unwrap();
     }
 
     // Build inverse 2x2 matrix: M = R(-rotate) * diag(1/flip_x, 1/flip_y) * R(-straighten)
@@ -295,8 +294,28 @@ pub fn warp_bgra_to_render(src: &RgbaImage, params: TransformWarpParams) -> Arc<
         }
     }
 
-    let img = RgbaImage::from_raw(out_w, out_h, dst_buf).unwrap();
-    bgra_to_render_image(img)
+    RgbaImage::from_raw(out_w, out_h, dst_buf).unwrap()
+}
+
+pub fn warp_bgra_to_render(src: &RgbaImage, params: TransformWarpParams) -> Arc<RenderImage> {
+    bgra_to_render_image(warp_bgra_to_image(src, params))
+}
+
+/// Warp a BGRA source image, swap channels back to RGBA, and save as a PNG file
+/// on disk so resting "Show edits" previews stay 100% file-based with 0 RAM buffers.
+pub fn save_warped_bgra_as_png(
+    src: &RgbaImage,
+    params: TransformWarpParams,
+    dst_path: &Path,
+) -> Result<(), String> {
+    let mut img = warp_bgra_to_image(src, params);
+    for px in img.chunks_exact_mut(4) {
+        px.swap(0, 2);
+    }
+    if let Some(parent) = dst_path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    img.save(dst_path).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

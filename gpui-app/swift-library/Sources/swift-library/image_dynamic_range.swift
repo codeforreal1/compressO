@@ -14,8 +14,7 @@ private struct ImageRangeInfo: Codable {
 @available(macOS 15.0, *)
 private func rangeInfo(_ url: URL) -> ImageRangeInfo {
   guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-    CGImageSourceGetCount(source) == 1,
-    let image = CIImage(contentsOf: url, options: [.expandToHDR: true])
+    CGImageSourceGetCount(source) == 1
   else { return ImageRangeInfo(supported: true) }
 
   let index = CGImageSourceGetPrimaryImageIndex(source)
@@ -24,6 +23,23 @@ private func rangeInfo(_ url: URL) -> ImageRangeInfo {
     != nil
     || CGImageSourceCopyAuxiliaryDataInfoAtIndex(source, index, kCGImageAuxiliaryDataTypeISOGainMap)
       != nil
+
+  // Guard against gigapixel images (e.g. 50000x50000 = 2.5B px) before calling
+  // `CIImage(contentsOf:options:[.expandToHDR: true])`, which would otherwise
+  // decode the entire bitmap into a 20+ GB RGBAh buffer just to inspect metadata.
+  if let props = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any],
+    let pw = props[kCGImagePropertyPixelWidth] as? Int,
+    let ph = props[kCGImagePropertyPixelHeight] as? Int,
+    Int64(pw) * Int64(ph) > 100_000_000
+  {
+    return ImageRangeInfo(
+      supported: true, dynamicRange: gainMap ? "hdr" : "unknown", hasGainMap: gainMap)
+  }
+
+  guard let image = CIImage(contentsOf: url, options: [.expandToHDR: true]) else {
+    return ImageRangeInfo(supported: true)
+  }
+
   let hdrSpace = image.colorSpace.map { CGColorSpaceUsesITUR_2100TF($0) } ?? false
   let hdr = gainMap || hdrSpace || image.contentHeadroom > 1
   // A missing/extended color space with unknown headroom is not proof of SDR.

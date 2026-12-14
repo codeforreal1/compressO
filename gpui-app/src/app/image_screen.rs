@@ -46,6 +46,190 @@ use super::video_screen::{
 use super::video_ui_config::CropFractions;
 use super::CompressoApp;
 
+/// Maximum longer side for single-image disk previews (matching video's 1080p
+/// cap). Keeps Retina previews crisp while preventing 10–50 MB images from
+/// blowing up GPU texture memory or lagging the Transform editor.
+const MAX_IMAGE_PREVIEW_LONG_SIDE: u32 = 1920;
+const MAX_NATIVE_PREVIEW_BYTES: u64 = 4 * 1024 * 1024;
+
+/// Formats GPUI's `image` crate cannot decode natively, so we rasterize/decode
+/// them into a cached PNG via CompressO's bundled codecs (`resvg`, `heif-dec`,
+/// `djxl`, or bundled `ffmpeg`).
+pub(crate) fn needs_raster_preview(ext: &str) -> bool {
+    matches!(
+        ext.to_ascii_lowercase().as_str(),
+        "svg" | "heif" | "heic" | "avif" | "jxl"
+    )
+}
+
+fn needs_capped_preview(ext: &str, dims: Option<(u32, u32)>, size_bytes: u64) -> bool {
+    needs_raster_preview(ext)
+        || dims.is_some_and(|(w, h)| w.max(h) > MAX_IMAGE_PREVIEW_LONG_SIDE)
+        || size_bytes > MAX_NATIVE_PREVIEW_BYTES
+}
+
+fn downscale_image_to_preview(src: &std::path::Path, ext_lower: &str, out: &std::path::Path) -> bool {
+    if out.is_file() {
+        return true;
+    }
+    if let Some(parent) = out.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let Ok(mut cmd) = crate::core::tools::tool_command(crate::core::tools::BundledTool::Ffmpeg) else {
+        return false;
+    };
+    let keep_alpha = matches!(
+        ext_lower,
+        "png" | "webp" | "gif" | "avif" | "tiff" | "tif" | "heic" | "heif" | "jxl" | "svg"
+    );
+    cmd.stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    cmd.args(["-y", "-v", "error", "-i"])
+        .arg(src)
+        .args([
+            "-frames:v",
+            "1",
+            "-vf",
+            "scale='if(gte(iw,ih),min(1920,iw),-2)':'if(gte(iw,ih),-2,min(1920,ih))'",
+        ]);
+    if !keep_alpha {
+        cmd.args(["-q:v", "2"]);
+    }
+    cmd.arg(out)
+        .status()
+        .ok()
+        .is_some_and(|s| s.success())
+        && out.is_file()
+}
+
+async fn prepare_capped_preview_file(
+    src: &std::path::Path,
+    ext: &str,
+    dims: Option<(u32, u32)>,
+    size_bytes: u64,
+) -> Option<PathBuf> {
+    let ext_lower = ext.to_ascii_lowercase();
+    if needs_raster_preview(&ext_lower) {
+        let png = prepare_raster_preview_png(src, &ext_lower, dims).await?;
+        let needs_scale = image::image_dimensions(&png)
+            .ok()
+            .is_some_and(|(w, h)| w.max(h) > MAX_IMAGE_PREVIEW_LONG_SIDE);
+        if needs_scale {
+            use std::hash::{Hash, Hasher};
+            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            png.hash(&mut hasher);
+            let h = hasher.finish();
+            let capped = crate::core::paths::app_cache_dir()?
+                .join("image-preview")
+                .join(format!("{h:x}-1920.png"));
+            if downscale_image_to_preview(&png, "png", &capped) {
+                return Some(capped);
+            }
+        }
+        return Some(png);
+    }
+
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    src.hash(&mut hasher);
+    size_bytes.hash(&mut hasher);
+    let h = hasher.finish();
+    let keep_alpha = matches!(ext_lower.as_str(), "png" | "webp" | "gif" | "tiff" | "tif");
+    let out = crate::core::paths::app_cache_dir()?
+        .join("image-preview")
+        .join(if keep_alpha {
+            format!("{h:x}-1920.png")
+        } else {
+            format!("{h:x}-1920.jpg")
+        });
+    if downscale_image_to_preview(src, &ext_lower, &out) {
+        Some(out)
+    } else {
+        None
+    }
+}
+
+async fn prepare_raster_preview_png(
+    src: &std::path::Path,
+    ext: &str,
+    dims: Option<(u32, u32)>,
+) -> Option<PathBuf> {
+    let ext_lower = ext.to_ascii_lowercase();
+    let src_str = src.to_string_lossy().to_string();
+    if ext_lower == "svg" {
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(0);
+        let out = crate::core::paths::app_cache_dir()?
+            .join("image-preview")
+            .join(format!("svg-{stamp}.png"));
+        if let Some(parent) = out.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let scale = dims
+            .map(|(w, h)| {
+                let long = w.max(h) as f32;
+                if long < 1024.0 {
+                    (1024.0 / long).min(16.0)
+                } else if long > 2048.0 {
+                    2048.0 / long
+                } else {
+                    1.0
+                }
+            })
+            .unwrap_or(1.0);
+        let comp = crate::core::image::ImageCompressor::new_plain().ok()?;
+        if comp
+            .convert_svg_to_raster_img(&src_str, &out.to_string_lossy(), "png", Some(scale))
+            .is_ok()
+            && out.exists()
+        {
+            return Some(out);
+        }
+        return None;
+    }
+
+    if crate::core::image_codecs::is_modern(&ext_lower) {
+        match crate::core::image_codecs::decoded_png_plain(&src_str, None, &[]).await {
+            Ok(decoded) if decoded.exists() => return Some(decoded),
+            Ok(_) => {}
+            Err(err) => {
+                log::warn!("[image_preview] decoded_png_plain failed for {ext_lower}: {err}");
+            }
+        }
+    }
+
+    // AVIF (and fallback for HEIF/HEIC): decode single frame to cached PNG via bundled ffmpeg.
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let out = crate::core::paths::app_cache_dir()?
+        .join("image-preview")
+        .join(format!("{ext_lower}-{stamp}.png"));
+    if let Some(parent) = out.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let mut cmd = crate::core::tools::tool_command(crate::core::tools::BundledTool::Ffmpeg).ok()?;
+    cmd.stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    let status = cmd
+        .args(["-y", "-v", "error", "-i"])
+        .arg(src)
+        .args(["-frames:v", "1"])
+        .arg(&out)
+        .status()
+        .ok()?;
+    if status.success() && out.exists() {
+        Some(out)
+    } else {
+        None
+    }
+}
+
 impl CompressoApp {
     // -- Presets (mirror the video preset machinery for images) --
 
@@ -148,6 +332,33 @@ impl CompressoApp {
     }
 
     pub fn revert_image_preset(&mut self, cx: &mut Context<Self>) {
+        self.transform_edit_mode = false;
+        self.watermark_edit_mode = false;
+        self.watermark_drag = None;
+        self.crop_drag = None;
+        self.image_show_original = false;
+
+        // Reset per-file image edits outside presets (transform, watermark),
+        // matching Tauri's `revertToPreset`.
+        self.image_config.enable_transform = false;
+        self.image_config.rotate_deg = 0;
+        self.image_config.flip_h = false;
+        self.image_config.flip_v = false;
+        self.image_config.straighten = 0.0;
+        self.image_config.crop = None;
+        self.image_config.crop_aspect = None;
+        self.image_config.enable_watermark = false;
+        self.image_config.watermark = None;
+
+        if let Some(old) = self.transform_render_path.take() {
+            let _ = std::fs::remove_file(old);
+        }
+        self.clear_all_img_renders(cx);
+        self.watermark_decoded = None;
+        if let Some((_, _, old_img)) = self.watermark_sat_render.take() {
+            cx.drop_image(old_img, None);
+        }
+
         let id = self.image_preset_applied_id.clone();
         self.apply_image_preset(&id, cx);
     }
@@ -171,6 +382,9 @@ impl CompressoApp {
         self.image_settings_tab = "image".into();
         self.image_dr_info = None;
         self.image_preview_path = None;
+        self.image_output_preview_path = None;
+        self.image_preview_loading = false;
+        self.image_output_preview_loading = false;
         self.clear_all_img_renders(cx);
         self.img_tf_anim_rotate = 0.0;
         self.img_tf_anim_flip_x = 1.0;
@@ -193,13 +407,17 @@ impl CompressoApp {
         self.crop_drag = None;
         self.reset_image_info_state();
 
-        if media.extension == "svg" && (media.width.is_none() || media.height.is_none()) {
+        if media.extension == "svg"
+            && (media.width.unwrap_or(0) == 0 || media.height.unwrap_or(0) == 0)
+        {
             if let Ok((w, h)) =
                 crate::sys::fs::get_svg_dimension(&media.path.to_string_lossy())
             {
-                if let Some(m) = self.media.first_mut() {
-                    m.width = Some(w);
-                    m.height = Some(h);
+                if w > 0 && h > 0 {
+                    if let Some(m) = self.media.first_mut() {
+                        m.width = Some(w);
+                        m.height = Some(h);
+                    }
                 }
             }
         }
@@ -210,10 +428,30 @@ impl CompressoApp {
                 (Some(w), Some(h)) if w > 0 && h > 0 => Some((w, h)),
                 _ => None,
             });
-        let settings = crate::core::contract::translate::standard_preset("image").settings;
-        self.image_config
-            .apply_preset_settings(&settings, source_dims, &media.extension);
-        self.image_preset_applied_id = "standard".to_string();
+        let presets_store = self.settings_state.read(cx).presets_store.clone();
+        let default_id = presets_store.default_preset_ids.get("image").to_string();
+        if default_id != "standard" {
+            if let Some(p) = presets_store
+                .presets
+                .iter()
+                .find(|p| p.id == default_id && p.media_type == "image")
+            {
+                self.image_config
+                    .apply_preset_settings(&p.settings, source_dims, &media.extension);
+                self.image_config.preset_name = p.name.clone();
+                self.image_preset_applied_id = p.id.clone();
+            } else {
+                let settings = crate::core::contract::translate::standard_preset("image").settings;
+                self.image_config
+                    .apply_preset_settings(&settings, source_dims, &media.extension);
+                self.image_preset_applied_id = "standard".to_string();
+            }
+        } else {
+            let settings = crate::core::contract::translate::standard_preset("image").settings;
+            self.image_config
+                .apply_preset_settings(&settings, source_dims, &media.extension);
+            self.image_preset_applied_id = "standard".to_string();
+        }
         self.image_preset_snapshot = Some(self.image_cfg_snapshot());
         self.image_target_in_mb = self.image_config.target_size_kb >= 1000.0;
 
@@ -247,60 +485,36 @@ impl CompressoApp {
         })
         .detach();
 
-        if media.extension == "svg" {
+        if needs_capped_preview(&media.extension, source_dims, media.size_bytes) {
+            self.image_preview_loading = true;
             let src = media.path.clone();
-            let media_id = media.id.clone();
-            let out = crate::core::paths::app_cache_dir()
-                .map(|d| d.join("image-preview").join(format!("{media_id}.png")));
-            if let Some(out_path) = out {
-                let out_bg = out_path.clone();
-                let src_cmp = src.clone();
-                let bg = cx.background_executor().clone();
-                cx.spawn(async move |this, cx| {
-                    let ok = bg
-                        .spawn(async move {
-                            if let Some(parent) = out_bg.parent() {
-                                let _ = std::fs::create_dir_all(parent);
-                            }
-                            match crate::core::image::ImageCompressor::new_plain() {
-                                Ok(comp) => {
-                                    comp.convert_svg_to_raster_img(
-                                        &src.to_string_lossy(),
-                                        &out_bg.to_string_lossy(),
-                                        "png",
-                                        Some(1.0),
-                                    )
-                                    .is_ok()
-                                        && out_bg.exists()
-                                }
-                                Err(_) => false,
-                            }
-                        })
-                        .await;
-                    let _ = this.update(cx, |app, cx| {
-                        if ok {
-                            let same = app
-                                .active_single_media()
-                                .map(|m| m.path == src_cmp)
-                                .unwrap_or(false);
-                            if same {
-                                app.image_preview_path = Some(out_path.clone());
-                                app.spawn_decode_image_preview(out_path, src_cmp, cx);
-                                cx.notify();
-                            }
-                        }
-                    });
+            let ext = media.extension.clone();
+            let size_bytes = media.size_bytes;
+            let src_cmp = src.clone();
+            cx.spawn(async move |this, cx| {
+                let res = crate::core::host::spawn(async move {
+                    prepare_capped_preview_file(&src, &ext, source_dims, size_bytes).await
                 })
-                .detach();
-            }
-        } else {
-            let decode_src = media
-                .thumbnail_path
-                .clone()
-                .filter(|p| p.exists())
-                .unwrap_or_else(|| media.path.clone());
-            self.spawn_decode_image_preview(decode_src, media.path.clone(), cx);
+                .await;
+                let _ = this.update(cx, |app, cx| {
+                    let same = app
+                        .active_single_media()
+                        .map(|m| m.path == src_cmp)
+                        .unwrap_or(false);
+                    if same {
+                        app.image_preview_loading = false;
+                        if let Ok(Some(out_path)) = res {
+                            app.image_preview_path = Some(out_path);
+                        }
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
         }
+        // Normal single-image viewing renders directly from disk files (`Image::file`),
+        // keeping 0 MB of decoded pixel buffers in RAM at rest. `img_decoded` is
+        // loaded lazily only while the Transform editor is open and dropped on exit.
     }
 
     /// Decode the source image once into in-memory BGRA buffers + synchronous
@@ -428,11 +642,13 @@ impl CompressoApp {
     // -- Transform editor entry/preview (shared editor state) --
 
     fn image_source_preview(&self, media: &ProbedMedia) -> Option<PathBuf> {
-        if media.extension == "svg" {
+        let dims = match (media.width, media.height) {
+            (Some(w), Some(h)) if w > 0 && h > 0 => Some((w, h)),
+            _ => None,
+        };
+        if needs_capped_preview(&media.extension, dims, media.size_bytes) {
             self.image_preview_path.clone()
         } else {
-            // Single-image preview uses the full-resolution source (or prepared
-            // preview copy for HEIC/JXL/AVIF/etc.), never the 480px batch thumbnail.
             self.image_preview_path
                 .clone()
                 .or_else(|| Some(media.path.clone()))
@@ -441,6 +657,8 @@ impl CompressoApp {
 
     pub fn enter_image_transform_edit(&mut self, cx: &mut Context<Self>) {
         self.transform_edit_mode = true;
+        self.watermark_edit_mode = false;
+        self.watermark_drag = None;
         self.img_tf_zoom = 1.0;
         self.img_tf_pan = (0.0, 0.0);
         self.img_tf_anim_rotate = self.image_config.rotate_deg as f32;
@@ -540,6 +758,79 @@ impl CompressoApp {
                     app.set_img_edited_render(Some(edited_img), cx);
                     cx.notify();
                 }
+            });
+        })
+        .detach();
+    }
+
+    /// Persist the settled cropped/transformed image to a cached PNG on disk
+    /// (`transform_render_path`) and drop all in-memory BGRA/`RenderImage` buffers
+    /// so resting "Show edits" and compression progress render 100% from disk.
+    pub(crate) fn commit_image_transform_to_file_and_release(&mut self, cx: &mut Context<Self>) {
+        let has_tf = self.image_config.enable_transform && self.image_config.has_transform_preview();
+        let Some(media) = self.active_single_media().cloned() else {
+            self.clear_all_img_renders(cx);
+            return;
+        };
+        if !has_tf {
+            if let Some(old) = self.transform_render_path.take() {
+                let _ = std::fs::remove_file(old);
+            }
+            self.clear_all_img_renders(cx);
+            return;
+        }
+        let Some(full_bgra) = self.img_decoded.as_ref().map(|d| d.full_bgra.clone()) else {
+            self.clear_all_img_renders(cx);
+            return;
+        };
+        let params = super::image_transform::TransformWarpParams {
+            rotate_deg: self.image_config.rotate_deg as f32,
+            flip_x: if self.image_config.flip_h { -1.0 } else { 1.0 },
+            flip_y: if self.image_config.flip_v { -1.0 } else { 1.0 },
+            straighten_deg: self.image_config.straighten as f32,
+            crop: self.image_config.crop,
+            bilinear: true,
+        };
+        // Keep a brief edited RenderImage for the ~20ms PNG write, then drop all buffers.
+        self.refresh_image_edited_preview(cx);
+        let expected_path = media.path.clone();
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(0);
+        let Some(out_path) = crate::core::paths::app_cache_dir()
+            .map(|d| d.join("image-preview").join(format!("edited-{stamp}.png")))
+        else {
+            self.clear_all_img_renders(cx);
+            return;
+        };
+        let out_bg = out_path.clone();
+        let bg = cx.background_executor().clone();
+        cx.spawn(async move |this, cx| {
+            let ok = bg
+                .spawn(async move {
+                    super::image_transform::save_warped_bgra_as_png(&full_bgra, params, &out_bg)
+                        .is_ok()
+                        && out_bg.exists()
+                })
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                let same = app
+                    .active_single_media()
+                    .map(|m| m.path == expected_path)
+                    .unwrap_or(false);
+                if same && ok {
+                    if let Some(old) = app.transform_render_path.replace(out_path) {
+                        let _ = std::fs::remove_file(old);
+                    }
+                } else if !ok {
+                    let _ = std::fs::remove_file(&out_path);
+                }
+                // Release all in-memory BGRA/RenderImage buffers if not back in Transform edit.
+                if !app.transform_edit_mode {
+                    app.clear_all_img_renders(cx);
+                }
+                cx.notify();
             });
         })
         .detach();
@@ -659,6 +950,37 @@ impl CompressoApp {
     // -- Compression (core batch engine, 1-item image batch) --
 
     pub fn start_image_compression(&mut self, cx: &mut Context<Self>) {
+        if let Some(media) = self.active_single_media().cloned() {
+            if self.image_config.mode == "targetSize"
+                && !self.image_config.supports_target_size(&media.extension)
+            {
+                crate::ui::toast::error(
+                    cx,
+                    t_or(
+                        "targetSize.notForSvgOrGif",
+                        "Target size is not supported for SVG or GIF images.",
+                    ),
+                );
+                return;
+            }
+            if super::is_very_large_image(&media)
+                && !super::load_domain_settings().allow_large_images
+            {
+                let dims = (media.width.unwrap_or(0), media.height.unwrap_or(0));
+                self.large_image_confirm = Some(super::LargeImageConfirmState {
+                    is_batch: false,
+                    count: 1,
+                    max_dims: dims,
+                    allow_always: false,
+                });
+                cx.notify();
+                return;
+            }
+        }
+        self.start_image_compression_confirmed(cx);
+    }
+
+    pub(crate) fn start_image_compression_confirmed(&mut self, cx: &mut Context<Self>) {
         // Exit any open editor overlays (Transform, Watermark) without toggling
         // off the underlying enabled settings, and ensure `img_edited_render` is
         // fresh for the progress screen.
@@ -680,6 +1002,8 @@ impl CompressoApp {
         self.compression_progress = 0.0;
         self.display_progress = 0.0;
         self.compression_output = None;
+        self.image_output_preview_path = None;
+        self.image_output_preview_loading = false;
         self.output_dims = None;
         self.image_compare = false;
         self.cancel_confirm_pending = false;
@@ -821,13 +1145,31 @@ impl CompressoApp {
                 match res {
                     Ok(mut out) => {
                         app.compression_progress = 1.0;
+                        let presets_store = app.settings_state.read(cx).presets_store.clone();
+                        let eff = crate::core::video_compress::resolve_effective_save_config(
+                            &domain_bg,
+                            &presets_store,
+                            &app.image_preset_applied_id,
+                        );
                         let is_larger = out.output_size_bytes > media.size_bytes;
+                        let pasted_same_folder = eff.save_location == super::SaveLocation::SameFolder
+                            && crate::core::video_compress::is_in_app_data_dir(&media.path);
+                        let auto_save_location_ok =
+                            eff.save_location != super::SaveLocation::Ask && !pasted_same_folder;
                         let should_auto_save =
-                            domain_bg.save_location != super::SaveLocation::Ask
-                                && (!is_larger || domain_bg.save_larger_outputs);
+                            auto_save_location_ok && (!is_larger || eff.save_larger_outputs);
+                        if auto_save_location_ok && is_larger && !eff.save_larger_outputs {
+                            crate::ui::toast::info(
+                                cx,
+                                t_or(
+                                    "save.largerSkipped_one",
+                                    "Output was larger than the original, so it wasn't saved automatically.",
+                                ),
+                            );
+                        }
                         if should_auto_save {
-                            let target_dir = match domain_bg.save_location {
-                                super::SaveLocation::FixedFolder => domain_bg
+                            let target_dir = match eff.save_location {
+                                super::SaveLocation::FixedFolder => eff
                                     .save_folder
                                     .as_deref()
                                     .map(PathBuf::from)
@@ -838,12 +1180,30 @@ impl CompressoApp {
                             if let Some(dir) = target_dir {
                                 let stem = super::render_output_stem(
                                     &media.path,
-                                    &domain_bg.output_file_name_template,
+                                    &eff.file_name_template,
                                     &cfg_bg.preset_name,
                                 );
-                                let dest =
-                                    super::available_output_path(&dir, &stem, &out.extension);
-                                if super::move_output_file(&out.temp_path, &dest).is_ok() {
+                                let replace_orig = if eff.replace_original {
+                                    Some(media.path.as_path())
+                                } else {
+                                    None
+                                };
+                                let dest = if replace_orig.is_some()
+                                    && dir == media.path.parent().unwrap_or_else(|| std::path::Path::new(""))
+                                    && media.path.file_stem().and_then(|s| s.to_str()) == Some(stem.as_str())
+                                    && media.path.extension().and_then(|e| e.to_str()).map(|e| e.eq_ignore_ascii_case(&out.extension)).unwrap_or(false)
+                                {
+                                    media.path.clone()
+                                } else {
+                                    super::available_output_path(&dir, &stem, &out.extension)
+                                };
+                                if crate::core::video_compress::move_output_file_with_replace(
+                                    &out.temp_path,
+                                    &dest,
+                                    replace_orig,
+                                )
+                                .is_ok()
+                                {
                                     out.saved_path = Some(dest);
                                 }
                             }
@@ -852,8 +1212,10 @@ impl CompressoApp {
                             .duration_since(std::time::UNIX_EPOCH)
                             .map(|m| m.as_millis() as i64)
                             .unwrap_or(0);
+                        let history_id = format!("hist-{now_ms}");
+                        app.last_history_id = Some(history_id.clone());
                         let entry = crate::core::history::HistoryEntry {
-                            id: format!("hist-{now_ms}"),
+                            id: history_id,
                             completed_at: now_ms,
                             media_type: "image".to_string(),
                             source: "main".to_string(),
@@ -881,6 +1243,11 @@ impl CompressoApp {
                                 cx.notify();
                             });
                         }
+                        if domain_bg.copy_output_to_clipboard {
+                            let clip_paths =
+                                crate::core::video_compress::output_files_for_clipboard(&out);
+                            Self::copy_paths_to_clipboard(&clip_paths, cx);
+                        }
                         app.compression_output = Some(out);
                         app.reset_info_state();
                         app.reset_image_info_state();
@@ -905,65 +1272,40 @@ impl CompressoApp {
                                 .unwrap_or_else(|| o.temp_path.clone());
                             let src_path = media.path.clone();
                             let out_ext2 = o.extension.clone();
-                            let bg_probe = cx.background_executor().clone();
+                            app.image_output_preview_loading = true;
                             cx.spawn(async move |this, cx| {
-                                let probed = bg_probe
-                                    .spawn(async move {
-                                        let dims = crate::core::probe::probe_media(
-                                            out_path.clone(),
-                                            None,
-                                        )
-                                        .ok()
-                                        .and_then(|p| match (p.width, p.height) {
-                                            (Some(w), Some(h)) if w > 0 && h > 0 => Some((w, h)),
-                                            _ => None,
-                                        })
-                                        .or_else(|| {
-                                            if out_ext2.eq_ignore_ascii_case("svg") {
-                                                crate::sys::fs::get_svg_dimension(
-                                                    &out_path.to_string_lossy(),
-                                                )
-                                                .ok()
-                                                .filter(|(w, h)| *w > 0 && *h > 0)
-                                            } else {
-                                                None
-                                            }
-                                        });
-                                        let preview = if out_ext2.eq_ignore_ascii_case("svg") {
-                                            let stamp = std::time::SystemTime::now()
-                                                .duration_since(std::time::UNIX_EPOCH)
-                                                .map(|d| d.as_millis())
-                                                .unwrap_or(0);
-                                            let cache = crate::core::paths::app_cache_dir()
-                                                .map(|d| {
-                                                    d.join("image-preview")
-                                                        .join(format!("output-{stamp}.svg.png"))
-                                                });
-                                            match cache {
-                                                Some(pp) => {
-                                                    if let Some(parent) = pp.parent() {
-                                                        let _ = std::fs::create_dir_all(parent);
-                                                    }
-                                                    let ok = crate::core::image::ImageCompressor::new_plain()
-                                                        .and_then(|comp| {
-                                                            comp.convert_svg_to_raster_img(
-                                                                &out_path.to_string_lossy(),
-                                                                &pp.to_string_lossy(),
-                                                                "png",
-                                                                Some(1.0),
-                                                            )
-                                                        })
-                                                        .is_ok();
-                                                    if ok { Some(pp) } else { None }
-                                                }
-                                                None => None,
-                                            }
+                                let probed = crate::core::host::spawn(async move {
+                                    let dims = crate::core::probe::probe_media(
+                                        out_path.clone(),
+                                        None,
+                                    )
+                                    .ok()
+                                    .and_then(|p| match (p.width, p.height) {
+                                        (Some(w), Some(h)) if w > 0 && h > 0 => Some((w, h)),
+                                        _ => None,
+                                    })
+                                    .or_else(|| {
+                                        if out_ext2.eq_ignore_ascii_case("svg") {
+                                            crate::sys::fs::get_svg_dimension(
+                                                &out_path.to_string_lossy(),
+                                            )
+                                            .ok()
+                                            .filter(|(w, h)| *w > 0 && *h > 0)
                                         } else {
                                             None
-                                        };
-                                        (dims, preview)
-                                    })
-                                    .await;
+                                        }
+                                    });
+                                    let out_size = std::fs::metadata(&out_path)
+                                        .map(|m| m.len())
+                                        .unwrap_or(0);
+                                    let preview = if needs_capped_preview(&out_ext2, dims, out_size) {
+                                        prepare_capped_preview_file(&out_path, &out_ext2, dims, out_size).await
+                                    } else {
+                                        None
+                                    };
+                                    (dims, preview)
+                                })
+                                .await;
                                 let _ = this.update(cx, |app, cx| {
                                     let still_same = app
                                         .media
@@ -971,11 +1313,14 @@ impl CompressoApp {
                                         .map(|m| m.path == src_path)
                                         .unwrap_or(false);
                                     if still_same {
-                                        if let (Some((w, h)), _) = &probed {
-                                            app.output_dims = Some((*w, *h));
-                                        }
-                                        if let (_, Some(pp)) = &probed {
-                                            app.image_preview_path = Some(pp.clone());
+                                        app.image_output_preview_loading = false;
+                                        if let Ok(probed) = &probed {
+                                            if let (Some((w, h)), _) = probed {
+                                                app.output_dims = Some((*w, *h));
+                                            }
+                                            if let (_, Some(pp)) = probed {
+                                                app.image_output_preview_path = Some(pp.clone());
+                                            }
                                         }
                                         cx.notify();
                                     }
@@ -1033,8 +1378,10 @@ impl CompressoApp {
         let app: Entity<CompressoApp> = cx.entity();
         let cfg = &self.image_config;
         let is_compressing = self.is_compressing;
-        let inputs_disabled =
-            self.is_compressing || self.compression_output.is_some() || self.is_loading_media;
+        let inputs_disabled = self.is_compressing
+            || self.compression_output.is_some()
+            || self.is_loading_media
+            || self.image_preview_loading;
         // Post-compression the header describes the OUTPUT file:
         // folder button reveals it, ext/dims tokens show its values.
         let output_path = self.compression_output.as_ref().map(|o| {
@@ -1250,6 +1597,11 @@ impl CompressoApp {
         };
         let editing = self.transform_edit_mode && cfg.enable_transform;
         let has_transform_preview = cfg.has_transform_preview();
+        let has_watermark_preview = cfg
+            .watermark
+            .as_ref()
+            .is_some_and(|w| w.image_path.as_deref().is_some_and(|p| !p.is_empty()));
+        let has_edits_preview = has_transform_preview || has_watermark_preview;
         let a_compare = app.clone();
         let a_edits = app.clone();
         let mut header_right = div().flex().flex_row().items_center().gap(px(12.0));
@@ -1264,6 +1616,7 @@ impl CompressoApp {
                         Switch::new("img-compare-switch")
                             .size(crate::ui::SwitchSize::Xs)
                             .checked(self.image_compare)
+                            .disabled(self.image_output_preview_loading)
                             .on_change(move |v, _w, cx| {
                                 a_compare.update(cx, |this, cx| {
                                     this.image_compare = v;
@@ -1279,7 +1632,7 @@ impl CompressoApp {
                     ),
             );
         }
-        if has_transform_preview && self.compression_output.is_none() && !editing {
+        if has_edits_preview && self.compression_output.is_none() && !editing {
             header_right = header_right.child(
                 div()
                     .flex()
@@ -1334,14 +1687,18 @@ impl CompressoApp {
                                 Button::new("img-exit-btn")
                                     .variant(ButtonVariant::Light)
                                     .icon_only()
-                                    .disabled(is_compressing)
+                                    .disabled(
+                                        is_compressing
+                                            || self.is_loading_media
+                                            || self.image_preview_loading,
+                                    )
                                     .start_content(
                                         CompressoIcon::new(CompressoIconName::Cross)
                                             .size(16.0)
                                             .color(fg),
                                     )
                                     .on_click(cx.listener(|this, _ev, _w, cx| {
-                                        this.clear_selection(cx);
+                                        this.request_exit_media(cx);
                                     })),
                             ),
                         )
@@ -1390,13 +1747,13 @@ impl CompressoApp {
         } else {
             None
         };
+        let out_needs_capped = self.compression_output.as_ref().is_some_and(|out| {
+            let ext = out.extension.as_str();
+            needs_capped_preview(ext, self.output_dims, out.output_size_bytes)
+        });
         let shown_path: Option<PathBuf> = if let Some(ref op) = output_path {
-            if op
-                .extension()
-                .and_then(|e| e.to_str())
-                .is_some_and(|e| e.eq_ignore_ascii_case("svg"))
-            {
-                self.image_preview_path.clone()
+            if out_needs_capped {
+                self.image_output_preview_path.clone()
             } else {
                 Some(op.clone())
             }
@@ -1412,7 +1769,7 @@ impl CompressoApp {
                 (w as f32, h as f32)
             } else if cfg.enable_transform && has_transform_preview && !self.image_show_original {
             if let Some(src) = match (media.width, media.height) {
-                (Some(w), Some(h)) => Some((w, h)),
+                (Some(w), Some(h)) if w > 0 && h > 0 => Some((w, h)),
                 _ => None,
             } {
                 if let Some(crop) = cfg.crop {
@@ -1424,21 +1781,28 @@ impl CompressoApp {
                 }
             } else {
                 (
-                    media.width.unwrap_or(1280) as f32,
-                    media.height.unwrap_or(720) as f32,
+                    media.width.filter(|&w| w > 0).unwrap_or(1280) as f32,
+                    media.height.filter(|&h| h > 0).unwrap_or(720) as f32,
                 )
             }
         } else {
             (
-                media.width.unwrap_or(1280) as f32,
-                media.height.unwrap_or(720) as f32,
+                media.width.filter(|&w| w > 0).unwrap_or(1280) as f32,
+                media.height.filter(|&h| h > 0).unwrap_or(720) as f32,
             )
         };
         let aspect = (src_w / src_h.max(1.0)).clamp(0.05, 20.0);
-        let (box_w, box_h) = if max_w / aspect <= max_h {
-            (max_w, max_w / aspect)
+        // Keep genuinely tiny icons (<128px natural size) from blowing up
+        // excessively, while normal SVGs/images fill the preview area like Tauri.
+        let (fit_w, fit_h) = if src_w.max(src_h) < 128.0 {
+            (max_w.min(320.0), max_h.min(320.0))
         } else {
-            (max_h * aspect, max_h)
+            (max_w, max_h)
+        };
+        let (box_w, box_h) = if fit_w / aspect <= fit_h {
+            (fit_w, fit_w / aspect)
+        } else {
+            (fit_h * aspect, fit_h)
         };
 
         if self.crop_drag.is_some() {
@@ -1475,10 +1839,15 @@ impl CompressoApp {
                 .rounded(px(12.0))
                 .overflow_hidden()
                 .bg(rgb(10, 10, 12));
+            let progress_file = if has_transform_preview && !self.image_show_original {
+                edited_preview.clone().or_else(|| source_preview.clone())
+            } else {
+                source_preview.clone()
+            };
             let progress_render = if has_transform_preview && self.img_edited_render.is_some() {
                 self.img_edited_render.clone()
             } else {
-                self.img_decoded.as_ref().map(|d| d.full_render.clone())
+                None
             };
             if let Some(render_img) = progress_render {
                 comp_box = comp_box.child(
@@ -1493,7 +1862,7 @@ impl CompressoApp {
                                 .radius(ImageRadius::Md),
                         ),
                 );
-            } else if let Some(ref path) = source_preview {
+            } else if let Some(ref path) = progress_file {
                 comp_box = comp_box.child(
                     div()
                         .absolute()
@@ -1666,65 +2035,113 @@ impl CompressoApp {
             && !self.image_show_original
             && self.img_edited_render.is_some()
         {
+            let img_editing = self.transform_edit_mode || self.watermark_edit_mode;
             let edited = self.img_edited_render.clone().unwrap();
             div()
                 .w(px(box_w))
                 .h(px(box_h))
-                .rounded(px(12.0))
-                .overflow_hidden()
                 .child(
                     Image::render_image(edited)
                         .w(box_w)
                         .h(box_h)
                         .object_fit(ImageFit::Contain)
-                        .radius(ImageRadius::Md),
+                        .radius(if img_editing {
+                            ImageRadius::None
+                        } else {
+                            ImageRadius::Md
+                        }),
                 )
                 .into_any_element()
         } else if output_path.is_none() && self.img_decoded.is_some() {
+            let img_editing = self.transform_edit_mode || self.watermark_edit_mode;
             let src_img = self.img_decoded.as_ref().unwrap().full_render.clone();
             div()
                 .w(px(box_w))
                 .h(px(box_h))
-                .rounded(px(12.0))
-                .overflow_hidden()
                 .child(
                     Image::render_image(src_img)
                         .w(box_w)
                         .h(box_h)
                         .object_fit(ImageFit::Contain)
-                        .radius(ImageRadius::Md),
+                        .radius(if img_editing {
+                            ImageRadius::None
+                        } else {
+                            ImageRadius::Md
+                        }),
                 )
                 .into_any_element()
         } else if let Some(ref path) = shown_path {
+            let img_editing = self.transform_edit_mode || self.watermark_edit_mode;
             div()
                 .w(px(box_w))
                 .h(px(box_h))
-                .rounded(px(12.0))
-                .overflow_hidden()
                 .child(
                     Image::file(path.clone())
                         .w(box_w)
                         .h(box_h)
                         .object_fit(ImageFit::Contain)
-                        .radius(ImageRadius::Md),
+                        .radius(if img_editing {
+                            ImageRadius::None
+                        } else {
+                            ImageRadius::Md
+                        }),
                 )
                 .into_any_element()
         } else {
-            div()
-                .w(px(box_w))
-                .h(px(box_h))
-                .rounded(px(12.0))
-                .border_1()
-                .border_color(panel_border)
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(
-                    CompressoIcon::new(CompressoIconName::Image)
-                        .size(48.0)
-                        .color(primary),
-                )
-                .into_any_element()
+            let is_decoding_preview = if output_path.is_some() {
+                self.image_output_preview_loading
+            } else {
+                self.image_preview_loading
+            };
+            if is_decoding_preview {
+                div()
+                    .w(px(box_w))
+                    .h(px(box_h))
+                    .rounded(px(12.0))
+                    .border_1()
+                    .border_color(panel_border)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(Spinner::new("img-preview-loading").size(SpinnerSize::Lg))
+                    .into_any_element()
+            } else {
+                div()
+                    .relative()
+                    .w(px(box_w))
+                    .h(px(box_h))
+                    .child(
+                        Image::asset(crate::ui::image::DEFAULT_FALLBACK_ASSET)
+                            .w(box_w)
+                            .h(box_h)
+                            .object_fit(ImageFit::Cover)
+                            .radius(ImageRadius::Md)
+                            .no_fallback(),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .inset_0()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(
+                                div()
+                                    .px(px(14.0))
+                                    .py(px(7.0))
+                                    .rounded(px(999.0))
+                                    .bg(rgba(0, 0, 0, 0.55))
+                                    .text_size(px(12.5))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(rgb(255, 255, 255))
+                                    .child(t_or(
+                                        "media.previewUnavailable",
+                                        "Preview unavailable",
+                                    )),
+                            ),
+                    )
+                    .into_any_element()
+            }
         };
 
         // Target-size-not-reached warning (Tauri parity).
@@ -2262,11 +2679,11 @@ impl CompressoApp {
             .gap(px(16.0))
             .child(left_panel)
             .child(right_panel);
-        if self.show_full_info {
+        if Modal::should_mount("img-full-info-modal", self.show_full_info, window, cx) {
             layout =
                 layout.child(self.render_image_info_modal(media, tokens, app.clone(), window, cx));
         }
-        if self.image_preset_save_open {
+        if Modal::should_mount("img-save-preset-modal", self.image_preset_save_open, window, cx) {
             layout = layout
                 .child(self.render_image_preset_save_modal(tokens, app.clone(), window, cx));
         }
@@ -2285,8 +2702,10 @@ impl CompressoApp {
         let fg = tokens.foreground();
         let muted = tokens.muted_foreground();
         let border = tokens.border();
-        let inputs_disabled =
-            self.is_compressing || self.compression_output.is_some() || self.is_loading_media;
+        let inputs_disabled = self.is_compressing
+            || self.compression_output.is_some()
+            || self.is_loading_media
+            || self.image_preview_loading;
         let svg_source = media.extension == "svg";
         // Tauri CompressionQuality: the whole card is disabled for SVGs.
         let quality_disabled = inputs_disabled || svg_source;
@@ -2807,6 +3226,7 @@ impl CompressoApp {
                                     this.enter_image_transform_edit(cx);
                                 } else {
                                     this.image_config.clear_transform();
+                                    this.image_config.dimensions = None;
                                     this.transform_edit_mode = false;
                                     this.crop_drag = None;
                                     this.transform_still_path = None;
@@ -2837,8 +3257,9 @@ impl CompressoApp {
             col = col.child(transform_row);
         }
 
-        // Advanced SVG settings (SVG output only).
-        if output_ext == "svg" {
+        // Advanced SVG settings (raster -> SVG conversion only, matching Tauri's
+        // `convertToExtension === 'svg'`, not when an SVG uses "Same as input").
+        if cfg.extension == "svg" {
             col = col.child(Divider::horizontal());
             col = col.child(self.render_image_svg_config_section(
                 cfg,
@@ -2881,8 +3302,10 @@ impl CompressoApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let inputs_disabled =
-            self.is_compressing || self.compression_output.is_some() || self.is_loading_media;
+        let inputs_disabled = self.is_compressing
+            || self.compression_output.is_some()
+            || self.is_loading_media
+            || self.image_preview_loading;
         let a_r1 = app.clone();
         let source_dims: Option<(u32, u32)> = match (media.width, media.height) {
             (Some(w), Some(h)) => Some((w, h)),
@@ -2901,7 +3324,9 @@ impl CompressoApp {
                 .icon(CompressoIconName::Redo, 18.0)
                 .disabled(!can_revert_dims)
                 .on_click(cx.listener(|this, _ev, _w, cx| {
-                    this.image_config.clear_dimensions();
+                    // Tauri Dimensions parity: reset custom dimensions back to
+                    // original while keeping the Resolution toggle ON.
+                    this.image_config.dimensions = None;
                     cx.notify();
                 })),
         );
@@ -2933,7 +3358,7 @@ impl CompressoApp {
                     a_chip.update(cx, |this, cx| {
                         let base = this
                             .image_config
-                            .displayed_dimensions(source_dims)
+                            .base_dimensions(source_dims)
                             .unwrap_or(base_dims.unwrap_or((0, 0)));
                         if base.0 > 0 && base.1 > 0 {
                             this.image_config.set_longer_side(longer, base);
@@ -3019,18 +3444,18 @@ impl CompressoApp {
                         if let Some(iv) = typed_w {
                             let base = this
                                 .image_config
-                                .displayed_dimensions(Some(src))
+                                .base_dimensions(Some(src))
                                 .unwrap_or((disp_w, disp_h));
-                            if iv != base.0 {
+                            if iv != disp_w {
                                 this.image_config.set_dimension(true, iv, base);
                             }
                         }
                         if let Some(iv) = typed_h {
                             let base = this
                                 .image_config
-                                .displayed_dimensions(Some(src))
+                                .base_dimensions(Some(src))
                                 .unwrap_or((disp_w, disp_h));
-                            if iv != base.1 {
+                            if iv != disp_h {
                                 this.image_config.set_dimension(false, iv, base);
                             }
                         }
@@ -3121,8 +3546,10 @@ impl CompressoApp {
         let fg = tokens.foreground();
         let muted = tokens.muted_foreground();
         let border = tokens.border();
-        let inputs_disabled =
-            self.is_compressing || self.compression_output.is_some() || self.is_loading_media;
+        let inputs_disabled = self.is_compressing
+            || self.compression_output.is_some()
+            || self.is_loading_media
+            || self.image_preview_loading;
         let a_adv = app.clone();
         let (track_bg, track_border) = crate::ui::glass::glass_track(tokens.dark);
 
@@ -3374,8 +3801,10 @@ impl CompressoApp {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let fg = tokens.foreground();
-        let inputs_disabled =
-            self.is_compressing || self.compression_output.is_some() || self.is_loading_media;
+        let inputs_disabled = self.is_compressing
+            || self.compression_output.is_some()
+            || self.is_loading_media
+            || self.image_preview_loading;
         let output_ext = cfg.resolved_extension(&media.extension);
         let strip_disabled_source = ["gif", "svg", "webp", "avif", "bmp", "tiff", "tif"]
             .contains(&media.extension.as_str());
@@ -3641,7 +4070,6 @@ impl CompressoApp {
             .relative()
             .w(px(box_w))
             .h(px(box_h))
-            .rounded(px(12.0))
             .overflow_hidden()
             .bg(rgb(18, 18, 22))
             .on_scroll_wheel(cx.listener(|this, ev: &ScrollEvent, _w, cx| {
@@ -3722,11 +4150,13 @@ impl CompressoApp {
                 .disabled(dis)
                 .on_click(cx.listener(move |this, _ev, _w, cx| {
                     this.image_config.crop_aspect = ratio.map(str::to_string);
-                    if let Some(src) = this.source_dims() {
-                        let crop = this.image_config.fitted_crop_for_current_state(src);
-                        this.image_config.crop = Some(crop);
-                        this.image_config.sync_dimensions_from_crop(src);
-                        this.refresh_image_edited_preview(cx);
+                    if ratio.is_some() {
+                        if let Some(src) = this.source_dims() {
+                            let crop = this.image_config.fitted_crop_for_current_state(src);
+                            this.image_config.crop = Some(crop);
+                            this.image_config.sync_dimensions_from_crop(src);
+                            this.refresh_image_edited_preview(cx);
+                        }
                     }
                     cx.notify();
                 }));
@@ -3776,6 +4206,9 @@ impl CompressoApp {
                     .disabled(dis)
                     .on_click(cx.listener(|this, _ev, _w, cx| {
                         this.image_config.flip_v = !this.image_config.flip_v;
+                        if this.image_config.straighten.abs() > 0.01 {
+                            this.image_config.straighten = -this.image_config.straighten;
+                        }
                         this.animate_image_transform_spring(0.0, cx);
                         cx.notify();
                     })),
@@ -3791,6 +4224,9 @@ impl CompressoApp {
                     .disabled(dis)
                     .on_click(cx.listener(|this, _ev, _w, cx| {
                         this.image_config.flip_h = !this.image_config.flip_h;
+                        if this.image_config.straighten.abs() > 0.01 {
+                            this.image_config.straighten = -this.image_config.straighten;
+                        }
                         this.animate_image_transform_spring(0.0, cx);
                         cx.notify();
                     })),
@@ -3941,7 +4377,7 @@ impl CompressoApp {
         );
         let a_close = app.clone();
         let name_for_save = name_input.clone();
-        Modal::new("img-save-preset-modal", true)
+        Modal::new("img-save-preset-modal", self.image_preset_save_open)
             .max_width(420.0)
             .motion(ModalMotion::ZoomIn)
             .on_close(move |_w, cx| {
@@ -4009,7 +4445,7 @@ impl CompressoApp {
         let fg = tokens.foreground();
         let muted = tokens.muted_foreground();
 
-        let info_row = |label: &'static str, value: String| {
+        let info_row = |label: &str, value: String| {
             div()
                 .w_full()
                 .flex()
@@ -4171,10 +4607,7 @@ impl CompressoApp {
                     if !exif.tags.is_empty() {
                         rows.push(section_title(t_or("mediaInfo.allTags", "All Tags")));
                         for tag in &exif.tags {
-                            rows.push(info_row(
-                                Box::leak(start_case(&tag.key).into_boxed_str()) as &'static str,
-                                tag.value.clone(),
-                            ));
+                            rows.push(info_row(&start_case(&tag.key), tag.value.clone()));
                             rows.push(Divider::horizontal().into_any_element());
                         }
                     }
@@ -4423,7 +4856,7 @@ impl CompressoApp {
         });
 
         let a_close = app.clone();
-        Modal::new("img-full-info-modal", true)
+        Modal::new("img-full-info-modal", self.show_full_info)
             .max_width(560.0)
             .motion(ModalMotion::ZoomIn)
             .on_close(move |_w, cx| {

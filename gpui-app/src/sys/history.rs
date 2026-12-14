@@ -55,6 +55,32 @@ pub struct HistoryEntry {
     pub contract: Option<serde_json::Value>,
 }
 
+impl HistoryEntry {
+    pub fn file_name(&self) -> String {
+        PathBuf::from(&self.original_path)
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or(&self.original_path)
+            .to_string()
+    }
+
+    pub fn saved_bytes(&self) -> u64 {
+        match (self.original_size, self.output_size) {
+            (Some(orig), Some(out)) if orig > out => orig - out,
+            _ => 0,
+        }
+    }
+
+    pub fn reduction_pct(&self) -> Option<f64> {
+        match (self.original_size, self.output_size) {
+            (Some(orig), Some(out)) if orig > 0 => {
+                Some(((orig as f64 - out as f64) / orig as f64) * 100.0)
+            }
+            _ => None,
+        }
+    }
+}
+
 /// The entries, newest last (loaded from the data folder the first time they are used)
 static ENTRIES: Mutex<Option<VecDeque<HistoryEntry>>> = Mutex::new(None);
 /// Monotonic counter incremented on every mutation so coalesced background writes never skip newer edits

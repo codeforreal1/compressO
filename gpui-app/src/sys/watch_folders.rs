@@ -68,13 +68,6 @@ static FOLDERS: Mutex<Vec<FolderState>> = Mutex::new(Vec::new());
 static SUPPORTED_EXTENSIONS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static WATCHER: Mutex<Option<Debouncer<RecommendedWatcher>>> = Mutex::new(None);
 
-/// All extensions CompressO can pick up in watched folders.
-const ALL_WATCHED_EXTENSIONS: [&str; 35] = [
-    "mp4", "mov", "mkv", "webm", "avi", "ts", "gif", "m4v", "mts", "m2ts", "png", "jpg", "jpeg",
-    "webp", "svg", "avif", "jxl", "heic", "heif", "bmp", "tiff", "tif", "mp3", "m4a", "wav",
-    "flac", "ogg", "opus", "aac", "m4b", "aiff", "aif", "wma", "oga", "mp2",
-];
-
 fn folder_display_name(path: &str) -> String {
     Path::new(path)
         .file_name()
@@ -103,9 +96,9 @@ pub fn sync_from_core(app_handle: &AppHandle) {
             name: folder_display_name(&folder.path),
         })
         .collect();
-    let extensions = ALL_WATCHED_EXTENSIONS
-        .iter()
-        .map(|ext| (*ext).to_string())
+    let extensions = crate::core::contract::spec::all_media_input_extensions()
+        .into_iter()
+        .map(str::to_string)
         .collect();
     set_watched_folders(folders, extensions);
 }

@@ -82,6 +82,9 @@ pub fn runtime() -> &'static Runtime {
         tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .thread_name("compresso-bg")
+            // Nested async compression futures + zune_jpeg/image decoders exceed
+            // the default 2 MB worker stack in debug builds (e.g. JPG -> JXL).
+            .thread_stack_size(8 * 1024 * 1024)
             .build()
             .expect("Failed to create CompressO Tokio runtime")
     })

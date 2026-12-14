@@ -271,7 +271,7 @@ pub struct TargetSize {
     pub quality_first: bool,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct MediaMetadataConfig {
     pub title: Option<String>,
@@ -284,6 +284,25 @@ pub struct MediaMetadataConfig {
     pub genre: Option<String>,
     pub copyright: Option<String>,
     pub creation_time: Option<String>,
+}
+
+impl MediaMetadataConfig {
+    pub fn is_empty(&self) -> bool {
+        [
+            &self.title,
+            &self.artist,
+            &self.album,
+            &self.year,
+            &self.comment,
+            &self.description,
+            &self.synopsis,
+            &self.genre,
+            &self.copyright,
+            &self.creation_time,
+        ]
+        .iter()
+        .all(|v| v.as_deref().map(str::trim).unwrap_or("").is_empty())
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]

@@ -241,7 +241,11 @@
           "description": "Template for saved file names using tokens like {name}, {date}, {time}, or {preset}. Leave empty to keep the original names.",
           "preview": "Example: {{example}}"
         },
-        "appliesTo": "These apply to the Standard preset only."
+        "appliesTo": "These apply to the Standard preset only.",
+        "allowLargeImages": {
+          "title": "Allow very large images",
+          "description": "Skip the high-memory confirmation when compressing images over 200 megapixels."
+        }
       },
       "clipboard": {
         "title": "Clipboard",
@@ -1344,5 +1348,13 @@
     "redo": "Redo (⇧⌘Z)",
     "resetTrim": "Reset trim",
     "noAudioTrack": "No audio track"
+  },
+  "largeImageWarning": {
+    "titleSingle": "Very large image detected",
+    "titleBatch": "Very large images detected",
+    "descriptionSingle": "This image is {{dims}} ({{mp}}). Compressing images over 200 MP may use a very large amount of memory and slow down or freeze your device.",
+    "descriptionBatch": "{{count}} images in this batch exceed 200 MP (largest: {{dims}}, {{mp}}). Compressing them may use a very large amount of memory and slow down or freeze your device.",
+    "allowAlways": "Allow very large images (don't ask again)",
+    "continue": "Continue anyway"
   }
 }

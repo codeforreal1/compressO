@@ -55,24 +55,18 @@ fn uid() -> String {
     "unknown".to_string()
 }
 
-/// Supported input extensions (v46): mirror of
-/// `inputExtensions` in src/types/compression.ts (output-capable
-/// keys + input-only), lowercase, dot-less.
-pub const SUPPORTED_MEDIA_EXTENSIONS: &[&str] = &[
-    // video
-    "mp4", "mov", "mkv", "webm", "avi", "ts", "gif", "m4v", "mts", "m2ts",
-    // image
-    "png", "jpg", "jpeg", "webp", "svg", "avif", "jxl", "heic", "heif", "bmp", "tiff", "tif",
-    // audio
-    "mp3", "m4a", "wav", "flac", "ogg", "opus", "aac", "m4b", "aiff", "aif", "wma", "oga", "mp2",
-    // document
-    "pdf", "docx", "pptx", "xlsx",
-];
-
 pub fn is_supported_media_path(path: &std::path::Path) -> bool {
+    use crate::core::contract::spec::{
+        AUDIO_INPUT_EXTENSIONS, DOCUMENT_INPUT_EXTENSIONS, IMAGE_INPUT_EXTENSIONS,
+        VIDEO_INPUT_EXTENSIONS,
+    };
     match path.extension().and_then(|e| e.to_str()) {
-        Some(ext) => SUPPORTED_MEDIA_EXTENSIONS
+        Some(ext) => VIDEO_INPUT_EXTENSIONS
             .iter()
+            .chain(IMAGE_INPUT_EXTENSIONS.iter())
+            .chain(AUDIO_INPUT_EXTENSIONS.iter())
+            .chain(DOCUMENT_INPUT_EXTENSIONS.iter())
+            .chain(["docx", "pptx", "xlsx"].iter())
             .any(|e| e.eq_ignore_ascii_case(ext)),
         None => false,
     }

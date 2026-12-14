@@ -242,7 +242,11 @@
           "description": "Modèle pour les noms des fichiers enregistrés avec des jetons comme {name}, {date}, {time} ou {preset}. Laissez vide pour conserver les noms d’origine.",
           "preview": "Exemple : {{example}}"
         },
-        "appliesTo": "Ces réglages s’appliquent uniquement au préréglage Standard."
+        "appliesTo": "Ces réglages s’appliquent uniquement au préréglage Standard.",
+        "allowLargeImages": {
+          "title": "Autoriser les très grandes images",
+          "description": "Ignorer la confirmation de mémoire élevée lors de la compression d'images de plus de 200 mégapixels."
+        }
       },
       "clipboard": {
         "title": "Presse-papiers",
@@ -1363,5 +1367,13 @@
     "redo": "Rétablir (⇧⌘Z)",
     "resetTrim": "Réinitialiser le montage",
     "noAudioTrack": "Aucune piste audio"
+  },
+  "largeImageWarning": {
+    "titleSingle": "Très grande image détectée",
+    "titleBatch": "Très grandes images détectées",
+    "descriptionSingle": "Cette image mesure {{dims}} ({{mp}}). Compresser des images de plus de 200 MP peut utiliser beaucoup de mémoire et ralentir ou bloquer votre appareil.",
+    "descriptionBatch": "{{count}} images de ce lot dépassent 200 MP (la plus grande : {{dims}}, {{mp}}). Leur compression peut utiliser beaucoup de mémoire et ralentir ou bloquer votre appareil.",
+    "allowAlways": "Autoriser les très grandes images (ne plus demander)",
+    "continue": "Continuer quand même"
   }
 }

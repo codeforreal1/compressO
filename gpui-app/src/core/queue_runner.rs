@@ -48,17 +48,14 @@ use crate::core::drop_queue::{
 };
 use crate::sys::fs_ops::{copy_files_to_clipboard, get_available_path, move_file, ClipboardFile};
 
-const VIDEO_WRITABLE_EXTENSIONS: [&str; 7] = ["mp4", "mov", "mkv", "webm", "avi", "ts", "gif"];
-const AUDIO_OUTPUT_EXTENSIONS: [&str; 6] = ["mp3", "m4a", "wav", "flac", "ogg", "opus"];
-const INPUT_AUDIO_EXTENSIONS: [&str; 13] = [
-    "mp3", "m4a", "wav", "flac", "ogg", "opus", "aac", "m4b", "aiff", "aif", "wma", "oga", "mp2",
-];
-const INPUT_IMAGE_EXTENSIONS: [&str; 13] = [
-    "png", "jpg", "jpeg", "webp", "gif", "svg", "avif", "jxl", "heic", "heif", "bmp", "tiff",
-    "tif",
-];
-const IMAGE_INPUT_ONLY_EXTENSIONS: [&str; 3] = ["bmp", "tiff", "tif"];
-const INPUT_DOCUMENT_EXTENSIONS: [&str; 1] = ["pdf"];
+use crate::core::contract::spec::{
+    AUDIO_INPUT_EXTENSIONS as INPUT_AUDIO_EXTENSIONS,
+    AUDIO_OUTPUT_FORMATS as AUDIO_OUTPUT_EXTENSIONS,
+    DOCUMENT_INPUT_EXTENSIONS as INPUT_DOCUMENT_EXTENSIONS,
+    IMAGE_INPUT_EXTENSIONS as INPUT_IMAGE_EXTENSIONS,
+    IMAGE_INPUT_ONLY_EXTENSIONS,
+    VIDEO_CONTAINER_FORMATS as VIDEO_WRITABLE_EXTENSIONS,
+};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Lane {

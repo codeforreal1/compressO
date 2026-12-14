@@ -51,12 +51,9 @@ pub struct FFMPEG {
     pre_probed: Option<PreProbedInput>,
 }
 
-const EXTENSIONS: [&str; 10] = [
-    "mp4", "mov", "webm", "avi", "mkv", "ts", "gif", "m4v", "mts", "m2ts",
-];
-
-/// Audio formats a video's audio can be extracted to
-const AUDIO_EXTENSIONS: [&str; 6] = ["mp3", "m4a", "wav", "flac", "ogg", "opus"];
+use crate::core::contract::spec::{
+    AUDIO_OUTPUT_FORMATS as AUDIO_EXTENSIONS, VIDEO_INPUT_EXTENSIONS as EXTENSIONS,
+};
 
 /// No clip can be shorter than this
 const MIN_CLIP_LENGTH_SECONDS: f64 = 1.0;

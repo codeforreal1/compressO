@@ -242,7 +242,11 @@
           "description": "Plantilla para los nombres de los archivos guardados usando tokens como {name}, {date}, {time} o {preset}. Déjelo vacío para conservar los nombres originales.",
           "preview": "Ejemplo: {{example}}"
         },
-        "appliesTo": "Se aplican solo al ajuste preestablecido Estándar."
+        "appliesTo": "Se aplican solo al ajuste preestablecido Estándar.",
+        "allowLargeImages": {
+          "title": "Permitir imágenes muy grandes",
+          "description": "Omite la confirmación de alto uso de memoria al comprimir imágenes de más de 200 megapíxeles."
+        }
       },
       "clipboard": {
         "title": "Portapapeles",
@@ -1363,5 +1367,13 @@
     "redo": "Rehacer (⇧⌘Z)",
     "resetTrim": "Restablecer recorte",
     "noAudioTrack": "Sin pista de audio"
+  },
+  "largeImageWarning": {
+    "titleSingle": "Imagen muy grande detectada",
+    "titleBatch": "Imágenes muy grandes detectadas",
+    "descriptionSingle": "Esta imagen es de {{dims}} ({{mp}}). Comprimir imágenes de más de 200 MP puede usar mucha memoria y ralentizar o congelar tu dispositivo.",
+    "descriptionBatch": "{{count}} imágenes en este lote superan los 200 MP (la mayor: {{dims}}, {{mp}}). Comprimirlas puede usar mucha memoria y ralentizar o congelar tu dispositivo.",
+    "allowAlways": "Permitir imágenes muy grandes (no volver a preguntar)",
+    "continue": "Continuar de todos modos"
   }
 }

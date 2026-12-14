@@ -245,6 +245,7 @@ pub struct VideoUiConfig {
     pub clip_count: u32,
     pub clip_length_secs: f64,
     pub keep_metadata: bool,
+    pub custom_metadata: crate::core::domain::MediaMetadataConfig,
     pub enable_watermark: bool,
     pub watermark: Option<WatermarkUi>,
     pub dynamic_range: Option<ImageDynamicRangeConfig>,
@@ -301,6 +302,7 @@ impl Default for VideoUiConfig {
             clip_count: 2,
             clip_length_secs: 60.0,
             keep_metadata: false,
+            custom_metadata: crate::core::domain::MediaMetadataConfig::default(),
             enable_watermark: false,
             watermark: None,
             dynamic_range: None,
@@ -1339,7 +1341,11 @@ impl VideoUiConfig {
             transform_history,
             watermark,
             strip_metadata: Some(!self.keep_metadata),
-            metadata_config: None,
+            metadata_config: if self.keep_metadata && !self.custom_metadata.is_empty() {
+                Some(self.custom_metadata.clone())
+            } else {
+                None
+            },
             custom_thumbnail_path: if self.enable_custom_thumbnail {
                 self.custom_thumbnail_path.clone()
             } else {

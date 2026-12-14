@@ -22,6 +22,7 @@ pub enum BundledTool {
     Jpegoptim,
     Cjxl,
     Djxl,
+    Jxlinfo,
     HeifEnc,
     HeifDec,
 }
@@ -36,6 +37,7 @@ impl BundledTool {
             Self::Jpegoptim => "compresso_jpegoptim",
             Self::Cjxl => "compresso_cjxl",
             Self::Djxl => "compresso_djxl",
+            Self::Jxlinfo => "compresso_jxlinfo",
             Self::HeifEnc => "compresso_heif-enc",
             Self::HeifDec => "compresso_heif-dec",
         }

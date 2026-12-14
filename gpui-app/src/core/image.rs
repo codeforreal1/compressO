@@ -27,12 +27,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use crate::core::host::AppHandle;
 
-pub const EXTENSIONS: [&str; 10] = [
-    "png", "jpg", "jpeg", "webp", "gif", "svg", "avif", "jxl", "heic", "heif",
-];
-
-/// Formats accepted as input but never written; they're converted to PNG by default.
-pub const INPUT_ONLY_EXTENSIONS: [&str; 3] = ["bmp", "tiff", "tif"];
+pub use crate::core::contract::spec::{
+    IMAGE_INPUT_ONLY_EXTENSIONS as INPUT_ONLY_EXTENSIONS,
+    IMAGE_WRITABLE_EXTENSIONS as EXTENSIONS,
+};
 
 /// The qualities searched for a target size (see `ImageCompressor::compress_image_to_size`): the
 /// highest is tried first (above it, outputs grow much more than they improve)

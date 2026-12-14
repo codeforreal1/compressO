@@ -569,16 +569,118 @@ pub fn available_output_path(dir: &Path, stem: &str, ext: &str) -> PathBuf {
     first
 }
 
+/// Effective save configuration for an item after applying any preset-level
+/// output overrides (`preset.output`) on top of global `DomainSettings`.
+#[derive(Clone, Debug)]
+pub struct EffectiveSaveConfig {
+    pub save_location: crate::core::settings::SaveLocation,
+    pub save_folder: Option<String>,
+    pub file_name_template: String,
+    pub replace_original: bool,
+    pub save_larger_outputs: bool,
+}
+
+pub fn resolve_effective_save_config(
+    domain: &DomainSettings,
+    presets_store: &crate::core::presets::PresetsStoreData,
+    preset_id: &str,
+) -> EffectiveSaveConfig {
+    let mut cfg = EffectiveSaveConfig {
+        save_location: domain.save_location.clone(),
+        save_folder: domain.save_folder.clone(),
+        file_name_template: domain.output_file_name_template.clone(),
+        replace_original: domain.replace_original_files,
+        save_larger_outputs: domain.save_larger_outputs,
+    };
+    let Some(preset) = presets_store.presets.iter().find(|p| p.id == preset_id) else {
+        return cfg;
+    };
+    let Some(out) = preset.output.as_ref().and_then(|v| v.as_object()) else {
+        return cfg;
+    };
+    if let Some(loc) = out.get("saveLocation").and_then(|v| v.as_str()) {
+        match loc {
+            "sameFolder" => cfg.save_location = crate::core::settings::SaveLocation::SameFolder,
+            "fixedFolder" => cfg.save_location = crate::core::settings::SaveLocation::FixedFolder,
+            "ask" => cfg.save_location = crate::core::settings::SaveLocation::Ask,
+            _ => {} // "standard" / unknown -> inherit global
+        }
+    }
+    if let Some(folder) = out.get("saveFolder").and_then(|v| v.as_str()) {
+        if !folder.trim().is_empty() {
+            cfg.save_folder = Some(folder.to_string());
+        }
+    }
+    if let Some(tpl) = out.get("fileNameTemplate").and_then(|v| v.as_str()) {
+        cfg.file_name_template = tpl.to_string();
+    } else if let Some(prefix) = out.get("filePrefix").and_then(|v| v.as_str()) {
+        if !prefix.is_empty() {
+            cfg.file_name_template = format!("{prefix}{{name}}");
+        }
+    }
+    cfg
+}
+
+/// Returns `true` when `path` lives inside CompressO's app data or cache
+/// directory (e.g. a pasted clipboard image), so `SameFolder` auto-save is
+/// skipped and the user gets a manual Save button instead.
+pub fn is_in_app_data_dir(path: &Path) -> bool {
+    if let Some(data_dir) = crate::core::paths::app_data_dir() {
+        if path.starts_with(&data_dir) {
+            return true;
+        }
+    }
+    if let Some(cache_dir) = crate::core::paths::app_cache_dir() {
+        if path.starts_with(&cache_dir) {
+            return true;
+        }
+    }
+    false
+}
+
+/// Collect all output file paths for clipboard copy: every clip when split into
+/// clips, otherwise the single compressed output file.
+pub fn output_files_for_clipboard(out: &CompressionOutput) -> Vec<PathBuf> {
+    if !out.clips.is_empty() {
+        out.clips
+            .iter()
+            .map(|c| c.saved_path.clone().unwrap_or_else(|| c.temp_path.clone()))
+            .filter(|p| p.exists())
+            .collect()
+    } else {
+        let p = out.saved_path.clone().unwrap_or_else(|| out.temp_path.clone());
+        if p.exists() { vec![p] } else { Vec::new() }
+    }
+}
+
 /// Move (or copy + delete across filesystems) `temp_path` to `dest_path`.
 pub fn move_output_file(temp_path: &Path, dest_path: &Path) -> Result<(), String> {
+    move_output_file_with_replace(temp_path, dest_path, None)
+}
+
+/// Move `temp_path` to `dest_path`, optionally trashing `replace_original`
+/// first when "replace original files" is enabled, and registering the output
+/// in `output_registry` so watched folders never re-compress it.
+pub fn move_output_file_with_replace(
+    temp_path: &Path,
+    dest_path: &Path,
+    replace_original: Option<&Path>,
+) -> Result<(), String> {
     if let Some(parent) = dest_path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| format!("Could not create target dir: {e}"))?;
     }
-    if std::fs::rename(temp_path, dest_path).is_ok() {
-        return Ok(());
+    if let Some(orig) = replace_original {
+        if orig.exists() && orig != temp_path {
+            if let Err(err) = trash::delete(orig) {
+                log::warn!("[save] Could not move original {} to Trash: {err}", orig.display());
+            }
+        }
     }
-    std::fs::copy(temp_path, dest_path).map_err(|e| format!("Could not save file: {e}"))?;
-    let _ = std::fs::remove_file(temp_path);
+    if std::fs::rename(temp_path, dest_path).is_err() {
+        std::fs::copy(temp_path, dest_path).map_err(|e| format!("Could not save file: {e}"))?;
+        let _ = std::fs::remove_file(temp_path);
+    }
+    crate::sys::output_registry::remember(&crate::core::host::AppHandle::new(), dest_path);
     Ok(())
 }
 

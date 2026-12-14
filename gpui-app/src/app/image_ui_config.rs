@@ -127,6 +127,12 @@ impl ImageUiConfig {
         self.mode == "targetSize"
     }
 
+    pub fn supports_target_size(&self, source_ext: &str) -> bool {
+        !source_ext.eq_ignore_ascii_case("svg")
+            && !source_ext.eq_ignore_ascii_case("gif")
+            && !self.extension.eq_ignore_ascii_case("svg")
+    }
+
     // -- Dynamic range (mirrors CompressionQuality/DynamicRange) --
 
     /// The operation the engine will apply (`imageOperation` in
@@ -283,15 +289,10 @@ impl ImageUiConfig {
         })
     }
 
-    /// Dimensions shown/edited in the Resolution inputs: explicit
-    /// custom dimensions first, then the transformed size (crop or
-    /// rotated), then the source size (Tauri Dimensions base).
-    pub fn displayed_dimensions(&self, source: Option<(u32, u32)>) -> Option<(u32, u32)> {
-        if self.enable_dimensions {
-            if let Some(d) = self.dimensions {
-                return Some(d);
-            }
-        }
+    /// Un-resized base dimensions (cropped/rotated if Transform is active,
+    /// otherwise original source) used as the aspect-ratio anchor for
+    /// Resolution chips and typed W/H inputs so repeated edits never drift.
+    pub fn base_dimensions(&self, source: Option<(u32, u32)>) -> Option<(u32, u32)> {
         match source {
             Some(src) => {
                 if self.enable_transform {
@@ -307,6 +308,18 @@ impl ImageUiConfig {
             }
             None => None,
         }
+    }
+
+    /// Dimensions shown/edited in the Resolution inputs: explicit
+    /// custom dimensions first, then the transformed size (crop or
+    /// rotated), then the source size (Tauri Dimensions base).
+    pub fn displayed_dimensions(&self, source: Option<(u32, u32)>) -> Option<(u32, u32)> {
+        if self.enable_dimensions {
+            if let Some(d) = self.dimensions {
+                return Some(d);
+            }
+        }
+        self.base_dimensions(source)
     }
 
     pub fn preview_filters(&self) -> Vec<String> {

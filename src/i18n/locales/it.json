@@ -242,7 +242,11 @@
           "description": "Modello per i nomi dei file salvati con segnaposto come {name}, {date}, {time} o {preset}. Lasci vuoto per mantenere i nomi originali.",
           "preview": "Esempio: {{example}}"
         },
-        "appliesTo": "Si applicano solo alla preimpostazione Standard."
+        "appliesTo": "Si applicano solo alla preimpostazione Standard.",
+        "allowLargeImages": {
+          "title": "Consenti immagini molto grandi",
+          "description": "Salta la conferma di elevato utilizzo di memoria quando comprimi immagini oltre i 200 megapixel."
+        }
       },
       "clipboard": {
         "title": "Appunti",
@@ -1363,5 +1367,13 @@
     "redo": "Ripristina (⇧⌘Z)",
     "resetTrim": "Ripristina taglio",
     "noAudioTrack": "Nessuna traccia audio"
+  },
+  "largeImageWarning": {
+    "titleSingle": "Immagine molto grande rilevata",
+    "titleBatch": "Immagini molto grandi rilevate",
+    "descriptionSingle": "Questa immagine è {{dims}} ({{mp}}). Comprimere immagini oltre 200 MP può utilizzare molta memoria e rallentare o bloccare il dispositivo.",
+    "descriptionBatch": "{{count}} immagini in questo batch superano i 200 MP (più grande: {{dims}}, {{mp}}). Comprimerle può utilizzare molta memoria e rallentare o bloccare il dispositivo.",
+    "allowAlways": "Consenti immagini molto grandi (non chiedere più)",
+    "continue": "Continua comunque"
   }
 }

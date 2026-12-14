@@ -241,7 +241,11 @@
           "description": "Vorlage für gespeicherte Dateinamen mit Platzhaltern wie {name}, {date}, {time} oder {preset}. Leer lassen, um die ursprünglichen Namen beizubehalten.",
           "preview": "Beispiel: {{example}}"
         },
-        "appliesTo": "Gilt nur für die Standard-Voreinstellung."
+        "appliesTo": "Gilt nur für die Standard-Voreinstellung.",
+        "allowLargeImages": {
+          "title": "Sehr große Bilder zulassen",
+          "description": "Überspringt die Speicherwarnung beim Komprimieren von Bildern über 200 Megapixel."
+        }
       },
       "clipboard": {
         "title": "Zwischenablage",
@@ -1344,5 +1348,13 @@
     "redo": "Wiederholen (⇧⌘Z)",
     "resetTrim": "Trim zurücksetzen",
     "noAudioTrack": "Keine Audiospur"
+  },
+  "largeImageWarning": {
+    "titleSingle": "Sehr großes Bild erkannt",
+    "titleBatch": "Sehr große Bilder erkannt",
+    "descriptionSingle": "Dieses Bild hat {{dims}} ({{mp}}). Das Komprimieren von Bildern über 200 MP kann sehr viel Speicher verbrauchen und das Gerät verlangsamen oder einfrieren.",
+    "descriptionBatch": "{{count}} Bilder in diesem Stapel überschreiten 200 MP (größtes: {{dims}}, {{mp}}). Das Komprimieren kann sehr viel Speicher verbrauchen und das Gerät verlangsamen oder einfrieren.",
+    "allowAlways": "Sehr große Bilder zulassen (nicht mehr fragen)",
+    "continue": "Trotzdem fortfahren"
   }
 }

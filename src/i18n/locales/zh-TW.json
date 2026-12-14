@@ -241,7 +241,11 @@
           "description": "使用 {name}、{date}、{time} 或 {preset} 等預留位置的儲存檔名範本。留空則保留原始檔名。",
           "preview": "範例：{{example}}"
         },
-        "appliesTo": "這些設定僅適用於標準預設。"
+        "appliesTo": "這些設定僅適用於標準預設。",
+        "allowLargeImages": {
+          "title": "允許超大圖片",
+          "description": "壓縮超過 2 億像素的圖片時略過高記憶體確認提示。"
+        }
       },
       "clipboard": {
         "title": "剪貼簿",
@@ -1344,5 +1348,13 @@
     "redo": "重做 (⇧⌘Z)",
     "resetTrim": "重置裁剪",
     "noAudioTrack": "無音軌"
+  },
+  "largeImageWarning": {
+    "titleSingle": "偵測到超大圖片",
+    "titleBatch": "偵測到多張超大圖片",
+    "descriptionSingle": "此圖片尺寸為 {{dims}}（{{mp}}）。壓縮超過 200 MP 的圖片可能會佔用大量記憶體，導致裝置變慢或當機。",
+    "descriptionBatch": "此批次中有 {{count}} 張圖片超過 200 MP（最大：{{dims}}，{{mp}}）。壓縮它們可能會佔用大量記憶體，導致裝置變慢或當機。",
+    "allowAlways": "允許超大圖片（不再詢問）",
+    "continue": "仍然繼續"
   }
 }

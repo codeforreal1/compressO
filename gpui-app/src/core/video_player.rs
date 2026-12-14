@@ -792,14 +792,23 @@ fn run_audio_stream(shared: Arc<SharedPlayer>, ffmpeg: PathBuf, gen: u64, start_
     }
 
     let (tx, rx) = crossbeam_channel::bounded::<Vec<f32>>(24);
-    let muted_flag = Arc::clone(&shared);
+    let cb_shared = Arc::clone(&shared);
     let mut pending: Vec<f32> = Vec::new();
     let mut pending_pos: usize = 0;
 
     let stream = match device.build_output_stream(
         &config,
         move |out: &mut [f32], _| {
-            let muted = muted_flag.is_muted.load(Ordering::Relaxed);
+            if cb_shared.generation.load(Ordering::Relaxed) != gen
+                || !cb_shared.is_playing.load(Ordering::Relaxed)
+            {
+                pending.clear();
+                pending_pos = 0;
+                while rx.try_recv().is_ok() {}
+                out.fill(0.0);
+                return;
+            }
+            let muted = cb_shared.is_muted.load(Ordering::Relaxed);
             for sample in out.iter_mut() {
                 if pending_pos >= pending.len() {
                     match rx.try_recv() {
@@ -855,11 +864,28 @@ fn run_audio_stream(shared: Arc<SharedPlayer>, ffmpeg: PathBuf, gen: u64, start_
                     leftover[..leftover_len].copy_from_slice(&bytes[usable..]);
                 }
                 if usable > 0 {
-                    let samples: Vec<f32> = bytes[..usable]
+                    let mut samples: Vec<f32> = bytes[..usable]
                         .chunks_exact(4)
                         .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
                         .collect();
-                    if tx.send(samples).is_err() {
+                    let mut disconnected = false;
+                    loop {
+                        if shared.generation.load(Ordering::SeqCst) != gen {
+                            disconnected = true;
+                            break;
+                        }
+                        match tx.send_timeout(samples, Duration::from_millis(20)) {
+                            Ok(()) => break,
+                            Err(crossbeam_channel::SendTimeoutError::Timeout(unsent)) => {
+                                samples = unsent;
+                            }
+                            Err(crossbeam_channel::SendTimeoutError::Disconnected(_)) => {
+                                disconnected = true;
+                                break;
+                            }
+                        }
+                    }
+                    if disconnected {
                         break;
                     }
                 }
@@ -903,5 +929,67 @@ mod tests {
         assert_eq!(compute_preview_dimensions(2160, 3840, 1920), (1080, 1920));
         assert_eq!(compute_preview_dimensions(640, 360, 1920), (640, 360));
         assert_eq!(compute_preview_dimensions(641, 361, 1920), (640, 360));
+    }
+
+    #[test]
+    fn pause_kills_ffmpeg_children_and_silences_audio_immediately() {
+        let Ok(ffmpeg) = resolve_bundled_ffmpeg() else {
+            return;
+        };
+        let path = std::env::temp_dir().join(format!(
+            "compresso-pause-test-{}.mp4",
+            std::process::id()
+        ));
+        let status = Command::new(&ffmpeg)
+            .args([
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                "color=c=blue:s=360x640:d=5:r=24",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=frequency=440:duration=5",
+                "-c:v",
+                "libx264",
+                "-preset",
+                "ultrafast",
+                "-c:a",
+                "aac",
+                "-shortest",
+            ])
+            .arg(&path)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .expect("spawn bundled ffmpeg");
+        assert!(status.success(), "failed to generate test portrait video");
+
+        let engine = VideoPlayerEngine::new(path.clone(), 360, 640, 5.0, 24.0, true);
+        // Keep test silent on developer machines while still exercising the full cpal + ffmpeg audio pipeline.
+        engine.set_muted(true);
+        engine.play_from(0.0);
+        std::thread::sleep(Duration::from_millis(350));
+
+        assert!(engine.is_playing(), "engine should be playing before pause");
+        engine.pause();
+
+        assert!(!engine.is_playing(), "is_playing must be false immediately after pause");
+        assert!(engine.is_audio_done(), "audio_done must be true immediately after pause");
+        {
+            let ch = engine.shared.children.lock().unwrap();
+            assert!(ch.video.is_none(), "video child must be killed and cleared on pause");
+            assert!(ch.audio.is_none(), "audio child must be killed and cleared on pause");
+        }
+        // Wait briefly to confirm nothing re-spawns or lingers after the 20ms send_timeout window.
+        std::thread::sleep(Duration::from_millis(80));
+        {
+            let ch = engine.shared.children.lock().unwrap();
+            assert!(ch.video.is_none(), "no video child may respawn after pause");
+            assert!(ch.audio.is_none(), "no audio child may respawn after pause");
+        }
+        drop(engine);
+        let _ = std::fs::remove_file(&path);
     }
 }

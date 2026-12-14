@@ -127,7 +127,7 @@ enum Lane {
 }
 
 /// Outputs in an audio format (also from a video, e.g. its sound as mp3)
-const AUDIO_OUTPUT_EXTENSIONS: [&str; 6] = ["mp3", "m4a", "wav", "flac", "ogg", "opus"];
+use crate::core::contract::spec::AUDIO_OUTPUT_FORMATS as AUDIO_OUTPUT_EXTENSIONS;
 
 fn get_lane(media_item: &MediaItemConfig) -> Lane {
     if media_item.document_config.is_some() {

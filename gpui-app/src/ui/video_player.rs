@@ -26,6 +26,7 @@ pub struct VideoPlayer {
     width: f32,
     height: f32,
     poster_path: Option<PathBuf>,
+    rounded_corners: bool,
     on_play_toggle: Option<Rc<dyn Fn(bool, &mut Window, &mut gpui_kit::App)>>,
 }
 
@@ -42,12 +43,18 @@ impl VideoPlayer {
             width,
             height,
             poster_path: None,
+            rounded_corners: true,
             on_play_toggle: None,
         }
     }
 
     pub fn poster(mut self, path: Option<PathBuf>) -> Self {
         self.poster_path = path;
+        self
+    }
+
+    pub fn rounded_corners(mut self, rounded: bool) -> Self {
+        self.rounded_corners = rounded;
         self
     }
 
@@ -91,26 +98,30 @@ impl RenderOnce for VideoPlayer {
             }
         }
 
+        let rounded = self.rounded_corners;
         let frame_surface: AnyElement = if let Some(frame) = latest_frame {
-            // Rounded + overflow_hidden on the image element itself
-            // (same pattern as ui::Image): parent-only rounding leaves
-            // the texture's square corners mismatching the container
-            // arc (and a container border makes it worse — its 1px
-            // inset arc offsets from the image clip, showing a double
-            // edge at the corners; hence no border on the container).
-            img(frame.image)
+            // Apply rounded corners ONLY on the `img` element itself (using
+            // GPUI's native SDF rounded-rect shader) and never in edit modes
+            // (Transform / Trim / Watermark) so crop & watermark edges stay
+            // completely visible without double-masking corner artifacts.
+            let mut el = img(frame.image)
                 .w(px(self.width))
                 .h(px(self.height))
-                .object_fit(ObjectFit::Fill)
-                .rounded(px(12.0))
-                .overflow_hidden()
-                .into_any_element()
+                .object_fit(ObjectFit::Fill);
+            if rounded {
+                el = el.rounded(px(12.0));
+            }
+            el.into_any_element()
         } else if let Some(poster) = self.poster_path {
             Image::file(poster)
                 .w(self.width)
                 .h(self.height)
                 .object_fit(ImageFit::Contain)
-                .radius(ImageRadius::Md)
+                .radius(if rounded {
+                    ImageRadius::Md
+                } else {
+                    ImageRadius::None
+                })
                 .into_any_element()
         } else {
             div()
@@ -136,8 +147,6 @@ impl RenderOnce for VideoPlayer {
             .relative()
             .w(px(self.width))
             .h(px(self.height))
-            .rounded(px(12.0))
-            .overflow_hidden()
             .cursor_pointer()
             .on_click(move |_ev, w, cx| {
                 if let Some(ref cb) = cb_surface {

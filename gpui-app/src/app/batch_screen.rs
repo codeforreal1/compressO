@@ -106,6 +106,8 @@ pub struct BatchItemState {
     pub output: Option<CompressionOutput>,
     pub clips_count: usize,
     pub missed_target_size: bool,
+    pub history_id: Option<String>,
+    pub replaced_original: bool,
 }
 
 impl Default for BatchItemState {
@@ -122,6 +124,8 @@ impl Default for BatchItemState {
             output: None,
             clips_count: 0,
             missed_target_size: false,
+            history_id: None,
+            replaced_original: false,
         }
     }
 }
@@ -151,6 +155,8 @@ pub struct BatchState {
     pub view_transition_gen: u64,
     /// Generation counter bumped when switching Media Filter tabs.
     pub filter_transition_gen: u64,
+    /// Persistent scroll handle for the virtualized Batch Grid (`uniform_list`).
+    pub grid_scroll_handle: gpui_kit::UniformListScrollHandle,
 }
 
 impl Default for BatchState {
@@ -178,6 +184,7 @@ impl Default for BatchState {
             last_saved_folder: None,
             view_transition_gen: 0,
             filter_transition_gen: 0,
+            grid_scroll_handle: gpui_kit::UniformListScrollHandle::new(),
         }
     }
 }
@@ -366,8 +373,9 @@ impl CompressoApp {
         if self.is_compressing || self.is_loading_media {
             return;
         }
-        self.sync_batch_common_from_live();
-        self.batch.sync_items(&self.media);
+        if self.batch.items.len() != self.media.len() {
+            self.batch.sync_items(&self.media);
+        }
         if let Some(item) = self.batch.items.get(&media.id).cloned() {
             if self.batch.is_process_completed && item.is_failed {
                 return;
@@ -595,17 +603,74 @@ impl CompressoApp {
         cx.notify();
     }
 
+    /// Apply user's starred default presets (`default_preset_ids`) to fresh
+    /// batch common configs and normalize them onto all non-dirty items.
+    pub fn apply_default_batch_presets(&mut self, cx: &mut Context<Self>) {
+        let store = self.settings_state.read(cx).presets_store.clone();
+        let vid_def = store.default_preset_ids.get("video").to_string();
+        if vid_def != "standard" {
+            if let Some(p) = store
+                .presets
+                .iter()
+                .find(|p| p.id == vid_def && p.media_type == "video")
+            {
+                self.batch.video_preset_id = p.id.clone();
+                self.video_config.apply_preset_settings(&p.settings, None);
+                self.video_config.preset_name = p.name.clone();
+                self.batch.common_video_config = self.video_config.clone();
+            }
+        }
+        let img_def = store.default_preset_ids.get("image").to_string();
+        if img_def != "standard" {
+            if let Some(p) = store
+                .presets
+                .iter()
+                .find(|p| p.id == img_def && p.media_type == "image")
+            {
+                self.batch.image_preset_id = p.id.clone();
+                self.image_config.apply_preset_settings(&p.settings, None, "png");
+                self.image_config.preset_name = p.name.clone();
+                self.batch.common_image_config = self.image_config.clone();
+            }
+        }
+        let aud_def = store.default_preset_ids.get("audio").to_string();
+        if aud_def != "standard" {
+            if let Some(p) = store
+                .presets
+                .iter()
+                .find(|p| p.id == aud_def && p.media_type == "audio")
+            {
+                self.batch.audio_preset_id = p.id.clone();
+                self.batch
+                    .common_audio_config
+                    .apply_preset_settings(&p.settings, None);
+                self.batch.common_audio_config.preset_name = p.name.clone();
+            }
+        }
+        self.batch.normalize_to_non_dirty(&self.media);
+    }
+
     /// Exit batch mode back to Home Dropzone.
     pub fn exit_batch_media(&mut self, cx: &mut Context<Self>) {
         if self.is_compressing {
             return;
         }
-        self.clear_selection(cx);
+        self.request_exit_media(cx);
     }
 
     /// Reconfigure batch after completion (Redo button).
     pub fn redo_batch_compression(&mut self, cx: &mut Context<Self>) {
         if self.is_compressing {
+            return;
+        }
+        if self.batch.items.values().any(|it| it.replaced_original) {
+            crate::ui::toast::info(
+                cx,
+                t_or(
+                    "compression.cannotReconfigureReplaced",
+                    "Cannot reconfigure because original files were replaced.",
+                ),
+            );
             return;
         }
         self.batch.is_process_completed = false;
@@ -623,6 +688,8 @@ impl CompressoApp {
             item.output = None;
             item.clips_count = 0;
             item.missed_target_size = false;
+            item.history_id = None;
+            item.replaced_original = false;
         }
         cx.notify();
     }
@@ -644,8 +711,41 @@ impl CompressoApp {
         if self.is_compressing || self.is_loading_media || self.media.len() < 2 {
             return;
         }
-        self.sync_batch_common_from_live();
-        self.batch.sync_items(&self.media);
+        let mut large_count = 0usize;
+        let mut max_dims = (0u32, 0u32);
+        let mut max_px = 0u64;
+        for m in &self.media {
+            if super::is_very_large_image(m) {
+                large_count += 1;
+                let w = m.width.unwrap_or(0);
+                let h = m.height.unwrap_or(0);
+                let px_count = (w as u64) * (h as u64);
+                if px_count > max_px {
+                    max_px = px_count;
+                    max_dims = (w, h);
+                }
+            }
+        }
+        if large_count > 0 && !super::load_domain_settings().allow_large_images {
+            self.large_image_confirm = Some(super::LargeImageConfirmState {
+                is_batch: true,
+                count: large_count,
+                max_dims,
+                allow_always: false,
+            });
+            cx.notify();
+            return;
+        }
+        self.start_batch_compression_confirmed(cx);
+    }
+
+    pub(crate) fn start_batch_compression_confirmed(&mut self, cx: &mut Context<Self>) {
+        if self.is_compressing || self.is_loading_media || self.media.len() < 2 {
+            return;
+        }
+        if self.batch.items.len() != self.media.len() {
+            self.batch.sync_items(&self.media);
+        }
         self.batch.is_process_completed = false;
         self.batch.is_cancelled = false;
         self.batch.is_paused = false;
@@ -834,13 +934,34 @@ impl CompressoApp {
                                             .and_then(|e| e.to_str())
                                             .unwrap_or("mp4")
                                             .to_string();
-                                        let clips = vr.clips.len();
+                                        let clip_outputs: Vec<crate::core::video_compress::ClipOutput> = vr
+                                            .clips
+                                            .iter()
+                                            .enumerate()
+                                            .map(|(i, c)| crate::core::video_compress::ClipOutput {
+                                                index: (i + 1) as u32,
+                                                temp_path: PathBuf::from(&c.file_path),
+                                                output_size_bytes: std::fs::metadata(&c.file_path)
+                                                    .map(|meta| meta.len())
+                                                    .unwrap_or(0),
+                                                duration_secs: (c.end_seconds - c.start_seconds).max(0.0),
+                                                start_seconds: c.start_seconds,
+                                                end_seconds: c.end_seconds,
+                                                saved_path: None,
+                                            })
+                                            .collect();
+                                        let clips = clip_outputs.len();
+                                        let total_out_size = if !clip_outputs.is_empty() {
+                                            clip_outputs.iter().map(|c| c.output_size_bytes).sum()
+                                        } else {
+                                            size
+                                        };
                                         let out = CompressionOutput {
                                             temp_path: PathBuf::from(&vr.file_path),
-                                            output_size_bytes: size,
+                                            output_size_bytes: total_out_size,
                                             extension: ext,
                                             saved_path: None,
-                                            clips: Vec::new(),
+                                            clips: clip_outputs,
                                             target_size_not_reached: false,
                                         };
                                         g.completed
@@ -944,7 +1065,11 @@ impl CompressoApp {
                             .duration_since(std::time::UNIX_EPOCH)
                             .map(|d| d.as_millis() as i64)
                             .unwrap_or(0);
+                        let domain = load_domain_settings();
+                        let presets_store = app.settings_state.read(cx).presets_store.clone();
                         let mut any_unsaved = false;
+                        let mut larger_skipped: usize = 0;
+                        let mut clipboard_paths: Vec<PathBuf> = Vec::new();
 
                         for m in &app.media {
                             let Some(item) = app.batch.items.get_mut(&m.id) else {
@@ -995,17 +1120,40 @@ impl CompressoApp {
                                         clips,
                                         target_size_not_reached: missed_ts,
                                     };
+                                    let preset_id = if m.kind == MediaKind::Audio {
+                                        &app.batch.audio_preset_id
+                                    } else {
+                                        &app.batch.video_preset_id
+                                    };
+                                    let eff = crate::core::video_compress::resolve_effective_save_config(
+                                        &domain,
+                                        &presets_store,
+                                        preset_id,
+                                    );
                                     let is_larger = out.output_size_bytes > m.size_bytes;
-                                    let should_auto_save = domain.save_location != SaveLocation::Ask
-                                        && (!is_larger || domain.save_larger_outputs);
+                                    let pasted_same = eff.save_location == SaveLocation::SameFolder
+                                        && crate::core::video_compress::is_in_app_data_dir(&m.path);
+                                    let auto_loc_ok =
+                                        eff.save_location != SaveLocation::Ask && !pasted_same;
+                                    let should_auto_save =
+                                        auto_loc_ok && (!is_larger || eff.save_larger_outputs);
+                                    if auto_loc_ok && is_larger && !eff.save_larger_outputs {
+                                        larger_skipped += 1;
+                                    }
                                     if should_auto_save {
-                                        if let Some(saved) = save_single_batch_output(
+                                        let (saved, replaced) = save_single_batch_output(
                                             m,
                                             &mut out,
                                             &domain,
+                                            &presets_store,
+                                            preset_id,
                                             &item.video_config.preset_name,
                                             None,
-                                        ) {
+                                        );
+                                        if replaced {
+                                            item.replaced_original = true;
+                                        }
+                                        if let Some(saved) = saved {
                                             app.batch.last_saved_folder =
                                                 saved.parent().map(PathBuf::from);
                                             out.saved_path = Some(saved);
@@ -1014,8 +1162,10 @@ impl CompressoApp {
                                     if out.saved_path.is_none() {
                                         any_unsaved = true;
                                     }
+                                    let hid = format!("hist-{}-{now_ms}", m.id);
+                                    item.history_id = Some(hid.clone());
                                     let entry = HistoryEntry {
-                                        id: format!("hist-{}-{now_ms}", m.id),
+                                        id: hid,
                                         completed_at: now_ms,
                                         media_type: if m.kind == MediaKind::Audio {
                                             "audio".to_string()
@@ -1037,7 +1187,10 @@ impl CompressoApp {
                                         preset_name: Some(item.video_config.preset_name.clone()),
                                         contract: None,
                                     };
-                                    append_history(entry);
+                                    let _ = append_history(entry);
+                                    clipboard_paths.extend(
+                                        crate::core::video_compress::output_files_for_clipboard(&out),
+                                    );
                                     item.clips_count = vr.clips.len();
                                     item.is_failed = false;
                                     item.progress = 100.0;
@@ -1063,17 +1216,36 @@ impl CompressoApp {
                                         clips: Vec::new(),
                                         target_size_not_reached: missed_ts,
                                     };
+                                    let preset_id = &app.batch.image_preset_id;
+                                    let eff = crate::core::video_compress::resolve_effective_save_config(
+                                        &domain,
+                                        &presets_store,
+                                        preset_id,
+                                    );
                                     let is_larger = out.output_size_bytes > m.size_bytes;
-                                    let should_auto_save = domain.save_location != SaveLocation::Ask
-                                        && (!is_larger || domain.save_larger_outputs);
+                                    let pasted_same = eff.save_location == SaveLocation::SameFolder
+                                        && crate::core::video_compress::is_in_app_data_dir(&m.path);
+                                    let auto_loc_ok =
+                                        eff.save_location != SaveLocation::Ask && !pasted_same;
+                                    let should_auto_save =
+                                        auto_loc_ok && (!is_larger || eff.save_larger_outputs);
+                                    if auto_loc_ok && is_larger && !eff.save_larger_outputs {
+                                        larger_skipped += 1;
+                                    }
                                     if should_auto_save {
-                                        if let Some(saved) = save_single_batch_output(
+                                        let (saved, replaced) = save_single_batch_output(
                                             m,
                                             &mut out,
                                             &domain,
+                                            &presets_store,
+                                            preset_id,
                                             &item.image_config.preset_name,
                                             None,
-                                        ) {
+                                        );
+                                        if replaced {
+                                            item.replaced_original = true;
+                                        }
+                                        if let Some(saved) = saved {
                                             app.batch.last_saved_folder =
                                                 saved.parent().map(PathBuf::from);
                                             out.saved_path = Some(saved);
@@ -1082,8 +1254,10 @@ impl CompressoApp {
                                     if out.saved_path.is_none() {
                                         any_unsaved = true;
                                     }
+                                    let hid = format!("hist-{}-{now_ms}", m.id);
+                                    item.history_id = Some(hid.clone());
                                     let entry = HistoryEntry {
-                                        id: format!("hist-{}-{now_ms}", m.id),
+                                        id: hid,
                                         completed_at: now_ms,
                                         media_type: "image".to_string(),
                                         source: "main".to_string(),
@@ -1101,7 +1275,10 @@ impl CompressoApp {
                                         preset_name: Some(item.image_config.preset_name.clone()),
                                         contract: None,
                                     };
-                                    append_history(entry);
+                                    let _ = append_history(entry);
+                                    clipboard_paths.extend(
+                                        crate::core::video_compress::output_files_for_clipboard(&out),
+                                    );
                                     item.is_failed = false;
                                     item.progress = 100.0;
                                     item.output = Some(out);
@@ -1112,9 +1289,34 @@ impl CompressoApp {
                             }
                         }
 
+                        let updated_hist = crate::core::history::load_history();
+                        app.settings_state.update(cx, |s, cx| {
+                            s.history_entries = Arc::new(updated_hist);
+                            cx.notify();
+                        });
+                        if larger_skipped > 0 {
+                            let msg = if larger_skipped == 1 {
+                                t_or(
+                                    "save.largerSkipped_one",
+                                    "1 output was larger than the original, so it wasn't saved automatically.",
+                                )
+                                .to_string()
+                            } else {
+                                let count_s = larger_skipped.to_string();
+                                crate::i18n::t_fmt(
+                                    "save.largerSkipped_other",
+                                    "{{count}} outputs were larger than the originals, so they weren't saved automatically.",
+                                    &[("count", &count_s)],
+                                )
+                            };
+                            crate::ui::toast::info(cx, msg);
+                        }
+                        if domain.copy_output_to_clipboard && domain.copy_batch_output_to_clipboard {
+                            Self::copy_paths_to_clipboard(&clipboard_paths, cx);
+                        }
                         app.batch.all_saved = !any_unsaved
                             && app.batch.items.values().any(|it| it.output.is_some());
-                        if load_domain_settings().play_completion_sound {
+                        if domain.play_completion_sound {
                             crate::sys::sound::play_completion_sound();
                         }
                     }
@@ -1133,42 +1335,72 @@ impl CompressoApp {
                             // and is skipped. The Ok branch above never
                             // runs on cancel, so do it (and history) here.
                             let domain = load_domain_settings();
+                            let presets_store = app.settings_state.read(cx).presets_store.clone();
                             let now_ms = std::time::SystemTime::now()
                                 .duration_since(std::time::UNIX_EPOCH)
                                 .map(|d| d.as_millis() as i64)
                                 .unwrap_or(0);
                             let mut any_unsaved = false;
+                            let mut larger_skipped: usize = 0;
                             let mut saved_folder: Option<PathBuf> = None;
+                            let mut clipboard_paths: Vec<PathBuf> = Vec::new();
+                            let vid_pid = app.batch.video_preset_id.clone();
+                            let img_pid = app.batch.image_preset_id.clone();
+                            let aud_pid = app.batch.audio_preset_id.clone();
                             for (id, item) in app.batch.items.iter_mut() {
                                 let Some(m) =
                                     app.media.iter().find(|m| &m.id == id).cloned()
                                 else {
                                     continue;
                                 };
-                                let preset_name = match m.kind {
-                                    MediaKind::Image => {
-                                        item.image_config.preset_name.clone()
-                                    }
-                                    _ => item.video_config.preset_name.clone(),
+                                let (preset_id, preset_name) = match m.kind {
+                                    MediaKind::Image => (
+                                        img_pid.as_str(),
+                                        item.image_config.preset_name.clone(),
+                                    ),
+                                    MediaKind::Audio => (
+                                        aud_pid.as_str(),
+                                        item.video_config.preset_name.clone(),
+                                    ),
+                                    _ => (
+                                        vid_pid.as_str(),
+                                        item.video_config.preset_name.clone(),
+                                    ),
                                 };
                                 let Some(out) = item.output.as_mut() else {
                                     continue;
                                 };
                                 if out.saved_path.is_none() {
+                                    let eff = crate::core::video_compress::resolve_effective_save_config(
+                                        &domain,
+                                        &presets_store,
+                                        preset_id,
+                                    );
                                     let is_larger = out.output_size_bytes > m.size_bytes;
+                                    let pasted_same = eff.save_location == SaveLocation::SameFolder
+                                        && crate::core::video_compress::is_in_app_data_dir(&m.path);
+                                    let auto_loc_ok =
+                                        eff.save_location != SaveLocation::Ask && !pasted_same;
                                     let should_auto_save =
-                                        domain.save_location != SaveLocation::Ask
-                                            && (!is_larger || domain.save_larger_outputs);
+                                        auto_loc_ok && (!is_larger || eff.save_larger_outputs);
+                                    if auto_loc_ok && is_larger && !eff.save_larger_outputs {
+                                        larger_skipped += 1;
+                                    }
                                     if should_auto_save {
-                                        if let Some(saved) = save_single_batch_output(
+                                        let (saved, replaced) = save_single_batch_output(
                                             &m,
                                             out,
                                             &domain,
+                                            &presets_store,
+                                            preset_id,
                                             &preset_name,
                                             None,
-                                        ) {
-                                            saved_folder =
-                                                saved.parent().map(PathBuf::from);
+                                        );
+                                        if replaced {
+                                            item.replaced_original = true;
+                                        }
+                                        if let Some(saved) = saved {
+                                            saved_folder = saved.parent().map(PathBuf::from);
                                             out.saved_path = Some(saved);
                                         }
                                     }
@@ -1176,8 +1408,10 @@ impl CompressoApp {
                                 if out.saved_path.is_none() {
                                     any_unsaved = true;
                                 }
+                                let hid = format!("hist-{}-{now_ms}", m.id);
+                                item.history_id = Some(hid.clone());
                                 let entry = HistoryEntry {
-                                    id: format!("hist-{}-{now_ms}", m.id),
+                                    id: hid,
                                     completed_at: now_ms,
                                     media_type: match m.kind {
                                         MediaKind::Audio => "audio".to_string(),
@@ -1199,7 +1433,35 @@ impl CompressoApp {
                                     preset_name: Some(preset_name),
                                     contract: None,
                                 };
-                                append_history(entry);
+                                let _ = append_history(entry);
+                                clipboard_paths.extend(
+                                    crate::core::video_compress::output_files_for_clipboard(out),
+                                );
+                            }
+                            let updated_hist = crate::core::history::load_history();
+                            app.settings_state.update(cx, |s, cx| {
+                                s.history_entries = Arc::new(updated_hist);
+                                cx.notify();
+                            });
+                            if larger_skipped > 0 {
+                                let msg = if larger_skipped == 1 {
+                                    t_or(
+                                        "save.largerSkipped_one",
+                                        "1 output was larger than the original, so it wasn't saved automatically.",
+                                    )
+                                    .to_string()
+                                } else {
+                                    let count_s = larger_skipped.to_string();
+                                    crate::i18n::t_fmt(
+                                        "save.largerSkipped_other",
+                                        "{{count}} outputs were larger than the originals, so they weren't saved automatically.",
+                                        &[("count", &count_s)],
+                                    )
+                                };
+                                crate::ui::toast::info(cx, msg);
+                            }
+                            if domain.copy_output_to_clipboard && domain.copy_batch_output_to_clipboard {
+                                Self::copy_paths_to_clipboard(&clipboard_paths, cx);
                             }
                             if saved_folder.is_some() {
                                 app.batch.last_saved_folder = saved_folder;
@@ -1248,9 +1510,14 @@ impl CompressoApp {
 
     fn perform_batch_save(&mut self, chosen_dir: Option<PathBuf>, cx: &mut Context<Self>) {
         let domain = load_domain_settings();
+        let presets_store = self.settings_state.read(cx).presets_store.clone();
         self.batch.is_saving_all = true;
         cx.notify();
         let mut any_unsaved = false;
+        let mut any_hist_updated = false;
+        let vid_pid = self.batch.video_preset_id.clone();
+        let img_pid = self.batch.image_preset_id.clone();
+        let aud_pid = self.batch.audio_preset_id.clone();
         for m in &self.media {
             let Some(item) = self.batch.items.get_mut(&m.id) else {
                 continue;
@@ -1261,18 +1528,44 @@ impl CompressoApp {
             if out.saved_path.is_some() {
                 continue;
             }
-            let preset_name = match m.kind {
-                MediaKind::Image => item.image_config.preset_name.clone(),
-                _ => item.video_config.preset_name.clone(),
+            let (preset_id, preset_name) = match m.kind {
+                MediaKind::Image => (img_pid.as_str(), item.image_config.preset_name.clone()),
+                MediaKind::Audio => (aud_pid.as_str(), item.video_config.preset_name.clone()),
+                _ => (vid_pid.as_str(), item.video_config.preset_name.clone()),
             };
-            if let Some(saved) =
-                save_single_batch_output(m, out, &domain, &preset_name, chosen_dir.as_deref())
-            {
+            let (saved, replaced) = save_single_batch_output(
+                m,
+                out,
+                &domain,
+                &presets_store,
+                preset_id,
+                &preset_name,
+                chosen_dir.as_deref(),
+            );
+            if replaced {
+                item.replaced_original = true;
+            }
+            if let Some(saved) = saved {
                 self.batch.last_saved_folder = saved.parent().map(PathBuf::from);
+                if let Some(hid) = item.history_id.clone() {
+                    crate::core::history::set_history_output(
+                        hid,
+                        saved.to_string_lossy().to_string(),
+                        Some(out.output_size_bytes),
+                    );
+                    any_hist_updated = true;
+                }
                 out.saved_path = Some(saved);
             } else {
                 any_unsaved = true;
             }
+        }
+        if any_hist_updated {
+            let updated_hist = crate::core::history::load_history();
+            self.settings_state.update(cx, |s, cx| {
+                s.history_entries = Arc::new(updated_hist);
+                cx.notify();
+            });
         }
         self.batch.is_saving_all = false;
         self.batch.all_saved = !any_unsaved;
@@ -1287,8 +1580,9 @@ impl CompressoApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        self.sync_batch_common_from_live();
-        self.batch.sync_items(&self.media);
+        if self.batch.items.len() != self.media.len() {
+            self.batch.sync_items(&self.media);
+        }
         let (vp_w, vp_h) = viewport;
         let compact_panel = vp_w < 1050.0;
         let panel_w = if compact_panel { 280.0 } else { 330.0 };
@@ -1353,13 +1647,14 @@ impl CompressoApp {
 
         let stagger_enabled = filtered_indices.len() <= 24;
         let filter_gen = self.batch.filter_transition_gen;
-        let mut rows: Vec<AnyElement> = Vec::new();
-        for (row_idx, chunk) in filtered_indices.chunks(cols.max(1)).enumerate() {
-            let mut row = div().w_full().flex().flex_row().gap(px(16.0));
-            for (col_idx, &idx) in chunk.iter().enumerate() {
-                let card = self.render_batch_card(idx, card_w, thumb_h, tokens, cx);
-                if stagger_enabled {
-                    let order = (row_idx * cols + col_idx).min(12) as f32;
+        let cols_safe = cols.max(1);
+        let grid_scroll_el: AnyElement = if stagger_enabled {
+            let mut rows: Vec<AnyElement> = Vec::new();
+            for (row_idx, chunk) in filtered_indices.chunks(cols_safe).enumerate() {
+                let mut row = div().w_full().flex().flex_row().gap(px(16.0));
+                for (col_idx, &idx) in chunk.iter().enumerate() {
+                    let card = self.render_batch_card(idx, card_w, thumb_h, tokens, cx);
+                    let order = (row_idx * cols_safe + col_idx).min(12) as f32;
                     let delay = (order * 0.035).min(0.42);
                     let anim_card = div()
                         .flex_1()
@@ -1374,15 +1669,65 @@ impl CompressoApp {
                             },
                         );
                     row = row.child(anim_card);
-                } else {
-                    row = row.child(card);
                 }
+                for _ in chunk.len()..cols_safe {
+                    row = row.child(div().flex_1().min_w(px(0.0)));
+                }
+                rows.push(row.into_any_element());
             }
-            for _ in chunk.len()..cols {
-                row = row.child(div().flex_1().min_w(px(0.0)));
-            }
-            rows.push(row.into_any_element());
-        }
+            div()
+                .id("batch-grid-scroll")
+                .flex_1()
+                .min_h(px(0.0))
+                .overflow_y_scroll()
+                .flex()
+                .flex_col()
+                .gap(px(16.0))
+                .pb(px(12.0))
+                .children(rows)
+                .into_any_element()
+        } else {
+            // Virtualized Batch Grid (> 24 items, Tauri parity): only builds,
+            // lays out, and decodes thumbnails for the ~4-5 visible rows so
+            // 191+ files stay fast with low RAM and ~0% idle CPU.
+            let row_count = (filtered_indices.len() + cols_safe - 1) / cols_safe;
+            let indices_rc = std::rc::Rc::new(filtered_indices.to_vec());
+            let app_virt = cx.entity().clone();
+            let tokens_virt = tokens.clone();
+            gpui_kit::uniform_list("batch-grid-virtual", row_count, move |range, _window, cx| {
+                app_virt.update(cx, |this, cx| {
+                    let mut out: Vec<AnyElement> = Vec::with_capacity(range.len());
+                    for row_idx in range {
+                        let start = row_idx * cols_safe;
+                        let end = (start + cols_safe).min(indices_rc.len());
+                        let mut row = div()
+                            .w_full()
+                            .pb(px(16.0))
+                            .flex()
+                            .flex_row()
+                            .gap(px(16.0));
+                        for &idx in &indices_rc[start..end] {
+                            row = row.child(this.render_batch_card(
+                                idx,
+                                card_w,
+                                thumb_h,
+                                &tokens_virt,
+                                cx,
+                            ));
+                        }
+                        for _ in (end - start)..cols_safe {
+                            row = row.child(div().flex_1().min_w(px(0.0)));
+                        }
+                        out.push(row.into_any_element());
+                    }
+                    out
+                })
+            })
+            .flex_1()
+            .min_h(px(0.0))
+            .track_scroll(&self.batch.grid_scroll_handle)
+            .into_any_element()
+        };
 
         let footer = self.render_batch_footer(tokens, cx);
 
@@ -1398,19 +1743,8 @@ impl CompressoApp {
             .px(px(16.0))
             .pt(px(24.0))
             .pb(px(14.0))
-            // Scrollable grid area
-            .child(
-                div()
-                    .id("batch-grid-scroll")
-                    .flex_1()
-                    .min_h(px(0.0))
-                    .overflow_y_scroll()
-                    .flex()
-                    .flex_col()
-                    .gap(px(16.0))
-                    .pb(px(12.0))
-                    .children(rows),
-            )
+            // Scrollable grid area (virtualized above 24 items)
+            .child(grid_scroll_el)
             // Bottom Summary Footer
             .child(footer);
 
@@ -1531,13 +1865,9 @@ impl CompressoApp {
             tokens.border()
         };
 
-        let thumb_path: Option<PathBuf> = match media.kind {
-            MediaKind::Image => media
-                .thumbnail_path
-                .clone()
-                .or_else(|| Some(media.path.clone())),
-            _ => media.thumbnail_path.clone(),
-        };
+        // Never fall back to raw original `media.path`: GPUI decodes full RGBA
+        // in RAM, so a gigapixel photo would spike RAM by 10+ GB.
+        let thumb_path: Option<PathBuf> = media.thumbnail_path.clone();
 
         let thumb_el: AnyElement = if let Some(tp) = thumb_path {
             let iw = media.width.unwrap_or(16).max(1) as f32;
@@ -1659,8 +1989,8 @@ impl CompressoApp {
             })
             // Completed top-left action pills: Copy, Compare, Show in folder
             .when(is_successful, |d| {
-                let copy_path = output
-                    .map(|o| o.saved_path.clone().unwrap_or_else(|| o.temp_path.clone()))
+                let copy_paths = output
+                    .map(crate::core::video_compress::output_files_for_clipboard)
                     .unwrap_or_default();
                 let saved_path = output.and_then(|o| o.saved_path.clone());
                 let a_cmp = app_ent.clone();
@@ -1689,13 +2019,7 @@ impl CompressoApp {
                                     .cursor_pointer()
                                     .on_click(move |_, _, cx| {
                                         cx.stop_propagation();
-                                        let mut ext_paths = gpui_kit::ExternalPaths::default();
-                                        ext_paths.0.push(copy_path.clone());
-                                        cx.write_to_clipboard(gpui_kit::ClipboardItem {
-                                            entries: vec![gpui_kit::ClipboardEntry::ExternalPaths(
-                                                ext_paths,
-                                            )],
-                                        });
+                                        CompressoApp::copy_paths_to_clipboard(&copy_paths, cx);
                                         crate::ui::toast::success(
                                             cx,
                                             t_or("common.copied", "Copied to clipboard"),
@@ -2496,25 +2820,40 @@ impl CompressoApp {
                                     }),
                                 )
                                 .when(self.batch.is_process_completed, |row| {
+                                    let any_replaced = self
+                                        .batch
+                                        .items
+                                        .values()
+                                        .any(|it| it.replaced_original);
                                     row.child(
                                         Tooltip::new(
                                             "batch-redo-tt",
-                                            t_or("compression.reconfigure", "Reconfigure"),
+                                            if any_replaced {
+                                                t_or(
+                                                    "compression.cannotReconfigureReplaced",
+                                                    "Cannot reconfigure because original files were replaced.",
+                                                )
+                                            } else {
+                                                t_or("compression.reconfigure", "Reconfigure")
+                                            },
                                             div()
                                                 .id("batch-redo-btn")
                                                 .w(px(28.0))
                                                 .h(px(28.0))
                                                 .rounded(px(8.0))
-                                                .hover(|s| s.bg(tokens.default_light_hover_bg()))
+                                                .when(!any_replaced, |d| {
+                                                    d.hover(|s| s.bg(tokens.default_light_hover_bg()))
+                                                        .cursor_pointer()
+                                                        .on_click(move |_, _, cx| {
+                                                            a_redo.update(cx, |this, cx| {
+                                                                this.redo_batch_compression(cx);
+                                                            });
+                                                        })
+                                                })
+                                                .when(any_replaced, |d| d.opacity(0.4))
                                                 .flex()
                                                 .items_center()
                                                 .justify_center()
-                                                .cursor_pointer()
-                                                .on_click(move |_, _, cx| {
-                                                    a_redo.update(cx, |this, cx| {
-                                                        this.redo_batch_compression(cx);
-                                                    });
-                                                })
                                                 .child(
                                                     CompressoIcon::new(CompressoIconName::Redo)
                                                         .size(16.0)
@@ -2900,14 +3239,21 @@ fn save_single_batch_output(
     media: &ProbedMedia,
     out: &mut CompressionOutput,
     domain: &crate::core::settings::DomainSettings,
+    presets_store: &crate::core::presets::PresetsStoreData,
+    preset_id: &str,
     preset_name: &str,
     chosen_dir: Option<&std::path::Path>,
-) -> Option<PathBuf> {
-    let base_dir = if let Some(d) = chosen_dir {
+) -> (Option<PathBuf>, bool) {
+    let eff = crate::core::video_compress::resolve_effective_save_config(
+        domain,
+        presets_store,
+        preset_id,
+    );
+    let Some(base_dir) = (if let Some(d) = chosen_dir {
         Some(d.to_path_buf())
     } else {
-        match domain.save_location {
-            SaveLocation::FixedFolder => domain
+        match eff.save_location {
+            SaveLocation::FixedFolder => eff
                 .save_folder
                 .as_deref()
                 .map(PathBuf::from)
@@ -2915,18 +3261,32 @@ fn save_single_batch_output(
                 .or_else(|| media.path.parent().map(PathBuf::from)),
             _ => media.path.parent().map(PathBuf::from),
         }
-    }?;
-    let target_dir = if let Some(rel) = &media.relative_dir {
-        let joined = base_dir.join(rel);
-        let _ = std::fs::create_dir_all(&joined);
-        joined
+    }) else {
+        return (None, false);
+    };
+    let mirror_rel = domain.preserve_folder_structure
+        && (chosen_dir.is_some() || eff.save_location == SaveLocation::FixedFolder);
+    let target_dir = if mirror_rel {
+        if let Some(rel) = &media.relative_dir {
+            let joined = base_dir.join(rel);
+            let _ = std::fs::create_dir_all(&joined);
+            joined
+        } else {
+            base_dir
+        }
     } else {
         base_dir
     };
-    let stem = render_output_stem(&media.path, &domain.output_file_name_template, preset_name);
+    let stem = render_output_stem(&media.path, &eff.file_name_template, preset_name);
     if !out.clips.is_empty() {
         let mut first_saved = None;
         for clip in &mut out.clips {
+            if clip.saved_path.is_some() {
+                if first_saved.is_none() {
+                    first_saved = clip.saved_path.clone();
+                }
+                continue;
+            }
             let clip_stem = format!("{stem} - Clip {}", clip.index);
             let dest = available_output_path(&target_dir, &clip_stem, &out.extension);
             if move_output_file(&clip.temp_path, &dest).is_ok() {
@@ -2936,13 +3296,47 @@ fn save_single_batch_output(
                 clip.saved_path = Some(dest);
             }
         }
-        first_saved
+        if out.clips.iter().all(|c| c.saved_path.is_some()) {
+            let mut replaced = false;
+            if eff.replace_original && media.path.exists() {
+                if trash::delete(&media.path).is_ok() {
+                    replaced = true;
+                }
+            }
+            (first_saved, replaced)
+        } else {
+            (None, false)
+        }
     } else {
-        let dest = available_output_path(&target_dir, &stem, &out.extension);
-        if move_output_file(&out.temp_path, &dest).is_ok() {
-            Some(dest)
+        let replace_orig = if eff.replace_original {
+            Some(media.path.as_path())
         } else {
             None
+        };
+        let dest = if replace_orig.is_some()
+            && target_dir == media.path.parent().unwrap_or_else(|| std::path::Path::new(""))
+            && media.path.file_stem().and_then(|s| s.to_str()) == Some(stem.as_str())
+            && media
+                .path
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|e| e.eq_ignore_ascii_case(&out.extension))
+                .unwrap_or(false)
+        {
+            media.path.clone()
+        } else {
+            available_output_path(&target_dir, &stem, &out.extension)
+        };
+        if crate::core::video_compress::move_output_file_with_replace(
+            &out.temp_path,
+            &dest,
+            replace_orig,
+        )
+        .is_ok()
+        {
+            (Some(dest), eff.replace_original)
+        } else {
+            (None, false)
         }
     }
 }

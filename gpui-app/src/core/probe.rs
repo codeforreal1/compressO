@@ -9,18 +9,11 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
+use super::contract::spec::{
+    AUDIO_INPUT_EXTENSIONS, IMAGE_INPUT_EXTENSIONS, VIDEO_INPUT_EXTENSIONS,
+};
 use super::paths::app_cache_dir;
 use super::tools::{tool_command, BundledTool};
-
-pub const VIDEO_EXTENSIONS: &[&str] = &[
-    "mp4", "mov", "mkv", "webm", "avi", "m4v", "mts", "m2ts", "ts", "flv", "wmv", "ogv", "3gp",
-];
-pub const IMAGE_EXTENSIONS: &[&str] = &[
-    "png", "jpg", "jpeg", "webp", "avif", "heic", "heif", "jxl", "gif", "bmp", "tiff", "tif", "svg",
-];
-pub const AUDIO_EXTENSIONS: &[&str] = &[
-    "mp3", "m4a", "wav", "flac", "ogg", "opus", "aac", "wma", "aiff", "aif",
-];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MediaKind {
@@ -32,11 +25,12 @@ pub enum MediaKind {
 impl MediaKind {
     pub fn from_extension(ext: &str) -> Option<Self> {
         let lower = ext.to_ascii_lowercase();
-        if VIDEO_EXTENSIONS.contains(&lower.as_str()) {
-            Some(Self::Video)
-        } else if IMAGE_EXTENSIONS.contains(&lower.as_str()) {
+        // Check images before videos so `.gif` is classified as Image.
+        if IMAGE_INPUT_EXTENSIONS.contains(&lower.as_str()) {
             Some(Self::Image)
-        } else if AUDIO_EXTENSIONS.contains(&lower.as_str()) {
+        } else if VIDEO_INPUT_EXTENSIONS.contains(&lower.as_str()) {
+            Some(Self::Video)
+        } else if AUDIO_INPUT_EXTENSIONS.contains(&lower.as_str()) {
             Some(Self::Audio)
         } else {
             None
@@ -175,8 +169,16 @@ pub fn probe_media(path: PathBuf, relative_dir: Option<String>) -> Result<Probed
     let mut dynamic_range_info = None;
     let mut audio_tracks: Vec<ProbedAudioTrack> = Vec::new();
 
-    // Probe video/image primary stream using `-select_streams V:0` (skips attached cover art)
-    if matches!(kind, MediaKind::Video | MediaKind::Image) {
+    // Probe video/image primary stream using `-select_streams V:0` (skips attached cover art).
+    // SVGs are vector XML (ffprobe reports 0x0 or fails), so read their dimensions via usvg directly.
+    if ext == "svg" {
+        if let Ok((w, h)) = crate::sys::fs::get_svg_dimension(&path.to_string_lossy()) {
+            if w > 0 && h > 0 {
+                width = Some(w);
+                height = Some(h);
+            }
+        }
+    } else if matches!(kind, MediaKind::Video | MediaKind::Image) {
         if let Ok(mut cmd) = tool_command(BundledTool::Ffprobe) {
             let out = cmd
                 .args([
@@ -199,10 +201,15 @@ pub fn probe_media(path: PathBuf, relative_dir: Option<String>) -> Result<Probed
                             .and_then(|s| s.as_array())
                             .and_then(|a| a.first())
                         {
-                            width = stream.get("width").and_then(|v| v.as_u64()).map(|n| n as u32);
+                            width = stream
+                                .get("width")
+                                .and_then(|v| v.as_u64())
+                                .filter(|&n| n > 0)
+                                .map(|n| n as u32);
                             height = stream
                                 .get("height")
                                 .and_then(|v| v.as_u64())
+                                .filter(|&n| n > 0)
                                 .map(|n| n as u32);
                             // Display dimensions: a quarter-turn
                             // rotation (phone photos/videos) swaps
@@ -327,6 +334,17 @@ pub fn probe_media(path: PathBuf, relative_dir: Option<String>) -> Result<Probed
         }
     }
 
+    // Images: if ffprobe returned 0x0 or failed (e.g., 50000x50000 JPEGs that
+    // exceed FFmpeg's pixel limit), read header-only dimensions via `image`.
+    if matches!(kind, MediaKind::Image) && (width.is_none() || height.is_none()) {
+        if let Ok((w, h)) = image::image_dimensions(&path) {
+            if w > 0 && h > 0 {
+                width = Some(w);
+                height = Some(h);
+            }
+        }
+    }
+
     // Images: ffprobe does not surface JPEG EXIF orientation, so read
     // it directly (Tauri orientation parity) and swap to display dims.
     // Without this, portrait phone photos get a landscape preview box
@@ -339,13 +357,12 @@ pub fn probe_media(path: PathBuf, relative_dir: Option<String>) -> Result<Probed
         }
     }
 
-    // Generate or select thumbnail
+    // Generate or select thumbnail (never fall back to raw full-res image path:
+    // GPUI decodes Image::file to full RGBA in RAM, so a gigapixel photo would
+    // spike RAM to 10+ GB). If thumbnail generation fails, cards show the
+    // lightweight fallback icon/placeholder instead.
     let thumbnail_path = match kind {
-        // Downscaled preview (1280px) so the first paint does not
-        // decode the full-resolution original on the render thread.
-        MediaKind::Image => Some(
-            generate_image_preview(&path, hash).unwrap_or_else(|| path.clone()),
-        ),
+        MediaKind::Image => generate_image_preview(&path, hash),
         MediaKind::Video => generate_video_thumbnail(&path, hash),
         // Cover art (attached picture) when the audio file has one.
         // Only attempt extraction when ffprobe found a picture
@@ -433,6 +450,29 @@ fn generate_image_preview(path: &Path, hash: u64) -> Option<PathBuf> {
     if thumb.is_file() {
         return Some(thumb);
     }
+    if ext_lower == "svg" {
+        let comp = crate::core::image::ImageCompressor::new_plain().ok()?;
+        let scale = crate::sys::fs::get_svg_dimension(&path.to_string_lossy())
+            .ok()
+            .and_then(|(w, h)| {
+                let long = w.max(h) as f32;
+                (long > 0.0).then(|| (480.0 / long).clamp(0.1, 16.0))
+            })
+            .unwrap_or(1.0);
+        if comp
+            .convert_svg_to_raster_img(
+                &path.to_string_lossy(),
+                &thumb.to_string_lossy(),
+                "png",
+                Some(scale),
+            )
+            .is_ok()
+            && thumb.is_file()
+        {
+            return Some(thumb);
+        }
+        return None;
+    }
     let mut cmd = tool_command(BundledTool::Ffmpeg).ok()?;
     cmd.stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
@@ -448,12 +488,53 @@ fn generate_image_preview(path: &Path, hash: u64) -> Option<PathBuf> {
     if !keep_alpha {
         cmd.args(["-q:v", "4"]);
     }
-    let status = cmd.arg(&thumb).status().ok()?;
-    if status.success() && thumb.is_file() {
-        Some(thumb)
-    } else {
-        None
+    let status = cmd.arg(&thumb).status().ok();
+    if status.is_some_and(|s| s.success()) && thumb.is_file() {
+        return Some(thumb);
     }
+    // Fallback for JXL / HEIC / HEIF where bundled ffmpeg cannot decode: use bundled djxl/heif-dec
+    // into a temp PNG and immediately downscale to <=480px so batch thumbnails never hold 4K-8K PNGs.
+    if crate::core::image_codecs::is_modern(&ext_lower) {
+        let decoder = if ext_lower == "jxl" { "djxl" } else { "heif-dec" };
+        let raw_tmp = cache_dir.join(format!("{hash:x}-raw-tmp.png"));
+        let mut dec = crate::core::tool_bundle::command_plain(decoder).ok()?;
+        dec.stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null());
+        if ext_lower == "jxl" {
+            dec.arg(path).arg(&raw_tmp);
+        } else {
+            dec.arg("--quiet").arg(path).arg(&raw_tmp);
+        }
+        if dec.status().ok().is_some_and(|s| s.success()) && raw_tmp.is_file() {
+            let scaled = tool_command(BundledTool::Ffmpeg)
+                .ok()
+                .and_then(|mut ff| {
+                    ff.stdin(std::process::Stdio::null())
+                        .stdout(std::process::Stdio::null())
+                        .stderr(std::process::Stdio::null())
+                        .args(["-y", "-v", "error", "-i"])
+                        .arg(&raw_tmp)
+                        .args([
+                            "-frames:v",
+                            "1",
+                            "-vf",
+                            "scale='if(gte(iw,ih),min(480,iw),-2)':'if(gte(iw,ih),-2,min(480,ih))'",
+                        ])
+                        .arg(&thumb)
+                        .status()
+                        .ok()
+                })
+                .is_some_and(|s| s.success());
+            let _ = std::fs::remove_file(&raw_tmp);
+            if scaled && thumb.is_file() {
+                return Some(thumb);
+            }
+        } else {
+            let _ = std::fs::remove_file(&raw_tmp);
+        }
+    }
+    None
 }
 
 fn parse_fraction(s: &str) -> Option<f64> {

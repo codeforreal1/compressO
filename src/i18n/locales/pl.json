@@ -243,7 +243,11 @@
           "description": "Szablon nazw zapisywanych plików używający tokenów takich jak {name}, {date}, {time} lub {preset}. Pozostaw puste, aby zachować oryginalne nazwy.",
           "preview": "Przykład: {{example}}"
         },
-        "appliesTo": "Dotyczą tylko ustawienia Standardowego."
+        "appliesTo": "Dotyczą tylko ustawienia Standardowego.",
+        "allowLargeImages": {
+          "title": "Zezwalaj na bardzo duże obrazy",
+          "description": "Pomiń ostrzeżenie o wysokim zużyciu pamięci podczas kompresji obrazów powyżej 200 megapikseli."
+        }
       },
       "clipboard": {
         "title": "Schowek",
@@ -1382,5 +1386,13 @@
     "redo": "Ponów (⇧⌘Z)",
     "resetTrim": "Resetuj przycinanie",
     "noAudioTrack": "Brak ścieżki audio"
+  },
+  "largeImageWarning": {
+    "titleSingle": "Wykryto bardzo duży obraz",
+    "titleBatch": "Wykryto bardzo duże obrazy",
+    "descriptionSingle": "Ten obraz ma wymiary {{dims}} ({{mp}}). Kompresja obrazów powyżej 200 MP może zużyć bardzo dużo pamięci i spowolnić lub zawiesić urządzenie.",
+    "descriptionBatch": "{{count}} obrazów w tej partii przekracza 200 MP (największy: {{dims}}, {{mp}}). Ich kompresja może zużyć bardzo dużo pamięci i spowolnić lub zawiesić urządzenie.",
+    "allowAlways": "Zezwalaj na bardzo duże obrazy (nie pytaj ponownie)",
+    "continue": "Kontynuuj mimo to"
   }
 }

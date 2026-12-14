@@ -85,6 +85,27 @@ actions!(
     ]
 );
 
+/// Pixel-count threshold above which CompressO warns before compressing an
+/// image (200 MP, e.g. 50000×50000 = 2,500 MP) unless `allow_large_images` is on.
+pub const LARGE_IMAGE_PIXEL_THRESHOLD: u64 = 200_000_000;
+
+pub fn is_very_large_image(media: &ProbedMedia) -> bool {
+    if media.kind != MediaKind::Image {
+        return false;
+    }
+    let w = media.width.unwrap_or(0) as u64;
+    let h = media.height.unwrap_or(0) as u64;
+    w.saturating_mul(h) > LARGE_IMAGE_PIXEL_THRESHOLD
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct LargeImageConfirmState {
+    pub is_batch: bool,
+    pub count: usize,
+    pub max_dims: (u32, u32),
+    pub allow_always: bool,
+}
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum CropDragMode {
     Move,
@@ -137,6 +158,9 @@ pub struct CompressoApp {
     pub image_dr_info: Option<crate::core::image_dynamic_range::ImageDynamicRangeInfo>,
     /// Rasterized preview for SVG sources (GPUI cannot render SVG).
     pub image_preview_path: Option<PathBuf>,
+    pub image_output_preview_path: Option<PathBuf>,
+    pub image_preview_loading: bool,
+    pub image_output_preview_loading: bool,
     /// Pre-decoded in-memory BGRA preview buffers + synchronous RenderImage
     /// (eliminates black flash on image open & real-time transforms).
     pub img_decoded: Option<image_transform::DecodedPreview>,
@@ -154,6 +178,7 @@ pub struct CompressoApp {
     pub img_tf_zoom: f32,
     pub img_tf_pan: (f32, f32),
     pub image_compare: bool,
+    pub video_compare: bool,
     pub image_compare_frac: f32,
     pub image_compare_drag: bool,
     pub previewing_clip_index: Option<usize>,
@@ -230,6 +255,9 @@ pub struct CompressoApp {
     pub trim_show_transform: bool,
     /// Pending close/quit confirmation dialog: `(reason, quit_app_after)`.
     pub close_confirm: Option<(CloseConfirmKind, bool)>,
+    pub exit_confirm_open: bool,
+    pub large_image_confirm: Option<LargeImageConfirmState>,
+    pub last_history_id: Option<String>,
     /// Set to `true` after the user explicitly confirms closing/quitting.
     pub allow_force_close: bool,
     /// First-run / startup bundled tool verification status (gates UI until ready).
@@ -446,6 +474,9 @@ impl CompressoApp {
             image_settings_tab: "image".into(),
             image_dr_info: None,
             image_preview_path: None,
+            image_output_preview_path: None,
+            image_preview_loading: false,
+            image_output_preview_loading: false,
             img_decoded: None,
             img_tf_render: None,
             img_edited_render: None,
@@ -457,6 +488,7 @@ impl CompressoApp {
             img_tf_zoom: 1.0,
             img_tf_pan: (0.0, 0.0),
             image_compare: false,
+            video_compare: false,
             image_compare_frac: 0.5,
             image_compare_drag: false,
             previewing_clip_index: None,
@@ -507,6 +539,9 @@ impl CompressoApp {
             trim_edit_mode: false,
             trim_show_transform: true,
             close_confirm: None,
+            exit_confirm_open: false,
+            large_image_confirm: None,
+            last_history_id: None,
             allow_force_close: false,
             tool_status: crate::core::tool_bundle::start_preparation(),
             media_image_cache: gpui_kit::RetainAllImageCache::new(cx),
@@ -741,6 +776,16 @@ impl CompressoApp {
     /// 5. Customize-One in Batch Mode -> Apply & return to Batch Grid
     /// 6. Single Media or Batch Grid (when idle) -> exit back to Home
     pub fn handle_escape(&mut self, cx: &mut Context<Self>) {
+        if self.exit_confirm_open {
+            self.exit_confirm_open = false;
+            cx.notify();
+            return;
+        }
+        if self.large_image_confirm.is_some() {
+            self.large_image_confirm = None;
+            cx.notify();
+            return;
+        }
         if self.close_confirm.is_some() {
             self.close_confirm = None;
             cx.notify();
@@ -797,12 +842,8 @@ impl CompressoApp {
             self.apply_customize_media(cx);
             return;
         }
-        if !self.media.is_empty() && !self.is_compressing && !self.is_loading_media {
-            if self.media.len() > 1 {
-                self.exit_batch_media(cx);
-            } else {
-                self.clear_selection(cx);
-            }
+        if !self.media.is_empty() {
+            self.request_exit_media(cx);
         }
     }
 
@@ -1001,7 +1042,83 @@ impl CompressoApp {
         self.media_image_cache = gpui_kit::RetainAllImageCache::new(cx);
     }
 
+    /// Whether there are compressed outputs not yet saved to their final destination
+    /// (single media, clips, or batch), matching Tauri's `ExitMedia.tsx`.
+    pub fn has_unsaved_outputs(&self) -> bool {
+        if self.media.len() > 1 {
+            return self.batch.is_process_completed
+                && !self.batch.all_saved
+                && self.batch.items.values().any(|it| {
+                    it.is_completed
+                        && it.output.as_ref().is_some_and(|o| {
+                            if o.clips.is_empty() {
+                                o.saved_path.is_none()
+                            } else {
+                                o.clips.iter().any(|c| c.saved_path.is_none())
+                            }
+                        })
+                });
+        }
+        self.compression_output.as_ref().is_some_and(|o| {
+            if o.clips.is_empty() {
+                o.saved_path.is_none()
+            } else {
+                o.clips.iter().any(|c| c.saved_path.is_none())
+            }
+        })
+    }
+
+    /// Exit back to the home screen, prompting for confirmation first when
+    /// compressed outputs have not been saved yet (Tauri `ExitMedia.tsx` parity).
+    pub fn request_exit_media(&mut self, cx: &mut Context<Self>) {
+        if self.is_loading_media
+            || self.image_preview_loading
+            || self.is_compressing
+            || self.is_saving_output
+            || self.batch.is_saving_all
+        {
+            return;
+        }
+        if self.has_unsaved_outputs() {
+            self.exit_confirm_open = true;
+            cx.notify();
+        } else {
+            self.clear_selection(cx);
+        }
+    }
+
+    /// Delete any unsaved temp outputs and return to the home screen.
+    pub fn discard_and_exit_media(&mut self, cx: &mut Context<Self>) {
+        self.exit_confirm_open = false;
+        if let Some(ref out) = self.compression_output {
+            if out.saved_path.is_none() {
+                let _ = std::fs::remove_file(&out.temp_path);
+            }
+            for clip in &out.clips {
+                if clip.saved_path.is_none() {
+                    let _ = std::fs::remove_file(&clip.temp_path);
+                }
+            }
+        }
+        for it in self.batch.items.values() {
+            if let Some(ref out) = it.output {
+                if out.saved_path.is_none() {
+                    let _ = std::fs::remove_file(&out.temp_path);
+                }
+                for clip in &out.clips {
+                    if clip.saved_path.is_none() {
+                        let _ = std::fs::remove_file(&clip.temp_path);
+                    }
+                }
+            }
+        }
+        self.clear_selection(cx);
+    }
+
     pub fn clear_selection(&mut self, cx: &mut Context<Self>) {
+        if self.is_loading_media || self.image_preview_loading {
+            return;
+        }
         self.drop_video_players(cx);
         if let Some(ref flag) = self.cancel_flag {
             flag.store(true, Ordering::SeqCst);
@@ -1012,6 +1129,10 @@ impl CompressoApp {
         self.compression_progress = 0.0;
         self.display_progress = 0.0;
         self.compression_output = None;
+        self.video_compare = false;
+        self.last_history_id = None;
+        self.image_output_preview_path = None;
+        self.image_output_preview_loading = false;
         crate::core::session::clear_active_session(crate::core::host::AppHandle::new());
         let _ = crate::sys::dock::clear_dock_badge(crate::core::host::AppHandle::new());
         self.output_dims = None;
@@ -1044,6 +1165,9 @@ impl CompressoApp {
         self.image_settings_tab = "image".into();
         self.image_dr_info = None;
         self.image_preview_path = None;
+        self.image_output_preview_path = None;
+        self.image_preview_loading = false;
+        self.image_output_preview_loading = false;
         self.clear_all_img_renders(cx);
         self.flush_media_image_cache(cx);
         self.img_tf_anim_rotate = 0.0;
@@ -1356,10 +1480,55 @@ impl CompressoApp {
         cx.notify();
     }
 
-    /// Re-apply the applied preset, discarding config changes since.
+    /// Re-apply the applied preset, discarding all config changes since —
+    /// including per-file edits outside presets (trim, watermark, transform,
+    /// subtitles, custom thumbnail, audio tracks), matching Tauri's `revertToPreset`.
     pub fn revert_preset(&mut self, cx: &mut Context<Self>) {
+        self.transform_edit_mode = false;
+        self.trim_edit_mode = false;
+        self.trim_show_transform = true;
+        self.watermark_edit_mode = false;
+        self.watermark_drag = None;
+        self.crop_drag = None;
+        self.video_show_original = false;
+
+        // Reset per-file video/audio edits outside presets
+        self.video_config.enable_trim = false;
+        self.video_config.trim_start_secs = 0.0;
+        self.video_config.trim_end_secs = 0.0;
+        self.video_config.trim_segments.clear();
+        self.video_config.enable_watermark = false;
+        self.video_config.watermark = None;
+        self.video_config.enable_transform = false;
+        self.video_config.rotate_deg = 0;
+        self.video_config.flip_h = false;
+        self.video_config.flip_v = false;
+        self.video_config.straighten = 0.0;
+        self.video_config.crop = None;
+        self.video_config.crop_aspect = None;
+        self.video_config.enable_subtitles = false;
+        self.video_config.preserve_existing_subtitles = false;
+        self.video_config.external_subtitles.clear();
+        self.video_config.enable_custom_thumbnail = false;
+        self.video_config.custom_thumbnail_path = None;
+        self.video_config.selected_audio_tracks.clear();
+        self.video_config.external_audio_tracks.clear();
+
+        self.watermark_decoded = None;
+        if let Some((_, _, old_img)) = self.watermark_sat_render.take() {
+            cx.drop_image(old_img, None);
+        }
+        self.timeline_state.update(cx, |tl, cx| {
+            tl.show_trim_track = false;
+            tl.reset_trim();
+            tl.show_overlay_track = false;
+            tl.overlays.clear();
+            cx.notify();
+        });
+
         let id = self.preset_applied_id.clone();
         self.apply_video_preset(&id, cx);
+        self.sync_video_player_transform();
     }
 
     /// Build the JSON Contract for the current video config (the same
@@ -1505,6 +1674,10 @@ impl CompressoApp {
             src.stop();
         }
         self.compression_output = None;
+        self.video_compare = false;
+        self.last_history_id = None;
+        self.image_output_preview_path = None;
+        self.image_output_preview_loading = false;
         crate::core::session::clear_active_session(crate::core::host::AppHandle::new());
         let _ = crate::sys::dock::clear_dock_badge(crate::core::host::AppHandle::new());
         self.compression_progress = 0.0;
@@ -1571,6 +1744,11 @@ impl CompressoApp {
         };
         if !playing {
             player.pause();
+            if self.video_compare && self.compression_output.is_some() {
+                if let Some(ref src) = self.source_player {
+                    src.pause();
+                }
+            }
             self.timeline_state.update(cx, |tl, cx| {
                 tl.is_playing = false;
                 tl.current_time = player.current_time_secs();
@@ -1612,6 +1790,12 @@ impl CompressoApp {
             t
         };
         player.play_from(start_t);
+        if self.video_compare && self.compression_output.is_some() {
+            if let Some(ref src) = self.source_player {
+                src.set_muted(true);
+                src.play_from(start_t);
+            }
+        }
         self.timeline_state.update(cx, |tl, cx| {
             tl.current_time = start_t;
             tl.is_playing = true;
@@ -2251,6 +2435,12 @@ impl CompressoApp {
         let was_playing = player.is_playing();
         let before_seq = player.frame_seq();
         player.seek_to(time_secs);
+        if self.video_compare && self.compression_output.is_some() {
+            if let Some(ref src) = self.source_player {
+                src.set_muted(true);
+                src.seek_to(time_secs);
+            }
+        }
         // Poll briefly until the coalesced seek worker delivers the new frame (handles 4K MKV!)
         cx.spawn(async move |this, cx| {
             for _ in 0..25 {
@@ -2409,7 +2599,7 @@ impl CompressoApp {
         match self.active_single_media().map(|m| m.kind) {
             Some(MediaKind::Image) => {
                 self.image_show_original = false;
-                self.refresh_image_edited_preview(cx);
+                self.commit_image_transform_to_file_and_release(cx);
             }
             Some(MediaKind::Video) => {
                 self.video_show_original = false;
@@ -2928,35 +3118,74 @@ impl CompressoApp {
         }
     }
 
+    /// Native file picker with extension filtering on macOS (`NSOpenPanel`
+    /// `allowedContentTypes`, still allowing folder selection when
+    /// `directories == true`), falling back to `cx.prompt_for_paths` on
+    /// other platforms. Post-pick extension validation remains as a safety net.
+    pub(crate) fn prompt_filtered_paths(
+        prompt: &str,
+        files: bool,
+        directories: bool,
+        multiple: bool,
+        extensions: &[&str],
+        cx: &mut Context<Self>,
+    ) -> tokio::sync::oneshot::Receiver<Option<Vec<PathBuf>>> {
+        #[cfg(target_os = "macos")]
+        {
+            let _ = cx;
+            crate::macos::bridge::open_filtered_file_panel(
+                prompt,
+                files,
+                directories,
+                multiple,
+                extensions,
+            )
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = extensions;
+            let rx = cx.prompt_for_paths(PathPromptOptions {
+                files,
+                directories,
+                multiple,
+                prompt: Some(prompt.to_string().into()),
+            });
+            let (tx, out_rx) = tokio::sync::oneshot::channel();
+            cx.spawn(async move |_this, _cx| {
+                let res = match rx.await {
+                    Ok(Ok(paths)) => paths,
+                    _ => None,
+                };
+                let _ = tx.send(res);
+            })
+            .detach();
+            out_rx
+        }
+    }
+
     /// Pick an external audio file and attach it to the video
     /// (Tauri AudioTracks "Add audio file"): probed for its first
     /// audio stream/duration, then merged at encode time.
     pub fn add_external_audio_track(&mut self, cx: &mut Context<Self>) {
-        let rx = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: false,
-            prompt: Some(t_or("audio.selectFile", "Select an audio file").into()),
-        });
+        use crate::core::contract::spec::AUDIO_INPUT_EXTENSIONS;
+        let rx = Self::prompt_filtered_paths(
+            t_or("audio.selectFile", "Select an audio file"),
+            true,
+            false,
+            false,
+            AUDIO_INPUT_EXTENSIONS,
+            cx,
+        );
         cx.spawn(async move |this, cx| {
             let path = match rx.await {
-                Ok(Ok(Some(paths))) => paths.into_iter().next(),
+                Ok(Some(paths)) => paths.into_iter().next(),
                 _ => None,
             };
             let Some(path) = path else { return };
-            // The native panel cannot filter by type (gpui-fast has
-            // no file-type filter), so validate after picking —
-            // only audio files can be attached (Tauri's list).
             let ext_ok = path
                 .extension()
                 .and_then(|e| e.to_str())
-                .map(|e| {
-                    [
-                        "mp3", "wav", "aac", "m4a", "m4b", "flac", "ogg", "oga", "opus",
-                        "aiff", "aif", "wma", "mp2",
-                    ]
-                    .contains(&e.to_ascii_lowercase().as_str())
-                })
+                .map(|e| AUDIO_INPUT_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
                 .unwrap_or(false);
             if !ext_ok {
                 let _ = this.update(cx, |_app, cx| {
@@ -3005,26 +3234,27 @@ impl CompressoApp {
     }
 
     /// Pick an external subtitle file (.srt) and attach it with the
-    /// default English language (Tauri Subtitles parity). The native
-    /// panel cannot filter by type, so the extension is validated
-    /// after picking.
+    /// default English language (Tauri Subtitles parity).
     pub fn add_subtitle_file(&mut self, cx: &mut Context<Self>) {
-        let rx = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: false,
-            prompt: Some(t_or("subtitles.selectFile", "Select subtitle file (SRT)").into()),
-        });
+        use crate::core::contract::spec::SUBTITLE_EXTENSIONS;
+        let rx = Self::prompt_filtered_paths(
+            t_or("subtitles.selectFile", "Select subtitle file (SRT)"),
+            true,
+            false,
+            false,
+            SUBTITLE_EXTENSIONS,
+            cx,
+        );
         cx.spawn(async move |this, cx| {
             let path = match rx.await {
-                Ok(Ok(Some(paths))) => paths.into_iter().next(),
+                Ok(Some(paths)) => paths.into_iter().next(),
                 _ => None,
             };
             let Some(path) = path else { return };
             let is_srt = path
                 .extension()
                 .and_then(|e| e.to_str())
-                .map(|e| e.eq_ignore_ascii_case("srt"))
+                .map(|e| SUBTITLE_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
                 .unwrap_or(false);
             let _ = this.update(cx, |app, cx| {
                 if !is_srt {
@@ -3051,27 +3281,27 @@ impl CompressoApp {
         .detach();
     }
 
-    /// Pick a custom thumbnail image (png/jpg/jpeg/webp, validated
-    /// after picking — see `add_subtitle_file`).
+    /// Pick a custom thumbnail image (png/jpg/jpeg/webp).
     pub fn pick_custom_thumbnail(&mut self, cx: &mut Context<Self>) {
-        let rx = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: false,
-            prompt: Some(t_or("thumbnail.select", "Select thumbnail image.").into()),
-        });
+        use crate::core::contract::spec::THUMBNAIL_EXTENSIONS;
+        let rx = Self::prompt_filtered_paths(
+            t_or("thumbnail.select", "Select thumbnail image."),
+            true,
+            false,
+            false,
+            THUMBNAIL_EXTENSIONS,
+            cx,
+        );
         cx.spawn(async move |this, cx| {
             let path = match rx.await {
-                Ok(Ok(Some(paths))) => paths.into_iter().next(),
+                Ok(Some(paths)) => paths.into_iter().next(),
                 _ => None,
             };
             let Some(path) = path else { return };
             let ok = path
                 .extension()
                 .and_then(|e| e.to_str())
-                .map(|e| {
-                    ["png", "jpg", "jpeg", "webp"].contains(&e.to_ascii_lowercase().as_str())
-                })
+                .map(|e| THUMBNAIL_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
                 .unwrap_or(false);
             let _ = this.update(cx, |app, cx| {
                 if !ok {
@@ -3160,6 +3390,10 @@ impl CompressoApp {
         self.compression_progress = 0.0;
         self.display_progress = 0.0;
         self.compression_output = None;
+        self.video_compare = false;
+        self.last_history_id = None;
+        self.image_output_preview_path = None;
+        self.image_output_preview_loading = false;
         self.output_dims = None;
         self.output_duration_secs = None;
         self.output_fps = None;
@@ -3468,13 +3702,33 @@ impl CompressoApp {
                 match res {
                     Ok(mut out) => {
                         app.compression_progress = 1.0;
+                        let presets_store = app.settings_state.read(cx).presets_store.clone();
+                        let eff = crate::core::video_compress::resolve_effective_save_config(
+                            &domain,
+                            &presets_store,
+                            &app.preset_applied_id,
+                        );
                         let is_larger = out.output_size_bytes > media.size_bytes;
+                        let pasted_same_folder = eff.save_location == SaveLocation::SameFolder
+                            && crate::core::video_compress::is_in_app_data_dir(&media.path);
+                        let auto_save_location_ok =
+                            eff.save_location != SaveLocation::Ask && !pasted_same_folder;
                         let should_auto_save =
-                            domain.save_location != SaveLocation::Ask && (!is_larger || domain.save_larger_outputs);
+                            auto_save_location_ok && (!is_larger || eff.save_larger_outputs);
+
+                        if auto_save_location_ok && is_larger && !eff.save_larger_outputs {
+                            crate::ui::toast::info(
+                                cx,
+                                t_or(
+                                    "save.largerSkipped_one",
+                                    "Output was larger than the original, so it wasn't saved automatically.",
+                                ),
+                            );
+                        }
 
                         if should_auto_save {
-                            let target_dir = match domain.save_location {
-                                SaveLocation::FixedFolder => domain
+                            let target_dir = match eff.save_location {
+                                SaveLocation::FixedFolder => eff
                                     .save_folder
                                     .as_deref()
                                     .map(PathBuf::from)
@@ -3485,12 +3739,18 @@ impl CompressoApp {
                             if let Some(dir) = target_dir {
                                 let stem = render_output_stem(
                                     &media.path,
-                                    &domain.output_file_name_template,
+                                    &eff.file_name_template,
                                     &cfg.preset_name,
                                 );
                                 if !out.clips.is_empty() {
                                     let mut first_saved = None;
                                     for clip in &mut out.clips {
+                                        if clip.saved_path.is_some() {
+                                            if first_saved.is_none() {
+                                                first_saved = clip.saved_path.clone();
+                                            }
+                                            continue;
+                                        }
                                         let clip_stem = format!("{stem} - Clip {}", clip.index);
                                         let dest = available_output_path(&dir, &clip_stem, &out.extension);
                                         if move_output_file(&clip.temp_path, &dest).is_ok() {
@@ -3500,10 +3760,34 @@ impl CompressoApp {
                                             clip.saved_path = Some(dest);
                                         }
                                     }
-                                    out.saved_path = first_saved;
+                                    if out.clips.iter().all(|c| c.saved_path.is_some()) {
+                                        if eff.replace_original && media.path.exists() {
+                                            let _ = trash::delete(&media.path);
+                                        }
+                                        out.saved_path = first_saved;
+                                    }
                                 } else {
-                                    let dest = available_output_path(&dir, &stem, &out.extension);
-                                    if move_output_file(&out.temp_path, &dest).is_ok() {
+                                    let replace_orig = if eff.replace_original {
+                                        Some(media.path.as_path())
+                                    } else {
+                                        None
+                                    };
+                                    let dest = if replace_orig.is_some()
+                                        && dir == media.path.parent().unwrap_or_else(|| std::path::Path::new(""))
+                                        && media.path.file_stem().and_then(|s| s.to_str()) == Some(stem.as_str())
+                                        && media.path.extension().and_then(|e| e.to_str()).map(|e| e.eq_ignore_ascii_case(&out.extension)).unwrap_or(false)
+                                    {
+                                        media.path.clone()
+                                    } else {
+                                        available_output_path(&dir, &stem, &out.extension)
+                                    };
+                                    if crate::core::video_compress::move_output_file_with_replace(
+                                        &out.temp_path,
+                                        &dest,
+                                        replace_orig,
+                                    )
+                                    .is_ok()
+                                    {
                                         out.saved_path = Some(dest);
                                     }
                                 }
@@ -3515,8 +3799,10 @@ impl CompressoApp {
                             .duration_since(std::time::UNIX_EPOCH)
                             .map(|d| d.as_millis() as i64)
                             .unwrap_or(0);
+                        let history_id = format!("hist-{now_ms}");
+                        app.last_history_id = Some(history_id.clone());
                         let entry = HistoryEntry {
-                            id: format!("hist-{now_ms}"),
+                            id: history_id,
                             completed_at: now_ms,
                             media_type: match media.kind {
                                 crate::core::probe::MediaKind::Audio => {
@@ -3548,6 +3834,12 @@ impl CompressoApp {
                                 s.history_entries = Arc::new(updated);
                                 cx.notify();
                             });
+                        }
+
+                        if domain.copy_output_to_clipboard {
+                            let clip_paths =
+                                crate::core::video_compress::output_files_for_clipboard(&out);
+                            Self::copy_paths_to_clipboard(&clip_paths, cx);
                         }
 
                         app.compression_output = Some(out);
@@ -3599,6 +3891,9 @@ impl CompressoApp {
                                             app.output_dims = p.width.zip(p.height);
                                             app.output_duration_secs = p.duration_secs;
                                             app.output_fps = p.fps;
+                                            if let Some(ref prev) = app.video_player {
+                                                prev.stop();
+                                            }
                                             app.video_player = Some(if p.kind == MediaKind::Audio {
                                                 VideoPlayerEngine::audio_only(
                                                     out_path.clone(),
@@ -3661,16 +3956,29 @@ impl CompressoApp {
         .detach();
     }
 
+    pub(crate) fn copy_paths_to_clipboard(paths: &[PathBuf], cx: &mut gpui_kit::App) {
+        if paths.is_empty() {
+            return;
+        }
+        let mut ext_paths = gpui_kit::ExternalPaths::default();
+        for p in paths {
+            ext_paths.0.push(p.clone());
+        }
+        cx.write_to_clipboard(gpui_kit::ClipboardItem {
+            entries: vec![gpui_kit::ClipboardEntry::ExternalPaths(ext_paths)],
+        });
+        crate::sys::clipboard_watch::ignore_current_change();
+    }
+
     pub fn copy_output_to_clipboard(&mut self, cx: &mut Context<Self>) {
         let Some(out) = self.compression_output.clone() else {
             return;
         };
-        let path = out.saved_path.clone().unwrap_or_else(|| out.temp_path.clone());
-        let mut ext_paths = gpui_kit::ExternalPaths::default();
-        ext_paths.0.push(path);
-        cx.write_to_clipboard(gpui_kit::ClipboardItem {
-            entries: vec![gpui_kit::ClipboardEntry::ExternalPaths(ext_paths)],
-        });
+        let paths = crate::core::video_compress::output_files_for_clipboard(&out);
+        if paths.is_empty() {
+            return;
+        }
+        Self::copy_paths_to_clipboard(&paths, cx);
         crate::ui::toast::success(cx, t_or("common.copied", "Copied to clipboard."));
     }
 
@@ -3685,6 +3993,17 @@ impl CompressoApp {
         self.is_saving_output = true;
         cx.notify();
         let domain = load_domain_settings();
+        let presets_store = self.settings_state.read(cx).presets_store.clone();
+        let active_preset_id = if media.kind == MediaKind::Image {
+            self.image_preset_applied_id.clone()
+        } else {
+            self.preset_applied_id.clone()
+        };
+        let eff = crate::core::video_compress::resolve_effective_save_config(
+            &domain,
+            &presets_store,
+            &active_preset_id,
+        );
         let default_dir = media
             .path
             .parent()
@@ -3697,10 +4016,15 @@ impl CompressoApp {
         };
         let stem = render_output_stem(
             &media.path,
-            &domain.output_file_name_template,
+            &eff.file_name_template,
             &preset_name,
         );
         let suggested = format!("{stem}.{}", out.extension);
+        let orig_path_for_replace = if eff.replace_original {
+            Some(media.path.clone())
+        } else {
+            None
+        };
         if !out.clips.is_empty() {
             // Tauri parity (saveCompressedMediaWithPrompt clips branch):
             // pick a folder, then save each unsaved clip into it —
@@ -3724,10 +4048,15 @@ impl CompressoApp {
                         let mut saved_count = 0usize;
                         let mut failed_count = 0usize;
                         let mut first_saved: Option<PathBuf> = None;
+                        let mut all_saved = false;
+                        let mut total_out_size: Option<u64> = None;
                         if let Some(ref mut cur) = app.compression_output {
                             let ext = cur.extension.clone();
                             for clip in &mut cur.clips {
                                 if clip.saved_path.is_some() {
+                                    if first_saved.is_none() {
+                                        first_saved = clip.saved_path.clone();
+                                    }
                                     continue;
                                 }
                                 let clip_stem =
@@ -3745,8 +4074,33 @@ impl CompressoApp {
                                     Err(_) => failed_count += 1,
                                 }
                             }
-                            if let Some(f) = first_saved.clone() {
-                                cur.saved_path = Some(f);
+                            all_saved = cur.clips.iter().all(|c| c.saved_path.is_some());
+                            total_out_size = Some(cur.output_size_bytes);
+                            if all_saved {
+                                if let Some(ref orig) = orig_path_for_replace {
+                                    if orig.exists() {
+                                        let _ = trash::delete(orig);
+                                    }
+                                }
+                                if let Some(f) = first_saved.clone() {
+                                    cur.saved_path = Some(f);
+                                }
+                            }
+                        }
+                        if all_saved {
+                            if let (Some(hid), Some(ref first)) =
+                                (app.last_history_id.clone(), first_saved.as_ref())
+                            {
+                                crate::core::history::set_history_output(
+                                    hid,
+                                    first.to_string_lossy().to_string(),
+                                    total_out_size,
+                                );
+                                let updated = crate::core::history::load_history();
+                                app.settings_state.update(cx, |s, cx| {
+                                    s.history_entries = Arc::new(updated);
+                                    cx.notify();
+                                });
                             }
                         }
                         if failed_count > 0 {
@@ -3781,18 +4135,39 @@ impl CompressoApp {
         }
         let rx = cx.prompt_for_new_path(&default_dir, Some(&suggested));
         let temp_path = out.temp_path.clone();
+        let out_size = out.output_size_bytes;
         cx.spawn(async move |this, cx| {
             let chosen = match rx.await {
                 Ok(Ok(Some(dest))) => Some(dest),
                 _ => None,
             };
-            let res = chosen.as_ref().map(|dest| move_output_file(&temp_path, dest));
+            let res = chosen.as_ref().map(|dest| {
+                crate::core::video_compress::move_output_file_with_replace(
+                    &temp_path,
+                    dest,
+                    orig_path_for_replace.as_deref(),
+                )
+            });
             let _ = this.update(cx, |app, cx| {
                 app.is_saving_output = false;
                 match res {
                     Some(Ok(())) => {
                         if let Some(ref mut cur) = app.compression_output {
                             cur.saved_path = chosen.clone();
+                        }
+                        if let (Some(hid), Some(ref dest)) =
+                            (app.last_history_id.clone(), chosen.as_ref())
+                        {
+                            crate::core::history::set_history_output(
+                                hid,
+                                dest.to_string_lossy().to_string(),
+                                Some(out_size),
+                            );
+                            let updated = crate::core::history::load_history();
+                            app.settings_state.update(cx, |s, cx| {
+                                s.history_entries = Arc::new(updated);
+                                cx.notify();
+                            });
                         }
                         app.reset_info_state();
                         app.reset_image_info_state();
@@ -3818,14 +4193,17 @@ impl CompressoApp {
     }
 
     pub fn pick_media(&mut self, cx: &mut Context<Self>) {
-        let rx = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: true,
-            multiple: true,
-            prompt: Some("Select media to compress".into()),
-        });
+        let exts = crate::core::contract::spec::all_media_input_extensions();
+        let rx = Self::prompt_filtered_paths(
+            "Select media to compress",
+            true,
+            true,
+            true,
+            &exts,
+            cx,
+        );
         cx.spawn(async move |this, cx| {
-            if let Ok(Ok(Some(paths))) = rx.await {
+            if let Ok(Some(paths)) = rx.await {
                 let _ = this.update(cx, |app, cx| {
                     app.import_paths(paths, cx);
                 });
@@ -3850,14 +4228,6 @@ impl CompressoApp {
         cx: &mut Context<Self>,
     ) {
         let ks = &ev.keystroke;
-        if ks.key == "escape" && self.previewing_clip_index.is_some() {
-            self.close_clip_preview(cx);
-            return;
-        }
-        if ks.key == "escape" && self.batch.selected_media_index.is_some() {
-            self.apply_customize_media(cx);
-            return;
-        }
         let cmd = ks.modifiers.platform || ks.modifiers.control;
         if !cmd || !ks.modifiers.shift || ks.modifiers.alt || ev.is_held {
             return;
@@ -4018,8 +4388,9 @@ impl CompressoApp {
             );
             return;
         }
+        let was_empty = self.media.is_empty();
         self.is_loading_media = true;
-        self.is_appending_media = !self.media.is_empty();
+        self.is_appending_media = !was_empty;
         self.total_loading_media_count = 0;
         self.is_dragging_files = false;
         cx.notify();
@@ -4037,6 +4408,7 @@ impl CompressoApp {
 
             let mut loaded_count: usize = 0;
             let mut animated_webp = false;
+            let mut last_ui_notify = std::time::Instant::now();
 
             for (path, rel) in collected {
                 let probe_res = bg
@@ -4058,15 +4430,19 @@ impl CompressoApp {
 
                 if probe_res.1 {
                     animated_webp = true;
-                    let _ = this.update(cx, |app, cx| {
+                    let _ = this.update(cx, |app, _cx| {
                         app.total_loading_media_count =
                             app.total_loading_media_count.saturating_sub(1);
-                        cx.notify();
                     });
                     continue;
                 }
                 if let Some(item) = probe_res.0 {
                     loaded_count += 1;
+                    let should_notify = loaded_count <= 12
+                        || last_ui_notify.elapsed() >= std::time::Duration::from_millis(80);
+                    if should_notify {
+                        last_ui_notify = std::time::Instant::now();
+                    }
                     let _ = this.update(cx, |app, cx| {
                         if !app.media.iter().any(|m| m.path == item.path) {
                             app.media.push(item);
@@ -4082,13 +4458,14 @@ impl CompressoApp {
                             app.total_loading_media_count =
                                 app.total_loading_media_count.saturating_sub(1);
                         }
-                        cx.notify();
+                        if should_notify {
+                            cx.notify();
+                        }
                     });
                 } else {
-                    let _ = this.update(cx, |app, cx| {
+                    let _ = this.update(cx, |app, _cx| {
                         app.total_loading_media_count =
                             app.total_loading_media_count.saturating_sub(1);
-                        cx.notify();
                     });
                 }
             }
@@ -4115,6 +4492,9 @@ impl CompressoApp {
                     app.video_player = None;
                     app.source_player = None;
                     app.batch.sync_items(&app.media);
+                    if was_empty {
+                        app.apply_default_batch_presets(cx);
+                    }
                 } else if let Some(first) = app.media.first().cloned() {
                     let dur = first.duration_secs.unwrap_or(10.0).max(0.1);
                     let trim_on = app.video_config.enable_trim;
@@ -4167,12 +4547,31 @@ impl CompressoApp {
                     });
                     app.reset_info_state();
                     app.reset_waveform_state();
-                    app.preset_snapshot = Some(app.cfg_snapshot());
-                    if let Some(done) = on_done {
-                        done(app, cx);
-                    }
                     if first.kind == MediaKind::Image {
                         app.reset_image_for_media(&first, cx);
+                    } else if on_done.is_none() {
+                        let media_type = if first.kind == MediaKind::Audio {
+                            "audio"
+                        } else {
+                            "video"
+                        };
+                        let default_id = app
+                            .settings_state
+                            .read(cx)
+                            .presets_store
+                            .default_preset_ids
+                            .get(media_type)
+                            .to_string();
+                        if default_id != "standard" {
+                            app.apply_video_preset(&default_id, cx);
+                        } else {
+                            app.preset_snapshot = Some(app.cfg_snapshot());
+                        }
+                    } else {
+                        app.preset_snapshot = Some(app.cfg_snapshot());
+                    }
+                    if let Some(done) = on_done {
+                        done(app, cx);
                     }
                     // Kick off lazy waveform loading for the visible
                     // range; further chunks fetch as the view pages
@@ -4920,80 +5319,295 @@ impl Render for CompressoApp {
             )
             .child(Toaster::new());
 
-        if let Some((kind, quit_app)) = self.close_confirm {
-            let (title, message, stay_label) = match kind {
-                CloseConfirmKind::Compressing => (
-                    t_or("native.compressingTitle", "Compression in progress"),
-                    t_or(
-                        "native.compressingMessage",
-                        "Media is still being compressed. Quitting now will cancel the compression.",
+        let close_confirm_cache = window.use_keyed_state(
+            gpui_kit::ElementId::Name("close-confirm-cache".into()),
+            cx,
+            |_w, _cx| None::<(CloseConfirmKind, bool)>,
+        );
+        if let Some(cc) = self.close_confirm {
+            close_confirm_cache.update(cx, |c, _| *c = Some(cc));
+        }
+        let close_open = self.close_confirm.is_some();
+        if crate::ui::Modal::should_mount("close-confirm-modal", close_open, window, cx) {
+            if let Some((kind, quit_app)) = self.close_confirm.or(*close_confirm_cache.read(cx)) {
+                let (title, message, stay_label) = match kind {
+                    CloseConfirmKind::Compressing => (
+                        t_or("native.compressingTitle", "Compression in progress"),
+                        t_or(
+                            "native.compressingMessage",
+                            "Media is still being compressed. Quitting now will cancel the compression.",
+                        ),
+                        t_or("native.continueCompressing", "Continue Compressing"),
                     ),
-                    t_or("native.continueCompressing", "Continue Compressing"),
-                ),
-                CloseConfirmKind::Unsaved => (
-                    t_or("native.unsavedTitle", "Media not saved"),
-                    t_or(
-                        "native.unsavedMessage",
-                        "Your compressed media is not saved yet. Quitting now will discard it.",
+                    CloseConfirmKind::Unsaved => (
+                        t_or("native.unsavedTitle", "Media not saved"),
+                        t_or(
+                            "native.unsavedMessage",
+                            "Your compressed media is not saved yet. Quitting now will discard it.",
+                        ),
+                        t_or("native.goBack", "Go Back"),
                     ),
-                    t_or("native.goBack", "Go Back"),
-                ),
-            };
-            let app_stay = cx.entity().clone();
-            let app_quit = cx.entity().clone();
+                };
+                let app_stay = cx.entity().clone();
+                let app_quit = cx.entity().clone();
+                let app_backdrop = cx.entity().clone();
+                root = root.child(
+                    crate::ui::Modal::new("close-confirm-modal", close_open)
+                        .raw_surface(true)
+                        .max_width(320.0)
+                        .on_close(move |_w, cx| {
+                            app_backdrop.update(cx, |this, cx| {
+                                this.close_confirm = None;
+                                cx.notify();
+                            });
+                        })
+                        .child(
+                            crate::ui::AlertDialogCard::new(title, message)
+                                .alert_type(crate::ui::AlertType::Warning)
+                                .action(
+                                    Button::new("close-confirm-stay")
+                                        .label(stay_label)
+                                        .variant(ButtonVariant::Flat)
+                                        .size(ButtonSize::Sm)
+                                        .full_width()
+                                        .on_click(move |_ev, _w, cx| {
+                                            app_stay.update(cx, |this, cx| {
+                                                this.close_confirm = None;
+                                                cx.notify();
+                                            });
+                                        }),
+                                )
+                                .action(
+                                    Button::new("close-confirm-quit")
+                                        .label(t_or("native.quit", "Quit"))
+                                        .color(ButtonColor::Danger)
+                                        .variant(ButtonVariant::Solid)
+                                        .size(ButtonSize::Sm)
+                                        .full_width()
+                                        .on_click(move |_ev, w, cx| {
+                                            app_quit.update(cx, |this, cx| {
+                                                this.confirm_force_close(quit_app, w, cx);
+                                            });
+                                        }),
+                                ),
+                        ),
+                );
+            }
+        }
+
+        let exit_open = self.exit_confirm_open;
+        if crate::ui::Modal::should_mount("exit-confirm-modal", exit_open, window, cx) {
             let app_backdrop = cx.entity().clone();
+            let app_back = cx.entity().clone();
+            let app_discard = cx.entity().clone();
+            let count = self.media.len().max(1);
+            let count_text = count.to_string();
+            let description = if count == 1 {
+                t_or(
+                    "exit.discardConfirm_one",
+                    "Are you sure you want to discard this compressed media?",
+                )
+                .to_string()
+            } else {
+                crate::i18n::t_fmt(
+                    "exit.discardConfirm_other",
+                    "Are you sure you want to discard these {{count}} compressed files?",
+                    &[("count", &count_text)],
+                )
+            };
             root = root.child(
-                div()
-                    .id("close-confirm-backdrop")
-                    .absolute()
-                    .inset_0()
-                    .bg(rgba(0, 0, 0, 0.45))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .on_mouse_down(MouseButton::Left, move |_ev, _w, cx| {
+                crate::ui::Modal::new("exit-confirm-modal", exit_open)
+                    .raw_surface(true)
+                    .max_width(320.0)
+                    .on_close(move |_w, cx| {
                         app_backdrop.update(cx, |this, cx| {
-                            this.close_confirm = None;
+                            this.exit_confirm_open = false;
                             cx.notify();
                         });
                     })
                     .child(
-                        div()
-                            .on_mouse_down(MouseButton::Left, |_ev, _w, cx| {
-                                cx.stop_propagation();
-                            })
-                            .child(
-                                crate::ui::AlertDialogCard::new(title, message)
-                                    .alert_type(crate::ui::AlertType::Warning)
-                                    .action(
-                                        Button::new("close-confirm-stay")
-                                            .label(stay_label)
-                                            .variant(ButtonVariant::Flat)
-                                            .size(ButtonSize::Sm)
-                                            .full_width()
-                                            .on_click(move |_ev, _w, cx| {
-                                                app_stay.update(cx, |this, cx| {
-                                                    this.close_confirm = None;
-                                                    cx.notify();
-                                                });
-                                            }),
-                                    )
-                                    .action(
-                                        Button::new("close-confirm-quit")
-                                            .label(t_or("native.quit", "Quit"))
-                                            .color(ButtonColor::Danger)
-                                            .variant(ButtonVariant::Solid)
-                                            .size(ButtonSize::Sm)
-                                            .full_width()
-                                            .on_click(move |_ev, w, cx| {
-                                                app_quit.update(cx, |this, cx| {
-                                                    this.confirm_force_close(quit_app, w, cx);
-                                                });
-                                            }),
-                                    ),
-                            ),
+                        crate::ui::AlertDialogCard::new(
+                            t_or("exit.notSaved", "Media is not saved!"),
+                            description,
+                        )
+                        .alert_type(crate::ui::AlertType::Warning)
+                        .action(
+                            Button::new("exit-confirm-back")
+                                .label(t_or("exit.goBack", "Go Back"))
+                                .variant(ButtonVariant::Flat)
+                                .size(ButtonSize::Sm)
+                                .full_width()
+                                .on_click(move |_ev, _w, cx| {
+                                    app_back.update(cx, |this, cx| {
+                                        this.exit_confirm_open = false;
+                                        cx.notify();
+                                    });
+                                }),
+                        )
+                        .action(
+                            Button::new("exit-confirm-discard")
+                                .label(t_or("common.yes", "Yes"))
+                                .color(ButtonColor::Danger)
+                                .variant(ButtonVariant::Solid)
+                                .size(ButtonSize::Sm)
+                                .full_width()
+                                .on_click(move |_ev, _w, cx| {
+                                    app_discard.update(cx, |this, cx| {
+                                        this.discard_and_exit_media(cx);
+                                    });
+                                }),
+                        ),
                     ),
             );
+        }
+
+        let large_image_cache = window.use_keyed_state(
+            gpui_kit::ElementId::Name("large-image-confirm-cache".into()),
+            cx,
+            |_w, _cx| None::<LargeImageConfirmState>,
+        );
+        if let Some(lic) = self.large_image_confirm {
+            large_image_cache.update(cx, |c, _| *c = Some(lic));
+        }
+        let large_open = self.large_image_confirm.is_some();
+        if crate::ui::Modal::should_mount("large-image-confirm-modal", large_open, window, cx) {
+            if let Some(lic) = self.large_image_confirm.or(*large_image_cache.read(cx)) {
+                let app_backdrop = cx.entity().clone();
+                let app_cancel = cx.entity().clone();
+                let app_toggle = cx.entity().clone();
+                let app_continue = cx.entity().clone();
+                let (mw, mh) = lic.max_dims;
+                let mp = ((mw as f64 * mh as f64) / 1_000_000.0).round() as u64;
+                let title = if lic.count > 1 {
+                    t_or("largeImageWarning.titleBatch", "Very large images detected")
+                } else {
+                    t_or("largeImageWarning.titleSingle", "Very large image detected")
+                };
+                let dims_text = format!("{mw} × {mh}");
+                let mp_text = format!("{mp} MP");
+                let count_text = lic.count.to_string();
+                let message = if lic.is_batch && lic.count > 1 {
+                    crate::i18n::t_fmt(
+                        "largeImageWarning.descriptionBatch",
+                        "{{count}} images in this batch exceed 200 MP (largest: {{dims}}, {{mp}}). Compressing them may use a very large amount of memory and slow down or freeze your device.",
+                        &[
+                            ("count", &count_text),
+                            ("dims", &dims_text),
+                            ("mp", &mp_text),
+                        ],
+                    )
+                } else {
+                    crate::i18n::t_fmt(
+                        "largeImageWarning.descriptionSingle",
+                        "This image is {{dims}} ({{mp}}). Compressing images over 200 MP may use a very large amount of memory and slow down or freeze your device.",
+                        &[("dims", &dims_text), ("mp", &mp_text)],
+                    )
+                };
+                let fg = tokens.foreground();
+                let row_bg = if tokens.dark {
+                    rgba(255, 255, 255, 0.05)
+                } else {
+                    rgba(0, 0, 0, 0.04)
+                };
+                root = root.child(
+                    crate::ui::Modal::new("large-image-confirm-modal", large_open)
+                        .raw_surface(true)
+                        .max_width(380.0)
+                        .on_close(move |_w, cx| {
+                            app_backdrop.update(cx, |this, cx| {
+                                this.large_image_confirm = None;
+                                cx.notify();
+                            });
+                        })
+                        .child(
+                            crate::ui::AlertDialogCard::new(title, message)
+                                .alert_type(crate::ui::AlertType::Warning)
+                                .max_width(380.0)
+                                .extra(
+                                    div()
+                                        .px(px(10.0))
+                                        .py(px(8.0))
+                                        .rounded(px(10.0))
+                                        .bg(row_bg)
+                                        .flex()
+                                        .flex_row()
+                                        .items_center()
+                                        .justify_between()
+                                        .gap(px(10.0))
+                                        .child(
+                                            div()
+                                                .text_size(px(12.0))
+                                                .text_color(fg)
+                                                .child(t_or(
+                                                    "largeImageWarning.allowAlways",
+                                                    "Allow very large images (don't ask again)",
+                                                )),
+                                        )
+                                        .child(
+                                            crate::ui::Switch::new("large-image-allow-always-sw")
+                                                .size(crate::ui::SwitchSize::Xs)
+                                                .checked(lic.allow_always)
+                                                .on_change(move |v, _w, cx| {
+                                                    app_toggle.update(cx, |this, cx| {
+                                                        if let Some(ref mut st) =
+                                                            this.large_image_confirm
+                                                        {
+                                                            st.allow_always = v;
+                                                        }
+                                                        cx.notify();
+                                                    });
+                                                }),
+                                        ),
+                                )
+                                .action(
+                                    Button::new("large-image-cancel")
+                                        .label(t_or("common.cancel", "Cancel"))
+                                        .variant(ButtonVariant::Flat)
+                                        .size(ButtonSize::Sm)
+                                        .full_width()
+                                        .on_click(move |_ev, _w, cx| {
+                                            app_cancel.update(cx, |this, cx| {
+                                                this.large_image_confirm = None;
+                                                cx.notify();
+                                            });
+                                        }),
+                                )
+                                .action(
+                                    Button::new("large-image-continue")
+                                        .label(t_or(
+                                            "largeImageWarning.continue",
+                                            "Continue anyway",
+                                        ))
+                                        .color(ButtonColor::Primary)
+                                        .variant(ButtonVariant::Solid)
+                                        .size(ButtonSize::Sm)
+                                        .full_width()
+                                        .on_click(move |_ev, _w, cx| {
+                                            app_continue.update(cx, |this, cx| {
+                                                let Some(st) =
+                                                    this.large_image_confirm.take()
+                                                else {
+                                                    return;
+                                                };
+                                                if st.allow_always {
+                                                    this.settings_state.update(cx, |s, cx| {
+                                                        s.allow_large_images = true;
+                                                        s.persist_settings();
+                                                        cx.notify();
+                                                    });
+                                                }
+                                                if st.is_batch {
+                                                    this.start_batch_compression_confirmed(cx);
+                                                } else {
+                                                    this.start_image_compression_confirmed(cx);
+                                                }
+                                                cx.notify();
+                                            });
+                                        }),
+                                ),
+                        ),
+                );
+            }
         }
 
         if self.is_dragging_files {
@@ -5040,6 +5654,105 @@ impl Render for CompressoApp {
     }
 }
 
+/// Decode a `file://` URL (including `%XX` percent-encoding) or plain path
+/// into a local `PathBuf` for macOS Finder "Open With" / Dock drops.
+fn decode_open_url(raw: &str) -> Option<PathBuf> {
+    let stripped = raw.strip_prefix("file://localhost").or_else(|| raw.strip_prefix("file://"));
+    let decoded = if let Some(rest) = stripped {
+        let bytes = rest.as_bytes();
+        let mut out = Vec::with_capacity(bytes.len());
+        let mut i = 0;
+        while i < bytes.len() {
+            if bytes[i] == b'%' && i + 2 < bytes.len() {
+                if let Ok(hex_str) = std::str::from_utf8(&bytes[i + 1..i + 3]) {
+                    if let Ok(val) = u8::from_str_radix(hex_str, 16) {
+                        out.push(val);
+                        i += 3;
+                        continue;
+                    }
+                }
+            }
+            out.push(bytes[i]);
+            i += 1;
+        }
+        String::from_utf8(out).ok()?
+    } else {
+        raw.to_string()
+    };
+    let path = PathBuf::from(decoded);
+    if path.exists() { Some(path) } else { None }
+}
+
+fn build_main_window_options(cx: &gpui_kit::App) -> WindowOptions {
+    let ui_prefs = crate::core::settings::load_ui_preferences();
+    let mut window_options = WindowOptions {
+        window_bounds: Some(restored_window_bounds(cx)),
+        window_min_size: Some(size(px(MIN_WINDOW_W), px(MIN_WINDOW_H))),
+        window_background: if ui_prefs.tinted_window {
+            WindowBackgroundAppearance::Blurred
+        } else {
+            WindowBackgroundAppearance::Opaque
+        },
+        titlebar: Some(TitlebarOptions {
+            title: None,
+            appears_transparent: true,
+            traffic_light_position: Some(point(px(14.0), px(14.0))),
+        }),
+        ..Default::default()
+    };
+    window_options.icon = gpui_kit::AssetSource::load(
+        &crate::ui::icons::CompressoAssets,
+        "images/logo.png",
+    )
+    .ok()
+    .flatten()
+    .and_then(|bytes| image::load_from_memory(&bytes).ok())
+    .map(|img| std::sync::Arc::new(img.to_rgba8()));
+    window_options
+}
+
+fn open_or_focus_main_window(
+    paths: Vec<PathBuf>,
+    main_window_slot: &Arc<std::sync::Mutex<Option<gpui_kit::AnyWindowHandle>>>,
+    main_app_slot: &Arc<std::sync::Mutex<Option<Entity<CompressoApp>>>>,
+    cx: &mut gpui_kit::App,
+) {
+    cx.activate(true);
+    let existing_win = main_window_slot.lock().ok().and_then(|g| *g);
+    if let Some(handle) = existing_win {
+        let focused = cx
+            .update_window(handle, |_root, window, _cx| {
+                window.activate_window();
+            })
+            .is_ok();
+        if focused {
+            if !paths.is_empty() {
+                let existing_app = main_app_slot.lock().ok().and_then(|g| g.clone());
+                if let Some(app_entity) = existing_app {
+                    app_entity.update(cx, |this, cx| {
+                        this.import_paths(paths, cx);
+                    });
+                }
+            }
+            return;
+        }
+    }
+    let mw_open = main_window_slot.clone();
+    let ma_open = main_app_slot.clone();
+    let window_options = build_main_window_options(cx);
+    gpui_kit::open_window(window_options, cx, move |window, cx| {
+        if let Ok(mut g) = mw_open.lock() {
+            *g = Some(window.window_handle());
+        }
+        let view = cx.new(|cx| CompressoApp::new(paths, window, cx, None));
+        if let Ok(mut g) = ma_open.lock() {
+            *g = Some(view.clone());
+        }
+        cx.new(|cx| Root::new(view, window, cx))
+    })
+    .detach_and_log_err(cx);
+}
+
 /// Launch the native GPUI CompressO desktop application.
 pub fn run() {
     // Single-instance: a launch while CompressO is already running
@@ -5059,11 +5772,54 @@ pub fn run() {
     crate::sys::clipboard_watch::init(&host_app);
     crate::sys::cli_server::start(&host_app);
 
-    gpui_kit::application()
-        .with_assets(CompressoAssets)
-        .run(move |cx| {
+    let main_window_slot: Arc<std::sync::Mutex<Option<gpui_kit::AnyWindowHandle>>> =
+        Arc::new(std::sync::Mutex::new(None));
+    let main_app_slot: Arc<std::sync::Mutex<Option<Entity<CompressoApp>>>> =
+        Arc::new(std::sync::Mutex::new(None));
+
+    // Unified event channel for Finder "Open With" / Dock drops (`on_open_urls`)
+    // and single-instance forwarded launches (`single_rx`). Wakes GPUI
+    // reactively with zero polling CPU even when the window is idle or closed.
+    let (open_tx, mut open_rx) = tokio::sync::mpsc::unbounded_channel::<Vec<PathBuf>>();
+    if let Some(rx) = single_rx {
+        let single_tx = open_tx.clone();
+        std::thread::Builder::new()
+            .name("compresso-single-bridge".into())
+            .spawn(move || {
+                while let Ok((raw_paths, _focus)) = rx.recv() {
+                    let paths: Vec<PathBuf> = raw_paths.into_iter().map(PathBuf::from).collect();
+                    if single_tx.send(paths).is_err() {
+                        break;
+                    }
+                }
+            })
+            .ok();
+    }
+
+    let app = gpui_kit::application().with_assets(CompressoAssets);
+    let url_tx = open_tx.clone();
+    app.on_open_urls(move |urls| {
+        let paths: Vec<PathBuf> = urls.iter().filter_map(|u| decode_open_url(u)).collect();
+        if !paths.is_empty() {
+            let _ = url_tx.send(paths);
+        }
+    });
+    let mw_reopen = main_window_slot.clone();
+    let ma_reopen = main_app_slot.clone();
+    app.on_reopen(move |cx| {
+        open_or_focus_main_window(Vec::new(), &mw_reopen, &ma_reopen, cx);
+    });
+
+    app.run(move |cx| {
             gpui_kit::init(cx);
             crate::ui::fonts::register(cx);
+
+            std::mem::forget(cx.on_app_quit(|_cx| async {
+                crate::core::media_process::kill_running_processes();
+                let host = crate::core::host::AppHandle::new();
+                crate::sys::history::flush_blocking(&host);
+                let _ = crate::sys::dock::clear_dock_badge(host);
+            }));
 
             cx.bind_keys([
                 KeyBinding::new("cmd-,", OpenSettings, None),
@@ -5124,39 +5880,21 @@ pub fn run() {
                 ]),
             ]);
 
-            std::mem::forget(cx.on_window_closed(|_cx, _window_id| {
+            let mw_closed = main_window_slot.clone();
+            let ma_closed = main_app_slot.clone();
+            std::mem::forget(cx.on_window_closed(move |_cx, window_id| {
                 if let Some(b) = crate::bridge::last_bounds() {
                     let _ = crate::bridge::save_window_state(&b);
                 }
+                if let Ok(mut g) = mw_closed.lock() {
+                    if g.is_some_and(|h| h.window_id() == window_id) {
+                        *g = None;
+                        if let Ok(mut app_g) = ma_closed.lock() {
+                            *app_g = None;
+                        }
+                    }
+                }
             }));
-
-            let ui_prefs = crate::core::settings::load_ui_preferences();
-            let mut window_options = WindowOptions {
-                window_bounds: Some(restored_window_bounds(cx)),
-                window_min_size: Some(size(px(MIN_WINDOW_W), px(MIN_WINDOW_H))),
-                window_background: if ui_prefs.tinted_window {
-                    WindowBackgroundAppearance::Blurred
-                } else {
-                    WindowBackgroundAppearance::Opaque
-                },
-                titlebar: Some(TitlebarOptions {
-                    title: None,
-                    appears_transparent: true,
-                    traffic_light_position: Some(point(px(14.0), px(14.0))),
-                }),
-                ..Default::default()
-            };
-
-            // App/window icon (dock, task switcher, Alt-Tab): the
-            // embedded logo, decoded once at startup.
-            window_options.icon = gpui_kit::AssetSource::load(
-                &crate::ui::icons::CompressoAssets,
-                "images/logo.png",
-            )
-            .ok()
-            .flatten()
-            .and_then(|bytes| image::load_from_memory(&bytes).ok())
-            .map(|img| std::sync::Arc::new(img.to_rgba8()));
 
             let initial_paths: Vec<PathBuf> = std::env::args()
                 .skip(1)
@@ -5165,30 +5903,24 @@ pub fn run() {
                 .filter(|p| p.exists())
                 .collect();
 
-            let main_window_slot: Arc<std::sync::Mutex<Option<gpui_kit::AnyWindowHandle>>> =
-                Arc::new(std::sync::Mutex::new(None));
-            let main_app_slot: Arc<std::sync::Mutex<Option<Entity<CompressoApp>>>> =
-                Arc::new(std::sync::Mutex::new(None));
             tray_window::start_tray_controller(
                 main_window_slot.clone(),
                 main_app_slot.clone(),
                 cx,
             );
 
-            cx.activate(true);
-            let mw_open = main_window_slot.clone();
-            let ma_open = main_app_slot.clone();
-            gpui_kit::open_window(window_options, cx, move |window, cx| {
-                if let Ok(mut g) = mw_open.lock() {
-                    *g = Some(window.window_handle());
+            let mw_rx = main_window_slot.clone();
+            let ma_rx = main_app_slot.clone();
+            cx.spawn(async move |cx| {
+                while let Some(paths) = open_rx.recv().await {
+                    let _ = cx.update(|cx| {
+                        open_or_focus_main_window(paths, &mw_rx, &ma_rx, cx);
+                    });
                 }
-                let view = cx.new(|cx| CompressoApp::new(initial_paths, window, cx, single_rx));
-                if let Ok(mut g) = ma_open.lock() {
-                    *g = Some(view.clone());
-                }
-                cx.new(|cx| Root::new(view, window, cx))
             })
-            .detach_and_log_err(cx);
+            .detach();
+
+            open_or_focus_main_window(initial_paths, &main_window_slot, &main_app_slot, cx);
         });
 }
 

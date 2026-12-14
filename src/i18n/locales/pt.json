@@ -242,7 +242,11 @@
           "description": "Modelo para os nomes dos arquivos salvos usando tokens como {name}, {date}, {time} ou {preset}. Deixe vazio para manter os nomes originais.",
           "preview": "Exemplo: {{example}}"
         },
-        "appliesTo": "Aplicam-se apenas à predefinição Padrão."
+        "appliesTo": "Aplicam-se apenas à predefinição Padrão.",
+        "allowLargeImages": {
+          "title": "Allow very large images",
+          "description": "Skip the high-memory confirmation when compressing images over 200 megapixels."
+        }
       },
       "clipboard": {
         "title": "Área de transferência",
@@ -1363,5 +1367,13 @@
     "redo": "Refazer (⇧⌘Z)",
     "resetTrim": "Redefinir edição",
     "noAudioTrack": "Sem faixa de áudio"
+  },
+  "largeImageWarning": {
+    "titleSingle": "Very large image detected",
+    "titleBatch": "Very large images detected",
+    "descriptionSingle": "This image is {{dims}} ({{mp}}). Compressing images over 200 MP may use a very large amount of memory and slow down or freeze your device.",
+    "descriptionBatch": "{{count}} images in this batch exceed 200 MP (largest: {{dims}}, {{mp}}). Compressing them may use a very large amount of memory and slow down or freeze your device.",
+    "allowAlways": "Allow very large images (don't ask again)",
+    "continue": "Continue anyway"
   }
 }

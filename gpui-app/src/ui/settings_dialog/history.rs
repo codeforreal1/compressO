@@ -1,0 +1,435 @@
+use super::*;
+
+impl SettingsDialog {
+    pub(super) fn render_history(
+        &self,
+        st: &SettingsState,
+        tokens: &ThemeTokens,
+        history_search_input: Entity<InputState>,
+        cx: &gpui_kit::App,
+    ) -> AnyElement {
+        let fg = tokens.foreground();
+        let muted = tokens.muted_foreground();
+        let border = tokens.border();
+        let success_fg = tokens.success_flat_text();
+        let s_clr = self.state.clone();
+
+        let query = history_search_input
+            .read(cx)
+            .value()
+            .trim()
+            .to_ascii_lowercase();
+        let filtered: Vec<&HistoryEntry> = st
+            .history_entries
+            .iter()
+            .rev()
+            .filter(|e| {
+                if query.is_empty() {
+                    return true;
+                }
+                e.file_name().to_ascii_lowercase().contains(&query)
+                    || e.original_path.to_ascii_lowercase().contains(&query)
+                    || e.preset_name
+                        .as_deref()
+                        .unwrap_or("")
+                        .to_ascii_lowercase()
+                        .contains(&query)
+            })
+            .take(50)
+            .collect();
+
+        let stats = compute_stats(&st.history_entries);
+        let total_orig: u64 = st
+            .history_entries
+            .iter()
+            .filter_map(|e| e.original_size)
+            .sum();
+        let total_out: u64 = st
+            .history_entries
+            .iter()
+            .filter_map(|e| e.output_size)
+            .sum();
+
+        let stat_cell = |label: &'static str, value: AnyElement, right_border: bool| {
+            let mut c = div()
+                .flex_1()
+                .min_w(px(0.0))
+                .px(px(12.0))
+                .py(px(10.0))
+                .flex()
+                .flex_col()
+                .gap(px(2.0))
+                .child(
+                    div()
+                        .text_size(px(12.0))
+                        .text_color(muted)
+                        .whitespace_nowrap()
+                        .overflow_hidden()
+                        .child(label),
+                )
+                .child(value);
+            if right_border {
+                c = c.border_r_1().border_color(border);
+            }
+            c
+        };
+
+        let saved_gb = stats.total_saved_bytes as f64 / (1024.0 * 1024.0 * 1024.0);
+        let saved_val = if saved_gb >= 1.0 {
+            AnimatedNumber::new("set-hist-saved", saved_gb, |v| format!("{v:.2} GB"))
+                .font_size(15.0)
+                .font_weight(FontWeight::MEDIUM)
+                .into_any_element()
+        } else {
+            div()
+                .text_size(px(15.0))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(fg)
+                .child(format_bytes(stats.total_saved_bytes))
+                .into_any_element()
+        };
+
+        let stats_strip = div()
+            .w_full()
+            .rounded(px(10.0))
+            .border_1()
+            .border_color(border)
+            .flex()
+            .flex_row()
+            .child(stat_cell("Space saved", saved_val, true))
+            .child(stat_cell(
+                "Files compressed",
+                div()
+                    .text_size(px(15.0))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(fg)
+                    .child(stats.total_files.to_string())
+                    .into_any_element(),
+                true,
+            ))
+            .child(stat_cell(
+                "Original size",
+                div()
+                    .text_size(px(15.0))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(fg)
+                    .child(format_bytes(total_orig))
+                    .into_any_element(),
+                true,
+            ))
+            .child(stat_cell(
+                "Compressed size",
+                div()
+                    .text_size(px(15.0))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(fg)
+                    .child(format_bytes(total_out))
+                    .into_any_element(),
+                true,
+            ))
+            .child(stat_cell(
+                "Average reduction",
+                div()
+                    .text_size(px(15.0))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(fg)
+                    .child(format!("{:.0}%", stats.avg_reduction_pct))
+                    .into_any_element(),
+                false,
+            ));
+
+        let mut table = div().w_full().flex().flex_col();
+        if filtered.is_empty() {
+            table = table.child(
+                div()
+                    .w_full()
+                    .py(px(36.0))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_size(px(13.0))
+                    .text_color(muted)
+                    .child(if st.history_entries.is_empty() {
+                        "No compression history yet."
+                    } else {
+                        "No matching history entries."
+                    }),
+            );
+        } else {
+            for (i, entry) in filtered.into_iter().enumerate() {
+                if i > 0 {
+                    table = table.child(Divider::horizontal());
+                }
+                let name = entry.file_name();
+                let preset = entry.preset_name.as_deref().unwrap_or("Standard");
+                let src = match entry.source.as_str() {
+                    "dropZone" => "Drop Zone",
+                    "watchedFolder" => "Watch Folder",
+                    "commandLine" => "CLI",
+                    _ => "Main window",
+                };
+                let date = format_history_date(entry.completed_at);
+                let meta = if date.is_empty() {
+                    format!("{src} · {preset}")
+                } else {
+                    format!("{date} · {src} · {preset}")
+                };
+                let sizes = match (entry.original_size, entry.output_size) {
+                    (Some(o), Some(out)) => format!("{} to {}", format_bytes(o), format_bytes(out)),
+                    (Some(o), None) => format_bytes(o),
+                    _ => String::new(),
+                };
+                let pct = entry
+                    .reduction_pct()
+                    .map(|p| format!("{p:.0}% smaller"))
+                    .unwrap_or_default();
+                // Tauri FileButton parity: folder reveals the ORIGINAL
+                // file, external-link reveals the OUTPUT; tooltips are
+                // the labels, or why-missing when there is no path.
+                let original_path = entry.original_path.clone();
+                let output_path = entry.output_path.clone();
+                let eid = entry.id.clone();
+
+                table = table.child(
+                    div()
+                        .w_full()
+                        .py(px(10.0))
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(12.0))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w(px(0.0))
+                                .flex()
+                                .flex_col()
+                                .gap(px(2.0))
+                                .child(div().text_size(px(13.0)).text_color(fg).child(name))
+                                .child(div().text_size(px(11.0)).text_color(muted).child(meta)),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .items_end()
+                                .gap(px(1.0))
+                                .child(div().text_size(px(11.5)).text_color(muted).child(sizes))
+                                .child(
+                                    div()
+                                        .text_size(px(11.5))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(success_fg)
+                                        .child(pct),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .gap(px(2.0))
+                                .when(entry.contract.is_some(), |d| {
+                                    let missing =
+                                        !std::path::Path::new(&entry.original_path).exists();
+                                    let tooltip = if missing {
+                                        t_or(
+                                            "settings.history.missingOriginal",
+                                            "The original file was moved or deleted.",
+                                        )
+                                    } else {
+                                        t_or(
+                                            "settings.history.reopenWithSettings",
+                                            "Open with same settings",
+                                        )
+                                    };
+                                    let reopen_entry = entry.clone();
+                                    let on_reopen = self.on_reopen_history.clone();
+                                    d.child(Tooltip::new(
+                                        ElementId::Name(
+                                            format!("hist-reopen-tip-{eid}").into(),
+                                        ),
+                                        tooltip,
+                                        Button::new(ElementId::Name(
+                                            format!("hist-reopen-{eid}").into(),
+                                        ))
+                                        .variant(ButtonVariant::Light)
+                                        .icon_only()
+                                        .disabled(missing)
+                                        .start_content(
+                                            CompressoIcon::new(CompressoIconName::Redo)
+                                                .size(15.0)
+                                                .color(muted),
+                                        )
+                                        .on_click(move |_ev, _w, cx| {
+                                            if let Some(cb) = &on_reopen {
+                                                cb(&reopen_entry, cx);
+                                            }
+                                        }),
+                                    ))
+                                })
+                                .child(Tooltip::new(
+                                    ElementId::Name(format!("hist-orig-tip-{eid}").into()),
+                                    t_or("settings.history.original", "Original"),
+                                    Button::new(ElementId::Name(format!("hist-rev-{eid}").into()))
+                                        .variant(ButtonVariant::Light)
+                                        .icon_only()
+                                        .start_content(
+                                            CompressoIcon::new(CompressoIconName::FileExplorer)
+                                                .size(15.0)
+                                                .color(muted),
+                                        )
+                                        .on_click({
+                                            let original_path = original_path.clone();
+                                            move |_ev, _w, cx| {
+                                                let path = PathBuf::from(&original_path);
+                                                if !path.exists() {
+                                                    crate::ui::toast::error(
+                                                        cx,
+                                                        t_or(
+                                                            "settings.history.missing",
+                                                            "This file was moved or deleted.",
+                                                        ),
+                                                    );
+                                                    return;
+                                                }
+                                                if let Err(err) =
+                                                    reveal_in_file_manager(&path)
+                                                {
+                                                    crate::ui::toast::error(cx, err);
+                                                }
+                                            }
+                                        }),
+                                ))
+                                .child(Tooltip::new(
+                                    ElementId::Name(format!("hist-out-tip-{eid}").into()),
+                                    match &output_path {
+                                        Some(_) => {
+                                            t_or("settings.history.output", "Output")
+                                        }
+                                        None => t_or(
+                                            "settings.history.notSaved",
+                                            "This output was not saved.",
+                                        ),
+                                    },
+                                    Button::new(ElementId::Name(format!("hist-open-{eid}").into()))
+                                        .variant(ButtonVariant::Light)
+                                        .icon_only()
+                                        .disabled(output_path.is_none())
+                                        .start_content(
+                                            CompressoIcon::new(CompressoIconName::ExternalLink)
+                                                .size(15.0)
+                                                .color(muted),
+                                        )
+                                        .on_click({
+                                            let output_path = output_path.clone();
+                                            move |_ev, _w, cx| {
+                                                let Some(out) = &output_path else {
+                                                    return;
+                                                };
+                                                let path = PathBuf::from(out);
+                                                if !path.exists() {
+                                                    crate::ui::toast::error(
+                                                        cx,
+                                                        t_or(
+                                                            "settings.history.missing",
+                                                            "This file was moved or deleted.",
+                                                        ),
+                                                    );
+                                                    return;
+                                                }
+                                                if let Err(err) =
+                                                    reveal_in_file_manager(&path)
+                                                {
+                                                    crate::ui::toast::error(cx, err);
+                                                }
+                                            }
+                                        }),
+                                )),
+                        ),
+                );
+            }
+        }
+
+        div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(px(14.0))
+            .child(
+                div()
+                    .w_full()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(10.0))
+                    .child(
+                        div()
+                            .flex_1()
+                            .child(
+                                TextInput::new("set-hist-search", history_search_input)
+                                    .start_content(
+                                        CompressoIcon::new(CompressoIconName::Search)
+                                            .size(16.0)
+                                            .color(muted),
+                                    ),
+                            ),
+                    )
+                    .child(
+                        Button::new("set-hist-clear")
+                            .size(ButtonSize::Sm)
+                            .font_weight(FontWeight::NORMAL)
+                            .variant(ButtonVariant::Solid)
+                            .color(if st.confirm_clear_history {
+                                ButtonColor::Danger
+                            } else {
+                                ButtonColor::Default
+                            })
+                            .custom_text_color(if st.confirm_clear_history {
+                                rgb(WHITE1.0, WHITE1.1, WHITE1.2)
+                            } else {
+                                tokens.danger_flat_text()
+                            })
+                            .disabled(st.history_entries.is_empty())
+                            .start_content(
+                                CompressoIcon::new(CompressoIconName::Trash)
+                                    .size(14.0)
+                                    .color(if st.confirm_clear_history {
+                                        rgb(WHITE1.0, WHITE1.1, WHITE1.2)
+                                    } else {
+                                        tokens.danger_flat_text()
+                                    }),
+                            )
+                            .end_content(AnimatedLabel::new(
+                                "set-hist-clear-lbl",
+                                if st.confirm_clear_history {
+                                    t_or("settings.history.clearConfirm", "Clear all entries")
+                                } else {
+                                    t_or("settings.history.clear", "Clear history")
+                                },
+                            ))
+                            .on_click(move |_ev, _w, cx| {
+                                let was_confirming = s_clr.read(cx).confirm_clear_history;
+                                s_clr.update(cx, |s, cx| {
+                                    if was_confirming {
+                                        let _ = crate::core::history::clear_history();
+                                        s.history_entries = Arc::new(Vec::new());
+                                        s.confirm_clear_history = false;
+                                    } else {
+                                        s.confirm_clear_history = true;
+                                    }
+                                    cx.notify();
+                                });
+                                if was_confirming {
+                                    crate::ui::toast::success(cx, "History cleared");
+                                }
+                            }),
+                    ),
+            )
+            .child(stats_strip)
+            .child(table)
+            .into_any_element()
+    }
+
+}

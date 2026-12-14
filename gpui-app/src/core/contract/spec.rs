@@ -17,6 +17,10 @@ pub const VIDEO_OUTPUT_FORMATS: &[&str] = &[
 pub const IMAGE_OUTPUT_FORMATS: &[&str] = &[
     "png", "jpg", "jpeg", "webp", "svg", "avif", "jxl", "heic", "heif",
 ];
+pub const IMAGE_WRITABLE_EXTENSIONS: &[&str] = &[
+    "png", "jpg", "jpeg", "webp", "gif", "svg", "avif", "jxl", "heic", "heif",
+];
+pub const IMAGE_INPUT_ONLY_EXTENSIONS: &[&str] = &["bmp", "tiff", "tif"];
 pub const DOCUMENT_OUTPUT_FORMATS: &[&str] = &["pdf"];
 
 pub const VIDEO_INPUT_EXTENSIONS: &[&str] = &[
@@ -30,6 +34,24 @@ pub const AUDIO_INPUT_EXTENSIONS: &[&str] = &[
     "mp3", "m4a", "wav", "flac", "ogg", "opus", "aac", "m4b", "aiff", "aif", "wma", "oga", "mp2",
 ];
 pub const DOCUMENT_INPUT_EXTENSIONS: &[&str] = &["pdf"];
+
+/// Deduplicated list of all video, image, and audio input extensions supported
+/// by the app (used by file pickers and watched folders).
+pub fn all_media_input_extensions() -> Vec<&'static str> {
+    let mut out = Vec::with_capacity(
+        VIDEO_INPUT_EXTENSIONS.len() + IMAGE_INPUT_EXTENSIONS.len() + AUDIO_INPUT_EXTENSIONS.len(),
+    );
+    for &ext in VIDEO_INPUT_EXTENSIONS
+        .iter()
+        .chain(IMAGE_INPUT_EXTENSIONS.iter())
+        .chain(AUDIO_INPUT_EXTENSIONS.iter())
+    {
+        if !out.contains(&ext) {
+            out.push(ext);
+        }
+    }
+    out
+}
 
 pub const VIDEO_CODEC_NAMES: &[&str] = &["h264", "hevc", "vp9", "av1", "mpeg4"];
 pub const AUDIO_CODEC_NAMES: &[&str] = &[

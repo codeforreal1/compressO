@@ -418,10 +418,15 @@ Source: `src/routes/(root)/ui/PreviewBatchMedia.tsx`, `MediaConfig.tsx`,
 - [x] PreviewClips polish: read-only clip player with header, per-clip
       save/retry in manual save (see Clips above). Video compare slider
       intentionally skipped (image-only; user decision 2026-12-13).
-- [~] Leftover reported bugs to reproduce/re-test once batch lands:
-      timeline missing after compression on the portrait test file
-      (intermittent; not reproduced in single mode), audio continuing after
-      pause on a compressed output (needs a repro with process inspection).
+- [x] Leftover reported playback bugs (verified & hardened 2026-12-14):
+      portrait timeline missing after compression was fixed by unmounting
+      collapsed bars (avoiding `gpui-fast` height-0 paint culling) and
+      hardened with `.flex_shrink_0()` on `header_wrapped`/`timeline_wrapped`;
+      audio continuing after pause had a real race where the `cpal` callback
+      ignored `generation`/`is_playing` while `tx.send` blocked on the full
+      24-chunk channel (~480ms), plus a missing `prev.stop()` before swapping
+      `app.video_player` on compression completion — both fixed and covered
+      by `pause_kills_ffmpeg_children_and_silences_audio_immediately`.
 - [~] Settings audit (2026-12-12, vs Tauri SETTINGS_INDEX): most rows
       wired (General appearance/sound/performance/sleep, all Output,
       Presets, Watched Folders, History). DONE since: tray window wired
@@ -521,38 +526,18 @@ Source: `src/routes/(root)/ui/PreviewBatchMedia.tsx`, `MediaConfig.tsx`,
   mutable data outside the install dir, and test with downloaded
   release artifacts on clean machines (N → N+1 upgrade, uninstall,
   offline/bad-signature/read-only cases) per the guide's matrix.
-- **Picker-level file filtering** — gpui-fast `PathPromptOptions` has no
-  file-type filter (only files/directories/multiple/prompt; the macOS
-  `NSOpenPanel` code sets those and never `allowedContentTypes`), so
-  audio/subtitle/thumbnail/watermark pickers validate the extension
-  after picking and toast on mismatch. Researched 2026-12-13: Tauri got
-  filtering from `@tauri-apps/plugin-dialog` → `rfd`, whose
-  `add_filter(name, exts)` maps to
-  `NSOpenPanel.setAllowedFileTypes` (macOS), GTK filters (Linux), and
-  COMDLG filters (Windows) — gpui-fast simply never exposed that knob.
-  Options: (a) upstream/patch gpui-fast to add filters to
-  `PathPromptOptions`, (b) bypass gpui's prompt for the filtered pickers
-  with a direct `rfd` dependency (blocking modal call; must run on the
-  main thread, and replaces the sheet-style panel), or (c) keep
-  post-pick validation. Media/folder pickers need no filter either way.
-- **Align with `origin/5.0.0` (pending, user-requested 2026-12-12)** —
-  20 commits exist on `origin/5.0.0` that are not in `gpui-migration`
-  (merge-base `afa0d3946`, website cleanup): watermark trim-timeline
-  ranges + dynamic boundary frame (`ee31623`, the deferred watermark
-  pieces), watermark preview controls (`e6c06e2`), compress public
-  images (`92e8900`), preview fallbacks for unsupported/>1GB webviews
-  (`0787ba8`, `812ce74`), trim time scrubber + compact timelines
-  (`fc97f1a`), missed-target-size icon (`c7e36e2`), batch tabs only
-  for loaded media (`dd8601a`), the documents series (Office
-  compression + PDF page tools `eab0711`, contract grayscale/strip
-  `3f8949d`, split/image-output fixes `2a10121`/`341b057`/`fb8919a`/
-  `d22ca9e`/`94c517e`/`a1302a9`, CLI saved-files report `420f4c1`),
-  Makefile dev command (`549a5d0`). Task: audit each commit against
-  what was already ported (watermark base was), decide
-  merge/cherry-pick/port per commit (81 gpui-only commits will
-  conflict — expect per-area resolution), and land everything so
-  GPUI matches 5.0.0 features. Documents themselves remain the
-  deferred UI (backend lane exists).
+- **Picker-level file filtering — DONE on macOS (2026-12-14)**:
+  added native `NSOpenPanel` (`allowedContentTypes`) via
+  `swift-library/Sources/swift-library/file_picker.swift` +
+  `macos::bridge::open_filtered_file_panel`. Main media picker allows
+  **both** folders and supported media extensions (video/image/audio);
+  single-file pickers (watermark, thumbnail, subtitle `.srt`, external
+  audio) filter strictly by their allowed extensions. Non-macOS falls
+  back to `cx.prompt_for_paths` with post-pick extension validation
+  (kept as a safety net everywhere).
+- **Align with `origin/5.0.0` — DONE**: merged into `gpui-migration` via
+  `5fad397` (`0` unmerged commits in `HEAD..origin/5.0.0`). Documents UI
+  remains the deferred item (backend lane exists).
 - **Mute disabling audio settings — DONE**: when Volume is 0% (and the
   output isn't an audio extraction / media isn't an audio file), the
   Codec / Channels / Bitrate / Tracks inputs are disabled in GPUI too

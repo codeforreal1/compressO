@@ -241,7 +241,11 @@
           "description": "Kaydedilen dosya adları için {name}, {date}, {time} veya {preset} gibi belirteçler kullanan şablon. Orijinal adları korumak için boş bırakın.",
           "preview": "Örnek: {{example}}"
         },
-        "appliesTo": "Bunlar yalnızca Standart ön ayar için geçerlidir."
+        "appliesTo": "Bunlar yalnızca Standart ön ayar için geçerlidir.",
+        "allowLargeImages": {
+          "title": "Çok büyük görsellere izin ver",
+          "description": "200 megapikselin üzerindeki görselleri sıkıştırırken yüksek bellek onayını atla."
+        }
       },
       "clipboard": {
         "title": "Pano",
@@ -1344,5 +1348,13 @@
     "redo": "Yinele (⇧⌘Z)",
     "resetTrim": "Kırpmayı sıfırla",
     "noAudioTrack": "Ses parçası yok"
+  },
+  "largeImageWarning": {
+    "titleSingle": "Çok büyük görsel algılandı",
+    "titleBatch": "Çok büyük görseller algılandı",
+    "descriptionSingle": "Bu görsel {{dims}} ({{mp}}) boyutunda. 200 MP üzerindeki görselleri sıkıştırmak çok fazla bellek kullanabilir ve cihazınızı yavaşlatabilir veya dondurabilir.",
+    "descriptionBatch": "Bu gruptaki {{count}} görsel 200 MP sınırını aşıyor (en büyük: {{dims}}, {{mp}}). Sıkıştırmak çok fazla bellek kullanabilir ve cihazınızı yavaşlatabilir veya dondurabilir.",
+    "allowAlways": "Çok büyük görsellere izin ver (tekrar sorma)",
+    "continue": "Yine de devam et"
   }
 }

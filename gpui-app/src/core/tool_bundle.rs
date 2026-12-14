@@ -513,6 +513,7 @@ fn map_tool(tool: &str) -> Result<BundledTool, String> {
         "jpegoptim" | "compresso_jpegoptim" => Ok(BundledTool::Jpegoptim),
         "cjxl" | "compresso_cjxl" => Ok(BundledTool::Cjxl),
         "djxl" | "compresso_djxl" => Ok(BundledTool::Djxl),
+        "jxlinfo" | "compresso_jxlinfo" => Ok(BundledTool::Jxlinfo),
         "heif-enc" | "compresso_heif-enc" => Ok(BundledTool::HeifEnc),
         "heif-dec" | "compresso_heif-dec" => Ok(BundledTool::HeifDec),
         other => Err(format!("Unknown bundled tool: {other}")),

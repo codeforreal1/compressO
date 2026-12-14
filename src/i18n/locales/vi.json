@@ -241,7 +241,11 @@
           "description": "Mẫu đặt tên tệp được lưu bằng các mã như {name}, {date}, {time} hoặc {preset}. Để trống để giữ tên gốc.",
           "preview": "Ví dụ: {{example}}"
         },
-        "appliesTo": "Chỉ áp dụng cho cài đặt sẵn Tiêu chuẩn."
+        "appliesTo": "Chỉ áp dụng cho cài đặt sẵn Tiêu chuẩn.",
+        "allowLargeImages": {
+          "title": "Allow very large images",
+          "description": "Skip the high-memory confirmation when compressing images over 200 megapixels."
+        }
       },
       "clipboard": {
         "title": "Bảng nhớ tạm",
@@ -1344,5 +1348,13 @@
     "redo": "Làm lại (⇧⌘Z)",
     "resetTrim": "Đặt lại cắt",
     "noAudioTrack": "Không có bản âm thanh"
+  },
+  "largeImageWarning": {
+    "titleSingle": "Very large image detected",
+    "titleBatch": "Very large images detected",
+    "descriptionSingle": "This image is {{dims}} ({{mp}}). Compressing images over 200 MP may use a very large amount of memory and slow down or freeze your device.",
+    "descriptionBatch": "{{count}} images in this batch exceed 200 MP (largest: {{dims}}, {{mp}}). Compressing them may use a very large amount of memory and slow down or freeze your device.",
+    "allowAlways": "Allow very large images (don't ask again)",
+    "continue": "Continue anyway"
   }
 }
