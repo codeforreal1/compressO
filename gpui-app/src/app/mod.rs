@@ -129,12 +129,6 @@ pub struct CropDragState {
     pub disp_h: f64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CloseConfirmKind {
-    Compressing,
-    Unsaved,
-}
-
 pub struct CompressoApp {
     pub settings_state: Entity<SettingsState>,
     pub drop_zone_island: Entity<drop_zone_island::DropZoneIslandView>,
@@ -253,8 +247,6 @@ pub struct CompressoApp {
     /// toggle between previewing the transformed video (default ON) and the
     /// original untransformed video without discarding the transform config.
     pub trim_show_transform: bool,
-    /// Pending close/quit confirmation dialog: `(reason, quit_app_after)`.
-    pub close_confirm: Option<(CloseConfirmKind, bool)>,
     pub exit_confirm_open: bool,
     pub large_image_confirm: Option<LargeImageConfirmState>,
     pub last_history_id: Option<String>,
@@ -444,18 +436,37 @@ impl CompressoApp {
             let b = saved_bounds_from_window(window.window_bounds());
             crate::bridge::store_last_bounds(b.clone());
             let _ = crate::bridge::save_window_state(&b);
-            let pending = close_ent.update(cx, |app, cx| {
+            let allow = close_ent.update(cx, |app, cx| {
                 if app.allow_force_close {
-                    return None;
+                    return true;
                 }
-                let kind = app.pending_close_confirm();
-                if let Some(k) = kind {
-                    app.close_confirm = Some((k, false));
-                    cx.notify();
+                let session_compressing = app.is_compressing
+                    || crate::core::session::is_session_compressing();
+                // Closing the main window while a session compression runs
+                // detaches cleanly (the tray keeps the app alive and the
+                // compression continues) — no confirmation, like Tauri.
+                // On Linux there is no tray to detach to, so prompt instead.
+                #[cfg(any(target_os = "macos", target_os = "windows"))]
+                if session_compressing {
+                    crate::core::session::mark_detached(&crate::core::host::AppHandle::new());
+                    return true;
                 }
-                kind
+                let reason = if session_compressing {
+                    Some(crate::sys::quit::QuitReason::Compressing)
+                } else {
+                    crate::sys::quit::main_window_close_reason(
+                        false,
+                        crate::sys::quit::should_keep_running_without_main_window(),
+                        app.quit_reason(),
+                    )
+                };
+                if let Some(reason) = reason {
+                    app.confirm_quit_native(reason, true, cx);
+                    return false;
+                }
+                true
             });
-            pending.is_none()
+            allow
         });
 
         let island_settings = settings_state.clone();
@@ -543,7 +554,6 @@ impl CompressoApp {
             transform_edit_mode: false,
             trim_edit_mode: false,
             trim_show_transform: true,
-            close_confirm: None,
             exit_confirm_open: false,
             large_image_confirm: None,
             last_history_id: None,
@@ -792,11 +802,6 @@ impl CompressoApp {
             cx.notify();
             return;
         }
-        if self.close_confirm.is_some() {
-            self.close_confirm = None;
-            cx.notify();
-            return;
-        }
         if self.settings_state.read(cx).is_open {
             self.settings_state.update(cx, |s, cx| {
                 s.is_open = false;
@@ -956,40 +961,54 @@ impl CompressoApp {
         }
     }
 
-    /// Returns why closing or quitting right now requires user confirmation
-    /// (active compression or unsaved compressed outputs), matching Tauri's exit guard.
-    pub fn pending_close_confirm(&self) -> Option<CloseConfirmKind> {
-        if self.is_compressing {
-            return Some(CloseConfirmKind::Compressing);
-        }
+    /// Whether compressed outputs exist that have not been saved yet.
+    fn has_unsaved_output(&self) -> bool {
         if let Some(ref out) = self.compression_output {
             let has_unsaved_clips =
                 !out.clips.is_empty() && out.clips.iter().any(|c| c.saved_path.is_none());
             if out.saved_path.is_none() || has_unsaved_clips {
-                return Some(CloseConfirmKind::Unsaved);
+                return true;
             }
         }
         if self.batch.is_process_completed && !self.batch.all_saved {
-            let any_unsaved = self.batch.items.values().any(|it| {
+            return self.batch.items.values().any(|it| {
                 it.output.as_ref().is_some_and(|o| {
                     o.saved_path.is_none()
                         || (!o.clips.is_empty() && o.clips.iter().any(|c| c.saved_path.is_none()))
                 })
             });
-            if any_unsaved {
-                return Some(CloseConfirmKind::Unsaved);
-            }
         }
-        None
+        false
     }
 
-    pub fn confirm_force_close(
+    /// Why quitting right now requires confirmation (native dialog), if it does.
+    fn quit_reason(&self) -> Option<crate::sys::quit::QuitReason> {
+        crate::sys::quit::quit_reason_with(self.is_compressing, self.has_unsaved_output())
+    }
+
+    /// Shows the native quit-confirmation dialog (blocking, on the foreground
+    /// executor) and quits the app if the user confirms. Mirrors Tauri
+    /// `sys::quit::confirm_quit`: confirming always quits the app, even when
+    /// triggered from a window close. Both call sites run from the main
+    /// window itself, so the main window is visible and cancelling needs no
+    /// reopen step (the tray paths handle their own reopen-on-cancel).
+    fn confirm_quit_native(
         &mut self,
-        quit_app: bool,
-        window: &mut Window,
+        reason: crate::sys::quit::QuitReason,
+        is_main_visible: bool,
         cx: &mut Context<Self>,
     ) {
-        self.close_confirm = None;
+        let texts = crate::sys::quit::quit_dialog_texts(reason, is_main_visible);
+        cx.spawn(async move |this, cx| {
+            if crate::sys::quit::show_quit_dialog_async(&texts).await {
+                let _ = this.update(cx, |app, cx| app.confirm_force_quit(cx));
+            }
+        })
+        .detach();
+    }
+
+    pub fn confirm_force_quit(&mut self, cx: &mut Context<Self>) {
+        crate::sys::quit::mark_quit_confirmed();
         self.allow_force_close = true;
         if let Some(ref flag) = self.cancel_flag {
             flag.store(true, Ordering::SeqCst);
@@ -1001,14 +1020,7 @@ impl CompressoApp {
             p.stop();
         }
         let _ = crate::sys::dock::clear_dock_badge(crate::core::host::AppHandle::new());
-        let b = saved_bounds_from_window(window.window_bounds());
-        crate::bridge::store_last_bounds(b.clone());
-        let _ = crate::bridge::save_window_state(&b);
-        if quit_app {
-            cx.quit();
-        } else {
-            window.remove_window();
-        }
+        cx.quit();
     }
 
     /// Drop an `Arc<RenderImage>` from GPUI's Metal texture atlas if no other
@@ -5273,9 +5285,8 @@ impl Render for CompressoApp {
                 crate::bridge::store_last_bounds(b.clone());
                 let _ = crate::bridge::save_window_state(&b);
                 if !this.allow_force_close {
-                    if let Some(kind) = this.pending_close_confirm() {
-                        this.close_confirm = Some((kind, true));
-                        cx.notify();
+                    if let Some(reason) = this.quit_reason() {
+                        this.confirm_quit_native(reason, true, cx);
                         return;
                     }
                 }
@@ -5364,82 +5375,6 @@ impl Render for CompressoApp {
                     }),
             )
             .child(Toaster::new());
-
-        let close_confirm_cache = window.use_keyed_state(
-            gpui_kit::ElementId::Name("close-confirm-cache".into()),
-            cx,
-            |_w, _cx| None::<(CloseConfirmKind, bool)>,
-        );
-        if let Some(cc) = self.close_confirm {
-            close_confirm_cache.update(cx, |c, _| *c = Some(cc));
-        }
-        let close_open = self.close_confirm.is_some();
-        if crate::ui::Modal::should_mount("close-confirm-modal", close_open, window, cx) {
-            if let Some((kind, quit_app)) = self.close_confirm.or(*close_confirm_cache.read(cx)) {
-                let (title, message, stay_label) = match kind {
-                    CloseConfirmKind::Compressing => (
-                        t_or("native.compressingTitle", "Compression in progress"),
-                        t_or(
-                            "native.compressingMessage",
-                            "Media is still being compressed. Quitting now will cancel the compression.",
-                        ),
-                        t_or("native.continueCompressing", "Continue Compressing"),
-                    ),
-                    CloseConfirmKind::Unsaved => (
-                        t_or("native.unsavedTitle", "Media not saved"),
-                        t_or(
-                            "native.unsavedMessage",
-                            "Your compressed media is not saved yet. Quitting now will discard it.",
-                        ),
-                        t_or("native.goBack", "Go Back"),
-                    ),
-                };
-                let app_stay = cx.entity().clone();
-                let app_quit = cx.entity().clone();
-                let app_backdrop = cx.entity().clone();
-                root = root.child(
-                    crate::ui::Modal::new("close-confirm-modal", close_open)
-                        .raw_surface(true)
-                        .max_width(320.0)
-                        .on_close(move |_w, cx| {
-                            app_backdrop.update(cx, |this, cx| {
-                                this.close_confirm = None;
-                                cx.notify();
-                            });
-                        })
-                        .child(
-                            crate::ui::AlertDialogCard::new(title, message)
-                                .alert_type(crate::ui::AlertType::Warning)
-                                .action(
-                                    Button::new("close-confirm-stay")
-                                        .label(stay_label)
-                                        .variant(ButtonVariant::Flat)
-                                        .size(ButtonSize::Sm)
-                                        .full_width()
-                                        .on_click(move |_ev, _w, cx| {
-                                            app_stay.update(cx, |this, cx| {
-                                                this.close_confirm = None;
-                                                cx.notify();
-                                            });
-                                        }),
-                                )
-                                .action(
-                                    Button::new("close-confirm-quit")
-                                        .label(t_or("native.quit", "Quit"))
-                                        .color(ButtonColor::Danger)
-                                        .variant(ButtonVariant::Solid)
-                                        .size(ButtonSize::Sm)
-                                        .full_width()
-                                        .on_click(move |_ev, w, cx| {
-                                            app_quit.update(cx, |this, cx| {
-                                                this.confirm_force_close(quit_app, w, cx);
-                                            });
-                                        }),
-                                ),
-                        ),
-                );
-            }
-        }
 
         let exit_open = self.exit_confirm_open;
         if crate::ui::Modal::should_mount("exit-confirm-modal", exit_open, window, cx) {

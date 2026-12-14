@@ -340,6 +340,22 @@ pub fn start_tray_controller(
                         }
                         crate::macos::bridge::TrayIconEvent::QuitApp => {
                             let st = state.clone();
+                            let mw = main_window_slot.clone();
+                            let ma = main_app_slot.clone();
+                            if let Some(reason) = crate::sys::quit::quit_reason() {
+                                // Open the main window first so the sheet-modal
+                                // dialog has a visible window to attach to (it
+                                // may be hidden in menu-bar-only mode).
+                                let _ = cx.update(|cx| {
+                                    open_main_and_flush_staged(&mw, &ma, cx);
+                                });
+                                let texts =
+                                    crate::sys::quit::quit_dialog_texts(reason, false);
+                                if !crate::sys::quit::show_quit_dialog_async(&texts).await {
+                                    continue;
+                                }
+                                crate::sys::quit::mark_quit_confirmed();
+                            }
                             let _ = cx.update(|cx| {
                                 close_popover_if_open(&st, cx);
                                 cx.quit();
@@ -2176,9 +2192,40 @@ impl Render for TrayPopoverView {
                                 .hover(move |s| s.bg(btn_hover_bg))
                                 .on_mouse_down(
                                     MouseButton::Left,
-                                    cx.listener(|this, _ev, window, cx| {
-                                        this.close_self(window);
-                                        cx.quit();
+                                    cx.listener(|this, _ev, _window, cx| {
+                                        cx.spawn(async move |this, cx| {
+                                            if let Some(reason) =
+                                                crate::sys::quit::quit_reason()
+                                            {
+                                                let texts = crate::sys::quit::quit_dialog_texts(
+                                                    reason, false,
+                                                );
+                                                if !crate::sys::quit::show_quit_dialog_async(
+                                                    &texts,
+                                                )
+                                                .await
+                                                {
+                                                    if matches!(
+                                                        reason,
+                                                        crate::sys::quit::QuitReason::UnsavedOutput
+                                                    ) {
+                                                        let _ = this.update(cx, |this, cx| {
+                                                            open_main_and_flush_staged(
+                                                                &this.main_window_slot,
+                                                                &this.main_app_slot,
+                                                                cx,
+                                                            );
+                                                        });
+                                                    }
+                                                    return;
+                                                }
+                                                crate::sys::quit::mark_quit_confirmed();
+                                            }
+                                            let _ = this.update(cx, |this, cx| {
+                                                cx.quit();
+                                            });
+                                        })
+                                        .detach();
                                     }),
                                 )
                                 .child(

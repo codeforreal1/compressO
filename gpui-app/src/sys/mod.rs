@@ -28,6 +28,8 @@ pub mod output_registry;
 #[allow(dead_code)]
 pub mod presets_bridge;
 #[allow(dead_code)]
+pub mod quit;
+#[allow(dead_code)]
 pub mod sound;
 #[allow(dead_code)]
 pub mod watch_folders;
