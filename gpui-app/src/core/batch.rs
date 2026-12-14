@@ -1,7 +1,7 @@
 use crate::core::domain::{
     BatchMediaCompressionProgress, BatchMediaIndividualCompressionResult, CustomEvents,
-    ImageCompressionProgress, MediaBatchCompressionResult, MediaCompressionProgress,
-    MediaCompressionResult, MediaItemConfig, VideoCompressionProgress,
+    DocumentCompressionProgress, ImageCompressionProgress, MediaBatchCompressionResult,
+    MediaCompressionProgress, MediaCompressionResult, MediaItemConfig, VideoCompressionProgress,
 };
 use crate::core::ffmpeg::FFMPEG;
 use crate::core::host::{AppHandle, EventListenerGuard};
@@ -488,10 +488,85 @@ async fn compress_media_item(
             }
         }
     } else if let Some(document_config) = &media_item.document_config {
-        log::warn!(
-            "[media] Document compression for '{}' is deferred in GPUI migration",
-            document_config.document_id
-        );
+        let document_id = document_config.document_id.clone();
+        let document_id_for_progress = document_id.clone();
+        let emit_progress = {
+            let window = app_clone.clone();
+            let batch_id_for_progress = batch_id_clone.clone();
+            move |pct: f32| {
+                let batch_progress = BatchMediaCompressionProgress {
+                    batch_id: batch_id_for_progress.clone(),
+                    current_index: index,
+                    total_count,
+                    media_progress: MediaCompressionProgress::Document(DocumentCompressionProgress {
+                        document_id: document_id_for_progress.clone(),
+                        batch_id: batch_id_for_progress.clone(),
+                        progress: pct,
+                    }),
+                };
+                let _ = window.emit(
+                    CustomEvents::BatchMediaCompressionProgress.as_ref(),
+                    batch_progress,
+                );
+            }
+        };
+        emit_progress(0.0);
+
+        let config = document_config.clone();
+        let task_app = app.clone();
+        let task_batch_id = batch_id.clone();
+        let compression = tokio::spawn(async move {
+            let doc_compressor = crate::core::document::DocumentCompressor::new(&task_app)
+                .map_err(|e| format!("Failed to create document compressor instance: {e}"))?;
+            doc_compressor
+                .compress_document(&config, Some(task_batch_id.as_str()), emit_progress)
+                .await
+        })
+        .await
+        .unwrap_or_else(|e| Err(format!("Compression stopped unexpectedly: {e}")));
+
+        match compression {
+            Ok(result) => {
+                log::info!(
+                    "[media] Compressed document '{}' ({} bytes)",
+                    document_id,
+                    result.file_metadata.as_ref().map(|m| m.size).unwrap_or(0)
+                );
+                crate::sys::output_registry::remember(
+                    &app,
+                    std::path::Path::new(&result.file_path),
+                );
+                if let Some(pages) = &result.page_outputs {
+                    for page in pages {
+                        crate::sys::output_registry::remember(
+                            &app,
+                            std::path::Path::new(&page.file_path),
+                        );
+                    }
+                }
+                let media_id = result.document_id.clone();
+                results.lock().unwrap().insert(
+                    media_id,
+                    MediaCompressionResult::Document(result.clone()),
+                );
+
+                let window = app.clone();
+                let individual_result = BatchMediaIndividualCompressionResult {
+                    batch_id: batch_id.clone(),
+                    result: MediaCompressionResult::Document(result),
+                };
+                let _ = window.emit(
+                    CustomEvents::BatchMediaIndividualCompressionCompletion.as_ref(),
+                    individual_result,
+                );
+            }
+            Err(e) => {
+                if e == "CANCELLED" {
+                    return Err(String::from("CANCELLED"));
+                }
+                log::error!("Failed to compress document '{}': {}", document_id, e);
+            }
+        }
     }
 
     Ok(())

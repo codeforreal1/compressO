@@ -69,3 +69,49 @@ https://github.com/ImageOptim/gifski/
 
 A copy of the license is provided in this repository or can be found at:
 https://www.gnu.org/licenses/agpl-3.0.html
+
+---
+
+## gpui-pdf
+
+This software includes a modified copy of gpui-pdf 0.8.3
+(`gpui-app/src/ui/pdf_viewer/`), adapted for the GPUI desktop app.
+
+Copyright (c) 2026 Will Lehnertz
+
+Licensed under the MIT License.
+
+A copy of the license is provided in this repository at
+`LICENSES/gpui-pdf/LICENSE` or can be found at:
+https://crates.io/crates/gpui-pdf
+
+---
+
+## hayro
+
+This software includes hayro (and its companion `hayro-*` crates) for PDF
+rendering.
+
+Copyright (c) The Hayro Authors
+
+Licensed under the Apache License, Version 2.0 or the MIT License, at your
+option.
+
+License copies are provided in this repository at
+`LICENSES/hayro/LICENSE-APACHE` and `LICENSES/hayro/LICENSE-MIT`, or can be
+found at:
+https://github.com/LaurenzV/hayro
+
+---
+
+## lopdf
+
+This software includes lopdf for PDF manipulation.
+
+Copyright (c) 2016 Junfeng Liu and contributors
+
+Licensed under the MIT License.
+
+A copy of the license is provided in this repository at
+`LICENSES/lopdf/LICENSE` or can be found at:
+https://github.com/J-F-Liu/lopdf

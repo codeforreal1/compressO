@@ -517,9 +517,12 @@
     "revert": "Ripristina il preset",
     "output": {
       "location": "Posizione di salvataggio",
-      "followStandard": "Come la preimpostazione Standard"
+      "followStandard": "Come la preimpostazione Standard",
+      "templatePlaceholder": "Inherit global template",
+      "template": "File name"
     },
-    "newFromContract": "Nuovo dal contratto"
+    "newFromContract": "Nuovo dal contratto",
+    "duplicateName": "A preset with this name already exists."
   },
   "dropZone": {
     "unsupportedType": "Questo tipo di file non è supportato.",
@@ -1296,7 +1299,8 @@
       "rangePlaceholder": "es. 1-5, 8, 12-20",
       "rangeHint": "Inserisci numeri o intervalli di pagine separati da virgole (es. 1-5, 8, 12-20). Premi Invio per applicare.",
       "splitPages": "Dividi in PDF separati",
-      "splitDisabledByMerge": "Unisci PDF è attivo, quindi questo PDF viene unito intero. La divisione è disattivata."
+      "splitDisabledByMerge": "Unisci PDF è attivo, quindi questo PDF viene unito intero. La divisione è disattivata.",
+      "modified": "Page selection modified"
     },
     "mergePdfs": {
       "label": "Unisci PDF"
@@ -1306,7 +1310,10 @@
     "pages": "Pagine",
     "pageSize": "Dimensione pagina",
     "embeddedImages": "Immagini incorporate",
-    "pdfVersion": "Versione PDF"
+    "pdfVersion": "Versione PDF",
+    "pageCount_one": "{{count}} pagina",
+    "pageCount_other": "{{count}} pagine",
+    "pageCount_many": "{{count}} pagine"
   },
   "pdfViewer": {
     "previousPage": "Pagina precedente",

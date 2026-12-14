@@ -515,9 +515,12 @@
     "revert": "プリセットに戻す",
     "output": {
       "location": "保存場所",
-      "followStandard": "標準プリセットと同じ"
+      "followStandard": "標準プリセットと同じ",
+      "templatePlaceholder": "Inherit global template",
+      "template": "File name"
     },
-    "newFromContract": "コントラクトから新規作成"
+    "newFromContract": "コントラクトから新規作成",
+    "duplicateName": "A preset with this name already exists."
   },
   "dropZone": {
     "unsupportedType": "このファイルの種類には対応していません。",
@@ -1277,7 +1280,8 @@
       "rangePlaceholder": "例: 1-5, 8, 12-20",
       "rangeHint": "ページ番号や範囲をカンマ区切りで入力します（例: 1-5, 8, 12-20）。Enterで適用します。",
       "splitPages": "個別のPDFに分割",
-      "splitDisabledByMerge": "PDFを結合がオンのため、この PDF はそのまま結合されます。分割はオフです。"
+      "splitDisabledByMerge": "PDFを結合がオンのため、この PDF はそのまま結合されます。分割はオフです。",
+      "modified": "Page selection modified"
     },
     "mergePdfs": {
       "label": "PDFを結合"
@@ -1287,7 +1291,9 @@
     "pages": "ページ",
     "pageSize": "ページサイズ",
     "embeddedImages": "埋め込み画像",
-    "pdfVersion": "PDF バージョン"
+    "pdfVersion": "PDF バージョン",
+    "pageCount_one": "{{count}} ページ",
+    "pageCount_other": "{{count}} ページ"
   },
   "pdfViewer": {
     "previousPage": "前のページ",

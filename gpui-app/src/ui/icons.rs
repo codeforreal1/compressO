@@ -7,7 +7,7 @@
 use std::borrow::Cow;
 
 use gpui_kit::{
-    px, radians, svg, AssetSource, Hsla, IntoElement, RenderOnce, SharedString, Styled,
+    px, radians, size, svg, AssetSource, Hsla, IntoElement, RenderOnce, SharedString, Styled,
     Transformation,
 };
 
@@ -79,6 +79,7 @@ define_icons! {
     Question => "question.svg",
     Redo => "redo.svg",
     RotateLeft => "rotate-left.svg",
+    RotateRight => "rotate-right.svg",
     Scissors => "scissors.svg",
     Search => "search.svg",
     Setting => "setting.svg",
@@ -147,6 +148,7 @@ pub struct CompressoIcon {
     size: f32,
     color: Option<Hsla>,
     rotate_rad: Option<f32>,
+    flip_x: bool,
 }
 
 impl CompressoIcon {
@@ -156,6 +158,7 @@ impl CompressoIcon {
             size: 20.0,
             color: None,
             rotate_rad: None,
+            flip_x: false,
         }
     }
 
@@ -174,6 +177,12 @@ impl CompressoIcon {
         self.rotate_rad = Some(rad);
         self
     }
+
+    /// Mirrors Tailwind's `-scale-x-100` (used for rotate-right).
+    pub fn flip_x(mut self) -> Self {
+        self.flip_x = true;
+        self
+    }
 }
 
 impl RenderOnce for CompressoIcon {
@@ -187,7 +196,9 @@ impl RenderOnce for CompressoIcon {
         if let Some(c) = self.color {
             el = el.text_color(c);
         }
-        if let Some(rad) = self.rotate_rad {
+        if self.flip_x {
+            el = el.with_transformation(Transformation::scale(size(-1.0, 1.0)));
+        } else if let Some(rad) = self.rotate_rad {
             el = el.with_transformation(Transformation::rotate(radians(rad)));
         }
         el

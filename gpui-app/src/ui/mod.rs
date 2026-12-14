@@ -18,6 +18,7 @@ pub mod tokens;
 pub mod components;
 
 // Composite UI built from `components/`
+pub mod pdf_viewer;
 pub mod settings_dialog;
 pub mod timeline;
 pub mod video_player;

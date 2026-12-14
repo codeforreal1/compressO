@@ -519,9 +519,12 @@
     "revert": "Przywróć ustawienie wstępne",
     "output": {
       "location": "Miejsce zapisu",
-      "followStandard": "Tak jak ustawienie Standardowe"
+      "followStandard": "Tak jak ustawienie Standardowe",
+      "templatePlaceholder": "Inherit global template",
+      "template": "File name"
     },
-    "newFromContract": "Nowy z kontraktu"
+    "newFromContract": "Nowy z kontraktu",
+    "duplicateName": "A preset with this name already exists."
   },
   "dropZone": {
     "unsupportedType": "Ten typ pliku nie jest obsługiwany.",
@@ -1315,7 +1318,8 @@
       "rangePlaceholder": "np. 1-5, 8, 12-20",
       "rangeHint": "Wpisz numery lub zakresy stron oddzielone przecinkami (np. 1-5, 8, 12-20). Naciśnij Enter, aby zastosować.",
       "splitPages": "Podziel na osobne pliki PDF",
-      "splitDisabledByMerge": "Połącz pliki PDF jest włączone, więc ten PDF zostanie połączony w całości. Dzielenie jest wyłączone."
+      "splitDisabledByMerge": "Połącz pliki PDF jest włączone, więc ten PDF zostanie połączony w całości. Dzielenie jest wyłączone.",
+      "modified": "Page selection modified"
     },
     "mergePdfs": {
       "label": "Połącz pliki PDF"
@@ -1325,7 +1329,11 @@
     "pages": "Strony",
     "pageSize": "Rozmiar strony",
     "embeddedImages": "Osadzone obrazy",
-    "pdfVersion": "Wersja PDF"
+    "pdfVersion": "Wersja PDF",
+    "pageCount_one": "{{count}} strona",
+    "pageCount_other": "{{count}} stron",
+    "pageCount_few": "{{count}} strony",
+    "pageCount_many": "{{count}} stron"
   },
   "pdfViewer": {
     "previousPage": "Poprzednia strona",

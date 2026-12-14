@@ -16,6 +16,7 @@ use gpui_kit::{
     Styled, Window,
 };
 
+use super::document_ui_config::DocumentUiConfig;
 use super::image_ui_config::ImageUiConfig;
 use super::video_ui_config::VideoUiConfig;
 use super::CompressoApp;
@@ -44,6 +45,7 @@ pub enum BatchFilterTab {
     Videos,
     Images,
     Audio,
+    Documents,
 }
 
 impl BatchFilterTab {
@@ -53,6 +55,7 @@ impl BatchFilterTab {
             Self::Videos => "videos",
             Self::Images => "images",
             Self::Audio => "audio",
+            Self::Documents => "documents",
         }
     }
 
@@ -61,6 +64,7 @@ impl BatchFilterTab {
             "videos" => Self::Videos,
             "images" => Self::Images,
             "audio" => Self::Audio,
+            "documents" => Self::Documents,
             _ => Self::All,
         }
     }
@@ -71,6 +75,7 @@ impl BatchFilterTab {
             Self::Videos => kind == MediaKind::Video,
             Self::Images => kind == MediaKind::Image,
             Self::Audio => kind == MediaKind::Audio,
+            Self::Documents => kind == MediaKind::Document,
         }
     }
 }
@@ -80,6 +85,7 @@ pub enum BatchAccordionKey {
     Video,
     Image,
     Audio,
+    Document,
 }
 
 /// Resolution presets for batch video compression (longer side in px).
@@ -98,6 +104,7 @@ pub fn batch_resolution_px(key: &str) -> Option<u32> {
 pub struct BatchItemState {
     pub video_config: VideoUiConfig,
     pub image_config: ImageUiConfig,
+    pub document_config: DocumentUiConfig,
     pub is_config_dirty: bool,
     pub is_compressing: bool,
     /// When this item's lane started it (indeterminate minimum display:
@@ -120,6 +127,7 @@ impl Default for BatchItemState {
         Self {
             video_config: VideoUiConfig::default(),
             image_config: ImageUiConfig::default(),
+            document_config: DocumentUiConfig::default(),
             is_config_dirty: false,
             is_compressing: false,
             started_at: None,
@@ -143,16 +151,20 @@ pub struct BatchState {
     pub common_video_config: VideoUiConfig,
     pub common_audio_config: VideoUiConfig,
     pub common_image_config: ImageUiConfig,
+    pub common_document_config: DocumentUiConfig,
     pub batch_video_resolution: String,
     pub video_preset_id: String,
     pub audio_preset_id: String,
     pub image_preset_id: String,
+    pub document_preset_id: String,
     pub video_preset_snapshot: Option<String>,
     pub audio_preset_snapshot: Option<String>,
     pub image_preset_snapshot: Option<String>,
+    pub document_preset_snapshot: Option<String>,
     pub video_tab: SharedString,
     pub audio_tab: SharedString,
     pub image_tab: SharedString,
+    pub document_tab: SharedString,
     pub expanded_accordion: Option<BatchAccordionKey>,
     pub is_process_completed: bool,
     pub is_paused: bool,
@@ -177,16 +189,20 @@ impl Default for BatchState {
             common_video_config: VideoUiConfig::default(),
             common_audio_config: VideoUiConfig::default(),
             common_image_config: ImageUiConfig::default(),
+            common_document_config: DocumentUiConfig::default(),
             batch_video_resolution: "original".to_string(),
             video_preset_id: "standard".to_string(),
             audio_preset_id: "standard".to_string(),
             image_preset_id: "standard".to_string(),
+            document_preset_id: "standard".to_string(),
             video_preset_snapshot: None,
             audio_preset_snapshot: None,
             image_preset_snapshot: None,
+            document_preset_snapshot: None,
             video_tab: SharedString::from("video"),
             audio_tab: SharedString::from("audio"),
             image_tab: SharedString::from("image"),
+            document_tab: SharedString::from("document"),
             expanded_accordion: None,
             is_process_completed: false,
             is_paused: false,
@@ -217,6 +233,9 @@ impl BatchState {
         if media.iter().any(|m| m.kind == MediaKind::Audio) {
             tabs.push(BatchFilterTab::Audio);
         }
+        if media.iter().any(|m| m.kind == MediaKind::Document) {
+            tabs.push(BatchFilterTab::Documents);
+        }
         tabs
     }
 
@@ -244,6 +263,9 @@ impl BatchState {
                     }
                     MediaKind::Image => {
                         item.image_config = self.common_image_config.clone();
+                    }
+                    MediaKind::Document => {
+                        item.document_config = self.common_document_config.clone();
                     }
                 }
                 self.items.insert(m.id.clone(), item);
@@ -290,6 +312,9 @@ impl BatchState {
                     }
                     MediaKind::Image => {
                         item.image_config = self.common_image_config.clone();
+                    }
+                    MediaKind::Document => {
+                        item.document_config = self.common_document_config.clone();
                     }
                 }
             }
@@ -374,6 +399,7 @@ impl CompressoApp {
         }
         self.batch.common_video_config = self.video_config.clone();
         self.batch.common_image_config = self.image_config.clone();
+        self.batch.common_document_config = self.document_config.clone();
         self.batch.normalize_to_non_dirty(&self.media);
     }
 
@@ -408,6 +434,13 @@ impl CompressoApp {
                     self.reset_image_for_media(&media, cx);
                     self.image_config = item.image_config.clone();
                     self.compression_output = item.output.clone();
+                }
+                MediaKind::Document => {
+                    self.reset_document_for_media(&media, cx);
+                    self.document_config = item.document_config.clone();
+                    self.document_preset_snapshot = Some(self.document_config.snapshot());
+                    self.compression_output = item.output.clone();
+                    self.sync_document_viewer(cx);
                 }
             }
         } else {
@@ -524,6 +557,7 @@ impl CompressoApp {
                 let common_v = self.batch.common_video_config.clone();
                 let common_a = self.batch.common_audio_config.clone();
                 let common_i = self.batch.common_image_config.clone();
+                let common_d = self.batch.common_document_config.clone();
                 let batch_res = self.batch.batch_video_resolution.clone();
                 if let Some(item) = self.batch.items.get_mut(&media.id) {
                     match media.kind {
@@ -544,12 +578,19 @@ impl CompressoApp {
                             item.is_config_dirty =
                                 format!("{:?}", item.image_config) != format!("{:?}", common_i);
                         }
+                        MediaKind::Document => {
+                            item.document_config = self.document_config.clone();
+                            item.is_config_dirty =
+                                format!("{:?}", item.document_config) != format!("{:?}", common_d);
+                        }
                     }
                 }
             }
         }
         self.video_config = self.batch.common_video_config.clone();
         self.image_config = self.batch.common_image_config.clone();
+        self.document_config = self.batch.common_document_config.clone();
+        self.sync_document_viewer(cx);
         self.compression_output = None;
         self.batch.view_transition_gen = self.batch.view_transition_gen.wrapping_add(1);
         cx.notify();
@@ -572,6 +613,7 @@ impl CompressoApp {
             let common_v = self.batch.common_video_config.clone();
             let common_a = self.batch.common_audio_config.clone();
             let common_i = self.batch.common_image_config.clone();
+            let common_d = self.batch.common_document_config.clone();
             let batch_res = self.batch.batch_video_resolution.clone();
             if let Some(item) = self.batch.items.get_mut(&media.id) {
                 match media.kind {
@@ -589,12 +631,17 @@ impl CompressoApp {
                     MediaKind::Image => {
                         item.image_config = common_i;
                     }
+                    MediaKind::Document => {
+                        item.document_config = common_d;
+                    }
                 }
                 item.is_config_dirty = false;
             }
         }
         self.video_config = self.batch.common_video_config.clone();
         self.image_config = self.batch.common_image_config.clone();
+        self.document_config = self.batch.common_document_config.clone();
+        self.sync_document_viewer(cx);
         self.compression_output = None;
         self.batch.view_transition_gen = self.batch.view_transition_gen.wrapping_add(1);
         cx.notify();
@@ -622,6 +669,12 @@ impl CompressoApp {
                         self.image_config = item.image_config.clone();
                         self.reset_image_for_media(&last, cx);
                         self.image_config = item.image_config;
+                    }
+                    MediaKind::Document => {
+                        let cfg = item.document_config.clone();
+                        self.reset_document_for_media(&last, cx);
+                        self.document_config = cfg;
+                        self.sync_document_viewer(cx);
                     }
                 }
             }
@@ -672,6 +725,19 @@ impl CompressoApp {
                     .common_audio_config
                     .apply_preset_settings(&p.settings, None);
                 self.batch.common_audio_config.preset_name = p.name.clone();
+            }
+        }
+        let doc_def = store.default_preset_ids.get("document").to_string();
+        if doc_def != "standard" {
+            if let Some(p) = store
+                .presets
+                .iter()
+                .find(|p| p.id == doc_def && p.media_type == "document")
+            {
+                self.batch.document_preset_id = p.id.clone();
+                self.document_config.apply_preset_settings(&p.settings);
+                self.document_config.preset_name = p.name.clone();
+                self.batch.common_document_config = self.document_config.clone();
             }
         }
         self.batch.normalize_to_non_dirty(&self.media);
@@ -907,6 +973,7 @@ impl CompressoApp {
         .detach();
 
         let live_evt = live.clone();
+        let item_cfg_map = item_map.clone();
         cx.spawn(async move |this, cx| {
             let app_handle = crate::core::host::AppHandle::new();
             let mut rx = crate::core::host::subscribe_events();
@@ -945,7 +1012,9 @@ impl CompressoApp {
                                     crate::core::domain::MediaCompressionProgress::Image(ip) => {
                                         g.active.insert(ip.image_id, true);
                                     }
-                                    _ => {}
+                                    crate::core::domain::MediaCompressionProgress::Document(dp) => {
+                                        g.progress.insert(dp.document_id, dp.progress.clamp(0.0, 100.0));
+                                    }
                                 }
                             }
                         }
@@ -999,6 +1068,7 @@ impl CompressoApp {
                                             extension: ext,
                                             saved_path: None,
                                             clips: clip_outputs,
+                                            page_outputs: Vec::new(),
                                             target_size_not_reached: false,
                                             output_options: Vec::new(),
                                             target_size_bytes: None,
@@ -1022,6 +1092,7 @@ impl CompressoApp {
                                             extension: ext,
                                             saved_path: None,
                                             clips: Vec::new(),
+                                            page_outputs: Vec::new(),
                                             target_size_not_reached: false,
                                             output_options: Vec::new(),
                                             target_size_bytes: None,
@@ -1030,7 +1101,24 @@ impl CompressoApp {
                                         g.completed
                                             .insert(ir.image_id, (true, Some(out), 0, false));
                                     }
-                                    _ => {}
+                                    crate::core::domain::MediaCompressionResult::Document(dr) => {
+                                        let item_cfg = item_cfg_map
+                                            .get(&dr.document_id)
+                                            .map(|it| it.document_config.clone())
+                                            .unwrap_or_default();
+                                        let target_bytes = if item_cfg.is_target_size_mode()
+                                            && !item_cfg.lossless
+                                        {
+                                            Some((item_cfg.target_size_kb * 1000.0).round() as u64)
+                                        } else {
+                                            None
+                                        };
+                                        let out = super::document_screen::compression_output_from_document_result(
+                                            &dr, None, target_bytes,
+                                        );
+                                        let id = dr.document_id.clone();
+                                        g.completed.insert(id, (true, Some(out), 0, false));
+                                    }
                                 }
                             }
                         }
@@ -1083,6 +1171,14 @@ impl CompressoApp {
                                 document_config: None,
                             });
                         }
+                        MediaKind::Document => {
+                            let dc = st.document_config.to_domain_config(m, false);
+                            configs.push(crate::core::domain::MediaItemConfig {
+                                video_config: None,
+                                image_config: None,
+                                document_config: Some(dc),
+                            });
+                        }
                     }
                 }
                 let res = crate::core::batch::compress_media_batch(app2, batch_id2, configs).await;
@@ -1113,6 +1209,13 @@ impl CompressoApp {
                         let mut any_unsaved = false;
                         let mut larger_skipped: usize = 0;
                         let mut clipboard_paths: Vec<PathBuf> = Vec::new();
+                        let merge_requested = app.document_config.merge_pdfs
+                            && app.media.len() >= 2
+                            && app.media.iter().all(|m| {
+                                m.kind == MediaKind::Document
+                                    && m.extension.eq_ignore_ascii_case("pdf")
+                            })
+                            && !app.document_config.is_image_output("pdf");
 
                         for m in &app.media {
                             let Some(item) = app.batch.items.get_mut(&m.id) else {
@@ -1161,6 +1264,7 @@ impl CompressoApp {
                                         extension: ext,
                                         saved_path: None,
                                         clips,
+                                        page_outputs: Vec::new(),
                                         target_size_not_reached: missed_ts,
                                         output_options: Vec::new(),
                                         target_size_bytes: None,
@@ -1242,6 +1346,93 @@ impl CompressoApp {
                                     item.progress = 100.0;
                                     item.output = Some(out);
                                 }
+                                Some(crate::core::domain::MediaCompressionResult::Document(dr)) => {
+                                    let target_bytes = if item.document_config.is_target_size_mode()
+                                        && !item.document_config.lossless
+                                    {
+                                        Some(
+                                            (item.document_config.target_size_kb * 1000.0)
+                                                .round() as u64,
+                                        )
+                                    } else {
+                                        None
+                                    };
+                                    let mut out = super::document_screen::compression_output_from_document_result(
+                                        &dr,
+                                        Some(&m.file_name),
+                                        target_bytes,
+                                    );
+                                    let preset_id = app.batch.document_preset_id.clone();
+                                    let eff = crate::core::video_compress::resolve_effective_save_config(
+                                        &domain,
+                                        &presets_store,
+                                        &preset_id,
+                                    );
+                                    let is_larger = out.output_size_bytes > m.size_bytes;
+                                    let pasted_same = eff.save_location == SaveLocation::SameFolder
+                                        && crate::core::video_compress::is_in_app_data_dir(&m.path);
+                                    let auto_loc_ok =
+                                        eff.save_location != SaveLocation::Ask && !pasted_same;
+                                    let should_auto_save =
+                                        auto_loc_ok && (!is_larger || eff.save_larger_outputs);
+                                    if auto_loc_ok && is_larger && !eff.save_larger_outputs {
+                                        larger_skipped += 1;
+                                    }
+                                    if !merge_requested {
+                                        if should_auto_save {
+                                            let (saved, replaced) = save_single_batch_output(
+                                                m,
+                                                &mut out,
+                                                &domain,
+                                                &presets_store,
+                                                &preset_id,
+                                                &item.document_config.preset_name,
+                                                None,
+                                            );
+                                            if replaced {
+                                                item.replaced_original = true;
+                                            }
+                                            if let Some(saved) = saved {
+                                                app.batch.last_saved_folder =
+                                                    saved.parent().map(PathBuf::from);
+                                                out.saved_path = Some(saved);
+                                            }
+                                        }
+                                        if out.saved_path.is_none()
+                                            && out.page_outputs.iter().all(|p| p.saved_path.is_none())
+                                        {
+                                            any_unsaved = true;
+                                        }
+                                        let hid = format!("hist-{}-{now_ms}", m.id);
+                                        item.history_id = Some(hid.clone());
+                                        let entry = HistoryEntry {
+                                            id: hid,
+                                            completed_at: now_ms,
+                                            media_type: "document".to_string(),
+                                            source: "main".to_string(),
+                                            watch_folder_name: None,
+                                            group_id: None,
+                                            folder_name: None,
+                                            relative_dir: m.relative_dir.clone(),
+                                            original_path: m.path.to_string_lossy().to_string(),
+                                            original_size: Some(m.size_bytes),
+                                            output_path: out
+                                                .saved_path
+                                                .as_ref()
+                                                .map(|p| p.to_string_lossy().to_string()),
+                                            output_size: Some(out.output_size_bytes),
+                                            preset_name: Some(item.document_config.preset_name.clone()),
+                                            contract: None,
+                                        };
+                                        let _ = append_history(entry);
+                                        clipboard_paths.extend(
+                                            crate::core::video_compress::output_files_for_clipboard(&out),
+                                        );
+                                    }
+                                    item.is_failed = false;
+                                    item.progress = 100.0;
+                                    item.output = Some(out);
+                                }
                                 Some(crate::core::domain::MediaCompressionResult::Image(ir)) => {
                                     let size = std::fs::metadata(&ir.file_path)
                                         .map(|meta| meta.len())
@@ -1260,6 +1451,7 @@ impl CompressoApp {
                                         extension: ext,
                                         saved_path: None,
                                         clips: Vec::new(),
+                                        page_outputs: Vec::new(),
                                         target_size_not_reached: missed_ts,
                                         output_options: Vec::new(),
                                         target_size_bytes: None,
@@ -1338,10 +1530,18 @@ impl CompressoApp {
                             }
                         }
 
+                        if merge_requested {
+                            app.merge_batch_pdfs(&batch_id, &domain, &presets_store, now_ms);
+                        }
                         let updated_hist = crate::core::history::load_history();
                         app.settings_state.update(cx, |s, cx| {
                             s.history_entries = Arc::new(updated_hist);
                             cx.notify();
+                        });
+                        any_unsaved = app.batch.items.values().any(|it| {
+                            it.output
+                                .as_ref()
+                                .is_some_and(CompressoApp::compression_output_unsaved)
                         });
                         if larger_skipped > 0 {
                             let msg = if larger_skipped == 1 {
@@ -1402,6 +1602,7 @@ impl CompressoApp {
                                 else {
                                     continue;
                                 };
+                                let doc_pid = app.batch.document_preset_id.clone();
                                 let (preset_id, preset_name) = match m.kind {
                                     MediaKind::Image => (
                                         img_pid.as_str(),
@@ -1410,6 +1611,10 @@ impl CompressoApp {
                                     MediaKind::Audio => (
                                         aud_pid.as_str(),
                                         item.video_config.preset_name.clone(),
+                                    ),
+                                    MediaKind::Document => (
+                                        doc_pid.as_str(),
+                                        item.document_config.preset_name.clone(),
                                     ),
                                     _ => (
                                         vid_pid.as_str(),
@@ -1465,6 +1670,7 @@ impl CompressoApp {
                                     media_type: match m.kind {
                                         MediaKind::Audio => "audio".to_string(),
                                         MediaKind::Image => "image".to_string(),
+                                        MediaKind::Document => "document".to_string(),
                                         _ => "video".to_string(),
                                     },
                                     source: "main".to_string(),
@@ -1567,6 +1773,7 @@ impl CompressoApp {
         let vid_pid = self.batch.video_preset_id.clone();
         let img_pid = self.batch.image_preset_id.clone();
         let aud_pid = self.batch.audio_preset_id.clone();
+        let doc_pid = self.batch.document_preset_id.clone();
         for m in &self.media {
             let Some(item) = self.batch.items.get_mut(&m.id) else {
                 continue;
@@ -1574,12 +1781,13 @@ impl CompressoApp {
             let Some(out) = item.output.as_mut() else {
                 continue;
             };
-            if out.saved_path.is_some() {
+            if !CompressoApp::compression_output_unsaved(out) {
                 continue;
             }
             let (preset_id, preset_name) = match m.kind {
                 MediaKind::Image => (img_pid.as_str(), item.image_config.preset_name.clone()),
                 MediaKind::Audio => (aud_pid.as_str(), item.video_config.preset_name.clone()),
+                MediaKind::Document => (doc_pid.as_str(), item.document_config.preset_name.clone()),
                 _ => (vid_pid.as_str(), item.video_config.preset_name.clone()),
             };
             let (saved, replaced) = save_single_batch_output(
@@ -1820,6 +2028,7 @@ impl CompressoApp {
                         BatchFilterTab::Videos => t_or("batch.label_videos", "Videos"),
                         BatchFilterTab::Images => t_or("batch.label_images", "Images"),
                         BatchFilterTab::Audio => t_or("batch.label_audio", "Audio"),
+                        BatchFilterTab::Documents => t_or("batch.label_documents", "Documents"),
                         BatchFilterTab::All => continue,
                     };
                     tab_items.push(TabItem::new(tab.key(), label));
@@ -1954,6 +2163,7 @@ impl CompressoApp {
             let fallback_icon = match media.kind {
                 MediaKind::Audio => CompressoIconName::Music,
                 MediaKind::Image => CompressoIconName::Image,
+                MediaKind::Document => CompressoIconName::Document,
                 _ => CompressoIconName::Video,
             };
             div()
@@ -2372,6 +2582,16 @@ impl CompressoApp {
                     ));
                 }
             }
+            if media.kind == MediaKind::Document {
+                if let Some(info) = media.document_info.as_ref() {
+                    cols_el.push(stat_col(
+                        t_or("documentInfo.pages", "Pages"),
+                        info.page_count.to_string(),
+                        tokens,
+                        compact,
+                    ));
+                }
+            }
             let mut row = div()
                 .w_full()
                 .h(px(40.0))
@@ -2397,6 +2617,7 @@ impl CompressoApp {
             MediaKind::Video => CompressoIconName::Video,
             MediaKind::Image => CompressoIconName::Image,
             MediaKind::Audio => CompressoIconName::Music,
+            MediaKind::Document => CompressoIconName::Document,
         };
         let a_dbl = app_ent.clone();
         div()
@@ -2709,6 +2930,16 @@ impl CompressoApp {
                 "audio",
                 t_or("outputSettings.audio", "Audio Settings"),
                 CompressoIconName::Music,
+            ));
+        }
+        if (tab == BatchFilterTab::All || tab == BatchFilterTab::Documents)
+            && present_tabs.contains(&BatchFilterTab::Documents)
+        {
+            sections.push((
+                BatchAccordionKey::Document,
+                "document",
+                t_or("outputSettings.document", "Document Settings"),
+                CompressoIconName::Document,
             ));
         }
 
@@ -3089,6 +3320,7 @@ impl CompressoApp {
             BatchAccordionKey::Video => self.render_batch_video_settings(disabled, tokens, window, cx),
             BatchAccordionKey::Image => self.render_batch_image_settings(disabled, tokens, window, cx),
             BatchAccordionKey::Audio => self.render_batch_audio_settings(disabled, tokens, window, cx),
+            BatchAccordionKey::Document => self.render_batch_document_settings(disabled, tokens, window, cx),
         }
     }
 
@@ -3127,6 +3359,7 @@ impl CompressoApp {
                             a_upd.update(cx, |this, cx| {
                                 let settings = match media_kind {
                                     "image" => this.image_config.to_preset_settings(),
+                                    "document" => this.document_config.to_preset_settings(),
                                     "audio" => CompressoApp::cfg_to_audio_preset_settings(
                                         &this.batch.common_audio_config,
                                     ),
@@ -3149,6 +3382,10 @@ impl CompressoApp {
                                     "image" => {
                                         this.batch.image_preset_snapshot =
                                             Some(format!("{:?}", this.image_config));
+                                    }
+                                    "document" => {
+                                        this.batch.document_preset_snapshot =
+                                            Some(format!("{:?}", this.document_config));
                                     }
                                     "audio" => {
                                         this.batch.audio_preset_snapshot =
@@ -3181,6 +3418,8 @@ impl CompressoApp {
                         a_save.update(cx, |this, cx| {
                             if media_kind == "image" {
                                 this.image_preset_save_open = true;
+                            } else if media_kind == "document" {
+                                this.document_preset_save_open = true;
                             } else {
                                 this.preset_save_open = true;
                             }
@@ -3214,6 +3453,20 @@ impl CompressoApp {
                                     }
                                     this.batch.image_preset_snapshot =
                                         Some(format!("{:?}", this.image_config));
+                                    this.sync_batch_common_from_live();
+                                }
+                                "document" => {
+                                    if pid_rev == "standard" {
+                                        this.document_config = DocumentUiConfig::default();
+                                    } else if let Some(p) =
+                                        store.presets.iter().find(|p| p.id == pid_rev)
+                                    {
+                                        this.document_config
+                                            .apply_preset_settings(&p.settings);
+                                        this.document_config.preset_name = p.name.clone();
+                                    }
+                                    this.batch.document_preset_snapshot =
+                                        Some(format!("{:?}", this.document_config));
                                     this.sync_batch_common_from_live();
                                 }
                                 "audio" => {
@@ -3485,6 +3738,123 @@ impl CompressoApp {
             .into_any_element()
     }
 
+    fn render_batch_document_settings(
+        &self,
+        disabled: bool,
+        tokens: &ThemeTokens,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let Some(rep_media) = self.media.iter().find(|m| m.kind == MediaKind::Document) else {
+            return div().into_any_element();
+        };
+        let app_ent = cx.entity().clone();
+        let cfg = &self.document_config;
+        let active_tab = self.batch.document_tab.clone();
+        let preset_options: Vec<SelectOption> = {
+            let mut opts = vec![SelectOption::new(
+                "standard",
+                t_or("presets.standard", "Standard"),
+            )];
+            for p in self
+                .settings_state
+                .read(cx)
+                .presets_store
+                .presets
+                .iter()
+                .filter(|p| p.media_type == "document")
+            {
+                opts.push(SelectOption::new(p.id.clone(), p.name.clone()));
+            }
+            opts
+        };
+        let doc_baseline = self
+            .batch
+            .document_preset_snapshot
+            .as_deref()
+            .unwrap_or("");
+        let doc_cur = format!("{:?}", self.document_config);
+        let doc_diverged = if doc_baseline.is_empty() {
+            doc_cur != format!("{:?}", DocumentUiConfig::default())
+        } else {
+            doc_cur != doc_baseline
+        };
+        let a_preset = app_ent.clone();
+        let a_tab = app_ent.clone();
+        let tab_body = self.render_document_settings_body(
+            active_tab.as_ref(),
+            cfg,
+            rep_media,
+            tokens,
+            &app_ent,
+            window,
+            cx,
+        );
+        let preset_select = Select::new("batch-doc-preset", preset_options)
+            .trigger_prefix(t_or("presets.label", "Preset:"))
+            .selected_value(self.batch.document_preset_id.clone())
+            .disabled(disabled)
+            .on_change(move |val, _w, cx| {
+                a_preset.update(cx, |this, cx| {
+                    this.batch.document_preset_id = val.to_string();
+                    if val.as_ref() == "standard" {
+                        this.document_config = DocumentUiConfig::default();
+                    } else if let Some(preset) = this
+                        .settings_state
+                        .read(cx)
+                        .presets_store
+                        .presets
+                        .iter()
+                        .find(|p| p.id == val.as_ref())
+                        .cloned()
+                    {
+                        this.document_config.apply_preset_settings(&preset.settings);
+                        this.document_config.preset_name = preset.name;
+                    }
+                    this.batch.document_preset_snapshot =
+                        Some(format!("{:?}", this.document_config));
+                    this.sync_batch_common_from_live();
+                    cx.notify();
+                });
+            });
+        div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(px(10.0))
+            .child(self.render_batch_preset_row(
+                "document",
+                preset_select,
+                &self.batch.document_preset_id,
+                doc_diverged,
+                disabled,
+                tokens,
+                cx,
+            ))
+            .child(
+                Tabs::new(
+                    "batch-doc-tabs",
+                    vec![
+                        TabItem::new(
+                            "document",
+                            t_or("outputSettings.tabs.document", "Document"),
+                        ),
+                        TabItem::new("others", t_or("outputSettings.tabs.others", "Others")),
+                    ],
+                )
+                .full_width()
+                .selected_key(active_tab)
+                .on_change(move |k, _w, cx| {
+                    a_tab.update(cx, |this, cx| {
+                        this.batch.document_tab = k;
+                        cx.notify();
+                    });
+                }),
+            )
+            .child(tab_body)
+            .into_any_element()
+    }
+
     fn render_batch_audio_settings(
         &self,
         disabled: bool,
@@ -3721,6 +4091,18 @@ fn save_single_batch_output(
         base_dir
     };
     let stem = render_output_stem(&media.path, &eff.file_name_template, preset_name);
+    if !out.page_outputs.is_empty() {
+        let (saved, failed, first, _) = super::document_screen::save_document_pages_to_dir(
+            out,
+            &target_dir,
+            &eff.file_name_template,
+            preset_name,
+        );
+        if failed == 0 && saved > 0 {
+            return (first, eff.replace_original && media.path.exists() && trash::delete(&media.path).is_ok());
+        }
+        return (None, false);
+    }
     if !out.clips.is_empty() {
         let mut first_saved = None;
         for clip in &mut out.clips {

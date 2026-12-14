@@ -517,9 +517,12 @@
     "revert": "Volver al ajuste preestablecido",
     "output": {
       "location": "Ubicación de guardado",
-      "followStandard": "Igual que el ajuste preestablecido Estándar"
+      "followStandard": "Igual que el ajuste preestablecido Estándar",
+      "templatePlaceholder": "Inherit global template",
+      "template": "File name"
     },
-    "newFromContract": "Nuevo desde contrato"
+    "newFromContract": "Nuevo desde contrato",
+    "duplicateName": "A preset with this name already exists."
   },
   "dropZone": {
     "unsupportedType": "Este tipo de archivo no es compatible.",
@@ -1296,7 +1299,8 @@
       "rangePlaceholder": "p. ej. 1-5, 8, 12-20",
       "rangeHint": "Introduce números o rangos de páginas separados por comas (p. ej. 1-5, 8, 12-20). Pulsa Enter para aplicar.",
       "splitPages": "Dividir en PDFs separados",
-      "splitDisabledByMerge": "Combinar PDFs está activado, así que este PDF se combina entero. La división está desactivada."
+      "splitDisabledByMerge": "Combinar PDFs está activado, así que este PDF se combina entero. La división está desactivada.",
+      "modified": "Page selection modified"
     },
     "mergePdfs": {
       "label": "Combinar PDFs"
@@ -1306,7 +1310,10 @@
     "pages": "Páginas",
     "pageSize": "Tamaño de página",
     "embeddedImages": "Imágenes incrustadas",
-    "pdfVersion": "Versión de PDF"
+    "pdfVersion": "Versión de PDF",
+    "pageCount_one": "{{count}} página",
+    "pageCount_other": "{{count}} páginas",
+    "pageCount_many": "{{count}} páginas"
   },
   "pdfViewer": {
     "previousPage": "Página anterior",

@@ -515,9 +515,12 @@
     "revert": "Auf Voreinstellung zurücksetzen",
     "output": {
       "location": "Speicherort",
-      "followStandard": "Wie die Standard-Voreinstellung"
+      "followStandard": "Wie die Standard-Voreinstellung",
+      "templatePlaceholder": "Inherit global template",
+      "template": "File name"
     },
-    "newFromContract": "Neu aus Vertrag"
+    "newFromContract": "Neu aus Vertrag",
+    "duplicateName": "A preset with this name already exists."
   },
   "dropZone": {
     "unsupportedType": "Dieser Dateityp wird nicht unterstützt.",
@@ -1277,7 +1280,8 @@
       "rangePlaceholder": "z. B. 1-5, 8, 12-20",
       "rangeHint": "Seitennummern oder Bereiche durch Kommas getrennt eingeben (z. B. 1-5, 8, 12-20). Mit Enter übernehmen.",
       "splitPages": "In separate PDFs aufteilen",
-      "splitDisabledByMerge": "PDFs zusammenführen ist aktiv, daher wird diese PDF als Ganzes zusammengeführt. Aufteilen ist aus."
+      "splitDisabledByMerge": "PDFs zusammenführen ist aktiv, daher wird diese PDF als Ganzes zusammengeführt. Aufteilen ist aus.",
+      "modified": "Page selection modified"
     },
     "mergePdfs": {
       "label": "PDFs zusammenführen"
@@ -1287,7 +1291,9 @@
     "pages": "Seiten",
     "pageSize": "Seitengröße",
     "embeddedImages": "Eingebettete Bilder",
-    "pdfVersion": "PDF-Version"
+    "pdfVersion": "PDF-Version",
+    "pageCount_one": "{{count}} Seite",
+    "pageCount_other": "{{count}} Seiten"
   },
   "pdfViewer": {
     "previousPage": "Vorherige Seite",

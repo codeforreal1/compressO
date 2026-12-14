@@ -517,9 +517,12 @@
     "revert": "Revenir au préréglage",
     "output": {
       "location": "Emplacement d’enregistrement",
-      "followStandard": "Comme le préréglage Standard"
+      "followStandard": "Comme le préréglage Standard",
+      "templatePlaceholder": "Inherit global template",
+      "template": "File name"
     },
-    "newFromContract": "Nouveau depuis le contrat"
+    "newFromContract": "Nouveau depuis le contrat",
+    "duplicateName": "A preset with this name already exists."
   },
   "dropZone": {
     "unsupportedType": "Ce type de fichier n’est pas pris en charge.",
@@ -1296,7 +1299,8 @@
       "rangePlaceholder": "ex. 1-5, 8, 12-20",
       "rangeHint": "Saisissez des numéros ou plages de pages séparés par des virgules (ex. 1-5, 8, 12-20). Appuyez sur Entrée pour appliquer.",
       "splitPages": "Diviser en PDF séparés",
-      "splitDisabledByMerge": "La fusion des PDF est activée : ce PDF est fusionné en entier. La division est désactivée."
+      "splitDisabledByMerge": "La fusion des PDF est activée : ce PDF est fusionné en entier. La division est désactivée.",
+      "modified": "Page selection modified"
     },
     "mergePdfs": {
       "label": "Fusionner les PDF"
@@ -1306,7 +1310,10 @@
     "pages": "Pages",
     "pageSize": "Taille de page",
     "embeddedImages": "Images intégrées",
-    "pdfVersion": "Version PDF"
+    "pdfVersion": "Version PDF",
+    "pageCount_one": "{{count}} page",
+    "pageCount_other": "{{count}} pages",
+    "pageCount_many": "{{count}} pages"
   },
   "pdfViewer": {
     "previousPage": "Page précédente",

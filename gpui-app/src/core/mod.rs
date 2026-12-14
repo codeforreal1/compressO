@@ -13,6 +13,8 @@ pub mod contract;
 #[allow(dead_code)]
 pub mod cpu_limit;
 #[allow(dead_code)]
+pub mod document;
+#[allow(dead_code)]
 pub mod domain;
 #[allow(dead_code)]
 pub mod drop_queue;
@@ -37,6 +39,8 @@ pub mod image_dynamic_range_portable;
 pub mod image_info;
 #[allow(dead_code)]
 pub mod media_process;
+#[allow(dead_code)]
+pub mod ooxml;
 #[allow(dead_code)]
 pub mod orientation;
 pub mod paths;

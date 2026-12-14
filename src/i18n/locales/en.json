@@ -515,9 +515,12 @@
     "revert": "Revert to preset",
     "output": {
       "location": "Save location",
-      "followStandard": "Same as the Standard preset"
+      "followStandard": "Same as the Standard preset",
+      "templatePlaceholder": "Inherit global template",
+      "template": "File name"
     },
-    "newFromContract": "New from contract"
+    "newFromContract": "New from contract",
+    "duplicateName": "A preset with this name already exists."
   },
   "dropZone": {
     "unsupportedType": "This file type is not supported.",
@@ -1049,7 +1052,8 @@
       "rangePlaceholder": "e.g. 1-5, 8, 12-20",
       "rangeHint": "Enter page numbers or ranges separated by commas (e.g. 1-5, 8, 12-20). Press Enter to apply.",
       "splitPages": "Split Into Separate PDFs",
-      "splitDisabledByMerge": "Merge PDFs is on, so this PDF is merged whole. Split is off."
+      "splitDisabledByMerge": "Merge PDFs is on, so this PDF is merged whole. Split is off.",
+      "modified": "Page selection modified"
     },
     "mergePdfs": {
       "label": "Merge PDFs"
@@ -1059,7 +1063,9 @@
     "pages": "Pages",
     "pageSize": "Page Size",
     "embeddedImages": "Embedded Images",
-    "pdfVersion": "PDF Version"
+    "pdfVersion": "PDF Version",
+    "pageCount_one": "{{count}} page",
+    "pageCount_other": "{{count}} pages"
   },
   "quality": {
     "unsupportedAudio": "The selected audio format or codec does not support quality adjustment.",

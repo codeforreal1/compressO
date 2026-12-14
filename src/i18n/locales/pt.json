@@ -517,9 +517,12 @@
     "revert": "Reverter para a predefinição",
     "output": {
       "location": "Local de salvamento",
-      "followStandard": "Igual à predefinição Padrão"
+      "followStandard": "Igual à predefinição Padrão",
+      "templatePlaceholder": "Inherit global template",
+      "template": "File name"
     },
-    "newFromContract": "Novo a partir do contrato"
+    "newFromContract": "Novo a partir do contrato",
+    "duplicateName": "A preset with this name already exists."
   },
   "dropZone": {
     "unsupportedType": "Este tipo de arquivo não é compatível.",
@@ -1296,7 +1299,8 @@
       "rangePlaceholder": "ex. 1-5, 8, 12-20",
       "rangeHint": "Digite números ou intervalos de páginas separados por vírgulas (ex. 1-5, 8, 12-20). Pressione Enter para aplicar.",
       "splitPages": "Dividir em PDFs separados",
-      "splitDisabledByMerge": "Mesclar PDFs está ativado, então este PDF é mesclado inteiro. A divisão está desativada."
+      "splitDisabledByMerge": "Mesclar PDFs está ativado, então este PDF é mesclado inteiro. A divisão está desativada.",
+      "modified": "Page selection modified"
     },
     "mergePdfs": {
       "label": "Mesclar PDFs"
@@ -1306,7 +1310,10 @@
     "pages": "Páginas",
     "pageSize": "Tamanho da página",
     "embeddedImages": "Imagens incorporadas",
-    "pdfVersion": "Versão do PDF"
+    "pdfVersion": "Versão do PDF",
+    "pageCount_one": "{{count}} página",
+    "pageCount_other": "{{count}} páginas",
+    "pageCount_many": "{{count}} páginas"
   },
   "pdfViewer": {
     "previousPage": "Página anterior",

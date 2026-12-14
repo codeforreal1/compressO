@@ -634,6 +634,198 @@ fn validate_metadata(
     }
 }
 
+fn validate_watermark(
+    value: Option<&Value>,
+    mode: ValidationMode,
+    path: &str,
+    errors: &mut Vec<ValidationIssue>,
+    supports_dynamic: bool,
+) -> Value {
+    let Some(val) = value.filter(|v| !v.is_null()) else {
+        return Value::Null;
+    };
+    let Some(obj) = val.as_object() else {
+        add_error(
+            errors,
+            path,
+            "invalidType",
+            "watermark must be an object or null.",
+            None,
+        );
+        return Value::Null;
+    };
+    if mode == ValidationMode::Preset {
+        let field_name = if supports_dynamic {
+            "settings.video.watermark"
+        } else {
+            "settings.image.watermark"
+        };
+        add_error(
+            errors,
+            path,
+            "presetDisallowedField",
+            format!(
+                "Watermark is one-shot only (single file or batch) and cannot be saved in presets. Use --contract for one-shot compression or set {field_name} to null."
+            ),
+            None,
+        );
+        return Value::Null;
+    }
+    let allowed_keys: &[&str] = if supports_dynamic {
+        &[
+            "imagePath",
+            "x",
+            "y",
+            "width",
+            "opacity",
+            "saturation",
+            "isDynamic",
+            "dynamicMode",
+            "dynamicInterval",
+            "dynamicSpeed",
+            "dynamicSeed",
+            "dynamicStartFromCenter",
+        ]
+    } else {
+        &["imagePath", "x", "y", "width", "opacity", "saturation"]
+    };
+    let allowed_extensions = if supports_dynamic {
+        WATERMARK_EXTENSIONS
+    } else {
+        IMAGE_WATERMARK_EXTENSIONS
+    };
+    reject_unknown_keys(obj, allowed_keys, path, errors);
+
+    let mut image_path = String::new();
+    match obj.get("imagePath").and_then(|v| v.as_str()) {
+        None => add_error(
+            errors,
+            format!("{path}/imagePath"),
+            "invalidType",
+            "watermark.imagePath must be a non-empty file path string.",
+            None,
+        ),
+        Some(raw_str) => {
+            let trimmed = raw_str.trim();
+            if trimmed.is_empty() {
+                add_error(
+                    errors,
+                    format!("{path}/imagePath"),
+                    "invalidValue",
+                    "watermark.imagePath cannot be empty.",
+                    None,
+                );
+            } else if !is_absolute_path(trimmed) {
+                add_error(
+                    errors,
+                    format!("{path}/imagePath"),
+                    "relativePath",
+                    "watermark.imagePath must be an absolute file path.",
+                    None,
+                );
+            } else {
+                let ext = extension_lower(trimmed);
+                if !allowed_extensions.contains(&ext.as_str()) {
+                    add_error(
+                        errors,
+                        format!("{path}/imagePath"),
+                        "unsupportedExtension",
+                        format!("Unsupported watermark extension \".{ext}\"."),
+                        allowed_strs(allowed_extensions),
+                    );
+                }
+                image_path = trimmed.to_string();
+            }
+        }
+    }
+
+    let read_num = |key: &str, min: f64, max: f64, default: f64, errors: &mut Vec<ValidationIssue>| {
+        let field_path = format!("{path}/{key}");
+        match obj.get(key) {
+            None => json!(default),
+            Some(v) => validate_number_range(v, min, max, &field_path, false, errors)
+                .unwrap_or_else(|| json!(default)),
+        }
+    };
+
+    let x = read_num("x", 0.0, 1.0, 0.05, errors);
+    let y = read_num("y", 0.0, 1.0, 0.05, errors);
+    let width = read_num("width", 0.02, 1.0, 0.2, errors);
+    let opacity = read_num("opacity", 0.0, 100.0, 100.0, errors);
+    let saturation = read_num("saturation", 0.0, 200.0, 100.0, errors);
+
+    if !supports_dynamic {
+        return json!({
+            "imagePath": image_path,
+            "x": x,
+            "y": y,
+            "width": width,
+            "opacity": opacity,
+            "saturation": saturation,
+        });
+    }
+
+    let mut is_dynamic = false;
+    if let Some(v) = obj.get("isDynamic") {
+        match v.as_bool() {
+            Some(b) => is_dynamic = b,
+            None => add_error(
+                errors,
+                format!("{path}/isDynamic"),
+                "invalidType",
+                "watermark.isDynamic must be a boolean.",
+                None,
+            ),
+        }
+    }
+
+    let mode_path = format!("{path}/dynamicMode");
+    let dynamic_mode = match obj.get("dynamicMode") {
+        None => "randomJump".to_string(),
+        Some(v) => validate_str_enum(
+            v,
+            WATERMARK_DYNAMIC_MODES,
+            &mode_path,
+            errors,
+        )
+        .unwrap_or("randomJump")
+        .to_string(),
+    };
+
+    let dynamic_interval = read_num("dynamicInterval", 1.0, 30.0, 3.0, errors);
+    let dynamic_speed = read_num("dynamicSpeed", 0.2, 5.0, 1.0, errors);
+    let dynamic_seed = read_num("dynamicSeed", 0.0, 1_000_000_000.0, 1.0, errors);
+
+    let mut dynamic_start_from_center = true;
+    if let Some(v) = obj.get("dynamicStartFromCenter") {
+        match v.as_bool() {
+            Some(b) => dynamic_start_from_center = b,
+            None => add_error(
+                errors,
+                format!("{path}/dynamicStartFromCenter"),
+                "invalidType",
+                "watermark.dynamicStartFromCenter must be a boolean.",
+                None,
+            ),
+        }
+    }
+
+    json!({
+        "imagePath": image_path,
+        "x": x,
+        "y": y,
+        "width": width,
+        "opacity": opacity,
+        "saturation": saturation,
+        "isDynamic": is_dynamic,
+        "dynamicMode": dynamic_mode,
+        "dynamicInterval": dynamic_interval,
+        "dynamicSpeed": dynamic_speed,
+        "dynamicSeed": dynamic_seed,
+        "dynamicStartFromCenter": dynamic_start_from_center,
+    })
+}
+
 fn validate_subtitles(
     value: Option<&Value>,
     mode: ValidationMode,
@@ -925,6 +1117,9 @@ fn validate_video_settings(
             if let Some(s) = out.as_object_mut() {
                 s.remove("subtitles");
             }
+            if let Some(v) = out.get_mut("video").and_then(|v| v.as_object_mut()) {
+                v.remove("watermark");
+            }
         }
         return out;
     };
@@ -1036,12 +1231,21 @@ fn validate_video_settings(
     let mut transform = Value::Null;
     let mut hdr = Value::Null;
     let mut thumbnail = Value::Null;
+    let mut watermark = Value::Null;
 
     if let Some(raw_video) = raw.get("video") {
         if let Some(v_obj) = raw_video.as_object() {
             reject_unknown_keys(
                 v_obj,
-                &["codec", "resolution", "fps", "transform", "hdr", "thumbnail"],
+                &[
+                    "codec",
+                    "resolution",
+                    "fps",
+                    "transform",
+                    "hdr",
+                    "thumbnail",
+                    "watermark",
+                ],
                 "/settings/video",
                 errors,
             );
@@ -1132,6 +1336,13 @@ fn validate_video_settings(
                     ),
                 }
             }
+            watermark = validate_watermark(
+                v_obj.get("watermark"),
+                mode,
+                "/settings/video/watermark",
+                errors,
+                true,
+            );
         } else {
             add_error(
                 errors,
@@ -1286,6 +1497,7 @@ fn validate_video_settings(
             || !transform.is_null()
             || !hdr.is_null()
             || !thumbnail.is_null()
+            || !watermark.is_null()
             || !subtitles.is_null()
             || !clips.is_null()
         {
@@ -1345,10 +1557,9 @@ fn validate_video_settings(
         "hdr": hdr,
     });
     if mode == ValidationMode::OneShot {
-        video_out
-            .as_object_mut()
-            .unwrap()
-            .insert(String::from("thumbnail"), thumbnail);
+        let video_map = video_out.as_object_mut().unwrap();
+        video_map.insert(String::from("thumbnail"), thumbnail);
+        video_map.insert(String::from("watermark"), watermark);
     }
 
     let mut settings_out = json!({
@@ -1371,6 +1582,7 @@ fn validate_video_settings(
 
 fn validate_image_settings(
     raw_settings: Option<&Value>,
+    mode: ValidationMode,
     errors: &mut Vec<ValidationIssue>,
     warnings: &mut Vec<ValidationIssue>,
 ) -> Value {
@@ -1475,16 +1687,33 @@ fn validate_image_settings(
         }
     }
 
-    let mut image = defaults["image"].clone();
+    let mut image = json!({
+        "resolution": defaults["image"]["resolution"].clone(),
+        "transform": defaults["image"]["transform"].clone(),
+        "hdr": defaults["image"]["hdr"].clone(),
+    });
+    if mode == ValidationMode::OneShot {
+        image
+            .as_object_mut()
+            .unwrap()
+            .insert(String::from("watermark"), Value::Null);
+    }
     if let Some(raw_img) = raw.get("image") {
         if let Some(img_obj) = raw_img.as_object() {
             reject_unknown_keys(
                 img_obj,
-                &["resolution", "transform", "hdr"],
+                &["resolution", "transform", "hdr", "watermark"],
                 "/settings/image",
                 errors,
             );
-            image = json!({
+            let watermark = validate_watermark(
+                img_obj.get("watermark"),
+                mode,
+                "/settings/image/watermark",
+                errors,
+                false,
+            );
+            let mut img_out = json!({
                 "resolution": validate_resolution(
                     img_obj.get("resolution"),
                     Value::Null,
@@ -1504,6 +1733,13 @@ fn validate_image_settings(
                     errors,
                 ),
             });
+            if mode == ValidationMode::OneShot {
+                img_out
+                    .as_object_mut()
+                    .unwrap()
+                    .insert(String::from("watermark"), watermark);
+            }
+            image = img_out;
         } else {
             add_error(
                 errors,
@@ -1626,12 +1862,15 @@ fn validate_image_settings(
                 None,
             );
         }
-        if !image["resolution"].is_null() || !image["transform"].is_null() {
+        if !image["resolution"].is_null()
+            || !image["transform"].is_null()
+            || !image["watermark"].is_null()
+        {
             add_warning(
                 warnings,
                 "/settings/image",
                 "ignoredForSvg",
-                "Resolution and transform are ignored for SVG output (use svg.scale instead).",
+                "Resolution, transform, and watermark are ignored for SVG output (use svg.scale instead).",
             );
         }
     }
@@ -1771,8 +2010,254 @@ fn validate_audio_only_settings(
     })
 }
 
+fn read_document_flag(
+    raw: &Map<String, Value>,
+    key: &str,
+    errors: &mut Vec<ValidationIssue>,
+) -> bool {
+    match raw.get(key) {
+        None => false,
+        Some(v) => v.as_bool().unwrap_or_else(|| {
+            add_error(
+                errors,
+                format!("/settings/{key}"),
+                "invalidType",
+                "Expected a boolean.",
+                None,
+            );
+            false
+        }),
+    }
+}
+
+fn validate_document_metadata(
+    raw: Option<&Value>,
+    mode: ValidationMode,
+    errors: &mut Vec<ValidationIssue>,
+) -> Value {
+    let Some(raw_meta) = raw else {
+        return json!({});
+    };
+    let Some(meta) = raw_meta.as_object() else {
+        add_error(errors, "/settings/metadata", "invalidType", "metadata must be an object.", None);
+        return json!({});
+    };
+    reject_unknown_keys(meta, &["set"], "/settings/metadata", errors);
+    let Some(set_val) = meta.get("set").filter(|v| !v.is_null()) else {
+        return json!({});
+    };
+    let Some(set_obj) = set_val.as_object() else {
+        add_error(
+            errors,
+            "/settings/metadata/set",
+            "invalidType",
+            "metadata.set must be an object or null.",
+            None,
+        );
+        return json!({});
+    };
+    reject_unknown_keys(set_obj, DOCUMENT_METADATA_KEYS, "/settings/metadata/set", errors);
+    let mut set = Map::new();
+    let mut has_any = false;
+    for &key in DOCUMENT_METADATA_KEYS {
+        let Some(raw_value) = set_obj.get(key) else {
+            continue;
+        };
+        if raw_value.is_null() {
+            set.insert(key.to_string(), Value::Null);
+            continue;
+        }
+        let Some(s) = raw_value.as_str() else {
+            add_error(
+                errors,
+                format!("/settings/metadata/set/{key}"),
+                "invalidType",
+                "Expected a string or null.",
+                None,
+            );
+            continue;
+        };
+        let trimmed = s.trim();
+        if trimmed.is_empty() {
+            set.insert(key.to_string(), Value::Null);
+        } else {
+            set.insert(key.to_string(), Value::String(trimmed.to_string()));
+            has_any = true;
+        }
+    }
+    if has_any && mode == ValidationMode::Preset {
+        add_error(
+            errors,
+            "/settings/metadata/set",
+            "presetDisallowedField",
+            "Document metadata (metadata.set) is one-shot only (single file or batch) and cannot be saved in presets. Use --contract for one-shot compression or omit metadata.set.",
+            None,
+        );
+    }
+    if has_any {
+        json!({ "set": Value::Object(set) })
+    } else {
+        json!({})
+    }
+}
+
+fn validate_document_modify(
+    raw: Option<&Value>,
+    mode: ValidationMode,
+    errors: &mut Vec<ValidationIssue>,
+) -> Value {
+    let Some(raw_modify) = raw.filter(|v| !v.is_null()) else {
+        return json!({});
+    };
+    let Some(obj) = raw_modify.as_object() else {
+        add_error(
+            errors,
+            "/settings/modify",
+            "invalidType",
+            "modify must be an object or null.",
+            None,
+        );
+        return json!({});
+    };
+    reject_unknown_keys(obj, &["pages", "rotate", "split"], "/settings/modify", errors);
+
+    let mut out = Map::new();
+    let mut has_any = false;
+
+    if let Some(pages_val) = obj.get("pages").filter(|v| !v.is_null()) {
+        match pages_val.as_array() {
+            Some(list) if !list.is_empty() => {
+                let mut seen = HashSet::new();
+                let mut pages = Vec::with_capacity(list.len());
+                for (i, item) in list.iter().enumerate() {
+                    let Some(n) = item.as_u64().filter(|n| *n >= 1 && *n <= u32::MAX as u64) else {
+                        add_error(
+                            errors,
+                            format!("/settings/modify/pages/{i}"),
+                            "invalidValue",
+                            "Page numbers are whole numbers, 1 or higher.",
+                            None,
+                        );
+                        continue;
+                    };
+                    let n = n as u32;
+                    if !seen.insert(n) {
+                        add_error(
+                            errors,
+                            format!("/settings/modify/pages/{i}"),
+                            "duplicatePage",
+                            format!("Page {n} is listed more than once."),
+                            None,
+                        );
+                        continue;
+                    }
+                    pages.push(json!(n));
+                }
+                if !pages.is_empty() {
+                    has_any = true;
+                }
+                out.insert(String::from("pages"), Value::Array(pages));
+            }
+            Some(_) => add_error(
+                errors,
+                "/settings/modify/pages",
+                "invalidValue",
+                "pages must list at least one page.",
+                None,
+            ),
+            None => add_error(
+                errors,
+                "/settings/modify/pages",
+                "invalidType",
+                "pages must be an array of page numbers.",
+                None,
+            ),
+        }
+    }
+
+    if let Some(rotate_val) = obj.get("rotate").filter(|v| !v.is_null()) {
+        match rotate_val.as_object() {
+            Some(map) => {
+                let mut rotate = Map::new();
+                for (key, value) in map {
+                    let page = key.trim().parse::<u32>().ok().filter(|p| *p >= 1);
+                    let Some(page) = page else {
+                        add_error(
+                            errors,
+                            format!("/settings/modify/rotate/{key}"),
+                            "invalidKey",
+                            "Rotation keys are page numbers, 1 or higher.",
+                            None,
+                        );
+                        continue;
+                    };
+                    let deg = value.as_i64().filter(|d| matches!(d, 90 | 180 | 270));
+                    let Some(deg) = deg else {
+                        add_error(
+                            errors,
+                            format!("/settings/modify/rotate/{key}"),
+                            "invalidValue",
+                            "Rotation is 90, 180 or 270 degrees clockwise.",
+                            allowed_strs(&["90", "180", "270"]),
+                        );
+                        continue;
+                    };
+                    rotate.insert(page.to_string(), json!(deg));
+                }
+                if !rotate.is_empty() {
+                    has_any = true;
+                }
+                out.insert(String::from("rotate"), Value::Object(rotate));
+            }
+            None => add_error(
+                errors,
+                "/settings/modify/rotate",
+                "invalidType",
+                "rotate must be an object keyed by page number.",
+                None,
+            ),
+        }
+    }
+
+    if let Some(split_val) = obj.get("split") {
+        match split_val.as_bool() {
+            Some(split) => {
+                if split {
+                    has_any = true;
+                }
+                out.insert(String::from("split"), json!(split));
+            }
+            None => add_error(
+                errors,
+                "/settings/modify/split",
+                "invalidType",
+                "Expected a boolean.",
+                None,
+            ),
+        }
+    }
+
+    // `split` with images is accepted and has no effect: image export is one file per page
+    if has_any && mode == ValidationMode::Preset {
+        add_error(
+            errors,
+            "/settings/modify",
+            "presetDisallowedField",
+            "Page changes (modify) are one-shot only, for one PDF, and cannot be saved in presets.",
+            None,
+        );
+    }
+
+    if has_any {
+        Value::Object(out)
+    } else {
+        json!({})
+    }
+}
+
 fn validate_document_settings(
     raw_settings: Option<&Value>,
+    mode: ValidationMode,
     errors: &mut Vec<ValidationIssue>,
 ) -> Value {
     let defaults = default_document_contract()["settings"].clone();
@@ -1785,7 +2270,18 @@ fn validate_document_settings(
     };
     reject_unknown_keys(
         raw,
-        &["format", "compression", "stripMetadata", "document"],
+        &[
+            "format",
+            "compression",
+            "stripMetadata",
+            "grayscale",
+            "stripAnnotations",
+            "stripBookmarks",
+            "stripThumbnails",
+            "document",
+            "metadata",
+            "modify",
+        ],
         "/settings",
         errors,
     );
@@ -1950,11 +2446,36 @@ fn validate_document_settings(
         }
     }
 
+    let grayscale = read_document_flag(raw, "grayscale", errors);
+    let strip_annotations = read_document_flag(raw, "stripAnnotations", errors);
+    let strip_bookmarks = read_document_flag(raw, "stripBookmarks", errors);
+    let strip_thumbnails = read_document_flag(raw, "stripThumbnails", errors);
+    let metadata = validate_document_metadata(raw.get("metadata"), mode, errors);
+    let modify = validate_document_modify(raw.get("modify"), mode, errors);
+
+    if format.as_str().is_some_and(is_document_image_format)
+        && compression["mode"] == json!("targetSize")
+    {
+        add_error(
+            errors,
+            "/settings/compression/mode",
+            "invalidValue",
+            "Target size is not supported when pages are saved as images.",
+            None,
+        );
+    }
+
     json!({
         "format": format,
         "compression": compression,
         "stripMetadata": strip_metadata,
+        "grayscale": grayscale,
+        "stripAnnotations": strip_annotations,
+        "stripBookmarks": strip_bookmarks,
+        "stripThumbnails": strip_thumbnails,
         "document": document,
+        "metadata": metadata,
+        "modify": modify,
     })
 }
 
@@ -2070,9 +2591,9 @@ pub fn validate_and_normalize_contract(
     let output = validate_output(obj.get("output"), "/output", &mut errors, &mut warnings);
     let mt = media_type.unwrap_or("video");
     let settings = match mt {
-        "image" => validate_image_settings(obj.get("settings"), &mut errors, &mut warnings),
+        "image" => validate_image_settings(obj.get("settings"), mode, &mut errors, &mut warnings),
         "audio" => validate_audio_only_settings(obj.get("settings"), mode, &mut errors, &mut warnings),
-        "document" => validate_document_settings(obj.get("settings"), &mut errors),
+        "document" => validate_document_settings(obj.get("settings"), mode, &mut errors),
         _ => validate_video_settings(obj.get("settings"), mode, &mut errors, &mut warnings),
     };
 

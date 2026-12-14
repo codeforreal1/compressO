@@ -519,9 +519,12 @@
     "revert": "Вернуться к пресету",
     "output": {
       "location": "Место сохранения",
-      "followStandard": "Как в стандартном пресете"
+      "followStandard": "Как в стандартном пресете",
+      "templatePlaceholder": "Inherit global template",
+      "template": "File name"
     },
-    "newFromContract": "Создать из контракта"
+    "newFromContract": "Создать из контракта",
+    "duplicateName": "A preset with this name already exists."
   },
   "dropZone": {
     "unsupportedType": "Этот тип файлов не поддерживается.",
@@ -1315,7 +1318,8 @@
       "rangePlaceholder": "напр. 1-5, 8, 12-20",
       "rangeHint": "Введите номера страниц или диапазоны через запятую (напр. 1-5, 8, 12-20). Нажмите Enter для применения.",
       "splitPages": "Разделить на отдельные PDF",
-      "splitDisabledByMerge": "Объединить PDF включено, поэтому этот PDF объединяется целиком. Разделение отключено."
+      "splitDisabledByMerge": "Объединить PDF включено, поэтому этот PDF объединяется целиком. Разделение отключено.",
+      "modified": "Page selection modified"
     },
     "mergePdfs": {
       "label": "Объединить PDF"
@@ -1325,7 +1329,11 @@
     "pages": "Страницы",
     "pageSize": "Размер страницы",
     "embeddedImages": "Встроенные изображения",
-    "pdfVersion": "Версия PDF"
+    "pdfVersion": "Версия PDF",
+    "pageCount_one": "{{count}} страница",
+    "pageCount_other": "{{count}} страниц",
+    "pageCount_few": "{{count}} страницы",
+    "pageCount_many": "{{count}} страниц"
   },
   "pdfViewer": {
     "previousPage": "Предыдущая страница",

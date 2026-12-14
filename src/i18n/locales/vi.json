@@ -515,9 +515,12 @@
     "revert": "Khôi phục cài đặt sẵn",
     "output": {
       "location": "Vị trí lưu",
-      "followStandard": "Giống cài đặt sẵn Tiêu chuẩn"
+      "followStandard": "Giống cài đặt sẵn Tiêu chuẩn",
+      "templatePlaceholder": "Inherit global template",
+      "template": "File name"
     },
-    "newFromContract": "Mới từ hợp đồng"
+    "newFromContract": "Mới từ hợp đồng",
+    "duplicateName": "A preset with this name already exists."
   },
   "dropZone": {
     "unsupportedType": "Loại tệp này không được hỗ trợ.",
@@ -1277,7 +1280,8 @@
       "rangePlaceholder": "vd. 1-5, 8, 12-20",
       "rangeHint": "Nhập số trang hoặc phạm vi cách nhau bằng dấu phẩy (vd. 1-5, 8, 12-20). Nhấn Enter để áp dụng.",
       "splitPages": "Tách thành các PDF riêng",
-      "splitDisabledByMerge": "Gộp các PDF đang bật, nên PDF này được gộp nguyên vẹn. Tách bị tắt."
+      "splitDisabledByMerge": "Gộp các PDF đang bật, nên PDF này được gộp nguyên vẹn. Tách bị tắt.",
+      "modified": "Page selection modified"
     },
     "mergePdfs": {
       "label": "Gộp các PDF"
@@ -1287,7 +1291,9 @@
     "pages": "Trang",
     "pageSize": "Kích thước trang",
     "embeddedImages": "Hình ảnh nhúng",
-    "pdfVersion": "Phiên bản PDF"
+    "pdfVersion": "Phiên bản PDF",
+    "pageCount_one": "{{count}} trang",
+    "pageCount_other": "{{count}} trang"
   },
   "pdfViewer": {
     "previousPage": "Trang trước",

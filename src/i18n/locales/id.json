@@ -515,9 +515,12 @@
     "revert": "Kembalikan ke preset",
     "output": {
       "location": "Lokasi penyimpanan",
-      "followStandard": "Sama dengan preset Standar"
+      "followStandard": "Sama dengan preset Standar",
+      "templatePlaceholder": "Inherit global template",
+      "template": "File name"
     },
-    "newFromContract": "Baru dari kontrak"
+    "newFromContract": "Baru dari kontrak",
+    "duplicateName": "A preset with this name already exists."
   },
   "dropZone": {
     "unsupportedType": "Jenis file ini tidak didukung.",
@@ -1277,7 +1280,8 @@
       "rangePlaceholder": "mis. 1-5, 8, 12-20",
       "rangeHint": "Masukkan nomor atau rentang halaman yang dipisahkan koma (mis. 1-5, 8, 12-20). Tekan Enter untuk menerapkan.",
       "splitPages": "Pisahkan ke PDF Terpisah",
-      "splitDisabledByMerge": "Gabungkan PDF aktif, jadi PDF ini digabung utuh. Pemisahan dinonaktifkan."
+      "splitDisabledByMerge": "Gabungkan PDF aktif, jadi PDF ini digabung utuh. Pemisahan dinonaktifkan.",
+      "modified": "Page selection modified"
     },
     "mergePdfs": {
       "label": "Gabungkan PDF"
@@ -1287,7 +1291,9 @@
     "pages": "Halaman",
     "pageSize": "Ukuran Halaman",
     "embeddedImages": "Gambar Tersemat",
-    "pdfVersion": "Versi PDF"
+    "pdfVersion": "Versi PDF",
+    "pageCount_one": "{{count}} halaman",
+    "pageCount_other": "{{count}} halaman"
   },
   "pdfViewer": {
     "previousPage": "Halaman sebelumnya",

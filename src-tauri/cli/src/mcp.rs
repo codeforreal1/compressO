@@ -18,13 +18,14 @@ use crate::watched_folders::PresetChanges;
 /// The protocol versions this server speaks, the latest last
 const PROTOCOL_VERSIONS: [&str; 3] = ["2024-11-05", "2025-03-26", "2025-06-18"];
 
-const INSTRUCTIONS: &str = "Compresses videos, images and audio files with CompressO's presets or one-shot \
-CompressO JSON contracts on this computer, as if they were dropped on the app. Use \
-get_contract_schema (for video, image or audio) to inspect every supported setting, limits, and \
-one-shot-only fields (metadata.set, video.thumbnail, video.watermark, subtitles), get_capabilities to inspect \
-available CPU threads and hardware encoders, and inspect_media to probe files before compressing. \
-You can create_preset, update_preset, delete_preset, set_default_preset, or pass videoContract / \
-imageContract / audioContract directly to compress for one-shot compression (single file or batch). \
+const INSTRUCTIONS: &str = "Compresses videos, images, audio and documents (PDF, DOCX, PPTX, XLSX) \
+with CompressO's presets or one-shot CompressO JSON contracts on this computer, as if they were \
+dropped on the app. Use get_contract_schema (for video, image, audio or document) to inspect every \
+supported setting, limits, and one-shot-only fields (metadata.set, video.thumbnail, video.watermark, \
+subtitles, document.modify), get_capabilities to inspect available CPU threads and hardware encoders, \
+and inspect_media to probe files before compressing. You can create_preset, update_preset, \
+delete_preset, set_default_preset, or pass videoContract / imageContract / audioContract / \
+documentContract directly to compress for one-shot compression (single file or batch). \
 Outputs follow the user's CompressO settings (save location, file name template, skipping larger \
 outputs, replacing original files) unless overridden. Watched folders can also be listed and \
 managed: new media in them is compressed with the folder's presets while CompressO runs.";
@@ -54,7 +55,7 @@ fn tools() -> Value {
         {
             "name": "compress",
             "title": "Compress media",
-            "description": "Compresses videos, images and audio files (and the media in folders, read as when dropped on the app) with CompressO's presets, and saves them as the presets do: next to the originals, or in the presets' folders, unless output is given. Waits until done and returns each file's result (saved path, sizes, or why it was not saved). Settings left out follow the user's CompressO settings, including replacing original files when that setting is on.",
+            "description": "Compresses videos, images, audio and documents (PDF, DOCX, PPTX, XLSX) (and the media in folders, read as when dropped on the app) with CompressO's presets, and saves them as the presets do: next to the originals, or in the presets' folders, unless output is given. Waits until done and returns each file's result (saved path, sizes, or why it was not saved). Settings left out follow the user's CompressO settings, including replacing original files when that setting is on.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -101,7 +102,7 @@ fn tools() -> Value {
         {
             "name": "get_contract_schema",
             "title": "Get CompressO JSON contract schema",
-            "description": "Returns the JSON Schema (Draft 2020-12) and capabilities for a CompressO JSON contract (video, image, or audio), including allowed formats, codecs, value ranges, and x-compresso-scope=\"oneShot\" annotations.",
+            "description": "Returns the JSON Schema (Draft 2020-12) and capabilities for a CompressO JSON contract (video, image, audio, or document), including allowed formats, codecs, value ranges, and x-compresso-scope=\"oneShot\" annotations.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -118,7 +119,7 @@ fn tools() -> Value {
                 "type": "object",
                 "properties": {
                     "contract": { "type": "object", "description": "CompressO JSON contract (partial or full)" },
-                    "mode": { "type": "string", "enum": ["oneShot", "preset"], "description": "Validation mode: oneShot (default) allows metadata.set, video.thumbnail, video.watermark, and subtitles; preset rejects them." },
+                    "mode": { "type": "string", "enum": ["oneShot", "preset"], "description": "Validation mode: oneShot (default) allows metadata.set, video.thumbnail, video.watermark, subtitles, and document.modify; preset rejects them." },
                     "requireName": switch("Require a non-empty preset name (not Standard)"),
                 },
                 "required": ["contract"],
@@ -146,7 +147,7 @@ fn tools() -> Value {
                 "properties": {
                     "contract": {
                         "type": "object",
-                        "description": "CompressO JSON contract with version=1, mediaType (video|image|audio), name, settings, and optional output. Call get_contract_schema for the full schema.",
+                        "description": "CompressO JSON contract with version=1, mediaType (video|image|audio|document), name, settings, and optional output. Call get_contract_schema for the full schema.",
                     },
                     "onConflict": { "type": "string", "enum": ["error", "rename", "replace"], "description": "What to do if a preset of that mediaType with the same name exists (default: error)" },
                 },
@@ -199,7 +200,7 @@ fn tools() -> Value {
         {
             "name": "list_watched_folders",
             "title": "List watched folders",
-            "description": "Lists the folders whose new media CompressO compresses automatically (Settings > Watch Folder), with the presets used for videos, images and audio. Shows whether each folder is enabled and actually watched. Folders are watched while CompressO runs.",
+            "description": "Lists the folders whose new media CompressO compresses automatically (Settings > Watch Folder), with the presets used for videos, images, audio, and documents. Shows whether each folder is enabled and actually watched. Folders are watched while CompressO runs.",
             "inputSchema": {
                 "type": "object",
                 "properties": {},

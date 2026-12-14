@@ -370,6 +370,7 @@ impl WatermarkTarget {
                 Some(WatermarkTarget::Video)
             }
             crate::core::probe::MediaKind::Image => Some(WatermarkTarget::Image),
+            crate::core::probe::MediaKind::Document => None,
         }
     }
 }

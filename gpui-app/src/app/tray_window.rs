@@ -36,8 +36,8 @@ use crate::i18n::{t_fmt, t_or};
 use crate::ui::motion::{anim, FAST_MS};
 use crate::ui::tokens::{rgba, ThemeTokens, UiAccent, ZINC_900};
 use crate::ui::{
-    CompressoIcon, CompressoIconName, DashedBorder, Image, InfoTooltip, Progress, ProgressSize,
-    Switch, Tooltip, TooltipPlacement,
+    CircularProgress, CircularProgressSize, CompressoIcon, CompressoIconName, DashedBorder, Image,
+    InfoTooltip, Progress, ProgressColor, ProgressSize, Switch, Tooltip, TooltipPlacement,
 };
 
 pub const TRAY_POPOVER_W: f32 = 336.0;
@@ -733,6 +733,46 @@ struct TrayStateSnapshot {
     can_auto_compress: bool,
     watch_clipboard: bool,
     main_busy: bool,
+    /// Main-window progress in tenths of a percent (0..=1000).
+    main_progress: u16,
+}
+
+/// Reads the main window's own compression state: busy + progress percent.
+/// Deliberately only looks at the main `CompressoApp` so CLI, watched folder
+/// and drop-queue compressions (which run through `queue_runner`) never show
+/// the tray logo ring.
+fn main_window_status(
+    main_app_slot: &Arc<Mutex<Option<gpui_kit::Entity<super::CompressoApp>>>>,
+    cx: &gpui_kit::App,
+) -> (bool, u16) {
+    let Some(ent) = main_app_slot.lock().ok().and_then(|g| g.clone()) else {
+        return (false, 0);
+    };
+    let app = ent.read(cx);
+    if !app.is_compressing {
+        return (false, 0);
+    }
+    let pct = if app.media.len() > 1
+        && app.batch.selected_media_index.is_none()
+        && !app.batch.items.is_empty()
+    {
+        let total = app.media.len().max(1) as f32;
+        let sum: f32 = app
+            .media
+            .iter()
+            .map(|m| {
+                app.batch
+                    .items
+                    .get(&m.id)
+                    .map(|it| if it.is_completed { 100.0 } else { it.progress })
+                    .unwrap_or(0.0)
+            })
+            .sum();
+        sum / total
+    } else {
+        app.display_progress * 100.0
+    };
+    (true, (pct.clamp(0.0, 100.0) * 10.0).round() as u16)
 }
 
 fn capture_snapshot(
@@ -745,12 +785,7 @@ fn capture_snapshot(
     let is_paused = drop_queue::is_drop_queue_paused();
     let domain = crate::core::settings::get(&host);
     let can_auto = can_auto_compress_from_core();
-    let main_busy = main_app_slot
-        .lock()
-        .ok()
-        .and_then(|g| g.clone())
-        .map(|ent| ent.read(cx).is_compressing)
-        .unwrap_or(false);
+    let (main_busy, main_progress) = main_window_status(main_app_slot, cx);
 
     let queue_sig = items
         .iter()
@@ -781,6 +816,7 @@ fn capture_snapshot(
         can_auto_compress: can_auto,
         watch_clipboard: domain.watch_clipboard,
         main_busy,
+        main_progress,
     };
     (snap, items)
 }
@@ -802,6 +838,8 @@ struct TrayPopoverView {
     can_auto_compress: bool,
     watch_clipboard: bool,
     main_busy: bool,
+    /// Main-window compression progress percent (0..=100).
+    main_progress: f32,
     current_height: f32,
     _poll_task: gpui_kit::Task<()>,
 }
@@ -873,6 +911,7 @@ impl TrayPopoverView {
                             view.can_auto_compress = next_snap.can_auto_compress;
                             view.watch_clipboard = next_snap.watch_clipboard;
                             view.main_busy = next_snap.main_busy;
+                            view.main_progress = next_snap.main_progress as f32 / 10.0;
                             let height_changed = (view.current_height - target_h).abs() > 0.5;
                             if height_changed {
                                 view.current_height = target_h;
@@ -892,16 +931,19 @@ impl TrayPopoverView {
             }
         });
 
-        let (staged_files, is_paused, auto_compress, can_auto_compress, watch_clipboard, main_busy) = {
+        let (
+            staged_files,
+            is_paused,
+            auto_compress,
+            can_auto_compress,
+            watch_clipboard,
+            main_busy,
+            main_progress,
+        ) = {
             let host = AppHandle::default();
             let domain = crate::core::settings::get(&host);
             let can_auto = can_auto_compress_from_core();
-            let main_busy = main_app_slot
-                .lock()
-                .ok()
-                .and_then(|g| g.clone())
-                .map(|ent| ent.read(cx).is_compressing)
-                .unwrap_or(false);
+            let (main_busy, main_progress_tenths) = main_window_status(&main_app_slot, cx);
             (
                 get_staged_files(),
                 drop_queue::is_drop_queue_paused(),
@@ -909,6 +951,7 @@ impl TrayPopoverView {
                 can_auto,
                 domain.watch_clipboard,
                 main_busy,
+                main_progress_tenths as f32 / 10.0,
             )
         };
 
@@ -925,6 +968,7 @@ impl TrayPopoverView {
             can_auto_compress,
             watch_clipboard,
             main_busy,
+            main_progress,
             current_height: initial_height,
             _poll_task: poll_task,
         }
@@ -949,6 +993,7 @@ impl TrayPopoverView {
         self.can_auto_compress = snap.can_auto_compress;
         self.watch_clipboard = snap.watch_clipboard;
         self.main_busy = snap.main_busy;
+        self.main_progress = snap.main_progress as f32 / 10.0;
 
         let is_auto = self.auto_compress && self.can_auto_compress;
         #[cfg(target_os = "macos")]
@@ -2226,9 +2271,14 @@ impl Render for TrayPopoverView {
                         Tooltip::new(
                             "tray-open-app-tip",
                             if self.main_busy {
-                                t_or("dropZone.openAppBusy", "Open App (Compressing…)")
+                                let progress = format!("{}", self.main_progress.round() as i32);
+                                t_fmt(
+                                    "dropZone.openAppCompressing",
+                                    "Open App, compressing {{progress}}%",
+                                    &[("progress", &progress)],
+                                )
                             } else {
-                                t_or("dropZone.openApp", "Open App")
+                                t_or("dropZone.openApp", "Open App").to_string()
                             },
                             div()
                                 .id("tray-open-app-btn")
@@ -2236,14 +2286,28 @@ impl Render for TrayPopoverView {
                                 .w(px(24.0))
                                 .h(px(24.0))
                                 .rounded_full()
-                                .when(self.main_busy, |d| {
-                                    d.border_1().border_color(primary)
-                                })
                                 .flex()
                                 .items_center()
                                 .justify_center()
                                 .cursor_pointer()
                                 .hover(move |s| s.bg(btn_hover_bg))
+                                .when(self.main_busy, |d| {
+                                    d.child(
+                                        div()
+                                            .absolute()
+                                            .inset_0()
+                                            .flex()
+                                            .items_center()
+                                            .justify_center()
+                                            .child(
+                                                CircularProgress::new("tray-main-progress")
+                                                    .value(self.main_progress.clamp(0.0, 100.0))
+                                                    .size(CircularProgressSize::Xs)
+                                                    .stroke_width(2.0)
+                                                    .color(ProgressColor::Primary),
+                                            ),
+                                    )
+                                })
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _ev, window, cx| {

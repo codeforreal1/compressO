@@ -414,7 +414,7 @@ Source: `src/routes/(root)/ui/PreviewBatchMedia.tsx`, `MediaConfig.tsx`,
 - [x] Audio files: single-media screen parity (see Audio above);
       audio-only batch cards + lanes land with mixed batches (S6).
 - [x] Image batch cards use the S2 grid (landed with mixed batches S6).
-- [ ] Documents: single + batch (backend lane exists; UI not started).
+- [~] Documents (PDF): backend (`document.rs`/`ooxml.rs`), fork of `gpui-pdf` with CompressO chrome, single PDF screen/settings/info/presets/page outputs, batch document settings/merge/filter/customize, queue/CLI/MCP inspect/render PDF/contract compression, and i18n keys are implemented. Live-smoked: single PDF viewer/zoom/page jump/rotations/page selection/shift-click/drag reorder, lossless/quality/target/DPI/grayscale/metadata/strip settings, standalone/split/image export outputs, output page grid + single-page preview, auto-save/save state, batch PDF merge + batch settings + mixed-batch Documents filter, CLI inspect/renderPdfPage/compress/one-shot document contracts. Remaining follow-ups: OOXML (DOCX/PPTX/XLSX) icon-only frontend UI deferred per plan; full batch save-all/reconfigure edge smoke and screen-reader/visual polish. Review round fixes (2026-12-14): header shows "N pages"; PDF scrollbar slim + viewer/page rounded corners (24/12); compact Tauri-style viewer pill with left/right chevrons and proper bounds; preset actions use the same spring width reveal as video/image (revert-only when only page/outside-preset changes; revert turns off page mode); clickable shared Slider marks (Low/Medium/High) in document/video/image; slide-down animation for Modify Pages; normal-weight compact page-selection toolbar + Reset all; right rotate icon asset; range hint as info-icon tooltip; shift-click hint; Save Document Preset modal title/placeholder/hint/locations localized like Tauri. Second review round: split-page single preview uses single-file header styling (plain filename, #1, size, folder→copy icons on the left, no redundant PDF ext, compact Close); page-output grid reuses the batch auto-fit grid and drops duplicate header/footer summary; PDF compression now shows the shared video progress overlay (indeterminate spinner → animated liquid-fill %, shared `compression_progress` component). Tray header: main-window processing replaces the static busy border around the CompressO logo with a small circular progress ring (indeterminate until % arrives, then determinate arc; tooltip shows the exact %); only tracks the main `CompressoApp`, not CLI/watched-folder/drop-queue work. PDF viewer now keeps rendered page bitmaps cached in memory while the PDF stays open (512 MiB LRU budget, viewport pages never evicted), instead of dropping every off-window page; `release()` clears the cache when the PDF closes.
 - [x] PreviewClips polish: read-only clip player with header, per-clip
       save/retry in manual save (see Clips above). Video compare slider
       intentionally skipped (image-only; user decision 2026-12-13).
@@ -536,8 +536,9 @@ Source: `src/routes/(root)/ui/PreviewBatchMedia.tsx`, `MediaConfig.tsx`,
   back to `cx.prompt_for_paths` with post-pick extension validation
   (kept as a safety net everywhere).
 - **Align with `origin/5.0.0` — DONE**: merged into `gpui-migration` via
-  `5fad397` (`0` unmerged commits in `HEAD..origin/5.0.0`). Documents UI
-  remains the deferred item (backend lane exists).
+  `5fad397` (`0` unmerged commits in `HEAD..origin/5.0.0`). PDF documents
+  UI is now implemented (see Done); OOXML frontend UI remains deferred per
+  `docs/gpui-migration/DOCUMENTS.md`.
 - **Mute disabling audio settings — DONE**: when Volume is 0% (and the
   output isn't an audio extraction / media isn't an audio file), the
   Codec / Channels / Bitrate / Tracks inputs are disabled in GPUI too

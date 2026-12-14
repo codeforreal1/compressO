@@ -94,6 +94,7 @@ pub struct Button {
     custom_bg: Option<Hsla>,
     custom_hover_bg: Option<Hsla>,
     min_w_override: Option<f32>,
+    height_override: Option<f32>,
     custom_text_color: Option<Hsla>,
     font_weight_override: Option<FontWeight>,
     force_hover: bool,
@@ -123,6 +124,7 @@ impl Button {
             custom_bg: None,
             custom_hover_bg: None,
             min_w_override: None,
+            height_override: None,
             custom_text_color: None,
             font_weight_override: None,
             force_hover: false,
@@ -259,6 +261,12 @@ impl Button {
     /// for content-sized chip buttons).
     pub fn min_w(mut self, w: f32) -> Self {
         self.min_w_override = Some(w);
+        self
+    }
+
+    /// Override the size-derived height (e.g. Tauri's `h-6` compact flat buttons).
+    pub fn height_px(mut self, h: f32) -> Self {
+        self.height_override = Some(h);
         self
     }
 
@@ -495,11 +503,12 @@ impl RenderOnce for Button {
             (st.prev_variant, st.prev_color, st.gen)
         });
 
-        let (height, pad_x, min_w, font_size) = match self.size {
+        let (size_height, pad_x, min_w, font_size) = match self.size {
             ButtonSize::Xs => (26.0, 8.0, 26.0, 11.5),
             ButtonSize::Sm => (32.0, 12.0, 64.0, 12.0),
             ButtonSize::Md => (40.0, 16.0, 80.0, 14.0),
         };
+        let height = self.height_override.unwrap_or(size_height);
         let radius = self.radius.to_px();
         let min_w = self.min_w_override.unwrap_or(min_w);
         let interactive = !self.disabled && !self.loading;

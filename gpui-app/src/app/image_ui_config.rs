@@ -885,6 +885,7 @@ mod tests {
             path: PathBuf::from(format!("/tmp/test.{ext}")),
             file_name: format!("test.{ext}"),
             extension: ext.to_string(),
+            mime_type: String::new(),
             relative_dir: None,
             kind: MediaKind::Image,
             size_bytes: 3_400_000,
@@ -898,6 +899,7 @@ mod tests {
             thumbnail_path: None,
             dynamic_range_info: None,
             audio_tracks: Vec::new(),
+            document_info: None,
         }
     }
 

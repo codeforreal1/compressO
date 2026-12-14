@@ -10,6 +10,7 @@ pub mod card;
 pub mod checkbox;
 pub mod code;
 pub mod color_picker;
+pub mod compression_progress;
 pub mod dashed_border;
 pub mod divider;
 pub mod dropdown;
@@ -55,6 +56,8 @@ pub use checkbox::Checkbox;
 pub use code::{Code, CodeColor};
 #[allow(unused_imports)]
 pub use color_picker::ColorPicker;
+#[allow(unused_imports)]
+pub use compression_progress::compression_progress_overlay;
 #[allow(unused_imports)]
 pub use dashed_border::DashedBorder;
 #[allow(unused_imports)]

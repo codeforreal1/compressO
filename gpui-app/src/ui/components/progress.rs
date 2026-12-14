@@ -210,6 +210,8 @@ impl RenderOnce for Progress {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum CircularProgressSize {
+    /// 24px ring (e.g. around the tray's CompressO logo).
+    Xs,
     Sm,
     #[default]
     Md,
@@ -220,6 +222,7 @@ pub enum CircularProgressSize {
 impl CircularProgressSize {
     fn diameter_px(self) -> f32 {
         match self {
+            Self::Xs => 24.0,
             Self::Sm => 32.0,
             Self::Md => 40.0,
             Self::Lg => 48.0,
@@ -229,6 +232,7 @@ impl CircularProgressSize {
 
     fn font_px(self) -> f32 {
         match self {
+            Self::Xs => 8.0,
             Self::Sm => 9.0,
             Self::Md => 10.0,
             Self::Lg => 11.0,

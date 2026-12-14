@@ -88,11 +88,22 @@ async fn inspect_single_file(app_handle: &AppHandle, path: &str, media_type: &st
         });
     }
     if media_type == "document" {
+        let is_office = Path::new(path)
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(crate::core::ooxml::is_ooxml_extension);
+        let basic = if is_office {
+            crate::core::ooxml::inspect_ooxml(Path::new(path), None)
+                .ok()
+                .map(|(info, _)| info)
+        } else {
+            crate::core::document::inspect_pdf(Path::new(path)).ok()
+        };
         return json!({
             "path": path,
             "mediaType": media_type,
             "metadata": metadata,
-            "basicInfo": Value::Null,
+            "basicInfo": basic,
         });
     }
 
@@ -204,16 +215,48 @@ pub async fn clear_cache(
 /// existing hayro thumbnail renderer (`core::document`); overwrites
 /// one fixed preview file (spike scope). Read-only w.r.t. the input.
 pub fn render_pdf_page(
-    _app_handle: &AppHandle,
-    _path: &str,
-    _max_long_side: Option<u32>,
-    _page: Option<u32>,
+    app_handle: &AppHandle,
+    path: &str,
+    max_long_side: Option<u32>,
+    page: Option<u32>,
 ) -> Value {
-    json!({
-        "type": "error",
-        "code": "renderFailed",
-        "message": "PDF rendering is deferred in GPUI migration",
-    })
+    let max = max_long_side.unwrap_or(720).max(64);
+    let out_name = match page {
+        Some(p) if p > 0 => format!("gpui-hayro-preview-p{p}.png"),
+        _ => "gpui-hayro-preview.png".to_string(),
+    };
+    let out = match crate::core::host::app_cache_dir(app_handle) {
+        Some(dir) => dir.join(out_name),
+        None => {
+            return json!({
+                "type": "error",
+                "code": "renderFailed",
+                "message": "app cache dir unavailable",
+            });
+        }
+    };
+    let rendered = match page {
+        Some(p) => crate::core::document::render_pdf_page_at(Path::new(path), p, &out, max),
+        None => crate::core::document::render_pdf_thumbnail(Path::new(path), &out, max),
+    };
+    match rendered {
+        Ok(Some((width, height))) => json!({
+            "type": "pdfPage",
+            "path": out.to_string_lossy(),
+            "width": width,
+            "height": height,
+        }),
+        Ok(None) => json!({
+            "type": "error",
+            "code": "renderFailed",
+            "message": "no renderable first page (not a PDF or empty)",
+        }),
+        Err(e) => json!({
+            "type": "error",
+            "code": "renderFailed",
+            "message": e,
+        }),
+    }
 }
 
 pub fn history_list(app_handle: &AppHandle, limit: Option<usize>, source: &str) -> Value {

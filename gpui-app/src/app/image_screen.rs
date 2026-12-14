@@ -421,13 +421,10 @@ impl CompressoApp {
                 }
             }
         }
-        let source_dims = self
-            .media
-            .first()
-            .and_then(|m| match (m.width, m.height) {
-                (Some(w), Some(h)) if w > 0 && h > 0 => Some((w, h)),
-                _ => None,
-            });
+        let source_dims = match (media.width, media.height) {
+            (Some(w), Some(h)) if w > 0 && h > 0 => Some((w, h)),
+            _ => None,
+        };
         let presets_store = self.settings_state.read(cx).presets_store.clone();
         let default_id = presets_store.default_preset_ids.get("image").to_string();
         if default_id != "standard" {
@@ -647,7 +644,13 @@ impl CompressoApp {
             _ => None,
         };
         if needs_capped_preview(&media.extension, dims, media.size_bytes) {
-            self.image_preview_path.clone()
+            // Use the cached capped preview when it exists; while it is being
+            // prepared (or if it failed), fall back to the source file rather
+            // than returning None and rendering a blank compare side.
+            self.image_preview_path
+                .clone()
+                .filter(|p| p.is_file())
+                .or_else(|| Some(media.path.clone()))
         } else {
             self.image_preview_path
                 .clone()
@@ -1120,6 +1123,7 @@ impl CompressoApp {
                                         extension: out_ext.clone(),
                                         saved_path: None,
                                         clips: Vec::new(),
+                                        page_outputs: Vec::new(),
                                         target_size_not_reached: missed_ts,
                                         output_options: Vec::new(),
                                         target_size_bytes: None,
@@ -1762,7 +1766,10 @@ impl CompressoApp {
         });
         let shown_path: Option<PathBuf> = if let Some(ref op) = output_path {
             if out_needs_capped {
-                self.image_output_preview_path.clone()
+                self.image_output_preview_path
+                    .clone()
+                    .filter(|p| p.is_file())
+                    .or_else(|| Some(op.clone()))
             } else {
                 Some(op.clone())
             }
@@ -2236,50 +2243,6 @@ impl CompressoApp {
             preview_box
         };
 
-        let can_zoom = !self.is_compressing
-            && !self.transform_edit_mode
-            && !self.watermark_edit_mode
-            && !self.image_preview_loading
-            && !self.image_output_preview_loading;
-        let preview_box: AnyElement = if can_zoom {
-            div()
-                .relative()
-                .child(preview_box)
-                .child(
-                    div()
-                        .id("img-zoom-btn")
-                        .absolute()
-                        .bottom(px(10.0))
-                        .right(px(10.0))
-                        .w(px(30.0))
-                        .h(px(30.0))
-                        .rounded(px(8.0))
-                        .bg(rgba(0, 0, 0, 0.55))
-                        .border_1()
-                        .border_color(rgba(255, 255, 255, 0.14))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .cursor_pointer()
-                        .hover(|s| s.bg(rgba(0, 0, 0, 0.78)))
-                        .child(
-                            CompressoIcon::new(CompressoIconName::Expand)
-                                .size(14.0)
-                                .color(rgb(255, 255, 255)),
-                        )
-                        .on_mouse_down(MouseButton::Left, |_ev, _w, cx| {
-                            cx.stop_propagation();
-                        })
-                        .on_click(cx.listener(|this, _ev, _w, cx| {
-                            this.image_zoom_open = true;
-                            cx.notify();
-                        })),
-                )
-                .into_any_element()
-        } else {
-            preview_box
-        };
-
         let mut preview_col = div()
             .relative()
             .flex_1()
@@ -2741,89 +2704,6 @@ impl CompressoApp {
             layout = layout
                 .child(self.render_image_preset_save_modal(tokens, app.clone(), window, cx));
         }
-        if Modal::should_mount("img-zoom-lightbox", self.image_zoom_open, window, cx) {
-            let vp = window.viewport_size();
-            let lb_max_w = (f32::from(vp.width) * 0.88).max(360.0);
-            let lb_max_h = (f32::from(vp.height) * 0.80).max(260.0);
-            let aspect = if box_h > 1.0 { box_w / box_h } else { 1.0 };
-            let (lb_w, lb_h) = if lb_max_w / aspect <= lb_max_h {
-                (lb_max_w, lb_max_w / aspect)
-            } else {
-                (lb_max_h * aspect, lb_max_h)
-            };
-            let zoom_src: Option<PathBuf> = if let Some(ref out) = self.compression_output {
-                self.image_output_preview_path
-                    .clone()
-                    .or_else(|| Some(out.temp_path.clone()))
-            } else {
-                self.image_preview_path
-                    .clone()
-                    .or_else(|| Some(media.path.clone()))
-            };
-            let app_close_lb = app.clone();
-            let app_close_btn = app.clone();
-            let zoom_body = div()
-                .relative()
-                .w(px(lb_w))
-                .h(px(lb_h))
-                .rounded(px(14.0))
-                .overflow_hidden()
-                .bg(rgb(12, 12, 14))
-                .flex()
-                .items_center()
-                .justify_center()
-                .when_some(zoom_src, |d, p| {
-                    d.child(
-                        Image::file(p)
-                            .w(lb_w)
-                            .h(lb_h)
-                            .object_fit(ImageFit::Contain)
-                            .radius(ImageRadius::None),
-                    )
-                })
-                .child(
-                    div()
-                        .id("img-zoom-close-btn")
-                        .absolute()
-                        .top(px(12.0))
-                        .right(px(12.0))
-                        .w(px(32.0))
-                        .h(px(32.0))
-                        .rounded_full()
-                        .bg(rgba(0, 0, 0, 0.65))
-                        .border_1()
-                        .border_color(rgba(255, 255, 255, 0.16))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .cursor_pointer()
-                        .hover(|s| s.bg(rgba(0, 0, 0, 0.85)))
-                        .child(
-                            CompressoIcon::new(CompressoIconName::Cross)
-                                .size(15.0)
-                                .color(rgb(255, 255, 255)),
-                        )
-                        .on_click(move |_ev, _w, cx| {
-                            app_close_btn.update(cx, |this, cx| {
-                                this.image_zoom_open = false;
-                                cx.notify();
-                            });
-                        }),
-                );
-            layout = layout.child(
-                Modal::new("img-zoom-lightbox", self.image_zoom_open)
-                    .max_width(lb_w)
-                    .raw_surface(true)
-                    .priority(30)
-                    .on_close(move |_w, cx| {
-                        app_close_lb.update(cx, |this, cx| {
-                            this.image_zoom_open = false;
-                            cx.notify();
-                        });
-                    })
-                    .child(zoom_body),
-            );
-        }
         layout.into_any_element()
     }
 
@@ -2928,6 +2808,11 @@ impl CompressoApp {
                     .max(100.0)
                     .step(1.0)
                     .ticks(false)
+                    .marks(vec![
+                        SliderMark::new(1.0, t_or("svg.levels.low", "Low")),
+                        SliderMark::new(50.0, t_or("svg.levels.medium", "Medium")),
+                        SliderMark::new(100.0, t_or("svg.levels.high", "High")),
+                    ])
                     .value((cfg.quality.max(1)) as f64)
                     .disabled(quality_disabled || effective_lossless)
                     .value_text(format!("{:.0}%", cfg.quality))
@@ -2945,18 +2830,6 @@ impl CompressoApp {
                             }
                         });
                     }),
-            )
-            .child(
-                div()
-                    .w_full()
-                    .flex()
-                    .flex_row()
-                    .justify_between()
-                    .text_size(px(11.0))
-                    .text_color(muted)
-                    .child(t_or("svg.levels.low", "Low"))
-                    .child(t_or("svg.levels.medium", "Medium"))
-                    .child(t_or("svg.levels.high", "High")),
             );
         let qst_meas = qual_state.clone();
         let app_meas = cx.entity();

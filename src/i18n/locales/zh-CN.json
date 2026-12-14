@@ -515,9 +515,12 @@
     "revert": "还原为预设",
     "output": {
       "location": "保存位置",
-      "followStandard": "与标准预设相同"
+      "followStandard": "与标准预设相同",
+      "templatePlaceholder": "Inherit global template",
+      "template": "File name"
     },
-    "newFromContract": "从合同新建"
+    "newFromContract": "从合同新建",
+    "duplicateName": "A preset with this name already exists."
   },
   "dropZone": {
     "unsupportedType": "不支持此文件类型。",
@@ -1277,7 +1280,8 @@
       "rangePlaceholder": "例如 1-5, 8, 12-20",
       "rangeHint": "输入以逗号分隔的页码或范围（例如 1-5, 8, 12-20）。按 Enter 应用。",
       "splitPages": "拆分为单独的 PDF",
-      "splitDisabledByMerge": "已开启合并 PDF，因此此 PDF 将整体合并。拆分已关闭。"
+      "splitDisabledByMerge": "已开启合并 PDF，因此此 PDF 将整体合并。拆分已关闭。",
+      "modified": "Page selection modified"
     },
     "mergePdfs": {
       "label": "合并 PDF"
@@ -1287,7 +1291,9 @@
     "pages": "页数",
     "pageSize": "页面尺寸",
     "embeddedImages": "嵌入的图像",
-    "pdfVersion": "PDF 版本"
+    "pdfVersion": "PDF 版本",
+    "pageCount_one": "{{count}} 页",
+    "pageCount_other": "{{count}} 页"
   },
   "pdfViewer": {
     "previousPage": "上一页",

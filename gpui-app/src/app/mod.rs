@@ -4,6 +4,8 @@
 //! Keeps `--gallery` permanently available for component parity inspection.
 
 mod batch_screen;
+pub mod document_ui_config;
+mod document_screen;
 mod image_screen;
 pub mod image_transform;
 pub mod drop_zone_island;
@@ -129,6 +131,17 @@ pub struct CropDragState {
     pub disp_h: f64,
 }
 
+/// Active drag state for reordering PDF page tiles (Tauri PageSelection parity).
+#[derive(Debug, Clone)]
+pub struct DocumentPageDrag {
+    pub page: u32,
+    pub start_x: f32,
+    pub start_y: f32,
+    pub active: bool,
+    /// Target tile under the pointer plus whether to insert after it.
+    pub over: Option<(u32, bool)>,
+}
+
 pub struct CompressoApp {
     pub settings_state: Entity<SettingsState>,
     pub drop_zone_island: Entity<drop_zone_island::DropZoneIslandView>,
@@ -149,6 +162,47 @@ pub struct CompressoApp {
     /// Single-image config/state (Tauri `ImageConfig` parity).
     pub image_config: image_ui_config::ImageUiConfig,
     pub image_settings_tab: SharedString,
+    /// Single-document config/state (PDF; Tauri DocumentConfig parity).
+    pub document_config: document_ui_config::DocumentUiConfig,
+    pub document_settings_tab: SharedString,
+    pub document_preset_applied_id: String,
+    pub document_preset_snapshot: Option<String>,
+    pub document_preset_save_open: bool,
+    pub document_info_tab: SharedString,
+    pub document_metadata: Option<std::collections::BTreeMap<String, String>>,
+    pub document_metadata_loading: bool,
+    pub document_metadata_for: Option<PathBuf>,
+    /// Live PDF viewer entity for the current document/preview source.
+    pub document_viewer: Option<Entity<crate::ui::pdf_viewer::PdfView>>,
+    pub document_viewer_path: Option<PathBuf>,
+    pub document_preview_viewer: Option<Entity<crate::ui::pdf_viewer::PdfView>>,
+    pub document_preview_viewer_path: Option<PathBuf>,
+    pub pending_release_document_viewers: Vec<Entity<crate::ui::pdf_viewer::PdfView>>,
+    pub document_page_input: Entity<gpui_kit::component::input::InputState>,
+    pub document_page_input_reset: Option<String>,
+    pub document_page_range_input: Entity<gpui_kit::component::input::InputState>,
+    pub document_page_range_reset: Option<String>,
+    pub document_dark_cell: Rc<Cell<bool>>,
+    /// Viewer box width (logical px), resizable by drag handles like Tauri PdfViewer.
+    pub document_view_width: f32,
+    pub document_view_width_auto: bool,
+    /// Active resize drag: `(is_left_handle, start_pointer_x, start_width)`.
+    pub document_resize_drag: Option<(bool, f32, f32)>,
+    pub document_current_page: u32,
+    /// Shift-click range anchor page for page selection tiles.
+    pub document_page_anchor: Option<u32>,
+    /// In-progress drag-reorder of a page tile.
+    pub document_page_drag: Option<DocumentPageDrag>,
+    /// Swallow the click synthesized right after a drag-reorder gesture.
+    pub document_page_suppress_click: bool,
+    /// Window-space bounds of page tiles captured during paint: (x, y, w, h).
+    pub document_page_tile_bounds:
+        Rc<std::cell::RefCell<std::collections::HashMap<u32, (f32, f32, f32, f32)>>>,
+    /// Scroll handle for the 4-column page tile grid.
+    pub document_pages_scroll: gpui_kit::ScrollHandle,
+    /// Index into compressed page outputs when previewing one page.
+    pub document_preview_page: Option<usize>,
+    pub document_target_in_mb: bool,
     pub image_dr_info: Option<crate::core::image_dynamic_range::ImageDynamicRangeInfo>,
     /// Rasterized preview for SVG sources (GPUI cannot render SVG).
     pub image_preview_path: Option<PathBuf>,
@@ -172,7 +226,6 @@ pub struct CompressoApp {
     pub img_tf_zoom: f32,
     pub img_tf_pan: (f32, f32),
     pub image_compare: bool,
-    pub image_zoom_open: bool,
     pub video_compare: bool,
     pub image_compare_frac: f32,
     pub image_compare_drag: bool,
@@ -493,6 +546,13 @@ impl CompressoApp {
         let island_settings = settings_state.clone();
         let drop_zone_island =
             cx.new(|cx| drop_zone_island::DropZoneIslandView::new(island_settings, cx));
+        let document_page_input = cx.new(|cx| {
+            gpui_kit::component::input::InputState::new(window, cx)
+                .default_value("1")
+        });
+        let document_page_range_input = cx.new(|cx| {
+            gpui_kit::component::input::InputState::new(window, cx).default_value("")
+        });
 
         let mut app = Self {
             settings_state,
@@ -509,6 +569,38 @@ impl CompressoApp {
             video_settings_tab: "video".into(),
             image_config: image_ui_config::ImageUiConfig::default(),
             image_settings_tab: "image".into(),
+            document_config: document_ui_config::DocumentUiConfig::default(),
+            document_settings_tab: "document".into(),
+            document_preset_applied_id: "standard".to_string(),
+            document_preset_snapshot: None,
+            document_preset_save_open: false,
+            document_info_tab: "container".into(),
+            document_metadata: None,
+            document_metadata_loading: false,
+            document_metadata_for: None,
+            document_viewer: None,
+            document_viewer_path: None,
+            document_preview_viewer: None,
+            document_preview_viewer_path: None,
+            pending_release_document_viewers: Vec::new(),
+            document_page_input,
+            document_page_input_reset: None,
+            document_page_range_input,
+            document_page_range_reset: None,
+            document_dark_cell: Rc::new(Cell::new(dark)),
+            document_view_width: 560.0,
+            document_view_width_auto: true,
+            document_resize_drag: None,
+            document_current_page: 1,
+            document_page_anchor: None,
+            document_page_drag: None,
+            document_page_suppress_click: false,
+            document_page_tile_bounds: Rc::new(std::cell::RefCell::new(
+                std::collections::HashMap::new(),
+            )),
+            document_pages_scroll: gpui_kit::ScrollHandle::new(),
+            document_preview_page: None,
+            document_target_in_mb: false,
             image_dr_info: None,
             image_preview_path: None,
             image_output_preview_path: None,
@@ -525,7 +617,6 @@ impl CompressoApp {
             img_tf_zoom: 1.0,
             img_tf_pan: (0.0, 0.0),
             image_compare: crate::core::settings::load_ui_preferences().compare_output,
-            image_zoom_open: false,
             video_compare: crate::core::settings::load_ui_preferences().compare_output,
             image_compare_frac: 0.5,
             image_compare_drag: false,
@@ -613,6 +704,78 @@ impl CompressoApp {
             focus_handle,
             batch: batch_screen::BatchState::default(),
         };
+        cx.subscribe(
+            &app.document_page_input,
+            |this: &mut Self,
+                input: Entity<gpui_kit::component::input::InputState>,
+                ev: &gpui_kit::component::input::InputEvent,
+                cx: &mut Context<Self>| {
+                use gpui_kit::component::input::InputEvent;
+                match ev {
+                    InputEvent::PressEnter { .. } => {
+                        let raw = input.read(cx).value().to_string();
+                        let parsed = raw.trim().parse::<u32>().ok();
+                        match parsed {
+                            Some(n) if n >= 1 => {
+                                this.document_jump_to_page(n, cx);
+                                this.document_page_input_reset =
+                                    Some(this.document_current_page.to_string());
+                            }
+                            _ => {
+                                this.document_page_input_reset =
+                                    Some(this.document_current_page.to_string());
+                            }
+                        }
+                        cx.notify();
+                    }
+                    InputEvent::Blur => {
+                        this.document_page_input_reset =
+                            Some(this.document_current_page.to_string());
+                        cx.notify();
+                    }
+                    _ => {}
+                }
+            },
+        )
+        .detach();
+        cx.subscribe(
+            &app.document_page_range_input,
+            |this: &mut Self,
+                input: Entity<gpui_kit::component::input::InputState>,
+                ev: &gpui_kit::component::input::InputEvent,
+                cx: &mut Context<Self>| {
+                use gpui_kit::component::input::InputEvent;
+                if !matches!(ev, InputEvent::PressEnter { .. } | InputEvent::Blur) {
+                    return;
+                }
+                let page_count = this
+                    .active_single_media()
+                    .and_then(|m| m.document_info.as_ref())
+                    .map(|i| i.page_count)
+                    .unwrap_or(0);
+                if page_count > 0 {
+                    let raw = input.read(cx).value().to_string();
+                    match document_ui_config::parse_page_ranges(&raw, page_count) {
+                        Some(pages) => {
+                            this.document_config.selected_pages = Some(pages);
+                            this.document_page_anchor = None;
+                        }
+                        None => {}
+                    }
+                    this.after_document_config_change(cx);
+                }
+                let formatted = document_ui_config::format_page_ranges(
+                    &this
+                        .document_config
+                        .selected_pages
+                        .clone()
+                        .unwrap_or_else(|| (1..=page_count).collect()),
+                );
+                this.document_page_range_reset = Some(formatted);
+                cx.notify();
+            },
+        )
+        .detach();
         crate::core::session::init(&crate::core::host::AppHandle::new());
         if !app.tool_status.ready {
             app.poll_tool_preparation(initial_paths, cx);
@@ -847,19 +1010,22 @@ impl CompressoApp {
             });
             return;
         }
-        if self.image_zoom_open {
-            self.image_zoom_open = false;
-            cx.notify();
-            return;
-        }
         if self.show_full_info {
             self.show_full_info = false;
             cx.notify();
             return;
         }
-        if self.preset_save_open || self.image_preset_save_open {
+        if self.preset_save_open || self.image_preset_save_open || self.document_preset_save_open || self.document_preview_page.is_some() {
             self.preset_save_open = false;
             self.image_preset_save_open = false;
+            self.document_preset_save_open = false;
+            if self.document_preview_page.is_some() {
+                self.document_preview_page = None;
+                if let Some(v) = self.document_preview_viewer.take() {
+                    self.pending_release_document_viewers.push(v);
+                }
+                self.document_preview_viewer_path = None;
+            }
             cx.notify();
             return;
         }
@@ -1130,22 +1296,23 @@ impl CompressoApp {
                 && !self.batch.all_saved
                 && self.batch.items.values().any(|it| {
                     it.is_completed
-                        && it.output.as_ref().is_some_and(|o| {
-                            if o.clips.is_empty() {
-                                o.saved_path.is_none()
-                            } else {
-                                o.clips.iter().any(|c| c.saved_path.is_none())
-                            }
-                        })
+                        && it.output.as_ref().is_some_and(Self::compression_output_unsaved)
                 });
         }
-        self.compression_output.as_ref().is_some_and(|o| {
-            if o.clips.is_empty() {
-                o.saved_path.is_none()
-            } else {
-                o.clips.iter().any(|c| c.saved_path.is_none())
-            }
-        })
+        self.compression_output
+            .as_ref()
+            .is_some_and(Self::compression_output_unsaved)
+    }
+
+    pub(crate) fn compression_output_unsaved(out: &CompressionOutput) -> bool {
+        if !out.page_outputs.is_empty() {
+            return out.page_outputs.iter().any(|p| p.saved_path.is_none());
+        }
+        if out.clips.is_empty() {
+            out.saved_path.is_none()
+        } else {
+            out.clips.iter().any(|c| c.saved_path.is_none())
+        }
     }
 
     /// Exit back to the home screen, prompting for confirmation first when
@@ -1179,6 +1346,11 @@ impl CompressoApp {
                     let _ = std::fs::remove_file(&clip.temp_path);
                 }
             }
+            for page in &out.page_outputs {
+                if page.saved_path.is_none() {
+                    let _ = std::fs::remove_file(&page.path);
+                }
+            }
         }
         for it in self.batch.items.values() {
             if let Some(ref out) = it.output {
@@ -1188,6 +1360,11 @@ impl CompressoApp {
                 for clip in &out.clips {
                     if clip.saved_path.is_none() {
                         let _ = std::fs::remove_file(&clip.temp_path);
+                    }
+                }
+                for page in &out.page_outputs {
+                    if page.saved_path.is_none() {
+                        let _ = std::fs::remove_file(&page.path);
                     }
                 }
             }
@@ -1244,6 +1421,7 @@ impl CompressoApp {
         self.video_settings_tab = "video".into();
         self.image_config = image_ui_config::ImageUiConfig::default();
         self.image_settings_tab = "image".into();
+        self.reset_document_state(cx);
         self.image_dr_info = None;
         self.image_preview_path = None;
         self.image_output_preview_path = None;
@@ -1618,12 +1796,13 @@ impl CompressoApp {
     /// The current config as a StoredPreset (shared by JSON export
     /// and history contract recording).
     pub fn current_contract_preset(&self, cx: &mut Context<Self>) -> crate::core::presets::StoredPreset {
-        let is_image = matches!(
-            self.active_single_media().map(|m| m.kind),
-            Some(crate::core::probe::MediaKind::Image)
-        );
+        let active_kind = self.active_single_media().map(|m| m.kind);
+        let is_image = matches!(active_kind, Some(crate::core::probe::MediaKind::Image));
+        let is_document = matches!(active_kind, Some(crate::core::probe::MediaKind::Document));
         let applied_id = if is_image {
             self.image_preset_applied_id.clone()
+        } else if is_document {
+            self.document_preset_applied_id.clone()
         } else {
             self.preset_applied_id.clone()
         };
@@ -1640,11 +1819,15 @@ impl CompressoApp {
             id: applied_id,
             name: if is_image {
                 self.image_config.preset_name.clone()
+            } else if is_document {
+                self.document_config.preset_name.clone()
             } else {
                 self.video_config.preset_name.clone()
             },
             media_type: if is_image {
                 "image"
+            } else if is_document {
+                "document"
             } else if is_audio {
                 "audio"
             } else {
@@ -1653,6 +1836,8 @@ impl CompressoApp {
             .to_string(),
             settings: if is_image {
                 self.image_config.to_preset_settings()
+            } else if is_document {
+                self.document_config.to_preset_settings()
             } else if is_audio {
                 Self::cfg_to_audio_preset_settings(&self.video_config)
             } else {
@@ -1769,6 +1954,16 @@ impl CompressoApp {
         self.reset_info_state();
         self.reset_image_info_state();
         self.info_path = self.active_single_media().map(|m| m.path.clone());
+        if matches!(
+            self.active_single_media().map(|m| m.kind),
+            Some(MediaKind::Document)
+        ) {
+            self.document_preview_page = None;
+            self.document_current_page = 1;
+            self.document_page_anchor = None;
+            self.document_page_drag = None;
+            self.sync_document_viewer(cx);
+        }
         self.transform_edit_mode = false;
         self.trim_edit_mode = false;
         self.trim_show_transform = true;
@@ -2127,6 +2322,19 @@ impl CompressoApp {
         self.show_full_info = true;
         if matches!(
             self.active_single_media().map(|m| m.kind),
+            Some(crate::core::probe::MediaKind::Document)
+        ) {
+            if self.document_info_tab.is_empty() {
+                self.document_info_tab = "container".into();
+            }
+            if self.document_info_tab.as_ref() == "metadata" {
+                self.fetch_document_metadata(cx);
+            }
+            cx.notify();
+            return;
+        }
+        if matches!(
+            self.active_single_media().map(|m| m.kind),
             Some(crate::core::probe::MediaKind::Image)
         ) {
             let tab = self.image_info_tab.to_string();
@@ -2245,6 +2453,10 @@ impl CompressoApp {
         self.info_inflight.clear();
         self.info_loading = false;
         self.info_error = None;
+        self.document_info_tab = "container".into();
+        self.document_metadata = None;
+        self.document_metadata_loading = false;
+        self.document_metadata_for = None;
     }
 
     fn waveform_request_id(generation: u64, chunk_idx: u32) -> String {
@@ -3757,6 +3969,7 @@ impl CompressoApp {
                                             extension: out_ext.clone(),
                                             saved_path: None,
                                             clips,
+                                            page_outputs: Vec::new(),
                                             target_size_not_reached: missed_ts,
                                             output_options,
                                             target_size_bytes: target_bytes,
@@ -4203,6 +4416,8 @@ impl CompressoApp {
         let presets_store = self.settings_state.read(cx).presets_store.clone();
         let active_preset_id = if media.kind == MediaKind::Image {
             self.image_preset_applied_id.clone()
+        } else if media.kind == MediaKind::Document {
+            self.document_preset_applied_id.clone()
         } else {
             self.preset_applied_id.clone()
         };
@@ -4218,6 +4433,8 @@ impl CompressoApp {
             .unwrap_or_else(|| PathBuf::from("."));
         let preset_name = if media.kind == MediaKind::Image {
             self.image_config.preset_name.clone()
+        } else if media.kind == MediaKind::Document {
+            self.document_config.preset_name.clone()
         } else {
             self.video_config.preset_name.clone()
         };
@@ -4232,6 +4449,156 @@ impl CompressoApp {
         } else {
             None
         };
+        if !out.page_outputs.is_empty() {
+            let template = eff.file_name_template.clone();
+            let preset_for_pages = preset_name.clone();
+            if out.page_outputs.len() > 1 {
+                let rx = cx.prompt_for_paths(PathPromptOptions {
+                    files: false,
+                    directories: true,
+                    multiple: false,
+                    prompt: Some(t_or("clips.chooseFolder", "Choose folder").into()),
+                });
+                cx.spawn(async move |this, cx| {
+                    let chosen = match rx.await {
+                        Ok(Ok(Some(mut paths))) => paths.pop().map(PathBuf::from),
+                        _ => None,
+                    };
+                    let _ = this.update(cx, |app, cx| {
+                        app.is_saving_output = false;
+                        if let Some(dir) = chosen {
+                            let mut saved_count = 0usize;
+                            let mut failed_count = 0usize;
+                            let mut first_saved: Option<PathBuf> = None;
+                            let mut all_saved = false;
+                            let mut total_out_size: Option<u64> = None;
+                            if let Some(ref mut cur) = app.compression_output {
+                                let (s, f, first, _) =
+                                    document_screen::save_document_pages_to_dir(
+                                        cur,
+                                        &dir,
+                                        &template,
+                                        &preset_for_pages,
+                                    );
+                                saved_count = s;
+                                failed_count = f;
+                                first_saved = first;
+                                all_saved = cur.page_outputs.iter().all(|p| p.saved_path.is_some());
+                                total_out_size = Some(cur.output_size_bytes);
+                                if all_saved {
+                                    if let Some(ref f) = first_saved {
+                                        cur.saved_path = Some(f.clone());
+                                    }
+                                }
+                            }
+                            if all_saved {
+                                if let (Some(hid), Some(ref first)) =
+                                    (app.last_history_id.clone(), first_saved.as_ref())
+                                {
+                                    crate::core::history::set_history_output(
+                                        hid,
+                                        first.to_string_lossy().to_string(),
+                                        total_out_size,
+                                    );
+                                    let updated = crate::core::history::load_history();
+                                    app.settings_state.update(cx, |s, cx| {
+                                        s.history_entries = Arc::new(updated);
+                                        cx.notify();
+                                    });
+                                }
+                            }
+                            if failed_count > 0 {
+                                if saved_count > 0 {
+                                    crate::ui::toast::error(
+                                        cx,
+                                        format!(
+                                            "Saved {saved_count} of {} pages; {failed_count} failed",
+                                            saved_count + failed_count
+                                        ),
+                                    );
+                                } else {
+                                    crate::ui::toast::error(cx, t_or("save.failed", "Save failed"));
+                                }
+                            } else if saved_count > 0 {
+                                crate::ui::toast::success(cx, "Saved compressed pages");
+                            }
+                            if first_saved.is_some() {
+                                app.reset_info_state();
+                                app.reset_image_info_state();
+                                app.info_path = first_saved;
+                            }
+                        }
+                        cx.notify();
+                    });
+                })
+                .detach();
+                return;
+            }
+            // Single exported page (e.g. PDF -> image): save via the normal file prompt.
+            let page_file_name = out
+                .page_outputs
+                .first()
+                .map(|p| p.file_name.clone())
+                .unwrap_or_else(|| suggested.clone());
+            let suggested_page = crate::core::planning::apply_file_name_template(
+                &page_file_name,
+                Some(&template),
+                Some(&preset_name),
+            );
+            let rx = cx.prompt_for_new_path(&default_dir, Some(&suggested_page));
+            cx.spawn(async move |this, cx| {
+                let chosen = match rx.await {
+                    Ok(Ok(Some(dest))) => Some(dest),
+                    _ => None,
+                };
+                let _ = this.update(cx, |app, cx| {
+                    let mut ok = false;
+                    if let Some(dest) = chosen {
+                        let pending_src = app
+                            .compression_output
+                            .as_ref()
+                            .and_then(|o| o.page_outputs.first().map(|p| p.path.clone()));
+                        if let Some(src) = pending_src {
+                            if let Some(ref mut cur) = app.compression_output {
+                                if move_output_file(&src, &dest).is_ok() {
+                                    if let Some(page) = cur.page_outputs.first_mut() {
+                                        page.path = dest.clone();
+                                        page.saved_path = Some(dest.clone());
+                                    }
+                                    cur.temp_path = dest.clone();
+                                    cur.saved_path = Some(dest.clone());
+                                    ok = true;
+                                }
+                            }
+                        }
+                    }
+                    app.is_saving_output = false;
+                    if ok {
+                        if let Some(ref dest) = app.compression_output.as_ref().and_then(|o| o.saved_path.clone()) {
+                            if let Some(hid) = app.last_history_id.clone() {
+                                crate::core::history::set_history_output(
+                                    hid,
+                                    dest.to_string_lossy().to_string(),
+                                    app.compression_output.as_ref().map(|o| o.output_size_bytes),
+                                );
+                                let updated = crate::core::history::load_history();
+                                app.settings_state.update(cx, |s, cx| {
+                                    s.history_entries = Arc::new(updated);
+                                    cx.notify();
+                                });
+                            }
+                            app.reset_info_state();
+                            app.reset_image_info_state();
+                            app.info_path = Some(dest.clone());
+                            crate::ui::toast::success(cx, "Saved compressed document");
+                        }
+                    }
+                    cx.notify();
+                });
+            })
+            .detach();
+            return;
+        }
         if !out.clips.is_empty() {
             // Tauri parity (saveCompressedMediaWithPrompt clips branch):
             // pick a folder, then save each unsaved clip into it —
@@ -4485,6 +4852,8 @@ impl CompressoApp {
                 self.start_batch_compression(cx);
             } else if matches!(self.active_single_media().map(|m| m.kind), Some(MediaKind::Image)) {
                 self.start_image_compression(cx);
+            } else if matches!(self.active_single_media().map(|m| m.kind), Some(MediaKind::Document)) {
+                self.start_document_compression(cx);
             } else {
                 self.start_video_compression(cx);
             }
@@ -4764,6 +5133,23 @@ impl CompressoApp {
                     app.reset_waveform_state();
                     if first.kind == MediaKind::Image {
                         app.reset_image_for_media(&first, cx);
+                    } else if first.kind == MediaKind::Document {
+                        app.reset_document_for_media(&first, cx);
+                        if on_done.is_none() {
+                            let default_id = app
+                                .settings_state
+                                .read(cx)
+                                .presets_store
+                                .default_preset_ids
+                                .get("document")
+                                .to_string();
+                            if default_id != "standard" {
+                                app.apply_document_preset(&default_id, cx);
+                            } else {
+                                app.document_preset_snapshot =
+                                    Some(app.document_config.snapshot());
+                            }
+                        }
                     } else if on_done.is_none() {
                         let media_type = if first.kind == MediaKind::Audio {
                             "audio"
@@ -4874,7 +5260,10 @@ impl CompressoApp {
             .unwrap_or("");
         let matches = matches!(
             (first.kind, media_type),
-            (MediaKind::Image, "image") | (MediaKind::Audio, "audio") | (MediaKind::Video, "video")
+            (MediaKind::Image, "image")
+                | (MediaKind::Audio, "audio")
+                | (MediaKind::Video, "video")
+                | (MediaKind::Document, "document")
         );
         if !matches {
             return;
@@ -4908,6 +5297,12 @@ impl CompressoApp {
                 .apply_preset_settings(&converted.settings, dims, &first.extension);
             self.image_preset_applied_id = converted.id.clone();
             self.image_config.preset_name = converted.name.clone();
+        } else if matches!(first.kind, MediaKind::Document) {
+            self.document_preset_snapshot = Some(self.document_config.snapshot());
+            self.document_config.apply_preset_settings(&converted.settings);
+            self.document_preset_applied_id = converted.id.clone();
+            self.document_config.preset_name = converted.name.clone();
+            self.sync_document_viewer(cx);
         } else {
             // Internal apply (no snapshot): the import-time snapshot
             // stays, so the reopened config reads as diverged/dirty.
@@ -5070,6 +5465,7 @@ impl CompressoApp {
                     MediaKind::Video => CompressoIconName::Video,
                     MediaKind::Image => CompressoIconName::Image,
                     MediaKind::Audio => CompressoIconName::Music,
+                    MediaKind::Document => CompressoIconName::Document,
                 };
                 div()
                     .w(px(96.0))
@@ -5089,6 +5485,13 @@ impl CompressoApp {
                 item.extension.to_ascii_uppercase(),
                 format_bytes(item.size_bytes),
             ];
+            if let Some(info) = item.document_info.as_ref() {
+                specs.push(format!(
+                    "{} {}",
+                    info.page_count,
+                    t_or("documentInfo.pages", "Pages")
+                ));
+            }
             if let (Some(w), Some(h)) = (item.width, item.height) {
                 specs.push(format!("{w}×{h}"));
             }
@@ -5203,6 +5606,7 @@ impl Render for CompressoApp {
             self.preview_cap_cell
                 .set(Self::cap_from_physical(est_physical_long));
         }
+        self.release_pending_document_viewers(window, cx);
         // Drain forwarded launches from later instances.
         let forwarded: Vec<(Vec<String>, bool)> = match &self.single_rx {
             Some(rx) => {
@@ -5304,6 +5708,16 @@ impl Render for CompressoApp {
                 window,
                 cx,
             )
+        } else if self.media.len() == 1 && self.media[0].kind == MediaKind::Document {
+            let media = self.media[0].clone();
+            let vp = window.viewport_size();
+            self.render_document_screen(
+                &media,
+                &tokens,
+                (f32::from(vp.width), f32::from(vp.height)),
+                window,
+                cx,
+            )
         } else if self.media.len() > 1 {
             let vp = window.viewport_size();
             let vp_tuple = (f32::from(vp.width), f32::from(vp.height));
@@ -5312,6 +5726,8 @@ impl Render for CompressoApp {
                     let view_gen = self.batch.view_transition_gen;
                     let inner = if media.kind == MediaKind::Image {
                         self.render_image_screen(&media, &tokens, vp_tuple, window, cx)
+                    } else if media.kind == MediaKind::Document {
+                        self.render_document_screen(&media, &tokens, vp_tuple, window, cx)
                     } else {
                         self.render_video_screen(&media, &tokens, vp_tuple, window, cx)
                     };

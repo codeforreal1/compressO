@@ -515,9 +515,12 @@
     "revert": "प्रीसेट पर वापस जाएँ",
     "output": {
       "location": "सहेजने का स्थान",
-      "followStandard": "मानक प्रीसेट के समान"
+      "followStandard": "मानक प्रीसेट के समान",
+      "templatePlaceholder": "Inherit global template",
+      "template": "File name"
     },
-    "newFromContract": "अनुबंध से नया"
+    "newFromContract": "अनुबंध से नया",
+    "duplicateName": "A preset with this name already exists."
   },
   "dropZone": {
     "unsupportedType": "यह फ़ाइल प्रकार समर्थित नहीं है।",
@@ -1277,7 +1280,8 @@
       "rangePlaceholder": "उदा. 1-5, 8, 12-20",
       "rangeHint": "कॉमा से अलग किए गए पृष्ठ नंबर या रेंज दर्ज करें (उदा. 1-5, 8, 12-20)। लागू करने के लिए Enter दबाएँ।",
       "splitPages": "अलग PDF में विभाजित करें",
-      "splitDisabledByMerge": "PDF मर्ज करें चालू है, इसलिए यह PDF पूरा मर्ज किया जाएगा। विभाजन बंद है।"
+      "splitDisabledByMerge": "PDF मर्ज करें चालू है, इसलिए यह PDF पूरा मर्ज किया जाएगा। विभाजन बंद है।",
+      "modified": "Page selection modified"
     },
     "mergePdfs": {
       "label": "PDF मर्ज करें"
@@ -1287,7 +1291,9 @@
     "pages": "पृष्ठ",
     "pageSize": "पृष्ठ आकार",
     "embeddedImages": "एम्बेडेड छवियाँ",
-    "pdfVersion": "PDF संस्करण"
+    "pdfVersion": "PDF संस्करण",
+    "pageCount_one": "{{count}} पृष्ठ",
+    "pageCount_other": "{{count}} पृष्ठ"
   },
   "pdfViewer": {
     "previousPage": "पिछला पृष्ठ",

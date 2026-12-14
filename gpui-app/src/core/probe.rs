@@ -10,7 +10,8 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use super::contract::spec::{
-    AUDIO_INPUT_EXTENSIONS, IMAGE_INPUT_EXTENSIONS, VIDEO_INPUT_EXTENSIONS,
+    AUDIO_INPUT_EXTENSIONS, DOCUMENT_INPUT_EXTENSIONS, IMAGE_INPUT_EXTENSIONS,
+    VIDEO_INPUT_EXTENSIONS,
 };
 use super::paths::app_cache_dir;
 use super::tools::{tool_command, BundledTool};
@@ -20,6 +21,7 @@ pub enum MediaKind {
     Video,
     Image,
     Audio,
+    Document,
 }
 
 impl MediaKind {
@@ -32,6 +34,8 @@ impl MediaKind {
             Some(Self::Video)
         } else if AUDIO_INPUT_EXTENSIONS.contains(&lower.as_str()) {
             Some(Self::Audio)
+        } else if DOCUMENT_INPUT_EXTENSIONS.contains(&lower.as_str()) {
+            Some(Self::Document)
         } else {
             None
         }
@@ -42,6 +46,7 @@ impl MediaKind {
             Self::Video => "Video",
             Self::Image => "Image",
             Self::Audio => "Audio",
+            Self::Document => "Document",
         }
     }
 }
@@ -61,6 +66,8 @@ pub struct ProbedMedia {
     pub path: PathBuf,
     pub file_name: String,
     pub extension: String,
+    /// Detected MIME type (Tauri `fileMetadata.mimeType` parity).
+    pub mime_type: String,
     pub relative_dir: Option<String>,
     pub kind: MediaKind,
     pub size_bytes: u64,
@@ -77,6 +84,8 @@ pub struct ProbedMedia {
     pub dynamic_range_info: Option<crate::core::video_dynamic_range::VideoDynamicRangeInfo>,
     /// All audio streams, in file order (Tracks selector).
     pub audio_tracks: Vec<ProbedAudioTrack>,
+    /// Document inspection info for `MediaKind::Document`.
+    pub document_info: Option<crate::core::domain::DocumentBasicInfo>,
 }
 
 /// Expand files and folders recursively into supported `(path, relative_dir)` pairs.
@@ -152,6 +161,9 @@ pub fn probe_media(path: PathBuf, relative_dir: Option<String>) -> Result<Probed
         .unwrap_or("media")
         .to_string();
     let size_bytes = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+    let mime_type = crate::sys::fs::get_file_metadata(&path.to_string_lossy())
+        .map(|m| m.mime_type)
+        .unwrap_or_default();
 
     let mut hasher = DefaultHasher::new();
     path.hash(&mut hasher);
@@ -168,6 +180,20 @@ pub fn probe_media(path: PathBuf, relative_dir: Option<String>) -> Result<Probed
     let mut bitrate_bps = None;
     let mut dynamic_range_info = None;
     let mut audio_tracks: Vec<ProbedAudioTrack> = Vec::new();
+    let mut document_info = None;
+
+    if kind == MediaKind::Document {
+        match crate::core::document::inspect_pdf(&path) {
+            Ok(info) => {
+                width = if info.width_pt > 0.0 { Some(info.width_pt.round() as u32) } else { None };
+                height = if info.height_pt > 0.0 { Some(info.height_pt.round() as u32) } else { None };
+                document_info = Some(info);
+            }
+            Err(err) => {
+                log::warn!("Failed to inspect document '{}': {}", path.display(), err);
+            }
+        }
+    }
 
     // Probe video/image primary stream using `-select_streams V:0` (skips attached cover art).
     // SVGs are vector XML (ffprobe reports 0x0 or fails), so read their dimensions via usvg directly.
@@ -369,6 +395,11 @@ pub fn probe_media(path: PathBuf, relative_dir: Option<String>) -> Result<Probed
         // stream — otherwise ffmpeg's `-map 0:V:0` errors noisily.
         MediaKind::Audio if video_codec.is_some() => generate_video_thumbnail(&path, hash),
         MediaKind::Audio => None,
+        MediaKind::Document => generate_pdf_thumbnail(&path, hash).map(|(p, w, h)| {
+            width = Some(w);
+            height = Some(h);
+            p
+        }),
     };
 
     Ok(ProbedMedia {
@@ -376,6 +407,7 @@ pub fn probe_media(path: PathBuf, relative_dir: Option<String>) -> Result<Probed
         path,
         file_name,
         extension: ext,
+        mime_type,
         relative_dir,
         kind,
         size_bytes,
@@ -389,7 +421,25 @@ pub fn probe_media(path: PathBuf, relative_dir: Option<String>) -> Result<Probed
         thumbnail_path,
         dynamic_range_info,
         audio_tracks,
+        document_info,
     })
+}
+
+fn generate_pdf_thumbnail(path: &Path, hash: u64) -> Option<(PathBuf, u32, u32)> {
+    let cache_dir = app_cache_dir()?.join("thumbnails");
+    let _ = std::fs::create_dir_all(&cache_dir);
+    let thumb = cache_dir.join(format!("{hash:x}-doc.png"));
+    if thumb.is_file() {
+        if let Ok((w, h)) = image::image_dimensions(&thumb) {
+            if w > 0 && h > 0 {
+                return Some((thumb, w, h));
+            }
+        }
+    }
+    let (w, h) = crate::core::document::render_pdf_thumbnail(path, &thumb, 360)
+        .ok()
+        .flatten()?;
+    Some((thumb, w, h))
 }
 
 fn generate_video_thumbnail(path: &Path, hash: u64) -> Option<PathBuf> {

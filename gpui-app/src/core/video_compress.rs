@@ -130,6 +130,20 @@ pub struct ClipOutput {
     pub saved_path: Option<PathBuf>,
 }
 
+/// One exported page file (split PDF or PDF→image output) held in cache until saved.
+#[derive(Debug, Clone)]
+pub struct DocumentPageOutputUi {
+    pub index: u32,
+    pub original_page: u32,
+    pub path: PathBuf,
+    pub file_name: String,
+    pub extension: String,
+    pub size_bytes: u64,
+    pub saved_path: Option<PathBuf>,
+    pub thumbnail_path: Option<PathBuf>,
+    pub is_saving: bool,
+}
+
 #[derive(Debug, Clone)]
 pub struct CompressionOutput {
     pub temp_path: PathBuf,
@@ -137,6 +151,8 @@ pub struct CompressionOutput {
     pub extension: String,
     pub saved_path: Option<PathBuf>,
     pub clips: Vec<ClipOutput>,
+    /// Split PDF / PDF→image page outputs (documents).
+    pub page_outputs: Vec<DocumentPageOutputUi>,
     pub target_size_not_reached: bool,
     /// All target-size attempts (primary + `other_outputs`), sorted by size ascending.
     pub output_options: Vec<crate::core::domain::OutputOption>,
@@ -239,6 +255,7 @@ pub fn compress_video(
         extension: out_ext,
         saved_path: None,
         clips: Vec::new(),
+        page_outputs: Vec::new(),
         target_size_not_reached: false,
         output_options: Vec::new(),
         target_size_bytes: None,
@@ -650,6 +667,13 @@ pub fn is_in_app_data_dir(path: &Path) -> bool {
 /// Collect all output file paths for clipboard copy: every clip when split into
 /// clips, otherwise the single compressed output file.
 pub fn output_files_for_clipboard(out: &CompressionOutput) -> Vec<PathBuf> {
+    if !out.page_outputs.is_empty() {
+        return out
+            .page_outputs
+            .iter()
+            .map(|page| page.saved_path.clone().unwrap_or_else(|| page.path.clone()))
+            .collect();
+    }
     if !out.clips.is_empty() {
         out.clips
             .iter()

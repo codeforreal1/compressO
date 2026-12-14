@@ -17,7 +17,8 @@ use tokio::sync::Mutex as AsyncMutex;
 use crate::core::contract::{spec, translate};
 use crate::core::domain::{
     AudioChannelConfig, AudioConfig, BatchMediaCompressionProgress, CustomEvents,
-    DocumentCompressionConfig, DocumentTargetSize, ImageCompressionConfig, ImageTargetSize,
+    DocumentCompressionConfig, DocumentMetadataConfig, DocumentPageOutput, DocumentTargetSize,
+    ImageCompressionConfig, ImageTargetSize,
     MediaCompressionProgress, MediaCompressionResult, MediaItemConfig, MediaMetadataConfig,
     MediaTransformHistory, MonoSource, SubtitleConfig, SubtitlesConfig, SvgConfig, TargetSize,
     VideoClipsConfig, VideoCompressionConfig, VideoTrimSegment, VideoWatermarkConfig,
@@ -1697,6 +1698,23 @@ async fn prepare_image_item(
     })
 }
 
+/// One-shot document metadata (`settings.metadata.set`); presets never carry it
+fn document_metadata_from_contract(contract: Option<&Value>) -> Option<DocumentMetadataConfig> {
+    let set = contract?["settings"]["metadata"]["set"].as_object()?;
+    let opt_str = |key: &str| {
+        set.get(key)
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+    };
+    Some(DocumentMetadataConfig {
+        title: opt_str("title"),
+        author: opt_str("author"),
+        subject: opt_str("subject"),
+        keywords: opt_str("keywords"),
+    })
+}
+
 async fn prepare_document_item(
     item: &DropQueueItem,
     settings: &DomainSettings,
@@ -1735,11 +1753,52 @@ async fn prepare_document_item(
         })
         .unwrap_or_else(|| String::from("-"));
 
-    let document_output = if convert_to_ext == "-" {
-        source_ext.to_string()
-    } else {
-        convert_to_ext.clone()
-    };
+    // A format asked for by the CLI or by a one-shot contract: Office files keep their own
+    let contract_format = contract
+        .as_ref()
+        .and_then(|c| c["settings"]["format"].as_str())
+        .filter(|format| !format.is_empty());
+    if let Some(requested) = contract_format.or(cli_ext) {
+        if let Some(message) = crate::core::ooxml::office_conversion_error(source_ext, requested) {
+            return Err(message);
+        }
+    }
+
+    let document_output = crate::core::document::document_output_extension(source_ext, &convert_to_ext);
+
+    // Page changes (`modify`) are for one PDF: selection, order, rotation and splitting
+    let modify = contract
+        .as_ref()
+        .and_then(|c| c["settings"]["modify"].as_object())
+        .filter(|modify| !modify.is_empty());
+    if modify.is_some() && source_ext != "pdf" {
+        return Err(String::from("Page changes (modify) apply to a PDF only."));
+    }
+    let selected_pages = modify
+        .and_then(|m| m.get("pages"))
+        .and_then(|v| v.as_array())
+        .map(|list| {
+            list.iter()
+                .filter_map(|v| v.as_u64())
+                .map(|n| n as u32)
+                .collect::<Vec<u32>>()
+        })
+        .filter(|pages| !pages.is_empty());
+    let page_rotations = modify
+        .and_then(|m| m.get("rotate"))
+        .and_then(|v| v.as_object())
+        .map(|map| {
+            map.iter()
+                .filter_map(|(key, value)| {
+                    Some((key.parse::<u32>().ok()?, value.as_i64()? as i32))
+                })
+                .collect::<std::collections::HashMap<u32, i32>>()
+        })
+        .filter(|rotations| !rotations.is_empty());
+    let split_pages = modify
+        .and_then(|m| m.get("split"))
+        .and_then(|v| v.as_bool())
+        .filter(|split| *split);
 
     let is_lossless = psettings
         .and_then(|s| s.get("isLossless"))
@@ -1772,6 +1831,12 @@ async fn prepare_document_item(
     } else {
         None
     };
+    // A target size is one output's size; split + target is refused by the app
+    if split_pages.is_some() && target_size.is_some() {
+        return Err(String::from(
+            "Target size is not supported when splitting a PDF into separate PDFs. Use quality or lossless compression instead.",
+        ));
+    }
 
     let (preset_output, preset_name) =
         resolve_output_for_item(&preset, &preset_id, contract.as_ref(), settings, presets);
@@ -1800,18 +1865,10 @@ async fn prepare_document_item(
                 strip_thumbnails: psettings
                     .and_then(|s| s.get("stripThumbnails"))
                     .and_then(|v| v.as_bool()),
-                metadata: None,
-                selected_pages: psettings
-                    .and_then(|s| s.get("selectedPages"))
-                    .and_then(|v| v.as_array())
-                    .map(|arr| {
-                        arr.iter()
-                            .filter_map(|v| v.as_u64().map(|n| n as u32))
-                            .collect::<Vec<u32>>()
-                    })
-                    .filter(|pages| !pages.is_empty()),
-                page_rotations: None,
-                split_pages: None,
+                metadata: document_metadata_from_contract(contract.as_ref()),
+                selected_pages,
+                page_rotations,
+                split_pages,
                 target_size,
             }),
         },
@@ -1903,6 +1960,35 @@ enum SaveOutcome {
     SkippedLarger,
     NoSaveLocation,
     Failed,
+}
+
+fn document_page_entries(pages: &[DocumentPageOutput], original_stem: &str) -> Vec<OutputFileEntry> {
+    pages
+        .iter()
+        .filter(|page| std::path::Path::new(&page.file_path).exists())
+        .map(|page| {
+            let ext = std::path::Path::new(&page.file_name)
+                .extension()
+                .and_then(|e| e.to_str())
+                .unwrap_or("")
+                .to_string();
+            let page_number = if page.original_page > 0 {
+                page.original_page
+            } else {
+                page.index
+            };
+            let suffix = if ext.is_empty() {
+                format!(" - Page {page_number}")
+            } else {
+                format!(" - Page {page_number}.{ext}")
+            };
+            OutputFileEntry {
+                path: page.file_path.clone(),
+                size: page.file_metadata.as_ref().map(|m| m.size).unwrap_or(0),
+                file_name: format!("{original_stem}{suffix}"),
+            }
+        })
+        .collect()
 }
 
 async fn save_queue_outputs(
@@ -2225,10 +2311,14 @@ async fn compress_queue_item(app_handle: &AppHandle, item: &DropQueueItem) -> bo
         return false;
     };
 
-    let (output_meta, clips): (_, Vec<_>) = match &result {
-        MediaCompressionResult::Video(v) => (v.file_metadata.as_ref(), v.clips.clone()),
-        MediaCompressionResult::Image(i) => (i.file_metadata.as_ref(), Vec::new()),
-        MediaCompressionResult::Document(d) => (d.file_metadata.as_ref(), Vec::new()),
+    let (output_meta, clips, page_outputs): (_, Vec<_>, Vec<_>) = match &result {
+        MediaCompressionResult::Video(v) => (v.file_metadata.as_ref(), v.clips.clone(), Vec::new()),
+        MediaCompressionResult::Image(i) => (i.file_metadata.as_ref(), Vec::new(), Vec::new()),
+        MediaCompressionResult::Document(d) => (
+            d.file_metadata.as_ref(),
+            Vec::new(),
+            d.page_outputs.clone().unwrap_or_default(),
+        ),
     };
 
     let Some(output_meta) = output_meta else {
@@ -2247,7 +2337,10 @@ async fn compress_queue_item(app_handle: &AppHandle, item: &DropQueueItem) -> bo
     };
 
     let original_stem = planning::split_file_name(&prepared.original_name).0;
-    let output_files: Vec<OutputFileEntry> = if !clips.is_empty() {
+    let page_files = document_page_entries(&page_outputs, &original_stem);
+    let output_files: Vec<OutputFileEntry> = if !page_files.is_empty() {
+        page_files
+    } else if !clips.is_empty() {
         clips
             .iter()
             .map(|clip| {
@@ -2509,6 +2602,7 @@ mod tests {
         assert_eq!(lane_for_path("/tmp/vector.svg"), Lane::Image);
         assert_eq!(lane_for_path("/tmp/clip.mp4"), Lane::Video);
         assert_eq!(lane_for_path("/tmp/recording.M4V"), Lane::Video);
+        assert_eq!(lane_for_path("/tmp/manual.pdf"), Lane::Document);
     }
 
     #[test]
