@@ -828,6 +828,9 @@ impl CompressoApp {
                                     .on_change(move |v, _w, cx| {
                                         a_cmp.update(cx, |this, cx| {
                                             this.video_compare = v;
+                                            let mut ui = crate::core::settings::load_ui_preferences();
+                                            ui.compare_output = v;
+                                            let _ = crate::core::settings::save_ui_preferences(&ui);
                                             if let Some(ref src) = this.source_player {
                                                 if v {
                                                     src.set_muted(true);
@@ -876,6 +879,9 @@ impl CompressoApp {
                                     .on_change(move |v, _w, cx| {
                                         a_edits.update(cx, |this, cx| {
                                             this.video_show_original = !v;
+                                            let mut ui = crate::core::settings::load_ui_preferences();
+                                            ui.show_edits = v;
+                                            let _ = crate::core::settings::save_ui_preferences(&ui);
                                             this.sync_video_player_transform();
                                             cx.notify();
                                         });
@@ -1299,6 +1305,42 @@ impl CompressoApp {
                 comp_box = comp_box.child(make_pct_layer());
             } else {
                 comp_box = comp_box.child(make_hero_layer());
+            }
+            if let Some((pass, on_cpu)) = self.target_size_retry {
+                let retry_msg = if on_cpu {
+                    t_fmt(
+                        "compression.retryingOnCpu",
+                        "Retrying on CPU (pass {{pass}})…",
+                        &[("pass", &pass.to_string())],
+                    )
+                } else {
+                    t_fmt(
+                        "compression.retryingTargetSize",
+                        "Adjusting for target size (pass {{pass}})…",
+                        &[("pass", &pass.to_string())],
+                    )
+                };
+                comp_box = comp_box.child(
+                    div()
+                        .absolute()
+                        .bottom(px(14.0))
+                        .left_0()
+                        .right_0()
+                        .flex()
+                        .justify_center()
+                        .child(
+                            div()
+                                .px(px(12.0))
+                                .py(px(4.0))
+                                .rounded_full()
+                                .bg(rgba(0, 0, 0, 0.55))
+                                .border_1()
+                                .border_color(rgba(255, 255, 255, 0.14))
+                                .text_size(px(11.5))
+                                .text_color(rgba(255, 255, 255, 0.90))
+                                .child(retry_msg),
+                        ),
+                );
             }
             comp_box.into_any_element()
         } else if self.transform_edit_mode && self.video_config.enable_transform {
@@ -1798,20 +1840,30 @@ impl CompressoApp {
             {
                 let video_editing =
                     self.transform_edit_mode || self.trim_edit_mode || self.watermark_edit_mode;
-                let pv: AnyElement = super::VideoPlayer::new(
-                    "app-video-player",
-                    engine.clone(),
-                    box_w,
-                    box_h,
-                )
-                .poster(media.thumbnail_path.clone())
-                .rounded_corners(!video_editing)
-                .on_play_toggle(move |playing, _w, cx| {
-                    app_for_player.update(cx, |this, cx| {
-                        this.set_video_playing(playing, cx);
-                    });
-                })
-                .into_any_element();
+                let pv: AnyElement = div()
+                    .id("vid-player-frame-copy-wrap")
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(|this, _ev, _w, cx| {
+                            this.copy_current_video_frame(cx);
+                        }),
+                    )
+                    .child(
+                        super::VideoPlayer::new(
+                            "app-video-player",
+                            engine.clone(),
+                            box_w,
+                            box_h,
+                        )
+                        .poster(media.thumbnail_path.clone())
+                        .rounded_corners(!video_editing)
+                        .on_play_toggle(move |playing, _w, cx| {
+                            app_for_player.update(cx, |this, cx| {
+                                this.set_video_playing(playing, cx);
+                            });
+                        }),
+                    )
+                    .into_any_element();
                 // Fade the compressed output in over the compression
                 // treatment's rectangle when it first appears.
                 if let Some(ref out) = self.compression_output {
@@ -2226,6 +2278,141 @@ impl CompressoApp {
                 ));
         }
         left_panel = left_panel.child(timeline_wrapped);
+
+        // Tauri OutputOptions.tsx parity: target-size multi-attempt radio picker + "Replace saved file"
+        if !self.is_compressing {
+            if let Some(ref out) = self.compression_output {
+                if out.output_options.len() >= 2 && out.clips.is_empty() {
+                    let chosen_path = out
+                        .preview_option
+                        .as_ref()
+                        .map(|p| p.file_path.clone())
+                        .unwrap_or_else(|| out.temp_path.to_string_lossy().to_string());
+                    let target_bytes = out.target_size_bytes;
+                    let thumb_opt = media.thumbnail_path.clone();
+                    let is_saving = self.is_saving_output;
+                    let mut pills = div()
+                        .flex()
+                        .flex_row()
+                        .flex_wrap()
+                        .justify_center()
+                        .gap(px(8.0));
+                    for (idx, opt) in out.output_options.iter().enumerate() {
+                        let is_chosen = opt.file_path == chosen_path;
+                        let is_over = target_bytes.is_some_and(|tb| opt.size > tb);
+                        let size_str = crate::core::paths::format_bytes(opt.size);
+                        let status_str = if is_over {
+                            t_or("outputOptions.overTarget", "Over target")
+                        } else {
+                            t_or("outputOptions.withinTarget", "Within target")
+                        };
+                        let opt_click = opt.clone();
+                        let pill_bg = if is_chosen {
+                            rgba(
+                                (primary.to_rgb().r * 255.0) as u8,
+                                (primary.to_rgb().g * 255.0) as u8,
+                                (primary.to_rgb().b * 255.0) as u8,
+                                0.12,
+                            )
+                        } else if tokens.dark {
+                            rgba(255, 255, 255, 0.04)
+                        } else {
+                            rgba(0, 0, 0, 0.04)
+                        };
+                        let pill_border = if is_chosen {
+                            primary
+                        } else {
+                            panel_border
+                        };
+                        let mut btn = div()
+                            .id(ElementId::Name(format!("vid-out-opt-{idx}").into()))
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap(px(8.0))
+                            .p(px(4.0))
+                            .pr(px(12.0))
+                            .rounded(px(12.0))
+                            .border_1()
+                            .border_color(pill_border)
+                            .bg(pill_bg)
+                            .cursor_pointer();
+                        if let Some(ref th) = thumb_opt {
+                            btn = btn.child(
+                                Image::file(th.clone())
+                                    .w(32.0)
+                                    .h(32.0)
+                                    .object_fit(ImageFit::Cover)
+                                    .radius(ImageRadius::Sm),
+                            );
+                        }
+                        btn = btn
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .child(
+                                        div()
+                                            .text_size(px(12.0))
+                                            .font_weight(if is_chosen {
+                                                FontWeight::MEDIUM
+                                            } else {
+                                                FontWeight::NORMAL
+                                            })
+                                            .text_color(if is_chosen { fg } else { muted })
+                                            .child(size_str),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_size(px(10.0))
+                                            .text_color(if is_over {
+                                                tokens.warning()
+                                            } else {
+                                                muted
+                                            })
+                                            .child(status_str),
+                                    ),
+                            )
+                            .on_click(cx.listener(move |this, _ev, _w, cx| {
+                                if !is_saving {
+                                    this.preview_output_option(opt_click.clone(), cx);
+                                }
+                            }));
+                        pills = pills.child(btn);
+                    }
+
+                    let mut options_block = div()
+                        .flex_shrink_0()
+                        .w_full()
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .gap(px(6.0))
+                        .child(
+                            div()
+                                .text_size(px(11.5))
+                                .text_color(muted)
+                                .child(t_or("outputOptions.title", "Other outputs")),
+                        )
+                        .child(pills);
+
+                    if out.saved_path.is_some() && out.preview_option.is_some() {
+                        options_block = options_block.child(
+                            Button::new("vid-out-opt-replace")
+                                .size(ButtonSize::Xs)
+                                .variant(ButtonVariant::Solid)
+                                .color(ButtonColor::Primary)
+                                .disabled(is_saving)
+                                .label(t_or("outputOptions.replace", "Replace saved file"))
+                                .on_click(cx.listener(|this, _ev, _w, cx| {
+                                    this.replace_saved_output_with_preview(cx);
+                                })),
+                        );
+                    }
+                    left_panel = left_panel.child(options_block);
+                }
+            }
+        }
         if !is_audio_file_media {
             let vid_tf_editing = self.transform_edit_mode && self.video_config.enable_transform;
             let vid_controls_h_cell = window
@@ -6781,6 +6968,7 @@ impl CompressoApp {
         media: &ProbedMedia,
         tokens: &ThemeTokens,
         tab: &str,
+        app: Entity<CompressoApp>,
     ) -> AnyElement {
         let fg = tokens.foreground();
         let muted = tokens.muted_foreground();
@@ -7036,11 +7224,81 @@ impl CompressoApp {
                     // Tauri always interpolates the number (the locale
                     // string is "Subtitle Stream {{number}}").
                     let num = (i + 1).to_string();
-                    sections.push(heading(t_fmt(
-                        "mediaInfo.subtitleStream",
-                        "Subtitle Stream {{number}}",
-                        &[("number", num.as_str())],
-                    )));
+                    let is_bitmap = matches!(
+                        s.codec.to_ascii_lowercase().as_str(),
+                        "hdmv_pgs_subtitle" | "dvd_subtitle" | "dvb_subtitle" | "xsub" | "pgssub"
+                    );
+                    let mut head_row = div()
+                        .w_full()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(8.0))
+                        .child(heading(t_fmt(
+                            "mediaInfo.subtitleStream",
+                            "Subtitle Stream {{number}}",
+                            &[("number", num.as_str())],
+                        )));
+                    if !is_bitmap {
+                        let stream_idx = s.index as i64;
+                        let lang_tag = s.language.clone().unwrap_or_else(|| format!("track{}", i + 1));
+                        let video_path = media.path.clone();
+                        let video_path_vtt = video_path.clone();
+                        let lang_vtt = lang_tag.clone();
+                        let app_srt = app.clone();
+                        let app_vtt = app.clone();
+                        head_row = head_row.child(
+                            div()
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .gap(px(4.0))
+                                .child(
+                                    Button::new(ElementId::Name(
+                                        format!("vid-info-sub-srt-{i}").into(),
+                                    ))
+                                    .size(ButtonSize::Xs)
+                                    .variant(ButtonVariant::Flat)
+                                    .label("SRT")
+                                    .on_click(move |_ev, _w, cx| {
+                                        let vp = video_path.clone();
+                                        let lt = lang_tag.clone();
+                                        app_srt.update(cx, |this, cx| {
+                                            this.extract_subtitle_stream(
+                                                vp,
+                                                stream_idx,
+                                                &lt,
+                                                "srt",
+                                                cx,
+                                            );
+                                        });
+                                    }),
+                                )
+                                .child(
+                                    Button::new(ElementId::Name(
+                                        format!("vid-info-sub-vtt-{i}").into(),
+                                    ))
+                                    .size(ButtonSize::Xs)
+                                    .variant(ButtonVariant::Flat)
+                                    .label("VTT")
+                                    .on_click(move |_ev, _w, cx| {
+                                        let vp = video_path_vtt.clone();
+                                        let lt = lang_vtt.clone();
+                                        app_vtt.update(cx, |this, cx| {
+                                            this.extract_subtitle_stream(
+                                                vp,
+                                                stream_idx,
+                                                &lt,
+                                                "vtt",
+                                                cx,
+                                            );
+                                        });
+                                    }),
+                                ),
+                        );
+                    }
+                    sections.push(head_row.into_any_element());
                     let mut items: Vec<(String, String)> = Vec::new();
                     items.push((
                         "Codec".to_string(),
@@ -7251,17 +7509,162 @@ impl CompressoApp {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let fg = tokens.foreground();
+        let muted = tokens.muted_foreground();
+        let danger = tokens.danger();
+        let media_type = if self
+            .active_single_media()
+            .is_some_and(|m| matches!(m.kind, MediaKind::Audio))
+        {
+            "audio"
+        } else {
+            "video"
+        };
         let name_input = window.use_keyed_state(
             ElementId::Name("vid-save-preset-name".into()),
             cx,
             |window, cx| {
-                gpui_kit::component::input::InputState::new(window, cx).default_value("")
+                gpui_kit::component::input::InputState::new(window, cx)
+                    .placeholder("Preset name")
+                    .default_value("")
             },
         );
+        let save_loc_state = window.use_keyed_state(
+            ElementId::Name("vid-save-preset-loc".into()),
+            cx,
+            |_w, _cx| String::from("standard"),
+        );
+        let save_folder_state = window.use_keyed_state(
+            ElementId::Name("vid-save-preset-folder".into()),
+            cx,
+            |_w, _cx| None::<String>,
+        );
+        let tpl_input = window.use_keyed_state(
+            ElementId::Name("vid-save-preset-tpl".into()),
+            cx,
+            |window, cx| {
+                gpui_kit::component::input::InputState::new(window, cx)
+                    .placeholder(t_or(
+                        "presets.output.templatePlaceholder",
+                        "Inherit global template",
+                    ))
+                    .default_value("")
+            },
+        );
+
+        let cur_name = name_input.read(cx).value().trim().to_string();
+        let is_duplicate = !cur_name.is_empty()
+            && (cur_name.eq_ignore_ascii_case("standard")
+                || self
+                    .settings_state
+                    .read(cx)
+                    .presets_store
+                    .presets
+                    .iter()
+                    .any(|p| p.media_type == media_type && p.name.eq_ignore_ascii_case(&cur_name)));
+        let save_loc = save_loc_state.read(cx).clone();
+        let save_folder = save_folder_state.read(cx).clone();
+
         let a_close = app.clone();
         let name_for_save = name_input.clone();
+        let loc_for_save = save_loc_state.clone();
+        let folder_for_save = save_folder_state.clone();
+        let tpl_for_save = tpl_input.clone();
+        let loc_sel = save_loc_state.clone();
+        let folder_pick = save_folder_state.clone();
+
+        let mut body = ModalBody::new()
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.0))
+                    .child(
+                        div()
+                            .text_size(px(12.5))
+                            .text_color(fg)
+                            .child(t_or("presets.save.name", "Preset name")),
+                    )
+                    .child(TextInput::new("vid-save-preset-input", name_input.clone())),
+            );
+        if is_duplicate {
+            body = body.child(
+                div()
+                    .text_size(px(11.5))
+                    .text_color(danger)
+                    .child(t_or(
+                        "presets.duplicateName",
+                        "A preset with this name already exists.",
+                    )),
+            );
+        }
+        body = body.child(
+            Select::new(
+                "vid-save-preset-loc-sel",
+                vec![
+                    SelectOption::new("standard", "Same as the Standard preset"),
+                    SelectOption::new("sameFolder", "Same folder as original"),
+                    SelectOption::new("fixedFolder", "Fixed folder"),
+                    SelectOption::new("ask", "Ask every time"),
+                ],
+            )
+            .label(t_or("presets.output.location", "Save location"))
+            .selected_value(save_loc.clone())
+            .on_change(move |v, _w, cx| {
+                loc_sel.update(cx, |s, cx| {
+                    *s = v.to_string();
+                    cx.notify();
+                });
+            }),
+        );
+        if save_loc == "fixedFolder" {
+            let folder_label = save_folder
+                .as_deref()
+                .and_then(|p| std::path::Path::new(p).file_name().and_then(|n| n.to_str()))
+                .unwrap_or("Choose folder…")
+                .to_string();
+            body = body.child(
+                Button::new("vid-save-preset-folder-btn")
+                    .size(ButtonSize::Sm)
+                    .variant(ButtonVariant::Flat)
+                    .label(folder_label)
+                    .start_content(
+                        CompressoIcon::new(CompressoIconName::WatchedFolder)
+                            .size(14.0)
+                            .color(muted),
+                    )
+                    .on_click(move |_ev, _w, cx| {
+                        let rx = cx.prompt_for_paths(gpui_kit::PathPromptOptions {
+                            files: false,
+                            directories: true,
+                            multiple: false,
+                            prompt: Some("Choose preset output folder".into()),
+                        });
+                        let fp = folder_pick.clone();
+                        cx.spawn(async move |cx| {
+                            if let Ok(Ok(Some(mut paths))) = rx.await {
+                                if let Some(dir) = paths.pop() {
+                                    let _ = cx.update(|cx| {
+                                        fp.update(cx, |f, cx| {
+                                            *f = Some(dir.to_string_lossy().to_string());
+                                            cx.notify();
+                                        });
+                                    });
+                                }
+                            }
+                        })
+                        .detach();
+                    }),
+            );
+        }
+        if save_loc != "standard" {
+            body = body.child(
+                TextInput::new("vid-save-preset-tpl-in", tpl_input.clone())
+                    .label(t_or("presets.output.template", "File name")),
+            );
+        }
+
         Modal::new("vid-save-preset-modal", self.preset_save_open)
-            .max_width(420.0)
+            .max_width(440.0)
             .motion(ModalMotion::ZoomIn)
             .on_close(move |_w, cx| {
                 a_close.update(cx, |this, cx| {
@@ -7269,51 +7672,59 @@ impl CompressoApp {
                     cx.notify();
                 });
             })
-            .child(ModalHeader::new().child(t_or("presets.saveAsNew", "Save as New Preset")))
             .child(
-                div()
-                    .w_full()
-                    .px(px(6.0))
-                    .py(px(4.0))
-                    .flex()
-                    .flex_col()
-                    .gap(px(14.0))
+                ModalHeader::new().child(
+                    div()
+                        .text_size(px(16.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(fg)
+                        .child(t_or("presets.saveAsNew", "Save as New Preset")),
+                ),
+            )
+            .child(body)
+            .child(
+                crate::ui::ModalFooter::new()
                     .child(
-                        div()
-                            .text_size(px(12.5))
-                            .text_color(fg)
-                            .child(t_or("presets.save.name", "Preset name")),
+                        Button::new("vid-preset-save-cancel")
+                            .size(ButtonSize::Sm)
+                            .variant(ButtonVariant::Flat)
+                            .label(t_or("common.cancel", "Cancel"))
+                            .on_click(cx.listener(|this, _ev, _w, cx| {
+                                this.preset_save_open = false;
+                                cx.notify();
+                            })),
                     )
-                    .child(TextInput::new("vid-save-preset-input", name_input.clone()))
                     .child(
-                        div()
-                            .w_full()
-                            .flex()
-                            .flex_row()
-                            .justify_end()
-                            .gap(px(8.0))
-                            .child(
-                                Button::new("vid-preset-save-cancel")
-                                    .variant(ButtonVariant::Flat)
-                                    .label(t_or("common.cancel", "Cancel"))
-                                    .on_click(cx.listener(|this, _ev, _w, cx| {
-                                        this.preset_save_open = false;
-                                        cx.notify();
-                                    })),
-                            )
-                            .child(
-                                Button::new("vid-preset-save-confirm")
-                                    .variant(ButtonVariant::Solid)
-                                    .color(ButtonColor::Primary)
-                                    .label(t_or("common.save", "Save"))
-                                    .on_click(move |_ev, _w, cx| {
-                                        let name =
-                                            name_for_save.read(cx).value().to_string();
-                                        app.update(cx, |this, cx| {
-                                            this.save_current_as_preset(name, cx);
+                        Button::new("vid-preset-save-confirm")
+                            .size(ButtonSize::Sm)
+                            .variant(ButtonVariant::Solid)
+                            .color(ButtonColor::Primary)
+                            .disabled(cur_name.is_empty() || is_duplicate)
+                            .label(t_or("common.save", "Save"))
+                            .on_click(move |_ev, _w, cx| {
+                                let name = name_for_save.read(cx).value().to_string();
+                                let loc = loc_for_save.read(cx).clone();
+                                let folder = folder_for_save.read(cx).clone();
+                                let tpl = tpl_for_save.read(cx).value().trim().to_string();
+                                app.update(cx, |this, cx| {
+                                    this.save_current_as_preset(name, cx);
+                                    let pid = this.preset_applied_id.clone();
+                                    if pid != "standard" && loc != "standard" {
+                                        this.settings_state.update(cx, |s, cx| {
+                                            s.presets_store.set_save_location(&pid, &loc);
+                                            if loc == "fixedFolder" {
+                                                s.presets_store.set_save_folder(&pid, folder);
+                                            }
+                                            if !tpl.is_empty() {
+                                                s.presets_store
+                                                    .set_file_name_template(&pid, Some(tpl));
+                                            }
+                                            s.persist_presets();
+                                            cx.notify();
                                         });
-                                    }),
-                            ),
+                                    }
+                                });
+                            }),
                     ),
             )
             .into_any_element()
@@ -7412,7 +7823,7 @@ impl CompressoApp {
                 )
                 .into_any_element()
         } else {
-            self.info_tab_content(media, tokens, &tab)
+            self.info_tab_content(media, tokens, &tab, app.clone())
         };
         let active_el = measured(active_content, idx);
 
@@ -7432,7 +7843,7 @@ impl CompressoApp {
                     .left(px(10000.0))
                     .w_full()
                     .opacity(0.0)
-                    .child(measured(self.info_tab_content(media, tokens, t), i))
+                    .child(measured(self.info_tab_content(media, tokens, t, app.clone()), i))
                     .into_any_element(),
             );
         }
@@ -7555,5 +7966,137 @@ impl CompressoApp {
                     .child(ModalBody::new().child(body)),
             )
             .into_any_element()
+    }
+
+    /// Tauri VideoPlayer right-click "Copy current frame" parity: extracts the
+    /// frame at the current playhead via bundled `compresso_ffmpeg` and copies it
+    /// to the system clipboard as a PNG image.
+    pub fn copy_current_video_frame(&mut self, cx: &mut Context<Self>) {
+        let Some(media) = self.active_single_media().cloned() else {
+            return;
+        };
+        let video_path = if let Some(ref out) = self.compression_output {
+            if !self.video_show_original {
+                out.temp_path.clone()
+            } else {
+                media.path.clone()
+            }
+        } else {
+            media.path.clone()
+        };
+        let ts = self
+            .video_player
+            .as_ref()
+            .map(|p| p.current_time_secs().max(0.0))
+            .unwrap_or(0.0);
+
+        cx.spawn(async move |_this, cx| {
+            let res: Result<(), String> = cx
+                .background_executor()
+                .spawn(async move {
+                    let mut cmd = crate::core::tools::tool_command(
+                        crate::core::tools::BundledTool::Ffmpeg,
+                    )?;
+                    let output = cmd
+                        .args([
+                            "-v",
+                            "error",
+                            "-ss",
+                            &format!("{ts:.3}"),
+                            "-i",
+                        ])
+                        .arg(&video_path)
+                        .args([
+                            "-map",
+                            "0:V:0",
+                            "-frames:v",
+                            "1",
+                            "-f",
+                            "image2pipe",
+                            "-vcodec",
+                            "png",
+                            "-",
+                        ])
+                        .output()
+                        .map_err(|e| format!("Could not capture frame: {e}"))?;
+                    if !output.status.success() || output.stdout.is_empty() {
+                        return Err("Could not capture current video frame.".to_string());
+                    }
+                    use clipboard_rs::common::RustImage;
+                    use clipboard_rs::{Clipboard, ClipboardContext, RustImageData};
+                    let img = RustImageData::from_bytes(&output.stdout)
+                        .map_err(|e| format!("Could not decode captured frame: {e}"))?;
+                    let clip = ClipboardContext::new()
+                        .map_err(|e| format!("Clipboard unavailable: {e}"))?;
+                    clip.set_image(img)
+                        .map_err(|e| format!("Could not copy frame to clipboard: {e}"))?;
+                    crate::sys::clipboard_watch::ignore_current_change();
+                    Ok(())
+                })
+                .await;
+            let _ = cx.update(|cx| match res {
+                Ok(()) => crate::ui::toast::success(
+                    cx,
+                    t_or("videoPlayer.frameCopied", "Frame copied to clipboard."),
+                ),
+                Err(err) => crate::ui::toast::error(cx, err),
+            });
+        })
+        .detach();
+    }
+
+    /// Tauri VideoInfo subtitle stream extraction ("Download as SRT / VTT").
+    pub fn extract_subtitle_stream(
+        &mut self,
+        video_path: PathBuf,
+        stream_index: i64,
+        lang_tag: &str,
+        format: &'static str,
+        cx: &mut Context<Self>,
+    ) {
+        let default_dir = video_path
+            .parent()
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("."));
+        let stem = video_path
+            .file_stem()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_else(|| "subtitle".to_string());
+        let suggested = format!("{stem}_{lang_tag}.{format}");
+        let rx = cx.prompt_for_new_path(&default_dir, Some(&suggested));
+        let codec = if format == "vtt" { "webvtt" } else { "srt" };
+        cx.spawn(async move |_this, cx| {
+            let Ok(Ok(Some(dest))) = rx.await else {
+                return;
+            };
+            let dest_for_msg = dest.clone();
+            let res: Result<(), String> = cx
+                .background_executor()
+                .spawn(async move {
+                    let mut cmd = crate::core::tools::tool_command(
+                        crate::core::tools::BundledTool::Ffmpeg,
+                    )?;
+                    let status = cmd
+                        .args(["-y", "-v", "error", "-i"])
+                        .arg(&video_path)
+                        .args(["-map", &format!("0:{stream_index}"), "-c:s", codec])
+                        .arg(&dest)
+                        .status()
+                        .map_err(|e| format!("Could not extract subtitle: {e}"))?;
+                    if !status.success() {
+                        return Err("Failed to extract subtitle stream.".to_string());
+                    }
+                    Ok(())
+                })
+                .await;
+            let _ = cx.update(|cx| match res {
+                Ok(()) => crate::ui::toast::success(
+                    cx,
+                    format!("Saved {}", dest_for_msg.display()),
+                ),
+                Err(err) => crate::ui::toast::error(cx, err),
+            });
+        })
+        .detach();
     }
 }

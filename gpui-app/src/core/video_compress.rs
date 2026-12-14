@@ -138,6 +138,12 @@ pub struct CompressionOutput {
     pub saved_path: Option<PathBuf>,
     pub clips: Vec<ClipOutput>,
     pub target_size_not_reached: bool,
+    /// All target-size attempts (primary + `other_outputs`), sorted by size ascending.
+    pub output_options: Vec<crate::core::domain::OutputOption>,
+    /// Target size budget in bytes when compressed in targetSize mode.
+    pub target_size_bytes: Option<u64>,
+    /// Alternative output currently being previewed after an initial save.
+    pub preview_option: Option<crate::core::domain::OutputOption>,
 }
 
 /// Compress `media` to a temporary file inside `app_cache_dir()/outputs/` using bundled `compresso_ffmpeg`.
@@ -234,6 +240,9 @@ pub fn compress_video(
         saved_path: None,
         clips: Vec::new(),
         target_size_not_reached: false,
+        output_options: Vec::new(),
+        target_size_bytes: None,
+        preview_option: None,
     })
 }
 

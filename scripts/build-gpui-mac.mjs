@@ -209,6 +209,13 @@ fs.writeFileSync(path.join(contentsDir, 'Info.plist'), infoPlist, 'utf8')
 run('codesign', ['--force', '--deep', '--sign', '-', appDir])
 console.log(`\nBuilt app bundle: ${appDir}`)
 
+// 3b. Emit updater tarball (`CompressO_<version>_<arch>.app.tar.gz`) matching latest.json
+const updaterTarGzName = `CompressO_${version}_${dmgArch}.app.tar.gz`
+const updaterTarGzPath = path.join(macosOutDir, updaterTarGzName)
+fs.rmSync(updaterTarGzPath, { force: true })
+run('tar', ['-czf', updaterTarGzPath, '-C', macosOutDir, 'CompressO.app'])
+console.log(`Built updater archive: ${updaterTarGzPath}`)
+
 // 4. Build compressed DMG with /Applications symlink
 if (!noDmg) {
   fs.mkdirSync(dmgOutDir, { recursive: true })

@@ -759,33 +759,13 @@ impl SettingsDialog {
                             let ta = ta_load.clone();
                             let s_l = s_load.clone();
                             let win_handle = window.window_handle();
-                            #[cfg(target_os = "macos")]
-                            let rx = crate::macos::bridge::open_filtered_file_panel(
+                            let rx = crate::sys::fs_ops::open_filtered_paths(
                                 "Load JSON contract",
                                 true,
                                 false,
                                 false,
                                 &["json"],
                             );
-                            #[cfg(not(target_os = "macos"))]
-                            let rx = {
-                                let p_rx = cx.prompt_for_paths(PathPromptOptions {
-                                    files: true,
-                                    directories: false,
-                                    multiple: false,
-                                    prompt: Some("Load JSON contract".into()),
-                                });
-                                let (tx, out_rx) = tokio::sync::oneshot::channel();
-                                cx.spawn(async move |_cx| {
-                                    let res = match p_rx.await {
-                                        Ok(Ok(paths)) => paths,
-                                        _ => None,
-                                    };
-                                    let _ = tx.send(res);
-                                })
-                                .detach();
-                                out_rx
-                            };
                             cx.spawn(async move |cx| {
                                 if let Ok(Some(mut paths)) = rx.await {
                                     if let Some(path) = paths.pop() {

@@ -31,6 +31,7 @@ pub mod presets_bridge;
 pub mod quit;
 #[allow(dead_code)]
 pub mod sound;
+pub mod updater;
 #[allow(dead_code)]
 pub mod watch_folders;
 #[allow(dead_code)]

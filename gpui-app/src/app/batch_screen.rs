@@ -1000,6 +1000,9 @@ impl CompressoApp {
                                             saved_path: None,
                                             clips: clip_outputs,
                                             target_size_not_reached: false,
+                                            output_options: Vec::new(),
+                                            target_size_bytes: None,
+                                            preview_option: None,
                                         };
                                         g.completed
                                             .insert(vr.video_id, (true, Some(out), clips, false));
@@ -1020,6 +1023,9 @@ impl CompressoApp {
                                             saved_path: None,
                                             clips: Vec::new(),
                                             target_size_not_reached: false,
+                                            output_options: Vec::new(),
+                                            target_size_bytes: None,
+                                            preview_option: None,
                                         };
                                         g.completed
                                             .insert(ir.image_id, (true, Some(out), 0, false));
@@ -1156,6 +1162,9 @@ impl CompressoApp {
                                         saved_path: None,
                                         clips,
                                         target_size_not_reached: missed_ts,
+                                        output_options: Vec::new(),
+                                        target_size_bytes: None,
+                                        preview_option: None,
                                     };
                                     let preset_id = if m.kind == MediaKind::Audio {
                                         &app.batch.audio_preset_id
@@ -1252,6 +1261,9 @@ impl CompressoApp {
                                         saved_path: None,
                                         clips: Vec::new(),
                                         target_size_not_reached: missed_ts,
+                                        output_options: Vec::new(),
+                                        target_size_bytes: None,
+                                        preview_option: None,
                                     };
                                     let preset_id = &app.batch.image_preset_id;
                                     let eff = crate::core::video_compress::resolve_effective_save_config(

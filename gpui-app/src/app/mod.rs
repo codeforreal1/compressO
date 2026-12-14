@@ -172,6 +172,7 @@ pub struct CompressoApp {
     pub img_tf_zoom: f32,
     pub img_tf_pan: (f32, f32),
     pub image_compare: bool,
+    pub image_zoom_open: bool,
     pub video_compare: bool,
     pub image_compare_frac: f32,
     pub image_compare_drag: bool,
@@ -205,6 +206,8 @@ pub struct CompressoApp {
     /// Smoothed copy of `compression_progress` for display (eases toward
     /// the target so pass-boundary jumps don't jerk the big % counter).
     pub display_progress: f32,
+    /// Live target-size retry state `(pass, on_cpu)` from `target-size-retry` events.
+    pub target_size_retry: Option<(u32, bool)>,
     pub compression_output: Option<CompressionOutput>,
     /// Source player kept while the output player is previewed, so
     /// "Compress Again" can restore it.
@@ -373,6 +376,24 @@ impl CompressoApp {
         let settings_state = cx.new(|_cx| loaded);
         cx.observe(&settings_state, |_, _, cx| cx.notify()).detach();
 
+        // Silent startup update check (matching Tauri's post-boot check).
+        let upd_settings = settings_state.clone();
+        cx.spawn(async move |_this, cx| {
+            cx.background_executor()
+                .timer(Duration::from_secs(3))
+                .await;
+            let _ = cx.update(|cx| {
+                if upd_settings.read(cx).auto_check_updates {
+                    crate::ui::settings_dialog::trigger_update_check(
+                        upd_settings.clone(),
+                        true,
+                        cx,
+                    );
+                }
+            });
+        })
+        .detach();
+
         let timeline_state = cx.new(|_cx| TimelineModel::new(10.0));
         // Every timeline change (seek, page, playhead tick, first
         // viewport measure) re-evaluates which waveform chunks are
@@ -503,13 +524,14 @@ impl CompressoApp {
             img_tf_settle_gen: 0,
             img_tf_zoom: 1.0,
             img_tf_pan: (0.0, 0.0),
-            image_compare: false,
-            video_compare: false,
+            image_compare: crate::core::settings::load_ui_preferences().compare_output,
+            image_zoom_open: false,
+            video_compare: crate::core::settings::load_ui_preferences().compare_output,
             image_compare_frac: 0.5,
             image_compare_drag: false,
             previewing_clip_index: None,
-            image_show_original: false,
-            video_show_original: false,
+            image_show_original: !crate::core::settings::load_ui_preferences().show_edits,
+            video_show_original: !crate::core::settings::load_ui_preferences().show_edits,
             image_target_in_mb: false,
             image_preset_applied_id: "standard".to_string(),
             image_preset_snapshot: None,
@@ -531,6 +553,7 @@ impl CompressoApp {
             is_compressing: false,
             compression_progress: 0.0,
             display_progress: 0.0,
+            target_size_retry: None,
             compression_output: None,
             source_player: None,
             output_dims: None,
@@ -822,6 +845,11 @@ impl CompressoApp {
             self.drop_zone_island.update(cx, |island, cx| {
                 island.collapse(cx);
             });
+            return;
+        }
+        if self.image_zoom_open {
+            self.image_zoom_open = false;
+            cx.notify();
             return;
         }
         if self.show_full_info {
@@ -1180,6 +1208,7 @@ impl CompressoApp {
         self.is_compressing = false;
         self.compression_progress = 0.0;
         self.display_progress = 0.0;
+        self.target_size_retry = None;
         self.compression_output = None;
         self.video_compare = false;
         self.last_history_id = None;
@@ -3163,47 +3192,17 @@ impl CompressoApp {
 
     /// Native file picker with extension filtering on macOS (`NSOpenPanel`
     /// `allowedContentTypes`, still allowing folder selection when
-    /// `directories == true`), falling back to `cx.prompt_for_paths` on
-    /// other platforms. Post-pick extension validation remains as a safety net.
+    /// `directories == true`) and `rfd::AsyncFileDialog` on Windows/Linux.
+    /// Post-pick extension validation remains as a safety net.
     pub(crate) fn prompt_filtered_paths(
         prompt: &str,
         files: bool,
         directories: bool,
         multiple: bool,
         extensions: &[&str],
-        cx: &mut Context<Self>,
+        _cx: &mut Context<Self>,
     ) -> tokio::sync::oneshot::Receiver<Option<Vec<PathBuf>>> {
-        #[cfg(target_os = "macos")]
-        {
-            let _ = cx;
-            crate::macos::bridge::open_filtered_file_panel(
-                prompt,
-                files,
-                directories,
-                multiple,
-                extensions,
-            )
-        }
-        #[cfg(not(target_os = "macos"))]
-        {
-            let _ = extensions;
-            let rx = cx.prompt_for_paths(PathPromptOptions {
-                files,
-                directories,
-                multiple,
-                prompt: Some(prompt.to_string().into()),
-            });
-            let (tx, out_rx) = tokio::sync::oneshot::channel();
-            cx.spawn(async move |_this, _cx| {
-                let res = match rx.await {
-                    Ok(Ok(paths)) => paths,
-                    _ => None,
-                };
-                let _ = tx.send(res);
-            })
-            .detach();
-            out_rx
-        }
+        crate::sys::fs_ops::open_filtered_paths(prompt, files, directories, multiple, extensions)
     }
 
     /// Pick an external audio file and attach it to the video
@@ -3432,6 +3431,7 @@ impl CompressoApp {
         self.cancel_waveform_inflight();
         self.compression_progress = 0.0;
         self.display_progress = 0.0;
+        self.target_size_retry = None;
         self.compression_output = None;
         self.video_compare = false;
         self.last_history_id = None;
@@ -3549,6 +3549,8 @@ impl CompressoApp {
         }
 
         // Poll progress smoothly on the foreground task while FFmpeg runs on background executor
+        let retry_bits = Arc::new(AtomicU32::new(0));
+        let retry_read = retry_bits.clone();
         let prog_read = progress_bits.clone();
         let cancel_poll = cancel.clone();
         cx.spawn(async move |this, cx| {
@@ -3557,12 +3559,22 @@ impl CompressoApp {
                     .timer(Duration::from_millis(60))
                     .await;
                 let p = f32::from_bits(prog_read.load(Ordering::Relaxed));
+                let rb = retry_read.load(Ordering::Relaxed);
+                let retry_state = if rb > 0 {
+                    Some((rb >> 1, (rb & 1) != 0))
+                } else {
+                    None
+                };
                 let keep_going = this
                     .update(cx, |app, cx| {
                         if !app.is_compressing {
                             return false;
                         }
                         let mut changed = false;
+                        if app.target_size_retry != retry_state {
+                            app.target_size_retry = retry_state;
+                            changed = true;
+                        }
                         if (app.compression_progress - p).abs() > 0.002 {
                             app.compression_progress = p;
                             changed = true;
@@ -3621,9 +3633,28 @@ impl CompressoApp {
             // encode starts so no early progress is missed.
             let mut rx = crate::core::host::subscribe_events();
             let prog_fwd = prog_write.clone();
+            let retry_fwd = retry_bits.clone();
             let media_id_fwd = media_bg.id.clone();
             let forwarder = crate::core::host::spawn(async move {
                 while let Ok(evt) = rx.recv().await {
+                    if evt.name == "target-size-retry" {
+                        if evt.payload.get("videoId").and_then(|v| v.as_str())
+                            == Some(media_id_fwd.as_str())
+                        {
+                            let pass = evt
+                                .payload
+                                .get("pass")
+                                .and_then(|v| v.as_u64())
+                                .unwrap_or(2) as u32;
+                            let on_cpu = evt
+                                .payload
+                                .get("onCpu")
+                                .and_then(|v| v.as_bool())
+                                .unwrap_or(false);
+                            retry_fwd.store((pass << 1) | u32::from(on_cpu), Ordering::Relaxed);
+                        }
+                        continue;
+                    }
                     if evt.name
                         != crate::core::domain::CustomEvents::BatchMediaCompressionProgress
                             .as_ref()
@@ -3706,9 +3737,20 @@ impl CompressoApp {
                                         } else {
                                             size
                                         };
-                                        let missed_ts = cfg2.mode == "targetSize"
-                                            && total_out_size
-                                                > (cfg2.target_size_mb * 1_000_000.0) as u64;
+                                        let target_bytes = (cfg2.mode == "targetSize")
+                                            .then(|| (cfg2.target_size_mb * 1_000_000.0).floor() as u64);
+                                        let missed_ts = target_bytes
+                                            .is_some_and(|tb| total_out_size > tb);
+                                        let mut output_options: Vec<crate::core::domain::OutputOption> =
+                                            Vec::new();
+                                        if !result.other_outputs.is_empty() && clips.is_empty() {
+                                            output_options.push(crate::core::domain::OutputOption {
+                                                file_path: result.file_path.clone(),
+                                                size: total_out_size,
+                                            });
+                                            output_options.extend(result.other_outputs.iter().cloned());
+                                            output_options.sort_by_key(|o| o.size);
+                                        }
                                         Ok(CompressionOutput {
                                             temp_path: PathBuf::from(&result.file_path),
                                             output_size_bytes: total_out_size,
@@ -3716,6 +3758,9 @@ impl CompressoApp {
                                             saved_path: None,
                                             clips,
                                             target_size_not_reached: missed_ts,
+                                            output_options,
+                                            target_size_bytes: target_bytes,
+                                            preview_option: None,
                                         })
                                     }
                                     Some(_) => {
@@ -3739,6 +3784,7 @@ impl CompressoApp {
 
             let _ = this.update(cx, |app, cx| {
                 app.is_compressing = false;
+                app.target_size_retry = None;
                 app.cancel_flag = None;
                 app.compression_batch_id = None;
                 app.sync_waveform_chunks(cx);
@@ -4024,6 +4070,123 @@ impl CompressoApp {
         }
         Self::copy_paths_to_clipboard(&paths, cx);
         crate::ui::toast::success(cx, t_or("common.copied", "Copied to clipboard."));
+    }
+
+    /// Tauri `previewOutputOption` parity: select one of the target-size attempts
+    /// to preview (before save, swaps the active output; after save, stages
+    /// `preview_option` so "Replace saved file" can overwrite the saved file).
+    pub fn preview_output_option(
+        &mut self,
+        option: crate::core::domain::OutputOption,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(ref mut out) = self.compression_output else {
+            return;
+        };
+        let active_path = out
+            .preview_option
+            .as_ref()
+            .map(|p| p.file_path.as_str())
+            .unwrap_or_else(|| out.temp_path.to_str().unwrap_or(""));
+        if active_path == option.file_path {
+            return;
+        }
+        let target_path = PathBuf::from(&option.file_path);
+        if out.saved_path.is_some() {
+            if out.temp_path == target_path {
+                out.preview_option = None;
+            } else {
+                out.preview_option = Some(option.clone());
+            }
+        } else {
+            out.temp_path = target_path.clone();
+            out.output_size_bytes = option.size;
+            out.target_size_not_reached = out
+                .target_size_bytes
+                .is_some_and(|tb| option.size > tb);
+            out.preview_option = None;
+        }
+
+        // Reload the output video player with the chosen attempt.
+        let play_path = if out.saved_path.is_some() && out.preview_option.is_none() {
+            out.saved_path.clone().unwrap_or(target_path)
+        } else {
+            target_path
+        };
+        let dur = self
+            .output_duration_secs
+            .or_else(|| self.active_single_media().and_then(|m| m.duration_secs))
+            .unwrap_or(10.0);
+        let (w, h) = self
+            .output_dims
+            .or_else(|| {
+                self.active_single_media()
+                    .and_then(|m| m.width.zip(m.height))
+            })
+            .unwrap_or((1280, 720));
+        if let Some(ref p) = self.video_player {
+            p.pause();
+        }
+        let fps = self
+            .output_fps
+            .or_else(|| self.active_single_media().and_then(|m| m.fps))
+            .unwrap_or(30.0);
+        let has_audio = self
+            .active_single_media()
+            .is_some_and(|m| m.audio_codec.is_some());
+        let new_player = VideoPlayerEngine::new(
+            play_path,
+            w,
+            h,
+            dur,
+            fps,
+            has_audio,
+            self.preview_cap_long_side(),
+        );
+        self.video_player = Some(new_player);
+        cx.notify();
+    }
+
+    /// Tauri `replaceSavedOutput` parity: overwrite the already-saved output file
+    /// with the currently previewed target-size attempt.
+    pub fn replace_saved_output_with_preview(&mut self, cx: &mut Context<Self>) {
+        if self.is_saving_output {
+            return;
+        }
+        let (saved_path, preview_opt) = match self.compression_output.as_ref() {
+            Some(out) => match (&out.saved_path, &out.preview_option) {
+                (Some(saved), Some(opt)) => (saved.clone(), opt.clone()),
+                _ => return,
+            },
+            None => return,
+        };
+        match std::fs::copy(&preview_opt.file_path, &saved_path) {
+            Ok(_) => {
+                if let Some(ref mut out) = self.compression_output {
+                    out.temp_path = PathBuf::from(&preview_opt.file_path);
+                    out.output_size_bytes = preview_opt.size;
+                    out.target_size_not_reached = out
+                        .target_size_bytes
+                        .is_some_and(|tb| preview_opt.size > tb);
+                    out.preview_option = None;
+                }
+                if let Some(ref hid) = self.last_history_id {
+                    crate::core::history::set_history_output(
+                        hid.clone(),
+                        saved_path.to_string_lossy().to_string(),
+                        Some(preview_opt.size),
+                    );
+                }
+                crate::ui::toast::success(
+                    cx,
+                    t_or("outputOptions.replaced", "Saved file replaced."),
+                );
+                cx.notify();
+            }
+            Err(err) => {
+                crate::ui::toast::error(cx, format!("Could not replace saved file: {err}"));
+            }
+        }
     }
 
     pub fn save_current_output(&mut self, cx: &mut Context<Self>) {

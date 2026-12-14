@@ -6,6 +6,7 @@
 //! `InfoTooltip`, `Card`, `Code`, `SettingLink`, `AnimatedLabel`, `AnimatedNumber`).
 
 mod about;
+pub use about::{trigger_update_check, trigger_update_install};
 mod cli;
 mod drop_zone;
 mod general;
@@ -241,8 +242,13 @@ pub struct SettingsState {
     // History (Arc-wrapped so cloning SettingsState on render is O(1))
     pub history_entries: Arc<Vec<HistoryEntry>>,
     pub confirm_clear_history: bool,
-    // About
+    // About / Updater
     pub auto_check_updates: bool,
+    pub update_checking: bool,
+    pub update_has_checked: bool,
+    pub update_installing: bool,
+    pub update_progress: u8,
+    pub available_update: Option<crate::sys::updater::UpdateInfo>,
 }
 
 impl Default for SettingsState {
@@ -299,6 +305,11 @@ impl Default for SettingsState {
             history_entries: Arc::new(Vec::new()),
             confirm_clear_history: false,
             auto_check_updates: true,
+            update_checking: false,
+            update_has_checked: false,
+            update_installing: false,
+            update_progress: 0,
+            available_update: None,
         }
     }
 }
@@ -364,6 +375,11 @@ impl SettingsState {
             history_entries: Arc::new(history_entries),
             confirm_clear_history: false,
             auto_check_updates: true,
+            update_checking: false,
+            update_has_checked: false,
+            update_installing: false,
+            update_progress: 0,
+            available_update: None,
         }
     }
 
@@ -405,12 +421,15 @@ impl SettingsState {
         };
         let _ = save_domain_settings(&domain);
 
+        let prev_ui = load_ui_preferences();
         let mut ui = UiPreferences {
             language: self.language.to_string(),
             theme: String::new(),
             primary_color: self.accent_rgb,
             tinted_window: self.tinted_window,
             tint_opacity: self.tint_opacity,
+            compare_output: prev_ui.compare_output,
+            show_edits: prev_ui.show_edits,
         };
         ui.set_theme_preference(self.theme_pref);
         let _ = save_ui_preferences(&ui);
@@ -1355,7 +1374,7 @@ impl SettingsDialog {
             SettingsPageId::WatchedFolders => self.render_watched_folders(st, tokens),
             SettingsPageId::CommandLine => self.render_command_line(st, tokens),
             SettingsPageId::History => self.render_history(st, tokens, history_search_input, cx),
-            SettingsPageId::About => self.render_about(tokens),
+            SettingsPageId::About => self.render_about(st, tokens),
             SettingsPageId::Credits => self.render_credits(tokens),
         }
     }

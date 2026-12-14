@@ -21,6 +21,74 @@ pub struct ClipboardFile {
     pub file_name: Option<String>,
 }
 
+/// Cross-platform native file/folder picker with extension filtering:
+/// - **macOS**: uses `NSOpenPanel` (`file_picker.swift`), which supports
+///   extension filtering AND selecting files + folders together.
+/// - **Windows / Linux**: uses `rfd::AsyncFileDialog` (same native dialog
+///   backend Tauri uses), giving native extension filtering for file picks
+///   and dedicated folder picking when `directories && !files`.
+pub fn open_filtered_paths(
+    prompt: &str,
+    files: bool,
+    directories: bool,
+    multiple: bool,
+    extensions: &[&str],
+) -> tokio::sync::oneshot::Receiver<Option<Vec<PathBuf>>> {
+    #[cfg(target_os = "macos")]
+    {
+        crate::macos::bridge::open_filtered_file_panel(
+            prompt,
+            files,
+            directories,
+            multiple,
+            extensions,
+        )
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    {
+        let title = prompt.to_string();
+        let exts: Vec<String> = extensions
+            .iter()
+            .map(|e| e.trim().trim_start_matches('.').to_ascii_lowercase())
+            .filter(|e| !e.is_empty())
+            .collect();
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        crate::core::host::spawn(async move {
+            let mut dialog = rfd::AsyncFileDialog::new().set_title(&title);
+            if files && !exts.is_empty() {
+                let ext_refs: Vec<&str> = exts.iter().map(String::as_str).collect();
+                dialog = dialog.add_filter("Supported files", &ext_refs);
+            }
+            let picked: Option<Vec<PathBuf>> = if directories && !files {
+                if multiple {
+                    dialog
+                        .pick_folders()
+                        .await
+                        .map(|list| list.into_iter().map(|h| h.path().to_path_buf()).collect())
+                } else {
+                    dialog
+                        .pick_folder()
+                        .await
+                        .map(|h| vec![h.path().to_path_buf()])
+                }
+            } else if multiple {
+                dialog
+                    .pick_files()
+                    .await
+                    .map(|list| list.into_iter().map(|h| h.path().to_path_buf()).collect())
+            } else {
+                dialog
+                    .pick_file()
+                    .await
+                    .map(|h| vec![h.path().to_path_buf()])
+            };
+            let _ = tx.send(picked);
+        });
+        rx
+    }
+}
+
 /// First unused path for `path`, numbering it (`name (1)`) if it already exists.
 pub async fn get_available_path(path: &str, is_dir: bool) -> Result<String, String> {
     Ok(fs::get_available_path(&PathBuf::from(path), is_dir)

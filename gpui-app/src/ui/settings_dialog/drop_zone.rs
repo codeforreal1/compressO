@@ -231,6 +231,7 @@ impl SettingsDialog {
                 .and_then(|s| s.to_str())
                 .unwrap_or(&wf.path)
                 .to_string();
+            let is_missing = !std::path::Path::new(&wf.path).is_dir();
             let s_toggle = self.state.clone();
             let s_del = self.state.clone();
             let id_toggle = wf_id.clone();
@@ -256,10 +257,35 @@ impl SettingsDialog {
                                 .flex_col()
                                 .child(
                                     div()
-                                        .text_size(px(13.5))
-                                        .font_weight(FontWeight::MEDIUM)
-                                        .text_color(fg)
-                                        .child(wf_name),
+                                        .flex()
+                                        .flex_row()
+                                        .items_center()
+                                        .gap(px(8.0))
+                                        .child(
+                                            div()
+                                                .text_size(px(13.5))
+                                                .font_weight(FontWeight::MEDIUM)
+                                                .text_color(fg)
+                                                .child(wf_name),
+                                        )
+                                        .when(is_missing, |d| {
+                                            d.child(
+                                                div()
+                                                    .px(px(6.0))
+                                                    .py(px(1.0))
+                                                    .rounded(px(6.0))
+                                                    .bg(rgba(245, 158, 11, 0.14))
+                                                    .border_1()
+                                                    .border_color(rgba(245, 158, 11, 0.35))
+                                                    .text_size(px(10.5))
+                                                    .font_weight(FontWeight::MEDIUM)
+                                                    .text_color(tokens.warning())
+                                                    .child(t_or(
+                                                        "settings.dropZone.watchedFolders.missing",
+                                                        "Folder missing",
+                                                    )),
+                                            )
+                                        }),
                                 )
                                 .child(
                                     div()

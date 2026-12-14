@@ -148,6 +148,14 @@ pub struct UiPreferences {
     pub primary_color: (u8, u8, u8),
     pub tinted_window: bool,
     pub tint_opacity: f64,
+    #[serde(default)]
+    pub compare_output: bool,
+    #[serde(default = "default_true")]
+    pub show_edits: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 impl Default for UiPreferences {
@@ -158,6 +166,8 @@ impl Default for UiPreferences {
             primary_color: DEFAULT_PRIMARY_RGB,
             tinted_window: false,
             tint_opacity: 75.0,
+            compare_output: false,
+            show_edits: true,
         }
     }
 }

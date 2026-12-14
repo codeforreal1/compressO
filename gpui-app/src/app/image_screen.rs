@@ -1121,6 +1121,9 @@ impl CompressoApp {
                                         saved_path: None,
                                         clips: Vec::new(),
                                         target_size_not_reached: missed_ts,
+                                        output_options: Vec::new(),
+                                        target_size_bytes: None,
+                                        preview_option: None,
                                     })
                                 }
                                 Some(_) => {
@@ -1620,6 +1623,9 @@ impl CompressoApp {
                             .on_change(move |v, _w, cx| {
                                 a_compare.update(cx, |this, cx| {
                                     this.image_compare = v;
+                                    let mut ui = crate::core::settings::load_ui_preferences();
+                                    ui.compare_output = v;
+                                    let _ = crate::core::settings::save_ui_preferences(&ui);
                                     cx.notify();
                                 });
                             }),
@@ -1646,6 +1652,9 @@ impl CompressoApp {
                             .on_change(move |v, _w, cx| {
                                 a_edits.update(cx, |this, cx| {
                                     this.image_show_original = !v;
+                                    let mut ui = crate::core::settings::load_ui_preferences();
+                                    ui.show_edits = v;
+                                    let _ = crate::core::settings::save_ui_preferences(&ui);
                                     cx.notify();
                                 });
                             }),
@@ -2227,6 +2236,50 @@ impl CompressoApp {
             preview_box
         };
 
+        let can_zoom = !self.is_compressing
+            && !self.transform_edit_mode
+            && !self.watermark_edit_mode
+            && !self.image_preview_loading
+            && !self.image_output_preview_loading;
+        let preview_box: AnyElement = if can_zoom {
+            div()
+                .relative()
+                .child(preview_box)
+                .child(
+                    div()
+                        .id("img-zoom-btn")
+                        .absolute()
+                        .bottom(px(10.0))
+                        .right(px(10.0))
+                        .w(px(30.0))
+                        .h(px(30.0))
+                        .rounded(px(8.0))
+                        .bg(rgba(0, 0, 0, 0.55))
+                        .border_1()
+                        .border_color(rgba(255, 255, 255, 0.14))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .cursor_pointer()
+                        .hover(|s| s.bg(rgba(0, 0, 0, 0.78)))
+                        .child(
+                            CompressoIcon::new(CompressoIconName::Expand)
+                                .size(14.0)
+                                .color(rgb(255, 255, 255)),
+                        )
+                        .on_mouse_down(MouseButton::Left, |_ev, _w, cx| {
+                            cx.stop_propagation();
+                        })
+                        .on_click(cx.listener(|this, _ev, _w, cx| {
+                            this.image_zoom_open = true;
+                            cx.notify();
+                        })),
+                )
+                .into_any_element()
+        } else {
+            preview_box
+        };
+
         let mut preview_col = div()
             .relative()
             .flex_1()
@@ -2687,6 +2740,89 @@ impl CompressoApp {
         if Modal::should_mount("img-save-preset-modal", self.image_preset_save_open, window, cx) {
             layout = layout
                 .child(self.render_image_preset_save_modal(tokens, app.clone(), window, cx));
+        }
+        if Modal::should_mount("img-zoom-lightbox", self.image_zoom_open, window, cx) {
+            let vp = window.viewport_size();
+            let lb_max_w = (f32::from(vp.width) * 0.88).max(360.0);
+            let lb_max_h = (f32::from(vp.height) * 0.80).max(260.0);
+            let aspect = if box_h > 1.0 { box_w / box_h } else { 1.0 };
+            let (lb_w, lb_h) = if lb_max_w / aspect <= lb_max_h {
+                (lb_max_w, lb_max_w / aspect)
+            } else {
+                (lb_max_h * aspect, lb_max_h)
+            };
+            let zoom_src: Option<PathBuf> = if let Some(ref out) = self.compression_output {
+                self.image_output_preview_path
+                    .clone()
+                    .or_else(|| Some(out.temp_path.clone()))
+            } else {
+                self.image_preview_path
+                    .clone()
+                    .or_else(|| Some(media.path.clone()))
+            };
+            let app_close_lb = app.clone();
+            let app_close_btn = app.clone();
+            let zoom_body = div()
+                .relative()
+                .w(px(lb_w))
+                .h(px(lb_h))
+                .rounded(px(14.0))
+                .overflow_hidden()
+                .bg(rgb(12, 12, 14))
+                .flex()
+                .items_center()
+                .justify_center()
+                .when_some(zoom_src, |d, p| {
+                    d.child(
+                        Image::file(p)
+                            .w(lb_w)
+                            .h(lb_h)
+                            .object_fit(ImageFit::Contain)
+                            .radius(ImageRadius::None),
+                    )
+                })
+                .child(
+                    div()
+                        .id("img-zoom-close-btn")
+                        .absolute()
+                        .top(px(12.0))
+                        .right(px(12.0))
+                        .w(px(32.0))
+                        .h(px(32.0))
+                        .rounded_full()
+                        .bg(rgba(0, 0, 0, 0.65))
+                        .border_1()
+                        .border_color(rgba(255, 255, 255, 0.16))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .cursor_pointer()
+                        .hover(|s| s.bg(rgba(0, 0, 0, 0.85)))
+                        .child(
+                            CompressoIcon::new(CompressoIconName::Cross)
+                                .size(15.0)
+                                .color(rgb(255, 255, 255)),
+                        )
+                        .on_click(move |_ev, _w, cx| {
+                            app_close_btn.update(cx, |this, cx| {
+                                this.image_zoom_open = false;
+                                cx.notify();
+                            });
+                        }),
+                );
+            layout = layout.child(
+                Modal::new("img-zoom-lightbox", self.image_zoom_open)
+                    .max_width(lb_w)
+                    .raw_surface(true)
+                    .priority(30)
+                    .on_close(move |_w, cx| {
+                        app_close_lb.update(cx, |this, cx| {
+                            this.image_zoom_open = false;
+                            cx.notify();
+                        });
+                    })
+                    .child(zoom_body),
+            );
         }
         layout.into_any_element()
     }
@@ -4369,17 +4505,153 @@ impl CompressoApp {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let fg = tokens.foreground();
+        let muted = tokens.muted_foreground();
+        let danger = tokens.danger();
         let name_input = window.use_keyed_state(
             ElementId::Name("img-save-preset-name".into()),
             cx,
             |window, cx| {
-                gpui_kit::component::input::InputState::new(window, cx).default_value("")
+                gpui_kit::component::input::InputState::new(window, cx)
+                    .placeholder("Preset name")
+                    .default_value("")
             },
         );
+        let save_loc_state = window.use_keyed_state(
+            ElementId::Name("img-save-preset-loc".into()),
+            cx,
+            |_w, _cx| String::from("standard"),
+        );
+        let save_folder_state = window.use_keyed_state(
+            ElementId::Name("img-save-preset-folder".into()),
+            cx,
+            |_w, _cx| None::<String>,
+        );
+        let tpl_input = window.use_keyed_state(
+            ElementId::Name("img-save-preset-tpl".into()),
+            cx,
+            |window, cx| {
+                gpui_kit::component::input::InputState::new(window, cx)
+                    .placeholder(t_or(
+                        "presets.output.templatePlaceholder",
+                        "Inherit global template",
+                    ))
+                    .default_value("")
+            },
+        );
+
+        let cur_name = name_input.read(cx).value().trim().to_string();
+        let is_duplicate = !cur_name.is_empty()
+            && (cur_name.eq_ignore_ascii_case("standard")
+                || self
+                    .settings_state
+                    .read(cx)
+                    .presets_store
+                    .presets
+                    .iter()
+                    .any(|p| p.media_type == "image" && p.name.eq_ignore_ascii_case(&cur_name)));
+        let save_loc = save_loc_state.read(cx).clone();
+        let save_folder = save_folder_state.read(cx).clone();
+
         let a_close = app.clone();
         let name_for_save = name_input.clone();
+        let loc_for_save = save_loc_state.clone();
+        let folder_for_save = save_folder_state.clone();
+        let tpl_for_save = tpl_input.clone();
+        let loc_sel = save_loc_state.clone();
+        let folder_pick = save_folder_state.clone();
+
+        let mut body = ModalBody::new().child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(6.0))
+                .child(
+                    div()
+                        .text_size(px(12.5))
+                        .text_color(fg)
+                        .child(t_or("presets.save.name", "Preset name")),
+                )
+                .child(TextInput::new("img-save-preset-input", name_input.clone())),
+        );
+        if is_duplicate {
+            body = body.child(
+                div()
+                    .text_size(px(11.5))
+                    .text_color(danger)
+                    .child(t_or(
+                        "presets.duplicateName",
+                        "A preset with this name already exists.",
+                    )),
+            );
+        }
+        body = body.child(
+            Select::new(
+                "img-save-preset-loc-sel",
+                vec![
+                    SelectOption::new("standard", "Same as the Standard preset"),
+                    SelectOption::new("sameFolder", "Same folder as original"),
+                    SelectOption::new("fixedFolder", "Fixed folder"),
+                    SelectOption::new("ask", "Ask every time"),
+                ],
+            )
+            .label(t_or("presets.output.location", "Save location"))
+            .selected_value(save_loc.clone())
+            .on_change(move |v, _w, cx| {
+                loc_sel.update(cx, |s, cx| {
+                    *s = v.to_string();
+                    cx.notify();
+                });
+            }),
+        );
+        if save_loc == "fixedFolder" {
+            let folder_label = save_folder
+                .as_deref()
+                .and_then(|p| std::path::Path::new(p).file_name().and_then(|n| n.to_str()))
+                .unwrap_or("Choose folder…")
+                .to_string();
+            body = body.child(
+                Button::new("img-save-preset-folder-btn")
+                    .size(ButtonSize::Sm)
+                    .variant(ButtonVariant::Flat)
+                    .label(folder_label)
+                    .start_content(
+                        CompressoIcon::new(CompressoIconName::WatchedFolder)
+                            .size(14.0)
+                            .color(muted),
+                    )
+                    .on_click(move |_ev, _w, cx| {
+                        let rx = cx.prompt_for_paths(gpui_kit::PathPromptOptions {
+                            files: false,
+                            directories: true,
+                            multiple: false,
+                            prompt: Some("Choose preset output folder".into()),
+                        });
+                        let fp = folder_pick.clone();
+                        cx.spawn(async move |cx| {
+                            if let Ok(Ok(Some(mut paths))) = rx.await {
+                                if let Some(dir) = paths.pop() {
+                                    let _ = cx.update(|cx| {
+                                        fp.update(cx, |f, cx| {
+                                            *f = Some(dir.to_string_lossy().to_string());
+                                            cx.notify();
+                                        });
+                                    });
+                                }
+                            }
+                        })
+                        .detach();
+                    }),
+            );
+        }
+        if save_loc != "standard" {
+            body = body.child(
+                TextInput::new("img-save-preset-tpl-in", tpl_input.clone())
+                    .label(t_or("presets.output.template", "File name")),
+            );
+        }
+
         Modal::new("img-save-preset-modal", self.image_preset_save_open)
-            .max_width(420.0)
+            .max_width(440.0)
             .motion(ModalMotion::ZoomIn)
             .on_close(move |_w, cx| {
                 a_close.update(cx, |this, cx| {
@@ -4387,51 +4659,59 @@ impl CompressoApp {
                     cx.notify();
                 });
             })
-            .child(ModalHeader::new().child(t_or("presets.saveAsNew", "Save as New Preset")))
             .child(
-                div()
-                    .w_full()
-                    .px(px(6.0))
-                    .py(px(4.0))
-                    .flex()
-                    .flex_col()
-                    .gap(px(14.0))
+                ModalHeader::new().child(
+                    div()
+                        .text_size(px(16.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(fg)
+                        .child(t_or("presets.saveAsNew", "Save as New Preset")),
+                ),
+            )
+            .child(body)
+            .child(
+                crate::ui::ModalFooter::new()
                     .child(
-                        div()
-                            .text_size(px(12.5))
-                            .text_color(fg)
-                            .child(t_or("presets.save.name", "Preset name")),
+                        Button::new("img-preset-save-cancel")
+                            .size(ButtonSize::Sm)
+                            .variant(ButtonVariant::Flat)
+                            .label(t_or("common.cancel", "Cancel"))
+                            .on_click(cx.listener(|this, _ev, _w, cx| {
+                                this.image_preset_save_open = false;
+                                cx.notify();
+                            })),
                     )
-                    .child(TextInput::new("img-save-preset-input", name_input.clone()))
                     .child(
-                        div()
-                            .w_full()
-                            .flex()
-                            .flex_row()
-                            .justify_end()
-                            .gap(px(8.0))
-                            .child(
-                                Button::new("img-preset-save-cancel")
-                                    .variant(ButtonVariant::Flat)
-                                    .label(t_or("common.cancel", "Cancel"))
-                                    .on_click(cx.listener(|this, _ev, _w, cx| {
-                                        this.image_preset_save_open = false;
-                                        cx.notify();
-                                    })),
-                            )
-                            .child(
-                                Button::new("img-preset-save-confirm")
-                                    .variant(ButtonVariant::Solid)
-                                    .color(ButtonColor::Primary)
-                                    .label(t_or("common.save", "Save"))
-                                    .on_click(move |_ev, _w, cx| {
-                                        let name =
-                                            name_for_save.read(cx).value().to_string();
-                                        app.update(cx, |this, cx| {
-                                            this.save_image_as_preset(name, cx);
+                        Button::new("img-preset-save-confirm")
+                            .size(ButtonSize::Sm)
+                            .variant(ButtonVariant::Solid)
+                            .color(ButtonColor::Primary)
+                            .disabled(cur_name.is_empty() || is_duplicate)
+                            .label(t_or("common.save", "Save"))
+                            .on_click(move |_ev, _w, cx| {
+                                let name = name_for_save.read(cx).value().to_string();
+                                let loc = loc_for_save.read(cx).clone();
+                                let folder = folder_for_save.read(cx).clone();
+                                let tpl = tpl_for_save.read(cx).value().trim().to_string();
+                                app.update(cx, |this, cx| {
+                                    this.save_image_as_preset(name, cx);
+                                    let pid = this.image_preset_applied_id.clone();
+                                    if pid != "standard" && loc != "standard" {
+                                        this.settings_state.update(cx, |s, cx| {
+                                            s.presets_store.set_save_location(&pid, &loc);
+                                            if loc == "fixedFolder" {
+                                                s.presets_store.set_save_folder(&pid, folder);
+                                            }
+                                            if !tpl.is_empty() {
+                                                s.presets_store
+                                                    .set_file_name_template(&pid, Some(tpl));
+                                            }
+                                            s.persist_presets();
+                                            cx.notify();
                                         });
-                                    }),
-                            ),
+                                    }
+                                });
+                            }),
                     ),
             )
             .into_any_element()

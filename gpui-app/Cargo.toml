@@ -48,6 +48,10 @@ clipboard-rs = "0.3.2"
 rodio = { version = "0.20", default-features = false, features = ["wav"] }
 notify-debouncer-mini = "0.4.1"
 rfd = { version = "0.15", features = ["common-controls-v6"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+minisign-verify = "0.2"
+base64 = "0.22"
+semver = "1"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 core-foundation = "0.10"

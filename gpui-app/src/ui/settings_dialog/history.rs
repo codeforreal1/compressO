@@ -184,11 +184,21 @@ impl SettingsDialog {
                             _ => "Main window",
                         };
                         let date = format_history_date(entry.completed_at);
-                        let meta = if date.is_empty() {
-                            format!("{src} · {preset}")
-                        } else {
-                            format!("{date} · {src} · {preset}")
-                        };
+                        let folder_tag = entry
+                            .folder_name
+                            .as_deref()
+                            .filter(|s| !s.is_empty())
+                            .map(|f| format!("📁 {f}"));
+                        let mut meta_parts: Vec<String> = Vec::new();
+                        if !date.is_empty() {
+                            meta_parts.push(date);
+                        }
+                        if let Some(ft) = folder_tag {
+                            meta_parts.push(ft);
+                        }
+                        meta_parts.push(src.to_string());
+                        meta_parts.push(preset.to_string());
+                        let meta = meta_parts.join(" · ");
                         let sizes = match (entry.original_size, entry.output_size) {
                             (Some(o), Some(out_s)) => {
                                 format!("{} to {}", format_bytes(o), format_bytes(out_s))
