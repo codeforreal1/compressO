@@ -55,6 +55,7 @@ pub struct Modal {
     max_width: f32,
     motion: ModalMotion,
     raw_surface: bool,
+    priority: usize,
     children: Vec<AnyElement>,
     on_close: Option<Rc<dyn Fn(&mut Window, &mut gpui_kit::App)>>,
 }
@@ -121,9 +122,15 @@ impl Modal {
             max_width: 440.0,
             motion: ModalMotion::ZoomIn,
             raw_surface: false,
+            priority: 10,
             children: Vec::new(),
             on_close: None,
         }
+    }
+
+    pub fn priority(mut self, priority: usize) -> Self {
+        self.priority = priority;
+        self
     }
 
     pub fn max_width(mut self, px_w: f32) -> Self {
@@ -276,7 +283,7 @@ impl RenderOnce for Modal {
                 .position(point(px(0.0), px(0.0)))
                 .child(backdrop),
         )
-        .with_priority(10)
+        .with_priority(self.priority)
         .into_any_element()
     }
 }

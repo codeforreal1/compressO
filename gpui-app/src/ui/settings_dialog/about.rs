@@ -43,7 +43,7 @@ impl SettingsDialog {
                 tokens,
                 vec![
                     settings_row(
-                        t_fmt("settings.about.version", "Version {{version}}", &[("version", "5.0.0")]),
+                        t_fmt("settings.about.version", "Version {{version}}", &[("version", env!("CARGO_PKG_VERSION"))]),
                         t_or("settings.about.upToDate", "You are on the latest version."),
                         false,
                         tokens,
@@ -139,7 +139,14 @@ impl SettingsDialog {
                                 .size(14.0)
                                 .color(primary),
                         )
-                        .child(t_or("settings.about.inPublicBy", "in public by Code For Real ⚡"))
+                        .child(t_or("settings.about.inPublicByPrefix", "in public by"))
+                        .child(
+                            SettingLink::new("set-about-cfr", "Code For Real ⚡").on_click(|_w, cx| {
+                                if let Err(err) = open_url("https://codeforreal.com") {
+                                    crate::ui::toast::error(cx, err);
+                                }
+                            }),
+                        )
                         .into_any_element(),
                 ],
             ))

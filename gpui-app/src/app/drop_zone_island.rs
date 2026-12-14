@@ -528,6 +528,35 @@ impl DropZoneIslandView {
                 }
             }
 
+            if item.status == DropQueueItemStatus::Failed && item.is_access_denied {
+                actions = actions.child(
+                    Tooltip::new(
+                        ("island-access-tip", idx),
+                        t_or("queue.openFilesSettings", "Open Files & Folders settings"),
+                        div()
+                            .id(("island-access-btn", idx))
+                            .w(px(22.0))
+                            .h(px(22.0))
+                            .rounded_full()
+                            .bg(dark_pill)
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .cursor_pointer()
+                            .hover(|s| s.bg(rgba(0, 0, 0, 0.85)))
+                            .on_mouse_down(MouseButton::Left, |_ev, _w, _cx| {
+                                let _ = crate::core::paths::open_files_access_settings();
+                            })
+                            .child(
+                                CompressoIcon::new(CompressoIconName::Setting)
+                                    .size(12.0)
+                                    .color(white),
+                            ),
+                    )
+                    .placement(TooltipPlacement::Top),
+                );
+            }
+
             if item.status == DropQueueItemStatus::Failed && item.needs_save_location {
                 let settings_ent = self.settings_state.clone();
                 actions = actions.child(

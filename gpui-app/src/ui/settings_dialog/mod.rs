@@ -151,23 +151,31 @@ fn search_index() -> Vec<SearchIndexEntry> {
         SearchIndexEntry { title: t_or("settings.general.appearance.theme.title", "Theme"), keywords: "theme dark light system appearance general", page: SettingsPageId::General },
         SearchIndexEntry { title: t_or("settings.general.appearance.accentColor.title", "Accent Color"), keywords: "accent primary color appearance general", page: SettingsPageId::General },
         SearchIndexEntry { title: t_or("settings.general.appearance.tintedWindow.title", "Tinted Window"), keywords: "tinted window translucent blur opacity general", page: SettingsPageId::General },
+        SearchIndexEntry { title: t_or("settings.general.appearance.tintOpacity.title", "Tint opacity"), keywords: "tint opacity blur transparency desktop general", page: SettingsPageId::General },
         SearchIndexEntry { title: t_or(if cfg!(target_os = "windows") { "settings.general.tray.showIcon.title_windows" } else { "settings.general.tray.showIcon.title_macos" }, "Show Menu Bar Icon"), keywords: "menu bar tray icon general", page: SettingsPageId::General },
         SearchIndexEntry { title: t_or("settings.general.startup.openAtLogin.title", "Open at Login"), keywords: "startup login boot general", page: SettingsPageId::General },
+        SearchIndexEntry { title: "Open in the menu bar only", keywords: "open in menu bar tray only login startup hidden general", page: SettingsPageId::General },
         SearchIndexEntry { title: t_or("settings.general.performance.hardwareAcceleration.title", "Hardware Acceleration"), keywords: "gpu videotoolbox hardware performance general", page: SettingsPageId::General },
+        SearchIndexEntry { title: t_or("settings.general.performance.retryTargetSizeOnCpu.title", "Reach target sizes without acceleration"), keywords: "target size cpu fallback retry hardware acceleration general", page: SettingsPageId::General },
         SearchIndexEntry { title: t_or("settings.general.performance.cpuThreadLimit.title", "CPU Thread Limit"), keywords: "cpu threads cores performance general", page: SettingsPageId::General },
         SearchIndexEntry { title: t_or("settings.general.sleep.preventSleep.title", "Prevent Sleep"), keywords: "sleep screen awake general", page: SettingsPageId::General },
-        SearchIndexEntry { title: t_or("settings.general.sound.completionSound.title", "Completion Sound"), keywords: "sound audio waveforms general", page: SettingsPageId::General },
+        SearchIndexEntry { title: t_or("settings.general.sleep.keepScreenOn.title", "Keep screen on"), keywords: "keep screen on display awake sleep general", page: SettingsPageId::General },
+        SearchIndexEntry { title: t_or("settings.general.sound.audioWaveforms.title", "Audio waveforms"), keywords: "waveform audio timeline preview general", page: SettingsPageId::General },
+        SearchIndexEntry { title: t_or("settings.general.sound.completionSound.title", "Completion Sound"), keywords: "sound chime audio notification general", page: SettingsPageId::General },
         SearchIndexEntry { title: t_or("settings.general.troubleshooting.logFiles.title", "Log Files"), keywords: "logs diagnostics troubleshooting general", page: SettingsPageId::General },
         SearchIndexEntry { title: t_or("settings.output.saving.location.title", "Save Location"), keywords: "save folder destination output", page: SettingsPageId::Output },
+        SearchIndexEntry { title: t_or("settings.output.saving.folder.title", "Folder"), keywords: "fixed folder save destination output", page: SettingsPageId::Output },
         SearchIndexEntry { title: t_or("settings.output.saving.prefix.title", "File Name Template"), keywords: "prefix suffix filename template output", page: SettingsPageId::Output },
         SearchIndexEntry { title: t_or("settings.output.saving.preserveFolders.title", "Preserve Folder Structure"), keywords: "folders directory structure output", page: SettingsPageId::Output },
         SearchIndexEntry { title: t_or("settings.output.saving.skipLarger.title", "Skip Larger Outputs"), keywords: "larger skip size output", page: SettingsPageId::Output },
         SearchIndexEntry { title: t_or("settings.output.saving.replaceOriginal.title", "Replace Original Files"), keywords: "replace trash overwrite output", page: SettingsPageId::Output },
         SearchIndexEntry { title: t_or("settings.output.saving.allowLargeImages.title", "Allow very large images"), keywords: "large gigapixel megapixel memory warning image output", page: SettingsPageId::Output },
         SearchIndexEntry { title: t_or("settings.output.clipboard.copyOutput.title", "Copy Output to Clipboard"), keywords: "clipboard copy paste output", page: SettingsPageId::Output },
+        SearchIndexEntry { title: t_or("settings.output.clipboard.includeBatch.title", "Include batch outputs"), keywords: "clipboard copy batch output", page: SettingsPageId::Output },
         SearchIndexEntry { title: t_or("settings.output.storage.clearCache.title", "Clear Cache"), keywords: "cache storage temp delete output", page: SettingsPageId::Output },
         SearchIndexEntry { title: t_or("settings.pages.presets", "Presets"), keywords: "presets standard default video image audio", page: SettingsPageId::Presets },
-        SearchIndexEntry { title: t_or("settings.pages.dropZone", "Drop Zone"), keywords: "drop zone tray auto compress queue", page: SettingsPageId::DropZone },
+        SearchIndexEntry { title: t_or("settings.dropZone.compression.autoCompress.title", "Compress automatically"), keywords: "drop zone tray auto compress queue", page: SettingsPageId::DropZone },
+        SearchIndexEntry { title: t_or("settings.dropZone.clipboard.watch.title", "Watch clipboard"), keywords: "watch clipboard copy drop zone", page: SettingsPageId::DropZone },
         SearchIndexEntry { title: t_or("settings.pages.watchedFolders", "Watched Folders"), keywords: "watch folders auto monitor", page: SettingsPageId::WatchedFolders },
         SearchIndexEntry { title: t_or("settings.pages.commandLine", "Command Line & MCP"), keywords: "cli terminal mcp ai agent compresso", page: SettingsPageId::CommandLine },
         SearchIndexEntry { title: t_or("settings.pages.history", "Compression History"), keywords: "history saved stats log", page: SettingsPageId::History },
@@ -213,6 +221,10 @@ pub struct SettingsState {
     // Presets & Drop Zone & Watch Folder
     pub presets_tab: SharedString,
     pub presets_store: PresetsStoreData,
+    pub import_contract_open: bool,
+    pub import_contract_gen: u64,
+    pub import_contract_errors: Vec<String>,
+    pub import_contract_warnings: Vec<String>,
     pub drop_auto_compress: bool,
     pub drop_watch_clipboard: bool,
     pub drop_video_preset_id: String,
@@ -268,6 +280,10 @@ impl Default for SettingsState {
             confirm_clear_cache: false,
             presets_tab: "video".into(),
             presets_store: PresetsStoreData::default(),
+            import_contract_open: false,
+            import_contract_gen: 0,
+            import_contract_errors: Vec::new(),
+            import_contract_warnings: Vec::new(),
             drop_auto_compress: true,
             drop_watch_clipboard: false,
             drop_video_preset_id: "default".to_string(),
@@ -329,6 +345,10 @@ impl SettingsState {
             confirm_clear_cache: false,
             presets_tab: "video".into(),
             presets_store,
+            import_contract_open: false,
+            import_contract_gen: 0,
+            import_contract_errors: Vec::new(),
+            import_contract_warnings: Vec::new(),
             drop_auto_compress: domain.auto_compress,
             drop_watch_clipboard: domain.watch_clipboard,
             drop_video_preset_id: domain.drop_zone_video_preset_id,
@@ -1292,16 +1312,23 @@ impl RenderOnce for SettingsDialog {
                     .child(div().w_full().min_w(px(0.0)).child(page_content)),
             );
 
-        Modal::new("compresso-settings-modal", st.is_open)
-            .max_width(modal_w)
-            .motion(ModalMotion::ZoomIn)
-            .on_close(move |_w, cx| {
-                st_close.update(cx, |s, cx| {
-                    s.is_open = false;
-                    cx.notify();
-                });
-            })
-            .child(body)
+        let import_modal = self.render_import_contract_modal(&st, &tokens, window, cx);
+
+        div()
+            .child(
+                Modal::new("compresso-settings-modal", st.is_open)
+                    .max_width(modal_w)
+                    .motion(ModalMotion::ZoomIn)
+                    .on_close(move |_w, cx| {
+                        st_close.update(cx, |s, cx| {
+                            s.is_open = false;
+                            s.import_contract_open = false;
+                            cx.notify();
+                        });
+                    })
+                    .child(body),
+            )
+            .child(import_modal)
             .into_any_element()
     }
 }

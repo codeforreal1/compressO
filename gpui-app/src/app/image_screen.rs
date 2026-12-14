@@ -4361,7 +4361,7 @@ impl CompressoApp {
             .into_any_element()
     }
 
-    fn render_image_preset_save_modal(
+    pub(crate) fn render_image_preset_save_modal(
         &self,
         tokens: &ThemeTokens,
         app: Entity<CompressoApp>,

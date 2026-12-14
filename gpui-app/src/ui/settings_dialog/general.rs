@@ -37,6 +37,7 @@ impl SettingsDialog {
                         .selected_value(st.language.clone())
                         .on_change(move |v, _w, cx| {
                             i18n::set_language(&v);
+                            cx.set_menus(crate::app::build_native_menus());
                             s_lang.update(cx, |s, cx| {
                                 s.language = v;
                                 s.persist_settings();
@@ -142,10 +143,11 @@ impl SettingsDialog {
                         tokens,
                         div().w(px(220.0)).child(
                             Slider::new("set-gen-tint-op")
-                                .min(30.0)
-                                .max(100.0)
+                                .min(5.0)
+                                .max(95.0)
                                 .step(5.0)
-                                .value(st.tint_opacity)
+                                .value(st.tint_opacity.clamp(5.0, 95.0))
+                                .value_text(format!("{:.0}%", st.tint_opacity.clamp(5.0, 95.0)))
                                 .on_change(move |v, _w, cx| {
                                     s_op.update(cx, |s, cx| {
                                         s.tint_opacity = v;
@@ -225,6 +227,7 @@ impl SettingsDialog {
                     tokens,
                     Switch::new("set-gen-login-tray")
                         .checked(st.open_in_menu_bar_only)
+                        .disabled(!st.show_menu_bar_icon)
                         .on_change(move |v, _w, cx| {
                             s_login_tray.update(cx, |s, cx| {
                                 s.open_in_menu_bar_only = v;
@@ -293,20 +296,31 @@ impl SettingsDialog {
                 ),
                 false,
                 tokens,
-                div().w(px(220.0)).child(
+                div().w(px(220.0)).child({
+                    let cur_cores = st.cpu_thread_limit.clamp(1.0, max_cores).round() as usize;
+                    let max_i = max_cores.round() as usize;
+                    let cpu_label = if cur_cores >= max_i {
+                        format!("All ({max_i})")
+                    } else if cur_cores == 1 {
+                        "1 core".to_string()
+                    } else {
+                        format!("{cur_cores} cores")
+                    };
                     Slider::new("set-gen-cpu")
                         .min(1.0)
                         .max(max_cores)
                         .step(1.0)
+                        .disabled(max_i <= 1)
                         .value(st.cpu_thread_limit.clamp(1.0, max_cores))
+                        .value_text(cpu_label)
                         .on_change(move |v, _w, cx| {
                             s_cpu.update(cx, |s, cx| {
                                 s.cpu_thread_limit = v;
                                 s.persist_settings();
                                 cx.notify();
                             });
-                        }),
-                ),
+                        })
+                }),
             ),
         ];
 

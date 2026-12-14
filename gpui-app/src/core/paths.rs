@@ -143,6 +143,18 @@ pub fn reveal_in_file_manager(path: &Path) -> Result<(), String> {
     }
 }
 
+/// Open macOS System Settings -> Privacy & Security -> Files & Folders.
+pub fn open_files_access_settings() -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        open_url("x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders")
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Ok(())
+    }
+}
+
 /// Open an external `https://` URL in the default browser.
 pub fn open_url(url: &str) -> Result<(), String> {
     #[cfg(target_os = "macos")]

@@ -6552,7 +6552,7 @@ impl CompressoApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        if self.batch.selected_media_index.is_some() {
+        if self.batch.selected_media_index.is_some() && self.compression_output.is_none() {
             return div().into_any_element();
         }
         let fg = tokens.foreground();
@@ -7243,7 +7243,7 @@ impl CompressoApp {
         col.into_any_element()
     }
 
-    fn render_preset_save_modal(
+    pub(crate) fn render_preset_save_modal(
         &self,
         tokens: &ThemeTokens,
         app: Entity<CompressoApp>,

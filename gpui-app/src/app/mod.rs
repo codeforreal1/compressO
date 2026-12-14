@@ -803,6 +803,14 @@ impl CompressoApp {
             return;
         }
         if self.settings_state.read(cx).is_open {
+            if self.settings_state.read(cx).import_contract_open {
+                self.settings_state.update(cx, |s, cx| {
+                    s.import_contract_open = false;
+                    cx.notify();
+                });
+                cx.notify();
+                return;
+            }
             self.settings_state.update(cx, |s, cx| {
                 s.is_open = false;
                 cx.notify();
@@ -1943,43 +1951,34 @@ impl CompressoApp {
     /// toggling a setting (Tauri behavior), while text entries,
     /// steppers and other focusable controls keep their keys. Never
     /// fires while a dialog/modal is open or without a loaded video.
+    fn any_modal_open(&self, cx: &Context<Self>) -> bool {
+        self.settings_state.read(cx).is_open
+            || self.show_full_info
+            || self.preset_save_open
+            || self.image_preset_save_open
+            || self.exit_confirm_open
+            || self.large_image_confirm.is_some()
+    }
+
+    fn is_other_input_focused(&self, window: &Window, cx: &Context<Self>) -> bool {
+        window
+            .focused(cx)
+            .is_some_and(|fh| fh != self.focus_handle)
+    }
+
     pub fn handle_transport_key(
         &mut self,
         ev: &KeyDownEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.video_player.is_none() || self.show_full_info {
+        if self.video_player.is_none() || self.any_modal_open(cx) || self.is_compressing {
             return;
         }
-        if self.settings_state.read(cx).is_open {
-            return;
-        }
-        // Escape saves & closes the transform editor (like its Save button).
-        if ev.keystroke.key == "escape"
-            && self.transform_edit_mode
-            && !self.preset_save_open
-        {
-            self.transform_edit_mode = false;
-            self.crop_drag = None;
-            cx.notify();
-            return;
-        }
-        if !self.focus_handle.is_focused(window) {
+        if self.is_other_input_focused(window, cx) {
             return;
         }
         let ks = &ev.keystroke;
-        // ⌘⇧R reconfigure (back to the original settings) after a
-        // completed compression — Tauri CompressionActions parity.
-        if ks.key == "r"
-            && ks.modifiers.platform
-            && ks.modifiers.shift
-            && self.compression_output.is_some()
-            && !self.is_compressing
-        {
-            self.reconfigure_to_source(cx);
-            return;
-        }
         // Trim editor Undo / Redo (⌘Z / ⌘⇧Z or Ctrl+Z / Ctrl+Shift+Z).
         if self.trim_edit_mode
             && ks.key == "z"
@@ -2002,7 +2001,7 @@ impl CompressoApp {
         }
         if (self.trim_edit_mode || self.watermark_edit_mode) && !ev.is_held {
             match ks.key.as_str() {
-                "s" => {
+                "c" | "s" => {
                     self.timeline_state.update(cx, |tl, cx| {
                         let t = tl.current_time;
                         if tl.split_at(t) {
@@ -2057,7 +2056,7 @@ impl CompressoApp {
                 self.set_video_playing(next, cx);
             }
             "m" => {
-                if ev.is_held {
+                if ev.is_held || self.transform_edit_mode {
                     return;
                 }
                 let muted = self.timeline_state.read(cx).is_muted;
@@ -4273,18 +4272,23 @@ impl CompressoApp {
         cx: &mut Context<Self>,
     ) {
         let ks = &ev.keystroke;
-        let cmd = ks.modifiers.platform || ks.modifiers.control;
-        if !cmd || !ks.modifiers.shift || ks.modifiers.alt || ev.is_held {
+        if ev.is_held || self.any_modal_open(cx) || self.is_other_input_focused(window, cx) {
             return;
         }
-        if self.settings_state.read(cx).is_open
-            || self.show_full_info
-            || self.preset_save_open
-            || self.image_preset_save_open
+        // Home screen Enter opens the file picker (Tauri index.tsx parity).
+        if (ks.key == "enter" || ks.key == "return")
+            && !ks.modifiers.platform
+            && !ks.modifiers.control
+            && !ks.modifiers.shift
+            && !ks.modifiers.alt
+            && self.media.is_empty()
+            && !self.is_loading_media
         {
+            self.pick_media(cx);
             return;
         }
-        if !self.focus_handle.is_focused(window) {
+        let cmd = ks.modifiers.platform || ks.modifiers.control;
+        if !cmd || !ks.modifiers.shift || ks.modifiers.alt {
             return;
         }
         if ks.key == "r" {
@@ -4338,10 +4342,12 @@ impl CompressoApp {
         {
             return;
         }
-        if self.is_compressing || self.compression_output.is_some() || self.is_loading_media {
-            return;
-        }
-        if !self.focus_handle.is_focused(window) {
+        if self.is_compressing
+            || self.compression_output.is_some()
+            || self.is_loading_media
+            || self.any_modal_open(cx)
+            || self.is_other_input_focused(window, cx)
+        {
             return;
         }
         let Some(item) = cx.read_from_clipboard() else {
@@ -5734,6 +5740,61 @@ fn open_or_focus_main_window(
     .detach_and_log_err(cx);
 }
 
+/// Build localized native OS menu bar (macOS) using the active i18n locale.
+pub(crate) fn build_native_menus() -> Vec<Menu> {
+    vec![
+        Menu::new("CompressO").items(vec![
+            MenuItem::action(t_or("menu.about", "About CompressO"), OpenAbout),
+            MenuItem::separator(),
+            MenuItem::action(t_or("menu.settings", "Settings…"), OpenSettings),
+            MenuItem::action(
+                t_or("settings.about.checkForUpdates", "Check for Updates"),
+                CheckForUpdates,
+            ),
+            MenuItem::separator(),
+            MenuItem::os_submenu("Services", gpui_kit::SystemMenuType::Services),
+            MenuItem::separator(),
+            MenuItem::action(t_or("menu.quit", "Quit CompressO"), QuitApp),
+        ]),
+        Menu::new(t_or("menu.file", "File")).items(vec![
+            MenuItem::action(t_or("menu.addMedia", "Add Media…"), AddMedia),
+            MenuItem::separator(),
+            MenuItem::action(t_or("menu.saveOutput", "Save Output…"), SaveOutput),
+        ]),
+        Menu::new(t_or("menu.edit", "Edit")).items(vec![
+            MenuItem::os_action(t_or("menu.undo", "Undo"), EditUndo, gpui_kit::OsAction::Undo),
+            MenuItem::os_action(t_or("menu.redo", "Redo"), EditRedo, gpui_kit::OsAction::Redo),
+            MenuItem::separator(),
+            MenuItem::os_action(t_or("menu.cut", "Cut"), EditCut, gpui_kit::OsAction::Cut),
+            MenuItem::os_action(t_or("menu.copy", "Copy"), EditCopy, gpui_kit::OsAction::Copy),
+            MenuItem::os_action(t_or("menu.paste", "Paste"), EditPaste, gpui_kit::OsAction::Paste),
+            MenuItem::os_action(
+                t_or("menu.selectAll", "Select All"),
+                EditSelectAll,
+                gpui_kit::OsAction::SelectAll,
+            ),
+        ]),
+        Menu::new(t_or("menu.view", "View")).items(vec![MenuItem::action(
+            t_or("menu.toggleFullscreen", "Toggle Full Screen"),
+            ToggleFullscreen,
+        )]),
+        // Empty items: macOS populates the Window menu itself
+        // (gpui-fast registers it via setWindowsMenu by name).
+        Menu::new(t_or("menu.window", "Window")).items(vec![]),
+        Menu::new(t_or("menu.help", "Help")).items(vec![
+            MenuItem::action(t_or("menu.fileBug", "File Bug Report"), HelpBugReport),
+            MenuItem::action(
+                t_or("menu.requestFeature", "Request Feature"),
+                HelpFeatureRequest,
+            ),
+            MenuItem::action(t_or("menu.changelog", "View Changelog"), HelpChangelog),
+            MenuItem::separator(),
+            MenuItem::action("GitHub", HelpGithub),
+            MenuItem::action(t_or("settings.about.website.title", "Website"), HelpWebsite),
+        ]),
+    ]
+}
+
 /// Launch the native GPUI CompressO desktop application.
 pub fn run() {
     // Single-instance: a launch while CompressO is already running
@@ -5812,54 +5873,8 @@ pub fn run() {
                 KeyBinding::new("ctrl-o", AddMedia, None),
             ]);
 
-            // Native menu bar (macOS): standard app/File/Edit/View/Window/
-            // Help structure like Tauri's. set_menus is a no-op on
-            // Windows/Linux in GPUI (no global menu bar there).
-            cx.set_menus(vec![
-                Menu::new("CompressO").items(vec![
-                    MenuItem::action("About CompressO", OpenAbout),
-                    MenuItem::separator(),
-                    MenuItem::action("Settings…", OpenSettings),
-                    MenuItem::action("Check for Updates", CheckForUpdates),
-                    MenuItem::separator(),
-                    MenuItem::os_submenu("Services", gpui_kit::SystemMenuType::Services),
-                    MenuItem::separator(),
-                    MenuItem::action("Quit CompressO", QuitApp),
-                ]),
-                Menu::new("File").items(vec![
-                    MenuItem::action("Add Media…", AddMedia),
-                    MenuItem::separator(),
-                    MenuItem::action("Save Output…", SaveOutput),
-                ]),
-                Menu::new("Edit").items(vec![
-                    MenuItem::os_action("Undo", EditUndo, gpui_kit::OsAction::Undo),
-                    MenuItem::os_action("Redo", EditRedo, gpui_kit::OsAction::Redo),
-                    MenuItem::separator(),
-                    MenuItem::os_action("Cut", EditCut, gpui_kit::OsAction::Cut),
-                    MenuItem::os_action("Copy", EditCopy, gpui_kit::OsAction::Copy),
-                    MenuItem::os_action("Paste", EditPaste, gpui_kit::OsAction::Paste),
-                    MenuItem::os_action(
-                        "Select All",
-                        EditSelectAll,
-                        gpui_kit::OsAction::SelectAll,
-                    ),
-                ]),
-                Menu::new("View").items(vec![MenuItem::action(
-                    "Toggle Full Screen",
-                    ToggleFullscreen,
-                )]),
-                // Empty items: macOS populates the Window menu itself
-                // (gpui-fast registers it via setWindowsMenu by name).
-                Menu::new("Window").items(vec![]),
-                Menu::new("Help").items(vec![
-                    MenuItem::action("File Bug Report", HelpBugReport),
-                    MenuItem::action("Request Feature", HelpFeatureRequest),
-                    MenuItem::action("View Changelog", HelpChangelog),
-                    MenuItem::separator(),
-                    MenuItem::action("GitHub", HelpGithub),
-                    MenuItem::action("Website", HelpWebsite),
-                ]),
-            ]);
+            // Native menu bar (macOS): localized via active i18n locale.
+            cx.set_menus(build_native_menus());
 
             let mw_closed = main_window_slot.clone();
             let ma_closed = main_app_slot.clone();

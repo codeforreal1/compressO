@@ -40,6 +40,9 @@ impl SettingsDialog {
                     .on_change(move |v, _w, cx| {
                         s_cp.update(cx, |s, cx| {
                             s.copy_to_clipboard = v;
+                            if v {
+                                s.copy_batch_to_clipboard = true;
+                            }
                             s.persist_settings();
                             cx.notify();
                         });
@@ -97,25 +100,92 @@ impl SettingsDialog {
                         .flex_col()
                         .child(settings_row(
                             t_or("settings.output.saving.location.title", "Save location"),
-                            "Save automatically next to the original file, in the same folder.",
+                            match st.save_location.as_ref() {
+                                "ask" => t_or(
+                                    "settings.output.saving.location.description_ask",
+                                    "Ask where to save each time after compression.",
+                                ),
+                                "fixedFolder" => t_or(
+                                    "settings.output.saving.location.description_fixedFolder",
+                                    "Save all compressed files automatically into one fixed folder.",
+                                ),
+                                _ => t_or(
+                                    "settings.output.saving.location.description_sameFolder",
+                                    "Save automatically next to the original file, in the same folder.",
+                                ),
+                            },
                             false,
                             tokens,
                             div().w(px(220.0)).child(
                                 Select::new(
                                     "set-out-loc",
                                     vec![
-                                        SelectOption::new("sameFolder", "Same folder as original"),
-                                        SelectOption::new("ask", "Ask every time"),
-                                        SelectOption::new("fixedFolder", "Fixed folder"),
+                                        SelectOption::new(
+                                            "sameFolder",
+                                            t_or(
+                                                "settings.output.saving.location.sameFolder",
+                                                "Same folder as original",
+                                            ),
+                                        ),
+                                        SelectOption::new(
+                                            "ask",
+                                            t_or(
+                                                "settings.output.saving.location.ask",
+                                                "Ask every time",
+                                            ),
+                                        ),
+                                        SelectOption::new(
+                                            "fixedFolder",
+                                            t_or(
+                                                "settings.output.saving.location.fixedFolder",
+                                                "Fixed folder",
+                                            ),
+                                        ),
                                     ],
                                 )
                                 .selected_value(st.save_location.clone())
                                 .on_change(move |v, _w, cx| {
+                                    let needs_pick = v.as_ref() == "fixedFolder"
+                                        && s_loc.read(cx).save_folder.is_none();
+                                    let prev_loc = s_loc.read(cx).save_location.clone();
                                     s_loc.update(cx, |s, cx| {
-                                        s.save_location = v;
+                                        s.save_location = v.clone();
                                         s.persist_settings();
                                         cx.notify();
                                     });
+                                    if needs_pick {
+                                        let rx = cx.prompt_for_paths(PathPromptOptions {
+                                            files: false,
+                                            directories: true,
+                                            multiple: false,
+                                            prompt: Some(
+                                                t_or("common.chooseFolder", "Choose folder").into(),
+                                            ),
+                                        });
+                                        let state_ent = s_loc.clone();
+                                        cx.spawn(async move |cx| {
+                                            let picked = rx
+                                                .await
+                                                .ok()
+                                                .and_then(|r| r.ok())
+                                                .flatten()
+                                                .and_then(|mut p| p.pop());
+                                            let _ = cx.update(|cx| {
+                                                state_ent.update(cx, |s, cx| {
+                                                    if let Some(dir) = picked {
+                                                        s.save_folder = Some(
+                                                            dir.to_string_lossy().to_string(),
+                                                        );
+                                                    } else {
+                                                        s.save_location = prev_loc;
+                                                    }
+                                                    s.persist_settings();
+                                                    cx.notify();
+                                                });
+                                            });
+                                        })
+                                        .detach();
+                                    }
                                 }),
                             ),
                         ))
@@ -171,34 +241,58 @@ impl SettingsDialog {
                             .flex()
                             .flex_col()
                             .gap(px(6.0))
-                            .child(TextInput::new("set-out-tpl", template_input))
+                            .child(TextInput::new("set-out-tpl", template_input.clone()))
                             .child({
                                 let chip_bg = if tokens.dark {
                                     rgba(255, 255, 255, 0.07)
                                 } else {
                                     rgba(0, 0, 0, 0.06)
                                 };
+                                let chip_hover = if tokens.dark {
+                                    rgba(255, 255, 255, 0.14)
+                                } else {
+                                    rgba(0, 0, 0, 0.12)
+                                };
                                 let chip_fg = tokens.foreground();
-                                let chip = |text: &'static str| {
+                                let tpl_ent = template_input.clone();
+                                let s_tpl = self.state.clone();
+                                let chip = move |id: &'static str, text: &'static str| {
+                                    let te = tpl_ent.clone();
+                                    let st_e = s_tpl.clone();
                                     div()
+                                        .id(id)
                                         .flex_none()
                                         .px(px(5.0))
                                         .py(px(2.0))
                                         .rounded(px(4.0))
                                         .bg(chip_bg)
+                                        .hover(move |s| s.bg(chip_hover))
+                                        .cursor_pointer()
                                         .font_family("Menlo")
                                         .text_size(px(10.0))
                                         .text_color(chip_fg)
+                                        .on_click(move |_ev, w, cx| {
+                                            let cur = te.read(cx).value().to_string();
+                                            let next = format!("{cur}{text}");
+                                            te.update(cx, |inp, cx| {
+                                                inp.set_value(next.clone(), w, cx);
+                                            });
+                                            st_e.update(cx, |s, cx| {
+                                                s.output_file_name_template = next;
+                                                s.persist_settings();
+                                                cx.notify();
+                                            });
+                                        })
                                         .child(text)
                                 };
                                 div()
                                     .flex()
                                     .flex_row()
                                     .gap(px(4.0))
-                                    .child(chip("{name}"))
-                                    .child(chip("{date}"))
-                                    .child(chip("{time}"))
-                                    .child(chip("{preset}"))
+                                    .child(chip("tpl-chip-name", "{name}"))
+                                    .child(chip("tpl-chip-date", "{date}"))
+                                    .child(chip("tpl-chip-time", "{time}"))
+                                    .child(chip("tpl-chip-preset", "{preset}"))
                             })
                             .child(
                                 div()

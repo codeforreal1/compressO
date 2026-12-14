@@ -16,6 +16,8 @@ pub struct TextArea {
     state: Entity<TextareaState>,
     label: Option<SharedString>,
     min_height: f32,
+    height: Option<f32>,
+    monospace: bool,
     disabled: bool,
 }
 
@@ -25,6 +27,8 @@ impl TextArea {
             state,
             label: None,
             min_height: 76.0,
+            height: None,
+            monospace: false,
             disabled: false,
         }
     }
@@ -37,6 +41,16 @@ impl TextArea {
     #[allow(dead_code)]
     pub fn min_height(mut self, px_h: f32) -> Self {
         self.min_height = px_h;
+        self
+    }
+
+    pub fn height(mut self, px_h: f32) -> Self {
+        self.height = Some(px_h);
+        self
+    }
+
+    pub fn monospace(mut self, monospace: bool) -> Self {
+        self.monospace = monospace;
         self
     }
 
@@ -53,12 +67,7 @@ impl RenderOnce for TextArea {
         let bg = if tokens.dark {
             rgba(39, 39, 42, 0.85) // zinc-800/85
         } else {
-            rgba(244, 244, 245, 1.0) // zinc-100
-        };
-        let hover_bg = if tokens.dark {
-            rgba(52, 52, 56, 0.90)
-        } else {
-            rgba(228, 228, 231, 0.85)
+            rgba(228, 228, 231, 0.70) // steady soft gray (no hover/scroll flash)
         };
 
         let mut root = div().w_full().flex().flex_col().font_family("Poppins");
@@ -74,6 +83,18 @@ impl RenderOnce for TextArea {
             );
         }
 
+        let mut inner = KitTextarea::new(&self.state)
+            .w_full()
+            .appearance(false)
+            .bordered(false)
+            .disabled(self.disabled);
+        if let Some(h) = self.height {
+            inner = inner.h(px(h));
+        }
+        if self.monospace {
+            inner = inner.font_family("Menlo").text_size(px(12.0));
+        }
+
         let mut shell = div()
             .w_full()
             .min_h(px(self.min_height))
@@ -81,18 +102,12 @@ impl RenderOnce for TextArea {
             .py(px(8.0))
             .rounded(px(10.0))
             .bg(bg)
-            .text_size(px(13.0))
+            .text_size(px(if self.monospace { 12.0 } else { 13.0 }))
             .text_color(tokens.foreground())
-            .child(
-                KitTextarea::new(&self.state)
-                    .appearance(false)
-                    .disabled(self.disabled),
-            );
+            .child(inner);
 
         if self.disabled {
             shell = shell.opacity(0.50);
-        } else {
-            shell = shell.hover(move |s| s.bg(hover_bg));
         }
 
         root.child(shell)

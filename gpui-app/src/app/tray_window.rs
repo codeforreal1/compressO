@@ -1521,6 +1521,82 @@ impl TrayPopoverView {
                 );
             }
 
+            if item.status == DropQueueItemStatus::Failed && item.needs_save_location {
+                actions = actions.child(
+                    Tooltip::new(
+                        ("tray-q-saveloc-tip", idx),
+                        t_or("queue.chooseSaveLocation", "Choose save location"),
+                        div()
+                            .id(("tray-q-saveloc", idx))
+                            .w(px(20.0))
+                            .h(px(20.0))
+                            .rounded_full()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(row_hover_bg))
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _ev, window, cx| {
+                                    open_main_and_flush_staged(
+                                        &this.main_window_slot,
+                                        &this.main_app_slot,
+                                        cx,
+                                    );
+                                    if let Ok(g) = this.main_app_slot.lock() {
+                                        if let Some(app_ent) = g.clone() {
+                                            app_ent.update(cx, |app, cx| {
+                                                app.settings_state.update(cx, |s, cx| {
+                                                    s.is_open = true;
+                                                    s.page = crate::ui::settings_dialog::SettingsPageId::Output;
+                                                    cx.notify();
+                                                });
+                                                cx.notify();
+                                            });
+                                        }
+                                    }
+                                    this.close_self(window);
+                                }),
+                            )
+                            .child(
+                                CompressoIcon::new(CompressoIconName::Setting)
+                                    .size(12.0)
+                                    .color(muted),
+                            ),
+                    )
+                    .placement(TooltipPlacement::Top),
+                );
+            }
+
+            if item.status == DropQueueItemStatus::Failed && item.is_access_denied {
+                actions = actions.child(
+                    Tooltip::new(
+                        ("tray-q-access-tip", idx),
+                        t_or("queue.openFilesSettings", "Open Files & Folders settings"),
+                        div()
+                            .id(("tray-q-access", idx))
+                            .w(px(20.0))
+                            .h(px(20.0))
+                            .rounded_full()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(row_hover_bg))
+                            .on_mouse_down(MouseButton::Left, |_ev, _w, _cx| {
+                                let _ = crate::core::paths::open_files_access_settings();
+                            })
+                            .child(
+                                CompressoIcon::new(CompressoIconName::Setting)
+                                    .size(12.0)
+                                    .color(muted),
+                            ),
+                    )
+                    .placement(TooltipPlacement::Top),
+                );
+            }
+
             if item.status != DropQueueItemStatus::Compressing {
                 let id_rm = item.id.clone();
                 actions = actions.child(
@@ -2149,12 +2225,20 @@ impl Render for TrayPopoverView {
                     .child(
                         Tooltip::new(
                             "tray-open-app-tip",
-                            t_or("dropZone.openApp", "Open App"),
+                            if self.main_busy {
+                                t_or("dropZone.openAppBusy", "Open App (Compressing…)")
+                            } else {
+                                t_or("dropZone.openApp", "Open App")
+                            },
                             div()
                                 .id("tray-open-app-btn")
+                                .relative()
                                 .w(px(24.0))
                                 .h(px(24.0))
                                 .rounded_full()
+                                .when(self.main_busy, |d| {
+                                    d.border_1().border_color(primary)
+                                })
                                 .flex()
                                 .items_center()
                                 .justify_center()

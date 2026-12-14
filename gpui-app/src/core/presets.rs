@@ -80,22 +80,96 @@ impl StoredPreset {
     /// Human-readable one-line summary of key settings for the Presets page.
     pub fn summary(&self) -> String {
         let mut parts: Vec<String> = Vec::new();
-        if let Some(ext) = self.settings.get("extension").and_then(|v| v.as_str()) {
-            if !ext.is_empty() && ext != "same" {
+        let ext = self
+            .settings
+            .get("convertToExtension")
+            .or_else(|| self.settings.get("extension"))
+            .and_then(|v| v.as_str());
+        if let Some(ext) = ext {
+            if !ext.is_empty() && ext != "same" && ext != "sameAsInput" {
                 parts.push(ext.to_ascii_uppercase());
             } else {
-                parts.push("Same format as input".to_string());
+                parts.push("Same format".to_string());
             }
         }
-        if let Some(q) = self.settings.get("quality").and_then(|v| v.as_u64()) {
+        let lossless = self
+            .settings
+            .get("isLossless")
+            .or_else(|| self.settings.get("shouldDisableCompression"))
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        let use_target = self
+            .settings
+            .get("shouldUseTargetSize")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        if lossless {
+            parts.push("Lossless".to_string());
+        } else if use_target {
+            if let Some(mb) = self.settings.get("targetSizeInMB").and_then(|v| v.as_f64()) {
+                parts.push(format!("Target {mb:.1} MB"));
+            } else if let Some(kb) = self.settings.get("targetSizeInKB").and_then(|v| v.as_f64()) {
+                if kb >= 1000.0 {
+                    parts.push(format!("Target {:.2} MB", kb / 1000.0));
+                } else {
+                    parts.push(format!("Target {:.0} KB", kb));
+                }
+            }
+        } else if let Some(q) = self.settings.get("quality").and_then(|v| v.as_u64()) {
             parts.push(format!("Quality {q}%"));
         }
-        if let Some(res) = self.settings.get("resolution").and_then(|v| v.as_str()) {
-            if !res.is_empty() && res != "same" {
+        if self
+            .settings
+            .get("shouldEnableCustomVideoCodec")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false)
+        {
+            if let Some(codec) = self.settings.get("customVideoCodec").and_then(|v| v.as_str()) {
+                if !codec.is_empty() && codec != "default" {
+                    parts.push(codec.to_ascii_uppercase());
+                }
+            }
+        }
+        if let Some(res_num) = self.settings.get("resolution").and_then(|v| v.as_u64()) {
+            if res_num > 0 {
+                parts.push(format!("{res_num}px"));
+            }
+        } else if let Some(res) = self.settings.get("resolution").and_then(|v| v.as_str()) {
+            if !res.is_empty() && res != "same" && res != "original" {
                 parts.push(res.to_string());
             }
         }
-        if let Some(keep) = self.settings.get("keepMetadata").and_then(|v| v.as_bool()) {
+        if self
+            .settings
+            .get("shouldEnableCustomFPS")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false)
+        {
+            if let Some(fps) = self.settings.get("customFPS").and_then(|v| v.as_u64()) {
+                parts.push(format!("{fps} fps"));
+            }
+        }
+        if self
+            .settings
+            .get("shouldEnableCustomSpeed")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false)
+        {
+            if let Some(spd) = self.settings.get("customSpeed").and_then(|v| v.as_f64()) {
+                parts.push(format!("{spd:.2}x"));
+            }
+        }
+        if let Some(strip) = self
+            .settings
+            .get("shouldStripMetadata")
+            .and_then(|v| v.as_bool())
+        {
+            parts.push(if strip {
+                "Metadata removed".to_string()
+            } else {
+                "Metadata kept".to_string()
+            });
+        } else if let Some(keep) = self.settings.get("keepMetadata").and_then(|v| v.as_bool()) {
             parts.push(if keep {
                 "Metadata kept".to_string()
             } else {
@@ -116,6 +190,23 @@ impl StoredPreset {
             .and_then(|v| v.as_str())
             .unwrap_or("standard")
             .to_string()
+    }
+
+    pub fn save_folder(&self) -> Option<String> {
+        self.output
+            .as_ref()
+            .and_then(|o| o.get("saveFolder"))
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.trim().is_empty())
+            .map(str::to_string)
+    }
+
+    pub fn file_name_template(&self) -> Option<String> {
+        self.output
+            .as_ref()
+            .and_then(|o| o.get("fileNameTemplate"))
+            .and_then(|v| v.as_str())
+            .map(str::to_string)
     }
 }
 
@@ -201,12 +292,29 @@ pub fn get_name_by_id(data: &PresetsStoreData, id: &str) -> Option<String> {
 impl PresetsStoreData {
     pub fn rename(&mut self, id: &str, new_name: &str) -> bool {
         let trimmed = new_name.trim();
-        if trimmed.is_empty() || id == STANDARD_PRESET_ID {
+        if trimmed.is_empty()
+            || id == STANDARD_PRESET_ID
+            || trimmed.eq_ignore_ascii_case("standard")
+        {
+            return false;
+        }
+        let Some(mt) = self
+            .presets
+            .iter()
+            .find(|p| p.id == id)
+            .map(|p| p.media_type.clone())
+        else {
+            return false;
+        };
+        if self.presets.iter().any(|p| {
+            p.id != id && p.media_type == mt && p.name.eq_ignore_ascii_case(trimmed)
+        }) {
             return false;
         }
         if let Some(p) = self.presets.iter_mut().find(|p| p.id == id) {
             if p.name != trimmed {
                 p.name = trimmed.to_string();
+                p.revision = Some(p.revision.unwrap_or(1) + 1);
                 return true;
             }
         }
@@ -241,6 +349,25 @@ impl PresetsStoreData {
         true
     }
 
+    fn available_name(&self, media_type: &str, base: &str) -> String {
+        let exists = |cand: &str| {
+            cand.eq_ignore_ascii_case("standard")
+                || self.presets.iter().any(|p| {
+                    p.media_type == media_type && p.name.eq_ignore_ascii_case(cand)
+                })
+        };
+        if !exists(base) {
+            return base.to_string();
+        }
+        for n in 2..1000 {
+            let cand = format!("{base} ({n})");
+            if !exists(&cand) {
+                return cand;
+            }
+        }
+        format!("{base} Copy")
+    }
+
     pub fn duplicate(&mut self, id: &str, media_type: &str) -> StoredPreset {
         static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -249,37 +376,42 @@ impl PresetsStoreData {
             .map(|d| d.as_millis())
             .unwrap_or(0);
         let new_id = format!("preset-{now_ms}-{seq}");
+        let insert_pos = self.presets.iter().position(|p| p.id == id).map(|i| i + 1);
         let cloned = if id == STANDARD_PRESET_ID {
+            let name = self.available_name(media_type, "Standard Copy");
             StoredPreset {
                 id: new_id,
-                name: "Standard Copy".to_string(),
+                name,
                 media_type: media_type.to_string(),
-                settings: json!({
-                    "extension": "same",
-                    "quality": 50,
-                    "keepMetadata": false
-                }),
+                settings: crate::core::contract::translate::standard_preset(media_type).settings,
                 output: None,
                 revision: Some(1),
                 updated_at: None,
             }
-        } else if let Some(src) = self.presets.iter().find(|p| p.id == id) {
-            let mut copy = src.clone();
+        } else if let Some(src) = self.presets.iter().find(|p| p.id == id).cloned() {
+            let name = self.available_name(&src.media_type, &format!("{} Copy", src.name));
+            let mut copy = src;
             copy.id = new_id;
-            copy.name = format!("{} Copy", src.name);
+            copy.name = name;
+            copy.revision = Some(1);
             copy
         } else {
+            let name = self.available_name(media_type, "New Preset");
             StoredPreset {
                 id: new_id,
-                name: "New Preset".to_string(),
+                name,
                 media_type: media_type.to_string(),
-                settings: json!({ "quality": 70 }),
+                settings: crate::core::contract::translate::standard_preset(media_type).settings,
                 output: None,
                 revision: Some(1),
                 updated_at: None,
             }
         };
-        self.presets.push(cloned.clone());
+        if let Some(pos) = insert_pos {
+            self.presets.insert(pos, cloned.clone());
+        } else {
+            self.presets.push(cloned.clone());
+        }
         cloned
     }
 
@@ -308,6 +440,48 @@ impl PresetsStoreData {
                 obj.insert("saveLocation".to_string(), Value::String(loc.to_string()));
                 p.output = Some(Value::Object(obj));
             }
+            return true;
+        }
+        false
+    }
+
+    pub fn set_save_folder(&mut self, id: &str, folder: Option<String>) -> bool {
+        if let Some(p) = self.presets.iter_mut().find(|p| p.id == id) {
+            let mut obj = p
+                .output
+                .clone()
+                .and_then(|v| v.as_object().cloned())
+                .unwrap_or_default();
+            match folder.filter(|s| !s.trim().is_empty()) {
+                Some(f) => {
+                    obj.insert("saveFolder".to_string(), Value::String(f));
+                }
+                None => {
+                    obj.remove("saveFolder");
+                }
+            }
+            p.output = Some(Value::Object(obj));
+            return true;
+        }
+        false
+    }
+
+    pub fn set_file_name_template(&mut self, id: &str, template: Option<String>) -> bool {
+        if let Some(p) = self.presets.iter_mut().find(|p| p.id == id) {
+            let mut obj = p
+                .output
+                .clone()
+                .and_then(|v| v.as_object().cloned())
+                .unwrap_or_default();
+            match template.filter(|s| !s.trim().is_empty()) {
+                Some(t) => {
+                    obj.insert("fileNameTemplate".to_string(), Value::String(t));
+                }
+                None => {
+                    obj.remove("fileNameTemplate");
+                }
+            }
+            p.output = Some(Value::Object(obj));
             return true;
         }
         false

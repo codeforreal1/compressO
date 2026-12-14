@@ -22,7 +22,9 @@ impl SettingsDialog {
             opts
         };
 
-        let can_auto = crate::app::tray_window::can_auto_compress_from_core();
+        let can_auto =
+            st.show_menu_bar_icon && crate::app::tray_window::can_auto_compress_from_core();
+        let show_presets = st.drop_auto_compress && can_auto;
 
         div()
             .w_full()
@@ -52,66 +54,75 @@ impl SettingsDialog {
                                 });
                             }),
                     ),
-                    settings_row(
-                        t_or("settings.dropZone.preset.title_video", "Video preset"),
-                        "Preset applied to videos dropped into the menu bar drop zone.",
-                        false,
-                        tokens,
-                        Select::new("set-dz-vid-preset", preset_opts_for("video"))
-                            .selected_value(st.drop_video_preset_id.clone())
-                            .on_change(move |v, _w, cx| {
-                                s_vid.update(cx, |s, cx| {
-                                    s.drop_video_preset_id = v.to_string();
-                                    s.persist_settings();
-                                    cx.notify();
-                                });
-                            }),
-                    ),
-                    settings_row(
-                        t_or("settings.dropZone.preset.title_image", "Image preset"),
-                        "Preset applied to images dropped into the menu bar drop zone.",
-                        false,
-                        tokens,
-                        Select::new("set-dz-img-preset", preset_opts_for("image"))
-                            .selected_value(st.drop_image_preset_id.clone())
-                            .on_change(move |v, _w, cx| {
-                                s_img.update(cx, |s, cx| {
-                                    s.drop_image_preset_id = v.to_string();
-                                    s.persist_settings();
-                                    cx.notify();
-                                });
-                            }),
-                    ),
-                    settings_row(
-                        t_or("settings.dropZone.preset.title_audio", "Audio preset"),
-                        "Preset applied to audio files dropped into the menu bar drop zone.",
-                        false,
-                        tokens,
-                        Select::new("set-dz-aud-preset", preset_opts_for("audio"))
-                            .selected_value(st.drop_audio_preset_id.clone())
-                            .on_change(move |v, _w, cx| {
-                                s_aud.update(cx, |s, cx| {
-                                    s.drop_audio_preset_id = v.to_string();
-                                    s.persist_settings();
-                                    cx.notify();
-                                });
-                            }),
-                    ),
-                    settings_row(
-                        t_or("settings.dropZone.preset.title_document", "Document preset"),
-                        "Preset applied to documents dropped into the menu bar drop zone.",
-                        false,
-                        tokens,
-                        Select::new("set-dz-doc-preset", preset_opts_for("document"))
-                            .selected_value(st.drop_document_preset_id.clone())
-                            .on_change(move |v, _w, cx| {
-                                s_doc.update(cx, |s, cx| {
-                                    s.drop_document_preset_id = v.to_string();
-                                    s.persist_settings();
-                                    cx.notify();
-                                });
-                            }),
-                    ),
+                    CollapsibleRow::new(
+                        "col-dz-presets",
+                        show_presets,
+                        div()
+                            .w_full()
+                            .flex()
+                            .flex_col()
+                            .child(settings_row(
+                                t_or("settings.dropZone.preset.title_video", "Video preset"),
+                                "Preset applied to videos dropped into the menu bar drop zone.",
+                                true,
+                                tokens,
+                                Select::new("set-dz-vid-preset", preset_opts_for("video"))
+                                    .selected_value(st.drop_video_preset_id.clone())
+                                    .on_change(move |v, _w, cx| {
+                                        s_vid.update(cx, |s, cx| {
+                                            s.drop_video_preset_id = v.to_string();
+                                            s.persist_settings();
+                                            cx.notify();
+                                        });
+                                    }),
+                            ))
+                            .child(settings_row(
+                                t_or("settings.dropZone.preset.title_image", "Image preset"),
+                                "Preset applied to images dropped into the menu bar drop zone.",
+                                true,
+                                tokens,
+                                Select::new("set-dz-img-preset", preset_opts_for("image"))
+                                    .selected_value(st.drop_image_preset_id.clone())
+                                    .on_change(move |v, _w, cx| {
+                                        s_img.update(cx, |s, cx| {
+                                            s.drop_image_preset_id = v.to_string();
+                                            s.persist_settings();
+                                            cx.notify();
+                                        });
+                                    }),
+                            ))
+                            .child(settings_row(
+                                t_or("settings.dropZone.preset.title_audio", "Audio preset"),
+                                "Preset applied to audio files dropped into the menu bar drop zone.",
+                                true,
+                                tokens,
+                                Select::new("set-dz-aud-preset", preset_opts_for("audio"))
+                                    .selected_value(st.drop_audio_preset_id.clone())
+                                    .on_change(move |v, _w, cx| {
+                                        s_aud.update(cx, |s, cx| {
+                                            s.drop_audio_preset_id = v.to_string();
+                                            s.persist_settings();
+                                            cx.notify();
+                                        });
+                                    }),
+                            ))
+                            .child(settings_row(
+                                t_or("settings.dropZone.preset.title_document", "Document preset"),
+                                "Preset applied to documents dropped into the menu bar drop zone.",
+                                true,
+                                tokens,
+                                Select::new("set-dz-doc-preset", preset_opts_for("document"))
+                                    .selected_value(st.drop_document_preset_id.clone())
+                                    .on_change(move |v, _w, cx| {
+                                        s_doc.update(cx, |s, cx| {
+                                            s.drop_document_preset_id = v.to_string();
+                                            s.persist_settings();
+                                            cx.notify();
+                                        });
+                                    }),
+                            )),
+                    )
+                    .into_any_element(),
                 ],
             ))
             .child(settings_section(
@@ -124,7 +135,8 @@ impl SettingsDialog {
                     false,
                     tokens,
                     Switch::new("set-dz-clip")
-                        .checked(st.drop_watch_clipboard)
+                        .checked(st.drop_watch_clipboard && st.show_menu_bar_icon)
+                        .disabled(!st.show_menu_bar_icon)
                         .on_change(move |v, _w, cx| {
                             s_clip.update(cx, |s, cx| {
                                 s.drop_watch_clipboard = v;

@@ -11,8 +11,9 @@ use std::time::Duration;
 
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    div, px, AnimationExt, AnyElement, ClickEvent, Context, FontWeight, InteractiveElement,
-    IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, Window,
+    div, px, AnimationExt, AnyElement, ClickEvent, Context, ElementId, FontWeight,
+    InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement,
+    Styled, Window,
 };
 
 use super::image_ui_config::ImageUiConfig;
@@ -146,6 +147,9 @@ pub struct BatchState {
     pub video_preset_id: String,
     pub audio_preset_id: String,
     pub image_preset_id: String,
+    pub video_preset_snapshot: Option<String>,
+    pub audio_preset_snapshot: Option<String>,
+    pub image_preset_snapshot: Option<String>,
     pub video_tab: SharedString,
     pub audio_tab: SharedString,
     pub image_tab: SharedString,
@@ -177,6 +181,9 @@ impl Default for BatchState {
             video_preset_id: "standard".to_string(),
             audio_preset_id: "standard".to_string(),
             image_preset_id: "standard".to_string(),
+            video_preset_snapshot: None,
+            audio_preset_snapshot: None,
+            image_preset_snapshot: None,
             video_tab: SharedString::from("video"),
             audio_tab: SharedString::from("audio"),
             image_tab: SharedString::from("image"),
@@ -499,7 +506,21 @@ impl CompressoApp {
         self.image_compare = false;
 
         if let Some(media) = self.media.get(idx).cloned() {
-            if !self.batch.is_process_completed {
+            if self.batch.is_process_completed {
+                if let (Some(item), Some(out)) = (
+                    self.batch.items.get_mut(&media.id),
+                    self.compression_output.clone(),
+                ) {
+                    item.output = Some(out);
+                }
+                self.batch.all_saved = self
+                    .batch
+                    .items
+                    .values()
+                    .filter(|it| it.output.is_some())
+                    .all(|it| it.output.as_ref().is_some_and(|o| o.saved_path.is_some()))
+                    && self.batch.items.values().any(|it| it.output.is_some());
+            } else {
                 let common_v = self.batch.common_video_config.clone();
                 let common_a = self.batch.common_audio_config.clone();
                 let common_i = self.batch.common_image_config.clone();
@@ -1627,7 +1648,8 @@ impl CompressoApp {
             self.render_batch_right_panel(tokens, &present_tabs, panel_w, window, cx);
 
         let view_gen = self.batch.view_transition_gen;
-        div()
+        let app_ent = cx.entity().clone();
+        let mut root = div()
             .w_full()
             .flex_1()
             .min_h(px(0.0))
@@ -1638,13 +1660,19 @@ impl CompressoApp {
             .flex_row()
             .gap(px(16.0))
             .child(left_panel)
-            .child(right_panel)
-            .with_animation(
-                SharedString::from(format!("batch-screen-in-{view_gen}")),
-                anim(NORMAL_MS),
-                |el, delta| el.opacity(delta).mt(px((1.0 - delta) * 8.0)),
-            )
-            .into_any_element()
+            .child(right_panel);
+        if crate::ui::Modal::should_mount("vid-save-preset-modal", self.preset_save_open, window, cx) {
+            root = root.child(self.render_preset_save_modal(tokens, app_ent.clone(), window, cx));
+        }
+        if crate::ui::Modal::should_mount("img-save-preset-modal", self.image_preset_save_open, window, cx) {
+            root = root.child(self.render_image_preset_save_modal(tokens, app_ent, window, cx));
+        }
+        root.with_animation(
+            SharedString::from(format!("batch-screen-in-{view_gen}")),
+            anim(NORMAL_MS),
+            |el, delta| el.opacity(delta).mt(px((1.0 - delta) * 8.0)),
+        )
+        .into_any_element()
     }
 
     fn render_batch_left_panel(
@@ -2417,22 +2445,56 @@ impl CompressoApp {
     }
 
     fn render_batch_footer(&self, tokens: &ThemeTokens, cx: &mut Context<Self>) -> AnyElement {
-        let total = self.media.len();
-        let total_input: u64 = self.media.iter().map(|m| m.size_bytes).sum();
-        let completed = self
-            .batch
-            .items
-            .values()
-            .filter(|it| it.is_completed)
+        let visible_indices = self.batch.filtered_indices(&self.media);
+        let visible_media: Vec<&ProbedMedia> = visible_indices
+            .iter()
+            .filter_map(|&i| self.media.get(i))
+            .collect();
+        let total = visible_media.len();
+        let total_input_all: u64 = visible_media.iter().map(|m| m.size_bytes).sum();
+        let completed = visible_media
+            .iter()
+            .filter(|m| self.batch.items.get(&m.id).is_some_and(|it| it.is_completed))
             .count();
-        let total_output: u64 = self
-            .batch
-            .items
-            .values()
-            .filter_map(|it| it.output.as_ref().map(|o| o.output_size_bytes))
+        let succeeded_count = visible_media
+            .iter()
+            .filter(|m| {
+                self.batch
+                    .items
+                    .get(&m.id)
+                    .is_some_and(|it| it.output.is_some())
+            })
+            .count();
+        let cancelled_count = if self.batch.is_cancelled {
+            total.saturating_sub(succeeded_count)
+        } else {
+            0
+        };
+        let completed_input: u64 = visible_media
+            .iter()
+            .filter(|m| {
+                self.batch
+                    .items
+                    .get(&m.id)
+                    .is_some_and(|it| it.output.is_some())
+            })
+            .map(|m| m.size_bytes)
             .sum();
-        let saved_bytes: u64 = self
-            .media
+        let total_input = if self.batch.is_process_completed && completed_input > 0 {
+            completed_input
+        } else {
+            total_input_all
+        };
+        let total_output: u64 = visible_media
+            .iter()
+            .filter_map(|m| {
+                self.batch
+                    .items
+                    .get(&m.id)
+                    .and_then(|it| it.output.as_ref().map(|o| o.output_size_bytes))
+            })
+            .sum();
+        let saved_bytes: u64 = visible_media
             .iter()
             .filter_map(|m| {
                 self.batch
@@ -2448,8 +2510,7 @@ impl CompressoApp {
             0.0
         };
         let overall_pct = if total > 0 {
-            let sum: f32 = self
-                .media
+            let sum: f32 = visible_media
                 .iter()
                 .map(|m| {
                     self.batch
@@ -2499,10 +2560,18 @@ impl CompressoApp {
                         .show_value_label(true),
                 );
         } else if self.batch.is_process_completed {
+            let media_label = if cancelled_count > 0 {
+                format!(
+                    "{succeeded_count} ({cancelled_count} {})",
+                    t_or("batch.cancelled", "cancelled")
+                )
+            } else {
+                total.to_string()
+            };
             footer = footer
                 .child(footer_stat(
                     t_or("batch.label_media", "Media"),
-                    total.to_string(),
+                    media_label,
                     tokens.foreground(),
                     tokens,
                 ))
@@ -3011,6 +3080,170 @@ impl CompressoApp {
         }
     }
 
+    fn render_batch_preset_row(
+        &self,
+        media_kind: &'static str,
+        select: Select,
+        preset_id: &str,
+        diverged: bool,
+        disabled: bool,
+        tokens: &ThemeTokens,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let mut row = div()
+            .w_full()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(6.0))
+            .child(div().flex_1().min_w(px(0.0)).child(select));
+        if diverged && !disabled {
+            let app = cx.entity().clone();
+            if preset_id != "standard" {
+                let a_upd = app.clone();
+                let pid = preset_id.to_string();
+                row = row.child(Tooltip::new(
+                    ElementId::Name(format!("batch-preset-upd-tt-{media_kind}").into()),
+                    t_or("presets.updatePreset", "Update preset"),
+                    Button::new(ElementId::Name(format!("batch-preset-upd-{media_kind}").into()))
+                        .size(ButtonSize::Sm)
+                        .variant(ButtonVariant::Solid)
+                        .color(ButtonColor::Primary)
+                        .icon_only()
+                        .icon(CompressoIconName::Tick, 14.0)
+                        .on_click(move |_ev, _w, cx| {
+                            a_upd.update(cx, |this, cx| {
+                                let settings = match media_kind {
+                                    "image" => this.image_config.to_preset_settings(),
+                                    "audio" => CompressoApp::cfg_to_audio_preset_settings(
+                                        &this.batch.common_audio_config,
+                                    ),
+                                    _ => CompressoApp::cfg_to_preset_settings(&this.video_config),
+                                };
+                                this.settings_state.update(cx, |s, cx| {
+                                    if let Some(p) = s
+                                        .presets_store
+                                        .presets
+                                        .iter_mut()
+                                        .find(|p| p.id == pid)
+                                    {
+                                        p.settings = settings;
+                                        p.revision = Some(p.revision.unwrap_or(1) + 1);
+                                        s.persist_presets();
+                                        cx.notify();
+                                    }
+                                });
+                                match media_kind {
+                                    "image" => {
+                                        this.batch.image_preset_snapshot =
+                                            Some(format!("{:?}", this.image_config));
+                                    }
+                                    "audio" => {
+                                        this.batch.audio_preset_snapshot =
+                                            Some(format!("{:?}", this.batch.common_audio_config));
+                                    }
+                                    _ => {
+                                        this.batch.video_preset_snapshot =
+                                            Some(format!("{:?}", this.video_config));
+                                    }
+                                }
+                                crate::ui::toast::success(
+                                    cx,
+                                    t_or("presets.updated", "Preset updated"),
+                                );
+                                cx.notify();
+                            });
+                        }),
+                ));
+            }
+            let a_save = app.clone();
+            row = row.child(Tooltip::new(
+                ElementId::Name(format!("batch-preset-new-tt-{media_kind}").into()),
+                t_or("presets.saveAsNew", "Save as New Preset"),
+                Button::new(ElementId::Name(format!("batch-preset-new-{media_kind}").into()))
+                    .size(ButtonSize::Sm)
+                    .variant(ButtonVariant::Flat)
+                    .icon_only()
+                    .icon(CompressoIconName::Plus, 14.0)
+                    .on_click(move |_ev, _w, cx| {
+                        a_save.update(cx, |this, cx| {
+                            if media_kind == "image" {
+                                this.image_preset_save_open = true;
+                            } else {
+                                this.preset_save_open = true;
+                            }
+                            cx.notify();
+                        });
+                    }),
+            ));
+            let a_rev = app;
+            let pid_rev = preset_id.to_string();
+            row = row.child(Tooltip::new(
+                ElementId::Name(format!("batch-preset-rev-tt-{media_kind}").into()),
+                t_or("presets.revert", "Revert changes"),
+                Button::new(ElementId::Name(format!("batch-preset-rev-{media_kind}").into()))
+                    .size(ButtonSize::Sm)
+                    .variant(ButtonVariant::Light)
+                    .icon_only()
+                    .icon(CompressoIconName::Redo, 14.0)
+                    .on_click(move |_ev, _w, cx| {
+                        a_rev.update(cx, |this, cx| {
+                            let store = this.settings_state.read(cx).presets_store.clone();
+                            match media_kind {
+                                "image" => {
+                                    if pid_rev == "standard" {
+                                        this.image_config = ImageUiConfig::default();
+                                    } else if let Some(p) =
+                                        store.presets.iter().find(|p| p.id == pid_rev)
+                                    {
+                                        this.image_config
+                                            .apply_preset_settings(&p.settings, None, "");
+                                        this.image_config.preset_name = p.name.clone();
+                                    }
+                                    this.batch.image_preset_snapshot =
+                                        Some(format!("{:?}", this.image_config));
+                                    this.sync_batch_common_from_live();
+                                }
+                                "audio" => {
+                                    if pid_rev == "standard" {
+                                        this.batch.common_audio_config = VideoUiConfig::default();
+                                    } else if let Some(p) =
+                                        store.presets.iter().find(|p| p.id == pid_rev)
+                                    {
+                                        this.batch
+                                            .common_audio_config
+                                            .apply_preset_settings(&p.settings, None);
+                                        this.batch.common_audio_config.preset_name = p.name.clone();
+                                    }
+                                    this.batch.audio_preset_snapshot =
+                                        Some(format!("{:?}", this.batch.common_audio_config));
+                                    this.batch.normalize_to_non_dirty(&this.media);
+                                }
+                                _ => {
+                                    this.batch.batch_video_resolution = "original".to_string();
+                                    if pid_rev == "standard" {
+                                        this.video_config = VideoUiConfig::default();
+                                    } else if let Some(p) =
+                                        store.presets.iter().find(|p| p.id == pid_rev)
+                                    {
+                                        this.video_config
+                                            .apply_preset_settings(&p.settings, None);
+                                        this.video_config.preset_name = p.name.clone();
+                                    }
+                                    this.batch.video_preset_snapshot =
+                                        Some(format!("{:?}", this.video_config));
+                                    this.sync_batch_common_from_live();
+                                }
+                            }
+                            cx.notify();
+                        });
+                    }),
+            ));
+        }
+        let _ = tokens;
+        row.into_any_element()
+    }
+
     fn render_batch_video_settings(
         &self,
         disabled: bool,
@@ -3031,14 +3264,28 @@ impl CompressoApp {
                 "standard",
                 t_or("presets.standard", "Standard"),
             )];
-            for p in crate::core::presets::load_presets()
+            for p in self
+                .settings_state
+                .read(cx)
+                .presets_store
                 .presets
-                .into_iter()
+                .iter()
                 .filter(|p| p.media_type == "video")
             {
-                opts.push(SelectOption::new(p.id, p.name));
+                opts.push(SelectOption::new(p.id.clone(), p.name.clone()));
             }
             opts
+        };
+        let vid_baseline = self
+            .batch
+            .video_preset_snapshot
+            .as_deref()
+            .unwrap_or("");
+        let vid_cur = format!("{:?}", self.video_config);
+        let vid_diverged = if vid_baseline.is_empty() {
+            vid_cur != format!("{:?}", VideoUiConfig::default())
+        } else {
+            vid_cur != vid_baseline
         };
 
         let a_preset = app_ent.clone();
@@ -3049,34 +3296,48 @@ impl CompressoApp {
             _ => self.render_video_main_tab(cfg, rep_media, is_audio_out, tokens, app_ent.clone(), window, cx),
         };
 
+        let preset_select = Select::new("batch-vid-preset", preset_options)
+            .trigger_prefix(t_or("presets.label", "Preset:"))
+            .selected_value(self.batch.video_preset_id.clone())
+            .disabled(disabled)
+            .on_change(move |val, _w, cx| {
+                a_preset.update(cx, |this, cx| {
+                    this.batch.video_preset_id = val.to_string();
+                    this.batch.batch_video_resolution = "original".to_string();
+                    if val.as_ref() == "standard" {
+                        this.video_config = VideoUiConfig::default();
+                    } else if let Some(preset) = this
+                        .settings_state
+                        .read(cx)
+                        .presets_store
+                        .presets
+                        .iter()
+                        .find(|p| p.id == val.as_ref())
+                        .cloned()
+                    {
+                        this.video_config.apply_preset_settings(&preset.settings, None);
+                        this.video_config.preset_name = preset.name;
+                    }
+                    this.batch.video_preset_snapshot = Some(format!("{:?}", this.video_config));
+                    this.sync_batch_common_from_live();
+                    cx.notify();
+                });
+            });
+
         div()
             .w_full()
             .flex()
             .flex_col()
             .gap(px(10.0))
-            .child(
-                Select::new("batch-vid-preset", preset_options)
-                    .trigger_prefix(t_or("presets.label", "Preset:"))
-                    .selected_value(self.batch.video_preset_id.clone())
-                    .disabled(disabled)
-                    .on_change(move |val, _w, cx| {
-                        a_preset.update(cx, |this, cx| {
-                            this.batch.video_preset_id = val.to_string();
-                            if val.as_ref() == "standard" {
-                                this.video_config = VideoUiConfig::default();
-                            } else if let Some(preset) = crate::core::presets::load_presets()
-                                .presets
-                                .into_iter()
-                                .find(|p| p.id == val.as_ref())
-                            {
-                                this.video_config.apply_preset_settings(&preset.settings, None);
-                                this.video_config.preset_name = preset.name;
-                            }
-                            this.sync_batch_common_from_live();
-                            cx.notify();
-                        });
-                    }),
-            )
+            .child(self.render_batch_preset_row(
+                "video",
+                preset_select,
+                &self.batch.video_preset_id,
+                vid_diverged,
+                disabled,
+                tokens,
+                cx,
+            ))
             .child(
                 Tabs::new(
                     "batch-vid-tabs",
@@ -3118,14 +3379,28 @@ impl CompressoApp {
                 "standard",
                 t_or("presets.standard", "Standard"),
             )];
-            for p in crate::core::presets::load_presets()
+            for p in self
+                .settings_state
+                .read(cx)
+                .presets_store
                 .presets
-                .into_iter()
+                .iter()
                 .filter(|p| p.media_type == "image")
             {
-                opts.push(SelectOption::new(p.id, p.name));
+                opts.push(SelectOption::new(p.id.clone(), p.name.clone()));
             }
             opts
+        };
+        let img_baseline = self
+            .batch
+            .image_preset_snapshot
+            .as_deref()
+            .unwrap_or("");
+        let img_cur = format!("{:?}", self.image_config);
+        let img_diverged = if img_baseline.is_empty() {
+            img_cur != format!("{:?}", ImageUiConfig::default())
+        } else {
+            img_cur != img_baseline
         };
 
         let a_preset = app_ent.clone();
@@ -3136,34 +3411,47 @@ impl CompressoApp {
             self.render_image_main_tab(cfg, rep_media, tokens, app_ent.clone(), window, cx)
         };
 
+        let preset_select = Select::new("batch-img-preset", preset_options)
+            .trigger_prefix(t_or("presets.label", "Preset:"))
+            .selected_value(self.batch.image_preset_id.clone())
+            .disabled(disabled)
+            .on_change(move |val, _w, cx| {
+                a_preset.update(cx, |this, cx| {
+                    this.batch.image_preset_id = val.to_string();
+                    if val.as_ref() == "standard" {
+                        this.image_config = ImageUiConfig::default();
+                    } else if let Some(preset) = this
+                        .settings_state
+                        .read(cx)
+                        .presets_store
+                        .presets
+                        .iter()
+                        .find(|p| p.id == val.as_ref())
+                        .cloned()
+                    {
+                        this.image_config.apply_preset_settings(&preset.settings, None, "");
+                        this.image_config.preset_name = preset.name;
+                    }
+                    this.batch.image_preset_snapshot = Some(format!("{:?}", this.image_config));
+                    this.sync_batch_common_from_live();
+                    cx.notify();
+                });
+            });
+
         div()
             .w_full()
             .flex()
             .flex_col()
             .gap(px(10.0))
-            .child(
-                Select::new("batch-img-preset", preset_options)
-                    .trigger_prefix(t_or("presets.label", "Preset:"))
-                    .selected_value(self.batch.image_preset_id.clone())
-                    .disabled(disabled)
-                    .on_change(move |val, _w, cx| {
-                        a_preset.update(cx, |this, cx| {
-                            this.batch.image_preset_id = val.to_string();
-                            if val.as_ref() == "standard" {
-                                this.image_config = ImageUiConfig::default();
-                            } else if let Some(preset) = crate::core::presets::load_presets()
-                                .presets
-                                .into_iter()
-                                .find(|p| p.id == val.as_ref())
-                            {
-                                this.image_config.apply_preset_settings(&preset.settings, None, "");
-                                this.image_config.preset_name = preset.name;
-                            }
-                            this.sync_batch_common_from_live();
-                            cx.notify();
-                        });
-                    }),
-            )
+            .child(self.render_batch_preset_row(
+                "image",
+                preset_select,
+                &self.batch.image_preset_id,
+                img_diverged,
+                disabled,
+                tokens,
+                cx,
+            ))
             .child(
                 Tabs::new(
                     "batch-img-tabs",
@@ -3204,14 +3492,28 @@ impl CompressoApp {
                 "standard",
                 t_or("presets.standard", "Standard"),
             )];
-            for p in crate::core::presets::load_presets()
+            for p in self
+                .settings_state
+                .read(cx)
+                .presets_store
                 .presets
-                .into_iter()
+                .iter()
                 .filter(|p| p.media_type == "audio")
             {
-                opts.push(SelectOption::new(p.id, p.name));
+                opts.push(SelectOption::new(p.id.clone(), p.name.clone()));
             }
             opts
+        };
+        let aud_baseline = self
+            .batch
+            .audio_preset_snapshot
+            .as_deref()
+            .unwrap_or("");
+        let aud_cur = format!("{:?}", self.batch.common_audio_config);
+        let aud_diverged = if aud_baseline.is_empty() {
+            aud_cur != format!("{:?}", VideoUiConfig::default())
+        } else {
+            aud_cur != aud_baseline
         };
 
         let a_preset = app_ent.clone();
@@ -3222,36 +3524,50 @@ impl CompressoApp {
             self.render_audio_file_tab(cfg, rep_media, tokens, app_ent.clone(), window, cx)
         };
 
+        let preset_select = Select::new("batch-aud-preset", preset_options)
+            .trigger_prefix(t_or("presets.label", "Preset:"))
+            .selected_value(self.batch.audio_preset_id.clone())
+            .disabled(disabled)
+            .on_change(move |val, _w, cx| {
+                a_preset.update(cx, |this, cx| {
+                    this.batch.audio_preset_id = val.to_string();
+                    if val.as_ref() == "standard" {
+                        this.batch.common_audio_config = VideoUiConfig::default();
+                    } else if let Some(preset) = this
+                        .settings_state
+                        .read(cx)
+                        .presets_store
+                        .presets
+                        .iter()
+                        .find(|p| p.id == val.as_ref())
+                        .cloned()
+                    {
+                        this.batch
+                            .common_audio_config
+                            .apply_preset_settings(&preset.settings, None);
+                        this.batch.common_audio_config.preset_name = preset.name;
+                    }
+                    this.batch.audio_preset_snapshot =
+                        Some(format!("{:?}", this.batch.common_audio_config));
+                    this.batch.normalize_to_non_dirty(&this.media);
+                    cx.notify();
+                });
+            });
+
         div()
             .w_full()
             .flex()
             .flex_col()
             .gap(px(10.0))
-            .child(
-                Select::new("batch-aud-preset", preset_options)
-                    .trigger_prefix(t_or("presets.label", "Preset:"))
-                    .selected_value(self.batch.audio_preset_id.clone())
-                    .disabled(disabled)
-                    .on_change(move |val, _w, cx| {
-                        a_preset.update(cx, |this, cx| {
-                            this.batch.audio_preset_id = val.to_string();
-                            if val.as_ref() == "standard" {
-                                this.batch.common_audio_config = VideoUiConfig::default();
-                            } else if let Some(preset) = crate::core::presets::load_presets()
-                                .presets
-                                .into_iter()
-                                .find(|p| p.id == val.as_ref())
-                            {
-                                this.batch
-                                    .common_audio_config
-                                    .apply_preset_settings(&preset.settings, None);
-                                this.batch.common_audio_config.preset_name = preset.name;
-                            }
-                            this.batch.normalize_to_non_dirty(&this.media);
-                            cx.notify();
-                        });
-                    }),
-            )
+            .child(self.render_batch_preset_row(
+                "audio",
+                preset_select,
+                &self.batch.audio_preset_id,
+                aud_diverged,
+                disabled,
+                tokens,
+                cx,
+            ))
             .child(
                 Tabs::new(
                     "batch-aud-tabs",
