@@ -47,7 +47,6 @@ flate2 = "1"
 clipboard-rs = "0.3.2"
 rodio = { version = "0.20", default-features = false, features = ["wav"] }
 notify-debouncer-mini = "0.4.1"
-# Native quit-confirmation dialog (sys/quit.rs), mirroring Tauri's plugin-dialog usage.
 rfd = { version = "0.15", features = ["common-controls-v6"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
