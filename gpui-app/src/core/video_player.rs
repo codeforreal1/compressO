@@ -85,6 +85,9 @@ pub struct Nv12Frame {
     pub buffer: objc2_core_foundation::CFRetained<objc2_core_video::CVPixelBuffer>,
     pub timestamp_secs: f64,
     pub seq: u64,
+    /// Buffer dimensions (pool reuse key; also the published frame size).
+    pub w: u32,
+    pub h: u32,
 }
 
 // CVPixelBuffers are thread-safe reference-counted CF objects.
@@ -136,24 +139,16 @@ fn nv12_pixel_buffer_attrs() -> &'static objc2_core_foundation::CFDictionary {
 }
 
 #[cfg(target_os = "macos")]
-fn make_nv12_pixel_buffer(
-    data: &[u8],
+fn create_nv12_pixel_buffer(
     w: u32,
     h: u32,
 ) -> Option<objc2_core_foundation::CFRetained<objc2_core_video::CVPixelBuffer>> {
     use objc2_core_foundation::CFRetained;
     use objc2_core_video::{
-        CVPixelBuffer, CVPixelBufferCreate, CVPixelBufferGetBaseAddressOfPlane,
-        CVPixelBufferGetBytesPerRowOfPlane, CVPixelBufferLockBaseAddress,
-        CVPixelBufferLockFlags, CVPixelBufferUnlockBaseAddress,
-        kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
+        CVPixelBuffer, CVPixelBufferCreate, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
     };
     use std::ptr::NonNull;
 
-    let y_size = w as usize * h as usize;
-    if data.len() < y_size * 3 / 2 {
-        return None;
-    }
     let mut out: *mut CVPixelBuffer = std::ptr::null_mut();
     let rc = unsafe {
         CVPixelBufferCreate(
@@ -168,19 +163,39 @@ fn make_nv12_pixel_buffer(
     if rc != 0 || out.is_null() {
         return None;
     }
-    let pb = unsafe { CFRetained::from_raw(NonNull::new(out)?) };
-    let lock_rc = unsafe { CVPixelBufferLockBaseAddress(&pb, CVPixelBufferLockFlags(0)) };
+    Some(unsafe { CFRetained::from_raw(NonNull::new(out)?) })
+}
+
+/// Copy NV12 planes from `data` into `pb` (created at the same size).
+/// Returns false if the buffer could not be locked for writing.
+#[cfg(target_os = "macos")]
+fn fill_nv12_pixel_buffer(
+    pb: &objc2_core_foundation::CFRetained<objc2_core_video::CVPixelBuffer>,
+    data: &[u8],
+    w: u32,
+    h: u32,
+) -> bool {
+    use objc2_core_video::{
+        CVPixelBufferGetBaseAddressOfPlane, CVPixelBufferGetBytesPerRowOfPlane,
+        CVPixelBufferLockBaseAddress, CVPixelBufferLockFlags, CVPixelBufferUnlockBaseAddress,
+    };
+
+    let y_size = w as usize * h as usize;
+    if data.len() < y_size * 3 / 2 {
+        return false;
+    }
+    let lock_rc = unsafe { CVPixelBufferLockBaseAddress(pb, CVPixelBufferLockFlags(0)) };
     if lock_rc != 0 {
-        return None;
+        return false;
     }
     // Plane 0 (Y): rows of `w` bytes from `data[0..y_size]`.
     // Plane 1 (UV interleaved): rows of `w` bytes from `data[y_size..]`.
     for plane in 0..2usize {
-        let base = unsafe { CVPixelBufferGetBaseAddressOfPlane(&pb, plane) };
+        let base = unsafe { CVPixelBufferGetBaseAddressOfPlane(pb, plane) };
         if base.is_null() {
             continue;
         }
-        let stride = unsafe { CVPixelBufferGetBytesPerRowOfPlane(&pb, plane) };
+        let stride = unsafe { CVPixelBufferGetBytesPerRowOfPlane(pb, plane) };
         let rows = if plane == 0 { h as usize } else { h as usize / 2 };
         let src_off = if plane == 0 { 0 } else { y_size };
         for row in 0..rows {
@@ -193,8 +208,8 @@ fn make_nv12_pixel_buffer(
             }
         }
     }
-    unsafe { CVPixelBufferUnlockBaseAddress(&pb, CVPixelBufferLockFlags(0)) };
-    Some(pb)
+    unsafe { CVPixelBufferUnlockBaseAddress(pb, CVPixelBufferLockFlags(0)) };
+    true
 }
 
 /// Latest decoded frame ready for zero-copy GPUI `img(frame.image.clone())` rendering.
@@ -284,6 +299,13 @@ struct SharedPlayer {
     hw_vt: bool,
     #[cfg(target_os = "macos")]
     latest_nv12: Mutex<Option<Nv12Frame>>,
+    /// FIFO pool of evicted CVPixelBuffers (size-keyed, capped at 6):
+    /// buffers return here when evicted from `latest_nv12` and are
+    /// reused oldest-first, so a buffer is only refilled several frames
+    /// after eviction — long after the renderer consumed it. Avoids an
+    /// IOSurface allocation per frame.
+    #[cfg(target_os = "macos")]
+    nv12_pool: Mutex<std::collections::VecDeque<Nv12Frame>>,
     playback_clock: Mutex<(f64, Option<Instant>)>,
     children: Mutex<ActiveChildren>,
     pending_seek: Mutex<Option<f64>>,
@@ -340,22 +362,50 @@ impl SharedPlayer {
         }
     }
 
-    /// NV12 store: copy planes into a CVPixelBuffer and publish it.
-    /// Borrows the read buffer so the stream loop can reuse one allocation.
+    /// NV12 store: copy planes into a pooled CVPixelBuffer and publish
+    /// it, returning the evicted buffer to the pool for reuse. Borrows
+    /// the read buffer so the stream loop can reuse one allocation.
     fn store_frame_nv12(&self, nv12: &[u8], w: u32, h: u32, timestamp_secs: f64) {
         #[cfg(target_os = "macos")]
         {
-            let Some(buffer) = make_nv12_pixel_buffer(nv12, w, h) else {
+            // Acquire: oldest pooled buffer at this size, else create.
+            let pooled = if let Ok(mut pool) = self.nv12_pool.lock() {
+                pool.iter()
+                    .position(|f| f.w == w && f.h == h)
+                    .and_then(|i| pool.remove(i))
+                    .map(|f| f.buffer)
+            } else {
+                None
+            };
+            let buffer = match pooled {
+                Some(b) => Some(b),
+                None => create_nv12_pixel_buffer(w, h),
+            };
+            let Some(buffer) = buffer else {
                 log::warn!("[video-player] NV12 CVPixelBuffer creation failed for {w}x{h}");
                 return;
             };
+            if !fill_nv12_pixel_buffer(&buffer, nv12, w, h) {
+                log::warn!("[video-player] NV12 CVPixelBuffer fill failed for {w}x{h}");
+                return;
+            }
             let seq = self.frame_seq.fetch_add(1, Ordering::SeqCst) + 1;
             if let Ok(mut slot) = self.latest_nv12.lock() {
-                *slot = Some(Nv12Frame {
+                let old = slot.replace(Nv12Frame {
                     buffer,
                     timestamp_secs,
                     seq,
+                    w,
+                    h,
                 });
+                if let Some(old) = old {
+                    if let Ok(mut pool) = self.nv12_pool.lock() {
+                        pool.push_back(old);
+                        while pool.len() > 6 {
+                            pool.pop_front();
+                        }
+                    }
+                }
             }
         }
         #[cfg(not(target_os = "macos"))]
@@ -434,6 +484,8 @@ impl VideoPlayerEngine {
                 hw_vt: nv12_hw_vt_enabled(),
                 #[cfg(target_os = "macos")]
                 latest_nv12: Mutex::new(None),
+                #[cfg(target_os = "macos")]
+                nv12_pool: Mutex::new(std::collections::VecDeque::new()),
                 playback_clock: Mutex::new((0.0, None)),
                 children: Mutex::new(ActiveChildren {
                     video: None,
@@ -482,6 +534,8 @@ impl VideoPlayerEngine {
                 hw_vt: false,
                 #[cfg(target_os = "macos")]
                 latest_nv12: Mutex::new(None),
+                #[cfg(target_os = "macos")]
+                nv12_pool: Mutex::new(std::collections::VecDeque::new()),
                 playback_clock: Mutex::new((0.0, None)),
                 children: Mutex::new(ActiveChildren {
                     video: None,
