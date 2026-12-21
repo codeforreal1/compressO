@@ -226,12 +226,16 @@ pub fn start_preparation() -> ToolStatus {
 }
 
 fn run_extraction(resources: &Path) -> Result<PathBuf, String> {
+    let data_dir =
+        app_data_dir().ok_or_else(|| "Could not resolve application data directory".to_string())?;
+    extract_into(resources, &data_dir)
+}
+
+fn extract_into(resources: &Path, data_dir: &Path) -> Result<PathBuf, String> {
     let manifest_text = fs::read_to_string(resources.join("manifest.json"))
         .map_err(|e| format!("Failed to read tool manifest: {e}"))?;
     let manifest: Manifest = serde_json::from_str(&manifest_text)
         .map_err(|e| format!("Invalid tool manifest: {e}"))?;
-    let data_dir =
-        app_data_dir().ok_or_else(|| "Could not resolve application data directory".to_string())?;
     let root = data_dir.join("tools").join(&manifest.target);
     let directory = root.join(&manifest.sha256);
 
@@ -563,4 +567,26 @@ pub fn command_plain(tool: &str) -> Result<Command, String> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     Ok(cmd)
+}
+
+#[cfg(test)]
+#[test]
+#[ignore = "requires the release tool archive for this target"]
+fn release_bundle_round_trip() {
+    let resources = Path::new(env!("CARGO_MANIFEST_DIR")).join("../src-tauri/tool-bundle");
+    let profile = tempfile::tempdir().unwrap();
+    let manifest: Manifest =
+        serde_json::from_slice(&fs::read(resources.join("manifest.json")).unwrap()).unwrap();
+    assert_eq!(manifest.target, env!("COMPRESSO_TARGET"));
+    let directory = extract_into(&resources, profile.path()).unwrap();
+    assert!(installed(&directory, &manifest));
+    for tool in [BundledTool::Ffmpeg, BundledTool::Ffprobe] {
+        let name = format!("{}{}", tool.bin_stem(), std::env::consts::EXE_SUFFIX);
+        let output = super::tools::command_for_path(&directory.join(name))
+            .arg("-version")
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{tool:?} failed after extraction");
+    }
+    assert_eq!(extract_into(&resources, profile.path()).unwrap(), directory);
 }

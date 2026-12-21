@@ -4,6 +4,12 @@ This project bundles and uses third-party software.
 
 ---
 
+## Linux AppImage
+
+The AppImage includes [AppImage type 2 runtime 20251108](https://github.com/AppImage/type2-runtime/tree/20251108). See the [runtime license and linked library notices](LICENSES/appimage-runtime/LICENSE).
+
+---
+
 ## Linux system tray
 
 The Linux GPUI app uses [zbus 5.19.0](https://crates.io/crates/zbus/5.19.0) under the [MIT license](LICENSES/zbus/LICENSE) to register the system tray icon over D-Bus and [futures-util](LICENSES/futures-util/LICENSE-MIT) under the MIT license to monitor the tray host.

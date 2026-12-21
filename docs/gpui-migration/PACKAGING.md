@@ -1,3 +1,14 @@
+# Native GPUI packaging
+
+For current Windows and Linux build commands and release checks, see the
+[migration tracker](../../gpui-app/MIGRATION_TRACKER.md#linux-desktop-and-release-packaging).
+The [release workflow](../../.github/workflows/release-build.yml) builds the
+GPUI executable on all platforms. Windows uses the Tauri CLI only for NSIS
+packaging and signing. Its missing `__TAURI_BUNDLE_TYPE` warning refers to
+the Tauri updater plugin. CompressO uses the native GPUI updater.
+
+The following notes describe the earlier migration prototype.
+
 # Packaging prep — GPUI app (v37 item C, no cutover)
 
 Inventory of everything a shipped `gpui-app` binary needs, and the

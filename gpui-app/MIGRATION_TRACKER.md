@@ -535,7 +535,42 @@ next to the application and the pinned x64 tools in `bin`.
   WAV, MP4, PDF, DOCX, PPTX and XLSX outputs.
 - Remaining release checks include a physical x64 Windows machine, hardware
   encoding, mixed-DPI displays, startup at login, and the GPUI installer,
-  update and uninstall flows. Windows release automation still builds Tauri.
+  update and uninstall flows.
+- [x] The playback and seek workers use the same console-free Windows child
+  process helper as the compression tools. The Windows x64 playback and
+  pause/seek tests passed in VMPal. Visual confirmation is still useful.
+
+## Linux desktop and release packaging
+
+- [x] The Drop Zone registers a StatusNotifierItem on desktops with a tray
+  host. Activation and context menus depend on the host. Settings can also
+  open the Drop Zone. Linux tint is hidden. Tray placement and status-area
+  tests passed on the ARM64 Linux VM.
+- [~] The release workflow builds GPUI for all desktop targets. Windows
+  reuses the existing NSIS bundler, associations and CLI hooks with the
+  GPUI executable and WebView2 setup disabled. The x64 installer built in
+  VMPal. The CLI and packaged tool extraction were checked separately.
+- [~] Linux packages use a common native application tree for the DEB and
+  AppImage. The ARM64 VM exercised the package layout with a test payload
+  and the x64 AppImage runtime under QEMU. Native x64 release validation,
+  signed upgrades and installer lifecycle tests remain pending.
+
+To reproduce the unsigned packages on a native x64 Windows or Linux host
+with the release workflow prerequisites, use Bash from the repository root.
+
+```bash
+export TARGET=x86_64-unknown-linux-gnu # or x86_64-pc-windows-msvc
+node scripts/prepare-tools.mjs
+node scripts/build-cli.mjs
+(cd gpui-app && cargo build --locked --release --target "$TARGET" --bin CompressO)
+case "$TARGET" in
+  *windows*) node scripts/package-gpui-windows.mjs ;;
+  *linux*) bash scripts/package-gpui-linux.sh ;;
+esac
+```
+
+Outputs are in `gpui-app/target/release/bundle`. CI signs the final files
+before uploading them and assembling the updater manifest.
 
 ## Deferred / blocked
 

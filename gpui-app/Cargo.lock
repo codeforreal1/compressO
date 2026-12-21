@@ -1344,6 +1344,7 @@ dependencies = [
  "cpal",
  "crossbeam-channel",
  "dbus",
+ "embed-resource",
  "exiftool-rs",
  "flate2",
  "futures-channel",

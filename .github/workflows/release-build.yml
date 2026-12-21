@@ -123,13 +123,11 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
-            libxdo-dev libssl-dev libasound2-dev libdbus-1-dev patchelf \
-            build-essential binutils perl zlib1g-dev libbz2-dev
-          # Bundled in the AppImage (`bundleMediaFramework`), which plays videos with its own
-          # GStreamer: without them it has no plugins and its webview crashes on a video
-          sudo apt-get install -y gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
-            gstreamer1.0-plugins-bad gstreamer1.0-libav
+          sudo apt-get install -y build-essential binutils pkg-config perl zlib1g-dev libbz2-dev \
+            libssl-dev libasound2-dev libdbus-1-dev libfreetype6-dev libfontconfig1-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libxcb-randr0-dev \
+            libxcb-util-dev libxcb-xkb-dev libwayland-dev libvulkan1 \
+            squashfs-tools desktop-file-utils
 
       # The Swift code is built with `swift build --build-system native` (Swift 6.2 / Xcode 26 or newer)
       - name: Use the newest Xcode
@@ -155,8 +153,7 @@ jobs:
           targets: ${{ matrix.target }}
 
       - name: Install the GPUI toolchain
-        if: runner.os == 'macOS'
-        run: rustup toolchain install nightly --profile minimal
+        run: rustup toolchain install nightly --profile minimal --target ${{ matrix.target }}
 
       - uses: swatinem/rust-cache@v2
         with:
@@ -203,80 +200,55 @@ jobs:
           test -s "$archive.sig"
           hdiutil verify "gpui-app/target/release/bundle/dmg/CompressO_${VERSION}_${arch}.dmg"
 
-      - name: Build Tauri
+      - name: Build the native GPUI app, CLI and offline tools
         if: runner.os != 'macOS'
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: pnpm tauri build --target ${{ matrix.target }}
+        shell: bash
+        run: |
+          pnpm i18n:check
+          node gpui-app/scripts/check-i18n.mjs
+          node scripts/prepare-tools.mjs
+          node scripts/build-cli.mjs
+          cd gpui-app
+          cargo build --locked --release --target "$TARGET" --bin CompressO
+          cargo test --locked --target "$TARGET" --bin CompressO
+          cargo test --locked --target "$TARGET" --bin CompressO core::tool_bundle::release_bundle_round_trip -- --ignored --exact
+          cargo test --locked --target "$TARGET" --bin CompressO core::image_codecs::tests -- --ignored
 
-      # The AppImage bundles Ubuntu 22.04's Wayland client libraries, which do not work with the
-      # newer Mesa of recent distributions (Ubuntu 26.04, Fedora 44): the webview aborts with "Could
-      # not create default EGL display: EGL_BAD_PARAMETER". Every desktop Linux has them, so the
-      # AppImage uses the system's instead. It is then packed again & signed again for the updater
-      - name: Remove the bundled Wayland libraries from the AppImage
+      - name: Package GPUI with NSIS
+        if: runner.os == 'Windows'
+        run: node scripts/package-gpui-windows.mjs
+
+      - name: Package GPUI as DEB and AppImage
         if: runner.os == 'Linux'
+        run: bash scripts/package-gpui-linux.sh
+
+      - name: Sign the Windows and Linux GPUI installers
+        if: runner.os != 'macOS'
+        shell: bash
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
-          appimage="$PWD/src-tauri/target/$TARGET/release/bundle/appimage/CompressO_${VERSION}_amd64.AppImage"
-          work="$RUNNER_TEMP/appimage"
-          mkdir -p "$work"
-          cd "$work"
-          "$appimage" --appimage-extract > /dev/null
-          ls squashfs-root/usr/lib | grep -i -E 'wayland|egl|libgl' || true
-          rm -fv squashfs-root/usr/lib/libwayland-*.so*
-          if ls squashfs-root/usr/lib/libwayland-*.so* 2> /dev/null; then
-            echo "::error::The AppImage still has bundled Wayland libraries."
-            exit 1
-          fi
-          test -x squashfs-root/usr/bin/compresso-cli
-          curl -fsSL -o appimagetool \
-            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
-          chmod +x appimagetool
-          # Extracted with the bundle's restrictive modes, which appimagetool refuses: everyone
-          # running the AppImage must be able to read it
-          chmod -R a+rX squashfs-root
-          chmod a+rx squashfs-root/AppRun
-          rm "$appimage" "$appimage.sig"
-          ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 ./appimagetool --no-appstream squashfs-root "$appimage"
-          cd "$GITHUB_WORKSPACE"
-          # `tauri signer sign` reads the key from -k & -p, not from the build's variables
-          pnpm tauri signer sign -k "$TAURI_SIGNING_PRIVATE_KEY" \
-            -p "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" "$appimage"
-          ls -l "$appimage" "$appimage.sig"
-
-      - name: Verify Linux tool installation and execution
-        if: runner.os == 'Linux'
-        run: >-
-          cargo test --locked --manifest-path src-tauri/Cargo.toml
-          --target ${{ matrix.target }} core::tool_bundle::tests
-          -- --include-ignored
-
-      - name: Verify native WebP and AVIF encoding
-        if: runner.os != 'macOS'
-        run: >-
-          cargo test --locked --manifest-path src-tauri/Cargo.toml
-          --target ${{ matrix.target }} core::image::webp_tests
-
-      - name: Verify Linux image codec round trips
-        if: runner.os == 'Linux'
-        run: >-
-          cargo test --locked --manifest-path src-tauri/Cargo.toml
-          --target ${{ matrix.target }} core::image_codecs::tests
-          -- --include-ignored
+          bundle=gpui-app/target/release/bundle
+          case "$TARGET" in
+            *-windows-*) artifacts=("$bundle/nsis/CompressO_${VERSION}_x64-setup.exe") ;;
+            *-linux-*) artifacts=("$bundle/deb/CompressO_${VERSION}_amd64.deb" "$bundle/appimage/CompressO_${VERSION}_amd64.AppImage") ;;
+          esac
+          for file in "${artifacts[@]}"; do
+            test -s "$file"
+            pnpm tauri signer sign -k "$TAURI_SIGNING_PRIVATE_KEY" -p "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" "$file"
+            test -s "$file.sig"
+          done
 
       # Named as in earlier releases & latest.json (see scripts/generate-latest-json.mjs)
       - name: Collect the release files
         shell: bash
         run: |
-          bundle="src-tauri/target/$TARGET/release/bundle"
+          bundle="gpui-app/target/release/bundle"
           mkdir release-files
           case "$TARGET" in
             *-apple-darwin)
               arch=$([ "$TARGET" = aarch64-apple-darwin ] && echo aarch64 || echo x64)
-              bundle="gpui-app/target/release/bundle"
               cp "$bundle/dmg/CompressO_${VERSION}_${arch}.dmg" release-files/
               archive="$bundle/macos/CompressO_${VERSION}_${arch}.app.tar.gz"
               cp "$archive" "$archive.sig" release-files/
@@ -286,8 +258,8 @@ jobs:
               cp "$bundle/nsis/CompressO_${VERSION}_x64-setup.exe.sig" "release-files/CompressO_${VERSION}_x64.exe.sig"
               ;;
             *-linux-*)
-              cp "$bundle/deb/CompressO_${VERSION}_amd64.deb"* release-files/
-              cp "$bundle/appimage/CompressO_${VERSION}_amd64.AppImage"* release-files/
+              cp "$bundle/deb/CompressO_${VERSION}_amd64.deb"{,.sig} release-files/
+              cp "$bundle/appimage/CompressO_${VERSION}_amd64.AppImage"{,.sig} release-files/
               ;;
           esac
           ls -l release-files

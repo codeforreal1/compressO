@@ -97,3 +97,6 @@ strip = true
 
 [target.'cfg(target_os = "macos")'.build-dependencies]
 swift-bridge-build = "0.1"
+
+[target.'cfg(windows)'.build-dependencies]
+embed-resource = "3"

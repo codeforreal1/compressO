@@ -318,7 +318,11 @@ mod linux_impl {
             return Err("Could not locate the home directory".to_string());
         };
         if enabled {
-            let exe = exe_path()?;
+            // AppImage mounts disappear when the process exits.
+            let exe = match std::env::var_os("APPIMAGE") {
+                Some(path) => std::path::PathBuf::from(path),
+                None => exe_path()?,
+            };
             let exe_str = exe.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
             let content = format!(
                 "[Desktop Entry]\nType=Application\nName=CompressO\nExec=\"{exe_str}\" {arg}\nHidden=false\nX-GNOME-Autostart-enabled=true\nNoDisplay=false\n",
