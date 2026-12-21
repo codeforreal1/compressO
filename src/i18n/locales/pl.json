@@ -472,7 +472,9 @@
     "decrease": "Zmniejsz",
     "increase": "Zwiększ",
     "back": "Wstecz",
-    "chooseFolder": "Wybierz folder"
+    "chooseFolder": "Wybierz folder",
+    "openInViewer": "Otwórz w przeglądarce plików",
+    "loading": "Wczytywanie…"
   },
   "presets": {
     "standard": "Standardowe",
@@ -524,7 +526,9 @@
       "template": "File name"
     },
     "newFromContract": "Nowy z kontraktu",
-    "duplicateName": "A preset with this name already exists."
+    "duplicateName": "A preset with this name already exists.",
+    "updatePreset": "Aktualizuj ustawienie wstępne",
+    "deleted": "Usunięto ustawienie wstępne"
   },
   "dropZone": {
     "unsupportedType": "Ten typ pliku nie jest obsługiwany.",
@@ -939,6 +943,7 @@
     "someAnimatedWebp": "Niektóre animowane obrazy WebP nie zostały dodane, ponieważ nie są obsługiwane.",
     "selectTitle": "Wybierz obrazy, filmy lub audio do kompresji.",
     "selectFailed": "Nie udało się wybrać multimediów.",
+    "encryptedOffice": "Nie można kompresować zaszyfrowanych ani chronionych hasłem plików pakietu Office.",
     "invalidFiles": "Nieprawidłowe pliki lub foldery",
     "accessDenied_one": "CompressO nie ma uprawnień do otwarcia tego pliku. Zezwól na dostęp do jego folderu w ustawieniach systemu, a następnie dodaj go ponownie.",
     "accessDenied_few": "CompressO nie ma uprawnień do otwarcia {{count}} plików. Zezwól na dostęp do ich folderu w ustawieniach systemu, a następnie dodaj je ponownie.",
@@ -987,7 +992,10 @@
     "pauseFailed": "Nie udało się wstrzymać kompresji.",
     "resumeFailed": "Nie udało się wznowić kompresji.",
     "failed": "Podczas kompresji wystąpił błąd.",
-    "process": "Przetwórz"
+    "process": "Przetwórz",
+    "cannotReconfigureReplaced": "Oryginały zostały zastąpione. Nie można już zmienić ich ustawień.",
+    "retryingOnCpu": "Ponowna próba na CPU (przebieg {{pass}})…",
+    "retryingTargetSize": "Dostosowywanie do rozmiaru docelowego (przebieg {{pass}})…"
   },
   "exit": {
     "title": "Zamknij",
@@ -1195,7 +1203,8 @@
     "choose": "Pokaż plik o rozmiarze {{size}}",
     "withinTarget": "W granicach celu",
     "overTarget": "Powyżej celu",
-    "replace": "Zastąp zapisany plik"
+    "replace": "Zastąp zapisany plik",
+    "replaced": "Zastąpiono zapisany plik."
   },
   "dynamicRange": {
     "boost": "Wzmocnienie HDR",
@@ -1283,6 +1292,7 @@
     },
     "grayscale": {
       "label": "Grayscale images",
+      "pagesLabel": "Strony w skali szarości",
       "hint": "Konwertuj osadzone obrazy kolorowe na skalę szarości, aby zmniejszyć rozmiar plików (idealne do skanów i dokumentów)."
     },
     "stripExtras": {
@@ -1317,6 +1327,7 @@
       "resetAll": "Resetuj wszystko",
       "rangePlaceholder": "np. 1-5, 8, 12-20",
       "rangeHint": "Wpisz numery lub zakresy stron oddzielone przecinkami (np. 1-5, 8, 12-20). Naciśnij Enter, aby zastosować.",
+      "orderedRangeHint": "Wpisz numery lub zakresy stron oddzielone przecinkami (np. 1-5, 8, 20-12). Naciśnij Enter, aby zastosować.",
       "splitPages": "Podziel na osobne pliki PDF",
       "splitDisabledByMerge": "Połącz pliki PDF jest włączone, więc ten PDF zostanie połączony w całości. Dzielenie jest wyłączone.",
       "modified": "Page selection modified"
@@ -1334,6 +1345,10 @@
     "pageCount_other": "{{count}} stron",
     "pageCount_few": "{{count}} strony",
     "pageCount_many": "{{count}} stron"
+  },
+  "officePreview": {
+    "hint": "Podgląd plików Office jest w wersji beta. Niektóre treści lub formatowanie mogą się różnić od oryginału.",
+    "unavailable": "Podgląd niedostępny"
   },
   "pdfViewer": {
     "previousPage": "Poprzednia strona",
@@ -1402,5 +1417,11 @@
     "descriptionBatch": "{{count}} obrazów w tej partii przekracza 200 MP (największy: {{dims}}, {{mp}}). Ich kompresja może zużyć bardzo dużo pamięci i spowolnić lub zawiesić urządzenie.",
     "allowAlways": "Zezwalaj na bardzo duże obrazy (nie pytaj ponownie)",
     "continue": "Kontynuuj mimo to"
+  },
+  "menu": {
+    "addMedia": "Dodaj multimedia…",
+    "saveOutput": "Zapisz wynik…",
+    "fileBug": "Zgłoś błąd",
+    "requestFeature": "Zaproponuj funkcję"
   }
 }

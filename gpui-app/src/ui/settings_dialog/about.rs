@@ -399,9 +399,8 @@ impl SettingsDialog {
                         .size(14.0)
                         .color(primary),
                 )
-                .child(t_or("settings.about.inPublicByPrefix", "in public by"))
                 .child(
-                    SettingLink::new("set-about-cfr", "Code For Real ⚡").on_click(|_w, cx| {
+                    SettingLink::new("set-about-cfr", t_or("settings.about.inPublicBy", "in public by Code For Real ⚡")).on_click(|_w, cx| {
                         if let Err(err) = open_url("https://codeforreal.com") {
                             crate::ui::toast::error(cx, err);
                         }

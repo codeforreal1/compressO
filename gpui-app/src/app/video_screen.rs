@@ -19,7 +19,7 @@ use gpui_kit::{
 
 use gpui_kit::prelude::FluentBuilder;
 
-use crate::ui::motion::{anim, spring_to, PANEL_MS, SPRING_CRISP, SPRING_GENTLE};
+use crate::ui::motion::{anim, spring_to, SPRING_CRISP, SPRING_GENTLE};
 
 use crate::core::paths::{format_bytes, reveal_in_file_manager};
 use crate::core::probe::{format_duration, MediaKind, ProbedMedia};
@@ -29,9 +29,9 @@ use crate::ui::tokens::{rgb, rgba, ThemeTokens, WHITE1, ZINC_200, ZINC_800};
 use crate::ui::{
     Button, ButtonColor, ButtonRadius, ButtonSize, ButtonVariant, CompressoIcon,
     CompressoIconName, Divider, Dropdown, DropdownItem, GlidingToggle, GlidingToggleOption,
-    Image, ImageFit, ImageRadius, InfoTooltip, Modal, ModalBody, ModalHeader, ModalMotion, Select,
+    Image, ImageFit, ImageRadius, InfoTooltip, Modal, Select,
     Checkbox, NumberInput, SelectOption, Slider, SliderMark, SlidingPanels, StepperInput, HeroSpinner, Switch, TabItem,
-    Tabs, TextInput, Tooltip, TooltipPlacement, UnitSwitch,
+    Tabs, Tooltip, TooltipPlacement, UnitSwitch,
 };
 
 use super::CompressoApp;
@@ -55,15 +55,6 @@ pub(crate) fn middle_truncate(name: &str, max_chars: usize) -> String {
         chars[..head_len].iter().collect::<String>(),
         chars[chars.len() - tail_len..].iter().collect::<String>()
     )
-}
-
-/// Media Info modal height-animation state (SlidingPanels pattern):
-/// per-tab measured heights + generation bumped on tab switch.
-pub(crate) struct InfoAnimState {
-    pub(crate) last_idx: usize,
-    pub(crate) from_h: f32,
-    pub(crate) gen: usize,
-    pub(crate) heights: Vec<Rc<Cell<f32>>>,
 }
 
 /// Collapse/expand animation state for the header and timeline bars.
@@ -2384,9 +2375,13 @@ impl CompressoApp {
                                     .icon_only()
                                     .icon(CompressoIconName::Plus, 18.0)
                                     .disabled(inputs_disabled)
-                                    .on_click(cx.listener(|this, _ev, _w, cx| {
-                                        this.preset_save_open = true;
-                                        cx.notify();
+                                    .on_click(cx.listener(|this, _ev, window, cx| {
+                                        let kind = if this.active_media_is_audio_file() {
+                                            "audio"
+                                        } else {
+                                            "video"
+                                        };
+                                        this.open_save_preset(kind, window, cx);
                                     })),
                             )))
                             .child(div().flex_none().child(Tooltip::new(
@@ -2547,9 +2542,6 @@ impl CompressoApp {
 
         if Modal::should_mount("vid-full-info-modal", self.show_full_info, window, cx) {
             layout = layout.child(self.render_full_info_modal(media, tokens, app.clone(), window, cx));
-        }
-        if Modal::should_mount("vid-save-preset-modal", self.preset_save_open, window, cx) {
-            layout = layout.child(self.render_preset_save_modal(tokens, app.clone(), window, cx));
         }
 
         layout.into_any_element()
@@ -6232,47 +6224,49 @@ impl CompressoApp {
         if cfg.keep_metadata && !is_gif_out && !is_batch_ctx {
             let hide_video_fields =
                 matches!(resolved_ext.as_str(), "wav" | "flac" | "ogg" | "opus");
-            let limited_container = matches!(resolved_ext.as_str(), "mov" | "avi" | "ts");
+            let limitation = match resolved_ext.as_str() {
+                "mov" => Some(t_or("metadata.limitation_mov", "MOV cannot keep description or synopsis.")),
+                "avi" => Some(t_or("metadata.limitation_avi", "AVI cannot keep description, synopsis or creation date.")),
+                "ts" => Some(t_or("metadata.limitation_ts", "TS can only keep the title.")),
+                _ => None,
+            };
             let mut fields: Vec<(&'static str, &'static str, Option<String>)> = vec![
-                ("title", t_or("metadata.title", "Title"), cfg.custom_metadata.title.clone()),
-                ("artist", t_or("metadata.artist", "Artist"), cfg.custom_metadata.artist.clone()),
-                ("album", t_or("metadata.album", "Album"), cfg.custom_metadata.album.clone()),
-                ("genre", t_or("metadata.genre", "Genre"), cfg.custom_metadata.genre.clone()),
-                ("year", t_or("metadata.year", "Year"), cfg.custom_metadata.year.clone()),
+                ("title", t_or("metadata.title.label", "Title"), cfg.custom_metadata.title.clone()),
+                ("artist", t_or("metadata.artist.label", "Artist"), cfg.custom_metadata.artist.clone()),
+                ("album", t_or("metadata.album.label", "Album"), cfg.custom_metadata.album.clone()),
+                ("genre", t_or("metadata.genre.label", "Genre"), cfg.custom_metadata.genre.clone()),
+                ("year", t_or("metadata.year.label", "Year"), cfg.custom_metadata.year.clone()),
             ];
             if !hide_video_fields {
                 fields.push((
                     "description",
-                    t_or("metadata.description", "Description"),
+                    t_or("metadata.description.label", "Description"),
                     cfg.custom_metadata.description.clone(),
                 ));
                 fields.push((
                     "synopsis",
-                    t_or("metadata.synopsis", "Synopsis"),
+                    t_or("metadata.synopsis.label", "Synopsis"),
                     cfg.custom_metadata.synopsis.clone(),
                 ));
             }
             fields.push((
                 "comment",
-                t_or("metadata.comment", "Comment"),
+                t_or("metadata.comment.label", "Comment"),
                 cfg.custom_metadata.comment.clone(),
             ));
             fields.push((
                 "copyright",
-                t_or("metadata.copyright", "Copyright"),
+                t_or("metadata.copyright.label", "Copyright"),
                 cfg.custom_metadata.copyright.clone(),
             ));
 
             let mut meta_col = div().w_full().flex().flex_col().gap(px(8.0));
-            if limited_container {
+            if let Some(message) = limitation {
                 meta_col = meta_col.child(
                     div()
                         .text_size(px(11.0))
                         .text_color(rgb(217, 119, 6))
-                        .child(t_or(
-                            "metadata.limitedSupport",
-                            "Some metadata fields may not be supported by this container format.",
-                        )),
+                        .child(message),
                 );
             }
             let mut pending_updates: Vec<(&'static str, String)> = Vec::new();
@@ -6686,28 +6680,10 @@ impl CompressoApp {
         tab: &str,
         app: Entity<CompressoApp>,
     ) -> AnyElement {
-        let fg = tokens.foreground();
         let muted = tokens.muted_foreground();
         let primary = tokens.primary();
-
-        let info_row = |k: &str, v: String| {
-            div()
-                .w_full()
-                .py(px(9.0))
-                .flex()
-                .flex_row()
-                .justify_between()
-                .gap(px(12.0))
-                .child(div().text_size(px(12.5)).text_color(muted).child(k.to_string()))
-                .child(
-                    div()
-                        .text_size(px(12.5))
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(fg)
-                        .max_w(px(340.0))
-                        .overflow_hidden()
-                        .child(v),
-                )
+        let info_row = |label: &str, value: String| {
+            div().w_full().py(px(12.)).child(super::media_info::row(tokens, label, value))
         };
 
         let rows_col = |items: Vec<(String, String)>| {
@@ -7217,235 +7193,6 @@ impl CompressoApp {
         col.into_any_element()
     }
 
-    pub(crate) fn render_preset_save_modal(
-        &self,
-        tokens: &ThemeTokens,
-        app: Entity<CompressoApp>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let fg = tokens.foreground();
-        let muted = tokens.muted_foreground();
-        let danger = tokens.danger();
-        let media_type = if self
-            .active_single_media()
-            .is_some_and(|m| matches!(m.kind, MediaKind::Audio))
-        {
-            "audio"
-        } else {
-            "video"
-        };
-        let name_input = window.use_keyed_state(
-            ElementId::Name("vid-save-preset-name".into()),
-            cx,
-            |window, cx| {
-                gpui_kit::component::input::InputState::new(window, cx)
-                    .placeholder("Preset name")
-                    .default_value("")
-            },
-        );
-        let save_loc_state = window.use_keyed_state(
-            ElementId::Name("vid-save-preset-loc".into()),
-            cx,
-            |_w, _cx| String::from("standard"),
-        );
-        let save_folder_state = window.use_keyed_state(
-            ElementId::Name("vid-save-preset-folder".into()),
-            cx,
-            |_w, _cx| None::<String>,
-        );
-        let tpl_input = window.use_keyed_state(
-            ElementId::Name("vid-save-preset-tpl".into()),
-            cx,
-            |window, cx| {
-                gpui_kit::component::input::InputState::new(window, cx)
-                    .placeholder(t_or(
-                        "presets.output.templatePlaceholder",
-                        "Inherit global template",
-                    ))
-                    .default_value("")
-            },
-        );
-
-        let cur_name = name_input.read(cx).value().trim().to_string();
-        let is_duplicate = !cur_name.is_empty()
-            && (cur_name.eq_ignore_ascii_case("standard")
-                || self
-                    .settings_state
-                    .read(cx)
-                    .presets_store
-                    .presets
-                    .iter()
-                    .any(|p| p.media_type == media_type && p.name.eq_ignore_ascii_case(&cur_name)));
-        let save_loc = save_loc_state.read(cx).clone();
-        let save_folder = save_folder_state.read(cx).clone();
-
-        let a_close = app.clone();
-        let name_for_save = name_input.clone();
-        let loc_for_save = save_loc_state.clone();
-        let folder_for_save = save_folder_state.clone();
-        let tpl_for_save = tpl_input.clone();
-        let loc_sel = save_loc_state.clone();
-        let folder_pick = save_folder_state.clone();
-
-        let mut body = ModalBody::new()
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(6.0))
-                    .child(
-                        div()
-                            .text_size(px(12.5))
-                            .text_color(fg)
-                            .child(t_or("presets.save.name", "Preset name")),
-                    )
-                    .child(TextInput::new("vid-save-preset-input", name_input.clone())),
-            );
-        if is_duplicate {
-            body = body.child(
-                div()
-                    .text_size(px(11.5))
-                    .text_color(danger)
-                    .child(t_or(
-                        "presets.duplicateName",
-                        "A preset with this name already exists.",
-                    )),
-            );
-        }
-        body = body.child(
-            Select::new(
-                "vid-save-preset-loc-sel",
-                vec![
-                    SelectOption::new("standard", "Same as the Standard preset"),
-                    SelectOption::new("sameFolder", "Same folder as original"),
-                    SelectOption::new("fixedFolder", "Fixed folder"),
-                    SelectOption::new("ask", "Ask every time"),
-                ],
-            )
-            .label(t_or("presets.output.location", "Save location"))
-            .selected_value(save_loc.clone())
-            .on_change(move |v, _w, cx| {
-                loc_sel.update(cx, |s, cx| {
-                    *s = v.to_string();
-                    cx.notify();
-                });
-            }),
-        );
-        if save_loc == "fixedFolder" {
-            let folder_label = save_folder
-                .as_deref()
-                .and_then(|p| std::path::Path::new(p).file_name().and_then(|n| n.to_str()))
-                .unwrap_or("Choose folder…")
-                .to_string();
-            body = body.child(
-                Button::new("vid-save-preset-folder-btn")
-                    .size(ButtonSize::Sm)
-                    .variant(ButtonVariant::Flat)
-                    .label(folder_label)
-                    .start_content(
-                        CompressoIcon::new(CompressoIconName::WatchedFolder)
-                            .size(14.0)
-                            .color(muted),
-                    )
-                    .on_click(move |_ev, _w, cx| {
-                        let rx = cx.prompt_for_paths(gpui_kit::PathPromptOptions {
-                            files: false,
-                            directories: true,
-                            multiple: false,
-                            prompt: Some("Choose preset output folder".into()),
-                        });
-                        let fp = folder_pick.clone();
-                        cx.spawn(async move |cx| {
-                            if let Ok(Ok(Some(mut paths))) = rx.await {
-                                if let Some(dir) = paths.pop() {
-                                    let _ = cx.update(|cx| {
-                                        fp.update(cx, |f, cx| {
-                                            *f = Some(dir.to_string_lossy().to_string());
-                                            cx.notify();
-                                        });
-                                    });
-                                }
-                            }
-                        })
-                        .detach();
-                    }),
-            );
-        }
-        if save_loc != "standard" {
-            body = body.child(
-                TextInput::new("vid-save-preset-tpl-in", tpl_input.clone())
-                    .label(t_or("presets.output.template", "File name")),
-            );
-        }
-
-        Modal::new("vid-save-preset-modal", self.preset_save_open)
-            .max_width(440.0)
-            .motion(ModalMotion::ZoomIn)
-            .on_close(move |_w, cx| {
-                a_close.update(cx, |this, cx| {
-                    this.preset_save_open = false;
-                    cx.notify();
-                });
-            })
-            .child(
-                ModalHeader::new().child(
-                    div()
-                        .text_size(px(16.0))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(fg)
-                        .child(t_or("presets.saveAsNew", "Save as New Preset")),
-                ),
-            )
-            .child(body)
-            .child(
-                crate::ui::ModalFooter::new()
-                    .child(
-                        Button::new("vid-preset-save-cancel")
-                            .size(ButtonSize::Sm)
-                            .variant(ButtonVariant::Flat)
-                            .label(t_or("common.cancel", "Cancel"))
-                            .on_click(cx.listener(|this, _ev, _w, cx| {
-                                this.preset_save_open = false;
-                                cx.notify();
-                            })),
-                    )
-                    .child(
-                        Button::new("vid-preset-save-confirm")
-                            .size(ButtonSize::Sm)
-                            .variant(ButtonVariant::Solid)
-                            .color(ButtonColor::Primary)
-                            .disabled(cur_name.is_empty() || is_duplicate)
-                            .label(t_or("common.save", "Save"))
-                            .on_click(move |_ev, _w, cx| {
-                                let name = name_for_save.read(cx).value().to_string();
-                                let loc = loc_for_save.read(cx).clone();
-                                let folder = folder_for_save.read(cx).clone();
-                                let tpl = tpl_for_save.read(cx).value().trim().to_string();
-                                app.update(cx, |this, cx| {
-                                    this.save_current_as_preset(name, cx);
-                                    let pid = this.preset_applied_id.clone();
-                                    if pid != "standard" && loc != "standard" {
-                                        this.settings_state.update(cx, |s, cx| {
-                                            s.presets_store.set_save_location(&pid, &loc);
-                                            if loc == "fixedFolder" {
-                                                s.presets_store.set_save_folder(&pid, folder);
-                                            }
-                                            if !tpl.is_empty() {
-                                                s.presets_store
-                                                    .set_file_name_template(&pid, Some(tpl));
-                                            }
-                                            s.persist_presets();
-                                            cx.notify();
-                                        });
-                                    }
-                                });
-                            }),
-                    ),
-            )
-            .into_any_element()
-    }
-
     fn render_full_info_modal(
         &self,
         media: &ProbedMedia,
@@ -7454,7 +7201,6 @@ impl CompressoApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let fg = tokens.foreground();
         let muted = tokens.muted_foreground();
 
         const INFO_TABS: [&str; 6] =
@@ -7467,56 +7213,6 @@ impl CompressoApp {
             INFO_TABS.to_vec()
         };
         let tab = self.info_tab.to_string();
-        let idx = info_tabs.iter().position(|t| *t == tab.as_str()).unwrap_or(0);
-
-        // Height-animation state (SlidingPanels pattern): per-tab
-        // measured heights + a generation counter bumped on tab switch
-        // so the body height tweens instead of jumping.
-        let state_id = ElementId::NamedChild(
-            Arc::new(ElementId::Name("vid-full-info-modal".into())),
-            "info-anim-state".into(),
-        );
-        let state = window.use_keyed_state(state_id, cx, |_w, _cx| InfoAnimState {
-            last_idx: idx,
-            from_h: 0.0,
-            gen: 0,
-            heights: (0..info_tabs.len()).map(|_| Rc::new(Cell::new(0.0))).collect(),
-        });
-        let (from_h, gen, heights) = state.update(cx, |st, _cx| {
-            while st.heights.len() < info_tabs.len() {
-                st.heights.push(Rc::new(Cell::new(0.0)));
-            }
-            if st.last_idx != idx {
-                st.from_h = st.heights.get(st.last_idx).map(|c| c.get()).unwrap_or(0.0);
-                st.last_idx = idx;
-                st.gen = st.gen.wrapping_add(1);
-            }
-            (st.from_h, st.gen, st.heights.clone())
-        });
-
-        // Wrap a panel with a canvas measurer recording its height.
-        let measured = |panel: AnyElement, panel_idx: usize| {
-            let h_cell = heights[panel_idx].clone();
-            div()
-                .relative()
-                .w_full()
-                .child(panel)
-                .child(
-                    canvas(
-                        move |bounds, _w, _cx| {
-                            let h = f32::from(bounds.size.height);
-                            if h > 1.0 {
-                                h_cell.set(h);
-                            }
-                        },
-                        |_b, (), _w, _cx| {},
-                    )
-                    .absolute()
-                    .inset_0(),
-                )
-                .into_any_element()
-        };
-
         let active_content: AnyElement = if self.info_loading {
             div()
                 .w_full()
@@ -7541,92 +7237,6 @@ impl CompressoApp {
         } else {
             self.info_tab_content(media, tokens, &tab, app.clone())
         };
-        let active_el = measured(active_content, idx);
-
-        // Pre-measure ALL inactive tabs off-canvas so their heights
-        // are known before the first switch (SlidingPanels pattern);
-        // unfetched tabs re-measure automatically once their
-        // prefetched data lands and this view re-renders.
-        let mut hidden_measurers: Vec<AnyElement> = Vec::new();
-        for (i, t) in info_tabs.iter().enumerate() {
-            if i == idx {
-                continue;
-            }
-            hidden_measurers.push(
-                div()
-                    .absolute()
-                    .top_0()
-                    .left(px(10000.0))
-                    .w_full()
-                    .opacity(0.0)
-                    .child(measured(self.info_tab_content(media, tokens, t, app.clone()), i))
-                    .into_any_element(),
-            );
-        }
-
-        let animated_body: AnyElement = if gen > 0 {
-            let h_target_cell = heights[idx].clone();
-            let fade_child = div()
-                .w_full()
-                .child(active_el)
-                .with_animation(
-                    ElementId::NamedChild(
-                        Arc::new(ElementId::Name("vid-full-info-modal".into())),
-                        format!("info-panel-x-{gen}").into(),
-                    ),
-                    anim(PANEL_MS),
-                    move |el, delta| el.opacity(delta),
-                );
-            div()
-                .relative()
-                .w_full()
-                .overflow_hidden()
-                .child(fade_child)
-                .children(hidden_measurers)
-                .with_animation(
-                    ElementId::NamedChild(
-                        Arc::new(ElementId::Name("vid-full-info-modal".into())),
-                        format!("info-panel-{gen}").into(),
-                    ),
-                    anim(PANEL_MS),
-                    move |el, delta| {
-                        // Hold at from_h until the target panel has
-                        // been measured (first switch to a tab whose
-                        // pre-measure raced its data arrival) instead
-                        // of jumping to natural height for a frame.
-                        let measured = h_target_cell.get();
-                        let live_to = if measured > 1.0 {
-                            measured.min(420.0)
-                        } else {
-                            from_h
-                        };
-                        if from_h > 1.0 && delta < 0.999 {
-                            let h = from_h + (live_to - from_h) * delta;
-                            el.h(px(h))
-                        } else {
-                            el
-                        }
-                    },
-                )
-                .into_any_element()
-        } else {
-            div()
-                .relative()
-                .w_full()
-                .overflow_hidden()
-                .child(active_el)
-                .children(hidden_measurers)
-                .into_any_element()
-        };
-
-        let body: AnyElement = div()
-            .id("vid-info-scroll")
-            .w_full()
-            .max_h(px(420.0))
-            .overflow_y_scroll()
-            .child(animated_body)
-            .into_any_element();
-
         let app_for_info_tabs = cx.entity().clone();
         let tabs = Tabs::new(
             "vid-info-tabs",
@@ -7655,33 +7265,7 @@ impl CompressoApp {
             });
         });
 
-        Modal::new("vid-full-info-modal", self.show_full_info)
-            .max_width(560.0)
-            .motion(ModalMotion::ZoomIn)
-            .on_close(move |_w, cx| {
-                app.update(cx, |this, cx| {
-                    this.show_full_info = false;
-                    cx.notify();
-                });
-            })
-            .child(
-                div()
-                    .w_full()
-                    .px(px(6.0))
-                    .py(px(4.0))
-                    .flex()
-                    .flex_col()
-                    .child(
-                        div()
-                            .w_full()
-                            .flex()
-                            .justify_center()
-                            .mt(px(14.0))
-                            .child(tabs),
-                    )
-                    .child(ModalBody::new().child(body)),
-            )
-            .into_any_element()
+        self.media_info_modal("vid-full-info-modal", &tab, tabs, active_content, app, window)
     }
 
     /// Tauri VideoPlayer right-click "Copy current frame" parity: extracts the
@@ -7753,7 +7337,7 @@ impl CompressoApp {
             let _ = cx.update(|cx| match res {
                 Ok(()) => crate::ui::toast::success(
                     cx,
-                    t_or("videoPlayer.frameCopied", "Frame copied to clipboard."),
+                    t_or("thumbnail.frameCopied", "Frame copied to clipboard."),
                 ),
                 Err(err) => crate::ui::toast::error(cx, err),
             });

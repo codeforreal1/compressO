@@ -468,7 +468,9 @@
     "decrease": "Verringern",
     "increase": "Erhöhen",
     "back": "Zurück",
-    "chooseFolder": "Ordner wählen"
+    "chooseFolder": "Ordner wählen",
+    "openInViewer": "Im Anzeigeprogramm öffnen",
+    "loading": "Wird geladen…"
   },
   "presets": {
     "standard": "Standard",
@@ -520,7 +522,9 @@
       "template": "File name"
     },
     "newFromContract": "Neu aus Vertrag",
-    "duplicateName": "A preset with this name already exists."
+    "duplicateName": "A preset with this name already exists.",
+    "updatePreset": "Vorgabe aktualisieren",
+    "deleted": "Vorgabe gelöscht"
   },
   "dropZone": {
     "unsupportedType": "Dieser Dateityp wird nicht unterstützt.",
@@ -919,6 +923,7 @@
     "someAnimatedWebp": "Einige animierte WebP-Bilder wurden nicht hinzugefügt, da sie nicht unterstützt werden.",
     "selectTitle": "Bilder, Videos oder Audiodateien zum Komprimieren auswählen.",
     "selectFailed": "Die Medien konnten nicht ausgewählt werden.",
+    "encryptedOffice": "Verschlüsselte oder passwortgeschützte Office-Dateien können nicht komprimiert werden.",
     "invalidFiles": "Ungültige Dateien oder Ordner",
     "accessDenied_one": "CompressO darf diese Datei nicht öffnen. Erlauben Sie in den Systemeinstellungen den Zugriff auf ihren Ordner und fügen Sie sie erneut hinzu.",
     "accessDenied_other": "CompressO darf {{count}} Dateien nicht öffnen. Erlauben Sie in den Systemeinstellungen den Zugriff auf ihren Ordner und fügen Sie sie erneut hinzu.",
@@ -957,7 +962,10 @@
     "pauseFailed": "Die Komprimierung konnte nicht pausiert werden.",
     "resumeFailed": "Die Komprimierung konnte nicht fortgesetzt werden.",
     "failed": "Bei der Komprimierung ist ein Fehler aufgetreten.",
-    "process": "Verarbeiten"
+    "process": "Verarbeiten",
+    "cannotReconfigureReplaced": "Die Originale wurden ersetzt. Ihre Einstellungen können nicht mehr geändert werden.",
+    "retryingOnCpu": "Erneuter Versuch mit CPU (Durchlauf {{pass}})…",
+    "retryingTargetSize": "Anpassung an Zielgröße (Durchlauf {{pass}})…"
   },
   "exit": {
     "title": "Beenden",
@@ -1161,7 +1169,8 @@
     "choose": "Die Ausgabe mit {{size}} anzeigen",
     "withinTarget": "Innerhalb des Ziels",
     "overTarget": "Über dem Ziel",
-    "replace": "Gespeicherte Datei ersetzen"
+    "replace": "Gespeicherte Datei ersetzen",
+    "replaced": "Gespeicherte Datei ersetzt."
   },
   "dynamicRange": {
     "boost": "HDR-Verstärkung",
@@ -1245,6 +1254,7 @@
     },
     "grayscale": {
       "label": "Grayscale images",
+      "pagesLabel": "Seiten in Graustufen",
       "hint": "Eingebettete Farbbilder in Graustufen umwandeln, für kleinere Dateien (ideal für Scans und Dokumente)."
     },
     "stripExtras": {
@@ -1279,6 +1289,7 @@
       "resetAll": "Alles zurücksetzen",
       "rangePlaceholder": "z. B. 1-5, 8, 12-20",
       "rangeHint": "Seitennummern oder Bereiche durch Kommas getrennt eingeben (z. B. 1-5, 8, 12-20). Mit Enter übernehmen.",
+      "orderedRangeHint": "Seitennummern oder Bereiche durch Kommas getrennt eingeben (z. B. 1-5, 8, 20-12). Mit Enter übernehmen.",
       "splitPages": "In separate PDFs aufteilen",
       "splitDisabledByMerge": "PDFs zusammenführen ist aktiv, daher wird diese PDF als Ganzes zusammengeführt. Aufteilen ist aus.",
       "modified": "Page selection modified"
@@ -1294,6 +1305,10 @@
     "pdfVersion": "PDF-Version",
     "pageCount_one": "{{count}} Seite",
     "pageCount_other": "{{count}} Seiten"
+  },
+  "officePreview": {
+    "hint": "Die Office-Vorschau ist in der Betaphase. Inhalte und Formatierungen können vom Original abweichen.",
+    "unavailable": "Vorschau nicht verfügbar"
   },
   "pdfViewer": {
     "previousPage": "Vorherige Seite",
@@ -1362,5 +1377,11 @@
     "descriptionBatch": "{{count}} Bilder in diesem Stapel überschreiten 200 MP (größtes: {{dims}}, {{mp}}). Das Komprimieren kann sehr viel Speicher verbrauchen und das Gerät verlangsamen oder einfrieren.",
     "allowAlways": "Sehr große Bilder zulassen (nicht mehr fragen)",
     "continue": "Trotzdem fortfahren"
+  },
+  "menu": {
+    "addMedia": "Medien hinzufügen…",
+    "saveOutput": "Ausgabe sichern…",
+    "fileBug": "Fehler melden",
+    "requestFeature": "Funktion vorschlagen"
   }
 }

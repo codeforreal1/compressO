@@ -266,8 +266,7 @@ fn is_office_extension(extension: &str) -> bool {
     matches!(extension, "docx" | "pptx" | "xlsx")
 }
 
-/// Whether `--output=` names a file in the same Office format as its single input (Office
-/// documents are saved in their own format only)
+/// A native Office filename is valid only for a matching source format.
 fn is_own_office_output(path: &Path, inputs: &[PathBuf]) -> bool {
     let Some(extension) = extension_of(path) else {
         return false;
@@ -278,29 +277,27 @@ fn is_own_office_output(path: &Path, inputs: &[PathBuf]) -> bool {
         && extension_of(&inputs[0]).as_deref() == Some(extension.as_str())
 }
 
-/// Page changes (contract `modify`) apply to one PDF file, never a folder or several files
+/// Selection and rotation need one rendered input. Split applies independently to each file.
 fn document_modify_input_error(
     files: &[Value],
     inputs: &[PathBuf],
     contracts: &HashMap<&'static str, Value>,
 ) -> Option<String> {
-    let modify = contracts.get("document")?["settings"]["modify"].as_object()?;
-    if modify.is_empty() {
-        return None;
+    let settings = &contracts.get("document")?["settings"];
+    let modify = &settings["modify"];
+    if settings["merge"] == true {
+        return (files.len() < 2 || files.iter().any(|f| f["mediaType"] != "document"))
+            .then(|| "Merging requires at least two documents.".into());
     }
-    if !(inputs.len() == 1 && inputs[0].is_file() && files.len() == 1) {
-        return Some(String::from(
-            "Page changes (modify) apply to one PDF file; give a single .pdf file, not a folder or several files.",
-        ));
-    }
-    let is_pdf = files[0]["mediaType"].as_str() == Some("document")
-        && files[0]["path"]
-            .as_str()
-            .and_then(|path| extension_of(Path::new(path)))
-            .as_deref()
-            == Some("pdf");
-    if !is_pdf {
-        return Some(String::from("Page changes (modify) apply to a PDF only."));
+    if modify["pages"].is_array() || modify["rotate"].is_object() {
+        if inputs.len() != 1 || !inputs[0].is_file() || files.len() != 1 || files[0]["mediaType"] != "document" {
+            return Some("Page selection and rotation require one document file.".into());
+        }
+        if settings["format"].is_null() && modify["split"] != true
+            && files[0]["path"].as_str().and_then(|p| extension_of(Path::new(p))).as_deref() != Some("pdf")
+        {
+            return Some("Choose PDF or image output to change Office pages.".into());
+        }
     }
     None
 }
@@ -467,6 +464,11 @@ pub async fn run(
         return Err(CliError::new(exit_code::USAGE, "noMedia", message));
     }
 
+    let merge = contracts.get("document").is_some_and(|c| c["settings"]["merge"] == true);
+    if merge && !skipped.is_empty() {
+        return Err(CliError::usage("Every merge input must be a supported document."));
+    }
+
     // The media types whose preset was chosen (the others use their default preset)
     let mut chosen: std::collections::HashSet<&str> = options.presets.keys().copied().collect();
     // `--preset=`: the preset of a single file, for its media type
@@ -503,7 +505,7 @@ pub async fn run(
         .cloned();
     let mut convert_to_extension: Option<String> = None;
     if let Some(path) = &output_file {
-        if options.inputs.len() != 1 || !options.inputs[0].is_file() || files.len() != 1 {
+        if !merge && (options.inputs.len() != 1 || !options.inputs[0].is_file() || files.len() != 1) {
             return Err(CliError::new(
                 exit_code::USAGE,
                 "fileOutput",
@@ -513,15 +515,12 @@ pub async fn run(
         let media_type = files[0]["mediaType"].as_str().unwrap_or("video");
         let extension = extension_of(path).unwrap_or_default();
         let input_extension = extension_of(&options.inputs[0]).unwrap_or_default();
-        let allowed = if media_type == "document" && is_office_extension(&input_extension) {
-            vec![input_extension]
-        } else {
-            settings
-                .output_extensions
-                .get(media_type)
-                .cloned()
-                .unwrap_or_default()
-        };
+        let mut allowed = settings.output_extensions.get(media_type).cloned().unwrap_or_default();
+        if merge {
+            allowed = vec!["pdf".into()];
+        } else if media_type == "document" && is_office_extension(&input_extension) {
+            allowed.push(input_extension);
+        }
         if !allowed.contains(&extension) {
             let media = match media_type {
                 "image" => "An image",
@@ -592,8 +591,23 @@ pub async fn run(
             effective_outputs.insert(media_type.to_string(), preset.output.clone());
         }
     }
+    if let Some(ext) = convert_to_extension.as_deref().filter(|_| files[0]["mediaType"] == "document") {
+        let effective = contracts.get("document").or(presets["document"].contract.as_ref());
+        if effective.is_some_and(|c| c["settings"]["modify"]["split"] == true) {
+            return Err(CliError::usage("Use an output folder when splitting into PDFs."));
+        }
+        if let Some(contract) = contracts.get_mut("document") {
+            if is_office_extension(ext) && (contract["settings"]["modify"]["pages"].is_array()
+                || contract["settings"]["modify"]["rotate"].is_object()) {
+                return Err(CliError::usage("Page changes require PDF or image output."));
+            }
+            if !is_office_extension(ext) {
+                contract["settings"]["format"] = json!(ext);
+            }
+        }
+    }
     if let Some(message) = document_modify_input_error(&files, &options.inputs, &contracts) {
-        return Err(CliError::new(exit_code::USAGE, "modifySinglePdf", message));
+        return Err(CliError::new(exit_code::USAGE, "invalidDocuments", message));
     }
 
     // Nothing here can ask where to save
@@ -621,7 +635,7 @@ pub async fn run(
             preserve_folder_structure: overrides
                 .preserve_folder_structure
                 .unwrap_or(settings.output.preserve_folder_structure),
-            replace_original_files: overrides
+            replace_original_files: !merge && overrides
                 .replace_original_files
                 .unwrap_or(settings.output.replace_original_files),
             use_hardware_acceleration: overrides
@@ -679,6 +693,7 @@ pub async fn run(
     if options.dry_run {
         report.files = files
             .iter()
+            .take(if merge { 1 } else { files.len() })
             .map(|file| {
                 let mut result = file_result(file, "planned");
                 if let Some(path) = &report.settings.output_file {
@@ -905,7 +920,7 @@ mod tests {
     }
 
     #[test]
-    fn page_changes_need_one_pdf() {
+    fn page_changes_need_one_rendered_document() {
         let nanos = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
@@ -923,7 +938,7 @@ mod tests {
         let mut contracts: HashMap<&'static str, Value> = HashMap::new();
         contracts.insert(
             "document",
-            json!({ "settings": { "modify": { "split": true } } }),
+            json!({ "settings": { "modify": { "pages": [1] } } }),
         );
 
         assert_eq!(
@@ -942,6 +957,14 @@ mod tests {
             document_modify_input_error(&two_files, &two_inputs, &contracts).is_some(),
             "two files are not one PDF"
         );
+
+        contracts.insert("document", json!({"settings":{"format":"pdf","modify":{"pages":[1]}}}));
+        assert!(document_modify_input_error(&files(&docx), std::slice::from_ref(&docx), &contracts).is_none());
+        contracts.insert("document", json!({"settings":{"modify":{"split":true}}}));
+        assert!(document_modify_input_error(&two_files, &two_inputs, &contracts).is_none());
+        contracts.insert("document", json!({"settings":{"merge":true}}));
+        assert!(document_modify_input_error(&two_files, &two_inputs, &contracts).is_none());
+        assert!(document_modify_input_error(&files(&pdf), std::slice::from_ref(&pdf), &contracts).is_some());
 
         let mut no_changes: HashMap<&'static str, Value> = HashMap::new();
         no_changes.insert("document", json!({ "settings": { "modify": {} } }));

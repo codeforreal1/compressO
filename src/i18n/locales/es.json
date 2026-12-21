@@ -470,7 +470,9 @@
     "decrease": "Disminuir",
     "increase": "Aumentar",
     "back": "Atrás",
-    "chooseFolder": "Elegir carpeta"
+    "chooseFolder": "Elegir carpeta",
+    "openInViewer": "Abrir en el visor",
+    "loading": "Cargando…"
   },
   "presets": {
     "standard": "Estándar",
@@ -522,7 +524,9 @@
       "template": "File name"
     },
     "newFromContract": "Nuevo desde contrato",
-    "duplicateName": "A preset with this name already exists."
+    "duplicateName": "A preset with this name already exists.",
+    "updatePreset": "Actualizar preajuste",
+    "deleted": "Preajuste eliminado"
   },
   "dropZone": {
     "unsupportedType": "Este tipo de archivo no es compatible.",
@@ -929,6 +933,7 @@
     "someAnimatedWebp": "Algunas imágenes WebP animadas no se añadieron porque no se admiten.",
     "selectTitle": "Seleccione imágenes, vídeos o audio para comprimir.",
     "selectFailed": "No se pudieron seleccionar los archivos.",
+    "encryptedOffice": "No se pueden comprimir archivos de Office cifrados o protegidos con contraseña.",
     "invalidFiles": "Archivos o carpetas no válidos",
     "accessDenied_one": "CompressO no tiene permiso para abrir este archivo. Permita el acceso a su carpeta en los ajustes del sistema y vuelva a añadirlo.",
     "accessDenied_many": "CompressO no tiene permiso para abrir {{count}} archivos. Permita el acceso a su carpeta en los ajustes del sistema y vuelva a añadirlos.",
@@ -972,7 +977,10 @@
     "pauseFailed": "No se pudo pausar la compresión.",
     "resumeFailed": "No se pudo reanudar la compresión.",
     "failed": "Se ha producido un error durante la compresión.",
-    "process": "Procesar"
+    "process": "Procesar",
+    "cannotReconfigureReplaced": "Se reemplazaron los originales y ya no puedes cambiar sus ajustes.",
+    "retryingOnCpu": "Reintentando con la CPU (pasada {{pass}})…",
+    "retryingTargetSize": "Ajustando al tamaño objetivo (pasada {{pass}})…"
   },
   "exit": {
     "title": "Salir",
@@ -1178,7 +1186,8 @@
     "choose": "Mostrar el archivo de {{size}}",
     "withinTarget": "Dentro del objetivo",
     "overTarget": "Supera el objetivo",
-    "replace": "Reemplazar el archivo guardado"
+    "replace": "Reemplazar el archivo guardado",
+    "replaced": "Archivo guardado reemplazado."
   },
   "dynamicRange": {
     "boost": "Realce HDR",
@@ -1264,6 +1273,7 @@
     },
     "grayscale": {
       "label": "Grayscale images",
+      "pagesLabel": "Páginas en escala de grises",
       "hint": "Convierte las imágenes en color incrustadas a escala de grises para reducir el tamaño (ideal para escaneos y documentos)."
     },
     "stripExtras": {
@@ -1298,6 +1308,7 @@
       "resetAll": "Restablecer todo",
       "rangePlaceholder": "p. ej. 1-5, 8, 12-20",
       "rangeHint": "Introduce números o rangos de páginas separados por comas (p. ej. 1-5, 8, 12-20). Pulsa Enter para aplicar.",
+      "orderedRangeHint": "Introduce números o rangos de páginas separados por comas (p. ej. 1-5, 8, 20-12). Pulsa Enter para aplicar.",
       "splitPages": "Dividir en PDFs separados",
       "splitDisabledByMerge": "Combinar PDFs está activado, así que este PDF se combina entero. La división está desactivada.",
       "modified": "Page selection modified"
@@ -1314,6 +1325,10 @@
     "pageCount_one": "{{count}} página",
     "pageCount_other": "{{count}} páginas",
     "pageCount_many": "{{count}} páginas"
+  },
+  "officePreview": {
+    "hint": "La vista previa de Office está en fase beta. Algunos contenidos o formatos pueden diferir del original.",
+    "unavailable": "Vista previa no disponible"
   },
   "pdfViewer": {
     "previousPage": "Página anterior",
@@ -1382,5 +1397,11 @@
     "descriptionBatch": "{{count}} imágenes en este lote superan los 200 MP (la mayor: {{dims}}, {{mp}}). Comprimirlas puede usar mucha memoria y ralentizar o congelar tu dispositivo.",
     "allowAlways": "Permitir imágenes muy grandes (no volver a preguntar)",
     "continue": "Continuar de todos modos"
+  },
+  "menu": {
+    "addMedia": "Añadir archivos…",
+    "saveOutput": "Guardar resultado…",
+    "fileBug": "Informar de un error",
+    "requestFeature": "Solicitar una función"
   }
 }

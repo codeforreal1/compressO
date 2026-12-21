@@ -44,6 +44,7 @@ const MAX_VISIBLE_ROWS: usize = 3;
 enum IslandMediaKind {
     Video,
     Audio,
+    Document,
     Image,
 }
 
@@ -59,6 +60,7 @@ fn media_kind_of(path: &str) -> IslandMediaKind {
         }
         "mp4" | "mov" | "mkv" | "webm" | "avi" | "m4v" | "mts" | "m2ts" | "ts" | "flv"
         | "wmv" | "ogv" | "3gp" => IslandMediaKind::Video,
+        ext if crate::core::document::EXTENSIONS.contains(&ext) => IslandMediaKind::Document,
         _ => IslandMediaKind::Image,
     }
 }
@@ -315,6 +317,7 @@ impl DropZoneIslandView {
             let icon_name = match kind {
                 IslandMediaKind::Video => CompressoIconName::Video,
                 IslandMediaKind::Audio => CompressoIconName::Music,
+                IslandMediaKind::Document => CompressoIconName::Document,
                 IslandMediaKind::Image => CompressoIconName::Image,
             };
             tile = tile.child(
@@ -532,7 +535,7 @@ impl DropZoneIslandView {
                 actions = actions.child(
                     Tooltip::new(
                         ("island-access-tip", idx),
-                        t_or("queue.openFilesSettings", "Open Files & Folders settings"),
+                        t_or("media.openSettings", "Open Files & Folders settings"),
                         div()
                             .id(("island-access-btn", idx))
                             .w(px(22.0))

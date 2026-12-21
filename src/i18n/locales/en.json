@@ -468,7 +468,9 @@
     "decrease": "Decrease",
     "increase": "Increase",
     "back": "Back",
-    "chooseFolder": "Choose folder"
+    "chooseFolder": "Choose folder",
+    "openInViewer": "Open in viewer",
+    "loading": "Loading…"
   },
   "presets": {
     "standard": "Standard",
@@ -520,7 +522,9 @@
       "template": "File name"
     },
     "newFromContract": "New from contract",
-    "duplicateName": "A preset with this name already exists."
+    "duplicateName": "A preset with this name already exists.",
+    "updatePreset": "Update preset",
+    "deleted": "Preset deleted"
   },
   "dropZone": {
     "unsupportedType": "This file type is not supported.",
@@ -919,6 +923,7 @@
     "someAnimatedWebp": "Some animated WebP images were not added because they are not supported.",
     "selectTitle": "Select images, videos or audio to compress.",
     "selectFailed": "Could not select media.",
+    "encryptedOffice": "Encrypted or password-protected Office files cannot be compressed.",
     "invalidFiles": "Invalid files/folders",
     "accessDenied_one": "CompressO is not allowed to open this file. Allow access to its folder in your system settings, then add it again.",
     "accessDenied_other": "CompressO is not allowed to open {{count}} files. Allow access to their folder in your system settings, then add them again.",
@@ -957,7 +962,10 @@
     "pauseFailed": "The compression could not be paused.",
     "resumeFailed": "The compression could not be resumed.",
     "failed": "Something went wrong during compression.",
-    "process": "Process"
+    "process": "Process",
+    "cannotReconfigureReplaced": "The originals were replaced, so you cannot change their settings.",
+    "retryingOnCpu": "Retrying on CPU (pass {{pass}})…",
+    "retryingTargetSize": "Adjusting for target size (pass {{pass}})…"
   },
   "exit": {
     "title": "Exit",
@@ -1017,6 +1025,7 @@
     },
     "grayscale": {
       "label": "Grayscale Images",
+      "pagesLabel": "Grayscale Pages",
       "hint": "Convert embedded color images to grayscale for smaller files (great for scans and documents)."
     },
     "stripExtras": {
@@ -1051,6 +1060,7 @@
       "resetAll": "Reset all",
       "rangePlaceholder": "e.g. 1-5, 8, 12-20",
       "rangeHint": "Enter page numbers or ranges separated by commas (e.g. 1-5, 8, 12-20). Press Enter to apply.",
+      "orderedRangeHint": "Enter page numbers or ranges separated by commas (e.g. 1-5, 8, 20-12). Press Enter to apply.",
       "splitPages": "Split Into Separate PDFs",
       "splitDisabledByMerge": "Merge PDFs is on, so this PDF is merged whole. Split is off.",
       "modified": "Page selection modified"
@@ -1223,7 +1233,8 @@
     "choose": "Show the output of {{size}}",
     "withinTarget": "Within the target",
     "overTarget": "Over the target",
-    "replace": "Replace saved file"
+    "replace": "Replace saved file",
+    "replaced": "Saved file replaced."
   },
   "dynamicRange": {
     "boost": "HDR Boost",
@@ -1295,6 +1306,10 @@
       "pageOutOfRange": "The contract changes pages this PDF does not have. The contract was not applied."
     }
   },
+  "officePreview": {
+    "hint": "Office previews are in beta. Some content or formatting may look different from the original.",
+    "unavailable": "Preview unavailable"
+  },
   "pdfViewer": {
     "previousPage": "Previous page",
     "currentPage": "Current page",
@@ -1362,5 +1377,11 @@
     "descriptionBatch": "{{count}} images in this batch exceed 200 MP (largest: {{dims}}, {{mp}}). Compressing them may use a very large amount of memory and slow down or freeze your device.",
     "allowAlways": "Allow very large images (don't ask again)",
     "continue": "Continue anyway"
+  },
+  "menu": {
+    "addMedia": "Add Media…",
+    "saveOutput": "Save Output…",
+    "fileBug": "Report a Bug",
+    "requestFeature": "Request a Feature"
   }
 }

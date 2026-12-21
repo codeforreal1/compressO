@@ -2,7 +2,7 @@
 /**
  * Build a standalone macOS release CompressO.app bundle and .dmg installer
  * from `gpui-app/` (with app icon, Info.plist, file associations, and bundled
- * compression tools in Contents/Resources/bin/).
+ * compression tools in Contents/Resources/tool-bundle/).
  *
  * Usage:
  *   node scripts/build-gpui-mac.mjs [--skip-build] [--no-dmg]
@@ -38,40 +38,33 @@ if (
   requestedTarget !== null &&
   !['aarch64-apple-darwin', 'x86_64-apple-darwin'].includes(requestedTarget)
 ) {
-  console.error(
+  fail(
     `--target must be aarch64-apple-darwin or x86_64-apple-darwin, got: ${requestedTarget}`,
   )
-  process.exit(1)
 }
 
 if (process.platform !== 'darwin') {
-  console.error('build-gpui-mac.mjs can only run on macOS.')
-  process.exit(1)
+  fail('build-gpui-mac.mjs can only run on macOS.')
 }
 
 const hostArch = process.arch === 'arm64' ? 'aarch64' : 'x86_64'
-const arch = requestedTarget
-  ? requestedTarget.split('-')[0]
-  : hostArch
+const arch = requestedTarget ? requestedTarget.split('-')[0] : hostArch
 const targetTriple = requestedTarget || `${hostArch}-apple-darwin`
 const dmgArch = targetTriple.startsWith('aarch64') ? 'aarch64' : 'x64'
 const isCrossBuild = targetTriple !== `${hostArch}-apple-darwin`
 const version = PKG.version || '5.0.0'
 
-const BUNDLED_TOOLS = [
-  'compresso_ffmpeg',
-  'compresso_ffprobe',
-  'compresso_gifski',
-  'compresso_pngquant',
-  'compresso_jpegoptim',
-  'compresso_cjxl',
-  'compresso_djxl',
-  'compresso_heif-enc',
-  'compresso_heif-dec',
-]
+function fail(message) {
+  process.stderr.write(`${message}\n`)
+  process.exit(1)
+}
+
+function log(message) {
+  process.stdout.write(`${message}\n`)
+}
 
 function run(cmd, cmdArgs, opts = {}) {
-  console.log(`> ${cmd} ${cmdArgs.join(' ')}`)
+  log(`> ${cmd} ${cmdArgs.join(' ')}`)
   execFileSync(cmd, cmdArgs, { stdio: 'inherit', ...opts })
 }
 
@@ -97,7 +90,15 @@ if (needsToolBundle) {
 
 // 2. Build GPUI release binary (PROFILE=release enables cfg(compresso_release) -> com.compresso.app)
 if (!skipBuild) {
-  const cargoArgs = ['build', '--release']
+  run('node', ['scripts/build-cli.mjs'], {
+    cwd: ROOT,
+    env: {
+      ...process.env,
+      TAURI_ENV_TARGET_TRIPLE: targetTriple,
+      TAURI_ENV_DEBUG: 'false',
+    },
+  })
+  const cargoArgs = ['build', '--locked', '--release', '--bin', 'CompressO']
   if (isCrossBuild) cargoArgs.push('--target', targetTriple)
   run('cargo', cargoArgs, { cwd: GPUI_DIR })
 }
@@ -106,13 +107,11 @@ const releaseBin = isCrossBuild
   ? path.join(GPUI_DIR, 'target', targetTriple, 'release', 'CompressO')
   : path.join(GPUI_DIR, 'target', 'release', 'CompressO')
 if (!fs.existsSync(releaseBin)) {
-  console.error(`Release binary not found at ${releaseBin}`)
-  process.exit(1)
+  fail(`Release binary not found at ${releaseBin}`)
 }
 
 if (!fs.existsSync(ICON_ICNS)) {
-  console.error(`App icon not found at ${ICON_ICNS}`)
-  process.exit(1)
+  fail(`App icon not found at ${ICON_ICNS}`)
 }
 
 // 2. Assemble CompressO.app
@@ -128,11 +127,30 @@ const bundleOutDir = path.join(resourcesDir, 'tool-bundle')
 fs.rmSync(appDir, { recursive: true, force: true })
 fs.mkdirSync(macosBinDir, { recursive: true })
 fs.mkdirSync(resourcesDir, { recursive: true })
+for (const name of ['tinyoffice', 'tempfile']) {
+  fs.cpSync(
+    path.join(ROOT, 'LICENSES', name),
+    path.join(resourcesDir, 'LICENSES', name),
+    {
+      recursive: true,
+    },
+  )
+}
 
 // Copy executable
 const appExe = path.join(macosBinDir, 'CompressO')
 fs.copyFileSync(releaseBin, appExe)
 fs.chmodSync(appExe, 0o755)
+
+const cliExe = path.join(macosBinDir, 'compresso-cli')
+fs.copyFileSync(
+  path.join(ROOT, 'src-tauri', 'binaries', `compresso-cli-${targetTriple}`),
+  cliExe,
+)
+fs.chmodSync(cliExe, 0o755)
+for (const binary of [appExe, cliExe]) {
+  run('lipo', ['-verify_arch', arch === 'aarch64' ? 'arm64' : 'x86_64', binary])
+}
 
 // Copy app icon
 fs.copyFileSync(ICON_ICNS, path.join(resourcesDir, 'icon.icns'))
@@ -142,17 +160,54 @@ fs.copyFileSync(ICON_ICNS, path.join(resourcesDir, 'icon.icns'))
 run('ditto', [TOOL_BUNDLE_DIR, bundleOutDir])
 fs.rmSync(path.join(bundleOutDir, '.DS_Store'), { force: true })
 fs.rmSync(path.join(bundleOutDir, '.gitkeep'), { force: true })
-console.log(`Bundled lrzip tool-bundle into Contents/Resources/tool-bundle/`)
+log(`Bundled lrzip tool-bundle into Contents/Resources/tool-bundle/`)
 
-// Build Info.plist with file associations matching src-tauri/tauri.conf.json
+// Keep in sync with the input contract (checked by macos_file_associations_match_contract).
 const supportedExts = [
-  'mp4', 'mov', 'mkv', 'webm', 'avi', 'ts', 'mts', 'm2ts', 'm4v',
-  'png', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'avif', 'bmp', 'tiff', 'tif', 'heic', 'heif', 'jxl',
-  'mp3', 'm4a', 'wav', 'flac', 'ogg', 'opus', 'aac',
+  'mp4',
+  'mov',
+  'mkv',
+  'webm',
+  'avi',
+  'ts',
+  'mts',
+  'm2ts',
+  'm4v',
+  'png',
+  'jpg',
+  'jpeg',
+  'webp',
+  'gif',
+  'svg',
+  'avif',
+  'bmp',
+  'tiff',
+  'tif',
+  'heic',
+  'heif',
+  'jxl',
+  'mp3',
+  'm4a',
+  'wav',
+  'flac',
+  'ogg',
+  'opus',
+  'aac',
+  'm4b',
+  'aiff',
+  'aif',
+  'wma',
+  'oga',
+  'mp2',
   'pdf',
+  'docx',
+  'pptx',
+  'xlsx',
 ]
 
-const extXml = supportedExts.map((e) => `          <string>${e}</string>`).join('\n')
+const extXml = supportedExts
+  .map((e) => `          <string>${e}</string>`)
+  .join('\n')
 
 const infoPlist = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -206,15 +261,18 @@ ${extXml}
 fs.writeFileSync(path.join(contentsDir, 'Info.plist'), infoPlist, 'utf8')
 
 // 3. Ad-hoc codesign so Apple Silicon accepts the bundle cleanly
+run('plutil', ['-lint', path.join(contentsDir, 'Info.plist')])
 run('codesign', ['--force', '--deep', '--sign', '-', appDir])
-console.log(`\nBuilt app bundle: ${appDir}`)
+run('codesign', ['--verify', '--deep', '--strict', appDir])
+if (!isCrossBuild) run(cliExe, ['--help'], { stdio: 'ignore' })
+log(`\nBuilt app bundle: ${appDir}`)
 
 // 3b. Emit updater tarball (`CompressO_<version>_<arch>.app.tar.gz`) matching latest.json
 const updaterTarGzName = `CompressO_${version}_${dmgArch}.app.tar.gz`
 const updaterTarGzPath = path.join(macosOutDir, updaterTarGzName)
 fs.rmSync(updaterTarGzPath, { force: true })
 run('tar', ['-czf', updaterTarGzPath, '-C', macosOutDir, 'CompressO.app'])
-console.log(`Built updater archive: ${updaterTarGzPath}`)
+log(`Built updater archive: ${updaterTarGzPath}`)
 
 // 4. Build compressed DMG with /Applications symlink
 if (!noDmg) {
@@ -244,5 +302,5 @@ if (!noDmg) {
   ])
 
   fs.rmSync(stageDir, { recursive: true, force: true })
-  console.log(`\nBuilt DMG installer: ${dmgPath}`)
+  log(`\nBuilt DMG installer: ${dmgPath}`)
 }

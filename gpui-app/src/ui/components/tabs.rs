@@ -2,7 +2,7 @@
 //! and HeroUI `Tabs` (`size="sm"`).
 //!
 //! Recessed `glassTrack` container with a smoothly gliding `glassSurface` active
-//! pill behind the selected tab (`200ms` ease-out, zero jump on initial mount).
+//! pill behind the selected tab (damped spring, zero jump on initial mount).
 //! Supports both full-width equal tabs (Output Settings: Video / Audio / Others)
 //! and compact auto/equal filter tabs (Batch: All / Videos / Images / Audio).
 
@@ -15,7 +15,7 @@ use gpui_kit::{
     SharedString, Window,
 };
 
-use crate::ui::motion::{anim, SMOOTH_MS};
+use crate::ui::motion::{spring_to, SPRING_CRISP};
 
 use crate::ui::glass::{glass_surface, glass_track};
 use crate::ui::tokens::{
@@ -46,13 +46,6 @@ impl TabItem {
 }
 
 type SelectHandler = Rc<dyn Fn(SharedString, &mut Window, &mut App) + 'static>;
-
-struct TabsAnimState {
-    last_idx: usize,
-    from_idx: f32,
-    to_idx: f32,
-    anim_gen: usize,
-}
 
 #[derive(IntoElement)]
 pub struct Tabs {
@@ -120,7 +113,7 @@ impl Tabs {
 }
 
 impl RenderOnce for Tabs {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = ThemeTokens::from_cx(cx);
         let count = self.items.len().max(1);
         let selected_idx = self
@@ -128,27 +121,6 @@ impl RenderOnce for Tabs {
             .iter()
             .position(|it| it.key == self.selected_key)
             .unwrap_or(0);
-
-        let state_entity = window.use_keyed_state(
-            ElementId::NamedChild(Arc::new(self.id.clone()), "tabs-anim".into()),
-            cx,
-            |_w, _cx| TabsAnimState {
-                last_idx: selected_idx,
-                from_idx: selected_idx as f32,
-                to_idx: selected_idx as f32,
-                anim_gen: 0,
-            },
-        );
-
-        let (from_idx, to_idx, anim_gen) = state_entity.update(cx, |st, _cx| {
-            if st.last_idx != selected_idx {
-                st.from_idx = st.last_idx as f32;
-                st.to_idx = selected_idx as f32;
-                st.last_idx = selected_idx;
-                st.anim_gen = st.anim_gen.wrapping_add(1);
-            }
-            (st.from_idx, st.to_idx, st.anim_gen)
-        });
 
         let (track_bg, track_border) = glass_track(tokens.dark);
         let surface = glass_surface(tokens.dark);
@@ -184,24 +156,13 @@ impl RenderOnce for Tabs {
             .bg(surface.background)
             .shadow(surface.shadows);
 
-        let gliding_pill = if anim_gen > 0 {
-            let anim_id = ElementId::NamedChild(
-                Arc::new(self.id.clone()),
-                format!("tabs-pill-{anim_gen}").into(),
-            );
-            pill_base
-                .with_animation(
-                    anim_id,
-                    anim(SMOOTH_MS),
-                    move |el, delta| {
-                        let cur = from_idx + (to_idx - from_idx) * delta;
-                        el.left(relative(cur * slot_frac))
-                    },
-                )
-                .into_any_element()
-        } else {
-            pill_base.left(relative(to_idx * slot_frac)).into_any_element()
-        };
+        // Keep one spring per control so reversing mid-glide starts at
+        // the currently displayed position, even during rapid tab changes.
+        let gliding_pill = pill_base.with_spring(
+            ElementId::NamedChild(Arc::new(self.id.clone()), "tabs-pill".into()),
+            spring_to(SPRING_CRISP, selected_idx as f32),
+            move |el, position| el.left(relative(position * slot_frac)),
+        );
 
         let mut inner = div()
             .relative()

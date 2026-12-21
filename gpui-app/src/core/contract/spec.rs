@@ -17,7 +17,7 @@ pub const VIDEO_OUTPUT_FORMATS: &[&str] = &[
 pub const IMAGE_OUTPUT_FORMATS: &[&str] = &[
     "png", "jpg", "jpeg", "webp", "svg", "avif", "jxl", "heic", "heif",
 ];
-/// PDF pages saved as images (PDF input only)
+/// Rendered PDF and Office pages saved as images
 pub const DOCUMENT_IMAGE_OUTPUT_FORMATS: &[&str] = &["png", "jpg", "jpeg", "webp", "avif"];
 pub const DOCUMENT_OUTPUT_FORMATS: &[&str] =
     &["pdf", "png", "jpg", "jpeg", "webp", "avif"];
@@ -58,7 +58,7 @@ pub const IMAGE_INPUT_EXTENSIONS: &[&str] = &[
 pub const AUDIO_INPUT_EXTENSIONS: &[&str] = &[
     "mp3", "m4a", "wav", "flac", "ogg", "opus", "aac", "m4b", "aiff", "aif", "wma", "oga", "mp2",
 ];
-pub const DOCUMENT_INPUT_EXTENSIONS: &[&str] = &["pdf"];
+pub const DOCUMENT_INPUT_EXTENSIONS: &[&str] = &crate::core::document::EXTENSIONS;
 
 pub const VIDEO_CODEC_NAMES: &[&str] = &["h264", "hevc", "vp9", "av1", "mpeg4"];
 pub const AUDIO_CODEC_NAMES: &[&str] = &[
@@ -295,6 +295,7 @@ pub fn default_document_contract() -> Value {
                 "imageDpi": 150
             },
             "metadata": {},
+            "merge": false,
             "modify": {}
         },
         "output": null
@@ -791,15 +792,14 @@ pub fn get_contract_json_schema(media_type: &str, one_shot: bool) -> Value {
                             "type": "object",
                             "additionalProperties": false,
                             "properties": {
-                                "imageDpi": nullable(json!({ "type": "integer", "minimum": 36, "maximum": 600 })),
-                                "grayscale": nullable(json!({ "type": "boolean" })),
-                                "selectedPages": nullable(json!({ "type": "array", "items": { "type": "integer", "minimum": 1 }, "uniqueItems": true })),
+                                "imageDpi": nullable(json!({ "type": "integer", "minimum": 36, "maximum": 600 }))
                             }
                         },
                         "metadata": {
                             "type": "object",
                             "additionalProperties": false,
                             "description": "One-shot only (single file or batch); rejected when saving a preset",
+                            "x-compresso-scope": "oneShot",
                             "properties": {
                                 "set": {
                                     "type": "object",
@@ -813,12 +813,18 @@ pub fn get_contract_json_schema(media_type: &str, one_shot: bool) -> Value {
                                 }
                             }
                         },
+                        "merge": {
+                            "type": "boolean",
+                            "x-compresso-scope": "oneShot",
+                            "description": "Combine two or more documents into one PDF in input order. Incompatible with modify."
+                        },
                         "modify": {
                             "type": "object",
                             "additionalProperties": false,
-                            "description": "One-shot only, for one PDF: page selection, order, rotation and splitting",
+                            "description": "Presets can split every document. Page numbers and rotations are one-shot only.",
                             "properties": {
                                 "pages": {
+                                    "x-compresso-scope": "oneShot",
                                     "type": "array",
                                     "description": "1-based original pages to keep, in output order; omit for every page",
                                     "items": { "type": "integer", "minimum": 1 },
@@ -826,19 +832,29 @@ pub fn get_contract_json_schema(media_type: &str, one_shot: bool) -> Value {
                                     "uniqueItems": true
                                 },
                                 "rotate": {
+                                    "x-compresso-scope": "oneShot",
                                     "type": "object",
                                     "description": "Clockwise rotation per 1-based original page",
                                     "additionalProperties": { "enum": [90, 180, 270] }
                                 },
                                 "split": {
                                     "type": "boolean",
-                                    "description": "Save each page as its own PDF; no effect when pages are saved as images, which are one file per page"
+                                    "description": "Save each page as a separate PDF. Implies PDF output. Requires quality or lossless mode."
                                 }
                             }
                         }
                     }
                 }),
             );
+            if !one_shot {
+                let props = root_props.get_mut("settings").unwrap()["properties"].as_object_mut().unwrap();
+                // Normalized contracts retain inactive defaults.
+                props.insert("merge".into(), json!({"const": false}));
+                props.insert("metadata".into(), json!({"type": "object", "maxProperties": 0}));
+                let edits = props.get_mut("modify").unwrap()["properties"].as_object_mut().unwrap();
+                edits.remove("pages");
+                edits.remove("rotate");
+            }
             json!({
                 "$schema": "https://json-schema.org/draft/2020-12/schema",
                 "title": "CompressO Document Contract (v1)",
@@ -990,4 +1006,17 @@ pub fn get_contract_json_schema(media_type: &str, one_shot: bool) -> Value {
             })
         }
     }
+}
+
+#[test]
+fn macos_file_associations_match_contract() {
+    use std::collections::BTreeSet;
+    let script = include_str!("../../../../scripts/build-gpui-mac.mjs");
+    let (_, list) = script.split_once("const supportedExts = [").unwrap();
+    let (list, _) = list.split_once(']').unwrap();
+    let associations = list.split(',').map(str::trim).filter(|s| !s.is_empty())
+        .map(|s| s.trim_matches('\'')).collect::<BTreeSet<_>>();
+    let inputs = [VIDEO_INPUT_EXTENSIONS, IMAGE_INPUT_EXTENSIONS, AUDIO_INPUT_EXTENSIONS,
+        DOCUMENT_INPUT_EXTENSIONS].into_iter().flatten().copied().collect::<BTreeSet<_>>();
+    assert_eq!(associations, inputs);
 }

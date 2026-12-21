@@ -34,6 +34,11 @@ jobs:
         run: |
           version=$(jq -r .version package.json)
           app_version=$(jq -r .version src-tauri/tauri.conf.json)
+          gpui_version=$(python3 -c 'import tomllib; print(tomllib.load(open("gpui-app/Cargo.toml", "rb"))["package"]["version"])')
+          if [ "$version" != "$gpui_version" ]; then
+            echo "::error::package.json ($version) and gpui-app/Cargo.toml ($gpui_version) have different versions."
+            exit 1
+          fi
           if [ "$version" != "$app_version" ]; then
             echo "::error::package.json ($version) and src-tauri/tauri.conf.json ($app_version) have different versions."
             exit 1
@@ -149,9 +154,15 @@ jobs:
         with:
           targets: ${{ matrix.target }}
 
+      - name: Install the GPUI toolchain
+        if: runner.os == 'macOS'
+        run: rustup toolchain install nightly --profile minimal
+
       - uses: swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri -> target
+          workspaces: |
+            src-tauri -> target
+            gpui-app -> target
           key: ${{ matrix.target }}
 
       # `pnpm install` runs `fnm use` first (pnpm:devPreinstall); Node is already set up here
@@ -169,8 +180,31 @@ jobs:
       - name: Verify bundled image encoders
         run: node scripts/check-image-encoders.mjs ${{ matrix.target }}
 
-      # Signs the updater files (`createUpdaterArtifacts`), giving each a .sig
-      - name: Build
+      - name: Build and test GPUI for macOS
+        if: runner.os == 'macOS'
+        run: |
+          pnpm i18n:check
+          node gpui-app/scripts/check-i18n.mjs
+          node scripts/build-gpui-mac.mjs --target "$TARGET"
+          node scripts/test-gpui-mac.mjs
+          cd gpui-app
+          cargo test --locked --bin CompressO
+          cargo test --locked --bin CompressO core::image_codecs::tests -- --ignored
+
+      - name: Sign the macOS GPUI updater archive
+        if: runner.os == 'macOS'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          arch=$([ "$TARGET" = aarch64-apple-darwin ] && echo aarch64 || echo x64)
+          archive="gpui-app/target/release/bundle/macos/CompressO_${VERSION}_${arch}.app.tar.gz"
+          pnpm tauri signer sign -k "$TAURI_SIGNING_PRIVATE_KEY" -p "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" "$archive"
+          test -s "$archive.sig"
+          hdiutil verify "gpui-app/target/release/bundle/dmg/CompressO_${VERSION}_${arch}.dmg"
+
+      - name: Build Tauri
+        if: runner.os != 'macOS'
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
@@ -221,6 +255,7 @@ jobs:
           -- --include-ignored
 
       - name: Verify native WebP and AVIF encoding
+        if: runner.os != 'macOS'
         run: >-
           cargo test --locked --manifest-path src-tauri/Cargo.toml
           --target ${{ matrix.target }} core::image::webp_tests
@@ -241,9 +276,10 @@ jobs:
           case "$TARGET" in
             *-apple-darwin)
               arch=$([ "$TARGET" = aarch64-apple-darwin ] && echo aarch64 || echo x64)
+              bundle="gpui-app/target/release/bundle"
               cp "$bundle/dmg/CompressO_${VERSION}_${arch}.dmg" release-files/
-              cp "$bundle/macos/CompressO.app.tar.gz" "release-files/CompressO_${VERSION}_${arch}.app.tar.gz"
-              cp "$bundle/macos/CompressO.app.tar.gz.sig" "release-files/CompressO_${VERSION}_${arch}.app.tar.gz.sig"
+              archive="$bundle/macos/CompressO_${VERSION}_${arch}.app.tar.gz"
+              cp "$archive" "$archive.sig" release-files/
               ;;
             *-windows-*)
               cp "$bundle/nsis/CompressO_${VERSION}_x64-setup.exe" "release-files/CompressO_${VERSION}_x64.exe"

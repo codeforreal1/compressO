@@ -468,7 +468,9 @@
     "decrease": "减少",
     "increase": "增加",
     "back": "返回",
-    "chooseFolder": "选择文件夹"
+    "chooseFolder": "选择文件夹",
+    "openInViewer": "在查看器中打开",
+    "loading": "正在加载…"
   },
   "presets": {
     "standard": "标准",
@@ -520,7 +522,9 @@
       "template": "File name"
     },
     "newFromContract": "从合同新建",
-    "duplicateName": "A preset with this name already exists."
+    "duplicateName": "A preset with this name already exists.",
+    "updatePreset": "更新预设",
+    "deleted": "已删除预设"
   },
   "dropZone": {
     "unsupportedType": "不支持此文件类型。",
@@ -919,6 +923,7 @@
     "someAnimatedWebp": "部分动态 WebP 图像因不受支持而未被添加。",
     "selectTitle": "选择要压缩的图像、视频或音频。",
     "selectFailed": "无法选择媒体。",
+    "encryptedOffice": "无法压缩已加密或受密码保护的 Office 文件。",
     "invalidFiles": "无效的文件或文件夹",
     "accessDenied_other": "CompressO 无权打开 {{count}} 个文件。请在系统设置中允许访问其所在文件夹，然后重新添加。",
     "openSettings": "打开设置",
@@ -957,7 +962,10 @@
     "failed": "压缩过程中出现错误。",
     "process": "处理",
     "reconfigureOriginalReplaced_one": "The original was moved to the Trash because <setting>Replace original files</setting> is on, so it cannot be compressed again.",
-    "reconfigureOriginalReplaced_windows_one": "The original was moved to the Recycle Bin because <setting>Replace original files</setting> is on, so it cannot be compressed again."
+    "reconfigureOriginalReplaced_windows_one": "The original was moved to the Recycle Bin because <setting>Replace original files</setting> is on, so it cannot be compressed again.",
+    "cannotReconfigureReplaced": "原文件已被替换，无法再更改设置。",
+    "retryingOnCpu": "正在使用 CPU 重试（第 {{pass}} 次）…",
+    "retryingTargetSize": "正在调整到目标大小（第 {{pass}} 次）…"
   },
   "exit": {
     "title": "退出",
@@ -1161,7 +1169,8 @@
     "choose": "显示 {{size}} 的输出",
     "withinTarget": "在目标以内",
     "overTarget": "超出目标",
-    "replace": "替换已保存的文件"
+    "replace": "替换已保存的文件",
+    "replaced": "已替换保存的文件。"
   },
   "dynamicRange": {
     "boost": "HDR 增强",
@@ -1245,6 +1254,7 @@
     },
     "grayscale": {
       "label": "Grayscale images",
+      "pagesLabel": "将页面转换为灰度",
       "hint": "将嵌入的彩色图像转换为灰度，以减小文件大小（适合扫描件和文档）。"
     },
     "stripExtras": {
@@ -1279,6 +1289,7 @@
       "resetAll": "全部重置",
       "rangePlaceholder": "例如 1-5, 8, 12-20",
       "rangeHint": "输入以逗号分隔的页码或范围（例如 1-5, 8, 12-20）。按 Enter 应用。",
+      "orderedRangeHint": "输入以逗号分隔的页码或范围（例如 1-5, 8, 20-12）。按 Enter 应用。",
       "splitPages": "拆分为单独的 PDF",
       "splitDisabledByMerge": "已开启合并 PDF，因此此 PDF 将整体合并。拆分已关闭。",
       "modified": "Page selection modified"
@@ -1294,6 +1305,10 @@
     "pdfVersion": "PDF 版本",
     "pageCount_one": "{{count}} 页",
     "pageCount_other": "{{count}} 页"
+  },
+  "officePreview": {
+    "hint": "Office 文件预览功能目前处于测试阶段。部分内容或格式可能与原件不同。",
+    "unavailable": "无法预览"
   },
   "pdfViewer": {
     "previousPage": "上一页",
@@ -1362,5 +1377,11 @@
     "descriptionBatch": "此批次中有 {{count}} 张图片超过 200 MP（最大：{{dims}}，{{mp}}）。压缩它们可能会占用大量内存，导致设备变慢或卡顿。",
     "allowAlways": "允许超大图片（不再提示）",
     "continue": "仍然继续"
+  },
+  "menu": {
+    "addMedia": "添加媒体…",
+    "saveOutput": "保存输出…",
+    "fileBug": "报告错误",
+    "requestFeature": "请求新功能"
   }
 }

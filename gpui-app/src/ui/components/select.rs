@@ -79,6 +79,7 @@ struct SelectOverlayState {
 pub struct Select {
     id: ElementId,
     label: Option<SharedString>,
+    trigger_text_size: f32,
     trigger_prefix: Option<SharedString>,
     placeholder: SharedString,
     options: Vec<SelectOption>,
@@ -94,6 +95,7 @@ impl Select {
         Self {
             id: id.into(),
             label: None,
+            trigger_text_size: 12.,
             trigger_prefix: None,
             placeholder: "Select an option".into(),
             options,
@@ -102,6 +104,11 @@ impl Select {
             force_open: false,
             on_change: None,
         }
+    }
+
+    pub fn trigger_text_size(mut self, size: f32) -> Self {
+        self.trigger_text_size = size;
+        self
     }
 
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
@@ -246,7 +253,7 @@ impl RenderOnce for Select {
             .justify_between()
             .gap(px(8.0))
             .font_family("Poppins")
-            .text_size(px(12.0))
+            .text_size(px(self.trigger_text_size))
             .cursor_default()
             .child(
                 div()

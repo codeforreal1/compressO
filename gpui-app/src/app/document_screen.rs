@@ -1,4 +1,4 @@
-//! Single-document compression screen (PDF) — GPUI parity with Tauri's
+//! Single-document compression screen (PDF and Office) — GPUI parity with Tauri's
 //! `PreviewSingleMedia` document branch, `PdfViewer`, `DocumentInfo`,
 //! `document-settings/*`, `PreviewDocumentPages`, and `Save` flows.
 
@@ -23,7 +23,6 @@ use super::document_ui_config::{
     DEFAULT_TARGET_SIZE_KB,
 };
 use super::{CompressoApp, DocumentPageDrag};
-use crate::core::contract::spec::is_document_image_format;
 use crate::core::domain::{
     BatchMediaCompressionProgress, CustomEvents, DocumentCompressionResult,
     DocumentMetadataConfig, DocumentTargetSize, MediaCompressionProgress,
@@ -43,10 +42,127 @@ use crate::ui::tokens::{rgb, rgba, ThemeTokens, ZINC_200, ZINC_800};
 use crate::ui::{
     Button, ButtonColor, ButtonRadius, ButtonSize, ButtonVariant, CompressoIcon,
     CompressoIconName, Divider, Dropdown, DropdownItem, GlidingToggle, GlidingToggleOption,
-    HeroSpinner, Image, ImageFit, ImageRadius, InfoTooltip, Modal, ModalBody, ModalFooter,
-    ModalHeader, ModalMotion, Select, SelectOption, Slider, SliderMark, StepperInput, Switch,
+    HeroSpinner, Image, ImageFit, ImageRadius, InfoTooltip, Modal,
+    Select, SelectOption, Slider, SliderMark, StepperInput, Switch,
     UnitSwitch, Tabs, TextInput, Tooltip, TabItem,
 };
+
+/// Keep the full control mounted while its clipped height, gap and opacity
+/// follow one spring. A second click can reverse the transition in place.
+fn document_reveal(
+    id: &'static str,
+    open: bool,
+    content: impl IntoElement,
+    window: &mut Window,
+    cx: &mut Context<CompressoApp>,
+) -> AnyElement {
+    let state = window.use_keyed_state(ElementId::Name(id.into()), cx, |_, _| {
+        Rc::new(Cell::new(0.0_f32))
+    });
+    let height = state.read(cx).clone();
+    let measure = height.clone();
+    let body = div()
+        .relative()
+        .w_full()
+        .flex_shrink_0()
+        .child(content)
+        .child(
+            canvas(
+                move |bounds, _, _| {
+                    let h = f32::from(bounds.size.height);
+                    if h > 1.0 {
+                        measure.set(h);
+                    }
+                },
+                |_, (), _, _| {},
+            )
+            .absolute()
+            .inset_0(),
+        );
+    div()
+        .w_full()
+        .overflow_hidden()
+        .child(body)
+        .with_spring(
+            ElementId::NamedChild(Arc::new(ElementId::Name(id.into())), "reveal".into()),
+            spring_to(SPRING_GENTLE, if open { 1.0 } else { 0.0 }),
+            move |el, value| {
+                let t = value.clamp(0.0, 1.0);
+                let el = el.mt(px(10.0 * t)).opacity(t);
+                if t == 0.0 {
+                    el.h(px(0.0)).invisible()
+                } else if t == 1.0 || height.get() == 0.0 {
+                    el
+                } else {
+                    el.h(px(height.get() * t))
+                }
+            },
+        )
+        .into_any_element()
+}
+
+pub(super) fn available_document_destination(path: PathBuf) -> PathBuf {
+    if path.exists() {
+        if let (Some(dir), Some(stem), Some(ext)) =
+            (path.parent(), path.file_stem(), path.extension())
+        {
+            return available_output_path(dir, &stem.to_string_lossy(), &ext.to_string_lossy());
+        }
+    }
+    path
+}
+
+pub(super) fn merge_pdf_outputs(
+    batch_id: &str,
+    paths: &[PathBuf],
+    expected_count: usize,
+    config: &DocumentUiConfig,
+    cancel: &AtomicBool,
+) -> Result<CompressionOutput, String> {
+    if paths.len() < 2 || paths.len() != expected_count {
+        return Err("Incomplete PDF batch".into());
+    }
+    if cancel.load(Ordering::SeqCst) {
+        return Err("cancelled".into());
+    }
+    let dir = crate::core::paths::app_cache_dir()
+        .ok_or("Missing cache directory")?
+        .join("assets");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let path = available_output_path(&dir, &format!("{batch_id}_merged"), "pdf");
+    let target_size_bytes = (config.is_target_size_mode() && !config.lossless)
+        .then(|| (config.target_size_kb * 1000.0).round() as u64);
+    let cancelled = || cancel.load(Ordering::SeqCst);
+    let result = crate::core::document::merge_pdf_files_to_target(
+        paths,
+        &path,
+        target_size_bytes.map(|size_in_bytes| DocumentTargetSize { size_in_bytes }),
+        &cancelled,
+    );
+    if let Err(err) = result.and_then(|_| {
+        if cancelled() {
+            Err("cancelled".into())
+        } else {
+            Ok(())
+        }
+    }) {
+        let _ = std::fs::remove_file(&path);
+        return Err(err);
+    }
+    let size = std::fs::metadata(&path).map_err(|e| e.to_string())?.len();
+    Ok(CompressionOutput {
+        temp_path: path,
+        output_size_bytes: size,
+        extension: "pdf".into(),
+        saved_path: None,
+        clips: Vec::new(),
+        page_outputs: Vec::new(),
+        target_size_not_reached: target_size_bytes.is_some_and(|t| size > t),
+        output_options: Vec::new(),
+        target_size_bytes,
+        preview_option: None,
+    })
+}
 
 pub(crate) fn compression_output_from_document_result(
     result: &DocumentCompressionResult,
@@ -133,6 +249,26 @@ pub(crate) fn compression_output_from_document_result(
         target_size_bytes,
         preview_option: None,
     }
+}
+
+pub(super) fn office_icon(ext: &str, size: f32, tokens: &ThemeTokens) -> impl IntoElement {
+    div()
+        .flex()
+        .flex_col()
+        .items_center()
+        .gap(px(8.))
+        .child(CompressoIcon::new(CompressoIconName::Document).size(size).color(tokens.primary()))
+        .child(
+            div()
+                .rounded_full()
+                .px(px(10.))
+                .py(px(3.))
+                .bg(tokens.primary_alpha(0.12))
+                .text_color(tokens.primary())
+                .text_size(px(12.))
+                .font_weight(FontWeight::MEDIUM)
+                .child(ext.to_ascii_uppercase()),
+        )
 }
 
 fn pdf_style_for(dark: bool) -> PdfStyle {
@@ -250,7 +386,6 @@ impl CompressoApp {
         self.document_settings_tab = "document".into();
         self.document_preset_applied_id = "standard".to_string();
         self.document_preset_snapshot = None;
-        self.document_preset_save_open = false;
         self.document_info_tab = "container".into();
         self.document_metadata = None;
         self.document_metadata_loading = false;
@@ -296,7 +431,9 @@ impl CompressoApp {
         }
         let (preview_path, preview_ext, is_grid) = self.document_preview_target(&media);
         let show_viewer = preview_path.is_some()
-            && preview_ext.as_deref().map(|e| e.eq_ignore_ascii_case("pdf")).unwrap_or(false)
+            && preview_ext.as_deref().is_some_and(|e| {
+                e.eq_ignore_ascii_case("pdf") || crate::core::ooxml::is_ooxml_extension(e)
+            })
             && !is_grid;
         if !show_viewer {
             if let Some(v) = self.document_viewer.take() {
@@ -313,11 +450,47 @@ impl CompressoApp {
             let dark_cell = self.document_dark_cell.clone();
             let style: Rc<dyn Fn() -> PdfStyle> = Rc::new(move || pdf_style_for(dark_cell.get()));
             let quality: Rc<dyn Fn() -> f32> = Rc::new(|| 1.0);
-            let viewer = cx.new(|cx| PdfView::new(path.clone(), style, quality, cx));
-            cx.observe(&viewer, |this, viewer, cx| {
-                let page = viewer.read(cx).current_page() as u32 + 1;
+            let office = preview_ext.as_deref().is_some_and(crate::core::ooxml::is_ooxml_extension);
+            let viewer = cx.new(|cx| {
+                if office {
+                    PdfView::with_loader(path.clone(), style, quality, crate::core::office_preview::load, cx)
+                } else {
+                    PdfView::new(path.clone(), style, quality, cx)
+                }
+            });
+            // Repaint the host controls on load, failure and zoom, even on page 1.
+            let previous = Cell::new((0, false, 1.0));
+            cx.observe(&viewer, move |this, viewer, cx| {
+                if this.document_viewer.as_ref() != Some(&viewer) {
+                    return;
+                }
+                let view = viewer.read(cx);
+                let page = view.current_page() as u32 + 1;
+                let state = (
+                    view.page_count(),
+                    view.load_error().is_some() || view.is_locked(),
+                    view.zoom(),
+                );
+                let prior = previous.replace(state);
+                if office && this.compression_output.is_none() && state.0 > 0 && prior.0 != state.0 {
+                    // Sheet counts and saved Word page counts can differ from print layout.
+                    let index = this.batch.selected_media_index.unwrap_or(0);
+                    if let Some(info) = this.media.get_mut(index).and_then(|m| m.document_info.as_mut()) {
+                        info.page_count = state.0 as u32;
+                    }
+                    if this.document_config.should_select_pages {
+                        let rotations: Vec<_> = (1..=state.0 as u32)
+                            .map(|p| this.document_config.page_rotation(p))
+                            .collect();
+                        viewer.update(cx, |v, cx| v.set_page_rotations(&rotations, cx));
+                    }
+                }
+                if prior != state {
+                    cx.notify();
+                }
                 if this.document_current_page != page {
                     this.document_current_page = page;
+                    this.document_page_input_reset = Some(page.to_string());
                     this.scroll_document_pages_to_current();
                     cx.notify();
                 }
@@ -326,6 +499,7 @@ impl CompressoApp {
             self.document_viewer = Some(viewer);
             self.document_viewer_path = Some(path);
             self.document_current_page = 1;
+            self.document_page_input_reset = Some("1".into());
         }
         // Per-page rotations apply to the source preview while page selection is active.
         let rotations: Vec<i32> = if self.compression_output.is_none()
@@ -363,7 +537,11 @@ impl CompressoApp {
                 }
                 let page = &out.page_outputs[0];
                 return (
-                    Some(page.path.clone()),
+                    Some(if page.extension == "avif" {
+                        page.thumbnail_path.clone().unwrap_or_else(|| page.path.clone())
+                    } else {
+                        page.path.clone()
+                    }),
                     Some(page.extension.clone()),
                     false,
                 );
@@ -395,6 +573,7 @@ impl CompressoApp {
             .unwrap_or(1) as u32;
         let page = page_1based.clamp(1, count.max(1));
         self.document_current_page = page;
+        self.document_page_input_reset = Some(page.to_string());
         if let Some(viewer) = &self.document_viewer {
             viewer.update(cx, |v, cx| v.go_to_page(page.saturating_sub(1) as usize, cx));
         }
@@ -408,13 +587,7 @@ impl CompressoApp {
     fn current_original_preview_page(&self, page_count: u32) -> u32 {
         let raw = self.document_current_page;
         if self.compression_output.is_some() && self.document_config.should_select_pages {
-            let selected = self.document_config.selected_set(page_count);
-            let ordered: Vec<u32> = self
-                .document_config
-                .display_order(page_count)
-                .into_iter()
-                .filter(|p| selected.contains(p))
-                .collect();
+            let ordered = self.document_config.ordered_selection(page_count);
             if !ordered.is_empty() {
                 return ordered
                     .get(raw.saturating_sub(1) as usize)
@@ -488,40 +661,14 @@ impl CompressoApp {
             return;
         };
         self.document_config.apply_preset_settings(&settings);
+        if let Some(media) = self.active_single_media() {
+            self.document_config = self.document_config.for_source(&media.extension);
+        }
         self.document_config.preset_name = name;
         self.document_preset_applied_id = id;
         self.document_preset_snapshot = Some(self.document_config.snapshot());
         self.document_target_in_mb = self.document_config.target_size_kb >= 1000.0;
         self.after_document_config_change(cx);
-    }
-
-    pub(crate) fn save_document_as_preset(&mut self, name: String, cx: &mut Context<Self>) {
-        let name = name.trim().to_string();
-        if name.is_empty() {
-            return;
-        }
-        let settings = self.document_config.to_preset_settings();
-        let applied = self.document_preset_applied_id.clone();
-        let new_id = self.settings_state.update(cx, |s, cx| {
-            let created = s.presets_store.duplicate(&applied, "document");
-            if let Some(p) = s
-                .presets_store
-                .presets
-                .iter_mut()
-                .find(|p| p.id == created.id)
-            {
-                p.name = name.clone();
-                p.settings = settings.clone();
-            }
-            s.persist_presets();
-            cx.notify();
-            created.id
-        });
-        self.document_preset_applied_id = new_id;
-        self.document_config.preset_name = name;
-        self.document_preset_snapshot = Some(self.document_config.snapshot());
-        self.document_preset_save_open = false;
-        cx.notify();
     }
 
     pub(crate) fn update_document_preset(&mut self, cx: &mut Context<Self>) {
@@ -539,7 +686,7 @@ impl CompressoApp {
             cx.notify();
         });
         self.document_preset_snapshot = Some(self.document_config.snapshot());
-        crate::ui::toast::success(cx, t_or("presets.updated", "Preset updated"));
+        crate::ui::toast::success(cx, t_fmt("presets.updated", "Updated {{name}}", &[("name", &self.document_config.preset_name)]));
         cx.notify();
     }
 
@@ -568,14 +715,13 @@ impl CompressoApp {
     }
 
     pub(crate) fn fetch_document_metadata(&mut self, cx: &mut Context<Self>) {
-        if self.document_metadata_loading {
-            return;
-        }
         let Some(media) = self.active_single_media().cloned() else {
             return;
         };
         let path = media.path.clone();
-        if self.document_metadata.is_some() && self.document_metadata_for.as_ref() == Some(&path) {
+        if (self.document_metadata.is_some() || self.document_metadata_loading)
+            && self.document_metadata_for.as_ref() == Some(&path)
+        {
             return;
         }
         self.document_metadata_loading = true;
@@ -599,6 +745,9 @@ impl CompressoApp {
                 })
                 .await;
             let _ = this.update(cx, |app, cx| {
+                if app.document_metadata_for.as_ref() != Some(&path) {
+                    return;
+                }
                 app.document_metadata_loading = false;
                 app.document_metadata = Some(res.unwrap_or_default());
                 app.document_metadata_for = Some(path.clone());
@@ -791,9 +940,10 @@ impl CompressoApp {
                         if auto_save_location_ok && is_larger && !eff.save_larger_outputs {
                             crate::ui::toast::info(
                                 cx,
-                                t_or(
+                                crate::i18n::t_fmt(
                                     "save.largerSkipped_one",
-                                    "Output was larger than the original, so it wasn't saved automatically.",
+                                    "{{count}} output was larger than the original, so it wasn't saved automatically.",
+                                    &[("count", "1")],
                                 ),
                             );
                         }
@@ -809,17 +959,15 @@ impl CompressoApp {
                             };
                             if let Some(dir) = target_dir {
                                 if !out.page_outputs.is_empty() {
-                                    let (saved, failed, first, _) = save_document_pages_to_dir(
+                                    let (_, failed, _, _) = save_document_pages_to_dir(
                                         &mut out,
                                         &dir,
                                         &eff.file_name_template,
                                         &cfg_bg.preset_name,
                                     );
-                                    if failed > 0 && saved == 0 {
-                                        log::warn!("[document] failed to save exported pages");
-                                    }
-                                    if first.is_some() {
-                                        out.saved_path = first;
+                                    if failed > 0 {
+                                        log::warn!("[document] failed to save {failed} exported pages");
+                                        crate::ui::toast::error(cx, t_or("save.autoSaveFailed", "Could not save automatically."));
                                     }
                                 } else {
                                     let stem = render_output_stem(
@@ -886,11 +1034,11 @@ impl CompressoApp {
                                 .map(|p| p.to_string_lossy().to_string()),
                             output_size: Some(out.output_size_bytes),
                             preset_name: Some(cfg_bg.preset_name.clone()),
-                            contract: Some(
-                                crate::core::contract::translate::preset_to_contract(
-                                    &app.current_contract_preset(cx),
-                                ),
-                            ),
+                            contract: Some(cfg_bg.history_contract(
+                                media_bg.document_info.as_ref().map_or(0, |info| info.page_count),
+                                &app.document_preset_applied_id,
+                                &app.settings_state.read(cx).presets_store,
+                            )),
                         };
                         if let Ok(updated) = crate::core::history::append_history(entry) {
                             app.settings_state.update(cx, |s, cx| {
@@ -938,95 +1086,44 @@ impl CompressoApp {
         .detach();
     }
 
-    /// Merge compressed PDFs after a batch when Batch Settings -> Merge PDFs is on.
-    pub(crate) fn merge_batch_pdfs(
+    pub(crate) fn finish_pdf_merge(
         &mut self,
+        mut merged_out: CompressionOutput,
         batch_id: &str,
         domain: &crate::core::settings::DomainSettings,
         presets_store: &crate::core::presets::PresetsStoreData,
         now_ms: i64,
+        cx: &mut Context<Self>,
     ) {
-        let mut mergeable: Vec<(usize, PathBuf)> = Vec::new();
-        for (i, m) in self.media.iter().enumerate() {
-            let Some(item) = self.batch.items.get(&m.id) else {
-                continue;
-            };
-            let Some(out) = item.output.as_ref() else {
-                continue;
-            };
-            if !out.extension.eq_ignore_ascii_case("pdf") || !out.page_outputs.is_empty() {
-                continue;
-            }
-            let path = out
-                .saved_path
-                .clone()
-                .unwrap_or_else(|| out.temp_path.clone());
-            if path.is_file() {
-                mergeable.push((i, path));
-            }
-        }
-        if mergeable.len() < 2 {
-            return;
-        }
-        let target_size = if self.document_config.is_target_size_mode()
-            && !self.document_config.lossless
-        {
-            Some(DocumentTargetSize {
-                size_in_bytes: (self.document_config.target_size_kb * 1000.0).round() as u64,
+        let first_media = self.media[0].clone();
+        let size = merged_out.output_size_bytes;
+        let total_input = self.media.iter().map(|m| m.size_bytes).sum::<u64>();
+        let total_pages = self.media.iter().map(|m| {
+            let count = m.document_info.as_ref().map_or(0, |info| info.page_count);
+            self.batch.items.get(&m.id).map_or(count, |item| {
+                item.document_config.selected_set(count).len() as u32
             })
-        } else {
-            None
-        };
-        let Some(cache_dir) = crate::core::paths::app_cache_dir() else {
-            return;
-        };
-        let assets_dir = cache_dir.join("assets");
-        let _ = std::fs::create_dir_all(&assets_dir);
-        let mut merged_path = assets_dir.join(format!("{batch_id}_merged.pdf"));
-        if merged_path.exists() {
-            merged_path = available_output_path(&assets_dir, &format!("{batch_id}_merged"), "pdf");
-        }
-        let paths: Vec<PathBuf> = mergeable.iter().map(|(_, p)| p.clone()).collect();
-        let target_bytes = target_size.as_ref().map(|t| t.size_in_bytes);
-        let reached = crate::core::document::merge_pdf_files_to_target(
-            &paths,
-            &merged_path,
-            target_size,
-            &|| false,
-        );
-        if let Err(err) = reached {
-            log::warn!("[batch] PDF merge failed: {err}");
-            return;
-        }
-        let size = std::fs::metadata(&merged_path)
-            .map(|m| m.len())
-            .unwrap_or(0);
-        let mut merged_out = CompressionOutput {
-            temp_path: merged_path.clone(),
-            output_size_bytes: size,
-            extension: "pdf".to_string(),
-            saved_path: None,
-            clips: Vec::new(),
-            page_outputs: Vec::new(),
-            target_size_not_reached: target_bytes.is_some_and(|t| size > t),
-            output_options: Vec::new(),
-            target_size_bytes: target_bytes,
-            preview_option: None,
-        };
-        let first_idx = mergeable[0].0;
-        let Some(first_media) = self.media.get(first_idx).cloned() else {
-            return;
-        };
+        }).sum();
+        self.document_preset_applied_id = self.batch.document_preset_id.clone();
         let preset_name = self.document_config.preset_name.clone();
         let eff = resolve_effective_save_config(
             domain,
             presets_store,
             &self.document_preset_applied_id,
         );
-        let mut auto_saved = false;
-        if eff.save_location != SaveLocation::Ask
-            && (size <= first_media.size_bytes || eff.save_larger_outputs)
-        {
+        let auto_save = eff.save_location != SaveLocation::Ask
+            && !(eff.save_location == SaveLocation::SameFolder
+                && crate::core::video_compress::is_in_app_data_dir(&first_media.path));
+        if auto_save && size > total_input && !eff.save_larger_outputs {
+            crate::ui::toast::info(
+                cx,
+                t_fmt(
+                    "save.largerSkipped_one",
+                    "The output was larger than the original.",
+                    &[("count", "1")],
+                ),
+            );
+        } else if auto_save {
             let target_dir = match eff.save_location {
                 SaveLocation::FixedFolder => eff
                     .save_folder
@@ -1042,61 +1139,26 @@ impl CompressoApp {
                     render_output_stem(&first_media.path, &eff.file_name_template, &preset_name)
                 );
                 let dest = available_output_path(&dir, &stem, "pdf");
-                if move_output_file(&merged_path, &dest).is_ok() {
+                if move_output_file(&merged_out.temp_path, &dest).is_ok() {
                     merged_out.temp_path = dest.clone();
                     merged_out.saved_path = Some(dest);
-                    auto_saved = true;
                 }
             }
+            if merged_out.saved_path.is_none() {
+                crate::ui::toast::error(
+                    cx,
+                    t_or("save.autoSaveFailed", "Could not save automatically."),
+                );
+            }
         }
-        let _ = auto_saved;
-        let total_input: u64 = mergeable
-            .iter()
-            .filter_map(|(i, _)| self.media.get(*i).map(|m| m.size_bytes))
-            .sum();
-        let total_pages: u32 = mergeable
-            .iter()
-            .filter_map(|(i, _)| {
-                self.media
-                    .get(*i)
-                    .and_then(|m| m.document_info.as_ref())
-                    .map(|d| d.page_count)
-            })
-            .sum();
         let base_name = first_media
             .file_name
             .rsplit_once('.')
             .map(|(stem, _)| stem.to_string())
             .unwrap_or_else(|| first_media.file_name.clone());
         let merged_name = format!("{base_name}_merged.pdf");
-        let first_id = first_media.id.clone();
-        if let Some(m) = self.media.get_mut(first_idx) {
-            m.file_name = merged_name.clone();
-            m.size_bytes = total_input;
-            if let Some(info) = m.document_info.as_mut() {
-                info.page_count = total_pages;
-            }
-            let missed_ts = merged_out.target_size_not_reached;
-            if let Some(item) = self.batch.items.get_mut(&first_id) {
-                item.output = Some(merged_out);
-                item.is_failed = false;
-                item.is_completed = true;
-                item.is_compressing = false;
-                item.progress = 100.0;
-                item.clips_count = 0;
-                item.missed_target_size = missed_ts;
-            }
-        }
-        let merged_saved_path = self
-            .batch
-            .items
-            .get(&first_id)
-            .and_then(|it| it.output.as_ref())
-            .and_then(|o| o.saved_path.clone());
         let history_id = format!("hist-{batch_id}-merged-{now_ms}");
-        if let Some(item) = self.batch.items.get_mut(&first_id) {
-            item.history_id = Some(history_id.clone());
-        }
+        self.last_history_id = Some(history_id.clone());
         let entry = crate::core::history::HistoryEntry {
             id: history_id,
             completed_at: now_ms,
@@ -1108,7 +1170,8 @@ impl CompressoApp {
             relative_dir: first_media.relative_dir.clone(),
             original_path: first_media.path.to_string_lossy().to_string(),
             original_size: Some(total_input),
-            output_path: merged_saved_path
+            output_path: merged_out
+                .saved_path
                 .as_ref()
                 .map(|p| p.to_string_lossy().to_string()),
             output_size: Some(size),
@@ -1116,56 +1179,29 @@ impl CompressoApp {
             contract: None,
         };
         let _ = crate::core::history::append_history(entry);
-        // Remove the merged-away media (descending indices).
-        let remove_ids: Vec<String> = mergeable
-            .iter()
-            .skip(1)
-            .filter_map(|(i, _)| self.media.get(*i).map(|m| m.id.clone()))
-            .collect();
-        let mut idxs: Vec<usize> = mergeable.iter().skip(1).map(|(i, _)| *i).collect();
-        idxs.sort_unstable_by(|a, b| b.cmp(a));
-        for idx in idxs {
-            if idx < self.media.len() {
-                self.media.remove(idx);
-            }
+        self.batch.is_process_completed = false;
+        self.media.truncate(1);
+        self.media[0].file_name = merged_name;
+        self.media[0].size_bytes = total_input;
+        if let Some(info) = self.media[0].document_info.as_mut() {
+            info.page_count = total_pages;
         }
-        for id in remove_ids {
-            self.batch.items.remove(&id);
-        }
-        self.batch.sync_items(&self.media);
+        self.batch.items.clear();
         self.batch.selected_media_index = None;
-
-        // Tauri replaces the batch with the merged document when every PDF was
-        // merged; the single-media screen then previews/saves the merged result.
-        // Hand its output to the single-screen state and clear the page edits
-        // that were already baked into the merge (mergedItem.config in Tauri).
-        if self.media.len() == 1 && self.media[0].id == first_id {
-            if let Some(merged_output) = self
-                .batch
-                .items
-                .get(&first_id)
-                .and_then(|it| it.output.clone())
-            {
-                self.compression_output = Some(merged_output);
-                self.info_path = self.compression_output.as_ref().map(|o| {
-                    o.saved_path.clone().unwrap_or_else(|| o.temp_path.clone())
-                });
-                self.document_config.should_select_pages = false;
-                self.document_config.selected_pages = None;
-                self.document_config.page_order = None;
-                self.document_config.page_rotations = None;
-                self.document_config.split_pages = false;
-                self.document_config.merge_pdfs = false;
-                self.document_page_anchor = None;
-                self.document_page_drag = None;
-                self.document_page_suppress_click = false;
-                self.document_current_page = 1;
-                self.document_preview_page = None;
-                self.document_page_range_reset = Some(String::new());
-                self.document_page_input_reset = Some("1".to_string());
-                self.batch.common_document_config = self.document_config.clone();
-            }
-        }
+        self.info_path = Some(merged_out.temp_path.clone());
+        self.compression_output = Some(merged_out);
+        self.document_config.should_select_pages = false;
+        self.document_config.selected_pages = None;
+        self.document_config.page_order = None;
+        self.document_config.page_rotations = None;
+        self.document_config.split_pages = false;
+        self.document_config.merge_pdfs = false;
+        self.document_page_anchor = None;
+        self.document_page_drag = None;
+        self.document_current_page = 1;
+        self.document_preview_page = None;
+        self.document_page_range_reset = Some(String::new());
+        self.document_page_input_reset = Some("1".to_string());
     }
 
     pub(crate) fn render_document_screen(
@@ -1202,13 +1238,7 @@ impl CompressoApp {
                 .as_ref()
                 .map(|i| i.page_count)
                 .unwrap_or(0);
-            let want = format_page_ranges(
-                &self
-                    .document_config
-                    .selected_pages
-                    .clone()
-                    .unwrap_or_else(|| (1..=page_count).collect()),
-            );
+            let want = format_page_ranges(&self.document_config.ordered_selection(page_count));
             if let Some(v) = self.document_page_range_reset.take() {
                 self.document_page_range_input
                     .update(cx, |st, cx| st.set_value(v, window, cx));
@@ -1301,6 +1331,9 @@ impl CompressoApp {
                     None
                 }
             })
+            .or_else(|| self.document_viewer.as_ref()
+                .map(|v| v.read(cx).page_count() as u32)
+                .filter(|n| *n > 0))
             .or_else(|| media.document_info.as_ref().map(|i| i.page_count));
         let pages_text = match pages_count {
             Some(n) => {
@@ -1864,9 +1897,8 @@ impl CompressoApp {
                                         .icon_only()
                                         .icon(CompressoIconName::Plus, 18.0)
                                         .disabled(inputs_disabled)
-                                        .on_click(cx.listener(|this, _ev, _w, cx| {
-                                            this.document_preset_save_open = true;
-                                            cx.notify();
+                                        .on_click(cx.listener(|this, _ev, window, cx| {
+                                            this.open_save_preset("document", window, cx);
                                         })),
                                 ),
                             ));
@@ -2012,9 +2044,6 @@ impl CompressoApp {
         if Modal::should_mount("doc-full-info-modal", self.show_full_info, window, cx) {
             layout = layout.child(self.render_document_info_modal(media, tokens, app.clone(), window, cx));
         }
-        if Modal::should_mount("doc-save-preset-modal", self.document_preset_save_open, window, cx) {
-            layout = layout.child(self.render_document_preset_save_modal(tokens, app, window, cx));
-        }
         layout.into_any_element()
     }
 
@@ -2035,9 +2064,8 @@ impl CompressoApp {
         let (area_w, area_h) = max_size;
         let (preview_path, preview_ext, _) = self.document_preview_target(media);
         let ext = preview_ext.unwrap_or_else(|| "pdf".to_string());
-        let is_pdf = ext.eq_ignore_ascii_case("pdf");
-
-        if !is_pdf {
+        let office = crate::core::ooxml::is_ooxml_extension(&ext);
+        if !office && !ext.eq_ignore_ascii_case("pdf") {
             let Some(path) = preview_path else {
                 return div().into_any_element();
             };
@@ -2073,7 +2101,20 @@ impl CompressoApp {
             return div().into_any_element();
         };
         let page_count_u32 = page_count as u32;
-        if failed {
+        if failed && office && !self.is_compressing {
+            return div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .gap(px(12.))
+                .child(office_icon(&ext, 104., tokens))
+                .child(div().text_size(px(12.)).text_color(tokens.muted_foreground())
+                    .child(t_or("officePreview.unavailable", "Preview unavailable")))
+                .into_any_element();
+        }
+        if failed && !office {
             return self.render_document_fallback(media, tokens, max_size);
         }
         let aspect = aspect
@@ -2241,9 +2282,11 @@ impl CompressoApp {
         let viewer_box = div()
             .relative()
             .max_w(px(max_size.0.max(box_w)))
+            // Let the scrollbar thumb intercept the right grip. The empty track
+            // passes mouse events through, so the rest of the edge still resizes.
+            .child(handle("doc-resize-right", false))
             .child(viewer_box)
-            .child(handle("doc-resize-left", true))
-            .child(handle("doc-resize-right", false));
+            .child(handle("doc-resize-left", true));
 
         // Compact floating pill matching Tauri PdfViewer (px-3 py-1 text-xs).
         let mut controls = div()
@@ -2259,6 +2302,32 @@ impl CompressoApp {
             .py(px(4.0))
             .text_size(px(12.0))
             .text_color(tokens.foreground());
+        if office {
+            controls = controls.child(
+                crate::ui::Popover::new(
+                    "office-preview-info",
+                    div()
+                        .size(px(20.))
+                        .rounded_full()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .cursor_pointer()
+                        .hover(|s| s.bg(tokens.default_light_hover_bg()))
+                        .child(
+                            CompressoIcon::new(CompressoIconName::Info)
+                                .size(16.)
+                                .color(tokens.muted_foreground()),
+                        ),
+                    div().text_size(px(12.)).child(t_or(
+                        "officePreview.hint",
+                        "Office previews are in beta. Some content or formatting may look different from the original.",
+                    )),
+                )
+                .above()
+                .width(280.),
+            );
+        }
         if page_count > 1 {
             let prev_disabled = current_page <= 1;
             let a_prev = cx.entity().clone();
@@ -2299,11 +2368,12 @@ impl CompressoApp {
                         .focus_handle(cx)
                         .is_focused(window);
                     let digits = page_count_u32.max(1).to_string().len().max(2) as f32;
-                    let input_w = ((digits + 1.0) * 7.0 + 4.0).clamp(22.0, 52.0);
+                    // The small input normally reserves 8 px on each side, even
+                    // without its frame. Leave the full inner width for digits.
                     div()
-                        .w(px(input_w))
+                        .flex_shrink_0()
+                        .w(px(digits * 9.0 + 8.0))
                         .h(px(20.0))
-                        .px(px(2.0))
                         .rounded(px(4.0))
                         .border_1()
                         .border_color(if page_focused {
@@ -2328,8 +2398,10 @@ impl CompressoApp {
                                 .focus_bordered(false)
                                 .h_full()
                                 .w_full()
+                                .p_0()
                                 .text_center()
                                 .text_size(px(12.0))
+                                .text_color(tokens.foreground())
                                 .font_weight(FontWeight::MEDIUM)
                                 .aria_label(t_or("pdfViewer.currentPage", "Current page")),
                         )
@@ -2528,11 +2600,7 @@ impl CompressoApp {
             for (col_idx, page) in chunk.iter().enumerate() {
                 let idx = row_idx * cols_safe + col_idx;
                 let is_pdf = page.extension.eq_ignore_ascii_case("pdf");
-                let img_path = if is_pdf {
-                    page.thumbnail_path.clone()
-                } else {
-                    Some(page.path.clone())
-                };
+                let img_path = page.thumbnail_path.clone().or_else(|| (!is_pdf).then(|| page.path.clone()));
                 let thumb: AnyElement = if let Some(path) = img_path {
                     div()
                         .w_full()
@@ -2575,7 +2643,6 @@ impl CompressoApp {
                     .bg(tokens.surface())
                     .shadow_sm()
                     .overflow_hidden()
-                    .cursor_pointer()
                     .on_click(move |ev: &gpui_kit::ClickEvent, _w, cx| {
                         if ev.click_count() >= 2 {
                             app_open.update(cx, |this, cx| {
@@ -2808,7 +2875,7 @@ impl CompressoApp {
                     let (aw, ah) = self.preview_area_cell.get();
                     let iw = if aw > 1.0 { aw } else { 900.0 };
                     let ih = if ah > 1.0 { ah } else { 560.0 };
-                    Image::file(current_path)
+                    Image::file(page.thumbnail_path.clone().unwrap_or(current_path))
                         .w(iw)
                         .h(ih)
                         .object_fit(ImageFit::Contain)
@@ -2969,55 +3036,53 @@ impl CompressoApp {
         cfg: &DocumentUiConfig,
         media: &ProbedMedia,
         tokens: &ThemeTokens,
-        app: Entity<CompressoApp>,
         disabled: bool,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let fg = tokens.foreground();
         let border = tokens.border();
         let source_ext = media.extension.as_str();
         let image_out = cfg.is_image_output(source_ext);
-        let split_out = cfg.is_split_output(source_ext, false);
+        let split_out = cfg.is_split_output(
+            source_ext,
+            self.media.len() > 1 && self.batch.common_document_config.merge_pdfs,
+        );
         let force_quality_only = image_out || split_out;
+        let app = cx.entity();
         let a_mode = app.clone();
         let a_lossless = app.clone();
         let a_qual = app.clone();
         let a_target = app.clone();
-        let a_unit = app.clone();
+        let a_unit = app;
 
-        let mut slider_block = div().w_full().flex().flex_col().gap(px(10.0));
-        if !cfg.lossless {
-            slider_block = slider_block.child(
-                Slider::new("doc-quality-slider")
-                    .label(t_or("quality.title", "Quality"))
-                    .min(1.0)
-                    .max(100.0)
-                    .step(1.0)
-                    .ticks(false)
-                    .marks(vec![
-                        SliderMark::new(1.0, t_or("svg.levels.low", "Low")),
-                        SliderMark::new(50.0, t_or("svg.levels.medium", "Medium")),
-                        SliderMark::new(100.0, t_or("svg.levels.high", "High")),
-                    ])
-                    .value(cfg.quality.max(1) as f64)
-                    .disabled(disabled || cfg.lossless)
-                    .value_text(format!("{:.0}%", cfg.quality))
-                    .value_color(tokens.primary())
-                    .on_change(move |v, _w, cx| {
-                        a_qual.update(cx, |this, cx| {
-                            this.document_config.quality = v.round().clamp(1.0, 100.0) as u16;
-                            this.after_document_config_change(cx);
-                            cx.notify();
-                        });
-                    }),
-            );
-        }
+        let slider = Slider::new("doc-quality-slider")
+            .label(t_or("quality.title", "Quality"))
+            .min(1.0)
+            .max(100.0)
+            .step(1.0)
+            .ticks(false)
+            .marks(vec![
+                SliderMark::new(1.0, t_or("svg.levels.low", "Low")),
+                SliderMark::new(50.0, t_or("svg.levels.medium", "Medium")),
+                SliderMark::new(100.0, t_or("svg.levels.high", "High")),
+            ])
+            .value(cfg.quality.max(1) as f64)
+            .disabled(disabled || cfg.lossless)
+            .value_text(format!("{:.0}%", cfg.quality))
+            .value_color(tokens.primary())
+            .on_change(move |v, _w, cx| {
+                a_qual.update(cx, |this, cx| {
+                    this.document_config.quality = v.round().clamp(1.0, 100.0) as u16;
+                    this.after_document_config_change(cx);
+                    cx.notify();
+                });
+            });
 
         let quality_panel = div()
             .w_full()
             .flex()
             .flex_col()
-            .gap(px(10.0))
             .child(
                 div()
                     .flex()
@@ -3043,7 +3108,7 @@ impl CompressoApp {
                             .child(t_or("quality.lossless", "Lossless Compression")),
                     ),
             )
-            .child(slider_block);
+            .child(document_reveal("doc-quality", !cfg.lossless, slider, window, cx));
 
         let is_in_mb = self.document_target_in_mb;
         let unit_scale = if is_in_mb { 1000.0 } else { 1.0 };
@@ -3106,7 +3171,11 @@ impl CompressoApp {
                         a_mode.update(cx, |this, cx| {
                             this.document_config.mode = v.to_string();
                             if v.as_ref() == "targetSize" {
-                                if let Some(m) = this.active_single_media() {
+                                this.document_config.lossless = false;
+                                if let Some(m) = this.active_single_media().filter(|_| {
+                                    this.media.len() == 1
+                                        || this.batch.selected_media_index.is_some()
+                                }) {
                                     let target = estimate_default_target_size_kb(
                                         Some(m.size_bytes),
                                         m.document_info.as_ref().map(|i| i.image_count),
@@ -3135,6 +3204,13 @@ impl CompressoApp {
             card = card.child(quality_panel);
         }
         card.into_any_element()
+    }
+
+    pub(super) fn batch_outputs_are_pdfs(&self) -> bool {
+        self.media.len() >= 2 && self.media.iter().all(|m| {
+            m.kind == MediaKind::Document && self.batch.items.get(&m.id)
+                .is_some_and(|item| item.document_config.resolved_extension(&m.extension) == "pdf")
+        })
     }
 
     fn render_document_main_tab(
@@ -3170,8 +3246,8 @@ impl CompressoApp {
                 cfg,
                 media,
                 tokens,
-                app.clone(),
                 inputs_disabled,
+                window,
                 cx,
             ));
 
@@ -3244,11 +3320,62 @@ impl CompressoApp {
                     div()
                         .text_size(px(13.0))
                         .text_color(fg)
-                        .child(t_or("documentSettings.grayscale.label", "Grayscale")),
+                        .child(if image_out {
+                            t_or("documentSettings.grayscale.pagesLabel", "Grayscale Pages")
+                        } else {
+                            t_or("documentSettings.grayscale.label", "Grayscale Images")
+                        }),
                 ),
         );
 
-        if media.extension.eq_ignore_ascii_case("pdf") && page_count > 1 {
+        // Splitting all pages is reusable, even before an Office preview has loaded.
+        if !image_out {
+            let a_split = app.clone();
+            let merging = !is_batch_ctx && self.media.len() > 1
+                && self.batch.common_document_config.merge_pdfs;
+            col = col.child(
+                div()
+                    .w_full()
+                    .flex()
+                    .items_center()
+                    .gap(px(10.0))
+                    .child(
+                        Switch::new("doc-split-pages")
+                            .checked(cfg.split_pages)
+                            .disabled(inputs_disabled || merging)
+                            .on_change(move |v, _w, cx| {
+                                a_split.update(cx, |this, cx| {
+                                    let cfg = &mut this.document_config;
+                                    cfg.split_pages = v;
+                                    if v {
+                                        cfg.convert_to_extension = "pdf".into();
+                                        cfg.merge_pdfs = false;
+                                        cfg.mode = "quality".into();
+                                    }
+                                    this.after_document_config_change(cx);
+                                    cx.notify();
+                                });
+                            }),
+                    )
+                    .child(div().text_size(px(13.0)).text_color(fg).child(t_or(
+                        "documentSettings.pageSelection.splitPages",
+                        "Split Into Separate PDFs",
+                    )))
+                    .when(merging, |d| {
+                        d.child(InfoTooltip::new("doc-split-merge-info").content(t_or(
+                            "documentSettings.pageSelection.splitDisabledByMerge",
+                            "Disabled because Merge PDFs is enabled.",
+                        )))
+                    }),
+            );
+        }
+
+        // Office page numbers are meaningful only once layout has finished.
+        let office = crate::core::ooxml::is_ooxml_extension(source_ext);
+        let ready = !office || self.document_viewer.as_ref().is_some_and(|v| v.read(cx).is_loaded());
+        if !is_batch_ctx && ready && cfg.supports_page_edits(source_ext)
+            && (page_count > 1 || (office && page_count == 1))
+        {
             col = col.child(Divider::horizontal());
             col = col.child(self.render_document_page_selection(
                 cfg,
@@ -3261,13 +3388,8 @@ impl CompressoApp {
             ));
         }
 
-        // Merge PDFs (batch all PDFs, 2+, PDF output only).
-        let all_pdfs = self.media.len() >= 2
-            && self
-                .media
-                .iter()
-                .all(|m| m.kind == MediaKind::Document && m.extension.eq_ignore_ascii_case("pdf"));
-        if is_batch_ctx && all_pdfs && !image_out {
+        // Merge only when every document produces a PDF.
+        if is_batch_ctx && self.batch_outputs_are_pdfs() && !image_out {
             let a_merge = app.clone();
             col = col.child(
                 div()
@@ -3305,13 +3427,9 @@ impl CompressoApp {
                             .child(t_or("documentSettings.mergePdfs.label", "Merge PDFs")),
                     ),
             );
-            col = col.child(Divider::horizontal());
         }
 
-        // Extension (always last).
         let a_ext = app.clone();
-        // Always expose PDF + image outputs (Tauri Extension.tsx keeps the full
-        // list even when an image output is selected, so the trigger shows it).
         let mut ext_options = vec![SelectOption::new(
             "-",
             t_or("extension.sameAsInput", "Same as input"),
@@ -3326,7 +3444,6 @@ impl CompressoApp {
                     .section(t_or("outputSettings.tabs.image", "Image")),
             );
         }
-        // Tauri's Extension menu is disabled for Office docs; PDF is active.
         col = col
             .child(Divider::horizontal())
             .child(
@@ -3337,30 +3454,22 @@ impl CompressoApp {
                         .disabled(inputs_disabled)
                         .on_change(move |v, _w, cx| {
                             a_ext.update(cx, |this, cx| {
-                                let is_image = is_document_image_format(v.as_ref());
-                                this.document_config.convert_to_extension = v.to_string();
-                                if is_image {
-                                    this.document_config.mode = "quality".to_string();
-                                    this.document_config.merge_pdfs = false;
-                                }
-                                if this.media.len() > 1
-                                    && this.batch.selected_media_index.is_none()
-                                {
-                                    for m in &this.media {
-                                        if m.kind != MediaKind::Document {
-                                            continue;
-                                        }
+                                let batch = this.media.len() > 1 && this.batch.selected_media_index.is_none();
+                                let source = this.active_single_media().map(|m| m.extension.clone()).unwrap_or_default();
+                                this.document_config.set_output(v.as_ref(), if batch { "pdf" } else { &source });
+                                if batch {
+                                    for m in this.media.iter().filter(|m| m.kind == MediaKind::Document) {
                                         if let Some(item) = this.batch.items.get_mut(&m.id) {
-                                            item.document_config.convert_to_extension =
-                                                v.to_string();
-                                            if is_image {
-                                                item.document_config.mode =
-                                                    "quality".to_string();
-                                                item.document_config.merge_pdfs = false;
-                                                item.document_config.split_pages = false;
-                                            }
+                                            item.document_config.set_output(v.as_ref(), &m.extension);
+                                        }
+                                        if this.document_config.resolved_extension(&m.extension) != "pdf" {
+                                            this.document_config.merge_pdfs = false;
                                         }
                                     }
+                                }
+                                if !this.document_config.should_select_pages {
+                                    this.document_page_anchor = None;
+                                    this.document_page_drag = None;
                                 }
                                 this.after_document_config_change(cx);
                                 cx.notify();
@@ -3394,16 +3503,9 @@ impl CompressoApp {
             .filter(|p| selected_set.contains(p))
             .collect();
         let selected_count = selected_set.len();
-        let is_image_out = cfg.is_image_output(media.extension.as_str());
-        let is_merge_batch = self.media.len() >= 2
-            && self
-                .media
-                .iter()
-                .all(|m| m.kind == MediaKind::Document && m.extension.eq_ignore_ascii_case("pdf"))
-            && cfg.merge_pdfs;
         let is_modified = cfg.is_page_selection_modified(page_count);
 
-        let mut col = div()
+        let col = div()
             .w_full()
             .flex()
             .flex_col()
@@ -3576,8 +3678,8 @@ impl CompressoApp {
                     ),
             );
             let range_hint = t_or(
-                "documentSettings.pageSelection.rangeHint",
-                "Enter page numbers or ranges separated by commas (e.g. 1-5, 8, 12-20). Press Enter to apply.",
+                "documentSettings.pageSelection.orderedRangeHint",
+                "Enter page numbers or ranges separated by commas (e.g. 1-5, 8, 20-12). Press Enter to apply.",
             );
             card = card.child(
                 TextInput::new("doc-page-range-ti", self.document_page_range_input.clone())
@@ -3924,50 +4026,7 @@ impl CompressoApp {
                     .track_scroll(&self.document_pages_scroll)
                     .child(rows),
             );
-            if !is_image_out {
-                let a_split = app.clone();
-                card = card.child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap(px(8.0))
-                        .child(
-                            Switch::new("doc-split-pages")
-                                .size(crate::ui::SwitchSize::Xs)
-                                .checked(cfg.split_pages)
-                                .disabled(inputs_disabled || is_merge_batch)
-                                .on_change(move |v, _w, cx| {
-                                    a_split.update(cx, |this, cx| {
-                                        this.document_config.split_pages = v;
-                                        if v {
-                                            this.document_config.mode =
-                                                "quality".to_string();
-                                        }
-                                        this.after_document_config_change(cx);
-                                        cx.notify();
-                                    });
-                                }),
-                        )
-                        .child(
-                            div()
-                                .text_size(px(12.0))
-                                .text_color(muted)
-                                .child(t_or(
-                                    "documentSettings.pageSelection.splitPages",
-                                    "Split pages",
-                                )),
-                        )
-                        .when(is_merge_batch, |d| {
-                            d.child(InfoTooltip::new("doc-split-merge-info").content(
-                                t_or(
-                                    "documentSettings.pageSelection.splitDisabledByMerge",
-                                    "Disabled because Merge PDFs is enabled.",
-                                ),
-                            ))
-                        }),
-                );
-            }
+
             card = card.child(
                 div()
                     .w_full()
@@ -4019,64 +4078,8 @@ impl CompressoApp {
                     ),
             );
 
-            // Smooth slide-down expand/collapse (Tauri PageSelection AnimatePresence).
-            let natural_cell = window.use_keyed_state(
-                ElementId::Name("doc-page-selection-natural-h".into()),
-                cx,
-                |_w, _cx| Rc::new(Cell::new(0.0_f32)),
-            );
-            let h_cell = natural_cell.read(cx).clone();
-            let h_write = h_cell.clone();
-            let body_div = div()
-                .relative()
-                .w_full()
-                .child(card)
-                .child(
-                    canvas(
-                        move |b, _w, _cx| {
-                            let h = f32::from(b.size.height);
-                            if h > 1.0 {
-                                h_write.set(h);
-                            }
-                        },
-                        |_b, (), _w, _cx| {},
-                    )
-                    .absolute()
-                    .inset_0(),
-                );
-            let h_read = h_cell.clone();
-            let enabled = cfg.should_select_pages;
-            let target = if enabled { 1.0_f32 } else { 0.0_f32 };
-            let animated = div()
-                .relative()
-                .w_full()
-                .overflow_hidden()
-                .child(body_div)
-                .with_spring(
-                    ElementId::Name("doc-page-selection-spring".into()),
-                    spring_to(SPRING_GENTLE, target),
-                    move |el, val| {
-                        let natural = h_read.get();
-                        let opacity = val.clamp(0.0, 1.0);
-                        let gap = (10.0 * val).max(0.0);
-                        if !enabled && val <= 0.002 {
-                            el.h(px(0.0))
-                                .mt(px(0.0))
-                                .opacity(0.0)
-                                .invisible()
-                        } else if enabled && (val - 1.0).abs() < 0.002 {
-                            el.mt(px(10.0)).opacity(1.0)
-                        } else if natural > 1.0 {
-                            el.mt(px(gap))
-                                .h(px((natural * val).max(0.0)))
-                                .opacity(opacity)
-                        } else {
-                            el.mt(px(gap)).opacity(opacity)
-                        }
-                    },
-                );
-            col = col.child(animated);
-        col.into_any_element()
+        col.child(document_reveal("doc-page-selection", cfg.should_select_pages, card, window, cx))
+            .into_any_element()
     }
 
     fn render_document_others_tab(
@@ -4166,35 +4169,37 @@ impl CompressoApp {
                             )),
                     ),
             )
-            .child(
-                div()
-                    .w_full()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(10.0))
-                    .child(
-                        Switch::new("doc-strip-bookmarks")
-                            .checked(cfg.strip_bookmarks)
-                            .disabled(strip_disabled)
-                            .on_change(move |v, _w, cx| {
-                                a_book.update(cx, |this, cx| {
-                                    this.document_config.strip_bookmarks = v;
-                                    this.after_document_config_change(cx);
-                                    cx.notify();
-                                });
-                            }),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(13.0))
-                            .text_color(fg)
-                            .child(t_or(
-                                "documentSettings.stripExtras.bookmarks",
-                                "Strip Bookmarks",
-                            )),
-                    ),
-            )
+            .when(media.extension.eq_ignore_ascii_case("pdf"), |col| {
+                col.child(
+                    div()
+                        .w_full()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(10.0))
+                        .child(
+                            Switch::new("doc-strip-bookmarks")
+                                .checked(cfg.strip_bookmarks)
+                                .disabled(strip_disabled)
+                                .on_change(move |v, _w, cx| {
+                                    a_book.update(cx, |this, cx| {
+                                        this.document_config.strip_bookmarks = v;
+                                        this.after_document_config_change(cx);
+                                        cx.notify();
+                                    });
+                                }),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(13.0))
+                                .text_color(fg)
+                                .child(t_or(
+                                    "documentSettings.stripExtras.bookmarks",
+                                    "Strip Bookmarks",
+                                )),
+                        ),
+                )
+            })
             .child(Divider::horizontal())
             .child(
                 div()
@@ -4223,7 +4228,7 @@ impl CompressoApp {
                     ),
             );
 
-        if !cfg.strip_metadata && !image_out && !inputs_disabled {
+        if !is_batch_ctx && !cfg.strip_metadata && !image_out && !inputs_disabled {
             let fields: [(&str, &str, &str, &str, Option<String>); 4] = [
                 (
                     "title",
@@ -4346,500 +4351,82 @@ impl CompressoApp {
         col.into_any_element()
     }
 
-    fn render_document_preset_save_modal(
-        &self,
-        tokens: &ThemeTokens,
-        app: Entity<CompressoApp>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let fg = tokens.foreground();
-        let muted = tokens.muted_foreground();
-        let danger = tokens.danger();
-        let name_input = window.use_keyed_state(
-            ElementId::Name("doc-save-preset-name".into()),
-            cx,
-            |window, cx| {
-                InputState::new(window, cx)
-                    .placeholder(t_or(
-                        "presets.save.placeholder_document",
-                        "e.g. Ebook 150 DPI",
-                    ))
-                    .default_value("")
-            },
-        );
-        let save_loc_state = window.use_keyed_state(
-            ElementId::Name("doc-save-preset-loc".into()),
-            cx,
-            |_w, _cx| String::from("standard"),
-        );
-        let save_folder_state = window.use_keyed_state(
-            ElementId::Name("doc-save-preset-folder".into()),
-            cx,
-            |_w, _cx| None::<String>,
-        );
-        let tpl_input = window.use_keyed_state(
-            ElementId::Name("doc-save-preset-tpl".into()),
-            cx,
-            |window, cx| {
-                InputState::new(window, cx)
-                    .placeholder(t_or(
-                        "presets.output.templatePlaceholder",
-                        "Inherit global template",
-                    ))
-                    .default_value("")
-            },
-        );
-        let cur_name = name_input.read(cx).value().trim().to_string();
-        let is_duplicate = !cur_name.is_empty()
-            && (cur_name.eq_ignore_ascii_case("standard")
-                || self
-                    .settings_state
-                    .read(cx)
-                    .presets_store
-                    .presets
-                    .iter()
-                    .any(|p| p.media_type == "document" && p.name.eq_ignore_ascii_case(&cur_name)));
-        let save_loc = save_loc_state.read(cx).clone();
-        let save_folder = save_folder_state.read(cx).clone();
-        let a_close = app.clone();
-        let name_for_save = name_input.clone();
-        let loc_for_save = save_loc_state.clone();
-        let folder_for_save = save_folder_state.clone();
-        let tpl_for_save = tpl_input.clone();
-        let loc_sel = save_loc_state.clone();
-        let folder_pick = save_folder_state.clone();
-
-        let mut name_field = div()
-            .flex()
-            .flex_col()
-            .gap(px(6.0))
-            .child(TextInput::new("doc-save-preset-input", name_input.clone())
-                .label(t_or("presets.save.name", "Name")));
-        if is_duplicate {
-            name_field = name_field.child(
-                div()
-                    .text_size(px(11.5))
-                    .text_color(danger)
-                    .child(t_or(
-                        "presets.save.nameTaken",
-                        "A preset with this name already exists.",
-                    )),
-            );
-        }
-        let hint_text = t_or(
-            "presets.save.hint",
-            "Presets can be renamed, reordered and deleted in Settings, under <setting>Presets</setting>.",
-        )
-        .replace("<setting>", "")
-        .replace("</setting>", "");
-        let mut body = ModalBody::new()
-            .child(name_field)
-            .child(
-                div()
-                    .text_size(px(12.0))
-                    .text_color(muted)
-                    .child(hint_text),
-            );
-        body = body.child(
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(6.0))
-                .child(
-                    div()
-                        .text_size(px(12.5))
-                        .text_color(fg)
-                        .child(t_or("presets.output.location", "Save location")),
-                )
-                .child(
-                    Select::new(
-                        "doc-save-preset-loc-sel",
-                        vec![
-                            SelectOption::new(
-                                "standard",
-                                t_or(
-                                    "presets.output.followStandard",
-                                    "Same as the Standard preset",
-                                ),
-                            ),
-                            SelectOption::new(
-                                "sameFolder",
-                                t_or(
-                                    "settings.output.saving.location.option_sameFolder",
-                                    "Same folder as original",
-                                ),
-                            ),
-                            SelectOption::new(
-                                "fixedFolder",
-                                t_or(
-                                    "settings.output.saving.location.option_fixedFolder",
-                                    "Fixed folder",
-                                ),
-                            ),
-                            SelectOption::new(
-                                "ask",
-                                t_or(
-                                    "settings.output.saving.location.option_ask",
-                                    "Ask every time",
-                                ),
-                            ),
-                        ],
-                    )
-                    .selected_value(save_loc.clone())
-                    .on_change(move |v, _w, cx| {
-                        loc_sel.update(cx, |s, cx| {
-                            *s = v.to_string();
-                            cx.notify();
-                        });
-                    }),
-                ),
-        );
-        if save_loc == "fixedFolder" {
-            let folder_label = save_folder
-                .as_deref()
-                .and_then(|p| std::path::Path::new(p).file_name().and_then(|n| n.to_str()))
-                .unwrap_or("Choose folder…")
-                .to_string();
-            body = body.child(
-                Button::new("doc-save-preset-folder-btn")
-                    .size(ButtonSize::Sm)
-                    .variant(ButtonVariant::Flat)
-                    .label(folder_label)
-                    .start_content(
-                        CompressoIcon::new(CompressoIconName::WatchedFolder)
-                            .size(14.0)
-                            .color(muted),
-                    )
-                    .on_click(move |_ev, _w, cx| {
-                        let rx = cx.prompt_for_paths(gpui_kit::PathPromptOptions {
-                            files: false,
-                            directories: true,
-                            multiple: false,
-                            prompt: Some("Choose preset output folder".into()),
-                        });
-                        let fp = folder_pick.clone();
-                        cx.spawn(async move |cx| {
-                            if let Ok(Ok(Some(mut paths))) = rx.await {
-                                if let Some(dir) = paths.pop() {
-                                    let _ = cx.update(|cx| {
-                                        fp.update(cx, |f, cx| {
-                                            *f = Some(dir.to_string_lossy().to_string());
-                                            cx.notify();
-                                        });
-                                    });
-                                }
-                            }
-                        })
-                        .detach();
-                    }),
-            );
-        }
-        if save_loc != "standard" {
-            body = body.child(
-                TextInput::new("doc-save-preset-tpl-in", tpl_input.clone())
-                    .label(t_or("presets.output.template", "File name")),
-            );
-        }
-
-        Modal::new("doc-save-preset-modal", self.document_preset_save_open)
-            .max_width(440.0)
-            .motion(ModalMotion::ZoomIn)
-            .on_close(move |_w, cx| {
-                a_close.update(cx, |this, cx| {
-                    this.document_preset_save_open = false;
-                    cx.notify();
-                });
-            })
-            .child(ModalHeader::new().child(
-                div()
-                    .text_size(px(16.0))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(fg)
-                    .child(t_or("presets.save.title_document", "Save Document Preset")),
-            ))
-            .child(body)
-            .child(
-                ModalFooter::new()
-                    .child(
-                        Button::new("doc-preset-save-cancel")
-                            .size(ButtonSize::Sm)
-                            .variant(ButtonVariant::Flat)
-                            .label(t_or("common.cancel", "Cancel"))
-                            .on_click(cx.listener(|this, _ev, _w, cx| {
-                                this.document_preset_save_open = false;
-                                cx.notify();
-                            })),
-                    )
-                    .child(
-                        Button::new("doc-preset-save-confirm")
-                            .size(ButtonSize::Sm)
-                            .variant(ButtonVariant::Solid)
-                            .color(ButtonColor::Primary)
-                            .disabled(cur_name.is_empty() || is_duplicate)
-                            .label(t_or("common.save", "Save"))
-                            .on_click(move |_ev, _w, cx| {
-                                let name = name_for_save.read(cx).value().to_string();
-                                let loc = loc_for_save.read(cx).clone();
-                                let folder = folder_for_save.read(cx).clone();
-                                let tpl = tpl_for_save.read(cx).value().trim().to_string();
-                                app.update(cx, |this, cx| {
-                                    this.save_document_as_preset(name, cx);
-                                    let pid = this.document_preset_applied_id.clone();
-                                    if pid != "standard" && loc != "standard" {
-                                        this.settings_state.update(cx, |s, cx| {
-                                            s.presets_store.set_save_location(&pid, &loc);
-                                            if loc == "fixedFolder" {
-                                                s.presets_store.set_save_folder(&pid, folder);
-                                            }
-                                            if !tpl.is_empty() {
-                                                s.presets_store
-                                                    .set_file_name_template(&pid, Some(tpl));
-                                            }
-                                            s.persist_presets();
-                                            cx.notify();
-                                        });
-                                    }
-                                });
-                            }),
-                    ),
-            )
-            .into_any_element()
-    }
-
     fn render_document_info_modal(
         &self,
         media: &ProbedMedia,
         tokens: &ThemeTokens,
         app: Entity<CompressoApp>,
-        _window: &mut Window,
-        cx: &mut Context<Self>,
+        window: &mut Window,
+        _cx: &mut Context<Self>,
     ) -> AnyElement {
-        let fg = tokens.foreground();
-        let muted = tokens.muted_foreground();
-        let primary = tokens.primary();
-        let tab = self.document_info_tab.to_string();
-        let info = media.document_info.as_ref();
-        let info_row = |label: &str, value: String| {
-            div()
-                .w_full()
-                .flex()
-                .flex_row()
-                .items_baseline()
-                .justify_between()
-                .gap(px(12.0))
-                .child(
-                    div()
-                        .text_size(px(13.0))
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(muted)
-                        .child(format!("{label}:")),
-                )
-                .child(
-                    div()
-                        .text_size(px(12.5))
-                        .text_color(fg)
-                        .max_w(px(340.0))
-                        .overflow_hidden()
-                        .child(if value.is_empty() {
-                            t_or("mediaInfo.notAvailable", "N/A").to_string()
-                        } else {
-                            value
-                        }),
-                )
-        };
-        let body: AnyElement = if tab == "metadata" {
-            if self.document_metadata_loading {
+        use super::media_info::{field, row};
+        let tab = self.document_info_tab.as_ref();
+        let body = if tab == "metadata" {
+            let entries = self.document_metadata.as_ref().filter(|m| !m.is_empty());
+            if self.document_metadata_loading || entries.is_none() {
                 div()
                     .w_full()
-                    .py(px(36.0))
+                    .py(px(64.))
                     .flex()
                     .justify_center()
-                    .child(HeroSpinner::new("doc-info-spinner").size_px(20.0))
+                    .text_size(px(13.))
+                    .text_color(tokens.muted_foreground())
+                    .child(if self.document_metadata_loading {
+                        HeroSpinner::new("doc-info-spinner").size_px(20.).into_any_element()
+                    } else {
+                        div().child(t_or("mediaInfo.notAvailable", "N/A")).into_any_element()
+                    })
                     .into_any_element()
             } else {
-                let entries: Vec<(String, String)> = self
-                    .document_metadata
-                    .clone()
-                    .unwrap_or_default()
-                    .into_iter()
-                    .collect();
-                if entries.is_empty() {
-                    div()
-                        .w_full()
-                        .py(px(24.0))
-                        .text_size(px(13.0))
-                        .text_color(muted)
-                        .child(t_or("mediaInfo.notAvailable", "N/A"))
-                        .into_any_element()
-                } else {
-                    let mut col = div().w_full().flex().flex_col().gap(px(12.0));
-                    for (key, value) in entries {
-                        let label = key
-                            .split(|c| c == '_' || c == '-')
-                            .filter(|w| !w.is_empty())
-                            .map(|w| {
-                                let mut cs = w.chars();
-                                match cs.next() {
-                                    Some(first) => {
-                                        first.to_uppercase().collect::<String>() + cs.as_str()
-                                    }
-                                    None => String::new(),
-                                }
-                            })
-                            .collect::<Vec<_>>()
-                            .join(" ");
-                        col = col.child(info_row(&label, value));
+                let mut col = div().w_full().flex().flex_col().gap(px(13.));
+                for (i, (key, value)) in entries.into_iter().flatten().enumerate() {
+                    if i > 0 {
+                        col = col.child(Divider::horizontal());
                     }
-                    col.into_any_element()
+                    let label = super::media_info::start_case(key);
+                    col = col.child(row(tokens, &label, value.clone()));
                 }
+                col.into_any_element()
             }
         } else {
-            let mut rows: Vec<AnyElement> = Vec::new();
-            let push = |rows: &mut Vec<AnyElement>, label: &str, value: String| {
-                if !value.is_empty() {
-                    rows.push(info_row(label, value).into_any_element());
-                    rows.push(Divider::horizontal().into_any_element());
-                }
-            };
-            push(
-                &mut rows,
-                t_or("mediaInfo.fullPath", "Full Path"),
-                media.path.to_string_lossy().to_string(),
-            );
-            push(
-                &mut rows,
-                t_or("mediaInfo.fileName", "File Name"),
-                media.file_name.clone(),
-            );
-            push(
-                &mut rows,
-                t_or("mediaInfo.format", "Format"),
-                media.extension.to_ascii_uppercase(),
-            );
+            let mut col = div().w_full().flex().flex_col().gap(px(16.))
+                .child(field(tokens, t_or("mediaInfo.fileName", "File Name"), media.file_name.clone()))
+                .child(field(tokens, t_or("mediaInfo.fullPath", "Full Path"), media.path.to_string_lossy().into_owned()));
             if !media.mime_type.is_empty() {
-                push(
-                    &mut rows,
-                    t_or("mediaInfo.mimeType", "MIME Type"),
-                    media.mime_type.clone(),
-                );
+                col = col.child(field(tokens, t_or("mediaInfo.mimeType", "MIME Type"), media.mime_type.clone()));
             }
-            push(
-                &mut rows,
-                t_or("mediaInfo.size", "Size"),
-                format_bytes(media.size_bytes),
-            );
-            if let Some(info) = info {
-                let page_size = if info.width_pt > 0.0 && info.height_pt > 0.0 {
-                    format!(
-                        "{} × {} pt",
-                        info.width_pt.round() as i64,
-                        info.height_pt.round() as i64
-                    )
-                } else {
-                    String::new()
-                };
-                let mut stats = div()
-                    .w_full()
-                    .grid()
-                    .grid_cols(2)
-                    .gap(px(12.0));
-                stats = stats
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(2.0))
-                            .child(
-                                div()
-                                    .text_size(px(11.0))
-                                    .text_color(muted)
-                                    .child(t_or("documentInfo.pages", "Pages")),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(13.0))
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_color(fg)
-                                    .child(info.page_count.to_string()),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(2.0))
-                            .child(
-                                div()
-                                    .text_size(px(11.0))
-                                    .text_color(muted)
-                                    .child(t_or("documentInfo.pageSize", "Page Size")),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(13.0))
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_color(fg)
-                                    .child(page_size),
-                            ),
-                    );
+            let mut stats = vec![
+                (t_or("mediaInfo.format", "Format"), media.extension.to_ascii_uppercase()),
+                (t_or("mediaInfo.size", "Size"), format_bytes(media.size_bytes)),
+            ];
+            if let Some(info) = &media.document_info {
+                stats.push((t_or("documentInfo.pages", "Pages"), info.page_count.to_string()));
                 if info.image_count > 0 {
-                    stats = stats.child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(2.0))
-                            .child(
-                                div()
-                                    .text_size(px(11.0))
-                                    .text_color(muted)
-                                    .child(t_or(
-                                        "documentInfo.embeddedImages",
-                                        "Embedded Images",
-                                    )),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(13.0))
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_color(fg)
-                                    .child(info.image_count.to_string()),
-                            ),
-                    );
+                    stats.push((t_or("documentInfo.embeddedImages", "Embedded Images"), info.image_count.to_string()));
                 }
                 if media.extension.eq_ignore_ascii_case("pdf") {
-                    stats = stats.child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(2.0))
-                            .child(
-                                div()
-                                    .text_size(px(11.0))
-                                    .text_color(muted)
-                                    .child(t_or("documentInfo.pdfVersion", "PDF Version")),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(13.0))
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_color(fg)
-                                    .child(if info.pdf_version.is_empty() {
-                                        t_or("mediaInfo.notAvailable", "N/A").to_string()
-                                    } else {
-                                        format!("PDF {}", info.pdf_version)
-                                    }),
-                            ),
-                    );
+                    if info.width_pt > 0. && info.height_pt > 0. {
+                        stats.push((t_or("documentInfo.pageSize", "Page Size"),
+                            format!("{:.0} × {:.0} pt", info.width_pt, info.height_pt)));
+                    }
+                    stats.push((t_or("documentInfo.pdfVersion", "PDF Version"),
+                        if info.pdf_version.is_empty() {
+                            t_or("mediaInfo.notAvailable", "N/A").to_string()
+                        } else {
+                            format!("PDF {}", info.pdf_version)
+                        }));
                 }
-                rows.push(stats.into_any_element());
             }
-            div()
-                .w_full()
-                .flex()
-                .flex_col()
-                .gap(px(10.0))
-                .children(rows)
+            let cols = if f32::from(window.viewport_size().width) < 700. {
+                2
+            } else if stats.len() > 4 {
+                3
+            } else {
+                stats.len() as u16
+            };
+            col.child(Divider::horizontal())
+                .child(div().w_full().grid().grid_cols(cols).gap(px(16.))
+                    .children(stats.into_iter().map(|(label, value)| field(tokens, label, value))))
                 .into_any_element()
         };
         let app_tabs = app.clone();
@@ -4860,35 +4447,75 @@ impl CompressoApp {
                 cx.notify();
             });
         });
-        let a_close = app;
-        Modal::new("doc-full-info-modal", self.show_full_info)
-            .max_width(560.0)
-            .motion(ModalMotion::ZoomIn)
-            .on_close(move |_w, cx| {
-                a_close.update(cx, |this, cx| {
-                    this.show_full_info = false;
-                    cx.notify();
-                });
+        self.media_info_modal("doc-full-info-modal", tab, tabs, body, app, window)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pdf_page_save_retries_only_missing_files_and_preserves_collisions() {
+        let dir = std::env::temp_dir().join(format!("compresso-pages-{}", nanoid::nanoid!()));
+        std::fs::create_dir(&dir).unwrap();
+        let first = dir.join("temp1.pdf");
+        let second = dir.join("temp2.pdf");
+        std::fs::write(&first, b"first").unwrap();
+        let collision = dir.join("report_page_1.pdf");
+        std::fs::write(&collision, b"keep").unwrap();
+        let pages = [first.clone(), second.clone()]
+            .into_iter()
+            .enumerate()
+            .map(|(i, path)| DocumentPageOutputUi {
+                index: i as u32 + 1,
+                original_page: i as u32 + 1,
+                path,
+                file_name: format!("report_page_{}.pdf", i + 1),
+                extension: "pdf".into(),
+                size_bytes: 5,
+                saved_path: None,
+                thumbnail_path: None,
+                is_saving: false,
             })
-            .child(
-                div()
-                    .w_full()
-                    .px(px(6.0))
-                    .py(px(4.0))
-                    .flex()
-                    .flex_col()
-                    .child(div().w_full().flex().justify_center().child(tabs))
-                    .child(
-                        ModalBody::new().child(
-                            div()
-                                .id("doc-info-scroll")
-                                .w_full()
-                                .max_h(px(420.0))
-                                .overflow_y_scroll()
-                                .child(body),
-                        ),
-                    ),
-            )
-            .into_any_element()
+            .collect();
+        let mut out = CompressionOutput {
+            temp_path: first,
+            output_size_bytes: 11,
+            extension: "pdf".into(),
+            saved_path: None,
+            clips: vec![],
+            page_outputs: pages,
+            target_size_not_reached: false,
+            output_options: vec![],
+            target_size_bytes: None,
+            preview_option: None,
+        };
+        let (saved, failed, path, _) =
+            save_document_pages_to_dir(&mut out, &dir, "{name}", "Standard");
+        assert_eq!((saved, failed), (1, 1));
+        assert!(out.saved_path.is_none() && CompressoApp::compression_output_unsaved(&out));
+        assert_eq!(std::fs::read(&collision).unwrap(), b"keep");
+        assert_eq!(std::fs::read(path.as_ref().unwrap()).unwrap(), b"first");
+        std::fs::write(&second, b"second").unwrap();
+        let (saved, failed, _, _) =
+            save_document_pages_to_dir(&mut out, &dir, "{name}", "Standard");
+        assert_eq!((saved, failed), (1, 0));
+        assert_eq!(out.saved_path, path);
+        assert!(!CompressoApp::compression_output_unsaved(&out));
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 3);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn incomplete_pdf_merge_never_returns_a_partial_document() {
+        let result = merge_pdf_outputs(
+            "test",
+            &[PathBuf::from("one.pdf")],
+            2,
+            &DocumentUiConfig::default(),
+            &AtomicBool::new(false),
+        );
+        assert!(result.is_err());
     }
 }

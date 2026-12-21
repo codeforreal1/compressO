@@ -221,8 +221,8 @@ impl SettingsDialog {
                 "col-login-tray",
                 st.open_at_login,
                 settings_row(
-                    "Open in the menu bar only",
-                    "Do not show the main window when opened at login. Media can still be compressed from the menu bar.",
+                    t_or("settings.general.startup.openInTrayOnly.title_macos", "Open in the menu bar only"),
+                    t_or("settings.general.startup.openInTrayOnly.description_macos", "Do not show the main window when opened at login. Media can still be compressed from the menu bar."),
                     true,
                     tokens,
                     Switch::new("set-gen-login-tray")
@@ -380,12 +380,12 @@ impl SettingsDialog {
                 appearance_rows,
             ))
             .child(settings_section(
-                "Menu bar",
+                t_or("settings.general.tray.title_macos", "Menu bar"),
                 None,
                 tokens,
                 vec![settings_row(
-                    "Show menu bar icon",
-                    "Show the CompressO icon, the compression progress and the drop zone in the menu bar.",
+                    t_or("settings.general.tray.showIcon.title_macos", "Show menu bar icon"),
+                    t_or("settings.general.tray.showIcon.description_macos", "Show the CompressO icon, the compression progress and the drop zone in the menu bar."),
                     false,
                     tokens,
                     Switch::new("set-gen-tray")

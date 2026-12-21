@@ -31,6 +31,7 @@ pub struct TextInput {
     label: Option<SharedString>,
     start_content: Option<AnyElement>,
     end_content: Option<AnyElement>,
+    padding_x: f32,
     clearable: bool,
     disabled: bool,
     error_message: Option<SharedString>,
@@ -46,11 +47,17 @@ impl TextInput {
             label: None,
             start_content: None,
             end_content: None,
+            padding_x: 10.,
             clearable: false,
             disabled: false,
             error_message: None,
             description: None,
         }
+    }
+
+    pub fn padding_x(mut self, padding: f32) -> Self {
+        self.padding_x = padding;
+        self
     }
 
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
@@ -122,7 +129,7 @@ impl RenderOnce for TextInput {
             .id(self.id.clone())
             .w_full()
             .h(px(32.0))
-            .px(px(10.0))
+            .px(px(self.padding_x))
             .rounded(px(8.0))
             .border_1()
             .border_color(wrapper_border)

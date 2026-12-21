@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use serde_json::{json, Value};
+use serde_json::Value;
 use crate::core::host::AppHandle;
 
 use crate::core::settings::DomainSettings;
@@ -72,58 +72,8 @@ pub fn sync_cli_settings(app_handle: AppHandle, settings: Value) {
 /// `cli-settings.json` so offline reads and headless CLI/MCP runs stay synchronized even with no
 /// WebView open.
 pub fn patch_from_domain_settings(app_handle: &AppHandle, domain: &DomainSettings) {
-    let watched: Vec<Value> = domain
-        .watched_folders
-        .iter()
-        .map(|folder| {
-            let pids = folder.preset_ids.as_ref();
-            json!({
-                "id": folder.id,
-                "path": folder.path,
-                "isEnabled": folder.is_enabled,
-                "presetIds": {
-                    "video": pids.and_then(|p| p.video.as_deref()).unwrap_or("default"),
-                    "image": pids.and_then(|p| p.image.as_deref()).unwrap_or("default"),
-                    "audio": pids.and_then(|p| p.audio.as_deref()).unwrap_or("default"),
-                    "document": pids.and_then(|p| p.document.as_deref()).unwrap_or("default"),
-                }
-            })
-        })
-        .collect();
-
-    let updated_text = {
-        let Ok(mut stored) = SETTINGS.lock() else {
-            return;
-        };
-        let Some(current) = stored.as_mut() else {
-            return;
-        };
-        let Some(root) = current.as_object_mut() else {
-            return;
-        };
-        root.insert(
-            String::from("output"),
-            json!({
-                "skipLargerOutputs": !domain.save_larger_outputs,
-                "preserveFolderStructure": domain.preserve_folder_structure,
-                "replaceOriginalFiles": domain.replace_original_files,
-                "useHardwareAcceleration": domain.use_hardware_acceleration,
-                "reachTargetSizesWithoutAcceleration": domain.retry_target_size_on_cpu,
-            }),
-        );
-        root.insert(String::from("watchedFolders"), Value::Array(watched));
-        root.insert(
-            String::from("showMenuBarIcon"),
-            Value::Bool(domain.show_menu_bar_icon),
-        );
-        serde_json::to_string_pretty(current).ok()
-    };
-
-    if let (Some(text), Some(path)) = (updated_text, store_path(app_handle)) {
-        if let Err(err) = write_atomically(&path, &text) {
-            log::error!("[cli] Could not mirror domain settings to cli-settings.json: {}", err);
-        }
-    }
+    let presets = crate::core::presets::get(app_handle);
+    crate::core::contract::sync_cli_settings_from_core(app_handle, &presets, domain);
 }
 
 /// Written next to the file & renamed over it, so the command line never reads half a file

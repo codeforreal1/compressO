@@ -468,7 +468,9 @@
     "decrease": "줄이기",
     "increase": "늘리기",
     "back": "뒤로",
-    "chooseFolder": "폴더 선택"
+    "chooseFolder": "폴더 선택",
+    "openInViewer": "뷰어에서 열기",
+    "loading": "불러오는 중…"
   },
   "presets": {
     "standard": "표준",
@@ -520,7 +522,9 @@
       "template": "File name"
     },
     "newFromContract": "계약에서 새로 만들기",
-    "duplicateName": "A preset with this name already exists."
+    "duplicateName": "A preset with this name already exists.",
+    "updatePreset": "프리셋 업데이트",
+    "deleted": "프리셋이 삭제되었습니다"
   },
   "dropZone": {
     "unsupportedType": "지원되지 않는 파일 형식입니다.",
@@ -919,6 +923,7 @@
     "someAnimatedWebp": "지원되지 않는 일부 애니메이션 WebP 이미지는 추가되지 않았습니다.",
     "selectTitle": "압축할 이미지, 비디오 또는 오디오를 선택하십시오.",
     "selectFailed": "미디어를 선택할 수 없습니다.",
+    "encryptedOffice": "암호화되었거나 암호로 보호된 Office 파일은 압축할 수 없습니다.",
     "invalidFiles": "유효하지 않은 파일 또는 폴더",
     "accessDenied_other": "CompressO에 파일 {{count}}개를 열 권한이 없습니다. 시스템 설정에서 해당 폴더에 대한 접근을 허용한 다음 다시 추가하십시오.",
     "openSettings": "설정 열기",
@@ -957,7 +962,10 @@
     "failed": "압축 중 문제가 발생했습니다.",
     "process": "처리",
     "reconfigureOriginalReplaced_one": "The original was moved to the Trash because <setting>Replace original files</setting> is on, so it cannot be compressed again.",
-    "reconfigureOriginalReplaced_windows_one": "The original was moved to the Recycle Bin because <setting>Replace original files</setting> is on, so it cannot be compressed again."
+    "reconfigureOriginalReplaced_windows_one": "The original was moved to the Recycle Bin because <setting>Replace original files</setting> is on, so it cannot be compressed again.",
+    "cannotReconfigureReplaced": "원본 파일이 교체되어 설정을 변경할 수 없습니다.",
+    "retryingOnCpu": "CPU로 다시 시도 중({{pass}}차)…",
+    "retryingTargetSize": "목표 크기에 맞추는 중({{pass}}차)…"
   },
   "exit": {
     "title": "나가기",
@@ -1161,7 +1169,8 @@
     "choose": "{{size}} 출력 보기",
     "withinTarget": "목표 이내",
     "overTarget": "목표 초과",
-    "replace": "저장된 파일 바꾸기"
+    "replace": "저장된 파일 바꾸기",
+    "replaced": "저장된 파일이 교체되었습니다."
   },
   "dynamicRange": {
     "boost": "HDR 부스트",
@@ -1245,6 +1254,7 @@
     },
     "grayscale": {
       "label": "Grayscale images",
+      "pagesLabel": "페이지를 회색조로 변환",
       "hint": "포함된 컬러 이미지를 흑백으로 변환하여 파일 크기를 줄입니다 (스캔본과 문서에 적합)."
     },
     "stripExtras": {
@@ -1279,6 +1289,7 @@
       "resetAll": "모두 초기화",
       "rangePlaceholder": "예: 1-5, 8, 12-20",
       "rangeHint": "페이지 번호나 범위를 쉼표로 구분해 입력하세요 (예: 1-5, 8, 12-20). Enter를 눌러 적용합니다.",
+      "orderedRangeHint": "페이지 번호나 범위를 쉼표로 구분해 입력하세요 (예: 1-5, 8, 20-12). Enter를 눌러 적용합니다.",
       "splitPages": "개별 PDF로 분할",
       "splitDisabledByMerge": "PDF 병합이 켜져 있어 이 PDF는 통째로 병합됩니다. 분할은 꺼져 있습니다.",
       "modified": "Page selection modified"
@@ -1294,6 +1305,10 @@
     "pdfVersion": "PDF 버전",
     "pageCount_one": "{{count}} 페이지",
     "pageCount_other": "{{count}} 페이지"
+  },
+  "officePreview": {
+    "hint": "Office 미리보기는 베타 버전입니다. 일부 내용이나 서식이 원본과 다르게 보일 수 있습니다.",
+    "unavailable": "미리보기를 사용할 수 없습니다"
   },
   "pdfViewer": {
     "previousPage": "이전 페이지",
@@ -1362,5 +1377,11 @@
     "descriptionBatch": "이 배치의 {{count}}개 이미지가 200 MP를 초과합니다(최대: {{dims}}, {{mp}}). 압축 시 매우 많은 메모리를 사용하여 기기가 느려지거나 멈출 수 있습니다.",
     "allowAlways": "매우 큰 이미지 허용(다시 묻지 않음)",
     "continue": "계속 진행"
+  },
+  "menu": {
+    "addMedia": "미디어 추가…",
+    "saveOutput": "결과 저장…",
+    "fileBug": "버그 신고",
+    "requestFeature": "기능 요청"
   }
 }

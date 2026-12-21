@@ -468,7 +468,9 @@
     "decrease": "減少",
     "increase": "增加",
     "back": "返回",
-    "chooseFolder": "選擇資料夾"
+    "chooseFolder": "選擇資料夾",
+    "openInViewer": "在檢視器中開啟",
+    "loading": "載入中…"
   },
   "presets": {
     "standard": "標準",
@@ -520,7 +522,9 @@
       "template": "File name"
     },
     "newFromContract": "從合約新增",
-    "duplicateName": "A preset with this name already exists."
+    "duplicateName": "A preset with this name already exists.",
+    "updatePreset": "更新預設集",
+    "deleted": "已刪除預設集"
   },
   "dropZone": {
     "unsupportedType": "不支援此檔案類型。",
@@ -919,6 +923,7 @@
     "someAnimatedWebp": "部分動態 WebP 影像因不支援而未被加入。",
     "selectTitle": "選擇要壓縮的影像、影片或音訊。",
     "selectFailed": "無法選擇媒體。",
+    "encryptedOffice": "無法壓縮已加密或受密碼保護的 Office 檔案。",
     "invalidFiles": "無效的檔案或資料夾",
     "accessDenied_other": "CompressO 無權開啟 {{count}} 個檔案。請在系統設定中允許取用其所在資料夾，然後重新加入。",
     "openSettings": "開啟設定",
@@ -957,7 +962,10 @@
     "failed": "壓縮過程中發生錯誤。",
     "process": "處理",
     "reconfigureOriginalReplaced_one": "The original was moved to the Trash because <setting>Replace original files</setting> is on, so it cannot be compressed again.",
-    "reconfigureOriginalReplaced_windows_one": "The original was moved to the Recycle Bin because <setting>Replace original files</setting> is on, so it cannot be compressed again."
+    "reconfigureOriginalReplaced_windows_one": "The original was moved to the Recycle Bin because <setting>Replace original files</setting> is on, so it cannot be compressed again.",
+    "cannotReconfigureReplaced": "原始檔案已被取代，無法再變更設定。",
+    "retryingOnCpu": "正在使用 CPU 重試（第 {{pass}} 次）…",
+    "retryingTargetSize": "正在調整至目標大小（第 {{pass}} 次）…"
   },
   "exit": {
     "title": "結束",
@@ -1161,7 +1169,8 @@
     "choose": "顯示 {{size}} 的輸出",
     "withinTarget": "在目標以內",
     "overTarget": "超出目標",
-    "replace": "取代已儲存的檔案"
+    "replace": "取代已儲存的檔案",
+    "replaced": "已取代儲存的檔案。"
   },
   "dynamicRange": {
     "boost": "HDR 增強",
@@ -1245,6 +1254,7 @@
     },
     "grayscale": {
       "label": "Grayscale images",
+      "pagesLabel": "將頁面轉換為灰階",
       "hint": "將嵌入的彩色影像轉換為灰階，以縮小檔案大小（適合掃描件和文件）。"
     },
     "stripExtras": {
@@ -1279,6 +1289,7 @@
       "resetAll": "全部重設",
       "rangePlaceholder": "例如 1-5, 8, 12-20",
       "rangeHint": "輸入以逗號分隔的頁碼或範圍（例如 1-5, 8, 12-20）。按 Enter 套用。",
+      "orderedRangeHint": "輸入以逗號分隔的頁碼或範圍（例如 1-5, 8, 20-12）。按 Enter 套用。",
       "splitPages": "拆分為單獨的 PDF",
       "splitDisabledByMerge": "已開啟合併 PDF，因此此 PDF 將整體合併。分割已關閉。",
       "modified": "Page selection modified"
@@ -1294,6 +1305,10 @@
     "pdfVersion": "PDF 版本",
     "pageCount_one": "{{count}} 頁",
     "pageCount_other": "{{count}} 頁"
+  },
+  "officePreview": {
+    "hint": "Office 檔案預覽功能目前處於測試階段。部分內容或格式可能與原始檔案不同。",
+    "unavailable": "無法預覽"
   },
   "pdfViewer": {
     "previousPage": "上一頁",
@@ -1362,5 +1377,11 @@
     "descriptionBatch": "此批次中有 {{count}} 張圖片超過 200 MP（最大：{{dims}}，{{mp}}）。壓縮它們可能會佔用大量記憶體，導致裝置變慢或當機。",
     "allowAlways": "允許超大圖片（不再詢問）",
     "continue": "仍然繼續"
+  },
+  "menu": {
+    "addMedia": "加入媒體…",
+    "saveOutput": "儲存輸出…",
+    "fileBug": "回報錯誤",
+    "requestFeature": "提出功能需求"
   }
 }

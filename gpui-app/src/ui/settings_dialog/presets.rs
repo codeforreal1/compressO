@@ -2,7 +2,7 @@ use gpui_kit::component::input::TextareaState;
 use gpui_kit::{AppContext, ClipboardItem};
 
 use crate::core::contract::spec::{
-    default_audio_contract, default_image_contract, default_video_contract,
+    default_audio_contract, default_document_contract, default_image_contract, default_video_contract,
 };
 use crate::core::contract::translate::{contract_to_preset, preset_to_contract, standard_preset};
 use crate::core::contract::validate::{validate_and_normalize_contract, ValidationMode};
@@ -16,6 +16,7 @@ use super::*;
 fn starter_contract_json(media_type: &str) -> String {
     let mut base = match media_type {
         "image" => default_image_contract(),
+        "document" => default_document_contract(),
         "audio" => default_audio_contract(),
         _ => default_video_contract(),
     };
@@ -186,9 +187,10 @@ impl SettingsDialog {
                 Tabs::new(
                     "set-preset-tabs",
                     vec![
-                        TabItem::new("video", "Video"),
-                        TabItem::new("image", "Image"),
-                        TabItem::new("audio", "Audio"),
+                        TabItem::new("video", t_or("outputSettings.tabs.video", "Video")),
+                        TabItem::new("image", t_or("outputSettings.tabs.image", "Image")),
+                        TabItem::new("audio", t_or("outputSettings.tabs.audio", "Audio")),
+                        TabItem::new("document", t_or("outputSettings.tabs.document", "Document")),
                     ],
                 )
                 .selected_key(st.presets_tab.clone())
@@ -263,6 +265,9 @@ impl SettingsDialog {
                 muted,
             ));
 
+        let hint = t_or("settings.presets.standardOutput", "<setting>Output</setting>");
+        let (before, marked) = hint.split_once("<setting>").unwrap_or(("", hint));
+        let (label, after) = marked.split_once("</setting>").unwrap_or((marked, ""));
         let std_row = div()
             .w_full()
             .py(px(10.0))
@@ -287,7 +292,11 @@ impl SettingsDialog {
                 div()
                     .text_size(px(12.0))
                     .text_color(muted)
-                    .child("Same format as input · Quality 50% · Metadata removed"),
+                    .child(format!("{} · {} · {}",
+                        t_or("common.sameFormatAsInput", "Same format as input"),
+                        t_fmt("presets.summary.quality", "Quality {{value}}%", &[("value", "50")]),
+                        t_or("presets.summary.metadataRemoved", "Metadata removed"),
+                    )),
             )
             .child(
                 div()
@@ -297,9 +306,9 @@ impl SettingsDialog {
                     .gap(px(4.0))
                     .text_size(px(12.0))
                     .text_color(muted)
-                    .child("Its save location and file naming are set in")
+                    .child(before.trim())
                     .child(
-                        SettingLink::new("set-preset-go-out", "Output.").on_click(move |_w, cx| {
+                        SettingLink::new("set-preset-go-out", label).on_click(move |_w, cx| {
                             s_go_out.update(cx, |s, cx| {
                                 s.page = SettingsPageId::Output;
                                 s.flash_title = Some(
@@ -310,7 +319,8 @@ impl SettingsDialog {
                                 cx.notify();
                             });
                         }),
-                    ),
+                    )
+                    .child(after.trim()),
             );
 
         let matching: Vec<_> = st
@@ -338,7 +348,7 @@ impl SettingsDialog {
             let input_key = ElementId::Name(format!("settings-preset-name-{pid}").into());
             let name_input = window.use_keyed_state(input_key, cx, |window, cx| {
                 InputState::new(window, cx)
-                    .placeholder("Preset name")
+                    .placeholder(t_or("settings.presets.name", "Preset name"))
                     .default_value(initial_name)
             });
 

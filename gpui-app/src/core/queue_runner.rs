@@ -17,7 +17,7 @@ use tokio::sync::Mutex as AsyncMutex;
 use crate::core::contract::{spec, translate};
 use crate::core::domain::{
     AudioChannelConfig, AudioConfig, BatchMediaCompressionProgress, CustomEvents,
-    DocumentCompressionConfig, DocumentMetadataConfig, DocumentPageOutput, DocumentTargetSize,
+    DocumentCompressionConfig, DocumentMetadataConfig, DocumentPageOutput,
     ImageCompressionConfig, ImageTargetSize,
     MediaCompressionProgress, MediaCompressionResult, MediaItemConfig, MediaMetadataConfig,
     MediaTransformHistory, MonoSource, SubtitleConfig, SubtitlesConfig, SvgConfig, TargetSize,
@@ -1753,7 +1753,7 @@ async fn prepare_document_item(
         })
         .unwrap_or_else(|| String::from("-"));
 
-    // A format asked for by the CLI or by a one-shot contract: Office files keep their own
+    // Validate explicit Office format requests.
     let contract_format = contract
         .as_ref()
         .and_then(|c| c["settings"]["format"].as_str())
@@ -1765,78 +1765,37 @@ async fn prepare_document_item(
     }
 
     let document_output = crate::core::document::document_output_extension(source_ext, &convert_to_ext);
-
-    // Page changes (`modify`) are for one PDF: selection, order, rotation and splitting
-    let modify = contract
-        .as_ref()
-        .and_then(|c| c["settings"]["modify"].as_object())
-        .filter(|modify| !modify.is_empty());
-    if modify.is_some() && source_ext != "pdf" {
-        return Err(String::from("Page changes (modify) apply to a PDF only."));
+    let mut history_contract =
+        effective_queue_contract(contract.as_ref(), preset.as_ref(), "document", cli_ext);
+    if crate::core::ooxml::is_ooxml_extension(source_ext) {
+        history_contract["settings"]["format"] = if document_output == "pdf" || crate::core::contract::spec::is_document_image_format(&document_output) {
+            Value::String(document_output.clone())
+        } else {
+            Value::Null
+        };
     }
-    let selected_pages = modify
-        .and_then(|m| m.get("pages"))
-        .and_then(|v| v.as_array())
-        .map(|list| {
-            list.iter()
-                .filter_map(|v| v.as_u64())
-                .map(|n| n as u32)
-                .collect::<Vec<u32>>()
-        })
-        .filter(|pages| !pages.is_empty());
-    let page_rotations = modify
-        .and_then(|m| m.get("rotate"))
-        .and_then(|v| v.as_object())
-        .map(|map| {
-            map.iter()
-                .filter_map(|(key, value)| {
-                    Some((key.parse::<u32>().ok()?, value.as_i64()? as i32))
-                })
-                .collect::<std::collections::HashMap<u32, i32>>()
-        })
-        .filter(|rotations| !rotations.is_empty());
-    let split_pages = modify
-        .and_then(|m| m.get("split"))
-        .and_then(|v| v.as_bool())
-        .filter(|split| *split);
 
-    let is_lossless = psettings
-        .and_then(|s| s.get("isLossless"))
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false);
-    let quality = psettings
-        .and_then(|s| s.get("quality"))
-        .and_then(|v| v.as_u64())
-        .unwrap_or(50) as u8;
-    let image_dpi = match psettings.and_then(|s| s.get("imageDpi")) {
-        Some(v) => v.as_u64().map(|n| n as u32),
-        None => Some(150),
-    };
-    let strip_metadata = psettings
-        .and_then(|s| s.get("shouldStripMetadata"))
-        .and_then(|v| v.as_bool())
-        .unwrap_or(true);
-    let should_use_target_size = psettings
-        .and_then(|s| s.get("shouldUseTargetSize"))
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false);
-    let target_size = if should_use_target_size && !is_lossless {
-        let kb = psettings
-            .and_then(|s| s.get("targetSizeInKB"))
-            .and_then(|v| v.as_f64())
-            .unwrap_or(1000.0);
-        Some(DocumentTargetSize {
-            size_in_bytes: (kb * 1000.0).round() as u64,
-        })
-    } else {
-        None
-    };
-    // A target size is one output's size; split + target is refused by the app
-    if split_pages.is_some() && target_size.is_some() {
-        return Err(String::from(
-            "Target size is not supported when splitting a PDF into separate PDFs. Use quality or lossless compression instead.",
-        ));
+    let edits = &history_contract["settings"]["modify"];
+    let split = edits["split"] == true;
+    if split && document_output != "pdf" {
+        return Err("Splitting requires PDF output.".into());
     }
+    if (edits["pages"].is_array() || edits["rotate"].is_object()) && document_output != "pdf"
+        && !crate::core::contract::spec::is_document_image_format(&document_output)
+    {
+        return Err("Page changes require PDF or image output.".into());
+    }
+    let merge_inputs = item.cli_job.as_ref().map(|j| j.merge_inputs.clone()).unwrap_or_default();
+    let mut original_size = metadata.size;
+    if !merge_inputs.is_empty() {
+        original_size = 0;
+        for path in &merge_inputs {
+            original_size += tokio::fs::metadata(path).await.map_err(|e| e.to_string())?.len();
+        }
+    }
+    let shared = translate::document_config(
+        psettings.unwrap_or(&Value::Null), source_ext, &document_output,
+    );
 
     let (preset_output, preset_name) =
         resolve_output_for_item(&preset, &preset_id, contract.as_ref(), settings, presets);
@@ -1848,39 +1807,22 @@ async fn prepare_document_item(
             document_config: Some(DocumentCompressionConfig {
                 document_id: item.id.clone(),
                 document_path: item.path.clone(),
-                convert_to_extension: document_output,
-                is_lossless: Some(is_lossless),
-                quality,
-                image_dpi,
-                grayscale: psettings
-                    .and_then(|s| s.get("grayscale"))
-                    .and_then(|v| v.as_bool()),
-                strip_metadata: Some(strip_metadata),
-                strip_annotations: psettings
-                    .and_then(|s| s.get("stripAnnotations"))
-                    .and_then(|v| v.as_bool()),
-                strip_bookmarks: psettings
-                    .and_then(|s| s.get("stripBookmarks"))
-                    .and_then(|v| v.as_bool()),
-                strip_thumbnails: psettings
-                    .and_then(|s| s.get("stripThumbnails"))
-                    .and_then(|v| v.as_bool()),
                 metadata: document_metadata_from_contract(contract.as_ref()),
-                selected_pages,
-                page_rotations,
-                split_pages,
-                target_size,
+                selected_pages: serde_json::from_value(edits["pages"].clone()).ok(),
+                page_rotations: serde_json::from_value(edits["rotate"].clone()).ok(),
+                merge_inputs,
+                ..shared
             }),
         },
         original_name: metadata.file_name.clone(),
         source_extension: source_ext.to_string(),
-        original_size: metadata.size,
+        original_size,
         output_duration_ms: 0.0,
         media_type: "document",
         preset_id,
         preset_output,
         preset_name,
-        contract: effective_queue_contract(contract.as_ref(), preset.as_ref(), "document", cli_ext),
+        contract: history_contract,
     })
 }
 
@@ -2490,7 +2432,7 @@ async fn compress_queue_item(app_handle: &AppHandle, item: &DropQueueItem) -> bo
                 original_path: item.path.clone(),
                 original_size: Some(prepared.original_size),
                 output_path: saved_paths_for_history.first().cloned(),
-                output_size: Some(output_meta.size),
+                output_size: Some(output_size),
                 preset_name: history_preset_name,
                 contract: Some(prepared.contract.clone()),
             }],
@@ -2511,6 +2453,7 @@ async fn compress_queue_item(app_handle: &AppHandle, item: &DropQueueItem) -> bo
                     output_size: Some(output_size),
                     clip_count: Some(clips.len()),
                     saved_path: saved_paths.first().cloned(),
+                    saved_paths: (saved_paths.len() > 1).then(|| saved_paths.clone()),
                     replaced_original: Some(replaced_original),
                     output_paths: Some(Vec::new()),
                     ..Default::default()
@@ -2594,6 +2537,65 @@ async fn compress_queue_item(app_handle: &AppHandle, item: &DropQueueItem) -> bo
 mod tests {
     use super::*;
 
+    #[tokio::test]
+    async fn document_preset_is_shared_by_drop_watch_and_command_jobs() {
+        use crate::core::drop_queue::{CliJob, CliPresetIds};
+        use crate::core::settings::{StoredWatchedFolder, WatchedFolderPresetIds};
+        let mut preset = translate::standard_preset("document");
+        preset.id = "pages".into();
+        preset.settings["splitPages"] = Value::Bool(true);
+        preset.settings["convertToExtension"] = Value::String("pdf".into());
+        let presets = PresetsStoreData { presets: vec![preset], ..Default::default() };
+        let settings = DomainSettings {
+            drop_zone_document_preset_id: "pages".into(),
+            watched_folders: vec![StoredWatchedFolder {
+                id: "inbox".into(),
+                path: "/inbox".into(),
+                is_enabled: true,
+                preset_ids: Some(WatchedFolderPresetIds {
+                    document: Some("pages".into()),
+                    ..Default::default()
+                }),
+            }],
+            ..Default::default()
+        };
+        let cli = crate::core::contract::build_cli_settings_json(&presets, &settings);
+        assert_eq!(cli["watchedFolders"][0]["presetIds"]["document"], "pages");
+        let mut item = DropQueueItem {
+            id: "sample".into(), path: String::new(), relative_dir: String::new(),
+            group_id: String::new(), batch_id: String::new(), status: DropQueueItemStatus::Waiting,
+            queue_order: 0, progress: 0.0, original_size: None, output_size: None, saved_path: None,
+            saved_paths: vec![], replaced_original: false, output_paths: vec![], clip_count: 0,
+            message: None, is_access_denied: false, needs_save_location: false, watch_folder_id: None,
+            watch_folder_name: None, cli_job: None, reason: None, error: None,
+        };
+        for source in ["drop", "watch", "command"] {
+            item.watch_folder_id = (source == "watch").then(|| "inbox".into());
+            item.cli_job = (source == "command").then(|| CliJob {
+                preset_ids: CliPresetIds { document: Some("pages".into()), ..Default::default() },
+                ..Default::default()
+            });
+            for ext in INPUT_DOCUMENT_EXTENSIONS {
+                item.path = format!("/inbox/source.{ext}");
+                let metadata = crate::core::domain::FileMetadata {
+                    path: item.path.clone(), file_name: format!("source.{ext}"),
+                    mime_type: String::new(), extension: ext.to_string(), size: 100,
+                };
+                let job = prepare_document_item(&item, &settings, &presets, &metadata, ext, None)
+                    .await.unwrap();
+                assert_eq!(job.contract["settings"]["modify"]["split"], true);
+                let cfg = job.media_config.document_config.unwrap();
+                assert_eq!(cfg.convert_to_extension, "pdf");
+                assert_eq!(cfg.split_pages, Some(true));
+                assert!(cfg.selected_pages.is_none() && cfg.page_rotations.is_none());
+            }
+        }
+        let mut target = translate::standard_preset("document").settings;
+        target["shouldUseTargetSize"] = Value::Bool(true);
+        let cfg = translate::document_config(&target, "pptx", "pdf");
+        assert!(cfg.target_size.is_some() && cfg.image_dpi.is_none());
+    }
+
     #[test]
     fn lane_classification_matches_media_types() {
         assert_eq!(lane_for_path("/tmp/song.mp3"), Lane::Audio);
@@ -2602,7 +2604,9 @@ mod tests {
         assert_eq!(lane_for_path("/tmp/vector.svg"), Lane::Image);
         assert_eq!(lane_for_path("/tmp/clip.mp4"), Lane::Video);
         assert_eq!(lane_for_path("/tmp/recording.M4V"), Lane::Video);
-        assert_eq!(lane_for_path("/tmp/manual.pdf"), Lane::Document);
+        for ext in ["pdf", "DOCX", "pptx", "xlsx"] {
+            assert_eq!(lane_for_path(&format!("/tmp/manual.{ext}")), Lane::Document);
+        }
     }
 
     #[test]

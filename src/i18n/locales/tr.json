@@ -468,7 +468,9 @@
     "decrease": "Azalt",
     "increase": "Artır",
     "back": "Geri",
-    "chooseFolder": "Klasör seç"
+    "chooseFolder": "Klasör seç",
+    "openInViewer": "Görüntüleyicide aç",
+    "loading": "Yükleniyor…"
   },
   "presets": {
     "standard": "Standart",
@@ -520,7 +522,9 @@
       "template": "File name"
     },
     "newFromContract": "Sözleşmeden yeni",
-    "duplicateName": "A preset with this name already exists."
+    "duplicateName": "A preset with this name already exists.",
+    "updatePreset": "Ön ayarı güncelle",
+    "deleted": "Ön ayar silindi"
   },
   "dropZone": {
     "unsupportedType": "Bu dosya türü desteklenmiyor.",
@@ -919,6 +923,7 @@
     "someAnimatedWebp": "Bazı animasyonlu WebP görselleri desteklenmediği için eklenmedi.",
     "selectTitle": "Sıkıştırılacak görüntüleri, videoları veya sesleri seçin.",
     "selectFailed": "Medya seçilemedi.",
+    "encryptedOffice": "Şifrelenmiş veya parola korumalı Office dosyaları sıkıştırılamaz.",
     "invalidFiles": "Geçersiz dosyalar veya klasörler",
     "accessDenied_one": "CompressO’nun bu dosyayı açma izni yok. Sistem ayarlarında klasörüne erişime izin verin ve dosyayı yeniden ekleyin.",
     "accessDenied_other": "CompressO’nun {{count}} dosyayı açma izni yok. Sistem ayarlarında klasörlerine erişime izin verin ve dosyaları yeniden ekleyin.",
@@ -957,7 +962,10 @@
     "pauseFailed": "Sıkıştırma duraklatılamadı.",
     "resumeFailed": "Sıkıştırma sürdürülemedi.",
     "failed": "Sıkıştırma sırasında bir sorun oluştu.",
-    "process": "İşle"
+    "process": "İşle",
+    "cannotReconfigureReplaced": "Orijinal dosyalar değiştirildiği için ayarları artık değiştirilemez.",
+    "retryingOnCpu": "CPU ile yeniden deneniyor ({{pass}}. geçiş)…",
+    "retryingTargetSize": "Hedef boyuta ayarlanıyor ({{pass}}. geçiş)…"
   },
   "exit": {
     "title": "Çık",
@@ -1161,7 +1169,8 @@
     "choose": "{{size}} boyutundaki çıktıyı göster",
     "withinTarget": "Hedefin içinde",
     "overTarget": "Hedefin üzerinde",
-    "replace": "Kaydedilen dosyayı değiştir"
+    "replace": "Kaydedilen dosyayı değiştir",
+    "replaced": "Kaydedilen dosya değiştirildi."
   },
   "dynamicRange": {
     "boost": "HDR güçlendirme",
@@ -1245,6 +1254,7 @@
     },
     "grayscale": {
       "label": "Grayscale images",
+      "pagesLabel": "Gri tonlamalı sayfalar",
       "hint": "Daha küçük dosyalar için gömülü renkli görüntüleri gri tonlamaya dönüştürür (taramalar ve belgeler için idealdir)."
     },
     "stripExtras": {
@@ -1279,6 +1289,7 @@
       "resetAll": "Tümünü sıfırla",
       "rangePlaceholder": "örn. 1-5, 8, 12-20",
       "rangeHint": "Virgülle ayrılmış sayfa numaraları veya aralıkları girin (örn. 1-5, 8, 12-20). Uygulamak için Enter tuşuna basın.",
+      "orderedRangeHint": "Virgülle ayrılmış sayfa numaraları veya aralıkları girin (örn. 1-5, 8, 20-12). Uygulamak için Enter tuşuna basın.",
       "splitPages": "Ayrı PDF’lere Böl",
       "splitDisabledByMerge": "PDF’leri Birleştir açık, bu yüzden bu PDF bir bütün olarak birleştirilir. Bölme kapalı.",
       "modified": "Page selection modified"
@@ -1294,6 +1305,10 @@
     "pdfVersion": "PDF Sürümü",
     "pageCount_one": "{{count}} sayfa",
     "pageCount_other": "{{count}} sayfa"
+  },
+  "officePreview": {
+    "hint": "Office önizlemeleri beta aşamasındadır. Bazı içerikler veya biçimlendirmeler özgün dosyadan farklı görünebilir.",
+    "unavailable": "Önizleme kullanılamıyor"
   },
   "pdfViewer": {
     "previousPage": "Önceki sayfa",
@@ -1362,5 +1377,11 @@
     "descriptionBatch": "Bu gruptaki {{count}} görsel 200 MP sınırını aşıyor (en büyük: {{dims}}, {{mp}}). Sıkıştırmak çok fazla bellek kullanabilir ve cihazınızı yavaşlatabilir veya dondurabilir.",
     "allowAlways": "Çok büyük görsellere izin ver (tekrar sorma)",
     "continue": "Yine de devam et"
+  },
+  "menu": {
+    "addMedia": "Medya Ekle…",
+    "saveOutput": "Çıktıyı Kaydet…",
+    "fileBug": "Hata Bildir",
+    "requestFeature": "Özellik İste"
   }
 }

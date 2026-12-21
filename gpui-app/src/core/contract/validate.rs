@@ -2237,13 +2237,12 @@ fn validate_document_modify(
         }
     }
 
-    // `split` with images is accepted and has no effect: image export is one file per page
-    if has_any && mode == ValidationMode::Preset {
+    if mode == ValidationMode::Preset && (out.contains_key("pages") || out.contains_key("rotate")) {
         add_error(
             errors,
             "/settings/modify",
             "presetDisallowedField",
-            "Page changes (modify) are one-shot only, for one PDF, and cannot be saved in presets.",
+            "Page selection and rotation are one-shot only. Presets can use modify.split.",
             None,
         );
     }
@@ -2281,6 +2280,7 @@ fn validate_document_settings(
             "document",
             "metadata",
             "modify",
+            "merge",
         ],
         "/settings",
         errors,
@@ -2377,7 +2377,7 @@ fn validate_document_settings(
         if let Some(doc_obj) = raw_doc.as_object() {
             reject_unknown_keys(
                 doc_obj,
-                &["imageDpi", "grayscale", "selectedPages"],
+                &["imageDpi"],
                 "/settings/document",
                 errors,
             );
@@ -2393,46 +2393,6 @@ fn validate_document_settings(
                     errors,
                 ) {
                     document["imageDpi"] = valid_dpi;
-                }
-            }
-            if let Some(gray_val) = doc_obj.get("grayscale") {
-                if gray_val.is_null() {
-                    document["grayscale"] = Value::Null;
-                } else if let Some(b) = gray_val.as_bool() {
-                    document["grayscale"] = Value::Bool(b);
-                } else {
-                    add_error(
-                        errors,
-                        "/settings/document/grayscale",
-                        "invalidType",
-                        "grayscale must be a boolean.",
-                        None,
-                    );
-                }
-            }
-            if let Some(pages_val) = doc_obj.get("selectedPages") {
-                if pages_val.is_null() {
-                    document["selectedPages"] = Value::Null;
-                } else if let Some(arr) = pages_val.as_array() {
-                    if arr.iter().all(|v| v.as_u64().is_some_and(|n| n >= 1)) {
-                        document["selectedPages"] = pages_val.clone();
-                    } else {
-                        add_error(
-                            errors,
-                            "/settings/document/selectedPages",
-                            "invalidType",
-                            "selectedPages must be an array of integers >= 1.",
-                            None,
-                        );
-                    }
-                } else {
-                    add_error(
-                        errors,
-                        "/settings/document/selectedPages",
-                        "invalidType",
-                        "selectedPages must be an array of integers >= 1.",
-                        None,
-                    );
                 }
             }
         } else {
@@ -2453,6 +2413,25 @@ fn validate_document_settings(
     let metadata = validate_document_metadata(raw.get("metadata"), mode, errors);
     let modify = validate_document_modify(raw.get("modify"), mode, errors);
 
+    let split = modify["split"] == true;
+    let merge = read_document_flag(raw, "merge", errors);
+    if merge && mode == ValidationMode::Preset {
+        add_error(errors, "/settings/merge", "presetDisallowedField", "Merging requires a one-shot batch.", None);
+    }
+    if merge && modify.as_object().is_some_and(|m| !m.is_empty()) {
+        add_error(errors, "/settings/merge", "invalidValue", "Merge cannot be combined with page changes or splitting.", None);
+    }
+    let format = if split || merge {
+        if !format.is_null() && format != "pdf" {
+            add_error(errors, "/settings/format", "invalidValue", "Splitting and merging require PDF output.", None);
+        }
+        json!("pdf")
+    } else {
+        format
+    };
+    if split && compression["mode"] == "targetSize" {
+        add_error(errors, "/settings/compression/mode", "invalidValue", "Split PDFs require quality or lossless compression.", None);
+    }
     if format.as_str().is_some_and(is_document_image_format)
         && compression["mode"] == json!("targetSize")
     {
@@ -2476,6 +2455,7 @@ fn validate_document_settings(
         "document": document,
         "metadata": metadata,
         "modify": modify,
+        "merge": merge,
     })
 }
 

@@ -4,6 +4,17 @@ This project bundles and uses third-party software.
 
 ---
 
+## tinyoffice
+
+CompressO uses [tinyoffice 0.1.1](https://github.com/OuterSpacee/tinyoffice) for native Office previews and PDF exports.
+Copyright 2026 OuterSpacee. Distributed under the [Apache License 2.0](LICENSES/tinyoffice/LICENSE).
+See the [upstream notice](LICENSES/tinyoffice/NOTICE).
+
+## tempfile
+
+CompressO uses tempfile 3.27.0 for temporary viewer caches.
+Copyright 2015 Steven Allen. Distributed under the [MIT License](LICENSES/tempfile/LICENSE-MIT).
+
 ## FFmpeg
 
 This software includes FFmpeg & FFprobe.

@@ -13,7 +13,7 @@ use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 const CANCELLED_ERROR: &str = "CANCELLED";
-const ENCRYPTED_OFFICE_ERROR: &str =
+pub(crate) const ENCRYPTED_OFFICE_ERROR: &str =
     "Encrypted or password-protected Office files cannot be compressed.";
 const OLE2_MAGIC: [u8; 4] = [0xD0, 0xCF, 0x11, 0xE0];
 
@@ -29,18 +29,20 @@ pub fn is_ooxml_extension(ext: &str) -> bool {
     )
 }
 
-/// The error for saving an Office file as another format; `-` or the file's own format is fine
+/// Validate explicit Office export requests.
 pub fn office_conversion_error(source_ext: &str, requested_ext: &str) -> Option<String> {
     let source = source_ext.trim().trim_start_matches('.').to_ascii_lowercase();
     if !is_ooxml_extension(&source) {
         return None;
     }
     let requested = requested_ext.trim().trim_start_matches('.').to_ascii_lowercase();
-    if requested.is_empty() || requested == "-" || requested == source {
+    if requested.is_empty() || requested == "-" || requested == "pdf" || requested == source
+        || crate::core::contract::spec::is_document_image_format(&requested)
+    {
         return None;
     }
     Some(format!(
-        "Office documents can only be saved as {}, not {}.",
+        "Unsupported Office conversion from {} to {}.",
         source.to_ascii_uppercase(),
         requested.to_ascii_uppercase()
     ))
@@ -251,11 +253,14 @@ pub fn inspect_ooxml(
 }
 
 pub fn get_ooxml_metadata(input_path: &Path) -> Result<BTreeMap<String, String>, String> {
-    let bytes = fs::read(input_path).map_err(|e| format!("Failed to read Office file: {e}"))?;
-    if is_ole2_encrypted(&bytes) {
+    // The info dialog prefetches this tab. Seek directly to core.xml
+    // without allocating a second copy of the entire Office package.
+    let mut file = fs::File::open(input_path).map_err(|e| format!("Failed to read Office file: {e}"))?;
+    let mut header = [0; 4];
+    if file.read_exact(&mut header).is_ok() && is_ole2_encrypted(&header) {
         return Err(ENCRYPTED_OFFICE_ERROR.to_string());
     }
-    let mut archive = ZipArchive::new(Cursor::new(&bytes))
+    let mut archive = ZipArchive::new(file)
         .map_err(|e| format!("Failed to parse Office archive: {e}"))?;
     let mut out = BTreeMap::new();
     if let Ok(mut entry) = archive.by_name("docProps/core.xml") {
@@ -327,6 +332,11 @@ fn optimize_raster_media(
         modified = true;
     }
 
+    // A DPI cap above the actual image dimensions did not require a resize.
+    // Re-encoding an unchanged JPEG here would introduce generational loss.
+    if options.is_lossless && is_jpeg && !modified {
+        return None;
+    }
     let mut encoded = Vec::new();
     if is_jpeg {
         let q = if options.is_lossless {
@@ -731,6 +741,29 @@ mod tests {
     }
 
     #[test]
+    fn office_import_reads_info_without_generating_a_preview() {
+        use crate::core::probe::{collect_media_paths, probe_media, MediaKind};
+        let dir = Fixture::new();
+        let inputs = [dir.path("report.DOCX"), dir.path("deck.pptx"), dir.path("budget.xlsx")];
+        build_synthetic_docx(&inputs[0]);
+        build_synthetic_pptx(&inputs[1]);
+        build_synthetic_xlsx(&inputs[2]);
+        let paths = collect_media_paths(&inputs);
+        assert_eq!(paths.len(), 3);
+        for ((path, rel), count) in paths.into_iter().zip([4, 3, 2]) {
+            let item = probe_media(path, rel).unwrap();
+            assert_eq!(item.kind, MediaKind::Document);
+            assert!(item.thumbnail_path.is_none());
+            assert!(item.width.is_none() && item.height.is_none());
+            assert!(item.mime_type.starts_with("application/vnd.openxmlformats-officedocument."));
+            assert_eq!(item.document_info.unwrap().page_count, count);
+        }
+        let locked = dir.path("locked.docx");
+        fs::write(&locked, OLE2_MAGIC).unwrap();
+        assert_eq!(probe_media(locked, None).unwrap_err(), ENCRYPTED_OFFICE_ERROR);
+    }
+
+    #[test]
     fn ooxml_inspect_and_compress_docx() {
         let dir = Fixture::new();
         let input = dir.path("sample.docx");
@@ -793,6 +826,21 @@ mod tests {
             .encode(&rgb, 1200, 900, ColorType::Rgb8.into())
             .unwrap();
         jpeg
+    }
+
+    #[test]
+    fn lossless_preserves_jpeg_bytes_below_the_dpi_limit() {
+        let jpeg = sample_jpeg();
+        let options = OoxmlOptimizeOptions {
+            quality: 100,
+            image_dpi: Some(150),
+            is_lossless: true,
+            grayscale: false,
+            strip_metadata: true,
+            strip_annotations: false,
+            strip_thumbnails: false,
+        };
+        assert!(optimize_raster_media("word/media/photo.jpg", &jpeg, options).is_none());
     }
 
     fn build_office_package(path: &Path, entries: &[(&str, Vec<u8>)]) {
@@ -1101,17 +1149,16 @@ mod tests {
     }
 
     #[test]
-    fn office_files_cannot_be_saved_as_another_format() {
+    fn office_supports_native_pdf_and_image_outputs() {
         assert_eq!(office_conversion_error("docx", "docx"), None);
         assert_eq!(office_conversion_error("pptx", "-"), None);
         assert_eq!(office_conversion_error("xlsx", ""), None);
         assert_eq!(office_conversion_error("docx", ".DOCX"), None);
 
-        let err = office_conversion_error("docx", "pdf").unwrap();
-        assert_eq!(err, "Office documents can only be saved as DOCX, not PDF.");
-        // A PDF may be saved as images; only Office files keep their own format
+        assert_eq!(office_conversion_error("docx", "pdf"), None);
         assert_eq!(office_conversion_error("pdf", "png"), None);
-        assert!(office_conversion_error("pptx", "png").is_some());
-        assert!(office_conversion_error("xlsx", "pdf").is_some());
+        assert!(office_conversion_error("pptx", "png").is_none());
+        assert!(office_conversion_error("pptx", "docx").is_some());
+        assert!(office_conversion_error("xlsx", ".PDF").is_none());
     }
 }

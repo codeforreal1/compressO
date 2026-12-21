@@ -32,6 +32,7 @@ pub struct Popover {
     trigger: AnyElement,
     content: AnyElement,
     width: f32,
+    above: bool,
 }
 
 impl Popover {
@@ -45,7 +46,13 @@ impl Popover {
             trigger: trigger.into_any_element(),
             content: content.into_any_element(),
             width: 240.0,
+            above: false,
         }
+    }
+
+    pub fn above(mut self) -> Self {
+        self.above = true;
+        self
     }
 
     pub fn width(mut self, px_w: f32) -> Self {
@@ -137,7 +144,12 @@ impl RenderOnce for Popover {
             } else {
                 f32::from(tb.origin.x)
             };
-            let pos = point(px(ideal_x), tb.bottom() + px(6.0));
+            let (anchor, y) = if self.above {
+                (gpui_kit::Anchor::BottomLeft, tb.top() - px(6.0))
+            } else {
+                (gpui_kit::Anchor::TopLeft, tb.bottom() + px(6.0))
+            };
+            let pos = point(px(ideal_x), y);
             let bg = if tokens.dark {
                 rgb(ZINC_900.0, ZINC_900.1, ZINC_900.2)
             } else {
@@ -184,6 +196,7 @@ impl RenderOnce for Popover {
             root = root.child(
                 deferred(
                     anchored()
+                        .anchor(anchor)
                         .position(pos)
                         .snap_to_window_with_margin(px(8.0))
                         .child(panel),

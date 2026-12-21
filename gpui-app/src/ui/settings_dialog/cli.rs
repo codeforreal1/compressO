@@ -288,15 +288,15 @@ impl SettingsDialog {
             .flex()
             .flex_col()
             .child(settings_section(
-                "Terminal",
+                t_or("settings.commandLine.terminal.title", "Terminal"),
                 None,
                 tokens,
                 vec![
-                    settings_row("Terminal command", &cli_description, false, tokens, cli_control),
+                    settings_row(t_or("settings.commandLine.terminal.command.title", "Terminal command"), &cli_description, false, tokens, cli_control),
                     usage_block,
                 ],
             ))
-            .child(settings_section("AI Agents", None, tokens, vec![mcp_block]))
+            .child(settings_section(t_or("settings.commandLine.agents.title", "AI Agents"), None, tokens, vec![mcp_block]))
             .into_any_element()
     }
 

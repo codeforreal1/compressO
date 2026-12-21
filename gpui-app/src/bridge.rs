@@ -168,6 +168,11 @@ pub fn try_forward_to_running_instance(paths: &[String]) -> bool {
         Err(_) => return false,
     };
     let _ = stream.set_write_timeout(Some(std::time::Duration::from_millis(500)));
+    if paths.is_empty() && (crate::sys::cli_server::is_background_launch()
+        || std::env::args().any(|arg| arg == crate::sys::login_item::OPENED_AT_LOGIN_ARG))
+    {
+        return true;
+    }
     let mut payload = String::from("FOCUS\n");
     for p in paths {
         payload.push_str(p);

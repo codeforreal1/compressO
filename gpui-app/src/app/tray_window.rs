@@ -501,38 +501,13 @@ fn close_popover_if_open(state: &TrayControllerState, cx: &mut gpui_kit::App) {
     }
 }
 
-fn focus_main_window(
-    main_window_slot: &Arc<Mutex<Option<AnyWindowHandle>>>,
-    cx: &mut gpui_kit::App,
-) {
-    cx.activate(true);
-    if let Ok(guard) = main_window_slot.lock() {
-        if let Some(handle) = *guard {
-            let _ = handle.update(cx, |_, window, _| {
-                window.activate_window();
-            });
-        }
-    }
-}
-
 fn open_main_and_flush_staged(
     main_window_slot: &Arc<Mutex<Option<AnyWindowHandle>>>,
     main_app_slot: &Arc<Mutex<Option<gpui_kit::Entity<super::CompressoApp>>>>,
     cx: &mut gpui_kit::App,
 ) {
-    focus_main_window(main_window_slot, cx);
-    let staged = take_staged_files();
-    if staged.is_empty() {
-        return;
-    }
-    let paths: Vec<PathBuf> = staged.into_iter().map(PathBuf::from).collect();
-    if let Ok(guard) = main_app_slot.lock() {
-        if let Some(ref app_ent) = *guard {
-            app_ent.update(cx, |app, cx| {
-                app.import_paths(paths, cx);
-            });
-        }
-    }
+    let paths = take_staged_files().into_iter().map(PathBuf::from).collect();
+    super::open_or_focus_main_window(paths, main_window_slot, main_app_slot, cx);
 }
 
 // ---------------------------------------------------------------------------
@@ -563,6 +538,7 @@ fn media_icon_for_path(path: &str) -> CompressoIconName {
         }
         "mp4" | "mov" | "mkv" | "webm" | "avi" | "m4v" | "mts" | "m2ts" | "ts" | "flv"
         | "wmv" | "ogv" | "3gp" => CompressoIconName::Video,
+        ext if crate::core::document::EXTENSIONS.contains(&ext) => CompressoIconName::Document,
         _ => CompressoIconName::Image,
     }
 }
@@ -1344,26 +1320,25 @@ impl TrayPopoverView {
                         .child(name.clone()),
                 );
 
-            if item.cli_job.is_some() || item.watch_folder_name.is_some() {
-                let badge_text = if item.cli_job.is_some() {
-                    t_or("queue.commandLine", "CLI").to_string()
-                } else {
-                    item.watch_folder_name.clone().unwrap_or_default()
-                };
-                title_row = title_row.child(
-                    div()
-                        .flex_shrink_0()
-                        .max_w(px(90.0))
-                        .overflow_hidden()
-                        .whitespace_nowrap()
-                        .text_ellipsis()
-                        .rounded(px(4.0))
-                        .px(px(4.0))
-                        .bg(badge_bg)
-                        .text_size(px(9.0))
-                        .text_color(muted)
-                        .child(badge_text),
-                );
+            let source_badge = |text: String| {
+                div()
+                    .flex_shrink_0()
+                    .max_w(px(90.0))
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_ellipsis()
+                    .rounded(px(4.0))
+                    .px(px(4.0))
+                    .bg(badge_bg)
+                    .text_size(px(9.0))
+                    .text_color(muted)
+                    .child(text)
+            };
+            // Keep long folder names on the title line so the status gets the full width.
+            if item.cli_job.is_none() {
+                if let Some(folder) = &item.watch_folder_name {
+                    title_row = title_row.child(source_badge(folder.clone()));
+                }
             }
 
             if item.clip_count > 1 {
@@ -1618,7 +1593,7 @@ impl TrayPopoverView {
                 actions = actions.child(
                     Tooltip::new(
                         ("tray-q-access-tip", idx),
-                        t_or("queue.openFilesSettings", "Open Files & Folders settings"),
+                        t_or("media.openSettings", "Open Files & Folders settings"),
                         div()
                             .id(("tray-q-access", idx))
                             .w(px(20.0))
@@ -1703,6 +1678,9 @@ impl TrayPopoverView {
                             .child(title_row)
                             .child(subtitle),
                     )
+                    .when(item.cli_job.is_some(), |row| {
+                        row.child(source_badge(t_or("queue.commandLine", "CLI").to_string()))
+                    })
                     .child(actions),
             );
         }

@@ -468,7 +468,9 @@
     "decrease": "घटाएँ",
     "increase": "बढ़ाएँ",
     "back": "वापस",
-    "chooseFolder": "फ़ोल्डर चुनें"
+    "chooseFolder": "फ़ोल्डर चुनें",
+    "openInViewer": "व्यूअर में खोलें",
+    "loading": "लोड हो रहा है…"
   },
   "presets": {
     "standard": "मानक",
@@ -520,7 +522,9 @@
       "template": "File name"
     },
     "newFromContract": "अनुबंध से नया",
-    "duplicateName": "A preset with this name already exists."
+    "duplicateName": "A preset with this name already exists.",
+    "updatePreset": "प्रीसेट अपडेट करें",
+    "deleted": "प्रीसेट हटा दिया गया"
   },
   "dropZone": {
     "unsupportedType": "यह फ़ाइल प्रकार समर्थित नहीं है।",
@@ -919,6 +923,7 @@
     "someAnimatedWebp": "कुछ एनिमेटेड WebP छवियाँ समर्थित न होने के कारण जोड़ी नहीं गईं।",
     "selectTitle": "कंप्रेस करने के लिए छवियाँ, वीडियो या ऑडियो चुनें।",
     "selectFailed": "मीडिया चुना नहीं जा सका।",
+    "encryptedOffice": "एन्क्रिप्ट की गई या पासवर्ड से सुरक्षित Office फ़ाइलों को संपीड़ित नहीं किया जा सकता।",
     "invalidFiles": "अमान्य फ़ाइलें/फ़ोल्डर",
     "accessDenied_one": "CompressO को यह फ़ाइल खोलने की अनुमति नहीं है। सिस्टम सेटिंग्ज़ में इसके फ़ोल्डर तक पहुँच की अनुमति दें, फिर इसे दोबारा जोड़ें।",
     "accessDenied_other": "CompressO को {{count}} फ़ाइलें खोलने की अनुमति नहीं है। सिस्टम सेटिंग्ज़ में उनके फ़ोल्डर तक पहुँच की अनुमति दें, फिर उन्हें दोबारा जोड़ें।",
@@ -957,7 +962,10 @@
     "pauseFailed": "कंप्रेशन रोका नहीं जा सका।",
     "resumeFailed": "कंप्रेशन फिर से शुरू नहीं किया जा सका।",
     "failed": "कंप्रेशन के दौरान कुछ गड़बड़ हो गई।",
-    "process": "प्रोसेस करें"
+    "process": "प्रोसेस करें",
+    "cannotReconfigureReplaced": "मूल फ़ाइलें बदल दी गई हैं। अब उनकी सेटिंग नहीं बदल सकते।",
+    "retryingOnCpu": "CPU पर फिर कोशिश हो रही है (चरण {{pass}})…",
+    "retryingTargetSize": "लक्षित आकार के अनुसार समायोजन (चरण {{pass}})…"
   },
   "exit": {
     "title": "बाहर निकलें",
@@ -1161,7 +1169,8 @@
     "choose": "{{size}} वाला आउटपुट दिखाएँ",
     "withinTarget": "लक्ष्य के भीतर",
     "overTarget": "लक्ष्य से अधिक",
-    "replace": "सहेजी गई फ़ाइल बदलें"
+    "replace": "सहेजी गई फ़ाइल बदलें",
+    "replaced": "सहेजी गई फ़ाइल बदल दी गई।"
   },
   "dynamicRange": {
     "boost": "HDR बूस्ट",
@@ -1245,6 +1254,7 @@
     },
     "grayscale": {
       "label": "Grayscale images",
+      "pagesLabel": "ग्रेस्केल में पेज",
       "hint": "छोटी फ़ाइलों के लिए एम्बेडेड रंगीन छवियों को ग्रेस्केल में बदलें (स्कैन और दस्तावेज़ों के लिए उत्तम)।"
     },
     "stripExtras": {
@@ -1279,6 +1289,7 @@
       "resetAll": "सभी रीसेट करें",
       "rangePlaceholder": "उदा. 1-5, 8, 12-20",
       "rangeHint": "कॉमा से अलग किए गए पृष्ठ नंबर या रेंज दर्ज करें (उदा. 1-5, 8, 12-20)। लागू करने के लिए Enter दबाएँ।",
+      "orderedRangeHint": "कॉमा से अलग किए गए पृष्ठ नंबर या रेंज दर्ज करें (उदा. 1-5, 8, 20-12)। लागू करने के लिए Enter दबाएँ।",
       "splitPages": "अलग PDF में विभाजित करें",
       "splitDisabledByMerge": "PDF मर्ज करें चालू है, इसलिए यह PDF पूरा मर्ज किया जाएगा। विभाजन बंद है।",
       "modified": "Page selection modified"
@@ -1294,6 +1305,10 @@
     "pdfVersion": "PDF संस्करण",
     "pageCount_one": "{{count}} पृष्ठ",
     "pageCount_other": "{{count}} पृष्ठ"
+  },
+  "officePreview": {
+    "hint": "Office फ़ाइलों का पूर्वावलोकन अभी बीटा में है। कुछ सामग्री या फ़ॉर्मैटिंग मूल फ़ाइल से अलग दिख सकती है।",
+    "unavailable": "पूर्वावलोकन उपलब्ध नहीं है"
   },
   "pdfViewer": {
     "previousPage": "पिछला पृष्ठ",
@@ -1362,5 +1377,11 @@
     "descriptionBatch": "इस बैच में {{count}} छवियाँ 200 MP से बड़ी हैं (सबसे बड़ी: {{dims}}, {{mp}})। इन्हें कंप्रेस करने से बहुत अधिक मेमोरी उपयोग हो सकती है और आपका डिवाइस धीमा या फ्रीज़ हो सकता है।",
     "allowAlways": "बहुत बड़ी छवियों की अनुमति दें (फिर न पूछें)",
     "continue": "फिर भी जारी रखें"
+  },
+  "menu": {
+    "addMedia": "मीडिया जोड़ें…",
+    "saveOutput": "आउटपुट सहेजें…",
+    "fileBug": "बग की रिपोर्ट करें",
+    "requestFeature": "सुविधा का अनुरोध करें"
   }
 }

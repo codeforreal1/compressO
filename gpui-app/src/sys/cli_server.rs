@@ -966,7 +966,7 @@ where
         }
     }
 
-    let expanded = expand(app_handle, inputs);
+    let mut expanded = expand(app_handle, inputs);
     if expanded.files.is_empty() {
         let message = "No supported media was found in the given files and folders.";
         log::warn!(
@@ -980,6 +980,35 @@ where
         return None;
     }
 
+    if let Some(contract) = options.contracts.document.as_ref() {
+        let settings = &contract["settings"];
+        let edits = &settings["modify"];
+        let only_documents = expanded.files.iter().all(|(_, kind)| *kind == "document")
+            && expanded.unsupported.is_empty() && expanded.unreadable.is_empty();
+        let merge = settings["merge"] == true;
+        let single = edits["pages"].is_array() || edits["rotate"].is_object();
+        let invalid = if merge && (!only_documents || expanded.files.len() < 2) {
+            Some("Merging requires at least two readable documents.")
+        } else if single && (!only_documents || expanded.files.len() != 1) {
+            Some("Page selection and rotation require one document.")
+        } else if (merge || edits["split"] == true)
+            && options.convert_to_extension.as_deref().is_some_and(|e| e != "pdf")
+        {
+            Some("Splitting and merging require PDF output.")
+        } else {
+            None
+        };
+        if let Some(reason) = invalid {
+            let _ = send(writer, error_message("invalidDocuments", reason)).await;
+            return None;
+        }
+        if merge {
+            // One queue item owns the combined output, cancellation and save operation.
+            options.merge_inputs = expanded.files.iter().map(|(file, _)| file.path.clone()).collect();
+            options.replace_original_files = Some(false);
+            expanded.files.truncate(1);
+        }
+    }
     let job_id = nanoid::nanoid!();
     options.job_id = job_id.clone();
     let cpu_threads_override = options.cpu_threads;
@@ -1150,19 +1179,17 @@ pub fn schedule_quit_check(app_handle: &AppHandle, delay: std::time::Duration) {
         tokio::time::sleep(delay).await;
         if should_quit(&app_handle) {
             log::info!("[cli] The command line is done, quitting the app it started");
+            crate::sys::history::flush_blocking(&app_handle);
             std::process::exit(0);
         }
     });
 }
 
 fn should_quit(app_handle: &AppHandle) -> bool {
-    let has_main_window = app_handle
-        .get_webview_window("main")
-        .is_some();
+    // Opening the main window calls keep_app_open and clears the CLI launch flag.
     IS_LAUNCHED_FOR_CLI.load(Ordering::SeqCst)
         && CONNECTIONS.load(Ordering::SeqCst) == 0
         && !drop_queue::is_queue_active(app_handle)
         && !crate::core::compression_status::is_compressing(app_handle)
         && !crate::core::session::is_session_compressing()
-        && !has_main_window
 }

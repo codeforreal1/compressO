@@ -79,6 +79,7 @@ pub struct StoredPreset {
 impl StoredPreset {
     /// Human-readable one-line summary of key settings for the Presets page.
     pub fn summary(&self) -> String {
+        use crate::i18n::{t_fmt, t_or};
         let mut parts: Vec<String> = Vec::new();
         let ext = self
             .settings
@@ -89,7 +90,7 @@ impl StoredPreset {
             if !ext.is_empty() && ext != "same" && ext != "sameAsInput" {
                 parts.push(ext.to_ascii_uppercase());
             } else {
-                parts.push("Same format".to_string());
+                parts.push(t_or("common.sameFormatAsInput", "Same format").to_string());
             }
         }
         let lossless = self
@@ -104,19 +105,19 @@ impl StoredPreset {
             .and_then(|v| v.as_bool())
             .unwrap_or(false);
         if lossless {
-            parts.push("Lossless".to_string());
+            parts.push(t_or("common.lossless", "Lossless").to_string());
         } else if use_target {
             if let Some(mb) = self.settings.get("targetSizeInMB").and_then(|v| v.as_f64()) {
-                parts.push(format!("Target {mb:.1} MB"));
+                parts.push(t_fmt("presets.summary.targetSize", "Target size {{size}} MB", &[("size", &format!("{mb:.1}"))]));
             } else if let Some(kb) = self.settings.get("targetSizeInKB").and_then(|v| v.as_f64()) {
                 if kb >= 1000.0 {
-                    parts.push(format!("Target {:.2} MB", kb / 1000.0));
+                    parts.push(t_fmt("presets.summary.targetSize", "Target size {{size}} MB", &[("size", &format!("{:.2}", kb / 1000.0))]));
                 } else {
-                    parts.push(format!("Target {:.0} KB", kb));
+                    parts.push(t_fmt("presets.summary.targetSizeImage", "Target size {{size}}", &[("size", &format!("{kb:.0} KB"))]));
                 }
             }
         } else if let Some(q) = self.settings.get("quality").and_then(|v| v.as_u64()) {
-            parts.push(format!("Quality {q}%"));
+            parts.push(t_fmt("presets.summary.quality", "Quality {{value}}%", &[("value", &q.to_string())]));
         }
         if self
             .settings
@@ -132,7 +133,7 @@ impl StoredPreset {
         }
         if let Some(res_num) = self.settings.get("resolution").and_then(|v| v.as_u64()) {
             if res_num > 0 {
-                parts.push(format!("{res_num}px"));
+                parts.push(t_fmt("presets.summary.resolution", "{{size}} px longer side", &[("size", &res_num.to_string())]));
             }
         } else if let Some(res) = self.settings.get("resolution").and_then(|v| v.as_str()) {
             if !res.is_empty() && res != "same" && res != "original" {
@@ -146,7 +147,7 @@ impl StoredPreset {
             .unwrap_or(false)
         {
             if let Some(fps) = self.settings.get("customFPS").and_then(|v| v.as_u64()) {
-                parts.push(format!("{fps} fps"));
+                parts.push(t_fmt("presets.summary.fps", "{{fps}} FPS", &[("fps", &fps.to_string())]));
             }
         }
         if self
@@ -156,7 +157,7 @@ impl StoredPreset {
             .unwrap_or(false)
         {
             if let Some(spd) = self.settings.get("customSpeed").and_then(|v| v.as_f64()) {
-                parts.push(format!("{spd:.2}x"));
+                parts.push(t_fmt("presets.summary.speed", "{{speed}}x speed", &[("speed", &format!("{spd:.2}"))]));
             }
         }
         if let Some(strip) = self
@@ -165,15 +166,15 @@ impl StoredPreset {
             .and_then(|v| v.as_bool())
         {
             parts.push(if strip {
-                "Metadata removed".to_string()
+                t_or("presets.summary.metadataRemoved", "Metadata removed").to_string()
             } else {
-                "Metadata kept".to_string()
+                t_or("presets.summary.metadataKept", "Metadata kept").to_string()
             });
         } else if let Some(keep) = self.settings.get("keepMetadata").and_then(|v| v.as_bool()) {
             parts.push(if keep {
-                "Metadata kept".to_string()
+                t_or("presets.summary.metadataKept", "Metadata kept").to_string()
             } else {
-                "Metadata removed".to_string()
+                t_or("presets.summary.metadataRemoved", "Metadata removed").to_string()
             });
         }
         if parts.is_empty() {

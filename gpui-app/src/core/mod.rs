@@ -41,6 +41,7 @@ pub mod image_info;
 pub mod media_process;
 #[allow(dead_code)]
 pub mod ooxml;
+pub mod office_preview;
 #[allow(dead_code)]
 pub mod orientation;
 pub mod paths;

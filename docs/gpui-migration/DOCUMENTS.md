@@ -1,9 +1,80 @@
 # Documents Migration — GPUI
 
-**Status:** PDF path implemented and live-smoked (2026-12-14), including the follow-up review polish (compact viewer pill/scrollbar/radii, "N pages" header, animated Modify Pages + preset actions, clickable shared slider marks, corrected rotate icons/hints/info tooltip, localized save-preset modal, single-page output preview header parity, batch-grid page outputs, shared video-style compression progress overlay). OOXML (DOCX/PPTX/XLSX) backend is ported and unit-tested; icon-only Office frontend UI is deferred per the scope decision below.
+**Status:** PDF viewer and beta native Office previews implemented. Interactive acceptance checks remain below.
 **Date:** 2026-12-14
 **Branch:** `gpui-migration`
 **Scope:** Port CompressO document support (PDF, DOCX, PPTX, XLSX) from Tauri to the native GPUI app.
+
+## Document contract v1
+
+The GPUI editor, Drop Zone, watched folders, CLI and MCP use the same document
+preset. The smallest reusable split preset is
+
+```json
+{
+  "version": 1,
+  "mediaType": "document",
+  "name": "Separate pages",
+  "settings": { "modify": { "split": true } }
+}
+```
+
+- Split implies PDF output, including for DOCX, PPTX and XLSX. Choose quality
+  or lossless mode. Supply a folder for multiple outputs. Automatic workflows
+  need a save location that does not ask the user where to save.
+- Use `settings.grayscale` and `settings.document.imageDpi`. Target size
+  uses automatic DPI. Image output renders one image per page.
+- For one input, `settings.modify.pages` lists 1-based pages in output order.
+  `settings.modify.rotate` maps original page numbers to clockwise degrees.
+  Either can accompany split in a one-shot contract. Neither is stored in presets.
+- For one-shot merging, pass two or more documents in order with
+  `settings.merge` set to `true`. The queue produces a single PDF, applies
+  the target size to that PDF, and preserves all inputs. Merge excludes split,
+  page selection and rotation. The first input identifies the queue entry.
+- The editor exports current file edits in its one-shot contract. Save Preset
+  excludes custom metadata values, page numbers, rotations and merge.
+- CLI and MCP accept `--document-preset` and `documentPreset` respectively.
+  Use `--contract` or `documentContract` for one-shot jobs. Multi-file
+  results return every path in `savedPaths`.
+
+## PDF verification 2026-12-20
+
+- The macOS GPUI debug build merged a three-page and a two-page PDF.
+  Reconfigure followed by Process produced a second, numbered output.
+  PDFKit confirmed that both saved files contained the same five pages in source order.
+- The bundled CLI exported pages 105 and 1 from a 105-page PDF with a 90° rotation
+  on page 105. All six runs produced two files each (PDF, PNG, JPG, JPEG, WebP, AVIF).
+- Modify Pages accepts ascending and descending ranges in export order.
+  For example, `36-26, 20, 10-1` exports 22 pages. Overlapping ranges keep
+  the first occurrence. Enter or leaving the field applies the order to the
+  selected tiles. Further drag edits update the field.
+- Regression tests cover split ordering and rotation, source preservation, incomplete
+  merges, history contract validation and restoration, filename collisions and
+  retrying a partial page save. Page selections and metadata stay out of presets.
+- Pending interactive checks include Save All with a failed destination, reopening
+  history through Settings, screen reader navigation, and a long viewer memory test.
+  The window capture went blank after the merge even though the app continued to
+  respond to shortcuts. Verify the viewer visually before signing off.
+- A merged output has a single history row. Reconfigure restores the original
+  batch in the current session. History cannot reconstruct a multi-input merge.
+
+## Office verification
+
+- The macOS GPUI debug app displayed Word text and tables, a four-slide
+  presentation with working page and zoom controls, and a two-sheet workbook.
+  Inputs came from the tinyoffice test fixtures. A malformed DOCX fell back
+  to the document icon. The saved workbook preview opened on both pages and
+  its worksheet XML matched the original.
+- Verified DOCX info and metadata, thumbnail removal, grayscale and saving. A mixed
+  batch saved PDF, DOCX, PPTX and XLSX outputs and recorded four history entries.
+  Applying grayscale to the spreadsheet changed only that item's image.
+- A password-protected fixture was rejected at import while three other files
+  processed normally. With lossless compression and no required resize, all three
+  saved packages preserved the embedded JPEG bytes. Explicit resizing or grayscale
+  still transforms images.
+- Remaining acceptance checks include opening real-world outputs in the Office
+  applications, testing the packaged file associations and exercising watched
+  folders and history reopening interactively.
 
 ## 1. Decisions
 
@@ -12,15 +83,14 @@ These are the agreed scope decisions:
 1. **PDF gets full native viewer parity** with the Tauri `PdfViewer` feature set.
    - Native GPUI rendering using `hayro` (via a forked/adapted `gpui-pdf` viewer).
    - No WebView, no `pdfjs-dist`, no JS assets.
-2. **DOCX / PPTX / XLSX get no rendered preview.**
-   - Display the document icon + extension badge, like audio files show their icon.
-   - They still work end-to-end for compression, inspection, metadata, presets, batch, queue, CLI, save and history — exactly like Tauri minus the preview.
-   - No WebView, no `office-engine`, no Typst/office2pdf, no LibreOffice anywhere.
+2. **DOCX / PPTX / XLSX get a beta native preview.**
+   - Render only the active file. Batch cards keep the document SVG and extension.
+   - Use tinyoffice and the existing Hayro viewer. No WebView or external office suite.
 3. **No embedded webview for anything.**
    - The GPUI app remains pure Rust/GPUI on macOS, Windows and Linux.
    - No WebKitGTK/WebView2/Wayland/X11-window-composition requirements are added.
-4. **PDF-only UI features are hidden/disabled for Office files.**
-   - Tauri's backend already ignores page selection/rotation/split for OOXML; GPUI should not show dead controls.
+4. **Page controls follow the output format.**
+   - Use the rendered page count for Office PDF and image exports. Hide page controls for native Office compression.
 5. **Office compression backend is still ported in full.**
    - `ooxml.rs` inspect/compress/metadata/target-size/image-DPI/grayscale/strip logic comes from `src-tauri/src/core/ooxml.rs`.
 
@@ -49,18 +119,15 @@ These are the agreed scope decisions:
 - `routes/(root)/ui/output-settings/document-settings/*` — quality/lossless/target size, image DPI, grayscale, page selection, merge PDFs, extension, strip extras, metadata fields.
 - `routes/(root)/-media.ts`, `-state.ts`, `-compression.ts`, `-presets.ts`, `-save.ts`, `-history.ts`, `ui/StartCompression.tsx` — import/inspect, config, contract mapping, presets, save page outputs, merge PDFs, history.
 
-### GPUI app (`gpui-app/`) gaps
+### GPUI app implementation
 
-- `src/core/` has **no** `document.rs` or `ooxml.rs`.
-- `src/core/contract/spec.rs` — `DOCUMENT_INPUT_EXTENSIONS = ["pdf"]`, `DOCUMENT_OUTPUT_FORMATS = ["pdf"]`; needs all four inputs + image outputs + helper constants.
-- `src/core/probe.rs` — `MediaKind` only has `Video`, `Image`, `Audio`; `probe_media` has no document branch.
-- `src/core/batch.rs` — document branch only logs `"Document compression … is deferred in GPUI migration"`.
-- `src/core/queue_runner.rs` — `prepare_document_item` exists (contract/preset parsing) but document execution/outputs are not wired to a compressor.
-- `src/sys/cli_ops.rs` — document inspect returns `basicInfo: null`; `render_pdf_page` returns `"PDF rendering is deferred in GPUI migration"`.
-- No document screen/state/config/settings/info/presets/batch panels/save-page-outputs in `gpui-app/src/app/*` and `gpui-app/src/ui/*`.
-- `gpui-app/src/ui/icons.rs` already exposes `CompressoIconName::Document` (`document.svg`).
-- GPUI app uses `gpui-kit 0.13` with the **`gpui-fast`** backend; `MediaKind` exhaustive matches exist across `app/mod.rs`, `app/batch_screen.rs`, etc.
-- GPUI i18n embeds all 16 locale JSONs from `src/i18n/locales/*.json`; new keys must be added to all 16 locales.
+- The contract input list uses the four document extensions from `core/document.rs`.
+  `core/probe.rs` reads Office metadata without extracting or rendering thumbnails.
+- `app/document_screen.rs` and `app/batch_screen.rs` share the Office icon and
+  settings. `DocumentUiConfig::for_source` removes page edits when switching back to native Office output.
+- The document lane dispatches to the PDF or Office compressor. Office outputs
+  default to the source format and support PDF and page image exports. Queue history records the effective format.
+- The remaining sections describe the original plan and verification checklist.
 
 ## 3. PDF viewer plan — adapt `gpui-pdf` (MIT)
 
@@ -116,22 +183,40 @@ Start with `gpui-pdf` default features (no `search`/`markup`). `forms` can be en
 
 ### Behavior
 
-- **No preview, no renderer.** Display a centered document icon (`CompressoIconName::Document`) + extension badge (`DOCX` / `PPTX` / `XLSX`) in the preview area, like audio's icon treatment.
+- **Beta preview** uses `core/office_preview.rs` to lay out the active source or
+  compressed result with tinyoffice 0.1.1. The viewer worker passes PDF bytes
+  directly to Hayro. Choosing PDF as the extension runs the same renderer
+  and feeds the generated bytes into PDF compression. The export has the
+  same layout limitations and size limits as the preview.
+- The shared viewer keeps the parsed PDF in memory. It renders the viewport
+  and three extra pages on either side. Full bitmaps have a 96 MiB target
+  with the viewing window protected. Small previews have an 8 MiB target.
+  Two rotating anonymous files store up to 512 MiB of compressed pixels
+  per viewer. Closing or replacing the document releases its cache.
+- Word pagination, fonts and slide layout may differ from the originating app.
+  Excel uses printed pages of visible worksheets. Cached results are preferred.
+  Cells without saved formula results display the formula text. Rendered
+  default column widths may grow to fit narrow tables.
+- Preview limits are 64 MiB input, 192 MiB expanded archive and 500,000 cells
+  across worksheet print ranges. When limits are exceeded or rendering fails,
+  show the document icon, extension and localized unavailable message.
+  Native Office compression remains available when preview fails.
 - **Batch cards**: document icon + extension badge in the thumbnail slot (no embedded thumbnail background). Stats row uses **Pages** (`DocumentBasicInfo.page_count`) instead of duration/dimensions.
 - **Compression**: fully supported through `ooxml.rs`:
-  - output stays same format; extension selector locked/disabled to `Same as input`;
+  - choose `Same as input` for native compression, `PDF` for document export, or PNG, JPG, JPEG, WebP or AVIF for per-page images;
   - quality / lossless / target size / image DPI / grayscale / strip metadata / strip thumbnails / strip annotations / metadata fields;
-  - no page selection/rotation/split/merge (hidden/disabled for Office);
-  - result/output save/copy/reveal/history work normally; compressed output still shown with document icon.
+  - select, reorder and rotate rendered pages for PDF and image exports. PDF exports can split or merge;
+  - result/output save/copy/reveal/history work normally; the viewer switches to the saved or cached Office result.
 - **Inspection/import**:
   - `inspect_ooxml` gives `DocumentBasicInfo` (`page_count`, `image_count`, `pdf_version` = app/format label, etc.) and metadata.
   - No PDF thumbnail render; no embedded `docProps/thumbnail` extraction needed for preview (out of scope unless we later want a batch-card background).
 - **Info modal**: container tab (path, file name, format, mime, size, pages, embedded images) + metadata tab (from `get_ooxml_metadata`); page size / PDF version shown only where applicable.
-- **Encrypted/password Office files**: surface the backend error `"Encrypted or password-protected Office files cannot be compressed."` on compression, matching Tauri.
+- **Encrypted/password Office files**: surface the backend error `"Encrypted or password-protected Office files cannot be compressed."` at import, skipping only the protected files.
 
-### PDF-only controls to gate for Office
+### Office page controls
 
-- `PageSelection` (select/reorder/rotate/split), `MergePdfs`, extension selector (locked to same-as-input), strip bookmarks (hidden for Office in Tauri), target-size/split gating.
+- Page selection and rotation use the source preview's layout, including printed Excel pages. Choose PDF for splitting or merging. All documents in a merge must output PDF.
+- Image output produces one file per selected page. Split and image outputs use quality mode. Bookmark removal stays hidden for Office sources.
 - Quality/lossless/target size, image DPI, grayscale, strip metadata/thumbnails/annotations, metadata fields remain.
 
 ## 5. Backend migration plan
@@ -172,8 +257,8 @@ Port `src-tauri/src/core/ooxml.rs` into `gpui-app/src/core/ooxml.rs` (mostly sta
   - `DOCUMENT_OUTPUT_FORMATS = ["pdf", ...images]`;
   - `DOCUMENT_INPUT_EXTENSIONS = ["pdf","docx","pptx","xlsx"]`;
   - add `is_document_image_format`, `DOCUMENT_METADATA_KEYS`, document contract defaults/schema/capabilities aligned with Tauri (`documentDpiPresets`, `documentTargetSizeMB`, `documentImageDpi`, document metadata fields if present in Tauri contract).
-- `core/contract/translate.rs` / `validate.rs`: verify/align document contract ↔ preset mappings with Tauri (fields: format, compression quality/lossless/targetSize, stripMetadata, imageDpi, grayscale, selectedPages, metadata, strip extras). Add validation tests.
-- `core/presets.rs` / presets UI: document preset support (`Standard` + user document presets, `documentPresetFields`: `convertToExtension`, `isLossless`, `quality`, `imageDpi`, `grayscale`, `shouldUseTargetSize`, `targetSizeInKB`, `shouldStripMetadata`, `stripAnnotations`, `stripBookmarks`, `stripThumbnails`, plus output/filename behavior). Persist/load via existing presets store; default preset id mapping already partly present (`default_preset_ids.document`).
+- `core/contract/translate.rs` / `validate.rs`: verify/align document contract ↔ preset mappings with Tauri (fields: format, compression quality/lossless/targetSize, stripMetadata, imageDpi, grayscale, modify, merge, metadata, strip extras). Add validation tests.
+- `core/presets.rs` / presets UI: document preset support (`Standard` + user document presets, `documentPresetFields`: `convertToExtension`, `isLossless`, `quality`, `imageDpi`, `grayscale`, `shouldUseTargetSize`, `targetSizeInKB`, `shouldStripMetadata`, `stripAnnotations`, `stripBookmarks`, `stripThumbnails`, `splitPages`, plus output/filename behavior). Persist/load via existing presets store; default preset id mapping already partly present (`default_preset_ids.document`).
 - Target-size default heuristic for document UI: port `estimateDefaultDocumentTargetSizeKB(sizeInBytes, imageCount)` from Tauri `document-settings/document/TargetSize.tsx` as a tested pure Rust helper.
 
 ### 5.5 Probe / import
@@ -194,7 +279,7 @@ Port `src-tauri/src/core/ooxml.rs` into `gpui-app/src/core/ooxml.rs` (mostly sta
   - emit progress `MediaCompressionProgress::Document` and completion `MediaCompressionResult::Document`;
   - cancellation + pause-before-next-item behavior; failed document logged/omitted like other lanes (batch cancellation semantics consistent).
 - `core/queue_runner.rs`:
-  - finish document preparation (already mostly there): parse preset/contract fields including metadata, grayscale, strip extras, selected pages, page rotations/split where applicable; document output extension rules (Office same format; PDF `-`/pdf/images);
+  - finish document preparation (already mostly there): parse preset/contract fields including metadata, grayscale, strip extras, selected pages, page rotations/split where applicable; document output extension rules (Office native, PDF or images; PDF `-`/pdf/images);
   - call compression, collect `file_metadata` + `page_outputs`;
   - save split-page/image-page outputs individually (each has own `DocumentPageOutput { index, original_page, file_name, file_path, thumbnail_path, file_metadata }`), preserve folder structure, never overwrite, retry/partial handling;
   - history entries with `mediaType: "document"`, contract, outputs list; drop queue/watched folder/CLI result handling;
@@ -229,7 +314,7 @@ Port `src-tauri/src/core/ooxml.rs` into `gpui-app/src/core/ooxml.rs` (mostly sta
 | `gpui-app/src/core/batch.rs`, `queue_runner.rs`, `session.rs` | Document lane/queue/outputs/save/history |
 | `gpui-app/src/sys/cli_ops.rs` | Real document inspect + `renderPdfPage` |
 | `gpui-app/src/ui/pdf_viewer/*` | Forked/adapted `gpui-pdf` (MIT) retargeted to `gpui-kit`/`gpui-fast` + CompressO patches |
-| `gpui-app/src/app/document_screen.rs` | Single document screen (PDF viewer / Office icon + settings tabs + info modal) |
+| `gpui-app/src/app/document_screen.rs` | Single document screen (PDF viewer / beta Office preview + settings tabs + info modal) |
 | `gpui-app/src/app/document_ui_config.rs` | Document config state, preset helpers, page range parsing/rotation/reorder logic + tests |
 | `gpui-app/src/ui/document_info.rs` or inside `document_screen.rs` | Container + metadata info modal/tab |
 | `gpui-app/src/app/mod.rs` | Import/probe, active screen routing, save/history/redo/drop/tray hooks, shortcuts |
@@ -254,14 +339,14 @@ Port `src-tauri/src/core/ooxml.rs` into `gpui-app/src/core/ooxml.rs` (mostly sta
 - Bottom/metadata row: pages count, output size summary, save/copy/reveal etc. mirror existing video/image screens and Tauri `PreviewSingleMedia`.
 
 **Office (DOCX/PPTX/XLSX):**
-- Left preview area: centered document icon + extension badge card (`CompressoIconName::Document`, 104 px style/scaled to GPUI token; badge `DOCX`/`PPTX`/`XLSX` pill using primary tint); no viewer, no thumbnail render. Optionally show filename/size/pages summary consistent with Tauri layout.
+- Left preview area uses the existing PDF viewer with page navigation, zoom and resize grips. Click the info icon to read the beta notice.
 - Right settings panel: same document settings tabs, but:
-  - Extension select disabled showing `Same as input` (Office files only saved in their own format; `office_conversion_error` enforced backend).
-  - Page Selection, Merge PDFs, Split hidden/disabled; strip bookmarks hidden.
+  - Extension offers native compression, PDF and image exports.
+  - Show Modify Pages for rendered exports and Merge PDFs for PDF-output batches.
   - Target-size mode available (unless lossless); default target-size heuristic uses `sizeInBytes` + `imageCount`.
   - Others: strip thumbnails/annotations, metadata strip + four metadata fields.
-- Info modal: container tab (path/name/format/mime/size/Pages/Embedded images; PDF version shows app/format label) + metadata from `get_ooxml_metadata`.
-- No PDF/image output preview; after compression show document icon + output summary/actions, `page_outputs` always none.
+- Info modal: container tab (path/name/format/mime/size/Pages/Embedded images) + metadata from `get_ooxml_metadata`.
+- Preview the compressed Office result with the same controls. Use the page grid for split PDF and image results.
 
 ### 6.4 Batch screen
 
@@ -320,16 +405,16 @@ Port `src-tauri/src/core/ooxml.rs` into `gpui-app/src/core/ooxml.rs` (mostly sta
 - [x] PresetSelector/preset apply/save/describe/export JSON for document presets.
 - [~] i18n keys (16 locales) + `pnpm i18n:check` (all document/preset keys added to all 16 locales; repo-wide check still reports pre-existing unrelated missing GPUI keys).
 
-### S5 — Office icon-only + batch + outputs
+### S5 — Office previews + batch + outputs
 
-- [ ] Office single screen: icon + extension badge, Office settings subset, info modal, no preview. **(Deferred per scope; backend is ported and `DOCUMENT_INPUT_EXTENSIONS` stays PDF-only until enabled.)**
+- [x] Beta Office previews, SVG batch cards and fallback, document settings, info and metadata.
 - [x] Batch cards/filter/panel/customize-one/mixed batches; merge PDFs; batch documents settings.
 - [x] Page output grid/save/retry, main save/copy/reveal flows, history updates.
 
 ### S6 — Shell integration + acceptance
 
 - [x] Drop zone/tray queue/watched folders/CLI/MCP documents end-to-end (CLI inspect/renderPdfPage/compress/one-shot contracts live-verified; watched folders share the same queue_runner path).
-- [~] Redo-from-history with document contract (contract/history plumbing present; live redo smoke pending).
+- [~] Redo-from-history with document contract (single and batch PDF contracts tested, interactive history reopen pending).
 - [~] Full test/verification checklist below; side-by-side smoke vs Tauri (PDF flows smoked live; long-soak/memory and visual pixel-diff pending).
 
 ## 8. Verification checklist
@@ -342,7 +427,7 @@ Per repo guidance and GPUI migration practice:
 4. Manual smoke in debug GPUI app (`gpui-app/target/debug/CompressO`):
    - Import single PDF, multi-page PDF, portrait/landscape PDF, scanned PDF, rotated-page PDF, large (100+ page) PDF.
    - PDF viewer: scroll, zoom in/out/reset/fit, keyboard shortcuts, pinch/wheel, resize handles, page jump, page counter, rotations, preview after compression, split pages grid, export to PNG/JPG/WEBP/AVIF, merge PDFs batch, target size, lossless, grayscale, DPI, metadata edit/strip, save/copy/reveal/history.
-   - Import DOCX/PPTX/XLSX: icon + extension badge, no preview, info modal metadata, quality/lossless/target size/DPI/grayscale/strip/metadata fields; compress; output icon + save/copy/reveal/history; extension locked; PDF-only settings hidden; encrypted Office error.
+   - Import DOCX/PPTX/XLSX: beta viewer, icon fallback, info modal metadata, quality/lossless/target size/DPI/grayscale/strip/metadata fields; compress; output preview + save/copy/reveal/history; verify reordered PDF, split and image exports; check native mode hides page controls; encrypted Office error.
    - Batch: mixed video/image/audio/document mixed batch; Documents filter; PDF/Office cards; batch settings propagation; customize one; pause/cancel; save all; split output save/retry.
    - Queue/tray/watched folder/CLI: drop folder with mixed docs; `compresso` compress document contract; `renderPdfPage` inspect; history entries.
    - Memory/leak check: switch between PDFs/images/videos repeatedly; close document screen; verify no GPU texture growth/leak.
@@ -361,7 +446,7 @@ Per repo guidance and GPUI migration practice:
 
 ## 10. Out of scope (explicit)
 
-- DOCX/PPTX/XLSX rendered preview / office layout engine / embedded thumbnails.
+- Office editing, live spreadsheet recalculation and embedded thumbnail extraction for the grid.
 - Embedded webview (WKWebView/WebView2/WebKitGTK), `pdfjs-dist`, `@p10node/office-engine`, `office2pdf`/Typst, LibreOffice.
 - PDF text search/selection/highlighting/forms filling (upstream optional features; not in Tauri parity; can revisit later — `lopdf` is already available if `forms` display is later wanted).
 - OCR, PDF editing/signatures.

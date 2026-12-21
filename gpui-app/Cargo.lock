@@ -1313,7 +1313,9 @@ dependencies = [
  "swift-bridge",
  "swift-bridge-build",
  "tar",
+ "tempfile",
  "time",
+ "tinyoffice",
  "tokio",
  "trash",
  "usvg 0.45.1",
@@ -8486,6 +8488,17 @@ dependencies = [
  "arrayref",
  "bytemuck",
  "strict-num",
+]
+
+[[package]]
+name = "tinyoffice"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "55ed5146d94c82fdc6690ffbd6d235f7125f8f01c9a66bfad7dda53b9e46d595"
+dependencies = [
+ "miniz_oxide 0.8.9",
+ "ttf-parser 0.25.1",
+ "zune-jpeg 0.4.21",
 ]
 
 [[package]]

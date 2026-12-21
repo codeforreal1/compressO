@@ -30,6 +30,8 @@
 //! # }
 //! ```
 
+mod page_cache;
+
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -232,7 +234,9 @@ const MARGIN: usize = 3;
 /// Pages that scroll out of the window stay cached so scrolling back is instant;
 /// only the least-recently-used off-screen pages are evicted once this is exceeded.
 /// Everything is released when the viewer closes (see [`PdfView::release`]).
-const PAGE_CACHE_BUDGET_BYTES: usize = 512 * 1024 * 1024;
+const PAGE_CACHE_BUDGET_BYTES: usize = 96 * 1024 * 1024;
+const THUMBNAIL_BUDGET_BYTES: usize = 8 * 1024 * 1024;
+const MAX_PAGE_JOBS: usize = 4;
 
 /// Geometry for painting + dragging the custom scrollbar, derived each frame from
 /// the content height, the viewport height, and the current scroll offset. `None`
@@ -383,6 +387,7 @@ struct Slot {
     /// Last rasterized bitmap (may be a stale scale during a re-render); shown scaled
     /// meanwhile. `None` when never rendered or evicted.
     image: Option<Arc<RenderImage>>,
+    thumbnail: Option<Arc<RenderImage>>,
     /// Generation `image` was rendered at; if it differs from the view's generation,
     /// the bitmap is stale and the page is re-rendered (while still shown).
     image_gen: u64,
@@ -540,9 +545,9 @@ struct SearchMatch {
 
 /// A page-virtualized PDF viewer: a scrollable column of page slots, each sized from
 /// the PDF's page dimensions up front (so the scrollbar is correct for the whole
-/// document) but only rasterized while near the viewport. Pages scrolled away are
-/// freed — CPU pixel buffer *and* GPU atlas texture — so memory is bounded by what's
-/// on screen rather than the page count.
+/// document) but only rasterized near the viewport. A bounded temporary disk
+/// cache backs the in-memory bitmaps. Offscreen evictions free the pixel buffer
+/// and GPU texture while a small thumbnail can cover a later disk read.
 ///
 /// Built-in controls: a header with page navigation (‹ / ›, a click-to-edit page
 /// counter you can type a number into) and zoom (−, a percentage that resets to
@@ -624,6 +629,8 @@ pub struct PdfView {
     /// The quality multiplier the pages were last rendered at; compared against the
     /// `quality` source each frame to detect a host setting change.
     last_quality: f32,
+    last_scale_factor: f32,
+    cache: Arc<page_cache::PageCache>,
     /// Bumped whenever the render scale changes (zoom or quality). Visible pages with
     /// an older `image_gen` re-render; in-flight renders from an older generation are
     /// discarded so a stale-scale bitmap never lands.
@@ -722,6 +729,17 @@ impl PdfView {
         quality: PdfQualityFn,
         cx: &mut Context<Self>,
     ) -> Self {
+        Self::with_loader(path, style, quality, |p| std::fs::read(p).map_err(|e| e.to_string()), cx)
+    }
+
+    /// Supply an in-memory PDF on the same worker used for parsing and measurement.
+    pub(crate) fn with_loader(
+        path: PathBuf,
+        style: PdfStyleFn,
+        quality: PdfQualityFn,
+        load: fn(&std::path::Path) -> Result<Vec<u8>, String>,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let load_path = path.clone();
         cx.spawn(async move |this, cx| {
             // Read the file off-thread, keep the bytes (so an encrypted PDF can be
@@ -729,7 +747,7 @@ impl PdfView {
             let loaded = cx
                 .background_executor()
                 .spawn(async move {
-                    let bytes = Arc::new(std::fs::read(&load_path).map_err(|e| e.to_string())?);
+                    let bytes = Arc::new(load(&load_path)?);
                     Ok::<_, String>((bytes.clone(), prepare(bytes, "")))
                 })
                 .await;
@@ -784,6 +802,8 @@ impl PdfView {
             fit_viewport: (0.0, 0.0),
             zoom: 1.0,
             last_quality,
+            last_scale_factor: 0.,
+            cache: Arc::default(),
             generation: 0,
             pending_drops: Vec::new(),
             usage_tick: 0,
@@ -867,8 +887,12 @@ impl PdfView {
         // stale page paints until its crisp replacement lands, the same
         // no-blanking swap zoom and quality changes use (blanking every slot
         // flashed the whole viewer black on each form-field write).
+        self.cache = Arc::default();
+        self.generation = self.generation.wrapping_add(1);
+        for slot in &mut self.pages {
+            self.pending_drops.extend(slot.thumbnail.take());
+        }
         if self.pages.len() == n {
-            self.generation += 1;
             for slot in &mut self.pages {
                 slot.loading = false;
             }
@@ -1448,8 +1472,11 @@ impl PdfView {
         for arc in std::mem::take(&mut self.pending_drops) {
             cx.drop_image(arc, Some(window));
         }
+        self.cache = Arc::default();
+        self.pdf = None;
+        self.bytes = None;
         for slot in std::mem::take(&mut self.pages) {
-            if let Some(arc) = slot.image {
+            for arc in slot.image.into_iter().chain(slot.thumbnail) {
                 cx.drop_image(arc, Some(window));
             }
         }
@@ -1465,7 +1492,7 @@ impl PdfView {
             cx.drop_image(arc, Some(window));
         }
         for slot in &self.pages {
-            if let Some(arc) = &slot.image {
+            for arc in slot.image.iter().chain(&slot.thumbnail) {
                 cx.drop_image(arc.clone(), Some(window));
             }
         }
@@ -1662,6 +1689,11 @@ impl PdfView {
             return;
         }
         let anchor = self.current_page_index();
+        for (i, slot) in self.pages.iter_mut().enumerate() {
+            if self.rotations.get(i) != next.get(i) {
+                self.pending_drops.extend(slot.thumbnail.take());
+            }
+        }
         self.rotations = next;
         self.dims = self
             .base_dims
@@ -1749,7 +1781,8 @@ impl PdfView {
 
         // A host quality change invalidates every bitmap (new scale), like a zoom.
         let quality = (self.quality)().clamp(MIN_QUALITY, MAX_QUALITY);
-        if (quality - self.last_quality).abs() > 0.01 {
+        if (quality - self.last_quality).abs() > 0.01 || self.last_scale_factor != window.scale_factor() {
+            self.last_scale_factor = window.scale_factor();
             self.last_quality = quality;
             self.generation = self.generation.wrapping_add(1);
         }
@@ -1796,12 +1829,24 @@ impl PdfView {
         let mut to_evict: Vec<Arc<RenderImage>> = Vec::new();
         let mut evict_candidates: Vec<(u64, usize, usize)> = Vec::new();
         let mut cached_bytes = 0usize;
+        let mut thumbnail_bytes = 0;
+        let mut thumbnails = Vec::new();
+        let mut available = MAX_PAGE_JOBS;
         for (i, slot) in self.pages.iter_mut().enumerate() {
             let in_window = i >= start && i <= end;
+            if slot.loading {
+                available = available.saturating_sub(1);
+            }
+            if let Some(small) = &slot.thumbnail {
+                let bytes = render_image_bytes(small);
+                thumbnail_bytes += bytes;
+                if !in_window {
+                    thumbnails.push((slot.last_used, i, bytes));
+                }
+            }
             if in_window {
                 slot.last_used = tick;
                 if !slot.loading && (slot.image.is_none() || slot.image_gen != generation) {
-                    slot.loading = true;
                     to_render.push(i);
                 }
                 if let Some(arc) = &slot.image {
@@ -1826,61 +1871,75 @@ impl PdfView {
                 }
             }
         }
+        for idx in choose_evictions(thumbnails, thumbnail_bytes, THUMBNAIL_BUDGET_BYTES) {
+            to_evict.extend(self.pages[idx].thumbnail.take());
+        }
         for arc in to_evict {
             cx.drop_image(arc, Some(window));
         }
-        if to_render.is_empty() {
+        if to_render.is_empty() || available == 0 {
             return;
         }
 
         // Render the pages closest to the middle of the window first, so the page
         // you're looking at fills in before its neighbors.
-        let center = (start + end) / 2;
+        let center = self.current_page_index();
         to_render.sort_by_key(|&i| (i as i64 - center as i64).unsigned_abs());
 
         let pdf = self.pdf.clone().unwrap();
-        for i in to_render {
+        for i in to_render.into_iter().take(available) {
+            self.pages[i].loading = true;
+            let session = Arc::downgrade(&self.cache);
             let pdf = pdf.clone();
             let rotation = self.rotations.get(i).copied().unwrap_or(0).rem_euclid(360);
             let base_w = self.base_dims.get(i).map(|d| d.0).unwrap_or(self.dims[i].0);
             let base_h = self.base_dims.get(i).map(|d| d.1).unwrap_or(self.dims[i].1);
             let source_width = if rotation == 90 || rotation == 270 { base_h } else { base_w };
             let scale = render_scale(page_width, scale_factor, quality, source_width);
+            let key = (i, scale.to_bits(), rotation);
             cx.spawn(async move |this, cx| {
-                let page = cx
-                    .background_executor()
-                    .spawn(async move { render_page_with_rotation(&pdf, i, scale, rotation).ok() })
-                    .await;
-                let _ = this.update(cx, |this, cx| {
-                    // Store only if still wanted: same generation (scale unchanged)
-                    // and still inside the viewport window. Otherwise discard — the
-                    // bitmap was never painted, so it holds no atlas texture.
-                    let in_window = {
-                        let pw = this.page_width();
-                        let sy = f32::from(-this.scroll.offset().y);
-                        let vh = f32::from(this.scroll.bounds().size.height);
-                        let (s, e) = keep_window(&this.dims, pw, sy, vh);
-                        i >= s && i <= e
-                    };
-                    let gen_now = this.generation;
-                    let mut retired = None;
-                    if let Some(slot) = this.pages.get_mut(i) {
-                        slot.loading = false;
-                        if gen_now == generation && in_window {
-                            if let Some(img) = page {
-                                retired = slot.image.replace(img);
-                                slot.image_gen = generation;
-                                slot.last_used = this.usage_tick;
-                            }
-                        }
+                let cache = session.clone();
+                let result = cx.background_executor().spawn(async move {
+                    let hit = cache.upgrade()?.get(key);
+                    let fresh = hit.is_none();
+                    let image = hit.or_else(|| render_page_with_rotation(&pdf, i, scale, rotation).ok())?;
+                    let small = page_cache::thumbnail(&image);
+                    Some((image, small, fresh))
+                }).await;
+                // Publish before compressing for disk. Keep finished pages even
+                // when the viewport moved while the worker was running.
+                let write = this.update(cx, |this, cx| {
+                    if !session.ptr_eq(&Arc::downgrade(&this.cache)) {
+                        return None;
                     }
-                    // The replaced bitmap was painted, so its atlas texture must be
-                    // freed — defer to the next `ensure_window` (which has a Window).
-                    if let Some(old) = retired {
-                        this.pending_drops.push(old);
-                    }
+                    let slot = this.pages.get_mut(i)?;
+                    slot.loading = false;
                     cx.notify();
-                });
+                    let (image, small, fresh) = result?;
+                    if this.generation != generation {
+                        return None;
+                    }
+                    this.pending_drops.extend(slot.image.replace(image.clone()));
+                    this.pending_drops.extend(std::mem::replace(&mut slot.thumbnail, small));
+                    slot.image_gen = generation;
+                    // Count pending writes against the job limit too.
+                    slot.loading = fresh;
+                    fresh.then_some(image)
+                }).ok().flatten();
+                if let Some(image) = write {
+                    let cache = session.clone();
+                    cx.background_executor().spawn(async move {
+                        if let Some(cache) = cache.upgrade() {
+                            cache.store(key, &image);
+                        }
+                    }).await;
+                    let _ = this.update(cx, |this, cx| {
+                        if session.ptr_eq(&Arc::downgrade(&this.cache)) {
+                            this.pages[i].loading = false;
+                            cx.notify();
+                        }
+                    });
+                }
             })
             .detach();
         }
@@ -2019,7 +2078,7 @@ impl Render for PdfView {
                 .border_1()
                 .border_color(style.border)
                 .overflow_hidden();
-            let slot = match self.pages.get(i).and_then(|s| s.image.as_ref()) {
+            let slot = match self.pages.get(i).and_then(|s| s.image.as_ref().or(s.thumbnail.as_ref())) {
                 Some(image) => slot.child(img(image.clone()).w(px(page_width)).h(px(disp_h))),
                 // No bitmap yet: a sized placeholder so layout is stable; it fills in
                 // once rasterized.
@@ -2809,6 +2868,7 @@ impl Render for PdfView {
                 .child(
                     div()
                         .id("pdf-scrollbar-thumb")
+                        .block_mouse_except_scroll()
                         .group("pdf-scrollbar-thumb-group")
                         .absolute()
                         .top(px(m.thumb_top))
@@ -3036,7 +3096,7 @@ fn load_failed(
                 .text_color(style.header_fg)
                 .cursor_pointer()
                 .hover(|s| s.bg(style.placeholder_bg))
-                .child("Open in system viewer")
+                .child(crate::i18n::t_or("common.openInViewer", "Open in system viewer"))
                 .on_click(move |_, window, cx| handler(window, cx))
         }))
 }

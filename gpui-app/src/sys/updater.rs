@@ -337,9 +337,34 @@ pub fn find_macos_app_bundle(exe: &Path) -> Option<PathBuf> {
 
 #[cfg(target_os = "macos")]
 fn install_macos_bundle(tar_gz_bytes: &[u8], target_app: &Path) -> Result<(), String> {
+    use std::process::{Command, Stdio};
+
+    replace_macos_bundle(tar_gz_bytes, target_app)?;
+
+    // Clear quarantine flag if present, then spawn detached relaunch.
+    let _ = Command::new("xattr")
+        .args(["-dr", "com.apple.quarantine"])
+        .arg(target_app)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+
+    Command::new("open")
+        .arg("-n")
+        .arg(target_app)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("Updated app installed, but relaunch failed: {e}"))?;
+
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn replace_macos_bundle(tar_gz_bytes: &[u8], target_app: &Path) -> Result<(), String> {
     use flate2::read::GzDecoder;
     use std::fs;
-    use std::process::{Command, Stdio};
 
     let parent_dir = target_app
         .parent()
@@ -360,19 +385,15 @@ fn install_macos_bundle(tar_gz_bytes: &[u8], target_app: &Path) -> Result<(), St
             .unpack(&stage_dir)
             .map_err(|e| format!("Failed to extract update archive: {e}"))?;
 
-        let entries = fs::read_dir(&stage_dir)
-            .map_err(|e| format!("Failed to inspect extracted update: {e}"))?;
-        for entry in entries.flatten() {
-            let p = entry.path();
-            if p.is_dir()
-                && p.extension()
-                    .and_then(|e| e.to_str())
-                    .is_some_and(|e| e.eq_ignore_ascii_case("app"))
-            {
-                return Ok(p);
-            }
+        let app = stage_dir.join("CompressO.app");
+        let contents = app.join("Contents");
+        if !contents.join("Info.plist").is_file()
+            || !contents.join("MacOS/CompressO").is_file()
+            || !contents.join("MacOS/compresso-cli").is_file()
+        {
+            return Err("Update archive contains an incomplete CompressO.app.".to_string());
         }
-        Err("Update archive did not contain a .app bundle.".to_string())
+        Ok(app)
     })();
 
     let extracted_app = match unpack_result {
@@ -398,23 +419,6 @@ fn install_macos_bundle(tar_gz_bytes: &[u8], target_app: &Path) -> Result<(), St
 
     let _ = fs::remove_dir_all(&backup_app);
     let _ = fs::remove_dir_all(&stage_dir);
-
-    // Clear quarantine flag if present, then spawn detached relaunch.
-    let _ = Command::new("xattr")
-        .args(["-dr", "com.apple.quarantine"])
-        .arg(target_app)
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
-
-    Command::new("open")
-        .arg("-n")
-        .arg(target_app)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|e| format!("Updated app installed, but relaunch failed: {e}"))?;
 
     Ok(())
 }
@@ -475,6 +479,36 @@ fn install_linux_appimage(appimage_bytes: &[u8]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_upgrade_preserves_existing_app_until_bundle_is_complete() {
+        use flate2::{write::GzEncoder, Compression};
+        use std::fs;
+
+        let root = tempfile::tempdir().unwrap();
+        let target = root.path().join("CompressO.app");
+        fs::create_dir(&target).unwrap();
+        fs::write(target.join("old"), b"previous").unwrap();
+        let source = root.path().join("new");
+        let bin = source.join("Contents/MacOS");
+        fs::create_dir_all(&bin).unwrap();
+        fs::write(source.join("Contents/Info.plist"), b"plist").unwrap();
+        fs::write(bin.join("CompressO"), b"updated").unwrap();
+        let archive = || {
+            let mut tar = tar::Builder::new(GzEncoder::new(Vec::new(), Compression::fast()));
+            tar.append_dir_all("CompressO.app", &source).unwrap();
+            tar.into_inner().unwrap().finish().unwrap()
+        };
+        assert!(replace_macos_bundle(b"broken", &target).is_err());
+        assert!(replace_macos_bundle(&archive(), &target).is_err());
+        assert_eq!(fs::read(target.join("old")).unwrap(), b"previous");
+        fs::write(bin.join("compresso-cli"), b"cli").unwrap();
+        replace_macos_bundle(&archive(), &target).unwrap();
+        assert_eq!(fs::read(target.join("Contents/MacOS/CompressO")).unwrap(), b"updated");
+        assert!(!target.join("old").exists());
+        assert_eq!(fs::read_dir(root.path()).unwrap().count(), 2);
+    }
 
     #[test]
     fn pinned_pubkey_decodes_cleanly() {

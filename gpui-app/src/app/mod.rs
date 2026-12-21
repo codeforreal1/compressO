@@ -4,6 +4,8 @@
 //! Keeps `--gallery` permanently available for component parity inspection.
 
 mod batch_screen;
+mod media_info;
+mod save_preset;
 pub mod document_ui_config;
 mod document_screen;
 mod image_screen;
@@ -71,6 +73,11 @@ actions!(
         AddMedia,
         SaveOutput,
         ToggleFullscreen,
+        HideApp,
+        HideOthers,
+        MinimizeWindow,
+        ZoomWindow,
+        CloseMainWindow,
         EditUndo,
         EditRedo,
         EditCut,
@@ -162,12 +169,11 @@ pub struct CompressoApp {
     /// Single-image config/state (Tauri `ImageConfig` parity).
     pub image_config: image_ui_config::ImageUiConfig,
     pub image_settings_tab: SharedString,
-    /// Single-document config/state (PDF; Tauri DocumentConfig parity).
+    /// Single-document config/state (PDF and Office; Tauri DocumentConfig parity).
     pub document_config: document_ui_config::DocumentUiConfig,
     pub document_settings_tab: SharedString,
     pub document_preset_applied_id: String,
     pub document_preset_snapshot: Option<String>,
-    pub document_preset_save_open: bool,
     pub document_info_tab: SharedString,
     pub document_metadata: Option<std::collections::BTreeMap<String, String>>,
     pub document_metadata_loading: bool,
@@ -235,7 +241,6 @@ pub struct CompressoApp {
     pub image_target_in_mb: bool,
     pub image_preset_applied_id: String,
     pub image_preset_snapshot: Option<String>,
-    pub image_preset_save_open: bool,
     pub image_info_tab: SharedString,
     pub image_info_basic: Option<crate::core::domain::ImageBasicInfo>,
     pub image_info_dimensions: Option<crate::core::domain::ImageDimensions>,
@@ -288,6 +293,7 @@ pub struct CompressoApp {
     pub preset_applied_id: String,
     pub preset_snapshot: Option<String>,
     pub preset_save_open: bool,
+    save_preset: Option<save_preset::SavePreset>,
     pub is_saving_output: bool,
     pub cancel_flag: Option<Arc<AtomicBool>>,
     /// Batch id of the in-flight main-window compression (the media
@@ -429,6 +435,40 @@ impl CompressoApp {
         let settings_state = cx.new(|_cx| loaded);
         cx.observe(&settings_state, |_, _, cx| cx.notify()).detach();
 
+        // CLI and MCP edits arrive on the host thread. Coalesce refreshes and
+        // read the latest stores so a queued notification cannot undo a UI edit.
+        let host = crate::core::host::AppHandle::new();
+        let (tx, mut rx) = tokio::sync::mpsc::channel(1);
+        let guards = [
+            crate::core::domain::CustomEvents::CorePresetsChanged,
+            crate::core::domain::CustomEvents::CoreSettingsChanged,
+        ].map(|event| {
+            let sender = tx.clone();
+            let id = host.listen_any(event.as_ref(), move |_| {
+                let _ = sender.try_send(());
+            });
+            crate::core::host::EventListenerGuard::for_app(host.clone(), id)
+        });
+        cx.on_release(move |_, _| drop(guards)).detach();
+        cx.spawn(async move |this, cx| {
+            while rx.recv().await.is_some() {
+                if this.update(cx, |app, cx| {
+                    app.settings_state.update(cx, |state, cx| {
+                        state.presets_store = crate::core::presets::get(&host);
+                        let domain = crate::core::settings::get(&host);
+                        state.watched_folders = domain.watched_folders;
+                        state.drop_document_preset_id = domain.drop_zone_document_preset_id;
+                        state.drop_video_preset_id = domain.drop_zone_video_preset_id;
+                        state.drop_image_preset_id = domain.drop_zone_image_preset_id;
+                        state.drop_audio_preset_id = domain.drop_zone_audio_preset_id;
+                        cx.notify();
+                    });
+                }).is_err() {
+                    break;
+                }
+            }
+        }).detach();
+
         // Silent startup update check (matching Tauri's post-boot check).
         let upd_settings = settings_state.clone();
         cx.spawn(async move |_this, cx| {
@@ -507,40 +547,7 @@ impl CompressoApp {
         .detach();
         let close_ent = cx.entity().clone();
         window.on_window_should_close(cx, move |window, cx| {
-            let b = saved_bounds_from_window(window.window_bounds());
-            crate::bridge::store_last_bounds(b.clone());
-            let _ = crate::bridge::save_window_state(&b);
-            let allow = close_ent.update(cx, |app, cx| {
-                if app.allow_force_close {
-                    return true;
-                }
-                let session_compressing = app.is_compressing
-                    || crate::core::session::is_session_compressing();
-                // Closing the main window while a session compression runs
-                // detaches cleanly (the tray keeps the app alive and the
-                // compression continues) — no confirmation, like Tauri.
-                // On Linux there is no tray to detach to, so prompt instead.
-                #[cfg(any(target_os = "macos", target_os = "windows"))]
-                if session_compressing {
-                    crate::core::session::mark_detached(&crate::core::host::AppHandle::new());
-                    return true;
-                }
-                let reason = if session_compressing {
-                    Some(crate::sys::quit::QuitReason::Compressing)
-                } else {
-                    crate::sys::quit::main_window_close_reason(
-                        false,
-                        crate::sys::quit::should_keep_running_without_main_window(),
-                        app.quit_reason(),
-                    )
-                };
-                if let Some(reason) = reason {
-                    app.confirm_quit_native(reason, true, cx);
-                    return false;
-                }
-                true
-            });
-            allow
+            close_ent.update(cx, |app, cx| app.should_close_main_window(window, cx))
         });
 
         let island_settings = settings_state.clone();
@@ -573,7 +580,6 @@ impl CompressoApp {
             document_settings_tab: "document".into(),
             document_preset_applied_id: "standard".to_string(),
             document_preset_snapshot: None,
-            document_preset_save_open: false,
             document_info_tab: "container".into(),
             document_metadata: None,
             document_metadata_loading: false,
@@ -626,7 +632,6 @@ impl CompressoApp {
             image_target_in_mb: false,
             image_preset_applied_id: "standard".to_string(),
             image_preset_snapshot: None,
-            image_preset_save_open: false,
             image_info_tab: "container".into(),
             image_info_basic: None,
             image_info_dimensions: None,
@@ -660,6 +665,7 @@ impl CompressoApp {
             preset_applied_id: "standard".to_string(),
             preset_snapshot: None,
             preset_save_open: false,
+            save_preset: None,
             is_saving_output: false,
             cancel_flag: None,
             compression_batch_id: None,
@@ -672,7 +678,7 @@ impl CompressoApp {
             large_image_confirm: None,
             last_history_id: None,
             allow_force_close: false,
-            tool_status: crate::core::tool_bundle::start_preparation(),
+            tool_status: crate::core::tool_bundle::get_tool_status(crate::core::host::AppHandle::new()),
             media_image_cache: gpui_kit::RetainAllImageCache::new(cx),
             transform_still_path: None,
             transform_render_path: None,
@@ -753,23 +759,16 @@ impl CompressoApp {
                     .and_then(|m| m.document_info.as_ref())
                     .map(|i| i.page_count)
                     .unwrap_or(0);
-                if page_count > 0 {
-                    let raw = input.read(cx).value().to_string();
-                    match document_ui_config::parse_page_ranges(&raw, page_count) {
-                        Some(pages) => {
-                            this.document_config.selected_pages = Some(pages);
-                            this.document_page_anchor = None;
-                        }
-                        None => {}
-                    }
+                if page_count == 0 || !this.document_config.should_select_pages {
+                    return;
+                }
+                let raw = input.read(cx).value().to_string();
+                if this.document_config.apply_page_ranges(&raw, page_count) {
+                    this.document_page_anchor = None;
                     this.after_document_config_change(cx);
                 }
                 let formatted = document_ui_config::format_page_ranges(
-                    &this
-                        .document_config
-                        .selected_pages
-                        .clone()
-                        .unwrap_or_else(|| (1..=page_count).collect()),
+                    &this.document_config.ordered_selection(page_count),
                 );
                 this.document_page_range_reset = Some(formatted);
                 cx.notify();
@@ -1015,10 +1014,8 @@ impl CompressoApp {
             cx.notify();
             return;
         }
-        if self.preset_save_open || self.image_preset_save_open || self.document_preset_save_open || self.document_preview_page.is_some() {
+        if self.preset_save_open || self.document_preview_page.is_some() {
             self.preset_save_open = false;
-            self.image_preset_save_open = false;
-            self.document_preset_save_open = false;
             if self.document_preview_page.is_some() {
                 self.document_preview_page = None;
                 if let Some(v) = self.document_preview_viewer.take() {
@@ -1184,6 +1181,40 @@ impl CompressoApp {
     }
 
     /// Why quitting right now requires confirmation (native dialog), if it does.
+    fn should_close_main_window(&mut self, window: &Window, cx: &mut Context<Self>) -> bool {
+        let b = saved_bounds_from_window(window.window_bounds());
+        crate::bridge::store_last_bounds(b.clone());
+        let _ = crate::bridge::save_window_state(&b);
+        if self.allow_force_close {
+            return true;
+        }
+        let session_compressing = self.is_compressing
+            || crate::core::session::is_session_compressing();
+        // Closing the main window while a session compression runs
+        // detaches cleanly (the tray keeps the app alive and the
+        // compression continues) — no confirmation, like Tauri.
+        // On Linux there is no tray to detach to, so prompt instead.
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        if session_compressing {
+            crate::core::session::mark_detached(&crate::core::host::AppHandle::new());
+            return true;
+        }
+        let reason = if session_compressing {
+            Some(crate::sys::quit::QuitReason::Compressing)
+        } else {
+            crate::sys::quit::main_window_close_reason(
+                false,
+                crate::sys::quit::should_keep_running_without_main_window(),
+                self.quit_reason(),
+            )
+        };
+        if let Some(reason) = reason {
+            self.confirm_quit_native(reason, true, cx);
+            return false;
+        }
+        true
+    }
+
     fn quit_reason(&self) -> Option<crate::sys::quit::QuitReason> {
         crate::sys::quit::quit_reason_with(self.is_compressing, self.has_unsaved_output())
     }
@@ -1382,6 +1413,8 @@ impl CompressoApp {
         }
         self.media.clear();
         self.batch.reset();
+        self.preset_save_open = false;
+        self.save_preset = None;
         self.is_compressing = false;
         self.compression_progress = 0.0;
         self.display_progress = 0.0;
@@ -1445,7 +1478,6 @@ impl CompressoApp {
         self.image_target_in_mb = false;
         self.image_preset_applied_id = "standard".to_string();
         self.image_preset_snapshot = None;
-        self.image_preset_save_open = false;
         self.reset_image_info_state();
         self.watermark_edit_mode = false;
         self.watermark_drag = None;
@@ -1682,41 +1714,6 @@ impl CompressoApp {
         )
     }
 
-    /// Save the current config as a new video preset (Tauri Save-as-new).
-    pub fn save_current_as_preset(&mut self, name: String, cx: &mut Context<Self>) {
-        let name = name.trim().to_string();
-        if name.is_empty() {
-            return;
-        }
-        let is_audio = self.active_media_is_audio_file();
-        let settings = if is_audio {
-            Self::cfg_to_audio_preset_settings(&self.video_config)
-        } else {
-            Self::cfg_to_preset_settings(&self.video_config)
-        };
-        let applied = self.preset_applied_id.clone();
-        let new_id = self.settings_state.update(cx, |s, cx| {
-            let created = s.presets_store.duplicate(&applied, if is_audio { "audio" } else { "video" });
-            if let Some(p) = s
-                .presets_store
-                .presets
-                .iter_mut()
-                .find(|p| p.id == created.id)
-            {
-                p.name = name.clone();
-                p.settings = settings.clone();
-            }
-            s.persist_presets();
-            cx.notify();
-            created.id
-        });
-        self.preset_applied_id = new_id;
-        self.video_config.preset_name = name;
-        self.preset_snapshot = Some(self.cfg_snapshot());
-        self.preset_save_open = false;
-        cx.notify();
-    }
-
     /// Overwrite the applied preset with the current settings (tick).
     pub fn update_current_preset(&mut self, cx: &mut Context<Self>) {
         if self.preset_applied_id == "standard" {
@@ -1851,8 +1848,32 @@ impl CompressoApp {
     }
 
     pub fn build_export_contract_json(&self, cx: &mut Context<Self>) -> String {
-        let preset = self.current_contract_preset(cx);
-        let contract = crate::core::contract::translate::preset_to_contract(&preset);
+        let batch = self.media.len() > 1 && self.batch.selected_media_index.is_none();
+        let document = if batch {
+            self.batch.active_tab == batch_screen::BatchFilterTab::Documents
+                || self.media.iter().all(|m| m.kind == MediaKind::Document)
+        } else {
+            self.active_single_media().is_some_and(|m| m.kind == MediaKind::Document)
+        };
+        let contract = if document {
+            let preset_id = if batch {
+                &self.batch.document_preset_id
+            } else {
+                &self.document_preset_applied_id
+            };
+            let count = self.active_single_media().and_then(|m| m.document_info.as_ref())
+                .map_or(0, |info| info.page_count);
+            let mut contract = self.document_config.history_contract(
+                count, preset_id, &self.settings_state.read(cx).presets_store,
+            );
+            if batch && self.document_config.merge_pdfs {
+                contract["settings"]["merge"] = serde_json::json!(true);
+                contract["settings"]["format"] = serde_json::json!("pdf");
+            }
+            contract
+        } else {
+            crate::core::contract::translate::preset_to_contract(&self.current_contract_preset(cx))
+        };
         serde_json::to_string_pretty(&contract).unwrap_or_default()
     }
 
@@ -1929,6 +1950,10 @@ impl CompressoApp {
     /// action): source player back, output forgotten.
     pub fn reconfigure_to_source(&mut self, cx: &mut Context<Self>) {
         if self.compression_output.is_none() || self.is_compressing || self.output_replaced_original() {
+            return;
+        }
+        if self.batch.merge_sources.is_some() {
+            self.redo_batch_compression(cx);
             return;
         }
         // Stop any playing output player (and pause source_player) before swapping
@@ -2179,7 +2204,6 @@ impl CompressoApp {
         self.settings_state.read(cx).is_open
             || self.show_full_info
             || self.preset_save_open
-            || self.image_preset_save_open
             || self.exit_confirm_open
             || self.large_image_confirm.is_some()
     }
@@ -2315,9 +2339,7 @@ impl CompressoApp {
 
     /// Open the Media Info modal on the current tab, fetching its
     /// ffprobe data if not already loaded (Tauri VideoInfo parity).
-    /// All tabs are prefetched here so inactive panels can be
-    /// pre-measured (hidden measurers) and the first tab switch
-    /// animates from a known height instead of glitching.
+    /// Warm the tab data independently of the modal layout.
     pub fn open_full_info(&mut self, cx: &mut Context<Self>) {
         self.show_full_info = true;
         if matches!(
@@ -2327,7 +2349,9 @@ impl CompressoApp {
             if self.document_info_tab.is_empty() {
                 self.document_info_tab = "container".into();
             }
-            if self.document_info_tab.as_ref() == "metadata" {
+            if self.document_info_tab.as_ref() == "metadata"
+                || self.active_single_media().is_some_and(|m| crate::core::ooxml::is_ooxml_extension(&m.extension))
+            {
                 self.fetch_document_metadata(cx);
             }
             cx.notify();
@@ -2352,7 +2376,10 @@ impl CompressoApp {
 
     fn fetch_info_tab(&mut self, cx: &mut Context<Self>) {
         let tab = self.info_tab.to_string();
+        self.info_loading = false;
+        self.info_error = None;
         self.fetch_info_tab_id(&tab, cx);
+        cx.notify();
     }
 
     fn fetch_info_tab_id(&mut self, tab: &str, cx: &mut Context<Self>) {
@@ -4021,9 +4048,10 @@ impl CompressoApp {
                         if auto_save_location_ok && is_larger && !eff.save_larger_outputs {
                             crate::ui::toast::info(
                                 cx,
-                                t_or(
+                                crate::i18n::t_fmt(
                                     "save.largerSkipped_one",
-                                    "Output was larger than the original, so it wasn't saved automatically.",
+                                    "{{count}} output was larger than the original, so it wasn't saved automatically.",
+                                    &[("count", "1")],
                                 ),
                             );
                         }
@@ -4443,8 +4471,13 @@ impl CompressoApp {
             &eff.file_name_template,
             &preset_name,
         );
-        let suggested = format!("{stem}.{}", out.extension);
-        let orig_path_for_replace = if eff.replace_original {
+        let merged = self.batch.merge_sources.is_some();
+        let suggested = if merged {
+            format!("{stem}_merged.pdf")
+        } else {
+            format!("{stem}.{}", out.extension)
+        };
+        let orig_path_for_replace = if eff.replace_original && !merged {
             Some(media.path.clone())
         } else {
             None
@@ -4511,16 +4544,19 @@ impl CompressoApp {
                                 if saved_count > 0 {
                                     crate::ui::toast::error(
                                         cx,
-                                        format!(
-                                            "Saved {saved_count} of {} pages; {failed_count} failed",
-                                            saved_count + failed_count
+                                        crate::i18n::t_fmt(
+                                            "save.partiallySaved_other",
+                                            "Saved {{saved}} of {{count}} files. {{failed}} could not be saved.",
+                                            &[("saved", &saved_count.to_string()),
+                                              ("count", &(saved_count + failed_count).to_string()),
+                                              ("failed", &failed_count.to_string())],
                                         ),
                                     );
                                 } else {
                                     crate::ui::toast::error(cx, t_or("save.failed", "Save failed"));
                                 }
                             } else if saved_count > 0 {
-                                crate::ui::toast::success(cx, "Saved compressed pages");
+                                crate::ui::toast::success(cx, t_or("save.saved", "Saved"));
                             }
                             if first_saved.is_some() {
                                 app.reset_info_state();
@@ -4554,6 +4590,7 @@ impl CompressoApp {
                 let _ = this.update(cx, |app, cx| {
                     let mut ok = false;
                     if let Some(dest) = chosen {
+                        let dest = document_screen::available_document_destination(dest);
                         let pending_src = app
                             .compression_output
                             .as_ref()
@@ -4568,6 +4605,14 @@ impl CompressoApp {
                                     cur.temp_path = dest.clone();
                                     cur.saved_path = Some(dest.clone());
                                     ok = true;
+                                } else {
+                                    crate::ui::toast::error(
+                                        cx,
+                                        t_or(
+                                            "save.failed",
+                                            "Could not save media to the given path.",
+                                        ),
+                                    );
                                 }
                             }
                         }
@@ -4590,7 +4635,7 @@ impl CompressoApp {
                             app.reset_info_state();
                             app.reset_image_info_state();
                             app.info_path = Some(dest.clone());
-                            crate::ui::toast::success(cx, "Saved compressed document");
+                            crate::ui::toast::success(cx, t_or("save.saved", "Saved"));
                         }
                     }
                     cx.notify();
@@ -4715,6 +4760,15 @@ impl CompressoApp {
                 Ok(Ok(Some(dest))) => Some(dest),
                 _ => None,
             };
+            let chosen = chosen.map(|dest| {
+                if media.kind == MediaKind::Document
+                    && orig_path_for_replace.as_ref() != Some(&dest)
+                {
+                    document_screen::available_document_destination(dest)
+                } else {
+                    dest
+                }
+            });
             let res = chosen.as_ref().map(|dest| {
                 crate::core::video_compress::move_output_file_with_replace(
                     &temp_path,
@@ -4748,7 +4802,13 @@ impl CompressoApp {
                         app.info_path = chosen.clone();
                         crate::ui::toast::success(
                             cx,
-                            if app.active_single_media().map(|m| m.kind) == Some(MediaKind::Image) {
+                            if app.active_single_media().map(|m| m.kind)
+                                == Some(MediaKind::Document)
+                            {
+                                t_or("save.saved", "Saved")
+                            } else if app.active_single_media().map(|m| m.kind)
+                                == Some(MediaKind::Image)
+                            {
                                 "Saved compressed image"
                             } else {
                                 "Saved compressed video"
@@ -4991,6 +5051,7 @@ impl CompressoApp {
 
             let mut loaded_count: usize = 0;
             let mut animated_webp = false;
+            let mut encrypted_office = false;
             let mut last_ui_notify = std::time::Instant::now();
 
             for (path, rel) in collected {
@@ -5005,21 +5066,25 @@ impl CompressoApp {
                                 &path.to_string_lossy(),
                             );
                         if is_animated_webp {
-                            return (None, true);
+                            return None;
                         }
-                        (probe_media(path, rel).ok(), false)
+                        Some(probe_media(path, rel))
                     })
                     .await;
 
-                if probe_res.1 {
+                let Some(result) = probe_res else {
                     animated_webp = true;
                     let _ = this.update(cx, |app, _cx| {
                         app.total_loading_media_count =
                             app.total_loading_media_count.saturating_sub(1);
                     });
                     continue;
+                };
+                if let Err(err) = &result {
+                    encrypted_office |= err == crate::core::ooxml::ENCRYPTED_OFFICE_ERROR;
+                    log::warn!("Media import failed: {err}");
                 }
-                if let Some(item) = probe_res.0 {
+                if let Ok(item) = result {
                     loaded_count += 1;
                     let should_notify = loaded_count <= 12
                         || last_ui_notify.elapsed() >= std::time::Duration::from_millis(80);
@@ -5066,7 +5131,13 @@ impl CompressoApp {
                         ),
                     );
                 }
-                if loaded_count == 0 && !animated_webp {
+                if encrypted_office {
+                    crate::ui::toast::error(cx, t_or(
+                        "media.encryptedOffice",
+                        crate::core::ooxml::ENCRYPTED_OFFICE_ERROR,
+                    ));
+                }
+                if loaded_count == 0 && !animated_webp && !encrypted_office {
                     crate::ui::toast::error(cx, t_or("media.invalidFiles", "No supported media files found"));
                 } else if app.media.len() > 1 {
                     if let Some(ref prev) = app.video_player {
@@ -5300,6 +5371,17 @@ impl CompressoApp {
         } else if matches!(first.kind, MediaKind::Document) {
             self.document_preset_snapshot = Some(self.document_config.snapshot());
             self.document_config.apply_preset_settings(&converted.settings);
+            self.document_config.restore_history_edits(
+                &contract["settings"],
+                if crate::core::ooxml::is_ooxml_extension(&first.extension) {
+                    // Do not clamp history to a worksheet count or stale Word metadata.
+                    0
+                } else {
+                    first.document_info.as_ref().map_or(0, |info| info.page_count)
+                },
+            );
+            self.document_target_in_mb = self.document_config.target_size_kb >= 1000.0;
+            self.document_config = self.document_config.for_source(&first.extension);
             self.document_preset_applied_id = converted.id.clone();
             self.document_config.preset_name = converted.name.clone();
             self.sync_document_viewer(cx);
@@ -5606,6 +5688,11 @@ impl Render for CompressoApp {
             self.preview_cap_cell
                 .set(Self::cap_from_physical(est_physical_long));
         }
+        if (self.media.len() > 1 && self.batch.selected_media_index.is_none())
+            || self.active_single_media().is_none_or(|m| m.kind != MediaKind::Document)
+        {
+            self.queue_document_viewer_release();
+        }
         self.release_pending_document_viewers(window, cx);
         // Drain forwarded launches from later instances.
         let forwarded: Vec<(Vec<String>, bool)> = match &self.single_rx {
@@ -5803,9 +5890,8 @@ impl Render for CompressoApp {
                     s.is_open = true;
                     cx.notify();
                 });
-                crate::ui::toast::info(
-                    cx,
-                    t_or("settings.about.upToDate", "You are on the latest version."),
+                crate::ui::settings_dialog::trigger_update_check(
+                    this.settings_state.clone(), false, cx,
                 );
                 cx.notify();
             }))
@@ -5817,6 +5903,15 @@ impl Render for CompressoApp {
             }))
             .on_action(cx.listener(|_this, _: &ToggleFullscreen, window, _cx| {
                 window.toggle_fullscreen();
+            }))
+            .on_action(cx.listener(|_, _: &HideApp, _, cx| cx.hide()))
+            .on_action(cx.listener(|_, _: &HideOthers, _, cx| cx.hide_other_apps()))
+            .on_action(cx.listener(|_, _: &MinimizeWindow, window, _| window.minimize_window()))
+            .on_action(cx.listener(|_, _: &ZoomWindow, window, _| window.zoom_window()))
+            .on_action(cx.listener(|this, _: &CloseMainWindow, window, cx| {
+                if this.should_close_main_window(window, cx) {
+                    window.remove_window();
+                }
             }))
             // Edit-menu items carry OsAction selectors (handled by the
             // platform/first responder on macOS); these are harmless
@@ -5960,6 +6055,13 @@ impl Render for CompressoApp {
                     }),
             )
             .child(Toaster::new());
+
+        let show_preset = self.preset_save_open && !self.settings_state.read(cx).is_open;
+        if crate::ui::Modal::should_mount("save-preset", show_preset, window, cx) {
+            if let Some(draft) = &self.save_preset {
+                root = root.child(self.render_save_preset(draft, show_preset, &tokens, cx));
+            }
+        }
 
         let exit_open = self.exit_confirm_open;
         if crate::ui::Modal::should_mount("exit-confirm-modal", exit_open, window, cx) {
@@ -6283,6 +6385,7 @@ fn open_or_focus_main_window(
     main_app_slot: &Arc<std::sync::Mutex<Option<Entity<CompressoApp>>>>,
     cx: &mut gpui_kit::App,
 ) {
+    crate::sys::cli_server::keep_app_open();
     cx.activate(true);
     let existing_win = main_window_slot.lock().ok().and_then(|g| *g);
     if let Some(handle) = existing_win {
@@ -6323,55 +6426,77 @@ fn open_or_focus_main_window(
 pub(crate) fn build_native_menus() -> Vec<Menu> {
     vec![
         Menu::new("CompressO").items(vec![
-            MenuItem::action(t_or("menu.about", "About CompressO"), OpenAbout),
+            MenuItem::action(t_or("native.aboutApp", "About CompressO"), OpenAbout),
             MenuItem::separator(),
-            MenuItem::action(t_or("menu.settings", "Settings…"), OpenSettings),
+            MenuItem::action(t_or("native.settings", "Settings…"), OpenSettings),
             MenuItem::action(
                 t_or("settings.about.checkForUpdates", "Check for Updates"),
                 CheckForUpdates,
             ),
             MenuItem::separator(),
-            MenuItem::os_submenu("Services", gpui_kit::SystemMenuType::Services),
+            MenuItem::os_submenu(t_or("native.services", "Services"), gpui_kit::SystemMenuType::Services),
             MenuItem::separator(),
-            MenuItem::action(t_or("menu.quit", "Quit CompressO"), QuitApp),
+            MenuItem::action(t_or("native.hideApp", "Hide CompressO"), HideApp),
+            MenuItem::action(t_or("native.hideOthers", "Hide Others"), HideOthers),
+            MenuItem::separator(),
+            MenuItem::action(t_or("native.quitApp", "Quit CompressO"), QuitApp),
         ]),
-        Menu::new(t_or("menu.file", "File")).items(vec![
+        Menu::new(t_or("native.file", "File")).items(vec![
             MenuItem::action(t_or("menu.addMedia", "Add Media…"), AddMedia),
             MenuItem::separator(),
             MenuItem::action(t_or("menu.saveOutput", "Save Output…"), SaveOutput),
-        ]),
-        Menu::new(t_or("menu.edit", "Edit")).items(vec![
-            MenuItem::os_action(t_or("menu.undo", "Undo"), EditUndo, gpui_kit::OsAction::Undo),
-            MenuItem::os_action(t_or("menu.redo", "Redo"), EditRedo, gpui_kit::OsAction::Redo),
             MenuItem::separator(),
-            MenuItem::os_action(t_or("menu.cut", "Cut"), EditCut, gpui_kit::OsAction::Cut),
-            MenuItem::os_action(t_or("menu.copy", "Copy"), EditCopy, gpui_kit::OsAction::Copy),
-            MenuItem::os_action(t_or("menu.paste", "Paste"), EditPaste, gpui_kit::OsAction::Paste),
+            MenuItem::action(t_or("native.closeWindow", "Close Window"), CloseMainWindow),
+        ]),
+        Menu::new(t_or("native.edit", "Edit")).items(vec![
+            MenuItem::os_action(t_or("native.undo", "Undo"), EditUndo, gpui_kit::OsAction::Undo),
+            MenuItem::os_action(t_or("native.redo", "Redo"), EditRedo, gpui_kit::OsAction::Redo),
+            MenuItem::separator(),
+            MenuItem::os_action(t_or("native.cut", "Cut"), EditCut, gpui_kit::OsAction::Cut),
+            MenuItem::os_action(t_or("native.copy", "Copy"), EditCopy, gpui_kit::OsAction::Copy),
+            MenuItem::os_action(t_or("native.paste", "Paste"), EditPaste, gpui_kit::OsAction::Paste),
             MenuItem::os_action(
-                t_or("menu.selectAll", "Select All"),
+                t_or("native.selectAll", "Select All"),
                 EditSelectAll,
                 gpui_kit::OsAction::SelectAll,
             ),
         ]),
-        Menu::new(t_or("menu.view", "View")).items(vec![MenuItem::action(
-            t_or("menu.toggleFullscreen", "Toggle Full Screen"),
+        Menu::new(t_or("native.view", "View")).items(vec![MenuItem::action(
+            t_or("native.fullScreen", "Toggle Full Screen"),
             ToggleFullscreen,
         )]),
-        // Empty items: macOS populates the Window menu itself
-        // (gpui-fast registers it via setWindowsMenu by name).
-        Menu::new(t_or("menu.window", "Window")).items(vec![]),
-        Menu::new(t_or("menu.help", "Help")).items(vec![
+        Menu::new(t_or("native.window", "Window")).items(vec![
+            MenuItem::action(t_or("native.minimize", "Minimize"), MinimizeWindow),
+            MenuItem::action(t_or("native.zoom", "Zoom"), ZoomWindow),
+            MenuItem::separator(),
+            MenuItem::action(t_or("native.closeWindow", "Close Window"), CloseMainWindow),
+        ]),
+        Menu::new(t_or("native.help", "Help")).items(vec![
             MenuItem::action(t_or("menu.fileBug", "File Bug Report"), HelpBugReport),
             MenuItem::action(
                 t_or("menu.requestFeature", "Request Feature"),
                 HelpFeatureRequest,
             ),
-            MenuItem::action(t_or("menu.changelog", "View Changelog"), HelpChangelog),
+            MenuItem::action(t_or("settings.about.changelog.view", "View Changelog"), HelpChangelog),
             MenuItem::separator(),
             MenuItem::action("GitHub", HelpGithub),
             MenuItem::action(t_or("settings.about.website.title", "Website"), HelpWebsite),
         ]),
     ]
+}
+
+fn show_initial_window(files: bool, background: bool, login: bool, tray: bool, tray_only: bool) -> bool {
+    files || !(background || (login && tray && tray_only))
+}
+
+#[test]
+fn startup_respects_login_and_cli_but_always_shows_requested_files() {
+    assert!(!show_initial_window(false, true, false, false, false));
+    assert!(!show_initial_window(false, false, true, true, true));
+    assert!(show_initial_window(false, false, true, false, true));
+    assert!(show_initial_window(false, false, true, true, false));
+    assert!(show_initial_window(false, false, false, true, true));
+    assert!(show_initial_window(true, true, true, true, true));
 }
 
 /// Launch the native GPUI CompressO desktop application.
@@ -6388,6 +6513,8 @@ pub fn run() {
     crate::core::host::init_native_host();
     crate::sys::logging::init_logging();
     let host_app = crate::core::host::AppHandle::new();
+    // CLI and login-only launches also need the bundled tools without a window.
+    crate::core::tool_bundle::start_preparation();
     crate::sys::cli_settings::load_from_disk(&host_app);
     crate::sys::watch_folders::init(&host_app);
     crate::sys::clipboard_watch::init(&host_app);
@@ -6407,7 +6534,10 @@ pub fn run() {
         std::thread::Builder::new()
             .name("compresso-single-bridge".into())
             .spawn(move || {
-                while let Ok((raw_paths, _focus)) = rx.recv() {
+                while let Ok((raw_paths, focus)) = rx.recv() {
+                    if !focus && raw_paths.is_empty() {
+                        continue;
+                    }
                     let paths: Vec<PathBuf> = raw_paths.into_iter().map(PathBuf::from).collect();
                     if single_tx.send(paths).is_err() {
                         break;
@@ -6442,6 +6572,14 @@ pub fn run() {
                 let _ = crate::sys::dock::clear_dock_badge(host);
             }));
 
+            #[cfg(target_os = "macos")]
+            cx.bind_keys([
+                KeyBinding::new("cmd-h", HideApp, None),
+                KeyBinding::new("cmd-alt-h", HideOthers, None),
+                KeyBinding::new("cmd-m", MinimizeWindow, None),
+                KeyBinding::new("cmd-w", CloseMainWindow, None),
+                KeyBinding::new("ctrl-cmd-f", ToggleFullscreen, None),
+            ]);
             cx.bind_keys([
                 KeyBinding::new("cmd-,", OpenSettings, None),
                 KeyBinding::new("ctrl-,", OpenSettings, None),
@@ -6453,6 +6591,7 @@ pub fn run() {
             ]);
 
             // Native menu bar (macOS): localized via active i18n locale.
+            crate::i18n::set_language(&crate::core::settings::load_ui_preferences().language);
             cx.set_menus(build_native_menus());
 
             let mw_closed = main_window_slot.clone();
@@ -6495,7 +6634,17 @@ pub fn run() {
             })
             .detach();
 
-            open_or_focus_main_window(initial_paths, &main_window_slot, &main_app_slot, cx);
+            let domain = crate::core::settings::load_domain_settings();
+            let login = std::env::args().any(|arg| arg == crate::sys::login_item::OPENED_AT_LOGIN_ARG);
+            if show_initial_window(
+                !initial_paths.is_empty(),
+                crate::sys::cli_server::take_background_launch(),
+                login && cfg!(target_os = "macos"),
+                domain.show_menu_bar_icon,
+                domain.open_in_menu_bar_only,
+            ) {
+                open_or_focus_main_window(initial_paths, &main_window_slot, &main_app_slot, cx);
+            }
         });
 }
 

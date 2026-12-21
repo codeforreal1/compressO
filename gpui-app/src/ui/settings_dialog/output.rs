@@ -123,21 +123,21 @@ impl SettingsDialog {
                                         SelectOption::new(
                                             "sameFolder",
                                             t_or(
-                                                "settings.output.saving.location.sameFolder",
+                                                "settings.output.saving.location.option_sameFolder",
                                                 "Same folder as original",
                                             ),
                                         ),
                                         SelectOption::new(
                                             "ask",
                                             t_or(
-                                                "settings.output.saving.location.ask",
+                                                "settings.output.saving.location.option_ask",
                                                 "Ask every time",
                                             ),
                                         ),
                                         SelectOption::new(
                                             "fixedFolder",
                                             t_or(
-                                                "settings.output.saving.location.fixedFolder",
+                                                "settings.output.saving.location.option_fixedFolder",
                                                 "Fixed folder",
                                             ),
                                         ),

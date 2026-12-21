@@ -62,8 +62,10 @@ Presets & Contracts (a media type without one uses its default preset in the app
   --contract=<file or ->   One-shot CompressO JSON contract (repeatable, one per mediaType).
                            Reads JSON from stdin with --contract=-. Supports one-shot fields
                            (metadata.set, video.thumbnail, video.watermark, subtitles) for single files or batches.
-                           A document contract saves PDF pages as images (format png, jpg, jpeg,
-                           webp or avif) and changes one PDF's pages (modify: pages, rotate, split).
+                           Documents export to PDF or page images (png, jpg, jpeg, webp, avif).
+                           Use settings.modify.split in presets or contracts for separate PDFs.
+                           One-shot only: modify.pages and modify.rotate for one rendered document,
+                           or settings.merge=true for multiple documents in input order.
 
 Output:
   --output=<folder>        Save to this folder instead of the presets' save location.

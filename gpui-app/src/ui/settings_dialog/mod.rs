@@ -458,7 +458,13 @@ impl SettingsState {
     }
 
     pub fn persist_presets(&self) {
-        let _ = save_presets(&self.presets_store);
+        if let Err(err) = save_presets(&self.presets_store) {
+            log::error!("Could not save presets: {err}");
+            return;
+        }
+        let host = crate::core::host::AppHandle::new();
+        let domain = crate::core::settings::get(&host);
+        crate::core::contract::sync_cli_settings_from_core(&host, &self.presets_store, &domain);
     }
 }
 
@@ -954,7 +960,7 @@ impl RenderOnce for SettingsDialog {
             cx,
             |window, cx| {
                 InputState::new(window, cx)
-                    .placeholder("Keep original name")
+                    .placeholder(t_or("settings.output.saving.prefix.placeholder", "Keep original name"))
                     .default_value(initial_template)
             },
         );

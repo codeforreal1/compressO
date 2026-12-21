@@ -468,7 +468,9 @@
     "decrease": "減らす",
     "increase": "増やす",
     "back": "戻る",
-    "chooseFolder": "フォルダを選択"
+    "chooseFolder": "フォルダを選択",
+    "openInViewer": "ビューアで開く",
+    "loading": "読み込み中…"
   },
   "presets": {
     "standard": "標準",
@@ -520,7 +522,9 @@
       "template": "File name"
     },
     "newFromContract": "コントラクトから新規作成",
-    "duplicateName": "A preset with this name already exists."
+    "duplicateName": "A preset with this name already exists.",
+    "updatePreset": "プリセットを更新",
+    "deleted": "プリセットを削除しました"
   },
   "dropZone": {
     "unsupportedType": "このファイルの種類には対応していません。",
@@ -919,6 +923,7 @@
     "someAnimatedWebp": "一部のアニメーションWebP画像はサポートされていないため追加されませんでした。",
     "selectTitle": "圧縮する画像、ビデオ、またはオーディオを選択してください。",
     "selectFailed": "メディアを選択できませんでした。",
+    "encryptedOffice": "暗号化またはパスワードで保護された Office ファイルは圧縮できません。",
     "invalidFiles": "無効なファイルまたはフォルダ",
     "accessDenied_other": "CompressO には {{count}} 個のファイルを開く権限がありません。システム設定でフォルダへのアクセスを許可してから、もう一度追加してください。",
     "openSettings": "設定を開く",
@@ -957,7 +962,10 @@
     "failed": "圧縮中に問題が発生しました。",
     "process": "処理",
     "reconfigureOriginalReplaced_one": "The original was moved to the Trash because <setting>Replace original files</setting> is on, so it cannot be compressed again.",
-    "reconfigureOriginalReplaced_windows_one": "The original was moved to the Recycle Bin because <setting>Replace original files</setting> is on, so it cannot be compressed again."
+    "reconfigureOriginalReplaced_windows_one": "The original was moved to the Recycle Bin because <setting>Replace original files</setting> is on, so it cannot be compressed again.",
+    "cannotReconfigureReplaced": "元のファイルが置き換えられたため、設定を変更できません。",
+    "retryingOnCpu": "CPU で再試行中（{{pass}} 回目）…",
+    "retryingTargetSize": "目標サイズに調整中（{{pass}} 回目）…"
   },
   "exit": {
     "title": "閉じる",
@@ -1161,7 +1169,8 @@
     "choose": "{{size}} の出力を表示",
     "withinTarget": "目標以内",
     "overTarget": "目標超過",
-    "replace": "保存したファイルを置き換える"
+    "replace": "保存したファイルを置き換える",
+    "replaced": "保存済みのファイルを置き換えました。"
   },
   "dynamicRange": {
     "boost": "HDRブースト",
@@ -1245,6 +1254,7 @@
     },
     "grayscale": {
       "label": "Grayscale images",
+      "pagesLabel": "ページをグレースケールに変換",
       "hint": "埋め込まれたカラー画像をグレースケールに変換してファイルを小さくします（スキャンや文書に最適）。"
     },
     "stripExtras": {
@@ -1279,6 +1289,7 @@
       "resetAll": "すべてリセット",
       "rangePlaceholder": "例: 1-5, 8, 12-20",
       "rangeHint": "ページ番号や範囲をカンマ区切りで入力します（例: 1-5, 8, 12-20）。Enterで適用します。",
+      "orderedRangeHint": "ページ番号や範囲をカンマ区切りで入力します（例: 1-5, 8, 20-12）。Enterで適用します。",
       "splitPages": "個別のPDFに分割",
       "splitDisabledByMerge": "PDFを結合がオンのため、この PDF はそのまま結合されます。分割はオフです。",
       "modified": "Page selection modified"
@@ -1294,6 +1305,10 @@
     "pdfVersion": "PDF バージョン",
     "pageCount_one": "{{count}} ページ",
     "pageCount_other": "{{count}} ページ"
+  },
+  "officePreview": {
+    "hint": "Office ファイルのプレビューはベータ版です。内容や書式の一部が元のファイルと異なって表示される場合があります。",
+    "unavailable": "プレビューを表示できません"
   },
   "pdfViewer": {
     "previousPage": "前のページ",
@@ -1362,5 +1377,11 @@
     "descriptionBatch": "このバッチ内の {{count}} 枚の画像が 200 MP を超えています（最大: {{dims}}、{{mp}}）。圧縮すると大量のメモリを消費し、デバイスが遅くなったりフリーズしたりする可能性があります。",
     "allowAlways": "非常に大きな画像を許可（次回から表示しない）",
     "continue": "このまま続行"
+  },
+  "menu": {
+    "addMedia": "メディアを追加…",
+    "saveOutput": "出力を保存…",
+    "fileBug": "バグを報告",
+    "requestFeature": "機能をリクエスト"
   }
 }

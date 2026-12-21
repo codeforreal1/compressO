@@ -521,6 +521,20 @@ fn optimize_pdf_from_doc(
     Ok(OptimizeOutcome { bytes })
 }
 
+/// All page operations use the same layout as the preview, once per export.
+fn load_pdf_source(input_path: &Path, is_cancelled: &dyn Fn() -> bool) -> Result<Vec<u8>, String> {
+    check_cancelled(is_cancelled)?;
+    let bytes = if input_path.extension().and_then(|s| s.to_str())
+        .is_some_and(crate::core::ooxml::is_ooxml_extension)
+    {
+        crate::core::office_preview::load(input_path)?
+    } else {
+        fs::read(input_path).map_err(|e| format!("Failed to read PDF file: {e}"))?
+    };
+    check_cancelled(is_cancelled)?;
+    Ok(bytes)
+}
+
 /// Compresses a PDF file in-memory (either directly or iteratively targeting a byte budget).
 pub fn compress_pdf_file(
     input_path: &Path,
@@ -529,7 +543,7 @@ pub fn compress_pdf_file(
     is_cancelled: &dyn Fn() -> bool,
     on_progress: &dyn Fn(f32),
 ) -> Result<Option<bool>, String> {
-    let source_bytes = fs::read(input_path).map_err(|e| format!("Failed to read PDF file: {e}"))?;
+    let source_bytes = load_pdf_source(input_path, is_cancelled)?;
     let base_doc =
         Document::load_mem(&source_bytes).map_err(|e| format!("Failed to parse PDF file: {e}"))?;
     if base_doc.is_encrypted() {
@@ -1694,6 +1708,11 @@ pub struct DocumentCompressor {
 }
 
 impl DocumentCompressor {
+    #[cfg(test)]
+    pub(crate) fn for_test(dir: &Path) -> Self {
+        Self { app: None, assets_dir: dir.to_owned() }
+    }
+
     pub fn new(app: &AppHandle) -> Result<Self, String> {
         let assets_dir = ensure_assets_dir(app)?;
         Ok(Self {
@@ -1750,7 +1769,7 @@ impl DocumentCompressor {
         let config_clone = config.clone();
         let cancel_for_worker = Arc::clone(&cancel_flag);
 
-        if crate::core::ooxml::is_ooxml_extension(&input_ext) {
+        if crate::core::ooxml::is_ooxml_extension(&input_ext) && output_ext == input_ext {
             let join_result = tokio::task::spawn_blocking(move || {
                 crate::core::ooxml::compress_ooxml_file(
                     &input_path,
@@ -1797,8 +1816,20 @@ impl DocumentCompressor {
         }
 
         let join_result = tokio::task::spawn_blocking(move || {
+            let cancelled = || cancel_for_worker.load(Ordering::Relaxed);
+            // Merge before optimizing so the target and metadata apply to the final PDF.
+            let staging;
+            let source = if config_clone.merge_inputs.is_empty() {
+                input_path
+            } else {
+                staging = tempfile::tempdir().map_err(|e| e.to_string())?;
+                let merged = staging.path().join("merged.pdf");
+                let paths = config_clone.merge_inputs.iter().map(PathBuf::from).collect::<Vec<_>>();
+                merge_document_sources(&paths, &merged, &cancelled)?;
+                merged
+            };
             compress_pdf_file(
-                &input_path,
+                &source,
                 &output_path_clone,
                 &config_clone,
                 &|| cancel_for_worker.load(Ordering::Relaxed),
@@ -1847,8 +1878,7 @@ impl DocumentCompressor {
         let config_clone = config.clone();
 
         let page_outputs = tokio::task::spawn_blocking(move || {
-            let source_bytes = fs::read(&input_path)
-                .map_err(|e| format!("Failed to read PDF file: {e}"))?;
+            let source_bytes = load_pdf_source(&input_path, &|| cancel_flag.load(Ordering::Relaxed))?;
             let base_doc = Document::load_mem(&source_bytes)
                 .map_err(|e| format!("Failed to parse PDF file: {e}"))?;
             if base_doc.is_encrypted() {
@@ -1983,11 +2013,13 @@ impl DocumentCompressor {
         let render_dir_clone = render_dir.clone();
         let cancel_for_render = Arc::clone(&cancel_flag);
         let progress_for_render = Arc::clone(&on_progress);
+        // GPUI cannot decode AVIF directly. Retain a display-size preview
+        // from the rendered pixels while keeping the actual output as AVIF.
+        let needs_preview = output_ext == "avif";
 
         let rendered_pages: Result<Vec<(u32, PathBuf)>, String> =
             tokio::task::spawn_blocking(move || {
-                let bytes = fs::read(&input_path)
-                    .map_err(|e| format!("Failed to read PDF file: {e}"))?;
+                let bytes = load_pdf_source(&input_path, &|| cancel_for_render.load(Ordering::Relaxed))?;
                 let pdf = Pdf::new(Arc::new(bytes))
                     .map_err(|_| ENCRYPTED_PDF_ERROR.to_string())?;
                 let pages = pdf.pages();
@@ -2010,7 +2042,7 @@ impl DocumentCompressor {
                     let page = &pages[(page_num - 1) as usize];
                     let extra_rot = page_rotations.get(&page_num).copied().unwrap_or(0);
                     let png_path = render_dir_clone.join(format!("page_{page_num}.png"));
-                    render_hayro_page_at_dpi(page, dpi, extra_rot, grayscale, &png_path)?;
+                    render_hayro_page_at_dpi(page, dpi, extra_rot, grayscale, &png_path, needs_preview)?;
                     results.push((page_num, png_path));
                     let pct = ((idx + 1) as f32 / count as f32) * 45.0;
                     progress_for_render(pct);
@@ -2091,6 +2123,15 @@ impl DocumentCompressor {
             on_progress(pct);
         }
 
+        if needs_preview {
+            for page in &mut page_outputs {
+                let preview = render_dir.join(format!("page_{}.preview.png", page.original_page));
+                let dest = self.assets_dir.join(format!("{}_page_{}_thumb.png", config.document_id, page.original_page));
+                if fs::rename(preview, &dest).is_ok() {
+                    page.thumbnail_path = Some(dest.to_string_lossy().into_owned());
+                }
+            }
+        }
         let _ = fs::remove_dir_all(&render_dir);
 
         let first = page_outputs
@@ -2115,6 +2156,14 @@ fn is_document_image_extension(ext: &str) -> bool {
 /// Merges multiple PDF files into a single PDF in the given order, preserving each page's
 /// individual `/MediaBox`, `/Rotate`, and `/Resources` (supporting mixed page sizes).
 pub fn merge_pdf_files(input_paths: &[PathBuf], output_path: &Path) -> Result<(), String> {
+    merge_document_sources(input_paths, output_path, &|| false)
+}
+
+fn merge_document_sources(
+    input_paths: &[PathBuf],
+    output_path: &Path,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<(), String> {
     if input_paths.len() < 2 {
         return Err("At least two PDF files are required to merge.".to_string());
     }
@@ -2129,8 +2178,7 @@ pub fn merge_pdf_files(input_paths: &[PathBuf], output_path: &Path) -> Result<()
     let mut merged_objects: BTreeMap<ObjectId, Object> = BTreeMap::new();
 
     for path in input_paths {
-        let bytes = fs::read(path)
-            .map_err(|e| format!("Failed to read PDF for merge ({}): {e}", path.display()))?;
+        let bytes = load_pdf_source(path, cancelled)?;
         let mut doc = Document::load_mem(&bytes)
             .map_err(|e| format!("Failed to parse PDF for merge ({}): {e}", path.display()))?;
         if doc.is_encrypted() {
@@ -2261,6 +2309,7 @@ pub fn merge_pdf_files_to_target(
         selected_pages: None,
         page_rotations: None,
         split_pages: None,
+        merge_inputs: Vec::new(),
         target_size: Some(target_size),
     };
     let result = compress_pdf_file(&merged_path, output_path, &config, is_cancelled, &|_| {});
@@ -2296,6 +2345,7 @@ fn render_hayro_page_at_dpi(
     extra_rotation: i32,
     grayscale: bool,
     output_png_path: &Path,
+    needs_preview: bool,
 ) -> Result<(), String> {
     let (w, h) = page.render_dimensions();
     let long_side = w.max(h).max(1.0);
@@ -2346,6 +2396,17 @@ fn render_hayro_page_at_dpi(
         dyn_img = dyn_img.grayscale();
     }
 
+    if needs_preview {
+        let path = output_png_path.with_extension("preview.png");
+        let preview = if dyn_img.width().max(dyn_img.height()) > 1440 {
+            dyn_img.thumbnail(1440, 1440)
+        } else {
+            dyn_img.clone()
+        };
+        if let Err(error) = preview.save_with_format(path, ImageFormat::Png) {
+            log::warn!("Could not cache AVIF page preview: {error}");
+        }
+    }
     dyn_img
         .save_with_format(output_png_path, ImageFormat::Png)
         .map_err(|e| format!("Failed to save rendered PDF page: {e}"))?;
@@ -2353,12 +2414,16 @@ fn render_hayro_page_at_dpi(
     Ok(())
 }
 
-/// The format a document is saved in: Office files keep their own format, others follow the request
+/// Office can stay native or use the shared PDF and page-image exporters.
 pub fn document_output_extension(input_ext: &str, requested_ext: &str) -> String {
-    if crate::core::ooxml::is_ooxml_extension(input_ext) {
-        input_ext.trim().trim_start_matches('.').to_ascii_lowercase()
+    let input = input_ext.trim().trim_start_matches('.').to_ascii_lowercase();
+    let output = normalize_document_extension(requested_ext, &input);
+    if crate::core::ooxml::is_ooxml_extension(&input)
+        && output != "pdf" && !is_document_image_extension(&output)
+    {
+        input
     } else {
-        normalize_document_extension(requested_ext, input_ext)
+        output
     }
 }
 
@@ -2815,6 +2880,100 @@ mod tests {
     }
 
     #[test]
+    fn typed_ranges_determine_the_saved_pdf_page_order() {
+        use crate::app::document_ui_config::DocumentUiConfig;
+        let dir = Fixture::new();
+        let input = dir.path("input.pdf");
+        build_synthetic_pdf(&input, 36, 8, 8, false, true);
+        let mut source = Document::load(&input).unwrap();
+        for (number, id) in source.get_pages() {
+            source
+                .get_dictionary_mut(id)
+                .unwrap()
+                .set("SourcePage", number as i64);
+        }
+        source.save(&input).unwrap();
+        let media = crate::core::probe::probe_media(input.clone(), None).unwrap();
+        let mut ui = DocumentUiConfig {
+            should_select_pages: true,
+            ..Default::default()
+        };
+        for (ranges, expected) in [
+            ("36-1", (1..=36).rev().collect::<Vec<i64>>()),
+            (
+                "36-26, 20, 10-1",
+                (26..=36).rev().chain([20]).chain((1..=10).rev()).collect(),
+            ),
+        ] {
+            assert!(ui.apply_page_ranges(ranges, 36));
+            let output = dir.path(&format!("{ranges}.pdf"));
+            compress_pdf_file(
+                &input,
+                &output,
+                &ui.to_domain_config(&media, false),
+                &|| false,
+                &|_| {},
+            )
+            .unwrap();
+            let saved = Document::load(output).unwrap();
+            let pages: Vec<_> = saved
+                .get_pages()
+                .into_values()
+                .map(|id| {
+                    saved
+                        .get_dictionary(id)
+                        .unwrap()
+                        .get(b"SourcePage")
+                        .unwrap()
+                        .as_i64()
+                        .unwrap()
+                })
+                .collect();
+            assert_eq!(pages, expected);
+        }
+    }
+
+    #[tokio::test]
+    async fn split_pdf_exports_ordered_rotated_pages_and_keeps_source_intact() {
+        let dir = Fixture::new();
+        let input = dir.path("input.pdf");
+        build_synthetic_pdf(&input, 3, 80, 60, true, false);
+        let original = fs::read(&input).unwrap();
+        let compressor = DocumentCompressor {
+            app: None,
+            assets_dir: dir.root.clone(),
+        };
+        let config = DocumentCompressionConfig {
+            document_id: "split".into(),
+            document_path: input.to_string_lossy().into_owned(),
+            convert_to_extension: "pdf".into(),
+            quality: 80,
+            selected_pages: Some(vec![3, 1]),
+            page_rotations: Some([(3, 90)].into_iter().collect()),
+            split_pages: Some(true),
+            ..Default::default()
+        };
+        let result = compressor
+            .compress_document(&config, None, |_| {})
+            .await
+            .unwrap();
+        let pages = result.page_outputs.unwrap();
+        assert_eq!(pages.len(), 2);
+        for (i, original_page) in [3, 1].into_iter().enumerate() {
+            let page = &pages[i];
+            assert_eq!(page.original_page, original_page);
+            assert_eq!(page.index, i as u32 + 1);
+            let doc = Document::load(&page.file_path).unwrap();
+            assert_eq!(doc.get_pages().len(), 1);
+            let dict = doc.get_dictionary(doc.get_pages()[&1]).unwrap();
+            let rotation = dict.get(b"Rotate").and_then(Object::as_i64).unwrap_or(0);
+            assert_eq!(rotation, if i == 0 { 90 } else { 0 });
+            assert!(page.file_metadata.as_ref().unwrap().size > 0);
+        }
+        assert_eq!(fs::read(input).unwrap(), original);
+    }
+
+    #[test]
     fn merge_pdf_files_combines_pages_in_order() {
         let dir = Fixture::new();
         let pdf_a = dir.path("a.pdf");
@@ -2864,14 +3023,14 @@ mod tests {
     }
 
     #[test]
-    fn office_files_always_keep_their_own_format() {
+    fn office_files_support_native_pdf_and_image_outputs() {
         for input in ["docx", "pptx", "xlsx"] {
-            assert_eq!(document_output_extension(input, "pdf"), input);
-            assert_eq!(document_output_extension(input, "png"), input);
+            assert_eq!(document_output_extension(input, "pdf"), "pdf");
+            assert_eq!(document_output_extension(input, "png"), "png");
             assert_eq!(document_output_extension(input, "-"), input);
             assert_eq!(document_output_extension(input, ""), input);
         }
-        assert_eq!(document_output_extension("DOCX", "pdf"), "docx");
+        assert_eq!(document_output_extension("DOCX", ".PDF"), "pdf");
     }
 
     #[test]

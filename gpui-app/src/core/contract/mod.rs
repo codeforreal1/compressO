@@ -173,7 +173,7 @@ pub fn get_preset(
             let Some(mt) = media_type else {
                 return error_json(
                     "ambiguousPreset",
-                    "Multiple media types have a \"Standard\" preset. Specify mediaType (video, image, audio).",
+                    "Multiple media types have a \"Standard\" preset. Specify mediaType (video, image, audio, document).",
                     None,
                 );
             };
@@ -527,7 +527,9 @@ pub fn upgrade_legacy_cli_settings(doc: &mut Value) -> bool {
             .get("outputExtensions")
             .and_then(|v| v.as_object())
             .is_some_and(|m| !m.is_empty())
-        && root.get("contractSchemas").is_some_and(|v| v.is_object())
+        && root.get("contractSchemas").is_some_and(|schemas| {
+            schemas["document"] == get_contract_json_schema("document", true)
+        })
         && root
             .get("contractCapabilities")
             .is_some_and(|v| v.is_object());
@@ -571,6 +573,7 @@ pub fn build_cli_settings_json(data: &PresetsStoreData, domain: &DomainSettings)
                     "video": pids.and_then(|p| p.video.as_deref()).unwrap_or("default"),
                     "image": pids.and_then(|p| p.image.as_deref()).unwrap_or("default"),
                     "audio": pids.and_then(|p| p.audio.as_deref()).unwrap_or("default"),
+                    "document": pids.and_then(|p| p.document.as_deref()).unwrap_or("default"),
                 }
             })
         })
@@ -602,6 +605,7 @@ pub fn sync_cli_settings_from_core(
     data: &PresetsStoreData,
     domain: &DomainSettings,
 ) {
+    crate::core::drop_queue::sync_auto_compress_from_core(app_handle);
     let doc = build_cli_settings_json(data, domain);
     crate::sys::cli_settings::sync_cli_settings(app_handle.clone(), doc);
 }
@@ -616,6 +620,7 @@ mod tests {
             ("video", default_video_contract()),
             ("image", default_image_contract()),
             ("audio", default_audio_contract()),
+            ("document", default_document_contract()),
         ] {
             let mut input = def.clone();
             input
@@ -629,6 +634,47 @@ mod tests {
             let back = translate::preset_to_contract(&preset);
             assert_eq!(back, normalized, "{mt} round-trip mismatch");
         }
+    }
+
+    #[test]
+    fn split_is_reusable_but_page_edits_and_merge_are_one_shot() {
+        let validate = |settings: Value, mode| validate_and_normalize_contract(
+            &json!({"version":1, "mediaType":"document", "name":"Pages", "settings":settings}),
+            mode, true,
+        );
+        let split = json!({"modify":{"split":true}, "grayscale":true});
+        let normalized = validate(split, ValidationMode::Preset).contract.unwrap();
+        assert_eq!(normalized["settings"]["format"], "pdf");
+        let preset = translate::contract_to_preset("pages".into(), &normalized);
+        assert_eq!(translate::preset_to_contract(&preset), normalized);
+        for ext in DOCUMENT_INPUT_EXTENSIONS {
+            let cfg = translate::document_config(&preset.settings, ext, "pdf");
+            assert_eq!(cfg.split_pages, Some(true));
+            assert_eq!(cfg.grayscale, Some(true));
+            assert!(cfg.selected_pages.is_none() && cfg.page_rotations.is_none());
+        }
+        for settings in [
+            json!({"modify":{"pages":[2,1],"split":true}}),
+            json!({"modify":{"rotate":{"1":90}}}),
+            json!({"merge":true}),
+            json!({"metadata":{"set":{"title":"Example"}}}),
+        ] {
+            assert!(!validate(settings.clone(), ValidationMode::Preset).ok);
+            assert!(validate(settings, ValidationMode::OneShot).ok);
+        }
+        for settings in [
+            json!({"modify":{"split":true},"merge":true}),
+            json!({"modify":{"split":true},"format":"png"}),
+            json!({"modify":{"split":true},"compression":{"mode":"targetSize","targetSizeMB":1}}),
+            json!({"document":{"selectedPages":[2,1]}}),
+            json!({"document":{"grayscale":true}}),
+        ] {
+            assert!(!validate(settings, ValidationMode::OneShot).ok);
+        }
+        let schema = get_contract_json_schema("document", false);
+        let edits = &schema["properties"]["settings"]["properties"]["modify"]["properties"];
+        assert_eq!(edits["split"]["type"], "boolean");
+        assert!(edits["pages"].is_null() && edits["rotate"].is_null());
     }
 
     #[test]

@@ -761,6 +761,8 @@ pub struct DocumentCompressionConfig {
     pub split_pages: Option<bool>,
     #[serde(default)]
     pub target_size: Option<DocumentTargetSize>,
+    #[serde(skip)]
+    pub merge_inputs: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]

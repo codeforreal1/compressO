@@ -470,7 +470,9 @@
     "decrease": "Diminuir",
     "increase": "Aumentar",
     "back": "Voltar",
-    "chooseFolder": "Escolher pasta"
+    "chooseFolder": "Escolher pasta",
+    "openInViewer": "Abrir no visualizador",
+    "loading": "Carregando…"
   },
   "presets": {
     "standard": "Padrão",
@@ -522,7 +524,9 @@
       "template": "File name"
     },
     "newFromContract": "Novo a partir do contrato",
-    "duplicateName": "A preset with this name already exists."
+    "duplicateName": "A preset with this name already exists.",
+    "updatePreset": "Atualizar predefinição",
+    "deleted": "Predefinição excluída"
   },
   "dropZone": {
     "unsupportedType": "Este tipo de arquivo não é compatível.",
@@ -929,6 +933,7 @@
     "someAnimatedWebp": "Algumas imagens WebP animadas não foram adicionadas porque não são suportadas.",
     "selectTitle": "Selecione imagens, vídeos ou áudios para comprimir.",
     "selectFailed": "Não foi possível selecionar as mídias.",
+    "encryptedOffice": "Não é possível comprimir arquivos do Office criptografados ou protegidos por senha.",
     "invalidFiles": "Arquivos ou pastas inválidos",
     "accessDenied_one": "O CompressO não tem permissão para abrir este arquivo. Permita o acesso à pasta dele nos ajustes do sistema e adicione-o novamente.",
     "accessDenied_many": "O CompressO não tem permissão para abrir {{count}} arquivos. Permita o acesso à pasta deles nos ajustes do sistema e adicione-os novamente.",
@@ -972,7 +977,10 @@
     "pauseFailed": "Não foi possível pausar a compressão.",
     "resumeFailed": "Não foi possível retomar a compressão.",
     "failed": "Ocorreu um erro durante a compressão.",
-    "process": "Processar"
+    "process": "Processar",
+    "cannotReconfigureReplaced": "Os originais foram substituídos e não é possível alterar as configurações.",
+    "retryingOnCpu": "Tentando novamente na CPU (etapa {{pass}})…",
+    "retryingTargetSize": "Ajustando ao tamanho desejado (etapa {{pass}})…"
   },
   "exit": {
     "title": "Sair",
@@ -1178,7 +1186,8 @@
     "choose": "Mostrar o arquivo de {{size}}",
     "withinTarget": "Dentro do alvo",
     "overTarget": "Acima do alvo",
-    "replace": "Substituir o arquivo salvo"
+    "replace": "Substituir o arquivo salvo",
+    "replaced": "Arquivo salvo substituído."
   },
   "dynamicRange": {
     "boost": "Realce HDR",
@@ -1264,6 +1273,7 @@
     },
     "grayscale": {
       "label": "Grayscale images",
+      "pagesLabel": "Páginas em escala de cinza",
       "hint": "Converte as imagens coloridas incorporadas para escala de cinza para ficheiros menores (ideal para digitalizações e documentos)."
     },
     "stripExtras": {
@@ -1298,6 +1308,7 @@
       "resetAll": "Redefinir tudo",
       "rangePlaceholder": "ex. 1-5, 8, 12-20",
       "rangeHint": "Digite números ou intervalos de páginas separados por vírgulas (ex. 1-5, 8, 12-20). Pressione Enter para aplicar.",
+      "orderedRangeHint": "Digite números ou intervalos de páginas separados por vírgulas (ex. 1-5, 8, 20-12). Pressione Enter para aplicar.",
       "splitPages": "Dividir em PDFs separados",
       "splitDisabledByMerge": "Mesclar PDFs está ativado, então este PDF é mesclado inteiro. A divisão está desativada.",
       "modified": "Page selection modified"
@@ -1314,6 +1325,10 @@
     "pageCount_one": "{{count}} página",
     "pageCount_other": "{{count}} páginas",
     "pageCount_many": "{{count}} páginas"
+  },
+  "officePreview": {
+    "hint": "A prévia de arquivos do Office está em fase beta. Parte do conteúdo ou da formatação pode parecer diferente do original.",
+    "unavailable": "Prévia indisponível"
   },
   "pdfViewer": {
     "previousPage": "Página anterior",
@@ -1382,5 +1397,11 @@
     "descriptionBatch": "{{count}} images in this batch exceed 200 MP (largest: {{dims}}, {{mp}}). Compressing them may use a very large amount of memory and slow down or freeze your device.",
     "allowAlways": "Allow very large images (don't ask again)",
     "continue": "Continue anyway"
+  },
+  "menu": {
+    "addMedia": "Adicionar mídia…",
+    "saveOutput": "Salvar resultado…",
+    "fileBug": "Relatar um erro",
+    "requestFeature": "Solicitar recurso"
   }
 }

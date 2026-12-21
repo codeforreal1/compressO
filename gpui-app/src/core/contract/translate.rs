@@ -8,6 +8,41 @@ use crate::core::planning;
 use crate::core::presets::{DefaultPresetIds, StoredPreset};
 use crate::core::settings::DomainSettings;
 
+/// Resolve reusable document settings identically for the editor and every queue source.
+/// Per-file metadata, selection, rotation and batch inputs are attached by the caller.
+pub fn document_config(
+    settings: &Value,
+    source: &str,
+    requested: &str,
+) -> crate::core::domain::DocumentCompressionConfig {
+    use crate::core::domain::{DocumentCompressionConfig, DocumentTargetSize};
+    let output = crate::core::document::document_output_extension(source, requested);
+    let split = settings["splitPages"] == true && output == "pdf";
+    let lossless = settings["isLossless"] == true;
+    let target = settings["shouldUseTargetSize"] == true && !lossless
+        && !split && !is_document_image_format(&output);
+    DocumentCompressionConfig {
+        convert_to_extension: output,
+        is_lossless: Some(lossless),
+        quality: if lossless { 100 } else {
+            settings["quality"].as_f64().unwrap_or(50.0).round().clamp(1.0, 100.0) as u8
+        },
+        image_dpi: if target { None } else {
+            settings.get("imageDpi").map_or(Some(150), |v| v.as_u64().map(|dpi| dpi as u32))
+        },
+        target_size: target.then(|| DocumentTargetSize {
+            size_in_bytes: (settings["targetSizeInKB"].as_f64().unwrap_or(1000.0) * 1000.0).round() as u64,
+        }),
+        grayscale: Some(settings["grayscale"] == true),
+        strip_metadata: Some(settings["shouldStripMetadata"].as_bool().unwrap_or(true)),
+        strip_annotations: Some(settings["stripAnnotations"] == true),
+        strip_bookmarks: Some(source.eq_ignore_ascii_case("pdf") && settings["stripBookmarks"] == true),
+        strip_thumbnails: Some(settings["stripThumbnails"] == true),
+        split_pages: Some(split),
+        ..Default::default()
+    }
+}
+
 fn contract_to_resolution(resolution: &Value) -> Value {
     if resolution.is_null() {
         return Value::Null;
@@ -384,8 +419,7 @@ pub fn contract_to_preset(id: String, contract: &Value) -> StoredPreset {
                 "isLossless": comp_mode == "lossless",
                 "quality": quality,
                 "imageDpi": settings["document"]["imageDpi"].clone(),
-                "grayscale": settings["document"]["grayscale"].clone(),
-                "selectedPages": settings["document"]["selectedPages"].clone(),
+                "splitPages": settings["modify"]["split"].as_bool().unwrap_or(false),
                 "shouldUseTargetSize": comp_mode == "targetSize",
                 "targetSizeInKB": target_kb,
                 "shouldStripMetadata": settings["stripMetadata"].as_bool().unwrap_or(true),
@@ -657,7 +691,8 @@ pub fn preset_to_contract(preset: &StoredPreset) -> Value {
                     "imageDpi": s.get("imageDpi").cloned().unwrap_or(Value::Null),
                 },
                 "metadata": {},
-                "modify": {}
+                "merge": false,
+                "modify": if s["splitPages"] == true { json!({"split": true}) } else { json!({}) }
             })
         }
         _ => {
@@ -828,10 +863,13 @@ pub fn describe_contract_english(contract: &Value) -> Vec<String> {
             if let Some(dpi) = s["document"]["imageDpi"].as_i64() {
                 lines.push(format!("{dpi} DPI"));
             }
-            if s["document"]["grayscale"].as_bool() == Some(true) {
+            if s["grayscale"].as_bool() == Some(true) {
                 lines.push(String::from("Grayscale"));
             }
-            if let Some(pages) = s["document"]["selectedPages"].as_array() {
+            if s["modify"]["split"] == true {
+                lines.push(String::from("Split into separate PDFs"));
+            }
+            if let Some(pages) = s["modify"]["pages"].as_array() {
                 if !pages.is_empty() {
                     lines.push(format!(
                         "Keep pages: {}",

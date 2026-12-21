@@ -468,7 +468,9 @@
     "decrease": "Kurangi",
     "increase": "Tambah",
     "back": "Kembali",
-    "chooseFolder": "Pilih folder"
+    "chooseFolder": "Pilih folder",
+    "openInViewer": "Buka di penampil",
+    "loading": "Memuat…"
   },
   "presets": {
     "standard": "Standar",
@@ -520,7 +522,9 @@
       "template": "File name"
     },
     "newFromContract": "Baru dari kontrak",
-    "duplicateName": "A preset with this name already exists."
+    "duplicateName": "A preset with this name already exists.",
+    "updatePreset": "Perbarui preset",
+    "deleted": "Preset dihapus"
   },
   "dropZone": {
     "unsupportedType": "Jenis file ini tidak didukung.",
@@ -919,6 +923,7 @@
     "someAnimatedWebp": "Beberapa gambar WebP animasi tidak ditambahkan karena tidak didukung.",
     "selectTitle": "Pilih gambar, video, atau audio untuk dikompresi.",
     "selectFailed": "Media tidak dapat dipilih.",
+    "encryptedOffice": "File Office yang dienkripsi atau dilindungi kata sandi tidak dapat dikompresi.",
     "invalidFiles": "File atau folder tidak valid",
     "accessDenied_other": "CompressO tidak diizinkan membuka {{count}} file. Izinkan akses ke foldernya di pengaturan sistem, lalu tambahkan lagi.",
     "openSettings": "Buka pengaturan",
@@ -957,7 +962,10 @@
     "failed": "Terjadi kesalahan saat kompresi.",
     "process": "Proses",
     "reconfigureOriginalReplaced_one": "The original was moved to the Trash because <setting>Replace original files</setting> is on, so it cannot be compressed again.",
-    "reconfigureOriginalReplaced_windows_one": "The original was moved to the Recycle Bin because <setting>Replace original files</setting> is on, so it cannot be compressed again."
+    "reconfigureOriginalReplaced_windows_one": "The original was moved to the Recycle Bin because <setting>Replace original files</setting> is on, so it cannot be compressed again.",
+    "cannotReconfigureReplaced": "File asli sudah diganti sehingga pengaturannya tidak dapat diubah lagi.",
+    "retryingOnCpu": "Mencoba lagi dengan CPU (putaran {{pass}})…",
+    "retryingTargetSize": "Menyesuaikan ukuran target (putaran {{pass}})…"
   },
   "exit": {
     "title": "Keluar",
@@ -1161,7 +1169,8 @@
     "choose": "Tampilkan keluaran {{size}}",
     "withinTarget": "Dalam target",
     "overTarget": "Melebihi target",
-    "replace": "Ganti berkas yang disimpan"
+    "replace": "Ganti berkas yang disimpan",
+    "replaced": "File tersimpan diganti."
   },
   "dynamicRange": {
     "boost": "Peningkatan HDR",
@@ -1245,6 +1254,7 @@
     },
     "grayscale": {
       "label": "Grayscale images",
+      "pagesLabel": "Halaman dalam skala abu-abu",
       "hint": "Ubah gambar berwarna yang disematkan menjadi skala abu-abu agar file lebih kecil (cocok untuk hasil pindai dan dokumen)."
     },
     "stripExtras": {
@@ -1279,6 +1289,7 @@
       "resetAll": "Reset semua",
       "rangePlaceholder": "mis. 1-5, 8, 12-20",
       "rangeHint": "Masukkan nomor atau rentang halaman yang dipisahkan koma (mis. 1-5, 8, 12-20). Tekan Enter untuk menerapkan.",
+      "orderedRangeHint": "Masukkan nomor atau rentang halaman yang dipisahkan koma (mis. 1-5, 8, 20-12). Tekan Enter untuk menerapkan.",
       "splitPages": "Pisahkan ke PDF Terpisah",
       "splitDisabledByMerge": "Gabungkan PDF aktif, jadi PDF ini digabung utuh. Pemisahan dinonaktifkan.",
       "modified": "Page selection modified"
@@ -1294,6 +1305,10 @@
     "pdfVersion": "Versi PDF",
     "pageCount_one": "{{count}} halaman",
     "pageCount_other": "{{count}} halaman"
+  },
+  "officePreview": {
+    "hint": "Pratinjau Office masih dalam tahap beta. Beberapa konten atau format mungkin terlihat berbeda dari aslinya.",
+    "unavailable": "Pratinjau tidak tersedia"
   },
   "pdfViewer": {
     "previousPage": "Halaman sebelumnya",
@@ -1362,5 +1377,11 @@
     "descriptionBatch": "{{count}} images in this batch exceed 200 MP (largest: {{dims}}, {{mp}}). Compressing them may use a very large amount of memory and slow down or freeze your device.",
     "allowAlways": "Allow very large images (don't ask again)",
     "continue": "Continue anyway"
+  },
+  "menu": {
+    "addMedia": "Tambahkan Media…",
+    "saveOutput": "Simpan Hasil…",
+    "fileBug": "Laporkan Bug",
+    "requestFeature": "Minta Fitur"
   }
 }

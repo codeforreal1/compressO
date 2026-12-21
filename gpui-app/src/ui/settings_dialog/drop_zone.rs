@@ -63,7 +63,7 @@ impl SettingsDialog {
                             .flex_col()
                             .child(settings_row(
                                 t_or("settings.dropZone.preset.title_video", "Video preset"),
-                                "Preset applied to videos dropped into the menu bar drop zone.",
+                                t_or("settings.dropZone.preset.description_video", "Preset applied to videos dropped into the menu bar drop zone."),
                                 true,
                                 tokens,
                                 Select::new("set-dz-vid-preset", preset_opts_for("video"))
@@ -78,7 +78,7 @@ impl SettingsDialog {
                             ))
                             .child(settings_row(
                                 t_or("settings.dropZone.preset.title_image", "Image preset"),
-                                "Preset applied to images dropped into the menu bar drop zone.",
+                                t_or("settings.dropZone.preset.description_image", "Preset applied to images dropped into the menu bar drop zone."),
                                 true,
                                 tokens,
                                 Select::new("set-dz-img-preset", preset_opts_for("image"))
@@ -93,7 +93,7 @@ impl SettingsDialog {
                             ))
                             .child(settings_row(
                                 t_or("settings.dropZone.preset.title_audio", "Audio preset"),
-                                "Preset applied to audio files dropped into the menu bar drop zone.",
+                                t_or("settings.dropZone.preset.description_audio", "Preset applied to audio files dropped into the menu bar drop zone."),
                                 true,
                                 tokens,
                                 Select::new("set-dz-aud-preset", preset_opts_for("audio"))
@@ -108,7 +108,7 @@ impl SettingsDialog {
                             ))
                             .child(settings_row(
                                 t_or("settings.dropZone.preset.title_document", "Document preset"),
-                                "Preset applied to documents dropped into the menu bar drop zone.",
+                                t_or("settings.dropZone.preset.description_document", "Preset applied to documents dropped into the menu bar drop zone."),
                                 true,
                                 tokens,
                                 Select::new("set-dz-doc-preset", preset_opts_for("document"))
@@ -471,7 +471,7 @@ impl SettingsDialog {
             rows.push(folder_entry);
         }
 
-        settings_section("Folders", None, tokens, rows)
+        settings_section(t_or("settings.watchedFolders.folders", "Folders"), None, tokens, rows)
     }
 
 }

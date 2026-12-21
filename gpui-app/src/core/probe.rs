@@ -161,7 +161,7 @@ pub fn probe_media(path: PathBuf, relative_dir: Option<String>) -> Result<Probed
         .unwrap_or("media")
         .to_string();
     let size_bytes = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
-    let mime_type = crate::sys::fs::get_file_metadata(&path.to_string_lossy())
+    let mut mime_type = crate::sys::fs::get_file_metadata(&path.to_string_lossy())
         .map(|m| m.mime_type)
         .unwrap_or_default();
 
@@ -182,7 +182,17 @@ pub fn probe_media(path: PathBuf, relative_dir: Option<String>) -> Result<Probed
     let mut audio_tracks: Vec<ProbedAudioTrack> = Vec::new();
     let mut document_info = None;
 
-    if kind == MediaKind::Document {
+    if crate::core::ooxml::is_ooxml_extension(&ext) {
+        // Office files use the document glyph, even when the archive contains a thumbnail.
+        document_info = Some(crate::core::ooxml::inspect_ooxml(&path, None)?.0);
+        // Signature detection often sees only the outer ZIP container.
+        mime_type = match ext.as_str() {
+            "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            _ => unreachable!(),
+        }.into();
+    } else if kind == MediaKind::Document {
         match crate::core::document::inspect_pdf(&path) {
             Ok(info) => {
                 width = if info.width_pt > 0.0 { Some(info.width_pt.round() as u32) } else { None };
@@ -395,6 +405,7 @@ pub fn probe_media(path: PathBuf, relative_dir: Option<String>) -> Result<Probed
         // stream — otherwise ffmpeg's `-map 0:V:0` errors noisily.
         MediaKind::Audio if video_codec.is_some() => generate_video_thumbnail(&path, hash),
         MediaKind::Audio => None,
+        MediaKind::Document if ext != "pdf" => None,
         MediaKind::Document => generate_pdf_thumbnail(&path, hash).map(|(p, w, h)| {
             width = Some(w);
             height = Some(h);

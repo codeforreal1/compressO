@@ -468,7 +468,9 @@
     "decrease": "Giảm",
     "increase": "Tăng",
     "back": "Quay lại",
-    "chooseFolder": "Chọn thư mục"
+    "chooseFolder": "Chọn thư mục",
+    "openInViewer": "Mở trong trình xem",
+    "loading": "Đang tải…"
   },
   "presets": {
     "standard": "Tiêu chuẩn",
@@ -520,7 +522,9 @@
       "template": "File name"
     },
     "newFromContract": "Mới từ hợp đồng",
-    "duplicateName": "A preset with this name already exists."
+    "duplicateName": "A preset with this name already exists.",
+    "updatePreset": "Cập nhật thiết lập sẵn",
+    "deleted": "Đã xóa thiết lập sẵn"
   },
   "dropZone": {
     "unsupportedType": "Loại tệp này không được hỗ trợ.",
@@ -919,6 +923,7 @@
     "someAnimatedWebp": "Một số hình ảnh WebP động chưa được thêm vì không được hỗ trợ.",
     "selectTitle": "Chọn hình ảnh, video hoặc âm thanh để nén.",
     "selectFailed": "Không thể chọn tệp phương tiện.",
+    "encryptedOffice": "Không thể nén tệp Office đã mã hóa hoặc được bảo vệ bằng mật khẩu.",
     "invalidFiles": "Tệp hoặc thư mục không hợp lệ",
     "accessDenied_other": "CompressO không được phép mở {{count}} tệp. Hãy cho phép truy cập thư mục của tệp trong cài đặt hệ thống, rồi thêm lại.",
     "openSettings": "Mở cài đặt",
@@ -957,7 +962,10 @@
     "failed": "Đã xảy ra lỗi trong quá trình nén.",
     "process": "Xử lý",
     "reconfigureOriginalReplaced_one": "The original was moved to the Trash because <setting>Replace original files</setting> is on, so it cannot be compressed again.",
-    "reconfigureOriginalReplaced_windows_one": "The original was moved to the Recycle Bin because <setting>Replace original files</setting> is on, so it cannot be compressed again."
+    "reconfigureOriginalReplaced_windows_one": "The original was moved to the Recycle Bin because <setting>Replace original files</setting> is on, so it cannot be compressed again.",
+    "cannotReconfigureReplaced": "Các tệp gốc đã bị thay thế nên bạn không thể thay đổi cài đặt nữa.",
+    "retryingOnCpu": "Đang thử lại bằng CPU (lượt {{pass}})…",
+    "retryingTargetSize": "Đang điều chỉnh theo kích thước mục tiêu (lượt {{pass}})…"
   },
   "exit": {
     "title": "Thoát",
@@ -1161,7 +1169,8 @@
     "choose": "Hiển thị tệp {{size}}",
     "withinTarget": "Trong mục tiêu",
     "overTarget": "Vượt mục tiêu",
-    "replace": "Thay thế tệp đã lưu"
+    "replace": "Thay thế tệp đã lưu",
+    "replaced": "Đã thay thế tệp đã lưu."
   },
   "dynamicRange": {
     "boost": "Tăng cường HDR",
@@ -1245,6 +1254,7 @@
     },
     "grayscale": {
       "label": "Grayscale images",
+      "pagesLabel": "Trang ở thang độ xám",
       "hint": "Chuyển các hình ảnh màu được nhúng sang thang xám để tệp nhỏ hơn (phù hợp với bản quét và tài liệu)."
     },
     "stripExtras": {
@@ -1279,6 +1289,7 @@
       "resetAll": "Đặt lại tất cả",
       "rangePlaceholder": "vd. 1-5, 8, 12-20",
       "rangeHint": "Nhập số trang hoặc phạm vi cách nhau bằng dấu phẩy (vd. 1-5, 8, 12-20). Nhấn Enter để áp dụng.",
+      "orderedRangeHint": "Nhập số trang hoặc phạm vi cách nhau bằng dấu phẩy (vd. 1-5, 8, 20-12). Nhấn Enter để áp dụng.",
       "splitPages": "Tách thành các PDF riêng",
       "splitDisabledByMerge": "Gộp các PDF đang bật, nên PDF này được gộp nguyên vẹn. Tách bị tắt.",
       "modified": "Page selection modified"
@@ -1294,6 +1305,10 @@
     "pdfVersion": "Phiên bản PDF",
     "pageCount_one": "{{count}} trang",
     "pageCount_other": "{{count}} trang"
+  },
+  "officePreview": {
+    "hint": "Tính năng xem trước tệp Office đang ở giai đoạn beta. Một số nội dung hoặc định dạng có thể khác với bản gốc.",
+    "unavailable": "Không thể xem trước"
   },
   "pdfViewer": {
     "previousPage": "Trang trước",
@@ -1362,5 +1377,11 @@
     "descriptionBatch": "{{count}} images in this batch exceed 200 MP (largest: {{dims}}, {{mp}}). Compressing them may use a very large amount of memory and slow down or freeze your device.",
     "allowAlways": "Allow very large images (don't ask again)",
     "continue": "Continue anyway"
+  },
+  "menu": {
+    "addMedia": "Thêm nội dung…",
+    "saveOutput": "Lưu đầu ra…",
+    "fileBug": "Báo lỗi",
+    "requestFeature": "Đề xuất tính năng"
   }
 }

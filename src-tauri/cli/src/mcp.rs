@@ -22,7 +22,7 @@ const INSTRUCTIONS: &str = "Compresses videos, images, audio and documents (PDF,
 with CompressO's presets or one-shot CompressO JSON contracts on this computer, as if they were \
 dropped on the app. Use get_contract_schema (for video, image, audio or document) to inspect every \
 supported setting, limits, and one-shot-only fields (metadata.set, video.thumbnail, video.watermark, \
-subtitles, document.modify), get_capabilities to inspect available CPU threads and hardware encoders, \
+subtitles, document page selection, rotation and merging), get_capabilities to inspect available CPU threads and hardware encoders, \
 and inspect_media to probe files before compressing. You can create_preset, update_preset, \
 delete_preset, set_default_preset, or pass videoContract / imageContract / audioContract / \
 documentContract directly to compress for one-shot compression (single file or batch). \
@@ -73,7 +73,7 @@ fn tools() -> Value {
                     "videoContract": { "type": "object", "description": "One-shot CompressO JSON contract for videos (single file or batch, instead of videoPreset). Call get_contract_schema with mediaType=\"video\" for the full schema. Supports one-shot-only fields (metadata.set, video.thumbnail, video.watermark, subtitles)." },
                     "imageContract": { "type": "object", "description": "One-shot CompressO JSON contract for images (instead of imagePreset). Call get_contract_schema with mediaType=\"image\" for the full schema. Supports one-shot-only image.watermark (static image watermark; animated GIF/WebP watermarks not supported)." },
                     "audioContract": { "type": "object", "description": "One-shot CompressO JSON contract for audio files (instead of audioPreset). Call get_contract_schema with mediaType=\"audio\" for the full schema. Supports metadata.set." },
-                    "documentContract": { "type": "object", "description": "One-shot CompressO JSON contract for documents (PDF, DOCX, PPTX, XLSX) (instead of documentPreset). Saves PDF pages as images (format png, jpg, jpeg, webp or avif) and changes one PDF's pages (modify: pages, rotate, split). Call get_contract_schema with mediaType=\"document\" for the full schema." },
+                    "documentContract": { "type": "object", "description": "One-shot CompressO JSON contract for documents (PDF, DOCX, PPTX, XLSX) (instead of documentPreset). Export to pdf, png, jpg, jpeg, webp or avif. settings.modify.split produces separate PDFs and is preset-safe. Use modify.pages and modify.rotate on one rendered document or settings.merge=true to combine documents in order. Call get_contract_schema with mediaType=\"document\" for the full schema." },
                     "output": { "type": "string", "description": "Absolute path of a folder to save to, instead of the presets' save locations (required when a preset asks where to save). For a single file it can be the file to save, whose extension is the format it is converted to, e.g. /Users/me/Desktop/small.png for a JPEG." },
                     "skipLargerOutputs": switch("Do not save outputs larger than their originals"),
                     "preserveFolderStructure": switch("Keep the folders of folder inputs when saving to a folder"),
@@ -119,7 +119,7 @@ fn tools() -> Value {
                 "type": "object",
                 "properties": {
                     "contract": { "type": "object", "description": "CompressO JSON contract (partial or full)" },
-                    "mode": { "type": "string", "enum": ["oneShot", "preset"], "description": "Validation mode: oneShot (default) allows metadata.set, video.thumbnail, video.watermark, subtitles, and document.modify; preset rejects them." },
+                    "mode": { "type": "string", "enum": ["oneShot", "preset"], "description": "Validation mode: oneShot (default) allows metadata.set, video.thumbnail, video.watermark, subtitles, and document page selection, rotation and merging. Presets support modify.split." },
                     "requireName": switch("Require a non-empty preset name (not Standard)"),
                 },
                 "required": ["contract"],
@@ -337,7 +337,7 @@ fn tools() -> Value {
         {
             "name": "update_settings",
             "title": "Update CompressO settings",
-            "description": "Updates one or more persistent CompressO domain settings (outputFileNameTemplate, saveLocation, saveFolder, preserveFolderStructure, saveLargerOutputs, replaceOriginalFiles, copyOutputToClipboard, copyBatchOutputToClipboard, showMenuBarIcon, watchClipboard, playCompletionSound, enableAudioWaveforms, autoCompress, dropZoneVideoPresetId, dropZoneImagePresetId, dropZoneAudioPresetId, useHardwareAcceleration, cpuThreadLimit, retryTargetSizeOnCpu, enableVideoPreviews, preventSleepWhileCompressing, keepScreenOnWhileCompressing, openInMenuBarOnly). Note: UI-only appearance prefs (theme, primaryColor, tintedWindow, tintOpacity, language) stay in UI storage, and watchedFolders should use the watched folder tools.",
+            "description": "Updates one or more persistent CompressO domain settings (outputFileNameTemplate, saveLocation, saveFolder, preserveFolderStructure, saveLargerOutputs, replaceOriginalFiles, copyOutputToClipboard, copyBatchOutputToClipboard, showMenuBarIcon, watchClipboard, playCompletionSound, enableAudioWaveforms, autoCompress, dropZoneVideoPresetId, dropZoneImagePresetId, dropZoneAudioPresetId, dropZoneDocumentPresetId, useHardwareAcceleration, cpuThreadLimit, retryTargetSizeOnCpu, enableVideoPreviews, preventSleepWhileCompressing, keepScreenOnWhileCompressing, openInMenuBarOnly). Note: UI-only appearance prefs (theme, primaryColor, tintedWindow, tintOpacity, language) stay in UI storage, and watchedFolders should use the watched folder tools.",
             "inputSchema": {
                 "type": "object",
                 "properties": {

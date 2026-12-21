@@ -470,7 +470,9 @@
     "decrease": "Diminuer",
     "increase": "Augmenter",
     "back": "Retour",
-    "chooseFolder": "Choisir le dossier"
+    "chooseFolder": "Choisir le dossier",
+    "openInViewer": "Ouvrir dans la visionneuse",
+    "loading": "Chargement…"
   },
   "presets": {
     "standard": "Standard",
@@ -522,7 +524,9 @@
       "template": "File name"
     },
     "newFromContract": "Nouveau depuis le contrat",
-    "duplicateName": "A preset with this name already exists."
+    "duplicateName": "A preset with this name already exists.",
+    "updatePreset": "Mettre à jour le préréglage",
+    "deleted": "Préréglage supprimé"
   },
   "dropZone": {
     "unsupportedType": "Ce type de fichier n’est pas pris en charge.",
@@ -929,6 +933,7 @@
     "someAnimatedWebp": "Certaines images WebP animées n’ont pas été ajoutées car elles ne sont pas prises en charge.",
     "selectTitle": "Sélectionnez des images, des vidéos ou de l’audio à compresser.",
     "selectFailed": "Les médias n’ont pas pu être sélectionnés.",
+    "encryptedOffice": "Impossible de compresser les fichiers Office chiffrés ou protégés par mot de passe.",
     "invalidFiles": "Fichiers ou dossiers non valides",
     "accessDenied_one": "CompressO n’est pas autorisé à ouvrir ce fichier. Autorisez l’accès à son dossier dans les réglages du système, puis ajoutez-le à nouveau.",
     "accessDenied_many": "CompressO n’est pas autorisé à ouvrir {{count}} fichiers. Autorisez l’accès à leur dossier dans les réglages du système, puis ajoutez-les à nouveau.",
@@ -972,7 +977,10 @@
     "pauseFailed": "La compression n’a pas pu être mise en pause.",
     "resumeFailed": "La compression n’a pas pu reprendre.",
     "failed": "Une erreur s’est produite pendant la compression.",
-    "process": "Traiter"
+    "process": "Traiter",
+    "cannotReconfigureReplaced": "Les originaux ont été remplacés. Leurs réglages ne peuvent plus être modifiés.",
+    "retryingOnCpu": "Nouvel essai sur le processeur (passe {{pass}})…",
+    "retryingTargetSize": "Ajustement à la taille cible (passe {{pass}})…"
   },
   "exit": {
     "title": "Quitter",
@@ -1178,7 +1186,8 @@
     "choose": "Afficher le fichier de {{size}}",
     "withinTarget": "Dans la cible",
     "overTarget": "Au-dessus de la cible",
-    "replace": "Remplacer le fichier enregistré"
+    "replace": "Remplacer le fichier enregistré",
+    "replaced": "Fichier enregistré remplacé."
   },
   "dynamicRange": {
     "boost": "Amplification HDR",
@@ -1264,6 +1273,7 @@
     },
     "grayscale": {
       "label": "Grayscale images",
+      "pagesLabel": "Pages en niveaux de gris",
       "hint": "Convertit les images couleur intégrées en niveaux de gris pour réduire la taille des fichiers (idéal pour les scans et documents)."
     },
     "stripExtras": {
@@ -1298,6 +1308,7 @@
       "resetAll": "Tout réinitialiser",
       "rangePlaceholder": "ex. 1-5, 8, 12-20",
       "rangeHint": "Saisissez des numéros ou plages de pages séparés par des virgules (ex. 1-5, 8, 12-20). Appuyez sur Entrée pour appliquer.",
+      "orderedRangeHint": "Saisissez des numéros ou plages de pages séparés par des virgules (ex. 1-5, 8, 20-12). Appuyez sur Entrée pour appliquer.",
       "splitPages": "Diviser en PDF séparés",
       "splitDisabledByMerge": "La fusion des PDF est activée : ce PDF est fusionné en entier. La division est désactivée.",
       "modified": "Page selection modified"
@@ -1314,6 +1325,10 @@
     "pageCount_one": "{{count}} page",
     "pageCount_other": "{{count}} pages",
     "pageCount_many": "{{count}} pages"
+  },
+  "officePreview": {
+    "hint": "L’aperçu des fichiers Office est en version bêta. Certains éléments ou leur mise en forme peuvent différer de l’original.",
+    "unavailable": "Aperçu indisponible"
   },
   "pdfViewer": {
     "previousPage": "Page précédente",
@@ -1382,5 +1397,11 @@
     "descriptionBatch": "{{count}} images de ce lot dépassent 200 MP (la plus grande : {{dims}}, {{mp}}). Leur compression peut utiliser beaucoup de mémoire et ralentir ou bloquer votre appareil.",
     "allowAlways": "Autoriser les très grandes images (ne plus demander)",
     "continue": "Continuer quand même"
+  },
+  "menu": {
+    "addMedia": "Ajouter des médias…",
+    "saveOutput": "Enregistrer le résultat…",
+    "fileBug": "Signaler un problème",
+    "requestFeature": "Proposer une fonctionnalité"
   }
 }
