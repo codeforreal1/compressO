@@ -71,6 +71,7 @@
           "title_macos": "메뉴 막대 아이콘 표시",
           "title_windows": "시스템 트레이 아이콘 표시",
           "description_macos": "메뉴 막대에 CompressO 아이콘, 압축 진행률 및 드롭 영역을 표시합니다.",
+          "description_linux": "지원되는 데스크톱에서는 시스템 트레이에 드롭 영역을 표시하고 기본 창을 닫아도 CompressO를 계속 실행합니다.",
           "description_windows": "시스템 트레이에 CompressO 아이콘, 압축 진행률 및 드롭 영역을 표시합니다.",
           "locked": "드롭 영역의 미디어를 압축하는 중입니다. 완료되거나 중지된 후에 끌 수 있습니다."
         }

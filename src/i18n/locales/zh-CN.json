@@ -71,6 +71,7 @@
           "title_macos": "显示菜单栏图标",
           "title_windows": "显示系统托盘图标",
           "description_macos": "在菜单栏中显示 CompressO 图标、压缩进度和拖放区。",
+          "description_linux": "在支持的桌面环境中，在系统托盘显示拖放区，并在关闭主窗口后保持 CompressO 运行。",
           "description_windows": "在系统托盘中显示 CompressO 图标、压缩进度和拖放区。",
           "locked": "拖放区中的媒体正在压缩。完成或停止后才能关闭此项。"
         }

@@ -1347,6 +1347,7 @@ dependencies = [
  "exiftool-rs",
  "flate2",
  "futures-channel",
+ "futures-util",
  "gpui-kit",
  "hayro",
  "image 0.25.10",
@@ -1393,6 +1394,7 @@ dependencies = [
  "winreg",
  "x11rb",
  "xz2",
+ "zbus 5.19.0",
  "zip",
  "zune-jpeg 0.4.21",
 ]
@@ -8988,6 +8990,7 @@ dependencies = [
  "signal-hook-registry",
  "socket2",
  "tokio-macros",
+ "tracing",
  "windows-sys 0.61.2",
 ]
 
@@ -11108,6 +11111,7 @@ dependencies = [
  "rustix",
  "serde",
  "serde_repr",
+ "tokio",
  "tracing",
  "uds_windows",
  "uuid",

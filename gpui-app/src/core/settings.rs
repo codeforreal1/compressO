@@ -175,6 +175,12 @@ impl Default for UiPreferences {
 }
 
 impl UiPreferences {
+    // Linux can fall back to plain transparency when blur is unavailable.
+    // Ignore saved and migrated tint settings from the first frame onward.
+    pub fn window_tint_enabled(&self) -> bool {
+        !cfg!(target_os = "linux") && self.tinted_window
+    }
+
     pub fn theme_preference(&self) -> ThemePreference {
         match self.theme.as_str() {
             "light" => ThemePreference::Light,

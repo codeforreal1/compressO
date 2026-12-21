@@ -1,4 +1,6 @@
 use super::*;
+#[cfg(not(target_os = "linux"))]
+use gpui_kit::WindowBackgroundAppearance;
 
 impl SettingsDialog {
     pub(super) fn render_general(&self, st: &SettingsState, tokens: &ThemeTokens) -> AnyElement {
@@ -7,7 +9,9 @@ impl SettingsDialog {
         let cb_theme = self.on_theme_change.clone();
         let s_acc = self.state.clone();
         let cb_acc = self.on_accent_change.clone();
+        #[cfg(not(target_os = "linux"))]
         let s_tint = self.state.clone();
+        #[cfg(not(target_os = "linux"))]
         let s_op = self.state.clone();
         let s_tray = self.state.clone();
         let s_login = self.state.clone();
@@ -128,6 +132,7 @@ impl SettingsDialog {
                     }
                 }),
             ),
+            #[cfg(not(target_os = "linux"))]
             div()
                 .w_full()
                 .flex()
@@ -414,8 +419,8 @@ impl SettingsDialog {
                 tokens,
                 appearance_rows,
             ))
-            .when(!cfg!(target_os = "linux"), |el| el.child(settings_section(
-                if cfg!(windows) {
+            .child(settings_section(
+                if !cfg!(target_os = "macos") {
                     t_or("settings.general.tray.title_windows", "System tray")
                 } else {
                     t_or("settings.general.tray.title_macos", "Menu bar")
@@ -423,12 +428,14 @@ impl SettingsDialog {
                 None,
                 tokens,
                 vec![settings_row(
-                    if cfg!(windows) {
+                    if !cfg!(target_os = "macos") {
                         t_or("settings.general.tray.showIcon.title_windows", "Show system tray icon")
                     } else {
                         t_or("settings.general.tray.showIcon.title_macos", "Show menu bar icon")
                     },
-                    if cfg!(windows) {
+                    if cfg!(target_os = "linux") {
+                        t_or("settings.general.tray.showIcon.description_linux", "On supported desktops, show the Drop Zone in the system tray and keep CompressO running when the main window closes.")
+                    } else if cfg!(windows) {
                         t_or("settings.general.tray.showIcon.description_windows", "Show the CompressO icon, the compression progress and the drop zone in the system tray.")
                     } else {
                         t_or("settings.general.tray.showIcon.description_macos", "Show the CompressO icon, the compression progress and the drop zone in the menu bar.")
@@ -446,7 +453,7 @@ impl SettingsDialog {
                             });
                         }),
                 )],
-            )))
+            ))
             .child(settings_section(
                 t_or("settings.general.startup.title", "Startup"),
                 None,

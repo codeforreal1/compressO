@@ -1063,9 +1063,7 @@ impl CompressoApp {
         // Closing the main window while a session compression runs
         // detaches cleanly (the tray keeps the app alive and the
         // compression continues) — no confirmation, like Tauri.
-        // On Linux there is no tray to detach to, so prompt instead.
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
-        if session_compressing {
+        if session_compressing && crate::sys::quit::should_keep_running_without_main_window() {
             crate::core::session::mark_detached(&crate::core::host::AppHandle::new());
             return true;
         }
@@ -4811,8 +4809,12 @@ impl CompressoApp {
         {
             return;
         }
+        self.import_paths(Self::clipboard_paths(cx), cx);
+    }
+
+    fn clipboard_paths(cx: &mut gpui_kit::App) -> Vec<PathBuf> {
         let Some(item) = cx.read_from_clipboard() else {
-            return;
+            return Vec::new();
         };
         let mut paths: Vec<PathBuf> = Vec::new();
         let mut image_bytes: Option<(gpui_kit::ImageFormat, Vec<u8>)> = None;
@@ -4832,8 +4834,8 @@ impl CompressoApp {
                     if paths.is_empty() {
                         for line in text.text.lines() {
                             let t = line.trim();
-                            let t = t.strip_prefix("file://").unwrap_or(t);
-                            let cand = PathBuf::from(t);
+                            let Some(path) = crate::sys::fs_ops::clipboard_entry_to_path(t) else { continue };
+                            let cand = PathBuf::from(path);
                             if cand.exists() {
                                 paths.push(cand);
                             }
@@ -4843,8 +4845,7 @@ impl CompressoApp {
             }
         }
         if !paths.is_empty() {
-            self.import_paths(paths, cx);
-            return;
+            return paths;
         }
         // Copied image blob (e.g. from a browser): save like Tauri's
         // save_clipboard_image, then import the temp file.
@@ -4865,11 +4866,12 @@ impl CompressoApp {
                 if std::fs::create_dir_all(&dir).is_ok() {
                     let path = dir.join(format!("pasted-{nanos}.{ext}"));
                     if std::fs::write(&path, &bytes).is_ok() {
-                        self.import_paths(vec![path], cx);
+                        return vec![path];
                     }
                 }
             }
         }
+        Vec::new()
     }
 
     fn import_paths(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
@@ -5873,6 +5875,11 @@ impl Render for CompressoApp {
                     .child(main_content),
             );
 
+        #[cfg(target_os = "linux")]
+        {
+            root = root.capture_any_mouse_down(|_, _, _| tray_window::linux::main_window_pressed());
+        }
+
         // Use the 34 px already reserved above the editor. The title bar
         // shares the canvas tint and delegates caption hit testing to Windows.
         #[cfg(windows)]
@@ -6242,7 +6249,7 @@ fn build_main_window_options(cx: &gpui_kit::App) -> WindowOptions {
         show: !cfg!(windows),
         focus: !cfg!(windows),
         window_min_size: Some(size(px(MIN_WINDOW_W), px(MIN_WINDOW_H))),
-        window_background: if ui_prefs.tinted_window {
+        window_background: if ui_prefs.window_tint_enabled() {
             WindowBackgroundAppearance::Blurred
         } else {
             WindowBackgroundAppearance::Opaque
@@ -6295,12 +6302,26 @@ fn open_or_focus_main_window(
     main_app_slot: &Arc<std::sync::Mutex<Option<Entity<CompressoApp>>>>,
     cx: &mut gpui_kit::App,
 ) {
+    #[cfg(target_os = "linux")]
+    if crate::sys::cli_server::is_launched_for_cli() {
+        tray_window::sync_menu_bar_icon(crate::core::settings::load_domain_settings().show_menu_bar_icon, cx);
+    }
     crate::sys::cli_server::keep_app_open();
     cx.activate(true);
     let paths = match preparation::gate(paths, main_window_slot, main_app_slot, cx) {
         Some(paths) => paths,
         None => return,
     };
+    open_prepared_main_window(paths, main_window_slot, main_app_slot, None, cx);
+}
+
+fn open_prepared_main_window(
+    paths: Vec<PathBuf>,
+    main_window_slot: &Arc<std::sync::Mutex<Option<gpui_kit::AnyWindowHandle>>>,
+    main_app_slot: &Arc<std::sync::Mutex<Option<Entity<CompressoApp>>>>,
+    preparation: Option<gpui_kit::AnyWindowHandle>,
+    cx: &mut gpui_kit::App,
+) {
     let existing_win = main_window_slot.lock().ok().and_then(|g| *g);
     if let Some(handle) = existing_win {
         let focused = cx
@@ -6309,6 +6330,9 @@ fn open_or_focus_main_window(
             })
             .is_ok();
         if focused {
+            if let Some(setup) = preparation {
+                let _ = cx.update_window(setup, |_, window, _| window.remove_window());
+            }
             if !paths.is_empty() {
                 let existing_app = main_app_slot.lock().ok().and_then(|g| g.clone());
                 if let Some(app_entity) = existing_app {
@@ -6332,7 +6356,7 @@ fn open_or_focus_main_window(
         opened_at: std::time::Instant::now(),
         title_height: 0.0,
     };
-    gpui_kit::open_window(window_options, cx, move |window, cx| {
+    let opening = gpui_kit::open_window(window_options, cx, move |window, cx| {
         #[cfg(windows)]
         window.defer(cx, reveal_window);
         if let Ok(mut g) = mw_open.lock() {
@@ -6348,8 +6372,20 @@ fn open_or_focus_main_window(
             *g = Some(view.clone());
         }
         cx.new(|cx| Root::new(view, window, cx))
-    })
-    .detach_and_log_err(cx);
+    });
+    if let Some(setup) = preparation {
+        // Without a tray host, closing the last window quits the app. Keep
+        // setup alive until GPUI has registered its replacement.
+        cx.spawn(async move |cx| {
+            if let Err(err) = opening.await {
+                log::error!("Could not open main window after tool setup: {err}");
+            }
+            let _ = cx.update_window(setup, |_, window, _| window.remove_window());
+        })
+        .detach();
+    } else {
+        opening.detach_and_log_err(cx);
+    }
 }
 
 /// Build localized native OS menu bar (macOS) using the active i18n locale.

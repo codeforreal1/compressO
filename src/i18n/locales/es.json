@@ -71,6 +71,7 @@
           "title_macos": "Mostrar icono en la barra de menús",
           "title_windows": "Mostrar icono en la bandeja del sistema",
           "description_macos": "Mostrar el icono de CompressO, el progreso de la compresión y la zona de arrastre en la barra de menús.",
+          "description_linux": "En escritorios compatibles, muestra la zona de entrega en la bandeja del sistema y mantiene CompressO en ejecución al cerrar la ventana principal.",
           "description_windows": "Mostrar el icono de CompressO, el progreso de la compresión y la zona de arrastre en la bandeja del sistema.",
           "locked": "Se están comprimiendo archivos de la zona de arrastre. Esta opción se puede desactivar cuando termine o se detenga."
         }

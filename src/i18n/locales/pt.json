@@ -71,6 +71,7 @@
           "title_macos": "Mostrar ícone na barra de menus",
           "title_windows": "Mostrar ícone na bandeja do sistema",
           "description_macos": "Mostrar o ícone do CompressO, o progresso da compressão e a área de soltar na barra de menus.",
+          "description_linux": "Em ambientes compatíveis, mostre a zona de soltar na bandeja do sistema e mantenha o CompressO em execução ao fechar a janela principal.",
           "description_windows": "Mostrar o ícone do CompressO, o progresso da compressão e a área de soltar na bandeja do sistema.",
           "locked": "Mídias da área de soltar estão sendo comprimidas. Esta opção pode ser desativada quando o processo terminar ou for interrompido."
         }

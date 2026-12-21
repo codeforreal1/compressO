@@ -71,6 +71,7 @@
           "title_macos": "Tampilkan ikon bar menu",
           "title_windows": "Tampilkan ikon baki sistem",
           "description_macos": "Tampilkan ikon CompressO, kemajuan kompresi, dan zona taruh di bar menu.",
+          "description_linux": "Pada desktop yang mendukungnya, tampilkan Zona Lepas di baki sistem dan biarkan CompressO berjalan saat jendela utama ditutup.",
           "description_windows": "Tampilkan ikon CompressO, kemajuan kompresi, dan zona taruh di baki sistem.",
           "locked": "Media di zona taruh sedang dikompresi. Ini dapat dinonaktifkan setelah selesai atau dihentikan."
         }

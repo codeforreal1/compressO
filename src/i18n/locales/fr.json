@@ -71,6 +71,7 @@
           "title_macos": "Afficher l’icône dans la barre des menus",
           "title_windows": "Afficher l’icône dans la zone de notification",
           "description_macos": "Afficher l’icône de CompressO, la progression de la compression et la zone de dépôt dans la barre des menus.",
+          "description_linux": "Sur les bureaux compatibles, afficher la zone de dépôt dans la barre système et laisser CompressO fonctionner à la fermeture de la fenêtre principale.",
           "description_windows": "Afficher l’icône de CompressO, la progression de la compression et la zone de dépôt dans la zone de notification.",
           "locked": "Des médias de la zone de dépôt sont en cours de compression. Cette option pourra être désactivée une fois l’opération terminée ou arrêtée."
         }

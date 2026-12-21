@@ -71,6 +71,7 @@
           "title_macos": "Symbol in der Menüleiste anzeigen",
           "title_windows": "Symbol im Infobereich anzeigen",
           "description_macos": "Das CompressO-Symbol, den Komprimierungsfortschritt und die Ablagezone in der Menüleiste anzeigen.",
+          "description_linux": "Auf unterstützten Desktops die Drop Zone im Systembereich anzeigen und CompressO beim Schließen des Hauptfensters weiter ausführen.",
           "description_windows": "Das CompressO-Symbol, den Komprimierungsfortschritt und die Ablagezone im Infobereich anzeigen.",
           "locked": "Medien in der Ablagezone werden gerade komprimiert. Dies kann ausgeschaltet werden, sobald der Vorgang abgeschlossen oder gestoppt ist."
         }

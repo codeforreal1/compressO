@@ -4,6 +4,12 @@ This project bundles and uses third-party software.
 
 ---
 
+## Linux system tray
+
+The Linux GPUI app uses [zbus 5.19.0](https://crates.io/crates/zbus/5.19.0) under the [MIT license](LICENSES/zbus/LICENSE) to register the system tray icon over D-Bus and [futures-util](LICENSES/futures-util/LICENSE-MIT) under the MIT license to monitor the tray host.
+
+---
+
 ## Linux power management
 
 The Linux GPUI app uses [dbus 0.9.12](https://crates.io/crates/dbus/0.9.12) and [libdbus-sys 0.2.7](https://crates.io/crates/libdbus-sys/0.2.7) under the [MIT license](LICENSES/dbus/LICENSE-MIT) to communicate with the system D-Bus library.

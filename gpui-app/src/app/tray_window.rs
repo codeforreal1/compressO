@@ -1,13 +1,13 @@
-//! Native macOS Menu Bar Icon + GPUI `WindowKind::PopUp` Tray Popover & Drop Zone.
+//! Shared GPUI Drop Zone for the macOS menu bar, Windows tray and Linux StatusNotifierItem.
 //!
 //! Uses CompressO's `tray.png` template icon in the macOS menu bar (`NSStatusItem`
 //! via `swift-library/tray_status_item.swift`) and opens a frosted-glass GPUI `PopUp`
 //! window (native blur and system-themed tint,
-//! always following the OS Light/Dark appearance) anchored directly beneath the icon.
+//! always following the OS Light/Dark appearance) anchored near the icon.
 //!
 //! Feature & UI parity with Tauri's `TrayWindow` (`src/routes/webviews/tray/index.tsx`)
 //! and `DropQueueList` (`src/ui/DropQueueList/index.tsx`):
-//! - Left-click toggles popover; right-click shows native `Open App` / `Quit App` menu.
+//! - Left-click toggles popover; hosts forwarding right-click show `Open App` / `Quit App`.
 //! - Clicking outside dismisses unless Pinned; dragging over the menu bar icon opens it.
 //! - Auto-compress ON: dropped/pasted/clipboard files queue into `core::drop_queue` &
 //!   `core::queue_runner` with live progress, Pause/Resume, Stop/Clear, Reveal, Retry, Remove,
@@ -39,6 +39,9 @@ use crate::ui::{
     CircularProgress, CircularProgressSize, CompressoIcon, CompressoIconName, DashedBorder, Image,
     InfoTooltip, Progress, ProgressColor, ProgressSize, Switch, Tooltip, TooltipPlacement,
 };
+
+#[cfg(any(windows, target_os = "linux", test))]
+mod placement;
 
 pub const TRAY_POPOVER_W: f32 = 304.0;
 // Match the native Windows popup corners and the custom macOS frame.
@@ -192,8 +195,12 @@ pub fn sync_menu_bar_icon(show: bool, cx: &mut gpui_kit::App) {
     windows::set_visible(show, cx);
 }
 
-#[cfg(not(any(windows, target_os = "macos")))]
-pub fn sync_menu_bar_icon(_show: bool, _cx: &mut gpui_kit::App) {}
+#[cfg(target_os = "linux")]
+pub(crate) mod linux;
+#[cfg(target_os = "linux")]
+pub fn sync_menu_bar_icon(show: bool, _cx: &mut gpui_kit::App) {
+    linux::set_visible(show);
+}
 
 /// Compute the live menu bar progress title (`" 42%"` while compressing, `""` otherwise)
 /// and numeric percentage (for the macOS Dock icon badge).
@@ -380,10 +387,8 @@ pub fn start_tray_controller(
     #[cfg(windows)]
     windows::start(domain.show_menu_bar_icon, main_window_slot, main_app_slot, cx);
 
-    #[cfg(not(any(windows, target_os = "macos")))]
-    {
-        let _ = (main_window_slot, main_app_slot, cx);
-    }
+    #[cfg(target_os = "linux")]
+    linux::start(domain.show_menu_bar_icon, main_window_slot, main_app_slot, cx);
 }
 
 fn compute_popover_height(queue_len: usize, staged_len: usize, is_auto_compressing: bool) -> f32 {
@@ -403,7 +408,6 @@ fn compute_popover_height(queue_len: usize, staged_len: usize, is_auto_compressi
     }
 }
 
-#[cfg(any(windows, target_os = "macos"))]
 fn handle_tray_activated(
     state: &TrayControllerState,
     main_window_slot: Arc<Mutex<Option<AnyWindowHandle>>>,
@@ -439,10 +443,52 @@ fn handle_tray_activated(
     let initial_h =
         compute_popover_height(queue_len, staged_len, drop_queue::is_auto_compress_enabled());
 
-    let zoom = crate::ui_scale::popup_zoom();
-    let (width, height) = (TRAY_POPOVER_W * zoom, initial_h * zoom);
+    let options = tray_options(icon_rect, TRAY_POPOVER_W, initial_h, cx);
+    let pop_slot = state.popover_window.clone();
+    let pin_slot = state.is_pinned.clone();
+    cx.activate(true);
+    // Open directly via `cx.open_window` (without `gpui_kit::Root`) so the tray
+    // popover is never painted over by the main window's `theme.colors.background`
+    // and stays 100% independent of the main window's Tinted Window setting.
+    let build = move |window: &mut Window, cx: &mut gpui_kit::App| {
+        // Windows displays acrylic as a solid fill until the popup has focus.
+        #[cfg(windows)]
+        window.activate_window();
+        // Request normal focus once mapped. Compositors may decline, so
+        // never take exclusive keyboard focus or require it for dismissal.
+        #[cfg(target_os = "linux")]
+        window.on_next_frame(|window, _| {
+            if !window.is_window_active() {
+                window.activate_window();
+            }
+        });
+        let win_handle = window.window_handle();
+        if let Ok(mut g) = pop_slot.lock() {
+            *g = Some(win_handle);
+        }
+        cx.new(|cx| {
+            TrayPopoverView::new(
+                pop_slot.clone(),
+                pin_slot.clone(),
+                main_window_slot.clone(),
+                main_app_slot.clone(),
+                initial_h,
+                window,
+                cx,
+            )
+        })
+    };
+    open_popup(options, build, cx);
+}
 
-    // Use the Windows work area so clicks inside the taskbar cannot overlap it.
+fn tray_options(
+    icon_rect: (f32, f32, f32, f32),
+    width: f32,
+    height: f32,
+    cx: &gpui_kit::App,
+) -> WindowOptions {
+    let zoom = crate::ui_scale::popup_zoom();
+    let (width, height) = (width * zoom, height * zoom);
     let (ix, iy, iw, ih) = icon_rect;
     let display = cx
         .displays()
@@ -452,30 +498,32 @@ fn handle_tray_activated(
             b.contains(&point(px(ix), px(iy)))
         })
         .or_else(|| cx.primary_display());
-    let area = display.map(|d| if cfg!(windows) { d.visible_bounds() } else { d.bounds() });
-    let screen_w = area
-        .map(|b| (f32::from(b.origin.x), f32::from(b.size.width)))
-        .unwrap_or((0.0, 1440.0));
-
-    let min_x = screen_w.0 + 8.0;
-    let max_x = (screen_w.0 + screen_w.1 - width - 8.0).max(min_x);
-    let pop_x = (ix + iw * 0.5 - width * 0.5).clamp(min_x, max_x);
-    let pop_y = if cfg!(windows) {
-        // The native popup frame already adds about 4 px of clearance.
-        const GAP: f32 = 4.0;
-        let (top, bottom) = area
-            .map(|b| (f32::from(b.top()), f32::from(b.bottom())))
-            .unwrap_or((0.0, iy));
-        let above = iy.min(bottom) - height - GAP;
-        if above >= top {
-            above
+    let area = display.as_ref().map(|d| {
+        if cfg!(target_os = "macos") {
+            d.bounds()
         } else {
-            iy.max(top) + GAP
+            d.visible_bounds()
         }
-    } else {
-        (iy + ih + 6.0).max(26.0)
+    });
+    let screen = display
+        .as_ref()
+        .map(|d| d.bounds())
+        .unwrap_or_else(|| Bounds::new(point(px(0.), px(0.)), size(px(1440.), px(900.))));
+    let area = area.unwrap_or(screen);
+    let x = ix + iw * 0.5;
+    let y = iy + ih * 0.5;
+    #[cfg(target_os = "macos")]
+    let (pop_x, pop_y) = {
+        let left = f32::from(area.left()) + 8.;
+        (
+            (x - width * 0.5).clamp(left, (f32::from(area.right()) - width - 8.).max(left)),
+            (y + ih * 0.5 + 6.).max(f32::from(area.top()) + 26.),
+        )
     };
-
+    #[cfg(windows)]
+    let (_, pop_x, pop_y) = placement::place(screen, area, x, y, width, height, 4.);
+    #[cfg(target_os = "linux")]
+    let (edge, pop_x, pop_y) = linux::position(screen, area, x, y, width, height);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::new(
             point(px(pop_x), px(pop_y)),
@@ -497,33 +545,53 @@ fn handle_tray_activated(
         ..Default::default()
     };
 
-    let pop_slot = state.popover_window.clone();
-    let pin_slot = state.is_pinned.clone();
-    cx.activate(true);
-    // Open directly via `cx.open_window` (without `gpui_kit::Root`) so the tray
-    // popover is never painted over by the main window's `theme.colors.background`
-    // and stays 100% independent of the main window's Tinted Window setting.
-    cx.open_window(options, move |window, cx| {
-        // Windows displays acrylic as a solid fill until the popup has focus.
-        #[cfg(windows)]
-        window.activate_window();
-        let win_handle = window.window_handle();
-        if let Ok(mut g) = pop_slot.lock() {
-            *g = Some(win_handle);
+    #[cfg(target_os = "linux")]
+    let options = {
+        let mut options = options;
+        options.app_id = Some(crate::core::paths::APP_IDENTIFIER.into());
+        options.display_id = display.as_ref().map(|d| d.id());
+        if cx.compositor_name() == "Wayland" {
+            linux::configure(&mut options, area, edge);
         }
-        cx.new(|cx| {
-            TrayPopoverView::new(
-                pop_slot.clone(),
-                pin_slot.clone(),
-                main_window_slot.clone(),
-                main_app_slot.clone(),
-                initial_h,
-                window,
-                cx,
-            )
+        options
+    };
+    options
+}
+
+fn open_popup<V: Render + 'static>(
+    options: WindowOptions,
+    build: impl FnOnce(&mut Window, &mut gpui_kit::App) -> gpui_kit::Entity<V> + Clone + 'static,
+    cx: &mut gpui_kit::App,
+) {
+    #[cfg(target_os = "linux")]
+    if matches!(options.kind, WindowKind::LayerShell(_)) {
+        let bounds = options.window_bounds;
+        let open = cx.open_window(options, build.clone());
+        cx.spawn(async move |cx| {
+            if let Err(err) = open.await {
+                log::debug!("Layer popup unavailable, using a floating window: {err}");
+                let _ = cx.update(|cx| {
+                    cx.open_window(
+                        WindowOptions {
+                            window_bounds: bounds,
+                            app_id: Some(crate::core::paths::APP_IDENTIFIER.into()),
+                            titlebar: None,
+                            kind: WindowKind::Floating,
+                            is_resizable: false,
+                            is_minimizable: false,
+                            window_background: WindowBackgroundAppearance::Transparent,
+                            ..Default::default()
+                        },
+                        build,
+                    )
+                    .detach_and_log_err(cx);
+                });
+            }
         })
-    })
-    .detach_and_log_err(cx);
+        .detach();
+        return;
+    }
+    cx.open_window(options, build).detach_and_log_err(cx);
 }
 
 fn close_popover_if_open(state: &TrayControllerState, cx: &mut gpui_kit::App) {
@@ -839,6 +907,7 @@ fn capture_snapshot(
 // ---------------------------------------------------------------------------
 
 struct TrayPopoverView {
+    focus: gpui_kit::FocusHandle,
     popover_window: Arc<Mutex<Option<AnyWindowHandle>>>,
     is_pinned: Arc<Mutex<bool>>,
     main_window_slot: Arc<Mutex<Option<AnyWindowHandle>>>,
@@ -873,6 +942,8 @@ impl TrayPopoverView {
             if !window.is_window_active() {
                 let pinned = pin_check.lock().map(|g| *g).unwrap_or(false);
                 if !pinned {
+                    #[cfg(target_os = "linux")]
+                    linux::dismissed_on_blur();
                     if let Ok(mut g) = pop_clear.lock() {
                         *g = None;
                     }
@@ -965,7 +1036,10 @@ impl TrayPopoverView {
             )
         };
 
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
         Self {
+            focus,
             popover_window,
             is_pinned,
             main_window_slot,
@@ -1021,6 +1095,9 @@ impl TrayPopoverView {
         muted: gpui_kit::Hsla,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        if cfg!(target_os = "linux") {
+            return div().into_any_element();
+        }
         let view = cx.entity();
         div()
             .flex()
@@ -2176,7 +2253,14 @@ impl Render for TrayPopoverView {
         let danger = tokens.danger();
         let success = tokens.success();
         // Keep text legible over the native blur, independent of main-window preferences.
-        let alpha = if cfg!(windows) { 0.45 } else { 0.22 };
+        let alpha = if cfg!(target_os = "linux") {
+            // Linux compositors do not consistently blur the background.
+            0.96
+        } else if cfg!(windows) {
+            0.45
+        } else {
+            0.22
+        };
         let root_tint = if system_dark {
             rgba(ZINC_900.0, ZINC_900.1, ZINC_900.2, alpha)
         } else {
@@ -2444,6 +2528,7 @@ impl Render for TrayPopoverView {
 
         div()
             .id("tray-popover-root")
+            .track_focus(&self.focus)
             .w_full()
             .h_full()
             .p(px(8.0))
@@ -2461,6 +2546,10 @@ impl Render for TrayPopoverView {
                 let is_paste = (ev.keystroke.modifiers.platform || ev.keystroke.modifiers.control)
                     && ev.keystroke.key.eq_ignore_ascii_case("v");
                 if is_paste {
+                    #[cfg(target_os = "linux")]
+                    let paths = super::CompressoApp::clipboard_paths(cx).into_iter()
+                        .map(|path| path.to_string_lossy().into_owned()).collect::<Vec<_>>();
+                    #[cfg(not(target_os = "linux"))]
                     let paths = crate::sys::clipboard_watch::read_clipboard_media(&AppHandle::default());
                     if !paths.is_empty() {
                         ingest_drop_zone_paths(paths);

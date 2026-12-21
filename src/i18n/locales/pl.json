@@ -71,6 +71,7 @@
           "title_macos": "Pokazuj ikonę na pasku menu",
           "title_windows": "Pokazuj ikonę w zasobniku systemowym",
           "description_macos": "Pokazuj ikonę CompressO, postęp kompresji i strefę upuszczania na pasku menu.",
+          "description_linux": "W obsługiwanych środowiskach wyświetlaj strefę upuszczania w zasobniku systemowym i nie zamykaj CompressO po zamknięciu głównego okna.",
           "description_windows": "Pokazuj ikonę CompressO, postęp kompresji i strefę upuszczania w zasobniku systemowym.",
           "locked": "Trwa kompresja multimediów ze strefy upuszczania. Tę opcję można wyłączyć po zakończeniu lub zatrzymaniu kompresji."
         }

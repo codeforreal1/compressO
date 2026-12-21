@@ -71,6 +71,7 @@
           "title_macos": "Hiển thị biểu tượng trên thanh menu",
           "title_windows": "Hiển thị biểu tượng trong khay hệ thống",
           "description_macos": "Hiển thị biểu tượng CompressO, tiến trình nén và vùng thả trên thanh menu.",
+          "description_linux": "Trên môi trường máy tính để bàn được hỗ trợ, hiển thị vùng thả trong khay hệ thống và tiếp tục chạy CompressO khi đóng cửa sổ chính.",
           "description_windows": "Hiển thị biểu tượng CompressO, tiến trình nén và vùng thả trong khay hệ thống.",
           "locked": "Tệp phương tiện trong vùng thả đang được nén. Có thể tắt tùy chọn này khi quá trình hoàn tất hoặc bị dừng."
         }

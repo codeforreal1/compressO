@@ -71,6 +71,7 @@
           "title_macos": "Menü çubuğu simgesini göster",
           "title_windows": "Sistem tepsisi simgesini göster",
           "description_macos": "CompressO simgesini, sıkıştırma ilerlemesini ve bırakma alanını menü çubuğunda gösterin.",
+          "description_linux": "Desteklenen masaüstlerinde bırakma alanını sistem tepsisinde göster ve ana pencere kapatıldığında CompressO çalışmaya devam etsin.",
           "description_windows": "CompressO simgesini, sıkıştırma ilerlemesini ve bırakma alanını sistem tepsisinde gösterin.",
           "locked": "Bırakma alanındaki medya sıkıştırılıyor. Bu, işlem bittiğinde veya durdurulduğunda kapatılabilir."
         }

@@ -104,8 +104,7 @@ pub(super) fn gate(
             if status.ready {
                 let _ = cx.update(|cx| {
                     let pending = cx.remove_global::<PendingOpen>();
-                    super::open_or_focus_main_window(pending.paths, &main, &app, cx);
-                    let _ = cx.update_window(handle, |_, window, _| window.remove_window());
+                    super::open_prepared_main_window(pending.paths, &main, &app, Some(handle), cx);
                 });
                 break;
             }

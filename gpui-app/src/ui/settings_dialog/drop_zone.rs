@@ -23,11 +23,21 @@ impl SettingsDialog {
         };
 
         let can_auto =
-            st.show_menu_bar_icon && crate::app::tray_window::can_auto_compress_from_core();
+            (cfg!(target_os = "linux") || st.show_menu_bar_icon) && crate::app::tray_window::can_auto_compress_from_core();
         let show_presets = st.drop_auto_compress && can_auto;
 
-        div()
-            .w_full()
+        let content = div().w_full();
+        #[cfg(target_os = "linux")]
+        let content = content.child(
+            div().flex().justify_end().child(
+                Button::new("open-linux-drop-zone")
+                    .size(ButtonSize::Sm)
+                    .variant(ButtonVariant::Flat)
+                    .label(t_or("queue.showDropZone", "Show the drop zone"))
+                    .on_click(|_, _, _| crate::app::tray_window::linux::toggle()),
+            ),
+        );
+        content
             .flex()
             .flex_col()
             .child(settings_section(
@@ -127,7 +137,7 @@ impl SettingsDialog {
                     ))
                     .into_any_element()],
             ))
-            .child(settings_section(
+            .when(!cfg!(target_os = "linux"), |el| el.child(settings_section(
                 t_or("settings.dropZone.clipboard.title", "Clipboard"),
                 None,
                 tokens,
@@ -147,7 +157,7 @@ impl SettingsDialog {
                             });
                         }),
                 )],
-            ))
+            )))
             .into_any_element()
     }
 

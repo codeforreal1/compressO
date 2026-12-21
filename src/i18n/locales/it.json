@@ -71,6 +71,7 @@
           "title_macos": "Mostra icona nella barra dei menu",
           "title_windows": "Mostra icona nell’area di notifica",
           "description_macos": "Mostra l’icona di CompressO, l’avanzamento della compressione e la zona di rilascio nella barra dei menu.",
+          "description_linux": "Sui desktop supportati, mostra la zona di rilascio nell’area di notifica e mantieni CompressO in esecuzione alla chiusura della finestra principale.",
           "description_windows": "Mostra l’icona di CompressO, l’avanzamento della compressione e la zona di rilascio nell’area di notifica.",
           "locked": "È in corso la compressione di contenuti nella zona di rilascio. Questa opzione può essere disattivata al termine o dopo l’interruzione."
         }

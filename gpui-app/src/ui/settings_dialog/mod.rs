@@ -28,7 +28,6 @@ use gpui_kit::{
     canvas, div, point, px, AnimationExt, AnyElement, BoxShadow, ElementId, Entity, FontWeight,
     InteractiveElement, IntoElement, ParentElement, PathBuilder, PathPromptOptions, RenderOnce,
     SharedString, StatefulInteractiveElement, Styled, Window, WindowAppearance,
-    WindowBackgroundAppearance,
 };
 
 use crate::core::history::{compute_stats, load_history, HistoryEntry};
@@ -89,7 +88,6 @@ impl SettingsPageId {
         Self::General,
         Self::Output,
         Self::Presets,
-        #[cfg(not(target_os = "linux"))]
         Self::DropZone,
         Self::WatchedFolders,
         Self::CommandLine,
@@ -153,10 +151,11 @@ fn search_index() -> Vec<SearchIndexEntry> {
         SearchIndexEntry { title: t_or("settings.general.appearance.uiScale.title", "UI scaling"), keywords: "ui scaling interface size zoom display dpi percentage general", page: SettingsPageId::General },
         SearchIndexEntry { title: t_or("settings.general.appearance.theme.title", "Theme"), keywords: "theme dark light system appearance general", page: SettingsPageId::General },
         SearchIndexEntry { title: t_or("settings.general.appearance.accentColor.title", "Accent Color"), keywords: "accent primary color appearance general", page: SettingsPageId::General },
-        SearchIndexEntry { title: t_or("settings.general.appearance.tintedWindow.title", "Tinted Window"), keywords: "tinted window translucent blur opacity general", page: SettingsPageId::General },
-        SearchIndexEntry { title: t_or("settings.general.appearance.tintOpacity.title", "Tint opacity"), keywords: "tint opacity blur transparency desktop general", page: SettingsPageId::General },
         #[cfg(not(target_os = "linux"))]
-        SearchIndexEntry { title: t_or(if cfg!(target_os = "windows") { "settings.general.tray.showIcon.title_windows" } else { "settings.general.tray.showIcon.title_macos" }, "Show Menu Bar Icon"), keywords: "menu bar tray icon general", page: SettingsPageId::General },
+        SearchIndexEntry { title: t_or("settings.general.appearance.tintedWindow.title", "Tinted Window"), keywords: "tinted window translucent blur opacity general", page: SettingsPageId::General },
+        #[cfg(not(target_os = "linux"))]
+        SearchIndexEntry { title: t_or("settings.general.appearance.tintOpacity.title", "Tint opacity"), keywords: "tint opacity blur transparency desktop general", page: SettingsPageId::General },
+        SearchIndexEntry { title: t_or(if !cfg!(target_os = "macos") { "settings.general.tray.showIcon.title_windows" } else { "settings.general.tray.showIcon.title_macos" }, "Show Menu Bar Icon"), keywords: "menu bar tray icon general", page: SettingsPageId::General },
         SearchIndexEntry { title: t_or("settings.general.startup.openAtLogin.title", "Open at Login"), keywords: "startup login boot general", page: SettingsPageId::General },
         #[cfg(not(target_os = "linux"))]
         SearchIndexEntry { title: "Open in the menu bar only", keywords: "open in menu bar tray only login startup hidden general", page: SettingsPageId::General },
@@ -179,7 +178,6 @@ fn search_index() -> Vec<SearchIndexEntry> {
         SearchIndexEntry { title: t_or("settings.output.clipboard.includeBatch.title", "Include batch outputs"), keywords: "clipboard copy batch output", page: SettingsPageId::Output },
         SearchIndexEntry { title: t_or("settings.output.storage.clearCache.title", "Clear Cache"), keywords: "cache storage temp delete output", page: SettingsPageId::Output },
         SearchIndexEntry { title: t_or("settings.pages.presets", "Presets"), keywords: "presets standard default video image audio", page: SettingsPageId::Presets },
-        #[cfg(not(target_os = "linux"))]
         SearchIndexEntry { title: t_or("settings.dropZone.compression.autoCompress.title", "Compress automatically"), keywords: "drop zone tray auto compress queue", page: SettingsPageId::DropZone },
         #[cfg(not(target_os = "linux"))]
         SearchIndexEntry { title: t_or("settings.dropZone.clipboard.watch.title", "Watch clipboard"), keywords: "watch clipboard copy drop zone", page: SettingsPageId::DropZone },
@@ -340,7 +338,7 @@ impl SettingsState {
             theme_pref: ui.theme_preference(),
             accent_rgb: ui.primary_color,
             ui_scale: ui.ui_scale.filter(|v| crate::ui_scale::STEPS.contains(v)),
-            tinted_window: ui.tinted_window,
+            tinted_window: ui.window_tint_enabled(),
             tint_opacity: ui.tint_opacity,
             show_menu_bar_icon: domain.show_menu_bar_icon,
             open_at_login: login_status.enabled,

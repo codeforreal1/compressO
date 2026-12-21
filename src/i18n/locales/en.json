@@ -71,6 +71,7 @@
           "title_macos": "Show menu bar icon",
           "title_windows": "Show system tray icon",
           "description_macos": "Show the CompressO icon, the compression progress and the drop zone in the menu bar.",
+          "description_linux": "On supported desktops, show the Drop Zone in the system tray and keep CompressO running when the main window closes.",
           "description_windows": "Show the CompressO icon, the compression progress and the drop zone in the system tray.",
           "locked": "Media in the drop zone is being compressed. This can be turned off once it is done or stopped."
         }

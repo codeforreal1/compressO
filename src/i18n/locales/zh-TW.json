@@ -71,6 +71,7 @@
           "title_macos": "顯示選單列圖示",
           "title_windows": "顯示系統匣圖示",
           "description_macos": "在選單列中顯示 CompressO 圖示、壓縮進度和拖放區。",
+          "description_linux": "在支援的桌面環境中，於系統匣顯示拖放區，並在關閉主視窗後讓 CompressO 繼續執行。",
           "description_windows": "在系統匣中顯示 CompressO 圖示、壓縮進度和拖放區。",
           "locked": "拖放區中的媒體正在壓縮。完成或停止後才能關閉此項。"
         }
