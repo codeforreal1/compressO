@@ -3516,15 +3516,18 @@ mod thread_limit_tests {
 
     #[test]
     fn cpu_thread_limit_sets_x265_pools_even_across_two_pass() {
+        let root = std::env::temp_dir();
+        let input = root.join("in.mov");
+        let output = root.join("out.mov");
         let args: Vec<String> = [
             "-i",
-            "/tmp/in.mov",
+            input.to_str().unwrap(),
             "-c:v:0",
             "libx265",
             "-b:v:0",
             "1500k",
             "-y",
-            "/tmp/out.mov",
+            output.to_str().unwrap(),
         ]
         .into_iter()
         .map(String::from)
@@ -3533,7 +3536,7 @@ mod thread_limit_tests {
         assert!(limited.windows(2).any(|w| w == ["-x265-params", "pools=8"]));
 
         let (pass1, pass2, needs_cwd) =
-            build_two_pass_args(&limited, "libx265", Path::new("/tmp/p"), "p").unwrap();
+            build_two_pass_args(&limited, "libx265", &root.join("p"), "p").unwrap();
         assert!(needs_cwd);
         for cmd in [&pass1, &pass2] {
             let x265_vals: Vec<&str> = cmd

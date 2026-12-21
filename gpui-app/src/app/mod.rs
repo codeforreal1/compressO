@@ -6362,9 +6362,9 @@ fn build_main_window_options(cx: &gpui_kit::App) -> WindowOptions {
             WindowBackgroundAppearance::Opaque
         },
         titlebar: Some(TitlebarOptions {
-            title: None,
-            appears_transparent: true,
-            traffic_light_position: Some(point(px(14.0), px(14.0))),
+            title: cfg!(windows).then(|| "CompressO".into()),
+            appears_transparent: !cfg!(windows),
+            traffic_light_position: cfg!(target_os = "macos").then(|| point(px(14.0), px(14.0))),
         }),
         ..Default::default()
     };
@@ -6639,7 +6639,7 @@ pub fn run() {
             if show_initial_window(
                 !initial_paths.is_empty(),
                 crate::sys::cli_server::take_background_launch(),
-                login && cfg!(target_os = "macos"),
+                login && cfg!(any(windows, target_os = "macos")),
                 domain.show_menu_bar_icon,
                 domain.open_in_menu_bar_only,
             ) {

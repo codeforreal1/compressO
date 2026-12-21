@@ -1,3 +1,5 @@
+#![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
+
 //! CompressO GPUI application entry point.
 //!
 //! The production app (`app::run`) is the only entry point; the legacy

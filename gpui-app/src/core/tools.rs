@@ -170,7 +170,15 @@ pub fn resolve_tool(tool: BundledTool) -> Result<PathBuf, String> {
 /// Build a `std::process::Command` for a bundled CompressO tool.
 pub fn tool_command(tool: BundledTool) -> Result<Command, String> {
     let path = resolve_tool(tool)?;
-    Ok(Command::new(path))
+    let command = Command::new(path);
+    #[cfg(windows)]
+    let command = {
+        use std::os::windows::process::CommandExt;
+        let mut cmd = command;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        cmd
+    };
+    Ok(command)
 }
 
 #[cfg(test)]

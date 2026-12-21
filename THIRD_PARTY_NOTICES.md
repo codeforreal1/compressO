@@ -4,6 +4,12 @@ This project bundles and uses third-party software.
 
 ---
 
+## Windows notification area
+
+The Windows GPUI app uses [tray-icon 0.21.2](https://github.com/tauri-apps/tray-icon) and [muda 0.17.2](https://github.com/tauri-apps/muda) for the system tray and its menu. Both are distributed under the [MIT license](LICENSES/tray-icon/LICENSE-MIT).
+
+---
+
 ## tinyoffice
 
 CompressO uses [tinyoffice 0.1.1](https://github.com/OuterSpacee/tinyoffice) for native Office previews and PDF exports.

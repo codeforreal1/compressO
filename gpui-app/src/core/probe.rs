@@ -557,7 +557,8 @@ fn generate_image_preview(path: &Path, hash: u64) -> Option<PathBuf> {
     // into a temp PNG and immediately downscale to <=480px so batch thumbnails never hold 4K-8K PNGs.
     if crate::core::image_codecs::is_modern(&ext_lower) {
         let decoder = if ext_lower == "jxl" { "djxl" } else { "heif-dec" };
-        let raw_tmp = cache_dir.join(format!("{hash:x}-raw-tmp.png"));
+        let work = tempfile::tempdir_in(&cache_dir).ok()?;
+        let raw_tmp = work.path().join("output.png");
         let mut dec = crate::core::tool_bundle::command_plain(decoder).ok()?;
         dec.stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
@@ -565,7 +566,9 @@ fn generate_image_preview(path: &Path, hash: u64) -> Option<PathBuf> {
         if ext_lower == "jxl" {
             dec.arg(path).arg(&raw_tmp);
         } else {
-            dec.arg("--quiet").arg(path).arg(&raw_tmp);
+            let input = format!("input.{ext_lower}");
+            crate::core::image_codecs::prepare_decoder_input(path, &work.path().join(&input)).ok()?;
+            dec.current_dir(work.path()).args(["--quiet", &input, "output.png"]);
         }
         if dec.status().ok().is_some_and(|s| s.success()) && raw_tmp.is_file() {
             let scaled = tool_command(BundledTool::Ffmpeg)

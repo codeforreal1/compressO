@@ -15,6 +15,7 @@
 
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Write};
+#[cfg(unix)]
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -144,10 +145,16 @@ pub fn argv_import_paths() -> Vec<String> {
     expand_import_paths(&raw).0
 }
 
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+pub use windows::{start_single_instance_listener, try_forward_to_running_instance};
+
 /// Single-instance socket (v47 item 2): XDG_RUNTIME_DIR
 /// preferred; documented fallback is $TMPDIR (temp_dir) with a
 /// per-user name. Line protocol: optional `FOCUS` line + one
 /// absolute path per line, EOF-terminated.
+#[cfg(unix)]
 pub fn single_instance_socket() -> std::path::PathBuf {
     if let Ok(rt) = std::env::var("XDG_RUNTIME_DIR") {
         if !rt.is_empty() {
@@ -160,6 +167,7 @@ pub fn single_instance_socket() -> std::path::PathBuf {
 
 /// Forward argv import paths to a running instance. Returns
 /// true when a listener accepted the payload (caller exits).
+#[cfg(unix)]
 pub fn try_forward_to_running_instance(paths: &[String]) -> bool {
     use std::io::Write as _;
     let sock = single_instance_socket();
@@ -189,6 +197,7 @@ pub fn try_forward_to_running_instance(paths: &[String]) -> bool {
 /// socket files from dead instances are removed after a failed
 /// connect in the caller, then rebound. Returns the channel
 /// polled by the stream timer (paths, focus).
+#[cfg(unix)]
 pub fn start_single_instance_listener()
 -> Option<std::sync::mpsc::Receiver<(Vec<String>, bool)>> {
     use std::io::Read as _;
@@ -465,11 +474,13 @@ pub struct BridgeDomainSettings {
     pub open_in_menu_bar_only: bool,
 }
 
+#[cfg(unix)]
 pub struct BridgeClient {
     writer: UnixStream,
     reader: BufReader<UnixStream>,
 }
 
+#[cfg(unix)]
 impl BridgeClient {
     pub fn connect_at(path: &std::path::Path) -> Result<Self, String> {
         let stream = UnixStream::connect(path)
@@ -810,6 +821,7 @@ impl BridgeClient {
 /// Returns the rendered PNG path from the backend reply.
 /// Extract a still frame (480 wide) from any input via the
 /// bundled ffmpeg (spike-local, used for compare/clip thumbs).
+#[cfg(unix)]
 pub fn extract_still(src: &str, out: &str) -> bool {
     let Some(ff) = spike_ffmpeg() else {
         return false;
@@ -819,6 +831,7 @@ pub fn extract_still(src: &str, out: &str) -> bool {
 }
 
 /// Render one PDF page (0-based) via backend hayro (v36).
+#[cfg(unix)]
 pub fn render_page_via_bridge_page(pdf_path: &str, page: u32) -> Result<PathBuf, String> {
     let sock = socket_path().ok_or_else(|| "no socket path".to_string())?;
     let mut client = BridgeClient::connect_at(&sock)?;
@@ -836,6 +849,7 @@ pub fn render_page_via_bridge_page(pdf_path: &str, page: u32) -> Result<PathBuf,
 /// production bundling is a product decision), then page 1 is
 /// rendered through the existing backend hayro path. Returns
 /// {"path": png, "pdf": pdf} on success.
+#[cfg(unix)]
 pub fn office_convert_via_bridge() -> Result<Value, String> {
     let soffice = ["/usr/bin/soffice", "/usr/bin/libreoffice"]
         .iter()
@@ -958,8 +972,11 @@ pub struct SavedWindowBounds {
 }
 
 pub fn window_state_path() -> std::path::PathBuf {
-    xdg_config_home()
-        .join("compresso-gpui")
+    #[cfg(windows)]
+    let base = crate::core::paths::app_data_dir().unwrap_or_else(std::env::temp_dir);
+    #[cfg(unix)]
+    let base = xdg_config_home().join("compresso-gpui");
+    base
         .join("window-state.json")
 }
 
@@ -1039,6 +1056,7 @@ pub fn set_autostart(on: bool) -> Result<(), String> {
 /// Update check via bridge (v54 additive op -> existing
 /// updater::check_update). Check-only; reply carries the
 /// UpdateInfo under "update". Errors surface honestly.
+#[cfg(unix)]
 pub fn check_update_via_bridge() -> Result<Value, String> {
     let sock = socket_path().ok_or_else(|| "no socket path".to_string())?;
     let mut client = BridgeClient::connect_at(&sock)?;
@@ -1049,6 +1067,7 @@ pub fn check_update_via_bridge() -> Result<Value, String> {
 /// Compress a PDF via the bridge with a patched document contract
 /// (v36): fetch Standard document contract, patch imageDpi +
 /// stripMetadata, validate, then compress with contracts.
+#[cfg(unix)]
 pub fn compress_document_via_bridge(
     pdf_path: &str,
     out_dir: &str,
@@ -1090,6 +1109,7 @@ pub fn compress_document_via_bridge(
     client.compress_files(vec![pdf_path.to_string()], job)
 }
 
+#[cfg(unix)]
 pub fn render_page_via_bridge(pdf_path: &str) -> Result<PathBuf, String> {
     let path = socket_path().ok_or_else(|| "no socket path".to_string())?;
     let mut client = BridgeClient::connect_at(&path)?;
@@ -1104,6 +1124,7 @@ pub fn render_page_via_bridge(pdf_path: &str) -> Result<PathBuf, String> {
 
 /// One-shot queue write op via a fresh bridge connection
 /// (Queue screen buttons; blocking ≤ socket timeouts, spike).
+#[cfg(unix)]
 pub fn queue_action_via_bridge(action: &str) -> Result<Value, String> {
     let path = socket_path().ok_or_else(|| "no socket path".to_string())?;
     let mut client = BridgeClient::connect_at(&path)?;
@@ -1139,6 +1160,7 @@ pub(crate) fn spike_ffmpeg() -> Option<std::path::PathBuf> {
 /// bundled ffmpeg): video = frame at 1s scaled to 320 wide, image =
 /// scaled copy, audio = showwavespic waveform strip, document =
 /// none. Returns the output path on success.
+#[cfg(unix)]
 fn extract_thumb(ff: &std::path::Path, src: &str, media: &str, out: &str) -> bool {
     let args: Vec<String> = match media {
         "video" => vec![
@@ -1180,6 +1202,7 @@ fn extract_thumb(ff: &std::path::Path, src: &str, media: &str, out: &str) -> boo
 /// basicInfo/streams/container (existing core ffprobe path).
 /// v30 item 1: also extracts a spike-local thumbnail per file
 /// (bundled ffmpeg, /tmp/opencode/thumbs/) and stamps "thumbPath".
+#[cfg(unix)]
 pub fn inspect_via_bridge(paths: Vec<String>) -> Result<Value, String> {
     let path = socket_path().ok_or_else(|| "no socket path".to_string())?;
     let mut client = BridgeClient::connect_at(&path)?;
@@ -1216,6 +1239,7 @@ pub fn inspect_via_bridge(paths: Vec<String>) -> Result<Value, String> {
 /// One-shot contract validation (v30 item 2): backend
 /// validateContract op over a fresh connection; reply carries the
 /// verdict (validation errors when invalid).
+#[cfg(unix)]
 pub fn validate_contract_via_bridge(contract: Value) -> Result<Value, String> {
     let path = socket_path().ok_or_else(|| "no socket path".to_string())?;
     let mut client = BridgeClient::connect_at(&path)?;
@@ -1226,6 +1250,7 @@ pub fn validate_contract_via_bridge(contract: Value) -> Result<Value, String> {
 /// One-shot queue+history refresh (v29 item 4): returns formatted
 /// rows + paused flag for the Queue screen, on its own connection
 /// so it works while a compress op occupies the main channel.
+#[cfg(unix)]
 pub fn fetch_queue_via_bridge() -> Result<Value, String> {
     let path = socket_path().ok_or_else(|| "no socket path".to_string())?;
     let mut client = BridgeClient::connect_at(&path)?;
@@ -1246,6 +1271,7 @@ pub fn fetch_queue_via_bridge() -> Result<Value, String> {
 
 /// One-shot preset fetch (v29 item 3): getPreset by id — used to
 /// apply+verify a preset-strip selection by re-read.
+#[cfg(unix)]
 pub fn get_preset_via_bridge(id: &str, media_type: &str) -> Result<Value, String> {
     let path = socket_path().ok_or_else(|| "no socket path".to_string())?;
     let mut client = BridgeClient::connect_at(&path)?;
@@ -1255,6 +1281,7 @@ pub fn get_preset_via_bridge(id: &str, media_type: &str) -> Result<Value, String
 
 /// One-shot preset list refresh (v35 settings parity): typed
 /// BridgeSettings.presets from a fresh getSettings read.
+#[cfg(unix)]
 pub fn fetch_presets_via_bridge() -> Result<Vec<BridgePreset>, String> {
     let path = socket_path().ok_or_else(|| "no socket path".to_string())?;
     let mut client = BridgeClient::connect_at(&path)?;
@@ -1265,6 +1292,7 @@ pub fn fetch_presets_via_bridge() -> Result<Vec<BridgePreset>, String> {
     Ok(typed.presets)
 }
 
+#[cfg(unix)]
 pub fn clear_cache_via_bridge() -> Result<Value, String> {
     let path = socket_path().ok_or_else(|| "no socket path".to_string())?;
     let mut client = BridgeClient::connect_at(&path)?;
@@ -1272,6 +1300,7 @@ pub fn clear_cache_via_bridge() -> Result<Value, String> {
     client.clear_cache()
 }
 
+#[cfg(unix)]
 pub fn clear_history_via_bridge() -> Result<Value, String> {
     let path = socket_path().ok_or_else(|| "no socket path".to_string())?;
     let mut client = BridgeClient::connect_at(&path)?;
@@ -1279,6 +1308,7 @@ pub fn clear_history_via_bridge() -> Result<Value, String> {
     client.clear_history()
 }
 
+#[cfg(unix)]
 pub fn create_preset_via_bridge(contract: Value) -> Result<Value, String> {
     let path = socket_path().ok_or_else(|| "no socket path".to_string())?;
     let mut client = BridgeClient::connect_at(&path)?;
@@ -1286,6 +1316,7 @@ pub fn create_preset_via_bridge(contract: Value) -> Result<Value, String> {
     client.create_preset(contract)
 }
 
+#[cfg(unix)]
 pub fn delete_preset_via_bridge(id: &str, media_type: &str) -> Result<Value, String> {
     let path = socket_path().ok_or_else(|| "no socket path".to_string())?;
     let mut client = BridgeClient::connect_at(&path)?;
@@ -1293,6 +1324,7 @@ pub fn delete_preset_via_bridge(id: &str, media_type: &str) -> Result<Value, Str
     client.delete_preset(id, media_type)
 }
 
+#[cfg(unix)]
 pub fn set_default_preset_via_bridge(id: &str, media_type: &str) -> Result<Value, String> {
     let path = socket_path().ok_or_else(|| "no socket path".to_string())?;
     let mut client = BridgeClient::connect_at(&path)?;
@@ -1302,6 +1334,7 @@ pub fn set_default_preset_via_bridge(id: &str, media_type: &str) -> Result<Value
 
 /// Duplicate a preset (v35): fetch its contract, rename to
 /// "<name> copy", and create it. Returns the create reply.
+#[cfg(unix)]
 pub fn duplicate_preset_via_bridge(id: &str, media_type: &str) -> Result<Value, String> {
     let path = socket_path().ok_or_else(|| "no socket path".to_string())?;
     let mut client = BridgeClient::connect_at(&path)?;
@@ -1322,6 +1355,7 @@ pub fn duplicate_preset_via_bridge(id: &str, media_type: &str) -> Result<Value, 
     client.create_preset(contract)
 }
 
+#[cfg(unix)]
 pub fn add_watched_folder_via_bridge(watch_path: &str) -> Result<Value, String> {
     let path = socket_path().ok_or_else(|| "no socket path".to_string())?;
     let mut client = BridgeClient::connect_at(&path)?;
@@ -1330,6 +1364,7 @@ pub fn add_watched_folder_via_bridge(watch_path: &str) -> Result<Value, String> 
 }
 
 /// Raw history entries (v35 History page stats/rows).
+#[cfg(unix)]
 pub fn get_history_entries_via_bridge() -> Result<Vec<Value>, String> {
     let path = socket_path().ok_or_else(|| "no socket path".to_string())?;
     let mut client = BridgeClient::connect_at(&path)?;
@@ -1339,6 +1374,7 @@ pub fn get_history_entries_via_bridge() -> Result<Vec<Value>, String> {
 }
 
 /// One-shot domain-settings read via a fresh bridge connection.
+#[cfg(unix)]
 pub fn fetch_domain_settings_via_bridge() -> Result<Value, String> {
     let path = socket_path().ok_or_else(|| "no socket path".to_string())?;
     let mut client = BridgeClient::connect_at(&path)?;
@@ -1347,6 +1383,7 @@ pub fn fetch_domain_settings_via_bridge() -> Result<Value, String> {
 }
 
 /// One-shot settings write via a fresh bridge connection.
+#[cfg(unix)]
 pub fn update_settings_via_bridge(patch: Value) -> Result<Value, String> {
     let path = socket_path().ok_or_else(|| "no socket path".to_string())?;
     let mut client = BridgeClient::connect_at(&path)?;
@@ -1383,9 +1420,11 @@ pub struct BridgeData {
 /// already answers, reuse it — never spawn a second. Returns
 /// the decision string for the status line. Runs only on the
 /// background probe thread; blocking here is fine.
+#[cfg(unix)]
 static SPAWNED_BACKEND: std::sync::Mutex<Option<std::process::Child>> =
     std::sync::Mutex::new(None);
 
+#[cfg(unix)]
 extern "C" {
     #[cfg(target_os = "linux")]
     fn prctl(option: i32, arg2: u64) -> i32;
@@ -1394,6 +1433,7 @@ extern "C" {
     fn kill(pid: i32, sig: i32) -> i32;
 }
 
+#[cfg(unix)]
 fn backend_binary() -> Option<std::path::PathBuf> {
     let mut candidates: Vec<std::path::PathBuf> = Vec::new();
     if let Ok(exe) = std::env::current_exe() {
@@ -1412,11 +1452,13 @@ fn backend_binary() -> Option<std::path::PathBuf> {
 /// we open is therefore kept for the backend's whole lifetime;
 /// only after it is established may throwaway probe hellos
 /// come and go.
+#[cfg(unix)]
 static HOLDER: std::sync::Mutex<Option<std::os::unix::net::UnixStream>> =
     std::sync::Mutex::new(None);
 
 /// Connect + hello once. On success returns (stream, ready);
 /// the caller decides whether to keep the stream as holder.
+#[cfg(unix)]
 fn hello_once(
     sock: &std::path::Path,
 ) -> Option<(std::os::unix::net::UnixStream, bool)> {
@@ -1445,6 +1487,7 @@ fn hello_once(
 
 /// Hello once returning the full `tools` status object
 /// (v44 Preparation surface): {phase,message,ready,error,progress}.
+#[cfg(unix)]
 fn hello_tools_once(sock: &std::path::Path) -> Option<(std::os::unix::net::UnixStream, Value)> {
     use std::io::{BufRead as _, BufReader as _, Write as _};
     let mut stream = std::os::unix::net::UnixStream::connect(sock).ok()?;
@@ -1471,6 +1514,7 @@ fn hello_tools_once(sock: &std::path::Path) -> Option<(std::os::unix::net::UnixS
 /// One Preparation poll (v44): sleep out the poll cadence, then
 /// a single hello tools snapshot. The first answered hello
 /// stream is kept as the lifecycle holder (auto-quit guard).
+#[cfg(unix)]
 pub fn prep_poll_via_bridge() -> Result<Value, String> {
     std::thread::sleep(std::time::Duration::from_millis(700));
     let sock = socket_path().ok_or_else(|| "no socket path".to_string())?;
@@ -1484,10 +1528,12 @@ pub fn prep_poll_via_bridge() -> Result<Value, String> {
     Ok(tools)
 }
 
+#[cfg(unix)]
 fn try_hello_once(sock: &std::path::Path) -> bool {
     matches!(hello_once(sock), Some((_, true)))
 }
 
+#[cfg(unix)]
 fn wait_until_ready(sock: &std::path::Path, budget_secs: u64) -> bool {
     for _ in 0..(budget_secs * 2) {
         if try_hello_once(sock) {
@@ -1498,6 +1544,7 @@ fn wait_until_ready(sock: &std::path::Path, budget_secs: u64) -> bool {
     false
 }
 
+#[cfg(unix)]
 pub fn ensure_backend(sock: &std::path::Path) -> String {
     // First hello becomes the holder (kept open) — see HOLDER.
     if let Some((stream, ready)) = hello_once(sock) {
@@ -1567,6 +1614,7 @@ pub fn ensure_backend(sock: &std::path::Path) -> String {
 /// Clean-quit reaping (v41 item 2): SIGTERM the backend WE
 /// spawned, wait up to 5s, SIGKILL fallback, reap. No-op when
 /// the backend was reused (not ours to kill).
+#[cfg(unix)]
 pub fn reap_spawned_backend() {
     let child = match SPAWNED_BACKEND.lock() {
         Ok(mut slot) => slot.take(),
@@ -1609,6 +1657,7 @@ pub fn reap_spawned_backend() {
     }
 }
 
+#[cfg(unix)]
 pub fn probe_and_fetch() -> BridgeData {
     let path = match socket_path() {
         Some(p) => p,
@@ -1674,7 +1723,7 @@ pub fn probe_and_fetch() -> BridgeData {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use std::io::{BufRead, BufReader, Write};

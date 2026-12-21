@@ -403,14 +403,9 @@ mod tests {
             std::fs::write(root.join(file), b"x").unwrap();
         }
 
-        let mut files: Vec<String> = files_in(&root)
+        let mut files: Vec<_> = files_in(&root)
             .into_iter()
-            .map(|path| {
-                path.strip_prefix(&root)
-                    .unwrap()
-                    .to_string_lossy()
-                    .to_string()
-            })
+            .map(|path| path.strip_prefix(&root).unwrap().to_path_buf())
             .collect();
         files.sort();
         let _ = std::fs::remove_dir_all(&root);
@@ -422,7 +417,7 @@ mod tests {
                 "inside/b.jpg",
                 "inside/deep-inside/c.mp4",
                 "inside/deep-inside/deeper/d.mp3",
-            ]
+            ].map(std::path::PathBuf::from)
         );
     }
 }

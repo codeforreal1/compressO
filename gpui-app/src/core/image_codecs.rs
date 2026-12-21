@@ -27,6 +27,18 @@ pub fn extension(path: &str) -> String {
         .to_ascii_lowercase()
 }
 
+#[cfg(windows)]
+mod heif;
+
+pub(super) fn prepare_decoder_input(input: &Path, output: &Path) -> Result<(), String> {
+    copy_input(&input.to_string_lossy(), output)?;
+    #[cfg(windows)]
+    if matches!(extension(&output.to_string_lossy()).as_str(), "heic" | "heif") {
+        heif::select_primary(output).map_err(|err| err.to_string())?;
+    }
+    Ok(())
+}
+
 fn copy_input(input: &str, output: &Path) -> Result<(), String> {
     // Do not inherit Windows read-only attributes from an original on a camera/network drive;
     // the temporary copy must remain removable without changing the user's source file.
@@ -227,7 +239,7 @@ pub async fn decoded_png_opt(
     }
     let work = workspace_opt(app)?;
     let source = format!("input.{ext}");
-    copy_input(input, &work.0.join(&source))?;
+    prepare_decoder_input(Path::new(input), &work.0.join(&source))?;
     if ext == "jxl" {
         let mut info = tool_cmd(app, "jxlinfo")?;
         info.current_dir(&work.0).arg(&source);
@@ -953,10 +965,14 @@ mod tests {
             ]
             .map(String::from),
         );
+        let collection = work.0.join("collection.heic");
+        let original = fs::read(&collection).unwrap();
+        prepare_decoder_input(&collection, &work.0.join("input.heic")).unwrap();
+        assert_eq!(fs::read(&collection).unwrap(), original);
         execute(
             &work.0,
             "heif-dec",
-            &["collection.heic", "primary.png"].map(String::from),
+            &["input.heic", "primary.png"].map(String::from),
         );
         assert_eq!(
             image::open(work.0.join("primary.png")).unwrap().to_rgba8(),

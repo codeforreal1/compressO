@@ -1,0 +1,3 @@
+[env]
+# libdeflate uses C11 atomics. Limit these MSVC flags to the Windows x64 target.
+CFLAGS_x86_64_pc_windows_msvc = "/std:c11 /experimental:c11atomics"

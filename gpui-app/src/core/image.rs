@@ -2893,9 +2893,17 @@ mod watermark_encode_tests {
     use super::*;
     use crate::core::domain::VideoWatermarkConfig;
 
-    #[tokio::test]
-    async fn image_watermark_is_overlaid() {
+    #[test]
+    fn image_watermark_is_overlaid() {
+        // Use the same stack size as a production image job. The default
+        // Windows test thread stack is too small for nested debug decoders.
         crate::core::host::init_native_host();
+        crate::core::host::runtime()
+            .block_on(crate::core::host::spawn(check_watermark()))
+            .expect("watermark worker failed");
+    }
+
+    async fn check_watermark() {
         let Ok(mut comp) = ImageCompressor::new_plain() else {
             return;
         };

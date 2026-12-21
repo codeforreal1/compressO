@@ -514,6 +514,29 @@ Source: `src/routes/(root)/ui/PreviewBatchMedia.tsx`, `MediaConfig.tsx`,
   native menus and translated layouts, Intel hardware and an upgrade from
   an installed previous version using the signed release archive.
 
+## Windows GPUI preview
+
+The macOS checkpoint is `898e9fa7`. The first Windows test used the x64
+MSVC development build on Windows 11 ARM64 in VMPal with the Direct3D 11
+renderer. The preview runs from a separate directory with the bundled CLI
+next to the application and the pinned x64 tools in `bin`.
+
+- From `gpui-app`, build with `cargo build --locked --target x86_64-pc-windows-msvc --bin CompressO`.
+  Run Cargo in that directory so it picks up the nightly toolchain and the
+  target-specific MSVC flags in `.cargo/config.toml`.
+- Run `cargo test --locked --target x86_64-pc-windows-msvc --bin CompressO`.
+  With matching pinned codecs, repeat with `core::image_codecs::tests -- --ignored`.
+  The OS login registration test is separate because it changes user settings.
+- Verified desktop launch, native window controls, opening another file in
+  the running instance, video playback, Office preview and slide navigation,
+  four-page PowerPoint split via the UI and MCP, and tray close/reopen/quit.
+- Verified a real DOCX drop on the pinned popover, XLSX watched-folder
+  processing, history sources, and CLI compression and inspection of PNG,
+  WAV, MP4, PDF, DOCX, PPTX and XLSX outputs.
+- Remaining release checks include a physical x64 Windows machine, hardware
+  encoding, mixed-DPI displays, startup at login, and the GPUI installer,
+  update and uninstall flows. Windows release automation still builds Tauri.
+
 ## Deferred / blocked
 
 - **Watermark** — DONE (see above; ported from `origin/5.0.0` after the

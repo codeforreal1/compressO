@@ -758,11 +758,8 @@ mod tests {
                 let (_, path) = change.folder.into_id_path();
                 let home =
                     std::env::var(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).unwrap();
-                let expected = std::path::Path::new(&home)
-                    .join("Downloads/photos")
-                    .to_string_lossy()
-                    .to_string();
-                assert_eq!(path.unwrap(), expected);
+                let expected = PathBuf::from(home).join("Downloads").join("photos");
+                assert_eq!(PathBuf::from(path.unwrap()), expected);
                 assert_eq!(change.is_enabled, Some(false));
                 assert_eq!(change.presets.video.as_deref(), Some("2 clips"));
                 assert!(!change.json);
@@ -787,10 +784,11 @@ mod tests {
             }
             _ => panic!("expected watch update"),
         }
+        let missing = std::env::temp_dir().join("compresso-missing-watch-folder");
         match parsed(&[
             "watch",
             "update",
-            "/this/folder/does/not/exist",
+            missing.to_str().unwrap(),
             "--video-preset=default",
         ]) {
             Command::Watch(WatchCommand::Update(change)) => {

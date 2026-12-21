@@ -163,7 +163,7 @@ struct TrayControllerState {
 
 /// Ensure the embedded `tray.png` exists on disk and initialize the macOS menu bar icon.
 #[cfg(target_os = "macos")]
-pub fn sync_menu_bar_icon(show: bool) {
+pub fn sync_menu_bar_icon(show: bool, _cx: &mut gpui_kit::App) {
     if !show {
         crate::macos::bridge::ffi::destroyMenuBarItem();
         return;
@@ -183,8 +183,15 @@ pub fn sync_menu_bar_icon(show: bool) {
     );
 }
 
-#[cfg(not(target_os = "macos"))]
-pub fn sync_menu_bar_icon(_show: bool) {}
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+pub fn sync_menu_bar_icon(show: bool, cx: &mut gpui_kit::App) {
+    windows::set_visible(show, cx);
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+pub fn sync_menu_bar_icon(_show: bool, _cx: &mut gpui_kit::App) {}
 
 /// Compute the live menu bar progress title (`" 42%"` while compressing, `""` otherwise)
 /// and numeric percentage (for the macOS Dock icon badge).
@@ -239,7 +246,7 @@ pub fn start_tray_controller(
 
     #[cfg(target_os = "macos")]
     {
-        sync_menu_bar_icon(domain.show_menu_bar_icon);
+        sync_menu_bar_icon(domain.show_menu_bar_icon, cx);
 
         let rx = crate::macos::bridge::tray_event_receiver();
         let state = TrayControllerState::default();
@@ -368,13 +375,15 @@ pub fn start_tray_controller(
         .detach();
     }
 
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    windows::start(domain.show_menu_bar_icon, main_window_slot, main_app_slot, cx);
+
+    #[cfg(not(any(windows, target_os = "macos")))]
     {
         let _ = (main_window_slot, main_app_slot, cx);
     }
 }
 
-#[cfg(target_os = "macos")]
 fn compute_popover_height(queue_len: usize, staged_len: usize, is_auto_compressing: bool) -> f32 {
     let list_len = if is_auto_compressing && queue_len > 0 {
         queue_len
@@ -392,7 +401,7 @@ fn compute_popover_height(queue_len: usize, staged_len: usize, is_auto_compressi
     }
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(windows, target_os = "macos"))]
 fn handle_tray_activated(
     state: &TrayControllerState,
     main_window_slot: Arc<Mutex<Option<AnyWindowHandle>>>,
@@ -445,7 +454,11 @@ fn handle_tray_activated(
     let min_x = screen_w.0 + 8.0;
     let max_x = (screen_w.0 + screen_w.1 - TRAY_POPOVER_W - 8.0).max(min_x);
     let pop_x = (ix + iw * 0.5 - TRAY_POPOVER_W * 0.5).clamp(min_x, max_x);
-    let pop_y = (iy + ih + 6.0).max(26.0);
+    let pop_y = if cfg!(windows) && iy > initial_h + 12.0 {
+        iy - initial_h - 12.0
+    } else {
+        (iy + ih + 6.0).max(26.0)
+    };
 
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::new(
@@ -869,14 +882,11 @@ impl TrayPopoverView {
                         return this.upgrade().is_some();
                     }
                     let is_auto = next_snap.auto_compress && next_snap.can_auto_compress;
-                    #[cfg(target_os = "macos")]
                     let target_h = compute_popover_height(
                         next_items.len(),
                         next_snap.staged_files.len(),
                         is_auto,
                     );
-                    #[cfg(not(target_os = "macos"))]
-                    let target_h = TRAY_POPOVER_H_EMPTY;
 
                     let updated = this
                         .update(cx, |view, cx| {
@@ -972,10 +982,7 @@ impl TrayPopoverView {
         self.main_progress = snap.main_progress as f32 / 10.0;
 
         let is_auto = self.auto_compress && self.can_auto_compress;
-        #[cfg(target_os = "macos")]
         let target_h = compute_popover_height(self.queue_items.len(), self.staged_files.len(), is_auto);
-        #[cfg(not(target_os = "macos"))]
-        let target_h = TRAY_POPOVER_H_EMPTY;
         if (self.current_height - target_h).abs() > 0.5 {
             self.current_height = target_h;
             window.resize(size(px(TRAY_POPOVER_W), px(target_h)));
@@ -2149,10 +2156,12 @@ impl Render for TrayPopoverView {
         let success = tokens.success();
         // Fixed 30% frosted tint over native macOS `.popover` vibrancy — completely
         // independent of the main window's Tinted Window setting.
+        // Windows has no native vibrancy layer behind the popover.
+        let alpha = if cfg!(windows) { 0.96 } else { 0.30 };
         let root_tint = if system_dark {
-            rgba(ZINC_900.0, ZINC_900.1, ZINC_900.2, 0.30)
+            rgba(ZINC_900.0, ZINC_900.1, ZINC_900.2, alpha)
         } else {
-            rgba(255, 255, 255, 0.30)
+            rgba(255, 255, 255, alpha)
         };
         let btn_hover_bg = if system_dark {
             rgba(255, 255, 255, 0.12)
