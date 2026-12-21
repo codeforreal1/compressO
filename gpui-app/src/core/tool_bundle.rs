@@ -558,15 +558,9 @@ pub fn command(_app: &AppHandle, tool: &str) -> Result<Command, String> {
 /// Plain-host variant (identical to `command` in native GPUI).
 pub fn command_plain(tool: &str) -> Result<Command, String> {
     let path = resolve_tool_path(tool)?;
-    let mut cmd = Command::new(path);
+    let mut cmd = super::tools::command_for_path(&path);
     cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    #[cfg(target_os = "windows")]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x08000000;
-        cmd.creation_flags(CREATE_NO_WINDOW);
-    }
     Ok(cmd)
 }

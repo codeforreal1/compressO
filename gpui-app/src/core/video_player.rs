@@ -14,7 +14,7 @@
 
 use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -806,7 +806,7 @@ fn spawn_video_ffmpeg(
     nv12: bool,
     hw_vt: bool,
 ) -> std::io::Result<Child> {
-    let mut cmd = Command::new(ffmpeg);
+    let mut cmd = super::tools::command_for_path(ffmpeg);
     cmd.args(["-hide_banner", "-loglevel", "error", "-hwaccel"]);
     // Linux previews read CPU frames. Probing GPU drivers with "auto" can
     // terminate bundled FFmpeg before frame zero on systems without libdrm.
@@ -1151,7 +1151,7 @@ fn run_audio_stream(shared: Arc<SharedPlayer>, ffmpeg: PathBuf, gen: u64, start_
         buffer_size: cpal::BufferSize::Default,
     };
 
-    let mut cmd = Command::new(&ffmpeg);
+    let mut cmd = super::tools::command_for_path(&ffmpeg);
     cmd.args([
         "-hide_banner",
         "-loglevel",
@@ -1369,7 +1369,7 @@ mod tests {
             "compresso-pause-test-{}.mp4",
             std::process::id()
         ));
-        let status = Command::new(&ffmpeg)
+        let status = std::process::Command::new(&ffmpeg)
             .args([
                 "-y",
                 "-f",

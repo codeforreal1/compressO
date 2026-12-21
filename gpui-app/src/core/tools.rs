@@ -169,7 +169,11 @@ pub fn resolve_tool(tool: BundledTool) -> Result<PathBuf, String> {
 
 /// Build a `std::process::Command` for a bundled CompressO tool.
 pub fn tool_command(tool: BundledTool) -> Result<Command, String> {
-    let path = resolve_tool(tool)?;
+    Ok(command_for_path(&resolve_tool(tool)?))
+}
+
+/// Shared by streaming decoders and one-shot tools. Both run without a Windows console.
+pub(super) fn command_for_path(path: &std::path::Path) -> Command {
     let command = Command::new(path);
     #[cfg(windows)]
     let command = {
@@ -178,7 +182,7 @@ pub fn tool_command(tool: BundledTool) -> Result<Command, String> {
         cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
         cmd
     };
-    Ok(command)
+    command
 }
 
 #[cfg(test)]
