@@ -89,6 +89,7 @@ impl SettingsPageId {
         Self::General,
         Self::Output,
         Self::Presets,
+        #[cfg(not(target_os = "linux"))]
         Self::DropZone,
         Self::WatchedFolders,
         Self::CommandLine,
@@ -153,8 +154,10 @@ fn search_index() -> Vec<SearchIndexEntry> {
         SearchIndexEntry { title: t_or("settings.general.appearance.accentColor.title", "Accent Color"), keywords: "accent primary color appearance general", page: SettingsPageId::General },
         SearchIndexEntry { title: t_or("settings.general.appearance.tintedWindow.title", "Tinted Window"), keywords: "tinted window translucent blur opacity general", page: SettingsPageId::General },
         SearchIndexEntry { title: t_or("settings.general.appearance.tintOpacity.title", "Tint opacity"), keywords: "tint opacity blur transparency desktop general", page: SettingsPageId::General },
+        #[cfg(not(target_os = "linux"))]
         SearchIndexEntry { title: t_or(if cfg!(target_os = "windows") { "settings.general.tray.showIcon.title_windows" } else { "settings.general.tray.showIcon.title_macos" }, "Show Menu Bar Icon"), keywords: "menu bar tray icon general", page: SettingsPageId::General },
         SearchIndexEntry { title: t_or("settings.general.startup.openAtLogin.title", "Open at Login"), keywords: "startup login boot general", page: SettingsPageId::General },
+        #[cfg(not(target_os = "linux"))]
         SearchIndexEntry { title: "Open in the menu bar only", keywords: "open in menu bar tray only login startup hidden general", page: SettingsPageId::General },
         SearchIndexEntry { title: t_or("settings.general.performance.hardwareAcceleration.title", "Hardware Acceleration"), keywords: "gpu videotoolbox hardware performance general", page: SettingsPageId::General },
         SearchIndexEntry { title: t_or("settings.general.performance.retryTargetSizeOnCpu.title", "Reach target sizes without acceleration"), keywords: "target size cpu fallback retry hardware acceleration general", page: SettingsPageId::General },
@@ -175,7 +178,9 @@ fn search_index() -> Vec<SearchIndexEntry> {
         SearchIndexEntry { title: t_or("settings.output.clipboard.includeBatch.title", "Include batch outputs"), keywords: "clipboard copy batch output", page: SettingsPageId::Output },
         SearchIndexEntry { title: t_or("settings.output.storage.clearCache.title", "Clear Cache"), keywords: "cache storage temp delete output", page: SettingsPageId::Output },
         SearchIndexEntry { title: t_or("settings.pages.presets", "Presets"), keywords: "presets standard default video image audio", page: SettingsPageId::Presets },
+        #[cfg(not(target_os = "linux"))]
         SearchIndexEntry { title: t_or("settings.dropZone.compression.autoCompress.title", "Compress automatically"), keywords: "drop zone tray auto compress queue", page: SettingsPageId::DropZone },
+        #[cfg(not(target_os = "linux"))]
         SearchIndexEntry { title: t_or("settings.dropZone.clipboard.watch.title", "Watch clipboard"), keywords: "watch clipboard copy drop zone", page: SettingsPageId::DropZone },
         SearchIndexEntry { title: t_or("settings.pages.watchedFolders", "Watched Folders"), keywords: "watch folders auto monitor", page: SettingsPageId::WatchedFolders },
         SearchIndexEntry { title: t_or("settings.pages.commandLine", "Command Line & MCP"), keywords: "cli terminal mcp ai agent compresso", page: SettingsPageId::CommandLine },
@@ -451,6 +456,7 @@ impl SettingsState {
 
         let host_app = crate::core::host::AppHandle::new();
         crate::core::drop_queue::sync_auto_compress_from_core(&host_app);
+        #[cfg(not(target_os = "linux"))]
         crate::sys::clipboard_watch::set_enabled(&host_app, self.drop_watch_clipboard);
         crate::sys::watch_folders::sync_from_core(&host_app);
         let domain = crate::core::settings::get(&host_app);

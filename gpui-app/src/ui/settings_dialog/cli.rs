@@ -183,11 +183,19 @@ impl SettingsDialog {
             )
             .to_string()
         });
-        let cli_description = match &cli_status_text {
-            Some(status_text) => format!(
-                "Compress media from a terminal with the compresso command, using your presets and output settings. Installing it asks for your password. {status_text}"
-            ),
-            None => "Compress media from a terminal with the compresso command, using your presets and output settings. Installing it asks for your password.".to_string(),
+        let description = t_or(
+            if cfg!(target_os = "macos") {
+                "settings.commandLine.terminal.command.description_macos"
+            } else if cfg!(windows) {
+                "settings.commandLine.terminal.command.description_windows"
+            } else {
+                "settings.commandLine.terminal.command.description_linux"
+            },
+            "Compress media from a terminal with the compresso command, using your presets and output settings.",
+        );
+        let cli_description = match cli_status_text {
+            Some(status) => format!("{description} {status}"),
+            None => description.to_string(),
         };
         let cli_installed_now = st
             .cli_status

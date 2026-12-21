@@ -808,9 +808,16 @@ fn spawn_video_ffmpeg(
 ) -> std::io::Result<Child> {
     let mut cmd = Command::new(ffmpeg);
     cmd.args(["-hide_banner", "-loglevel", "error", "-hwaccel"]);
-    // hw_vt forces VideoToolbox; the caller respawns with `auto` software
-    // fallback if VT produces no frames. Normal path keeps `auto`.
-    cmd.arg(if hw_vt { "videotoolbox" } else { "auto" });
+    // Linux previews read CPU frames. Probing GPU drivers with "auto" can
+    // terminate bundled FFmpeg before frame zero on systems without libdrm.
+    // Use the same decoder for playback and single-frame scrubbing.
+    cmd.arg(if cfg!(target_os = "linux") {
+        "none"
+    } else if hw_vt {
+        "videotoolbox"
+    } else {
+        "auto"
+    });
     cmd.args([
         "-threads",
         "2",
@@ -1392,7 +1399,14 @@ mod tests {
         // Keep test silent on developer machines while still exercising the full cpal + ffmpeg audio pipeline.
         engine.set_muted(true);
         engine.play_from(0.0);
-        std::thread::sleep(Duration::from_millis(350));
+        let wait_for_frames = |target| {
+            let deadline = Instant::now() + Duration::from_secs(4);
+            while engine.frame_seq() < target && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            assert!(engine.frame_seq() >= target, "decoder did not deliver frames");
+        };
+        wait_for_frames(3);
 
         assert!(engine.is_playing(), "engine should be playing before pause");
         engine.pause();
@@ -1411,6 +1425,10 @@ mod tests {
             assert!(ch.video.is_none(), "no video child may respawn after pause");
             assert!(ch.audio.is_none(), "no audio child may respawn after pause");
         }
+        let previous = engine.frame_seq();
+        engine.seek_to(2.0);
+        wait_for_frames(previous + 1);
+        assert!(!engine.is_playing());
         drop(engine);
         let _ = std::fs::remove_file(&path);
     }

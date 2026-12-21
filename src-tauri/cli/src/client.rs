@@ -52,13 +52,32 @@ impl Connection {
     /// Connects to the app (started first when it is not running) & waits until it is ready
     pub async fn open(on_status: impl FnMut(StartupStatus)) -> Result<Self, CliError> {
         let stream = app::connect_or_start().await?;
-        let (reader, writer) = tokio::io::split(stream);
-        let mut connection = Self {
-            reader: BufReader::new(reader).lines(),
-            writer,
-        };
+        let mut connection = Self::from_stream(stream);
         connection.wait_until_ready(on_status).await?;
         Ok(connection)
+    }
+
+    fn from_stream(stream: Stream) -> Self {
+        let (reader, writer) = tokio::io::split(stream);
+        Self {
+            reader: BufReader::new(reader).lines(),
+            writer,
+        }
+    }
+
+    /// Query live watches without launching a background app for a read-only list.
+    #[cfg(target_os = "linux")]
+    pub async fn watch_status() -> Value {
+        let Some(stream) = app::connect().await else {
+            return json!({ "activeFolderIds": [] });
+        };
+        let mut connection = Self::from_stream(stream);
+        let hello = connection.request(json!({ "type": "hello", "client": client_name() }));
+        tokio::time::timeout(Duration::from_secs(2), hello)
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .unwrap_or_else(|| json!({ "activeFolderIds": [] }))
     }
 
     async fn wait_until_ready(

@@ -676,6 +676,8 @@ where
             if let Some(object) = message.as_object_mut() {
                 object.remove("ok");
                 object.insert("type".to_string(), json!("watchedFolders"));
+                #[cfg(target_os = "linux")]
+                object.insert("activeFolderIds".into(), json!(crate::sys::watch_folders::active_folder_ids()));
             }
             log::info!("[{source}] Watched folders command {action} succeeded");
             send(writer, message).await
@@ -856,13 +858,20 @@ where
 
 fn hello_message(app_handle: &AppHandle) -> serde_json::Value {
     let tools = crate::core::tool_bundle::get_tool_status(app_handle.clone());
-    json!({
+    let hello = json!({
         "type": "hello",
         "protocol": PROTOCOL_VERSION,
         "version": app_handle.package_info().version.to_string(),
         "settingsReady": crate::sys::cli_settings::get().is_some(),
         "tools": tools,
-    })
+    });
+    #[cfg(target_os = "linux")]
+    let hello = {
+        let mut response = hello;
+        response["activeFolderIds"] = json!(crate::sys::watch_folders::active_folder_ids());
+        response
+    };
+    hello
 }
 
 /// The media of the files & folders given to the command line

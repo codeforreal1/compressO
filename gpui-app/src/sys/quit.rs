@@ -50,14 +50,9 @@ pub fn main_window_close_reason(
 
 /// Whether the app keeps running (tray) when the main window closes.
 pub fn should_keep_running_without_main_window() -> bool {
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
-    let has_tray = true;
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    let has_tray = false;
-
-    has_tray
-        || session::is_session_compressing()
-        || drop_queue::is_queue_active(&AppHandle::new())
+    // On Linux closing the last window ends the queue too. Prompt before
+    // interrupting an active watch-folder or CLI job.
+    cfg!(any(target_os = "macos", target_os = "windows"))
 }
 
 /// Why quitting needs a confirmation first, if it does, given the main window's own state.

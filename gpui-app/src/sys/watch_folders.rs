@@ -77,6 +77,13 @@ fn folder_display_name(path: &str) -> String {
         .unwrap_or_else(|| path.to_string())
 }
 
+/// Only successfully registered watches appear here, even if more are enabled.
+#[cfg(target_os = "linux")]
+pub fn active_folder_ids() -> Vec<String> {
+    FOLDERS.lock().unwrap_or_else(|err| err.into_inner())
+        .iter().map(|state| state.folder.id.clone()).collect()
+}
+
 /// Synchronizes OS folder watchers directly from `core::settings` + `core::presets` without any WebView.
 pub fn sync_from_core(app_handle: &AppHandle) {
     if APP_HANDLE.get().is_none() || crate::sys::cli_server::is_launched_for_cli() {

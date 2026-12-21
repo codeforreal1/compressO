@@ -406,6 +406,7 @@ fn watched_folder_preset<'a>(folder: &'a serde_json::Value, media_type: &str) ->
 
 fn watched_folder_warning(warning: &str) -> &str {
     match warning {
+        "watchInactive" => "no active watch for this folder. Keep CompressO open to watch it",
         "missingFolder" => "the folder is missing",
         "saveLocation" => {
             "its presets ask where to save, so it is not watched (choose presets that save automatically)"

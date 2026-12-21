@@ -151,6 +151,8 @@ pub struct DocumentPageDrag {
 }
 
 pub struct CompressoApp {
+    #[cfg(target_os = "linux")]
+    window_geometry: LinuxWindowGeometry,
     pub settings_state: Entity<SettingsState>,
     pub drop_zone_island: Entity<drop_zone_island::DropZoneIslandView>,
     pub timeline_state: Entity<TimelineModel>,
@@ -392,6 +394,7 @@ pub(crate) struct PreviewSource {
 impl CompressoApp {
     pub fn new(
         initial_paths: Vec<PathBuf>,
+        #[cfg(target_os = "linux")] mut window_geometry: LinuxWindowGeometry,
         window: &mut Window,
         cx: &mut Context<Self>,
         single_rx: Option<std::sync::mpsc::Receiver<(Vec<String>, bool)>>,
@@ -537,9 +540,11 @@ impl CompressoApp {
 
         // Persist window position, size, and maximized/fullscreen state across restarts.
         let initial_saved = saved_bounds_from_window(window.window_bounds());
+        #[cfg(target_os = "linux")]
+        let initial_saved = window_geometry.for_restore(initial_saved);
         crate::bridge::store_last_bounds(initial_saved);
-        cx.observe_window_bounds(window, |_this, window, _cx| {
-            let b = saved_bounds_from_window(window.window_bounds());
+        cx.observe_window_bounds(window, |this, window, _cx| {
+            let b = this.bounds_for_restore(window);
             crate::bridge::store_last_bounds(b.clone());
             let _ = crate::bridge::save_window_state(&b);
         })
@@ -561,6 +566,8 @@ impl CompressoApp {
         });
 
         let mut app = Self {
+            #[cfg(target_os = "linux")]
+            window_geometry,
             settings_state,
             drop_zone_island,
             timeline_state,
@@ -1037,9 +1044,15 @@ impl CompressoApp {
         false
     }
 
-    /// Why quitting right now requires confirmation (native dialog), if it does.
+    fn bounds_for_restore(&mut self, window: &Window) -> crate::bridge::SavedWindowBounds {
+        let bounds = saved_bounds_from_window(window.window_bounds());
+        #[cfg(target_os = "linux")]
+        let bounds = self.window_geometry.for_restore(bounds);
+        bounds
+    }
+
     fn should_close_main_window(&mut self, window: &Window, cx: &mut Context<Self>) -> bool {
-        let b = saved_bounds_from_window(window.window_bounds());
+        let b = self.bounds_for_restore(window);
         crate::bridge::store_last_bounds(b.clone());
         let _ = crate::bridge::save_window_state(&b);
         if self.allow_force_close {
@@ -5809,7 +5822,7 @@ impl Render for CompressoApp {
                 this.handle_escape(cx);
             }))
             .on_action(cx.listener(|this, _: &QuitApp, window, cx| {
-                let b = saved_bounds_from_window(window.window_bounds());
+                let b = this.bounds_for_restore(window);
                 crate::bridge::store_last_bounds(b.clone());
                 let _ = crate::bridge::save_window_state(&b);
                 if !this.allow_force_close {
@@ -6310,13 +6323,27 @@ fn open_or_focus_main_window(
     let mw_open = main_window_slot.clone();
     let ma_open = main_app_slot.clone();
     let window_options = build_main_window_options(cx);
+    #[cfg(target_os = "linux")]
+    let geometry = LinuxWindowGeometry {
+        requested: window_options.window_bounds.filter(|_| {
+            std::env::var_os("WAYLAND_DISPLAY").is_some()
+                && std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|v| v.split(':').any(|d| d == "COSMIC"))
+        }).map(saved_bounds_from_window),
+        opened_at: std::time::Instant::now(),
+        title_height: 0.0,
+    };
     gpui_kit::open_window(window_options, cx, move |window, cx| {
         #[cfg(windows)]
         window.defer(cx, reveal_window);
         if let Ok(mut g) = mw_open.lock() {
             *g = Some(window.window_handle());
         }
-        let view = cx.new(|cx| CompressoApp::new(paths, window, cx, None));
+        let view = cx.new(|cx| CompressoApp::new(
+            paths,
+            #[cfg(target_os = "linux")]
+            geometry,
+            window, cx, None,
+        ));
         if let Ok(mut g) = ma_open.lock() {
             *g = Some(view.clone());
         }
@@ -6418,8 +6445,11 @@ pub fn run() {
     let host_app = crate::core::host::AppHandle::new();
     // CLI and login-only launches also need the bundled tools without a window.
     crate::core::tool_bundle::start_preparation();
+    // CLI-only launches must not install folder watchers while loading settings.
+    crate::sys::cli_server::init_launch_mode();
     crate::sys::cli_settings::load_from_disk(&host_app);
     crate::sys::watch_folders::init(&host_app);
+    #[cfg(not(target_os = "linux"))]
     crate::sys::clipboard_watch::init(&host_app);
     crate::sys::cli_server::start(&host_app);
 
@@ -6549,6 +6579,35 @@ pub fn run() {
                 open_or_focus_main_window(initial_paths, &main_window_slot, &main_app_slot, cx);
             }
         });
+}
+
+// COSMIC requests an outer size but reports client height after its first
+// configure. Measure the decoration once so each restart preserves the size.
+#[cfg(target_os = "linux")]
+pub(crate) struct LinuxWindowGeometry {
+    requested: Option<crate::bridge::SavedWindowBounds>,
+    opened_at: std::time::Instant,
+    title_height: f32,
+}
+
+#[cfg(target_os = "linux")]
+impl LinuxWindowGeometry {
+    fn for_restore(&mut self, mut b: crate::bridge::SavedWindowBounds) -> crate::bridge::SavedWindowBounds {
+        if let Some(requested) = &self.requested {
+            if b.w != requested.w || b.h != requested.h || b.maximized || b.fullscreen {
+                let delta = requested.h - b.h;
+                if self.opened_at.elapsed() < std::time::Duration::from_secs(2)
+                    && !b.maximized && !b.fullscreen && !requested.maximized && !requested.fullscreen
+                    && b.w == requested.w && (20.0..=60.0).contains(&delta)
+                {
+                    self.title_height = delta;
+                }
+                self.requested = None;
+            }
+        }
+        b.h += self.title_height;
+        b
+    }
 }
 
 fn saved_bounds_from_window(wb: WindowBounds) -> crate::bridge::SavedWindowBounds {

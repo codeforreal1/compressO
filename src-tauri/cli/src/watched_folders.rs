@@ -30,7 +30,11 @@ impl PresetChanges {
 pub async fn list() -> Result<Value, CliError> {
     let settings = load_settings().await?;
     let folders = settings.watched_folders.as_deref().unwrap_or(&[]);
-    Ok(json!({ "watchedFolders": statuses(&settings, folders) }))
+    #[cfg(target_os = "linux")]
+    let runtime = Connection::watch_status().await;
+    #[cfg(not(target_os = "linux"))]
+    let runtime = Value::Null;
+    Ok(json!({ "watchedFolders": statuses(&settings, folders, &runtime) }))
 }
 
 /// The settings the app wrote last; the app is started only when it never wrote them (or wrote them
@@ -215,7 +219,7 @@ fn mutation_result(settings: &Settings, answer: &Value) -> Result<Value, CliErro
         .map_err(|_| {
             CliError::app("CompressO sent watched folders this command line cannot read.")
         })?;
-    let folders = statuses(settings, &folders);
+    let folders = statuses(settings, &folders, answer);
     let mut result = json!({ "watchedFolders": folders });
     if let Some(folder_id) = answer["folderId"].as_str() {
         if let Some(folder) = result["watchedFolders"].as_array().and_then(|folders| {
@@ -236,10 +240,23 @@ fn mutation_result(settings: &Settings, answer: &Value) -> Result<Value, CliErro
     Ok(result)
 }
 
-fn statuses(settings: &Settings, folders: &[WatchedFolder]) -> Vec<Value> {
+fn statuses(settings: &Settings, folders: &[WatchedFolder], runtime: &Value) -> Vec<Value> {
     folders
         .iter()
-        .map(|folder| status(settings, folder))
+        .map(|folder| {
+            let mut result = status(settings, folder);
+            // Older apps omit this field. Keep their configuration-based status.
+            if let Some(ids) = runtime["activeFolderIds"].as_array() {
+                if result["isWatched"] == true && !ids.iter().any(|id| id == &folder.id) {
+                    result["isWatched"] = json!(false);
+                    result["warnings"]
+                        .as_array_mut()
+                        .unwrap()
+                        .push(json!("watchInactive"));
+                }
+            }
+            result
+        })
         .collect()
 }
 
@@ -421,6 +438,18 @@ mod tests {
         assert_eq!(status["presets"]["image"]["name"], "Web");
         assert_eq!(status["canSave"], true);
         assert_eq!(status["isWatched"], true);
+    }
+
+    #[test]
+    fn enabled_folder_requires_a_live_watch_when_reported() {
+        let settings = settings();
+        let folders = [watched_folder(&existing_folder(), "standard", "web")];
+        let idle = statuses(&settings, &folders, &json!({"activeFolderIds": []}));
+        assert_eq!(idle[0]["isEnabled"], true);
+        assert_eq!(idle[0]["isWatched"], false);
+        assert_eq!(idle[0]["warnings"], json!(["watchInactive"]));
+        let active = statuses(&settings, &folders, &json!({"activeFolderIds": ["folder"]}));
+        assert_eq!(active[0]["isWatched"], true);
     }
 
     #[test]

@@ -4,6 +4,12 @@ This project bundles and uses third-party software.
 
 ---
 
+## Linux power management
+
+The Linux GPUI app uses [dbus 0.9.12](https://crates.io/crates/dbus/0.9.12) and [libdbus-sys 0.2.7](https://crates.io/crates/libdbus-sys/0.2.7) under the [MIT license](LICENSES/dbus/LICENSE-MIT) to communicate with the system D-Bus library.
+
+---
+
 ## Windows notification area
 
 The Windows GPUI app uses [tray-icon 0.21.2](https://github.com/tauri-apps/tray-icon) and [muda 0.17.2](https://github.com/tauri-apps/muda) for the system tray and its menu. Both are distributed under the [MIT license](LICENSES/tray-icon/LICENSE-MIT).

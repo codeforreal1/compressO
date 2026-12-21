@@ -219,7 +219,7 @@ impl SettingsDialog {
             ))
             .child(CollapsibleRow::new(
                 "col-login-tray",
-                st.open_at_login,
+                !cfg!(target_os = "linux") && st.open_at_login,
                 settings_row(
                     if cfg!(windows) {
                         t_or("settings.general.startup.openInTrayOnly.title_windows", "Open in the system tray only")
@@ -387,7 +387,7 @@ impl SettingsDialog {
                 tokens,
                 appearance_rows,
             ))
-            .child(settings_section(
+            .when(!cfg!(target_os = "linux"), |el| el.child(settings_section(
                 if cfg!(windows) {
                     t_or("settings.general.tray.title_windows", "System tray")
                 } else {
@@ -419,7 +419,7 @@ impl SettingsDialog {
                             });
                         }),
                 )],
-            ))
+            )))
             .child(settings_section(
                 t_or("settings.general.startup.title", "Startup"),
                 None,

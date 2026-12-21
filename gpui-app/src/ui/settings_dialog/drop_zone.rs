@@ -172,7 +172,11 @@ impl SettingsDialog {
         let mut rows: Vec<AnyElement> = vec![settings_row(
             t_or("settings.dropZone.watchedFolders.add.title", "Watch a folder"),
             t_or(
-                "settings.dropZone.watchedFolders.add.description",
+                if cfg!(target_os = "linux") {
+                    "settings.dropZone.watchedFolders.add.description_linux"
+                } else {
+                    "settings.dropZone.watchedFolders.add.description"
+                },
                 "New media added to these folders, such as screen recordings or downloads, is compressed automatically.",
             ),
             RowKind::Standard,
@@ -186,7 +190,7 @@ impl SettingsDialog {
                         files: false,
                         directories: true,
                         multiple: false,
-                        prompt: Some("Choose folder to watch".into()),
+                        prompt: Some(t_or("settings.dropZone.watchedFolders.add.dialogTitle", "Choose a folder to watch.").into()),
                     });
                     let state_ent = s_add.clone();
                     cx.spawn(async move |cx| {
