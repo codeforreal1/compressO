@@ -42,6 +42,11 @@
           "title": "Sprache",
           "description": "Die Sprache der App."
         },
+        "uiScale": {
+          "title": "UI-Skalierung",
+          "description": "Größe von Text und Bedienelementen anpassen.",
+          "automatic": "Automatisch"
+        },
         "theme": {
           "title": "Design",
           "description": "Dem System folgen oder immer hell oder dunkel verwenden."

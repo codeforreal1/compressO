@@ -150,6 +150,7 @@ struct SearchIndexEntry {
 fn search_index() -> Vec<SearchIndexEntry> {
     vec![
         SearchIndexEntry { title: t_or("settings.general.appearance.language.title", "Language"), keywords: "language locale i18n general", page: SettingsPageId::General },
+        SearchIndexEntry { title: t_or("settings.general.appearance.uiScale.title", "UI scaling"), keywords: "ui scaling interface size zoom display dpi percentage general", page: SettingsPageId::General },
         SearchIndexEntry { title: t_or("settings.general.appearance.theme.title", "Theme"), keywords: "theme dark light system appearance general", page: SettingsPageId::General },
         SearchIndexEntry { title: t_or("settings.general.appearance.accentColor.title", "Accent Color"), keywords: "accent primary color appearance general", page: SettingsPageId::General },
         SearchIndexEntry { title: t_or("settings.general.appearance.tintedWindow.title", "Tinted Window"), keywords: "tinted window translucent blur opacity general", page: SettingsPageId::General },
@@ -200,6 +201,7 @@ pub struct SettingsState {
     pub language: SharedString,
     pub theme_pref: ThemePreference,
     pub accent_rgb: (u8, u8, u8),
+    pub ui_scale: Option<u16>,
     pub tinted_window: bool,
     pub tint_opacity: f64,
     pub show_menu_bar_icon: bool,
@@ -266,6 +268,7 @@ impl Default for SettingsState {
             language: "en".into(),
             theme_pref: ThemePreference::Dark,
             accent_rgb: DEFAULT_PRIMARY_RGB,
+            ui_scale: None,
             tinted_window: false,
             tint_opacity: 75.0,
             show_menu_bar_icon: true,
@@ -336,6 +339,7 @@ impl SettingsState {
             language: ui.language.clone().into(),
             theme_pref: ui.theme_preference(),
             accent_rgb: ui.primary_color,
+            ui_scale: ui.ui_scale.filter(|v| crate::ui_scale::STEPS.contains(v)),
             tinted_window: ui.tinted_window,
             tint_opacity: ui.tint_opacity,
             show_menu_bar_icon: domain.show_menu_bar_icon,
@@ -431,6 +435,7 @@ impl SettingsState {
             language: self.language.to_string(),
             theme: String::new(),
             primary_color: self.accent_rgb,
+            ui_scale: self.ui_scale,
             tinted_window: self.tinted_window,
             tint_opacity: self.tint_opacity,
             compare_output: prev_ui.compare_output,
@@ -772,13 +777,14 @@ fn settings_row(
         .py(px(13.0))
         .flex()
         .flex_row()
+        .flex_wrap()
         .items_center()
         .justify_between()
         .gap(px(24.0))
         .child(
             div()
                 .flex_1()
-                .min_w(px(0.0))
+                .min_w(px(148.0))
                 .flex()
                 .flex_col()
                 .gap(px(3.0))
@@ -1289,8 +1295,9 @@ impl RenderOnce for SettingsDialog {
             }
         }
 
+        let compact = f32::from(window.viewport_size().width) < 800.;
         let sidebar = div()
-            .w(px(240.0))
+            .w(px(if compact { 160. } else { 240. }))
             .h_full()
             .flex_shrink_0()
             .border_r_1()
@@ -1330,8 +1337,8 @@ impl RenderOnce for SettingsDialog {
         );
 
         let vp = window.viewport_size();
-        let modal_w = (f32::from(vp.width) * 0.90).min(1000.0).max(640.0);
-        let modal_h = (f32::from(vp.height) * 0.85).min(720.0).max(480.0);
+        let modal_w = (f32::from(vp.width) * if compact { 0.96 } else { 0.90 }).min(1000.0);
+        let modal_h = (f32::from(vp.height) * 0.85).min(720.0);
 
         let st_close = self.state.clone();
         let body = div()
@@ -1349,8 +1356,8 @@ impl RenderOnce for SettingsDialog {
                     .h_full()
                     .overflow_y_scroll()
                     .overflow_x_hidden()
-                    .px(px(40.0))
-                    .py(px(36.0))
+                    .px(px(if compact { 12. } else { 40. }))
+                    .py(px(if compact { 16. } else { 36. }))
                     .child(div().w_full().min_w(px(0.0)).child(page_content)),
             );
 

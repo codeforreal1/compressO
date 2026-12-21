@@ -42,6 +42,11 @@
           "title": "言語",
           "description": "アプリの言語です。"
         },
+        "uiScale": {
+          "title": "画面の表示倍率",
+          "description": "テキストや操作ボタンの大きさを調整します。",
+          "automatic": "自動"
+        },
         "theme": {
           "title": "テーマ",
           "description": "システムに合わせるか、常にライトまたはダークを使用します。"

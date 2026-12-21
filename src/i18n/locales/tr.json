@@ -42,6 +42,11 @@
           "title": "Dil",
           "description": "Uygulamanın dili."
         },
+        "uiScale": {
+          "title": "Arayüz ölçeği",
+          "description": "Metin ve denetimlerin boyutunu ayarlayın.",
+          "automatic": "Otomatik"
+        },
         "theme": {
           "title": "Tema",
           "description": "Sistemi izleyin ya da her zaman açık veya koyu kullanın."

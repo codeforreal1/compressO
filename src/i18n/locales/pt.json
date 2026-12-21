@@ -42,6 +42,11 @@
           "title": "Idioma",
           "description": "O idioma do app."
         },
+        "uiScale": {
+          "title": "Escala da interface",
+          "description": "Ajuste o tamanho do texto e dos controles.",
+          "automatic": "Automática"
+        },
         "theme": {
           "title": "Tema",
           "description": "Seguir o sistema, ou usar sempre o modo claro ou escuro."

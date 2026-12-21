@@ -6480,7 +6480,7 @@ pub fn run() {
             .ok();
     }
 
-    let app = gpui_kit::application().with_assets(CompressoAssets);
+    let app = crate::ui_scale::application().with_assets(CompressoAssets);
     let url_tx = open_tx.clone();
     app.on_open_urls(move |urls| {
         let paths: Vec<PathBuf> = urls.iter().filter_map(|u| decode_open_url(u)).collect();

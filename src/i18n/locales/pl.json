@@ -42,6 +42,11 @@
           "title": "Język",
           "description": "Język aplikacji."
         },
+        "uiScale": {
+          "title": "Skala interfejsu",
+          "description": "Dostosuj rozmiar tekstu i elementów sterujących.",
+          "automatic": "Automatyczna"
+        },
         "theme": {
           "title": "Motyw",
           "description": "Zgodnie z systemem albo zawsze jasny lub ciemny."

@@ -146,6 +146,7 @@ pub struct UiPreferences {
     pub language: String,
     pub theme: String,
     pub primary_color: (u8, u8, u8),
+    pub ui_scale: Option<u16>,
     pub tinted_window: bool,
     pub tint_opacity: f64,
     #[serde(default)]
@@ -164,6 +165,7 @@ impl Default for UiPreferences {
             language: "en".to_string(),
             theme: "dark".to_string(),
             primary_color: DEFAULT_PRIMARY_RGB,
+            ui_scale: None,
             tinted_window: false,
             tint_opacity: 75.0,
             compare_output: false,

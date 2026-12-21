@@ -42,6 +42,11 @@
           "title": "语言",
           "description": "应用的语言。"
         },
+        "uiScale": {
+          "title": "界面缩放",
+          "description": "调整文字和控件的大小。",
+          "automatic": "自动"
+        },
         "theme": {
           "title": "主题",
           "description": "跟随系统，或始终使用浅色或深色。"

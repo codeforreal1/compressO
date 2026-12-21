@@ -15,6 +15,11 @@ default = []
 gallery = []
 
 [dependencies]
+# Types already used by GPUI's platform and window traits.
+accesskit = "0.24"
+futures-channel = "0.3"
+raw-window-handle = "0.6"
+smallvec = "1"
 gpui-kit = { version = "0.13", default-features = false, features = ["gpui-fast", "component", "assets", "x11", "tree-sitter-rust"] }
 cpal = "0.15"
 serde_json = "1"
@@ -66,7 +71,7 @@ objc2-core-foundation = { version = "0.3.2", default-features = false, features 
 objc2-core-video = { version = "0.3.2", default-features = false, features = ["CVBuffer", "CVImageBuffer", "CVPixelBuffer", "CVReturn"] }
 
 [target.'cfg(windows)'.dependencies]
-raw-window-handle = "0.6"
+windows = { version = "0.62", features = ["Win32_Foundation"] }
 winreg = "0.56"
 tray-icon = { version = "=0.21.2", default-features = false }
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_HiDpi", "Win32_UI_WindowsAndMessaging", "Win32_System_Power", "Win32_System_SystemServices", "Win32_System_Threading"] }

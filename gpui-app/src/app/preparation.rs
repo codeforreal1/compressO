@@ -44,7 +44,8 @@ pub(super) fn gate(
     });
     let main = main.clone();
     let app = app.clone();
-    let bounds = Bounds::centered(None, size(px(SIDE), px(SIDE)), cx);
+    let side = px(SIDE * crate::ui_scale::popup_zoom());
+    let bounds = Bounds::centered(None, size(side, side), cx);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         kind: WindowKind::PopUp,

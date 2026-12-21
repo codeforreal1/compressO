@@ -42,6 +42,11 @@
           "title": "언어",
           "description": "앱의 언어입니다."
         },
+        "uiScale": {
+          "title": "화면 배율",
+          "description": "텍스트와 컨트롤의 크기를 조정합니다.",
+          "automatic": "자동"
+        },
         "theme": {
           "title": "테마",
           "description": "시스템 설정을 따르거나 항상 밝게 또는 어둡게 사용합니다."

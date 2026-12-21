@@ -11,7 +11,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui_kit::{
-    anchored, canvas, deferred, div, point, px, AnimationExt, AnyElement, Bounds, BoxShadow,
+    anchored, canvas, div, point, px, AnimationExt, AnyElement, Bounds, BoxShadow,
     ElementId, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, SharedString,
     StatefulInteractiveElement, Styled, Window,
 };
@@ -229,14 +229,14 @@ impl RenderOnce for Tooltip {
                 );
 
             root = root.child(
-                deferred(
+                super::overlay(
+                    cx,
                     anchored()
                         .position(pos)
                         .snap_to_window_with_margin(px(8.0))
                         .child(pill),
                 )
-                .with_priority(60)
-                .beyond_window(),
+                .with_priority(60),
             );
         }
 

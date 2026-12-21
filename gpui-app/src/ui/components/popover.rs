@@ -8,7 +8,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui_kit::{
-    anchored, canvas, deferred, div, point, px, AnimationExt, AnyElement, Bounds, BoxShadow,
+    anchored, canvas, div, point, px, AnimationExt, AnyElement, Bounds, BoxShadow,
     DispatchPhase, ElementId, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
     ParentElement, Pixels, RenderOnce, Styled, Window,
 };
@@ -194,15 +194,15 @@ impl RenderOnce for Popover {
                 );
 
             root = root.child(
-                deferred(
+                super::overlay(
+                    cx,
                     anchored()
                         .anchor(anchor)
                         .position(pos)
                         .snap_to_window_with_margin(px(8.0))
                         .child(panel),
                 )
-                .with_priority(50)
-                .beyond_window(),
+                .with_priority(50),
             );
         }
 

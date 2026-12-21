@@ -42,6 +42,11 @@
           "title": "Bahasa",
           "description": "Bahasa aplikasi."
         },
+        "uiScale": {
+          "title": "Skala antarmuka",
+          "description": "Atur ukuran teks dan kontrol.",
+          "automatic": "Otomatis"
+        },
         "theme": {
           "title": "Tema",
           "description": "Ikuti sistem, atau selalu gunakan terang atau gelap."

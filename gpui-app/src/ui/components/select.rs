@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    anchored, canvas, deferred, div, point, px, AnimationExt, App, Bounds, BoxShadow,
+    anchored, canvas, div, point, px, AnimationExt, App, Bounds, BoxShadow,
     DispatchPhase, ElementId, FontWeight, IntoElement, MouseButton, MouseDownEvent, Pixels,
     RenderOnce, SharedString, Window,
 };
@@ -373,7 +373,7 @@ impl RenderOnce for Select {
             let mut list = div()
                 .id(menu_scroll_id)
                 .w_full()
-                .max_h(px(260.0))
+                .max_h((window.viewport_size().height - px(32.)).clamp(px(48.), px(260.)))
                 .overflow_y_scroll()
                 .flex()
                 .flex_col()
@@ -511,14 +511,14 @@ impl RenderOnce for Select {
             );
 
             root = root.child(
-                deferred(
+                super::overlay(
+                    cx,
                     anchored()
                         .position(menu_pos)
                         .snap_to_window_with_margin(px(8.0))
                         .child(animated_menu),
                 )
-                .with_priority(50)
-                .beyond_window(),
+                .with_priority(50),
             );
         }
 

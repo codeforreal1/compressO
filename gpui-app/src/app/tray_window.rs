@@ -439,6 +439,9 @@ fn handle_tray_activated(
     let initial_h =
         compute_popover_height(queue_len, staged_len, drop_queue::is_auto_compress_enabled());
 
+    let zoom = crate::ui_scale::popup_zoom();
+    let (width, height) = (TRAY_POPOVER_W * zoom, initial_h * zoom);
+
     // Use the Windows work area so clicks inside the taskbar cannot overlap it.
     let (ix, iy, iw, ih) = icon_rect;
     let display = cx
@@ -455,15 +458,15 @@ fn handle_tray_activated(
         .unwrap_or((0.0, 1440.0));
 
     let min_x = screen_w.0 + 8.0;
-    let max_x = (screen_w.0 + screen_w.1 - TRAY_POPOVER_W - 8.0).max(min_x);
-    let pop_x = (ix + iw * 0.5 - TRAY_POPOVER_W * 0.5).clamp(min_x, max_x);
+    let max_x = (screen_w.0 + screen_w.1 - width - 8.0).max(min_x);
+    let pop_x = (ix + iw * 0.5 - width * 0.5).clamp(min_x, max_x);
     let pop_y = if cfg!(windows) {
         // The native popup frame already adds about 4 px of clearance.
         const GAP: f32 = 4.0;
         let (top, bottom) = area
             .map(|b| (f32::from(b.top()), f32::from(b.bottom())))
             .unwrap_or((0.0, iy));
-        let above = iy.min(bottom) - initial_h - GAP;
+        let above = iy.min(bottom) - height - GAP;
         if above >= top {
             above
         } else {
@@ -476,7 +479,7 @@ fn handle_tray_activated(
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::new(
             point(px(pop_x), px(pop_y)),
-            size(px(TRAY_POPOVER_W), px(initial_h)),
+            size(px(width), px(height)),
         ))),
         titlebar: None,
         focus: true,

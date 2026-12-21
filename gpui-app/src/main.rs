@@ -18,6 +18,7 @@ pub mod core;
 mod i18n;
 pub mod sys;
 mod theme;
+mod ui_scale;
 mod ui;
 pub mod utils;
 

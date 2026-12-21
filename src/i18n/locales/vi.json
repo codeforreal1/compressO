@@ -42,6 +42,11 @@
           "title": "Ngôn ngữ",
           "description": "Ngôn ngữ của ứng dụng."
         },
+        "uiScale": {
+          "title": "Tỷ lệ giao diện",
+          "description": "Điều chỉnh kích thước văn bản và các nút điều khiển.",
+          "automatic": "Tự động"
+        },
         "theme": {
           "title": "Chủ đề",
           "description": "Theo hệ thống, hoặc luôn dùng giao diện sáng hoặc tối."

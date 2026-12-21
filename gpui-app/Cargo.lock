@@ -1337,6 +1337,7 @@ dependencies = [
 name = "compresso"
 version = "5.0.0"
 dependencies = [
+ "accesskit 0.24.1",
  "base64 0.22.1",
  "clipboard-rs",
  "core-foundation 0.10.1",
@@ -1345,6 +1346,7 @@ dependencies = [
  "dbus",
  "exiftool-rs",
  "flate2",
+ "futures-channel",
  "gpui-kit",
  "hayro",
  "image 0.25.10",
@@ -1371,6 +1373,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "shared_child",
+ "smallvec",
  "strum 0.26.3",
  "svgcleaner",
  "swift-bridge",
@@ -1385,6 +1388,7 @@ dependencies = [
  "usvg 0.45.1",
  "vtracer",
  "webp",
+ "windows 0.62.2",
  "windows-sys 0.59.0",
  "winreg",
  "x11rb",

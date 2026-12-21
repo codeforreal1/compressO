@@ -42,6 +42,11 @@
           "title": "語言",
           "description": "App 的語言。"
         },
+        "uiScale": {
+          "title": "介面縮放",
+          "description": "調整文字和控制項的大小。",
+          "automatic": "自動"
+        },
         "theme": {
           "title": "主題",
           "description": "跟隨系統，或一律使用淺色或深色。"

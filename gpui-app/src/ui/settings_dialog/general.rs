@@ -26,7 +26,34 @@ impl SettingsDialog {
             .map(|(code, name)| SelectOption::new(code, name))
             .collect();
 
+        let s_scale = self.state.clone();
+        let scale_options = std::iter::once(SelectOption::new(
+            "auto",
+            format!("{} ({}%)", t_or("settings.general.appearance.uiScale.automatic", "Automatic"), crate::ui_scale::detected_percent()),
+        ))
+        .chain(crate::ui_scale::STEPS.into_iter().map(|p| SelectOption::new(p.to_string(), format!("{p}%"))))
+        .collect();
+
         let appearance_rows = vec![
+            settings_row(
+                t_or("settings.general.appearance.uiScale.title", "UI scaling"),
+                t_or("settings.general.appearance.uiScale.description", "Adjust the size of text and controls."),
+                RowKind::Standard,
+                tokens,
+                div().w(px(200.0)).child(
+                    Select::new("set-gen-scale", scale_options)
+                        .selected_value(st.ui_scale.map_or_else(|| "auto".into(), |p| p.to_string()))
+                        .on_change(move |value, window, cx| {
+                            let percent = value.parse::<u16>().ok().filter(|v| crate::ui_scale::STEPS.contains(v));
+                            s_scale.update(cx, |s, cx| {
+                                s.ui_scale = percent;
+                                s.persist_settings();
+                                cx.notify();
+                            });
+                            crate::ui_scale::apply(percent, window, cx);
+                        }),
+                ),
+            ),
             settings_row(
                 t_or("settings.general.appearance.language.title", "Language"),
                 t_or("settings.general.appearance.language.description", "The language of the app."),
