@@ -19,6 +19,7 @@ export const LANGUAGES = [
   { code: 'id', name: 'Bahasa Indonesia' },
   { code: 'vi', name: 'Tiếng Việt' },
   { code: 'hi', name: 'हिन्दी' },
+  { code: 'ar', name: 'العربية' },
 ] as const
 
 export type LanguageCode = (typeof LANGUAGES)[number]['code']
