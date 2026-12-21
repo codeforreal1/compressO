@@ -8,6 +8,9 @@
 </div>
 
 - `CompressO_{{version}}_amd64.deb`: Debian derivative of Linux like Ubuntu
+- Fedora (x86-64) — `sudo dnf install ./CompressO_{{version}}_x86_64.rpm`
+- Arch Linux (x86-64) — `sudo pacman -U ./compresso-bin-{{archVersion}}-1-x86_64.pkg.tar.zst`
+- `compresso-bin-{{version}}-aur.tar.gz` contains the Arch build recipe and its metadata.
 - `CompressO_{{version}}_amd64.AppImage`: Universal package for all Linux distros
 - `CompressO_{{version}}_aarch64.dmg` : Apple devices with Apple Silicon Chip
 - `CompressO_{{version}}_x64.dmg` : Apple devices with Intel Chip

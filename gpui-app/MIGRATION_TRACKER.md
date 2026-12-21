@@ -555,6 +555,19 @@ next to the application and the pinned x64 tools in `bin`.
   and the x64 AppImage runtime under QEMU. Native x64 release validation,
   signed upgrades and installer lifecycle tests remain pending.
 
+- [~] Repackage the verified DEB payload for DNF and Pacman with
+  `scripts/linux/package-native.sh`. The build needs RPM tools, cpio, bsdtar
+  and either makepkg or Docker. The Arch container only sees the generated
+  recipe and local DEB and runs without network access. The release includes
+  a separate AUR submission archive containing `PKGBUILD` and `.SRCINFO`.
+  Publishing to AUR and hosting a DNF repository are separate operations.
+  The `.updater.sig` files are for the CompressO manifest. Native RPM and
+  Pacman signatures require separate signing keys.
+  The ARM64 Linux VM checked the GPUI and CLI payload with fixture tools.
+  Fedora 43 and Arch x64 containers installed and removed small test
+  payloads. Arch dependency resolution was verified separately. Full
+  production x64 desktop testing remains pending.
+
 To reproduce the unsigned packages on a native x64 Windows or Linux host
 with the release workflow prerequisites, use Bash from the repository root.
 

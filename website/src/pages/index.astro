@@ -26,6 +26,9 @@ import dropZoneImage from "../assets/drop-zone.webp";
 
 const latestRelease = await getLatestRelease();
 const downloads = getDownloadAssets(latestRelease?.tag_name);
+// Older releases have no native Fedora or Arch downloads.
+const rpm = latestRelease?.assets.find(({ name }) => name.endsWith("_x86_64.rpm"));
+const arch = latestRelease?.assets.find(({ name }) => name.endsWith("-x86_64.pkg.tar.zst"));
 const githubStars = await fetchGitHubStars();
 const releaseUrl = latestRelease?.html_url ?? LATEST_RELEASE_URL;
 
@@ -441,6 +444,18 @@ const privacyPoints: { icon: IconName; title: string; description: string }[] = 
                 <Icon name="download" size={16} />
                 Debian and Ubuntu
               </a>
+              {rpm && (
+                <a href={rpm.browser_download_url} class="btn btn-secondary">
+                  <Icon name="download" size={16} />
+                  Fedora (RPM)
+                </a>
+              )}
+              {arch && (
+                <a href={arch.browser_download_url} class="btn btn-secondary">
+                  <Icon name="download" size={16} />
+                  Arch Linux
+                </a>
+              )}
             </SpotlightCard>
           </div>
           <p class="download-note">

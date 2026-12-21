@@ -75,6 +75,19 @@ pub fn is_newer_version(current: &str, candidate: &str) -> Result<bool, String> 
     Ok(next > cur)
 }
 
+// Package managers own system files. Only an AppImage can replace itself.
+// Read a marker beside the real executable so derivatives and multiple
+// installed package managers do not affect the selected artifact.
+#[cfg(any(target_os = "linux", test))]
+fn linux_platform_keys(appimage: bool, package: &str) -> (&'static [&'static str], bool) {
+    match package.trim() {
+        "rpm" => (&["linux-x86_64-rpm"], false),
+        "arch" => (&["linux-x86_64-arch"], false),
+        _ if appimage => (&["linux-x86_64-appimage", "linux-x86_64"], true),
+        _ => (&["linux-x86_64-deb", "linux-x86_64"], false),
+    }
+}
+
 fn current_platform_keys() -> (&'static [&'static str], bool) {
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     {
@@ -94,11 +107,11 @@ fn current_platform_keys() -> (&'static [&'static str], bool) {
     }
     #[cfg(target_os = "linux")]
     {
-        if std::env::var_os("APPIMAGE").is_some() {
-            (&["linux-x86_64-appimage", "linux-x86_64"], true)
-        } else {
-            (&["linux-x86_64-deb", "linux-x86_64"], false)
-        }
+        let package = std::env::current_exe()
+            .ok()
+            .and_then(|exe| std::fs::read_to_string(exe.with_file_name("package-format")).ok())
+            .unwrap_or_default();
+        linux_platform_keys(std::env::var_os("APPIMAGE").is_some(), &package)
     }
     #[cfg(not(any(
         all(target_os = "macos", target_arch = "aarch64"),
@@ -543,6 +556,26 @@ mod tests {
         );
         let dev = Path::new("/Users/niraj/Documents/compressO/gpui-app/target/debug/CompressO");
         assert_eq!(find_macos_app_bundle(dev), None);
+    }
+
+    #[test]
+    fn linux_packages_select_their_own_asset_and_never_self_install() {
+        for (marker, expected) in [
+            ("rpm\n", "linux-x86_64-rpm"),
+            ("arch\n", "linux-x86_64-arch"),
+            ("", "linux-x86_64-deb"),
+        ] {
+            let (keys, install) = linux_platform_keys(false, marker);
+            assert_eq!(keys[0], expected);
+            assert!(!install);
+        }
+        // An inherited APPIMAGE from another launcher cannot override ownership.
+        for marker in ["rpm", "arch"] {
+            assert_eq!(linux_platform_keys(true, marker), linux_platform_keys(false, marker));
+        }
+        let (keys, install) = linux_platform_keys(true, "");
+        assert_eq!(keys, ["linux-x86_64-appimage", "linux-x86_64"]);
+        assert!(install);
     }
 
     #[test]

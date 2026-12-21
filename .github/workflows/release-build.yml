@@ -74,6 +74,7 @@ jobs:
             const changelog = section.join("\n").trim() || "No changelog available";
             process.stdout.write(readFileSync(".github/release-template.md", "utf8")
               .replaceAll("{{version}}", process.env.VERSION)
+              .replaceAll("{{archVersion}}", process.env.VERSION.replaceAll("-", "_"))
               .replaceAll("{{repository}}", process.env.GITHUB_REPOSITORY)
               .replace("{{changelog}}", changelog));
           ')
@@ -127,7 +128,7 @@ jobs:
             libssl-dev libasound2-dev libdbus-1-dev libfreetype6-dev libfontconfig1-dev \
             libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libxcb-randr0-dev \
             libxcb-util-dev libxcb-xkb-dev libwayland-dev libvulkan1 \
-            squashfs-tools desktop-file-utils
+            squashfs-tools desktop-file-utils rpm rpm2cpio cpio libarchive-tools zstd
 
       # The Swift code is built with `swift build --build-system native` (Swift 6.2 / Xcode 26 or newer)
       - name: Use the newest Xcode
@@ -218,7 +219,7 @@ jobs:
         if: runner.os == 'Windows'
         run: node scripts/package-gpui-windows.mjs
 
-      - name: Package GPUI as DEB and AppImage
+      - name: Package GPUI as DEB, RPM, Arch and AppImage
         if: runner.os == 'Linux'
         run: bash scripts/package-gpui-linux.sh
 
@@ -232,12 +233,22 @@ jobs:
           bundle=gpui-app/target/release/bundle
           case "$TARGET" in
             *-windows-*) artifacts=("$bundle/nsis/CompressO_${VERSION}_x64-setup.exe") ;;
-            *-linux-*) artifacts=("$bundle/deb/CompressO_${VERSION}_amd64.deb" "$bundle/appimage/CompressO_${VERSION}_amd64.AppImage") ;;
+            *-linux-*)
+              artifacts=(
+                "$bundle/deb/CompressO_${VERSION}_amd64.deb"
+                "$bundle/appimage/CompressO_${VERSION}_amd64.AppImage"
+                "$bundle/rpm/CompressO_${VERSION}_x86_64.rpm"
+                "$bundle/arch/compresso-bin-${VERSION//-/_}-1-x86_64.pkg.tar.zst"
+              ) ;;
           esac
           for file in "${artifacts[@]}"; do
             test -s "$file"
             pnpm tauri signer sign -k "$TAURI_SIGNING_PRIVATE_KEY" -p "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" "$file"
             test -s "$file.sig"
+            # Pacman interprets a sibling .sig as a native OpenPGP signature.
+            case "$file" in
+              *.rpm|*.pkg.tar.zst) mv "$file.sig" "$file.updater.sig" ;;
+            esac
           done
 
       # Named as in earlier releases & latest.json (see scripts/generate-latest-json.mjs)
@@ -259,6 +270,9 @@ jobs:
               ;;
             *-linux-*)
               cp "$bundle/deb/CompressO_${VERSION}_amd64.deb"{,.sig} release-files/
+              cp "$bundle/rpm/CompressO_${VERSION}_x86_64.rpm"{,.updater.sig} release-files/
+              cp "$bundle/arch/compresso-bin-${VERSION//-/_}-1-x86_64.pkg.tar.zst"{,.updater.sig} release-files/
+              cp "$bundle/arch/compresso-bin-${VERSION}-aur.tar.gz" release-files/
               cp "$bundle/appimage/CompressO_${VERSION}_amd64.AppImage"{,.sig} release-files/
               ;;
           esac
@@ -351,6 +365,9 @@ jobs:
           cp "signatures/CompressO_${VERSION}_x64.exe.sig" \
             "$target/release/bundle/nsis/CompressO_${VERSION}_x64-setup.exe.sig"
           cp "signatures/CompressO_${VERSION}_amd64.AppImage.sig" "$target/release/bundle/appimage/"
+          mkdir -p "$target/release/bundle/"{rpm,arch}
+          cp "signatures/CompressO_${VERSION}_x86_64.rpm.updater.sig" "$target/release/bundle/rpm/"
+          cp "signatures/compresso-bin-${VERSION//-/_}-1-x86_64.pkg.tar.zst.updater.sig" "$target/release/bundle/arch/"
           cp "signatures/CompressO_${VERSION}_amd64.deb.sig" "$target/release/bundle/deb/"
 
       - name: Create latest.json

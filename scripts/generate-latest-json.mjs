@@ -131,6 +131,19 @@ function generatePlatformUrls(version) {
     ),
     url: `${baseUrl}/${CONFIG.appName}_${version}_amd64.deb`,
   }
+  const rpm = `${CONFIG.appName}_${version}_x86_64.rpm`
+  const arch = `compresso-bin-${version.replaceAll('-', '_')}-1-x86_64.pkg.tar.zst`
+  for (const [format, name] of [
+    ['rpm', rpm],
+    ['arch', arch],
+  ]) {
+    platforms[`linux-x86_64-${format}`] = {
+      signature: readSignature(
+        `./src-tauri/target/release/bundle/${format}/${name}.updater.sig`,
+      ),
+      url: `${baseUrl}/${name}`,
+    }
+  }
   return platforms
 }
 /**

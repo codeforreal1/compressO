@@ -4,6 +4,7 @@
 
 Features:
 
+- **Linux packages** — Fedora and Arch Linux users can install CompressO and its CLI from RPM and Pacman packages. Updates to these installations go through the system package manager.
 - **macOS** — The native menus follow your language and include window controls and Check for Updates. Menu-bar-only login and CLI jobs can start without opening the main window. The Mac app includes the CLI.
 - **Document compression and presets (GPUI)** — Compress PDF, DOCX, PPTX and XLSX files in the editor, Drop Zone, watched folders, CLI and MCP. Keep the original format or export to PDF, PNG, JPG, JPEG, WebP or AVIF. Save quality, lossless mode, target size, DPI, grayscale and cleanup settings in a document preset.
 - **Split into separate PDFs** — Save `settings.modify.split` in a document preset to export every page of each input as its own PDF. Choose quality or lossless mode. Use `--document-preset` in the CLI or `documentPreset` in MCP.

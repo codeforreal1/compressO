@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build both formats from the same native tree. Keep graphics drivers,
+# Build all four formats from the same native tree. Keep graphics drivers,
 # Wayland/X11 and audio libraries on the host.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -64,6 +64,7 @@ dpkg-deb --root-owner-group --build "$tree" "$deb"
 dpkg-deb --extract "$deb" "$work/deb"
 "$work/deb/usr/bin/compresso" --help >/dev/null
 cmp "$app/CompressO" "$work/deb/usr/bin/compressO"
+bash scripts/linux/package-native.sh "$version" "$deb" "$work/deb" "$out" "$work"
 
 rm -r "$tree/DEBIAN"
 cp "$desktop" "$tree/CompressO.desktop"

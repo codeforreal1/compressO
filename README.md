@@ -37,11 +37,27 @@ Download installers📦 for the specific platform can be accessed from the [rele
 
 <strong>Installer Info:</strong>
 
-- `CompressO_amd64.deb`: Debian derivative of Linux like Ubuntu
-- `CompressO_amd64.AppImage`: Universal package for all Linux distros
+- Debian and Ubuntu users can install the `.deb` package.
+- Fedora users can install the `.rpm` package with DNF.
+- Arch Linux users can install the `compresso-bin` package with Pacman.
+- The `.AppImage` is a portable download for x86-64 Linux.
 - `CompressO_aarch64.dmg` : For Macbooks with Apple Silicon Chips
 - `CompressO_x64.dmg` : For Macbooks with Intel Chip
 - `CompressO_x64.msi`: Windows 64 bit
+
+#### Fedora and Arch Linux
+
+Download the package for your distribution from [Releases](https://github.com/codeforreal1/compressO/releases). In the download directory, run the matching command with the downloaded filename.
+
+```sh
+# Fedora
+sudo dnf install ./CompressO_5.0.0_x86_64.rpm
+
+# Arch Linux
+sudo pacman -U ./compresso-bin-5.0.0-1-x86_64.pkg.tar.zst
+```
+
+For upgrades, download the newer package and repeat the same command. A local installation does not add a package repository. To uninstall, use `sudo dnf remove compresso` or `sudo pacman -R compresso-bin`.
 
 <strong>Homebrew: MacOS only!</strong>
 ```
@@ -68,7 +84,7 @@ The command is available:
 
 - macOS: Settings > CLI & AI Agents > Install (or run `/Applications/CompressO.app/Contents/MacOS/compressO` with arguments)
 - Windows: added to the PATH by the installer (open a new terminal after installing)
-- Linux: installed with the `.deb` package; for the AppImage, Settings > CLI & AI Agents > Install (or run `CompressO.AppImage --cli`)
+- Linux packages for Debian, Fedora and Arch install the CLI automatically. For AppImage, use Settings > CLI & AI Agents > Install or run `CompressO.AppImage --cli`.
 
 MCP server (stdio), for agents such as Claude, with these tools: `compress`, `list_presets`, `get_preset`, `create_preset`, `update_preset`, `delete_preset`, `set_default_preset`, `get_contract_schema`, `validate_contract`, `get_capabilities`, `inspect_media`, `get_history`, `clear_history`, `get_queue`, `manage_queue`, `get_logs`, `clear_cache`, `about`, `cancel_compression`, `list_watched_folders`, `add_watched_folder`, `update_watched_folder` and `remove_watched_folder`.
 ```json
