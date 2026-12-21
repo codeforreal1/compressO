@@ -644,7 +644,18 @@ mod tests {
         );
         let split = json!({"modify":{"split":true}, "grayscale":true});
         let normalized = validate(split, ValidationMode::Preset).contract.unwrap();
-        assert_eq!(normalized["settings"]["format"], "pdf");
+        assert!(normalized["settings"]["format"].is_null());
+        let same = translate::contract_to_preset("same".into(), &normalized);
+        assert_eq!(translate::preset_to_contract(&same), normalized);
+        for ext in DOCUMENT_INPUT_EXTENSIONS {
+            let cfg = translate::document_config(&same.settings, ext, "-");
+            assert_eq!(cfg.convert_to_extension, *ext);
+            assert_eq!(cfg.split_pages, Some(*ext == "pdf"));
+        }
+        let normalized = validate(
+            json!({"format":"pdf","modify":{"split":true},"grayscale":true}),
+            ValidationMode::Preset,
+        ).contract.unwrap();
         let preset = translate::contract_to_preset("pages".into(), &normalized);
         assert_eq!(translate::preset_to_contract(&preset), normalized);
         for ext in DOCUMENT_INPUT_EXTENSIONS {

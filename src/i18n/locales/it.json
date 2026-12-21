@@ -1309,6 +1309,7 @@
       "rangePlaceholder": "es. 1-5, 8, 12-20",
       "rangeHint": "Inserisci numeri o intervalli di pagine separati da virgole (es. 1-5, 8, 12-20). Premi Invio per applicare.",
       "orderedRangeHint": "Inserisci numeri o intervalli di pagine separati da virgole (es. 1-5, 8, 20-12). Premi Invio per applicare.",
+      "split": "Dividi",
       "splitPages": "Dividi in PDF separati",
       "splitDisabledByMerge": "Unisci PDF è attivo, quindi questo PDF viene unito intero. La divisione è disattivata.",
       "modified": "Page selection modified"

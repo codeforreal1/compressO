@@ -292,7 +292,7 @@ impl SettingsDialog {
                 None,
                 tokens,
                 vec![
-                    settings_row(t_or("settings.commandLine.terminal.command.title", "Terminal command"), &cli_description, false, tokens, cli_control),
+                    settings_row(t_or("settings.commandLine.terminal.command.title", "Terminal command"), &cli_description, RowKind::Standard, tokens, cli_control),
                     usage_block,
                 ],
             ))

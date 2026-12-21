@@ -1775,11 +1775,16 @@ async fn prepare_document_item(
         };
     }
 
-    let edits = &history_contract["settings"]["modify"];
-    let split = edits["split"] == true;
-    if split && document_output != "pdf" {
-        return Err("Splitting requires PDF output.".into());
+    if document_output != "pdf" && history_contract["settings"]["modify"]["split"] == true {
+        if contract.is_some() {
+            return Err("Splitting requires PDF output.".into());
+        }
+        // A reusable same-as-input preset only splits inputs that resolve to PDF.
+        if let Some(edits) = history_contract["settings"]["modify"].as_object_mut() {
+            edits.remove("split");
+        }
     }
+    let edits = &history_contract["settings"]["modify"];
     if (edits["pages"].is_array() || edits["rotate"].is_object()) && document_output != "pdf"
         && !crate::core::contract::spec::is_document_image_format(&document_output)
     {
@@ -2589,6 +2594,21 @@ mod tests {
                 assert_eq!(cfg.split_pages, Some(true));
                 assert!(cfg.selected_pages.is_none() && cfg.page_rotations.is_none());
             }
+        }
+        let mut same = presets;
+        same.presets[0].settings["convertToExtension"] = Value::String("-".into());
+        for ext in INPUT_DOCUMENT_EXTENSIONS {
+            item.path = format!("/inbox/source.{ext}");
+            let metadata = crate::core::domain::FileMetadata {
+                path: item.path.clone(), file_name: format!("source.{ext}"),
+                mime_type: String::new(), extension: ext.to_string(), size: 100,
+            };
+            let job = prepare_document_item(&item, &settings, &same, &metadata, ext, None)
+                .await.unwrap();
+            let cfg = job.media_config.document_config.unwrap();
+            assert_eq!(cfg.convert_to_extension, *ext);
+            assert_eq!(cfg.split_pages, Some(*ext == "pdf"));
+            assert_eq!(job.contract["settings"]["modify"]["split"] == true, *ext == "pdf");
         }
         let mut target = translate::standard_preset("document").settings;
         target["shouldUseTargetSize"] = Value::Bool(true);

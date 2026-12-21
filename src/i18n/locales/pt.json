@@ -1309,6 +1309,7 @@
       "rangePlaceholder": "ex. 1-5, 8, 12-20",
       "rangeHint": "Digite números ou intervalos de páginas separados por vírgulas (ex. 1-5, 8, 12-20). Pressione Enter para aplicar.",
       "orderedRangeHint": "Digite números ou intervalos de páginas separados por vírgulas (ex. 1-5, 8, 20-12). Pressione Enter para aplicar.",
+      "split": "Dividir",
       "splitPages": "Dividir em PDFs separados",
       "splitDisabledByMerge": "Mesclar PDFs está ativado, então este PDF é mesclado inteiro. A divisão está desativada.",
       "modified": "Page selection modified"

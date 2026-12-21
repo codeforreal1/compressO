@@ -1290,6 +1290,7 @@
       "rangePlaceholder": "vd. 1-5, 8, 12-20",
       "rangeHint": "Nhập số trang hoặc phạm vi cách nhau bằng dấu phẩy (vd. 1-5, 8, 12-20). Nhấn Enter để áp dụng.",
       "orderedRangeHint": "Nhập số trang hoặc phạm vi cách nhau bằng dấu phẩy (vd. 1-5, 8, 20-12). Nhấn Enter để áp dụng.",
+      "split": "Tách",
       "splitPages": "Tách thành các PDF riêng",
       "splitDisabledByMerge": "Gộp các PDF đang bật, nên PDF này được gộp nguyên vẹn. Tách bị tắt.",
       "modified": "Page selection modified"

@@ -1061,6 +1061,7 @@
       "rangePlaceholder": "e.g. 1-5, 8, 12-20",
       "rangeHint": "Enter page numbers or ranges separated by commas (e.g. 1-5, 8, 12-20). Press Enter to apply.",
       "orderedRangeHint": "Enter page numbers or ranges separated by commas (e.g. 1-5, 8, 20-12). Press Enter to apply.",
+      "split": "Split",
       "splitPages": "Split Into Separate PDFs",
       "splitDisabledByMerge": "Merge PDFs is on, so this PDF is merged whole. Split is off.",
       "modified": "Page selection modified"

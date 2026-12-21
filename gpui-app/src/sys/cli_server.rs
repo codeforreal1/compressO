@@ -992,7 +992,13 @@ where
         } else if single && (!only_documents || expanded.files.len() != 1) {
             Some("Page selection and rotation require one document.")
         } else if (merge || edits["split"] == true)
-            && options.convert_to_extension.as_deref().is_some_and(|e| e != "pdf")
+            && expanded.files.iter().any(|(file, kind)| {
+                let requested = options.convert_to_extension.as_deref()
+                    .or_else(|| settings["format"].as_str()).unwrap_or("-");
+                let ext = std::path::Path::new(&file.path).extension()
+                    .and_then(|s| s.to_str()).unwrap_or_default();
+                *kind == "document" && crate::core::document::document_output_extension(ext, requested) != "pdf"
+            })
         {
             Some("Splitting and merging require PDF output.")
         } else {

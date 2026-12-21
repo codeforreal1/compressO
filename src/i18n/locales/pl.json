@@ -1328,6 +1328,7 @@
       "rangePlaceholder": "np. 1-5, 8, 12-20",
       "rangeHint": "Wpisz numery lub zakresy stron oddzielone przecinkami (np. 1-5, 8, 12-20). Naciśnij Enter, aby zastosować.",
       "orderedRangeHint": "Wpisz numery lub zakresy stron oddzielone przecinkami (np. 1-5, 8, 20-12). Naciśnij Enter, aby zastosować.",
+      "split": "Podziel",
       "splitPages": "Podziel na osobne pliki PDF",
       "splitDisabledByMerge": "Połącz pliki PDF jest włączone, więc ten PDF zostanie połączony w całości. Dzielenie jest wyłączone.",
       "modified": "Page selection modified"

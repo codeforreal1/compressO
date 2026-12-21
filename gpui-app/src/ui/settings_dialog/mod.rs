@@ -738,10 +738,16 @@ fn format_history_date(completed_at_ms: i64) -> String {
     )
 }
 
+enum RowKind {
+    Standard,
+    Branch,
+    LastChild,
+}
+
 fn settings_row(
     title: impl Into<SharedString>,
     description: impl Into<SharedString>,
-    nested: bool,
+    kind: RowKind,
     tokens: &ThemeTokens,
     control: impl IntoElement,
 ) -> AnyElement {
@@ -808,7 +814,8 @@ fn settings_row(
         );
     }
 
-    if nested {
+    if let RowKind::Branch | RowKind::LastChild = kind {
+        let continues = matches!(kind, RowKind::Branch);
         let thread_color = if tokens.dark {
             rgba(255, 255, 255, 0.16)
         } else {
@@ -825,6 +832,10 @@ fn settings_row(
                     let mut pb = PathBuilder::stroke(px(1.5));
                     pb.move_to(point(px(x0), px(y0)));
                     pb.line_to(point(px(x0), px(mid_y - r)));
+                    if continues {
+                        pb.line_to(point(px(x0), bounds.bottom()));
+                        pb.move_to(point(px(x0), px(mid_y - r)));
+                    }
                     // Smooth 90-degree curve turning right toward the nested row title
                     let steps = 8usize;
                     let cx_a = x0 + r;

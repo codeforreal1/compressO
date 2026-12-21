@@ -100,13 +100,13 @@ impl DocumentUiConfig {
 
     pub fn set_output(&mut self, ext: &str, source: &str) {
         self.convert_to_extension = ext.into();
-        if ext != "pdf" {
+        if !self.is_pdf_output(source) {
             self.split_pages = false;
         }
         if self.is_image_output(source) {
+            self.should_select_pages = false;
             self.mode = "quality".into();
             self.merge_pdfs = false;
-            self.split_pages = false;
         }
         *self = self.for_source(source);
     }
@@ -115,13 +115,33 @@ impl DocumentUiConfig {
         is_document_image_format(&self.resolved_extension(source_ext))
     }
 
+    /// The editor is PDF-only. Existing image export contracts can still replay edits.
+    pub fn is_pdf_output(&self, source: &str) -> bool {
+        self.resolved_extension(source) == "pdf"
+    }
+
+    pub fn set_modify_pages(&mut self, enabled: bool, source: &str, count: u32) {
+        self.should_select_pages = enabled && self.is_pdf_output(source);
+        if self.should_select_pages && self.selected_pages.is_none() {
+            self.selected_pages = Some((1..=count).collect());
+        }
+    }
+
     pub fn supports_page_edits(&self, source_ext: &str) -> bool {
         let output = self.resolved_extension(source_ext);
         output == "pdf" || is_document_image_format(&output)
     }
 
+    pub fn set_split(&mut self, enabled: bool, source: &str) {
+        self.split_pages = enabled && self.is_pdf_output(source);
+        if self.split_pages {
+            self.merge_pdfs = false;
+            self.mode = "quality".into();
+        }
+    }
+
     pub fn is_split_output(&self, source_ext: &str, is_merge_batch: bool) -> bool {
-        self.resolved_extension(source_ext) == "pdf"
+        self.is_pdf_output(source_ext)
             && !is_merge_batch
             && self.split_pages
     }
@@ -200,7 +220,7 @@ impl DocumentUiConfig {
     /// Internal preset-settings JSON (mirrors Tauri `documentPresetFields`).
     pub fn to_preset_settings(&self) -> Value {
         json!({
-            "convertToExtension": if self.split_pages { "pdf" } else { &self.convert_to_extension },
+            "convertToExtension": &self.convert_to_extension,
             "splitPages": self.split_pages,
             "isLossless": self.lossless,
             "quality": self.quality,
@@ -224,7 +244,6 @@ impl DocumentUiConfig {
         }
         self.split_pages = get_bool("splitPages", false);
         if self.split_pages {
-            self.convert_to_extension = "pdf".into();
             self.merge_pdfs = false;
         }
         self.lossless = get_bool("isLossless", false);
@@ -254,6 +273,7 @@ impl DocumentUiConfig {
         self.strip_bookmarks = get_bool("stripBookmarks", false);
         self.strip_thumbnails = get_bool("stripThumbnails", false);
         if self.is_image_output("pdf") {
+            self.should_select_pages = false;
             self.mode = "quality".into();
             self.merge_pdfs = false;
             self.split_pages = false;
@@ -582,6 +602,7 @@ mod tests {
     #[test]
     fn split_preset_does_not_enable_the_page_editor_or_remember_page_numbers() {
         let edited = DocumentUiConfig {
+            convert_to_extension: "pdf".into(),
             should_select_pages: true,
             selected_pages: Some(vec![2]),
             split_pages: true,
@@ -600,6 +621,55 @@ mod tests {
     }
 
     #[test]
+    fn split_follows_the_output_without_changing_it() {
+        for source in ["pdf", "pptx", "docx", "xlsx"] {
+            let mut cfg = DocumentUiConfig::default();
+            cfg.set_split(true, source);
+            assert_eq!(cfg.split_pages, source == "pdf");
+            assert_eq!(cfg.convert_to_extension, "-");
+            cfg.set_output("pdf", source);
+            cfg.set_split(true, source);
+            assert!(cfg.is_split_output(source, false));
+            cfg.set_output("-", source);
+            assert_eq!(cfg.split_pages, source == "pdf");
+            for image in crate::core::contract::spec::DOCUMENT_IMAGE_OUTPUT_FORMATS {
+                cfg.set_output(image, source);
+                cfg.set_split(true, source);
+                assert!(!cfg.split_pages);
+                assert_eq!(cfg.resolved_extension(source), *image);
+            }
+        }
+        let mut cfg = DocumentUiConfig::default();
+        cfg.set_split(true, "pdf");
+        let mut restored = DocumentUiConfig::default();
+        restored.apply_preset_settings(&cfg.to_preset_settings());
+        assert_eq!(restored.convert_to_extension, "-");
+        assert!(restored.for_source("pdf").split_pages);
+        assert!(!restored.for_source("pptx").split_pages);
+    }
+
+    #[test]
+    fn modify_pages_requires_pdf_output_and_never_changes_format() {
+        for source in ["xlsx", "docx", "pptx", "pdf"] {
+            let mut cfg = DocumentUiConfig::default();
+            cfg.set_modify_pages(true, source, 3);
+            assert_eq!(cfg.should_select_pages, source == "pdf");
+            assert_eq!(cfg.convert_to_extension, "-");
+            for image in crate::core::contract::spec::DOCUMENT_IMAGE_OUTPUT_FORMATS {
+                cfg.set_output("pdf", source);
+                cfg.set_modify_pages(true, source, 3);
+                assert!(cfg.should_select_pages && !cfg.split_pages);
+                assert_eq!(cfg.ordered_selection(3), [1, 2, 3]);
+                cfg.set_output(image, source);
+                assert!(!cfg.should_select_pages);
+                cfg.set_modify_pages(true, source, 3);
+                assert!(!cfg.should_select_pages);
+                assert_eq!(cfg.resolved_extension(source), *image);
+            }
+        }
+    }
+
+    #[test]
     fn office_edits_follow_the_rendered_output() {
         for source in ["docx", "PPTX", "xlsx"] {
             let mut cfg = DocumentUiConfig::default();
@@ -611,6 +681,11 @@ mod tests {
             assert!(!cfg.is_split_output(source, true));
             assert!(!cfg.supports_target_size(source));
             cfg.set_output("png", source);
+            assert!(!cfg.should_select_pages);
+            let history = cfg.history_contract(4, "standard", &Default::default());
+            assert!(history["settings"]["modify"]["pages"].is_null());
+            // Replaying an existing one-shot image contract still honors its edits.
+            cfg.restore_history_edits(&json!({"modify":{"pages":[3,1],"rotate":{"3":90}}}), 0);
             assert!(cfg.is_image_output(source));
             assert!(!cfg.split_pages);
             assert_eq!(cfg.page_rotation(3), 90);

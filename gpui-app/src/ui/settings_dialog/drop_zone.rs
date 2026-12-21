@@ -34,14 +34,17 @@ impl SettingsDialog {
                 t_or("settings.dropZone.compression.title", "Compression"),
                 None,
                 tokens,
-                vec![
-                    settings_row(
+                vec![div()
+                    .w_full()
+                    .flex()
+                    .flex_col()
+                    .child(settings_row(
                         t_or("settings.dropZone.compression.autoCompress.title", "Compress automatically"),
                         t_or(
                             "settings.dropZone.compression.autoCompress.description",
                             "Compress media as soon as it is added to the drop zone, one at a time, and save it to the save location of its preset.",
                         ),
-                        false,
+                        RowKind::Standard,
                         tokens,
                         Switch::new("set-dz-auto")
                             .checked(st.drop_auto_compress && can_auto)
@@ -53,8 +56,8 @@ impl SettingsDialog {
                                     cx.notify();
                                 });
                             }),
-                    ),
-                    CollapsibleRow::new(
+                    ))
+                    .child(CollapsibleRow::new(
                         "col-dz-presets",
                         show_presets,
                         div()
@@ -64,7 +67,7 @@ impl SettingsDialog {
                             .child(settings_row(
                                 t_or("settings.dropZone.preset.title_video", "Video preset"),
                                 t_or("settings.dropZone.preset.description_video", "Preset applied to videos dropped into the menu bar drop zone."),
-                                true,
+                                RowKind::Branch,
                                 tokens,
                                 Select::new("set-dz-vid-preset", preset_opts_for("video"))
                                     .selected_value(st.drop_video_preset_id.clone())
@@ -79,7 +82,7 @@ impl SettingsDialog {
                             .child(settings_row(
                                 t_or("settings.dropZone.preset.title_image", "Image preset"),
                                 t_or("settings.dropZone.preset.description_image", "Preset applied to images dropped into the menu bar drop zone."),
-                                true,
+                                RowKind::Branch,
                                 tokens,
                                 Select::new("set-dz-img-preset", preset_opts_for("image"))
                                     .selected_value(st.drop_image_preset_id.clone())
@@ -94,7 +97,7 @@ impl SettingsDialog {
                             .child(settings_row(
                                 t_or("settings.dropZone.preset.title_audio", "Audio preset"),
                                 t_or("settings.dropZone.preset.description_audio", "Preset applied to audio files dropped into the menu bar drop zone."),
-                                true,
+                                RowKind::Branch,
                                 tokens,
                                 Select::new("set-dz-aud-preset", preset_opts_for("audio"))
                                     .selected_value(st.drop_audio_preset_id.clone())
@@ -109,7 +112,7 @@ impl SettingsDialog {
                             .child(settings_row(
                                 t_or("settings.dropZone.preset.title_document", "Document preset"),
                                 t_or("settings.dropZone.preset.description_document", "Preset applied to documents dropped into the menu bar drop zone."),
-                                true,
+                                RowKind::LastChild,
                                 tokens,
                                 Select::new("set-dz-doc-preset", preset_opts_for("document"))
                                     .selected_value(st.drop_document_preset_id.clone())
@@ -121,9 +124,8 @@ impl SettingsDialog {
                                         });
                                     }),
                             )),
-                    )
-                    .into_any_element(),
-                ],
+                    ))
+                    .into_any_element()],
             ))
             .child(settings_section(
                 t_or("settings.dropZone.clipboard.title", "Clipboard"),
@@ -132,7 +134,7 @@ impl SettingsDialog {
                 vec![settings_row(
                     t_or("settings.dropZone.clipboard.watch.title", "Watch clipboard"),
                     "Add media you copy, such as files or images from a browser, to the drop zone in the menu bar.",
-                    false,
+                    RowKind::Standard,
                     tokens,
                     Switch::new("set-dz-clip")
                         .checked(st.drop_watch_clipboard && st.show_menu_bar_icon)
@@ -173,7 +175,7 @@ impl SettingsDialog {
                 "settings.dropZone.watchedFolders.add.description",
                 "New media added to these folders, such as screen recordings or downloads, is compressed automatically.",
             ),
-            false,
+            RowKind::Standard,
             tokens,
             Button::new("set-add-watch")
                 .size(ButtonSize::Sm)

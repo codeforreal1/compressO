@@ -1290,6 +1290,7 @@
       "rangePlaceholder": "예: 1-5, 8, 12-20",
       "rangeHint": "페이지 번호나 범위를 쉼표로 구분해 입력하세요 (예: 1-5, 8, 12-20). Enter를 눌러 적용합니다.",
       "orderedRangeHint": "페이지 번호나 범위를 쉼표로 구분해 입력하세요 (예: 1-5, 8, 20-12). Enter를 눌러 적용합니다.",
+      "split": "분할",
       "splitPages": "개별 PDF로 분할",
       "splitDisabledByMerge": "PDF 병합이 켜져 있어 이 PDF는 통째로 병합됩니다. 분할은 꺼져 있습니다.",
       "modified": "Page selection modified"

@@ -1309,6 +1309,7 @@
       "rangePlaceholder": "ex. 1-5, 8, 12-20",
       "rangeHint": "Saisissez des numéros ou plages de pages séparés par des virgules (ex. 1-5, 8, 12-20). Appuyez sur Entrée pour appliquer.",
       "orderedRangeHint": "Saisissez des numéros ou plages de pages séparés par des virgules (ex. 1-5, 8, 20-12). Appuyez sur Entrée pour appliquer.",
+      "split": "Diviser",
       "splitPages": "Diviser en PDF séparés",
       "splitDisabledByMerge": "La fusion des PDF est activée : ce PDF est fusionné en entier. La division est désactivée.",
       "modified": "Page selection modified"

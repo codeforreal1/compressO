@@ -248,7 +248,7 @@ impl SettingsDialog {
                 &[("version", CURRENT_VERSION)],
             ),
             update_desc,
-            false,
+            RowKind::Standard,
             tokens,
             update_btn,
         )];
@@ -326,7 +326,7 @@ impl SettingsDialog {
                     "settings.about.changelog.description",
                     "What's new in every version of CompressO?",
                 ),
-                false,
+                RowKind::Standard,
                 tokens,
                 Button::new("set-about-changelog")
                     .font_weight(FontWeight::NORMAL)
@@ -350,7 +350,7 @@ impl SettingsDialog {
                     "settings.about.website.description",
                     "Downloads, features and documentation.",
                 ),
-                false,
+                RowKind::Standard,
                 tokens,
                 div().text_size(px(13.0)).child(
                     SettingLink::new("set-about-web", "compresso.codeforreal.com").on_click(
@@ -365,7 +365,7 @@ impl SettingsDialog {
             settings_row(
                 t_or("settings.about.openSource.title", "Free and open-source"),
                 t_or("settings.about.openSource.license", "Licensed under AGPL-3.0"),
-                false,
+                RowKind::Standard,
                 tokens,
                 div()
                     .flex()
@@ -486,7 +486,7 @@ impl SettingsDialog {
                 "settings.credits.tools.description",
                 "CompressO would not be possible without these incredible open-source tools and libraries.",
             ),
-            false,
+            RowKind::Standard,
             tokens,
             div(),
         )];
@@ -516,7 +516,7 @@ impl SettingsDialog {
                         }
                     }),
             );
-            rows.push(settings_row(name, desc, false, tokens, links));
+            rows.push(settings_row(name, desc, RowKind::Standard, tokens, links));
         }
 
         rows.push(settings_row(
@@ -525,7 +525,7 @@ impl SettingsDialog {
                 "settings.credits.notices.description",
                 "Complete third-party notices and licenses.",
             ),
-            false,
+            RowKind::Standard,
             tokens,
             div().text_size(px(13.0)).child(
                 SettingLink::new("cred-notices", "View").on_click(|_w, cx| {

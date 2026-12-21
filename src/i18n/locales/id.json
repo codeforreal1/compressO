@@ -1290,6 +1290,7 @@
       "rangePlaceholder": "mis. 1-5, 8, 12-20",
       "rangeHint": "Masukkan nomor atau rentang halaman yang dipisahkan koma (mis. 1-5, 8, 12-20). Tekan Enter untuk menerapkan.",
       "orderedRangeHint": "Masukkan nomor atau rentang halaman yang dipisahkan koma (mis. 1-5, 8, 20-12). Tekan Enter untuk menerapkan.",
+      "split": "Pisahkan",
       "splitPages": "Pisahkan ke PDF Terpisah",
       "splitDisabledByMerge": "Gabungkan PDF aktif, jadi PDF ini digabung utuh. Pemisahan dinonaktifkan.",
       "modified": "Page selection modified"

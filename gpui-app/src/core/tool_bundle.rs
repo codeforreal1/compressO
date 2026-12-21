@@ -282,14 +282,28 @@ fn run_extraction(resources: &Path) -> Result<PathBuf, String> {
                 let log_path = staging.join("lrzip.log");
                 let helper = if cfg!(windows) { "lrzip.exe" } else { "lrzip" };
                 let mut cmd = Command::new(resources.join("bootstrap").join(helper));
-                cmd.env("LRZIP", "NOCONFIG")
-                    .env("TMPDIR", &staging)
+                cmd.env("LRZIP", "NOCONFIG");
+                #[cfg(windows)]
+                {
+                    // As in Tauri, give MinGW LRZIP only relative ASCII names,
+                    // including when the Windows profile path contains Unicode.
+                    use std::os::windows::process::CommandExt;
+                    fs::copy(&archive, staging.join("tools.tar.lrz")).map_err(|e| e.to_string())?;
+                    cmd.creation_flags(0x08000000) // CREATE_NO_WINDOW
+                        .current_dir(&staging)
+                        .env("TMPDIR", ".")
+                        .env("TMP", ".")
+                        .env("TEMP", ".")
+                        .args(["-d", "-q", "-p", "1", "-o", "tools.tar", "tools.tar.lrz"]);
+                }
+                #[cfg(not(windows))]
+                cmd.env("TMPDIR", &staging)
                     .env("TMP", &staging)
                     .env("TEMP", &staging)
                     .args(["-d", "-q", "-p", "1", "-o"])
                     .arg(&tar_path)
-                    .arg(&archive)
-                    .stdin(Stdio::null())
+                    .arg(&archive);
+                cmd.stdin(Stdio::null())
                     .stdout(Stdio::null())
                     .stderr(File::create(&log_path).map_err(|e| e.to_string())?);
                 let child = Arc::new(
@@ -311,6 +325,8 @@ fn run_extraction(resources: &Path) -> Result<PathBuf, String> {
                         fs::read_to_string(&log_path).unwrap_or_else(|_| status.to_string())
                     ));
                 }
+                #[cfg(windows)]
+                let _ = fs::remove_file(staging.join("tools.tar.lrz"));
                 let _ = fs::remove_file(log_path);
                 if regular_file(&tar_path)?.len() != manifest.tar_size {
                     return Err("Unexpected decompressed archive size".into());
@@ -525,7 +541,7 @@ pub fn resolve_tool_path(tool: &str) -> Result<PathBuf, String> {
     let mapped = map_tool(tool)?;
     if let Ok(inner) = state_lock().lock() {
         if let Some(ref dir) = inner.directory {
-            let candidate = dir.join(mapped.bin_stem());
+            let candidate = dir.join(format!("{}{}", mapped.bin_stem(), std::env::consts::EXE_SUFFIX));
             if candidate.is_file() {
                 return Ok(candidate);
             }

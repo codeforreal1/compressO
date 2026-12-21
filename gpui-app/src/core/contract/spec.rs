@@ -821,7 +821,7 @@ pub fn get_contract_json_schema(media_type: &str, one_shot: bool) -> Value {
                         "modify": {
                             "type": "object",
                             "additionalProperties": false,
-                            "description": "Presets can split every document. Page numbers and rotations are one-shot only.",
+                            "description": "Presets can split PDF outputs. Page numbers and rotations are one-shot only.",
                             "properties": {
                                 "pages": {
                                     "x-compresso-scope": "oneShot",

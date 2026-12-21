@@ -2,7 +2,7 @@
 //!
 //! Uses CompressO's `tray.png` template icon in the macOS menu bar (`NSStatusItem`
 //! via `swift-library/tray_status_item.swift`) and opens a frosted-glass GPUI `PopUp`
-//! window (real macOS `NSVisualEffectView` `.popover` material + fixed 30% tint,
+//! window (native blur and system-themed tint,
 //! always following the OS Light/Dark appearance) anchored directly beneath the icon.
 //!
 //! Feature & UI parity with Tauri's `TrayWindow` (`src/routes/webviews/tray/index.tsx`)
@@ -40,8 +40,10 @@ use crate::ui::{
     InfoTooltip, Progress, ProgressColor, ProgressSize, Switch, Tooltip, TooltipPlacement,
 };
 
-pub const TRAY_POPOVER_W: f32 = 336.0;
-pub const TRAY_POPOVER_H_EMPTY: f32 = 268.0;
+pub const TRAY_POPOVER_W: f32 = 304.0;
+// Match the native Windows popup corners and the custom macOS frame.
+const TRAY_CORNER_RADIUS: f32 = if cfg!(windows) { 8.0 } else { 14.0 };
+pub const TRAY_POPOVER_H_EMPTY: f32 = 352.0;
 pub const TRAY_POPOVER_H_MAX: f32 = 388.0;
 
 #[cfg(target_os = "macos")]
@@ -437,25 +439,36 @@ fn handle_tray_activated(
     let initial_h =
         compute_popover_height(queue_len, staged_len, drop_queue::is_auto_compress_enabled());
 
-    // Compute screen bounds to clamp the popover horizontally below the icon.
+    // Use the Windows work area so clicks inside the taskbar cannot overlap it.
     let (ix, iy, iw, ih) = icon_rect;
-    let screen_w = cx
+    let display = cx
         .displays()
         .into_iter()
         .find(|d| {
             let b = d.bounds();
-            let ox = f32::from(b.origin.x);
-            let w = f32::from(b.size.width);
-            ix >= ox && ix <= ox + w
+            b.contains(&point(px(ix), px(iy)))
         })
-        .map(|d| (f32::from(d.bounds().origin.x), f32::from(d.bounds().size.width)))
+        .or_else(|| cx.primary_display());
+    let area = display.map(|d| if cfg!(windows) { d.visible_bounds() } else { d.bounds() });
+    let screen_w = area
+        .map(|b| (f32::from(b.origin.x), f32::from(b.size.width)))
         .unwrap_or((0.0, 1440.0));
 
     let min_x = screen_w.0 + 8.0;
     let max_x = (screen_w.0 + screen_w.1 - TRAY_POPOVER_W - 8.0).max(min_x);
     let pop_x = (ix + iw * 0.5 - TRAY_POPOVER_W * 0.5).clamp(min_x, max_x);
-    let pop_y = if cfg!(windows) && iy > initial_h + 12.0 {
-        iy - initial_h - 12.0
+    let pop_y = if cfg!(windows) {
+        // The native popup frame already adds about 4 px of clearance.
+        const GAP: f32 = 4.0;
+        let (top, bottom) = area
+            .map(|b| (f32::from(b.top()), f32::from(b.bottom())))
+            .unwrap_or((0.0, iy));
+        let above = iy.min(bottom) - initial_h - GAP;
+        if above >= top {
+            above
+        } else {
+            iy.max(top) + GAP
+        }
     } else {
         (iy + ih + 6.0).max(26.0)
     };
@@ -472,7 +485,12 @@ fn handle_tray_activated(
         is_movable: false,
         is_resizable: false,
         is_minimizable: false,
-        window_background: WindowBackgroundAppearance::Transparent,
+        // macOS installs its own NSVisualEffectView in TrayPopoverView::new.
+        window_background: if cfg!(windows) {
+            WindowBackgroundAppearance::Blurred
+        } else {
+            WindowBackgroundAppearance::Transparent
+        },
         ..Default::default()
     };
 
@@ -483,6 +501,9 @@ fn handle_tray_activated(
     // popover is never painted over by the main window's `theme.colors.background`
     // and stays 100% independent of the main window's Tinted Window setting.
     cx.open_window(options, move |window, cx| {
+        // Windows displays acrylic as a solid fill until the popup has focus.
+        #[cfg(windows)]
+        window.activate_window();
         let win_handle = window.window_handle();
         if let Ok(mut g) = pop_slot.lock() {
             *g = Some(win_handle);
@@ -1037,16 +1058,16 @@ impl TrayPopoverView {
             .relative()
             .flex_1()
             .w_full()
-            .rounded(px(14.0))
+            .rounded(px(TRAY_CORNER_RADIUS))
             .bg(drop_bg)
             .flex()
             .flex_col()
             .items_center()
             .justify_center()
-            .gap(px(6.0))
-            .px(px(14.0))
+            .gap(px(8.0))
+            .px(px(12.0))
             .child(
-                DashedBorder::new(14.0)
+                DashedBorder::new(TRAY_CORNER_RADIUS)
                     .active(self.is_dragging)
                     .dark(system_dark),
             )
@@ -1082,11 +1103,11 @@ impl TrayPopoverView {
             // Inline Settings -> Drop Zone switches (matching Tauri 1:1)
             .child(
                 div()
-                    .mt(px(6.0))
+                    .mt(px(12.0))
                     .flex()
                     .flex_col()
                     .items_start()
-                    .gap(px(5.0))
+                    .gap(px(8.0))
                     .child(
                         div()
                             .flex()
@@ -1223,12 +1244,12 @@ impl TrayPopoverView {
             .flex_1()
             .min_h(px(0.0))
             .w_full()
-            .rounded(px(14.0))
+            .rounded(px(TRAY_CORNER_RADIUS))
             .bg(drop_bg)
             .flex()
             .flex_col()
             .child(
-                DashedBorder::new(14.0)
+                DashedBorder::new(TRAY_CORNER_RADIUS)
                     .active(self.is_dragging)
                     .dark(system_dark),
             )
@@ -1341,11 +1362,11 @@ impl TrayPopoverView {
                     .text_color(muted)
                     .child(text)
             };
-            // Keep long folder names on the title line so the status gets the full width.
-            if item.cli_job.is_none() {
-                if let Some(folder) = &item.watch_folder_name {
-                    title_row = title_row.child(source_badge(folder.clone()));
-                }
+            // Reserve the full second line for sizes and compression progress.
+            if item.cli_job.is_some() {
+                title_row = title_row.child(source_badge(t_or("queue.commandLine", "CLI").to_string()));
+            } else if let Some(folder) = &item.watch_folder_name {
+                title_row = title_row.child(source_badge(folder.clone()));
             }
 
             if item.clip_count > 1 {
@@ -1685,9 +1706,6 @@ impl TrayPopoverView {
                             .child(title_row)
                             .child(subtitle),
                     )
-                    .when(item.cli_job.is_some(), |row| {
-                        row.child(source_badge(t_or("queue.commandLine", "CLI").to_string()))
-                    })
                     .child(actions),
             );
         }
@@ -1698,12 +1716,12 @@ impl TrayPopoverView {
             .flex_1()
             .min_h(px(0.0))
             .w_full()
-            .rounded(px(14.0))
+            .rounded(px(TRAY_CORNER_RADIUS))
             .bg(drop_bg)
             .flex()
             .flex_col()
             .child(
-                DashedBorder::new(14.0)
+                DashedBorder::new(TRAY_CORNER_RADIUS)
                     .active(self.is_dragging)
                     .dark(system_dark),
             )
@@ -2154,10 +2172,8 @@ impl Render for TrayPopoverView {
         let primary = tokens.primary();
         let danger = tokens.danger();
         let success = tokens.success();
-        // Fixed 30% frosted tint over native macOS `.popover` vibrancy — completely
-        // independent of the main window's Tinted Window setting.
-        // Windows has no native vibrancy layer behind the popover.
-        let alpha = if cfg!(windows) { 0.96 } else { 0.30 };
+        // Keep text legible over the native blur, independent of main-window preferences.
+        let alpha = if cfg!(windows) { 0.45 } else { 0.22 };
         let root_tint = if system_dark {
             rgba(ZINC_900.0, ZINC_900.1, ZINC_900.2, alpha)
         } else {
@@ -2428,7 +2444,9 @@ impl Render for TrayPopoverView {
             .w_full()
             .h_full()
             .p(px(8.0))
-            .rounded(px(14.0))
+            // Windows clips the native frame. A second, larger radius exposes
+            // the frame through the transparent corners.
+            .when(!cfg!(windows), |d| d.rounded(px(TRAY_CORNER_RADIUS)))
             .bg(root_tint)
             .flex()
             .flex_col()

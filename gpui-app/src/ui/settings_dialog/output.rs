@@ -33,7 +33,7 @@ impl SettingsDialog {
                     "settings.output.clipboard.copyOutput.description",
                     "Copy the compressed media to the clipboard after each compression, so it can be pasted right away.",
                 ),
-                false,
+                RowKind::Standard,
                 tokens,
                 Switch::new("set-out-cp")
                     .checked(st.copy_to_clipboard)
@@ -57,7 +57,7 @@ impl SettingsDialog {
                         "settings.output.clipboard.includeBatch.description",
                         "Also copy the files when several are compressed at once.",
                     ),
-                    true,
+                    RowKind::LastChild,
                     tokens,
                     Switch::new("set-out-cpb")
                         .checked(st.copy_batch_to_clipboard)
@@ -114,7 +114,7 @@ impl SettingsDialog {
                                     "Save automatically next to the original file, in the same folder.",
                                 ),
                             },
-                            false,
+                            RowKind::Standard,
                             tokens,
                             div().w(px(220.0)).child(
                                 Select::new(
@@ -195,7 +195,7 @@ impl SettingsDialog {
                             settings_row(
                                 t_or("settings.output.saving.folder.title", "Folder"),
                                 folder_label,
-                                true,
+                                RowKind::LastChild,
                                 tokens,
                                 Button::new("set-out-choose-folder")
                                     .variant(ButtonVariant::Flat)
@@ -234,7 +234,7 @@ impl SettingsDialog {
                             "settings.output.saving.prefix.description",
                             "Template for saved file names using tokens like {name}, {date}, {time}, or {preset}. Leave empty to keep the original names.",
                         ),
-                        false,
+                        RowKind::Standard,
                         tokens,
                         div()
                             .w(px(240.0))
@@ -314,7 +314,7 @@ impl SettingsDialog {
                             "settings.output.saving.preserveFolders.description",
                             "Keep the original folder structure when saving.",
                         ),
-                        false,
+                        RowKind::Standard,
                         tokens,
                         Switch::new("set-out-pf")
                             .checked(st.preserve_folders)
@@ -332,7 +332,7 @@ impl SettingsDialog {
                             "settings.output.saving.skipLarger.description",
                             "Do not save the compressed media when it is larger than the original.",
                         ),
-                        false,
+                        RowKind::Standard,
                         tokens,
                         Switch::new("set-out-sl")
                             .checked(st.skip_larger)
@@ -350,7 +350,7 @@ impl SettingsDialog {
                             "settings.output.saving.replaceOriginal.description",
                             "When a compressed file is saved with the same name in the same folder as its original, the original is moved to the Trash and only the compressed file is kept.",
                         ),
-                        false,
+                        RowKind::Standard,
                         tokens,
                         Switch::new("set-out-ro")
                             .checked(st.replace_original)
@@ -368,7 +368,7 @@ impl SettingsDialog {
                             "settings.output.saving.allowLargeImages.description",
                             "Skip the high-memory confirmation when compressing images over 200 megapixels.",
                         ),
-                        false,
+                        RowKind::Standard,
                         tokens,
                         Switch::new("set-out-ali")
                             .checked(st.allow_large_images)
@@ -398,7 +398,7 @@ impl SettingsDialog {
                         "settings.output.storage.clearCache.description",
                         "Free up space by deleting temporary files. Your saved files are not affected.",
                     ),
-                    false,
+                    RowKind::Standard,
                     tokens,
                     Button::new("set-out-clear")
                         .size(ButtonSize::Sm)

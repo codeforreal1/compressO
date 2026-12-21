@@ -2421,14 +2421,10 @@ fn validate_document_settings(
     if merge && modify.as_object().is_some_and(|m| !m.is_empty()) {
         add_error(errors, "/settings/merge", "invalidValue", "Merge cannot be combined with page changes or splitting.", None);
     }
-    let format = if split || merge {
-        if !format.is_null() && format != "pdf" {
-            add_error(errors, "/settings/format", "invalidValue", "Splitting and merging require PDF output.", None);
-        }
-        json!("pdf")
-    } else {
-        format
-    };
+    // A null format means same as input. Resolve it only once the source is known.
+    if (split || merge) && !format.is_null() && format != "pdf" {
+        add_error(errors, "/settings/format", "invalidValue", "Splitting and merging require PDF output.", None);
+    }
     if split && compression["mode"] == "targetSize" {
         add_error(errors, "/settings/compression/mode", "invalidValue", "Split PDFs require quality or lossless compression.", None);
     }

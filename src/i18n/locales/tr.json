@@ -1290,6 +1290,7 @@
       "rangePlaceholder": "örn. 1-5, 8, 12-20",
       "rangeHint": "Virgülle ayrılmış sayfa numaraları veya aralıkları girin (örn. 1-5, 8, 12-20). Uygulamak için Enter tuşuna basın.",
       "orderedRangeHint": "Virgülle ayrılmış sayfa numaraları veya aralıkları girin (örn. 1-5, 8, 20-12). Uygulamak için Enter tuşuna basın.",
+      "split": "Böl",
       "splitPages": "Ayrı PDF’lere Böl",
       "splitDisabledByMerge": "PDF’leri Birleştir açık, bu yüzden bu PDF bir bütün olarak birleştirilir. Bölme kapalı.",
       "modified": "Page selection modified"

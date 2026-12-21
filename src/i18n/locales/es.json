@@ -1309,6 +1309,7 @@
       "rangePlaceholder": "p. ej. 1-5, 8, 12-20",
       "rangeHint": "Introduce números o rangos de páginas separados por comas (p. ej. 1-5, 8, 12-20). Pulsa Enter para aplicar.",
       "orderedRangeHint": "Introduce números o rangos de páginas separados por comas (p. ej. 1-5, 8, 20-12). Pulsa Enter para aplicar.",
+      "split": "Dividir",
       "splitPages": "Dividir en PDFs separados",
       "splitDisabledByMerge": "Combinar PDFs está activado, así que este PDF se combina entero. La división está desactivada.",
       "modified": "Page selection modified"

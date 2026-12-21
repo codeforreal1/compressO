@@ -241,45 +241,43 @@ mod macos {
 #[cfg(target_os = "windows")]
 mod windows_impl {
     use super::{exe_path, LoginItemStatus, OPENED_AT_LOGIN_ARG};
-    use std::process::Command;
+    use std::io::ErrorKind;
+    use winreg::{enums::HKEY_CURRENT_USER, enums::KEY_SET_VALUE, RegKey};
 
-    const KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+    const KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
     const VALUE_NAME: &str = "CompressO";
 
     pub(super) fn status() -> LoginItemStatus {
-        let ok = Command::new("reg")
-            .args(["query", KEY, "/v", VALUE_NAME])
-            .output()
-            .map(|o| o.status.success())
-            .unwrap_or(false);
+        // Settings reads this at startup and on every open. Spawning reg.exe
+        // here can block the Windows UI thread for several seconds.
+        let enabled = RegKey::predef(HKEY_CURRENT_USER)
+            .open_subkey(KEY)
+            .and_then(|key| key.get_raw_value(VALUE_NAME))
+            .is_ok();
         LoginItemStatus {
-            enabled: ok,
+            enabled,
             needs_approval: false,
         }
     }
 
     pub(super) fn set_enabled(enabled: bool) -> Result<(), String> {
+        let user = RegKey::predef(HKEY_CURRENT_USER);
         if enabled {
             let exe = exe_path()?;
             let data = format!("\"{}\" {}", exe.display(), OPENED_AT_LOGIN_ARG);
-            let out = Command::new("reg")
-                .args([
-                    "add", KEY, "/v", VALUE_NAME, "/t", "REG_SZ", "/d", &data, "/f",
-                ])
-                .output()
-                .map_err(|e| format!("Could not register open at login: {e}"))?;
-            if !out.status.success() {
-                return Err(format!(
-                    "Could not register open at login (reg add failed with {})",
-                    out.status
-                ));
-            }
+            user.create_subkey_with_flags(KEY, KEY_SET_VALUE)
+                .and_then(|(key, _)| key.set_value(VALUE_NAME, &data))
+                .map_err(|e| format!("Could not register open at login: {e}"))
         } else {
-            let _ = Command::new("reg")
-                .args(["delete", KEY, "/v", VALUE_NAME, "/f"])
-                .status();
+            match user
+                .open_subkey_with_flags(KEY, KEY_SET_VALUE)
+                .and_then(|key| key.delete_value(VALUE_NAME))
+            {
+                Ok(()) => Ok(()),
+                Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
+                Err(e) => Err(e.to_string()),
+            }
         }
-        Ok(())
     }
 }
 

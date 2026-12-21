@@ -30,7 +30,7 @@ impl SettingsDialog {
             settings_row(
                 t_or("settings.general.appearance.language.title", "Language"),
                 t_or("settings.general.appearance.language.description", "The language of the app."),
-                false,
+                RowKind::Standard,
                 tokens,
                 div().w(px(200.0)).child(
                     Select::new("set-gen-lang", lang_options)
@@ -52,7 +52,7 @@ impl SettingsDialog {
                     "settings.general.appearance.theme.description",
                     "Follow the system, or always use light or dark.",
                 ),
-                false,
+                RowKind::Standard,
                 tokens,
                 ThemeSwitcher::new("set-gen-theme", st.theme_pref).on_change(move |pref, w, cx| {
                     let next_dark = match pref {
@@ -87,7 +87,7 @@ impl SettingsDialog {
                     "settings.general.appearance.accentColor.description",
                     "Color used for buttons, highlights and progress.",
                 ),
-                false,
+                RowKind::Standard,
                 tokens,
                 ColorPicker::new("set-gen-accent", st.accent_rgb).on_change(move |rgb_v, w, cx| {
                     s_acc.update(cx, |s, cx| {
@@ -111,7 +111,7 @@ impl SettingsDialog {
                         "settings.general.appearance.tintedWindow.description",
                         "Let the desktop show softly through the window background.",
                     ),
-                    false,
+                    RowKind::Standard,
                     tokens,
                     Switch::new("set-gen-tint")
                         .checked(st.tinted_window)
@@ -139,7 +139,7 @@ impl SettingsDialog {
                             "settings.general.appearance.tintOpacity.description",
                             "How much of the desktop shows through. Lower values show more of it.",
                         ),
-                        true,
+                        RowKind::LastChild,
                         tokens,
                         div().w(px(220.0)).child(
                             Slider::new("set-gen-tint-op")
@@ -171,7 +171,7 @@ impl SettingsDialog {
                     "settings.general.startup.openAtLogin.description",
                     "Open CompressO automatically when you log in to your computer.",
                 ),
-                false,
+                RowKind::Standard,
                 tokens,
                 Switch::new("set-gen-login")
                     .checked(st.open_at_login)
@@ -202,7 +202,7 @@ impl SettingsDialog {
                         "settings.general.startup.needsApproval.description",
                         "CompressO is not allowed to open at login. Allow it in System Settings, under General and Login Items.",
                     ),
-                    true,
+                    if st.open_at_login { RowKind::Branch } else { RowKind::LastChild },
                     tokens,
                     Button::new("set-login-items-btn")
                         .size(ButtonSize::Sm)
@@ -231,7 +231,7 @@ impl SettingsDialog {
                     } else {
                         t_or("settings.general.startup.openInTrayOnly.description_macos", "Do not show the main window when opened at login. Media can still be compressed from the menu bar.")
                     },
-                    true,
+                    RowKind::LastChild,
                     tokens,
                     Switch::new("set-gen-login-tray")
                         .checked(st.open_in_menu_bar_only)
@@ -258,7 +258,7 @@ impl SettingsDialog {
                         "settings.general.performance.hardwareAcceleration.description",
                         "Compress videos faster with hardware acceleration (Files can be slightly larger)",
                     ),
-                    false,
+                    RowKind::Standard,
                     tokens,
                     Switch::new("set-gen-hw")
                         .checked(st.hardware_acceleration)
@@ -282,7 +282,7 @@ impl SettingsDialog {
                             "settings.general.performance.retryTargetSizeOnCpu.description",
                             "Applies only to Target Size. When a video misses its target size, it is compressed again without hardware acceleration, which is slower but closer to the size.",
                         ),
-                        true,
+                        RowKind::LastChild,
                         tokens,
                         Switch::new("set-gen-retry-cpu")
                             .checked(st.retry_target_size_on_cpu)
@@ -302,7 +302,7 @@ impl SettingsDialog {
                     "settings.general.performance.cpuThreadLimit.description",
                     "Limits how many CPU cores FFmpeg uses when encoding on the CPU. All cores are used by default.",
                 ),
-                false,
+                RowKind::Standard,
                 tokens,
                 div().w(px(220.0)).child({
                     let cur_cores = st.cpu_thread_limit.clamp(1.0, max_cores).round() as usize;
@@ -342,7 +342,7 @@ impl SettingsDialog {
                     "settings.general.sleep.preventSleep.description",
                     "Keep the computer awake until the compression is done. The screen can still turn off. Closing the lid still puts it to sleep.",
                 ),
-                false,
+                RowKind::Standard,
                 tokens,
                 Switch::new("set-gen-sleep")
                     .checked(st.prevent_sleep)
@@ -363,7 +363,7 @@ impl SettingsDialog {
                         "settings.general.sleep.keepScreenOn.description",
                         "Also keep the screen from turning off while compressing.",
                     ),
-                    true,
+                    RowKind::LastChild,
                     tokens,
                     Switch::new("set-gen-screen")
                         .checked(st.keep_screen_on)
@@ -406,7 +406,7 @@ impl SettingsDialog {
                     } else {
                         t_or("settings.general.tray.showIcon.description_macos", "Show the CompressO icon, the compression progress and the drop zone in the menu bar.")
                     },
-                    false,
+                    RowKind::Standard,
                     tokens,
                     Switch::new("set-gen-tray")
                         .checked(st.show_menu_bar_icon)
@@ -449,7 +449,7 @@ impl SettingsDialog {
                             "settings.general.sound.audioWaveforms.description",
                             "Show animated audio previews and waveforms on audio and video timelines.",
                         ),
-                        false,
+                        RowKind::Standard,
                         tokens,
                         Switch::new("set-gen-wave")
                             .checked(st.audio_waveforms)
@@ -467,7 +467,7 @@ impl SettingsDialog {
                             "settings.general.sound.completionSound.description",
                             "Play a sound when a compression completes.",
                         ),
-                        false,
+                        RowKind::Standard,
                         tokens,
                         Switch::new("set-gen-sound")
                             .checked(st.completion_sound)
@@ -494,7 +494,7 @@ impl SettingsDialog {
                         "settings.general.troubleshooting.logFiles.description",
                         "A record of what the app did, which helps find the cause of a problem. Include them when reporting one. They contain the names of the files you compressed.",
                     ),
-                    false,
+                    RowKind::Standard,
                     tokens,
                     Button::new("set-gen-logs")
                         .size(ButtonSize::Sm)

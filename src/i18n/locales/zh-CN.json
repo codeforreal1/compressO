@@ -1290,6 +1290,7 @@
       "rangePlaceholder": "例如 1-5, 8, 12-20",
       "rangeHint": "输入以逗号分隔的页码或范围（例如 1-5, 8, 12-20）。按 Enter 应用。",
       "orderedRangeHint": "输入以逗号分隔的页码或范围（例如 1-5, 8, 20-12）。按 Enter 应用。",
+      "split": "拆分",
       "splitPages": "拆分为单独的 PDF",
       "splitDisabledByMerge": "已开启合并 PDF，因此此 PDF 将整体合并。拆分已关闭。",
       "modified": "Page selection modified"

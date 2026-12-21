@@ -88,10 +88,10 @@ fn document_reveal(
             spring_to(SPRING_GENTLE, if open { 1.0 } else { 0.0 }),
             move |el, value| {
                 let t = value.clamp(0.0, 1.0);
-                let el = el.mt(px(10.0 * t)).opacity(t);
+                let el = el.opacity(t);
                 if t == 0.0 {
                     el.h(px(0.0)).invisible()
-                } else if t == 1.0 || height.get() == 0.0 {
+                } else if t == 1.0 {
                     el
                 } else {
                     el.h(px(height.get() * t))
@@ -99,6 +99,25 @@ fn document_reveal(
             },
         )
         .into_any_element()
+}
+
+// Keep the separator and all vertical spacing inside the animated height.
+fn document_option(
+    id: &'static str,
+    visible: bool,
+    control: impl IntoElement,
+    window: &mut Window,
+    cx: &mut Context<CompressoApp>,
+) -> AnyElement {
+    let row = div()
+        .w_full()
+        .pt(px(10.0))
+        .flex()
+        .flex_col()
+        .gap(px(10.0))
+        .child(Divider::horizontal())
+        .child(control);
+    document_reveal(id, visible, row, window, cx)
 }
 
 pub(super) fn available_document_destination(path: PathBuf) -> PathBuf {
@@ -3108,7 +3127,7 @@ impl CompressoApp {
                             .child(t_or("quality.lossless", "Lossless Compression")),
                     ),
             )
-            .child(document_reveal("doc-quality", !cfg.lossless, slider, window, cx));
+            .child(document_reveal("doc-quality", !cfg.lossless, div().pt(px(10.0)).child(slider), window, cx));
 
         let is_in_mb = self.document_target_in_mb;
         let unit_scale = if is_in_mb { 1000.0 } else { 1.0 };
@@ -3139,7 +3158,51 @@ impl CompressoApp {
                 }),
         );
 
-        let mut card = div()
+        let mode_idx = usize::from(!force_quality_only && cfg.is_target_size_mode());
+        let mode_switch = div().w_full().pb(px(12.0)).flex().justify_center().child(
+            GlidingToggle::new(
+                "doc-mode-toggle",
+                vec![
+                    GlidingToggleOption::text(
+                        "quality",
+                        t_or("targetSize.modes.quality", "Quality"),
+                    ),
+                    GlidingToggleOption::text(
+                        "targetSize",
+                        t_or("targetSize.modes.size", "Target Size"),
+                    ),
+                ],
+            )
+            .value(cfg.mode.clone())
+            .disabled(disabled || force_quality_only)
+            .on_change(move |v, _w, cx| {
+                a_mode.update(cx, |this, cx| {
+                    this.document_config.mode = v.to_string();
+                    if v.as_ref() == "targetSize" {
+                        this.document_config.lossless = false;
+                        if let Some(m) = this.active_single_media().filter(|_| {
+                            this.media.len() == 1
+                                || this.batch.selected_media_index.is_some()
+                        }) {
+                            let target = estimate_default_target_size_kb(
+                                Some(m.size_bytes),
+                                m.document_info.as_ref().map(|i| i.image_count),
+                            );
+                            if (this.document_config.target_size_kb
+                                - DEFAULT_TARGET_SIZE_KB)
+                                .abs()
+                                < 0.01
+                            {
+                                this.document_config.target_size_kb = target;
+                            }
+                        }
+                    }
+                    this.after_document_config_change(cx);
+                    cx.notify();
+                });
+            }),
+        );
+        let card = div()
             .w_full()
             .p(px(12.0))
             .rounded(px(12.0))
@@ -3147,62 +3210,12 @@ impl CompressoApp {
             .border_color(border)
             .flex()
             .flex_col()
-            .gap(px(12.0));
-        if !force_quality_only {
-            let mode_idx = if cfg.is_target_size_mode() { 1 } else { 0 };
-            card = card.child(
-                div().w_full().flex().justify_center().child(
-                    GlidingToggle::new(
-                        "doc-mode-toggle",
-                        vec![
-                            GlidingToggleOption::text(
-                                "quality",
-                                t_or("targetSize.modes.quality", "Quality"),
-                            ),
-                            GlidingToggleOption::text(
-                                "targetSize",
-                                t_or("targetSize.modes.size", "Target Size"),
-                            ),
-                        ],
-                    )
-                    .value(cfg.mode.clone())
-                    .disabled(disabled)
-                    .on_change(move |v, _w, cx| {
-                        a_mode.update(cx, |this, cx| {
-                            this.document_config.mode = v.to_string();
-                            if v.as_ref() == "targetSize" {
-                                this.document_config.lossless = false;
-                                if let Some(m) = this.active_single_media().filter(|_| {
-                                    this.media.len() == 1
-                                        || this.batch.selected_media_index.is_some()
-                                }) {
-                                    let target = estimate_default_target_size_kb(
-                                        Some(m.size_bytes),
-                                        m.document_info.as_ref().map(|i| i.image_count),
-                                    );
-                                    if (this.document_config.target_size_kb
-                                        - DEFAULT_TARGET_SIZE_KB)
-                                        .abs()
-                                        < 0.01
-                                    {
-                                        this.document_config.target_size_kb = target;
-                                    }
-                                }
-                            }
-                            this.after_document_config_change(cx);
-                            cx.notify();
-                        });
-                    }),
-                ),
-            );
-            card = card.child(crate::ui::SlidingPanels::new(
+            .child(document_reveal("doc-mode", !force_quality_only, mode_switch, window, cx))
+            .child(crate::ui::SlidingPanels::new(
                 "doc-mode-panels",
                 mode_idx,
                 vec![quality_panel.into_any_element(), target_panel.into_any_element()],
             ));
-        } else {
-            card = card.child(quality_panel);
-        }
         card.into_any_element()
     }
 
@@ -3297,7 +3310,8 @@ impl CompressoApp {
 
         // Grayscale.
         let a_gray = app.clone();
-        col = col.child(Divider::horizontal()).child(
+        col = col.child(Divider::horizontal());
+        let mut options = div().w_full().flex().flex_col().child(
             div()
                 .w_full()
                 .flex()
@@ -3328,56 +3342,52 @@ impl CompressoApp {
                 ),
         );
 
-        // Splitting all pages is reusable, even before an Office preview has loaded.
-        if !image_out {
+        // Same as input can resolve differently for each document in a batch.
+        let allow_split = cfg.is_pdf_output(source_ext) && (!is_batch_ctx
+            || self.media.iter().filter(|m| m.kind == MediaKind::Document).all(|m| {
+                cfg.is_pdf_output(&m.extension) && self.batch.items.get(&m.id)
+                    .is_some_and(|item| item.document_config.is_pdf_output(&m.extension))
+            }));
+        {
             let a_split = app.clone();
+            let source = media.extension.clone();
             let merging = !is_batch_ctx && self.media.len() > 1
                 && self.batch.common_document_config.merge_pdfs;
-            col = col.child(
-                div()
-                    .w_full()
-                    .flex()
-                    .items_center()
-                    .gap(px(10.0))
-                    .child(
-                        Switch::new("doc-split-pages")
-                            .checked(cfg.split_pages)
-                            .disabled(inputs_disabled || merging)
-                            .on_change(move |v, _w, cx| {
-                                a_split.update(cx, |this, cx| {
-                                    let cfg = &mut this.document_config;
-                                    cfg.split_pages = v;
-                                    if v {
-                                        cfg.convert_to_extension = "pdf".into();
-                                        cfg.merge_pdfs = false;
-                                        cfg.mode = "quality".into();
-                                    }
-                                    this.after_document_config_change(cx);
-                                    cx.notify();
-                                });
-                            }),
-                    )
-                    .child(div().text_size(px(13.0)).text_color(fg).child(t_or(
-                        "documentSettings.pageSelection.splitPages",
-                        "Split Into Separate PDFs",
+            let split = div()
+                .w_full()
+                .flex()
+                .items_center()
+                .gap(px(10.0))
+                .child(
+                    Switch::new("doc-split-pages")
+                        .checked(cfg.split_pages)
+                        .disabled(inputs_disabled || merging || !allow_split)
+                        .on_change(move |v, _w, cx| {
+                            a_split.update(cx, |this, cx| {
+                                this.document_config.set_split(v, &source);
+                                this.after_document_config_change(cx);
+                                cx.notify();
+                            });
+                        }),
+                )
+                .child(div().text_size(px(13.0)).text_color(fg).child(t_or(
+                    "documentSettings.pageSelection.split",
+                    "Split",
+                )))
+                .when(merging, |d| {
+                    d.child(InfoTooltip::new("doc-split-merge-info").content(t_or(
+                        "documentSettings.pageSelection.splitDisabledByMerge",
+                        "Disabled because Merge PDFs is enabled.",
                     )))
-                    .when(merging, |d| {
-                        d.child(InfoTooltip::new("doc-split-merge-info").content(t_or(
-                            "documentSettings.pageSelection.splitDisabledByMerge",
-                            "Disabled because Merge PDFs is enabled.",
-                        )))
-                    }),
-            );
+                });
+            options = options.child(document_option("doc-split-row", allow_split, split, window, cx));
         }
 
         // Office page numbers are meaningful only once layout has finished.
         let office = crate::core::ooxml::is_ooxml_extension(source_ext);
         let ready = !office || self.document_viewer.as_ref().is_some_and(|v| v.read(cx).is_loaded());
-        if !is_batch_ctx && ready && cfg.supports_page_edits(source_ext)
-            && (page_count > 1 || (office && page_count == 1))
-        {
-            col = col.child(Divider::horizontal());
-            col = col.child(self.render_document_page_selection(
+        if !is_batch_ctx && (office || page_count > 1) {
+            let pages = self.render_document_page_selection(
                 cfg,
                 media,
                 page_count,
@@ -3385,49 +3395,58 @@ impl CompressoApp {
                 app.clone(),
                 window,
                 cx,
+            );
+            options = options.child(document_option(
+                "doc-modify-row",
+                cfg.is_pdf_output(source_ext) && ready && page_count > 0,
+                pages,
+                window,
+                cx,
             ));
         }
 
         // Merge only when every document produces a PDF.
-        if is_batch_ctx && self.batch_outputs_are_pdfs() && !image_out {
+        if is_batch_ctx {
             let a_merge = app.clone();
-            col = col.child(
-                div()
-                    .w_full()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(10.0))
-                    .child(
-                        Switch::new("doc-merge-pdfs")
-                            .checked(cfg.merge_pdfs)
-                            .disabled(inputs_disabled)
-                            .on_change(move |v, _w, cx| {
-                                a_merge.update(cx, |this, cx| {
-                                    this.document_config.merge_pdfs = v;
-                                    if v {
-                                        this.document_config.split_pages = false;
-                                    }
-                                    for m in &this.media {
-                                        if let Some(item) = this.batch.items.get_mut(&m.id) {
-                                            if v {
-                                                item.document_config.split_pages = false;
-                                            }
+            let merge = div()
+                .w_full()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(10.0))
+                .child(
+                    Switch::new("doc-merge-pdfs")
+                        .checked(cfg.merge_pdfs)
+                        .disabled(inputs_disabled)
+                        .on_change(move |v, _w, cx| {
+                            a_merge.update(cx, |this, cx| {
+                                this.document_config.merge_pdfs = v;
+                                if v {
+                                    this.document_config.split_pages = false;
+                                }
+                                for m in &this.media {
+                                    if let Some(item) = this.batch.items.get_mut(&m.id) {
+                                        if v {
+                                            item.document_config.split_pages = false;
                                         }
                                     }
-                                    this.after_document_config_change(cx);
-                                    cx.notify();
-                                });
-                            }),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(13.0))
-                            .text_color(fg)
-                            .child(t_or("documentSettings.mergePdfs.label", "Merge PDFs")),
-                    ),
-            );
+                                }
+                                this.after_document_config_change(cx);
+                                cx.notify();
+                            });
+                        }),
+                )
+                .child(
+                    div()
+                        .text_size(px(13.0))
+                        .text_color(fg)
+                        .child(t_or("documentSettings.mergePdfs.label", "Merge PDFs")),
+                );
+            options = options.child(document_option(
+                "doc-merge-row", self.batch_outputs_are_pdfs() && !image_out, merge, window, cx,
+            ));
         }
+        col = col.child(options);
 
         let a_ext = app.clone();
         let mut ext_options = vec![SelectOption::new(
@@ -3462,7 +3481,8 @@ impl CompressoApp {
                                         if let Some(item) = this.batch.items.get_mut(&m.id) {
                                             item.document_config.set_output(v.as_ref(), &m.extension);
                                         }
-                                        if this.document_config.resolved_extension(&m.extension) != "pdf" {
+                                        if !this.document_config.is_pdf_output(&m.extension) {
+                                            this.document_config.split_pages = false;
                                             this.document_config.merge_pdfs = false;
                                         }
                                     }
@@ -3495,6 +3515,7 @@ impl CompressoApp {
         let inputs_disabled = self.is_compressing
             || self.compression_output.is_some()
             || self.is_loading_media;
+        let source = media.extension.clone();
         let a_toggle = app.clone();
         let selected_set = cfg.selected_set(page_count);
         let ordered_selected: Vec<u32> = cfg
@@ -3522,12 +3543,8 @@ impl CompressoApp {
                             .disabled(inputs_disabled)
                             .on_change(move |v, _w, cx| {
                                 a_toggle.update(cx, |this, cx| {
-                                    this.document_config.should_select_pages = v;
+                                    this.document_config.set_modify_pages(v, &source, page_count);
                                     this.document_page_anchor = None;
-                                    if v && this.document_config.selected_pages.is_none() {
-                                        this.document_config.selected_pages =
-                                            Some((1..=page_count).collect());
-                                    }
                                     this.after_document_config_change(cx);
                                     cx.notify();
                                 });
@@ -3539,7 +3556,7 @@ impl CompressoApp {
                             .text_color(fg)
                             .child(t_or(
                                 "documentSettings.pageSelection.label",
-                                "Select Pages",
+                                "Modify Pages",
                             )),
                     ),
             );
@@ -4078,7 +4095,7 @@ impl CompressoApp {
                     ),
             );
 
-        col.child(document_reveal("doc-page-selection", cfg.should_select_pages, card, window, cx))
+        col.child(document_reveal("doc-page-selection", cfg.should_select_pages, div().pt(px(10.0)).child(card), window, cx))
             .into_any_element()
     }
 
@@ -4105,7 +4122,7 @@ impl CompressoApp {
         let a_anno = app.clone();
         let a_book = app.clone();
         let a_strip = app.clone();
-        let mut col = div()
+        let col = div()
             .w_full()
             .flex()
             .flex_col()
@@ -4200,8 +4217,8 @@ impl CompressoApp {
                         ),
                 )
             })
-            .child(Divider::horizontal())
-            .child(
+            .child(Divider::horizontal());
+        let mut metadata = div().w_full().flex().flex_col().child(
                 div()
                     .w_full()
                     .flex()
@@ -4228,7 +4245,8 @@ impl CompressoApp {
                     ),
             );
 
-        if !is_batch_ctx && !cfg.strip_metadata && !image_out && !inputs_disabled {
+        if !is_batch_ctx {
+            let show_fields = !cfg.strip_metadata && !image_out && !inputs_disabled;
             let fields: [(&str, &str, &str, &str, Option<String>); 4] = [
                 (
                     "title",
@@ -4260,7 +4278,7 @@ impl CompressoApp {
                 ),
             ];
             let mut pending: Vec<(&'static str, String)> = Vec::new();
-            let mut meta_col = div().w_full().flex().flex_col().gap(px(8.0)).child(
+            let mut meta_col = div().pt(px(10.0)).w_full().flex().flex_col().gap(px(8.0)).child(
                 div()
                     .flex()
                     .flex_col()
@@ -4320,10 +4338,10 @@ impl CompressoApp {
                 meta_col = meta_col.child(
                     TextInput::new(ElementId::Name(format!("doc-meta-ti-{key}").into()), inp)
                         .label(t_or(label_key, label_fallback))
-                        .disabled(inputs_disabled),
+                        .disabled(!show_fields),
                 );
             }
-            if !pending.is_empty() {
+            if show_fields && !pending.is_empty() {
                 cx.spawn(async move |this, cx| {
                     let _ = this.update(cx, |this, cx| {
                         for (k, v) in pending {
@@ -4346,9 +4364,11 @@ impl CompressoApp {
                 })
                 .detach();
             }
-            col = col.child(meta_col);
+            metadata = metadata.child(document_reveal(
+                "doc-metadata-fields", show_fields, meta_col, window, cx,
+            ));
         }
-        col.into_any_element()
+        col.child(metadata).into_any_element()
     }
 
     fn render_document_info_modal(

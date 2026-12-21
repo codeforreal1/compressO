@@ -7,9 +7,11 @@
 //! badges, hover actions (Show in Finder, Settings, Retry/Compress again, Remove),
 //! and Pause/Resume + Stop/Clear controls.
 
+mod motion;
+
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
@@ -27,14 +29,15 @@ use crate::core::host::AppHandle;
 use crate::core::paths::reveal_in_file_manager;
 use crate::core::probe::probe_media;
 use crate::i18n::{t_fmt, t_or};
-use crate::ui::motion::{anim, FAST_MS, NORMAL_MS};
+use crate::ui::motion::anim;
 use crate::ui::settings_dialog::{SettingsPageId, SettingsState};
-use crate::ui::tokens::{rgba, ThemeTokens, WHITE1, ZINC_100, ZINC_200, ZINC_800, ZINC_900};
+use crate::ui::tokens::{rgba, ThemeTokens, WHITE1, ZINC_100, ZINC_200, ZINC_900};
 use crate::ui::{
     CircularProgress, CircularProgressSize, CompressoIcon, CompressoIconName, ProgressColor,
     Tooltip, TooltipPlacement,
 };
 
+const PANEL_WIDTH: f32 = 376.0;
 const TILE_SIZE: f32 = 112.0;
 const TILE_GAP: f32 = 8.0;
 const COLUMNS: usize = 3;
@@ -102,8 +105,8 @@ pub struct DropZoneIslandView {
     items: Vec<DropQueueItem>,
     is_paused: bool,
     is_expanded: bool,
-    /// Incremented on every expand/collapse toggle to drive the smooth morph animation.
-    morph_gen: u64,
+    motion: motion::IslandMotion,
+    exiting: bool,
     pill_hovered: bool,
     hovered_tile: Option<usize>,
     /// Cached generated thumbnails keyed by source path (`None` = probed, no thumb).
@@ -145,7 +148,8 @@ impl DropZoneIslandView {
             items: Vec::new(),
             is_paused: false,
             is_expanded: false,
-            morph_gen: 0,
+            motion: Default::default(),
+            exiting: false,
             pill_hovered: false,
             hovered_tile: None,
             thumbnails: HashMap::new(),
@@ -157,13 +161,13 @@ impl DropZoneIslandView {
     }
 
     pub fn is_expanded(&self) -> bool {
-        self.is_expanded
+        self.is_expanded && !self.exiting
     }
 
     pub fn collapse(&mut self, cx: &mut Context<Self>) {
         if self.is_expanded {
             self.is_expanded = false;
-            self.morph_gen = self.morph_gen.wrapping_add(1);
+            self.pill_hovered = false;
             self.hovered_tile = None;
             cx.notify();
         }
@@ -172,8 +176,7 @@ impl DropZoneIslandView {
     fn expand(&mut self, cx: &mut Context<Self>) {
         if !self.is_expanded {
             self.is_expanded = true;
-            self.morph_gen = self.morph_gen.wrapping_add(1);
-            self.ensure_thumbnails(cx);
+            self.pill_hovered = false;
             cx.notify();
         }
     }
@@ -184,38 +187,37 @@ impl DropZoneIslandView {
         is_paused: bool,
         cx: &mut Context<Self>,
     ) {
+        // Retain the last contents only while the island shrinks away.
+        if next_items.is_empty() && !self.items.is_empty() {
+            self.exiting = true;
+            self.hovered_tile = None;
+            self.pill_hovered = false;
+            cx.notify();
+            return;
+        }
+        self.exiting = false;
         self.items = next_items;
         self.is_paused = is_paused;
-        if self.items.is_empty() {
-            self.is_expanded = false;
-            self.morph_gen = 0;
-            self.hovered_tile = None;
-        }
 
         // Prune thumbnails for items no longer in the queue.
         let active_paths: HashSet<&str> = self.items.iter().map(|i| i.path.as_str()).collect();
         self.thumbnails.retain(|k, _| active_paths.contains(k.as_str()));
         self.probing.retain(|k| active_paths.contains(k.as_str()));
 
-        // Kick off background thumbnail generation only when expanded.
-        if self.is_expanded {
-            self.ensure_thumbnails(cx);
-        }
         cx.notify();
     }
 
-    fn ensure_thumbnails(&mut self, cx: &mut Context<Self>) {
-        let to_probe: Vec<String> = self
-            .items
+    fn ensure_thumbnails(&mut self, range: std::ops::Range<usize>, cx: &mut Context<Self>) {
+        if !self.is_expanded() {
+            return;
+        }
+        let to_probe: Vec<String> = self.items[range]
             .iter()
-            .map(|i| i.path.clone())
-            .filter(|p| !self.thumbnails.contains_key(p) && !self.probing.contains(p))
+            .filter(|item| !self.thumbnails.contains_key(&item.path) && self.probing.insert(item.path.clone()))
+            .map(|item| item.path.clone())
             .collect();
         if to_probe.is_empty() {
             return;
-        }
-        for p in &to_probe {
-            self.probing.insert(p.clone());
         }
         cx.spawn(async move |this, cx| {
             let results: Vec<(String, Option<PathBuf>)> = cx
@@ -235,8 +237,9 @@ impl DropZoneIslandView {
             let _ = cx.update(|cx| {
                 let _ = this.update(cx, |view, cx| {
                     for (p, thumb) in results {
-                        view.probing.remove(&p);
-                        view.thumbnails.insert(p, thumb);
+                        if view.probing.remove(&p) {
+                            view.thumbnails.insert(p, thumb);
+                        }
                     }
                     cx.notify();
                 });
@@ -580,7 +583,7 @@ impl DropZoneIslandView {
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(move |this, _ev, _w, cx| {
-                                    this.is_expanded = false;
+                                    this.collapse(cx);
                                     settings_ent.update(cx, |s, cx| {
                                         s.is_open = true;
                                         s.page = SettingsPageId::Output;
@@ -686,12 +689,13 @@ impl DropZoneIslandView {
         }
 
         let _ = primary;
-        tile.into_any_element()
+        tile.with_animation(("island-tile-fade", idx), anim(150), |el, t| el.opacity(t))
+            .into_any_element()
     }
 }
 
 impl Render for DropZoneIslandView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if self.items.is_empty() {
             return div().into_any_element();
         }
@@ -703,9 +707,9 @@ impl Render for DropZoneIslandView {
         let danger = tokens.danger();
         let success = tokens.success();
         let surface_bg = if tokens.dark {
-            rgba(ZINC_900.0, ZINC_900.1, ZINC_900.2, 0.96)
+            rgba(ZINC_900.0, ZINC_900.1, ZINC_900.2, 1.0)
         } else {
-            rgba(WHITE1.0, WHITE1.1, WHITE1.2, 0.98)
+            rgba(WHITE1.0, WHITE1.1, WHITE1.2, 1.0)
         };
         let border_col = if tokens.dark {
             rgba(255, 255, 255, 0.12)
@@ -763,22 +767,64 @@ impl Render for DropZoneIslandView {
                 &[("count", &finished_count.to_string())],
             )
         };
-        let pill_w: f32 = if pending_count > 0 {
-            (96.0 + pill_label.len() as f32 * 6.4).clamp(176.0, 260.0)
-        } else {
-            (74.0 + pill_label.len() as f32 * 6.4).clamp(150.0, 236.0)
-        };
-        let pill_h: f32 = 32.0;
-        let pill_r: f32 = 16.0;
+        let mut run = window.text_style().to_run(pill_label.len());
+        run.font.weight = FontWeight::MEDIUM;
+        let label = window
+            .text_system()
+            .shape_line(pill_label.clone().into(), px(11.0), &[run], None);
+        // Border, side padding, icon, gaps and the progress or clear slot.
+        let pill_w = f32::from(label.width).ceil() + 56.0 + if pending_count > 0 { 40.0 } else { 20.0 };
 
-        let row_count = (self.items.len() + COLUMNS - 1) / COLUMNS;
-        let visible_rows = row_count.min(MAX_VISIBLE_ROWS).max(1);
+        let row_count = self.items.len().div_ceil(COLUMNS);
+        let visible_rows = row_count.clamp(1, MAX_VISIBLE_ROWS);
         let grid_h = visible_rows as f32 * TILE_SIZE
             + (visible_rows.saturating_sub(1)) as f32 * TILE_GAP;
-        let panel_w: f32 = 376.0;
-        let panel_h: f32 = 56.0 + grid_h;
-        let panel_r: f32 = 24.0;
-        let morph_gen = self.morph_gen;
+        let frame = self.motion.frame(
+            Instant::now(),
+            self.is_expanded,
+            !self.exiting,
+            pill_w,
+            56.0 + grid_h,
+            cx.reduce_motion(),
+        );
+        if frame.animating {
+            window.request_animation_frame();
+        } else if self.exiting {
+            self.items.clear();
+            self.thumbnails.clear();
+            self.probing.clear();
+            self.motion = Default::default();
+            self.is_expanded = false;
+            self.exiting = false;
+            return div().into_any_element();
+        }
+
+        let expanded = self.is_expanded;
+        // Move both edges by whole device pixels to keep the incoming
+        // content centered as the shell approaches its final width.
+        let target_width = if expanded { PANEL_WIDTH } else { pill_w };
+        let scale = window.scale_factor();
+        let edge_offset = ((frame.width - target_width) * 0.5 * scale).round() / scale;
+        let width = target_width + 2.0 * edge_offset;
+        let mut shell = div()
+            .id("drop-zone-island")
+            .relative()
+            .occlude()
+            .w(px(width))
+            .h(px(frame.height))
+            .rounded(px(frame.radius))
+            .opacity(frame.opacity)
+            .overflow_hidden()
+            .bg(surface_bg)
+            .border_1()
+            .border_color(border_col)
+            .shadow(shadow)
+            .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| {
+                cx.stop_propagation();
+                if !this.exiting && !this.is_expanded {
+                    this.expand(cx);
+                }
+            }));
 
         let has_unprocessed = pending_count == 0
             && self.items.iter().any(|i| {
@@ -788,23 +834,42 @@ impl Render for DropZoneIslandView {
                 )
             });
 
-        if self.is_expanded {
-            let mut grid = div()
-                .id("island-grid-scroll")
-                .w_full()
-                .h(px(grid_h))
-                .overflow_y_scroll()
-                .flex()
-                .flex_row()
-                .flex_wrap()
-                .gap(px(TILE_GAP));
-
-            for (idx, item) in self.items.iter().enumerate() {
-                grid = grid.child(self.render_tile(idx, item, &tokens, cx));
-            }
+        if expanded || frame.panel > 0.0 {
+            // Measure rows at their final size, independent of the animated clip.
+            let view = cx.entity();
+            let tokens = tokens.clone();
+            let grid = gpui_kit::uniform_list("island-grid-scroll", row_count, move |range, _, cx| {
+                view.update(cx, |this, cx| {
+                    let end = (range.end * COLUMNS).min(this.items.len());
+                    this.ensure_thumbnails((range.start * COLUMNS).min(end)..end, cx);
+                    let mut rows = Vec::with_capacity(range.len());
+                    for row in range {
+                        let start = row * COLUMNS;
+                        let mut tiles = div()
+                            .h(px(TILE_SIZE + TILE_GAP))
+                            .w_full()
+                            .flex()
+                            .gap(px(TILE_GAP));
+                        for idx in start..(start + COLUMNS).min(end) {
+                            tiles = tiles.child(this.render_tile(idx, &this.items[idx], &tokens, cx));
+                        }
+                        rows.push(tiles);
+                    }
+                    rows
+                })
+            })
+            .w_full()
+            // Include the trailing row gap in the scroll viewport, but clip it
+            // from the panel so the last scroll position shows three whole rows.
+            .h(px(grid_h + TILE_GAP))
+            .flex_shrink_0();
+            let grid = div().w_full().h(px(grid_h)).overflow_hidden().child(grid);
 
             let panel_inner = div()
-                .w(px(panel_w))
+                .absolute()
+                .top_0()
+                .left(px((width - PANEL_WIDTH) * 0.5 - 1.0))
+                .w(px(PANEL_WIDTH))
                 .p(px(12.0))
                 .flex()
                 .flex_col()
@@ -985,182 +1050,120 @@ impl Render for DropZoneIslandView {
                         ),
                 )
                 .child(grid)
-                .with_animation(("island-panel-fade", morph_gen), anim(NORMAL_MS), |el, d| {
-                    let op = ((d - 0.18) / 0.82).clamp(0.0, 1.0);
-                    el.opacity(op)
-                });
+                .opacity(frame.panel);
+            shell = shell.child(panel_inner);
+        }
 
-            let panel = div()
-                .id("drop-zone-island-panel")
-                .overflow_hidden()
-                .bg(surface_bg)
-                .border_1()
-                .border_color(border_col)
-                .shadow(shadow)
-                .on_mouse_down(MouseButton::Left, |_, _, cx| {
-                    cx.stop_propagation();
-                })
-                .child(panel_inner)
-                .with_animation(("island-morph", morph_gen), anim(NORMAL_MS), move |el, d| {
-                    let w = pill_w + (panel_w - pill_w) * d;
-                    let h = pill_h + (panel_h - pill_h) * d;
-                    let r = pill_r + (panel_r - pill_r) * d;
-                    el.w(px(w)).h(px(h)).rounded(px(r))
-                });
+        if !expanded || frame.pill > 0.0 {
+            let track_bg = if tokens.dark {
+                rgba(255, 255, 255, 0.20)
+            } else {
+                rgba(ZINC_200.0, ZINC_200.1, ZINC_200.2, 1.0)
+            };
+            let fill_w = (40.0 * (total_progress.max(4.0) / 100.0) as f32).clamp(2.0, 40.0);
+            let pill_hovered = self.pill_hovered;
 
-            // Click-outside overlay behind the expanded island so clicking anywhere collapses it.
-            return div()
-                .id("island-backdrop")
+            let pill_inner = div()
                 .absolute()
-                .inset_0()
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|this, _ev, _w, cx| {
-                        this.collapse(cx);
-                    }),
+                .top_0()
+                .left(px((width - pill_w) * 0.5))
+                .w(px(pill_w - 2.0))
+                .h(px(30.0))
+                .px(px(12.0))
+                .flex()
+                .flex_row()
+                .items_center()
+                .justify_center()
+                .gap(px(6.0))
+                .child(
+                    CompressoIcon::new(CompressoIconName::AddMedia)
+                        .size(18.0)
+                        .color(primary),
                 )
                 .child(
                     div()
-                        .w_full()
-                        .pt(px(7.0))
-                        .flex()
-                        .justify_center()
-                        .child(panel),
+                        .text_size(px(11.0))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(fg)
+                        .whitespace_nowrap()
+                        .child(pill_label),
                 )
-                .into_any_element();
+                .child(if pending_count > 0 {
+                    div()
+                        .w(px(40.0))
+                        .h(px(4.0))
+                        .rounded_full()
+                        .bg(track_bg)
+                        .overflow_hidden()
+                        .child(div().h_full().w(px(fill_w)).rounded_full().bg(primary))
+                        .into_any_element()
+                } else if pill_hovered {
+                    div()
+                        .id("island-pill-clear")
+                        .w(px(20.0))
+                        .h(px(20.0))
+                        .rounded_full()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .cursor_pointer()
+                        .hover(move |s| s.bg(hover_bg))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, _ev, _w, cx| {
+                                cx.stop_propagation();
+                                drop_queue::clear_finished_drop_queue(AppHandle::default());
+                                this.refresh_now(cx);
+                            }),
+                        )
+                        .child(CompressoIcon::new(CompressoIconName::Cross).size(11.0).color(muted))
+                        .into_any_element()
+                } else {
+                    div()
+                        .w(px(20.0))
+                        .h(px(20.0))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(CompressoIcon::new(CompressoIconName::Tick).size(14.0).color(success))
+                        .into_any_element()
+                })
+                .opacity(frame.pill);
+            shell = shell.child(pill_inner);
         }
 
-        // Collapsed Pill
-        let track_bg = if tokens.dark {
-            rgba(255, 255, 255, 0.20)
-        } else {
-            rgba(ZINC_200.0, ZINC_200.1, ZINC_200.2, 1.0)
-        };
-        let fill_w = (40.0 * (total_progress.max(4.0) / 100.0) as f32).clamp(2.0, 40.0);
-        let pill_hovered = self.pill_hovered;
-
-        let pill_inner = div()
-            .w_full()
-            .h(px(pill_h))
-            .px(px(12.0))
-            .flex()
-            .flex_row()
-            .items_center()
-            .justify_center()
-            .gap(px(8.0))
-            .child(
-                CompressoIcon::new(CompressoIconName::AddMedia)
-                    .size(16.0)
-                    .color(primary),
-            )
-            .child(
-                div()
-                    .text_size(px(11.5))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(fg)
-                    .whitespace_nowrap()
-                    .child(pill_label),
-            )
-            .child(if pending_count > 0 {
-                div()
-                    .w(px(40.0))
-                    .h(px(4.0))
-                    .rounded_full()
-                    .bg(track_bg)
-                    .overflow_hidden()
-                    .child(div().h_full().w(px(fill_w)).rounded_full().bg(primary))
-                    .into_any_element()
-            } else if pill_hovered {
-                div()
-                    .id("island-pill-clear")
-                    .w(px(20.0))
-                    .h(px(20.0))
-                    .rounded_full()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .cursor_pointer()
-                    .hover(move |s| s.bg(hover_bg))
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _ev, _w, cx| {
-                            cx.stop_propagation();
-                            drop_queue::clear_finished_drop_queue(AppHandle::default());
-                            this.refresh_now(cx);
-                        }),
-                    )
-                    .child(CompressoIcon::new(CompressoIconName::Cross).size(11.0).color(muted))
-                    .into_any_element()
-            } else {
-                div()
-                    .w(px(20.0))
-                    .h(px(20.0))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(CompressoIcon::new(CompressoIconName::Tick).size(14.0).color(success))
-                    .into_any_element()
-            })
-            .with_animation(("island-pill-fade", morph_gen), anim(NORMAL_MS), move |el, d| {
-                let op = if morph_gen == 0 {
-                    d
-                } else {
-                    ((d - 0.25) / 0.75).clamp(0.0, 1.0)
-                };
-                el.opacity(op)
-            });
-
-        let pill = div()
-            .id("drop-zone-island-pill")
-            .overflow_hidden()
-            .bg(surface_bg)
-            .border_1()
-            .border_color(border_col)
-            .shadow(shadow)
-            .cursor_pointer()
-            .on_hover(cx.listener(|this, hovered: &bool, _w, cx| {
-                if this.pill_hovered != *hovered {
-                    this.pill_hovered = *hovered;
-                    cx.notify();
-                }
-            }))
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, _ev, _w, cx| {
-                    this.expand(cx);
-                }),
-            )
-            .child(pill_inner)
-            .with_animation(
-                ("island-morph", morph_gen),
-                anim(if morph_gen == 0 { FAST_MS } else { NORMAL_MS }),
-                move |el, d| {
-                    if morph_gen == 0 {
-                        // First appearance: gentle fade + subtle slide down into place
-                        el.w(px(pill_w))
-                            .h(px(pill_h))
-                            .rounded(px(pill_r))
-                            .mt(px(-6.0 * (1.0 - d)))
-                            .opacity(d)
-                    } else {
-                        // Smooth collapse morph from panel back into pill
-                        let w = panel_w + (pill_w - panel_w) * d;
-                        let h = panel_h + (pill_h - panel_h) * d;
-                        let r = panel_r + (pill_r - panel_r) * d;
-                        el.w(px(w)).h(px(h)).rounded(px(r))
+        if !expanded && !self.exiting {
+            shell = shell
+                .cursor_pointer()
+                .on_hover(cx.listener(|this, hovered: &bool, _w, cx| {
+                    if this.pill_hovered != *hovered {
+                        this.pill_hovered = *hovered;
+                        cx.notify();
                     }
-                },
-            );
+                }));
+        }
+        // Outgoing buttons must not receive clicks through the incoming layer.
+        if self.exiting || (expanded && frame.pill > 0.0) || (!expanded && frame.panel > 0.0) {
+            shell = shell.child(div().absolute().inset_0().occlude());
+        }
 
-        let _ = ZINC_800;
         div()
+            .id("island-backdrop")
             .absolute()
-            .top(px(7.0))
-            .left_0()
-            .right_0()
-            .flex()
-            .justify_center()
-            .child(pill)
+            .inset_0()
+            .when(expanded && !self.exiting, |el| {
+                el.on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| this.collapse(cx)))
+            })
+            .child(
+                div()
+                    .absolute()
+                    .left_0()
+                    .right_0()
+                    .top(px(frame.top))
+                    .flex()
+                    .justify_center()
+                    .child(shell),
+            )
             .into_any_element()
     }
 }

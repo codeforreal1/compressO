@@ -11,6 +11,7 @@ mod document_screen;
 mod image_screen;
 pub mod image_transform;
 pub mod drop_zone_island;
+mod preparation;
 pub mod tray_window;
 mod watermark_ui;
 pub mod image_ui_config;
@@ -56,7 +57,7 @@ use video_ui_config::VideoUiConfig;
 use crate::core::video_player::VideoPlayerEngine;
 use crate::i18n::t_or;
 use crate::ui::theme_switcher::ThemePreference;
-use crate::ui::tokens::{rgb, rgba, ThemeTokens, UiAccent, ZINC_400, ZINC_600};
+use crate::ui::tokens::{rgb, rgba, ThemeTokens, UiAccent};
 use crate::ui::{
     Button, ButtonColor, ButtonSize, ButtonVariant, Card, CardBody, CompressoAssets, CompressoIcon,
     CompressoIconName, DashedBorder, Divider, Image, ImageFit, ImageRadius, SettingsDialog,
@@ -314,8 +315,6 @@ pub struct CompressoApp {
     pub last_history_id: Option<String>,
     /// Set to `true` after the user explicitly confirms closing/quitting.
     pub allow_force_close: bool,
-    /// First-run / startup bundled tool verification status (gates UI until ready).
-    pub tool_status: crate::core::tool_bundle::ToolStatus,
     /// Scoped GPUI image cache for all loaded media thumbnails/previews; replaced
     /// on `clear_selection` / `exit_batch_media` so GPUI immediately calls
     /// `cx.drop_image` on every Metal texture and frees all decoded pixels.
@@ -678,7 +677,6 @@ impl CompressoApp {
             large_image_confirm: None,
             last_history_id: None,
             allow_force_close: false,
-            tool_status: crate::core::tool_bundle::get_tool_status(crate::core::host::AppHandle::new()),
             media_image_cache: gpui_kit::RetainAllImageCache::new(cx),
             transform_still_path: None,
             transform_render_path: None,
@@ -776,53 +774,12 @@ impl CompressoApp {
         )
         .detach();
         crate::core::session::init(&crate::core::host::AppHandle::new());
-        if !app.tool_status.ready {
-            app.poll_tool_preparation(initial_paths, cx);
-        } else if !initial_paths.is_empty() {
+        if !initial_paths.is_empty() {
             app.import_paths(initial_paths, cx);
         } else {
             app.reattach_active_session(cx);
         }
         app
-    }
-
-    fn poll_tool_preparation(&mut self, pending_paths: Vec<PathBuf>, cx: &mut Context<Self>) {
-        cx.spawn(async move |this, cx| loop {
-            cx.background_executor()
-                .timer(Duration::from_millis(100))
-                .await;
-            let next = crate::core::tool_bundle::get_tool_status(crate::core::host::AppHandle::new());
-            let done = next.ready || next.phase == "error";
-            let keep_going = this
-                .update(cx, |app, cx| {
-                    app.tool_status = next.clone();
-                    if next.ready {
-                        if !pending_paths.is_empty() {
-                            app.import_paths(pending_paths.clone(), cx);
-                        } else if app.media.is_empty() {
-                            app.reattach_active_session(cx);
-                        }
-                    }
-                    cx.notify();
-                    !done
-                })
-                .unwrap_or(false);
-            if !keep_going {
-                break;
-            }
-        })
-        .detach();
-    }
-
-    /// Re-check / retry bundled tool extraction (used by the ToolsPreparation Retry button).
-    pub fn retry_tool_preparation(&mut self, cx: &mut Context<Self>) {
-        self.tool_status = crate::core::tool_bundle::start_preparation();
-        cx.notify();
-        if !self.tool_status.ready {
-            self.poll_tool_preparation(Vec::new(), cx);
-        } else if self.media.is_empty() {
-            self.reattach_active_session(cx);
-        }
     }
 
     /// Reattach an in-progress or completed-unsaved compression session when the
@@ -849,106 +806,6 @@ impl CompressoApp {
             session.status
         );
         self.import_paths(existing_paths, cx);
-    }
-
-    fn render_tool_preparation(
-        &self,
-        tokens: &ThemeTokens,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let status = &self.tool_status;
-        let is_error = status.phase == "error";
-        let progress = status.progress.clamp(0.0, 1.0) as f32;
-        let step = match status.phase.as_str() {
-            "verifying" => t_or("toolPreparation.verifying", "Verifying tools…"),
-            "extracting" => t_or("toolPreparation.extracting", "Extracting tools…"),
-            "validating" => t_or("toolPreparation.validating", "Validating tools…"),
-            _ => t_or("toolPreparation.checking", "Checking tools…"),
-        };
-        let app_retry = cx.entity().clone();
-        let app_exit = cx.entity().clone();
-        let mut content = div()
-            .w_full()
-            .flex_1()
-            .flex()
-            .flex_col()
-            .items_center()
-            .justify_center()
-            .px(px(32.0))
-            .gap(px(16.0))
-            .child(
-                crate::ui::CircularProgress::new("tool-prep-ring")
-                    .value(progress * 100.0)
-                    .size(crate::ui::CircularProgressSize::Lg)
-                    .stroke_width(5.0)
-                    .show_value_label(!is_error),
-            );
-        if is_error {
-            content = content
-                .child(
-                    div()
-                        .max_w(px(360.0))
-                        .text_size(px(13.0))
-                        .text_color(tokens.danger_flat_text())
-                        .text_center()
-                        .child(if status.message.is_empty() {
-                            t_or("toolPreparation.failed", "Could not prepare compression tools.")
-                                .to_string()
-                        } else {
-                            status.message.clone()
-                        }),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap(px(8.0))
-                        .child(
-                            Button::new("tool-prep-retry")
-                                .label(t_or("toolPreparation.retry", "Retry"))
-                                .color(ButtonColor::Primary)
-                                .variant(ButtonVariant::Solid)
-                                .size(ButtonSize::Sm)
-                                .on_click(move |_ev, _w, cx| {
-                                    app_retry.update(cx, |this, cx| {
-                                        this.retry_tool_preparation(cx);
-                                    });
-                                }),
-                        )
-                        .child(
-                            Button::new("tool-prep-exit")
-                                .label(t_or("toolPreparation.exit", "Exit"))
-                                .variant(ButtonVariant::Flat)
-                                .size(ButtonSize::Sm)
-                                .on_click(move |_ev, _w, cx| {
-                                    app_exit.update(cx, |this, cx| {
-                                        this.allow_force_close = true;
-                                        cx.quit();
-                                    });
-                                }),
-                        ),
-                );
-        } else {
-            content = content
-                .child(
-                    div()
-                        .text_size(px(14.0))
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(tokens.foreground())
-                        .child(step),
-                )
-                .child(
-                    div()
-                        .text_size(px(12.0))
-                        .text_color(tokens.muted_foreground())
-                        .child(t_or(
-                            "toolPreparation.onlyOnce",
-                            "This only happens once.",
-                        )),
-                );
-        }
-        content.into_any_element()
     }
 
     pub(crate) fn active_single_media(&self) -> Option<&ProbedMedia> {
@@ -1868,7 +1725,6 @@ impl CompressoApp {
             );
             if batch && self.document_config.merge_pdfs {
                 contract["settings"]["merge"] = serde_json::json!(true);
-                contract["settings"]["format"] = serde_json::json!("pdf");
             }
             contract
         } else {
@@ -5410,12 +5266,6 @@ impl CompressoApp {
     ) -> AnyElement {
         let compact_home = viewport_w < 900.0;
         let primary = tokens.primary();
-        let text_col = if tokens.dark {
-            rgb(ZINC_400.0, ZINC_400.1, ZINC_400.2)
-        } else {
-            rgb(ZINC_600.0, ZINC_600.1, ZINC_600.2)
-        };
-
         div()
             .w_full()
             .flex_1()
@@ -5451,7 +5301,7 @@ impl CompressoApp {
                             .flex_col()
                             .items_center()
                             .gap(px(2.0))
-                            .text_color(text_col)
+                            .text_color(tokens.foreground())
                             .child(div().text_size(px(14.0)).child(t_or("home.dragAndDrop", "Drag & Drop")))
                             .child(div().text_size(px(12.0)).child(t_or("home.or", "Or")))
                             .child(
@@ -5760,9 +5610,7 @@ impl Render for CompressoApp {
                 || (!self.is_appending_media
                     && self.total_loading_media_count > 1
                     && self.media.len() == 1));
-        let main_content: AnyElement = if !self.tool_status.ready {
-            self.render_tool_preparation(&tokens, cx)
-        } else if show_center_loading {
+        let main_content: AnyElement = if show_center_loading {
             div()
                 .w_full()
                 .flex_1()
@@ -6010,7 +5858,27 @@ impl Render for CompressoApp {
                     .flex_col()
                     .image_cache(self.media_image_cache.clone())
                     .child(main_content),
-            )
+            );
+
+        // Use the 34 px already reserved above the editor. The title bar
+        // shares the canvas tint and delegates caption hit testing to Windows.
+        #[cfg(windows)]
+        if !window.is_fullscreen() {
+            root = root.child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .w_full()
+                    .child(
+                        gpui_kit::component::TitleBar::new()
+                            .bg(gpui_kit::transparent_black())
+                            .border_b_0(),
+                    ),
+            );
+        }
+
+        // Paint the interactive island above the Windows caption drag region.
+        root = root
             .child(self.drop_zone_island.clone())
             // Settings gear: home page only (no media loaded). Once a
             // video/media is open it must not overlay that screen.
@@ -6278,11 +6146,13 @@ impl Render for CompressoApp {
             }
         }
 
+        // Native file drags can end without sending a mouse exit (e.g. Escape).
+        self.is_dragging_files &= cx.has_active_drag();
         if self.is_dragging_files {
             let overlay_bg = if tokens.dark {
-                rgba(24, 24, 27, 0.92)
+                rgb(24, 24, 27)
             } else {
-                rgba(228, 228, 231, 0.92)
+                rgb(228, 228, 231)
             };
             root = root.child(
                 div()
@@ -6311,7 +6181,7 @@ impl Render for CompressoApp {
                             .child(
                                 div()
                                     .text_size(px(14.0))
-                                    .text_color(tokens.muted_foreground())
+                                    .text_color(tokens.foreground())
                                     .child(t_or("home.dropAnywhere", "Drop anywhere...")),
                             ),
                     ),
@@ -6355,6 +6225,9 @@ fn build_main_window_options(cx: &gpui_kit::App) -> WindowOptions {
     let ui_prefs = crate::core::settings::load_ui_preferences();
     let mut window_options = WindowOptions {
         window_bounds: Some(restored_window_bounds(cx)),
+        // Keep the Windows backdrop hidden while the first scene is built.
+        show: !cfg!(windows),
+        focus: !cfg!(windows),
         window_min_size: Some(size(px(MIN_WINDOW_W), px(MIN_WINDOW_H))),
         window_background: if ui_prefs.tinted_window {
             WindowBackgroundAppearance::Blurred
@@ -6363,20 +6236,44 @@ fn build_main_window_options(cx: &gpui_kit::App) -> WindowOptions {
         },
         titlebar: Some(TitlebarOptions {
             title: cfg!(windows).then(|| "CompressO".into()),
-            appears_transparent: !cfg!(windows),
+            appears_transparent: true,
             traffic_light_position: cfg!(target_os = "macos").then(|| point(px(14.0), px(14.0))),
         }),
         ..Default::default()
     };
-    window_options.icon = gpui_kit::AssetSource::load(
+    window_options.icon = window_icon();
+    window_options
+}
+
+fn window_icon() -> Option<Arc<image::RgbaImage>> {
+    gpui_kit::AssetSource::load(
         &crate::ui::icons::CompressoAssets,
         "images/logo.png",
     )
     .ok()
     .flatten()
     .and_then(|bytes| image::load_from_memory(&bytes).ok())
-    .map(|img| std::sync::Arc::new(img.to_rgba8()));
-    window_options
+    .map(|img| std::sync::Arc::new(img.to_rgba8()))
+}
+
+#[cfg(windows)]
+fn reveal_window(window: &mut Window, _cx: &mut gpui_kit::App) {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_PAINT};
+
+    // GPUI builds the scene in open_window, but hidden windows receive no frame
+    // ticks. Queue a paint so the renderer can submit it before activation.
+    if let Ok(handle) = HasWindowHandle::window_handle(window) {
+        if let RawWindowHandle::Win32(handle) = handle.as_raw() {
+            // SAFETY: this window owns the HWND and WM_PAINT carries no pointers.
+            if unsafe { PostMessageW(handle.hwnd.get() as _, WM_PAINT, 0, 0) } != 0 {
+                // Windows queues activation on its executor after the paint callback.
+                window.on_next_frame(|window, _| window.activate_window());
+                return;
+            }
+        }
+    }
+    window.activate_window();
 }
 
 fn open_or_focus_main_window(
@@ -6387,6 +6284,10 @@ fn open_or_focus_main_window(
 ) {
     crate::sys::cli_server::keep_app_open();
     cx.activate(true);
+    let paths = match preparation::gate(paths, main_window_slot, main_app_slot, cx) {
+        Some(paths) => paths,
+        None => return,
+    };
     let existing_win = main_window_slot.lock().ok().and_then(|g| *g);
     if let Some(handle) = existing_win {
         let focused = cx
@@ -6410,6 +6311,8 @@ fn open_or_focus_main_window(
     let ma_open = main_app_slot.clone();
     let window_options = build_main_window_options(cx);
     gpui_kit::open_window(window_options, cx, move |window, cx| {
+        #[cfg(windows)]
+        window.defer(cx, reveal_window);
         if let Ok(mut g) = mw_open.lock() {
             *g = Some(window.window_handle());
         }

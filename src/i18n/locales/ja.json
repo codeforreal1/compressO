@@ -1290,6 +1290,7 @@
       "rangePlaceholder": "例: 1-5, 8, 12-20",
       "rangeHint": "ページ番号や範囲をカンマ区切りで入力します（例: 1-5, 8, 12-20）。Enterで適用します。",
       "orderedRangeHint": "ページ番号や範囲をカンマ区切りで入力します（例: 1-5, 8, 20-12）。Enterで適用します。",
+      "split": "分割",
       "splitPages": "個別のPDFに分割",
       "splitDisabledByMerge": "PDFを結合がオンのため、この PDF はそのまま結合されます。分割はオフです。",
       "modified": "Page selection modified"

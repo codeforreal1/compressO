@@ -217,6 +217,7 @@ pub enum CircularProgressSize {
     Md,
     Lg,
     Xl,
+    Preparation,
 }
 
 impl CircularProgressSize {
@@ -227,6 +228,7 @@ impl CircularProgressSize {
             Self::Md => 40.0,
             Self::Lg => 48.0,
             Self::Xl => 96.0,
+            Self::Preparation => 136.0,
         }
     }
 
@@ -236,7 +238,7 @@ impl CircularProgressSize {
             Self::Sm => 9.0,
             Self::Md => 10.0,
             Self::Lg => 11.0,
-            Self::Xl => 15.0,
+            Self::Xl | Self::Preparation => 15.0,
         }
     }
 }
@@ -417,7 +419,8 @@ impl RenderOnce for CircularProgress {
         // A progress of exactly 0 means "not yet known": render the
         // indeterminate (spinner) face until the first real percent
         // arrives, regardless of the caller's indeterminate flag.
-        let effective_indeterminate = self.indeterminate || self.value <= 0.0;
+        let effective_indeterminate = self.indeterminate
+            || (self.value <= 0.0 && !matches!(self.size, CircularProgressSize::Preparation));
 
         // Mode-flip detection (first mount initializes to the current
         // mode, so it renders steady with no intro transition).

@@ -292,6 +292,12 @@ mod tests {
 
             for format in ["webp", "png", "jpg", "jpeg", "avif"] {
                 ui.set_output(format, ext);
+                assert!(!ui.should_select_pages);
+                // Image contracts can still specify edits explicitly.
+                ui.restore_history_edits(
+                    &serde_json::json!({"modify": {"pages": [3, 1], "rotate": {"3": 90}}}),
+                    count,
+                );
                 let images = run(ui.to_domain_config(&media, false))
                     .await
                     .page_outputs
