@@ -1,4 +1,25 @@
 {
+  "nativeUi": {
+    "audioCodec": "Codec de áudio",
+    "cacheEmpty": "O cache já está vazio",
+    "cacheFreed": "Cache limpo ({{size}} liberados)",
+    "copyStream": "Copiar sem recodificar",
+    "duplicated": "Predefinição duplicada",
+    "folderAdded": "Pasta monitorada adicionada",
+    "folderPreset": "Comprima uma pasta com uma predefinição de imagem.",
+    "folderRemoved": "Pasta monitorada removida",
+    "folderUpdated": "Pasta de saída atualizada",
+    "historyCleared": "Histórico limpo",
+    "infoFailed": "Não foi possível carregar os detalhes da mídia",
+    "no": "Não",
+    "noVideo": "Nenhum fluxo de vídeo encontrado",
+    "pick": "Selecione os arquivos para comprimir",
+    "standardDefault": "Predefinição padrão restaurada",
+    "valid": "O contrato é válido",
+    "videoCodec": "Codec de vídeo",
+    "watchList": "Liste as pastas monitoradas.",
+    "view": "Ver"
+  },
   "toolPreparation": {
     "migrating": "Migrando configurações e predefinições…",
     "migrationFailed": "Não foi possível migrar as configurações e predefinições. Consulte os registros para mais detalhes.",

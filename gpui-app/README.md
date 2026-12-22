@@ -1,63 +1,72 @@
-# CompressO GPUI spike (`compresso-gpui-spike`)
+# Building the CompressO desktop app
 
-This is the **GPUI migration spike** for CompressO: a brand-new, standalone
-Rust binary crate that prototypes the existing React + Tauri UI on
-[GPUI Kit](https://gpui-kit.com) (`gpui-kit = "0.13"`, i.e. the
-`gpui-component` styled layer, which re-exports GPUI and `gpui-base`).
+The version 5 desktop binary is `CompressO`. Its Rust entry point is
+[src/main.rs](src/main.rs). The GPUI app owns the main window, Drop Zone, queue
+and local CLI server. The separate [CLI and MCP client](../src-tauri/cli)
+connects to that server. The React and Tauri code remains in the repository
+for migration work.
 
-It is deliberately **separate from `src-tauri/`**:
+## Prerequisites
 
-- No code from the Tauri backend is modified, linked, or called. The Tauri
-  command names in `src/tauri/commands/` are a read-only spec for the
-  `adapter` trait stub in `src/adapter.rs`; there are **no backend calls**.
-- The existing React app under `src/` is also untouched. This crate only
-  reads its theme (`tailwind.config.ts`, `src/global.css`) and layout shape
-  (`src/routes/(root)/`) as reference.
-- The only dependency is `gpui-kit`. Everything else is dummy in-memory data.
+Install Rust with rustup. Run Cargo **inside gpui-app** so rustup selects
+[this crate's nightly toolchain](rust-toolchain.toml). The repository root
+pins a separate stable toolchain for the CLI. For repository scripts, use
+the Node version in [.node-version](../.node-version) and pnpm.
 
-## Run / check (verified working 2026-12-10 01:21, exit 0)
+- macOS builds need Xcode 26 or newer with Swift 6.2.
+- Windows builds need the MSVC C++ build tools and Windows SDK.
+- On Debian or Ubuntu, install the Linux development libraries below. Run the app in a graphical session with a working graphics driver.
 
-Toolchain: this crate pins **nightly** (`rust-toolchain.toml` in this
-directory only — the repo-root 1.95.0 pin for `src-tauri` is untouched).
-gpui-kit 0.13 backends (gpui-pre *and* gpui-fast) use unstable
-`drop_guard` (rust#144426), unavailable on stable 1.95.0, so stable
-cannot compile either backend. Features are trimmed:
-`gpui-kit = { version = "0.13", default-features = false, features =
-["gpui-fast", "component", "assets", "x11"] }`, and
-`[profile.dev] debug-assertions = false` is kept.
-
-Link note (this machine): `libxkbcommon-x11.so` dev symlink is absent
-(runtime `.so.0` only). `local-libs/` holds symlinks to the system
-runtime libraries; builds need:
-
-```bash
-export PATH="$HOME/.cargo/bin:$PATH"
-cd gpui-app   # cwd matters: rustup proxy selects this crate's nightly pin
-CARGO_BUILD_JOBS=2 nice -n 10 cargo check
-RUSTFLAGS="-L $PWD/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo build
-RUSTFLAGS="-L $PWD/local-libs" CARGO_BUILD_JOBS=2 nice -n 10 cargo run
+```sh
+sudo apt install build-essential binutils pkg-config perl zlib1g-dev libbz2-dev \
+  libssl-dev libasound2-dev libdbus-1-dev libfreetype6-dev libfontconfig1-dev \
+  libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libxcb-randr0-dev \
+  libxcb-util-dev libxcb-xkb-dev libwayland-dev libvulkan1
 ```
 
-First window paint can take ~1 min on a cold HDD (fontconfig/Vulkan
-init); the window has no title and covers the screen on this display.
-Screenshots proving all five tabs + interactions:
-`../docs/gpui-migration/screens/after/01-main.png` …
-`07-dialog-open.png`. Full evidence chain (Attempts A/B + C1–C3):
-`../docs/gpui-migration/progress.md`.
+## Run and test
 
-## Layout
+From the repository root, install the JavaScript dependencies for the project scripts.
+Build the CLI if you want to exercise terminal or MCP workflows.
 
-| File | Purpose |
+```sh
+pnpm install --frozen-lockfile
+node scripts/build-cli.mjs
+cd gpui-app
+cargo run --locked --bin CompressO
+```
+
+Development builds can resolve bundled tools from [src-tauri/bin](../src-tauri/bin).
+Use the pinned binaries for your target. The app does not require a Vite server.
+
+```sh
+# Inside gpui-app
+cargo test --locked --bin CompressO
+cargo clippy --locked --bin CompressO
+cargo run --locked --features gallery --bin CompressO -- --gallery
+
+# From the repository root
+cd ..
+pnpm i18n:check
+node gpui-app/scripts/check-i18n.mjs
+```
+
+## Where to make changes
+
+| Directory | Responsibility |
 | --- | --- |
-| `src/main.rs` | App entry: `gpui_kit::application().with_assets(...).run(...)`, window wiring, screen tabs |
-| `src/theme.rs` | CompressO dark palette/radius/spacing mapped onto GPUI Kit `Theme` |
-| `src/adapter.rs` | `CompressoAdapter` trait stub mirroring Tauri command names (no calls) |
-| `src/i18n.rs` | English strings by key, copied from `src/i18n/locales/en.json` (read-only) |
-| `src/screens.rs` | Main compression screen skeleton + dummy media list |
-| `src/components.rs` | Component proof page (Button/Checkbox/Switch/Slider/Select/Dialog/Tabs/List/Notification) |
-| `src/settings.rs` | Settings + presets strip skeleton |
-| `src/queue.rs` | Drop-queue / history list skeleton |
-| `src/timeline.rs` | Timeline canvas spike (dummy rows/blocks/playhead) — see docs plan |
+| [src/app](src/app) | Window state, media editors, preview and save flows |
+| [src/ui](src/ui) | Shared components, timeline, document viewer and settings |
+| [src/core](src/core) | Compression, contracts, queue, tool resolution and migration |
+| [src/sys](src/sys) | OS integration, history, logs and CLI server |
+| [Shared locales](../src/i18n/locales) | Translations used by both interfaces |
 
-Progress, blockers and the morning report live in
-`../docs/gpui-migration/progress.md`.
+## Packaging
+
+Follow the [release workflow](../.github/workflows/release-build.yml) for the exact
+target, environment variables and build order. It prepares the verified tool bundle
+with [prepare-tools.mjs](../scripts/prepare-tools.mjs) and builds the platform
+packages using the [macOS](../scripts/build-gpui-mac.mjs),
+[Windows](../scripts/package-gpui-windows.mjs) and
+[Linux](../scripts/package-gpui-linux.sh) scripts. Test packaged builds on a clean
+profile and with a copy of 4.x data before publishing.

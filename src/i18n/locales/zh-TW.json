@@ -1,4 +1,25 @@
 {
+  "nativeUi": {
+    "audioCodec": "音訊編碼器",
+    "cacheEmpty": "快取已是空的",
+    "cacheFreed": "已清除快取（釋放 {{size}}）",
+    "copyStream": "複製而不重新編碼",
+    "duplicated": "已複製預設",
+    "folderAdded": "已新增監看資料夾",
+    "folderPreset": "使用圖片預設壓縮資料夾。",
+    "folderRemoved": "已取消監看資料夾",
+    "folderUpdated": "已更新輸出資料夾",
+    "historyCleared": "已清除歷史紀錄",
+    "infoFailed": "無法載入媒體詳細資料",
+    "no": "否",
+    "noVideo": "找不到影片串流",
+    "pick": "選取要壓縮的檔案",
+    "standardDefault": "預設值已恢復為標準",
+    "valid": "合約有效",
+    "videoCodec": "影片編碼器",
+    "watchList": "列出監看資料夾。",
+    "view": "檢視"
+  },
   "toolPreparation": {
     "migrating": "正在移轉設定與預設集…",
     "migrationFailed": "無法移轉設定與預設集。請查看記錄以了解詳情。",

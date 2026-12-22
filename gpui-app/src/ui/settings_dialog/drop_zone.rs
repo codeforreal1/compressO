@@ -143,7 +143,11 @@ impl SettingsDialog {
                 tokens,
                 vec![settings_row(
                     t_or("settings.dropZone.clipboard.watch.title", "Watch clipboard"),
-                    "Add media you copy, such as files or images from a browser, to the drop zone in the menu bar.",
+                    if cfg!(target_os = "macos") {
+                        i18n::t("settings.dropZone.clipboard.watch.description_macos")
+                    } else {
+                        i18n::t("settings.dropZone.clipboard.watch.description_windows")
+                    },
                     RowKind::Standard,
                     tokens,
                     Switch::new("set-dz-clip")
@@ -168,8 +172,8 @@ impl SettingsDialog {
 
         let preset_opts_for = |media_type: &str| {
             let mut opts = vec![
-                SelectOption::new("default", "Default"),
-                SelectOption::new("standard", "Standard"),
+                SelectOption::new("default", crate::i18n::t("codecs.default")),
+                SelectOption::new("standard", crate::i18n::t("presets.standard")),
             ];
             for p in &st.presets_store.presets {
                 if p.media_type == media_type {
@@ -187,7 +191,11 @@ impl SettingsDialog {
                 } else {
                     "settings.dropZone.watchedFolders.add.description"
                 },
-                "New media added to these folders, such as screen recordings or downloads, is compressed automatically.",
+                if cfg!(target_os = "linux") {
+                    i18n::t("settings.dropZone.watchedFolders.add.description_linux")
+                } else {
+                    i18n::t("settings.dropZone.watchedFolders.add.description")
+                },
             ),
             RowKind::Standard,
             tokens,
@@ -227,9 +235,9 @@ impl SettingsDialog {
                                         true
                                     });
                                     if added {
-                                        crate::ui::toast::success(cx, "Watched folder added");
+                                        crate::ui::toast::success(cx, crate::i18n::t("nativeUi.folderAdded"));
                                     } else {
-                                        crate::ui::toast::info(cx, "Folder is already watched");
+                                        crate::ui::toast::info(cx, crate::i18n::t("settings.dropZone.watchedFolders.add.alreadyWatched"));
                                     }
                                 });
                             }
@@ -361,7 +369,7 @@ impl SettingsDialog {
                                                 s.persist_settings();
                                                 cx.notify();
                                             });
-                                            crate::ui::toast::success(cx, "Watched folder removed");
+                                            crate::ui::toast::success(cx, crate::i18n::t("nativeUi.folderRemoved"));
                                         }),
                                 ),
                         ),

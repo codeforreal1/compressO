@@ -242,7 +242,7 @@ impl SettingsDialog {
                             s.persist_presets();
                             cx.notify();
                         });
-                        crate::ui::toast::success(cx, "Default preset set to Standard");
+                        crate::ui::toast::success(cx, crate::i18n::t("nativeUi.standardDefault"));
                     }),
             )
             .child(
@@ -256,7 +256,7 @@ impl SettingsDialog {
                             s.persist_presets();
                             cx.notify();
                         });
-                        crate::ui::toast::success(cx, "Preset duplicated");
+                        crate::ui::toast::success(cx, crate::i18n::t("nativeUi.duplicated"));
                     }),
             )
             .child(render_export_contract_dropdown(
@@ -455,7 +455,7 @@ impl SettingsDialog {
                                 s.persist_presets();
                                 cx.notify();
                             });
-                            crate::ui::toast::success(cx, "Preset duplicated");
+                            crate::ui::toast::success(cx, crate::i18n::t("nativeUi.duplicated"));
                         }),
                 )
                 .child(render_export_contract_dropdown(
@@ -558,10 +558,10 @@ impl SettingsDialog {
                         Select::new(
                             ElementId::Name(format!("set-preset-loc-{pid}").into()),
                             vec![
-                                SelectOption::new("standard", "Same as the Standard preset"),
-                                SelectOption::new("sameFolder", "Same folder as original"),
-                                SelectOption::new("fixedFolder", "Fixed folder"),
-                                SelectOption::new("ask", "Ask every time"),
+                                SelectOption::new("standard", crate::i18n::t("presets.output.followStandard")),
+                                SelectOption::new("sameFolder", crate::i18n::t("settings.output.saving.location.option_sameFolder")),
+                                SelectOption::new("fixedFolder", crate::i18n::t("settings.output.saving.location.option_fixedFolder")),
+                                SelectOption::new("ask", crate::i18n::t("settings.output.saving.location.option_ask")),
                             ],
                         )
                         .label(t_or("presets.output.location", "Save location"))
@@ -580,7 +580,7 @@ impl SettingsDialog {
                 let folder_label = save_folder
                     .as_deref()
                     .and_then(|p| std::path::Path::new(p).file_name().and_then(|n| n.to_str()))
-                    .unwrap_or("Choose folder…")
+                    .unwrap_or(crate::i18n::t("common.chooseFolder"))
                     .to_string();
                 output_row = output_row.child(
                     Button::new(ElementId::Name(format!("set-preset-folder-{pid}").into()))
@@ -597,7 +597,7 @@ impl SettingsDialog {
                                 files: false,
                                 directories: true,
                                 multiple: false,
-                                prompt: Some("Choose preset output folder".into()),
+                                prompt: Some(crate::i18n::t("settings.output.saving.folder.dialogTitle").into()),
                             });
                             let s_f = s_folder.clone();
                             let pid_f = pid_folder.clone();
@@ -770,7 +770,7 @@ impl SettingsDialog {
                             let s_l = s_load.clone();
                             let win_handle = window.window_handle();
                             let rx = crate::sys::fs_ops::open_filtered_paths(
-                                "Load JSON contract",
+                                crate::i18n::t("contract.import.loadFile"),
                                 true,
                                 false,
                                 false,
@@ -888,7 +888,7 @@ impl SettingsDialog {
                                         s.import_contract_warnings = warnings;
                                         cx.notify();
                                     });
-                                    crate::ui::toast::success(cx, "Contract is valid");
+                                    crate::ui::toast::success(cx, crate::i18n::t("nativeUi.valid"));
                                 }
                                 Err((errors, warnings)) => {
                                     s_val.update(cx, |s, cx| {

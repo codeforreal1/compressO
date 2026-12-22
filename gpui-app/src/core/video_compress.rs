@@ -162,6 +162,32 @@ pub struct CompressionOutput {
     pub preview_option: Option<crate::core::domain::OutputOption>,
 }
 
+impl CompressionOutput {
+    pub fn discard_unsaved_files(&self) {
+        // For page exports temp_path aliases the first page, even after a partial save.
+        if !self.page_outputs.is_empty() {
+            for page in &self.page_outputs {
+                if page.saved_path.is_none() {
+                    let _ = std::fs::remove_file(&page.path);
+                }
+            }
+            return;
+        }
+        if self.saved_path.is_none() {
+            let _ = std::fs::remove_file(&self.temp_path);
+        }
+        for clip in &self.clips {
+            if clip.saved_path.is_none() {
+                let _ = std::fs::remove_file(&clip.temp_path);
+            }
+        }
+    }
+
+    pub fn output_count(&self) -> u32 {
+        self.page_outputs.len().max(self.clips.len()).max(1) as u32
+    }
+}
+
 /// Compress `media` to a temporary file inside `app_cache_dir()/outputs/` using bundled `compresso_ffmpeg`.
 /// Calls `on_progress(0.0..=1.0)` as frames are encoded, and aborts cleanly if `cancel` is set.
 pub fn compress_video(

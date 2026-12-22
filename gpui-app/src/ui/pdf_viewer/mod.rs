@@ -756,7 +756,7 @@ impl PdfView {
                 Err(e) => {
                     log::error!("read pdf: {e}");
                     let _ = this.update(cx, |this, cx| {
-                        this.fail_load(format!("Couldn’t read the file: {e}"), cx);
+                        this.fail_load(e.to_string(), cx);
                     });
                     return;
                 }
@@ -773,7 +773,7 @@ impl PdfView {
                     }
                     Err(LoadError::Other(e)) => {
                         log::error!("parse pdf: {e}");
-                        this.fail_load(format!("Couldn’t open the PDF: {e}"), cx);
+                        this.fail_load(e.to_string(), cx);
                     }
                 }
             });
@@ -1054,7 +1054,7 @@ impl PdfView {
                     // prompt for the error pane.
                     log::error!("unlock pdf: {e}");
                     this.locked = false;
-                    this.fail_load(format!("Couldn’t open the PDF: {e}"), cx);
+                    this.fail_load(e.to_string(), cx);
                     cx.emit(PdfEvent::LockChanged);
                 }
             });
@@ -2090,7 +2090,7 @@ impl Render for PdfView {
                     .child(
                         div()
                             .text_color(style.placeholder_fg)
-                            .child(format!("Page {}", i + 1)),
+                            .child(format!("#{}", i + 1)),
                     ),
             };
             // Markup: overlay a translucent, clickable box on each line of every
@@ -3072,7 +3072,7 @@ fn load_failed(
         .child(
             div()
                 .text_color(style.placeholder_fg)
-                .child("This PDF couldn’t be opened"),
+                .child(crate::i18n::t("officePreview.unavailable")),
         )
         .child(
             div()
@@ -3108,7 +3108,7 @@ fn loading(style: PdfStyle) -> impl IntoElement {
         .items_center()
         .justify_center()
         .bg(style.bg)
-        .child(div().text_color(style.placeholder_fg).child("Loading PDF…"))
+        .child(div().text_color(style.placeholder_fg).child(crate::i18n::t("common.loading")))
 }
 
 /// `c` at full opacity: floating surfaces (tooltips, the popover stack, the

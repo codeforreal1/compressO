@@ -525,7 +525,7 @@ impl CompressoApp {
             .when(show_details, |d| {
                 let mut d = d
                     .child(div().h(px(16.0)).child(Divider::vertical()))
-                    .child(meta_value("vid-meta-size-tip", "Size", size_text.clone(), size_col))
+                    .child(meta_value("vid-meta-size-tip", crate::i18n::t("mediaInfo.size"), size_text.clone(), size_col))
                     .when(
                         self.compression_output
                             .as_ref()
@@ -549,7 +549,7 @@ impl CompressoApp {
                         d.child(div().h(px(16.0)).child(Divider::vertical()))
                             .child(meta_value(
                                 "vid-meta-ext-tip",
-                                "Extension",
+                                crate::i18n::t("batch.extension"),
                                 display_ext.clone(),
                                 None,
                             ))
@@ -566,12 +566,12 @@ impl CompressoApp {
                             .unwrap_or(0);
                         meta_value(
                             "vid-meta-duration-tip",
-                            "Clips",
+                            crate::i18n::t("clips.title"),
                             format!("{n} clips"),
                             Some(primary),
                         )
                     } else {
-                        meta_value("vid-meta-duration-tip", "Duration", dur_text, None)
+                        meta_value("vid-meta-duration-tip", crate::i18n::t("mediaInfo.duration"), dur_text, None)
                     });
                 if !in_clips_grid
                     && !is_audio_file_media
@@ -581,7 +581,7 @@ impl CompressoApp {
                         .child(div().h(px(16.0)).child(Divider::vertical()))
                         .child(meta_value(
                             "vid-meta-dimensions-tip",
-                            "Dimensions",
+                            crate::i18n::t("batch.dimensions"),
                             dims_text,
                             None,
                         ))
@@ -600,7 +600,7 @@ impl CompressoApp {
                 d.child(div().h(px(16.0)).child(Divider::vertical()))
                     .child(meta_value(
                         "vid-meta-size-tip",
-                        "Size",
+                        crate::i18n::t("mediaInfo.size"),
                         size_text.clone(),
                         size_col,
                     ))
@@ -722,7 +722,7 @@ impl CompressoApp {
                         d.child(
                             Tooltip::new(
                                 "vid-exit-tip",
-                                "Close",
+                                crate::i18n::t("common.close"),
                                 Button::new("vid-exit-btn")
                                     .variant(ButtonVariant::Light)
                                     .icon_only()
@@ -741,7 +741,7 @@ impl CompressoApp {
                     .child(
                         Tooltip::new(
                             "vid-filename-tip",
-                                format!("File Name: {}", display_name),
+                                format!("{}: {}", crate::i18n::t("mediaInfo.fileName"), display_name),
                                 div()
                                     .text_size(px(12.5))
                                     .font_weight(FontWeight::MEDIUM)
@@ -1046,6 +1046,7 @@ impl CompressoApp {
                 box_h,
                 primary,
                 self.target_size_retry,
+                self.estimated_output.map(|estimate| estimate.label()),
                 window,
                 cx,
             ));
@@ -3613,8 +3614,8 @@ impl CompressoApp {
                     GlidingToggle::new(
                         "vid-mode-toggle",
                         vec![
-                            GlidingToggleOption::text("quality", "Quality"),
-                            GlidingToggleOption::text("targetSize", "Target Size"),
+                            GlidingToggleOption::text("quality", crate::i18n::t("quality.title")),
+                            GlidingToggleOption::text("targetSize", crate::i18n::t("targetSize.modes.size")),
                         ],
                     )
                     .value(cfg.mode.clone())
@@ -3700,7 +3701,7 @@ impl CompressoApp {
             window,
             cx,
             "vid-sec-codec",
-            "Codec",
+            crate::i18n::t("mediaInfo.codec"),
             cfg.enable_codec,
             dis_codec,
             tokens,
@@ -4404,7 +4405,7 @@ impl CompressoApp {
             window,
             cx,
             "vid-sec-speed",
-            "Speed",
+            crate::i18n::t("speed.title"),
             cfg.enable_speed,
             inputs_disabled,
             tokens,
@@ -4737,7 +4738,7 @@ impl CompressoApp {
                     .push(SelectOption::new(val, name).description(t_or(desc_key, desc_fallback)));
             }
         }
-        audio_codec_options.push(SelectOption::new("copy", "Copy (no re-encode)"));
+        audio_codec_options.push(SelectOption::new("copy", crate::i18n::t("nativeUi.copyStream")));
         let audio_codec_selected = if cfg.enable_audio_codec
             && audio_codec_options
                 .iter()
@@ -5354,7 +5355,7 @@ impl CompressoApp {
             window,
             cx,
             "vid-sec-speed",
-            "Speed",
+            crate::i18n::t("speed.title"),
             cfg.enable_speed,
             inputs_disabled,
             tokens,
@@ -6733,7 +6734,7 @@ impl CompressoApp {
         match tab {
             "video" => {
                 if self.info_video_streams.is_empty() {
-                    sections.push(empty_state("No video streams found".to_string()));
+                    sections.push(empty_state(crate::i18n::t("nativeUi.noVideo").to_string()));
                 }
                 let n = self.info_video_streams.len();
                 for (i, s) in self.info_video_streams.iter().enumerate() {
@@ -6744,90 +6745,90 @@ impl CompressoApp {
                     )));
                     let mut items: Vec<(String, String)> = Vec::new();
                     items.push((
-                        "Codec".to_string(),
+                        crate::i18n::t("mediaInfo.codec").to_string(),
                         format!(
                             "{} ({})",
                             s.codec,
                             if s.codec_long_name.is_empty() {
-                                "Not Available"
+                                crate::i18n::t("mediaInfo.notAvailable")
                             } else {
                                 &s.codec_long_name
                             }
                         ),
                     ));
                     if !s.profile.is_empty() {
-                        items.push(("Profile".to_string(), s.profile.clone()));
+                        items.push((crate::i18n::t("mediaInfo.profile").to_string(), s.profile.clone()));
                     }
                     items.push((
-                        "Width".to_string(),
+                        crate::i18n::t("mediaInfo.width").to_string(),
                         if s.width > 0 { format!("{}px", s.width) } else { "—".to_string() },
                     ));
                     items.push((
-                        "Height".to_string(),
+                        crate::i18n::t("mediaInfo.height").to_string(),
                         if s.height > 0 { format!("{}px", s.height) } else { "—".to_string() },
                     ));
                     if s.coded_width > 0
                         && s.coded_height > 0
                         && (s.coded_width != s.width || s.coded_height != s.height)
                     {
-                        items.push(("Coded Width".to_string(), format!("{}px", s.coded_width)));
-                        items.push(("Coded Height".to_string(), format!("{}px", s.coded_height)));
+                        items.push((crate::i18n::t("mediaInfo.codedWidth").to_string(), format!("{}px", s.coded_width)));
+                        items.push((crate::i18n::t("mediaInfo.codedHeight").to_string(), format!("{}px", s.coded_height)));
                     }
                     if !s.r_frame_rate.is_empty() {
-                        items.push(("Frame Rate".to_string(), s.r_frame_rate.clone()));
+                        items.push((crate::i18n::t("mediaInfo.frameRate").to_string(), s.r_frame_rate.clone()));
                     }
                     if !s.avg_frame_rate.is_empty() {
-                        items.push(("Avg Frame Rate".to_string(), s.avg_frame_rate.clone()));
+                        items.push((crate::i18n::t("mediaInfo.avgFrameRate").to_string(), s.avg_frame_rate.clone()));
                     }
                     if !s.pix_fmt.is_empty() {
-                        items.push(("Pixel Format".to_string(), s.pix_fmt.clone()));
+                        items.push((crate::i18n::t("mediaInfo.pixelFormat").to_string(), s.pix_fmt.clone()));
                     }
                     if let Some(v) = &s.color_space {
-                        items.push(("Color Space".to_string(), v.clone()));
+                        items.push((crate::i18n::t("mediaInfo.colorSpace").to_string(), v.clone()));
                     }
                     if let Some(v) = &s.color_range {
-                        items.push(("Color Range".to_string(), v.clone()));
+                        items.push((crate::i18n::t("mediaInfo.colorRange").to_string(), v.clone()));
                     }
                     if let Some(v) = &s.color_primaries {
-                        items.push(("Color Primaries".to_string(), v.clone()));
+                        items.push((crate::i18n::t("mediaInfo.colorPrimaries").to_string(), v.clone()));
                     }
                     if let Some(v) = &s.color_transfer {
-                        items.push(("Color Transfer".to_string(), v.clone()));
+                        items.push((crate::i18n::t("mediaInfo.colorTransfer").to_string(), v.clone()));
                     }
                     if let Some(v) = &s.chroma_location {
-                        items.push(("Chroma Location".to_string(), v.clone()));
+                        items.push((crate::i18n::t("mediaInfo.chromaLocation").to_string(), v.clone()));
                     }
                     if let Some(v) = &s.bit_rate {
-                        items.push(("Bitrate".to_string(), v.clone()));
+                        items.push((crate::i18n::t("mediaInfo.bitrate").to_string(), v.clone()));
                     }
                     if let Some(v) = &s.duration {
                         let shown = v
                             .parse::<f64>()
                             .map(format_duration)
                             .unwrap_or_else(|_| v.clone());
-                        items.push(("Duration".to_string(), shown));
+                        items.push((crate::i18n::t("mediaInfo.duration").to_string(), shown));
                     }
                     if let Some(v) = &s.nb_frames {
-                        items.push(("Total Frames".to_string(), v.clone()));
+                        items.push((crate::i18n::t("mediaInfo.totalFrames").to_string(), v.clone()));
                     }
                     if let Some(v) = s.refs {
-                        items.push(("Reference Frames".to_string(), v.to_string()));
+                        items.push((crate::i18n::t("mediaInfo.referenceFrames").to_string(), v.to_string()));
                     }
                     if let Some(v) = s.gop_size {
-                        items.push(("GOP Size".to_string(), v.to_string()));
+                        items.push((crate::i18n::t("mediaInfo.gopSize").to_string(), v.to_string()));
                     }
                     if let Some(v) = s.level {
-                        items.push(("Codec Level".to_string(), v.to_string()));
+                        items.push((crate::i18n::t("mediaInfo.codecLevel").to_string(), v.to_string()));
                     }
                     if !s.field_order.is_empty() && s.field_order != "progressive" {
-                        items.push(("Field Order".to_string(), s.field_order.clone()));
+                        items.push((crate::i18n::t("mediaInfo.fieldOrder").to_string(), s.field_order.clone()));
                     }
                     if !s.time_base.is_empty() && s.time_base != "0/0" {
-                        items.push(("Time Base".to_string(), s.time_base.clone()));
+                        items.push((crate::i18n::t("mediaInfo.timeBase").to_string(), s.time_base.clone()));
                     }
                     if let Some(r) = s.rotation {
                         if r != 0.0 {
-                            items.push(("Rotation".to_string(), format!("{r}°")));
+                            items.push((crate::i18n::t("mediaInfo.rotation").to_string(), format!("{r}°")));
                         }
                     }
                     sections.push(rows_col(items));
@@ -6835,7 +6836,7 @@ impl CompressoApp {
             }
             "audio" => {
                 if self.info_audio_streams.is_empty() {
-                    sections.push(empty_state("No audio streams found".to_string()));
+                    sections.push(empty_state(crate::i18n::t("mediaInfo.noAudioStreams").to_string()));
                 }
                 let n = self.info_audio_streams.len();
                 for (i, s) in self.info_audio_streams.iter().enumerate() {
@@ -6846,60 +6847,60 @@ impl CompressoApp {
                     )));
                     let mut items: Vec<(String, String)> = Vec::new();
                     items.push((
-                        "Codec".to_string(),
+                        crate::i18n::t("mediaInfo.codec").to_string(),
                         format!(
                             "{} / {}",
                             if s.codec.is_empty() {
-                                "Not Available".to_string()
+                                crate::i18n::t("mediaInfo.notAvailable").to_string()
                             } else {
                                 s.codec.to_uppercase()
                             },
                             if s.codec_long_name.is_empty() {
-                                "Not Available"
+                                crate::i18n::t("mediaInfo.notAvailable")
                             } else {
                                 &s.codec_long_name
                             }
                         ),
                     ));
                     if let Some(v) = &s.profile {
-                        items.push(("Profile".to_string(), v.clone()));
+                        items.push((crate::i18n::t("mediaInfo.profile").to_string(), v.clone()));
                     }
                     items.push((
-                        "Channels".to_string(),
+                        crate::i18n::t("mediaInfo.channels").to_string(),
                         if s.channels.is_empty() { "—".to_string() } else { s.channels.clone() },
                     ));
                     if !s.channel_layout.is_empty() {
-                        items.push(("Channel Layout".to_string(), s.channel_layout.clone()));
+                        items.push((crate::i18n::t("mediaInfo.channelLayout").to_string(), s.channel_layout.clone()));
                     }
                     if !s.sample_rate.is_empty() {
-                        items.push(("Sample Rate".to_string(), format!("{} Hz", s.sample_rate)));
+                        items.push((crate::i18n::t("mediaInfo.sampleRate").to_string(), format!("{} Hz", s.sample_rate)));
                     }
                     if let Some(v) = &s.sample_fmt {
-                        items.push(("Sample Format".to_string(), v.clone()));
+                        items.push((crate::i18n::t("mediaInfo.sampleFormat").to_string(), v.clone()));
                     }
                     if let Some(v) = s.bits_per_sample {
-                        items.push(("Bits Per Sample".to_string(), v.to_string()));
+                        items.push((crate::i18n::t("mediaInfo.bitsPerSample").to_string(), v.to_string()));
                     }
                     if let Some(v) = &s.bit_rate {
                         let shown = v
                             .parse::<u64>()
                             .map(|b| format!("{} kbps", b / 1000))
                             .unwrap_or_else(|_| v.clone());
-                        items.push(("Bitrate".to_string(), shown));
+                        items.push((crate::i18n::t("mediaInfo.bitrate").to_string(), shown));
                     }
                     if let Some(v) = &s.duration {
                         let shown = v
                             .parse::<f64>()
                             .map(format_duration)
                             .unwrap_or_else(|_| v.clone());
-                        items.push(("Duration".to_string(), shown));
+                        items.push((crate::i18n::t("mediaInfo.duration").to_string(), shown));
                     }
                     if let Some(v) = &s.language {
-                        items.push(("Language".to_string(), v.clone()));
+                        items.push((crate::i18n::t("mediaInfo.language").to_string(), v.clone()));
                     }
                     if let Some(tags) = &s.tags {
                         if !tags.is_empty() {
-                            items.push(("Metadata Tags".to_string(), " ".to_string()));
+                            items.push((crate::i18n::t("mediaInfo.metadataTags").to_string(), " ".to_string()));
                             for (k, v) in tags {
                                 items.push((start_case(k), v.clone()));
                             }
@@ -6910,7 +6911,7 @@ impl CompressoApp {
             }
             "subtitles" => {
                 if self.info_subtitle_streams.is_empty() {
-                    sections.push(empty_state("No subtitle streams found".to_string()));
+                    sections.push(empty_state(crate::i18n::t("mediaInfo.noSubtitleStreams").to_string()));
                 }
                 for (i, s) in self.info_subtitle_streams.iter().enumerate() {
                     // Tauri always interpolates the number (the locale
@@ -6993,44 +6994,44 @@ impl CompressoApp {
                     sections.push(head_row.into_any_element());
                     let mut items: Vec<(String, String)> = Vec::new();
                     items.push((
-                        "Codec".to_string(),
+                        crate::i18n::t("mediaInfo.codec").to_string(),
                         format!("{} ({})", s.codec, s.codec_long_name),
                     ));
                     if let Some(v) = &s.language {
-                        items.push(("Language".to_string(), v.clone()));
+                        items.push((crate::i18n::t("mediaInfo.language").to_string(), v.clone()));
                     }
                     if let Some(v) = &s.title {
-                        items.push(("Title".to_string(), v.clone()));
+                        items.push((crate::i18n::t("mediaInfo.title").to_string(), v.clone()));
                     }
                     let d = &s.disposition;
                     let mut flags: Vec<&str> = Vec::new();
                     if d.default {
-                        flags.push("Default");
+                        flags.push(crate::i18n::t("mediaInfo.dispositions.default"));
                     }
                     if d.forced {
-                        flags.push("Forced");
+                        flags.push(crate::i18n::t("mediaInfo.dispositions.forced"));
                     }
                     if d.attached_pic {
-                        flags.push("Attached Picture");
+                        flags.push(crate::i18n::t("mediaInfo.dispositions.attachedPicture"));
                     }
                     if d.comment {
-                        flags.push("Comment");
+                        flags.push(crate::i18n::t("mediaInfo.dispositions.comment"));
                     }
                     if d.karaoke {
-                        flags.push("Karaoke");
+                        flags.push(crate::i18n::t("mediaInfo.dispositions.karaoke"));
                     }
                     if d.lyrics {
-                        flags.push("Lyrics");
+                        flags.push(crate::i18n::t("mediaInfo.dispositions.lyrics"));
                     }
                     if !flags.is_empty() {
-                        items.push(("Disposition".to_string(), flags.join(", ")));
+                        items.push((crate::i18n::t("mediaInfo.disposition").to_string(), flags.join(", ")));
                     }
                     sections.push(rows_col(items));
                 }
             }
             "chapters" => {
                 if self.info_chapters.is_empty() {
-                    sections.push(empty_state("No chapters found".to_string()));
+                    sections.push(empty_state(crate::i18n::t("mediaInfo.noChapters").to_string()));
                 }
                 for (i, ch) in self.info_chapters.iter().enumerate() {
                     let mut head = div()
@@ -7065,14 +7066,14 @@ impl CompressoApp {
                     }
                     sections.push(head.into_any_element());
                     let mut items: Vec<(String, String)> = Vec::new();
-                    items.push(("Start".to_string(), format!("{:.2}s", ch.start)));
-                    items.push(("End".to_string(), format!("{:.2}s", ch.end)));
+                    items.push((crate::i18n::t("mediaInfo.start").to_string(), format!("{:.2}s", ch.start)));
+                    items.push((crate::i18n::t("mediaInfo.end").to_string(), format!("{:.2}s", ch.end)));
                     items.push((
-                        "Duration".to_string(),
+                        crate::i18n::t("mediaInfo.duration").to_string(),
                         format_duration(ch.end - ch.start),
                     ));
                     if !ch.time_base.is_empty() && ch.time_base != "0/0" {
-                        items.push(("Time Base".to_string(), ch.time_base.clone()));
+                        items.push((crate::i18n::t("mediaInfo.timeBase").to_string(), ch.time_base.clone()));
                     }
                     sections.push(rows_col(items));
                 }
@@ -7084,7 +7085,7 @@ impl CompressoApp {
                     .and_then(|c| c.tags.clone())
                     .unwrap_or_default();
                 if tags.is_empty() {
-                    sections.push(empty_state("No metadata found".to_string()));
+                    sections.push(empty_state(crate::i18n::t("mediaInfo.noMetadata").to_string()));
                 } else {
                     let items: Vec<(String, String)> = tags
                         .into_iter()
@@ -7099,31 +7100,31 @@ impl CompressoApp {
                 if let Some(info) = &self.info_container {
                     let mut items: Vec<(String, String)> = Vec::new();
                     if !info.filename.is_empty() {
-                        items.push(("Full Path".to_string(), info.filename.clone()));
+                        items.push((crate::i18n::t("mediaInfo.fullPath").to_string(), info.filename.clone()));
                     }
                     if !info.format_name.is_empty() {
-                        items.push(("Format Name".to_string(), info.format_name.clone()));
+                        items.push((crate::i18n::t("mediaInfo.formatName").to_string(), info.format_name.clone()));
                     }
                     if !info.format_long_name.is_empty() {
-                        items.push(("Format".to_string(), info.format_long_name.clone()));
+                        items.push((crate::i18n::t("mediaInfo.format").to_string(), info.format_long_name.clone()));
                     }
                     if let Some(d) = info.duration {
-                        items.push(("Duration".to_string(), format_duration(d)));
+                        items.push((crate::i18n::t("mediaInfo.duration").to_string(), format_duration(d)));
                     }
                     if info.size > 0 {
-                        items.push(("Size".to_string(), format_bytes(info.size)));
+                        items.push((crate::i18n::t("mediaInfo.size").to_string(), format_bytes(info.size)));
                     }
                     if let Some(br) = info.bit_rate {
-                        items.push(("Bitrate".to_string(), format!("{} kbps", br / 1000)));
+                        items.push((crate::i18n::t("mediaInfo.bitrate").to_string(), format!("{} kbps", br / 1000)));
                     }
                     if info.nb_streams > 0 {
-                        items.push(("Total Streams".to_string(), info.nb_streams.to_string()));
+                        items.push((crate::i18n::t("mediaInfo.totalStreams").to_string(), info.nb_streams.to_string()));
                     }
                     sections.push(rows_col(items));
                 } else {
                     sections.push(rows_col(vec![
                         (
-                            "File name".to_string(),
+                            crate::i18n::t("mediaInfo.fileName").to_string(),
                             self.info_path
                                 .as_ref()
                                 .and_then(|p| p.file_name())
@@ -7131,55 +7132,55 @@ impl CompressoApp {
                                 .unwrap_or_else(|| media.file_name.clone()),
                         ),
                         (
-                            "Path".to_string(),
+                            crate::i18n::t("mediaInfo.fullPath").to_string(),
                             self.info_path
                                 .clone()
                                 .unwrap_or_else(|| media.path.clone())
                                 .to_string_lossy()
                                 .to_string(),
                         ),
-                        ("Size".to_string(), format_bytes(media.size_bytes)),
+                        (crate::i18n::t("mediaInfo.size").to_string(), format_bytes(media.size_bytes)),
                         (
-                            "Dimensions".to_string(),
+                            crate::i18n::t("batch.dimensions").to_string(),
                             match (media.width, media.height) {
                                 (Some(w), Some(h)) => format!("{w} × {h}"),
-                                _ => "Unknown".to_string(),
+                                _ => crate::i18n::t("mediaInfo.notAvailable").to_string(),
                             },
                         ),
                         (
-                            "Duration".to_string(),
+                            crate::i18n::t("mediaInfo.duration").to_string(),
                             media
                                 .duration_secs
                                 .map(format_duration)
-                                .unwrap_or_else(|| "Unknown".to_string()),
+                                .unwrap_or_else(|| crate::i18n::t("mediaInfo.notAvailable").to_string()),
                         ),
                         (
-                            "Frame rate".to_string(),
+                            crate::i18n::t("mediaInfo.frameRate").to_string(),
                             media
                                 .fps
                                 .map(|f| format!("{f:.2} fps"))
-                                .unwrap_or_else(|| "Unknown".to_string()),
+                                .unwrap_or_else(|| crate::i18n::t("mediaInfo.notAvailable").to_string()),
                         ),
                         (
-                            "Video codec".to_string(),
+                            crate::i18n::t("nativeUi.videoCodec").to_string(),
                             media
                                 .video_codec
                                 .clone()
-                                .unwrap_or_else(|| "None".to_string()),
+                                .unwrap_or_else(|| crate::i18n::t("mediaInfo.notAvailable").to_string()),
                         ),
                         (
-                            "Audio codec".to_string(),
+                            crate::i18n::t("nativeUi.audioCodec").to_string(),
                             media
                                 .audio_codec
                                 .clone()
-                                .unwrap_or_else(|| "None".to_string()),
+                                .unwrap_or_else(|| crate::i18n::t("mediaInfo.notAvailable").to_string()),
                         ),
                         (
-                            "Bitrate".to_string(),
+                            crate::i18n::t("mediaInfo.bitrate").to_string(),
                             media
                                 .bitrate_bps
                                 .map(|b| format!("{} kbps", b / 1000))
-                                .unwrap_or_else(|| "Unknown".to_string()),
+                                .unwrap_or_else(|| crate::i18n::t("mediaInfo.notAvailable").to_string()),
                         ),
                     ]));
                 }
@@ -7339,7 +7340,10 @@ impl CompressoApp {
                     cx,
                     t_or("thumbnail.frameCopied", "Frame copied to clipboard."),
                 ),
-                Err(err) => crate::ui::toast::error(cx, err),
+                Err(err) => {
+                    log::error!("{err}");
+                    crate::ui::toast::error(cx, crate::i18n::t("thumbnail.copyFrameFailed"));
+                }
             });
         })
         .detach();
@@ -7392,9 +7396,12 @@ impl CompressoApp {
             let _ = cx.update(|cx| match res {
                 Ok(()) => crate::ui::toast::success(
                     cx,
-                    format!("Saved {}", dest_for_msg.display()),
+                    format!("{} · {}", crate::i18n::t("save.saved"), dest_for_msg.display()),
                 ),
-                Err(err) => crate::ui::toast::error(cx, err),
+                Err(err) => {
+                    log::error!("{err}");
+                    crate::ui::toast::error(cx, crate::i18n::t("save.failed"));
+                }
             });
         })
         .detach();

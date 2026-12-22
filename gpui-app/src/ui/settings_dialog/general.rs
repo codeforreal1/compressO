@@ -340,7 +340,7 @@ impl SettingsDialog {
                     let cur_cores = st.cpu_thread_limit.clamp(1.0, max_cores).round() as usize;
                     let max_i = max_cores.round() as usize;
                     let cpu_label = if cur_cores >= max_i {
-                        format!("All ({max_i})")
+                        format!("{} ({max_i})", i18n::t("settings.general.performance.cpuThreadLimit.all"))
                     } else if cur_cores == 1 {
                         "1 core".to_string()
                     } else {

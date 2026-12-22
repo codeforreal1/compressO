@@ -1,4 +1,25 @@
 {
+  "nativeUi": {
+    "audioCodec": "Códec de audio",
+    "cacheEmpty": "La caché ya está vacía",
+    "cacheFreed": "Caché borrada ({{size}} liberados)",
+    "copyStream": "Copiar sin recodificar",
+    "duplicated": "Preajuste duplicado",
+    "folderAdded": "Carpeta supervisada añadida",
+    "folderPreset": "Comprimir una carpeta con un preajuste de imagen.",
+    "folderRemoved": "Carpeta supervisada eliminada",
+    "folderUpdated": "Carpeta de salida actualizada",
+    "historyCleared": "Historial borrado",
+    "infoFailed": "No se pudieron cargar los detalles del archivo",
+    "no": "No",
+    "noVideo": "No se encontraron pistas de vídeo",
+    "pick": "Selecciona los archivos que quieres comprimir",
+    "standardDefault": "Se ha restaurado el preajuste estándar",
+    "valid": "El contrato es válido",
+    "videoCodec": "Códec de vídeo",
+    "watchList": "Mostrar las carpetas supervisadas.",
+    "view": "Ver"
+  },
   "toolPreparation": {
     "migrating": "Migrando ajustes y preajustes…",
     "migrationFailed": "No se pudieron migrar los ajustes y preajustes. Consulta los registros para más detalles.",

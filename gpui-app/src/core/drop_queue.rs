@@ -95,6 +95,9 @@ pub struct DropQueueItem {
     /// The outputs in the app's cache, when they were not saved (a split video has several);
     /// deleted when the item is cleared
     pub output_paths: Vec<String>,
+    /// Retry only the unfinished page moves. Never put saved paths in output_paths.
+    #[serde(skip)]
+    pub(crate) page_retry: Option<super::queue_runner::PageRetry>,
     /// Number of clips the video was split into; 0 or 1 when it was not split
     pub clip_count: usize,
     /// Why it failed, or was not saved (e.g. larger than the original)
@@ -216,6 +219,8 @@ pub struct DropQueueItemUpdate {
     pub saved_paths: Option<Vec<String>>,
     pub replaced_original: Option<bool>,
     pub output_paths: Option<Vec<String>>,
+    #[serde(skip)]
+    pub(crate) page_retry: Option<super::queue_runner::PageRetry>,
     pub clip_count: Option<usize>,
     pub message: Option<String>,
     pub is_access_denied: Option<bool>,
@@ -424,6 +429,7 @@ pub fn add_files_to_queue(
                 saved_paths: Vec::new(),
                 replaced_original: false,
                 output_paths: Vec::new(),
+                page_retry: None,
                 clip_count: 0,
                 message: None,
                 is_access_denied: false,
@@ -489,6 +495,7 @@ pub fn update_item(app_handle: &AppHandle, id: &str, update: DropQueueItemUpdate
         }
         if update.output_paths.is_some() {
             item.output_paths = update.output_paths.unwrap_or_default();
+            item.page_retry = update.page_retry;
         }
         if update.clip_count.is_some() {
             item.clip_count = update.clip_count.unwrap_or(0);
@@ -527,9 +534,12 @@ pub fn retry_drop_queue_item(app_handle: AppHandle, id: String) {
         item.status = DropQueueItemStatus::Waiting;
         item.queue_order = next_queue_order();
         item.progress = 0.0;
-        item.output_size = None;
-        item.saved_path = None;
-        item.saved_paths.clear();
+        if item.page_retry.is_none() {
+            item.output_size = None;
+            item.saved_path = None;
+            item.saved_paths.clear();
+            delete_unsaved_output(item);
+        }
         item.replaced_original = false;
         item.clip_count = 0;
         item.message = None;
@@ -537,7 +547,6 @@ pub fn retry_drop_queue_item(app_handle: AppHandle, id: String) {
         item.needs_save_location = false;
         item.reason = None;
         item.error = None;
-        delete_unsaved_output(item);
     });
     crate::core::queue_runner::ensure_started(&app_handle);
 }
@@ -579,7 +588,12 @@ pub fn clear_finished_drop_queue(app_handle: AppHandle) {
     });
 }
 
-/// Whether media of the queue is waiting or being compressed (e.g. to confirm quitting)
+/// Failed page moves need their cached sources until retried or removed.
+pub fn has_pending_page_saves() -> bool {
+    queue_cell().lock().map(|items| items.iter().any(|item| item.page_retry.is_some()))
+        .unwrap_or(true)
+}
+
 pub fn is_queue_active(_app_handle: &AppHandle) -> bool {
     queue_cell()
         .lock()

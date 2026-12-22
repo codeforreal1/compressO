@@ -1,4 +1,25 @@
 {
+  "nativeUi": {
+    "audioCodec": "音声コーデック",
+    "cacheEmpty": "キャッシュはすでに空です",
+    "cacheFreed": "キャッシュを削除しました（{{size}} 解放）",
+    "copyStream": "再エンコードせずにコピー",
+    "duplicated": "プリセットを複製しました",
+    "folderAdded": "監視フォルダを追加しました",
+    "folderPreset": "画像プリセットでフォルダを圧縮します。",
+    "folderRemoved": "監視フォルダを解除しました",
+    "folderUpdated": "出力フォルダを更新しました",
+    "historyCleared": "履歴を消去しました",
+    "infoFailed": "メディアの詳細を読み込めませんでした",
+    "no": "いいえ",
+    "noVideo": "映像ストリームが見つかりません",
+    "pick": "圧縮するファイルを選択",
+    "standardDefault": "既定のプリセットを標準に戻しました",
+    "valid": "契約は有効です",
+    "videoCodec": "映像コーデック",
+    "watchList": "監視フォルダを一覧表示します。",
+    "view": "表示"
+  },
   "toolPreparation": {
     "migrating": "設定とプリセットを移行中…",
     "migrationFailed": "設定とプリセットを移行できませんでした。詳細はログをご確認ください。",

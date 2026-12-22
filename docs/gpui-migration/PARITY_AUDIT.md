@@ -2,7 +2,7 @@
 
 Reviewed commit `e851463f`. The comparison uses `src/` for UI behavior, `src-tauri/` for backend and CLI behavior, and `gpui-app/` for the replacement. The upgrade baseline is the published `4.3.0` tag. The Tauri code on this branch already contains changes since that release.
 
-**Recommendation — hold publication for three checks.** Existing users need their settings and presets, a safe way to close the window during compression, and protection against clearing files still in use. The wiring gaps below are visible in source. No loss of user data was reproduced. No installed user profile was modified.
+**Recommendation — hold publication for three checks.** Existing users need their settings and presets, a safe way to close the window during compression, and protection against clearing files still in use. The original findings below refer to the reviewed commit. Implementation updates describe the fixes and remaining verification. No installed user profile was modified.
 
 ## 1. Preserve existing users’ settings and presets
 
@@ -18,7 +18,11 @@ GPUI’s [WebView importer](../../gpui-app/src/core/ui_migration.rs#L17) reads f
 
 ## 2. Preserve the job when the main window closes
 
-Tauri [registers and updates the session](../../src/routes/(root)/-session.ts#L67). GPUI starts batches from [video and audio](../../gpui-app/src/app/mod.rs#L3810), [image](../../gpui-app/src/app/image_screen.rs#L1074), [document](../../gpui-app/src/app/document_screen.rs#L912) and [batch](../../gpui-app/src/app/batch_screen.rs#L1231) screens. No callers of [start_main_session or update_main_session_state](../../gpui-app/src/core/session.rs#L477) were found in GPUI.
+**Implementation update.** [GPUI](../../gpui-app/src/app/mod.rs) keeps the live job and its save and history callbacks when the main window closes during compression. Reopening attaches the same entity to the new window. Without a background host, closing prompts for confirmation. Recovery lasts for the lifetime of the process.
+
+**macOS debug smoke test.** In a disposable profile, a video finished with the window closed and saved after reopening. A two-video batch survived closing while paused, reopening, resuming and closing again before completion. Temporary test hooks drove the window actions and provided the save destination. The native picker and packaged builds still need manual checks.
+
+**Original finding.** Tauri [registers and updates the session](../../src/routes/(root)/-session.ts#L67). GPUI starts batches from [video and audio](../../gpui-app/src/app/mod.rs#L3810), [image](../../gpui-app/src/app/image_screen.rs#L1074), [document](../../gpui-app/src/app/document_screen.rs#L912) and [batch](../../gpui-app/src/app/batch_screen.rs#L1231) screens. No callers of [start_main_session or update_main_session_state](../../gpui-app/src/core/session.rs#L477) were found in GPUI.
 
 With a background host, [close](../../gpui-app/src/app/mod.rs#L1061) can proceed without confirmation. [Completion](../../gpui-app/src/core/session.rs#L1185) returns early without a matching session. The [host window lookup](../../gpui-app/src/core/host.rs#L46) always reports a window present. [Reattachment](../../gpui-app/src/app/mod.rs#L794) reimports existing input paths and does not explicitly restore result paths, edits or progress. Encoding may continue while the user loses access to the result.
 
@@ -26,7 +30,11 @@ With a background host, [close](../../gpui-app/src/app/mod.rs#L1061) can proceed
 
 ## 3. Keep the cache, CLI and queue in sync with the main window
 
-Tauri [publishes main-window state](../../src/routes/(root)/-compression-status.ts). GPUI’s [shared status](../../gpui-app/src/core/compression_status.rs#L33) begins idle. Its updates come from [session handling](../../gpui-app/src/core/session.rs#L320). No corresponding publication of open media and unsaved results from the GPUI screens was found.
+**Implementation update.** The main entity now publishes [status](../../gpui-app/src/core/compression_status.rs) while attached and detached. The tray, CLI, queue, quit prompts and [cache checks](../../gpui-app/src/sys/fs_ops.rs) use it. Both cleanup paths check for active work, imports, open media and unsaved results.
+
+**macOS debug smoke test.** The CLI reported progress, pause, completion and unsaved output. An image queued from the CLI waited behind the paused batch and finished once the batch completed. Cleanup returned `busy` with media open and succeeded after clearing the selection and draining the queue.
+
+**Original finding.** Tauri [publishes main-window state](../../src/routes/(root)/-compression-status.ts). GPUI’s [shared status](../../gpui-app/src/core/compression_status.rs#L33) begins idle. Its updates come from [session handling](../../gpui-app/src/core/session.rs#L320). No corresponding publication of open media and unsaved results from the GPUI screens was found.
 
 The [cache guard](../../gpui-app/src/sys/fs_ops.rs#L382) relies on those values and a separate queue check. [Clear cache](../../gpui-app/src/ui/settings_dialog/output.rs#L437) can then [delete cache contents recursively](../../gpui-app/src/core/paths.rs#L184). The [CLI](../../gpui-app/src/sys/cli_ops.rs#L296) and [queue runner](../../gpui-app/src/core/queue_runner.rs#L239) also consume this state. A stale idle value could permit cleanup, report incorrect status or start a queued job too soon.
 
@@ -36,12 +44,14 @@ The [cache guard](../../gpui-app/src/sys/fs_ops.rs#L382) relies on those values 
 
 | Area | Code comparison | Suggested priority |
 | --- | --- | --- |
-| Localization | [Cache actions and toasts](../../gpui-app/src/ui/settings_dialog/output.rs#L422), [clipboard explanation](../../gpui-app/src/ui/settings_dialog/drop_zone.rs#L146) and [Metadata Tags](../../gpui-app/src/app/video_screen.rs#L6902) contain literal English. The [key checker](../../gpui-app/scripts/check-i18n.mjs) cannot detect all such text. | Fix before claiming full translation coverage. |
-| History | Tauri [tracks output counts and groups older clips](../../src-tauri/src/sys/history.rs#L54). The [GPUI record](../../gpui-app/src/sys/history.rs#L25) lacks output_count. | Verify old history and multi-output summaries during upgrade. |
+| Localization | [Settings](../../gpui-app/src/ui/settings_dialog), media info, timeline and save messages use shared locale keys. Both coverage checks pass in 16 locales. | Check long labels and runtime errors in translated builds. |
+| History | [History](../../gpui-app/src/sys/history.rs) groups old clip IDs by job and records output counts and total bytes for new jobs. | Test an upgrade with a large history. |
 | Metadata | GPUI has a [tag editor](../../gpui-app/src/app/video_screen.rs#L6222). No equivalent of the [creation-time control](../../src/routes/(root)/ui/output-settings/video-settings/others/Metadata.tsx#L365) was found there. | Restore for supported containers. |
-| Target size | Tauri [sets an estimate at compression start](../../src/routes/(root)/ui/StartCompression.tsx#L269) and [displays it](../../src/routes/(root)/ui/PreviewSingleMedia.tsx#L680). GPUI [computes estimates](../../gpui-app/src/app/video_ui_config.rs#L1493). Equivalent estimated bytes in the preview remain unconfirmed. | Compare actual progress screens. |
+| Target size | The [progress caption](../../gpui-app/src/ui/components/compression_progress.rs) displayed quality estimates, bitrate limits and retry messages during instrumented macOS runs. | Check visual fit at different UI scales. |
 | Image preview | The [GPUI image screen](../../gpui-app/src/app/image_screen.rs#L10) documents the fullscreen toggle as omitted. | Review whether zoom satisfies the release scope. |
-| Diagnostics | [GPUI logging](../../gpui-app/src/sys/logging.rs#L54) is simpler than [Tauri logging](../../src-tauri/src/sys/logging.rs). Equivalent crash capture and log cleanup were not found there. | Check log growth and crash diagnostics before broad rollout. |
+| Diagnostics | [Logging](../../gpui-app/src/sys/logging.rs) records panics, native faults and unclean sessions. Rotation and retention have regression coverage. | Verify packaged Windows and Linux fault handling. |
+| PDF saves | [Editor](../../gpui-app/src/app/document_screen.rs) and [queue](../../gpui-app/src/core/queue_runner.rs) retry pending pages while preserving saved files. | Test a write failure and retry on a removable drive. |
+| Documentation | Updated the [installation guide](../../README.md) and [GPUI build guide](../../gpui-app/README.md). | Compare package names with the final draft assets. |
 
 ## Features present in source and remaining acceptance checks
 

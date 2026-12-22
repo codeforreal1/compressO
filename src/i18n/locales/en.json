@@ -1,4 +1,25 @@
 {
+  "nativeUi": {
+    "audioCodec": "Audio codec",
+    "cacheEmpty": "Cache is already empty",
+    "cacheFreed": "Cache cleared ({{size}} freed)",
+    "copyStream": "Copy without re-encoding",
+    "duplicated": "Preset duplicated",
+    "folderAdded": "Watched folder added",
+    "folderPreset": "Compress a folder using an image preset.",
+    "folderRemoved": "Watched folder removed",
+    "folderUpdated": "Output folder updated",
+    "historyCleared": "History cleared",
+    "infoFailed": "Could not load media details",
+    "no": "No",
+    "noVideo": "No video streams found",
+    "pick": "Select files to compress",
+    "standardDefault": "Default preset reset to Standard",
+    "valid": "Contract is valid",
+    "videoCodec": "Video codec",
+    "watchList": "List watched folders.",
+    "view": "View"
+  },
   "toolPreparation": {
     "migrating": "Migrating settings and presets…",
     "migrationFailed": "Could not migrate settings and presets. Show logs for details.",

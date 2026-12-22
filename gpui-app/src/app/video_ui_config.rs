@@ -1095,7 +1095,7 @@ impl VideoUiConfig {
         };
 
         let convert_to = self.output_container(&media.extension);
-        let is_audio = self.is_audio_output();
+        let is_audio = self.is_audio_output() || matches!(media.kind, crate::core::probe::MediaKind::Audio);
         let source_dims = match (media.width, media.height) {
             (Some(w), Some(h)) => Some((w, h)),
             _ => None,
@@ -1377,7 +1377,7 @@ impl VideoUiConfig {
         media: &crate::core::probe::ProbedMedia,
         settings: &crate::core::settings::DomainSettings,
         cfg: &mut crate::core::domain::VideoCompressionConfig,
-    ) -> Result<(), String> {
+    ) -> Result<Option<SizeEstimate>, String> {
         use crate::core::domain::TargetSize;
         use crate::core::planning::{
             plan_audio_target_size, plan_video_target_size, supports_audio_target_size,
@@ -1385,23 +1385,21 @@ impl VideoUiConfig {
         };
 
         if !self.is_target_size_active(&cfg.convert_to_extension) {
-            return Ok(());
+            return Ok(None);
         }
         let duration = media.duration_secs.unwrap_or(0.0);
-        let output_duration = {
-            let mut d = duration;
-            if let Some(spd) = cfg.speed {
-                d /= (spd as f64).clamp(0.25, 4.0);
-            }
-            d
+        let output_duration = if duration > 0.0 {
+            self.effective_output_duration_secs(duration)
+        } else {
+            duration
         };
 
-        if self.is_audio_output() {
+        if self.is_audio_output() || matches!(media.kind, crate::core::probe::MediaKind::Audio) {
             if !supports_audio_target_size(
                 &cfg.convert_to_extension,
                 cfg.audio_config.audio_codec.as_deref(),
             ) {
-                return Err("Target size is not supported for lossless audio.".to_string());
+                return Err(crate::i18n::t("targetSize.audioLossless").to_string());
             }
             let mut probe = crate::core::ffprobe::FFPROBE::new(app)?;
             let streams = probe
@@ -1428,10 +1426,11 @@ impl VideoUiConfig {
                 sample_rate,
                 channels,
             )
-            .ok_or_else(|| "Audio duration is unknown for target size.".to_string())?;
+            .ok_or_else(|| crate::i18n::t("targetSize.audioDurationMissing").to_string())?;
             if plan.is_too_small {
                 return Err(format!(
-                    "Target size is too small (minimum {:.1} MB).",
+                    "{} ({:.1} MB)",
+                    crate::i18n::t("targetSize.audioTooSmall"),
                     plan.minimum_size_in_mb
                 ));
             }
@@ -1445,17 +1444,17 @@ impl VideoUiConfig {
                 retry_on_cpu: false,
                 quality_first: false,
             });
-            return Ok(());
+            return Ok(Some(SizeEstimate::UpTo(plan.size_in_bytes)));
         }
 
         let Some(base_dims) = cfg.dimensions.or(match (media.width, media.height) {
             (Some(w), Some(h)) => Some((w as f64, h as f64)),
             _ => None,
         }) else {
-            return Err("Video dimensions are unknown for target size.".to_string());
+            return Err(crate::i18n::t("nativeUi.infoFailed").to_string());
         };
         if duration <= 0.0 {
-            return Err("Video duration is unknown for target size.".to_string());
+            return Err(crate::i18n::t("clips.durationUnknown").to_string());
         }
         let source_fps = media.fps;
         let plan_dims = base_dims;
@@ -1528,8 +1527,42 @@ impl VideoUiConfig {
             retry_on_cpu: settings.use_hardware_acceleration && settings.retry_target_size_on_cpu,
             quality_first: plan.fits_at_quality,
         });
-        Ok(())
+        Ok(Some(SizeEstimate::video(plan.size_in_bytes, plan.fits_at_quality, est_size)))
     }
+}
+
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum SizeEstimate {
+    About(u64),
+    UpTo(u64),
+}
+
+impl SizeEstimate {
+    fn video(limit: u64, fits: bool, quality_bytes: Option<u64>) -> Self {
+        match quality_bytes {
+            Some(bytes) if fits => Self::About(bytes.min(limit)),
+            _ => Self::UpTo(limit),
+        }
+    }
+
+    pub fn label(self) -> String {
+        use crate::core::paths::format_bytes;
+        use crate::i18n::t_fmt;
+        match self {
+            Self::About(bytes) => t_fmt("preview.estimatedSize", "Estimated size: about {{size}}", &[("size", &format_bytes(bytes))]),
+            Self::UpTo(bytes) => t_fmt("preview.estimatedSizeUpTo", "Estimated size: up to {{size}}", &[("size", &format_bytes(bytes))]),
+        }
+    }
+}
+
+#[test]
+fn estimate_distinguishes_quality_from_bitrate_budget() {
+    use SizeEstimate::*;
+    assert_eq!(SizeEstimate::video(500, true, Some(300)), About(300));
+    assert_eq!(SizeEstimate::video(500, true, Some(501)), About(500));
+    assert_eq!(SizeEstimate::video(500, false, Some(600)), UpTo(500));
+    assert_eq!(SizeEstimate::video(500, true, None), UpTo(500));
 }
 
 #[cfg(test)]

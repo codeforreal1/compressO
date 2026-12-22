@@ -18,12 +18,15 @@ pub enum CompressionState {
     Completed,
 }
 
-#[derive(Clone, Default, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Default, PartialEq, Debug, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CompressionStatus {
     pub state: CompressionState,
     pub progress: f64,
     pub media_count: usize,
+    // Probing can use the cache before the first file has been added.
+    #[serde(skip)]
+    pub importing: bool,
     pub file_name: Option<String>,
     pub has_unsaved_output: bool,
     #[serde(default)]
@@ -37,10 +40,7 @@ fn status_cell() -> &'static Mutex<CompressionStatus> {
 }
 
 fn current_status(_app_handle: &AppHandle) -> CompressionStatus {
-    status_cell()
-        .lock()
-        .map(|s| s.clone())
-        .unwrap_or_default()
+    status_cell().lock().map(|s| s.clone()).unwrap_or_default()
 }
 
 pub fn is_compressing(app_handle: &AppHandle) -> bool {
@@ -52,16 +52,26 @@ pub fn has_unsaved_output(app_handle: &AppHandle) -> bool {
 }
 
 pub fn update_compression_status(app_handle: &AppHandle, status: CompressionStatus) {
-    if let Ok(mut current) = status_cell().lock() {
+    let finished = {
+        let Ok(mut current) = status_cell().lock() else {
+            return;
+        };
+        if *current == status {
+            return;
+        }
+        let finished = current.state == CompressionState::Compressing
+            && status.state != CompressionState::Compressing;
         *current = status.clone();
-    }
+        finished
+    };
     // Tauri parity: while compressing, mirror progress into the Dock
     // badge + menu bar title (single funnel in `sys::dock`).
     if matches!(status.state, CompressionState::Compressing) && status.progress > 0.0 {
         let _ = crate::sys::dock::set_dock_progress(app_handle.clone(), status.progress);
     }
     let _ = app_handle.emit_to(TRAY_WINDOW_LABEL, COMPRESSION_STATUS_EVENT, status);
-    if !is_compressing(app_handle) {
+    if finished {
+        let _ = crate::sys::dock::clear_dock_badge(app_handle.clone());
         crate::core::queue_runner::ensure_started(app_handle);
     }
 }

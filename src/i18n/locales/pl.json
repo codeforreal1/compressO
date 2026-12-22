@@ -1,4 +1,25 @@
 {
+  "nativeUi": {
+    "audioCodec": "Kodek audio",
+    "cacheEmpty": "Pamięć podręczna jest już pusta",
+    "cacheFreed": "Wyczyszczono pamięć podręczną (zwolniono {{size}})",
+    "copyStream": "Kopiuj bez ponownego kodowania",
+    "duplicated": "Powielono ustawienie",
+    "folderAdded": "Dodano obserwowany folder",
+    "folderPreset": "Skompresuj folder za pomocą ustawienia obrazu.",
+    "folderRemoved": "Usunięto folder z obserwowanych",
+    "folderUpdated": "Zaktualizowano folder wyjściowy",
+    "historyCleared": "Wyczyszczono historię",
+    "infoFailed": "Nie udało się wczytać szczegółów pliku",
+    "no": "Nie",
+    "noVideo": "Nie znaleziono strumieni wideo",
+    "pick": "Wybierz pliki do kompresji",
+    "standardDefault": "Przywrócono standardowe ustawienie domyślne",
+    "valid": "Kontrakt jest prawidłowy",
+    "videoCodec": "Kodek wideo",
+    "watchList": "Wyświetl obserwowane foldery.",
+    "view": "Zobacz"
+  },
   "toolPreparation": {
     "migrating": "Przenoszenie ustawień i profili…",
     "migrationFailed": "Nie udało się przenieść ustawień i profili. Szczegóły znajdziesz w dziennikach.",

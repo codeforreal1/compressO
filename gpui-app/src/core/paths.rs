@@ -182,6 +182,10 @@ pub fn open_logs_folder() -> Result<PathBuf, String> {
 /// Delete all temporary files inside CompressO's cache directory.
 /// Returns `(files_deleted, bytes_freed)`.
 pub fn clear_cache_dir() -> Result<(usize, u64), String> {
+    let app = crate::core::host::AppHandle::new();
+    if let Some(reason) = crate::sys::fs_ops::cache_clear_block_reason(&app) {
+        return Err(reason.to_string());
+    }
     let dir = app_cache_dir().ok_or_else(|| "Cache directory unavailable".to_string())?;
     if !dir.exists() {
         return Ok((0, 0));

@@ -39,7 +39,7 @@ pub fn main_window_close_reason(
     reason: Option<QuitReason>,
 ) -> Option<QuitReason> {
     if is_session_compressing {
-        return None;
+        return (!keep_running_without_main).then_some(QuitReason::Compressing);
     }
     match reason {
         Some(QuitReason::UnsavedOutput) => Some(QuitReason::UnsavedOutput),
@@ -52,7 +52,9 @@ pub fn main_window_close_reason(
 pub fn should_keep_running_without_main_window() -> bool {
     #[cfg(target_os = "linux")]
     return crate::app::tray_window::linux::active();
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(windows)]
+    return crate::app::tray_window::windows::active();
+    #[cfg(not(any(windows, target_os = "linux")))]
     true
 }
 
@@ -71,10 +73,14 @@ pub fn quit_reason_with(main_is_compressing: bool, main_has_unsaved: bool) -> Op
     }
 }
 
-/// Global quit reason (session + drop queue only), for quit initiators that have no
+/// Global quit reason, for quit initiators that have no
 /// main-window state at hand (tray menu/button).
 pub fn quit_reason() -> Option<QuitReason> {
-    quit_reason_with(false, false)
+    let status = crate::core::compression_status::get_compression_status(AppHandle::new());
+    quit_reason_with(
+        status.state == crate::core::compression_status::CompressionState::Compressing,
+        status.has_unsaved_output,
+    )
 }
 
 /// Record that the user confirmed quitting, so subsequent close/quit checks pass through.
@@ -181,7 +187,10 @@ mod tests {
 
     #[test]
     fn main_window_close_detaches_while_compressing_and_prompts_when_unsaved() {
-        assert!(main_window_close_reason(true, false, Some(QuitReason::UnsavedOutput)).is_none());
+        assert!(matches!(
+            main_window_close_reason(true, false, None),
+            Some(QuitReason::Compressing)
+        ));
         assert!(main_window_close_reason(true, true, Some(QuitReason::Compressing)).is_none());
         assert!(matches!(
             main_window_close_reason(false, true, Some(QuitReason::UnsavedOutput)),

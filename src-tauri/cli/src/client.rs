@@ -209,7 +209,15 @@ pub fn app_error(message: &Value) -> CliError {
             CliError::new(crate::error::exit_code::USAGE, "invalidRequest", text)
         }
         Some("accessDenied") => CliError::new(crate::error::exit_code::APP, "accessDenied", text),
+        Some("busy") => CliError::new(crate::error::exit_code::APP, "busy", text),
         Some("notReady") => CliError::new(crate::error::exit_code::APP, "notReady", text),
         _ => CliError::app(text),
     }
+}
+
+#[test]
+fn busy_cache_is_distinct_from_an_unreachable_app() {
+    let error = app_error(&serde_json::json!({"code": "busy", "message": "in use"}));
+    assert_eq!(error.code, "busy");
+    assert_eq!(error.message, "in use");
 }

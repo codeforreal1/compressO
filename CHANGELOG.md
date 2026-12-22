@@ -15,13 +15,23 @@
 - Navigate and zoom through PDFs, select ranges, reorder and rotate pages, or export individual pages to PNG, JPEG, WebP or AVIF. Descending ranges such as `8-5, 2, 1` reverse the selected pages.
 - Split PDF output into separate files or merge a batch of PDFs. Split can be saved in a preset. Page selections, order and rotations stay specific to each file. Changing an option preserves the selected output format.
 - Use document presets in the editor, Drop Zone, watched folders, CLI and MCP. One-shot contracts can specify page edits and metadata for a single job.
+- If only some pages save successfully, retry the remaining pages in the editor or queue. Discarding unsaved pages leaves the files you already saved in place.
 
 #### Editing and automation
 
 - Compare video and image results with the original, add image watermarks and scrub through video using the timeline or a typed time. Press `M` to mute preview audio without changing the export.
+- See the estimated output size during video and audio compression when using **Target Size**.
+- History shows the number and combined size of clips or exported pages. Older clips from the same job now appear together in one entry.
 - Reopen eligible history entries with their saved compression settings. The original input file must still be available.
 - Read and update supported settings through the CLI and MCP. Background jobs from the Drop Zone, watched folders and CLI share the compression queue.
 - Choose a UI scale in Settings → General or leave it on Automatic to follow the platform default.
+
+#### Reliability and localization
+
+- When CompressO stays running in the background, reopen the main window to return to your active job or unsaved results.
+- Cache cleanup now protects open media, active jobs and unsaved outputs, including pages waiting for a save retry.
+- Local logs now record crashes and unexpected exits. CompressO rotates logs at 5 MiB and keeps up to four archives.
+- Expanded translations for settings, media details, history and save messages across all 16 supported languages.
 
 #### Desktop changes
 

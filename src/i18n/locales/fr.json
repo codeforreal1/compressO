@@ -1,4 +1,25 @@
 {
+  "nativeUi": {
+    "audioCodec": "Codec audio",
+    "cacheEmpty": "Le cache est déjà vide",
+    "cacheFreed": "Cache vidé ({{size}} libérés)",
+    "copyStream": "Copier sans réencoder",
+    "duplicated": "Préréglage dupliqué",
+    "folderAdded": "Dossier surveillé ajouté",
+    "folderPreset": "Compresser un dossier avec un préréglage pour les images.",
+    "folderRemoved": "Dossier surveillé retiré",
+    "folderUpdated": "Dossier de sortie mis à jour",
+    "historyCleared": "Historique effacé",
+    "infoFailed": "Impossible de charger les détails du fichier",
+    "no": "Non",
+    "noVideo": "Aucun flux vidéo trouvé",
+    "pick": "Sélectionner les fichiers à compresser",
+    "standardDefault": "Préréglage standard rétabli par défaut",
+    "valid": "Le contrat est valide",
+    "videoCodec": "Codec vidéo",
+    "watchList": "Lister les dossiers surveillés.",
+    "view": "Voir"
+  },
   "toolPreparation": {
     "migrating": "Migration des paramètres et des préréglages…",
     "migrationFailed": "Impossible de migrer les paramètres et les préréglages. Consultez les journaux pour plus de détails.",

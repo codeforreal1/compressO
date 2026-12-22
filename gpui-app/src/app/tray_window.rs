@@ -189,7 +189,7 @@ pub fn sync_menu_bar_icon(show: bool, _cx: &mut gpui_kit::App) {
 }
 
 #[cfg(windows)]
-mod windows;
+pub(crate) mod windows;
 #[cfg(windows)]
 pub fn sync_menu_bar_icon(show: bool, cx: &mut gpui_kit::App) {
     windows::set_visible(show, cx);
@@ -275,24 +275,8 @@ pub fn start_tray_controller(
                 // the main window is idle. Both go through the dock
                 // funnel, which sets badge + menu bar title together.
                 if ticks % 6 == 0 {
-                    // display_progress is the single-media value and stays
-                    // 0 during batch compression (the batch poll drives
-                    // the dock funnel itself with sum/total). Treat 0 as
-                    // "no signal" here, otherwise this loop would clear
-                    // the batch's dock progress every tick and the title
-                    // would flicker on every batch progress update.
-                    let main_pct: Option<f64> = cx
-                        .update(|cx| {
-                            main_app_slot.lock().ok().and_then(|g| {
-                                g.as_ref().map(|ent| {
-                                    let app = ent.read(cx);
-                                    app.is_compressing
-                                        .then_some((app.display_progress * 100.0) as f64)
-                                })
-                            })
-                        })
-                        .flatten()
-                        .filter(|p| *p > 0.0);
+                    let (busy, tenths) = main_window_status();
+                    let main_pct = busy.then_some(f64::from(tenths) / 10.0);
                     let items = drop_queue::get_drop_queue(AppHandle::default());
                     let paused = drop_queue::is_drop_queue_paused();
                     let (_queue_title, queue_pct) =
@@ -680,6 +664,11 @@ pub(crate) fn queue_item_message(item: &DropQueueItem) -> Option<String> {
     match item.reason.as_deref() {
         Some("larger") => Some(t_or("queue.notSavedLarger", "Not saved (larger than original)").to_string()),
         Some("noSaveLocation") => Some(t_or("queue.noSaveLocation", "Set a save location in Settings").to_string()),
+        Some("saveFailed") if item.page_retry.is_some() => {
+            let saved = item.saved_paths.len();
+            let total = saved + item.output_paths.len();
+            Some(format!("{saved}/{total} · {}", crate::i18n::t("queue.saveFailed")))
+        }
         Some("saveFailed") => Some(t_or("queue.saveFailed", "Could not save output").to_string()),
         Some("accessDenied") => Some(t_or("queue.accessDenied", "Permission denied").to_string()),
         Some("compressFailed") => Some(t_or("queue.compressFailed", "Compression failed").to_string()),
@@ -818,55 +807,24 @@ struct TrayStateSnapshot {
     main_progress: u16,
 }
 
-/// Reads the main window's own compression state: busy + progress percent.
-/// Deliberately only looks at the main `CompressoApp` so CLI, watched folder
-/// and drop-queue compressions (which run through `queue_runner`) never show
-/// the tray logo ring.
-fn main_window_status(
-    main_app_slot: &Arc<Mutex<Option<gpui_kit::Entity<super::CompressoApp>>>>,
-    cx: &gpui_kit::App,
-) -> (bool, u16) {
-    let Some(ent) = main_app_slot.lock().ok().and_then(|g| g.clone()) else {
-        return (false, 0);
-    };
-    let app = ent.read(cx);
-    if !app.is_compressing {
-        return (false, 0);
-    }
-    let pct = if app.media.len() > 1
-        && app.batch.selected_media_index.is_none()
-        && !app.batch.items.is_empty()
-    {
-        let total = app.media.len().max(1) as f32;
-        let sum: f32 = app
-            .media
-            .iter()
-            .map(|m| {
-                app.batch
-                    .items
-                    .get(&m.id)
-                    .map(|it| if it.is_completed { 100.0 } else { it.progress })
-                    .unwrap_or(0.0)
-            })
-            .sum();
-        sum / total
+fn main_window_status() -> (bool, u16) {
+    use crate::core::compression_status::{get_compression_status, CompressionState};
+    let status = get_compression_status(AppHandle::default());
+    if status.state == CompressionState::Compressing {
+        (true, (status.progress * 10.0).round() as u16)
     } else {
-        app.display_progress * 100.0
-    };
-    (true, (pct.clamp(0.0, 100.0) * 10.0).round() as u16)
+        (false, 0)
+    }
 }
 
-fn capture_snapshot(
-    main_app_slot: &Arc<Mutex<Option<gpui_kit::Entity<super::CompressoApp>>>>,
-    cx: &gpui_kit::App,
-) -> (TrayStateSnapshot, Vec<DropQueueItem>) {
+fn capture_snapshot() -> (TrayStateSnapshot, Vec<DropQueueItem>) {
     let host = AppHandle::default();
     let items = drop_queue::get_drop_queue(host.clone());
     let staged_files = get_staged_files();
     let is_paused = drop_queue::is_drop_queue_paused();
     let domain = crate::core::settings::get(&host);
     let can_auto = can_auto_compress_from_core();
-    let (main_busy, main_progress) = main_window_status(main_app_slot, cx);
+    let (main_busy, main_progress) = main_window_status();
 
     let queue_sig = items
         .iter()
@@ -961,8 +919,7 @@ impl TrayPopoverView {
         })
         .detach();
 
-        let (initial_snap, initial_items) = capture_snapshot(&main_app_slot, cx);
-        let poll_app_slot = main_app_slot.clone();
+        let (initial_snap, initial_items) = capture_snapshot();
         let poll_win = window.window_handle();
 
         let poll_task = cx.spawn(async move |this, cx| {
@@ -972,7 +929,7 @@ impl TrayPopoverView {
                     .timer(Duration::from_millis(120))
                     .await;
                 let keep_going = cx.update(|cx| {
-                    let (next_snap, next_items) = capture_snapshot(&poll_app_slot, cx);
+                    let (next_snap, next_items) = capture_snapshot();
                     if next_snap == prev_snap {
                         return this.upgrade().is_some();
                     }
@@ -1024,7 +981,7 @@ impl TrayPopoverView {
             let host = AppHandle::default();
             let domain = crate::core::settings::get(&host);
             let can_auto = can_auto_compress_from_core();
-            let (main_busy, main_progress_tenths) = main_window_status(&main_app_slot, cx);
+            let (main_busy, main_progress_tenths) = main_window_status();
             (
                 get_staged_files(),
                 drop_queue::is_drop_queue_paused(),
@@ -1069,7 +1026,7 @@ impl TrayPopoverView {
     }
 
     fn refresh_now(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (snap, items) = capture_snapshot(&self.main_app_slot, cx);
+        let (snap, items) = capture_snapshot();
         self.queue_items = items;
         self.staged_files = snap.staged_files;
         self.is_paused = snap.is_paused;
@@ -1218,7 +1175,7 @@ impl TrayPopoverView {
                             .when(!self.can_auto_compress, |d| {
                                 d.child(
                                     InfoTooltip::new("tray-auto-compress-info").content(
-                                        "Set a save location in Settings → Output to compress automatically.",
+                                        crate::i18n::t("settings.dropZone.compression.autoCompress.needsSaveLocation"),
                                     ),
                                 )
                             }),
@@ -1883,7 +1840,7 @@ impl TrayPopoverView {
                             if can_start {
                                 t_or("dropZone.startCompression", "Start compression")
                             } else {
-                                "Set a save location in Settings → Output to compress here"
+                                crate::i18n::t("dropZone.needsSaveLocation")
                             },
                             div()
                                 .id("tray-hdr-start-btn")
@@ -1981,14 +1938,14 @@ impl TrayPopoverView {
             let position = total.saturating_sub(pending_count) + 1;
             let short_label = if paused_now {
                 if is_compressing {
-                    format!("Pausing {position}/{total}")
+                    t_fmt("queue.summary.pausing", "{{position}}/{{total}}", &[("position", &position.to_string()), ("total", &total.to_string())])
                 } else {
-                    format!("Paused · {pending_count}")
+                    t_fmt("queue.summary.paused", "{{count}}", &[("count", &pending_count.to_string())])
                 }
             } else if is_compressing {
                 format!("{position}/{total}")
             } else {
-                format!("Waiting · {pending_count}")
+                t_fmt("queue.summary.waiting", "{{count}}", &[("count", &pending_count.to_string())])
             };
 
             return Some(

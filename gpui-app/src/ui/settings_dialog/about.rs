@@ -293,11 +293,11 @@ impl SettingsDialog {
                                         .text_size(px(12.5))
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(fg)
-                                        .child(format!("What's new in v{}", u.version)),
+                                        .child(t_fmt("settings.about.releaseNotesOnline.title", "{{version}}", &[("version", &u.version)])),
                                 )
                                 .child(
                                     div().text_size(px(12.0)).child(
-                                        SettingLink::new("set-about-release-notes", "View on GitHub")
+                                        SettingLink::new("set-about-release-notes", crate::i18n::t("settings.about.releaseNotesOnline.view"))
                                             .on_click(move |_w, cx| {
                                                 if let Err(err) = open_url(&release_url) {
                                                     crate::ui::toast::error(cx, err);
@@ -500,7 +500,7 @@ impl SettingsDialog {
                 .text_size(px(13.0));
             if let Some(url) = web_url {
                 links = links.child(
-                    SettingLink::new(ElementId::Name(format!("cred-web-{idx}").into()), "Website")
+                    SettingLink::new(ElementId::Name(format!("cred-web-{idx}").into()), crate::i18n::t("settings.about.website.title"))
                         .on_click(move |_w, cx| {
                             if let Err(err) = open_url(url) {
                                 crate::ui::toast::error(cx, err);
@@ -528,7 +528,7 @@ impl SettingsDialog {
             RowKind::Standard,
             tokens,
             div().text_size(px(13.0)).child(
-                SettingLink::new("cred-notices", "View").on_click(|_w, cx| {
+                SettingLink::new("cred-notices", crate::i18n::t("nativeUi.view")).on_click(|_w, cx| {
                     if let Err(err) =
                         open_url("https://github.com/codeforreal1/compressO/blob/main/THIRD_PARTY_NOTICES.md")
                     {

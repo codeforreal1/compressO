@@ -21,7 +21,7 @@ impl SettingsDialog {
         let folder_label = st
             .save_folder
             .clone()
-            .unwrap_or_else(|| "No folder selected".to_string());
+            .unwrap_or_else(|| crate::i18n::t("settings.output.saving.folder.none").to_string());
 
         let clip_rows = vec![div()
             .w_full()
@@ -75,14 +75,14 @@ impl SettingsDialog {
         let example_name = {
             let tpl = st.output_file_name_template.trim();
             if tpl.is_empty() {
-                "Example: video.mp4".to_string()
+                t_fmt("settings.output.saving.prefix.preview", "{{example}}", &[("example", "video.mp4")])
             } else {
                 let rendered = tpl
                     .replace("{name}", "video")
                     .replace("{date}", "2026-12-11")
                     .replace("{time}", "10-45")
                     .replace("{preset}", "Standard");
-                format!("Example: {rendered}.mp4")
+                t_fmt("settings.output.saving.prefix.preview", "{{example}}", &[("example", &format!("{rendered}.mp4"))])
             }
         };
 
@@ -91,7 +91,7 @@ impl SettingsDialog {
             .flex_col()
             .child(settings_section(
                 t_or("settings.output.saving.title", "Saving"),
-                Some("These apply to the Standard preset only."),
+                Some(crate::i18n::t("settings.output.saving.appliesTo")),
                 tokens,
                 vec![
                     div()
@@ -218,7 +218,7 @@ impl SettingsDialog {
                                                             s.persist_settings();
                                                             cx.notify();
                                                         });
-                                                        crate::ui::toast::success(cx, "Output folder updated");
+                                                        crate::ui::toast::success(cx, crate::i18n::t("nativeUi.folderUpdated"));
                                                     });
                                                 }
                                             }
@@ -420,9 +420,9 @@ impl SettingsDialog {
                         .end_content(AnimatedLabel::new(
                             "set-out-clear-lbl",
                             if st.confirm_clear_cache {
-                                "Clear now"
+                                crate::i18n::t("settings.output.storage.clearCache.confirm")
                             } else {
-                                "Clear cache"
+                                crate::i18n::t("settings.output.storage.clearCache.title")
                             },
                         ))
                         .on_click(move |_ev, _w, cx| {
@@ -432,25 +432,25 @@ impl SettingsDialog {
                                 cx.notify();
                             });
                             if was_confirming {
-                                let host_app = crate::core::host::AppHandle::new();
-                                if let Some(reason) =
-                                    crate::sys::fs_ops::cache_clear_block_reason(&host_app)
-                                {
-                                    crate::ui::toast::error(cx, reason);
-                                } else {
-                                    match clear_cache_dir() {
-                                        Ok((files, bytes)) if files > 0 => {
-                                            crate::ui::toast::success(
-                                                cx,
-                                                format!("Cache cleared ({} freed)", format_bytes(bytes)),
-                                            );
-                                        }
-                                        Ok(_) => {
-                                            crate::ui::toast::success(cx, "Cache is already empty");
-                                        }
-                                        Err(err) => {
-                                            crate::ui::toast::error(cx, err);
-                                        }
+                                match clear_cache_dir() {
+                                    Ok((files, bytes)) if files > 0 => {
+                                        crate::ui::toast::success(
+                                            cx,
+                                            t_fmt("nativeUi.cacheFreed", "{{size}}", &[("size", &format_bytes(bytes))]),
+                                        );
+                                    }
+                                    Ok(_) => {
+                                        crate::ui::toast::success(cx, i18n::t("nativeUi.cacheEmpty"));
+                                    }
+                                    Err(err) => {
+                                        log::warn!("[cache] {err}");
+                                        let host = crate::core::host::AppHandle::new();
+                                        let message = if crate::sys::fs_ops::cache_clear_block_reason(&host).is_some() {
+                                            i18n::t("settings.output.storage.clearCache.mediaOpen")
+                                        } else {
+                                            i18n::t("settings.output.storage.clearCache.failed")
+                                        };
+                                        crate::ui::toast::error(cx, message);
                                     }
                                 }
                             }

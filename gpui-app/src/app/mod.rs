@@ -269,6 +269,7 @@ pub struct CompressoApp {
     pub display_progress: f32,
     /// Live target-size retry state `(pass, on_cpu)` from `target-size-retry` events.
     pub target_size_retry: Option<(u32, bool)>,
+    estimated_output: Option<video_ui_config::SizeEstimate>,
     pub compression_output: Option<CompressionOutput>,
     /// Source player kept while the output player is previewed, so
     /// "Compress Again" can restore it.
@@ -317,6 +318,7 @@ pub struct CompressoApp {
     pub last_history_id: Option<String>,
     /// Set to `true` after the user explicitly confirms closing/quitting.
     pub allow_force_close: bool,
+    retain_on_close: bool,
     /// Scoped GPUI image cache for all loaded media thumbnails/previews; replaced
     /// on `clear_selection` / `exit_batch_media` so GPUI immediately calls
     /// `cx.drop_image` on every Metal texture and frees all decoded pixels.
@@ -394,13 +396,12 @@ pub(crate) struct PreviewSource {
 impl CompressoApp {
     pub fn new(
         initial_paths: Vec<PathBuf>,
-        #[cfg(target_os = "linux")] mut window_geometry: LinuxWindowGeometry,
+        #[cfg(target_os = "linux")] window_geometry: LinuxWindowGeometry,
         window: &mut Window,
         cx: &mut Context<Self>,
         single_rx: Option<std::sync::mpsc::Receiver<(Vec<String>, bool)>>,
     ) -> Self {
         let focus_handle = cx.focus_handle();
-        window.focus(&focus_handle, cx);
 
         let toast_store = crate::ui::toast::init(cx);
         cx.observe(&toast_store, |_, _, cx| cx.notify()).detach();
@@ -415,12 +416,6 @@ impl CompressoApp {
             ),
         };
         let accent = loaded.accent_rgb;
-
-        window.set_background_appearance(if loaded.tinted_window {
-            WindowBackgroundAppearance::Blurred
-        } else {
-            WindowBackgroundAppearance::Opaque
-        });
 
         UiAccent::set(cx, accent);
         crate::theme::set_window_tint(cx, dark, loaded.tinted_window);
@@ -538,22 +533,6 @@ impl CompressoApp {
         })
         .detach();
 
-        // Persist window position, size, and maximized/fullscreen state across restarts.
-        let initial_saved = saved_bounds_from_window(window.window_bounds());
-        #[cfg(target_os = "linux")]
-        let initial_saved = window_geometry.for_restore(initial_saved);
-        crate::bridge::store_last_bounds(initial_saved);
-        cx.observe_window_bounds(window, |this, window, _cx| {
-            let b = this.bounds_for_restore(window);
-            crate::bridge::store_last_bounds(b.clone());
-            let _ = crate::bridge::save_window_state(&b);
-        })
-        .detach();
-        let close_ent = cx.entity().clone();
-        window.on_window_should_close(cx, move |window, cx| {
-            close_ent.update(cx, |app, cx| app.should_close_main_window(window, cx))
-        });
-
         let island_settings = settings_state.clone();
         let drop_zone_island =
             cx.new(|cx| drop_zone_island::DropZoneIslandView::new(island_settings, cx));
@@ -656,6 +635,7 @@ impl CompressoApp {
             compression_progress: 0.0,
             display_progress: 0.0,
             target_size_retry: None,
+            estimated_output: None,
             compression_output: None,
             source_player: None,
             output_dims: None,
@@ -684,6 +664,7 @@ impl CompressoApp {
             large_image_confirm: None,
             last_history_id: None,
             allow_force_close: false,
+            retain_on_close: false,
             media_image_cache: gpui_kit::RetainAllImageCache::new(cx),
             transform_still_path: None,
             transform_render_path: None,
@@ -780,6 +761,9 @@ impl CompressoApp {
             },
         )
         .detach();
+        app.bind_main_window(window, cx);
+        // Job callbacks notify the entity even with no window to render it.
+        cx.observe_self(|app, _| app.publish_main_status()).detach();
         crate::core::session::init(&crate::core::host::AppHandle::new());
         if !initial_paths.is_empty() {
             app.import_paths(initial_paths, cx);
@@ -789,8 +773,27 @@ impl CompressoApp {
         app
     }
 
-    /// Reattach an in-progress or completed-unsaved compression session when the
-    /// main window reopens, matching Tauri's `useMainSessionReattach`.
+    fn bind_main_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.focus_handle, cx);
+        window.set_background_appearance(if self.settings_state.read(cx).tinted_window {
+            WindowBackgroundAppearance::Blurred
+        } else {
+            WindowBackgroundAppearance::Opaque
+        });
+        crate::bridge::store_last_bounds(self.bounds_for_restore(window));
+        cx.observe_window_bounds(window, |this, window, _cx| {
+            let b = this.bounds_for_restore(window);
+            crate::bridge::store_last_bounds(b.clone());
+            let _ = crate::bridge::save_window_state(&b);
+        })
+        .detach();
+        let close_ent = cx.entity().clone();
+        window.on_window_should_close(cx, move |window, cx| {
+            close_ent.update(cx, |app, cx| app.should_close_main_window(window, cx))
+        });
+    }
+
+    /// Import inputs from a legacy on-disk session on a fresh launch.
     pub fn reattach_active_session(&mut self, cx: &mut Context<Self>) {
         let app_handle = crate::core::host::AppHandle::new();
         let Some(session) = crate::core::session::get_active_session(app_handle.clone()) else {
@@ -1024,24 +1027,43 @@ impl CompressoApp {
         }
     }
 
-    /// Whether compressed outputs exist that have not been saved yet.
-    fn has_unsaved_output(&self) -> bool {
-        if let Some(ref out) = self.compression_output {
-            let has_unsaved_clips =
-                !out.clips.is_empty() && out.clips.iter().any(|c| c.saved_path.is_none());
-            if out.saved_path.is_none() || has_unsaved_clips {
-                return true;
+    fn publish_main_status(&self) {
+        use crate::core::compression_status::{
+            update_compression_status, CompressionState, CompressionStatus,
+        };
+        let mut status = CompressionStatus {
+            media_count: self.media.len(),
+            importing: self.is_loading_media,
+            file_name: match self.media.as_slice() {
+                [media] => Some(media.file_name.clone()),
+                _ => None,
+            },
+            ..Default::default()
+        };
+        if self.is_compressing {
+            status.state = CompressionState::Compressing;
+            status.is_paused = self.batch.is_paused;
+            let pct = if self.media.len() > 1 && self.batch.selected_media_index.is_none() {
+                let sum: f32 = self.media.iter()
+                    .filter_map(|m| self.batch.items.get(&m.id))
+                    .map(|item| if item.is_completed { 100.0 } else { item.progress })
+                    .sum();
+                sum / self.media.len() as f32
+            } else {
+                self.display_progress * 100.0
+            };
+            status.progress = f64::from((pct.clamp(0.0, 100.0) * 10.0).round()) / 10.0;
+        } else {
+            status.has_unsaved_output = self.has_unsaved_outputs();
+            if self.compression_output.is_some()
+                || (self.batch.is_process_completed
+                    && self.batch.items.values().any(|item| item.output.is_some()))
+            {
+                status.state = CompressionState::Completed;
+                status.progress = 100.0;
             }
         }
-        if self.batch.is_process_completed && !self.batch.all_saved {
-            return self.batch.items.values().any(|it| {
-                it.output.as_ref().is_some_and(|o| {
-                    o.saved_path.is_none()
-                        || (!o.clips.is_empty() && o.clips.iter().any(|c| c.saved_path.is_none()))
-                })
-            });
-        }
-        false
+        update_compression_status(&crate::core::host::AppHandle::new(), status);
     }
 
     fn bounds_for_restore(&mut self, window: &Window) -> crate::bridge::SavedWindowBounds {
@@ -1060,31 +1082,30 @@ impl CompressoApp {
         }
         let session_compressing = self.is_compressing
             || crate::core::session::is_session_compressing();
-        // Closing the main window while a session compression runs
-        // detaches cleanly (the tray keeps the app alive and the
-        // compression continues) — no confirmation, like Tauri.
-        if session_compressing && crate::sys::quit::should_keep_running_without_main_window() {
-            crate::core::session::mark_detached(&crate::core::host::AppHandle::new());
-            return true;
-        }
-        let reason = if session_compressing {
-            Some(crate::sys::quit::QuitReason::Compressing)
-        } else {
-            crate::sys::quit::main_window_close_reason(
-                false,
-                crate::sys::quit::should_keep_running_without_main_window(),
-                self.quit_reason(),
-            )
-        };
+        let keep_running = crate::sys::quit::should_keep_running_without_main_window();
+        let reason = crate::sys::quit::main_window_close_reason(
+            session_compressing,
+            keep_running,
+            self.quit_reason(),
+        );
         if let Some(reason) = reason {
             self.confirm_quit_native(reason, true, cx);
             return false;
+        }
+        // Decide here because the job can finish before on_window_closed.
+        self.retain_on_close = keep_running
+            && (self.is_compressing || self.is_saving_output || self.batch.is_saving_all);
+        // Hide before closing the last window so macOS window managers
+        // can leave the background app running. Dock reopen activates it.
+        #[cfg(target_os = "macos")]
+        if self.retain_on_close {
+            cx.hide();
         }
         true
     }
 
     fn quit_reason(&self) -> Option<crate::sys::quit::QuitReason> {
-        crate::sys::quit::quit_reason_with(self.is_compressing, self.has_unsaved_output())
+        crate::sys::quit::quit_reason_with(self.is_compressing, self.has_unsaved_outputs())
     }
 
     /// Shows the native quit-confirmation dialog (blocking, on the foreground
@@ -1236,36 +1257,12 @@ impl CompressoApp {
     /// Delete any unsaved temp outputs and return to the home screen.
     pub fn discard_and_exit_media(&mut self, cx: &mut Context<Self>) {
         self.exit_confirm_open = false;
-        if let Some(ref out) = self.compression_output {
-            if out.saved_path.is_none() {
-                let _ = std::fs::remove_file(&out.temp_path);
-            }
-            for clip in &out.clips {
-                if clip.saved_path.is_none() {
-                    let _ = std::fs::remove_file(&clip.temp_path);
-                }
-            }
-            for page in &out.page_outputs {
-                if page.saved_path.is_none() {
-                    let _ = std::fs::remove_file(&page.path);
-                }
-            }
+        if let Some(out) = &self.compression_output {
+            out.discard_unsaved_files();
         }
-        for it in self.batch.items.values() {
-            if let Some(ref out) = it.output {
-                if out.saved_path.is_none() {
-                    let _ = std::fs::remove_file(&out.temp_path);
-                }
-                for clip in &out.clips {
-                    if clip.saved_path.is_none() {
-                        let _ = std::fs::remove_file(&clip.temp_path);
-                    }
-                }
-                for page in &out.page_outputs {
-                    if page.saved_path.is_none() {
-                        let _ = std::fs::remove_file(&page.path);
-                    }
-                }
+        for item in self.batch.items.values() {
+            if let Some(out) = &item.output {
+                out.discard_unsaved_files();
             }
         }
         self.clear_selection(cx);
@@ -1287,6 +1284,7 @@ impl CompressoApp {
         self.compression_progress = 0.0;
         self.display_progress = 0.0;
         self.target_size_retry = None;
+        self.estimated_output = None;
         self.compression_output = None;
         self.video_compare = false;
         self.last_history_id = None;
@@ -1784,7 +1782,7 @@ impl CompressoApp {
                     match std::fs::write(&dest, json) {
                         Ok(()) => crate::ui::toast::success(
                             cx,
-                            format!("Exported {}", dest.display()),
+                            crate::i18n::t("contract.exported"),
                         ),
                         Err(_) => crate::ui::toast::error(
                             cx,
@@ -2324,7 +2322,7 @@ impl CompressoApp {
                     }
                     Err(_) => {
                         if tab_for_store == app.info_tab.as_ref() {
-                            app.info_error = Some("Failed to load media info".to_string());
+                            app.info_error = Some(crate::i18n::t("nativeUi.infoFailed").to_string());
                         }
                     }
                 }
@@ -3538,6 +3536,7 @@ impl CompressoApp {
         self.compression_progress = 0.0;
         self.display_progress = 0.0;
         self.target_size_retry = None;
+        self.estimated_output = None;
         self.compression_output = None;
         self.video_compare = false;
         self.last_history_id = None;
@@ -3699,10 +3698,6 @@ impl CompressoApp {
                             changed = true;
                         }
                         if changed {
-                            let _ = crate::sys::dock::set_dock_progress(
-                                crate::core::host::AppHandle::new(),
-                                (app.display_progress * 100.0) as f64,
-                            );
                             cx.notify();
                         }
                         true
@@ -3790,6 +3785,7 @@ impl CompressoApp {
             // host Tokio runtime (like the queue's wrapper), with the
             // result handed back over a oneshot channel.
             let (tx, rx_res) = tokio::sync::oneshot::channel();
+            let (estimate_tx, estimate_rx) = tokio::sync::oneshot::channel();
             let app2 = app_handle.clone();
             let media2 = media_bg.clone();
             let cfg2 = cfg_bg.clone();
@@ -3801,7 +3797,8 @@ impl CompressoApp {
                     .await;
                 let res: Result<CompressionOutput, String> = match plan_res {
                     Err(e) => Err(e),
-                    Ok(()) => {
+                    Ok(estimate) => {
+                        let _ = estimate_tx.send(estimate);
                         let items = vec![crate::core::domain::MediaItemConfig {
                             video_config: Some(domain_cfg),
                             image_config: None,
@@ -3884,6 +3881,14 @@ impl CompressoApp {
                 };
                 let _ = tx.send(res);
             });
+            if let Ok(Some(estimate)) = estimate_rx.await {
+                let _ = this.update(cx, |app, cx| {
+                    if app.comp_generation == comp_gen && app.is_compressing {
+                        app.estimated_output = Some(estimate);
+                        cx.notify();
+                    }
+                });
+            }
             let res: Result<CompressionOutput, String> = rx_res
                 .await
                 .unwrap_or_else(|_| Err("Compression task ended unexpectedly".to_string()));
@@ -3892,6 +3897,7 @@ impl CompressoApp {
             let _ = this.update(cx, |app, cx| {
                 app.is_compressing = false;
                 app.target_size_retry = None;
+                app.estimated_output = None;
                 app.cancel_flag = None;
                 app.compression_batch_id = None;
                 app.sync_waveform_chunks(cx);
@@ -4019,6 +4025,7 @@ impl CompressoApp {
                                 .as_ref()
                                 .map(|p| p.to_string_lossy().to_string()),
                             output_size: Some(out.output_size_bytes),
+                            output_count: out.output_count(),
                             preset_name: Some(cfg.preset_name.clone()),
                             contract: Some(
                                 crate::core::contract::translate::preset_to_contract(
@@ -4292,7 +4299,8 @@ impl CompressoApp {
                 cx.notify();
             }
             Err(err) => {
-                crate::ui::toast::error(cx, format!("Could not replace saved file: {err}"));
+                log::error!("Could not replace saved file: {err}");
+                crate::ui::toast::error(cx, crate::i18n::t("save.failed"));
             }
         }
     }
@@ -4373,14 +4381,14 @@ impl CompressoApp {
                             let mut all_saved = false;
                             let mut total_out_size: Option<u64> = None;
                             if let Some(ref mut cur) = app.compression_output {
-                                let (s, f, first, _) =
+                                let (_, f, first, _) =
                                     document_screen::save_document_pages_to_dir(
                                         cur,
                                         &dir,
                                         &template,
                                         &preset_for_pages,
                                     );
-                                saved_count = s;
+                                saved_count = cur.page_outputs.len() - f;
                                 failed_count = f;
                                 first_saved = first;
                                 all_saved = cur.page_outputs.iter().all(|p| p.saved_path.is_some());
@@ -4411,13 +4419,7 @@ impl CompressoApp {
                                 if saved_count > 0 {
                                     crate::ui::toast::error(
                                         cx,
-                                        crate::i18n::t_fmt(
-                                            "save.partiallySaved_other",
-                                            "Saved {{saved}} of {{count}} files. {{failed}} could not be saved.",
-                                            &[("saved", &saved_count.to_string()),
-                                              ("count", &(saved_count + failed_count).to_string()),
-                                              ("failed", &failed_count.to_string())],
-                                        ),
+                                        document_screen::partial_save_message(saved_count, failed_count),
                                     );
                                 } else {
                                     crate::ui::toast::error(cx, t_or("save.failed", "Save failed"));
@@ -4593,10 +4595,7 @@ impl CompressoApp {
                             if saved_count > 0 {
                                 crate::ui::toast::error(
                                     cx,
-                                    format!(
-                                        "Saved {saved_count} of {} clips; {failed_count} failed",
-                                        saved_count + failed_count
-                                    ),
+                                    document_screen::partial_save_message(saved_count, failed_count),
                                 );
                             } else {
                                 crate::ui::toast::error(
@@ -4605,7 +4604,7 @@ impl CompressoApp {
                                 );
                             }
                         } else if saved_count > 0 {
-                            crate::ui::toast::success(cx, "Saved compressed video");
+                            crate::ui::toast::success(cx, crate::i18n::t("save.saved"));
                         }
                         if first_saved.is_some() {
                             app.reset_info_state();
@@ -4669,17 +4668,7 @@ impl CompressoApp {
                         app.info_path = chosen.clone();
                         crate::ui::toast::success(
                             cx,
-                            if app.active_single_media().map(|m| m.kind)
-                                == Some(MediaKind::Document)
-                            {
-                                t_or("save.saved", "Saved")
-                            } else if app.active_single_media().map(|m| m.kind)
-                                == Some(MediaKind::Image)
-                            {
-                                "Saved compressed image"
-                            } else {
-                                "Saved compressed video"
-                            },
+                            crate::i18n::t("save.saved"),
                         );
                     }
                     Some(Err(err)) => {
@@ -4696,7 +4685,7 @@ impl CompressoApp {
     pub fn pick_media(&mut self, cx: &mut Context<Self>) {
         let exts = crate::core::contract::spec::all_media_input_extensions();
         let rx = Self::prompt_filtered_paths(
-            "Select media to compress",
+            crate::i18n::t("nativeUi.pick"),
             true,
             true,
             true,
@@ -6362,12 +6351,29 @@ fn open_prepared_main_window(
         if let Ok(mut g) = mw_open.lock() {
             *g = Some(window.window_handle());
         }
-        let view = cx.new(|cx| CompressoApp::new(
-            paths,
-            #[cfg(target_os = "linux")]
-            geometry,
-            window, cx, None,
-        ));
+        // Keep the original entity, including the weak targets of all in-flight
+        // progress, history and save tasks. Only the native window is new.
+        let retained = ma_open.lock().ok().and_then(|slot| slot.clone());
+        let view = if let Some(view) = retained {
+            view.update(cx, |app, cx| {
+                app.retain_on_close = false;
+                #[cfg(target_os = "linux")]
+                {
+                    app.window_geometry = geometry;
+                }
+                app.bind_main_window(window, cx);
+                app.import_paths(paths, cx);
+                cx.notify();
+            });
+            view
+        } else {
+            cx.new(|cx| CompressoApp::new(
+                paths,
+                #[cfg(target_os = "linux")]
+                geometry,
+                window, cx, None,
+            ))
+        };
         if let Ok(mut g) = ma_open.lock() {
             *g = Some(view.clone());
         }
@@ -6546,6 +6552,7 @@ pub fn run() {
                 crate::core::media_process::kill_running_processes();
                 let host = crate::core::host::AppHandle::new();
                 crate::sys::history::flush_blocking(&host);
+                crate::sys::logging::finish_crash_reporting();
                 let _ = crate::sys::dock::clear_dock_badge(host);
             }));
 
@@ -6573,7 +6580,7 @@ pub fn run() {
 
             let mw_closed = main_window_slot.clone();
             let ma_closed = main_app_slot.clone();
-            std::mem::forget(cx.on_window_closed(move |_cx, window_id| {
+            std::mem::forget(cx.on_window_closed(move |cx, window_id| {
                 if let Some(b) = crate::bridge::last_bounds() {
                     let _ = crate::bridge::save_window_state(&b);
                 }
@@ -6581,7 +6588,13 @@ pub fn run() {
                     if g.is_some_and(|h| h.window_id() == window_id) {
                         *g = None;
                         if let Ok(mut app_g) = ma_closed.lock() {
-                            *app_g = None;
+                            if !app_g.as_ref().is_some_and(|view| view.read(cx).retain_on_close) {
+                                *app_g = None;
+                                crate::core::compression_status::update_compression_status(
+                                    &crate::core::host::AppHandle::new(),
+                                    Default::default(),
+                                );
+                            }
                         }
                     }
                 }

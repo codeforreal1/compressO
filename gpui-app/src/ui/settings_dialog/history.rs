@@ -102,9 +102,9 @@ impl SettingsDialog {
             .border_color(border)
             .flex()
             .flex_row()
-            .child(stat_cell("Space saved", saved_val, true))
+            .child(stat_cell(crate::i18n::t("settings.history.stats.saved"), saved_val, true))
             .child(stat_cell(
-                "Files compressed",
+                crate::i18n::t("settings.history.stats.files"),
                 div()
                     .text_size(px(15.0))
                     .font_weight(FontWeight::MEDIUM)
@@ -114,7 +114,7 @@ impl SettingsDialog {
                 true,
             ))
             .child(stat_cell(
-                "Original size",
+                crate::i18n::t("settings.history.stats.original"),
                 div()
                     .text_size(px(15.0))
                     .font_weight(FontWeight::MEDIUM)
@@ -124,7 +124,7 @@ impl SettingsDialog {
                 true,
             ))
             .child(stat_cell(
-                "Compressed size",
+                crate::i18n::t("settings.history.stats.output"),
                 div()
                     .text_size(px(15.0))
                     .font_weight(FontWeight::MEDIUM)
@@ -134,7 +134,7 @@ impl SettingsDialog {
                 true,
             ))
             .child(stat_cell(
-                "Average reduction",
+                crate::i18n::t("settings.history.stats.reduction"),
                 div()
                     .text_size(px(15.0))
                     .font_weight(FontWeight::MEDIUM)
@@ -156,9 +156,9 @@ impl SettingsDialog {
                     .text_size(px(13.0))
                     .text_color(muted)
                     .child(if st.history_entries.is_empty() {
-                        "No compression history yet."
+                        crate::i18n::t("settings.history.empty")
                     } else {
-                        "No matching history entries."
+                        crate::i18n::t("settings.history.noResults")
                     }),
             );
         } else {
@@ -174,14 +174,14 @@ impl SettingsDialog {
                             continue;
                         };
                         let name = entry.file_name();
-                        let preset = entry.preset_name.as_deref().unwrap_or("Standard");
+                        let preset = entry.preset_name.as_deref().filter(|name| *name != "Standard").unwrap_or(crate::i18n::t("presets.standard"));
                         let src = match entry.source.as_str() {
-                            "dropZone" => "Drop Zone",
+                            "dropZone" => crate::i18n::t("settings.history.source_dropZone"),
                             "watchedFolder" => {
-                                entry.watch_folder_name.as_deref().unwrap_or("Watch Folder")
+                                entry.watch_folder_name.as_deref().unwrap_or(crate::i18n::t("settings.pages.watchedFolders"))
                             }
                             "commandLine" => "CLI",
-                            _ => "Main window",
+                            _ => crate::i18n::t("settings.history.source_main"),
                         };
                         let date = format_history_date(entry.completed_at);
                         let folder_tag = entry
@@ -201,15 +201,26 @@ impl SettingsDialog {
                         let meta = meta_parts.join(" · ");
                         let sizes = match (entry.original_size, entry.output_size) {
                             (Some(o), Some(out_s)) => {
-                                format!("{} to {}", format_bytes(o), format_bytes(out_s))
+                                format!("{} → {}", format_bytes(o), format_bytes(out_s))
                             }
                             (Some(o), None) => format_bytes(o),
                             _ => String::new(),
                         };
+                        let sizes = if entry.output_count > 1 {
+                            let key = if entry.media_type == "document" {
+                                "settings.history.pageOutputs_other"
+                            } else {
+                                "clips.count_other"
+                            };
+                            let count = crate::i18n::t_fmt(key, "{{count}}", &[("count", &entry.output_count.to_string())]);
+                            format!("{sizes} · {count}")
+                        } else {
+                            sizes
+                        };
                         let pct = entry
                             .reduction_pct()
                             .filter(|&p| p > 0.0)
-                            .map(|p| format!("{p:.0}% smaller"))
+                            .map(|p| crate::i18n::t_fmt("queue.status.smaller", "{{value}}% smaller", &[("value", &format!("{p:.0}"))]))
                             .unwrap_or_default();
                         let original_path = entry.original_path.clone();
                         let output_path = entry.output_path.clone();
@@ -479,7 +490,7 @@ impl SettingsDialog {
                                     cx.notify();
                                 });
                                 if was_confirming {
-                                    crate::ui::toast::success(cx, "History cleared");
+                                    crate::ui::toast::success(cx, crate::i18n::t("nativeUi.historyCleared"));
                                 }
                             }),
                     ),

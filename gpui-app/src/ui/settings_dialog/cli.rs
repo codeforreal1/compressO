@@ -46,7 +46,7 @@ impl SettingsDialog {
                             cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(
                                 copy_text.to_string(),
                             ));
-                            crate::ui::toast::success(cx, "Copied to clipboard");
+                            crate::ui::toast::success(cx, crate::i18n::t("common.copied"));
                         }),
                 )
         };
@@ -60,29 +60,29 @@ impl SettingsDialog {
             (
                 "one",
                 "compresso ~/Movies/clip.mov",
-                "Compress one file with your default preset.",
+                crate::i18n::t("settings.commandLine.terminal.examples.one"),
             ),
             (
                 "folder",
                 "compresso ~/Photos/vacation --image-preset=\"Web\"",
-                "Compress every supported file in a folder using a specific preset.",
+                crate::i18n::t("nativeUi.folderPreset"),
             ),
             (
                 "out",
                 "compresso ~/Movies/clip.mov --output=~/Desktop",
-                "Save compressed output to a custom folder.",
+                crate::i18n::t("settings.commandLine.terminal.examples.outputFolder"),
             ),
             (
                 "watch",
                 "compresso watch list",
-                "List, add, update, or remove watched folders.",
+                crate::i18n::t("nativeUi.watchList"),
             ),
             (
                 "history",
                 "compresso history --limit=10",
-                "Show your most recent compression history entries.",
+                crate::i18n::t("settings.commandLine.terminal.examples.history"),
             ),
-            ("help", "compresso --help", "Show all commands and flags."),
+            ("help", "compresso --help", crate::i18n::t("settings.commandLine.terminal.examples.help")),
         ];
 
         let mut examples_list = div().w_full().pt(px(6.0)).flex().flex_col().gap(px(10.0));

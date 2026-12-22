@@ -76,7 +76,7 @@ rusty-leveldb = "4.0.2"
 windows = { version = "0.62", features = ["Win32_Foundation"] }
 winreg = "0.56"
 tray-icon = { version = "=0.21.2", default-features = false }
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_HiDpi", "Win32_UI_WindowsAndMessaging", "Win32_System_Power", "Win32_System_SystemServices", "Win32_System_Threading"] }
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Storage_FileSystem", "Win32_System_Diagnostics_Debug", "Win32_System_IO", "Win32_System_Kernel", "Win32_UI_HiDpi", "Win32_UI_WindowsAndMessaging", "Win32_System_Power", "Win32_System_SystemServices", "Win32_System_Threading"] }
 
 [dev-dependencies]
 rusty-leveldb = "4.0.2"

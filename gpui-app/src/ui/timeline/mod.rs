@@ -389,7 +389,8 @@ impl RenderOnce for VideoTimeline {
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(primary)
                     .child(format!(
-                        "Final: {}",
+                        "{} · {}",
+                        crate::i18n::t("mediaInfo.duration"),
                         format_timecode(model.kept_duration(), true)
                     ))
                     .into_any_element(),
@@ -532,7 +533,7 @@ impl RenderOnce for VideoTimeline {
             ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "tl-help".into()),
             Tooltip::new(
                 ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "tl-help-tip".into()),
-                "Timeline shortcuts",
+                crate::i18n::t("timeline.shortcuts.title"),
                 Button::new(ElementId::NamedChild(
                     std::sync::Arc::new(self.id.clone()),
                     "tl-help-btn".into(),

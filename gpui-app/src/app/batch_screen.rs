@@ -784,9 +784,7 @@ impl CompressoApp {
             }
             self.document_config = self.batch.common_document_config.clone();
             if let Some(out) = self.compression_output.take() {
-                if out.saved_path.is_none() {
-                    let _ = std::fs::remove_file(out.temp_path);
-                }
+                out.discard_unsaved_files();
             }
             self.last_history_id = None;
             self.info_path = None;
@@ -991,22 +989,6 @@ impl CompressoApp {
                         }
                     }
                     if dirty {
-                        let total = app.media.len().max(1);
-                        let sum: f32 = app
-                            .media
-                            .iter()
-                            .map(|m| {
-                                app.batch
-                                    .items
-                                    .get(&m.id)
-                                    .map(|it| if it.is_completed { 100.0 } else { it.progress })
-                                    .unwrap_or(0.0)
-                            })
-                            .sum();
-                        let _ = crate::sys::dock::set_dock_progress(
-                            crate::core::host::AppHandle::new(),
-                            (sum / total as f32) as f64,
-                        );
                         cx.notify();
                     }
                     true
@@ -1420,6 +1402,7 @@ impl CompressoApp {
                                             .as_ref()
                                             .map(|p| p.to_string_lossy().to_string()),
                                         output_size: Some(out.output_size_bytes),
+                                        output_count: out.output_count(),
                                         preset_name: Some(item.video_config.preset_name.clone()),
                                         contract: None,
                                     };
@@ -1484,10 +1467,11 @@ impl CompressoApp {
                                                 out.saved_path = Some(saved);
                                             }
                                         }
-                                        if out.saved_path.is_none()
-                                            && out.page_outputs.iter().all(|p| p.saved_path.is_none())
-                                        {
-                                            any_unsaved = true;
+                                        let saved = out.page_outputs.iter().filter(|p| p.saved_path.is_some()).count();
+                                        if saved > 0 && saved < out.page_outputs.len() {
+                                            crate::ui::toast::error(cx, super::document_screen::partial_save_message(
+                                                saved, out.page_outputs.len() - saved,
+                                            ));
                                         }
                                         let hid = format!("hist-{}-{now_ms}", m.id);
                                         item.history_id = Some(hid.clone());
@@ -1507,6 +1491,7 @@ impl CompressoApp {
                                                 .as_ref()
                                                 .map(|p| p.to_string_lossy().to_string()),
                                             output_size: Some(out.output_size_bytes),
+                                            output_count: out.output_count(),
                                             preset_name: Some(item.document_config.preset_name.clone()),
                                             contract: Some(item.document_config.history_contract(
                                                 m.document_info.as_ref().map_or(0, |info| info.page_count),
@@ -1603,6 +1588,7 @@ impl CompressoApp {
                                             .as_ref()
                                             .map(|p| p.to_string_lossy().to_string()),
                                         output_size: Some(out.output_size_bytes),
+                                        output_count: out.output_count(),
                                         preset_name: Some(item.image_config.preset_name.clone()),
                                         contract: None,
                                     };
@@ -1783,6 +1769,7 @@ impl CompressoApp {
                                         .as_ref()
                                         .map(|p| p.to_string_lossy().to_string()),
                                     output_size: Some(out.output_size_bytes),
+                                    output_count: out.output_count(),
                                     preset_name: Some(preset_name),
                                     contract: (m.kind == MediaKind::Document).then(|| {
                                         item.document_config.history_contract(
@@ -2543,7 +2530,7 @@ impl CompressoApp {
                             .py(px(2.0))
                             .text_size(px(11.0))
                             .text_color(rgb(255, 255, 255))
-                            .child(format!("Round {r}")),
+                            .child(crate::i18n::t_fmt("targetSize.round", "{{round}}", &[("round", &r.to_string())])),
                     )
                 })
             })

@@ -158,7 +158,7 @@ fn search_index() -> Vec<SearchIndexEntry> {
         SearchIndexEntry { title: t_or(if !cfg!(target_os = "macos") { "settings.general.tray.showIcon.title_windows" } else { "settings.general.tray.showIcon.title_macos" }, "Show Menu Bar Icon"), keywords: "menu bar tray icon general", page: SettingsPageId::General },
         SearchIndexEntry { title: t_or("settings.general.startup.openAtLogin.title", "Open at Login"), keywords: "startup login boot general", page: SettingsPageId::General },
         #[cfg(not(target_os = "linux"))]
-        SearchIndexEntry { title: "Open in the menu bar only", keywords: "open in menu bar tray only login startup hidden general", page: SettingsPageId::General },
+        SearchIndexEntry { title: if cfg!(target_os = "macos") { i18n::t("settings.general.startup.openInTrayOnly.title_macos") } else { i18n::t("settings.general.startup.openInTrayOnly.title_windows") }, keywords: "open in menu bar tray only login startup hidden general", page: SettingsPageId::General },
         SearchIndexEntry { title: t_or("settings.general.performance.hardwareAcceleration.title", "Hardware Acceleration"), keywords: "gpu videotoolbox hardware performance general", page: SettingsPageId::General },
         SearchIndexEntry { title: t_or("settings.general.performance.retryTargetSizeOnCpu.title", "Reach target sizes without acceleration"), keywords: "target size cpu fallback retry hardware acceleration general", page: SettingsPageId::General },
         SearchIndexEntry { title: t_or("settings.general.performance.cpuThreadLimit.title", "CPU Thread Limit"), keywords: "cpu threads cores performance general", page: SettingsPageId::General },
@@ -521,7 +521,7 @@ impl RenderOnce for SettingsTriggerButton {
             btn = btn.on_click(move |_ev, w, cx| cb(w, cx));
         }
 
-        Tooltip::new("settings-gear-tip", "Settings (⌘ ,)", btn)
+        Tooltip::new("settings-gear-tip", format!("{} ({})", crate::i18n::t("settings.groups.settings"), if cfg!(target_os = "macos") { "⌘," } else { "Ctrl+," }), btn)
             .placement(TooltipPlacement::Right)
     }
 }
@@ -715,8 +715,7 @@ impl RenderOnce for CollapsibleRow {
     }
 }
 
-/// "Dec 12, 2026 at 7:27 PM" from epoch milliseconds (local time),
-/// matching Tauri's Intl date+time format for history rows.
+/// Numeric local time avoids English month and AM/PM labels.
 fn format_history_date(completed_at_ms: i64) -> String {
     let Ok(dt) = time::OffsetDateTime::from_unix_timestamp_nanos(
         (completed_at_ms as i128) * 1_000_000,
@@ -726,24 +725,9 @@ fn format_history_date(completed_at_ms: i64) -> String {
     let local = dt.to_offset(
         time::UtcOffset::local_offset_at(dt).unwrap_or(time::UtcOffset::UTC),
     );
-    const MONTHS: [&str; 12] = [
-        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-    ];
-    let hour = local.hour();
-    let (h12, ampm) = match hour {
-        0 => (12, "AM"),
-        1..=11 => (hour, "AM"),
-        12 => (12, "PM"),
-        _ => (hour - 12, "PM"),
-    };
     format!(
-        "{} {}, {} at {}:{:02} {}",
-        MONTHS[(local.month() as usize - 1) as usize],
-        local.day(),
-        local.year(),
-        h12,
-        local.minute(),
-        ampm
+        "{:04}-{:02}-{:02} {:02}:{:02}",
+        local.year(), u8::from(local.month()), local.day(), local.hour(), local.minute()
     )
 }
 
@@ -1203,7 +1187,7 @@ impl RenderOnce for SettingsDialog {
             }
 
             let groups: [(&'static str, &[SettingsPageId]); 2] = [
-                ("Settings", SettingsPageId::SETTINGS_GROUP),
+                (crate::i18n::t("settings.groups.settings"), SettingsPageId::SETTINGS_GROUP),
                 ("CompressO", SettingsPageId::APP_GROUP),
             ];
             for (g_idx, (group_title, pages)) in groups.into_iter().enumerate() {

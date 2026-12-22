@@ -17,7 +17,14 @@ enum Action {
     Quit,
 }
 
+static VISIBLE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub(crate) fn active() -> bool {
+    VISIBLE.load(std::sync::atomic::Ordering::Acquire)
+}
+
 fn update_quit_mode(show: bool, cx: &mut gpui_kit::App) {
+    VISIBLE.store(show, std::sync::atomic::Ordering::Release);
     cx.set_quit_mode(if show {
         gpui_kit::QuitMode::Explicit
     } else {

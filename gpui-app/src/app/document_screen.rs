@@ -314,6 +314,15 @@ fn pdf_style_for(dark: bool) -> PdfStyle {
     }
 }
 
+pub(super) fn partial_save_message(saved: usize, failed: usize) -> String {
+    crate::i18n::t_fmt(
+        "save.partiallySaved_other",
+        "Saved {{saved}} of {{count}} files. {{failed}} could not be saved.",
+        &[("saved", &saved.to_string()), ("count", &(saved + failed).to_string()),
+          ("failed", &failed.to_string())],
+    )
+}
+
 /// Save exported page files into `target_dir`; returns `(saved, failed, first_saved, last_saved)`.
 pub(crate) fn save_document_pages_to_dir(
     out: &mut CompressionOutput,
@@ -357,21 +366,17 @@ pub(crate) fn save_document_pages_to_dir(
                 last_saved = Some(dest);
                 saved_count += 1;
             }
-            Err(_) => {
+            Err(error) => {
+                log::warn!("[document] Could not save page {}: {error}", page.index);
                 page.is_saving = false;
                 failed_count += 1;
             }
         }
     }
-    if !out.page_outputs.is_empty() && out.page_outputs.iter().all(|p| p.saved_path.is_some()) {
-        if let Some(first) = first_saved.clone() {
-            out.saved_path = Some(first);
-            out.temp_path = out
-                .page_outputs
-                .first()
-                .map(|p| p.path.clone())
-                .unwrap_or_else(|| out.temp_path.clone());
-        }
+    if let Some(page) = out.page_outputs.first() {
+        // Page one may already have moved even though later pages failed.
+        out.temp_path = page.path.clone();
+        out.saved_path = if failed_count == 0 { first_saved.clone() } else { None };
     }
     (saved_count, failed_count, first_saved, last_saved)
 }
@@ -986,7 +991,12 @@ impl CompressoApp {
                                     );
                                     if failed > 0 {
                                         log::warn!("[document] failed to save {failed} exported pages");
-                                        crate::ui::toast::error(cx, t_or("save.autoSaveFailed", "Could not save automatically."));
+                                        let saved = out.page_outputs.len() - failed;
+                                        if saved > 0 {
+                                            crate::ui::toast::error(cx, partial_save_message(saved, failed));
+                                        } else {
+                                            crate::ui::toast::error(cx, t_or("save.autoSaveFailed", "Could not save automatically."));
+                                        }
                                     }
                                 } else {
                                     let stem = render_output_stem(
@@ -1052,6 +1062,7 @@ impl CompressoApp {
                                 .as_ref()
                                 .map(|p| p.to_string_lossy().to_string()),
                             output_size: Some(out.output_size_bytes),
+                            output_count: out.output_count(),
                             preset_name: Some(cfg_bg.preset_name.clone()),
                             contract: Some(cfg_bg.history_contract(
                                 media_bg.document_info.as_ref().map_or(0, |info| info.page_count),
@@ -1194,6 +1205,7 @@ impl CompressoApp {
                 .as_ref()
                 .map(|p| p.to_string_lossy().to_string()),
             output_size: Some(size),
+            output_count: 1,
             preset_name: Some(preset_name),
             contract: None,
         };
@@ -1411,7 +1423,7 @@ impl CompressoApp {
             .gap(px(10.0))
             .when(show_details, |d| {
                 d.child(div().h(px(16.0)).child(Divider::vertical()))
-                    .child(meta_value("doc-meta-size-tip", "Size", size_text.clone(), size_col))
+                    .child(meta_value("doc-meta-size-tip", crate::i18n::t("mediaInfo.size"), size_text.clone(), size_col))
                     .when(
                         self.compression_output
                             .as_ref()
@@ -1429,14 +1441,14 @@ impl CompressoApp {
                     .child(div().h(px(16.0)).child(Divider::vertical()))
                     .child(meta_value(
                         "doc-meta-ext-tip",
-                        "Extension",
+                        crate::i18n::t("batch.extension"),
                         display_ext.clone(),
                         None,
                     ))
                     .child(div().h(px(16.0)).child(Divider::vertical()))
                     .child(meta_value(
                         "doc-meta-pages-tip",
-                        "Pages",
+                        crate::i18n::t("documentInfo.pages"),
                         pages_text.clone(),
                         None,
                     ))
@@ -1444,7 +1456,7 @@ impl CompressoApp {
             })
             .when(!show_details && self.compression_output.is_some(), |d| {
                 d.child(div().h(px(16.0)).child(Divider::vertical()))
-                    .child(meta_value("doc-meta-size-tip", "Size", size_text.clone(), size_col))
+                    .child(meta_value("doc-meta-size-tip", crate::i18n::t("mediaInfo.size"), size_text.clone(), size_col))
             })
             .child(
                 div()
@@ -1549,7 +1561,7 @@ impl CompressoApp {
                     })
                     .child(Tooltip::new(
                         "doc-filename-tip",
-                        format!("File Name: {display_name}"),
+                        format!("{}: {}", crate::i18n::t("mediaInfo.fileName"), display_name),
                         div()
                             .text_size(px(12.5))
                             .font_weight(FontWeight::MEDIUM)
@@ -2190,6 +2202,7 @@ impl CompressoApp {
                         viewer_h,
                         tokens.primary(),
                         self.target_size_retry,
+                        None,
                         window,
                         cx,
                     ));
@@ -2245,6 +2258,7 @@ impl CompressoApp {
                     viewer_h,
                     tokens.primary(),
                     self.target_size_retry,
+                    None,
                     window,
                     cx,
                 ));
@@ -2932,7 +2946,7 @@ impl CompressoApp {
                             .min_w(px(0.0))
                             .child(Tooltip::new(
                                 "doc-page-preview-name-tip",
-                                format!("File Name: {}", page.file_name),
+                                format!("{}: {}", crate::i18n::t("mediaInfo.fileName"), page.file_name),
                                 div()
                                     .text_size(px(12.5))
                                     .font_weight(FontWeight::MEDIUM)
@@ -2955,7 +2969,7 @@ impl CompressoApp {
                             .child(div().h(px(16.0)).child(Divider::vertical()))
                             .child(Tooltip::new(
                                 "doc-page-preview-size-tip",
-                                format!("Size: {}", format_bytes(page.size_bytes)),
+                                format!("{}: {}", crate::i18n::t("mediaInfo.size"), format_bytes(page.size_bytes)),
                                 div()
                                     .text_size(px(12.0))
                                     .font_weight(FontWeight::MEDIUM)
@@ -4514,8 +4528,14 @@ mod tests {
         let (saved, failed, path, _) =
             save_document_pages_to_dir(&mut out, &dir, "{name}", "Standard");
         assert_eq!((saved, failed), (1, 1));
+        assert_eq!(out.output_count(), 2);
+        assert_eq!(out.temp_path, *path.as_ref().unwrap());
         assert!(out.saved_path.is_none() && CompressoApp::compression_output_unsaved(&out));
         assert_eq!(std::fs::read(&collision).unwrap(), b"keep");
+        assert_eq!(std::fs::read(path.as_ref().unwrap()).unwrap(), b"first");
+        std::fs::write(&second, b"pending").unwrap();
+        out.discard_unsaved_files();
+        assert!(!second.exists());
         assert_eq!(std::fs::read(path.as_ref().unwrap()).unwrap(), b"first");
         std::fs::write(&second, b"second").unwrap();
         let (saved, failed, _, _) =

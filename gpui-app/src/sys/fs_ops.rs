@@ -380,17 +380,28 @@ pub fn save_clipboard_image(
 
 /// Returns why cache clearing must wait right now, or `None` when safe to delete cached files.
 pub fn cache_clear_block_reason(app: &AppHandle) -> Option<&'static str> {
-    if crate::core::compression_status::is_compressing(app) {
+    let status = crate::core::compression_status::get_compression_status(app.clone());
+    cache_block_reason(
+        &status,
+        crate::core::drop_queue::is_queue_active(app)
+            || crate::core::drop_queue::has_pending_page_saves(),
+    )
+}
+
+fn cache_block_reason(
+    status: &crate::core::compression_status::CompressionStatus,
+    queue_active: bool,
+) -> Option<&'static str> {
+    if status.state == crate::core::compression_status::CompressionState::Compressing {
         return Some("Compression is currently in progress.");
     }
-    if crate::core::drop_queue::is_queue_active(app) {
+    if queue_active {
         return Some("Queue compression is currently active.");
     }
-    let status = crate::core::compression_status::get_compression_status(app.clone());
     if status.has_unsaved_output {
         return Some("Unsaved compressed outputs exist in the main window.");
     }
-    if status.media_count > 0 {
+    if status.importing || status.media_count > 0 {
         return Some("Media is currently open in the main window.");
     }
     None
@@ -423,4 +434,30 @@ pub fn allow_asset_scopes(
         all_files.extend(files);
     }
     Ok(all_files)
+}
+
+#[test]
+fn cache_requires_an_empty_main_session_and_idle_queue() {
+    use crate::core::compression_status::{CompressionState, CompressionStatus};
+    let mut status = CompressionStatus::default();
+    assert_eq!(cache_block_reason(&status, false), None);
+    assert!(cache_block_reason(&status, true).is_some());
+    status.importing = true;
+    assert!(cache_block_reason(&status, false).is_some());
+    status.importing = false;
+    status.media_count = 1;
+    assert!(cache_block_reason(&status, false).is_some());
+    status.media_count = 0;
+    status.state = CompressionState::Compressing;
+    for paused in [false, true] {
+        status.is_paused = paused;
+        assert!(cache_block_reason(&status, false).is_some());
+    }
+    status.state = CompressionState::Completed;
+    status.is_paused = false;
+    status.has_unsaved_output = true;
+    assert!(cache_block_reason(&status, false).is_some());
+    status.has_unsaved_output = false;
+    status.media_count = 1;
+    assert!(cache_block_reason(&status, false).is_some());
 }

@@ -1,4 +1,25 @@
 {
+  "nativeUi": {
+    "audioCodec": "Kodek audio",
+    "cacheEmpty": "Cache sudah kosong",
+    "cacheFreed": "Cache dibersihkan ({{size}} dikosongkan)",
+    "copyStream": "Salin tanpa pengodean ulang",
+    "duplicated": "Prasetel diduplikasi",
+    "folderAdded": "Folder pantauan ditambahkan",
+    "folderPreset": "Kompres folder dengan prasetel gambar.",
+    "folderRemoved": "Folder pantauan dihapus",
+    "folderUpdated": "Folder keluaran diperbarui",
+    "historyCleared": "Riwayat dihapus",
+    "infoFailed": "Gagal memuat detail media",
+    "no": "Tidak",
+    "noVideo": "Aliran video tidak ditemukan",
+    "pick": "Pilih berkas untuk dikompres",
+    "standardDefault": "Prasetel bawaan kembali ke Standar",
+    "valid": "Kontrak valid",
+    "videoCodec": "Kodek video",
+    "watchList": "Tampilkan folder pantauan.",
+    "view": "Lihat"
+  },
   "toolPreparation": {
     "migrating": "Memindahkan pengaturan dan preset…",
     "migrationFailed": "Pengaturan dan preset tidak dapat dipindahkan. Lihat log untuk detailnya.",

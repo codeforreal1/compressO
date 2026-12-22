@@ -1,4 +1,25 @@
 {
+  "nativeUi": {
+    "audioCodec": "Bộ mã hóa âm thanh",
+    "cacheEmpty": "Bộ nhớ đệm đã trống",
+    "cacheFreed": "Đã xóa bộ nhớ đệm (giải phóng {{size}})",
+    "copyStream": "Sao chép không mã hóa lại",
+    "duplicated": "Đã nhân đôi thiết lập sẵn",
+    "folderAdded": "Đã thêm thư mục theo dõi",
+    "folderPreset": "Nén thư mục bằng thiết lập sẵn cho hình ảnh.",
+    "folderRemoved": "Đã bỏ theo dõi thư mục",
+    "folderUpdated": "Đã cập nhật thư mục đầu ra",
+    "historyCleared": "Đã xóa lịch sử",
+    "infoFailed": "Không thể tải thông tin tệp",
+    "no": "Không",
+    "noVideo": "Không tìm thấy luồng video",
+    "pick": "Chọn tệp để nén",
+    "standardDefault": "Đã đặt lại thiết lập mặc định về Tiêu chuẩn",
+    "valid": "Hợp đồng hợp lệ",
+    "videoCodec": "Bộ mã hóa video",
+    "watchList": "Liệt kê các thư mục theo dõi.",
+    "view": "Xem"
+  },
   "toolPreparation": {
     "migrating": "Đang chuyển cài đặt và cấu hình đặt trước…",
     "migrationFailed": "Không thể chuyển cài đặt và cấu hình đặt trước. Xem nhật ký để biết chi tiết.",

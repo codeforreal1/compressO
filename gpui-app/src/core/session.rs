@@ -309,6 +309,7 @@ pub fn init(app_handle: &AppHandle) {
                             state: CompressionState::Compressing,
                             progress: avg.round(),
                             media_count: session.items.len(),
+                            importing: false,
                             file_name,
                             has_unsaved_output: false,
                             is_paused: session.is_paused,
@@ -1018,44 +1019,19 @@ async fn save_session_outputs_headless(
                 continue;
             }
 
-            if let Some(clips) = cf.get_mut("clips").and_then(|v| v.as_array_mut()) {
-                if !clips.is_empty() {
-                    for clip in clips.iter_mut() {
-                        let idx = clip.get("index").and_then(|v| v.as_u64()).unwrap_or(1);
-                        let cid = format!("{}:{}:clip-{}", session.batch_id, media_id, idx);
-                        clip["historyId"] = json!(cid);
-                        history_entries.push(HistoryEntry {
-                            id: cid,
-                            completed_at,
-                            media_type: String::from("video"),
-                            source: String::from("main"),
-                            watch_folder_name: None,
-                            group_id: Some(session.batch_id.clone()),
-                            folder_name: folder_name.clone(),
-                            relative_dir: if rel_dir.is_empty() {
-                                None
-                            } else {
-                                Some(rel_dir.clone())
-                            },
-                            original_path: orig_path.clone(),
-                            original_size: if idx == 1 { orig_size } else { None },
-                            output_path: if clip.get("isSaved").and_then(|v| v.as_bool())
-                                == Some(true)
-                            {
-                                clip.get("savedPath")
-                                    .and_then(|v| v.as_str())
-                                    .map(str::to_string)
-                            } else {
-                                None
-                            },
-                            output_size: clip.get("sizeInBytes").and_then(|v| v.as_u64()),
-                            preset_name: preset_name.clone(),
-                            contract: item_contract.clone(),
-                        });
-                    }
-                    continue;
-                }
-            }
+            let clips = cf.get("clips").and_then(|v| v.as_array()).filter(|v| !v.is_empty());
+            let output_count = clips.map_or(1, |parts| parts.len() as u32);
+            let output_size = match clips {
+                Some(parts) => parts.iter().filter_map(|part| part["sizeInBytes"].as_u64())
+                    .reduce(u64::saturating_add),
+                None => cf.get("sizeInBytes").and_then(|v| v.as_u64()),
+            };
+            let output_path = match clips {
+                Some(parts) => parts.iter().find_map(|part| part["savedPath"].as_str()),
+                None if cf.get("isSaved").and_then(|v| v.as_bool()) == Some(true) =>
+                    cf.get("savedPath").and_then(|v| v.as_str()),
+                None => None,
+            }.map(str::to_owned);
 
             let hid = format!("{}:{}", session.batch_id, media_id);
             cf.insert(String::from("historyId"), json!(hid));
@@ -1074,14 +1050,9 @@ async fn save_session_outputs_headless(
                 },
                 original_path: orig_path,
                 original_size: orig_size,
-                output_path: if cf.get("isSaved").and_then(|v| v.as_bool()) == Some(true) {
-                    cf.get("savedPath")
-                        .and_then(|v| v.as_str())
-                        .map(str::to_string)
-                } else {
-                    None
-                },
-                output_size: cf.get("sizeInBytes").and_then(|v| v.as_u64()),
+                output_path,
+                output_size,
+                output_count,
                 preset_name,
                 contract: item_contract,
             });
@@ -1311,6 +1282,7 @@ pub async fn on_batch_finished(
                 state: CompressionState::Completed,
                 progress: 100.0,
                 media_count: session.items.len(),
+                importing: false,
                 file_name: if session.items.len() == 1 {
                     Some(session.items[0].file_name.clone())
                 } else {

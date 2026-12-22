@@ -1,4 +1,25 @@
 {
+  "nativeUi": {
+    "audioCodec": "Audiocodec",
+    "cacheEmpty": "Der Cache ist bereits leer",
+    "cacheFreed": "Cache geleert ({{size}} freigegeben)",
+    "copyStream": "Ohne Neukodierung kopieren",
+    "duplicated": "Vorgabe dupliziert",
+    "folderAdded": "Überwachter Ordner hinzugefügt",
+    "folderPreset": "Einen Ordner mit einer Bildvorgabe komprimieren.",
+    "folderRemoved": "Überwachter Ordner entfernt",
+    "folderUpdated": "Ausgabeordner aktualisiert",
+    "historyCleared": "Verlauf gelöscht",
+    "infoFailed": "Mediendetails konnten nicht geladen werden",
+    "no": "Nein",
+    "noVideo": "Keine Videostreams gefunden",
+    "pick": "Dateien zum Komprimieren auswählen",
+    "standardDefault": "Standardvorgabe zurückgesetzt",
+    "valid": "Vertrag ist gültig",
+    "videoCodec": "Videocodec",
+    "watchList": "Überwachte Ordner auflisten.",
+    "view": "Anzeigen"
+  },
   "toolPreparation": {
     "migrating": "Einstellungen und Voreinstellungen werden übertragen…",
     "migrationFailed": "Einstellungen und Voreinstellungen konnten nicht übertragen werden. Details stehen im Protokoll.",

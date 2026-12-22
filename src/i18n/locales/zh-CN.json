@@ -1,4 +1,25 @@
 {
+  "nativeUi": {
+    "audioCodec": "音频编码器",
+    "cacheEmpty": "缓存已为空",
+    "cacheFreed": "已清除缓存（释放 {{size}}）",
+    "copyStream": "复制而不重新编码",
+    "duplicated": "已复制预设",
+    "folderAdded": "已添加监视文件夹",
+    "folderPreset": "使用图像预设压缩文件夹。",
+    "folderRemoved": "已取消监视文件夹",
+    "folderUpdated": "已更新输出文件夹",
+    "historyCleared": "已清空历史记录",
+    "infoFailed": "无法加载媒体详情",
+    "no": "否",
+    "noVideo": "未找到视频流",
+    "pick": "选择要压缩的文件",
+    "standardDefault": "默认预设已恢复为标准",
+    "valid": "合约有效",
+    "videoCodec": "视频编码器",
+    "watchList": "列出监视文件夹。",
+    "view": "查看"
+  },
   "toolPreparation": {
     "migrating": "正在迁移设置和预设…",
     "migrationFailed": "无法迁移设置和预设。请查看日志了解详情。",

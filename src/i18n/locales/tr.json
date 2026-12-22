@@ -1,4 +1,25 @@
 {
+  "nativeUi": {
+    "audioCodec": "Ses kodlayıcısı",
+    "cacheEmpty": "Önbellek zaten boş",
+    "cacheFreed": "Önbellek temizlendi ({{size}} alan açıldı)",
+    "copyStream": "Yeniden kodlamadan kopyala",
+    "duplicated": "Ön ayar çoğaltıldı",
+    "folderAdded": "İzlenen klasör eklendi",
+    "folderPreset": "Klasörü görüntü ön ayarıyla sıkıştırın.",
+    "folderRemoved": "Klasör izleme listesinden kaldırıldı",
+    "folderUpdated": "Çıktı klasörü güncellendi",
+    "historyCleared": "Geçmiş temizlendi",
+    "infoFailed": "Medya ayrıntıları yüklenemedi",
+    "no": "Hayır",
+    "noVideo": "Video akışı bulunamadı",
+    "pick": "Sıkıştırılacak dosyaları seçin",
+    "standardDefault": "Varsayılan ön ayar Standart olarak sıfırlandı",
+    "valid": "Sözleşme geçerli",
+    "videoCodec": "Video kodlayıcısı",
+    "watchList": "İzlenen klasörleri listeleyin.",
+    "view": "Görüntüle"
+  },
   "toolPreparation": {
     "migrating": "Ayarlar ve ön ayarlar aktarılıyor…",
     "migrationFailed": "Ayarlar ve ön ayarlar aktarılamadı. Ayrıntılar için günlükleri inceleyin.",

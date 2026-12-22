@@ -97,7 +97,7 @@ impl Select {
             label: None,
             trigger_text_size: 12.,
             trigger_prefix: None,
-            placeholder: "Select an option".into(),
+            placeholder: "…".into(),
             options,
             selected_value: None,
             disabled: false,

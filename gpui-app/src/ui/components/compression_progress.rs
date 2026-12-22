@@ -24,6 +24,7 @@ pub fn compression_progress_overlay(
     overlay_h: f32,
     primary: Hsla,
     target_size_retry: Option<(u32, bool)>,
+    estimate: Option<String>,
     window: &mut Window,
     cx: &mut gpui_kit::App,
 ) -> AnyElement {
@@ -285,8 +286,8 @@ pub fn compression_progress_overlay(
     } else {
         overlay = overlay.child(make_hero_layer());
     }
-    if let Some((pass, on_cpu)) = target_size_retry {
-        let retry_msg = if on_cpu {
+    let caption = target_size_retry.map(|(pass, on_cpu)| {
+        if on_cpu {
             t_fmt(
                 "compression.retryingOnCpu",
                 "Retrying on CPU (pass {{pass}})…",
@@ -298,7 +299,9 @@ pub fn compression_progress_overlay(
                 "Adjusting for target size (pass {{pass}})…",
                 &[("pass", &pass.to_string())],
             )
-        };
+        }
+    }).or(estimate);
+    if let Some(caption) = caption {
         overlay = overlay.child(
             div()
                 .absolute()
@@ -317,7 +320,7 @@ pub fn compression_progress_overlay(
                         .border_color(rgba(255, 255, 255, 0.14))
                         .text_size(px(11.5))
                         .text_color(rgba(255, 255, 255, 0.90))
-                        .child(retry_msg),
+                        .child(caption),
                 ),
         );
     }

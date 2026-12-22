@@ -1209,6 +1209,7 @@ impl CompressoApp {
                                 .as_ref()
                                 .map(|p| p.to_string_lossy().to_string()),
                             output_size: Some(out.output_size_bytes),
+                            output_count: out.output_count(),
                             preset_name: Some(cfg_bg.preset_name.clone()),
                             contract: Some(
                                 crate::core::contract::translate::preset_to_contract(
@@ -1431,7 +1432,7 @@ impl CompressoApp {
             .ml(px(if show_details { 2.0 } else { 0.0 }))
             .when(show_details, |d| {
                 d.child(div().h(px(16.0)).child(Divider::vertical()))
-                    .child(meta_value("img-meta-size-tip", "Size", size_text.clone(), size_col))
+                    .child(meta_value("img-meta-size-tip", crate::i18n::t("mediaInfo.size"), size_text.clone(), size_col))
                     .when(
                         self.compression_output
                             .as_ref()
@@ -1452,14 +1453,14 @@ impl CompressoApp {
                     .child(div().h(px(16.0)).child(Divider::vertical()))
                     .child(meta_value(
                         "img-meta-ext-tip",
-                        "Extension",
+                        crate::i18n::t("batch.extension"),
                         display_ext.clone(),
                         None,
                     ))
                     .child(div().h(px(16.0)).child(Divider::vertical()))
                     .child(meta_value(
                         "img-meta-dimensions-tip",
-                        "Dimensions",
+                        crate::i18n::t("batch.dimensions"),
                         dims_text,
                         None,
                     ))
@@ -1471,7 +1472,7 @@ impl CompressoApp {
                 d.child(div().h(px(16.0)).child(Divider::vertical()))
                     .child(meta_value(
                         "img-meta-size-tip",
-                        "Size",
+                        crate::i18n::t("mediaInfo.size"),
                         size_text.clone(),
                         size_col,
                     ))
@@ -1523,7 +1524,7 @@ impl CompressoApp {
                     .child(
                         Tooltip::new(
                             "img-full-info-tip",
-                            "View Full Info",
+                            crate::i18n::t("preview.viewFullInfo"),
                             Button::new("img-full-info-btn")
                                 .variant(ButtonVariant::Light)
                                 .icon_only()
@@ -1668,7 +1669,7 @@ impl CompressoApp {
                         d.child(
                             Tooltip::new(
                                 "img-exit-tip",
-                                "Close",
+                                crate::i18n::t("common.close"),
                                 Button::new("img-exit-btn")
                                     .variant(ButtonVariant::Light)
                                     .icon_only()
@@ -1691,7 +1692,7 @@ impl CompressoApp {
                     .child(
                         Tooltip::new(
                             "img-filename-tip",
-                                format!("File Name: {display_name}"),
+                                format!("{}: {}", crate::i18n::t("mediaInfo.fileName"), display_name),
                                 div()
                                     .text_size(px(12.5))
                                     .font_weight(FontWeight::MEDIUM)
@@ -4372,7 +4373,7 @@ impl CompressoApp {
                     push_row(
                         &mut rows,
                         t_or("mediaInfo.alphaChannel", "Alpha Channel"),
-                        if info.has_alpha { "Yes" } else { "No" }.to_string(),
+                        if info.has_alpha { crate::i18n::t("common.yes") } else { crate::i18n::t("nativeUi.no") }.to_string(),
                     );
                     if let Some(cs) = &info.color_space {
                         push_row(&mut rows, t_or("mediaInfo.colorSpace", "Color Space"), cs.clone());

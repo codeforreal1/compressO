@@ -1195,6 +1195,7 @@ pub fn schedule_quit_check(app_handle: &AppHandle, delay: std::time::Duration) {
         if should_quit(&app_handle) {
             log::info!("[cli] The command line is done, quitting the app it started");
             crate::sys::history::flush_blocking(&app_handle);
+            crate::sys::logging::finish_crash_reporting();
             std::process::exit(0);
         }
     });

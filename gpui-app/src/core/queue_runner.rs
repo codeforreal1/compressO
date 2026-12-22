@@ -1905,7 +1905,51 @@ struct OutputFileEntry {
     file_name: String,
 }
 
+// Keep page order across retries, even when the first page fails.
+#[derive(Clone, Debug)]
+pub(crate) struct PageRetry {
+    history_id: String,
+    pages: Vec<PageSave>,
+}
+
+#[derive(Clone, Debug)]
+enum PageSave {
+    Pending { source: String, destination: String },
+    Saved(String),
+}
+
+impl PageRetry {
+    async fn save(&mut self, app: &AppHandle) -> DropQueueItemUpdate {
+        let mut pending = Vec::new();
+        let mut saved = Vec::new();
+        for page in &mut self.pages {
+            if let PageSave::Pending { source, destination } = page {
+                match move_file(app.clone(), source, destination, None).await {
+                    Ok(result) => *page = PageSave::Saved(result.path),
+                    Err(_) => pending.push(source.clone()),
+                }
+            }
+            if let PageSave::Saved(path) = page {
+                saved.push(path.clone());
+            }
+        }
+        let failed = !pending.is_empty();
+        DropQueueItemUpdate {
+            status: Some(if failed { DropQueueItemStatus::Failed } else { DropQueueItemStatus::Done }),
+            progress: Some(100.0),
+            saved_path: saved.first().cloned(),
+            saved_paths: Some(saved),
+            output_paths: Some(pending),
+            reason: failed.then(|| "saveFailed".into()),
+            message: failed.then(|| crate::i18n::t("queue.saveFailed").to_owned()),
+            page_retry: failed.then(|| self.clone()),
+            ..Default::default()
+        }
+    }
+}
+
 enum SaveOutcome {
+    Pages(Box<DropQueueItemUpdate>),
     Saved {
         saved_paths: Vec<String>,
         replaced_original: bool,
@@ -1918,7 +1962,6 @@ enum SaveOutcome {
 fn document_page_entries(pages: &[DocumentPageOutput], original_stem: &str) -> Vec<OutputFileEntry> {
     pages
         .iter()
-        .filter(|page| std::path::Path::new(&page.file_path).exists())
         .map(|page| {
             let ext = std::path::Path::new(&page.file_name)
                 .extension()
@@ -1949,6 +1992,7 @@ async fn save_queue_outputs(
     item: &DropQueueItem,
     prepared: &PreparedQueueItem,
     outputs: &[OutputFileEntry],
+    page_history_id: Option<&str>,
     output_size: u64,
     settings: &DomainSettings,
     presets: &PresetsStoreData,
@@ -2057,6 +2101,7 @@ async fn save_queue_outputs(
         .clone()
         .unwrap_or_else(|| preset_name_for_template(Some(&prepared.preset_id), presets));
 
+    let mut pages = Vec::new();
     let mut saved_paths = Vec::with_capacity(outputs.len());
     let mut replaced_original = false;
     for file in outputs {
@@ -2069,6 +2114,13 @@ async fn save_queue_outputs(
             ),
         };
         let target_path = destination_dir.join(&file_name);
+        if page_history_id.is_some() {
+            pages.push(PageSave::Pending {
+                source: file.path.clone(),
+                destination: target_path.to_string_lossy().into_owned(),
+            });
+            continue;
+        }
         let replace_arg = if replace_original_files {
             Some(item.path.clone())
         } else {
@@ -2111,6 +2163,10 @@ async fn save_queue_outputs(
         }
     }
 
+    if let Some(id) = page_history_id {
+        let mut retry = PageRetry { history_id: id.to_owned(), pages };
+        return SaveOutcome::Pages(Box::new(retry.save(app_handle).await));
+    }
     SaveOutcome::Saved {
         saved_paths,
         replaced_original,
@@ -2122,6 +2178,21 @@ fn now_epoch_ms() -> i64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0)
+}
+
+async fn finish_page_save(
+    app: &AppHandle,
+    item: &DropQueueItem,
+    settings: &DomainSettings,
+    update: DropQueueItemUpdate,
+) {
+    if settings.copy_output_to_clipboard && item.cli_job.is_none() && update.page_retry.is_none() {
+        let files = update.saved_paths.iter().flatten()
+            .map(|path| ClipboardFile { path: path.clone(), file_name: None })
+            .collect();
+        let _ = copy_files_to_clipboard(app.clone(), files).await;
+    }
+    drop_queue::update_item(app, &item.id, update);
 }
 
 async fn compress_queue_item(app_handle: &AppHandle, item: &DropQueueItem) -> bool {
@@ -2136,6 +2207,14 @@ async fn compress_queue_item(app_handle: &AppHandle, item: &DropQueueItem) -> bo
     );
 
     let settings = crate::core::settings::get(app_handle);
+    if let Some(mut retry) = item.page_retry.clone() {
+        let update = retry.save(app_handle).await;
+        if let Some(path) = update.saved_path.as_ref() {
+            history::set_history_output(app_handle.clone(), retry.history_id, path.clone(), item.output_size);
+        }
+        finish_page_save(app_handle, item, &settings, update).await;
+        return item.cli_job.is_none();
+    }
     let presets = crate::core::presets::get(app_handle);
 
     let prepared = match prepare_queue_item(app_handle, item, &settings, &presets).await {
@@ -2349,23 +2428,26 @@ async fn compress_queue_item(app_handle: &AppHandle, item: &DropQueueItem) -> bo
         return false;
     }
 
+    let completed_at = now_epoch_ms();
+    let history_id = format!("{}:{}", item.id, completed_at);
     let save_outcome = save_queue_outputs(
         app_handle,
         item,
         &prepared,
         &output_files,
+        (!page_outputs.is_empty()).then_some(history_id.as_str()),
         output_size,
         &settings,
         &presets,
     )
     .await;
 
-    let saved_paths_for_history = match &save_outcome {
-        SaveOutcome::Saved { saved_paths, .. } => saved_paths.clone(),
-        _ => Vec::new(),
+    let first_saved = match &save_outcome {
+        SaveOutcome::Saved { saved_paths, .. } => saved_paths.first().cloned(),
+        SaveOutcome::Pages(update) => update.saved_path.clone(),
+        _ => None,
     };
 
-    let completed_at = now_epoch_ms();
     let history_source = if item.cli_job.is_some() {
         "commandLine"
     } else if item.watch_folder_name.is_some() {
@@ -2394,63 +2476,36 @@ async fn compress_queue_item(app_handle: &AppHandle, item: &DropQueueItem) -> bo
         }
     });
 
-    if !clips.is_empty() {
-        let entries: Vec<HistoryEntry> = clips
-            .iter()
-            .enumerate()
-            .map(|(index, clip)| HistoryEntry {
-                id: format!("{}:clip-{}:{}", item.id, clip.index, completed_at),
-                completed_at,
-                media_type: String::from("video"),
-                source: String::from(history_source),
-                watch_folder_name: item.watch_folder_name.clone(),
-                group_id: Some(item.group_id.clone()),
-                folder_name: folder_name.clone(),
-                relative_dir: if item.relative_dir.is_empty() {
-                    None
-                } else {
-                    Some(item.relative_dir.clone())
-                },
-                original_path: item.path.clone(),
-                original_size: if clip.index == 1 {
-                    Some(prepared.original_size)
-                } else {
-                    None
-                },
-                output_path: saved_paths_for_history.get(index).cloned(),
-                output_size: clip.file_metadata.as_ref().map(|m| m.size),
-                preset_name: history_preset_name.clone(),
-                contract: Some(prepared.contract.clone()),
-            })
-            .collect();
-        history::add_entries(app_handle, entries);
-    } else {
-        history::add_entries(
-            app_handle,
-            vec![HistoryEntry {
-                id: format!("{}:{}", item.id, completed_at),
-                completed_at,
-                media_type: String::from(prepared.media_type),
-                source: String::from(history_source),
-                watch_folder_name: item.watch_folder_name.clone(),
-                group_id: Some(item.group_id.clone()),
-                folder_name,
-                relative_dir: if item.relative_dir.is_empty() {
-                    None
-                } else {
-                    Some(item.relative_dir.clone())
-                },
-                original_path: item.path.clone(),
-                original_size: Some(prepared.original_size),
-                output_path: saved_paths_for_history.first().cloned(),
-                output_size: Some(output_size),
-                preset_name: history_preset_name,
-                contract: Some(prepared.contract.clone()),
-            }],
-        );
-    }
+    history::add_entries(
+        app_handle,
+        vec![HistoryEntry {
+            id: history_id,
+            completed_at,
+            media_type: String::from(prepared.media_type),
+            source: String::from(history_source),
+            watch_folder_name: item.watch_folder_name.clone(),
+            group_id: Some(item.group_id.clone()),
+            folder_name,
+            relative_dir: if item.relative_dir.is_empty() {
+                None
+            } else {
+                Some(item.relative_dir.clone())
+            },
+            original_path: item.path.clone(),
+            original_size: Some(prepared.original_size),
+            output_path: first_saved,
+            output_size: Some(output_size),
+            output_count: output_files.len() as u32,
+            preset_name: history_preset_name,
+            contract: Some(prepared.contract.clone()),
+        }],
+    );
 
     match save_outcome {
+        SaveOutcome::Pages(mut update) => {
+            update.output_size = Some(output_size);
+            finish_page_save(app_handle, item, &settings, *update).await;
+        }
         SaveOutcome::Saved {
             saved_paths,
             replaced_original,
@@ -2549,6 +2604,31 @@ mod tests {
     use super::*;
 
     #[tokio::test]
+    async fn page_save_retry_preserves_successful_pages_and_output_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = |name: &str| dir.path().join(name).to_string_lossy().into_owned();
+        let mut retry = PageRetry {
+            history_id: "test".into(),
+            pages: vec![
+                PageSave::Pending { source: path("one"), destination: path("1.pdf") },
+                PageSave::Pending { source: path("two"), destination: path("2.pdf") },
+            ],
+        };
+        let app = AppHandle::new();
+        std::fs::write(path("two"), b"second").unwrap();
+        let failed = retry.save(&app).await;
+        assert_eq!(failed.output_paths.unwrap(), vec![path("one")]);
+        assert_eq!(failed.saved_paths.unwrap(), vec![path("2.pdf")]);
+        assert_eq!(failed.reason.as_deref(), Some("saveFailed"));
+        std::fs::write(path("one"), b"first").unwrap();
+        let done = failed.page_retry.unwrap().save(&app).await;
+        assert!(done.page_retry.is_none());
+        assert_eq!(done.saved_paths.unwrap(), vec![path("1.pdf"), path("2.pdf")]);
+        assert_eq!(std::fs::read(path("2.pdf")).unwrap(), b"second");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
+    }
+
+    #[tokio::test]
     async fn document_preset_is_shared_by_drop_watch_and_command_jobs() {
         use crate::core::drop_queue::{CliJob, CliPresetIds};
         use crate::core::settings::{StoredWatchedFolder, WatchedFolderPresetIds};
@@ -2576,7 +2656,7 @@ mod tests {
             id: "sample".into(), path: String::new(), relative_dir: String::new(),
             group_id: String::new(), batch_id: String::new(), status: DropQueueItemStatus::Waiting,
             queue_order: 0, progress: 0.0, original_size: None, output_size: None, saved_path: None,
-            saved_paths: vec![], replaced_original: false, output_paths: vec![], clip_count: 0,
+            page_retry: None, saved_paths: vec![], replaced_original: false, output_paths: vec![], clip_count: 0,
             message: None, is_access_denied: false, needs_save_location: false, watch_folder_id: None,
             watch_folder_name: None, cli_job: None, reason: None, error: None,
         };
