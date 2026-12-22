@@ -338,7 +338,7 @@ pub fn render_overlays_section(
         )
         .child(triggers)
         .child(
-            section_card(tokens, "Beyond Window (Native Floating Popups — Right Edge Test)").child(
+            section_card(tokens, "Popup placement at the right edge").child(
                 div()
                     .w_full()
                     .flex()
@@ -348,7 +348,7 @@ pub fn render_overlays_section(
                         div()
                             .text_size(px(12.0))
                             .text_color(muted)
-                            .child("Open these right-aligned popups (or narrow the window) — gpui-fast renders them on a native OS popup surface that extends beyond the window border."),
+                            .child("Open a popup near the edge. On macOS and Windows it can extend beyond the window. On Linux it stays inside."),
                     )
                     .child(
                         div()
@@ -361,7 +361,7 @@ pub fn render_overlays_section(
                             .child(
                                 Tooltip::new(
                                     "ov-bw-tip",
-                                    "This tooltip floats beyond the window border using gpui-fast beyond_window().",
+                                    "This tooltip stays anchored to the button near the window edge.",
                                     Button::new("ov-bw-tip-btn")
                                         .size(ButtonSize::Sm)
                                         .variant(ButtonVariant::Flat)
@@ -403,13 +403,13 @@ pub fn render_overlays_section(
                                                 .text_size(px(13.0))
                                                 .font_weight(FontWeight::SEMIBOLD)
                                                 .text_color(fg)
-                                                .child("Native Beyond-Window Surface"),
+                                                .child("Popover near the edge"),
                                         )
                                         .child(
                                             div()
                                                 .text_size(px(12.0))
                                                 .text_color(fg)
-                                                .child("This 280px popover extends cleanly outside the right edge of the window onto the desktop. Click anywhere outside the app to dismiss."),
+                                                .child("Narrow the window to test the placement of this 280px popover. Click outside the popover to dismiss it."),
                                         ),
                                 )
                                 .initially_open(cx.global::<NativePopupPreview>().0)

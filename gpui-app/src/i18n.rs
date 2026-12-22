@@ -60,11 +60,17 @@ fn json_for(code: &str) -> Option<&'static str> {
     LOCALES.iter().find(|(c, _, _)| *c == code).map(|(_, _, j)| *j)
 }
 
-fn flatten_into(
-    v: &serde_json::Value,
-    prefix: &str,
-    out: &mut std::collections::HashMap<String, &'static str>,
-) {
+// Tauri's <Trans> turns setting markers into links. GPUI labels and
+// tooltips need plain text, while link controls also need the label bounds.
+type SettingLink = (&'static str, &'static str, &'static str);
+
+#[derive(Default)]
+struct Locale {
+    text: std::collections::HashMap<String, &'static str>,
+    links: std::collections::HashMap<String, SettingLink>,
+}
+
+fn flatten_into(v: &serde_json::Value, prefix: &str, out: &mut Locale) {
     if let Some(obj) = v.as_object() {
         for (k, val) in obj {
             let key = if prefix.is_empty() {
@@ -75,36 +81,37 @@ fn flatten_into(
             flatten_into(val, &key, out);
         }
     } else if let Some(s) = v.as_str() {
-        let leaked: &'static str = Box::leak(s.to_string().into_boxed_str());
-        out.insert(prefix.to_string(), leaked);
+        let raw: &'static str = Box::leak(Box::<str>::from(s));
+        let text = if raw.contains("<setting>") || raw.contains("</setting>") {
+            if let Some((before, rest)) = raw.split_once("<setting>") {
+                if let Some((label, after)) = rest.split_once("</setting>") {
+                    out.links.insert(prefix.to_owned(), (before, label, after));
+                }
+            }
+            let plain = raw.replace("<setting>", "").replace("</setting>", "");
+            Box::leak(plain.into_boxed_str())
+        } else {
+            raw
+        };
+        out.text.insert(prefix.to_owned(), text);
     }
 }
 
-fn locale_map(json: &'static str) -> &'static std::collections::HashMap<String, &'static str> {
-    static MAP: std::sync::OnceLock<std::collections::HashMap<String, &'static str>> =
-        std::sync::OnceLock::new();
-    // Two maps share one OnceLock slot chain via separate statics
-    // in en_map/de_map below; this helper only parses.
-    let _ = &MAP;
+fn locale_map(json: &'static str) -> &'static Locale {
     let parsed: serde_json::Value = serde_json::from_str(json).unwrap_or(serde_json::Value::Null);
-    let mut out = std::collections::HashMap::new();
+    let mut out = Locale::default();
     flatten_into(&parsed, "", &mut out);
     Box::leak(Box::new(out))
 }
 
-fn en_map() -> &'static std::collections::HashMap<String, &'static str> {
+fn en_map() -> &'static Locale {
     locale_map_for("en").expect("en locale is registered")
 }
 
 /// Parsed-map cache per language code (parsed once, leaked for 'static).
-fn locale_map_for(code: &str) -> Option<&'static std::collections::HashMap<String, &'static str>> {
+fn locale_map_for(code: &str) -> Option<&'static Locale> {
     static CODE: std::sync::OnceLock<
-        std::sync::Mutex<
-            std::collections::HashMap<
-                &'static str,
-                &'static std::collections::HashMap<String, &'static str>,
-            >,
-        >,
+        std::sync::Mutex<std::collections::HashMap<&'static str, &'static Locale>>,
     > = std::sync::OnceLock::new();
     let cache = CODE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
     let mut guard = cache.lock().ok()?;
@@ -141,15 +148,20 @@ pub fn language() -> &'static str {
 }
 
 pub fn t(key: &str) -> &'static str {
-    if let Some(map) = locale_map_for(language()) {
-        if let Some(v) = map.get(key) {
-            return v;
-        }
-    }
-    if let Some(v) = en_map().get(key) {
-        return v;
-    }
-    t_static(key)
+    locale_map_for(language())
+        .and_then(|map| map.text.get(key))
+        .or_else(|| en_map().text.get(key))
+        .copied()
+        .unwrap_or_else(|| t_static(key))
+}
+
+/// Return the translated prefix, clickable setting name and suffix.
+pub fn setting_link(key: &str, fallback: &'static str) -> SettingLink {
+    locale_map_for(language())
+        .and_then(|map| map.links.get(key))
+        .or_else(|| en_map().links.get(key))
+        .copied()
+        .unwrap_or(("", fallback, ""))
 }
 
 fn t_static(key: &str) -> &'static str {
@@ -335,6 +347,27 @@ pub fn t_fmt(key: &str, fallback: &str, args: &[(&str, &str)]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn settings_markup_is_never_shown_as_text() {
+        for &(code, _, _) in LOCALES {
+            let locale = locale_map_for(code).unwrap();
+            for (key, text) in &locale.text {
+                assert!(!text.contains("<setting>") && !text.contains("</setting>"), "{code}: {key}");
+            }
+            for key in [
+                "settings.dropZone.compression.autoCompress.needsSaveLocation",
+                "dropZone.needsSaveLocation",
+                "presets.save.hint",
+                "settings.presets.standardOutput",
+            ] {
+                let &(before, label, after) = locale.links.get(key)
+                    .unwrap_or_else(|| panic!("missing link in {code}: {key}"));
+                assert!(!label.is_empty(), "{code}: {key}");
+                assert_eq!(locale.text[key], format!("{before}{label}{after}"));
+            }
+        }
+    }
 
     #[test]
     fn t_fmt_interpolates_placeholders() {

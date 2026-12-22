@@ -1,7 +1,7 @@
 //! Single-video compression screen (`PreviewSingleMedia` + `VideoSettings` + `StartCompression`/`Save`).
 //!
 //! Matched 1:1 to `before-real-video.png` (`MediaConfig.tsx` + `video-settings/-index.tsx`).
-//! Timeline player is intentionally omitted for now and will be built separately.
+
 
 use std::cell::Cell;
 use std::path::PathBuf;
@@ -35,6 +35,35 @@ use crate::ui::{
 };
 
 use super::CompressoApp;
+
+// Retain a separate GPUI entity for each independently invalidated
+// playback surface. The window owns its lifetime, so leaving preview
+// releases the engine and the callbacks with the element tree.
+struct PlaybackView(Box<dyn Fn() -> AnyElement>);
+
+impl gpui_kit::Render for PlaybackView {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        (self.0)()
+    }
+}
+
+fn playback_view(
+    key: &'static str,
+    id: &Cell<Option<gpui_kit::EntityId>>,
+    window: &mut Window,
+    cx: &mut Context<CompressoApp>,
+    build: impl Fn() -> AnyElement + 'static,
+) -> Entity<PlaybackView> {
+    use gpui_kit::AppContext;
+    // use_keyed_state observes the state itself on the parent. Store a
+    // separate child handle inside so playback never notifies that observer.
+    let view = window.use_keyed_state(key, cx, |_, cx| {
+        cx.new(|_| PlaybackView(Box::new(|| div().into_any_element())))
+    }).read(cx).clone();
+    view.update(cx, |view, _| view.0 = Box::new(build));
+    id.set(Some(view.entity_id()));
+    view
+}
 
 /// Middle-truncate a filename to at most `max_chars` chars, keeping
 /// the head and the tail (incl. extension) visible:
@@ -765,15 +794,15 @@ impl CompressoApp {
         } else {
             (max_h * aspect, max_h)
         };
-        // Display-tied static decode cap for engines created from now on:
-        // pane physical long side (logical × backing scale, e.g. Retina
-        // 2× or external 1×) via `cap_from_physical` (1.5× headroom,
-        // [1280, 1600]). Existing engines keep their creation-time cap —
-        // resizing never respawns a stream.
+        // Capture the physical pane for the next play without disrupting playback.
         if box_w > 10.0 && box_h > 10.0 {
             let physical_long = box_w.max(box_h) * window.scale_factor().max(0.5);
             self.preview_cap_cell
-                .set(Self::cap_from_physical(physical_long));
+                .set(if window.is_fullscreen() && physical_long > 1600.0 {
+                    1920
+                } else {
+                    Self::cap_from_physical(physical_long)
+                });
         }
 
         let app_for_player = cx.entity().clone();
@@ -1208,6 +1237,8 @@ impl CompressoApp {
             {
                 let video_editing =
                     self.transform_edit_mode || self.trim_edit_mode || self.watermark_edit_mode;
+                let engine = engine.clone();
+                let poster = media.thumbnail_path.clone();
                 let pv: AnyElement = div()
                     .id("vid-player-frame-copy-wrap")
                     .on_mouse_down(
@@ -1216,21 +1247,22 @@ impl CompressoApp {
                             this.copy_current_video_frame(cx);
                         }),
                     )
-                    .child(
+                    .child(playback_view("preview-picture", &self.picture_view, window, cx, move || {
+                        let app_for_player = app_for_player.clone();
                         super::VideoPlayer::new(
                             "app-video-player",
                             engine.clone(),
                             box_w,
                             box_h,
                         )
-                        .poster(media.thumbnail_path.clone())
+                        .poster(poster.clone())
                         .rounded_corners(!video_editing)
                         .on_play_toggle(move |playing, _w, cx| {
                             app_for_player.update(cx, |this, cx| {
                                 this.set_video_playing(playing, cx);
                             });
-                        }),
-                    )
+                        }).into_any_element()
+                    }))
                     .into_any_element();
                 // Fade the compressed output in over the compression
                 // treatment's rectangle when it first appears.
@@ -1333,63 +1365,72 @@ impl CompressoApp {
         // assignments elsewhere also hide it (no-op when already in sync).
         self.sync_watermark_overlay_track(cx);
 
-        let app_for_tl_play = cx.entity().clone();
-        let app_for_tl_seek = cx.entity().clone();
-        let app_for_tl_mute = cx.entity().clone();
-        let mut timeline_el =
-            super::VideoTimeline::new("app-video-timeline", self.timeline_state.clone())
-                .on_seek(move |t, _w, cx| {
-                    app_for_tl_seek.update(cx, |this, cx| {
-                        this.seek_video(t, cx);
-                    });
-                })
-                .on_mute_toggle(move |muted, _w, cx| {
-                    app_for_tl_mute.update(cx, |this, cx| {
-                        if let Some(ref player) = this.video_player {
-                            player.set_muted(muted);
-                        }
-                        cx.notify();
-                    });
-                })
-                .on_play_toggle(move |playing, _w, cx| {
-                    app_for_tl_play.update(cx, |this, cx| {
-                        this.set_video_playing(playing, cx);
-                    });
-                });
-        if !is_audio_file_media
+        let show_transform = !is_audio_file_media
             && self.trim_edit_mode
             && self.compression_output.is_none()
             && self.video_config.enable_transform
-            && self.video_config.has_transform()
-        {
-            let app_for_tf_toggle = cx.entity().clone();
-            timeline_el = timeline_el.right_extra(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(6.0))
-                    .child(div().h(px(14.0)).child(Divider::vertical()))
-                    .child(
-                        Switch::new("trim-show-transform-sw")
-                            .size(crate::ui::SwitchSize::Xs)
-                            .checked(self.trim_show_transform)
-                            .on_change(move |v, _w, cx| {
-                                app_for_tf_toggle.update(cx, |this, cx| {
-                                    this.trim_show_transform = v;
-                                    this.sync_video_player_transform();
-                                    cx.notify();
-                                });
-                            }),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(11.0))
-                            .text_color(muted)
-                            .child(t_or("transform.showTransformations", "Show transformations")),
-                    ),
-            );
-        }
+            && self.video_config.has_transform();
+        let transform_enabled = self.trim_show_transform;
+        let transport_app = cx.entity();
+        let timeline = self.timeline_state.clone();
+        let playhead = self.playhead.clone();
+        let timeline_el = playback_view("preview-transport", &self.transport_view, window, cx, move || {
+            let app_for_tl_play = transport_app.clone();
+            let app_for_tl_seek = transport_app.clone();
+            let app_for_tl_mute = transport_app.clone();
+            let mut timeline_el =
+                super::VideoTimeline::new("app-video-timeline", timeline.clone())
+                    .playhead(playhead.clone())
+                    .on_seek(move |t, _w, cx| {
+                        app_for_tl_seek.update(cx, |this, cx| {
+                            this.seek_video(t, cx);
+                        });
+                    })
+                    .on_mute_toggle(move |muted, _w, cx| {
+                        app_for_tl_mute.update(cx, |this, cx| {
+                            if let Some(ref player) = this.video_player {
+                                player.set_muted(muted);
+                            }
+                            cx.notify();
+                        });
+                    })
+                    .on_play_toggle(move |playing, _w, cx| {
+                        app_for_tl_play.update(cx, |this, cx| {
+                            this.set_video_playing(playing, cx);
+                        });
+                    });
+            if show_transform {
+                let app_for_tf_toggle = transport_app.clone();
+                timeline_el = timeline_el.right_extra(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(6.0))
+                        .child(div().h(px(14.0)).child(Divider::vertical()))
+                        .child(
+                            Switch::new("trim-show-transform-sw")
+                                .size(crate::ui::SwitchSize::Xs)
+                                .checked(transform_enabled)
+                                .on_change(move |v, _w, cx| {
+                                    app_for_tf_toggle.update(cx, |this, cx| {
+                                        this.trim_show_transform = v;
+                                        this.sync_video_player_transform();
+                                        cx.notify();
+                                    });
+                                }),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(11.0))
+                                .text_color(muted)
+                                .child(t_or("transform.showTransformations", "Show transformations")),
+                        ),
+                );
+            }
+
+            timeline_el.into_any_element()
+        });
 
         // Measure the preview flex area during paint (same canvas
         // pattern as the timeline track bounds) so the player box can
@@ -4873,6 +4914,35 @@ impl CompressoApp {
         if include_tracks && !is_batch_ctx {
             col = col.child(Divider::horizontal()).child(tracks_section);
         }
+        let has_source = !cfg.external_audio_tracks.is_empty() || if is_batch_ctx {
+            self.media.iter().any(|item| item.kind == media.kind && !item.audio_tracks.is_empty())
+        } else {
+            !media.audio_tracks.is_empty()
+        };
+        let denoise = setting_toggle_header(
+            "vid-voice-denoise",
+            crate::i18n::t("audio.voiceDenoise"),
+            cfg.denoise_voice,
+            inputs_disabled || is_gif_out || cfg.volume_pct == 0.0 || !has_source,
+            tokens,
+            move |enabled, _w, cx| {
+                app.update(cx, |this, cx| {
+                    this.video_cfg_mut(is_batch_audio).denoise_voice = enabled;
+                    cx.notify();
+                });
+            },
+            cfg.denoise_voice.then(|| {
+                Tooltip::new(
+                    "vid-voice-denoise-info",
+                    crate::i18n::t("audio.voiceDenoiseTooltip"),
+                    CompressoIcon::new(CompressoIconName::Info)
+                        .size(18.0)
+                        .color(tokens.muted_foreground()),
+                )
+                .into_any_element()
+            }),
+        );
+        col = col.child(Divider::horizontal()).child(denoise);
         col.into_any_element()
     }
 

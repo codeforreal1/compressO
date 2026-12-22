@@ -78,18 +78,35 @@ pub(super) fn dismiss(window: &Window, cx: &mut App) {
     }
 }
 
+pub(super) enum Placement {
+    At(Point<Pixels>, Anchor),
+    // Attach to the trigger so GPUI can flip to the other side at a screen edge.
+    Beside(Bounds<Pixels>, Anchor),
+}
+
+impl Placement {
+    fn resolve(self) -> (gpui_kit::Anchored, Point<Pixels>, Anchor) {
+        match self {
+            Self::At(position, anchor) => (anchored().position(position), position, anchor),
+            Self::Beside(trigger, side) => {
+                let target = trigger.inset(px(-8.));
+                (anchored().attach(target, side), target.corner(side), side.opposite())
+            }
+        }
+    }
+}
+
 pub(super) fn overlay(
     visibility: PopupState,
-    position: Point<Pixels>,
-    anchor: Anchor,
+    placement: Placement,
     radius: f32,
     priority: usize,
     child: impl IntoElement,
 ) -> impl IntoElement {
+    let (panel, position, anchor) = placement.resolve();
     let layer = deferred(
-        anchored()
+        panel
             .anchor(anchor)
-            .position(position)
             .snap_to_window_with_margin(px(8.))
             .child(child),
     )
@@ -158,11 +175,11 @@ impl Element for Popup {
         }
         let mut layer = self.layer.take().unwrap();
         let desired = Bounds::from_anchor_and_size(self.anchor, self.position, bounds.size);
-        // Keep the existing Wayland teardown and custom-scale workarounds.
+        // Keep every Linux backend in-window, including composited X11 and XWayland.
         // Native popups have no parent framebuffer, so prefer in-window blur when it fits.
-        if (!self.frosted || !fits(desired, window.viewport_size()))
-            && cx.compositor_name() != "Wayland"
+        if cfg!(any(target_os = "macos", target_os = "windows"))
             && crate::ui_scale::popup_zoom() == 1.0
+            && (!self.frosted || !fits(desired, window.viewport_size()))
         {
             layer = layer.beyond_window();
         }
@@ -187,6 +204,24 @@ impl Element for Popup {
 mod tests {
     use super::*;
     use gpui_kit::{point, size};
+
+    #[test]
+    fn tooltip_can_extend_past_each_window_edge() {
+        let viewport = size(px(480.), px(360.));
+        let pill = size(px(256.), px(72.));
+        for (side, x, y) in [
+            (Anchor::TopCenter, 430., 200.), // Audio settings info icon
+            (Anchor::BottomCenter, 10., 200.),
+            (Anchor::LeftCenter, 30., 160.),
+            (Anchor::RightCenter, 420., 160.),
+        ] {
+            let trigger = Bounds::new(point(px(x), px(y)), size(px(18.), px(18.)));
+            let (_, position, anchor) = Placement::Beside(trigger, side).resolve();
+            let desired = Bounds::from_anchor_and_size(anchor, position, pill);
+            assert!(!fits(desired, viewport));
+            assert!(!desired.intersects(&trigger));
+        }
+    }
 
     #[test]
     fn popup_uses_measured_size_and_anchor_to_check_window_edges() {

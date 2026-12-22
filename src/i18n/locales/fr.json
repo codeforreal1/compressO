@@ -520,6 +520,7 @@
       "rotated": "Pivoté de {{degrees}}°",
       "flipped": "Retourné",
       "cropped": "Recadré en {{aspectRatio}}",
+      "voiceDenoised": "Voix débruitée",
       "quality": "Qualité {{value}} %",
       "resolution": "{{size}} px côté le plus long",
       "fps": "{{fps}} i/s",
@@ -1131,6 +1132,8 @@
     "channelCount_one": "{{count}} canal",
     "channelCount_many": "{{count}} canaux",
     "channelCount_other": "{{count}} canaux",
+    "voiceDenoise": "Débruiter la voix",
+    "voiceDenoiseTooltip": "Isole la voix parlée et supprime le bruit de fond. La musique, les effets sonores et les sons ambiants seront supprimés.",
     "volumeLabel": "Volume :",
     "volume": "Volume audio",
     "mute": "Muet"
@@ -1164,6 +1167,11 @@
     "scrubber": "Parcourir le temps"
   },
   "update": {
+    "ready": "Mise à jour prête",
+    "verifying": "Vérification…",
+    "restarting": "Redémarrage…",
+    "downloadFailed": "Échec du téléchargement de la mise à jour.",
+    "busy": "Terminez les tâches en cours et enregistrez les résultats avant de redémarrer.",
     "installed": "La mise à jour a été installée. Redémarrez l’app pour utiliser la nouvelle version.",
     "installFailed": "La mise à jour n’a pas pu être installée. Veuillez réessayer.",
     "error": "Erreur de mise à jour : {{message}}"

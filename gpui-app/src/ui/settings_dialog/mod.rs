@@ -6,7 +6,7 @@
 //! `InfoTooltip`, `Card`, `Code`, `SettingLink`, `AnimatedLabel`, `AnimatedNumber`).
 
 mod about;
-pub use about::{trigger_update_check, trigger_update_install};
+pub use about::{trigger_update_check, request_restart, restart_update, RestartRequested, UpdatePhase};
 mod cli;
 mod drop_zone;
 mod general;
@@ -252,8 +252,7 @@ pub struct SettingsState {
     pub auto_check_updates: bool,
     pub update_checking: bool,
     pub update_has_checked: bool,
-    pub update_installing: bool,
-    pub update_progress: u8,
+    pub update_phase: UpdatePhase,
     pub available_update: Option<crate::sys::updater::UpdateInfo>,
 }
 
@@ -315,8 +314,7 @@ impl Default for SettingsState {
             auto_check_updates: true,
             update_checking: false,
             update_has_checked: false,
-            update_installing: false,
-            update_progress: 0,
+            update_phase: UpdatePhase::Idle,
             available_update: None,
         }
     }
@@ -387,8 +385,7 @@ impl SettingsState {
             auto_check_updates: true,
             update_checking: false,
             update_has_checked: false,
-            update_installing: false,
-            update_progress: 0,
+            update_phase: UpdatePhase::Idle,
             available_update: None,
         }
     }

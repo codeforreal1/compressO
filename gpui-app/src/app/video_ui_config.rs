@@ -220,6 +220,7 @@ pub struct VideoUiConfig {
     pub extension: String,
     // Audio tab
     pub volume_pct: f64,
+    pub denoise_voice: bool,
     pub enable_audio_codec: bool,
     pub audio_codec: String,
     pub enable_audio_channels: bool,
@@ -280,6 +281,7 @@ impl Default for VideoUiConfig {
             fps: 30,
             extension: "same".to_string(),
             volume_pct: 100.0,
+            denoise_voice: false,
             enable_audio_codec: false,
             audio_codec: "default".to_string(),
             enable_audio_channels: false,
@@ -784,6 +786,8 @@ impl VideoUiConfig {
         } else {
             self.dynamic_range = None;
         }
+        self.denoise_voice = settings.pointer("/audioConfig/denoiseVoice")
+            .and_then(Value::as_bool).unwrap_or(false);
         if let Some(ac) = settings.get("audioConfig") {
             if let Some(vol) = ac.get("volume").and_then(|v| v.as_f64()) {
                 // Tauri's volume slider goes to 200%; preserve preset values.
@@ -948,6 +952,7 @@ impl VideoUiConfig {
             "audioConfig",
             json!({
                 "volume": self.volume_pct,
+                "denoiseVoice": self.denoise_voice && !self.extension.eq_ignore_ascii_case("gif"),
                 "audioCodec": if self.enable_audio_codec {
                     audio_codec_to_internal(&self.audio_codec).unwrap_or("-")
                 } else {
@@ -1053,10 +1058,6 @@ impl VideoUiConfig {
         }
     }
 
-    fn is_target_size_active(&self, convert_to: &str) -> bool {
-        self.mode == "targetSize" && !self.lossless && convert_to != "gif"
-    }
-
     /// Build the shared domain config for the core engine, mirroring
     /// the queue builder (`queue_runner::prepare_video_item`):
     /// lossless is `preset_name: None` + quality 101, target size is
@@ -1116,7 +1117,7 @@ impl VideoUiConfig {
 
         // Lossless (unless a target size is being aimed at): the
         // engine treats an unset preset name as lossless encoding.
-        let (preset_name, quality) = if self.is_target_size_active(&convert_to) || !self.lossless
+        let (preset_name, quality) = if is_audio || !self.lossless
         {
             (Some("ironclad".to_string()), self.quality)
         } else {
@@ -1237,6 +1238,7 @@ impl VideoUiConfig {
             }
         }
         let audio_config = AudioConfig {
+            denoise_voice: (self.denoise_voice && volume != 0 && convert_to != "gif").then_some(true),
             volume,
             audio_channel_config: if self.enable_audio_channels && volume != 0 {
                 Some(if self.audio_channels <= 1 {
@@ -1394,7 +1396,8 @@ impl VideoUiConfig {
             VideoTargetSizeInput,
         };
 
-        if !self.is_target_size_active(&cfg.convert_to_extension) {
+        let is_audio = self.is_audio_output() || matches!(media.kind, crate::core::probe::MediaKind::Audio);
+        if self.mode != "targetSize" || (!is_audio && self.lossless) || cfg.convert_to_extension == "gif" {
             return Ok(None);
         }
         let duration = media.duration_secs.unwrap_or(0.0);
@@ -1404,7 +1407,7 @@ impl VideoUiConfig {
             duration
         };
 
-        if self.is_audio_output() || matches!(media.kind, crate::core::probe::MediaKind::Audio) {
+        if is_audio {
             if !supports_audio_target_size(
                 &cfg.convert_to_extension,
                 cfg.audio_config.audio_codec.as_deref(),
@@ -1631,6 +1634,21 @@ mod tests {
         let dr = dst.dynamic_range.expect("dynamic range applied");
         assert_eq!(dr.mode, ImageDynamicRangeMode::Boost);
         assert_eq!(dr.intensity, 3.0);
+    }
+
+    #[test]
+    fn voice_denoise_is_opt_in_and_resets_on_legacy_presets() {
+        let mut cfg = VideoUiConfig::default();
+        assert!(!cfg.denoise_voice);
+        cfg.denoise_voice = true;
+        let saved = cfg.to_preset_settings();
+        let mut restored = VideoUiConfig::default();
+        restored.apply_preset_settings(&saved, None);
+        assert!(restored.denoise_voice);
+        restored.apply_preset_settings(&json!({"audioConfig":{"volume":100}}), None);
+        assert!(!restored.denoise_voice);
+        cfg.extension = "gif".into();
+        assert_eq!(cfg.to_preset_settings()["audioConfig"]["denoiseVoice"], false);
     }
 
     #[test]

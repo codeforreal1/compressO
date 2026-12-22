@@ -518,6 +518,7 @@
       "rotated": "旋转 {{degrees}}°",
       "flipped": "已翻转",
       "cropped": "裁剪为 {{aspectRatio}}",
+      "voiceDenoised": "已人声降噪",
       "quality": "质量 {{value}}%",
       "resolution": "长边 {{size}} 像素",
       "fps": "{{fps}} FPS",
@@ -1113,6 +1114,8 @@
     "addFailed": "无法添加音频文件",
     "selectFile": "选择音频文件",
     "channelCount_other": "{{count}} 个声道",
+    "voiceDenoise": "人声降噪",
+    "voiceDenoiseTooltip": "提取人声并移除背景噪音。音乐、音效和环境声将被移除。",
     "volumeLabel": "音量：",
     "volume": "音频音量",
     "mute": "静音",
@@ -1147,6 +1150,11 @@
     "scrubber": "拖动时间"
   },
   "update": {
+    "ready": "更新已就绪",
+    "verifying": "正在验证…",
+    "restarting": "正在重启…",
+    "downloadFailed": "更新下载失败。",
+    "busy": "请先完成待处理的任务并保存输出文件，然后再重启。",
     "installed": "更新已安装。请重新启动应用以使用新版本。",
     "installFailed": "无法安装更新，请重试。",
     "error": "更新错误：{{message}}"

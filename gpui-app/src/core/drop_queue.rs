@@ -16,6 +16,26 @@ fn queue_cell() -> &'static Mutex<Vec<DropQueueItem>> {
     QUEUE.get_or_init(|| Mutex::new(Vec::new()))
 }
 
+// Acquire under the same lock that admits work from the tray, watchers and CLI.
+static RESTARTING: AtomicBool = AtomicBool::new(false);
+
+pub fn begin_update_restart() -> bool {
+    let Ok(items) = queue_cell().lock() else {
+        return false;
+    };
+    if items
+        .iter()
+        .any(|i| is_active(i) || i.page_retry.is_some() || !i.output_paths.is_empty())
+    {
+        return false;
+    }
+    !RESTARTING.swap(true, Ordering::SeqCst)
+}
+
+pub fn cancel_update_restart() {
+    RESTARTING.store(false, Ordering::SeqCst);
+}
+
 static IS_AUTO_COMPRESS_ENABLED: AtomicBool = AtomicBool::new(false);
 /// No new media is compressed (the media being compressed finishes)
 static IS_PAUSED: AtomicBool = AtomicBool::new(false);
@@ -401,6 +421,9 @@ pub fn add_files_to_queue(
     log::info!("[drop-queue] Adding {} media", files.len());
     let mut added = Vec::new();
     update_queue(app_handle, |items| {
+        if RESTARTING.load(Ordering::SeqCst) {
+            return;
+        }
         let batch_id = active_batch_id(items).unwrap_or_else(|| nanoid!());
         for file in files {
             let is_queued = cli_job.is_none()
@@ -526,6 +549,9 @@ pub fn update_drop_queue_item(app_handle: AppHandle, id: String, update: DropQue
 /// waiting; it stays in its place in the queue
 pub fn retry_drop_queue_item(app_handle: AppHandle, id: String) {
     update_queue(&app_handle, |items| {
+        if RESTARTING.load(Ordering::SeqCst) {
+            return;
+        }
         let batch_id = active_batch_id(items).unwrap_or_else(|| nanoid!());
         let Some(item) = items.iter_mut().find(|item| item.id == id) else {
             return;

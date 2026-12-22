@@ -335,6 +335,9 @@ pub struct AudioConfig {
     /// Audio files attached to the video, played from its beginning
     #[serde(default)]
     pub external_audio_paths: Option<Vec<String>>,
+    /// Isolate speech and remove background noise/music using built-in DPDFNet
+    #[serde(default)]
+    pub denoise_voice: Option<bool>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]

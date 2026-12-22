@@ -11,6 +11,7 @@ Legend: `[x]` done & verified · `[~]` done, cleanup/verification pending ·
 
 | Area | Status | Behavior |
 | --- | --- | --- |
+| Denoise Voice | [~] | Opt-in offline denoising via the shared contract. Cancellation, progress and track alignment tested with bundled FFmpeg on macOS. [Model tests and benchmarks](../docs/gpui-migration/VOICE_DENOISE.md) passed on macOS and both ARM64 VMs. Full Windows/Linux media runs remain. |
 | History safety | [~] | **Open with same settings** checks the current output and every batch item. An unsaved clip or page blocks reopening even when the group has a saved path. |
 | History restoration | [~] | New single-file and batch entries retain each completed file’s settings, including completed items in a cancelled batch. Reopening restores supported audio and video tag edits and removals, video thumbnails, subtitle tracks and watermarks. Image entries restore static watermarks. |
 | Preset reset | [~] | Reverting an audio or video preset clears custom tags, explicit removals and per-file assets. Saved presets retain the strip/keep preference. |

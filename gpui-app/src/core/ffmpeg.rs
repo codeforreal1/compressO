@@ -1,12 +1,14 @@
 use crate::core::cpu_limit;
 use crate::core::domain::{
     AudioConfig, BatchCompressionResult, BatchVideoCompressionProgress,
-    BatchVideoIndividualCompressionResult, CustomEvents, MediaMetadataConfig, MediaTransform,
-    MediaTransformCrop, MediaTransformHistory, OutputOption, SubtitleStream, SubtitlesConfig,
-    TargetSize, VideoClipResult, VideoClipsConfig, VideoCompressionConfig,
-    VideoCompressionProgress, VideoCompressionResult, VideoThumbnail, VideoTrimSegment,
-    VideoWatermarkConfig,
+    BatchVideoIndividualCompressionResult, CustomEvents,
+    MediaMetadataConfig, MediaTransform, MediaTransformCrop, MediaTransformHistory, OutputOption,
+    SubtitleStream, SubtitlesConfig, TargetSize, VideoClipResult, VideoClipsConfig,
+    VideoCompressionConfig, VideoCompressionProgress, VideoCompressionResult, VideoThumbnail,
+    VideoTrimSegment, VideoWatermarkConfig,
 };
+mod voice;
+use voice::{VoiceInput, VoiceProgress};
 use crate::core::ffprobe::FFPROBE;
 use crate::core::hardware_encoder;
 use crate::core::image::ImageCompressor;
@@ -22,7 +24,10 @@ use regex::Regex;
 use std::{
     path::{Path, PathBuf},
     process::Command,
-    sync::Arc,
+    sync::{
+        atomic::Ordering,
+        Arc,
+    },
 };
 
 #[derive(Clone, Default)]
@@ -158,14 +163,6 @@ fn format_ffmpeg_duration(seconds: f64) -> String {
     format!("{h:02}:{m:02}:{s:02}.{us:06}")
 }
 
-fn build_ffmpeg_progress_callback(
-    app: Option<AppHandle>,
-    video_id: String,
-    batch_id: String,
-) -> crate::core::media_process::StdoutCallback {
-    build_ffmpeg_progress_callback_with_pass(app, video_id, batch_id, 1.0, 0.0, true)
-}
-
 fn build_ffmpeg_progress_callback_with_pass(
     app: Option<AppHandle>,
     video_id: String,
@@ -173,6 +170,7 @@ fn build_ffmpeg_progress_callback_with_pass(
     scale: f64,
     offset_secs: f64,
     require_output_bytes: bool,
+    voice: Option<Arc<VoiceProgress>>,
 ) -> crate::core::media_process::StdoutCallback {
     let tracker = std::sync::Mutex::new(FfmpegProgressTracker::with_pass(
         scale,
@@ -187,6 +185,12 @@ fn build_ffmpeg_progress_callback_with_pass(
             guard.feed_line(&stdout_line)
         };
         if let Some(duration) = duration {
+            if let Some(progress) = &voice {
+                if let Some(seconds) = parse_ffmpeg_duration_secs(&duration) {
+                    progress.encode(seconds);
+                }
+                return;
+            }
             let video_progress = VideoCompressionProgress {
                 video_id: video_id.clone(),
                 batch_id: batch_id.clone(),
@@ -208,6 +212,53 @@ fn output_container(extension: &str) -> &str {
         "mts" | "m2ts" => "ts",
         _ => extension,
     }
+}
+
+fn mono_pan_for_denoise(audio_config: &AudioConfig) -> Option<&'static str> {
+    let channel_config = audio_config.audio_channel_config.as_ref()?;
+    if channel_config.channel_layout.as_deref() != Some("mono") {
+        return None;
+    }
+    let mono_source = channel_config.mono_source.as_ref()?;
+    match (mono_source.left, mono_source.right) {
+        (true, false) => Some("pan=mono|c0=c0"),
+        (false, true) => Some("pan=mono|c0=c1"),
+        _ => None,
+    }
+}
+
+fn build_internal_denoise_filter(
+    track_index: usize,
+    trim_segments: Option<&Vec<VideoTrimSegment>>,
+    mono_pan: Option<&str>,
+) -> Option<String> {
+    let pan_comma = mono_pan.map(|p| format!(",{p}")).unwrap_or_default();
+    if let Some(segments) = trim_segments.filter(|s| !s.is_empty()) {
+        if segments.len() == 1 {
+            let seg = &segments[0];
+            return Some(format!(
+                "[0:a:{track_index}]atrim={}:{},asetpts=PTS-STARTPTS{pan_comma}[denoise_in]",
+                seg.start, seg.end
+            ));
+        }
+        let mut parts = Vec::with_capacity(segments.len());
+        let mut labels = Vec::with_capacity(segments.len());
+        for (i, seg) in segments.iter().enumerate() {
+            let label = format!("da{i}");
+            labels.push(format!("[{label}]"));
+            parts.push(format!(
+                "[0:a:{track_index}]atrim={}:{},asetpts=PTS-STARTPTS[{label}]",
+                seg.start, seg.end
+            ));
+        }
+        return Some(format!(
+            "{}; {} concat=n={}:v=0:a=1{pan_comma}[denoise_in]",
+            parts.join("; "),
+            labels.join(""),
+            segments.len()
+        ));
+    }
+    mono_pan.map(|pan| format!("[0:a:{track_index}]{pan}[denoise_in]"))
 }
 
 /// The start & end of each clip of a video, the last one shorter when the length is not a multiple
@@ -391,6 +442,94 @@ impl FFMPEG {
             .map_err(|e| format!("Failed to create ffmpeg command: {}", e))
     }
 
+    async fn denoise_audio_to_wav(
+        &self,
+        source_path: &str,
+        input: VoiceInput,
+        input_range: Option<(f64, f64)>,
+        progress: Arc<VoiceProgress>,
+        track: usize,
+        folder: &Path,
+    ) -> Result<PathBuf, String> {
+        progress.check()?;
+        let pcm_path = folder.join(format!("{track}.f32"));
+        let wav_path = folder.join(format!("{track}.wav"));
+        let ids = vec![progress.video_id.clone(), progress.batch_id.clone()];
+        let mut decode_cmd = self.get_ffmpeg_command()?;
+        let mut args: Vec<String> = vec![
+            "-hide_banner".into(),
+            "-nostats".into(),
+            "-loglevel".into(),
+            "error".into(),
+        ];
+        if let Some((start, length)) = input_range {
+            args.extend([
+                "-ss".into(),
+                format!("{start:.3}"),
+                "-t".into(),
+                format!("{length:.3}"),
+            ]);
+        }
+        args.extend([
+            "-i".into(),
+            source_path.to_string(),
+            "-vn".into(),
+            "-sn".into(),
+            "-dn".into(),
+        ]);
+        match input {
+            VoiceInput::Filter(expr) => args.extend([
+                "-filter_complex".into(), expr, "-map".into(), "[denoise_in]".into(),
+            ]),
+            VoiceInput::Stream(index) => args.extend(["-map".into(), format!("0:a:{index}")]),
+        }
+        args.extend([
+            "-ac".into(),
+            "1".into(),
+            "-ar".into(),
+            "16000".into(),
+            "-f".into(),
+            "f32le".into(),
+            "-y".into(),
+            pcm_path.display().to_string(),
+        ]);
+        decode_cmd
+            .args(["-progress", "pipe:1", "-stats_period", "0.1"])
+            .args(&args);
+        let decoder = progress.clone();
+
+        let out = self
+            .executor_builder()
+            .owner_window_opt(self.owner_window.as_deref())
+            .command(decode_cmd)
+            .with_cancel_support(ids, None)
+            .with_stdout_callback(Arc::new(move |_, line| {
+                if let Some(seconds) = line
+                    .trim()
+                    .strip_prefix("out_time=")
+                    .and_then(parse_ffmpeg_duration_secs)
+                {
+                    decoder.decode(track, seconds);
+                }
+            }))
+            .build()?
+            .spawn_and_wait_with_flag(progress.cancelled.clone())
+            .await?;
+        if !out.success() {
+            return Err(format!("Voice audio decode failed (exit {})", out.code()));
+        }
+
+        let output = wav_path.clone();
+        crate::core::host::spawn_blocking(move || {
+            let result = progress.infer(track, &pcm_path, &output);
+            let _ = std::fs::remove_file(pcm_path);
+            result
+        })
+        .await
+        .map_err(|e| format!("Voice denoise worker failed: {e}"))??;
+        Ok(wav_path)
+    }
+
     pub(crate) async fn prepare_watermark_image(
         &self,
         watermark: &VideoWatermarkConfig,
@@ -523,6 +662,22 @@ impl FFMPEG {
         if !EXTENSIONS.contains(&convert_to_extension) && !is_audio_target {
             return Err(String::from("Invalid convert to extension."));
         }
+        let batch_id = match batch_id {
+            Some(id) => String::from(id),
+            None => nanoid!(),
+        };
+
+        // Keep cancellation latched through probes, track changes, and encoder retries.
+        let cancelled = super::compression_job::token().unwrap_or_default();
+        let _voice_cancel = (audio_config.denoise_voice == Some(true)).then(|| {
+            let flag = cancelled.clone();
+            crate::core::host::watch_cancel(
+                self.app.as_ref(),
+                &[video_id.to_owned(), batch_id.clone()],
+                move || flag.store(true, Ordering::Release),
+            )
+        });
+
         // Clips are made from the finished video, after every other setting (see the end)
         let clip_length_seconds = clips
             .map(|clips| clips.duration_seconds)
@@ -600,6 +755,13 @@ impl FFMPEG {
         // the same length, as there is nothing else to write. Muted videos drop their audio instead.
         let is_silent_audio = is_audio_target && audio_config.volume == 0;
         let keeps_audio = audio_config.volume > 0 || is_silent_audio;
+        let is_gif_target = convert_to_extension == "gif";
+        let clamped_speed = speed.map(|s| s.clamp(0.25, 4.0));
+        let should_denoise = audio_config.denoise_voice == Some(true)
+            && keeps_audio
+            && !is_gif_target
+            && !is_silent_audio
+            && has_audio_source;
 
         // Audio formats hold a single audio stream, so only the first selected track is extracted
         let selected_audio_tracks: Option<Vec<usize>> = if is_audio_target {
@@ -611,6 +773,38 @@ impl FFMPEG {
         } else {
             audio_config.selected_audio_tracks.clone()
         };
+
+        // An attached audio file plays from the start: when it is longer than the output video,
+        // the output is capped at the video's length (a shorter file simply ends, leaving the
+        // video's remaining length silent)
+        let source_duration = if (has_external_audio || should_denoise) && !is_gif_target {
+            let base_duration = if let Some((_, length)) = self.input_range {
+                Some(length)
+            } else if let Some(segments) = trim_segments.filter(|segments| !segments.is_empty())
+            {
+                Some(
+                    segments
+                        .iter()
+                        .map(|segment| (segment.end - segment.start).max(0.0))
+                        .sum(),
+                )
+            } else {
+                let mut ffprobe =
+                    self.probe()?.with_owner_window_opt(self.owner_window.as_deref());
+                ffprobe
+                    .get_video_basic_info(video_path)
+                    .await
+                    .ok()
+                    .and_then(|info| info.duration)
+            };
+            base_duration.filter(|duration| duration.is_finite() && *duration > 0.0)
+        } else {
+            None
+        };
+        // Decode the attached track in source time. The final graph applies atempo once.
+        let external_audio_duration = source_duration.filter(|_| has_external_audio);
+        let external_audio_limit = external_audio_duration
+            .map(|duration| format!("{:.3}", duration / clamped_speed.unwrap_or(1.0) as f64));
 
         let (existing_subtitle_count, existing_subtitle_streams): (usize, Vec<SubtitleStream>) = {
             if let Some(subs_config) = subtitles_config {
@@ -629,12 +823,83 @@ impl FFMPEG {
         };
         let has_existing_subtitles = existing_subtitle_count > 0;
 
-        let batch_id = match batch_id {
-            Some(id) => String::from(id),
-            None => nanoid!(),
-        };
-
-        let is_gif_target = convert_to_extension == "gif";
+        // Keep processed inputs alive through all encoding passes and retries.
+        let denoise_dir;
+        let mut denoised_internal_paths: Vec<String> = Vec::new();
+        let mut denoised_external_paths: Vec<String> = Vec::new();
+        let mut voice_progress = None;
+        if should_denoise {
+            let internal_count = if has_audio_stream {
+                selected_audio_tracks
+                    .as_ref()
+                    .map_or(audio_streams.len(), Vec::len)
+            } else {
+                0
+            };
+            let external_count = if is_audio_target {
+                usize::from(!has_audio_stream && has_external_audio)
+            } else {
+                external_audio_paths.len()
+            };
+            let progress = Arc::new(VoiceProgress::new(
+                self.app.clone(),
+                video_id,
+                &batch_id,
+                cancelled.clone(),
+                source_duration
+                    .filter(|_| self.input_range.is_none())
+                    .unwrap_or_default(),
+                clamped_speed.unwrap_or(1.0) as f64,
+                internal_count + external_count,
+                is_audio_target,
+            ));
+            if self.input_range.is_none() && source_duration.is_some() {
+                voice_progress = Some(progress.clone());
+            }
+            denoise_dir = tempfile::Builder::new()
+                .prefix("denoise-")
+                .tempdir_in(&self.assets_dir)
+                .map_err(|e| e.to_string())?;
+            let mono_pan = mono_pan_for_denoise(audio_config);
+            if has_audio_stream {
+                let tracks_to_denoise: Vec<usize> = selected_audio_tracks
+                    .clone()
+                    .unwrap_or_else(|| (0..audio_streams.len()).collect());
+                for (pos, track_index) in tracks_to_denoise.iter().enumerate() {
+                    let filter_expr =
+                        build_internal_denoise_filter(*track_index, trim_segments, mono_pan);
+                    let wav_path = self
+                        .denoise_audio_to_wav(
+                            video_path,
+                            filter_expr.map_or(VoiceInput::Stream(*track_index), VoiceInput::Filter),
+                            self.input_range,
+                            progress.clone(),
+                            pos,
+                            denoise_dir.path(),
+                        )
+                        .await?;
+                    denoised_internal_paths.push(wav_path.display().to_string());
+                }
+            }
+            if external_count > 0 {
+                let ext_limit = external_audio_duration.map(|length| (0.0, length));
+                for (pos, ext_path) in external_audio_paths.iter().take(external_count).enumerate()
+                {
+                    let filter_expr = mono_pan.map(|pan| format!("[0:a:0]{pan}[denoise_in]"));
+                    let wav_path = self
+                        .denoise_audio_to_wav(
+                            ext_path,
+                            filter_expr.map_or(VoiceInput::Stream(0), VoiceInput::Filter),
+                            ext_limit,
+                            progress.clone(),
+                            internal_count + pos,
+                            denoise_dir.path(),
+                        )
+                        .await?;
+                    denoised_external_paths.push(wav_path.display().to_string());
+                }
+            }
+        }
 
         let file_name = if is_gif_target {
             format!("{}.mp4", video_id)
@@ -708,12 +973,27 @@ impl FFMPEG {
             Vec::new()
         };
 
-        // Attached audio files come after the video, thumbnail & subtitle inputs
+        let denoised_internal_input_indices: Vec<usize> = {
+            let mut indices = Vec::with_capacity(denoised_internal_paths.len());
+            for path in &denoised_internal_paths {
+                cmd_args.extend_from_slice(&["-i", path.as_str()]);
+                indices.push(input_index);
+                input_index += 1;
+            }
+            indices
+        };
+
+        // Attached audio files come after the video, thumbnail, subtitle & denoised-internal inputs
+        let effective_external_audio_paths: &[String] = if should_denoise {
+            &denoised_external_paths
+        } else {
+            &external_audio_paths
+        };
         let external_audio_input_indices: Vec<usize> = if is_gif_target {
             Vec::new()
         } else {
             let mut indices = Vec::new();
-            for path in &external_audio_paths {
+            for path in effective_external_audio_paths {
                 cmd_args.extend_from_slice(&["-i", path.as_str()]);
                 indices.push(input_index);
                 input_index += 1;
@@ -930,10 +1210,25 @@ impl FFMPEG {
             .and_then(|tracks| tracks.first())
             .and_then(|index| audio_streams.get(*index))
             .or(external_audio_stream.as_ref());
-        let source_sample_rate = source_audio
-            .and_then(|stream| stream.sample_rate.parse::<u32>().ok())
-            .unwrap_or(48000);
-        let audio_channels = if audio_config
+        let source_sample_rate = if should_denoise {
+            16000
+        } else {
+            source_audio
+                .and_then(|stream| stream.sample_rate.parse::<u32>().ok())
+                .unwrap_or(48000)
+        };
+        let audio_channels = if should_denoise {
+            if audio_config
+                .audio_channel_config
+                .as_ref()
+                .and_then(|config| config.channel_layout.as_deref())
+                == Some("stereo")
+            {
+                2
+            } else {
+                1
+            }
+        } else if audio_config
             .audio_channel_config
             .as_ref()
             .and_then(|config| config.channel_layout.as_deref())
@@ -1042,27 +1337,34 @@ impl FFMPEG {
         let channel_filter_str =
             if let Some(channel_config) = audio_config.audio_channel_config.as_ref() {
                 if let Some(ref layout) = channel_config.channel_layout {
-                    match layout.as_str() {
-                        "mono" => {
-                            if let Some(ref mono_source) = channel_config.mono_source {
-                                match (mono_source.left, mono_source.right) {
-                                    (true, true) => "aformat=channel_layouts=mono".to_string(),
-                                    (true, false) => "pan=mono|c0=c0".to_string(),
-                                    (false, true) => "pan=mono|c0=c1".to_string(),
-                                    (false, false) => "aformat=channel_layouts=mono".to_string(),
+                    if should_denoise {
+                        match layout.as_str() {
+                            "stereo" => "pan=stereo|c0=c0|c1=c0".to_string(),
+                            _ => "".to_string(),
+                        }
+                    } else {
+                        match layout.as_str() {
+                            "mono" => {
+                                if let Some(ref mono_source) = channel_config.mono_source {
+                                    match (mono_source.left, mono_source.right) {
+                                        (true, true) => "aformat=channel_layouts=mono".to_string(),
+                                        (true, false) => "pan=mono|c0=c0".to_string(),
+                                        (false, true) => "pan=mono|c0=c1".to_string(),
+                                        (false, false) => "aformat=channel_layouts=mono".to_string(),
+                                    }
+                                } else {
+                                    "aformat=channel_layouts=mono".to_string()
                                 }
-                            } else {
-                                "aformat=channel_layouts=mono".to_string()
                             }
-                        }
-                        "stereo" => {
-                            if channel_config.stereo_swap_channels == Some(true) {
-                                "pan=stereo|c0=c1|c1=c0".to_string()
-                            } else {
-                                "".to_string()
+                            "stereo" => {
+                                if channel_config.stereo_swap_channels == Some(true) {
+                                    "pan=stereo|c0=c1|c1=c0".to_string()
+                                } else {
+                                    "".to_string()
+                                }
                             }
+                            _ => "".to_string(),
                         }
-                        _ => "".to_string(),
                     }
                 } else {
                     "".to_string()
@@ -1082,7 +1384,6 @@ impl FFMPEG {
                 "".to_string()
             };
 
-        let clamped_speed = speed.map(|s| s.clamp(0.25, 4.0));
         let video_speed_filter = if let Some(speed_value) = clamped_speed {
             if speed_value != 1.0 {
                 let pts_multiplier = 1.0 / speed_value;
@@ -1142,36 +1443,6 @@ impl FFMPEG {
             combined_audio_filter.clone()
         } else {
             audio_speed_filter.clone()
-        };
-
-        // An attached audio file plays from the start: when it is longer than the output video,
-        // the output is capped at the video's length (a shorter file simply ends, leaving the
-        // video's remaining length silent)
-        let external_audio_limit: Option<String> = if has_external_audio && !is_gif_target {
-            let base_duration = if let Some((_, length)) = self.input_range {
-                Some(length)
-            } else if let Some(segments) = trim_segments.filter(|segments| !segments.is_empty())
-            {
-                Some(
-                    segments
-                        .iter()
-                        .map(|segment| (segment.end - segment.start).max(0.0))
-                        .sum(),
-                )
-            } else {
-                let mut ffprobe = self.probe()?.with_owner_window_opt(self.owner_window.as_deref());
-                ffprobe
-                    .get_video_basic_info(video_path)
-                    .await
-                    .ok()
-                    .and_then(|info| info.duration)
-            };
-            base_duration
-                .map(|duration| duration / clamped_speed.unwrap_or(1.0) as f64)
-                .filter(|duration| *duration > 0.0)
-                .map(|duration| format!("{duration:.3}"))
-        } else {
-            None
         };
 
         // `V` selects the actual video, not an attached picture (cover art) that some MP4s
@@ -1260,8 +1531,27 @@ impl FFMPEG {
             ));
         }
 
+        let mut denoised_internal_map_targets: Vec<String> = Vec::new();
         if keeps_audio && has_audio_stream {
-            if let Some(segments) = trim_segments {
+            if !denoised_internal_input_indices.is_empty() {
+                map_audio = true;
+                let total_tracks = denoised_internal_input_indices.len();
+                for (track_idx, &wav_input_idx) in denoised_internal_input_indices.iter().enumerate() {
+                    if combined_audio_and_speed_filter.is_empty() {
+                        denoised_internal_map_targets.push(format!("{wav_input_idx}:a:0"));
+                    } else {
+                        let out_label = if total_tracks == 1 {
+                            "outa".to_string()
+                        } else {
+                            format!("outa{track_idx}")
+                        };
+                        filter_complex_parts.push(format!(
+                            "[{wav_input_idx}:a:0]{combined_audio_and_speed_filter}[{out_label}]"
+                        ));
+                        denoised_internal_map_targets.push(format!("[{out_label}]"));
+                    }
+                }
+            } else if let Some(segments) = trim_segments {
                 if !segments.is_empty() {
                     map_audio = true;
 
@@ -1383,7 +1673,12 @@ impl FFMPEG {
         let mut audio_args_owned: Vec<String> = Vec::new();
 
         // Map output audio
-        if map_audio {
+        if !denoised_internal_map_targets.is_empty() {
+            for target in &denoised_internal_map_targets {
+                audio_args_owned.push("-map".to_string());
+                audio_args_owned.push(target.clone());
+            }
+        } else if map_audio {
             let processed_tracks: Vec<usize> =
                 if let Some(ref selected_tracks) = selected_audio_tracks {
                     selected_tracks.clone()
@@ -1473,7 +1768,9 @@ impl FFMPEG {
                 &audio_codec,
                 source_sample_rate,
                 audio_channels,
-                planned_audio_bitrate.or(audio_config.bitrate),
+                planned_audio_bitrate
+                    .or(audio_config.bitrate)
+                    .or_else(|| (audio_config.volume != 0).then(|| audio_bitrate_for_quality(quality))),
                 target_size.is_some(),
             ));
         } else if keeps_audio && has_audio_source {
@@ -1832,6 +2129,7 @@ impl FFMPEG {
                             0.5,
                             0.0,
                             false,
+                            voice_progress.clone(),
                         );
                         let mut pass1_cmd = self.get_ffmpeg_command()?;
                         if needs_assets_cwd {
@@ -1847,7 +2145,7 @@ impl FFMPEG {
                             )
                             .with_stdout_callback(pass1_callback)
                             .build()?;
-                        match pass1_exec.spawn_and_wait().await {
+                        match pass1_exec.spawn_and_wait_with_flag(cancelled.clone()).await {
                             Ok(res) if res.success() => {
                                 effective_args = pass2_args;
                                 use_assets_cwd = needs_assets_cwd;
@@ -1876,21 +2174,11 @@ impl FFMPEG {
                 }
                 ffmpeg_cmd.args(effective_args);
 
-                let stdout_callback = match two_pass_duration_secs {
-                    Some(total_secs) => build_ffmpeg_progress_callback_with_pass(
-                        app_clone.clone(),
-                        video_id_for_progress.clone(),
-                        batch_id_for_progress.clone(),
-                        0.5,
-                        0.5 * total_secs,
-                        true,
-                    ),
-                    None => build_ffmpeg_progress_callback(
-                        app_clone.clone(),
-                        video_id_for_progress.clone(),
-                        batch_id_for_progress.clone(),
-                    ),
-                };
+                let (scale, offset) = two_pass_duration_secs.map_or((1.0, 0.0), |secs| (0.5, 0.5 * secs));
+                let stdout_callback = build_ffmpeg_progress_callback_with_pass(
+                    app_clone.clone(), video_id_for_progress.clone(), batch_id_for_progress.clone(),
+                    scale, offset, true, voice_progress.clone(),
+                );
                 let executor = self.executor_builder()
                     .owner_window_opt(self.owner_window.as_deref())
                     .command(ffmpeg_cmd)
@@ -1901,7 +2189,7 @@ impl FFMPEG {
                     .with_stdout_callback(stdout_callback)
                     .build()?;
 
-                let wait_result = executor.spawn_and_wait().await;
+                let wait_result = executor.spawn_and_wait_with_flag(cancelled.clone()).await;
                 if let Some(ref prefix) = two_pass_prefix {
                     cleanup_two_pass_logs(prefix);
                 }
@@ -3158,6 +3446,17 @@ fn with_bitrate(args: &[String], video_bitrate: u32) -> Vec<String> {
         }
     }
     next
+}
+
+// Audio files and extracted tracks share the same preset quality scale.
+fn audio_bitrate_for_quality(quality: u16) -> u32 {
+    match quality {
+        0..=20 => 64,
+        21..=40 => 96,
+        41..=60 => 128,
+        61..=80 => 192,
+        _ => 256,
+    }
 }
 
 fn vorbis_sample_rate(source: u32) -> u32 {
@@ -4521,5 +4820,565 @@ mod watermark_filter_tests {
         assert!(filter.contains("min(rw*0.200000,min(rw*0.800000,rh*0.500000*iw/ih))"));
         assert!(filter.contains("overlay=x='round(W*0.100000+max(0,W*0.800000-w)*("));
         assert!(filter.contains(":y='round(H*0.250000+max(0,H*0.500000-h)*("));
+    }
+}
+
+#[cfg(test)]
+mod voice_denoise_tests {
+    use super::*;
+
+    fn voice_audio() -> AudioConfig {
+        AudioConfig {
+            volume: 100,
+            denoise_voice: Some(true),
+            audio_channel_config: None,
+            bitrate: None,
+            audio_codec: None,
+            selected_audio_tracks: None,
+            external_audio_paths: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn cancels_real_voice_jobs_at_each_stage_and_removes_partial_files() {
+        use crate::core::host::trigger_cancel;
+        use crate::core::tools::{tool_command, BundledTool};
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("recording.wav");
+        assert!(tool_command(BundledTool::Ffmpeg)
+            .unwrap()
+            .args([
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=frequency=220:duration=4"
+            ])
+            .arg(&input)
+            .status()
+            .unwrap()
+            .success());
+        let mut encoder = FFMPEG::new_plain().unwrap();
+        encoder.assets_dir = dir.path().to_owned();
+        let app = AppHandle::new();
+        // Audio-only progress spans 0..7.5% decode, 7.5..75% inference, then encoding.
+        for (threshold, upper, by_batch) in
+            [(0., 0.075, true), (0.2, 0.75, false), (0.75, 1., true)]
+        {
+            let id = nanoid!();
+            let batch = nanoid!();
+            let watched = id.clone();
+            let cancel = if by_batch { batch.clone() } else { id.clone() };
+            let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+            let copy = events.clone();
+            let listener = app.listen_any(
+                CustomEvents::VideoCompressionProgress.as_ref(),
+                move |evt| {
+                    let progress: VideoCompressionProgress =
+                        serde_json::from_str(evt.payload()).unwrap();
+                    if progress.video_id != watched {
+                        return;
+                    }
+                    let fraction =
+                        parse_ffmpeg_duration_secs(&progress.current_duration).unwrap() / 4.;
+                    copy.lock().unwrap().push(fraction);
+                    if fraction > threshold {
+                        trigger_cancel(std::slice::from_ref(&cancel));
+                    }
+                },
+            );
+            let result = encoder
+                .compress_video(
+                    input.to_str().unwrap(),
+                    "mp3",
+                    Some("ironclad"),
+                    &id,
+                    Some(&batch),
+                    &voice_audio(),
+                    50,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    Some(true),
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                )
+                .await;
+            app.unlisten(listener);
+            let values = events.lock().unwrap();
+            assert_eq!(result.err().as_deref(), Some("CANCELLED"), "{values:?}");
+            assert!(values.windows(2).all(|v| v[0] < v[1]), "{values:?}");
+            assert!(
+                values.last().is_some_and(|v| *v > threshold && *v <= upper),
+                "{values:?}"
+            );
+            assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+        }
+    }
+
+    #[tokio::test]
+    async fn reordered_speech_markers_stay_aligned_at_slow_and_fast_speeds() {
+        use crate::core::tools::{tool_command, BundledTool};
+        let dir = tempfile::tempdir().unwrap();
+        let marker = |name: &str, center: f32| {
+            let path = dir.path().join(name);
+            let mut samples = Vec::new();
+            for i in 0..(16000 * 4) {
+                let t = i as f32 / 16000.;
+                let phase = std::f32::consts::TAU * (135. * t + 4. * (9. * t).sin());
+                let voice: f32 = (1..=10).map(|n| (phase * n as f32).sin() / n as f32).sum();
+                let sample = voice * 0.4 * (-((t - center) / 0.08).powi(2)).exp();
+                samples.extend_from_slice(&sample.to_le_bytes());
+            }
+            let mut result = tool_command(BundledTool::Ffmpeg).unwrap();
+            result
+                .args([
+                    "-v", "error", "-f", "f32le", "-ar", "16000", "-ac", "1", "-i",
+                ])
+                .arg(&path)
+                .arg(path.with_extension("wav"));
+            std::fs::write(&path, samples).unwrap();
+            assert!(result.status().unwrap().success());
+            path.with_extension("wav")
+        };
+        let first = marker("first.pcm", 0.5);
+        let second = marker("second.pcm", 2.4);
+        let extra = marker("extra.pcm", 1.65);
+        let source = dir.path().join("markers.mkv");
+        assert!(tool_command(BundledTool::Ffmpeg)
+            .unwrap()
+            .args([
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=s=160x120:r=30:d=4",
+                "-i"
+            ])
+            .arg(first)
+            .arg("-i")
+            .arg(second)
+            .args([
+                "-map",
+                "0:V:0",
+                "-map",
+                "1:a",
+                "-map",
+                "2:a",
+                "-c:a",
+                "pcm_s16le"
+            ])
+            .arg(&source)
+            .status()
+            .unwrap()
+            .success());
+        let audio = AudioConfig {
+            selected_audio_tracks: Some(vec![1, 0]),
+            external_audio_paths: Some(vec![extra.display().to_string()]),
+            ..voice_audio()
+        };
+        let trim = vec![
+            VideoTrimSegment {
+                start: 0.2,
+                end: 1.2,
+            },
+            VideoTrimSegment { start: 2., end: 3. },
+        ];
+        let mut encoder = FFMPEG::new_plain()
+            .unwrap()
+            .with_hardware_acceleration(Some(false));
+        encoder.assets_dir = dir.path().to_owned();
+        for speed in [0.8, 1.25] {
+            let out = encoder
+                .compress_video(
+                    source.to_str().unwrap(),
+                    "mp4",
+                    Some("ironclad"),
+                    &nanoid!(),
+                    None,
+                    &audio,
+                    50,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    Some(true),
+                    None,
+                    None,
+                    Some(&trim),
+                    None,
+                    Some(speed),
+                    None,
+                    None,
+                    None,
+                )
+                .await
+                .unwrap();
+            let probe = tool_command(BundledTool::Ffprobe)
+                .unwrap()
+                .args([
+                    "-v",
+                    "error",
+                    "-of",
+                    "json",
+                    "-show_entries",
+                    "stream=start_time,duration",
+                ])
+                .arg(&out.file_path)
+                .output()
+                .unwrap();
+            let info: serde_json::Value = serde_json::from_slice(&probe.stdout).unwrap();
+            let streams = info["streams"].as_array().unwrap();
+            assert_eq!(streams.len(), 4, "{info}");
+            for stream in streams {
+                let duration = stream["duration"].as_str().unwrap().parse::<f32>().unwrap();
+                assert!((duration - 2. / speed).abs() < 0.1, "{info}");
+                let start = stream["start_time"]
+                    .as_str()
+                    .unwrap()
+                    .parse::<f32>()
+                    .unwrap();
+                assert!(start.abs() < 0.04, "{info}");
+            }
+            for (index, marker) in [1.4, 0.3, 1.65].iter().enumerate() {
+                let raw = tool_command(BundledTool::Ffmpeg)
+                    .unwrap()
+                    .args([
+                        "-v",
+                        "error",
+                        "-i",
+                        &out.file_path,
+                        "-map",
+                        &format!("0:a:{index}"),
+                        "-ar",
+                        "16000",
+                        "-ac",
+                        "1",
+                        "-f",
+                        "f32le",
+                        "-",
+                    ])
+                    .output()
+                    .unwrap();
+                assert!(raw.status.success());
+                let (mut total, mut moment) = (0., 0.);
+                for (n, chunk) in raw.stdout.as_chunks::<4>().0.iter().enumerate() {
+                    let power = f32::from_le_bytes(*chunk).powi(2);
+                    total += power;
+                    moment += power * n as f32;
+                }
+                let actual = moment / total / 16000.;
+                let expected = marker / speed;
+                assert!(
+                    (actual - expected).abs() < 0.055,
+                    "track {index}, speed {speed}, expected {expected}, got {actual}"
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn audio_quality_controls_encoded_bitrate_with_and_without_denoising() {
+        use crate::core::tools::{tool_command, BundledTool};
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("input.wav");
+        let source = tool_command(BundledTool::Ffmpeg)
+            .unwrap()
+            .args([
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=frequency=440:duration=2",
+            ])
+            .arg(&input)
+            .output()
+            .unwrap();
+        assert!(source.status.success());
+        let mut encoder = FFMPEG::new_plain().unwrap();
+        encoder.assets_dir = dir.path().to_path_buf();
+        for denoise_voice in [None, Some(true)] {
+            let mut cases = vec![(20, None, 64), (50, None, 128), (80, Some(96), 96)];
+            // 16 kHz MP3 has a lower bitrate ceiling than 44.1 kHz MP3.
+            if denoise_voice.is_none() {
+                cases.extend([(40, None, 96), (80, None, 192), (100, None, 256)]);
+            }
+            for (quality, bitrate, expected) in cases {
+                let audio = AudioConfig {
+                    volume: 100,
+                    denoise_voice,
+                    audio_channel_config: None,
+                    bitrate,
+                    audio_codec: None,
+                    selected_audio_tracks: None,
+                    external_audio_paths: None,
+                };
+                let out = encoder
+                    .compress_video(
+                        input.to_str().unwrap(),
+                        "mp3",
+                        Some("ironclad"),
+                        &nanoid!(),
+                        None,
+                        &audio,
+                        quality,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        Some(true),
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                    )
+                    .await
+                    .unwrap();
+                let probe = tool_command(BundledTool::Ffprobe)
+                    .unwrap()
+                    .args([
+                        "-v",
+                        "error",
+                        "-select_streams",
+                        "a:0",
+                        "-of",
+                        "json",
+                        "-show_entries",
+                        "stream=bit_rate,sample_rate",
+                    ])
+                    .arg(&out.file_path)
+                    .output()
+                    .unwrap();
+                let data: serde_json::Value = serde_json::from_slice(&probe.stdout).unwrap();
+                let stream = &data["streams"][0];
+                assert_eq!(stream["bit_rate"], (expected * 1000).to_string(), "{data}");
+                assert_eq!(
+                    stream["sample_rate"],
+                    if denoise_voice.is_some() {
+                        "16000"
+                    } else {
+                        "44100"
+                    }
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn voice_denoise_encodes_audio_extraction_and_video_tracks() {
+        use crate::core::tools::{tool_command, BundledTool};
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("input.mp4");
+        let attached = dir.path().join("mic.wav");
+        let make = |args: &[&str], path: &Path| {
+            let result = tool_command(BundledTool::Ffmpeg)
+                .unwrap()
+                .args(["-v", "error"])
+                .args(args)
+                .arg(path)
+                .output()
+                .unwrap();
+            assert!(
+                result.status.success(),
+                "{}",
+                String::from_utf8_lossy(&result.stderr)
+            );
+        };
+        make(
+            &[
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=s=160x120:d=2",
+                "-f",
+                "lavfi",
+                "-i",
+                "anoisesrc=r=48000:d=2:seed=73",
+                "-map",
+                "0:V:0",
+                "-map",
+                "1:a",
+                "-map",
+                "1:a",
+                "-ac",
+                "2",
+            ],
+            &source,
+        );
+        make(
+            &["-f", "lavfi", "-i", "sine=frequency=440:duration=2"],
+            &attached,
+        );
+        let trim = vec![
+            VideoTrimSegment {
+                start: 0.1,
+                end: 0.7,
+            },
+            VideoTrimSegment {
+                start: 1.0,
+                end: 1.6,
+            },
+        ];
+        for (input, ext, tracks) in [
+            (&attached, "m4a", 1),
+            (&source, "m4a", 1),
+            (&source, "mp4", 3),
+        ] {
+            let audio = AudioConfig {
+                volume: 90,
+                denoise_voice: Some(true),
+                audio_channel_config: None,
+                bitrate: None,
+                audio_codec: None,
+                selected_audio_tracks: (input == &source).then(|| vec![1, 0]),
+                external_audio_paths: (ext == "mp4").then(|| vec![attached.display().to_string()]),
+            };
+            let mut encoder = FFMPEG::new_plain()
+                .unwrap()
+                .with_hardware_acceleration(Some(false));
+            encoder.assets_dir = dir.path().to_path_buf();
+            let out = encoder
+                .compress_video(
+                    input.to_str().unwrap(),
+                    ext,
+                    None,
+                    &nanoid!(),
+                    None,
+                    &audio,
+                    50,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    Some(true),
+                    None,
+                    None,
+                    Some(&trim),
+                    None,
+                    Some(1.2),
+                    None,
+                    None,
+                    None,
+                )
+                .await
+                .unwrap_or_else(|err| panic!("{input:?} to {ext}: {err}"));
+            let probe = tool_command(BundledTool::Ffprobe)
+                .unwrap()
+                .args([
+                    "-v",
+                    "error",
+                    "-of",
+                    "json",
+                    "-show_entries",
+                    "stream=codec_type,sample_rate,channels,duration",
+                ])
+                .arg(&out.file_path)
+                .output()
+                .unwrap();
+            let data: serde_json::Value = serde_json::from_slice(&probe.stdout).unwrap();
+            let streams = data["streams"].as_array().unwrap();
+            assert_eq!(streams.len(), tracks + usize::from(ext == "mp4"), "{data}");
+            let audio: Vec<_> = streams
+                .iter()
+                .filter(|s| s["codec_type"] == "audio")
+                .collect();
+            assert_eq!(audio.len(), tracks, "{data}");
+            for stream in audio {
+                assert_eq!(stream["sample_rate"], "16000", "{data}");
+                assert_eq!(stream["channels"], 1, "{data}");
+                let duration = stream["duration"].as_str().unwrap().parse::<f64>().unwrap();
+                assert!((duration - 1.0).abs() < 0.13, "{data}");
+            }
+            assert!(!dir
+                .path()
+                .read_dir()
+                .unwrap()
+                .any(|e| e.unwrap().path().is_dir()));
+        }
+    }
+
+    #[test]
+    fn builds_internal_denoise_filters_for_trim_and_mono_pan() {
+        let trim_single = vec![VideoTrimSegment {
+            start: 1.5,
+            end: 4.0,
+        }];
+        assert_eq!(
+            build_internal_denoise_filter(1, Some(&trim_single), Some("pan=mono|c0=c1")).as_deref(),
+            Some("[0:a:1]atrim=1.5:4,asetpts=PTS-STARTPTS,pan=mono|c0=c1[denoise_in]")
+        );
+
+        let trim_multi = vec![
+            VideoTrimSegment {
+                start: 0.0,
+                end: 1.0,
+            },
+            VideoTrimSegment {
+                start: 3.0,
+                end: 5.0,
+            },
+        ];
+        assert_eq!(
+            build_internal_denoise_filter(0, Some(&trim_multi), None).as_deref(),
+            Some("[0:a:0]atrim=0:1,asetpts=PTS-STARTPTS[da0]; [0:a:0]atrim=3:5,asetpts=PTS-STARTPTS[da1]; [da0][da1] concat=n=2:v=0:a=1[denoise_in]")
+        );
+
+        assert_eq!(build_internal_denoise_filter(0, None, None), None);
+    }
+
+    #[test]
+    fn bundled_ffmpeg_reads_f32_denoised_wav_and_transcodes() {
+        let samples = 0.05_f32.to_le_bytes().repeat(3200); // 200 ms @ 16 kHz
+
+        let dir = tempfile::tempdir().unwrap();
+        let wav_path = dir.path().join("denoised.wav");
+        let m4a_path = dir.path().join("out.m4a");
+        let pcm = dir.path().join("input.f32");
+        std::fs::write(&pcm, samples).unwrap();
+        VoiceProgress::new(
+            None,
+            "wav-test",
+            "wav-batch",
+            Arc::default(),
+            0.2,
+            1.0,
+            1,
+            true,
+        )
+        .infer(0, &pcm, &wav_path)
+        .unwrap();
+
+        let output = crate::core::tool_bundle::command_plain("ffmpeg")
+            .unwrap()
+            .args(["-v", "error", "-y", "-i"])
+            .arg(&wav_path)
+            .args(["-c:a", "aac", "-b:a", "96k"])
+            .arg(&m4a_path)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "ffmpeg failed reading f32 wav: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(std::fs::metadata(&m4a_path).unwrap().len() > 0);
     }
 }

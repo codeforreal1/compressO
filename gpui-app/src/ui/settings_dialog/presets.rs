@@ -265,9 +265,7 @@ impl SettingsDialog {
                 muted,
             ));
 
-        let hint = t_or("settings.presets.standardOutput", "<setting>Output</setting>");
-        let (before, marked) = hint.split_once("<setting>").unwrap_or(("", hint));
-        let (label, after) = marked.split_once("</setting>").unwrap_or((marked, ""));
+        let (before, label, after) = crate::i18n::setting_link("settings.presets.standardOutput", "Output");
         let std_row = div()
             .w_full()
             .py(px(10.0))

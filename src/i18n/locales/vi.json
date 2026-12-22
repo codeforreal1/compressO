@@ -518,6 +518,7 @@
       "rotated": "Đã xoay {{degrees}}°",
       "flipped": "Đã lật",
       "cropped": "Đã cắt theo {{aspectRatio}}",
+      "voiceDenoised": "Đã khử nhiễu giọng nói",
       "quality": "Chất lượng {{value}}%",
       "resolution": "Cạnh dài {{size}} px",
       "fps": "{{fps}} FPS",
@@ -1113,6 +1114,8 @@
     "addFailed": "Không thể thêm tệp âm thanh",
     "selectFile": "Chọn tệp âm thanh",
     "channelCount_other": "{{count}} kênh",
+    "voiceDenoise": "Khử nhiễu giọng nói",
+    "voiceDenoiseTooltip": "Tách giọng nói và loại bỏ tiếng ồn nền. Nhạc, hiệu ứng âm thanh và âm thanh xung quanh sẽ bị xóa.",
     "volumeLabel": "Âm lượng:",
     "volume": "Âm lượng",
     "mute": "Tắt tiếng",
@@ -1147,6 +1150,11 @@
     "scrubber": "Kéo thời gian"
   },
   "update": {
+    "ready": "Bản cập nhật đã sẵn sàng",
+    "verifying": "Đang xác minh…",
+    "restarting": "Đang khởi động lại…",
+    "downloadFailed": "Không tải được bản cập nhật.",
+    "busy": "Hoàn tất công việc và lưu kết quả trước khi khởi động lại.",
     "installed": "Đã cài đặt bản cập nhật. Khởi động lại ứng dụng để sử dụng phiên bản mới.",
     "installFailed": "Không thể cài đặt bản cập nhật. Vui lòng thử lại.",
     "error": "Lỗi cập nhật: {{message}}"

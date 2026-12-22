@@ -256,9 +256,7 @@ impl CompressoApp {
             ));
         }
 
-        let hint = t_or("presets.save.hint", "<setting>Presets</setting>");
-        let (before, marked) = hint.split_once("<setting>").unwrap_or(("", hint));
-        let (label, after) = marked.split_once("</setting>").unwrap_or((marked, ""));
+        let (before, label, after) = crate::i18n::setting_link("presets.save.hint", "Presets");
         let state = self.settings_state.clone();
         let focus = self.focus_handle.clone();
         let help = div()

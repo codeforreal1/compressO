@@ -122,20 +122,6 @@ fn get_audio_file_output_extension(ext: &str) -> &'static str {
     }
 }
 
-fn audio_bitrate_for_quality(quality: u16) -> u32 {
-    if quality <= 20 {
-        64
-    } else if quality <= 40 {
-        96
-    } else if quality <= 60 {
-        128
-    } else if quality <= 80 {
-        192
-    } else {
-        256
-    }
-}
-
 fn get_output_video_container(convert_to: &str, source_ext: &str) -> String {
     let ext = if convert_to == "-" || convert_to.is_empty() {
         source_ext
@@ -607,8 +593,10 @@ fn parse_audio_config_fields(
     } else {
         audio_val
             .and_then(|a| a.get("volume"))
-            .and_then(|v| v.as_u64())
-            .unwrap_or(100) as u16
+            .and_then(Value::as_f64)
+            .unwrap_or(100.0)
+            .round()
+            .clamp(0.0, 200.0) as u16
     };
 
     let custom_channel = !skip_all_audio
@@ -652,6 +640,10 @@ fn parse_audio_config_fields(
     (
         AudioConfig {
             volume,
+            denoise_voice: audio_val
+                .and_then(|a| a.get("denoiseVoice"))
+                .and_then(|v| v.as_bool())
+                .filter(|&enabled| enabled && !skip_all_audio && volume != 0),
             audio_channel_config: channel_config,
             bitrate,
             audio_codec,
@@ -883,9 +875,6 @@ async fn prepare_audio_item(
             quality_first: false,
         })
     } else {
-        if audio_config.bitrate.is_none() && audio_config.volume != 0 {
-            audio_config.bitrate = Some(audio_bitrate_for_quality(quality));
-        }
         None
     };
 
@@ -1291,7 +1280,7 @@ async fn prepare_video_item(
     }
 
     let (effective_preset_name, effective_quality) =
-        if target_size.is_some() || !should_disable_compression {
+        if is_audio_output_ext(&convert_to_ext) || target_size.is_some() || !should_disable_compression {
             (Some(String::from("ironclad")), quality)
         } else {
             (None, 101)
@@ -2485,6 +2474,32 @@ async fn compress_queue_item(app_handle: &AppHandle, item: &DropQueueItem) -> bo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn voice_denoise_contract_round_trips_to_queue() {
+        use crate::core::contract::{spec, translate, validate::{validate_and_normalize_contract, ValidationMode}};
+        for mut contract in [spec::default_audio_contract(), spec::default_video_contract()] {
+            assert_eq!(contract["settings"]["audio"]["denoiseVoice"], false);
+            contract["settings"]["audio"]["denoiseVoice"] = true.into();
+            let result = validate_and_normalize_contract(&contract, ValidationMode::OneShot, false);
+            assert!(result.ok, "{:?}", result.errors);
+            let preset = translate::contract_to_preset("test".into(), &result.contract.unwrap());
+            assert_eq!(translate::preset_to_contract(&preset)["settings"]["audio"]["denoiseVoice"], true);
+            let parse = |s: &Value, has_audio| parse_audio_config_fields(Some(s), Some(has_audio), None, None).0.denoise_voice;
+            assert_eq!(parse(&preset.settings, true), Some(true));
+            assert_eq!(parse(&preset.settings, false), None);
+            let mut muted = preset.settings;
+            muted["audioConfig"]["volume"] = 0.0.into();
+            assert_eq!(parse(&muted, true), None);
+            if contract["mediaType"] == "video" {
+                let mut gif = contract.clone();
+                gif["settings"]["format"] = "gif".into();
+                assert!(!validate_and_normalize_contract(&gif, ValidationMode::OneShot, false).ok);
+            }
+            contract["settings"]["audio"]["denoiseVoice"] = "yes".into();
+            assert!(!validate_and_normalize_contract(&contract, ValidationMode::OneShot, false).ok);
+        }
+    }
 
     #[test]
     fn metadata_contract_edits_reach_queue_but_never_presets() {

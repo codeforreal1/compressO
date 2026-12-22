@@ -15,6 +15,7 @@ default = []
 gallery = []
 
 [dependencies]
+compresso-dpdfnet = { path = "dpdfnet" }
 jiff = "1"
 anyhow = "1"
 # Types already used by GPUI's platform and window traits.
@@ -98,6 +99,16 @@ futures-util = "0.3"
 debug = 1
 debug-assertions = false
 
+# Speech inference needs optimized FFT and neural network operations in debug builds.
+[profile.dev.package.compresso-dpdfnet]
+opt-level = 3
+
+[profile.dev.package.realfft]
+opt-level = 3
+
+[profile.dev.package.rustfft]
+opt-level = 3
+
 [profile.release]
 opt-level = 3
 lto = "thin"
@@ -114,3 +125,6 @@ embed-resource = "3"
 [patch.crates-io]
 gpui-fast-apple = { path = "vendor/gpui-fast-apple" }
 gpui-fast-d3d11 = { path = "vendor/gpui-fast-d3d11" }
+
+[workspace]
+members = ["dpdfnet"]

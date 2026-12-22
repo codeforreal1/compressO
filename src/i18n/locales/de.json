@@ -518,6 +518,7 @@
       "rotated": "Um {{degrees}}° gedreht",
       "flipped": "Gespiegelt",
       "cropped": "Auf {{aspectRatio}} zugeschnitten",
+      "voiceDenoised": "Sprache entrauscht",
       "quality": "Qualität {{value}} %",
       "resolution": "{{size}} px längere Seite",
       "fps": "{{fps}} FPS",
@@ -1114,6 +1115,8 @@
     "selectFile": "Audiodatei auswählen",
     "channelCount_one": "{{count}} Kanal",
     "channelCount_other": "{{count}} Kanäle",
+    "voiceDenoise": "Stimme entrauschen",
+    "voiceDenoiseTooltip": "Isoliert gesprochene Sprache und entfernt Hintergrundgeräusche. Musik, Soundeffekte und Umgebungsgeräusche werden entfernt.",
     "volumeLabel": "Lautstärke:",
     "volume": "Audiolautstärke",
     "mute": "Stumm"
@@ -1147,6 +1150,11 @@
     "scrubber": "Zeitposition ziehen"
   },
   "update": {
+    "ready": "Update bereit",
+    "verifying": "Wird geprüft…",
+    "restarting": "Neustart…",
+    "downloadFailed": "Update konnte nicht heruntergeladen werden.",
+    "busy": "Schließe laufende Aufgaben ab und speichere die Ergebnisse vor dem Neustart.",
     "installed": "Das Update wurde installiert. Starten Sie die App neu, um die neue Version zu verwenden.",
     "installFailed": "Das Update konnte nicht installiert werden. Bitte versuchen Sie es erneut.",
     "error": "Update-Fehler: {{message}}"

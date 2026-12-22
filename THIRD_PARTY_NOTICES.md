@@ -162,3 +162,30 @@ Licensed under the MIT License.
 A copy of the license is provided in this repository at
 `LICENSES/lopdf/LICENSE` or can be found at:
 https://github.com/J-F-Liu/lopdf
+
+---
+
+## DPDFNet / fast-dpdfnet
+
+This software includes voice noise removal model weights and DSP/architecture logic
+derived from fast-dpdfnet and Ceva-IP/DPDFNet.
+
+- fast-dpdfnet by Suyash Singh
+- DPDFNet by Daniel Rika, Nino Sapir, and Ido Gus (Ceva, Inc.)
+
+Licensed under the Apache License, Version 2.0.
+
+You may find the upstream projects at:
+https://github.com/ceva-ip/DPDFNet
+
+A copy of the license is provided in this repository under LICENSES/fast-dpdfnet or can be found at:
+https://www.apache.org/licenses/LICENSE-2.0
+
+The embedded Rust inference engine uses the following FFT dependencies under the MIT license.
+The corresponding license texts are in `LICENSES/`.
+
+- [realfft](https://github.com/HEnquist/realfft) (`LICENSES/realfft`)
+- [RustFFT](https://github.com/ejmahler/RustFFT) (`LICENSES/rustfft`)
+- [primal-check](https://github.com/huonw/primal) (`LICENSES/primal-check`)
+- [strength_reduce](https://github.com/ejmahler/strength_reduce) (`LICENSES/strength_reduce`)
+- [transpose](https://github.com/ejmahler/transpose) (`LICENSES/transpose`)

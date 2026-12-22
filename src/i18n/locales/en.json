@@ -518,6 +518,7 @@
       "rotated": "Rotated {{degrees}}°",
       "flipped": "Flipped",
       "cropped": "Cropped to {{aspectRatio}}",
+      "voiceDenoised": "Voice denoised",
       "quality": "Quality {{value}}%",
       "resolution": "{{size}} px longer side",
       "fps": "{{fps}} FPS",
@@ -1179,6 +1180,8 @@
     "selectFile": "Select an audio file",
     "channelCount_one": "{{count}} channel",
     "channelCount_other": "{{count}} channels",
+    "voiceDenoise": "Denoise Voice",
+    "voiceDenoiseTooltip": "Isolates spoken voice and removes background noise. Music, sound effects, and ambient audio will be removed.",
     "volumeLabel": "Volume:",
     "volume": "Audio Volume",
     "mute": "Mute"
@@ -1212,6 +1215,11 @@
     "scrubber": "Scrub time"
   },
   "update": {
+    "ready": "Update ready",
+    "verifying": "Verifying…",
+    "restarting": "Restarting…",
+    "downloadFailed": "Update download failed.",
+    "busy": "Finish pending work and save outputs before restarting.",
     "installed": "Update installed successfully. Restart the app to use the new version.",
     "installFailed": "Failed to install update. Please try again.",
     "error": "Update error: {{message}}"

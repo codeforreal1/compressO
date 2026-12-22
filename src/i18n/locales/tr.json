@@ -518,6 +518,7 @@
       "rotated": "{{degrees}}° döndürüldü",
       "flipped": "Çevrildi",
       "cropped": "{{aspectRatio}} olarak kırpıldı",
+      "voiceDenoised": "Ses temizlendi",
       "quality": "Kalite %{{value}}",
       "resolution": "Uzun kenar {{size}} px",
       "fps": "{{fps}} FPS",
@@ -1114,6 +1115,8 @@
     "selectFile": "Bir ses dosyası seç",
     "channelCount_one": "{{count}} kanal",
     "channelCount_other": "{{count}} kanal",
+    "voiceDenoise": "Ses gürültüsünü azalt",
+    "voiceDenoiseTooltip": "Konuşma sesini ayırır ve arka plan gürültüsünü giderir. Müzik, ses efektleri ve ortam sesleri kaldırılır.",
     "volumeLabel": "Ses Düzeyi:",
     "volume": "Ses Düzeyi",
     "mute": "Sessiz"
@@ -1147,6 +1150,11 @@
     "scrubber": "Zamanı kaydır"
   },
   "update": {
+    "ready": "Güncelleme hazır",
+    "verifying": "Doğrulanıyor…",
+    "restarting": "Yeniden başlatılıyor…",
+    "downloadFailed": "Güncelleme indirilemedi.",
+    "busy": "Yeniden başlatmadan önce bekleyen işleri tamamlayın ve sonuçları kaydedin.",
     "installed": "Güncelleme yüklendi. Yeni sürümü kullanmak için uygulamayı yeniden başlatın.",
     "installFailed": "Güncelleme yüklenemedi. Lütfen yeniden deneyin.",
     "error": "Güncelleme hatası: {{message}}"

@@ -160,6 +160,9 @@ impl StoredPreset {
                 parts.push(t_fmt("presets.summary.speed", "{{speed}}x speed", &[("speed", &format!("{spd:.2}"))]));
             }
         }
+        if self.settings.pointer("/audioConfig/denoiseVoice").and_then(Value::as_bool) == Some(true) {
+            parts.push(t_or("presets.summary.voiceDenoised", "Voice denoised").to_string());
+        }
         if let Some(strip) = self
             .settings
             .get("shouldStripMetadata")

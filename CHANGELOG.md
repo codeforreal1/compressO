@@ -8,6 +8,12 @@
 
 - On first launch, CompressO imports settings, saved presets, default preset choices and watched folders from the previous app. It leaves the original WebStorage intact and keeps existing native settings and presets.
 - The first launch also extracts and verifies a fresh copy of the compression tools locally. Later launches reuse that copy. If preparation fails, open the app to retry or view the logs.
+- Future in-app updates download in the background. Choose **Restart** in the notification, beside Settings on the home screen, or in Settings → About when you’re ready.
+
+#### Audio and video
+
+- The Quality slider now sets the same bitrate for audio files and audio extracted from video across the main window and background queue. Custom bitrate and target size take priority.
+- Turn on **Denoise Voice** in the Audio tab to reduce background noise in speech recordings. It runs offline, processes audio in mono at 16 kHz, and may suppress music and sound effects. Save it in a preset or set `settings.audio.denoiseVoice` in a video or audio contract. Progress includes decoding, noise removal and encoding. You can cancel during any of these stages.
 
 #### Documents
 

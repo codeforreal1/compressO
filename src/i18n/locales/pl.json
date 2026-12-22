@@ -522,6 +522,7 @@
       "rotated": "Obrócono o {{degrees}}°",
       "flipped": "Odbito",
       "cropped": "Przycięto do {{aspectRatio}}",
+      "voiceDenoised": "Głos odszumiony",
       "quality": "Jakość {{value}}%",
       "resolution": "{{size}} px dłuższy bok",
       "fps": "{{fps}} kl./s",
@@ -1148,6 +1149,8 @@
     "channelCount_few": "{{count}} kanały",
     "channelCount_many": "{{count}} kanałów",
     "channelCount_other": "{{count}} kanału",
+    "voiceDenoise": "Odszum głos",
+    "voiceDenoiseTooltip": "Izoluje mowę i usuwa szum w tle. Muzyka, efekty dźwiękowe i dźwięki otoczenia zostaną usunięte.",
     "volumeLabel": "Głośność:",
     "volume": "Głośność dźwięku",
     "mute": "Wycisz"
@@ -1181,6 +1184,11 @@
     "scrubber": "Przewiń czas"
   },
   "update": {
+    "ready": "Aktualizacja gotowa",
+    "verifying": "Weryfikowanie…",
+    "restarting": "Ponowne uruchamianie…",
+    "downloadFailed": "Nie udało się pobrać aktualizacji.",
+    "busy": "Przed ponownym uruchomieniem zakończ zadania i zapisz wyniki.",
     "installed": "Zainstalowano aktualizację. Uruchom aplikację ponownie, aby korzystać z nowej wersji.",
     "installFailed": "Nie udało się zainstalować aktualizacji. Spróbuj ponownie.",
     "error": "Błąd aktualizacji: {{message}}"

@@ -405,7 +405,7 @@ impl RenderOnce for Dropdown {
 
             root = root.child(super::overlay(
                 state.read(cx).open.clone(),
-                menu_pos, gpui_kit::Anchor::TopLeft, radius, 50, animated,
+                super::overlay::Placement::At(menu_pos, gpui_kit::Anchor::TopLeft), radius, 50, animated,
             ));
         }
 

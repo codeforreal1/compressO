@@ -198,6 +198,7 @@ mod tests {
     async fn metadata_bundled_round_trip() {
         let temp = tempfile::tempdir().unwrap();
         let audio = AudioConfig {
+            denoise_voice: None,
             volume: 100,
             audio_channel_config: None,
             bitrate: None,

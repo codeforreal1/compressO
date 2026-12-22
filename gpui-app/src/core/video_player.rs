@@ -1,7 +1,7 @@
 //! Standalone bundled-FFmpeg + `cpal` streaming video player engine for native GPUI.
 //!
 //! Architecture:
-//! - Streams on-the-fly downscaled BGRA frames (`-pix_fmt bgra`, capped at `1920px` / 1080p long
+//! - Streams downscaled NV12 (macOS) or BGRA frames (capped at 1920px long
 //!   side and `<= 30fps`) directly from bundled `ffmpeg` into a single latest-frame slot
 //!   (`Arc<RenderImage>`), keeping RAM constant and eliminating proxy transcode waits.
 //! - Uses `-map 0:V:0` (never `v:0`) so attached cover-art streams are always skipped.
@@ -15,7 +15,7 @@
 use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -274,8 +274,9 @@ impl ActiveChildren {
 struct SharedPlayer {
     path: PathBuf,
     duration_secs: f64,
-    preview_w: u32,
-    preview_h: u32,
+    source_size: (u32, u32),
+    preview_cap: AtomicU32,
+    visible: AtomicBool,
     preview_fps: f64,
     has_audio: bool,
     audio_only: bool,
@@ -292,6 +293,7 @@ struct SharedPlayer {
     /// decode latency (notably ~100-300ms with VideoToolbox).
     video_ready: AtomicBool,
     frame_seq: AtomicU64,
+    frame_ready: tokio::sync::Notify,
     latest_frame: Mutex<Option<VideoFrame>>,
     /// NV12 path (macOS default): stream NV12 + CVPixelBuffer surfaces instead of BGRA.
     nv12: bool,
@@ -338,12 +340,16 @@ impl SharedPlayer {
     }
 
     fn active_dims_and_vf(&self) -> (u32, u32, Option<String>) {
+        let cap = self.preview_cap.load(Ordering::Relaxed);
         if let Ok(g) = self.transform.lock() {
             if let Some(ref tf) = *g {
-                return (tf.out_w, tf.out_h, Some(tf.vf_prefix.clone()));
+                let (w, h) = compute_preview_dimensions(tf.out_w, tf.out_h, cap);
+                return (w, h, Some(tf.vf_prefix.clone()));
             }
         }
-        (self.preview_w, self.preview_h, None)
+        let (width, height) = self.source_size;
+        let (w, h) = compute_preview_dimensions(width, height, cap);
+        (w, h, None)
     }
 
     fn store_frame(&self, bgra: Vec<u8>, w: u32, h: u32, timestamp_secs: f64) {
@@ -438,8 +444,7 @@ impl VideoPlayerEngine {
         has_audio: bool,
         // Display-tied static cap (caller's measured pane physical size,
         // clamped here to [320, MAX_PREVIEW_LONG_SIDE]; 0 = full cap).
-        // Fixed for the engine's lifetime — window resizes and monitor
-        // moves never respawn the stream, the GPU resamples the texture.
+        // Re-measured on play. Live resizes never respawn the stream.
         max_long_side: u32,
     ) -> Self {
         let cap = if max_long_side == 0 {
@@ -468,8 +473,9 @@ impl VideoPlayerEngine {
             shared: Arc::new(SharedPlayer {
                 path,
                 duration_secs,
-                preview_w,
-                preview_h,
+                source_size: (src_w, src_h),
+                preview_cap: AtomicU32::new(cap),
+                visible: AtomicBool::new(true),
                 preview_fps,
                 has_audio,
                 audio_only: false,
@@ -479,6 +485,7 @@ impl VideoPlayerEngine {
                 audio_done: AtomicBool::new(true),
                 video_ready: AtomicBool::new(false),
                 frame_seq: AtomicU64::new(0),
+                frame_ready: tokio::sync::Notify::new(),
                 latest_frame: Mutex::new(None),
                 nv12: nv12_spike_enabled(),
                 hw_vt: nv12_hw_vt_enabled(),
@@ -518,8 +525,9 @@ impl VideoPlayerEngine {
             shared: Arc::new(SharedPlayer {
                 path,
                 duration_secs,
-                preview_w: 1280,
-                preview_h: 720,
+                source_size: (1280, 720),
+                preview_cap: AtomicU32::new(1280),
+                visible: AtomicBool::new(true),
                 preview_fps: 30.0,
                 has_audio: true,
                 audio_only: true,
@@ -529,6 +537,7 @@ impl VideoPlayerEngine {
                 audio_done: AtomicBool::new(true),
                 video_ready: AtomicBool::new(false),
                 frame_seq: AtomicU64::new(0),
+                frame_ready: tokio::sync::Notify::new(),
                 latest_frame: Mutex::new(None),
                 nv12: false,
                 hw_vt: false,
@@ -605,6 +614,10 @@ impl VideoPlayerEngine {
         self.shared.audio_done.load(Ordering::SeqCst)
     }
 
+    pub fn is_audio_only(&self) -> bool {
+        self.shared.audio_only
+    }
+
     pub fn is_muted(&self) -> bool {
         self.shared.is_muted.load(Ordering::SeqCst)
     }
@@ -616,6 +629,28 @@ impl VideoPlayerEngine {
 
     pub fn current_time_secs(&self) -> f64 {
         self.shared.current_time_secs()
+    }
+
+    /// Snapshot the measured size on play. Never resize a raw pipe mid-frame.
+    pub fn set_preview_cap(&self, cap: u32) {
+        self.shared.preview_cap.store(cap.clamp(320, MAX_PREVIEW_LONG_SIDE), Ordering::Relaxed);
+    }
+
+    pub fn set_visible(&self, visible: bool) {
+        self.shared.visible.store(visible, Ordering::Release);
+    }
+
+    pub fn is_visible(&self) -> bool {
+        self.shared.visible.load(Ordering::Acquire)
+    }
+
+    pub fn same_engine(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.shared, &other.shared)
+    }
+
+    /// One pending wake at most, just like the single latest-frame slot.
+    pub async fn wait_for_frame(&self) {
+        self.shared.frame_ready.notified().await;
     }
 
     pub fn frame_seq(&self) -> u64 {
@@ -682,11 +717,12 @@ impl VideoPlayerEngine {
             }
         };
 
+        let (width, height, _) = self.shared.active_dims_and_vf();
         log::info!(
             "[video-player] Play start gen={gen} at {:.2}s ({}x{} @ {:.1}fps)",
             start,
-            self.shared.preview_w,
-            self.shared.preview_h,
+            width,
+            height,
             self.shared.preview_fps
         );
 
@@ -934,10 +970,46 @@ fn run_seek_worker(shared: Arc<SharedPlayer>, ffmpeg: PathBuf) {
     }
 }
 
-fn run_video_stream(shared: Arc<SharedPlayer>, ffmpeg: PathBuf, gen: u64, start_secs: f64) {
+// Keep presenting occasionally even when decode is persistently slower than real time.
+fn skip_late_frame(lateness: Duration, interval: Duration, consecutive_skips: u8) -> bool {
+    lateness >= interval && consecutive_skips < 2
+}
+
+fn run_video_stream(shared: Arc<SharedPlayer>, ffmpeg: PathBuf, gen: u64, mut start_secs: f64) {
+    // Only the first decoder starts the clock. On reveal, seek the video pipe
+    // to the still-running audio clock without restarting the audio process.
+    let mut resumed_at = None;
+    loop {
+        if shared.generation.load(Ordering::SeqCst) != gen {
+            return;
+        }
+        if !stream_until_hidden(&shared, &ffmpeg, gen, start_secs, resumed_at) {
+            return;
+        }
+        while !shared.visible.load(Ordering::Acquire) {
+            if shared.generation.load(Ordering::SeqCst) != gen {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(40));
+        }
+        resumed_at = Some(Instant::now());
+        start_secs = shared.current_time_secs();
+        if start_secs >= shared.duration_secs {
+            return;
+        }
+    }
+}
+
+fn stream_until_hidden(
+    shared: &SharedPlayer,
+    ffmpeg: &Path,
+    gen: u64,
+    start_secs: f64,
+    resumed_at: Option<Instant>,
+) -> bool {
     let (w, h, vf_prefix) = shared.active_dims_and_vf();
     let mut child = match spawn_video_ffmpeg(
-        &ffmpeg,
+        ffmpeg,
         &shared.path,
         start_secs,
         w,
@@ -952,7 +1024,7 @@ fn run_video_stream(shared: Arc<SharedPlayer>, ffmpeg: PathBuf, gen: u64, start_
         Err(err) => {
             log::error!("[video-player] Failed to spawn video stream ffmpeg: {err}");
             shared.is_playing.store(false, Ordering::SeqCst);
-            return;
+            return false;
         }
     };
     // VT fallback state: dropped to false after a software respawn.
@@ -960,7 +1032,8 @@ fn run_video_stream(shared: Arc<SharedPlayer>, ffmpeg: PathBuf, gen: u64, start_
 
     let Some(stdout) = child.stdout.take() else {
         let _ = child.kill();
-        return;
+        let _ = child.wait();
+        return false;
     };
     let mut stderr = child.stderr.take();
 
@@ -968,7 +1041,7 @@ fn run_video_stream(shared: Arc<SharedPlayer>, ffmpeg: PathBuf, gen: u64, start_
         if shared.generation.load(Ordering::SeqCst) != gen {
             let _ = child.kill();
             let _ = child.wait();
-            return;
+            return false;
         }
         ch.video = Some(child);
     }
@@ -976,7 +1049,9 @@ fn run_video_stream(shared: Arc<SharedPlayer>, ffmpeg: PathBuf, gen: u64, start_
     let mut reader = BufReader::with_capacity(256 * 1024, stdout);
     let frame_bytes = frame_buffer_bytes(w, h, shared.nv12);
     let frame_interval = Duration::from_secs_f64(1.0 / shared.preview_fps.max(1.0));
-    let mut stream_start: Option<Instant> = None;
+    let mut stream_start = resumed_at;
+    let mut skipped = 0;
+    let mut hidden_since = None;
     let mut frame_index: u64 = 0;
     // Reused across frames; the NV12 store borrows it (the BGRA store takes
     // ownership, so that path swaps in a fresh buffer after each frame).
@@ -985,6 +1060,23 @@ fn run_video_stream(shared: Arc<SharedPlayer>, ffmpeg: PathBuf, gen: u64, start_
     loop {
         if shared.generation.load(Ordering::SeqCst) != gen {
             break;
+        }
+        // Ignore brief occlusions. Let the first frame through to start audio.
+        if frame_index > 0 && !shared.visible.load(Ordering::Acquire) {
+            if hidden_since.get_or_insert_with(Instant::now).elapsed() >= Duration::from_millis(200) {
+                if let Ok(mut ch) = shared.children.lock() {
+                    if shared.generation.load(Ordering::SeqCst) != gen {
+                        return false;
+                    }
+                    if let Some(mut child) = ch.video.take() {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                    }
+                }
+                return true;
+            }
+        } else {
+            hidden_since = None;
         }
         match reader.read_exact(&mut buf) {
             Ok(()) => {
@@ -1005,12 +1097,23 @@ fn run_video_stream(shared: Arc<SharedPlayer>, ffmpeg: PathBuf, gen: u64, start_
                     if shared.generation.load(Ordering::SeqCst) != gen {
                         break;
                     }
-                    let remaining = target_elapsed - started.elapsed();
+                    let remaining = target_elapsed.saturating_sub(started.elapsed());
                     if remaining <= Duration::from_millis(2) {
                         break;
                     }
                     std::thread::sleep(remaining.min(Duration::from_millis(80)));
                 }
+                if shared.generation.load(Ordering::SeqCst) != gen {
+                    return false;
+                }
+                if frame_index > 0 && (hidden_since.is_some()
+                    || skip_late_frame(started.elapsed().saturating_sub(target_elapsed), frame_interval, skipped))
+                {
+                    skipped = skipped.saturating_add(1);
+                    frame_index += 1;
+                    continue;
+                }
+                skipped = 0;
                 let ts = (start_secs + frame_index as f64 / shared.preview_fps)
                     .min(shared.duration_secs);
                 if shared.nv12 {
@@ -1020,6 +1123,7 @@ fn run_video_stream(shared: Arc<SharedPlayer>, ffmpeg: PathBuf, gen: u64, start_
                     shared.store_frame(owned, w, h, ts);
                     buf = vec![0u8; frame_bytes];
                 }
+                shared.frame_ready.notify_one();
                 if frame_index == 0 {
                     // Release the audio gate: both timelines start together.
                     shared.video_ready.store(true, Ordering::SeqCst);
@@ -1045,6 +1149,9 @@ fn run_video_stream(shared: Arc<SharedPlayer>, ffmpeg: PathBuf, gen: u64, start_
                         }
                     }
                     if let Ok(mut ch) = shared.children.lock() {
+                        if shared.generation.load(Ordering::SeqCst) != gen {
+                            return false;
+                        }
                         if let Some(mut c) = ch.video.take() {
                             let _ = c.kill();
                             let _ = c.wait();
@@ -1052,7 +1159,7 @@ fn run_video_stream(shared: Arc<SharedPlayer>, ffmpeg: PathBuf, gen: u64, start_
                     }
                     hw_vt = false;
                     let respawned = spawn_video_ffmpeg(
-                        &ffmpeg,
+                        ffmpeg,
                         &shared.path,
                         start_secs,
                         w,
@@ -1071,6 +1178,11 @@ fn run_video_stream(shared: Arc<SharedPlayer>, ffmpeg: PathBuf, gen: u64, start_
                                 shared.generation.load(Ordering::SeqCst) == gen;
                             if gen_ok {
                                 if let Ok(mut ch) = shared.children.lock() {
+                                    if shared.generation.load(Ordering::SeqCst) != gen {
+                                        let _ = c2.kill();
+                                        let _ = c2.wait();
+                                        return false;
+                                    }
                                     ch.video = Some(c2);
                                 } else {
                                     let _ = c2.kill();
@@ -1111,6 +1223,9 @@ fn run_video_stream(shared: Arc<SharedPlayer>, ffmpeg: PathBuf, gen: u64, start_
                     // the video child — NEVER kill `ch.audio` here, or the
                     // final 1-2s of audio gets cut off!
                     if let Ok(mut ch) = shared.children.lock() {
+                        if shared.generation.load(Ordering::SeqCst) != gen {
+                            return false;
+                        }
                         if let Some(mut c) = ch.video.take() {
                             let _ = c.kill();
                             let _ = c.wait();
@@ -1121,6 +1236,7 @@ fn run_video_stream(shared: Arc<SharedPlayer>, ffmpeg: PathBuf, gen: u64, start_
             }
         }
     }
+    false
 }
 
 fn run_audio_stream(shared: Arc<SharedPlayer>, ffmpeg: PathBuf, gen: u64, start_secs: f64) {
@@ -1361,6 +1477,15 @@ mod tests {
     }
 
     #[test]
+    fn late_frames_are_skipped_without_starving_playback() {
+        let frame = Duration::from_millis(33);
+        assert!(!skip_late_frame(frame / 2, frame, 0));
+        assert!(skip_late_frame(frame, frame, 0));
+        assert!(skip_late_frame(frame * 3, frame, 1));
+        assert!(!skip_late_frame(frame * 3, frame, 2));
+    }
+
+    #[test]
     fn pause_kills_ffmpeg_children_and_silences_audio_immediately() {
         let Ok(ffmpeg) = resolve_bundled_ffmpeg() else {
             return;
@@ -1396,6 +1521,10 @@ mod tests {
         assert!(status.success(), "failed to generate test portrait video");
 
         let engine = VideoPlayerEngine::new(path.clone(), 360, 640, 5.0, 24.0, true, 1920);
+        engine.set_preview_cap(320);
+        assert_eq!(engine.shared.active_dims_and_vf(), (180, 320, None));
+        engine.set_preview_cap(1600);
+        assert_eq!(engine.shared.active_dims_and_vf(), (360, 640, None));
         // Keep test silent on developer machines while still exercising the full cpal + ffmpeg audio pipeline.
         engine.set_muted(true);
         engine.play_from(0.0);
@@ -1407,6 +1536,20 @@ mod tests {
             assert!(engine.frame_seq() >= target, "decoder did not deliver frames");
         };
         wait_for_frames(3);
+        engine.set_visible(false);
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while engine.shared.children.lock().unwrap().video.is_some() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(engine.shared.children.lock().unwrap().video.is_none());
+        let hidden_time = engine.current_time_secs();
+        let seq = engine.frame_seq();
+        std::thread::sleep(Duration::from_millis(100));
+        assert_eq!(engine.frame_seq(), seq);
+        assert!(engine.current_time_secs() > hidden_time);
+        engine.set_visible(true);
+        wait_for_frames(seq + 2);
+        assert!(engine.current_time_secs() > hidden_time);
 
         assert!(engine.is_playing(), "engine should be playing before pause");
         engine.pause();

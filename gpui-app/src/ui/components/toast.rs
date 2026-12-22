@@ -34,12 +34,19 @@ pub enum ToastVariant {
     Info,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
+struct ToastAction {
+    label: SharedString,
+    run: std::rc::Rc<dyn Fn(&mut App)>,
+}
+
+#[derive(Clone)]
 pub struct ToastEntry {
     pub id: u64,
     pub message: SharedString,
     pub variant: ToastVariant,
     pub exiting: bool,
+    action: Option<ToastAction>,
 }
 
 #[derive(Default)]
@@ -133,6 +140,34 @@ pub fn push_with_duration(
     message: impl Into<SharedString>,
     duration: Duration,
 ) {
+    enqueue(cx, variant, message, duration, None);
+}
+
+pub fn success_with_action(
+    cx: &mut App,
+    message: impl Into<SharedString>,
+    label: impl Into<SharedString>,
+    run: impl Fn(&mut App) + 'static,
+) {
+    enqueue(
+        cx,
+        ToastVariant::Success,
+        message,
+        Duration::from_secs(6),
+        Some(ToastAction {
+            label: label.into(),
+            run: std::rc::Rc::new(run),
+        }),
+    );
+}
+
+fn enqueue(
+    cx: &mut App,
+    variant: ToastVariant,
+    message: impl Into<SharedString>,
+    duration: Duration,
+    action: Option<ToastAction>,
+) {
     let entity = init(cx);
     let msg: SharedString = message.into();
     let id = entity.update(cx, |q, cx| {
@@ -143,6 +178,7 @@ pub fn push_with_duration(
             message: msg,
             variant,
             exiting: false,
+            action,
         });
         if q.entries.len() > MAX_VISIBLE_TOASTS {
             let excess = q.entries.len() - MAX_VISIBLE_TOASTS;
@@ -248,7 +284,27 @@ impl RenderOnce for Toaster {
                 TOAST_ENTER_MS
             };
 
-            let toast = Toast::new(entry.message).variant(entry.variant);
+            let mut toast = Toast::new(entry.message).variant(entry.variant);
+            if let Some(action) = entry.action {
+                let queue = ent.clone();
+                toast.action = Some(
+                    div()
+                        .id(("toast-action", toast_id))
+                        .cursor_pointer()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .underline()
+                        .child(action.label)
+                        .on_click(move |_, _, cx| {
+                            cx.stop_propagation();
+                            if exiting {
+                                return;
+                            }
+                            schedule_dismiss(cx, queue.clone(), toast_id);
+                            (action.run)(cx);
+                        })
+                        .into_any_element(),
+                );
+            }
             let item = div()
                 .id(click_id)
                 .flex()
@@ -293,6 +349,7 @@ impl RenderOnce for Toaster {
 #[derive(IntoElement)]
 pub struct Toast {
     blur: Option<bool>,
+    action: Option<gpui_kit::AnyElement>,
     message: SharedString,
     variant: ToastVariant,
 }
@@ -301,6 +358,7 @@ impl Toast {
     pub fn new(message: impl Into<SharedString>) -> Self {
         Self {
             blur: None,
+            action: None,
             message: message.into(),
             variant: ToastVariant::Default,
         }
@@ -427,6 +485,6 @@ impl RenderOnce for Toast {
             pill = pill.child(CompressoIcon::new(icon_name).size(14.0).color(text_color));
         }
 
-        pill.child(self.message)
+        pill.child(self.message).children(self.action)
     }
 }

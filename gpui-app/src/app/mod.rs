@@ -160,6 +160,7 @@ pub struct CompressoApp {
     pub settings_state: Entity<SettingsState>,
     pub drop_zone_island: Entity<drop_zone_island::DropZoneIslandView>,
     pub timeline_state: Entity<TimelineModel>,
+    playhead: Entity<crate::ui::timeline::TimelinePlayhead>,
     pub video_player: Option<VideoPlayerEngine>,
     pub media: Vec<ProbedMedia>,
     pub batch: batch_screen::BatchState,
@@ -352,10 +353,11 @@ pub struct CompressoApp {
     /// canvas measurer during paint; drives the player box size so the
     /// video fills the available space (like the Tauri preview).
     pub preview_area_cell: Rc<Cell<(f32, f32)>>,
-    /// Display-tied static preview decode cap (long side, px), derived
-    /// from the measured pane physical size each render and read at
-    /// engine creation. Fixed per engine: resizes/monitor moves never
-    /// respawn the stream — the GPU resamples the texture instead.
+    playback_task: Option<gpui_kit::Task<()>>,
+    playback_visible: bool,
+    picture_view: Cell<Option<gpui_kit::EntityId>>,
+    transport_view: Cell<Option<gpui_kit::EntityId>>,
+    // Last measured pane, sampled at engine creation and play boundaries.
     pub preview_cap_cell: Rc<Cell<u32>>,
     /// ⌘/Ctrl currently held (drives the ⌘⇧↵ hint on Process/Cancel).
     pub command_held: bool,
@@ -441,6 +443,18 @@ impl CompressoApp {
 
         let settings_state = cx.new(|_cx| loaded);
         cx.observe(&settings_state, |_, _, cx| cx.notify()).detach();
+        cx.subscribe(&settings_state, |this, state, _: &crate::ui::settings_dialog::RestartRequested, cx| {
+            if !matches!(state.read(cx).update_phase, crate::ui::settings_dialog::UpdatePhase::Ready(_)) {
+                return;
+            }
+            if this.is_saving_output || this.batch.is_saving_all || this.quit_reason().is_some()
+                || !crate::core::drop_queue::begin_update_restart()
+            {
+                crate::ui::toast::warning(cx, t_or("update.busy", "Finish pending work and save outputs before restarting."));
+                return;
+            }
+            crate::ui::settings_dialog::restart_update(state, cx);
+        }).detach();
 
         // CLI and MCP edits arrive on the host thread. Coalesce refreshes and
         // read the latest stores so a queued notification cannot undo a UI edit.
@@ -495,7 +509,7 @@ impl CompressoApp {
         .detach();
 
         let timeline_state = cx.new(|_cx| TimelineModel::new(10.0));
-        // Every timeline change (seek, page, playhead tick, first
+        // Explicit timeline changes (seek, page, edits, first
         // viewport measure) re-evaluates which waveform chunks are
         // needed; `sync_waveform_chunks` no-ops when nothing is missing.
         cx.observe(&timeline_state, |this, tl_ent, cx| {
@@ -559,6 +573,7 @@ impl CompressoApp {
             window_geometry,
             settings_state,
             drop_zone_island,
+            playhead: cx.new(|_| crate::ui::timeline::TimelinePlayhead(timeline_state.clone())),
             timeline_state,
             video_player: None,
             media: Vec::new(),
@@ -692,6 +707,10 @@ impl CompressoApp {
             header_output: None,
             header_generation: 0,
             preview_area_cell: Rc::new(Cell::new((0.0, 0.0))),
+            playback_task: None,
+            playback_visible: window.is_visible(),
+            picture_view: Cell::new(None),
+            transport_view: Cell::new(None),
             preview_cap_cell: Rc::new(Cell::new(1920)),
             command_held: false,
             info_tab: "container".into(),
@@ -790,6 +809,16 @@ impl CompressoApp {
     }
 
     fn bind_main_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.playback_visible = window.is_visible();
+        cx.observe_window_visibility(window, |this, visibility, _, cx| {
+            this.playback_visible = visibility.is_visible();
+            if let Some(engine) = &this.video_player {
+                engine.set_visible(this.playback_visible);
+                if this.playback_visible {
+                    cx.notify();
+                }
+            }
+        }).detach();
         window.focus(&self.focus_handle, cx);
         window.set_background_appearance(if self.settings_state.read(cx).tinted_window {
             WindowBackgroundAppearance::Blurred
@@ -945,14 +974,12 @@ impl CompressoApp {
         }
     }
 
-    /// Display-tied cap from a pane's physical long side: 1.5× headroom
-    /// for later resizes/monitor moves, clamped to [1280, 1600]. The 1600
-    /// ceiling is what makes this useful on large panes (e.g. external
-    /// 1440p/4K-scaled): a 1600px texture GPU-upscaled ≤1.2× into the
-    /// pane is visually indistinguishable from 1920 for preview, at
-    /// ~30% fewer pixels through scale/convert/pipe/upload.
+    // Round up to a small set of playback sizes. Avoid decoding 1280px
+    // for a tiny pane or adding another 1.5x on top of Retina scaling.
     fn cap_from_physical(physical_long_side: f32) -> u32 {
-        (((physical_long_side * 1.5).round() as u32).clamp(1280, 1600)) & !1
+        [854, 1080, 1280, 1600].into_iter()
+            .find(|&width| physical_long_side <= width as f32)
+            .unwrap_or(1600)
     }
 
     /// Current display-tied preview decode cap (see `preview_cap_cell`).
@@ -1104,6 +1131,11 @@ impl CompressoApp {
         if let Some(reason) = reason {
             self.confirm_quit_native(reason, true, cx);
             return false;
+        }
+        // A hidden decoder waiting for visibility must not outlive its window.
+        self.playback_task = None;
+        if let Some(player) = &self.video_player {
+            player.stop();
         }
         // Decide here because the job can finish before on_window_closed.
         self.retain_on_close = keep_running
@@ -1822,6 +1854,7 @@ impl CompressoApp {
         let Some(player) = self.video_player.clone() else {
             return;
         };
+        self.playback_task = None;
         if !playing {
             player.pause();
             self.timeline_state.update(cx, |tl, cx| {
@@ -1864,6 +1897,8 @@ impl CompressoApp {
             }
             t
         };
+        player.set_preview_cap(self.preview_cap_long_side());
+        player.set_visible(self.playback_visible);
         player.play_from(start_t);
         self.timeline_state.update(cx, |tl, cx| {
             tl.current_time = start_t;
@@ -1874,15 +1909,26 @@ impl CompressoApp {
 
         let tl_ent = self.timeline_state.clone();
         let player_poll = player;
-        cx.spawn(async move |this, cx| loop {
-            // 8ms poll (~120Hz) so the timeline playhead tracks the
-            // wall clock smoothly on 60/120Hz displays instead of
-            // stepping at 30fps; GPUI coalesces redraws to vsync.
-            cx.background_executor()
-                .timer(Duration::from_millis(8))
-                .await;
+        let mut last_frame = player_poll.frame_seq();
+        let mut last_tenth = (start_t * 10.0) as u64;
+        self.playback_task = Some(cx.spawn(async move |this, cx| loop {
+            // Present video and the playhead together. A watchdog keeps
+            // trim/EOF handling alive on low-FPS clips and audio tails.
+            let executor = cx.background_executor();
+            if player_poll.is_audio_only() || !player_poll.is_visible() {
+                executor.timer(Duration::from_millis(33)).await;
+            } else {
+                tokio::select! {
+                    biased;
+                    _ = player_poll.wait_for_frame() => {},
+                    _ = executor.timer(Duration::from_millis(55)) => {},
+                }
+            }
             let keep_going = this
                 .update(cx, |app, cx| {
+                    if !app.video_player.as_ref().is_some_and(|p| p.same_engine(&player_poll)) {
+                        return false;
+                    }
                     if !player_poll.is_playing() {
                         tl_ent.update(cx, |tl, cx| {
                             tl.is_playing = false;
@@ -1899,7 +1945,8 @@ impl CompressoApp {
                     let trim_active = app.compression_output.is_none()
                         && !app.video_show_original
                         && app.video_config.enable_trim;
-                    tl_ent.update(cx, |tl, cx| {
+                    let page_changed = tl_ent.update(cx, |tl, _| {
+                        let old_page = tl.scroll_start;
                         // Skip trimmed-out regions during playback when trim is enabled
                         // and Show edits is ON (never on the already-trimmed output video).
                         if (tl.show_trim_track || trim_active)
@@ -1938,8 +1985,13 @@ impl CompressoApp {
                             tl.is_playing = false;
                         }
                         tl.ensure_playhead_visible();
-                        cx.notify();
+                        tl.scroll_start != old_page
                     });
+                    // Playback only changes time and paging. A model notification
+                    // would also run the trim/overlay edit observer on every tick.
+                    if page_changed {
+                        app.sync_waveform_chunks(cx);
+                    }
                     if stop_eof || end_reached {
                         player_poll.pause();
                         cx.notify();
@@ -1948,16 +2000,39 @@ impl CompressoApp {
                     if let Some(target) = jump_to {
                         player_poll.play_from(target);
                     }
-                    let _ = app;
-                    cx.notify();
+                    if app.playback_visible {
+                        // Waveform-only previews and timed watermarks still draw
+                        // outside the video surface and need the parent clock.
+                        if player_poll.is_audio_only() || app.watermark_edit_mode
+                            || (app.video_config.enable_watermark && !app.video_show_original
+                                && app.compression_output.is_none())
+                        {
+                            cx.notify();
+                            return true;
+                        }
+                        gpui_kit::App::notify(cx, app.playhead.entity_id());
+                        let tenth = (t * 10.0) as u64;
+                        if page_changed || tenth != last_tenth {
+                            last_tenth = tenth;
+                            if let Some(id) = app.transport_view.get() {
+                                gpui_kit::App::notify(cx, id);
+                            }
+                        }
+                        let seq = player_poll.frame_seq();
+                        if seq != last_frame {
+                            last_frame = seq;
+                            if let Some(id) = app.picture_view.get() {
+                                gpui_kit::App::notify(cx, id);
+                            }
+                        }
+                    }
                     true
                 })
                 .unwrap_or(false);
             if !keep_going {
                 break;
             }
-        })
-        .detach();
+        }));
     }
 
     /// Transport keyboard shortcuts, parity with the Tauri player
@@ -3405,6 +3480,9 @@ impl CompressoApp {
     }
 
     pub fn start_video_compression(&mut self, cx: &mut Context<Self>) {
+        if matches!(self.settings_state.read(cx).update_phase, crate::ui::settings_dialog::UpdatePhase::Restarting) {
+            return;
+        }
         // Exit any open editor overlays (Transform, Trim, Watermark) without toggling
         // off the underlying enabled settings.
         if self.transform_edit_mode {
@@ -5464,6 +5542,8 @@ impl Render for CompressoApp {
                 }).detach();
             }
         }
+        self.picture_view.set(None);
+        self.transport_view.set(None);
         // Seed the display-tied preview decode cap from the viewport
         // estimate (same chrome subtraction as the video screen's
         // pre-measurer fallback) so engines created by an import before
@@ -5835,6 +5915,19 @@ impl Render for CompressoApp {
                         .absolute()
                         .left(px(16.0))
                         .bottom(px(16.0))
+                        .flex()
+                        .flex_row_reverse()
+                        .items_center()
+                        .gap(px(6.0))
+                        .when(matches!(self.settings_state.read(cx).update_phase, crate::ui::settings_dialog::UpdatePhase::Ready(_)), |row| {
+                            let state = self.settings_state.clone();
+                            row.child(Button::new("restart-update")
+                                .size(ButtonSize::Xs)
+                                .variant(ButtonVariant::Solid)
+                                .color(ButtonColor::Primary)
+                                .label(t_or("settings.general.preview.restart", "Restart"))
+                                .on_click(move |_, _, cx| crate::ui::settings_dialog::request_restart(&state, cx)))
+                        })
                         .child(SettingsTriggerButton::new(has_new_version).on_open(
                             move |_w, cx| {
                                 settings_entity.update(cx, |s, cx| {
@@ -6415,6 +6508,14 @@ pub(crate) fn build_native_menus() -> Vec<Menu> {
 
 fn show_initial_window(files: bool, background: bool, login: bool, tray: bool, tray_only: bool) -> bool {
     files || !(background || (login && tray && tray_only))
+}
+
+#[test]
+fn playback_cap_uses_physical_pane_size() {
+    assert_eq!(CompressoApp::cap_from_physical(640.0), 854);
+    assert_eq!(CompressoApp::cap_from_physical(900.0), 1080);
+    assert_eq!(CompressoApp::cap_from_physical(1280.0), 1280);
+    assert_eq!(CompressoApp::cap_from_physical(2560.0), 1600);
 }
 
 #[test]

@@ -1,0 +1,10 @@
+[package]
+name = "compresso-dpdfnet"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+
+[dependencies]
+flate2 = "1"
+realfft = "3.4"
+sha2 = "0.10.8"

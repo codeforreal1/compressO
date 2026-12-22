@@ -55,12 +55,31 @@ pub enum UpdateCheckResult {
     Available(UpdateInfo),
 }
 
-#[derive(Debug, Clone)]
-pub enum InstallOutcome {
-    /// New version installed and detached relaunch spawned; caller should exit cleanly.
-    Relaunched,
-    /// Platform cannot self-replace (e.g. Linux `.deb`); open this release page URL.
-    OpenReleasePage(String),
+/// Retain a private, automatically cleaned-up file while the app stays open.
+#[derive(Debug)]
+pub struct PendingUpdate {
+    file: std::fs::File,
+    signature: String,
+}
+
+impl PendingUpdate {
+    fn stage(bytes: &[u8], signature: String) -> Result<Self, String> {
+        use std::io::Write;
+        verify_minisign(bytes, &signature)?;
+        let mut file = tempfile::tempfile().map_err(|e| e.to_string())?;
+        file.write_all(bytes).map_err(|e| e.to_string())?;
+        Ok(Self { file, signature })
+    }
+
+    fn verified_bytes(&self) -> Result<Vec<u8>, String> {
+        use std::io::{Read, Seek};
+        let mut file = &self.file;
+        file.rewind().map_err(|e| e.to_string())?;
+        let mut bytes = Vec::new();
+        file.read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+        verify_minisign(&bytes, &self.signature)?;
+        Ok(bytes)
+    }
 }
 
 fn parse_semver(raw: &str) -> Result<Version, String> {
@@ -200,22 +219,17 @@ pub async fn check_for_updates() -> Result<UpdateCheckResult, String> {
     }
 }
 
-/// Downloads the signed artifact, verifies its minisign signature, installs it
-/// for the current platform, and triggers a clean relaunch.
-pub async fn download_and_install<F>(
+/// Downloading never interrupts compression or replaces the running application.
+pub async fn download_update<F>(
     info: UpdateInfo,
-    on_progress: F,
-) -> Result<InstallOutcome, String>
+    mut on_progress: F,
+) -> Result<PendingUpdate, String>
 where
-    F: Fn(u8) + Send + 'static,
+    F: FnMut(u8),
 {
     if !info.can_self_install {
-        return Ok(InstallOutcome::OpenReleasePage(format!(
-            "{RELEASES_TAG_URL}/{}",
-            info.version
-        )));
+        return Err("Package-managed installation".into());
     }
-
     let signature = info
         .signature
         .as_deref()
@@ -224,13 +238,13 @@ where
 
     // Guard dev builds on macOS before spending bandwidth downloading.
     #[cfg(target_os = "macos")]
-    let target_app_bundle = {
+    {
         let exe = std::env::current_exe()
             .map_err(|e| format!("Could not locate current executable: {e}"))?;
         find_macos_app_bundle(&exe).ok_or_else(|| {
             "In-app updates are only available in packaged CompressO.app builds.".to_string()
-        })?
-    };
+        })?;
+    }
 
     let client = build_http_client(300)?;
     let mut resp = client
@@ -262,8 +276,8 @@ where
         data.extend_from_slice(&chunk);
         if total > 0 {
             let pct = ((data.len() as f64 / total as f64) * 100.0)
-                .clamp(0.0, 100.0)
-                .round() as u8;
+                .clamp(0.0, 99.0)
+                .floor() as u8;
             if pct != last_pct {
                 last_pct = pct;
                 on_progress(pct);
@@ -272,38 +286,54 @@ where
     }
     on_progress(100);
 
-    verify_minisign(&data, signature)?;
+    PendingUpdate::stage(&data, signature.to_owned())
+}
 
-    // Flush history and stop any running media child processes before replacing.
-    crate::core::media_process::kill_running_processes();
-    let app_handle = crate::core::host::AppHandle::new();
-    crate::sys::history::flush_blocking(&app_handle);
-
+/// Called only after an explicit restart request and the main window's safety checks.
+pub fn install_update(pending: &PendingUpdate) -> Result<(), String> {
+    let data = pending.verified_bytes()?;
+    crate::sys::history::flush_blocking(&crate::core::host::AppHandle::new());
     #[cfg(target_os = "macos")]
     {
-        install_macos_bundle(&data, &target_app_bundle)?;
-        return Ok(InstallOutcome::Relaunched);
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let target = find_macos_app_bundle(&exe).ok_or("Missing app bundle")?;
+        install_macos_bundle(&data, &target)
     }
-
-    #[cfg(target_os = "windows")]
+    #[cfg(windows)]
     {
-        install_windows_nsis(&data, &info.version)?;
-        return Ok(InstallOutcome::Relaunched);
+        install_windows_nsis(&data)
     }
-
     #[cfg(target_os = "linux")]
     {
-        install_linux_appimage(&data)?;
-        return Ok(InstallOutcome::Relaunched);
+        install_linux_appimage(&data)
     }
-
-    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+    #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
     {
-        Ok(InstallOutcome::OpenReleasePage(format!(
-            "{RELEASES_TAG_URL}/{}",
-            info.version
-        )))
+        Err("Unsupported platform".into())
     }
+}
+
+// Wait for the single-instance lock to be released before starting the new process.
+// The executable and path are positional arguments, never shell source.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn relaunch_after_exit(command: &std::process::Command) -> Result<(), String> {
+    use std::process::{Command, Stdio};
+    const WAIT_AND_EXEC: &str = r#"
+        while kill -0 "$1" 2>/dev/null; do sleep 0.1; done
+        shift
+        exec "$@"
+    "#;
+    Command::new("/bin/sh")
+        .args(["-c", WAIT_AND_EXEC, "compresso-update"])
+        .arg(std::process::id().to_string())
+        .arg(command.get_program())
+        .args(command.get_args())
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("Could not schedule restart: {e}"))
 }
 
 /// Walks up from `CompressO.app/Contents/MacOS/CompressO` to `CompressO.app`.
@@ -338,16 +368,7 @@ fn install_macos_bundle(tar_gz_bytes: &[u8], target_app: &Path) -> Result<(), St
         .stderr(Stdio::null())
         .status();
 
-    Command::new("open")
-        .arg("-n")
-        .arg(target_app)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|e| format!("Updated app installed, but relaunch failed: {e}"))?;
-
-    Ok(())
+    relaunch_after_exit(Command::new("/usr/bin/open").arg("-n").arg(target_app))
 }
 
 #[cfg(target_os = "macos")]
@@ -413,21 +434,25 @@ fn replace_macos_bundle(tar_gz_bytes: &[u8], target_app: &Path) -> Result<(), St
 }
 
 #[cfg(target_os = "windows")]
-fn install_windows_nsis(exe_bytes: &[u8], version: &str) -> Result<(), String> {
-    use std::fs;
+fn install_windows_nsis(exe_bytes: &[u8]) -> Result<(), String> {
+    use std::io::Write;
     use std::process::{Command, Stdio};
 
-    let tmp_path = std::env::temp_dir().join(format!("CompressO_update_{version}.exe"));
-    fs::write(&tmp_path, exe_bytes)
-        .map_err(|e| format!("Failed to write update installer: {e}"))?;
-
-    Command::new(&tmp_path)
-        .arg("/P")
+    let mut installer = tempfile::Builder::new()
+        .prefix("CompressO-update-")
+        .suffix(".exe")
+        .tempfile()
+        .map_err(|e| e.to_string())?;
+    installer.write_all(exe_bytes).map_err(|e| e.to_string())?;
+    let path = installer.into_temp_path();
+    Command::new(&path)
+        .args(["/P", "/R", "/UPDATE"])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
         .map_err(|e| format!("Failed to launch update installer: {e}"))?;
+    let _ = path.keep();
 
     Ok(())
 }
@@ -436,7 +461,7 @@ fn install_windows_nsis(exe_bytes: &[u8], version: &str) -> Result<(), String> {
 fn install_linux_appimage(appimage_bytes: &[u8]) -> Result<(), String> {
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
-    use std::process::{Command, Stdio};
+    use std::process::Command;
 
     let appimage_path = std::env::var_os("APPIMAGE")
         .map(PathBuf::from)
@@ -455,19 +480,30 @@ fn install_linux_appimage(appimage_bytes: &[u8]) -> Result<(), String> {
         return Err(format!("Failed to replace AppImage: {e}"));
     }
 
-    Command::new(&appimage_path)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|e| format!("Updated AppImage installed, but relaunch failed: {e}"))?;
-
-    Ok(())
+    relaunch_after_exit(&Command::new(&appimage_path))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn invalid_download_never_becomes_ready() {
+        assert!(PendingUpdate::stage(b"not an update", "invalid".to_owned()).is_err());
+    }
+
+    #[test]
+    #[ignore = "set COMPRESSO_TEST_ARCHIVE to a signed release with a .sig sidecar"]
+    fn staged_update_rechecks_signature_before_installing() {
+        use std::io::Write;
+        let archive = std::env::var("COMPRESSO_TEST_ARCHIVE").unwrap();
+        let data = std::fs::read(&archive).unwrap();
+        let sig = std::fs::read_to_string(format!("{archive}.sig")).unwrap();
+        let mut pending = PendingUpdate::stage(&data, sig).unwrap();
+        assert_eq!(pending.verified_bytes().unwrap(), data);
+        pending.file.write_all(b"changed").unwrap();
+        assert!(pending.verified_bytes().is_err());
+    }
 
     #[cfg(target_os = "macos")]
     #[test]

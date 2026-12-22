@@ -520,6 +520,7 @@
       "rotated": "Girado {{degrees}}°",
       "flipped": "Volteado",
       "cropped": "Recortado a {{aspectRatio}}",
+      "voiceDenoised": "Voz sin ruido",
       "quality": "Calidad {{value}} %",
       "resolution": "{{size}} px en el lado más largo",
       "fps": "{{fps}} FPS",
@@ -1131,6 +1132,8 @@
     "channelCount_one": "{{count}} canal",
     "channelCount_many": "{{count}} canales",
     "channelCount_other": "{{count}} canales",
+    "voiceDenoise": "Reducir ruido de voz",
+    "voiceDenoiseTooltip": "Aísla la voz hablada y elimina el ruido de fondo. Se eliminarán la música, los efectos de sonido y el audio ambiental.",
     "volumeLabel": "Volumen:",
     "volume": "Volumen del audio",
     "mute": "Silencio"
@@ -1164,6 +1167,11 @@
     "scrubber": "Desplazar el tiempo"
   },
   "update": {
+    "ready": "Actualización lista",
+    "verifying": "Verificando…",
+    "restarting": "Reiniciando…",
+    "downloadFailed": "No se pudo descargar la actualización.",
+    "busy": "Termina las tareas pendientes y guarda los resultados antes de reiniciar.",
     "installed": "La actualización se ha instalado. Reinicie la app para usar la nueva versión.",
     "installFailed": "No se pudo instalar la actualización. Vuelva a intentarlo.",
     "error": "Error de actualización: {{message}}"

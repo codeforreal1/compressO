@@ -872,6 +872,9 @@ impl CompressoApp {
     }
 
     pub(crate) fn start_batch_compression_confirmed(&mut self, cx: &mut Context<Self>) {
+        if matches!(self.settings_state.read(cx).update_phase, crate::ui::settings_dialog::UpdatePhase::Restarting) {
+            return;
+        }
         if self.is_compressing || self.is_loading_media || self.media.len() < 2 {
             return;
         }

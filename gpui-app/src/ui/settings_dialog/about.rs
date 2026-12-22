@@ -1,6 +1,6 @@
 use crate::sys::updater::{
-    check_for_updates, download_and_install, InstallOutcome, UpdateCheckResult, CURRENT_VERSION,
-    RELEASES_TAG_URL,
+    check_for_updates, download_update, install_update, PendingUpdate, UpdateCheckResult,
+    CURRENT_VERSION, RELEASES_TAG_URL,
 };
 
 use super::*;
@@ -10,11 +10,12 @@ use super::*;
 pub fn trigger_update_check(state: Entity<SettingsState>, silent: bool, cx: &mut gpui_kit::App) {
     {
         let s = state.read(cx);
-        if s.update_checking || s.update_installing {
+        if s.update_checking || !matches!(s.update_phase, UpdatePhase::Idle | UpdatePhase::Failed) {
             return;
         }
     }
     state.update(cx, |s, cx| {
+        s.update_phase = UpdatePhase::Idle;
         s.update_checking = true;
         cx.notify();
     });
@@ -27,7 +28,7 @@ pub fn trigger_update_check(state: Entity<SettingsState>, silent: bool, cx: &mut
 
     cx.spawn(async move |cx| {
         let Ok(result) = rx.await else {
-            let _ = cx.update(|cx| {
+            cx.update(|cx| {
                 state.update(cx, |s, cx| {
                     s.update_checking = false;
                     cx.notify();
@@ -35,7 +36,7 @@ pub fn trigger_update_check(state: Entity<SettingsState>, silent: bool, cx: &mut
             });
             return;
         };
-        let _ = cx.update(|cx| match result {
+        cx.update(|cx| match result {
             Ok(UpdateCheckResult::Available(info)) => {
                 let ver = info.version.clone();
                 state.update(cx, |s, cx| {
@@ -48,10 +49,9 @@ pub fn trigger_update_check(state: Entity<SettingsState>, silent: bool, cx: &mut
                 if !silent {
                     crate::ui::toast::info(
                         cx,
-                        t_fmt(
-                            "settings.about.newVersion",
-                            "Version {{version}} is available.",
-                            &[("version", &ver)],
+                        format!(
+                            "{} · {ver}",
+                            t_or("settings.about.updateAvailable", "Update available")
                         ),
                     );
                 }
@@ -86,86 +86,124 @@ pub fn trigger_update_check(state: Entity<SettingsState>, silent: bool, cx: &mut
     .detach();
 }
 
-/// Downloads, minisign-verifies, and installs the pending update (or opens the
-/// GitHub release page on non-self-updating installs like Linux `.deb`).
-pub fn trigger_update_install(state: Entity<SettingsState>, cx: &mut gpui_kit::App) {
-    let info = {
-        let s = state.read(cx);
-        if s.update_installing {
-            return;
-        }
-        match s.available_update.clone() {
-            Some(info) => info,
-            None => return,
-        }
-    };
+#[derive(Clone)]
+pub enum UpdatePhase {
+    Idle,
+    Downloading(u8),
+    Ready(Arc<PendingUpdate>),
+    Restarting,
+    Failed,
+}
 
+pub struct RestartRequested;
+impl gpui_kit::EventEmitter<RestartRequested> for SettingsState {}
+
+pub fn request_restart(state: &Entity<SettingsState>, cx: &mut gpui_kit::App) {
     state.update(cx, |s, cx| {
-        s.update_installing = true;
-        s.update_progress = 0;
+        if matches!(s.update_phase, UpdatePhase::Ready(_)) {
+            cx.emit(RestartRequested);
+        }
+    });
+}
+
+fn ready_text() -> &'static str {
+    t_or("update.ready", "Update ready")
+}
+
+fn download(state: Entity<SettingsState>, cx: &mut gpui_kit::App) {
+    let s = state.read(cx);
+    if s.update_checking || !matches!(s.update_phase, UpdatePhase::Idle | UpdatePhase::Failed) {
+        return;
+    }
+    let Some(info) = s.available_update.clone() else {
+        return;
+    };
+    if !info.can_self_install {
+        if let Err(err) = open_url(&format!("{RELEASES_TAG_URL}/{}", info.version)) {
+            crate::ui::toast::error(cx, err);
+        }
+        return;
+    }
+    state.update(cx, |s, cx| {
+        s.update_phase = UpdatePhase::Downloading(0);
         cx.notify();
     });
-
-    let (prog_tx, mut prog_rx) = tokio::sync::mpsc::unbounded_channel::<u8>();
-    let (done_tx, done_rx) = tokio::sync::oneshot::channel();
-    crate::core::host::spawn(async move {
-        let res = download_and_install(info, move |pct| {
-            let _ = prog_tx.send(pct);
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let task = crate::core::host::spawn(async move {
+        download_update(info, move |pct| {
+            let _ = tx.send(pct);
         })
-        .await;
-        let _ = done_tx.send(res);
+        .await
     });
-
-    // Forward download progress into SettingsState while the download runs.
-    let st_prog = state.clone();
     cx.spawn(async move |cx| {
-        while let Some(pct) = prog_rx.recv().await {
-            let _ = cx.update(|cx| {
-                st_prog.update(cx, |s, cx| {
-                    if s.update_progress != pct {
-                        s.update_progress = pct;
-                        cx.notify();
-                    }
-                });
+        // Drain progress before publishing Ready so a late 100% cannot replace Restart.
+        while let Some(pct) = rx.recv().await {
+            cx.update(|cx| {
+                state.update(cx, |s, cx| {
+                    s.update_phase = UpdatePhase::Downloading(pct);
+                    cx.notify();
+                })
             });
         }
+        let result = task.await.map_err(|e| e.to_string()).and_then(|r| r);
+        cx.update(|cx| {
+            let phase = match result {
+                Ok(file) => {
+                    let target = state.clone();
+                    crate::ui::toast::success_with_action(
+                        cx,
+                        ready_text(),
+                        t_or("settings.general.preview.restart", "Restart"),
+                        move |cx| request_restart(&target, cx),
+                    );
+                    UpdatePhase::Ready(Arc::new(file))
+                }
+                Err(err) => {
+                    log::error!("[updater] download failed: {err}");
+                    crate::ui::toast::error(
+                        cx,
+                        t_or("update.downloadFailed", "Update download failed."),
+                    );
+                    UpdatePhase::Failed
+                }
+            };
+            state.update(cx, |s, cx| {
+                s.update_phase = phase;
+                cx.notify();
+            });
+        });
     })
     .detach();
+}
 
+pub fn restart_update(state: Entity<SettingsState>, cx: &mut gpui_kit::App) {
+    let UpdatePhase::Ready(file) = &state.read(cx).update_phase else {
+        return;
+    };
+    let file = file.clone();
+    state.update(cx, |s, cx| {
+        s.update_phase = UpdatePhase::Restarting;
+        cx.notify();
+    });
+    let task = crate::core::host::spawn_blocking(move || install_update(&file));
     cx.spawn(async move |cx| {
-        let Ok(result) = done_rx.await else {
-            let _ = cx.update(|cx| {
-                state.update(cx, |s, cx| {
-                    s.update_installing = false;
-                    s.update_progress = 0;
-                    cx.notify();
-                });
-            });
-            return;
-        };
-        let _ = cx.update(|cx| match result {
-            Ok(InstallOutcome::Relaunched) => {
-                // New version is already spawned; quit cleanly so it takes over.
-                cx.quit();
-            }
-            Ok(InstallOutcome::OpenReleasePage(url)) => {
-                state.update(cx, |s, cx| {
-                    s.update_installing = false;
-                    s.update_progress = 0;
-                    cx.notify();
-                });
-                if let Err(err) = open_url(&url) {
-                    crate::ui::toast::error(cx, err);
-                }
-            }
+        let result = task.await.map_err(|e| e.to_string()).and_then(|r| r);
+        cx.update(|cx| match result {
+            Ok(()) => cx.quit(),
             Err(err) => {
+                crate::core::drop_queue::cancel_update_restart();
                 log::error!("[updater] install failed: {err}");
                 state.update(cx, |s, cx| {
-                    s.update_installing = false;
-                    s.update_progress = 0;
+                    s.update_phase = UpdatePhase::Failed;
                     cx.notify();
                 });
-                crate::ui::toast::error(cx, err);
+                crate::ui::toast::error(
+                    cx,
+                    t_or(
+                        "update.installFailed",
+                        "Failed to install update. Please try again.",
+                    ),
+                );
             }
         });
     })
@@ -184,11 +222,16 @@ impl SettingsDialog {
             rgba(244, 244, 245, 0.85)
         };
 
-        let update_desc = if let Some(ref u) = st.available_update {
-            t_fmt(
-                "settings.about.newVersion",
-                "Version {{version}} is available.",
-                &[("version", &u.version)],
+        let update_desc = if matches!(
+            st.update_phase,
+            UpdatePhase::Ready(_) | UpdatePhase::Restarting
+        ) {
+            ready_text().to_string()
+        } else if let Some(ref u) = st.available_update {
+            format!(
+                "{} · {}",
+                t_or("settings.about.updateAvailable", "Update available"),
+                u.version
             )
         } else if st.update_has_checked {
             t_or("settings.about.upToDate", "You are on the latest version.").to_string()
@@ -203,24 +246,38 @@ impl SettingsDialog {
         let st_check = self.state.clone();
         let st_install = self.state.clone();
         let update_btn: AnyElement = if st.available_update.is_some() {
-            let label = if st.update_installing {
-                format!(
-                    "{} ({}%)",
-                    t_or("settings.about.updateNow", "Update now"),
-                    st.update_progress
-                )
-            } else {
-                t_or("settings.about.updateNow", "Update now").to_string()
+            let ready = matches!(st.update_phase, UpdatePhase::Ready(_));
+            let label = match st.update_phase {
+                UpdatePhase::Idle => t_or("settings.about.updateNow", "Update now").to_string(),
+                UpdatePhase::Downloading(100) => t_or("update.verifying", "Verifying…").to_string(),
+                UpdatePhase::Downloading(pct) => {
+                    format!("{} {pct}%", t_or("mediaInfo.downloading", "Downloading…"))
+                }
+                UpdatePhase::Ready(_) => {
+                    t_or("settings.general.preview.restart", "Restart").to_string()
+                }
+                UpdatePhase::Restarting => t_or("update.restarting", "Restarting…").to_string(),
+                UpdatePhase::Failed => t_or("toolPreparation.retry", "Retry").to_string(),
             };
             Button::new("set-about-update-now")
                 .font_weight(FontWeight::MEDIUM)
                 .size(ButtonSize::Sm)
                 .variant(ButtonVariant::Solid)
                 .color(ButtonColor::Primary)
-                .disabled(st.update_installing)
+                .disabled(
+                    st.update_checking
+                        || matches!(
+                            st.update_phase,
+                            UpdatePhase::Downloading(_) | UpdatePhase::Restarting
+                        ),
+                )
                 .label(label)
                 .on_click(move |_ev, _w, cx| {
-                    trigger_update_install(st_install.clone(), cx);
+                    if ready {
+                        request_restart(&st_install, cx);
+                    } else {
+                        download(st_install.clone(), cx);
+                    }
                 })
                 .into_any_element()
         } else {

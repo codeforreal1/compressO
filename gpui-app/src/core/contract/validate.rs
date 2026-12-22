@@ -440,7 +440,13 @@ fn validate_audio_settings(
     };
     reject_unknown_keys(
         obj,
-        &["volumePercent", "codec", "channels", "bitrateKbps"],
+        &[
+            "volumePercent",
+            "codec",
+            "channels",
+            "bitrateKbps",
+            "denoiseVoice",
+        ],
         path,
         errors,
     );
@@ -527,11 +533,30 @@ fn validate_audio_settings(
             .map(|n| json!(n))
             .unwrap_or(Value::Null),
     };
+    let denoise_voice = match obj.get("denoiseVoice") {
+        None => fallback["denoiseVoice"]
+            .as_bool()
+            .unwrap_or(false),
+        Some(v) => match v.as_bool() {
+            Some(b) => b,
+            None => {
+                add_error(
+                    errors,
+                    format!("{path}/denoiseVoice"),
+                    "invalidType",
+                    "Expected a boolean.",
+                    None,
+                );
+                false
+            }
+        },
+    };
     json!({
         "volumePercent": volume_percent,
         "codec": codec,
         "channels": channels,
         "bitrateKbps": bitrate_kbps,
+        "denoiseVoice": denoise_voice,
     })
 }
 
@@ -1492,6 +1517,7 @@ fn validate_video_settings(
             || audio_codec.is_some()
             || !audio["channels"].is_null()
             || !audio["bitrateKbps"].is_null()
+            || audio["denoiseVoice"].as_bool().unwrap_or(false)
         {
             add_error(
                 errors,

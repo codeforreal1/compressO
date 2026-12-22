@@ -716,7 +716,8 @@ mod tests {
                     "volumePercent": 120,
                     "codec": "aac",
                     "channels": { "layout": "mono", "source": "left" },
-                    "bitrateKbps": 96
+                    "bitrateKbps": 96,
+                    "denoiseVoice": true
                 },
                 "clips": { "mode": "count", "count": 4 }
             },

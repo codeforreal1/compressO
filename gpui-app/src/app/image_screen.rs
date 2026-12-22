@@ -946,6 +946,9 @@ impl CompressoApp {
     }
 
     pub(crate) fn start_image_compression_confirmed(&mut self, cx: &mut Context<Self>) {
+        if matches!(self.settings_state.read(cx).update_phase, crate::ui::settings_dialog::UpdatePhase::Restarting) {
+            return;
+        }
         // Exit any open editor overlays (Transform, Watermark) without toggling
         // off the underlying enabled settings, and ensure `img_edited_render` is
         // fresh for the progress screen.

@@ -195,6 +195,7 @@ fn contract_to_audio_fields(audio: &Value) -> Map<String, Value> {
             "audioCodec": codec.and_then(audio_codec_to_internal).unwrap_or("-"),
             "audioChannelConfig": channel_config,
             "bitrate": bitrate,
+            "denoiseVoice": audio.get("denoiseVoice").and_then(|v| v.as_bool()).unwrap_or(false),
         }),
     );
     out
@@ -280,6 +281,10 @@ fn audio_settings_to_contract(settings: &Value) -> Value {
         "codec": codec,
         "channels": channels,
         "bitrateKbps": bitrate_kbps,
+        "denoiseVoice": audio_cfg
+            .and_then(|a| a.get("denoiseVoice"))
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false),
     })
 }
 

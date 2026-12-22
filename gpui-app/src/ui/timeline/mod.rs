@@ -32,7 +32,7 @@ use super::popover::Popover;
 use super::shortcut_hint::ShortcutHint;
 use self::model::{format_timecode, TimelineDrag, TimelineModel, TimelineSelection, PX_PER_SEC};
 use self::time_scrubber::TimeScrubber;
-use super::tokens::{rgb, rgba, ThemeTokens, WHITE1, ZINC_700, ZINC_800, ZINC_900};
+use super::tokens::{rgb, rgba, ThemeTokens, WHITE1, ZINC_800, ZINC_900};
 use super::tooltip::Tooltip;
 use crate::i18n::t_or;
 
@@ -58,6 +58,7 @@ pub struct VideoTimeline {
     on_mute_toggle: Option<Rc<dyn Fn(bool, &mut Window, &mut gpui_kit::App)>>,
     on_change: Option<Rc<dyn Fn(&TimelineModel, &mut Window, &mut gpui_kit::App)>>,
     right_extra: Option<AnyElement>,
+    playhead: Option<Entity<TimelinePlayhead>>,
 }
 
 impl VideoTimeline {
@@ -70,6 +71,7 @@ impl VideoTimeline {
             on_mute_toggle: None,
             on_change: None,
             right_extra: None,
+            playhead: None,
         }
     }
 
@@ -99,6 +101,11 @@ impl VideoTimeline {
         f: impl Fn(&TimelineModel, &mut Window, &mut gpui_kit::App) + 'static,
     ) -> Self {
         self.on_change = Some(Rc::new(f));
+        self
+    }
+
+    pub(crate) fn playhead(mut self, playhead: Entity<TimelinePlayhead>) -> Self {
+        self.playhead = Some(playhead);
         self
     }
 
@@ -1091,6 +1098,9 @@ impl RenderOnce for VideoTimeline {
                 }
             })
             .child(track_canvas)
+            .child(self.playhead.unwrap_or_else(|| {
+                window.use_keyed_state("tl-playhead", cx, |_, _| TimelinePlayhead(self.state.clone()))
+            }))
             .child(ruler_labels)
             .child({
                 // Playhead hit-zone: the grab/drag cursor shows only
@@ -1547,33 +1557,56 @@ fn paint_timeline_canvas(
             ));
         }
     }
+}
 
-    // 6. Playhead needle + top cap
-    let px_pos = m.time_to_x(m.current_time, tw);
-    if px_pos >= -4.0 && px_pos <= tw + 4.0 {
-        let needle_color = if dark {
-            rgb(WHITE1.0, WHITE1.1, WHITE1.2)
-        } else {
-            rgb(ZINC_800.0, ZINC_800.1, ZINC_800.2)
-        };
-        let mut cap = fill(
-            bounds(
-                point(px(ox + px_pos - 5.0), px(oy + RULER_H - 10.0)),
-                size(px(10.0), px(10.0)),
-            ),
-            primary,
-        );
-        cap.corner_radii = gpui_kit::Corners::all(px(3.0));
-        window.paint_quad(cap);
+// The only part of the timeline that changes between timecode ticks.
+// Keep its canvas independent of waveform painting and toolbar layout.
+pub(crate) struct TimelinePlayhead(pub Entity<TimelineModel>);
 
-        window.paint_quad(fill(
-            bounds(
-                point(px(ox + px_pos - 1.0), px(oy + RULER_H)),
-                size(px(2.0), px(th - RULER_H)),
-            ),
-            needle_color,
-        ));
+impl gpui_kit::Render for TimelinePlayhead {
+    fn render(&mut self, _: &mut Window, cx: &mut gpui_kit::Context<Self>) -> impl IntoElement {
+        let tokens = ThemeTokens::from_cx(cx);
+        let primary = tokens.primary();
+        let dark = tokens.dark;
+        let state = self.0.clone();
+        canvas(
+            |_, _, _| (),
+            move |b, _, window, cx| {
+                let m = state.read(cx);
+                let ox = f32::from(b.origin.x);
+                let oy = f32::from(b.origin.y);
+                let tw = f32::from(b.size.width);
+                let th = f32::from(b.size.height);
+                let px_pos = m.time_to_x(m.current_time, tw);
+                if px_pos >= -4.0 && px_pos <= tw + 4.0 {
+                    let needle_color = if dark {
+                        rgb(WHITE1.0, WHITE1.1, WHITE1.2)
+                    } else {
+                        rgb(ZINC_800.0, ZINC_800.1, ZINC_800.2)
+                    };
+                    let mut cap = fill(
+                        bounds(
+                            point(px(ox + px_pos - 5.0), px(oy + RULER_H - 10.0)),
+                            size(px(10.0), px(10.0)),
+                        ),
+                        primary,
+                    );
+                    cap.corner_radii = gpui_kit::Corners::all(px(3.0));
+                    window.paint_quad(cap);
+
+                    window.paint_quad(fill(
+                        bounds(
+                            point(px(ox + px_pos - 1.0), px(oy + RULER_H)),
+                            size(px(2.0), px(th - RULER_H)),
+                        ),
+                        needle_color,
+                    ));
+                }
+            },
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
     }
-
-    let _ = ZINC_700;
 }

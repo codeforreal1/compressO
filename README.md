@@ -22,7 +22,7 @@ Checking for updates requires a connection.
 | --- | --- |
 | Video | Trim, crop, change speed, choose a codec, split into clips or extract audio. |
 | Images | Resize, convert, add a watermark and compare the result with the original. |
-| Audio | Change the format, bitrate, channels and volume. |
+| Audio | Change the format, bitrate, channels and volume. Enable **Denoise Voice** for speech in audio or video recordings. It runs offline and converts each processed track to 16 kHz mono. |
 | PDF | Compress embedded images, reorder and rotate pages, split into files, merge PDFs or export pages as PNG, JPEG, WebP or AVIF. |
 | Word, PowerPoint and Excel | Compress DOCX, PPTX and XLSX files in their original format or export to PDF or page images. Office rendering is in beta. Check layout-sensitive exports against the original. |
 

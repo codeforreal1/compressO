@@ -162,8 +162,7 @@ impl RenderOnce for Popover {
         if is_open {
             let tb = tb_cell.get();
             // Center under narrow triggers (like ColorPicker swatch) or align left under buttons.
-            // `anchored().snap_to_window_with_margin(...)` inside `.beyond_window()` lets it
-            // float beyond the window border while staying inside the screen's visible bounds.
+            // The shared overlay constrains placement to the window or screen for this platform.
             let ideal_x = if f32::from(tb.size.width) < self.width * 0.5 {
                 f32::from(tb.origin.x) + f32::from(tb.size.width) * 0.5 - self.width * 0.5
             } else {
@@ -220,7 +219,7 @@ impl RenderOnce for Popover {
 
             root = root.child(super::overlay(
                 state.read(cx).open.clone(),
-                pos, anchor, radius, 50, panel,
+                super::overlay::Placement::At(pos, anchor), radius, 50, panel,
             ));
         }
 

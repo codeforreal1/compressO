@@ -518,6 +518,7 @@
       "rotated": "{{degrees}}° 회전",
       "flipped": "뒤집음",
       "cropped": "{{aspectRatio}}(으)로 자름",
+      "voiceDenoised": "음성 노이즈 제거됨",
       "quality": "품질 {{value}}%",
       "resolution": "긴 변 {{size}}px",
       "fps": "{{fps}}FPS",
@@ -1113,6 +1114,8 @@
     "addFailed": "오디오 파일을 추가할 수 없습니다",
     "selectFile": "오디오 파일 선택",
     "channelCount_other": "{{count}}채널",
+    "voiceDenoise": "음성 잡음 제거",
+    "voiceDenoiseTooltip": "말소리를 분리하고 배경 소음을 제거합니다. 음악, 효과음 및 주변 소리는 제거됩니다.",
     "volumeLabel": "음량:",
     "volume": "오디오 음량",
     "mute": "음소거",
@@ -1147,6 +1150,11 @@
     "scrubber": "시간 스크럽"
   },
   "update": {
+    "ready": "업데이트 준비 완료",
+    "verifying": "확인 중…",
+    "restarting": "다시 시작 중…",
+    "downloadFailed": "업데이트를 다운로드하지 못했습니다.",
+    "busy": "다시 시작하기 전에 작업을 완료하고 결과를 저장하세요.",
     "installed": "업데이트를 설치했습니다. 새 버전을 사용하려면 앱을 재시작하십시오.",
     "installFailed": "업데이트를 설치할 수 없습니다. 다시 시도하십시오.",
     "error": "업데이트 오류: {{message}}"

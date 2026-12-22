@@ -227,7 +227,8 @@ pub fn default_video_contract() -> Value {
                 "volumePercent": 100,
                 "codec": null,
                 "channels": null,
-                "bitrateKbps": null
+                "bitrateKbps": null,
+                "denoiseVoice": false
             },
             "subtitles": null,
             "clips": null
@@ -272,7 +273,8 @@ pub fn default_audio_contract() -> Value {
                 "volumePercent": 100,
                 "codec": null,
                 "channels": null,
-                "bitrateKbps": null
+                "bitrateKbps": null,
+                "denoiseVoice": false
             }
         },
         "output": null
@@ -543,6 +545,7 @@ fn audio_settings_schema() -> Value {
                 ]
             },
             "bitrateKbps": nullable(json!({ "type": "integer", "enum": AUDIO_BITRATES })),
+            "denoiseVoice": { "type": "boolean" },
         }
     })
 }

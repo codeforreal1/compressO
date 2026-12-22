@@ -529,7 +529,7 @@ impl RenderOnce for Select {
 
             root = root.child(super::overlay(
                 state_entity.read(cx).open.clone(),
-                menu_pos, gpui_kit::Anchor::TopLeft, radius, 50, animated_menu,
+                super::overlay::Placement::At(menu_pos, gpui_kit::Anchor::TopLeft), radius, 50, animated_menu,
             ));
         }
 

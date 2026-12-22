@@ -518,6 +518,7 @@
       "rotated": "{{degrees}}° 回転",
       "flipped": "反転",
       "cropped": "{{aspectRatio}} に切り取り",
+      "voiceDenoised": "音声ノイズ除去済み",
       "quality": "品質 {{value}}%",
       "resolution": "長辺 {{size}} px",
       "fps": "{{fps}} FPS",
@@ -1113,6 +1114,8 @@
     "addFailed": "音声ファイルを追加できませんでした",
     "selectFile": "音声ファイルを選択",
     "channelCount_other": "{{count}} チャンネル",
+    "voiceDenoise": "音声のノイズを除去",
+    "voiceDenoiseTooltip": "話し声を分離して背景ノイズを除去します。音楽、効果音、環境音も除去されます。",
     "volumeLabel": "音量：",
     "volume": "オーディオの音量",
     "mute": "ミュート",
@@ -1147,6 +1150,11 @@
     "scrubber": "時間をスクラブ"
   },
   "update": {
+    "ready": "更新の準備ができました",
+    "verifying": "検証中…",
+    "restarting": "再起動中…",
+    "downloadFailed": "更新をダウンロードできませんでした。",
+    "busy": "再起動する前に処理を完了し、出力ファイルを保存してください。",
     "installed": "アップデートをインストールしました。新しいバージョンを使用するにはアプリを再起動してください。",
     "installFailed": "アップデートをインストールできませんでした。もう一度お試しください。",
     "error": "アップデートエラー：{{message}}"

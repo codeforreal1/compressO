@@ -518,6 +518,7 @@
       "rotated": "Diputar {{degrees}}°",
       "flipped": "Dibalik",
       "cropped": "Dipotong menjadi {{aspectRatio}}",
+      "voiceDenoised": "Suara dijernihkan",
       "quality": "Kualitas {{value}}%",
       "resolution": "Sisi panjang {{size}} px",
       "fps": "{{fps}} FPS",
@@ -1113,6 +1114,8 @@
     "addFailed": "Tidak dapat menambahkan file audio",
     "selectFile": "Pilih file audio",
     "channelCount_other": "{{count}} saluran",
+    "voiceDenoise": "Kurangi derau suara",
+    "voiceDenoiseTooltip": "Mengisolasi suara ucapan dan menghilangkan kebisingan latar. Musik, efek suara, dan audio sekitar akan dihapus.",
     "volumeLabel": "Volume:",
     "volume": "Volume Audio",
     "mute": "Bisu",
@@ -1147,6 +1150,11 @@
     "scrubber": "Geser waktu"
   },
   "update": {
+    "ready": "Pembaruan siap",
+    "verifying": "Memverifikasi…",
+    "restarting": "Memulai ulang…",
+    "downloadFailed": "Gagal mengunduh pembaruan.",
+    "busy": "Selesaikan tugas yang tertunda dan simpan hasil sebelum memulai ulang.",
     "installed": "Pembaruan berhasil dipasang. Mulai ulang aplikasi untuk menggunakan versi baru.",
     "installFailed": "Pembaruan gagal dipasang. Silakan coba lagi.",
     "error": "Kesalahan pembaruan: {{message}}"
