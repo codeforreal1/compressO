@@ -1,5 +1,7 @@
 {
   "toolPreparation": {
+    "migrating": "正在迁移设置和预设…",
+    "migrationFailed": "无法迁移设置和预设。请查看日志了解详情。",
     "title": "正在准备 CompressO",
     "checking": "正在检查压缩工具…",
     "verifying": "正在验证压缩工具…",

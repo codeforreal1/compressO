@@ -1,5 +1,7 @@
 {
   "toolPreparation": {
+    "migrating": "Einstellungen und Voreinstellungen werden übertragen…",
+    "migrationFailed": "Einstellungen und Voreinstellungen konnten nicht übertragen werden. Details stehen im Protokoll.",
     "title": "CompressO wird vorbereitet",
     "checking": "Komprimierungswerkzeuge werden geprüft…",
     "verifying": "Komprimierungswerkzeuge werden verifiziert…",

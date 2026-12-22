@@ -1,5 +1,7 @@
 {
   "toolPreparation": {
+    "migrating": "Migration des paramètres et des préréglages…",
+    "migrationFailed": "Impossible de migrer les paramètres et les préréglages. Consultez les journaux pour plus de détails.",
     "title": "Préparation de CompressO",
     "checking": "Vérification des outils de compression…",
     "verifying": "Contrôle des outils de compression…",

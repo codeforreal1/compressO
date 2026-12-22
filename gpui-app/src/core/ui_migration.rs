@@ -1,48 +1,280 @@
-//! One-time, graceful migration of UI-only appearance preferences from Tauri's WebView
-//! `localStorage` into native GPUI `ui_preferences.json`.
-//!
-//! Runs once on first GPUI launch when `ui_preferences.json` does not exist yet:
-//! - **macOS (WKWebView)**: reads `~/Library/WebKit/<id>/WebsiteData/.../localstorage.sqlite3`
-//!   (and legacy `WebsiteData/LocalStorage/*.localstorage`) in read-only mode.
-//! - **Linux (WebKitGTK)**: reads `$XDG_DATA_HOME/<id>/.../*.sqlite3` / `*.localstorage`.
-//! - **Windows (WebView2 / Chromium LevelDB)**: scans `%LOCALAPPDATA%\<id>\EBWebView\Default\Local Storage\leveldb\*.{ldb,log}`.
-//!
-//! Migrates the 5 UI-only keys (`theme`, `primaryColor`, `tintedWindow`, `tintOpacity`, `language`).
-//! Domain settings (`settings.json`), presets (`presets.json`), and history (`history.json`) are
-//! already shared directly in `app_data_dir` with identical schemas.
+//! One-time upgrade from 4.x WebStorage, before any service can publish defaults.
+//! Keep the marker independent of both the app version and the tool archive.
+mod storage;
+use super::{
+    contract::{
+        self,
+        translate::{contract_to_preset, preset_to_contract},
+        validate::{validate_and_normalize_contract, ValidationMode},
+    },
+    paths::app_data_dir,
+    planning::migrate_prefix_to_template,
+    presets::{self, PresetsStoreData, StoredPreset, STANDARD_PRESET_ID},
+    settings::{self, DomainSettings, UiPreferences},
+};
+use anyhow::{ensure, Context, Result};
+use serde_json::{json, Value};
+use std::{collections::HashMap, fs, io::Write, path::Path};
+type Storage = HashMap<String, String>;
+const MARKER: &str = "webstorage-v1.complete";
 
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
-
-use super::paths::{home_dir, APP_IDENTIFIER};
-use super::settings::UiPreferences;
-
-const UI_KEYS: [&str; 5] = [
-    "theme",
-    "primaryColor",
-    "tintedWindow",
-    "tintOpacity",
-    "language",
-];
-
-/// Attempts to read Tauri's WebView `localStorage` for the 5 UI-only preferences.
-/// Returns `Some(UiPreferences)` if at least one key was found; never errors or panics.
-pub fn read_tauri_ui_preferences() -> Option<UiPreferences> {
-    let map = read_platform_local_storage();
-    if map.is_empty() {
-        return None;
-    }
-    let prefs = prefs_from_map(&map);
-    log::info!(
-        "[migration] Migrated {} UI preference(s) from Tauri WebView localStorage (theme={}, lang={}, tinted={})",
-        map.len(),
-        prefs.theme,
-        prefs.language,
-        prefs.tinted_window
-    );
-    Some(prefs)
+pub fn pending() -> bool {
+    app_data_dir().is_none_or(|dir| !complete(&dir))
+}
+fn complete(dir: &Path) -> bool {
+    fs::read(dir.join(MARKER)).is_ok_and(|bytes| bytes == b"1")
 }
 
+pub fn run() -> Result<()> {
+    let dir = app_data_dir().context("app data directory unavailable")?;
+    migrate(&dir, || {
+        // Test, smoke and portable profiles must never read the installed user's data.
+        if std::env::var_os("COMPRESSO_DATA_DIR").is_some()
+            && !(cfg!(target_os = "macos") && super::paths::home_dir().as_ref() == Some(&dir))
+        {
+            return Ok(Storage::new());
+        }
+        storage::read()
+    })
+}
+
+// Commit one complete file at a time. After a crash, the next run fills only
+// missing stores. Concurrent first launches cannot clobber each other's files.
+fn create(path: &Path, bytes: &[u8]) -> Result<()> {
+    let mut tmp = tempfile::NamedTempFile::new_in(path.parent().context("missing parent")?)?;
+    tmp.write_all(bytes)?;
+    tmp.as_file().sync_all()?;
+    tmp.persist_noclobber(path)?;
+    Ok(())
+}
+
+fn migrate(dir: &Path, read: impl FnOnce() -> Result<Storage>) -> Result<()> {
+    if complete(dir) {
+        return Ok(());
+    }
+    fs::create_dir_all(dir)?;
+    let settings_path = dir.join("settings.json");
+    let presets_path = dir.join("presets.json");
+    let ui_path = dir.join("ui_preferences.json");
+    let cli_path = dir.join("cli-settings.json");
+    let needs_settings = !settings_path.try_exists()?;
+    let needs_presets = !presets_path.try_exists()?;
+    let needs_ui = !ui_path.try_exists()?;
+    let map = if needs_settings || needs_presets || needs_ui {
+        read()?
+    } else {
+        Storage::new()
+    };
+    let cli_bytes = if cli_path.try_exists()? {
+        Some(fs::read(&cli_path)?)
+    } else {
+        None
+    };
+    let cli = match cli_bytes
+        .as_deref()
+        .map(serde_json::from_slice::<Value>)
+        .transpose()
+    {
+        Ok(value) => value.unwrap_or(Value::Null),
+        // A derived cache can be rebuilt if the primary stores are available.
+        Err(_)
+            if (!needs_settings || map.contains_key("saveLocation"))
+                && (!needs_presets
+                    || map.contains_key("presetContracts")
+                    || map.contains_key("presets")) =>
+        {
+            Value::Null
+        }
+        Err(err) => return Err(err).context("unreadable legacy CLI snapshot"),
+    };
+    // Validate everything before creating the first file. A bad input is
+    // retryable and must not be mistaken for an empty account.
+    let domain: DomainSettings = if needs_settings {
+        domain_from_map(&map, &cli)?
+    } else {
+        let doc: Value = serde_json::from_slice(&fs::read(&settings_path)?)?;
+        serde_json::from_value(doc.get("settings").unwrap_or(&doc).clone())?
+    };
+    let data: PresetsStoreData = if needs_presets {
+        presets_from_map(&map, &cli)?
+    } else {
+        serde_json::from_slice(&fs::read(&presets_path)?)?
+    };
+    if needs_settings {
+        create(
+            &settings_path,
+            &serde_json::to_vec_pretty(&json!({"schemaVersion":1,"settings":domain}))?,
+        )?;
+    }
+    if needs_presets {
+        create(&presets_path, &serde_json::to_vec_pretty(&data)?)?;
+    }
+    if needs_ui {
+        create(&ui_path, &serde_json::to_vec_pretty(&prefs_from_map(&map))?)?;
+    }
+    // CLI is derived. Keep the original for recovery, even if the process
+    // exits between replacing the snapshot and publishing the marker.
+    if let Some(bytes) = cli_bytes {
+        let backup = dir.join("cli-settings.pre-webstorage-v1.json");
+        if !backup.try_exists()? {
+            create(&backup, &bytes)?;
+        }
+    }
+    let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
+    serde_json::to_writer_pretty(&mut tmp, &contract::build_cli_settings_json(&data, &domain))?;
+    tmp.as_file().sync_all()?;
+    tmp.persist(&cli_path)?;
+    if dir.join(MARKER).try_exists()? && !complete(dir) {
+        fs::remove_file(dir.join(MARKER))?;
+    }
+    if !complete(dir) {
+        create(&dir.join(MARKER), b"1")?;
+    }
+    log::info!(
+        "[migration] WebStorage v1 complete ({} presets, {} watched folders)",
+        data.presets.len(),
+        domain.watched_folders.len()
+    );
+    Ok(())
+}
+
+fn domain_from_map(map: &Storage, cli: &Value) -> Result<DomainSettings> {
+    let mut out = serde_json::to_value(DomainSettings::default())?;
+    // 4.3's snapshot contains a subset of settings, useful if WebStorage
+    // was cleared. Never resurrect deleted rules from a stale snapshot.
+    if !map.contains_key("saveLocation") {
+        if let Some(list) = cli["presets"].as_array() {
+            if let Some(std) = list.iter().find(|p| p["id"] == STANDARD_PRESET_ID) {
+                for (src, dst) in [
+                    ("saveLocation", "saveLocation"),
+                    ("saveFolder", "saveFolder"),
+                    ("fileNameTemplate", "outputFileNameTemplate"),
+                ] {
+                    if let Some(v) = std["output"].get(src) {
+                        out[dst] = v.clone();
+                    }
+                }
+            }
+        }
+        for key in ["watchedFolders", "showMenuBarIcon"] {
+            if let Some(v) = cli.get(key) {
+                out[key] = v.clone();
+            }
+        }
+        let output = &cli["output"];
+        for key in [
+            "preserveFolderStructure",
+            "replaceOriginalFiles",
+            "useHardwareAcceleration",
+        ] {
+            if let Some(v) = output[key].as_bool() {
+                out[key] = json!(v);
+            }
+        }
+        if let Some(v) = output["skipLargerOutputs"].as_bool() {
+            out["saveLargerOutputs"] = json!(!v);
+        }
+        if let Some(v) = output["reachTargetSizesWithoutAcceleration"].as_bool() {
+            out["retryTargetSizeOnCpu"] = json!(v);
+        }
+    }
+    if let Some(prefix) = map.get("outputFilePrefix") {
+        out["outputFileNameTemplate"] = json!(migrate_prefix_to_template(Some(prefix)));
+    }
+    for &key in settings::WRITABLE_SETTING_KEYS
+        .iter()
+        .chain([&"watchedFolders"])
+    {
+        let Some(value) = map.get(key) else { continue };
+        out[key] = match key {
+            "watchedFolders" => serde_json::from_str(value).context("invalid watched folders")?,
+            "cpuThreadLimit" => json!(value.parse::<usize>().ok().filter(|v| *v > 0)),
+            _ if out[key].is_boolean() => json!(value
+                .parse::<bool>()
+                .with_context(|| format!("invalid {key}"))?),
+            _ => json!(value),
+        };
+    }
+    Ok(serde_json::from_value(out)?)
+}
+
+fn presets_from_map(map: &Storage, cli: &Value) -> Result<PresetsStoreData> {
+    let (mut doc, legacy) = if let Some(raw) = map.get("presetContracts") {
+        let doc: Value = serde_json::from_str(raw)?;
+        ensure!(doc["schemaVersion"] == 2, "unknown preset contract version");
+        (doc, false)
+    } else if let Some(raw) = map.get("presets") {
+        let doc: Value = serde_json::from_str(raw)?;
+        ensure!(doc["schemaVersion"] == 1, "unknown legacy preset version");
+        (doc, true)
+    } else if let Some(entries) = cli["presets"].as_array() {
+        let custom: Vec<_> = entries
+            .iter()
+            .filter(|v| v["id"] != STANDARD_PRESET_ID)
+            .collect();
+        (
+            json!({"presets":custom,"defaultPresetIds":cli["defaultPresetIds"]}),
+            false,
+        )
+    } else {
+        return Ok(Default::default());
+    };
+    let mut data = PresetsStoreData::default();
+    if !doc["defaultPresetIds"].is_null() {
+        data.default_preset_ids = serde_json::from_value(doc["defaultPresetIds"].take())?;
+    }
+    for entry in doc["presets"].as_array().context("missing presets list")? {
+        let id = entry["id"]
+            .as_str()
+            .context("missing preset ID")?
+            .to_owned();
+        ensure!(
+            id != STANDARD_PRESET_ID && !id.is_empty(),
+            "invalid preset ID"
+        );
+        let mut preset = if legacy {
+            let mut p: StoredPreset = serde_json::from_value(entry.clone())?;
+            ensure!(p.settings.is_object(), "invalid legacy settings");
+            if let Some(output) = p.output.as_mut() {
+                ensure!(output.is_object(), "invalid legacy output");
+                if !output["fileNameTemplate"].is_string() {
+                    output["fileNameTemplate"] =
+                        json!(migrate_prefix_to_template(output["filePrefix"].as_str()));
+                }
+            }
+            // Match the React v1 fallback for valid older settings outside
+            // the current contract's ranges.
+            let check = validate_and_normalize_contract(
+                &preset_to_contract(&p),
+                ValidationMode::Preset,
+                false,
+            );
+            if let Some(c) = check.contract {
+                contract_to_preset(id, &c)
+            } else {
+                p
+            }
+        } else {
+            let check =
+                validate_and_normalize_contract(&entry["contract"], ValidationMode::Preset, false);
+            let contract = check.contract.context("invalid preset contract")?;
+            contract_to_preset(id, &contract)
+        };
+        ensure!(
+            entry["mediaType"] == preset.media_type
+                && contract::spec::MEDIA_TYPES.contains(&preset.media_type.as_str()),
+            "invalid preset media type"
+        );
+        preset.name = entry["name"]
+            .as_str()
+            .context("missing preset name")?
+            .into();
+        preset.revision = Some(entry["revision"].as_u64().unwrap_or(1));
+        preset.updated_at = entry["updatedAt"].as_str().map(String::from);
+        data.presets.push(preset);
+    }
+    Ok(presets::sanitize(data))
+}
 fn prefs_from_map(map: &HashMap<String, String>) -> UiPreferences {
     let mut prefs = UiPreferences::default();
 
@@ -79,6 +311,8 @@ fn prefs_from_map(map: &HashMap<String, String>) -> UiPreferences {
         }
     }
 
+    prefs.compare_output = map.get("compareOutput").is_some_and(|v| v == "true");
+    prefs.show_edits = map.get("showEdits").is_none_or(|v| v != "false");
     prefs
 }
 
@@ -110,284 +344,158 @@ fn parse_primary_color(raw: &str) -> Option<(u8, u8, u8)> {
     }
 }
 
-/// Decodes WebKit `ItemTable.value` BLOB bytes (UTF-16LE on macOS/Linux WebKit, with UTF-8 fallback).
-fn decode_webkit_value(bytes: &[u8]) -> Option<String> {
-    if bytes.is_empty() {
-        return None;
-    }
-    // WebKit stores localStorage values as UTF-16LE (even byte length; ASCII chars have 0x00 high byte).
-    if bytes.len() % 2 == 0 {
-        let units: Vec<u16> = bytes
-            .chunks_exact(2)
-            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
-            .collect();
-        let has_utf16_ascii = bytes.chunks_exact(2).any(|pair| pair[1] == 0 && pair[0] != 0);
-        if has_utf16_ascii {
-            if let Ok(s) = String::from_utf16(&units) {
-                return Some(s);
-            }
-        }
-    }
-    std::str::from_utf8(bytes).ok().map(String::from)
-}
-
-fn hex_to_bytes(hex: &str) -> Option<Vec<u8>> {
-    let hex = hex.trim();
-    if hex.len() % 2 != 0 {
-        return None;
-    }
-    let mut out = Vec::with_capacity(hex.len() / 2);
-    for i in (0..hex.len()).step_by(2) {
-        let b = u8::from_str_radix(&hex[i..i + 2], 16).ok()?;
-        out.push(b);
-    }
-    Some(out)
-}
-
-#[cfg(any(target_os = "macos", target_os = "linux"))]
-fn query_sqlite_local_storage(db_path: &Path) -> HashMap<String, String> {
-    let mut map = HashMap::new();
-    let sql = "SELECT key, hex(value) FROM ItemTable WHERE key IN ('theme','primaryColor','tintedWindow','tintOpacity','language');";
-    let output = std::process::Command::new("sqlite3")
-        .arg("-readonly")
-        .arg(db_path)
-        .arg(sql)
-        .output();
-    let Ok(out) = output else {
-        return map;
-    };
-    if !out.status.success() {
-        return map;
-    }
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    for line in stdout.lines() {
-        let Some((key, hex_val)) = line.split_once('|') else {
-            continue;
-        };
-        if !UI_KEYS.contains(&key) {
-            continue;
-        }
-        if let Some(bytes) = hex_to_bytes(hex_val) {
-            if let Some(decoded) = decode_webkit_value(&bytes) {
-                map.insert(key.to_string(), decoded);
-            }
-        }
-    }
-    map
-}
-
-#[cfg(any(target_os = "macos", target_os = "linux"))]
-fn find_sqlite_dbs_recursive(root: &Path, max_depth: usize, out: &mut Vec<PathBuf>) {
-    if max_depth == 0 || !root.is_dir() {
-        return;
-    }
-    let Ok(entries) = std::fs::read_dir(root) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            find_sqlite_dbs_recursive(&path, max_depth - 1, out);
-        } else if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
-            if name == "localstorage.sqlite3" || name.ends_with(".localstorage") {
-                out.push(path);
-            }
-        }
-    }
-}
-
-#[cfg(target_os = "macos")]
-fn read_platform_local_storage() -> HashMap<String, String> {
-    let Some(home) = home_dir() else {
-        return HashMap::new();
-    };
-    let webkit_root = home
-        .join("Library")
-        .join("WebKit")
-        .join(APP_IDENTIFIER)
-        .join("WebsiteData");
-    let mut dbs = Vec::new();
-    find_sqlite_dbs_recursive(&webkit_root, 5, &mut dbs);
-    // Prefer newest modified DB so we pick the active Tauri origin first.
-    dbs.sort_by_key(|p| {
-        std::fs::metadata(p)
-            .and_then(|m| m.modified())
-            .ok()
-            .map(std::cmp::Reverse)
-    });
-    for db in dbs {
-        let map = query_sqlite_local_storage(&db);
-        if !map.is_empty() {
-            return map;
-        }
-    }
-    HashMap::new()
-}
-
-#[cfg(target_os = "linux")]
-fn read_platform_local_storage() -> HashMap<String, String> {
-    let mut roots = Vec::new();
-    if let Ok(xdg) = std::env::var("XDG_DATA_HOME") {
-        roots.push(PathBuf::from(&xdg).join(APP_IDENTIFIER));
-        roots.push(PathBuf::from(&xdg).join("webkitgtk"));
-    }
-    if let Some(home) = home_dir() {
-        roots.push(home.join(".local").join("share").join(APP_IDENTIFIER));
-        roots.push(home.join(".local").join("share").join("webkitgtk"));
-        roots.push(home.join(".cache").join(APP_IDENTIFIER));
-    }
-    let mut dbs = Vec::new();
-    for root in roots {
-        find_sqlite_dbs_recursive(&root, 5, &mut dbs);
-    }
-    dbs.sort_by_key(|p| {
-        std::fs::metadata(p)
-            .and_then(|m| m.modified())
-            .ok()
-            .map(std::cmp::Reverse)
-    });
-    for db in dbs {
-        let map = query_sqlite_local_storage(&db);
-        if !map.is_empty() {
-            return map;
-        }
-    }
-    HashMap::new()
-}
-
-/// Scans Chromium/WebView2 LevelDB `.ldb` / `.log` raw bytes for CompressO's 5 UI keys.
-/// Chromium encodes localStorage keys as `<origin>\x00\x01<key>` followed shortly by a length-prefixed
-/// value starting with `\x01` (Latin-1/UTF-8) or `\x00` (UTF-16LE).
-fn scan_chromium_leveldb_bytes(data: &[u8], out: &mut HashMap<String, String>) {
-    let origin_markers: [&[u8]; 2] = [b"tauri.localhost\x00\x01", b"localhost:3001\x00\x01"];
-    for marker in origin_markers {
-        let mut pos = 0;
-        while pos + marker.len() < data.len() {
-            let Some(rel) = data[pos..]
-                .windows(marker.len())
-                .position(|w| w == marker)
-            else {
-                break;
-            };
-            let key_start = pos + rel + marker.len();
-            pos = key_start;
-            for key in UI_KEYS {
-                let kb = key.as_bytes();
-                if data[key_start..].starts_with(kb) {
-                    let after_key = key_start + kb.len();
-                    // In LevelDB `.log` / `.ldb` entries, the value starts after a small varint
-                    // (1..12 bytes) with a 0x01 (UTF-8) or 0x00 (UTF-16LE) encoding tag.
-                    if let Some(val) = extract_leveldb_value(&data[after_key..], key) {
-                        out.insert(key.to_string(), val);
-                    }
-                    break;
-                }
-            }
-        }
-    }
-}
-
-fn extract_leveldb_value(tail: &[u8], key: &str) -> Option<String> {
-    let search_limit = tail.len().min(16);
-    for i in 0..search_limit {
-        let tag = tail[i];
-        if tag == 0x01 {
-            // Length is usually stored in the byte right before the tag in LevelDB log/sst records
-            let raw_slice = &tail[i + 1..tail.len().min(i + 1 + 64)];
-            let end = raw_slice
-                .iter()
-                .position(|&b| b < 0x20 || b == 0x7f)
-                .unwrap_or(raw_slice.len());
-            if end > 0 {
-                if let Ok(s) = std::str::from_utf8(&raw_slice[..end]) {
-                    if is_plausible_value(key, s) {
-                        return Some(s.to_string());
-                    }
-                }
-            }
-        }
-    }
-    None
-}
-
-fn is_plausible_value(key: &str, value: &str) -> bool {
-    let v = value.trim();
-    match key {
-        "theme" => matches!(v, "light" | "dark" | "system"),
-        "tintedWindow" => matches!(v, "true" | "false"),
-        "tintOpacity" => v.parse::<f64>().is_ok_and(|n| (10.0..=100.0).contains(&n)),
-        "primaryColor" => parse_primary_color(v).is_some(),
-        "language" => (2..=8).contains(&v.len()) && v.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'),
-        _ => false,
-    }
-}
-
-#[cfg(target_os = "windows")]
-fn read_platform_local_storage() -> HashMap<String, String> {
-    let mut dirs = Vec::new();
-    for env_key in ["LOCALAPPDATA", "APPDATA"] {
-        if let Ok(base) = std::env::var(env_key) {
-            dirs.push(
-                PathBuf::from(base)
-                    .join(APP_IDENTIFIER)
-                    .join("EBWebView")
-                    .join("Default")
-                    .join("Local Storage")
-                    .join("leveldb"),
-            );
-        }
-    }
-    let mut out = HashMap::new();
-    for dir in dirs {
-        let Ok(entries) = std::fs::read_dir(&dir) else {
-            continue;
-        };
-        let mut files: Vec<PathBuf> = entries
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| {
-                matches!(
-                    p.extension().and_then(|e| e.to_str()),
-                    Some("ldb") | Some("log")
-                )
-            })
-            .collect();
-        // Process oldest → newest so newer log writes overwrite older SST values.
-        files.sort_by_key(|p| std::fs::metadata(p).and_then(|m| m.modified()).ok());
-        for file in files {
-            if let Ok(bytes) = std::fs::read(&file) {
-                scan_chromium_leveldb_bytes(&bytes, &mut out);
-            }
-        }
-        if !out.is_empty() {
-            break;
-        }
-    }
-    out
-}
-
-#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
-fn read_platform_local_storage() -> HashMap<String, String> {
-    HashMap::new()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn read(dir: &Path, file: &str) -> Value {
+        serde_json::from_slice(&fs::read(dir.join(file)).unwrap()).unwrap()
+    }
+    fn profile() -> Storage {
+        let contract = contract::spec::default_image_contract();
+        Storage::from([
+        ("presetContracts".into(),json!({"schemaVersion":2,"presets":[{"id":"p","name":"東京","revision":4,"mediaType":"image","contract":contract}],"defaultPresetIds":{"image":"p"}}).to_string()),
+        ("presets".into(),"obsolete".into()),
+        ("watchedFolders".into(),json!([{"id":"wf","path":"/photos","isEnabled":true,"presetIds":{"image":"p"}}]).to_string()),
+        ("dropZoneImagePresetId".into(),"p".into()),
+        ("theme".into(),"dark".into()),("showEdits".into(),"false".into()),
+        ("saveLocation".into(),"fixedFolder".into()),("saveFolder".into(),"/output".into()),
+        ("autoCompress".into(),"false".into()),("cpuThreadLimit".into(),"3".into()),
+        ("outputFilePrefix".into(),"Old-".into()),("outputFileNameTemplate".into(),"new-{name}".into()),
+    ])
+    }
 
     #[test]
-    fn decodes_webkit_utf16le_values() {
-        let light_utf16: Vec<u8> = "light".encode_utf16().flat_map(|u| u.to_le_bytes()).collect();
-        assert_eq!(decode_webkit_value(&light_utf16).as_deref(), Some("light"));
-
-        let color_utf16: Vec<u8> = "255 132 0"
-            .encode_utf16()
-            .flat_map(|u| u.to_le_bytes())
-            .collect();
+    fn contracts_and_automation_are_ready_on_first_launch() -> Result<()> {
+        let d = tempfile::tempdir()?;
+        let dir = d.path();
+        fs::write(dir.join("cli-settings.json"), "{}")?;
+        migrate(dir, || Ok(profile()))?;
+        let settings = read(dir, "settings.json")["settings"].clone();
+        assert_eq!(settings["watchedFolders"][0]["presetIds"]["image"], "p");
+        assert_eq!(settings["dropZoneImagePresetId"], "p");
+        assert_eq!(settings["cpuThreadLimit"], 3);
+        assert_eq!(settings["autoCompress"], false);
+        assert_eq!(settings["outputFileNameTemplate"], "new-{name}");
+        let data = read(dir, "presets.json");
+        assert_eq!(data["presets"][0]["name"], "東京");
+        assert_eq!(data["presets"][0]["revision"], 4);
+        assert_eq!(data["defaultPresetIds"]["image"], "p");
+        assert_eq!(read(dir, "ui_preferences.json")["showEdits"], false);
+        assert_eq!(read(dir, "cli-settings.pre-webstorage-v1.json"), json!({}));
+        let cli = read(dir, "cli-settings.json");
+        assert_eq!(cli["defaultPresetIds"]["image"], "p");
+        assert_eq!(cli["watchedFolders"][0]["presetIds"]["image"], "p");
+        assert!(cli["presets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p["id"] == "p" && p["output"]["saveFolder"] == "/output"));
+        let recovered = presets_from_map(&Storage::new(), &cli)?;
+        assert_eq!(recovered.presets[0].name, "東京");
         assert_eq!(
-            decode_webkit_value(&color_utf16).as_deref(),
-            Some("255 132 0")
+            domain_from_map(&Storage::new(), &cli)?
+                .save_folder
+                .as_deref(),
+            Some("/output")
         );
+        Ok(())
+    }
+
+    #[test]
+    fn legacy_prefix_and_output_survive_upgrade() -> Result<()> {
+        let map=Storage::from([
+       ("outputFilePrefix".into(),"zip-".into()),
+       ("presets".into(),json!({"schemaVersion":1,"presets":[{"id":"pic","name":"Pictures","mediaType":"image","settings":{"quality":80},"output":{"saveLocation":"sameFolder","saveFolder":null,"filePrefix":"foo-"}}],"defaultPresetIds":{"image":"pic","video":"gone"}}).to_string())
+    ]);
+        let data = presets_from_map(&map, &Value::Null)?;
+        assert_eq!(data.default_preset_ids.image, "pic");
+        assert_eq!(data.default_preset_ids.video, "standard");
+        assert_eq!(
+            data.presets[0].output.as_ref().unwrap()["fileNameTemplate"],
+            "foo-{name}"
+        );
+        assert_eq!(
+            domain_from_map(&map, &Value::Null)?.output_file_name_template,
+            "zip-{name}"
+        );
+        Ok(())
+    }
+    #[test]
+    fn interrupted_upgrade_resumes_and_never_reimports_after_success() -> Result<()> {
+        let d = tempfile::tempdir()?;
+        let dir = d.path();
+        fs::write(dir.join("settings.json"), r#"{"saveLocation":"ask"}"#)?;
+        fs::write(dir.join("ui_preferences.json"), r#"{"theme":"light"}"#)?;
+        migrate(dir, || Ok(profile()))?;
+        assert_eq!(read(dir, "settings.json")["saveLocation"], "ask");
+        assert_eq!(read(dir, "ui_preferences.json")["theme"], "light");
+        assert_eq!(read(dir, "presets.json")["defaultPresetIds"]["image"], "p");
+        fs::remove_file(dir.join("presets.json"))?;
+        migrate(dir, || panic!("completed migration must not run again"))?;
+        assert!(!dir.join("presets.json").exists());
+        Ok(())
+    }
+    #[test]
+    fn invalid_inputs_do_not_commit_or_overwrite_and_can_retry() -> Result<()> {
+        let d = tempfile::tempdir()?;
+        let dir = d.path();
+        fs::write(dir.join("cli-settings.json"), "{}")?;
+        assert!(migrate(dir, || anyhow::bail!("DB locked")).is_err());
+        let mut map = profile();
+        map.insert("presetContracts".into(), "{".into());
+        assert!(migrate(dir, || Ok(map)).is_err());
+        assert!(!dir.join("settings.json").exists());
+        assert!(!complete(dir));
+        assert_eq!(read(dir, "cli-settings.json"), json!({}));
+        migrate(dir, || Ok(profile()))?;
+        assert!(complete(dir));
+        Ok(())
+    }
+    #[test]
+    fn clean_install_and_existing_native_profiles_are_independent_of_tools() -> Result<()> {
+        let d = tempfile::tempdir()?;
+        let dir = d.path();
+        migrate(dir, || Ok(Storage::new()))?;
+        assert_eq!(read(dir, "presets.json")["presets"], json!([]));
+        assert_eq!(
+            read(dir, "settings.json")["settings"]["replaceOriginalFiles"],
+            false
+        );
+        fs::remove_file(dir.join(MARKER))?;
+        migrate(dir, || panic!("all stores already exist"))?;
+        Ok(())
+    }
+    #[test]
+    fn malformed_only_snapshot_is_preserved_until_retry() -> Result<()> {
+        let d = tempfile::tempdir()?;
+        let dir = d.path();
+        let cli = dir.join("cli-settings.json");
+        fs::write(&cli, "{")?;
+        assert!(migrate(dir, || Ok(Storage::new())).is_err());
+        assert_eq!(fs::read_to_string(&cli)?, "{");
+        assert!(!complete(dir));
+        migrate(dir, || Ok(profile()))?;
+        assert_eq!(
+            fs::read_to_string(dir.join("cli-settings.pre-webstorage-v1.json"))?,
+            "{"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn existing_native_presets_win_independently_of_settings() -> Result<()> {
+        let d = tempfile::tempdir()?;
+        let dir = d.path();
+        let native = br#"{"schemaVersion":2,"presets":[]}"#;
+        fs::write(dir.join("presets.json"), native)?;
+        migrate(dir, || Ok(profile()))?;
+        assert_eq!(fs::read(dir.join("presets.json"))?, native);
+        assert_eq!(read(dir, "settings.json")["settings"]["cpuThreadLimit"], 3);
+        assert_eq!(
+            read(dir, "cli-settings.json")["defaultPresetIds"]["image"],
+            "standard"
+        );
+        Ok(())
     }
 
     #[test]
@@ -396,24 +504,5 @@ mod tests {
         assert_eq!(parse_primary_color("rgb(12, 34, 56)"), Some((12, 34, 56)));
         assert_eq!(parse_primary_color("#ff8400"), Some((255, 132, 0)));
         assert_eq!(parse_primary_color("invalid"), None);
-    }
-
-    #[test]
-    fn scans_windows_webview2_leveldb_records() {
-        let mut fake_ldb = Vec::new();
-        fake_ldb.extend_from_slice(b"_http://tauri.localhost\x00\x01theme\x00\x06\x01light\x00");
-        fake_ldb.extend_from_slice(b"_http://tauri.localhost\x00\x01tintedWindow\x00\x05\x01true\x00");
-        fake_ldb.extend_from_slice(b"_http://tauri.localhost\x00\x01tintOpacity\x00\x03\x0160\x00");
-        fake_ldb.extend_from_slice(b"_http://tauri.localhost\x00\x01primaryColor\x00\x0a\x0110 20 30\x00");
-        fake_ldb.extend_from_slice(b"_http://tauri.localhost\x00\x01language\x00\x03\x01ja\x00");
-
-        let mut map = HashMap::new();
-        scan_chromium_leveldb_bytes(&fake_ldb, &mut map);
-        let prefs = prefs_from_map(&map);
-        assert_eq!(prefs.theme, "light");
-        assert!(prefs.tinted_window);
-        assert_eq!(prefs.tint_opacity, 60.0);
-        assert_eq!(prefs.primary_color, (10, 20, 30));
-        assert_eq!(prefs.language, "ja");
     }
 }

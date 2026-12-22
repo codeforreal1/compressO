@@ -1,5 +1,7 @@
 {
   "toolPreparation": {
+    "migrating": "設定とプリセットを移行中…",
+    "migrationFailed": "設定とプリセットを移行できませんでした。詳細はログをご確認ください。",
     "title": "CompressO を準備中",
     "checking": "圧縮ツールを確認中…",
     "verifying": "圧縮ツールを検証中…",

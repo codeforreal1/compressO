@@ -44,6 +44,32 @@ try {
   )
   fs.mkdirSync(webkit, { recursive: true })
   const prefs = {
+    cpuThreadLimit: '3',
+    showMenuBarIcon: 'false',
+    copyBatchOutputToClipboard: 'false',
+    outputFilePrefix: 'legacy-',
+    saveLocation: 'sameFolder',
+    dropZoneImagePresetId: 'previous',
+    watchedFolders: JSON.stringify([
+      {
+        id: 'legacy',
+        path: profile,
+        isEnabled: false,
+        presetIds: { image: 'previous' },
+      },
+    ]),
+    presets: JSON.stringify({
+      schemaVersion: 1,
+      defaultPresetIds: { image: 'previous' },
+      presets: [
+        {
+          id: 'previous',
+          name: 'Previous preset',
+          mediaType: 'image',
+          settings: { quality: 71 },
+        },
+      ],
+    }),
     language: 'de',
     theme: 'light',
     primaryColor: '#112233',
@@ -62,26 +88,6 @@ try {
     ],
     { env },
   )
-  write('settings.json', {
-    schemaVersion: 1,
-    settings: {
-      cpuThreadLimit: 3,
-      showMenuBarIcon: false,
-      copyBatchOutputToClipboard: false,
-    },
-  })
-  write('presets.json', {
-    schemaVersion: 2,
-    defaultPresetIds: { image: 'previous' },
-    presets: [
-      {
-        id: 'previous',
-        name: 'Previous preset',
-        mediaType: 'image',
-        settings: { quality: 71 },
-      },
-    ],
-  })
   write('history.json', [
     {
       id: 'old',
@@ -136,6 +142,14 @@ try {
     'Background app should exit after the CLI disconnects',
   )
   assert.equal(read('history.json').length, 2)
+  assert.equal(read('webstorage-v1.complete'), 1)
+  const { settings } = read('settings.json')
+  assert.equal(settings.cpuThreadLimit, 3)
+  assert.equal(settings.copyBatchOutputToClipboard, false)
+  assert.equal(settings.outputFileNameTemplate, 'legacy-{name}')
+  assert.equal(settings.dropZoneImagePresetId, 'previous')
+  assert.equal(settings.watchedFolders[0].presetIds.image, 'previous')
+  assert.equal(read('presets.json').defaultPresetIds.image, 'previous')
   const ui = read('ui_preferences.json')
   assert.equal(ui.language, 'de')
   assert.equal(ui.theme, 'light')

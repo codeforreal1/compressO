@@ -240,7 +240,7 @@ fn store_path() -> Option<PathBuf> {
     app_data_dir().map(|d| d.join(FILE_NAME))
 }
 
-fn sanitize(mut data: PresetsStoreData) -> PresetsStoreData {
+pub(super) fn sanitize(mut data: PresetsStoreData) -> PresetsStoreData {
     data.schema_version = SCHEMA_VERSION;
     let pick = |id: &str, media_type: &str| {
         if data

@@ -1,5 +1,7 @@
 {
   "toolPreparation": {
+    "migrating": "Migrating settings and presets…",
+    "migrationFailed": "Could not migrate settings and presets. Show logs for details.",
     "title": "Preparing CompressO",
     "checking": "Checking compression tools…",
     "verifying": "Verifying compression tools…",

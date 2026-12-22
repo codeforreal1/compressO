@@ -1,5 +1,7 @@
 {
   "toolPreparation": {
+    "migrating": "Memindahkan pengaturan dan preset…",
+    "migrationFailed": "Pengaturan dan preset tidak dapat dipindahkan. Lihat log untuk detailnya.",
     "title": "Menyiapkan CompressO",
     "checking": "Memeriksa alat kompresi…",
     "verifying": "Memverifikasi alat kompresi…",

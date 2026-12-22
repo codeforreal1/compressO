@@ -1,5 +1,7 @@
 {
   "toolPreparation": {
+    "migrating": "Đang chuyển cài đặt và cấu hình đặt trước…",
+    "migrationFailed": "Không thể chuyển cài đặt và cấu hình đặt trước. Xem nhật ký để biết chi tiết.",
     "title": "Đang chuẩn bị CompressO",
     "checking": "Đang kiểm tra công cụ nén…",
     "verifying": "Đang xác minh công cụ nén…",

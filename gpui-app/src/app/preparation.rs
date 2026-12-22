@@ -38,12 +38,70 @@ pub(super) fn gate(
     if status.ready {
         return Some(paths);
     }
+    let main = main.clone();
+    let app = app.clone();
+    show(paths, status, cx, move |paths, handle, cx| {
+        super::open_prepared_main_window(paths, &main, &app, Some(handle), cx);
+    });
+    None
+}
+
+// A background launch has no window or renderer to drive the import. Run
+// the same transaction before the first CLI, login or watcher read.
+pub(super) fn startup(
+    cx: &mut App,
+    ready: impl FnOnce(Option<AnyWindowHandle>, &mut App) + 'static,
+) {
+    use crate::core::ui_migration;
+    if !ui_migration::pending() {
+        ready(None, cx);
+        return;
+    }
+    if crate::sys::cli_server::is_background_launch()
+        || std::env::args().any(|a| a == crate::sys::login_item::OPENED_AT_LOGIN_ARG)
+    {
+        match ui_migration::run() {
+            Ok(()) => ready(None, cx),
+            Err(err) => {
+                log::error!("[migration] {err:#}");
+                cx.quit();
+            }
+        }
+        return;
+    }
+    show(
+        Vec::new(),
+        migration_status(false),
+        cx,
+        move |_, handle, cx| ready(Some(handle), cx),
+    );
+}
+
+fn migration_status(failed: bool) -> tool_bundle::ToolStatus {
+    tool_bundle::ToolStatus {
+        ready: false,
+        phase: if failed {
+            "migration-error"
+        } else {
+            "migrating"
+        }
+        .into(),
+        message: String::new(),
+        progress: 0.,
+    }
+}
+
+fn show(
+    paths: Vec<PathBuf>,
+    status: tool_bundle::ToolStatus,
+    cx: &mut App,
+    ready: impl FnOnce(Vec<PathBuf>, AnyWindowHandle, &mut App) + 'static,
+) {
     cx.set_global(PendingOpen {
         paths,
         window: None,
     });
-    let main = main.clone();
-    let app = app.clone();
+    let mut migrating = status.phase == "migrating";
     let side = px(SIDE * crate::ui_scale::popup_zoom());
     let bounds = Bounds::centered(None, size(side, side), cx);
     let options = WindowOptions {
@@ -89,7 +147,7 @@ pub(super) fn gate(
             Ok(result) => result,
             Err(err) => {
                 log::error!("Could not open preparation window: {err}");
-                let _ = cx.update(|cx| {
+                cx.update(|cx| {
                     cx.remove_global::<PendingOpen>();
                     cx.quit();
                 });
@@ -100,11 +158,30 @@ pub(super) fn gate(
             cx.background_executor()
                 .timer(Duration::from_millis(50))
                 .await;
+            if migrating {
+                if view.read_with(cx, |view, _| view.status.phase == "migration-error") {
+                    continue;
+                }
+                let result = cx
+                    .background_executor()
+                    .spawn(async { crate::core::ui_migration::run() })
+                    .await;
+                if let Err(err) = result {
+                    log::error!("[migration] {err:#}");
+                    view.update(cx, |view, cx| {
+                        view.status = migration_status(true);
+                        cx.notify();
+                    });
+                    continue;
+                }
+                crate::i18n::set_language(&crate::core::settings::load_ui_preferences().language);
+                migrating = false;
+            }
             let status = tool_bundle::get_tool_status(AppHandle::new());
             if status.ready {
-                let _ = cx.update(|cx| {
+                cx.update(|cx| {
                     let pending = cx.remove_global::<PendingOpen>();
-                    super::open_prepared_main_window(pending.paths, &main, &app, Some(handle), cx);
+                    ready(pending.paths, handle, cx);
                 });
                 break;
             }
@@ -117,7 +194,6 @@ pub(super) fn gate(
         }
     })
     .detach();
-    None
 }
 
 // Center the popup in the monitor's work area at its actual Windows DPI.
@@ -171,9 +247,14 @@ fn float_on_windows(window: &Window) {
 impl Render for Preparation {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tokens = ThemeTokens::from_cx(cx);
-        let error = self.status.phase == "error";
+        let migration_error = self.status.phase == "migration-error";
+        let error = migration_error || self.status.phase == "error";
         let progress = self.status.progress.clamp(0., 1.) as f32 * 100.;
         let step = match self.status.phase.as_str() {
+            "migrating" => t_or(
+                "toolPreparation.migrating",
+                "Migrating settings and presets…",
+            ),
             "verifying" => t_or("toolPreparation.verifying", "Verifying compression tools…"),
             "extracting" => t_or(
                 "toolPreparation.extracting",
@@ -231,10 +312,17 @@ impl Render for Preparation {
                     div()
                         .text_size(px(14.))
                         .text_color(tokens.danger_flat_text())
-                        .child(t_or(
-                            "toolPreparation.failed",
-                            "Could not prepare compression tools. Show logs for details.",
-                        )),
+                        .child(if migration_error {
+                            t_or(
+                                "toolPreparation.migrationFailed",
+                                "Could not migrate settings and presets. Show logs for details.",
+                            )
+                        } else {
+                            t_or(
+                                "toolPreparation.failed",
+                                "Could not prepare compression tools. Show logs for details.",
+                            )
+                        }),
                 )
                 .child(
                     div()
@@ -249,7 +337,11 @@ impl Render for Preparation {
                                 .on_click(move |_, _, cx| {
                                     retry.update(cx, |view, cx| {
                                         view.log_error = false;
-                                        view.status = tool_bundle::start_preparation();
+                                        view.status = if migration_error {
+                                            migration_status(false)
+                                        } else {
+                                            tool_bundle::start_preparation()
+                                        };
                                         cx.notify();
                                     })
                                 }),
@@ -287,12 +379,13 @@ impl Render for Preparation {
                 });
         }
         content
-            .child(
-                div()
-                    .text_size(px(24.))
-                    .line_height(px(32.))
-                    .child(format!("{progress:.0}%")),
-            )
+            .child(div().text_size(px(24.)).line_height(px(32.)).child(
+                if self.status.phase == "migrating" {
+                    t_or("toolPreparation.title", "Preparing CompressO").to_string()
+                } else {
+                    format!("{progress:.0}%")
+                },
+            ))
             .child(
                 div()
                     .mt(px(4.))

@@ -1,5 +1,7 @@
 {
   "toolPreparation": {
+    "migrating": "Migrazione di impostazioni e predefiniti…",
+    "migrationFailed": "Impossibile migrare le impostazioni e i predefiniti. Consulta i registri per i dettagli.",
     "title": "Preparazione di CompressO",
     "checking": "Controllo degli strumenti di compressione…",
     "verifying": "Verifica degli strumenti di compressione…",

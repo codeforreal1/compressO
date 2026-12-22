@@ -4,6 +4,12 @@ This project bundles and uses third-party software.
 
 ---
 
+## WebStorage migration
+
+CompressO reads existing WebKit profiles with [rusqlite and libsqlite3-sys](LICENSES/webstorage/rusqlite-0.37.0.txt) (MIT) and the bundled public-domain SQLite engine. WebView2 migration uses [rusty-leveldb](LICENSES/webstorage/rusty-leveldb-4.0.2.txt) (MIT) and [snap](LICENSES/webstorage/snap-1.1.2.txt) (BSD). Migration errors use [anyhow](LICENSES/webstorage/anyhow-1.0.105.txt) (MIT).
+
+---
+
 ## Linux AppImage
 
 The AppImage includes [AppImage type 2 runtime 20251108](https://github.com/AppImage/type2-runtime/tree/20251108). See the [runtime license and linked library notices](LICENSES/appimage-runtime/LICENSE).

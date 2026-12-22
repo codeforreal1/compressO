@@ -1,5 +1,7 @@
 {
   "toolPreparation": {
+    "migrating": "Ayarlar ve ön ayarlar aktarılıyor…",
+    "migrationFailed": "Ayarlar ve ön ayarlar aktarılamadı. Ayrıntılar için günlükleri inceleyin.",
     "title": "CompressO hazırlanıyor",
     "checking": "Sıkıştırma araçları kontrol ediliyor…",
     "verifying": "Sıkıştırma araçları doğrulanıyor…",

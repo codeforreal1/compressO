@@ -1,5 +1,7 @@
 {
   "toolPreparation": {
+    "migrating": "Przenoszenie ustawień i profili…",
+    "migrationFailed": "Nie udało się przenieść ustawień i profili. Szczegóły znajdziesz w dziennikach.",
     "title": "Przygotowywanie CompressO",
     "checking": "Sprawdzanie narzędzi do kompresji…",
     "verifying": "Weryfikowanie narzędzi do kompresji…",

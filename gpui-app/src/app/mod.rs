@@ -6380,6 +6380,15 @@ fn open_prepared_main_window(
             if let Err(err) = opening.await {
                 log::error!("Could not open main window after tool setup: {err}");
             }
+            // AppKit delivers popup deactivation asynchronously. Keep its
+            // handle alive through the handoff, even when tools were ready.
+            #[cfg(target_os = "macos")]
+            for _ in 0..10 {
+                cx.background_executor().timer(Duration::from_millis(16)).await;
+                if !cx.update_window(setup, |_, window, _| window.is_window_active()).unwrap_or(false) {
+                    break;
+                }
+            }
             let _ = cx.update_window(setup, |_, window, _| window.remove_window());
         })
         .detach();
@@ -6483,12 +6492,6 @@ pub fn run() {
     crate::core::tool_bundle::start_preparation();
     // CLI-only launches must not install folder watchers while loading settings.
     crate::sys::cli_server::init_launch_mode();
-    crate::sys::cli_settings::load_from_disk(&host_app);
-    crate::sys::watch_folders::init(&host_app);
-    #[cfg(not(target_os = "linux"))]
-    crate::sys::clipboard_watch::init(&host_app);
-    crate::sys::cli_server::start(&host_app);
-
     let main_window_slot: Arc<std::sync::Mutex<Option<gpui_kit::AnyWindowHandle>>> =
         Arc::new(std::sync::Mutex::new(None));
     let main_app_slot: Arc<std::sync::Mutex<Option<Entity<CompressoApp>>>> =
@@ -6524,15 +6527,20 @@ pub fn run() {
             let _ = url_tx.send(paths);
         }
     });
-    let mw_reopen = main_window_slot.clone();
-    let ma_reopen = main_app_slot.clone();
-    app.on_reopen(move |cx| {
-        open_or_focus_main_window(Vec::new(), &mw_reopen, &ma_reopen, cx);
+    // Buffer reopen events just like open-with files during first-run migration.
+    app.on_reopen(move |_cx| {
+        let _ = open_tx.send(Vec::new());
     });
 
     app.run(move |cx| {
-            gpui_kit::init(cx);
-            crate::ui::fonts::register(cx);
+        gpui_kit::init(cx);
+        crate::ui::fonts::register(cx);
+        preparation::startup(cx, move |setup, cx| {
+            crate::sys::cli_settings::load_from_disk(&host_app);
+            crate::sys::watch_folders::init(&host_app);
+            #[cfg(not(target_os = "linux"))]
+            crate::sys::clipboard_watch::init(&host_app);
+            crate::sys::cli_server::start(&host_app);
 
             std::mem::forget(cx.on_app_quit(|_cx| async {
                 crate::core::media_process::kill_running_processes();
@@ -6612,9 +6620,15 @@ pub fn run() {
                 domain.show_menu_bar_icon,
                 domain.open_in_menu_bar_only,
             ) {
-                open_or_focus_main_window(initial_paths, &main_window_slot, &main_app_slot, cx);
+                if setup.is_some() {
+                    cx.activate(true);
+                    open_prepared_main_window(initial_paths, &main_window_slot, &main_app_slot, setup, cx);
+                } else {
+                    open_or_focus_main_window(initial_paths, &main_window_slot, &main_app_slot, cx);
+                }
             }
         });
+    });
 }
 
 // COSMIC requests an outer size but reports client height after its first
