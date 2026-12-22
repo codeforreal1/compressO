@@ -7,6 +7,28 @@ PDF and Office implementation notes are in [DOCUMENTS.md](../docs/gpui-migration
 Legend: `[x]` done & verified · `[~]` done, cleanup/verification pending ·
 `[ ]` not started · `Blocked` waiting on an external decision/branch.
 
+## 5.0 parity update
+
+| Area | Status | Behavior |
+| --- | --- | --- |
+| History safety | [~] | **Open with same settings** checks the current output and every batch item. An unsaved clip or page blocks reopening even when the group has a saved path. |
+| History restoration | [~] | New single-file and batch entries retain each completed file’s settings, including completed items in a cancelled batch. Reopening restores supported audio and video tag edits and removals, video thumbnails, subtitle tracks and watermarks. Image entries restore static watermarks. |
+| Preset reset | [~] | Reverting an audio or video preset clears custom tags, explicit removals and per-file assets. Saved presets retain the strip/keep preference. |
+| JSON export | [~] | History and single-file export use the same contract builder. The queue and History share the reader in [one_shot.rs](src/core/contract/one_shot.rs). Video watermarks support validated `timeRanges` and `dynamicBounds`. Shared batch exports exclude individual file edits. |
+| SVG cancellation | [x] | Both the bundled VTracer executable and the development worker run as tracked children. Cancellation skips the PNG retry and cleans up temporary output. Both paths passed cancellation tests on macOS. |
+| Media Info | [~] | Maximum width is 1050 px. Preferred content height is 704 px, or 552 px for Office files on wider windows. Both dimensions shrink to fit the window. |
+
+History stores paths to external assets. Keep the original and referenced files available. Older entries can only restore fields recorded at the time of compression.
+
+**Local verification.** The macOS GPUI suite passed 275 tests with 9 ignored. The debug build, Clippy and TypeScript checks passed. Repository-wide Biome still reported 199 errors and 4 warnings in unrelated files.
+
+**Manual checks before publication**
+
+- [ ] Try reopening History with an unsaved batch, a partially saved clip set and a partially saved PDF split. Confirm the current work remains available until saved or discarded.
+- [ ] Reopen edited audio, video and image entries, including a customized batch item. Check tag removals, creation time, subtitle language and title, thumbnail, watermark preview, timing and movement bounds. Revert the preset and verify the edits clear.
+- [ ] Compare copied and saved one-shot JSON with a CLI or MCP run. Verify reusable presets and shared batch exports contain no per-file asset paths.
+- [ ] Cancel a large raster-to-SVG conversion in the packaged app and inspect Media Info on a small window and a large display.
+
 ## Done
 
 ### Foundation & single-video screen (Phases 1–2)
@@ -48,8 +70,8 @@ Legend: `[x]` done & verified · `[~]` done, cleanup/verification pending ·
       top-right label, Tauri warnings, preset round-trip, builder computes
       split duration. Engine forces keyframes at boundaries and splits with
       stream copy; queue/CLI path saves every clip.
-- [x] Strip Metadata: toggle-only (maps to `-map_metadata -1`). No editor
-      body — see Deferred.
+- [x] Strip Metadata defaults to on. Turn it off to preserve existing
+      tags or edit and remove supported fields, including creation time in UTC.
 - [x] Clips in the **main window**: Tauri-style PreviewClips (2026-12-13) —
       batch-style cards (thumbnail + overlay copy/folder pills, Clip N /
       filename / size / time-range footer), responsive 1–4 col grid with
@@ -97,8 +119,8 @@ Legend: `[x]` done & verified · `[~]` done, cleanup/verification pending ·
 - [x] Single audio file routed to the video screen in audio-file mode:
       `Audio | Others` tabs only, header details without
       Dimensions/FPS, audio presets (apply/save/update/export),
-      Others tab shows only Strip Metadata (no watermark/clips/
-      subtitles/thumbnail, matching Tauri's hidden video options).
+      Others includes Strip Metadata and the shared metadata editor.
+      Video-only watermark, clip, subtitle and thumbnail controls stay hidden.
 - [x] Audio tab composition per Tauri: quality/target card (shared
       extracted builder), Trim, Speed, Volume, Codec, Channels,
       Bitrate, audio Extension select (no Tracks section).
@@ -322,12 +344,7 @@ Legend: `[x]` done & verified · `[~]` done, cleanup/verification pending ·
   pattern. Double-click a trim/watermark gap inserts a 0.3s block
   clamped into the gap (Tauri `handleInsertNewAction`).
 
-## Next: batch video
-
-Order revised 2026-12-12: single image → single audio (both done) →
-**batch video next** (S1–S5 below).
-Batch still gates the Clips cards/preview (they reuse the batch-card
-machinery) and mixed batches (video + image + audio files).
+## Batch implementation and original Tauri reference
 
 ### Backend confirmation (already exists — no backend work needed)
 
@@ -409,7 +426,7 @@ Source: `src/routes/(root)/ui/PreviewBatchMedia.tsx`, `MediaConfig.tsx`,
 - [x] **S6 Mixed batch**: video + image + audio mixed batches live-verified
       side-by-side against Tauri 5.0.0.
 
-## Remaining after batch
+## Batch follow-ups and platform parity
 
 - [x] Audio files: single-media screen parity (see Audio above);
       audio-only batch cards + lanes land with mixed batches (S6).
@@ -498,9 +515,16 @@ Source: `src/routes/(root)/ui/PreviewBatchMedia.tsx`, `MediaConfig.tsx`,
 ## 5.0 release checklist
 
 - [~] WebStorage import and fresh tool extraction are implemented. Test upgrades from 4.x with the draft installers, including a CLI-first launch and an existing tool bundle. See the [parity audit](../docs/gpui-migration/PARITY_AUDIT.md) for remaining release checks.
-- [ ] Run **Release build** on `gpui-migration`. Stop on the first failed platform job and report the failure without retrying.
+- [x] The earlier draft release build succeeded. CI verifies staged updater signatures before finalizing the draft.
+- [ ] Run **Release build** again on the final `gpui-migration` commit. The earlier draft predates the latest changes. Keep publication blocked if any platform build or signature check fails.
 - [ ] Verify clean installs and upgrades on both Mac architectures, Windows x64, Debian/Ubuntu, Fedora, Arch and AppImage. Check signed updater downloads, CLI discovery and document output.
-- [ ] Update `README.md` separately before publication. Replace the Tauri overview and development commands with GPUI instructions. Document first launch, Office preview limitations, Linux tray support, Fedora and Arch installation, and package updates.
+- [x] Updated [README.md](../README.md) for GPUI, first launch, Office previews, Linux tray support, Fedora and Arch installation, and package updates.
+
+### macOS migration test (Apple Silicon)
+
+- [x] Manual DMG upgrade from Tauri 5.0.0 to GPUI 5.0.0. The test moved the two native JSON stores aside to exercise WebStorage import. All seven presets, default selections, four Drop Zone assignments, two watch rules and 17 history entries survived. Verified the CLI backup, migration marker and all ten extracted tool hashes.
+- [x] The tester changed the theme after launch. The legacy `enableVideoPreviews` setting reset on save and does not control native playback.
+- [ ] Exercise the Tauri 4.3.0 updater with the signed GPUI archive, then verify restart and the imported profile separately from the DMG test.
 
 ## macOS release checks
 
@@ -596,8 +620,6 @@ before uploading them and assembling the updater manifest.
 
 - **Watermark** — DONE (see above; ported from `origin/5.0.0` after the
   earlier skip decision was reversed).
-- **Metadata editor** — intentionally omitted for now (reportedly buggy in
-  Tauri; being reworked separately). Strip Metadata is toggle-only.
 - **Updater verification** — the macOS installer checks the archive
   signature before extraction. Tests exercise corrupt and incomplete
   bundles and a successful replacement in a temporary directory.

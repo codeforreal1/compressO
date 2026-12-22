@@ -414,6 +414,18 @@ fn watermark_schema(supports_dynamic: bool) -> Value {
     .unwrap()
     .clone();
     if supports_dynamic {
+        let fraction = json!({"type":"number", "minimum":0, "maximum":1});
+        let extent = json!({"type":"number", "exclusiveMinimum":0, "maximum":1});
+        props.insert("dynamicBounds".into(), json!({
+            "type":"object", "additionalProperties":false,
+            "required":["x","y","width","height"],
+            "properties":{"x":fraction,"y":fraction,"width":extent,"height":extent}
+        }));
+        props.insert("timeRanges".into(), json!({
+            "type":"array", "minItems":1,
+            "items":{"type":"object", "additionalProperties":false, "required":["start","end"],
+                "properties":{"start":{"type":"number","minimum":0},"end":{"type":"number","exclusiveMinimum":0}}}
+        }));
         props.insert(String::from("isDynamic"), json!({ "type": "boolean", "default": false }));
         props.insert(
             String::from("dynamicMode"),

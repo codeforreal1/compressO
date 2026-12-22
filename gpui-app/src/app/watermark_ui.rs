@@ -564,83 +564,90 @@ impl CompressoApp {
                 let path_str = path.to_string_lossy().to_string();
                 app.watermark_ensure(target).image_path = Some(path_str.clone());
                 app.set_watermark_edit_mode(target, true, cx);
-                app.watermark_dims = None;
-                app.watermark_dims_for = String::new();
-                app.watermark_svg_preview = None;
-                app.watermark_decoded = None;
-                if let Some((_, _, old_img)) = app.watermark_sat_render.take() {
-                    cx.drop_image(old_img, None);
-                }
-                // Probe the watermark's dimensions, rasterize SVG if needed, and decode <=512px RGBA for live saturation.
-                let bg = cx.background_executor().clone();
-                let path_bg = path.clone();
-                let is_svg = ext == "svg";
-                cx.spawn(async move |this, cx| {
-                    let (dims, svg_png, decoded) = bg
-                        .spawn(async move {
-                            let path_s = path_bg.to_string_lossy().to_string();
-                            if is_svg {
-                                let dims = crate::sys::fs::get_svg_dimension(&path_s).ok();
-                                let png = crate::core::paths::app_cache_dir().and_then(|cache| {
-                                    let assets = cache.join("assets");
-                                    let _ = std::fs::create_dir_all(&assets);
-                                    let mut hasher = DefaultHasher::new();
-                                    path_s.hash(&mut hasher);
-                                    let out = assets.join(format!(
-                                        "wm-svg-preview-{:016x}.png",
-                                        hasher.finish()
-                                    ));
-                                    let comp = crate::core::image::ImageCompressor::new(
-                                        &AppHandle::default(),
-                                    )
-                                    .ok()?;
-                                    comp.rasterize_svg_watermark_png(
-                                        &path_s,
-                                        &out.to_string_lossy(),
-                                    )
-                                    .ok()
-                                    .map(|_| out)
-                                });
-                                let dec = png.as_deref().and_then(decode_watermark_rgba);
-                                (dims, png, dec)
-                            } else {
-                                let dims = crate::sys::fs::get_image_dimension(&path_s).ok();
-                                let dec = decode_watermark_rgba(&path_bg);
-                                (dims, None, dec)
-                            }
-                        })
-                        .await;
-                    let _ = this.update(cx, |app, cx| {
-                        let current = match target {
-                            WatermarkTarget::Video => app
-                                .video_config
-                                .watermark
-                                .as_ref()
-                                .and_then(|w| w.image_path.clone()),
-                            WatermarkTarget::Image => app
-                                .image_config
-                                .watermark
-                                .as_ref()
-                                .and_then(|w| w.image_path.clone()),
-                        };
-                        if current == Some(path_str.clone()) {
-                            if let Some(d) = dims {
-                                app.watermark_dims = Some(d);
-                                app.watermark_dims_for = path_str.clone();
-                            }
-                            if let Some(png) = svg_png {
-                                app.watermark_svg_preview = Some((path_str.clone(), png));
-                            }
-                            if let Some((rgba, dw, dh)) = decoded {
-                                app.watermark_decoded = Some((path_str, rgba, dw, dh));
-                                app.rebuild_watermark_saturation_render(target, cx);
-                            }
-                            cx.notify();
-                        }
-                    });
-                })
-                .detach();
+                app.load_watermark_preview(target, cx);
                 cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(super) fn load_watermark_preview(&mut self, target: WatermarkTarget, cx: &mut Context<Self>) {
+        self.watermark_dims = None;
+        self.watermark_dims_for = String::new();
+        self.watermark_svg_preview = None;
+        self.watermark_decoded = None;
+        if let Some((_, _, old_img)) = self.watermark_sat_render.take() {
+            cx.drop_image(old_img, None);
+        }
+        let Some(path_str) = self.watermark_get(target).and_then(|wm| wm.image_path.clone()) else {
+            return;
+        };
+        // Probe the watermark's dimensions, rasterize SVG if needed, and decode <=512px RGBA for live saturation.
+        let bg = cx.background_executor().clone();
+        let path_bg = std::path::PathBuf::from(&path_str);
+        let is_svg = path_str.to_ascii_lowercase().ends_with(".svg");
+        cx.spawn(async move |this, cx| {
+            let (dims, svg_png, decoded) = bg
+                .spawn(async move {
+                    let path_s = path_bg.to_string_lossy().to_string();
+                    if is_svg {
+                        let dims = crate::sys::fs::get_svg_dimension(&path_s).ok();
+                        let png = crate::core::paths::app_cache_dir().and_then(|cache| {
+                            let assets = cache.join("assets");
+                            let _ = std::fs::create_dir_all(&assets);
+                            let mut hasher = DefaultHasher::new();
+                            path_s.hash(&mut hasher);
+                            let out = assets.join(format!(
+                                "wm-svg-preview-{:016x}.png",
+                                hasher.finish()
+                            ));
+                            let comp = crate::core::image::ImageCompressor::new(
+                                &AppHandle::default(),
+                            )
+                            .ok()?;
+                            comp.rasterize_svg_watermark_png(
+                                &path_s,
+                                &out.to_string_lossy(),
+                            )
+                            .ok()
+                            .map(|_| out)
+                        });
+                        let dec = png.as_deref().and_then(decode_watermark_rgba);
+                        (dims, png, dec)
+                    } else {
+                        let dims = crate::sys::fs::get_image_dimension(&path_s).ok();
+                        let dec = decode_watermark_rgba(&path_bg);
+                        (dims, None, dec)
+                    }
+                })
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                let current = match target {
+                    WatermarkTarget::Video => app
+                        .video_config
+                        .watermark
+                        .as_ref()
+                        .and_then(|w| w.image_path.clone()),
+                    WatermarkTarget::Image => app
+                        .image_config
+                        .watermark
+                        .as_ref()
+                        .and_then(|w| w.image_path.clone()),
+                };
+                if current == Some(path_str.clone()) {
+                    if let Some(d) = dims {
+                        app.watermark_dims = Some(d);
+                        app.watermark_dims_for = path_str.clone();
+                    }
+                    if let Some(png) = svg_png {
+                        app.watermark_svg_preview = Some((path_str.clone(), png));
+                    }
+                    if let Some((rgba, dw, dh)) = decoded {
+                        app.watermark_decoded = Some((path_str, rgba, dw, dh));
+                        app.rebuild_watermark_saturation_render(target, cx);
+                    }
+                    cx.notify();
+                }
             });
         })
         .detach();

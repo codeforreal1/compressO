@@ -228,6 +228,12 @@ impl Default for BatchState {
 }
 
 impl BatchState {
+    /// Check actual files, even if a partial save left a stale batch summary.
+    pub(super) fn has_unsaved_outputs(&self) -> bool {
+        self.items.values().filter_map(|it| it.output.as_ref())
+            .any(CompressoApp::compression_output_unsaved)
+    }
+
     pub fn reset(&mut self) {
         *self = Self::default();
     }
@@ -1430,7 +1436,10 @@ impl CompressoApp {
                                         output_size: Some(out.output_size_bytes),
                                         output_count: out.output_count(),
                                         preset_name: Some(item.video_config.preset_name.clone()),
-                                        contract: None,
+                                        contract: Some(super::media_contract::media_contract(
+                                            m.kind, Some(&m.extension), &item.video_config,
+                                            &item.image_config, preset_id, &presets_store,
+                                        )),
                                     };
                                     let _ = append_history(entry);
                                     clipboard_paths.extend(
@@ -1617,7 +1626,10 @@ impl CompressoApp {
                                         output_size: Some(out.output_size_bytes),
                                         output_count: out.output_count(),
                                         preset_name: Some(item.image_config.preset_name.clone()),
-                                        contract: None,
+                                        contract: Some(super::media_contract::media_contract(
+                                            m.kind, Some(&m.extension), &item.video_config,
+                                            &item.image_config, preset_id, &presets_store,
+                                        )),
                                     };
                                     let _ = append_history(entry);
                                     clipboard_paths.extend(
@@ -1649,11 +1661,7 @@ impl CompressoApp {
                             s.history_entries = Arc::new(updated_hist);
                             cx.notify();
                         });
-                        any_unsaved = app.batch.items.values().any(|it| {
-                            it.output
-                                .as_ref()
-                                .is_some_and(CompressoApp::compression_output_unsaved)
-                        });
+                        any_unsaved = app.batch.has_unsaved_outputs();
                         if larger_skipped > 0 {
                             let msg = if larger_skipped == 1 {
                                 crate::i18n::t_fmt(
@@ -1813,11 +1821,16 @@ impl CompressoApp {
                                     output_size: Some(out.output_size_bytes),
                                     output_count: out.output_count(),
                                     preset_name: Some(preset_name),
-                                    contract: (m.kind == MediaKind::Document).then(|| {
+                                    contract: Some(if m.kind == MediaKind::Document {
                                         item.document_config.history_contract(
                                             m.document_info.as_ref().map_or(0, |info| info.page_count),
                                             preset_id,
                                             &presets_store,
+                                        )
+                                    } else {
+                                        super::media_contract::media_contract(
+                                            m.kind, Some(&m.extension), &item.video_config,
+                                            &item.image_config, preset_id, &presets_store,
                                         )
                                     }),
                                 };
@@ -4169,5 +4182,34 @@ fn save_single_batch_output(
         } else {
             (None, false)
         }
+    }
+}
+
+#[cfg(test)]
+mod history_safety_tests {
+    use super::*;
+
+    #[test]
+    fn batch_checks_each_clip_even_if_the_group_has_a_saved_path() {
+        let mut batch = BatchState::default();
+        batch.all_saved = true;
+        let clip = |index, saved_path| crate::core::video_compress::ClipOutput {
+            index, saved_path, temp_path: PathBuf::new(), output_size_bytes: 1,
+            duration_secs: 1., start_seconds: 0., end_seconds: 1.,
+        };
+        let mut item = BatchItemState::default();
+        item.output = Some(CompressionOutput {
+            temp_path: PathBuf::new(), output_size_bytes: 2, extension: "mp4".into(),
+            saved_path: Some("saved.mp4".into()),
+            clips: vec![clip(1, Some("one.mp4".into())), clip(2, None)],
+            page_outputs: vec![], target_size_not_reached: false, output_options: vec![],
+            target_size_bytes: None, original_trashed: false, preview_option: None,
+        });
+        batch.items.insert("video".into(), item);
+        assert!(batch.has_unsaved_outputs());
+        let out = batch.items.get_mut("video").unwrap().output.as_mut().unwrap();
+        out.clips[1].saved_path = Some("two.mp4".into());
+        out.saved_path = None;
+        assert!(!batch.has_unsaved_outputs());
     }
 }

@@ -7,6 +7,7 @@ mod batch_screen;
 mod result_overlay;
 mod header;
 mod media_info;
+mod media_contract;
 mod metadata_editor;
 mod save_preset;
 pub mod document_ui_config;
@@ -1223,17 +1224,10 @@ impl CompressoApp {
     /// Whether there are compressed outputs not yet saved to their final destination
     /// (single media, clips, or batch), matching Tauri's `ExitMedia.tsx`.
     pub fn has_unsaved_outputs(&self) -> bool {
-        if self.media.len() > 1 {
-            return self.batch.is_process_completed
-                && !self.batch.all_saved
-                && self.batch.items.values().any(|it| {
-                    it.is_completed
-                        && it.output.as_ref().is_some_and(Self::compression_output_unsaved)
-                });
-        }
         self.compression_output
             .as_ref()
             .is_some_and(Self::compression_output_unsaved)
+            || (self.media.len() > 1 && self.batch.has_unsaved_outputs())
     }
 
     pub(crate) fn compression_output_unsaved(out: &CompressionOutput) -> bool {
@@ -1624,12 +1618,13 @@ impl CompressoApp {
         self.video_show_original = false;
 
         // Reset per-file video/audio edits outside presets
+        self.metadata_editor = None;
+        self.metadata_open = false;
+        self.video_config.clear_file_edits();
         self.video_config.enable_trim = false;
         self.video_config.trim_start_secs = 0.0;
         self.video_config.trim_end_secs = 0.0;
         self.video_config.trim_segments.clear();
-        self.video_config.enable_watermark = false;
-        self.video_config.watermark = None;
         self.video_config.enable_transform = false;
         self.video_config.rotate_deg = 0;
         self.video_config.flip_h = false;
@@ -1637,11 +1632,6 @@ impl CompressoApp {
         self.video_config.straighten = 0.0;
         self.video_config.crop = None;
         self.video_config.crop_aspect = None;
-        self.video_config.enable_subtitles = false;
-        self.video_config.preserve_existing_subtitles = false;
-        self.video_config.external_subtitles.clear();
-        self.video_config.enable_custom_thumbnail = false;
-        self.video_config.custom_thumbnail_path = None;
         self.video_config.selected_audio_tracks.clear();
         self.video_config.external_audio_tracks.clear();
 
@@ -1662,100 +1652,8 @@ impl CompressoApp {
         self.sync_video_player_transform();
     }
 
-    /// Build the JSON Contract for the current video config (the same
-    /// document Tauri's Copy/Export JSON produces), via the shared
-    /// core translator.
-    /// The current config as a StoredPreset (shared by JSON export
-    /// and history contract recording).
-    pub fn current_contract_preset(&self, cx: &mut Context<Self>) -> crate::core::presets::StoredPreset {
-        let active_kind = self.active_single_media().map(|m| m.kind);
-        let is_image = matches!(active_kind, Some(crate::core::probe::MediaKind::Image));
-        let is_document = matches!(active_kind, Some(crate::core::probe::MediaKind::Document));
-        let applied_id = if is_image {
-            self.image_preset_applied_id.clone()
-        } else if is_document {
-            self.document_preset_applied_id.clone()
-        } else {
-            self.preset_applied_id.clone()
-        };
-        let output = {
-            let store = &self.settings_state.read(cx).presets_store;
-            store
-                .presets
-                .iter()
-                .find(|p| p.id == applied_id)
-                .and_then(|p| p.output.clone())
-        };
-        let is_audio = self.active_media_is_audio_file();
-        let preset = crate::core::presets::StoredPreset {
-            id: applied_id,
-            name: if is_image {
-                self.image_config.preset_name.clone()
-            } else if is_document {
-                self.document_config.preset_name.clone()
-            } else {
-                self.video_config.preset_name.clone()
-            },
-            media_type: if is_image {
-                "image"
-            } else if is_document {
-                "document"
-            } else if is_audio {
-                "audio"
-            } else {
-                "video"
-            }
-            .to_string(),
-            settings: if is_image {
-                self.image_config.to_preset_settings()
-            } else if is_document {
-                self.document_config.to_preset_settings()
-            } else if is_audio {
-                Self::cfg_to_audio_preset_settings(&self.video_config)
-            } else {
-                Self::cfg_to_preset_settings(&self.video_config)
-            },
-            output,
-            revision: None,
-            updated_at: None,
-        };
-        preset
-    }
-
     pub fn build_export_contract_json(&self, cx: &mut Context<Self>) -> String {
-        let batch = self.media.len() > 1 && self.batch.selected_media_index.is_none();
-        let document = if batch {
-            self.batch.active_tab == batch_screen::BatchFilterTab::Documents
-                || self.media.iter().all(|m| m.kind == MediaKind::Document)
-        } else {
-            self.active_single_media().is_some_and(|m| m.kind == MediaKind::Document)
-        };
-        let contract = if document {
-            let preset_id = if batch {
-                &self.batch.document_preset_id
-            } else {
-                &self.document_preset_applied_id
-            };
-            let count = self.active_single_media().and_then(|m| m.document_info.as_ref())
-                .map_or(0, |info| info.page_count);
-            let mut contract = self.document_config.history_contract(
-                count, preset_id, &self.settings_state.read(cx).presets_store,
-            );
-            if batch && self.document_config.merge_pdfs {
-                contract["settings"]["merge"] = serde_json::json!(true);
-            }
-            contract
-        } else {
-            let mut contract = crate::core::contract::translate::preset_to_contract(
-                &self.current_contract_preset(cx),
-            );
-            if !batch {
-                if let Some(media) = self.active_single_media() {
-                    self.video_config.export_metadata(&mut contract, &media.extension);
-                }
-            }
-            contract
-        };
+        let contract = self.current_media_contract(&self.settings_state.read(cx).presets_store);
         serde_json::to_string_pretty(&contract).unwrap_or_default()
     }
 
@@ -3529,6 +3427,7 @@ impl CompressoApp {
             return;
         };
         let cfg = self.video_config.clone();
+        let history_contract = self.current_media_contract(&self.settings_state.read(cx).presets_store);
         let domain = load_domain_settings();
         let cancel = Arc::new(AtomicBool::new(false));
         let progress_bits = Arc::new(AtomicU32::new(0.0f32.to_bits()));
@@ -4020,11 +3919,7 @@ impl CompressoApp {
                             output_size: Some(out.output_size_bytes),
                             output_count: out.output_count(),
                             preset_name: Some(cfg.preset_name.clone()),
-                            contract: Some(
-                                crate::core::contract::translate::preset_to_contract(
-                                    &app.current_contract_preset(cx),
-                                ),
-                            ),
+                            contract: Some(history_contract),
                         };
                         if let Ok(updated) = append_history(entry) {
                             app.settings_state.update(cx, |s, cx| {
@@ -4947,14 +4842,29 @@ impl CompressoApp {
                                 app.batch.sync_items(&app.media);
                                 // A single file can become a batch through Add more or a drop.
                                 // Its edits belong to that item, never to the new common config.
-                                if !was_empty && app.media.len() == 2
-                                    && !app.video_config.custom_metadata.is_empty()
-                                {
-                                    if let Some(first) = app.batch.items.get_mut(&app.media[0].id) {
-                                        first.video_config = app.video_config.clone();
-                                        first.is_config_dirty = true;
+                                if !was_empty && app.media.len() == 2 {
+                                    let original = &app.media[0];
+                                    if let Some(first) = app.batch.items.get_mut(&original.id) {
+                                        match original.kind {
+                                            MediaKind::Audio | MediaKind::Video => {
+                                                let cfg = &mut app.video_config;
+                                                if !cfg.custom_metadata.is_empty() || cfg.enable_custom_thumbnail
+                                                    || cfg.enable_watermark || cfg.enable_subtitles
+                                                {
+                                                    first.video_config = cfg.clone();
+                                                    first.is_config_dirty = true;
+                                                }
+                                                cfg.clear_file_edits();
+                                            }
+                                            MediaKind::Image if app.image_config.enable_watermark => {
+                                                first.image_config = app.image_config.clone();
+                                                first.is_config_dirty = true;
+                                                app.image_config.enable_watermark = false;
+                                                app.image_config.watermark = None;
+                                            }
+                                            _ => {}
+                                        }
                                     }
-                                    app.video_config.custom_metadata = Default::default();
                                 }
                             }
                         } else {
@@ -5119,6 +5029,9 @@ impl CompressoApp {
         let Some(contract) = entry.contract.clone() else {
             return;
         };
+        if self.is_loading_media || self.image_preview_loading || self.is_saving_output || self.batch.is_saving_all {
+            return;
+        }
         if self.is_compressing {
             crate::ui::toast::warning(
                 cx,
@@ -5129,11 +5042,7 @@ impl CompressoApp {
             );
             return;
         }
-        if self
-            .compression_output
-            .as_ref()
-            .is_some_and(|o| o.saved_path.is_none())
-        {
+        if self.has_unsaved_outputs() {
             crate::ui::toast::warning(
                 cx,
                 t_or(
@@ -5219,6 +5128,9 @@ impl CompressoApp {
             self.image_preset_snapshot = Some(self.image_cfg_snapshot());
             self.image_config
                 .apply_preset_settings(&converted.settings, dims, &first.extension);
+            self.image_config.watermark = crate::core::contract::one_shot::file_edits(contract)
+                .watermark.map(Into::into);
+            self.image_config.enable_watermark = self.image_config.watermark.is_some();
             self.image_preset_applied_id = converted.id.clone();
             self.image_config.preset_name = converted.name.clone();
         } else if matches!(first.kind, MediaKind::Document) {
@@ -5242,8 +5154,12 @@ impl CompressoApp {
             // Internal apply (no snapshot): the import-time snapshot
             // stays, so the reopened config reads as diverged/dirty.
             self.apply_preset_settings(&converted.settings, &converted.name);
+            self.video_config.restore_file_edits(contract);
             self.preset_applied_id = converted.id.clone();
             self.video_config.preset_name = converted.name.clone();
+        }
+        if let Some(target) = watermark_ui::WatermarkTarget::from_media_kind(first.kind) {
+            self.load_watermark_preview(target, cx);
         }
         crate::ui::toast::success(
             cx,

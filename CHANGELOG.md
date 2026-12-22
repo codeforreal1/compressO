@@ -22,12 +22,19 @@
 - Compare compressed images with the original, add image watermarks and scrub through video using the timeline or a typed time. Press `M` to mute preview audio without changing the export.
 - See the estimated output size during video and audio compression when using **Target Size**.
 - History shows the number and combined size of clips or exported pages. Older clips from the same job now appear together in one entry.
-- Reopen eligible history entries with their saved compression settings. The original input file must still be available.
+- Reopen a file from History with its saved settings, including individual files from a batch. New entries remember metadata edits, custom video thumbnails, subtitles and watermarks. Keep the original file and any linked assets available.
+- Turn off **Strip Metadata** to keep existing audio and video tags. Edit or remove individual fields, including creation time in UTC. Reverting a preset clears those edits.
+- Export a single file’s settings as JSON for the CLI or MCP, including video watermark timing and movement bounds. Saved presets and shared batch exports leave out per-file edits and asset paths.
+- Follow overall batch progress and see how many files were cancelled. After a single file gets smaller, click the savings summary to reveal the output. The preview header and file actions follow the selected output.
+- View more file details at once in the larger Media Info dialog. It adapts to smaller windows.
 - Read and update supported settings through the CLI and MCP. Background jobs from the Drop Zone, watched folders and CLI share the compression queue.
 - Choose a UI scale in Settings → General or leave it on Automatic to follow the platform default.
 
 #### Reliability and localization
 
+- History waits for you to save or discard unsaved results before opening another file. This includes batches and partially saved clips or PDF pages.
+- **Move original files to Trash** works across different output names, formats and folders. CompressO waits until all outputs are saved. Merged files keep their originals.
+- Cancelling a large image conversion to SVG stops tracing and removes temporary output without retrying the conversion.
 - When CompressO stays running in the background, reopen the main window to return to your active job or unsaved results.
 - Cache cleanup now protects open media, active jobs and unsaved outputs, including pages waiting for a save retry.
 - Local logs now record crashes and unexpected exits. CompressO rotates logs at 5 MiB and keeps up to four archives.

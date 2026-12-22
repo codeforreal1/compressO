@@ -697,6 +697,8 @@ fn validate_watermark(
             "dynamicSpeed",
             "dynamicSeed",
             "dynamicStartFromCenter",
+            "dynamicBounds",
+            "timeRanges",
         ]
     } else {
         &["imagePath", "x", "y", "width", "opacity", "saturation"]
@@ -822,7 +824,7 @@ fn validate_watermark(
         }
     }
 
-    json!({
+    let mut normalized = json!({
         "imagePath": image_path,
         "x": x,
         "y": y,
@@ -835,7 +837,43 @@ fn validate_watermark(
         "dynamicSpeed": dynamic_speed,
         "dynamicSeed": dynamic_seed,
         "dynamicStartFromCenter": dynamic_start_from_center,
-    })
+    });
+    if let Some(value) = obj.get("dynamicBounds") {
+        let field = format!("{path}/dynamicBounds");
+        if let Some(bounds) = value.as_object() {
+            reject_unknown_keys(bounds, &["x", "y", "width", "height"], &field, errors);
+        }
+        let valid = matches!(
+            (value["x"].as_f64(), value["y"].as_f64(), value["width"].as_f64(), value["height"].as_f64()),
+            (Some(x), Some(y), Some(w), Some(h)) if x >= 0. && y >= 0. && w > 0. && h > 0.
+                && x + w <= 1. + f64::EPSILON && y + h <= 1. + f64::EPSILON
+        );
+        if valid {
+            normalized["dynamicBounds"] = value.clone();
+        } else {
+            add_error(errors, field, "invalidValue", "Expected a positive rectangle inside the frame.", None);
+        }
+    }
+    if let Some(value) = obj.get("timeRanges") {
+        let field = format!("{path}/timeRanges");
+        if let Some(ranges) = value.as_array().filter(|r| !r.is_empty()) {
+            for (i, range) in ranges.iter().enumerate() {
+                let key = format!("{field}/{i}");
+                if let Some(row) = range.as_object() {
+                    reject_unknown_keys(row, &["start", "end"], &key, errors);
+                }
+                if !matches!((range["start"].as_f64(), range["end"].as_f64()),
+                    (Some(start), Some(end)) if start >= 0. && end > start)
+                {
+                    add_error(errors, key, "invalidValue", "Expected 0 <= start < end in seconds.", None);
+                }
+            }
+            normalized["timeRanges"] = value.clone();
+        } else {
+            add_error(errors, field, "invalidValue", "Expected a non-empty array of watermark ranges.", None);
+        }
+    }
+    normalized
 }
 
 fn validate_subtitles(

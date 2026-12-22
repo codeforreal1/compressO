@@ -959,6 +959,7 @@ impl CompressoApp {
             return;
         };
         let cfg = self.image_config.clone();
+        let history_contract = self.current_media_contract(&self.settings_state.read(cx).presets_store);
         let domain = super::load_domain_settings();
         let cancel = Arc::new(AtomicBool::new(false));
         let progress_bits = Arc::new(AtomicU32::new(0.0f32.to_bits()));
@@ -1201,11 +1202,7 @@ impl CompressoApp {
                             output_size: Some(out.output_size_bytes),
                             output_count: out.output_count(),
                             preset_name: Some(cfg_bg.preset_name.clone()),
-                            contract: Some(
-                                crate::core::contract::translate::preset_to_contract(
-                                    &app.current_contract_preset(cx),
-                                ),
-                            ),
+                            contract: Some(history_contract),
                         };
                         if let Ok(updated) = crate::core::history::append_history(entry) {
                             app.settings_state.update(cx, |s, cx| {

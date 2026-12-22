@@ -2,6 +2,7 @@
 //! validation/normalization, RFC 7386 merge-patch, contract↔preset translation, preset CRUD
 //! over `presets.json`, and `CliSettings` snapshot synthesis.
 
+pub(crate) mod one_shot;
 pub mod patch;
 pub mod spec;
 pub mod translate;

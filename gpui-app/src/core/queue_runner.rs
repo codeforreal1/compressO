@@ -15,14 +15,14 @@ use serde_json::{json, Value};
 use crate::core::host::{AppHandle, EventListenerGuard};
 use tokio::sync::Mutex as AsyncMutex;
 
-use crate::core::contract::{spec, translate};
+use crate::core::contract::{one_shot::file_edits, spec, translate};
 use crate::core::domain::{
     AudioChannelConfig, AudioConfig, BatchMediaCompressionProgress, CustomEvents,
     DocumentCompressionConfig, DocumentMetadataConfig, DocumentPageOutput,
     ImageCompressionConfig, ImageTargetSize,
-    MediaCompressionProgress, MediaCompressionResult, MediaItemConfig, MediaMetadataConfig,
-    MediaTransformHistory, MonoSource, SubtitleConfig, SubtitlesConfig, SvgConfig, TargetSize,
-    VideoClipsConfig, VideoCompressionConfig, VideoTrimSegment, VideoWatermarkConfig,
+    MediaCompressionProgress, MediaCompressionResult, MediaItemConfig,
+    MediaTransformHistory, MonoSource, SvgConfig, TargetSize,
+    VideoClipsConfig, VideoCompressionConfig, VideoTrimSegment,
 };
 use crate::core::ffmpeg::FFMPEG;
 use crate::core::ffprobe::FFPROBE;
@@ -671,138 +671,6 @@ fn parse_audio_config_fields(
     )
 }
 
-fn parse_contract_watermark(
-    wm: &serde_json::Map<String, Value>,
-    allow_dynamic: bool,
-) -> Option<VideoWatermarkConfig> {
-    let path = wm
-        .get("imagePath")
-        .and_then(|v| v.as_str())
-        .filter(|s| !s.is_empty())?;
-    Some(VideoWatermarkConfig {
-        image_path: path.to_string(),
-        x: wm.get("x").and_then(|v| v.as_f64()).unwrap_or(0.05),
-        y: wm.get("y").and_then(|v| v.as_f64()).unwrap_or(0.05),
-        width: wm.get("width").and_then(|v| v.as_f64()).unwrap_or(0.2),
-        opacity: wm.get("opacity").and_then(|v| v.as_f64()).unwrap_or(100.0),
-        saturation: wm
-            .get("saturation")
-            .and_then(|v| v.as_f64())
-            .unwrap_or(100.0),
-        is_dynamic: allow_dynamic
-            && wm
-                .get("isDynamic")
-                .and_then(|v| v.as_bool())
-                .unwrap_or(false),
-        dynamic_mode: if allow_dynamic {
-            wm.get("dynamicMode")
-                .and_then(|v| v.as_str())
-                .map(str::to_string)
-        } else {
-            None
-        },
-        dynamic_interval: if allow_dynamic {
-            wm.get("dynamicInterval").and_then(|v| v.as_f64())
-        } else {
-            None
-        },
-        dynamic_speed: if allow_dynamic {
-            wm.get("dynamicSpeed").and_then(|v| v.as_f64())
-        } else {
-            None
-        },
-        dynamic_seed: if allow_dynamic {
-            wm.get("dynamicSeed").and_then(|v| v.as_f64())
-        } else {
-            None
-        },
-        dynamic_start_from_center: if allow_dynamic {
-            wm.get("dynamicStartFromCenter")
-                .and_then(|v| v.as_bool())
-                .unwrap_or(true)
-        } else {
-            true
-        },
-        time_ranges: None,
-        dynamic_bounds: None,
-    })
-}
-
-fn parse_one_shot_metadata_and_assets(
-    contract: &Value,
-    strip_metadata: &mut bool,
-    metadata_config: &mut Option<MediaMetadataConfig>,
-    custom_thumbnail_path: &mut Option<String>,
-    should_enable_custom_thumbnail: &mut Option<bool>,
-    subtitles_config: &mut Option<SubtitlesConfig>,
-    watermark: &mut Option<VideoWatermarkConfig>,
-) {
-    let settings = &contract["settings"];
-    if settings["metadata"]["mode"].as_str() == Some("keep") {
-        *strip_metadata = false;
-        if let Some(set) = settings["metadata"]["set"].as_object() {
-            let mut edits = MediaMetadataConfig::default();
-            for &key in super::contract::spec::METADATA_TAG_KEYS {
-                edits.set(key, set.get(key).and_then(|v| v.as_str()).map(str::to_owned));
-            }
-            *metadata_config = Some(edits);
-        }
-    }
-
-    if contract["mediaType"].as_str() == Some("video") {
-        if let Some(thumb) = settings["video"]["thumbnail"]
-            .as_str()
-            .filter(|s| !s.is_empty())
-        {
-            *should_enable_custom_thumbnail = Some(true);
-            *custom_thumbnail_path = Some(thumb.to_string());
-        }
-        if let Some(wm) = settings["video"]["watermark"].as_object() {
-            if let Some(parsed) = parse_contract_watermark(wm, true) {
-                *watermark = Some(parsed);
-            }
-        }
-        if let Some(subs) = settings["subtitles"].as_object() {
-            let preserve_existing = subs.get("preserveExisting").and_then(|v| v.as_bool());
-            let tracks: Vec<SubtitleConfig> = subs
-                .get("tracks")
-                .and_then(|v| v.as_array())
-                .map(|arr| {
-                    arr.iter()
-                        .filter_map(|track| {
-                            let path = track.get("path")?.as_str()?.to_string();
-                            let file_name = Path::new(&path)
-                                .file_name()
-                                .and_then(|n| n.to_str())
-                                .map(str::to_string);
-                            Some(SubtitleConfig {
-                                subtitle_path: Some(path),
-                                language: track
-                                    .get("language")
-                                    .and_then(|v| v.as_str())
-                                    .unwrap_or("und")
-                                    .to_string(),
-                                title: track
-                                    .get("title")
-                                    .and_then(|v| v.as_str())
-                                    .map(str::to_string),
-                                file_name,
-                            })
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
-            if !tracks.is_empty() || preserve_existing == Some(true) {
-                *subtitles_config = Some(SubtitlesConfig {
-                    should_enable_subtitles: Some(!tracks.is_empty()),
-                    preserve_existing_subtitles: preserve_existing,
-                    subtitles: tracks,
-                });
-            }
-        }
-    }
-}
-
 async fn prepare_queue_item(
     app_handle: &AppHandle,
     item: &DropQueueItem,
@@ -963,22 +831,9 @@ async fn prepare_audio_item(
         Some(&output_ext),
         item.cli_job.as_ref().and_then(|j| j.selected_audio_tracks.clone()),
     );
-    let mut metadata_config = None;
-    let mut unused_thumb = None;
-    let mut unused_thumb_flag = None;
-    let mut unused_subs = None;
-    let mut unused_watermark = None;
-    if let Some(c) = &contract {
-        parse_one_shot_metadata_and_assets(
-            c,
-            &mut strip_metadata,
-            &mut metadata_config,
-            &mut unused_thumb,
-            &mut unused_thumb_flag,
-            &mut unused_subs,
-            &mut unused_watermark,
-        );
-    }
+    let edits = contract.as_ref().map(file_edits).unwrap_or_default();
+    strip_metadata &= !edits.keep_metadata;
+    let metadata_config = edits.metadata;
 
     let mut output_duration_ms = duration.unwrap_or(0.0) * 1000.0;
     if let Some(spd) = speed {
@@ -1245,25 +1100,13 @@ async fn prepare_video_item(
         item.cli_job.as_ref().and_then(|j| j.selected_audio_tracks.clone()),
     );
 
-    let mut metadata_config = None;
-    let mut custom_thumbnail_path = None;
-    let mut should_enable_custom_thumbnail = None;
-    let mut subtitles_config = None;
-    let mut watermark = None;
-    if let Some(c) = &contract {
-        parse_one_shot_metadata_and_assets(
-            c,
-            &mut strip_metadata,
-            &mut metadata_config,
-            &mut custom_thumbnail_path,
-            &mut should_enable_custom_thumbnail,
-            &mut subtitles_config,
-            &mut watermark,
-        );
-    }
-    if is_audio_output_ext(&convert_to_ext) {
-        watermark = None;
-    }
+    let edits = contract.as_ref().map(file_edits).unwrap_or_default();
+    strip_metadata &= !edits.keep_metadata;
+    let metadata_config = edits.metadata;
+    let custom_thumbnail_path = edits.thumbnail;
+    let should_enable_custom_thumbnail = custom_thumbnail_path.as_ref().map(|_| true);
+    let subtitles_config = edits.subtitles;
+    let watermark = edits.watermark.filter(|_| !is_audio_output_ext(&convert_to_ext));
 
     let mut output_duration_ms = duration.unwrap_or(0.0) * 1000.0;
     if let Some(spd) = speed {
@@ -1650,8 +1493,7 @@ async fn prepare_image_item(
     let watermark = if image_output != "svg" {
         contract
             .as_ref()
-            .and_then(|c| c["settings"]["image"]["watermark"].as_object())
-            .and_then(|wm| parse_contract_watermark(wm, false))
+            .and_then(|c| file_edits(c).watermark)
     } else {
         None
     };
@@ -2657,13 +2499,9 @@ mod tests {
             let validate = |c: &Value| validate_and_normalize_contract(c, ValidationMode::OneShot, false);
             let result = validate(&contract);
             assert!(result.ok, "{:?}", result.errors);
-            let mut strip = true;
-            let mut edits = None;
-            parse_one_shot_metadata_and_assets(
-                &result.contract.unwrap(), &mut strip, &mut edits, &mut None, &mut None, &mut None, &mut None,
-            );
-            assert!(!strip);
-            let edits = edits.unwrap();
+            let parsed = file_edits(&result.contract.unwrap());
+            assert!(parsed.keep_metadata);
+            let edits = parsed.metadata.unwrap();
             assert_eq!(edits.title.as_deref(), Some(""));
             assert_eq!(edits.artist, None);
             assert_eq!(edits.comment.as_deref(), Some("New"));
