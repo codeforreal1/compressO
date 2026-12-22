@@ -3,14 +3,14 @@
   <h1 align="center">CompressO</h1>
 </div>
 
+- `CompressO_{{version}}_aarch64.dmg` — Macs with Apple silicon
+- `CompressO_{{version}}_x64.dmg` — Macs with Intel processors
+- `CompressO_{{version}}_x64.exe` — Windows (x64)
 - `CompressO_{{version}}_amd64.deb` — Debian and Ubuntu (x86-64)
 - `CompressO_{{version}}_amd64.AppImage` — Portable Linux build (x86-64)
 - `CompressO_{{version}}_x86_64.rpm` — Fedora (x86-64)
 - `compresso-bin-{{archVersion}}-1-x86_64.pkg.tar.zst` — Arch Linux (x86-64)
 - `compresso-bin-{{version}}-aur.tar.gz` — Arch Linux build recipe and metadata
-- `CompressO_{{version}}_aarch64.dmg` — Macs with Apple silicon
-- `CompressO_{{version}}_x64.dmg` — Macs with Intel processors
-- `CompressO_{{version}}_x64.exe` — Windows (x64)
 
 ### Upgrade
 
