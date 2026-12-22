@@ -495,6 +495,13 @@ Source: `src/routes/(root)/ui/PreviewBatchMedia.tsx`, `MediaConfig.tsx`,
       existence checked on click); app window icon set from the
       embedded logo (WindowOptions.icon)
 
+## 5.0 release checklist
+
+- [~] WebStorage import and fresh tool extraction are implemented. Test upgrades from 4.x with the draft installers, including a CLI-first launch and an existing tool bundle. See the [parity audit](../docs/gpui-migration/PARITY_AUDIT.md) for remaining release checks.
+- [ ] Run **Release build** on `gpui-migration`. Stop on the first failed platform job and report the failure without retrying.
+- [ ] Verify clean installs and upgrades on both Mac architectures, Windows x64, Debian/Ubuntu, Fedora, Arch and AppImage. Check signed updater downloads, CLI discovery and document output.
+- [ ] Update `README.md` separately before publication. Replace the Tauri overview and development commands with GPUI instructions. Document first launch, Office preview limitations, Linux tray support, Fedora and Arch installation, and package updates.
+
 ## macOS release checks
 
 - The application, File, Edit, View, Window and Help menus use the saved

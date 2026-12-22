@@ -3,7 +3,7 @@
 # app's updater reads. Test the installers from the draft, then publish it (Releases -> Edit ->
 # Publish release): drafts are only visible to the repository's maintainers & never the latest
 # release, so the updater only offers the version once it is published. Run it from the Actions tab
-# (Release build -> Run workflow). Running it again for the same version replaces the draft.
+# (Release build -> Run workflow). Only a complete build replaces the previous draft.
 #
 # The updater files are signed with the key of the updater's public key (tauri.conf.json), kept as
 # repository secrets (Settings -> Secrets and variables -> Actions): TAURI_SIGNING_PRIVATE_KEY (the
@@ -13,15 +13,25 @@ name: Release build
 on:
   workflow_dispatch:
 
+# Keep uploads private to a staging draft until all jobs have succeeded.
+concurrency:
+  group: compresso-release
+  cancel-in-progress: false
+
 permissions:
   contents: write
 
+env:
+  STAGING_TAG: ci-draft-${{ github.run_id }}-${{ github.run_attempt }}
+
 jobs:
   draft:
-    name: Create the draft release
+    name: Prepare the staging draft
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.stage.outputs.tag }}
+      id: ${{ steps.stage.outputs.id }}
     steps:
       - uses: actions/checkout@v4
 
@@ -45,9 +55,8 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      # A published release of the version is never replaced (the version must be raised first); an
-      # earlier draft of it is
-      - name: Create the draft release
+      - id: stage
+        name: Validate release notes and create an unpublished staging draft
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
@@ -58,36 +67,20 @@ jobs:
             echo "::error::Version $VERSION is already released. Raise the version in package.json & src-tauri/tauri.conf.json (and add it to CHANGELOG.md) first."
             exit 1
           fi
-          for id in $(echo "$existing" | jq -r '.[].id'); do
-            gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"
-          done
-          # The release text: .github/release-template.md, with the version and its CHANGELOG.md
-          # section (as in latest.json, see scripts/generate-latest-json.mjs) filled in
-          body=$(node --input-type=module -e '
-            import { readFileSync } from "node:fs";
-            const lines = readFileSync("CHANGELOG.md", "utf8").split("\n");
-            const start = lines.findIndex((line) => line.trim().startsWith(`### ${process.env.VERSION}`));
-            const section = start < 0 ? [] : lines.slice(start + 1).filter((line, index, rest) => {
-              const nextHeading = rest.findIndex((entry) => entry.startsWith("###") && !entry.startsWith("####"));
-              return nextHeading < 0 || index < nextHeading;
-            });
-            const changelog = section.join("\n").trim() || "No changelog available";
-            process.stdout.write(readFileSync(".github/release-template.md", "utf8")
-              .replaceAll("{{version}}", process.env.VERSION)
-              .replaceAll("{{archVersion}}", process.env.VERSION.replaceAll("-", "_"))
-              .replaceAll("{{repository}}", process.env.GITHUB_REPOSITORY)
-              .replace("{{changelog}}", changelog));
-          ')
-          gh api -X POST "repos/$GITHUB_REPOSITORY/releases" \
-            -f tag_name="$VERSION" -f target_commitish="$GITHUB_SHA" -f name="$VERSION" \
-            -f body="$body" -F draft=true > /dev/null
+          node scripts/release-notes.mjs > "$RUNNER_TEMP/notes.md"
+          id=$(gh api -X POST "repos/$GITHUB_REPOSITORY/releases" \
+            -f tag_name="$STAGING_TAG" -f target_commitish="$GITHUB_SHA" \
+            -f name="$VERSION (building, run $GITHUB_RUN_ID)" \
+            -f body="$(cat "$RUNNER_TEMP/notes.md")" -F draft=true --jq .id)
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+          echo "tag=$STAGING_TAG" >> "$GITHUB_OUTPUT"
 
   build:
     name: Build (${{ matrix.name }})
     needs: draft
     runs-on: ${{ matrix.os }}
     strategy:
-      fail-fast: false
+      fail-fast: true
       matrix:
         include:
           - name: macOS, Apple Silicon
@@ -106,6 +99,7 @@ jobs:
             target: x86_64-unknown-linux-gnu
     env:
       VERSION: ${{ needs.draft.outputs.version }}
+      DRAFT_TAG: ${{ needs.draft.outputs.tag }}
       TARGET: ${{ matrix.target }}
     steps:
       - name: Check the signing key
@@ -187,6 +181,7 @@ jobs:
           node scripts/test-gpui-mac.mjs
           cd gpui-app
           cargo test --locked --bin CompressO
+          cargo test --locked --bin CompressO core::tool_bundle::release_bundle_round_trip -- --ignored --exact
           cargo test --locked --bin CompressO core::image_codecs::tests -- --ignored
 
       - name: Sign the macOS GPUI updater archive
@@ -293,7 +288,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$VERSION" release-files/* --clobber
+        run: gh release upload "$DRAFT_TAG" release-files/* --clobber
 
       # For latest.json, made once every platform is built
       - uses: actions/upload-artifact@v4
@@ -302,11 +297,12 @@ jobs:
           path: release-files/*.sig
 
   dependency-sources:
-    name: Publish combined dependency sources
+    name: Package combined dependency sources
     needs: [draft, build]
     runs-on: ubuntu-latest
     env:
       VERSION: ${{ needs.draft.outputs.version }}
+      DRAFT_TAG: ${{ needs.draft.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
 
@@ -329,18 +325,18 @@ jobs:
       - name: Upload dependency sources
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$VERSION" dependency-source-release/*.tar.gz --clobber
+        run: gh release upload "$DRAFT_TAG" dependency-source-release/*.tar.gz --clobber
 
   latest-json:
-    name: Create latest.json
+    name: Verify updater assets and finalize draft
     needs: [draft, build, dependency-sources]
     runs-on: ubuntu-latest
     env:
       VERSION: ${{ needs.draft.outputs.version }}
+      DRAFT_TAG: ${{ needs.draft.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
 
-      # Runs the TypeScript script directly
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -374,11 +370,29 @@ jobs:
         run: |
           node scripts/generate-latest-json.mjs
           # Every platform needs its signature, or the updater refuses the update
-          jq -e '[.platforms[].signature] | all(. != null)' latest.json > /dev/null
+          jq -e '[.platforms[].signature] | length == 8 and all(type == "string" and length > 0)' latest.json > /dev/null
           cat latest.json
 
       # Uploaded last, once every installer & signature is in the release
       - name: Upload latest.json
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$VERSION" latest.json --clobber
+        run: gh release upload "$DRAFT_TAG" latest.json --clobber
+
+      - name: Verify uploaded files and finalize the unpublished draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRAFT_ID: ${{ needs.draft.outputs.id }}
+        run: |
+          releases="repos/$GITHUB_REPOSITORY/releases"
+          gh api "$releases/$DRAFT_ID" > "$RUNNER_TEMP/staged.json"
+          node scripts/release-notes.mjs "$RUNNER_TEMP/staged.json" latest.json
+          # Recheck after the builds. A published version must never be replaced.
+          existing=$(gh api "$releases?per_page=100" --jq "[.[] | select(.tag_name == \"$VERSION\")]")
+          jq -e 'all(.draft == true)' <<< "$existing" > /dev/null
+          for id in $(jq -r '.[].id' <<< "$existing"); do
+            gh api -X DELETE "$releases/$id"
+          done
+          gh api -X PATCH "$releases/$DRAFT_ID" -f tag_name="$VERSION" -f name="$VERSION" \
+            -f target_commitish="$GITHUB_SHA" -F draft=true \
+            --jq 'select(.draft == true) | .html_url' | tee -a "$GITHUB_STEP_SUMMARY"

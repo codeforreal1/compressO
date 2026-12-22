@@ -1,0 +1,74 @@
+# CompressO 5.0 release parity review
+
+Reviewed commit `e851463f`. The comparison uses `src/` for UI behavior, `src-tauri/` for backend and CLI behavior, and `gpui-app/` for the replacement. The upgrade baseline is the published `4.3.0` tag. The Tauri code on this branch already contains changes since that release.
+
+**Recommendation — hold publication for three checks.** Existing users need their settings and presets, a safe way to close the window during compression, and protection against clearing files still in use. The wiring gaps below are visible in source. No loss of user data was reproduced. No installed user profile was modified.
+
+## 1. Preserve existing users’ settings and presets
+
+**Implementation update.** The [native migration](../../gpui-app/src/core/ui_migration.rs) now runs in [startup preparation](../../gpui-app/src/app/preparation.rs) before services start. It reads v1 presets and v2 contracts, fills missing files independently, backs up the CLI snapshot, and marks completion independently of tool extraction. The [Mac smoke test](../../scripts/test-gpui-mac.mjs) now seeds WebStorage directly. The findings below describe the original baseline. Packaged upgrades on all supported systems remain a release check.
+
+**Confirmed migration path.** Commit `a4821d2a` added the Tauri [startup hook](../../src/routes/__root.tsx#L58). It [extracts settings and presets](../../src/hooks/useCoreStateSync.ts#L173) from the WebView stores and [sends both to Rust](../../src-tauri/src/tauri_commands/core_state.rs#L25). Each JSON file is created only if absent. Existing files take precedence independently. That commit is absent from `refs/tags/4.3.0`. A direct upgrade to GPUI skips this React hook. Test both an already-migrated profile and a direct upgrade.
+
+In tag `4.3.0`, `src/stores/presetsStore.ts` writes v2 contracts to WebView localStorage and can also read legacy v1 presets. The settings store uses localStorage too. The CLI has a separate snapshot. The current Tauri branch includes [settings migration](../../src-tauri/src/core/settings.rs#L310) and [preset migration](../../src-tauri/src/core/presets.rs#L148).
+
+GPUI’s [WebView importer](../../gpui-app/src/core/ui_migration.rs#L17) reads five appearance and language keys. The native [settings](../../gpui-app/src/core/settings.rs#L210) and [preset](../../gpui-app/src/core/presets.rs#L263) loaders can return defaults when the new files are absent. The [CLI snapshot loader](../../gpui-app/src/sys/cli_settings.rs#L25) can read older CLI state. A [settings save](../../gpui-app/src/ui/settings_dialog/mod.rs#L429) can [rebuild that snapshot](../../gpui-app/src/sys/cli_settings.rs#L74) from the new settings and presets. This can leave the UI on defaults and replace the CLI copy. The original WebView data may still exist. The [macOS smoke test](../../scripts/test-gpui-mac.mjs#L65) supplies native JSON files in advance, bypassing this case.
+
+**Release test.** Use isolated copies of actual 4.3.0 profiles on each OS. Include a named preset, default IDs, a custom destination, a watched folder and a non-default preference. Upgrade once via GUI launch and once via CLI launch. Check the UI, CLI, MCP, Drop Zone and watch rule before and after changing only the theme and restarting. Preserve any newer native state. If import fails, retain the old snapshot and provide recovery before writing defaults.
+
+## 2. Preserve the job when the main window closes
+
+Tauri [registers and updates the session](../../src/routes/(root)/-session.ts#L67). GPUI starts batches from [video and audio](../../gpui-app/src/app/mod.rs#L3810), [image](../../gpui-app/src/app/image_screen.rs#L1074), [document](../../gpui-app/src/app/document_screen.rs#L912) and [batch](../../gpui-app/src/app/batch_screen.rs#L1231) screens. No callers of [start_main_session or update_main_session_state](../../gpui-app/src/core/session.rs#L477) were found in GPUI.
+
+With a background host, [close](../../gpui-app/src/app/mod.rs#L1061) can proceed without confirmation. [Completion](../../gpui-app/src/core/session.rs#L1185) returns early without a matching session. The [host window lookup](../../gpui-app/src/core/host.rs#L46) always reports a window present. [Reattachment](../../gpui-app/src/app/mod.rs#L794) reimports existing input paths and does not explicitly restore result paths, edits or progress. Encoding may continue while the user loses access to the result.
+
+**Release test.** Start a long job with manual saving, close to tray and reopen during encoding, then repeat after completion. Check pause, resume, cancel, edited settings, clips, split pages, failed items, save retry and exactly one history entry per intended record. Repeat with auto-save and with no tray host. If full recovery is deferred, require confirmation before allowing the window to discard active work.
+
+## 3. Keep the cache, CLI and queue in sync with the main window
+
+Tauri [publishes main-window state](../../src/routes/(root)/-compression-status.ts). GPUI’s [shared status](../../gpui-app/src/core/compression_status.rs#L33) begins idle. Its updates come from [session handling](../../gpui-app/src/core/session.rs#L320). No corresponding publication of open media and unsaved results from the GPUI screens was found.
+
+The [cache guard](../../gpui-app/src/sys/fs_ops.rs#L382) relies on those values and a separate queue check. [Clear cache](../../gpui-app/src/ui/settings_dialog/output.rs#L437) can then [delete cache contents recursively](../../gpui-app/src/core/paths.rs#L184). The [CLI](../../gpui-app/src/sys/cli_ops.rs#L296) and [queue runner](../../gpui-app/src/core/queue_runner.rs#L239) also consume this state. A stale idle value could permit cleanup, report incorrect status or start a queued job too soon.
+
+**Release test.** With disposable media, verify cache clearing is blocked while media is open, encoding, paused, queued or awaiting save. Verify the output can subsequently be saved. Check CLI status throughout and confirm queued work waits as intended. After all media is removed and the queue is idle, cleanup should succeed.
+
+## Other differences
+
+| Area | Code comparison | Suggested priority |
+| --- | --- | --- |
+| Localization | [Cache actions and toasts](../../gpui-app/src/ui/settings_dialog/output.rs#L422), [clipboard explanation](../../gpui-app/src/ui/settings_dialog/drop_zone.rs#L146) and [Metadata Tags](../../gpui-app/src/app/video_screen.rs#L6902) contain literal English. The [key checker](../../gpui-app/scripts/check-i18n.mjs) cannot detect all such text. | Fix before claiming full translation coverage. |
+| History | Tauri [tracks output counts and groups older clips](../../src-tauri/src/sys/history.rs#L54). The [GPUI record](../../gpui-app/src/sys/history.rs#L25) lacks output_count. | Verify old history and multi-output summaries during upgrade. |
+| Metadata | GPUI has a [tag editor](../../gpui-app/src/app/video_screen.rs#L6222). No equivalent of the [creation-time control](../../src/routes/(root)/ui/output-settings/video-settings/others/Metadata.tsx#L365) was found there. | Restore for supported containers. |
+| Target size | Tauri [sets an estimate at compression start](../../src/routes/(root)/ui/StartCompression.tsx#L269) and [displays it](../../src/routes/(root)/ui/PreviewSingleMedia.tsx#L680). GPUI [computes estimates](../../gpui-app/src/app/video_ui_config.rs#L1493). Equivalent estimated bytes in the preview remain unconfirmed. | Compare actual progress screens. |
+| Image preview | The [GPUI image screen](../../gpui-app/src/app/image_screen.rs#L10) documents the fullscreen toggle as omitted. | Review whether zoom satisfies the release scope. |
+| Diagnostics | [GPUI logging](../../gpui-app/src/sys/logging.rs#L54) is simpler than [Tauri logging](../../src-tauri/src/sys/logging.rs). Equivalent crash capture and log cleanup were not found there. | Check log growth and crash diagnostics before broad rollout. |
+
+## Features present in source and remaining acceptance checks
+
+Structural checks found no missing public field names in corresponding compression domain structs and the same 27 distinct Request variants referenced by both CLI servers. Matching field names and handlers alone cannot establish equivalent defaults, validation, serialization or output.
+
+| Area | GPUI evidence | Exercise in the packaged candidate |
+| --- | --- | --- |
+| Video and audio | [Playback and comparison](../../gpui-app/src/app/video_screen.rs#L797), [frame copy](../../gpui-app/src/app/video_screen.rs#L1555), [subtitle extraction](../../gpui-app/src/app/video_screen.rs#L7348), trim, transforms, waveform, clips and target size | Portrait and cover-art MP4, seek and audio sync, compare, trim and speed, GIF, clips, Windows console flashes and Linux playback on hardware |
+| Images | [Image screen](../../gpui-app/src/app/image_screen.rs) and [encoding](../../gpui-app/src/core/image.rs) | Alpha, HDR, metadata, rotation, target size and packaged codecs |
+| PDF and Office | [Document screen](../../gpui-app/src/app/document_screen.rs) and [Office rendering](../../gpui-app/src/core/office_preview.rs) | Reverse ranges, rotate, split, merge, image export and native output. Output selection must stay unchanged when toggling an option. |
+| Batch and saving | [Batch screen](../../gpui-app/src/app/batch_screen.rs) and [planning](../../gpui-app/src/core/planning.rs) | Mixed formats, per-item overrides, folder hierarchy, naming collisions, larger outputs, partial failure and retry |
+| Presets and automation | [Contract](../../gpui-app/src/core/contract/mod.rs), [server](../../gpui-app/src/sys/cli_server.rs) and [shared CLI/MCP](../../src-tauri/cli) | Apply one saved preset per media family via every entry point. Compare format, output count, names, destination and history. Keep page edits specific to the file. |
+| Desktop integration | [Tray](../../gpui-app/src/app/tray_window.rs), [watched folders](../../gpui-app/src/sys/watch_folders.rs) and [settings](../../gpui-app/src/ui/settings_dialog/mod.rs) | Fresh extraction, open-with, startup, scaling, shortcuts, tray close/reopen, watcher restart and avoiding output loops |
+| Distribution | [Release workflow](../../.github/workflows/release-build.yml) | Test clean install and upgrade on macOS and Windows, plus advertised Linux artifacts including AppImage, DEB, RPM and Arch. Check CLI discovery, tools, launch and updater behavior for each supported path. |
+
+Linux tray behavior depends on the desktop host. Linux tint is deliberately disabled and [clipboard watching is gated](../../gpui-app/src/ui/settings_dialog/drop_zone.rs#L140). Native playback replaces the WebKit-specific controls. Office rendering is approximate. Editing native Office files as if they were fixed PDF pages is outside this release scope.
+
+## Verification scope
+
+This is a source review with local automated checks. Packaged side-by-side interaction, actual upgrade profiles, updater delivery and OS-specific behavior remain unverified in this pass.
+
+- `cd gpui-app && cargo test --offline --locked --bin CompressO` — 221 passed, 0 failed, 9 ignored. Seven require matching image codecs, one requires the release tool archive and one exercises OS login registration.
+- `node gpui-app/scripts/check-i18n.mjs` — 619 detected GPUI keys present across locales.
+- `pnpm i18n:check` — coverage and placeholders passed in all 16 locales.
+
+## Follow-up verification for WebStorage migration
+
+The GPUI suite after the migration change passed 228 tests with 9 ignored. Ten migration tests cover SQLite with WAL, WebView2 LevelDB updates and deletions, both preset formats, missing and pre-existing native stores, retry and the CLI snapshot. The key check now reports 622 GPUI keys.
+
+The macOS debug build passed isolated foreground launch, relaunch with changed native settings, corrupted storage and recovery, and a CLI-first image compression using an imported preset. A temporary import of a copy of an existing macOS WebKit profile also succeeded. The LevelDB fixture ran on macOS. Native Windows and Linux upgrades and the packaged release smoke test are still pending.
