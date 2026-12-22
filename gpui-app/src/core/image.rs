@@ -298,6 +298,56 @@ fn interpolated_quality(
     (fits + step.clamp(1, span - 1)).clamp(fits + 1, too_large - 1)
 }
 
+// Source builds don't ship the VTracer CLI. Run the linked library in a
+// separate process so cancellation can terminate the entire trace, including
+// its allocations. Keep this private invocation separate from file-open args.
+const SVG_WORKER: &str = "COMPRESSO_INTERNAL_SVG_WORKER";
+
+fn svg_worker_command(input: &str, output: &str, config: &SvgConfig) -> Result<Command, String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let mut cmd = super::tools::command_for_path(&exe);
+    let job = serde_json::to_string(&(input, output, config)).map_err(|e| e.to_string())?;
+    cmd.env(SVG_WORKER, job)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped());
+    // The Rust test harness replaces main().
+    #[cfg(test)]
+    cmd.args([
+        "--exact",
+        "core::image::cancellation_tests::svg_worker_round_trip",
+    ]);
+    Ok(cmd)
+}
+
+pub(crate) fn run_svg_worker() -> Option<Result<(), String>> {
+    let job = std::env::var_os(SVG_WORKER)?;
+    Some(trace_svg(&job.to_string_lossy()))
+}
+
+fn trace_svg(job: &str) -> Result<(), String> {
+    let (input, output, config): (PathBuf, PathBuf, SvgConfig) =
+        serde_json::from_str(job).map_err(|e| e.to_string())?;
+    vtracer::convert_image_to_svg(&input, &output, trace_config(&config))
+}
+
+fn trace_config(config: &SvgConfig) -> vtracer::Config {
+    let preset = if config.is_bw.unwrap_or(false) {
+        vtracer::Preset::Bw
+    } else {
+        vtracer::Preset::Poster
+    };
+    vtracer::Config {
+        filter_speckle: config.filter_speckle.unwrap_or(4).min(16),
+        color_precision: config.color_precision.unwrap_or(6).clamp(1, 8),
+        layer_difference: config.layer_difference.unwrap_or(16).clamp(0, 255),
+        corner_threshold: config.corner_threshold.unwrap_or(60).clamp(0, 180),
+        length_threshold: config.length_threshold.unwrap_or(4.0).clamp(3.5, 10.0),
+        splice_threshold: config.splice_threshold.unwrap_or(45).clamp(0, 180),
+        ..vtracer::Config::from_preset(preset)
+    }
+}
+
 pub struct ImageCompressor {
     app: Option<AppHandle>,
     assets_dir: PathBuf,
@@ -779,7 +829,12 @@ impl ImageCompressor {
                             )
                             .await;
 
-                        // If above conversion fails, retry with png
+                        // Cancellation is terminal, even if it arrived just as tracing failed.
+                        super::compression_job::check()?;
+                        if matches!(&svg_result, Err(e) if e == "CANCELLED") {
+                            return Err("CANCELLED".into());
+                        }
+                        // Only retry actual conversion failures with a PNG intermediate.
                         if svg_result.is_err() && original_extension != "png" {
                             log::warn!("[image] Direct SVG conversion failed, converting to PNG and retrying");
 
@@ -2276,43 +2331,7 @@ impl ImageCompressor {
         Ok(())
     }
 
-    fn convert_raster_to_svg_sync(
-        input_path: &str,
-        output_path: &str,
-        svg_config: Option<SvgConfig>,
-    ) -> Result<(), String> {
-        // @ref: https://www.visioncortex.org/vtracer/
-        let config = svg_config.unwrap_or_default();
-
-        let preset = if config.is_bw.unwrap_or(false) {
-            vtracer::Preset::Bw
-        } else {
-            vtracer::Preset::Poster
-        };
-
-        vtracer::convert_image_to_svg(
-            &PathBuf::from(input_path),
-            &PathBuf::from(output_path),
-            vtracer::Config {
-                filter_speckle: config.filter_speckle.unwrap_or(4usize), // Filter Speckle: (0-128); higher is cleaner/smoother; @default=4
-                color_precision: config.color_precision.unwrap_or(6i32), //  Color Precision: (1-8); higher is more accurate color but can over-saturate; @default=6
-                layer_difference: config.layer_difference.unwrap_or(16i32), // Gradient Step: (0-128); higher is less layers; @default=16
-                corner_threshold: config.corner_threshold.unwrap_or(60i32), // Corner threshold: (0-180); higher is smoother; @default=60
-                length_threshold: config.length_threshold.unwrap_or(4.0f64), // Segment Length: (0-10); higher is more coarse; @default=4
-                splice_threshold: config.splice_threshold.unwrap_or(45i32), // Splice Threshold: (0-180); higher is less accurate; @default 45
-                ..vtracer::Config::from_preset(preset)
-            },
-        )
-        .map_err(|err| err.to_string())?;
-
-        Ok(())
-    }
-
-    /// Convert raster → SVG via the bundled vtracer sidecar so cancel can
-    /// kill it through media_process (the in-process library call cannot
-    /// be interrupted and blocked the executor for the whole trace).
-    /// Falls back to the in-process library on a blocking thread when the
-    /// sidecar is missing (stale tool bundle).
+    /// Both the packaged CLI and the development worker are tracked children.
     async fn convert_raster_to_svg_img(
         &self,
         input_path: &str,
@@ -2321,74 +2340,54 @@ impl ImageCompressor {
         image_id: &str,
         batch_id: &str,
     ) -> Result<(), String> {
-        if let Ok(mut cmd) = self.tool_command("vtracer") {
-            let config = svg_config.clone().unwrap_or_default();
-            // The vtracer CLI panics on out-of-range values; clamp to its
-            // accepted ranges (the library path accepted wider values).
+        super::compression_job::check()?;
+        let config = svg_config.unwrap_or_default();
+        let cmd = if let Ok(mut cmd) = self.tool_command("vtracer") {
+            let preset = if config.is_bw.unwrap_or(false) {
+                "bw"
+            } else {
+                "poster"
+            };
+            let config = trace_config(&config);
             cmd.args([
                 "-i",
                 input_path,
                 "-o",
                 output_path,
                 "--preset",
-                if config.is_bw.unwrap_or(false) {
-                    "bw"
-                } else {
-                    "poster"
-                },
+                preset,
                 "--filter_speckle",
-                &config.filter_speckle.unwrap_or(4).clamp(0, 16).to_string(),
+                &config.filter_speckle.to_string(),
                 "--color_precision",
-                &config.color_precision.unwrap_or(6).clamp(1, 8).to_string(),
+                &config.color_precision.to_string(),
                 "--gradient_step",
-                &config
-                    .layer_difference
-                    .unwrap_or(16)
-                    .clamp(0, 255)
-                    .to_string(),
+                &config.layer_difference.to_string(),
                 "--corner_threshold",
-                &config
-                    .corner_threshold
-                    .unwrap_or(60)
-                    .clamp(0, 180)
-                    .to_string(),
+                &config.corner_threshold.to_string(),
                 "--segment_length",
-                &config
-                    .length_threshold
-                    .unwrap_or(4.0)
-                    .clamp(3.5, 10.0)
-                    .to_string(),
+                &config.length_threshold.to_string(),
                 "--splice_threshold",
-                &config.splice_threshold.unwrap_or(45).clamp(0, 180).to_string(),
+                &config.splice_threshold.to_string(),
             ]);
-            let cancel_callback = Arc::new(|| {
-                log::info!("CANCELLED VTRACER");
-            });
-            let executor = self
-                .executor_builder()
-                .owner_window_opt(self.owner_window.as_deref())
-                .command(cmd)
-                .with_cancel_support(
-                    vec![image_id.to_string(), batch_id.to_string()],
-                    Some(cancel_callback),
-                )
-                .build()?;
-            let result = executor.spawn_and_wait().await?;
-            if !result.success() {
-                return Err(format!(
-                    "vtracer failed to convert image to SVG (exit {})",
-                    result.code()
-                ));
-            }
-            return Ok(());
+            cmd
+        } else {
+            svg_worker_command(input_path, output_path, &config)?
+        };
+        let result = self
+            .executor_builder()
+            .owner_window_opt(self.owner_window.as_deref())
+            .command(cmd)
+            .with_cancel_support(vec![image_id.to_owned(), batch_id.to_owned()], None)
+            .build()?
+            .spawn_and_wait()
+            .await?;
+        if !result.success() {
+            return Err(format!(
+                "vtracer failed to convert image to SVG (exit {})",
+                result.code()
+            ));
         }
-        let input = input_path.to_string();
-        let output = output_path.to_string();
-        tokio::task::spawn_blocking(move || {
-            Self::convert_raster_to_svg_sync(&input, &output, svg_config)
-        })
-        .await
-        .map_err(|e| e.to_string())?
+        Ok(())
     }
 
     pub fn convert_svg_to_raster_img(
@@ -2989,6 +2988,78 @@ mod watermark_encode_tests {
 mod cancellation_tests {
     use super::*;
     use crate::core::{batch, compression_job, host};
+
+    #[test]
+    fn svg_worker_round_trip() {
+        if let Some(result) = run_svg_worker() {
+            return result.unwrap();
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("test image.png");
+        let output = dir.path().join("test output.svg");
+        image::RgbImage::from_fn(64, 64, |x, _| {
+            image::Rgb([if x < 32 { 255 } else { 0 }, 0, 0])
+        })
+        .save(&input)
+        .unwrap();
+        let result = svg_worker_command(
+            input.to_str().unwrap(),
+            output.to_str().unwrap(),
+            &SvgConfig::default(),
+        )
+        .unwrap()
+        .output()
+        .unwrap();
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        assert!(fs::read_to_string(output).unwrap().contains("<path"));
+    }
+
+    #[tokio::test]
+    async fn cancel_active_svg_trace_and_clean_scratch() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("large.jpg");
+        image::RgbImage::from_fn(1536, 1024, |x, y| {
+            image::Rgb([(x * y) as u8, (x ^ y) as u8, (x + y) as u8])
+        })
+        .save(&input)
+        .unwrap();
+        let app = AppHandle::new();
+        let id = nanoid!();
+        let token = Arc::new(AtomicBool::new(false));
+        let _guard = batch::watch_batch(&app, &id, token.clone());
+        let task = compression_job::run(dir.path().into(), id.clone(), token, async {
+            let encoder = ImageCompressor::new(&app)?;
+            let output = encoder.assets_dir.join("partial.svg");
+            fs::write(&output, "<svg>").unwrap();
+            encoder
+                .convert_raster_to_svg_img(
+                    input.to_str().unwrap(),
+                    output.to_str().unwrap(),
+                    None,
+                    "svg-image",
+                    &id,
+                )
+                .await?;
+            Err::<ImageCompressionResult, _>("trace finished before cancellation".to_string())
+        });
+        tokio::pin!(task);
+        tokio::select! {
+            result = &mut task => panic!("trace ended early: {result:?}"),
+            _ = tokio::time::sleep(std::time::Duration::from_millis(100)) => {
+                host::trigger_cancel(std::slice::from_ref(&id));
+            }
+        }
+        let result = tokio::time::timeout(std::time::Duration::from_secs(2), task)
+            .await
+            .unwrap();
+        assert!(matches!(result, Err(ref e) if e == "CANCELLED"));
+        assert!(input.is_file());
+        assert_eq!(dir.path().read_dir().unwrap().count(), 1);
+    }
 
     #[tokio::test]
     async fn cancel_active_png_encoder_and_remove_its_output() {

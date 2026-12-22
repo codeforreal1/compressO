@@ -72,13 +72,13 @@ impl CompressoApp {
         window: &Window,
     ) -> AnyElement {
         let viewport = window.viewport_size();
-        let width = (f32::from(viewport.width) - 48.).clamp(0., 700.);
+        let width = (f32::from(viewport.width) - 48.).clamp(0., 1050.);
         // Office has just one row of stats. Reserve room for one wrapped
         // field at desktop width, and more lines on narrow windows.
         let office = self
             .active_single_media()
             .is_some_and(|m| crate::core::ooxml::is_ooxml_extension(&m.extension));
-        let preferred_height = if office && width >= 652. { 276. } else { 352. };
+        let preferred_height = if office && width >= 652. { 552. } else { 704. };
         let body_height = (f32::from(viewport.height) - 150.).clamp(0., preferred_height);
         // Separate scroll and animation identities keep stale offsets out of
         // newly selected tabs. Neither the header nor the surface moves.

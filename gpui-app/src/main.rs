@@ -23,6 +23,15 @@ mod ui;
 pub mod utils;
 
 fn main() {
+    // A tracing child must never initialize GPUI or forward a second launch.
+    if let Some(result) = core::image::run_svg_worker() {
+        if let Err(err) = result {
+            eprintln!("{err}");
+            std::process::exit(1);
+        }
+        return;
+    }
+
     #[cfg(feature = "gallery")]
     {
         if let Some(opts) = gallery::parse_args() {
