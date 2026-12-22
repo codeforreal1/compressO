@@ -149,7 +149,7 @@ fs.copyFileSync(
 )
 fs.chmodSync(cliExe, 0o755)
 for (const binary of [appExe, cliExe]) {
-  run('lipo', ['-verify_arch', arch === 'aarch64' ? 'arm64' : 'x86_64', binary])
+  run('lipo', [binary, '-verify_arch', arch === 'aarch64' ? 'arm64' : 'x86_64'])
 }
 
 // Copy app icon
