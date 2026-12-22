@@ -260,9 +260,12 @@
           "description": "圧縮後のメディアが元のファイルより大きい場合は保存しません。"
         },
         "replaceOriginal": {
-          "title": "元のファイルを置き換える",
-          "description": "圧縮したファイルが元のファイルと同じフォルダに同じ名前で保存される場合、元のファイルをゴミ箱に移動し、圧縮したファイルのみを残します。",
-          "description_windows": "圧縮したファイルが元のファイルと同じフォルダに同じ名前で保存される場合、元のファイルをごみ箱に移動し、圧縮したファイルのみを残します。"
+          "title": "元のファイルをゴミ箱に移動",
+          "description": "すべての出力を保存した後、名前、形式、フォルダが異なる場合も元のファイルをゴミ箱に移動します。結合時は元のファイルを保持します。",
+          "description_windows": "すべての出力を保存した後、名前、形式、フォルダが異なる場合も元のファイルをごみ箱に移動します。結合時は元のファイルを保持します。",
+          "confirm": "この設定はすべての出力先とファイル名に適用されるようになりました。有効にしますか？",
+          "trashed": "元のファイルはゴミ箱に移動されました。",
+          "failed": "元のファイルをゴミ箱に移動できませんでした。ファイルを確認してください。"
         },
         "prefix": {
           "title": "ファイル名の付け方",
@@ -984,14 +987,14 @@
     "confirmCancel": "キャンセルを確認",
     "cancelling": "キャンセル中…",
     "reconfigure": "再設定",
-    "reconfigureOriginalReplaced_other": "<setting>元のファイルを置き換える</setting>がオンのため元のファイルはゴミ箱に移動されました。そのため、再度圧縮することはできません。",
-    "reconfigureOriginalReplaced_windows_other": "<setting>元のファイルを置き換える</setting>がオンのため元のファイルはごみ箱に移動されました。そのため、再度圧縮することはできません。",
+    "reconfigureOriginalReplaced_other": "<setting>元のファイルをゴミ箱に移動</setting>がオンのため元のファイルはゴミ箱に移動されました。そのため、再度圧縮することはできません。",
+    "reconfigureOriginalReplaced_windows_other": "<setting>元のファイルをゴミ箱に移動</setting>がオンのため元のファイルはごみ箱に移動されました。そのため、再度圧縮することはできません。",
     "pauseFailed": "圧縮を一時停止できませんでした。",
     "resumeFailed": "圧縮を再開できませんでした。",
     "failed": "圧縮中に問題が発生しました。",
     "process": "処理",
-    "reconfigureOriginalReplaced_one": "The original was moved to the Trash because <setting>Replace original files</setting> is on, so it cannot be compressed again.",
-    "reconfigureOriginalReplaced_windows_one": "The original was moved to the Recycle Bin because <setting>Replace original files</setting> is on, so it cannot be compressed again.",
+    "reconfigureOriginalReplaced_one": "The original was moved to the Trash because <setting>元のファイルをゴミ箱に移動</setting> is on, so it cannot be compressed again.",
+    "reconfigureOriginalReplaced_windows_one": "The original was moved to the Recycle Bin because <setting>元のファイルをゴミ箱に移動</setting> is on, so it cannot be compressed again.",
     "cannotReconfigureReplaced": "元のファイルが置き換えられたため、設定を変更できません。",
     "retryingOnCpu": "CPU で再試行中（{{pass}} 回目）…",
     "retryingTargetSize": "目標サイズに調整中（{{pass}} 回目）…"

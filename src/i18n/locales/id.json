@@ -260,9 +260,12 @@
           "description": "Jangan simpan media yang dikompresi jika ukurannya lebih besar dari aslinya."
         },
         "replaceOriginal": {
-          "title": "Ganti file asli",
-          "description": "Jika file terkompresi disimpan dengan nama yang sama di folder yang sama dengan file aslinya, file asli dipindahkan ke Tempat Sampah dan hanya file terkompresi yang disimpan.",
-          "description_windows": "Jika file terkompresi disimpan dengan nama yang sama di folder yang sama dengan file aslinya, file asli dipindahkan ke Recycle Bin dan hanya file terkompresi yang disimpan."
+          "title": "Pindahkan file asli ke Sampah",
+          "description": "Setelah semua hasil disimpan, pindahkan file asli ke Sampah meski nama, format, atau folder berubah. Penggabungan file tetap menyimpan file asli.",
+          "description_windows": "Setelah semua hasil disimpan, pindahkan file asli ke Recycle Bin meski nama, format, atau folder berubah. Penggabungan file tetap menyimpan file asli.",
+          "confirm": "Setelan ini sekarang berlaku untuk semua folder dan nama file. Aktifkan?",
+          "trashed": "File asli dipindahkan ke Sampah.",
+          "failed": "File asli tidak dapat dipindahkan ke Sampah. Periksa file Anda."
         },
         "prefix": {
           "title": "Penamaan file",
@@ -984,14 +987,14 @@
     "confirmCancel": "Konfirmasi Pembatalan",
     "cancelling": "Membatalkan…",
     "reconfigure": "Konfigurasi Ulang",
-    "reconfigureOriginalReplaced_other": "File asli telah dipindahkan ke Tempat Sampah karena <setting>Ganti file asli</setting> aktif, sehingga tidak dapat dikompresi lagi.",
-    "reconfigureOriginalReplaced_windows_other": "File asli telah dipindahkan ke Recycle Bin karena <setting>Ganti file asli</setting> aktif, sehingga tidak dapat dikompresi lagi.",
+    "reconfigureOriginalReplaced_other": "File asli telah dipindahkan ke Tempat Sampah karena <setting>Pindahkan file asli ke Sampah</setting> aktif, sehingga tidak dapat dikompresi lagi.",
+    "reconfigureOriginalReplaced_windows_other": "File asli telah dipindahkan ke Recycle Bin karena <setting>Pindahkan file asli ke Sampah</setting> aktif, sehingga tidak dapat dikompresi lagi.",
     "pauseFailed": "Kompresi tidak dapat dijeda.",
     "resumeFailed": "Kompresi tidak dapat dilanjutkan.",
     "failed": "Terjadi kesalahan saat kompresi.",
     "process": "Proses",
-    "reconfigureOriginalReplaced_one": "The original was moved to the Trash because <setting>Replace original files</setting> is on, so it cannot be compressed again.",
-    "reconfigureOriginalReplaced_windows_one": "The original was moved to the Recycle Bin because <setting>Replace original files</setting> is on, so it cannot be compressed again.",
+    "reconfigureOriginalReplaced_one": "The original was moved to the Trash because <setting>Pindahkan file asli ke Sampah</setting> is on, so it cannot be compressed again.",
+    "reconfigureOriginalReplaced_windows_one": "The original was moved to the Recycle Bin because <setting>Pindahkan file asli ke Sampah</setting> is on, so it cannot be compressed again.",
     "cannotReconfigureReplaced": "File asli sudah diganti sehingga pengaturannya tidak dapat diubah lagi.",
     "retryingOnCpu": "Mencoba lagi dengan CPU (putaran {{pass}})…",
     "retryingTargetSize": "Menyesuaikan ukuran target (putaran {{pass}})…"

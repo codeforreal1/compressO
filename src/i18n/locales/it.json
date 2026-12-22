@@ -261,9 +261,12 @@
           "description": "Non salvare il contenuto compresso quando è più grande dell’originale."
         },
         "replaceOriginal": {
-          "title": "Sostituisci i file originali",
-          "description": "Quando un file compresso viene salvato con lo stesso nome nella stessa cartella dell’originale, l’originale viene spostato nel Cestino e viene conservato solo il file compresso.",
-          "description_windows": "Quando un file compresso viene salvato con lo stesso nome nella stessa cartella dell’originale, l’originale viene spostato nel Cestino e viene conservato solo il file compresso."
+          "title": "Sposta i file originali nel cestino",
+          "description": "Dopo aver salvato tutti i risultati, sposta l’originale nel cestino anche se cambiano nome, formato o cartella. In caso di unione gli originali vengono conservati.",
+          "description_windows": "Dopo aver salvato tutti i risultati, sposta l’originale nel cestino anche se cambiano nome, formato o cartella. In caso di unione gli originali vengono conservati.",
+          "confirm": "Questa impostazione ora vale per tutte le cartelle e tutti i nomi di file. Attivarla?",
+          "trashed": "L’originale è stato spostato nel cestino.",
+          "failed": "Impossibile spostare l’originale nel cestino. Controlla i file."
         },
         "prefix": {
           "title": "Nome file",
@@ -997,12 +1000,12 @@
     "confirmCancel": "Conferma annullamento",
     "cancelling": "Annullamento…",
     "reconfigure": "Riconfigura",
-    "reconfigureOriginalReplaced_one": "L’originale è stato spostato nel Cestino perché <setting>Sostituisci i file originali</setting> è attivo, quindi non può essere compresso di nuovo.",
-    "reconfigureOriginalReplaced_many": "{{count}} originali sono stati spostati nel Cestino perché <setting>Sostituisci i file originali</setting> è attivo, quindi non possono essere compressi di nuovo.",
-    "reconfigureOriginalReplaced_other": "{{count}} originali sono stati spostati nel Cestino perché <setting>Sostituisci i file originali</setting> è attivo, quindi non possono essere compressi di nuovo.",
-    "reconfigureOriginalReplaced_windows_one": "L’originale è stato spostato nel Cestino perché <setting>Sostituisci i file originali</setting> è attivo, quindi non può essere compresso di nuovo.",
-    "reconfigureOriginalReplaced_windows_many": "{{count}} originali sono stati spostati nel Cestino perché <setting>Sostituisci i file originali</setting> è attivo, quindi non possono essere compressi di nuovo.",
-    "reconfigureOriginalReplaced_windows_other": "{{count}} originali sono stati spostati nel Cestino perché <setting>Sostituisci i file originali</setting> è attivo, quindi non possono essere compressi di nuovo.",
+    "reconfigureOriginalReplaced_one": "L’originale è stato spostato nel Cestino perché <setting>Sposta i file originali nel cestino</setting> è attivo, quindi non può essere compresso di nuovo.",
+    "reconfigureOriginalReplaced_many": "{{count}} originali sono stati spostati nel Cestino perché <setting>Sposta i file originali nel cestino</setting> è attivo, quindi non possono essere compressi di nuovo.",
+    "reconfigureOriginalReplaced_other": "{{count}} originali sono stati spostati nel Cestino perché <setting>Sposta i file originali nel cestino</setting> è attivo, quindi non possono essere compressi di nuovo.",
+    "reconfigureOriginalReplaced_windows_one": "L’originale è stato spostato nel Cestino perché <setting>Sposta i file originali nel cestino</setting> è attivo, quindi non può essere compresso di nuovo.",
+    "reconfigureOriginalReplaced_windows_many": "{{count}} originali sono stati spostati nel Cestino perché <setting>Sposta i file originali nel cestino</setting> è attivo, quindi non possono essere compressi di nuovo.",
+    "reconfigureOriginalReplaced_windows_other": "{{count}} originali sono stati spostati nel Cestino perché <setting>Sposta i file originali nel cestino</setting> è attivo, quindi non possono essere compressi di nuovo.",
     "pauseFailed": "Non è stato possibile mettere in pausa la compressione.",
     "resumeFailed": "Non è stato possibile riprendere la compressione.",
     "failed": "Si è verificato un errore durante la compressione.",

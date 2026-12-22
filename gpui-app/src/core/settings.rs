@@ -76,6 +76,8 @@ pub struct DomainSettings {
     pub preserve_folder_structure: bool,
     pub save_larger_outputs: bool,
     pub replace_original_files: bool,
+    // None identifies the old same-name, same-folder policy.
+    pub trash_consent: Option<bool>,
     pub allow_large_images: bool,
     pub copy_output_to_clipboard: bool,
     pub copy_batch_output_to_clipboard: bool,
@@ -108,6 +110,7 @@ impl Default for DomainSettings {
             preserve_folder_structure: true,
             save_larger_outputs: true,
             replace_original_files: false,
+            trash_consent: None,
             allow_large_images: false,
             copy_output_to_clipboard: false,
             copy_batch_output_to_clipboard: true,
@@ -218,10 +221,15 @@ fn load_domain_settings_from_path(path: &std::path::Path) -> DomainSettings {
     let Ok(text) = std::fs::read_to_string(path) else {
         return DomainSettings::default();
     };
-    if let Ok(env) = serde_json::from_str::<SettingsEnvelope>(&text) {
-        return env.settings;
+    let mut settings = serde_json::from_str::<SettingsEnvelope>(&text)
+        .map(|env| env.settings)
+        .or_else(|_| serde_json::from_str::<DomainSettings>(&text))
+        .unwrap_or_default();
+    if settings.replace_original_files && settings.trash_consent != Some(true) {
+        settings.replace_original_files = false;
+        settings.trash_consent = Some(false);
     }
-    serde_json::from_str::<DomainSettings>(&text).unwrap_or_default()
+    settings
 }
 
 /// Host-aware settings getter matching `src-tauri/src/core/settings.rs`.
@@ -402,7 +410,10 @@ pub fn patch_from_json(
             }
             "preserveFolderStructure" => draft.preserve_folder_structure = require_bool(key, value)?,
             "saveLargerOutputs" => draft.save_larger_outputs = require_bool(key, value)?,
-            "replaceOriginalFiles" => draft.replace_original_files = require_bool(key, value)?,
+            "replaceOriginalFiles" => {
+                draft.replace_original_files = require_bool(key, value)?;
+                draft.trash_consent = Some(true);
+            }
             "copyOutputToClipboard" => draft.copy_output_to_clipboard = require_bool(key, value)?,
             "copyBatchOutputToClipboard" => draft.copy_batch_output_to_clipboard = require_bool(key, value)?,
             "showMenuBarIcon" => draft.show_menu_bar_icon = require_bool(key, value)?,
@@ -518,6 +529,22 @@ pub fn save_ui_preferences(prefs: &UiPreferences) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn old_trash_opt_in_requires_new_consent() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        for text in [r#"{"replaceOriginalFiles":true}"#, r#"{"schemaVersion":1,"settings":{"replaceOriginalFiles":true}}"#] {
+            std::fs::write(&path, text).unwrap();
+            let mut settings = load_domain_settings_from_path(&path);
+            assert!(!settings.replace_original_files);
+            assert_eq!(settings.trash_consent, Some(false));
+            settings.trash_consent = Some(true);
+            settings.replace_original_files = true;
+            std::fs::write(&path, serde_json::to_vec(&settings).unwrap()).unwrap();
+            assert!(load_domain_settings_from_path(&path).replace_original_files);
+        }
+    }
 
     #[test]
     fn domain_settings_roundtrip() {

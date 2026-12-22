@@ -1802,7 +1802,7 @@ impl CompressoApp {
     /// (reconfiguring would recompress the output — Tauri disables it).
     pub fn output_replaced_original(&self) -> bool {
         match (&self.compression_output, self.active_single_media()) {
-            (Some(out), Some(media)) => out
+            (Some(out), Some(media)) => out.original_trashed || out
                 .saved_path
                 .as_ref()
                 .map(|p| p == &media.path)
@@ -3864,6 +3864,7 @@ impl CompressoApp {
                                             target_size_not_reached: missed_ts,
                                             output_options,
                                             target_size_bytes: target_bytes,
+                                            original_trashed: false,
                                             preview_option: None,
                                         })
                                     }
@@ -3936,8 +3937,7 @@ impl CompressoApp {
                                     .save_folder
                                     .as_deref()
                                     .map(PathBuf::from)
-                                    .filter(|p| p.is_dir())
-                                    .or_else(|| media.path.parent().map(PathBuf::from)),
+                                    .filter(|p| p.is_dir()),
                                 _ => media.path.parent().map(PathBuf::from),
                             };
                             if let Some(dir) = target_dir {
@@ -3965,17 +3965,11 @@ impl CompressoApp {
                                         }
                                     }
                                     if out.clips.iter().all(|c| c.saved_path.is_some()) {
-                                        if eff.replace_original && media.path.exists() {
-                                            let _ = trash::delete(&media.path);
-                                        }
+                                        out.finish_group(media.trash_source(eff.replace_original));
                                         out.saved_path = first_saved;
                                     }
                                 } else {
-                                    let replace_orig = if eff.replace_original {
-                                        Some(media.path.as_path())
-                                    } else {
-                                        None
-                                    };
+                                    let replace_orig = media.trash_source(eff.replace_original);
                                     let dest = if replace_orig.is_some()
                                         && dir == media.path.parent().unwrap_or_else(|| std::path::Path::new(""))
                                         && media.path.file_stem().and_then(|s| s.to_str()) == Some(stem.as_str())
@@ -3985,13 +3979,12 @@ impl CompressoApp {
                                     } else {
                                         available_output_path(&dir, &stem, &out.extension)
                                     };
-                                    if crate::core::video_compress::move_output_file_with_replace(
+                                    if let Ok(trashed) = crate::core::video_compress::move_output_file_with_replace(
                                         &out.temp_path,
                                         &dest,
                                         replace_orig,
-                                    )
-                                    .is_ok()
-                                    {
+                                    ) {
+                                        out.original_trashed = trashed;
                                         out.saved_path = Some(dest);
                                     }
                                 }
@@ -4354,11 +4347,7 @@ impl CompressoApp {
         } else {
             format!("{stem}.{}", out.extension)
         };
-        let orig_path_for_replace = if eff.replace_original && !merged {
-            Some(media.path.clone())
-        } else {
-            None
-        };
+        let allow_trash = eff.replace_original && !merged;
         if !out.page_outputs.is_empty() {
             let template = eff.file_name_template.clone();
             let preset_for_pages = preset_name.clone();
@@ -4398,6 +4387,7 @@ impl CompressoApp {
                                 if all_saved {
                                     if let Some(ref f) = first_saved {
                                         cur.saved_path = Some(f.clone());
+                                        cur.finish_group(media.trash_source(allow_trash));
                                     }
                                 }
                             }
@@ -4474,6 +4464,7 @@ impl CompressoApp {
                                     }
                                     cur.temp_path = dest.clone();
                                     cur.saved_path = Some(dest.clone());
+                                    cur.finish_group(media.trash_source(allow_trash));
                                     ok = true;
                                 } else {
                                     crate::ui::toast::error(
@@ -4565,11 +4556,7 @@ impl CompressoApp {
                             all_saved = cur.clips.iter().all(|c| c.saved_path.is_some());
                             total_out_size = Some(cur.output_size_bytes);
                             if all_saved {
-                                if let Some(ref orig) = orig_path_for_replace {
-                                    if orig.exists() {
-                                        let _ = trash::delete(orig);
-                                    }
-                                }
+                                cur.finish_group(media.trash_source(allow_trash));
                                 if let Some(f) = first_saved.clone() {
                                     cur.saved_path = Some(f);
                                 }
@@ -4625,10 +4612,9 @@ impl CompressoApp {
                 Ok(Ok(Some(dest))) => Some(dest),
                 _ => None,
             };
+            let orig_path_for_replace = media.trash_source(allow_trash);
             let chosen = chosen.map(|dest| {
-                if media.kind == MediaKind::Document
-                    && orig_path_for_replace.as_ref() != Some(&dest)
-                {
+                if orig_path_for_replace != Some(dest.as_path()) {
                     document_screen::available_document_destination(dest)
                 } else {
                     dest
@@ -4638,14 +4624,15 @@ impl CompressoApp {
                 crate::core::video_compress::move_output_file_with_replace(
                     &temp_path,
                     dest,
-                    orig_path_for_replace.as_deref(),
+                    orig_path_for_replace,
                 )
             });
             let _ = this.update(cx, |app, cx| {
                 app.is_saving_output = false;
                 match res {
-                    Some(Ok(())) => {
+                    Some(Ok(trashed)) => {
                         if let Some(ref mut cur) = app.compression_output {
+                            cur.original_trashed = trashed;
                             cur.saved_path = chosen.clone();
                         }
                         if let (Some(hid), Some(ref dest)) =
@@ -5526,6 +5513,31 @@ impl Focusable for CompressoApp {
 
 impl Render for CompressoApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if window.is_window_active() {
+            if crate::sys::fs_ops::take_trash_warning() {
+                crate::ui::toast::warning(cx, crate::i18n::t("settings.output.saving.replaceOriginal.failed"));
+            }
+            if self.settings_state.read(cx).confirm_trash && !window.has_active_prompt() {
+                self.settings_state.update(cx, |state, _| state.confirm_trash = false);
+                let reply = window.prompt(
+                    gpui_kit::PromptLevel::Warning,
+                    crate::i18n::t("settings.output.saving.replaceOriginal.confirm"),
+                    Some(crate::i18n::trash_description()),
+                    &[crate::i18n::t("nativeUi.no"), crate::i18n::t("common.yes")],
+                    cx,
+                );
+                cx.spawn(async move |this, cx| {
+                    let enable = matches!(reply.await, Ok(1));
+                    let _ = this.update(cx, |app, cx| {
+                        app.settings_state.update(cx, |state, cx| {
+                            state.replace_original = enable;
+                            state.persist_settings();
+                            cx.notify();
+                        });
+                    });
+                }).detach();
+            }
+        }
         // Seed the display-tied preview decode cap from the viewport
         // estimate (same chrome subtraction as the video screen's
         // pre-measurer fallback) so engines created by an import before
@@ -5610,6 +5622,15 @@ impl Render for CompressoApp {
                 || (!self.is_appending_media
                     && self.total_loading_media_count > 1
                     && self.media.len() == 1));
+        if self.output_replaced_original() {
+            self.image_compare = false;
+            if self.video_compare {
+                self.video_compare = false;
+                if let Some(src) = &self.source_player {
+                    src.pause();
+                }
+            }
+        }
         self.sync_header_output(cx);
         let main_content: AnyElement = if show_center_loading {
             div()

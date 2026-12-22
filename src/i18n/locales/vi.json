@@ -260,9 +260,12 @@
           "description": "Không lưu tệp đã nén nếu nó lớn hơn tệp gốc."
         },
         "replaceOriginal": {
-          "title": "Thay thế tệp gốc",
-          "description": "Khi tệp đã nén được lưu cùng tên trong cùng thư mục với tệp gốc, tệp gốc sẽ được chuyển vào Thùng rác và chỉ giữ lại tệp đã nén.",
-          "description_windows": "Khi tệp đã nén được lưu cùng tên trong cùng thư mục với tệp gốc, tệp gốc sẽ được chuyển vào Thùng rác và chỉ giữ lại tệp đã nén."
+          "title": "Chuyển tệp gốc vào thùng rác",
+          "description": "Sau khi lưu tất cả đầu ra, chuyển tệp gốc vào thùng rác dù tên, định dạng hoặc thư mục thay đổi. Khi hợp nhất, các tệp gốc được giữ lại.",
+          "description_windows": "Sau khi lưu tất cả đầu ra, chuyển tệp gốc vào thùng rác dù tên, định dạng hoặc thư mục thay đổi. Khi hợp nhất, các tệp gốc được giữ lại.",
+          "confirm": "Cài đặt này hiện áp dụng cho mọi thư mục và tên tệp. Bạn có muốn bật không?",
+          "trashed": "Tệp gốc đã được chuyển vào thùng rác.",
+          "failed": "Không thể chuyển tệp gốc vào thùng rác. Hãy kiểm tra các tệp."
         },
         "prefix": {
           "title": "Đặt tên tệp",
@@ -984,14 +987,14 @@
     "confirmCancel": "Xác nhận hủy",
     "cancelling": "Đang hủy…",
     "reconfigure": "Cấu hình lại",
-    "reconfigureOriginalReplaced_other": "Tệp gốc đã được chuyển vào Thùng rác vì <setting>Thay thế tệp gốc</setting> đang bật, nên không thể nén lại.",
-    "reconfigureOriginalReplaced_windows_other": "Tệp gốc đã được chuyển vào Thùng rác vì <setting>Thay thế tệp gốc</setting> đang bật, nên không thể nén lại.",
+    "reconfigureOriginalReplaced_other": "Tệp gốc đã được chuyển vào Thùng rác vì <setting>Chuyển tệp gốc vào thùng rác</setting> đang bật, nên không thể nén lại.",
+    "reconfigureOriginalReplaced_windows_other": "Tệp gốc đã được chuyển vào Thùng rác vì <setting>Chuyển tệp gốc vào thùng rác</setting> đang bật, nên không thể nén lại.",
     "pauseFailed": "Không thể tạm dừng quá trình nén.",
     "resumeFailed": "Không thể tiếp tục quá trình nén.",
     "failed": "Đã xảy ra lỗi trong quá trình nén.",
     "process": "Xử lý",
-    "reconfigureOriginalReplaced_one": "The original was moved to the Trash because <setting>Replace original files</setting> is on, so it cannot be compressed again.",
-    "reconfigureOriginalReplaced_windows_one": "The original was moved to the Recycle Bin because <setting>Replace original files</setting> is on, so it cannot be compressed again.",
+    "reconfigureOriginalReplaced_one": "The original was moved to the Trash because <setting>Chuyển tệp gốc vào thùng rác</setting> is on, so it cannot be compressed again.",
+    "reconfigureOriginalReplaced_windows_one": "The original was moved to the Recycle Bin because <setting>Chuyển tệp gốc vào thùng rác</setting> is on, so it cannot be compressed again.",
     "cannotReconfigureReplaced": "Các tệp gốc đã bị thay thế nên bạn không thể thay đổi cài đặt nữa.",
     "retryingOnCpu": "Đang thử lại bằng CPU (lượt {{pass}})…",
     "retryingTargetSize": "Đang điều chỉnh theo kích thước mục tiêu (lượt {{pass}})…"

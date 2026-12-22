@@ -1103,6 +1103,7 @@ impl CompressoApp {
                                             target_size_not_reached: false,
                                             output_options: Vec::new(),
                                             target_size_bytes: None,
+                                            original_trashed: false,
                                             preview_option: None,
                                         };
                                         g.completed
@@ -1127,6 +1128,7 @@ impl CompressoApp {
                                             target_size_not_reached: false,
                                             output_options: Vec::new(),
                                             target_size_bytes: None,
+                                            original_trashed: false,
                                             preview_option: None,
                                         };
                                         g.completed
@@ -1343,6 +1345,7 @@ impl CompressoApp {
                                         target_size_not_reached: missed_ts,
                                         output_options: Vec::new(),
                                         target_size_bytes: None,
+                                        original_trashed: false,
                                         preview_option: None,
                                     };
                                     let preset_id = if m.kind == MediaKind::Audio {
@@ -1537,6 +1540,7 @@ impl CompressoApp {
                                         target_size_not_reached: missed_ts,
                                         output_options: Vec::new(),
                                         target_size_bytes: None,
+                                        original_trashed: false,
                                         preview_option: None,
                                     };
                                     let preset_id = &app.batch.image_preset_id;
@@ -1687,7 +1691,9 @@ impl CompressoApp {
                             // doesn't ask; unfinished media has no output
                             // and is skipped. The Ok branch above never
                             // runs on cancel, so do it (and history) here.
-                            let domain = load_domain_settings();
+                            let mut domain = load_domain_settings();
+                            // A cancelled batch can keep its finished outputs, but must preserve its inputs.
+                            domain.replace_original_files = false;
                             let presets_store = app.settings_state.read(cx).presets_store.clone();
                             let now_ms = std::time::SystemTime::now()
                                 .duration_since(std::time::UNIX_EPOCH)
@@ -4204,8 +4210,7 @@ fn save_single_batch_output(
                 .save_folder
                 .as_deref()
                 .map(PathBuf::from)
-                .filter(|p| p.is_dir())
-                .or_else(|| media.path.parent().map(PathBuf::from)),
+                .filter(|p| p.is_dir()),
             _ => media.path.parent().map(PathBuf::from),
         }
     }) else {
@@ -4233,8 +4238,8 @@ fn save_single_batch_output(
             preset_name,
         );
         if failed == 0 && saved > 0 {
-            // Split PDFs and page exports always preserve the source document.
-            return (first, false);
+            out.finish_group(media.trash_source(eff.replace_original));
+            return (first, out.original_trashed);
         }
         return (None, false);
     }
@@ -4257,22 +4262,13 @@ fn save_single_batch_output(
             }
         }
         if out.clips.iter().all(|c| c.saved_path.is_some()) {
-            let mut replaced = false;
-            if eff.replace_original && media.path.exists() {
-                if trash::delete(&media.path).is_ok() {
-                    replaced = true;
-                }
-            }
-            (first_saved, replaced)
+            out.finish_group(media.trash_source(eff.replace_original));
+            (first_saved, out.original_trashed)
         } else {
             (None, false)
         }
     } else {
-        let replace_orig = if eff.replace_original {
-            Some(media.path.as_path())
-        } else {
-            None
-        };
+        let replace_orig = media.trash_source(eff.replace_original);
         let dest = if replace_orig.is_some()
             && target_dir == media.path.parent().unwrap_or_else(|| std::path::Path::new(""))
             && media.path.file_stem().and_then(|s| s.to_str()) == Some(stem.as_str())
@@ -4287,14 +4283,13 @@ fn save_single_batch_output(
         } else {
             available_output_path(&target_dir, &stem, &out.extension)
         };
-        if crate::core::video_compress::move_output_file_with_replace(
+        if let Ok(trashed) = crate::core::video_compress::move_output_file_with_replace(
             &out.temp_path,
             &dest,
             replace_orig,
-        )
-        .is_ok()
-        {
-            (Some(dest), eff.replace_original)
+        ) {
+            out.original_trashed = trashed;
+            (Some(dest), trashed)
         } else {
             (None, false)
         }

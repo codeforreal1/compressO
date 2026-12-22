@@ -260,9 +260,12 @@
           "description": "壓縮後的媒體比原始檔案大時不儲存。"
         },
         "replaceOriginal": {
-          "title": "取代原始檔案",
-          "description": "當壓縮後的檔案以相同名稱儲存在原始檔案所在的資料夾中時，原始檔案將移至垃圾桶，僅保留壓縮後的檔案。",
-          "description_windows": "當壓縮後的檔案以相同名稱儲存在原始檔案所在的資料夾中時，原始檔案將移至資源回收筒，僅保留壓縮後的檔案。"
+          "title": "將原始檔案移至垃圾桶",
+          "description": "儲存所有輸出後，即使名稱、格式或資料夾變更，也會將原始檔案移至垃圾桶。合併檔案時會保留原始檔案。",
+          "description_windows": "儲存所有輸出後，即使名稱、格式或資料夾變更，也會將原始檔案移至資源回收筒。合併檔案時會保留原始檔案。",
+          "confirm": "此設定現在適用於所有輸出資料夾和檔名。是否啟用？",
+          "trashed": "原始檔案已移至垃圾桶。",
+          "failed": "無法將原始檔案移至垃圾桶。請檢查檔案。"
         },
         "prefix": {
           "title": "檔案命名",
@@ -984,14 +987,14 @@
     "confirmCancel": "確認取消",
     "cancelling": "正在取消…",
     "reconfigure": "重新設定",
-    "reconfigureOriginalReplaced_other": "由於已開啟<setting>取代原始檔案</setting>，原始檔案已移至垃圾桶，因此無法再次壓縮。",
-    "reconfigureOriginalReplaced_windows_other": "由於已開啟<setting>取代原始檔案</setting>，原始檔案已移至資源回收筒，因此無法再次壓縮。",
+    "reconfigureOriginalReplaced_other": "由於已開啟<setting>將原始檔案移至垃圾桶</setting>，原始檔案已移至垃圾桶，因此無法再次壓縮。",
+    "reconfigureOriginalReplaced_windows_other": "由於已開啟<setting>將原始檔案移至垃圾桶</setting>，原始檔案已移至資源回收筒，因此無法再次壓縮。",
     "pauseFailed": "無法暫停壓縮。",
     "resumeFailed": "無法繼續壓縮。",
     "failed": "壓縮過程中發生錯誤。",
     "process": "處理",
-    "reconfigureOriginalReplaced_one": "The original was moved to the Trash because <setting>Replace original files</setting> is on, so it cannot be compressed again.",
-    "reconfigureOriginalReplaced_windows_one": "The original was moved to the Recycle Bin because <setting>Replace original files</setting> is on, so it cannot be compressed again.",
+    "reconfigureOriginalReplaced_one": "The original was moved to the Trash because <setting>將原始檔案移至垃圾桶</setting> is on, so it cannot be compressed again.",
+    "reconfigureOriginalReplaced_windows_one": "The original was moved to the Recycle Bin because <setting>將原始檔案移至垃圾桶</setting> is on, so it cannot be compressed again.",
     "cannotReconfigureReplaced": "原始檔案已被取代，無法再變更設定。",
     "retryingOnCpu": "正在使用 CPU 重試（第 {{pass}} 次）…",
     "retryingTargetSize": "正在調整至目標大小（第 {{pass}} 次）…"

@@ -260,9 +260,12 @@
           "description": "압축된 미디어가 원본보다 크면 저장하지 않습니다."
         },
         "replaceOriginal": {
-          "title": "원본 파일 바꾸기",
-          "description": "압축된 파일이 원본과 같은 폴더에 같은 이름으로 저장되면 원본은 휴지통으로 이동되고 압축된 파일만 남습니다.",
-          "description_windows": "압축된 파일이 원본과 같은 폴더에 같은 이름으로 저장되면 원본은 휴지통으로 이동되고 압축된 파일만 남습니다."
+          "title": "원본 파일을 휴지통으로 이동",
+          "description": "모든 결과를 저장한 후 이름, 형식 또는 폴더가 달라도 원본을 휴지통으로 이동합니다. 파일을 병합할 때는 원본을 유지합니다.",
+          "description_windows": "모든 결과를 저장한 후 이름, 형식 또는 폴더가 달라도 원본을 휴지통으로 이동합니다. 파일을 병합할 때는 원본을 유지합니다.",
+          "confirm": "이 설정은 이제 모든 출력 폴더와 파일 이름에 적용됩니다. 활성화할까요?",
+          "trashed": "원본이 휴지통으로 이동되었습니다.",
+          "failed": "원본을 휴지통으로 이동할 수 없습니다. 파일을 확인하세요."
         },
         "prefix": {
           "title": "파일 이름 지정",
@@ -984,14 +987,14 @@
     "confirmCancel": "취소 확인",
     "cancelling": "취소하는 중…",
     "reconfigure": "다시 구성",
-    "reconfigureOriginalReplaced_other": "<setting>원본 파일 바꾸기</setting>이(가) 켜져 있어 원본이 휴지통으로 이동되었기 때문에 다시 압축할 수 없습니다.",
-    "reconfigureOriginalReplaced_windows_other": "<setting>원본 파일 바꾸기</setting>이(가) 켜져 있어 원본이 휴지통으로 이동되었기 때문에 다시 압축할 수 없습니다.",
+    "reconfigureOriginalReplaced_other": "<setting>원본 파일을 휴지통으로 이동</setting>이(가) 켜져 있어 원본이 휴지통으로 이동되었기 때문에 다시 압축할 수 없습니다.",
+    "reconfigureOriginalReplaced_windows_other": "<setting>원본 파일을 휴지통으로 이동</setting>이(가) 켜져 있어 원본이 휴지통으로 이동되었기 때문에 다시 압축할 수 없습니다.",
     "pauseFailed": "압축을 일시정지할 수 없습니다.",
     "resumeFailed": "압축을 재개할 수 없습니다.",
     "failed": "압축 중 문제가 발생했습니다.",
     "process": "처리",
-    "reconfigureOriginalReplaced_one": "The original was moved to the Trash because <setting>Replace original files</setting> is on, so it cannot be compressed again.",
-    "reconfigureOriginalReplaced_windows_one": "The original was moved to the Recycle Bin because <setting>Replace original files</setting> is on, so it cannot be compressed again.",
+    "reconfigureOriginalReplaced_one": "The original was moved to the Trash because <setting>원본 파일을 휴지통으로 이동</setting> is on, so it cannot be compressed again.",
+    "reconfigureOriginalReplaced_windows_one": "The original was moved to the Recycle Bin because <setting>원본 파일을 휴지통으로 이동</setting> is on, so it cannot be compressed again.",
     "cannotReconfigureReplaced": "원본 파일이 교체되어 설정을 변경할 수 없습니다.",
     "retryingOnCpu": "CPU로 다시 시도 중({{pass}}차)…",
     "retryingTargetSize": "목표 크기에 맞추는 중({{pass}}차)…"

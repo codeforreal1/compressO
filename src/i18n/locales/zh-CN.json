@@ -260,9 +260,12 @@
           "description": "压缩后的媒体比原文件更大时不保存。"
         },
         "replaceOriginal": {
-          "title": "替换原始文件",
-          "description": "当压缩后的文件以相同名称保存在原始文件所在的文件夹中时，原始文件将被移到废纸篓，仅保留压缩后的文件。",
-          "description_windows": "当压缩后的文件以相同名称保存在原始文件所在的文件夹中时，原始文件将被移到回收站，仅保留压缩后的文件。"
+          "title": "将原始文件移至废纸篓",
+          "description": "保存所有输出后，即使名称、格式或文件夹发生变化，也会将原始文件移至废纸篓。合并文件时保留原始文件。",
+          "description_windows": "保存所有输出后，即使名称、格式或文件夹发生变化，也会将原始文件移至回收站。合并文件时保留原始文件。",
+          "confirm": "此设置现适用于所有输出文件夹和文件名。是否启用？",
+          "trashed": "原始文件已移至废纸篓。",
+          "failed": "无法将原始文件移至废纸篓。请检查文件。"
         },
         "prefix": {
           "title": "文件命名",
@@ -984,14 +987,14 @@
     "confirmCancel": "确认取消",
     "cancelling": "正在取消…",
     "reconfigure": "重新配置",
-    "reconfigureOriginalReplaced_other": "由于已开启<setting>替换原始文件</setting>，原始文件已移到废纸篓，因此无法再次压缩。",
-    "reconfigureOriginalReplaced_windows_other": "由于已开启<setting>替换原始文件</setting>，原始文件已移到回收站，因此无法再次压缩。",
+    "reconfigureOriginalReplaced_other": "由于已开启<setting>将原始文件移至废纸篓</setting>，原始文件已移到废纸篓，因此无法再次压缩。",
+    "reconfigureOriginalReplaced_windows_other": "由于已开启<setting>将原始文件移至废纸篓</setting>，原始文件已移到回收站，因此无法再次压缩。",
     "pauseFailed": "无法暂停压缩。",
     "resumeFailed": "无法继续压缩。",
     "failed": "压缩过程中出现错误。",
     "process": "处理",
-    "reconfigureOriginalReplaced_one": "The original was moved to the Trash because <setting>Replace original files</setting> is on, so it cannot be compressed again.",
-    "reconfigureOriginalReplaced_windows_one": "The original was moved to the Recycle Bin because <setting>Replace original files</setting> is on, so it cannot be compressed again.",
+    "reconfigureOriginalReplaced_one": "The original was moved to the Trash because <setting>将原始文件移至废纸篓</setting> is on, so it cannot be compressed again.",
+    "reconfigureOriginalReplaced_windows_one": "The original was moved to the Recycle Bin because <setting>将原始文件移至废纸篓</setting> is on, so it cannot be compressed again.",
     "cannotReconfigureReplaced": "原文件已被替换，无法再更改设置。",
     "retryingOnCpu": "正在使用 CPU 重试（第 {{pass}} 次）…",
     "retryingTargetSize": "正在调整到目标大小（第 {{pass}} 次）…"

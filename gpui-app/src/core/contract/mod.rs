@@ -585,7 +585,7 @@ pub fn build_cli_settings_json(data: &PresetsStoreData, domain: &DomainSettings)
         "output": {
             "skipLargerOutputs": !domain.save_larger_outputs,
             "preserveFolderStructure": domain.preserve_folder_structure,
-            "replaceOriginalFiles": domain.replace_original_files,
+            "replaceOriginalFiles": domain.replace_original_files && domain.trash_consent == Some(true),
             "useHardwareAcceleration": domain.use_hardware_acceleration,
             "reachTargetSizesWithoutAcceleration": domain.retry_target_size_on_cpu,
         },

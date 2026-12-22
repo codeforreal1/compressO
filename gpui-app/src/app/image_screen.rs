@@ -1092,6 +1092,7 @@ impl CompressoApp {
                                         target_size_not_reached: missed_ts,
                                         output_options: Vec::new(),
                                         target_size_bytes: None,
+                                        original_trashed: false,
                                         preview_option: None,
                                     })
                                 }
@@ -1147,8 +1148,7 @@ impl CompressoApp {
                                     .save_folder
                                     .as_deref()
                                     .map(PathBuf::from)
-                                    .filter(|p| p.is_dir())
-                                    .or_else(|| media.path.parent().map(PathBuf::from)),
+                                    .filter(|p| p.is_dir()),
                                 _ => media.path.parent().map(PathBuf::from),
                             };
                             if let Some(dir) = target_dir {
@@ -1157,11 +1157,7 @@ impl CompressoApp {
                                     &eff.file_name_template,
                                     &cfg_bg.preset_name,
                                 );
-                                let replace_orig = if eff.replace_original {
-                                    Some(media.path.as_path())
-                                } else {
-                                    None
-                                };
+                                let replace_orig = media.trash_source(eff.replace_original);
                                 let dest = if replace_orig.is_some()
                                     && dir == media.path.parent().unwrap_or_else(|| std::path::Path::new(""))
                                     && media.path.file_stem().and_then(|s| s.to_str()) == Some(stem.as_str())
@@ -1171,13 +1167,12 @@ impl CompressoApp {
                                 } else {
                                     super::available_output_path(&dir, &stem, &out.extension)
                                 };
-                                if crate::core::video_compress::move_output_file_with_replace(
+                                if let Ok(trashed) = crate::core::video_compress::move_output_file_with_replace(
                                     &out.temp_path,
                                     &dest,
                                     replace_orig,
-                                )
-                                .is_ok()
-                                {
+                                ) {
+                                    out.original_trashed = trashed;
                                     out.saved_path = Some(dest);
                                 }
                             }
@@ -1491,7 +1486,8 @@ impl CompressoApp {
         let a_edits = app.clone();
         let mut header_right = div().flex().flex_row().items_center().gap(px(12.0));
         if self.compression_output.is_some() && !editing {
-            header_right = header_right.child(
+            let trashed = self.output_replaced_original();
+            let compare =
                 div()
                     .flex()
                     .flex_row()
@@ -1501,9 +1497,10 @@ impl CompressoApp {
                         Switch::new("img-compare-switch")
                             .size(crate::ui::SwitchSize::Xs)
                             .checked(self.image_compare)
-                            .disabled(self.image_output_preview_loading)
+                            .disabled(trashed || self.image_output_preview_loading)
                             .on_change(move |v, _w, cx| {
                                 a_compare.update(cx, |this, cx| {
+                                    this.completion_overlay = None;
                                     this.image_compare = v;
                                     let mut ui = crate::core::settings::load_ui_preferences();
                                     ui.compare_output = v;
@@ -1517,8 +1514,12 @@ impl CompressoApp {
                             .text_size(px(12.0))
                             .text_color(muted)
                             .child(t_or("preview.compare", "Compare")),
-                    ),
-            );
+                    );
+            header_right = header_right.child(Tooltip::new(
+                "compare-trash-tip",
+                crate::i18n::t("settings.output.saving.replaceOriginal.trashed"),
+                compare,
+            ).disabled(!trashed));
         }
         if has_edits_preview && self.compression_output.is_none() && !editing {
             header_right = header_right.child(
@@ -2294,11 +2295,7 @@ impl CompressoApp {
             if self.compression_output.is_some() {
                 let replaced = self.output_replaced_original();
                 let redo_tip = if replaced {
-                    t_or(
-                        "compression.reconfigureOriginalReplaced_one",
-                        "The original was replaced, so it cannot be compressed again.",
-                    )
-                    .to_string()
+                    crate::i18n::t("settings.output.saving.replaceOriginal.trashed").to_string()
                 } else {
                     format!(
                         "{} (⌘⇧R)",

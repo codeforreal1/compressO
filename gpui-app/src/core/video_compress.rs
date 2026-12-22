@@ -158,11 +158,21 @@ pub struct CompressionOutput {
     pub output_options: Vec<crate::core::domain::OutputOption>,
     /// Target size budget in bytes when compressed in targetSize mode.
     pub target_size_bytes: Option<u64>,
+    pub original_trashed: bool,
     /// Alternative output currently being previewed after an initial save.
     pub preview_option: Option<crate::core::domain::OutputOption>,
 }
 
 impl CompressionOutput {
+    pub fn finish_group(&mut self, original: Option<&Path>) {
+        let Some(original) = original.filter(|_| !self.original_trashed) else { return };
+        let paths: Option<Vec<_>> = self.clips.iter().map(|c| c.saved_path.as_deref())
+            .chain(self.page_outputs.iter().map(|p| p.saved_path.as_deref())).collect();
+        if let Some(paths) = paths {
+            self.original_trashed = crate::sys::fs_ops::trash_after_save(original, &paths);
+        }
+    }
+
     // A cancel click can race the handoff from the worker to the UI.
     pub fn unless_cancelled(result: Result<Self, String>, cancelled: bool) -> Result<Self, String> {
         if !cancelled { return result; }
@@ -302,6 +312,7 @@ pub fn compress_video(
         target_size_not_reached: false,
         output_options: Vec::new(),
         target_size_bytes: None,
+        original_trashed: false,
         preview_option: None,
     })
 }
@@ -731,33 +742,17 @@ pub fn output_files_for_clipboard(out: &CompressionOutput) -> Vec<PathBuf> {
 
 /// Move (or copy + delete across filesystems) `temp_path` to `dest_path`.
 pub fn move_output_file(temp_path: &Path, dest_path: &Path) -> Result<(), String> {
-    move_output_file_with_replace(temp_path, dest_path, None)
+    move_output_file_with_replace(temp_path, dest_path, None).map(|_| ())
 }
 
-/// Move `temp_path` to `dest_path`, optionally trashing `replace_original`
-/// first when "replace original files" is enabled, and registering the output
-/// in `output_registry` so watched folders never re-compress it.
 pub fn move_output_file_with_replace(
     temp_path: &Path,
     dest_path: &Path,
     replace_original: Option<&Path>,
-) -> Result<(), String> {
-    if let Some(parent) = dest_path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| format!("Could not create target dir: {e}"))?;
-    }
-    if let Some(orig) = replace_original {
-        if orig.exists() && orig != temp_path {
-            if let Err(err) = trash::delete(orig) {
-                log::warn!("[save] Could not move original {} to Trash: {err}", orig.display());
-            }
-        }
-    }
-    if std::fs::rename(temp_path, dest_path).is_err() {
-        std::fs::copy(temp_path, dest_path).map_err(|e| format!("Could not save file: {e}"))?;
-        let _ = std::fs::remove_file(temp_path);
-    }
+) -> Result<bool, String> {
+    let trashed = crate::sys::fs_ops::save_output(temp_path, dest_path, replace_original)?;
     crate::sys::output_registry::remember(&crate::core::host::AppHandle::new(), dest_path);
-    Ok(())
+    Ok(trashed)
 }
 
 #[cfg(test)]

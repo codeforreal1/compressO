@@ -881,6 +881,7 @@ mod tests {
 
     fn media(ext: &str, w: u32, h: u32) -> ProbedMedia {
         ProbedMedia {
+            source_stamp: None,
             id: "media-test".to_string(),
             path: PathBuf::from(format!("/tmp/test.{ext}")),
             file_name: format!("test.{ext}"),

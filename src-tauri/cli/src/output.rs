@@ -187,7 +187,7 @@ impl HumanOutput {
             .collect();
         let settings = &report.settings;
         self.note(&format!(
-            "Presets: {}. Skip larger outputs: {}, preserve folder structure: {}, replace original files: {}, hardware acceleration: {}.",
+            "Presets: {}. Skip larger outputs: {}, preserve folder structure: {}, move originals to Trash: {}, hardware acceleration: {}.",
             presets.join(", "),
             on_off(settings.output.skip_larger_outputs),
             on_off(settings.output.preserve_folder_structure),
@@ -265,6 +265,8 @@ fn describe_file(file: &FileResult) -> String {
         "saved" => {
             let replaced = if file.replaced_original {
                 " (original moved to the Trash)"
+            } else if file.reason.as_deref() == Some("trashFailed") {
+                " (warning: could not move the original to Trash)"
             } else {
                 ""
             };

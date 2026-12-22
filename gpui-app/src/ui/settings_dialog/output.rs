@@ -345,11 +345,8 @@ impl SettingsDialog {
                             }),
                     ),
                     settings_row(
-                        t_or("settings.output.saving.replaceOriginal.title", "Replace original files"),
-                        t_or(
-                            "settings.output.saving.replaceOriginal.description",
-                            "When a compressed file is saved with the same name in the same folder as its original, the original is moved to the Trash and only the compressed file is kept.",
-                        ),
+                        crate::i18n::t("settings.output.saving.replaceOriginal.title"),
+                        crate::i18n::trash_description(),
                         RowKind::Standard,
                         tokens,
                         Switch::new("set-out-ro")

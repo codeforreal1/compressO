@@ -261,9 +261,12 @@
           "description": "Ne pas enregistrer le média compressé s’il est plus volumineux que l’original."
         },
         "replaceOriginal": {
-          "title": "Remplacer les fichiers originaux",
-          "description": "Lorsqu’un fichier compressé est enregistré sous le même nom dans le même dossier que l’original, l’original est déplacé vers la Corbeille et seul le fichier compressé est conservé.",
-          "description_windows": "Lorsqu’un fichier compressé est enregistré sous le même nom dans le même dossier que l’original, l’original est déplacé vers la Corbeille et seul le fichier compressé est conservé."
+          "title": "Déplacer les originaux vers la corbeille",
+          "description": "Une fois tous les fichiers enregistrés, l’original est mis à la corbeille même si le nom, le format ou le dossier change. Les originaux sont conservés en cas de fusion.",
+          "description_windows": "Une fois tous les fichiers enregistrés, l’original est mis à la corbeille même si le nom, le format ou le dossier change. Les originaux sont conservés en cas de fusion.",
+          "confirm": "Ce réglage s’applique désormais à tous les dossiers et noms de fichier. L’activer ?",
+          "trashed": "L’original a été mis à la corbeille.",
+          "failed": "Impossible de mettre l’original à la corbeille. Vérifiez les fichiers."
         },
         "prefix": {
           "title": "Nommage des fichiers",
@@ -997,12 +1000,12 @@
     "confirmCancel": "Confirmer l’annulation",
     "cancelling": "Annulation…",
     "reconfigure": "Reconfigurer",
-    "reconfigureOriginalReplaced_one": "L’original a été déplacé vers la Corbeille, car <setting>Remplacer les fichiers originaux</setting> est activé ; il ne peut donc pas être compressé à nouveau.",
-    "reconfigureOriginalReplaced_many": "{{count}} originaux ont été déplacés vers la Corbeille, car <setting>Remplacer les fichiers originaux</setting> est activé ; ils ne peuvent donc pas être compressés à nouveau.",
-    "reconfigureOriginalReplaced_other": "{{count}} originaux ont été déplacés vers la Corbeille, car <setting>Remplacer les fichiers originaux</setting> est activé ; ils ne peuvent donc pas être compressés à nouveau.",
-    "reconfigureOriginalReplaced_windows_one": "L’original a été déplacé vers la Corbeille, car <setting>Remplacer les fichiers originaux</setting> est activé ; il ne peut donc pas être compressé à nouveau.",
-    "reconfigureOriginalReplaced_windows_many": "{{count}} originaux ont été déplacés vers la Corbeille, car <setting>Remplacer les fichiers originaux</setting> est activé ; ils ne peuvent donc pas être compressés à nouveau.",
-    "reconfigureOriginalReplaced_windows_other": "{{count}} originaux ont été déplacés vers la Corbeille, car <setting>Remplacer les fichiers originaux</setting> est activé ; ils ne peuvent donc pas être compressés à nouveau.",
+    "reconfigureOriginalReplaced_one": "L’original a été déplacé vers la Corbeille, car <setting>Déplacer les originaux vers la corbeille</setting> est activé ; il ne peut donc pas être compressé à nouveau.",
+    "reconfigureOriginalReplaced_many": "{{count}} originaux ont été déplacés vers la Corbeille, car <setting>Déplacer les originaux vers la corbeille</setting> est activé ; ils ne peuvent donc pas être compressés à nouveau.",
+    "reconfigureOriginalReplaced_other": "{{count}} originaux ont été déplacés vers la Corbeille, car <setting>Déplacer les originaux vers la corbeille</setting> est activé ; ils ne peuvent donc pas être compressés à nouveau.",
+    "reconfigureOriginalReplaced_windows_one": "L’original a été déplacé vers la Corbeille, car <setting>Déplacer les originaux vers la corbeille</setting> est activé ; il ne peut donc pas être compressé à nouveau.",
+    "reconfigureOriginalReplaced_windows_many": "{{count}} originaux ont été déplacés vers la Corbeille, car <setting>Déplacer les originaux vers la corbeille</setting> est activé ; ils ne peuvent donc pas être compressés à nouveau.",
+    "reconfigureOriginalReplaced_windows_other": "{{count}} originaux ont été déplacés vers la Corbeille, car <setting>Déplacer les originaux vers la corbeille</setting> est activé ; ils ne peuvent donc pas être compressés à nouveau.",
     "pauseFailed": "La compression n’a pas pu être mise en pause.",
     "resumeFailed": "La compression n’a pas pu reprendre.",
     "failed": "Une erreur s’est produite pendant la compression.",

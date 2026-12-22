@@ -77,7 +77,7 @@ fn tools() -> Value {
                     "output": { "type": "string", "description": "Absolute path of a folder to save to, instead of the presets' save locations (required when a preset asks where to save). For a single file it can be the file to save, whose extension is the format it is converted to, e.g. /Users/me/Desktop/small.png for a JPEG." },
                     "skipLargerOutputs": switch("Do not save outputs larger than their originals"),
                     "preserveFolderStructure": switch("Keep the folders of folder inputs when saving to a folder"),
-                    "replaceOriginalFiles": switch("Move an original to the Trash when its output is saved under the same name in the same folder"),
+                    "replaceOriginalFiles": switch("Move the original to Trash after all outputs are saved, even with different names, formats or folders. Merged inputs are kept."),
                     "filenameTemplate": { "type": "string", "description": "Naming template for saved files (without extension), supporting {name}, {date}, {time}, {preset}; an empty text keeps the original names" },
                     "filenamePrefix": { "type": "string", "description": "Text added to the start of saved file names (an empty text keeps the original names)" },
                     "hardwareAcceleration": switch("Compress videos on the graphics card when possible"),

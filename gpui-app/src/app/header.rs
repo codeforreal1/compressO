@@ -283,6 +283,7 @@ mod tests {
             target_size_not_reached: false,
             output_options: vec![],
             target_size_bytes: None,
+            original_trashed: false,
             preview_option: None,
         }
     }

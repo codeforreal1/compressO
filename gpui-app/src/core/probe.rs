@@ -62,6 +62,7 @@ pub struct ProbedAudioTrack {
 
 #[derive(Debug, Clone)]
 pub struct ProbedMedia {
+    pub(crate) source_stamp: Option<crate::sys::fs_ops::SourceStamp>,
     pub id: String,
     pub path: PathBuf,
     pub file_name: String,
@@ -89,13 +90,18 @@ pub struct ProbedMedia {
 }
 
 impl ProbedMedia {
+    pub fn trash_source(&self, enabled: bool) -> Option<&Path> {
+        (enabled && crate::sys::fs_ops::SourceStamp::eligible(&self.path, self.source_stamp))
+            .then_some(self.path.as_path())
+    }
+
     /// Show known output values while inspecting it. Never fill missing fields from the source.
     pub(crate) fn output_stub(path: PathBuf, size_bytes: u64, fallback: MediaKind) -> Self {
         let extension = path.extension().unwrap_or_default().to_string_lossy().to_lowercase();
         Self {
             file_name: path.file_name().unwrap_or_default().to_string_lossy().into_owned(),
             kind: MediaKind::from_extension(&extension).unwrap_or(fallback),
-            path, extension, size_bytes,
+            source_stamp: None, path, extension, size_bytes,
             id: String::new(), mime_type: String::new(), relative_dir: None,
             width: None, height: None, duration_secs: None, fps: None,
             video_codec: None, audio_codec: None, bitrate_bps: None,
@@ -186,6 +192,7 @@ fn probe(path: PathBuf, relative_dir: Option<String>, thumbnail: bool) -> Result
         .and_then(|s| s.to_str())
         .unwrap_or("media")
         .to_string();
+    let source_stamp = crate::sys::fs_ops::SourceStamp::read(&path);
     let size_bytes = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
     let mut mime_type = crate::sys::fs::get_file_metadata(&path.to_string_lossy())
         .map(|m| m.mime_type)
@@ -441,6 +448,7 @@ fn probe(path: PathBuf, relative_dir: Option<String>, thumbnail: bool) -> Result
     };
 
     Ok(ProbedMedia {
+        source_stamp,
         id,
         path,
         file_name,

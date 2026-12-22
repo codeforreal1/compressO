@@ -261,9 +261,12 @@
           "description": "No guardar el archivo comprimido cuando sea más grande que el original."
         },
         "replaceOriginal": {
-          "title": "Reemplazar archivos originales",
-          "description": "Cuando un archivo comprimido se guarda con el mismo nombre en la misma carpeta que el original, el original se mueve a la Papelera y solo se conserva el archivo comprimido.",
-          "description_windows": "Cuando un archivo comprimido se guarda con el mismo nombre en la misma carpeta que el original, el original se mueve a la Papelera de reciclaje y solo se conserva el archivo comprimido."
+          "title": "Mover archivos originales a la papelera",
+          "description": "Tras guardar todos los resultados, se mueve el original a la papelera aunque cambien el nombre, el formato o la carpeta. Al combinar archivos se conservan los originales.",
+          "description_windows": "Tras guardar todos los resultados, se mueve el original a la papelera aunque cambien el nombre, el formato o la carpeta. Al combinar archivos se conservan los originales.",
+          "confirm": "Este ajuste ahora se aplica a todas las carpetas y nombres de archivo. ¿Activarlo?",
+          "trashed": "El original se movió a la papelera.",
+          "failed": "No se pudo mover el original a la papelera. Comprueba los archivos."
         },
         "prefix": {
           "title": "Nombre de archivo",
@@ -997,12 +1000,12 @@
     "confirmCancel": "Confirmar cancelación",
     "cancelling": "Cancelando…",
     "reconfigure": "Reconfigurar",
-    "reconfigureOriginalReplaced_one": "El original se movió a la Papelera porque <setting>Reemplazar archivos originales</setting> está activado, por lo que no puede comprimirse de nuevo.",
-    "reconfigureOriginalReplaced_many": "{{count}} originales se movieron a la Papelera porque <setting>Reemplazar archivos originales</setting> está activado, por lo que no pueden comprimirse de nuevo.",
-    "reconfigureOriginalReplaced_other": "{{count}} originales se movieron a la Papelera porque <setting>Reemplazar archivos originales</setting> está activado, por lo que no pueden comprimirse de nuevo.",
-    "reconfigureOriginalReplaced_windows_one": "El original se movió a la Papelera de reciclaje porque <setting>Reemplazar archivos originales</setting> está activado, por lo que no puede comprimirse de nuevo.",
-    "reconfigureOriginalReplaced_windows_many": "{{count}} originales se movieron a la Papelera de reciclaje porque <setting>Reemplazar archivos originales</setting> está activado, por lo que no pueden comprimirse de nuevo.",
-    "reconfigureOriginalReplaced_windows_other": "{{count}} originales se movieron a la Papelera de reciclaje porque <setting>Reemplazar archivos originales</setting> está activado, por lo que no pueden comprimirse de nuevo.",
+    "reconfigureOriginalReplaced_one": "El original se movió a la Papelera porque <setting>Mover archivos originales a la papelera</setting> está activado, por lo que no puede comprimirse de nuevo.",
+    "reconfigureOriginalReplaced_many": "{{count}} originales se movieron a la Papelera porque <setting>Mover archivos originales a la papelera</setting> está activado, por lo que no pueden comprimirse de nuevo.",
+    "reconfigureOriginalReplaced_other": "{{count}} originales se movieron a la Papelera porque <setting>Mover archivos originales a la papelera</setting> está activado, por lo que no pueden comprimirse de nuevo.",
+    "reconfigureOriginalReplaced_windows_one": "El original se movió a la Papelera de reciclaje porque <setting>Mover archivos originales a la papelera</setting> está activado, por lo que no puede comprimirse de nuevo.",
+    "reconfigureOriginalReplaced_windows_many": "{{count}} originales se movieron a la Papelera de reciclaje porque <setting>Mover archivos originales a la papelera</setting> está activado, por lo que no pueden comprimirse de nuevo.",
+    "reconfigureOriginalReplaced_windows_other": "{{count}} originales se movieron a la Papelera de reciclaje porque <setting>Mover archivos originales a la papelera</setting> está activado, por lo que no pueden comprimirse de nuevo.",
     "pauseFailed": "No se pudo pausar la compresión.",
     "resumeFailed": "No se pudo reanudar la compresión.",
     "failed": "Se ha producido un error durante la compresión.",

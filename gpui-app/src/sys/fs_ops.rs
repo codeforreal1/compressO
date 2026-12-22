@@ -96,179 +96,226 @@ pub async fn get_available_path(path: &str, is_dir: bool) -> Result<String, Stri
         .to_string())
 }
 
-/// Moves a cached output file to its destination, optionally trashing the original file
-/// when "Replace original files" is enabled. Never overwrites silently.
+/// Save single outputs through the same policy as the interactive preview.
 pub async fn move_file(
     app_handle: AppHandle,
     from: &str,
     to: &str,
     replace_original: Option<String>,
 ) -> Result<MoveFileResult, String> {
+    let from = PathBuf::from(from);
     let requested = PathBuf::from(to);
-    if let Some(original) = replace_original {
-        let original_path = Path::new(&original);
-        if should_replace_original(&requested, original_path).await {
-            match replace_file(from, &requested, original_path).await {
-                Ok(outcome) => {
-                    return Ok(MoveFileResult {
-                        path: remember_saved_file(&app_handle, &outcome.path),
-                        replaced_original: outcome.replaced_original,
-                    })
-                }
-                Err(err) => log::error!(
-                    "[save] Could not move the output beside {}: {}",
-                    requested.display(),
-                    err
-                ),
-            }
-        }
-    }
-
-    let to = fs::get_available_path(&requested, false);
-    let parent = to.parent().map(|p| p.to_path_buf()).unwrap_or_default();
-
-    let parent_exists = tokio::fs::metadata(&parent)
-        .await
-        .map(|metadata| metadata.is_dir())
-        .unwrap_or(false);
-    if !parent_exists {
-        if let Err(err) = tokio::fs::create_dir_all(&parent).await {
-            log::error!("[save] Could not create {}: {}", parent.display(), err);
-            return Err(err.to_string());
-        }
-    }
-
-    if let Err(err) = move_into(from, &to).await {
-        log::error!(
-            "[save] Could not save {} to {}: {}",
-            from,
-            to.display(),
-            err
-        );
-        return Err(err.to_string());
-    }
-    Ok(MoveFileResult {
-        path: remember_saved_file(&app_handle, &to),
-        replaced_original: false,
+    crate::core::host::spawn_blocking(move || {
+        let original = replace_original.as_deref().map(Path::new);
+        let dest = if original == Some(requested.as_path()) {
+            requested
+        } else {
+            fs::get_available_path(&requested, false)
+        };
+        let replaced_original = save_output(&from, &dest, original)?;
+        Ok(MoveFileResult {
+            path: remember_saved_file(&app_handle, &dest),
+            replaced_original,
+        })
     })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
-async fn move_into(from: &str, to: &Path) -> std::io::Result<()> {
-    if tokio::fs::rename(from, to).await.is_ok() {
+static TRASH_WARNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn take_trash_warning() -> bool {
+    TRASH_WARNING.swap(false, std::sync::atomic::Ordering::Relaxed)
+}
+
+fn warn_trash(path: &Path, err: &str) {
+    log::warn!("[save] Could not trash {}: {err}", path.display());
+    TRASH_WARNING.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+fn regular_file(path: &Path) -> bool {
+    path.symlink_metadata()
+        .is_ok_and(|m| m.is_file() && m.len() > 0)
+}
+
+/// Retain the identity seen at import, including across delayed saves and page retries.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct SourceStamp {
+    len: u64,
+    modified: std::time::SystemTime,
+    #[cfg(unix)]
+    inode: (u64, u64),
+    #[cfg(windows)]
+    created: u64,
+}
+
+impl SourceStamp {
+    pub fn read(path: &Path) -> Option<Self> {
+        #[cfg(unix)]
+        use std::os::unix::fs::MetadataExt;
+        #[cfg(windows)]
+        use std::os::windows::fs::MetadataExt;
+        let m = path.symlink_metadata().ok()?;
+        if !m.is_file() || m.len() == 0 {
+            return None;
+        }
+        Some(Self {
+            len: m.len(),
+            modified: m.modified().ok()?,
+            #[cfg(unix)]
+            inode: (m.dev(), m.ino()),
+            #[cfg(windows)]
+            created: m.creation_time(),
+        })
+    }
+
+    pub fn eligible(path: &Path, expected: Option<Self>) -> bool {
+        if expected.is_some() && Self::read(path) == expected {
+            return true;
+        }
+        warn_trash(path, "source changed or unavailable");
+        false
+    }
+}
+
+/// A missing, partial or cache-only output must never authorize source removal.
+pub fn trash_after_save(original: &Path, saved: &[&Path]) -> bool {
+    if saved.is_empty()
+        || saved.iter().any(|p| {
+            *p == original || !regular_file(p) || crate::core::video_compress::is_in_app_data_dir(p)
+        })
+    {
+        return false;
+    }
+    if !regular_file(original) {
+        warn_trash(original, "not a regular file");
+        return false;
+    }
+    match move_to_trash(original) {
+        Ok(()) => true,
+        Err(err) => {
+            warn_trash(original, &err);
+            false
+        }
+    }
+}
+
+// Publish without replacing a concurrent save. Hard links keep same-volume saves cheap.
+// On other volumes, copy into a private file and flush it before publishing.
+fn publish(from: &Path, dest: &Path) -> std::io::Result<()> {
+    use std::fs::File;
+    if std::fs::hard_link(from, dest).is_ok() {
         return Ok(());
     }
-    let parent = to.parent().map(|p| p.to_path_buf()).unwrap_or_default();
-    let temp_path = parent.join(format!(
-        ".{}.part",
-        to.file_name().unwrap_or_default().to_string_lossy()
-    ));
-    let copy_result = async {
-        tokio::fs::copy(from, &temp_path).await?;
-        tokio::fs::rename(&temp_path, to).await
+    let mut staged = tempfile::NamedTempFile::new_in(dest.parent().unwrap_or(Path::new(".")))?;
+    let mut input = File::open(from)?;
+    let expected = input.metadata()?.len();
+    if std::io::copy(&mut input, staged.as_file_mut())? != expected {
+        return Err(std::io::Error::other("Incomplete output copy"));
     }
-    .await;
-    if let Err(err) = copy_result {
-        let _ = tokio::fs::remove_file(&temp_path).await;
-        return Err(err);
-    }
-    let _ = fs::delete_file(from).await;
+    staged.as_file().sync_all()?;
+    staged.persist_noclobber(dest).map_err(|e| e.error)?;
     Ok(())
 }
 
-async fn should_replace_original(requested: &Path, original: &Path) -> bool {
-    let original_exists = tokio::fs::metadata(original)
-        .await
-        .map(|metadata| metadata.is_file())
-        .unwrap_or(false);
-    if !original_exists {
-        return false;
-    }
+pub(crate) fn save_output(
+    from: &Path,
+    dest: &Path,
+    original: Option<&Path>,
+) -> Result<bool, String> {
+    save_with(from, dest, original, move_to_trash)
+}
 
-    let (Some(req_stem), Some(orig_stem)) = (requested.file_stem(), original.file_stem()) else {
-        return false;
-    };
-    let same_stem = if cfg!(target_os = "linux") {
-        req_stem == orig_stem
+fn save_with(
+    from: &Path,
+    dest: &Path,
+    original: Option<&Path>,
+    trash: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<bool, String> {
+    if !regular_file(from) || original == Some(from) || from == dest {
+        return Err("Invalid cached output".into());
+    }
+    let parent = dest.parent().ok_or("Missing destination folder")?;
+    std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    let original = original.filter(|_| !crate::core::video_compress::is_in_app_data_dir(dest));
+    let stamp = original.and_then(SourceStamp::read);
+    let replaced = if original == Some(dest) {
+        if !regular_file(dest) {
+            return Err("Original file is unavailable".into());
+        }
+        // Never give a cleanup guard ownership of the original. A failed restore
+        // must leave the recovery file intact, even on process termination.
+        let dir = tempfile::Builder::new()
+            .prefix(".compresso-")
+            .tempdir_in(parent)
+            .map_err(|e| e.to_string())?
+            .keep();
+        let backup = dir.join(dest.file_name().ok_or("Missing file name")?);
+        // Keep the staging name independent of the source, including on case-insensitive volumes.
+        let staging = tempfile::tempdir_in(parent).map_err(|e| e.to_string())?;
+        let staged = staging.path().join("output");
+        let result = (|| -> Result<(), String> {
+            publish(from, &staged).map_err(|e| e.to_string())?;
+            if !SourceStamp::eligible(dest, stamp) {
+                return Err("Original changed while saving".into());
+            }
+            std::fs::rename(dest, &backup).map_err(|e| e.to_string())?;
+            let restore = || -> Result<(), String> {
+                if dest.symlink_metadata().is_ok() {
+                    return Err(format!("Recovery file at {}", backup.display()));
+                }
+                std::fs::rename(&backup, dest)
+                    .map_err(|e| format!("Recovery file at {}: {e}", backup.display()))
+            };
+            if let Err(err) = publish(&staged, dest) {
+                restore()?;
+                return Err(err.to_string());
+            }
+            if !SourceStamp::eligible(&backup, stamp) || !regular_file(dest) {
+                return Err(format!("Check recovery file at {}", backup.display()));
+            }
+            let output_stamp = SourceStamp::read(dest);
+            if let Err(err) = trash(&backup) {
+                warn_trash(dest, &err);
+                if !SourceStamp::eligible(dest, output_stamp)
+                    || !SourceStamp::eligible(&backup, stamp)
+                {
+                    return Err(format!("Check recovery file at {}", backup.display()));
+                }
+                std::fs::remove_file(dest)
+                    .map_err(|e| format!("Recovery file at {}: {e}", backup.display()))?;
+                restore()?;
+                return Err(err);
+            }
+            Ok(())
+        })();
+        drop(staging);
+        let _ = std::fs::remove_dir(dir);
+        result?;
+        true
     } else {
-        req_stem.to_string_lossy().to_lowercase() == orig_stem.to_string_lossy().to_lowercase()
+        publish(from, dest).map_err(|e| e.to_string())?;
+        original.is_some_and(|path| {
+            if !SourceStamp::eligible(path, stamp) {
+                return false;
+            }
+            if !regular_file(dest) {
+                warn_trash(path, "output disappeared");
+                return false;
+            }
+            let res = trash(path);
+            if let Err(err) = res {
+                warn_trash(path, &err);
+                false
+            } else {
+                true
+            }
+        })
     };
-    if !same_stem {
-        return false;
+    if let Err(err) = std::fs::remove_file(from) {
+        log::warn!("[save] Cache cleanup failed: {err}");
     }
-
-    fn parent_or_dot(path: &Path) -> Option<&Path> {
-        path.parent()
-            .map(|p| if p.as_os_str().is_empty() { Path::new(".") } else { p })
-    }
-    let (Some(req_parent), Some(orig_parent)) =
-        (parent_or_dot(requested), parent_or_dot(original))
-    else {
-        return false;
-    };
-    match (
-        tokio::fs::canonicalize(req_parent).await,
-        tokio::fs::canonicalize(orig_parent).await,
-    ) {
-        (Ok(a), Ok(b)) => a == b,
-        _ => false,
-    }
-}
-
-struct ReplaceOutcome {
-    path: PathBuf,
-    replaced_original: bool,
-}
-
-async fn replace_file(
-    from: &str,
-    requested: &Path,
-    original: &Path,
-) -> Result<ReplaceOutcome, String> {
-    let parent = requested.parent().ok_or("No parent folder")?;
-    let staged = fs::get_available_path(
-        &parent.join(format!(
-            ".{}.compresso",
-            requested.file_name().unwrap_or_default().to_string_lossy()
-        )),
-        false,
-    );
-    move_into(from, &staged).await.map_err(|e| e.to_string())?;
-
-    let original_owned = original.to_path_buf();
-    let replaced_original = match crate::core::host::spawn_blocking(move || move_to_trash(&original_owned))
-        .await
-        .map_err(|e| e.to_string())
-        .and_then(|res| res)
-    {
-        Ok(()) => true,
-        Err(err) => {
-            log::error!(
-                "[save] Could not move {} to the Trash: {}",
-                original.display(),
-                err
-            );
-            false
-        }
-    };
-    let destination = fs::get_available_path(requested, false);
-    match tokio::fs::rename(&staged, &destination).await {
-        Ok(()) => Ok(ReplaceOutcome {
-            path: destination,
-            replaced_original,
-        }),
-        Err(err) => {
-            log::error!(
-                "[save] Could not rename {} to {}: {}",
-                staged.display(),
-                destination.display(),
-                err
-            );
-            Ok(ReplaceOutcome {
-                path: staged,
-                replaced_original,
-            })
-        }
-    }
+    Ok(replaced)
 }
 
 fn move_to_trash(path: &Path) -> Result<(), String> {
@@ -460,4 +507,100 @@ fn cache_requires_an_empty_main_session_and_idle_queue() {
     status.has_unsaved_output = false;
     status.media_count = 1;
     assert!(cache_block_reason(&status, false).is_some());
+}
+
+#[cfg(test)]
+mod save_tests {
+    use super::*;
+    use std::fs::{read, write};
+
+    #[test]
+    fn save_then_trash_across_names_formats_and_folders() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("original.png");
+        let cache = dir.path().join("cache");
+        let dest = dir.path().join("Documents/converted.jpg");
+        write(&src, b"source").unwrap();
+        write(&cache, b"output").unwrap();
+        let moved = save_with(&cache, &dest, Some(&src), |p| {
+            assert_eq!(p, src);
+            assert_eq!(read(&dest).unwrap(), b"output");
+            std::fs::rename(p, dir.path().join("trash")).map_err(|e| e.to_string())
+        })
+        .unwrap();
+        assert!(moved && !src.exists() && !cache.exists());
+        assert_eq!(read(dir.path().join("trash")).unwrap(), b"source");
+    }
+
+    #[test]
+    fn failure_or_collision_keeps_source_and_cache() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("original");
+        let cache = dir.path().join("cache");
+        let dest = dir.path().join("other");
+        write(&src, b"source").unwrap();
+        write(&cache, b"output").unwrap();
+        write(&dest, b"unrelated").unwrap();
+        for target in [dest.clone(), dest.join("bad")] {
+            assert!(
+                save_with(&cache, &target, Some(&src), |_| panic!("unexpected Trash")).is_err()
+            );
+        }
+        assert_eq!(read(&src).unwrap(), b"source");
+        assert_eq!(read(&dest).unwrap(), b"unrelated");
+        assert_eq!(read(&cache).unwrap(), b"output");
+    }
+
+    #[test]
+    fn trash_failure_rolls_back_in_place_and_keeps_different_output() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("original");
+        let cache = dir.path().join("cache");
+        let dest = dir.path().join("other");
+        write(&src, b"source").unwrap();
+        write(&cache, b"output").unwrap();
+        assert!(save_with(&cache, &src, Some(&src), |p| {
+            assert_eq!(read(p).unwrap(), b"source");
+            assert_eq!(read(&src).unwrap(), b"output");
+            Err("no trash".into())
+        })
+        .is_err());
+        assert_eq!(read(&src).unwrap(), b"source");
+        assert_eq!(read(&cache).unwrap(), b"output");
+        assert!(!save_with(&cache, &dest, Some(&src), |_| Err("no trash".into())).unwrap());
+        assert_eq!(read(&src).unwrap(), b"source");
+        assert_eq!(read(&dest).unwrap(), b"output");
+    }
+
+    #[test]
+    fn group_and_source_guards_fail_closed() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("original");
+        let saved = dir.path().join("one");
+        let pending = dir.path().join("two");
+        write(&src, b"source").unwrap();
+        write(&saved, b"output").unwrap();
+        let stamp = SourceStamp::read(&src);
+        assert!(!trash_after_save(&src, &[&saved, &pending]));
+        assert!(!trash_after_save(&src, &[]));
+        assert!(SourceStamp::eligible(&src, stamp));
+        write(&src, b"edited by user").unwrap();
+        assert!(!SourceStamp::eligible(&src, stamp));
+    }
+
+    #[test]
+    fn same_path_is_published_before_original_is_moved() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("original");
+        let cache = dir.path().join("cache");
+        write(&src, b"source").unwrap();
+        write(&cache, b"output").unwrap();
+        assert!(save_with(&cache, &src, Some(&src), |p| {
+            assert_eq!(read(&src).unwrap(), b"output");
+            std::fs::rename(p, dir.path().join("trash")).map_err(|e| e.to_string())
+        })
+        .unwrap());
+        assert_eq!(read(dir.path().join("trash")).unwrap(), b"source");
+        assert_eq!(read(&src).unwrap(), b"output");
+    }
 }

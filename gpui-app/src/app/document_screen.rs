@@ -179,6 +179,7 @@ pub(super) fn merge_pdf_outputs(
         target_size_not_reached: target_size_bytes.is_some_and(|t| size > t),
         output_options: Vec::new(),
         target_size_bytes,
+        original_trashed: false,
         preview_option: None,
     })
 }
@@ -266,6 +267,7 @@ pub(crate) fn compression_output_from_document_result(
         target_size_not_reached,
         output_options: Vec::new(),
         target_size_bytes,
+        original_trashed: false,
         preview_option: None,
     }
 }
@@ -989,8 +991,7 @@ impl CompressoApp {
                                     .save_folder
                                     .as_deref()
                                     .map(PathBuf::from)
-                                    .filter(|p| p.is_dir())
-                                    .or_else(|| media.path.parent().map(PathBuf::from)),
+                                    .filter(|p| p.is_dir()),
                                 _ => media.path.parent().map(PathBuf::from),
                             };
                             if let Some(dir) = target_dir {
@@ -1001,6 +1002,7 @@ impl CompressoApp {
                                         &eff.file_name_template,
                                         &cfg_bg.preset_name,
                                     );
+                                    out.finish_group(media.trash_source(eff.replace_original));
                                     if failed > 0 {
                                         log::warn!("[document] failed to save {failed} exported pages");
                                         let saved = out.page_outputs.len() - failed;
@@ -1016,11 +1018,7 @@ impl CompressoApp {
                                         &eff.file_name_template,
                                         &cfg_bg.preset_name,
                                     );
-                                    let replace_orig = if eff.replace_original {
-                                        Some(media.path.as_path())
-                                    } else {
-                                        None
-                                    };
+                                    let replace_orig = media.trash_source(eff.replace_original);
                                     let dest = if replace_orig.is_some()
                                         && dir
                                             == media
@@ -1040,13 +1038,12 @@ impl CompressoApp {
                                     } else {
                                         available_output_path(&dir, &stem, &out.extension)
                                     };
-                                    if move_output_file_with_replace(
+                                    if let Ok(trashed) = move_output_file_with_replace(
                                         &out.temp_path,
                                         &dest,
                                         replace_orig,
-                                    )
-                                    .is_ok()
-                                    {
+                                    ) {
+                                        out.original_trashed = trashed;
                                         out.saved_path = Some(dest);
                                     }
                                 }
@@ -1735,11 +1732,7 @@ impl CompressoApp {
             if self.compression_output.is_some() {
                 let replaced = self.output_replaced_original();
                 let redo_tip = if replaced {
-                    t_or(
-                        "compression.reconfigureOriginalReplaced_one",
-                        "The original was replaced, so it cannot be compressed again.",
-                    )
-                    .to_string()
+                    crate::i18n::t("settings.output.saving.replaceOriginal.trashed").to_string()
                 } else {
                     format!("{} (⌘⇧R)", t_or("compression.reconfigure", "Reconfigure"))
                 };
@@ -4444,6 +4437,7 @@ mod tests {
             target_size_not_reached: false,
             output_options: vec![],
             target_size_bytes: None,
+            original_trashed: false,
             preview_option: None,
         };
         let (saved, failed, path, _) =

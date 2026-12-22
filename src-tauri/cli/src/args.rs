@@ -80,7 +80,7 @@ Output settings (Settings > Output in the app; without an option, the app's sett
 and an option changes it for this command only; a bare option means =1):
   --skip-larger-outputs=0|1
   --preserve-folder-structure=0|1
-  --replace-original-files=0|1
+  --replace-original-files=0|1       Trash the original after saving all outputs, even in another folder. Merged inputs are kept.
   --filename-template=<text>         Tokens: {name}, {date}, {time}, {preset} (empty keeps original)
   --filename-prefix=<text>           (--filename-prefix= keeps the original names)
   --hardware-acceleration=0|1

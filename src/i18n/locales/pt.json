@@ -261,9 +261,12 @@
           "description": "Não salvar a mídia comprimida quando ela for maior que o original."
         },
         "replaceOriginal": {
-          "title": "Substituir arquivos originais",
-          "description": "Quando um arquivo comprimido é salvo com o mesmo nome na mesma pasta do original, o original é movido para a Lixeira e apenas o arquivo comprimido é mantido.",
-          "description_windows": "Quando um arquivo comprimido é salvo com o mesmo nome na mesma pasta do original, o original é movido para a Lixeira e apenas o arquivo comprimido é mantido."
+          "title": "Mover arquivos originais para a lixeira",
+          "description": "Depois de salvar todos os resultados, mova o original para a lixeira mesmo que o nome, o formato ou a pasta mude. Ao combinar arquivos, os originais são mantidos.",
+          "description_windows": "Depois de salvar todos os resultados, mova o original para a lixeira mesmo que o nome, o formato ou a pasta mude. Ao combinar arquivos, os originais são mantidos.",
+          "confirm": "Agora esta opção se aplica a todas as pastas e nomes de arquivo. Ativar?",
+          "trashed": "O original foi movido para a lixeira.",
+          "failed": "Não foi possível mover o original para a lixeira. Verifique os arquivos."
         },
         "prefix": {
           "title": "Nomenclatura do arquivo",
@@ -997,12 +1000,12 @@
     "confirmCancel": "Confirmar cancelamento",
     "cancelling": "Cancelando…",
     "reconfigure": "Reconfigurar",
-    "reconfigureOriginalReplaced_one": "O original foi movido para a Lixeira porque <setting>Substituir arquivos originais</setting> está ativado, por isso não pode ser comprimido novamente.",
-    "reconfigureOriginalReplaced_many": "{{count}} originais foram movidos para a Lixeira porque <setting>Substituir arquivos originais</setting> está ativado, por isso não podem ser comprimidos novamente.",
-    "reconfigureOriginalReplaced_other": "{{count}} originais foram movidos para a Lixeira porque <setting>Substituir arquivos originais</setting> está ativado, por isso não podem ser comprimidos novamente.",
-    "reconfigureOriginalReplaced_windows_one": "O original foi movido para a Lixeira porque <setting>Substituir arquivos originais</setting> está ativado, por isso não pode ser comprimido novamente.",
-    "reconfigureOriginalReplaced_windows_many": "{{count}} originais foram movidos para a Lixeira porque <setting>Substituir arquivos originais</setting> está ativado, por isso não podem ser comprimidos novamente.",
-    "reconfigureOriginalReplaced_windows_other": "{{count}} originais foram movidos para a Lixeira porque <setting>Substituir arquivos originais</setting> está ativado, por isso não podem ser comprimidos novamente.",
+    "reconfigureOriginalReplaced_one": "O original foi movido para a Lixeira porque <setting>Mover arquivos originais para a lixeira</setting> está ativado, por isso não pode ser comprimido novamente.",
+    "reconfigureOriginalReplaced_many": "{{count}} originais foram movidos para a Lixeira porque <setting>Mover arquivos originais para a lixeira</setting> está ativado, por isso não podem ser comprimidos novamente.",
+    "reconfigureOriginalReplaced_other": "{{count}} originais foram movidos para a Lixeira porque <setting>Mover arquivos originais para a lixeira</setting> está ativado, por isso não podem ser comprimidos novamente.",
+    "reconfigureOriginalReplaced_windows_one": "O original foi movido para a Lixeira porque <setting>Mover arquivos originais para a lixeira</setting> está ativado, por isso não pode ser comprimido novamente.",
+    "reconfigureOriginalReplaced_windows_many": "{{count}} originais foram movidos para a Lixeira porque <setting>Mover arquivos originais para a lixeira</setting> está ativado, por isso não podem ser comprimidos novamente.",
+    "reconfigureOriginalReplaced_windows_other": "{{count}} originais foram movidos para a Lixeira porque <setting>Mover arquivos originais para a lixeira</setting> está ativado, por isso não podem ser comprimidos novamente.",
     "pauseFailed": "Não foi possível pausar a compressão.",
     "resumeFailed": "Não foi possível retomar a compressão.",
     "failed": "Ocorreu um erro durante a compressão.",

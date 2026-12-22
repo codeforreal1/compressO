@@ -260,9 +260,12 @@
           "description": "Sıkıştırılan medya orijinalinden büyükse kaydetmeyin."
         },
         "replaceOriginal": {
-          "title": "Orijinal dosyaları değiştir",
-          "description": "Sıkıştırılan dosya, orijinaliyle aynı klasöre aynı adla kaydedildiğinde orijinal dosya Çöp Kutusu’na taşınır ve yalnızca sıkıştırılan dosya tutulur.",
-          "description_windows": "Sıkıştırılan dosya, orijinaliyle aynı klasöre aynı adla kaydedildiğinde orijinal dosya Geri Dönüşüm Kutusu’na taşınır ve yalnızca sıkıştırılan dosya tutulur."
+          "title": "Orijinal dosyaları çöpe taşı",
+          "description": "Tüm çıktılar kaydedildikten sonra ad, biçim veya klasör değişse bile orijinali çöpe taşı. Birleştirme işleminde orijinaller korunur.",
+          "description_windows": "Tüm çıktılar kaydedildikten sonra ad, biçim veya klasör değişse bile orijinali Geri Dönüşüm Kutusu’na taşı. Birleştirme işleminde orijinaller korunur.",
+          "confirm": "Bu ayar artık tüm çıktı klasörleri ve dosya adları için geçerli. Etkinleştirilsin mi?",
+          "trashed": "Orijinal dosya çöpe taşındı.",
+          "failed": "Orijinal dosya çöpe taşınamadı. Dosyaları kontrol edin."
         },
         "prefix": {
           "title": "Dosya adlandırma",
@@ -984,10 +987,10 @@
     "confirmCancel": "İptali Onayla",
     "cancelling": "İptal ediliyor…",
     "reconfigure": "Yeniden Yapılandır",
-    "reconfigureOriginalReplaced_one": "<setting>Orijinal dosyaları değiştir</setting> açık olduğu için orijinal dosya Çöp Kutusu’na taşındı; bu nedenle yeniden sıkıştırılamaz.",
-    "reconfigureOriginalReplaced_other": "<setting>Orijinal dosyaları değiştir</setting> açık olduğu için {{count}} orijinal dosya Çöp Kutusu’na taşındı; bu nedenle yeniden sıkıştırılamazlar.",
-    "reconfigureOriginalReplaced_windows_one": "<setting>Orijinal dosyaları değiştir</setting> açık olduğu için orijinal dosya Geri Dönüşüm Kutusu’na taşındı; bu nedenle yeniden sıkıştırılamaz.",
-    "reconfigureOriginalReplaced_windows_other": "<setting>Orijinal dosyaları değiştir</setting> açık olduğu için {{count}} orijinal dosya Geri Dönüşüm Kutusu’na taşındı; bu nedenle yeniden sıkıştırılamazlar.",
+    "reconfigureOriginalReplaced_one": "<setting>Orijinal dosyaları çöpe taşı</setting> açık olduğu için orijinal dosya Çöp Kutusu’na taşındı; bu nedenle yeniden sıkıştırılamaz.",
+    "reconfigureOriginalReplaced_other": "<setting>Orijinal dosyaları çöpe taşı</setting> açık olduğu için {{count}} orijinal dosya Çöp Kutusu’na taşındı; bu nedenle yeniden sıkıştırılamazlar.",
+    "reconfigureOriginalReplaced_windows_one": "<setting>Orijinal dosyaları çöpe taşı</setting> açık olduğu için orijinal dosya Geri Dönüşüm Kutusu’na taşındı; bu nedenle yeniden sıkıştırılamaz.",
+    "reconfigureOriginalReplaced_windows_other": "<setting>Orijinal dosyaları çöpe taşı</setting> açık olduğu için {{count}} orijinal dosya Geri Dönüşüm Kutusu’na taşındı; bu nedenle yeniden sıkıştırılamazlar.",
     "pauseFailed": "Sıkıştırma duraklatılamadı.",
     "resumeFailed": "Sıkıştırma sürdürülemedi.",
     "failed": "Sıkıştırma sırasında bir sorun oluştu.",

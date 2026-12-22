@@ -262,9 +262,12 @@
           "description": "Nie zapisuj skompresowanego pliku, jeśli jest większy niż oryginał."
         },
         "replaceOriginal": {
-          "title": "Zastępuj oryginalne pliki",
-          "description": "Gdy skompresowany plik jest zapisywany pod tą samą nazwą w tym samym folderze co oryginał, oryginał zostaje przeniesiony do Kosza i zachowany zostaje tylko skompresowany plik.",
-          "description_windows": "Gdy skompresowany plik jest zapisywany pod tą samą nazwą w tym samym folderze co oryginał, oryginał zostaje przeniesiony do Kosza i zachowany zostaje tylko skompresowany plik."
+          "title": "Przenieś oryginały do kosza",
+          "description": "Po zapisaniu wszystkich wyników przenieś oryginał do kosza, nawet jeśli zmieni się nazwa, format lub folder. Przy łączeniu plików oryginały zostają zachowane.",
+          "description_windows": "Po zapisaniu wszystkich wyników przenieś oryginał do kosza, nawet jeśli zmieni się nazwa, format lub folder. Przy łączeniu plików oryginały zostają zachowane.",
+          "confirm": "Ustawienie dotyczy teraz wszystkich folderów i nazw plików. Włączyć je?",
+          "trashed": "Oryginał przeniesiono do kosza.",
+          "failed": "Nie można przenieść oryginału do kosza. Sprawdź pliki."
         },
         "prefix": {
           "title": "Nazewnictwo plików",
@@ -1010,14 +1013,14 @@
     "confirmCancel": "Potwierdź anulowanie",
     "cancelling": "Anulowanie…",
     "reconfigure": "Zmień konfigurację",
-    "reconfigureOriginalReplaced_one": "Oryginał został przeniesiony do Kosza, ponieważ opcja <setting>Zastępuj oryginalne pliki</setting> jest włączona, dlatego nie można go ponownie skompresować.",
-    "reconfigureOriginalReplaced_few": "{{count}} oryginały zostały przeniesione do Kosza, ponieważ opcja <setting>Zastępuj oryginalne pliki</setting> jest włączona, dlatego nie można ich ponownie skompresować.",
-    "reconfigureOriginalReplaced_many": "{{count}} oryginałów zostało przeniesionych do Kosza, ponieważ opcja <setting>Zastępuj oryginalne pliki</setting> jest włączona, dlatego nie można ich ponownie skompresować.",
-    "reconfigureOriginalReplaced_other": "{{count}} oryginału zostało przeniesione do Kosza, ponieważ opcja <setting>Zastępuj oryginalne pliki</setting> jest włączona, dlatego nie można ich ponownie skompresować.",
-    "reconfigureOriginalReplaced_windows_one": "Oryginał został przeniesiony do Kosza, ponieważ opcja <setting>Zastępuj oryginalne pliki</setting> jest włączona, dlatego nie można go ponownie skompresować.",
-    "reconfigureOriginalReplaced_windows_few": "{{count}} oryginały zostały przeniesione do Kosza, ponieważ opcja <setting>Zastępuj oryginalne pliki</setting> jest włączona, dlatego nie można ich ponownie skompresować.",
-    "reconfigureOriginalReplaced_windows_many": "{{count}} oryginałów zostało przeniesionych do Kosza, ponieważ opcja <setting>Zastępuj oryginalne pliki</setting> jest włączona, dlatego nie można ich ponownie skompresować.",
-    "reconfigureOriginalReplaced_windows_other": "{{count}} oryginału zostało przeniesione do Kosza, ponieważ opcja <setting>Zastępuj oryginalne pliki</setting> jest włączona, dlatego nie można ich ponownie skompresować.",
+    "reconfigureOriginalReplaced_one": "Oryginał został przeniesiony do Kosza, ponieważ opcja <setting>Przenieś oryginały do kosza</setting> jest włączona, dlatego nie można go ponownie skompresować.",
+    "reconfigureOriginalReplaced_few": "{{count}} oryginały zostały przeniesione do Kosza, ponieważ opcja <setting>Przenieś oryginały do kosza</setting> jest włączona, dlatego nie można ich ponownie skompresować.",
+    "reconfigureOriginalReplaced_many": "{{count}} oryginałów zostało przeniesionych do Kosza, ponieważ opcja <setting>Przenieś oryginały do kosza</setting> jest włączona, dlatego nie można ich ponownie skompresować.",
+    "reconfigureOriginalReplaced_other": "{{count}} oryginału zostało przeniesione do Kosza, ponieważ opcja <setting>Przenieś oryginały do kosza</setting> jest włączona, dlatego nie można ich ponownie skompresować.",
+    "reconfigureOriginalReplaced_windows_one": "Oryginał został przeniesiony do Kosza, ponieważ opcja <setting>Przenieś oryginały do kosza</setting> jest włączona, dlatego nie można go ponownie skompresować.",
+    "reconfigureOriginalReplaced_windows_few": "{{count}} oryginały zostały przeniesione do Kosza, ponieważ opcja <setting>Przenieś oryginały do kosza</setting> jest włączona, dlatego nie można ich ponownie skompresować.",
+    "reconfigureOriginalReplaced_windows_many": "{{count}} oryginałów zostało przeniesionych do Kosza, ponieważ opcja <setting>Przenieś oryginały do kosza</setting> jest włączona, dlatego nie można ich ponownie skompresować.",
+    "reconfigureOriginalReplaced_windows_other": "{{count}} oryginału zostało przeniesione do Kosza, ponieważ opcja <setting>Przenieś oryginały do kosza</setting> jest włączona, dlatego nie można ich ponownie skompresować.",
     "pauseFailed": "Nie udało się wstrzymać kompresji.",
     "resumeFailed": "Nie udało się wznowić kompresji.",
     "failed": "Podczas kompresji wystąpił błąd.",

@@ -260,9 +260,12 @@
           "description": "Die komprimierten Medien nicht speichern, wenn sie größer als das Original sind."
         },
         "replaceOriginal": {
-          "title": "Originaldateien ersetzen",
-          "description": "Wird eine komprimierte Datei mit demselben Namen im selben Ordner wie das Original gespeichert, wird das Original in den Papierkorb verschoben und nur die komprimierte Datei behalten.",
-          "description_windows": "Wird eine komprimierte Datei mit demselben Namen im selben Ordner wie das Original gespeichert, wird das Original in den Papierkorb verschoben und nur die komprimierte Datei behalten."
+          "title": "Originaldateien in den Papierkorb verschieben",
+          "description": "Nach dem Speichern aller Ausgaben wird das Original auch bei anderem Namen, Format oder Ordner in den Papierkorb verschoben. Beim Zusammenführen bleiben die Originale erhalten.",
+          "description_windows": "Nach dem Speichern aller Ausgaben wird das Original auch bei anderem Namen, Format oder Ordner in den Papierkorb verschoben. Beim Zusammenführen bleiben die Originale erhalten.",
+          "confirm": "Diese Einstellung gilt jetzt für alle Ausgabeordner und Dateinamen. Aktivieren?",
+          "trashed": "Das Original wurde in den Papierkorb verschoben.",
+          "failed": "Das Original konnte nicht in den Papierkorb verschoben werden. Prüfe die Dateien."
         },
         "prefix": {
           "title": "Dateibenennung",
@@ -984,10 +987,10 @@
     "confirmCancel": "Abbrechen bestätigen",
     "cancelling": "Wird abgebrochen …",
     "reconfigure": "Neu konfigurieren",
-    "reconfigureOriginalReplaced_one": "Das Original wurde in den Papierkorb verschoben, weil <setting>Originaldateien ersetzen</setting> aktiviert ist, daher kann es nicht erneut komprimiert werden.",
-    "reconfigureOriginalReplaced_other": "{{count}} Originale wurden in den Papierkorb verschoben, weil <setting>Originaldateien ersetzen</setting> aktiviert ist, daher können sie nicht erneut komprimiert werden.",
-    "reconfigureOriginalReplaced_windows_one": "Das Original wurde in den Papierkorb verschoben, weil <setting>Originaldateien ersetzen</setting> aktiviert ist, daher kann es nicht erneut komprimiert werden.",
-    "reconfigureOriginalReplaced_windows_other": "{{count}} Originale wurden in den Papierkorb verschoben, weil <setting>Originaldateien ersetzen</setting> aktiviert ist, daher können sie nicht erneut komprimiert werden.",
+    "reconfigureOriginalReplaced_one": "Das Original wurde in den Papierkorb verschoben, weil <setting>Originaldateien in den Papierkorb verschieben</setting> aktiviert ist, daher kann es nicht erneut komprimiert werden.",
+    "reconfigureOriginalReplaced_other": "{{count}} Originale wurden in den Papierkorb verschoben, weil <setting>Originaldateien in den Papierkorb verschieben</setting> aktiviert ist, daher können sie nicht erneut komprimiert werden.",
+    "reconfigureOriginalReplaced_windows_one": "Das Original wurde in den Papierkorb verschoben, weil <setting>Originaldateien in den Papierkorb verschieben</setting> aktiviert ist, daher kann es nicht erneut komprimiert werden.",
+    "reconfigureOriginalReplaced_windows_other": "{{count}} Originale wurden in den Papierkorb verschoben, weil <setting>Originaldateien in den Papierkorb verschieben</setting> aktiviert ist, daher können sie nicht erneut komprimiert werden.",
     "pauseFailed": "Die Komprimierung konnte nicht pausiert werden.",
     "resumeFailed": "Die Komprimierung konnte nicht fortgesetzt werden.",
     "failed": "Bei der Komprimierung ist ein Fehler aufgetreten.",

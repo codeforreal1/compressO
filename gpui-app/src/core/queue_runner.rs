@@ -3,6 +3,7 @@
 //! `image`) using `core::settings`, `core::presets`, `core::planning`, `core::contract`, and the
 //! window-optional `core` encoders (`compress_media_batch_headless`, `FFPROBE`, `FFMPEG`).
 
+use crate::sys::fs_ops::SourceStamp;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -1910,6 +1911,7 @@ struct OutputFileEntry {
 pub(crate) struct PageRetry {
     history_id: String,
     pages: Vec<PageSave>,
+    trash_source: Option<(String, SourceStamp)>,
 }
 
 #[derive(Clone, Debug)]
@@ -1934,14 +1936,24 @@ impl PageRetry {
             }
         }
         let failed = !pending.is_empty();
+        let requested = self.trash_source.is_some();
+        let replaced = !failed && self.trash_source.take().is_some_and(|(src, stamp)| {
+            if !SourceStamp::eligible(Path::new(&src), Some(stamp)) { return false; }
+            crate::sys::fs_ops::trash_after_save(Path::new(&src), &saved.iter().map(Path::new).collect::<Vec<_>>())
+        });
         DropQueueItemUpdate {
+            replaced_original: Some(replaced),
             status: Some(if failed { DropQueueItemStatus::Failed } else { DropQueueItemStatus::Done }),
             progress: Some(100.0),
             saved_path: saved.first().cloned(),
             saved_paths: Some(saved),
             output_paths: Some(pending),
-            reason: failed.then(|| "saveFailed".into()),
-            message: failed.then(|| crate::i18n::t("queue.saveFailed").to_owned()),
+            reason: if failed { Some("saveFailed".into()) } else {
+                (requested && !replaced).then(|| "trashFailed".into())
+            },
+            message: if failed { Some(crate::i18n::t("queue.saveFailed").to_owned()) } else {
+                (requested && !replaced).then(|| crate::i18n::t("settings.output.saving.replaceOriginal.failed").to_owned())
+            },
             page_retry: failed.then(|| self.clone()),
             ..Default::default()
         }
@@ -1953,6 +1965,7 @@ enum SaveOutcome {
     Saved {
         saved_paths: Vec<String>,
         replaced_original: bool,
+        trash_failed: bool,
     },
     SkippedLarger,
     NoSaveLocation,
@@ -1992,6 +2005,7 @@ async fn save_queue_outputs(
     item: &DropQueueItem,
     prepared: &PreparedQueueItem,
     outputs: &[OutputFileEntry],
+    source_stamp: Option<SourceStamp>,
     page_history_id: Option<&str>,
     output_size: u64,
     settings: &DomainSettings,
@@ -2033,7 +2047,7 @@ async fn save_queue_outputs(
     let preserve_folder_structure = cli_job
         .and_then(|j| j.preserve_folder_structure)
         .unwrap_or(settings.preserve_folder_structure);
-    let replace_original_files = cli_job
+    let replace_original_files = cli_job.is_none_or(|job| job.merge_inputs.is_empty()) && cli_job
         .and_then(|j| j.replace_original_files)
         .unwrap_or(settings.replace_original_files);
 
@@ -2104,6 +2118,7 @@ async fn save_queue_outputs(
     let mut pages = Vec::new();
     let mut saved_paths = Vec::with_capacity(outputs.len());
     let mut replaced_original = false;
+    let mut used_fallback = false;
     for file in outputs {
         let file_name = match exact_file_name {
             Some(exact) => exact.to_string(),
@@ -2121,7 +2136,7 @@ async fn save_queue_outputs(
             });
             continue;
         }
-        let replace_arg = if replace_original_files {
+        let replace_arg = if replace_original_files && outputs.len() == 1 && SourceStamp::eligible(Path::new(&item.path), source_stamp) {
             Some(item.path.clone())
         } else {
             None
@@ -2147,6 +2162,7 @@ async fn save_queue_outputs(
                 let Ok(assets) = ensure_assets_dir(app_handle) else {
                     return SaveOutcome::Failed;
                 };
+                used_fallback = true;
                 let fallback = assets.join(&file_name);
                 let Ok(moved) = move_file(
                     app_handle.clone(),
@@ -2164,12 +2180,21 @@ async fn save_queue_outputs(
     }
 
     if let Some(id) = page_history_id {
-        let mut retry = PageRetry { history_id: id.to_owned(), pages };
+        let mut retry = PageRetry {
+            history_id: id.to_owned(), pages,
+            trash_source: source_stamp.filter(|_| replace_original_files).map(|stamp| (item.path.clone(), stamp)),
+        };
         return SaveOutcome::Pages(Box::new(retry.save(app_handle).await));
+    }
+    if replace_original_files && outputs.len() > 1 && !used_fallback && saved_paths.len() == outputs.len() && SourceStamp::eligible(Path::new(&item.path), source_stamp) {
+        replaced_original = crate::sys::fs_ops::trash_after_save(
+            Path::new(&item.path), &saved_paths.iter().map(Path::new).collect::<Vec<_>>(),
+        );
     }
     SaveOutcome::Saved {
         saved_paths,
         replaced_original,
+        trash_failed: replace_original_files && !replaced_original,
     }
 }
 
@@ -2217,6 +2242,7 @@ async fn compress_queue_item(app_handle: &AppHandle, item: &DropQueueItem) -> bo
     }
     let presets = crate::core::presets::get(app_handle);
 
+    let source_stamp = SourceStamp::read(Path::new(&item.path));
     let prepared = match prepare_queue_item(app_handle, item, &settings, &presets).await {
         Ok(prep) => prep,
         Err(err) => {
@@ -2459,6 +2485,7 @@ async fn compress_queue_item(app_handle: &AppHandle, item: &DropQueueItem) -> bo
         item,
         &prepared,
         &output_files,
+        source_stamp,
         (!page_outputs.is_empty()).then_some(history_id.as_str()),
         output_size,
         &settings,
@@ -2533,6 +2560,7 @@ async fn compress_queue_item(app_handle: &AppHandle, item: &DropQueueItem) -> bo
         SaveOutcome::Saved {
             saved_paths,
             replaced_original,
+            trash_failed,
         } => {
             drop_queue::update_item(
                 app_handle,
@@ -2545,6 +2573,8 @@ async fn compress_queue_item(app_handle: &AppHandle, item: &DropQueueItem) -> bo
                     saved_path: saved_paths.first().cloned(),
                     saved_paths: (saved_paths.len() > 1).then(|| saved_paths.clone()),
                     replaced_original: Some(replaced_original),
+                    reason: trash_failed.then(|| "trashFailed".into()),
+                    message: trash_failed.then(|| crate::i18n::t("settings.output.saving.replaceOriginal.failed").to_owned()),
                     output_paths: Some(Vec::new()),
                     ..Default::default()
                 },
@@ -2633,6 +2663,7 @@ mod tests {
         let path = |name: &str| dir.path().join(name).to_string_lossy().into_owned();
         let mut retry = PageRetry {
             history_id: "test".into(),
+            trash_source: None,
             pages: vec![
                 PageSave::Pending { source: path("one"), destination: path("1.pdf") },
                 PageSave::Pending { source: path("two"), destination: path("2.pdf") },

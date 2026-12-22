@@ -224,6 +224,8 @@ impl SettingsDialog {
                             .unwrap_or_default();
                         let original_path = entry.original_path.clone();
                         let output_path = entry.output_path.clone();
+                        let replaced = output_path.as_ref() == Some(&original_path);
+                        let missing = replaced || !PathBuf::from(&original_path).is_file();
                         let eid = entry.id.clone();
 
                         let mut row_wrap = div().w_full().flex().flex_col();
@@ -291,8 +293,6 @@ impl SettingsDialog {
                                         .items_center()
                                         .gap(px(2.0))
                                         .when(entry.contract.is_some(), |d| {
-                                            let missing = !std::path::Path::new(&entry.original_path)
-                                                .exists();
                                             let tooltip = if missing {
                                                 t_or(
                                                     "settings.history.missingOriginal",
@@ -331,11 +331,18 @@ impl SettingsDialog {
                                         })
                                         .child(Tooltip::new(
                                             ElementId::Name(format!("hist-orig-tip-{eid}").into()),
-                                            t_or("settings.history.original", "Original"),
+                                            if replaced {
+                                                crate::i18n::t("settings.output.saving.replaceOriginal.trashed")
+                                            } else if missing {
+                                                crate::i18n::t("settings.history.missingOriginal")
+                                            } else {
+                                                t_or("settings.history.original", "Original")
+                                            },
                                             Button::new(ElementId::Name(
                                                 format!("hist-rev-{eid}").into(),
                                             ))
                                             .variant(ButtonVariant::Light)
+                                            .disabled(missing)
                                             .icon_only()
                                             .start_content(
                                                 CompressoIcon::new(CompressoIconName::FileExplorer)

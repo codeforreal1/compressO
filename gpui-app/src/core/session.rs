@@ -846,7 +846,8 @@ async fn save_session_outputs_headless(
         }
 
         let template_preset = preset_name_for_template(preset_id.as_deref(), presets);
-        let replace_orig = if settings.replace_original_files {
+        let replace_orig = if settings.replace_original_files && original_size > 0
+            && std::fs::symlink_metadata(&original_path).is_ok_and(|m| m.is_file() && m.len() == original_size) {
             Some(original_path.clone())
         } else {
             None
@@ -886,7 +887,7 @@ async fn save_session_outputs_headless(
                     app_handle.clone(),
                     &src,
                     &target.to_string_lossy(),
-                    replace_orig.clone(),
+                    None,
                 )
                 .await
                 {
@@ -904,6 +905,12 @@ async fn save_session_outputs_headless(
                 }
             }
             if let Some(cf_mut) = media_val.get_mut("compressedFile").and_then(|v| v.as_object_mut()) {
+                if all_saved && replace_orig.is_some() {
+                    let paths: Option<Vec<_>> = clips_arr.iter()
+                        .map(|c| c.get("savedPath")?.as_str().map(Path::new)).collect();
+                    let trashed = paths.is_some_and(|p| crate::sys::fs_ops::trash_after_save(Path::new(&original_path), &p));
+                    cf_mut.insert("replacedOriginal".into(), json!(trashed));
+                }
                 cf_mut.insert(String::from("clips"), Value::Array(clips_arr));
                 cf_mut.insert(String::from("isSaved"), json!(all_saved));
                 if let Some(first) = first_saved {

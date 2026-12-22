@@ -670,7 +670,8 @@ impl CompressoApp {
                     && self.video_player.is_some();
                 if can_video_compare {
                     let a_cmp = cx.entity().clone();
-                    right_row = right_row.child(
+                    let trashed = self.output_replaced_original();
+                    let compare =
                         div()
                             .flex()
                             .flex_row()
@@ -680,8 +681,10 @@ impl CompressoApp {
                                 Switch::new("vid-compare-switch")
                                     .size(crate::ui::SwitchSize::Xs)
                                     .checked(self.video_compare)
+                                    .disabled(trashed)
                                     .on_change(move |v, _w, cx| {
                                         a_cmp.update(cx, |this, cx| {
+                                            this.completion_overlay = None;
                                             this.video_compare = v;
                                             let mut ui = crate::core::settings::load_ui_preferences();
                                             ui.compare_output = v;
@@ -716,8 +719,12 @@ impl CompressoApp {
                                     .text_size(px(12.0))
                                     .text_color(muted)
                                     .child(t_or("preview.compare", "Compare")),
-                            ),
-                    );
+                            );
+                    right_row = right_row.child(Tooltip::new(
+                        "compare-trash-tip",
+                        crate::i18n::t("settings.output.saving.replaceOriginal.trashed"),
+                        compare,
+                    ).disabled(!trashed));
                 }
                 if has_vid_edits {
                     let a_edits = cx.entity().clone();
@@ -2113,11 +2120,7 @@ impl CompressoApp {
             if self.compression_output.is_some() {
                 let replaced = self.output_replaced_original();
                 let redo_tip = if replaced {
-                    t_or(
-                        "compression.reconfigureOriginalReplaced_one",
-                        "The original was replaced, so it cannot be compressed again.",
-                    )
-                    .to_string()
+                    crate::i18n::t("settings.output.saving.replaceOriginal.trashed").to_string()
                 } else {
                     format!(
                         "{} (⌘⇧R)",

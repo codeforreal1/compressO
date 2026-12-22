@@ -260,9 +260,12 @@
           "description": "Do not save the compressed media when it is larger than the original."
         },
         "replaceOriginal": {
-          "title": "Replace original files",
-          "description": "When a compressed file is saved with the same name in the same folder as its original, the original is moved to the Trash and only the compressed file is kept.",
-          "description_windows": "When a compressed file is saved with the same name in the same folder as its original, the original is moved to the Recycle Bin and only the compressed file is kept."
+          "title": "Move original files to Trash",
+          "description": "After all outputs are saved, move the original to the Trash even if the name, format or folder changes. Merged files keep their originals.",
+          "description_windows": "After all outputs are saved, move the original to the Recycle Bin even if the name, format or folder changes. Merged files keep their originals.",
+          "confirm": "This setting now applies to all output folders and file names. Enable it?",
+          "trashed": "The original was moved to the Trash.",
+          "failed": "Could not move the original to the Trash. Check the original and saved files."
         },
         "prefix": {
           "title": "File naming",
@@ -984,10 +987,10 @@
     "confirmCancel": "Confirm Cancel",
     "cancelling": "Cancelling...",
     "reconfigure": "Reconfigure",
-    "reconfigureOriginalReplaced_one": "The original was moved to the Trash because <setting>Replace original files</setting> is on, so it cannot be compressed again.",
-    "reconfigureOriginalReplaced_other": "{{count}} originals were moved to the Trash because <setting>Replace original files</setting> is on, so they cannot be compressed again.",
-    "reconfigureOriginalReplaced_windows_one": "The original was moved to the Recycle Bin because <setting>Replace original files</setting> is on, so it cannot be compressed again.",
-    "reconfigureOriginalReplaced_windows_other": "{{count}} originals were moved to the Recycle Bin because <setting>Replace original files</setting> is on, so they cannot be compressed again.",
+    "reconfigureOriginalReplaced_one": "The original was moved to the Trash because <setting>Move original files to Trash</setting> is on, so it cannot be compressed again.",
+    "reconfigureOriginalReplaced_other": "{{count}} originals were moved to the Trash because <setting>Move original files to Trash</setting> is on, so they cannot be compressed again.",
+    "reconfigureOriginalReplaced_windows_one": "The original was moved to the Recycle Bin because <setting>Move original files to Trash</setting> is on, so it cannot be compressed again.",
+    "reconfigureOriginalReplaced_windows_other": "{{count}} originals were moved to the Recycle Bin because <setting>Move original files to Trash</setting> is on, so they cannot be compressed again.",
     "pauseFailed": "The compression could not be paused.",
     "resumeFailed": "The compression could not be resumed.",
     "failed": "Something went wrong during compression.",

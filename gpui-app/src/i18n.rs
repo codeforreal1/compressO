@@ -275,7 +275,7 @@ fn t_static(key: &str) -> &'static str {
         "settings.output.saving.location.option_sameFolder" => "Same folder as original",
         "settings.output.saving.preserveFolders.title" => "Preserve folder structure",
         "settings.output.saving.skipLarger.title" => "Skip larger outputs",
-        "settings.output.saving.replaceOriginal.title" => "Replace original files",
+        "settings.output.saving.replaceOriginal.title" => "Move original files to Trash",
         "settings.output.saving.prefix.title" => "File naming",
         "settings.output.saving.prefix.placeholder" => "Keep original name",
         "settings.output.storage.clearCache.title" => "Clear cache",
@@ -358,4 +358,12 @@ mod tests {
         assert!(!rendered.contains("{{"), "unreplaced placeholder: {rendered}");
         assert!(rendered.ends_with('2'), "number not interpolated: {rendered}");
     }
+}
+
+pub fn trash_description() -> &'static str {
+    t(if cfg!(target_os = "windows") {
+        "settings.output.saving.replaceOriginal.description_windows"
+    } else {
+        "settings.output.saving.replaceOriginal.description"
+    })
 }
