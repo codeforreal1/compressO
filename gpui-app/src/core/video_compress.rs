@@ -163,6 +163,23 @@ pub struct CompressionOutput {
 }
 
 impl CompressionOutput {
+    // A cancel click can race the handoff from the worker to the UI.
+    pub fn unless_cancelled(result: Result<Self, String>, cancelled: bool) -> Result<Self, String> {
+        if !cancelled { return result; }
+        if let Ok(out) = result {
+            out.discard_unsaved_files();
+            for option in out.output_options {
+                let _ = std::fs::remove_file(option.file_path);
+            }
+            for page in out.page_outputs {
+                if let Some(thumb) = page.thumbnail_path {
+                    let _ = std::fs::remove_file(thumb);
+                }
+            }
+        }
+        Err("cancelled".to_string())
+    }
+
     pub fn discard_unsaved_files(&self) {
         // For page exports temp_path aliases the first page, even after a partial save.
         if !self.page_outputs.is_empty() {

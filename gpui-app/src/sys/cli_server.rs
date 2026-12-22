@@ -1106,7 +1106,7 @@ async fn follow_job<S>(
     let mut is_paused = false;
     // The queue as it is now, then each change
     let mut items = Some(drop_queue::get_drop_queue(app_handle.clone()));
-    loop {
+    'updates: loop {
         let queue = match items.take() {
             Some(queue) => queue,
             None => match receiver.recv().await {
@@ -1126,7 +1126,7 @@ async fn follow_job<S>(
                 .await
                 .is_err()
             {
-                return;
+                break 'updates;
             }
         }
 
@@ -1168,7 +1168,7 @@ async fn follow_job<S>(
                 },
             };
             if send(&writer, message).await.is_err() {
-                return;
+                break 'updates;
             }
         }
 
@@ -1180,6 +1180,10 @@ async fn follow_job<S>(
             return;
         }
     }
+
+    // A failed write can end this task before the reader sees EOF. The reader
+    // skips finished tasks, so cancel any unfinished items here as well.
+    drop_queue::cancel_cli_job(&app_handle, &job_id);
 }
 
 /// Quits an app started by the command line once nothing is left for it to do: no command line

@@ -1075,6 +1075,8 @@ impl CompressoApp {
                         app2.clone(),
                         media2.id.clone(),
                         items,
+                        cancel,
+                        false,
                     )
                     .await
                     {
@@ -1120,6 +1122,7 @@ impl CompressoApp {
                 app.is_compressing = false;
                 app.cancel_flag = None;
                 app.compression_batch_id = None;
+                let res = super::CompressionOutput::unless_cancelled(res, app.is_cancelling);
                 match res {
                     Ok(mut out) => {
                         app.compression_progress = 1.0;

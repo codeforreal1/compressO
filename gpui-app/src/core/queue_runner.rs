@@ -2307,10 +2307,19 @@ async fn compress_queue_item(app_handle: &AppHandle, item: &DropQueueItem) -> bo
         EventListenerGuard::for_app(app_handle.clone(), event_id)
     };
 
+    // Register before checking queue state so a cancel cannot fall into the
+    // gap between claiming the item and starting the first encoder.
+    let cancel = Arc::new(AtomicBool::new(false));
+    let _cancel_guard = super::batch::watch_batch(app_handle, &item.id, cancel.clone());
+    if !drop_queue::is_item_compressing(app_handle, &item.id) {
+        return false;
+    }
     let result = match compress_media_batch_headless(
         app_handle,
         item.id.clone(),
         vec![prepared.media_config.clone()],
+        cancel,
+        false,
     )
     .await
     {
@@ -2342,6 +2351,21 @@ async fn compress_queue_item(app_handle: &AppHandle, item: &DropQueueItem) -> bo
         );
         return false;
     };
+
+    // The queue never offers alternative encodes or page previews. Drop
+    // these cache-only artifacts even if cancel won the final handoff.
+    if let MediaCompressionResult::Video(video) = &result {
+        for option in &video.other_outputs {
+            let _ = std::fs::remove_file(&option.file_path);
+        }
+    }
+    if let MediaCompressionResult::Document(document) = &result {
+        for page in document.page_outputs.iter().flatten() {
+            if let Some(path) = &page.thumbnail_path {
+                let _ = std::fs::remove_file(path);
+            }
+        }
+    }
 
     let (output_meta, clips, page_outputs): (_, Vec<_>, Vec<_>) = match &result {
         MediaCompressionResult::Video(v) => (v.file_metadata.as_ref(), v.clips.clone(), Vec::new()),

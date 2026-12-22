@@ -967,8 +967,7 @@ impl CompressoApp {
             // Compression treatment, in place of the player (no decode
             // while the encoder owns the CPU): lazily extracted frames
             // crossfade at the timestamp being encoded, over a dimmed
-            // frame, with a giant % whose glyphs fill bottom-to-top in
-            // the primary color as progress advances.
+            // frame behind the shared progress indicator.
             let pct = self.display_progress.clamp(0.0, 1.0);
             let comp_duration = media.duration_secs.unwrap_or(10.0).max(1.0);
             let step = if self.comp_frame_times.len() > 1 {
@@ -1031,24 +1030,21 @@ impl CompressoApp {
                         .child(full_img(top)),
                 );
             }
-            // Dim the whole frame so the white/primary % stays readable.
+            // Dim the whole frame so the progress indicator stays readable.
             comp_box = comp_box.child(
                 div()
                     .absolute()
                     .inset_0()
                     .bg(rgba(0, 0, 0, 0.42)),
             );
-            // Shared single-media compression progress overlay (spinner → giant %).
             comp_box = comp_box.child(crate::ui::compression_progress_overlay(
                 "vid",
-                pct,
+                self.compression_progress,
                 self.comp_generation,
-                box_h,
+                (box_w, box_h),
                 primary,
                 self.target_size_retry,
                 self.estimated_output.map(|estimate| estimate.label()),
-                window,
-                cx,
             ));
             comp_box.into_any_element()
         } else if self.transform_edit_mode && self.video_config.enable_transform {

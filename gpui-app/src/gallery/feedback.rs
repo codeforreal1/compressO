@@ -245,6 +245,49 @@ pub fn render_feedback_section(
         .grid_cols(4)
         .gap(px(12.0))
         .child(tile(
+            "CircularProgress · spinner<->ring transition demo",
+            {
+                let trans_state = window.use_keyed_state(
+                    ElementId::Name("fb-cp-trans".into()),
+                    cx,
+                    |_w, _cx| false,
+                );
+                let trans_ind = *trans_state.read(cx);
+                let st_toggle = trans_state.clone();
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .justify_center()
+                    .gap(px(8.0))
+                    .child(
+                        CircularProgress::new("fb-cp-trans-ring")
+                            .value(68.0)
+                            .size(CircularProgressSize::Lg)
+                            .stroke_width(5.0)
+                            .show_value_label(!trans_ind)
+                            .indeterminate(trans_ind),
+                    )
+                    .child(
+                        Button::new("fb-cp-trans-btn")
+                            .size(ButtonSize::Sm)
+                            .variant(ButtonVariant::Flat)
+                            .label(if trans_ind {
+                                "Switch to determinate"
+                            } else {
+                                "Switch to indeterminate"
+                            })
+                            .on_click(move |_ev, _w, cx| {
+                                st_toggle.update(cx, |v, cx| {
+                                    *v = !*v;
+                                    cx.notify();
+                                });
+                            }),
+                    )
+                    .into_any_element()
+            },
+        ))
+        .child(tile(
             "HeroSpinner · default variant, 56px",
             HeroSpinner::new("fb-hero-spin56").size_px(56.0).into_any_element(),
         ))
@@ -348,49 +391,6 @@ pub fn render_feedback_section(
                         .indeterminate(true),
                 )
                 .into_any_element(),
-        ))
-        .child(tile(
-            "CircularProgress · spinner<->ring transition demo",
-            {
-                let trans_state = window.use_keyed_state(
-                    ElementId::Name("fb-cp-trans".into()),
-                    cx,
-                    |_w, _cx| false,
-                );
-                let trans_ind = *trans_state.read(cx);
-                let st_toggle = trans_state.clone();
-                div()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .justify_center()
-                    .gap(px(8.0))
-                    .child(
-                        CircularProgress::new("fb-cp-trans-ring")
-                            .value(68.0)
-                            .size(CircularProgressSize::Lg)
-                            .stroke_width(5.0)
-                            .show_value_label(!trans_ind)
-                            .indeterminate(trans_ind),
-                    )
-                    .child(
-                        Button::new("fb-cp-trans-btn")
-                            .size(ButtonSize::Sm)
-                            .variant(ButtonVariant::Flat)
-                            .label(if trans_ind {
-                                "Switch to determinate"
-                            } else {
-                                "Switch to indeterminate"
-                            })
-                            .on_click(move |_ev, _w, cx| {
-                                st_toggle.update(cx, |v, cx| {
-                                    *v = !*v;
-                                    cx.notify();
-                                });
-                            }),
-                    )
-                    .into_any_element()
-            },
         ))
         .child(tile(
             "HeroSpinner XL · 96px single-media loaders",
@@ -699,11 +699,11 @@ pub fn render_feedback_section(
                         ),
                 ),
         )
-        .child(section_card(tokens, "Card & Divider").child(cards_row))
-        .child(section_card(tokens, "Progress, CircularProgress & HeroSpinner").child(progress_row))
         .child(
             section_card(tokens, "Spinners — every usage in the app").child(spinners_grid),
         )
+        .child(section_card(tokens, "Card & Divider").child(cards_row))
+        .child(section_card(tokens, "Progress, CircularProgress & HeroSpinner").child(progress_row))
         .child(
             section_card(tokens, "HeroSpinner — HeroUI port (all variants)").child(hero_grid),
         )

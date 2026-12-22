@@ -264,8 +264,8 @@ pub struct CompressoApp {
     pub watermark_sat_render: Option<(String, i32, Arc<gpui_kit::RenderImage>)>,
     pub is_compressing: bool,
     pub compression_progress: f32,
-    /// Smoothed copy of `compression_progress` for display (eases toward
-    /// the target so pass-boundary jumps don't jerk the big % counter).
+    /// Coarse progress for the video backdrop and system status. The dial
+    /// interpolates `compression_progress` independently on animation frames.
     pub display_progress: f32,
     /// Live target-size retry state `(pass, on_cpu)` from `target-size-retry` events.
     pub target_size_retry: Option<(u32, bool)>,
@@ -283,6 +283,7 @@ pub struct CompressoApp {
     /// (`comp_frames[i]` is the extracted JPG for `comp_frame_times[i]`,
     /// `None` until extracted). Generation invalidates stale work.
     pub comp_frames: Vec<Option<PathBuf>>,
+    comp_frame_dir: Option<Arc<tempfile::TempDir>>,
     pub comp_frame_times: Vec<f64>,
     pub comp_generation: u64,
     /// Two-step cancel (Tauri CancelCompression parity): first click
@@ -642,6 +643,7 @@ impl CompressoApp {
             output_duration_secs: None,
             output_fps: None,
             comp_frames: Vec::new(),
+            comp_frame_dir: None,
             comp_frame_times: Vec::new(),
             comp_generation: 0,
             cancel_confirm_pending: false,
@@ -1359,14 +1361,9 @@ impl CompressoApp {
         self.comp_generation = self.comp_generation.wrapping_add(1);
         self.comp_frames.clear();
         self.comp_frame_times.clear();
-        if let Some(dir) =
-            crate::core::paths::app_cache_dir().map(|d| d.join("compression-frames"))
-        {
-            cx.background_executor()
-                .spawn(async move {
-                    let _ = std::fs::remove_dir_all(&dir);
-                })
-                .detach();
+        if let Some(dir) = self.comp_frame_dir.take() {
+            // The worker holds its own reference until FFmpeg exits.
+            cx.background_executor().spawn(async move { drop(dir); }).detach();
         }
     }
 
@@ -3567,76 +3564,70 @@ impl CompressoApp {
         self.comp_frames = vec![None; frame_count];
         self.comp_frame_times = frame_times.clone();
         cx.notify();
-        if let Ok(ffmpeg_path) = crate::core::tool_bundle::resolve_tool_path("ffmpeg") {
+        if media.kind == MediaKind::Video {
+            let frame_cancel = cancel.clone();
+            let frame_batch = media.id.clone();
             let src_path = media.path.clone();
             let bg_frames = cx.background_executor().clone();
             cx.spawn(async move |this, cx| {
-                let Some(frames_dir) = crate::core::paths::app_cache_dir()
-                    .map(|d| d.join("compression-frames"))
-                else {
-                    return;
-                };
-                let bg_init = bg_frames.clone();
-                let frames_dir_init = frames_dir.clone();
-                let dir_ready = bg_init
-                    .spawn(async move {
-                        let _ = std::fs::remove_dir_all(&frames_dir_init);
-                        std::fs::create_dir_all(&frames_dir_init).is_ok()
-                    })
-                    .await;
-                if !dir_ready {
-                    return;
-                }
+                let Some(dir) = bg_frames.spawn(async move {
+                    let parent = crate::core::paths::app_cache_dir()?.join("compression-frames");
+                    std::fs::create_dir_all(&parent).ok()?;
+                    tempfile::tempdir_in(parent).ok().map(Arc::new)
+                }).await else { return };
+                let frames = Arc::downgrade(&dir);
+                let _ = this.update(cx, |app, _| {
+                    if app.comp_generation == comp_gen && app.is_compressing {
+                        app.comp_frame_dir = Some(dir);
+                    }
+                });
                 for (idx, t) in frame_times.iter().copied().enumerate() {
                     if idx > 0 {
                         cx.background_executor()
                             .timer(Duration::from_millis(1500))
                             .await;
                     }
-                    let still_active = this
-                        .update(cx, |app, _cx| {
-                            app.comp_generation == comp_gen && app.is_compressing
-                        })
-                        .unwrap_or(false);
-                    if !still_active {
-                        break;
-                    }
-                    // Include comp_generation in filename so GPUI's PathBuf
-                    // image cache never serves a frame from a previous video.
-                    let out_path = frames_dir.join(format!("g{comp_gen}-f{idx}.jpg"));
-                    let ff = ffmpeg_path.clone();
+                    let Some(dir) = frames.upgrade() else { break };
+                    if frame_cancel.load(Ordering::SeqCst) { break; }
+                    let out_path = dir.path().join(format!("f{idx}.jpg"));
                     let src = src_path.clone();
                     let out_bg = out_path.clone();
-                    let ok = bg_frames
-                        .spawn(async move {
-                            let mut cmd = std::process::Command::new(&ff);
-                            cmd.args([
-                                "-hide_banner",
-                                "-loglevel",
-                                "error",
-                                "-ss",
-                                &format!("{t:.3}"),
-                                "-i",
-                            ])
-                            .arg(&src)
-                            .args([
-                                "-map",
-                                "0:V:0",
-                                "-frames:v",
-                                "1",
-                                "-vf",
-                                "scale=640:-2",
-                                "-q:v",
-                                "4",
-                                "-y",
-                            ])
-                            .arg(&out_bg);
-                            cmd.stdin(std::process::Stdio::null())
-                                .stdout(std::process::Stdio::null())
-                                .stderr(std::process::Stdio::null());
-                            matches!(cmd.status(), Ok(s) if s.success()) && out_bg.exists()
-                        })
-                        .await;
+                    let flag = frame_cancel.clone();
+                    let batch_id = frame_batch.clone();
+                    let ok = crate::core::host::spawn(async move {
+                        let _keep_dir = dir;
+                        let Ok(mut cmd) = crate::core::tool_bundle::command_plain("ffmpeg") else {
+                            return false;
+                        };
+                        cmd.args([
+                            "-hide_banner",
+                            "-loglevel",
+                            "error",
+                            "-ss",
+                            &format!("{t:.3}"),
+                            "-i",
+                        ])
+                        .arg(&src)
+                        .args([
+                            "-map",
+                            "0:V:0",
+                            "-frames:v",
+                            "1",
+                            "-vf",
+                            "scale=640:-2",
+                            "-q:v",
+                            "4",
+                            "-y",
+                        ])
+                        .arg(&out_bg);
+                        cmd.stdout(std::process::Stdio::null());
+                        let Ok(process) = crate::core::media_process::MediaProcessExecutorBuilder::new_plain()
+                            .command(cmd)
+                            .with_cancel_support(vec![batch_id], None)
+                            .build() else { return false };
+                        process.spawn_and_wait_with_flag(flag).await.is_ok_and(|s| s.success())
+                            && out_bg.exists()
+                    }).await.unwrap_or(false);
                     if !ok {
                         continue;
                     }
@@ -3680,13 +3671,11 @@ impl CompressoApp {
                             app.target_size_retry = retry_state;
                             changed = true;
                         }
-                        if (app.compression_progress - p).abs() > 0.002 {
+                        if app.compression_progress != p {
                             app.compression_progress = p;
                             changed = true;
                         }
-                        // Ease the display value toward the target so the
-                        // big % counter and frame boundary don't jerk at
-                        // pass boundaries / stall ends.
+                        // Keep the backdrop and system status on the polling clock.
                         let d = app.display_progress;
                         let nd = if (p - d).abs() < 0.003 {
                             p
@@ -3808,6 +3797,8 @@ impl CompressoApp {
                             app2.clone(),
                             media2.id.clone(),
                             items,
+                            cancel,
+                            false,
                         )
                         .await
                         {
@@ -3901,6 +3892,7 @@ impl CompressoApp {
                 app.cancel_flag = None;
                 app.compression_batch_id = None;
                 app.sync_waveform_chunks(cx);
+                let res = CompressionOutput::unless_cancelled(res, app.is_cancelling);
                 match res {
                     Ok(mut out) => {
                         app.compression_progress = 1.0;
@@ -5018,9 +5010,7 @@ impl CompressoApp {
                     app.output_dims = None;
                     app.output_duration_secs = None;
                     app.output_fps = None;
-                    app.comp_generation = app.comp_generation.wrapping_add(1);
-                    app.comp_frames.clear();
-                    app.comp_frame_times.clear();
+                    app.cleanup_comp_frames(cx);
                     if first.kind == MediaKind::Video {
                         let engine = VideoPlayerEngine::new(
                             first.path.clone(),
@@ -6197,6 +6187,8 @@ impl Render for CompressoApp {
             );
         }
 
+        #[cfg(not(compresso_release))]
+        let root = root.child(crate::ui::dev_fps::overlay(window, cx));
         root
     }
 }

@@ -15,7 +15,7 @@ use crate::core::image_dynamic_range::{DynamicRange, ImageDynamicRangeConfig};
 use crate::core::media_process::{CancelCallback, MediaProcessExecutorBuilder};
 use crate::core::video_dynamic_range::{self, Operation as DynamicRangeOperation};
 use crate::core::host::AppHandle;
-use crate::sys::fs::{ensure_assets_dir, get_file_metadata};
+use crate::sys::fs::{get_file_metadata};
 use crate::utils;
 use nanoid::nanoid;
 use regex::Regex;
@@ -270,7 +270,7 @@ async fn has_encoder(app: Option<&AppHandle>, name: &str) -> bool {
 
 impl FFMPEG {
     pub fn new(app: &AppHandle) -> Result<Self, String> {
-        let assets_dir = ensure_assets_dir(app)?;
+        let assets_dir = super::compression_job::assets(app)?;
 
         Ok(Self {
             app: Some(app.to_owned()),
@@ -1759,6 +1759,7 @@ impl FFMPEG {
             }
         };
         loop {
+            super::compression_job::check()?;
             let is_retry = size_attempt > 0;
             // The first encode is at the quality when its estimated size fits
             let is_quality_round = !is_retry && target_size.is_some_and(|t| t.quality_first);
@@ -2531,6 +2532,7 @@ impl FFMPEG {
         for (clip_index, (start, end)) in ranges.into_iter().enumerate() {
             let length = end - start;
             let file_name = format!("{}-clip-{}.{}", video_id, clip_index + 1, extension);
+            super::compression_job::check()?;
             let clip_path: PathBuf = [self.assets_dir.clone(), PathBuf::from(&file_name)]
                 .iter()
                 .collect();

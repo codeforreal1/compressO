@@ -7,11 +7,10 @@
 //!   `Md` (40px), `Lg` (48px), optional centered `value%` label, determinate & indeterminate modes.
 
 use std::f32::consts::{FRAC_PI_2, TAU};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpui_kit::{
-    canvas, div, point, px, relative, Animation, AnimationExt, AnyElement, ElementId,
-    FontWeight, Hsla,
+    canvas, div, point, px, relative, Animation, AnimationExt, ElementId, FontWeight, Hsla,
     IntoElement, ParentElement, PathBuilder, RenderOnce, SharedString, Styled, Window,
 };
 
@@ -362,37 +361,169 @@ pub(crate) fn paint_cap_circle(window: &mut Window, x: f32, y: f32, radius: f32,
     }
 }
 
-/// Keyed smooth-value state: displayed % chases the target % over
-/// 250ms per change (interrupted ticks re-base from the in-flight
-/// displayed value), so progress ticks don't snap the arc.
-#[derive(Clone, Copy)]
-struct CpValState {
-    from: f32,
-    target: f32,
-    since: Option<std::time::Instant>,
-    gen: u64,
+/// A single stroke for both modes. Keep the last painted geometry so even
+/// a reversal halfway through a handoff starts at the visible position.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct RingFrame {
+    pub(super) head: f32,
+    pub(super) sweep: f32,
+    pub(super) trail: f32,
+    pub(super) ring: f32,
+    pub(super) value: f32,
+    pub(super) label: f32,
 }
 
-fn cp_displayed_value(st: &CpValState) -> f32 {
-    if let Some(t0) = st.since {
-        let k = (t0.elapsed().as_secs_f32() / 0.25).clamp(0.0, 1.0);
-        let e = k * k * (3.0 - 2.0 * k);
-        st.from + (st.target - st.from) * e
-    } else {
-        st.target
+impl RingFrame {
+    fn determinate(value: f32, label: bool) -> Self {
+        let sweep = TAU * (value / 100.);
+        Self {
+            head: sweep - FRAC_PI_2,
+            sweep,
+            trail: sweep - 2. * FRAC_PI_2,
+            ring: 1.,
+            value,
+            label: if label { 1. } else { 0. },
+        }
     }
 }
 
-/// Keyed transition state for CircularProgress mode flips
-/// (indeterminate spinner <-> determinate ring crossfade).
-#[derive(Clone, Copy)]
-struct CpTransState {
-    last_indeterminate: bool,
-    since: Option<std::time::Instant>,
-    /// Indeterminate-cycle epoch: spinner phase is derived from elapsed
-    /// time so it stays continuous across steady<->transition tree
-    /// switches (animation-id clocks reset on remount and would snap it).
-    ind_start: std::time::Instant,
+const HANDOFF: f32 = 0.42;
+const VALUE_TIME: f32 = 0.25;
+
+fn ease(t: f32) -> f32 {
+    let t = t.clamp(0., 1.);
+    t * t * (3. - 2. * t)
+}
+
+fn mix(from: f32, to: f32, t: f32) -> f32 {
+    from + (to - from) * t
+}
+
+pub(super) struct RingMotion {
+    visible: RingFrame,
+    origin: RingFrame,
+    spinning: bool,
+    changed: Instant,
+    aligning: bool,
+    // Pick a forward destination once per handoff. Progress updates during
+    // the handoff must not restart it or introduce an extra revolution.
+    turn_offset: f32,
+    value_from: f32,
+    target: f32,
+    tick: Instant,
+}
+
+impl RingMotion {
+    pub(super) fn new(now: Instant, spinning: bool, value: f32, label: bool) -> Self {
+        let mut visible = RingFrame::determinate(value, label);
+        if spinning {
+            let (head, trail) = super::spinner::spinner_angles(0.);
+            visible = RingFrame {
+                head,
+                trail,
+                sweep: FRAC_PI_2,
+                ring: 0.,
+                label: 0.,
+                value: 0.,
+            };
+        }
+        Self {
+            visible,
+            origin: visible,
+            spinning,
+            changed: now,
+            aligning: false,
+            turn_offset: 0.,
+            value_from: value,
+            target: value,
+            tick: now,
+        }
+    }
+
+    /// The compression dial supplies a per-frame value. Keep the spinner
+    /// handoff without adding another layer of percentage smoothing.
+    pub(super) fn preview(&mut self, now: Instant, progress: Option<f32>) -> RingFrame {
+        let value = progress.unwrap_or(0.) * 100.;
+        if !self.spinning && progress.is_some() {
+            self.target = value;
+            self.value_from = value;
+        }
+        self.sample(now, progress.is_none(), value, false).0
+    }
+
+    fn sample(
+        &mut self,
+        now: Instant,
+        spinning: bool,
+        value: f32,
+        label: bool,
+    ) -> (RingFrame, bool) {
+        if spinning != self.spinning {
+            self.origin = self.visible;
+            self.spinning = spinning;
+            self.changed = now;
+            self.aligning = true;
+            if !spinning {
+                self.target = value;
+                self.value_from = if self.origin.label > 0. {
+                    self.origin.value
+                } else {
+                    value
+                };
+                self.tick = now;
+                let destination = RingFrame::determinate(self.value_from, label).head;
+                self.turn_offset = ((self.origin.head - destination) / TAU).ceil() * TAU;
+            }
+        }
+        let age = (now - self.changed).as_secs_f32();
+        self.aligning &= age < HANDOFF;
+        let blend = if self.aligning {
+            ease(age / HANDOFF)
+        } else {
+            1.
+        };
+        let from = self.origin;
+        if spinning {
+            // Rotate the shared HeroSpinner relative to the actual endpoint,
+            // including when the backend resets the reported value to zero.
+            let phase = (age / 0.8).fract();
+            let (head, trail) = super::spinner::spinner_angles(phase);
+            let (first_head, first_trail) = super::spinner::spinner_angles(0.);
+            let turn = head - first_head;
+            let gap = from.head - FRAC_PI_2 - from.trail;
+            let trail_offset = gap.sin().atan2(gap.cos());
+            self.visible = RingFrame {
+                head: from.head + turn,
+                sweep: mix(from.sweep, FRAC_PI_2, blend),
+                trail: from.trail + trail_offset * blend + trail - first_trail,
+                ring: from.ring * (1. - blend),
+                value: from.value,
+                label: from.label * (1. - blend),
+            };
+            return (self.visible, true);
+        }
+
+        if self.target != value {
+            self.value_from = self.visible.value;
+            self.target = value;
+            self.tick = now;
+        }
+        let tick = (now - self.tick).as_secs_f32() / VALUE_TIME;
+        let displayed = mix(self.value_from, self.target, ease(tick));
+        let mut frame = RingFrame::determinate(displayed, label);
+        if self.aligning {
+            frame.head = mix(from.head, frame.head + self.turn_offset, blend);
+            frame.sweep = mix(from.sweep, frame.sweep, blend);
+            frame.trail = from.trail + frame.head - from.head;
+            frame.ring = mix(from.ring, 1., blend);
+            frame.label = mix(from.label, frame.label, blend);
+        }
+        self.visible = frame;
+        (
+            frame,
+            self.aligning || (tick < 1. && self.value_from != self.target),
+        )
+    }
 }
 
 impl RenderOnce for CircularProgress {
@@ -413,376 +544,132 @@ impl RenderOnce for CircularProgress {
         } else {
             tokens.foreground()
         };
-        let frac = (self.value / 100.0).clamp(0.0, 1.0);
-        let show_label = self.show_value_label;
-
-        // A progress of exactly 0 means "not yet known": render the
-        // indeterminate (spinner) face until the first real percent
-        // arrives, regardless of the caller's indeterminate flag.
-        let effective_indeterminate = self.indeterminate
+        // Preparation can report a real 0%. Other jobs use zero for unknown progress.
+        let spinning = self.indeterminate
             || (self.value <= 0.0 && !matches!(self.size, CircularProgressSize::Preparation));
-
-        // Mode-flip detection (first mount initializes to the current
-        // mode, so it renders steady with no intro transition).
-        let trans_state = window.use_keyed_state(
-            ElementId::NamedChild(
-                std::sync::Arc::new(self.id.clone()),
-                "cp-trans-state".into(),
-            ),
+        let now = Instant::now();
+        let motion = window.use_keyed_state(
+            ElementId::NamedChild(std::sync::Arc::new(self.id), "cp-motion".into()),
             cx,
-            |_w, _cx| CpTransState {
-                last_indeterminate: effective_indeterminate,
-                since: None,
-                ind_start: std::time::Instant::now(),
-            },
+            |_, _| RingMotion::new(now, spinning, self.value, self.show_value_label),
         );
-        let mut st = *trans_state.read(cx);
-        if st.last_indeterminate != effective_indeterminate {
-            st.last_indeterminate = effective_indeterminate;
-            st.since = Some(std::time::Instant::now());
-            let new_st = st;
-            trans_state.update(cx, |v: &mut CpTransState, _cx| *v = new_st);
+        let (frame, animating) = motion.update(cx, |state, _| {
+            state.sample(now, spinning, self.value, self.show_value_label)
+        });
+        if animating {
+            window.request_animation_frame();
         }
-        let in_transition = st
-            .since
-            .is_some_and(|t| t.elapsed() < Duration::from_millis(800));
 
-        let ind_start = st.ind_start;
-
-        let ind_id = ElementId::NamedChild(
-            std::sync::Arc::new(self.id.clone()),
-            "cp-ind".into(),
-        );
-        let base = || {
-            div()
-                .relative()
-                .w(px(side))
-                .h(px(side))
-                .flex_shrink_0()
-                .flex()
-                .items_center()
-                .justify_center()
-                .font_family("Poppins")
-        };
-
-        let root: AnyElement = if in_transition {
-            // Smooth crossfade between the indeterminate spinner and
-            // ring (determinate) layers over 450ms. The spinner layer
-            // keeps its own repeating cycle underneath; the ring layer's
-            // static geometry fades via alpha-scaled paint. Both layers
-            // share the same bounds/diameter, so the switch has no size
-            // jump — only the 450ms crossfade + count-up from 0.
-            let target_ind = effective_indeterminate;
-            let trans_id = ElementId::NamedChild(
-                std::sync::Arc::new(self.id.clone()),
-                if target_ind { "cp-trans-ind" } else { "cp-trans-det" }.into(),
-            );
-            let ind_anim_id = ind_id.clone();
-            let target_value = self.value;
-            base()
-                .with_animation(
-                    trans_id,
-                    Animation::new(Duration::from_millis(if target_ind { 450 } else { 800 })),
-                    move |el, delta| {
-                        let e = delta * delta * (3.0 - 2.0 * delta);
-                        let (ind_a, ring_a) = if target_ind {
-                            (e, 1.0 - e)
-                        } else {
-                            (1.0 - e, e)
-                        };
-                        // Determinate reveal counts up from 0 (real-world
-                        // flow: progress becomes known starting at 0%);
-                        // the arc fill and label follow the same eased
-                        // value. Fade-out to indeterminate keeps the
-                        // current value while it dissolves.
-                        let ring_frac = if target_ind { frac } else { frac * e };
-                        let ring_value = if target_ind {
-                            target_value
-                        } else {
-                            target_value * e
-                        };
-                        let label_text = format!("{}%", ring_value.round() as i32);
-                        let mut inner = div().relative().w_full().h_full();
-                        if ind_a > 0.01 {
-                            inner = inner.child(spinner_indeterminate_layer(
-                                ind_anim_id.clone(),
-                                ind_start,
+        let mut root = div()
+            .relative()
+            .w(px(side))
+            .h(px(side))
+            .flex_shrink_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .font_family("Poppins")
+            .child(
+                canvas(
+                    |_, _, _| {},
+                    move |bounds, (), window, _| {
+                        let center = bounds.center();
+                        let x = f32::from(center.x);
+                        let y = f32::from(center.y);
+                        let r = f32::from(bounds.size.width.min(bounds.size.height)) * 0.5
+                            - stroke_w * 0.5
+                            - 1.;
+                        if frame.ring > 0. {
+                            paint_arc(
+                                window,
+                                x,
+                                y,
+                                r,
+                                0.,
+                                TAU,
                                 stroke_w,
-                                fill_color,
-                                ind_a,
-                            ));
-                        }
-                        if ring_a > 0.01 {
-                            inner = inner.child(
-                                canvas(
-                                    |_b, _w, _cx| {},
-                                    move |bounds, (), window, _cx| {
-                                        paint_determinate_ring(
-                                            window,
-                                            bounds,
-                                            stroke_w,
-                                            track_color,
-                                            fill_color,
-                                            ring_frac,
-                                            ring_a,
-                                        );
-                                    },
-                                )
-                                .absolute()
-                                .inset_0(),
+                                track_color.opacity(frame.ring),
                             );
                         }
-                        if show_label {
-                            inner = inner.child(
-                                div()
-                                    .absolute()
-                                    .inset_0()
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .child(cp_label(&label_text, self.size, value_color, ring_a)),
-                            );
-                        }
-                        el.child(inner)
+                        super::spinner::paint_spinner_arc(
+                            window,
+                            (x, y),
+                            r,
+                            stroke_w,
+                            fill_color,
+                            frame.head,
+                            frame.sweep,
+                            frame.trail,
+                            1. - frame.ring,
+                        );
                     },
                 )
-                .into_any_element()
-        } else if effective_indeterminate {
-            base()
-                .child(spinner_indeterminate_layer(ind_id, ind_start, stroke_w, fill_color, 1.0))
-                .into_any_element()
-        } else {
-            // Smooth value pursuit: when the target % changes, animate
-            // the displayed value from the current displayed value to
-            // the new target over 250ms (arc + label together), so
-            // backend progress ticks don't snap the ring.
-            let val_state = window.use_keyed_state(
-                ElementId::NamedChild(
-                    std::sync::Arc::new(self.id.clone()),
-                    "cp-val".into(),
-                ),
-                cx,
-                |_w, _cx| CpValState {
-                    from: self.value,
-                    target: self.value,
-                    since: None,
-                    gen: 0,
-                },
+                .absolute()
+                .inset_0(),
             );
-            let mut vst = *val_state.read(cx);
-            if (vst.target - self.value).abs() > 0.001 {
-                vst.from = cp_displayed_value(&vst);
-                vst.target = self.value;
-                vst.since = Some(std::time::Instant::now());
-                vst.gen = vst.gen.wrapping_add(1);
-                let new_vst = vst;
-                val_state.update(cx, |v: &mut CpValState, _cx| *v = new_vst);
-            }
-            let val_animating = vst
-                .since
-                .is_some_and(|t| t.elapsed() < Duration::from_millis(250));
-            if val_animating {
-                let from_v = vst.from;
-                let target_v = vst.target;
-                let val_id = ElementId::NamedChild(
-                    std::sync::Arc::new(self.id.clone()),
-                    format!("cp-val-{}", vst.gen).into(),
-                );
-                let label_size = self.size;
-                base()
-                    .with_animation(
-                        val_id,
-                        Animation::new(Duration::from_millis(250)),
-                        move |el, delta| {
-                            let e = delta * delta * (3.0 - 2.0 * delta);
-                            let v = from_v + (target_v - from_v) * e;
-                            let mut inner = div().relative().w_full().h_full();
-                            inner = inner.child(
-                                canvas(
-                                    |_b, _w, _cx| {},
-                                    move |bounds, (), window, _cx| {
-                                        paint_determinate_ring(
-                                            window,
-                                            bounds,
-                                            stroke_w,
-                                            track_color,
-                                            fill_color,
-                                            (v / 100.0).clamp(0.0, 1.0),
-                                            1.0,
-                                        );
-                                    },
-                                )
-                                .absolute()
-                                .inset_0(),
-                            );
-                            if show_label {
-                                inner = inner.child(
-                                    div()
-                                        .absolute()
-                                        .inset_0()
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .child(cp_label(
-                                            &format!("{}%", v.round() as i32),
-                                            label_size,
-                                            value_color,
-                                            1.0,
-                                        )),
-                                );
-                            }
-                            el.child(inner)
-                        },
-                    )
-                    .into_any_element()
-            } else {
-                let mut d = base().child(
-                    canvas(
-                        |_b, _w, _cx| {},
-                        move |bounds, (), window, _cx| {
-                            paint_determinate_ring(
-                                window,
-                                bounds,
-                                stroke_w,
-                                track_color,
-                                fill_color,
-                                frac,
-                                1.0,
-                            );
-                        },
-                    )
-                    .absolute()
-                    .inset_0(),
-                );
-                if show_label {
-                    d = d.child(cp_label(
-                        &format!("{}%", self.value.round() as i32),
-                        self.size,
-                        value_color,
-                        1.0,
-                    ));
-                }
-                d.into_any_element()
-            }
-        };
-
+        if frame.label > 0. {
+            root = root.child(
+                div()
+                    .text_size(px(self.size.font_px()))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(value_color)
+                    .opacity(frame.label)
+                    .child(format!("{}%", frame.value.round() as i32)),
+            );
+        }
         root
     }
 }
 
-fn cp_label(text: &str, size: CircularProgressSize, color: Hsla, opacity: f32) -> AnyElement {
-    div()
-        .text_size(px(size.font_px()))
-        .font_weight(FontWeight::MEDIUM)
-        .text_color(color)
-        .opacity(opacity)
-        .child(text.to_string())
-        .into_any_element()
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-/// Indeterminate face: the HeroUI default spinner (solid + dotted
-/// bottom arcs, 800ms cycle) painted inside the same bounds as the
-/// determinate ring — inset by 1px so its outer edge matches the
-/// ring's outer edge exactly, giving a size-seamless mode switch.
-/// Phase derives from `ind_start` elapsed so it stays continuous
-/// across steady<->transition tree switches; `alpha` fades the
-/// whole spinner during mode crossfades.
-fn spinner_indeterminate_layer(
-    anim_id: ElementId,
-    ind_start: std::time::Instant,
-    stroke_w: f32,
-    fill_color: Hsla,
-    alpha: f32,
-) -> AnyElement {
-    div()
-        .absolute()
-        .inset_0()
-        .with_animation(
-            anim_id,
-            Animation::new(Duration::from_millis(800)).repeat(),
-            move |el, _delta| {
-                el.child(
-                    canvas(
-                        |_b, _w, _cx| {},
-                        move |bounds, () , window, _cx| {
-                            let phase = (std::time::Instant::now()
-                                .duration_since(ind_start)
-                                .as_secs_f32()
-                                / 0.8)
-                                .rem_euclid(1.0);
-                            let color = Hsla {
-                                a: fill_color.a * alpha,
-                                ..fill_color
-                            };
-                            let (ox, oy) = (
-                                f32::from(bounds.origin.x),
-                                f32::from(bounds.origin.y),
-                            );
-                            let (w, h) = (
-                                f32::from(bounds.size.width),
-                                f32::from(bounds.size.height),
-                            );
-                            let inset = gpui_kit::Bounds {
-                                origin: point(px(ox + 1.0), px(oy + 1.0)),
-                                size: gpui_kit::Size {
-                                    width: px((w - 2.0).max(0.0)),
-                                    height: px((h - 2.0).max(0.0)),
-                                },
-                            };
-                            super::spinner::paint_hero_spinner(
-                                window, inset, stroke_w, color, phase,
-                            );
-                        },
-                    )
-                    .size_full(),
-                )
-            },
-        )
-        .into_any_element()
-}
+    fn same_arc(a: RingFrame, b: RingFrame) {
+        assert!((a.head.cos() - b.head.cos()).abs() < 0.0001);
+        assert!((a.head.sin() - b.head.sin()).abs() < 0.0001);
+        assert!((a.sweep - b.sweep).abs() < 0.0001);
+        assert!((a.ring - b.ring).abs() < 0.0001);
+        assert!((a.label - b.label).abs() < 0.0001);
+        if a.ring < 1. {
+            assert!((a.trail - b.trail).sin().abs() < 0.0001);
+            assert!((a.trail - b.trail).cos() > 0.9999);
+        }
+    }
 
-/// Determinate ring paint (subtle track + solid arc with round caps),
-/// alpha-scaled for mode transitions.
-fn paint_determinate_ring(
-    window: &mut Window,
-    bounds: gpui_kit::Bounds<gpui_kit::Pixels>,
-    stroke_w: f32,
-    track_color: Hsla,
-    fill_color: Hsla,
-    frac: f32,
-    alpha: f32,
-) {
-    let cx_p = f32::from(bounds.origin.x) + f32::from(bounds.size.width) * 0.5;
-    let cy_p = f32::from(bounds.origin.y) + f32::from(bounds.size.height) * 0.5;
-    let r = (f32::from(bounds.size.width).min(f32::from(bounds.size.height)) * 0.5)
-        - stroke_w * 0.5
-        - 1.0;
-    let track = Hsla {
-        a: track_color.a * alpha,
-        ..track_color
-    };
-    let fill = Hsla {
-        a: fill_color.a * alpha,
-        ..fill_color
-    };
-    paint_arc(window, cx_p, cy_p, r, 0.0, TAU, stroke_w, track);
-    if frac > 0.0 {
-        let sweep = frac * TAU;
-        paint_arc(window, cx_p, cy_p, r, -FRAC_PI_2, sweep, stroke_w, fill);
-        let cap_r = stroke_w * 0.5;
-        paint_cap_circle(
-            window,
-            cx_p + r * (-FRAC_PI_2).cos(),
-            cy_p + r * (-FRAC_PI_2).sin(),
-            cap_r,
-            fill,
-        );
-        paint_cap_circle(
-            window,
-            cx_p + r * (-FRAC_PI_2 + sweep).cos(),
-            cy_p + r * (-FRAC_PI_2 + sweep).sin(),
-            cap_r,
-            fill,
-        );
+    #[test]
+    fn zero_reset_keeps_the_visible_tip_and_label() {
+        let now = Instant::now();
+        let at = |ms| now + Duration::from_millis(ms);
+        let mut motion = RingMotion::new(now, false, 36., true);
+        motion.sample(now, false, 90., true);
+        let (mid, _) = motion.sample(at(125), false, 90., true);
+        assert_eq!(mid.value, 63.);
+        let (start, _) = motion.sample(at(140), true, 0., false);
+        same_arc(mid, start);
+        assert_eq!(start.value, mid.value);
+        let (spinner, _) = motion.sample(at(940), true, 0., false);
+        assert_eq!(spinner.ring, 0.);
+        assert!((spinner.sweep - FRAC_PI_2).abs() < 0.0001);
+        assert!((spinner.head - mid.head).abs() < 0.0001);
+    }
+
+    #[test]
+    fn arbitrary_spinner_phases_and_mid_morph_reversals_keep_the_visible_arc() {
+        let now = Instant::now();
+        let at = |ms| now + Duration::from_millis(ms);
+        for phase in [0, 120, 367, 799, 1043] {
+            let mut motion = RingMotion::new(now, true, 0., false);
+            let (spinner, _) = motion.sample(at(phase), true, 0., false);
+            same_arc(spinner, motion.sample(at(phase), false, 68., true).0);
+            let (partial, _) = motion.sample(at(phase + 150), false, 68., true);
+            same_arc(partial, motion.sample(at(phase + 155), true, 0., false).0);
+            let (reverse, _) = motion.sample(at(phase + 250), true, 0., false);
+            same_arc(reverse, motion.sample(at(phase + 251), false, 71., true).0);
+            motion.sample(at(phase + 300), false, 84., true);
+            let (settled, active) = motion.sample(at(phase + 680), false, 84., true);
+            same_arc(settled, RingFrame::determinate(84., true));
+            assert!(!active);
+        }
     }
 }

@@ -51,12 +51,18 @@ pub async fn compress_media_batch(
     app: AppHandle,
     batch_id: String,
     media: Vec<MediaItemConfig>,
+    cancel: Arc<AtomicBool>,
+    merge_inputs: bool,
 ) -> Result<MediaBatchCompressionResult, String> {
+    let guard = watch_batch(&app, &batch_id, cancel.clone());
     let (tx, rx) = tokio::sync::oneshot::channel();
     let task_app = app.clone();
     let task_batch_id = batch_id.clone();
     crate::core::host::spawn(async move {
-        let res = compress_media_batch_headless(&task_app, task_batch_id.clone(), media).await;
+        let _guard = guard;
+        let res = compress_media_batch_headless(
+            &task_app, task_batch_id.clone(), media, cancel, merge_inputs,
+        ).await;
         crate::core::session::on_batch_finished(&task_app, &task_batch_id, &res).await;
         let _ = tx.send(res);
     });
@@ -64,10 +70,21 @@ pub async fn compress_media_batch(
         .unwrap_or_else(|_| Err(String::from("Compression task ended unexpectedly")))
 }
 
-pub async fn compress_media_batch_headless(
+// Latch requests even between two items or while paused, when no child is running.
+pub(super) fn watch_batch(
+    app: &AppHandle, batch_id: &str, flag: Arc<AtomicBool>,
+) -> Box<dyn std::any::Any + Send> {
+    super::host::watch_cancel(Some(app), &[batch_id.to_owned()], move || {
+        flag.store(true, Ordering::SeqCst);
+    })
+}
+
+pub(super) async fn compress_media_batch_headless(
     app: &AppHandle,
     batch_id: String,
     media: Vec<MediaItemConfig>,
+    is_cancelled: Arc<AtomicBool>,
+    merge_inputs: bool,
 ) -> Result<MediaBatchCompressionResult, String> {
     let mut results: std::collections::HashMap<String, MediaCompressionResult> =
         std::collections::HashMap::new();
@@ -78,31 +95,17 @@ pub async fn compress_media_batch_headless(
 
     log::info!("[media] Compressing {} media (batch {})", media.len(), batch_id);
 
-    // Cancelled between two media (or while paused), when no process would see it
-    let is_cancelled = Arc::new(AtomicBool::new(false));
-    let _cancel_listener = {
-        let is_cancelled = is_cancelled.clone();
-        let batch_id = batch_id.clone();
-        // `listen_any`: the main window sends it to itself
-        let event_id = app.listen_any(
-            CustomEvents::CancelInProgressCompression.as_ref(),
-            move |evt| {
-                let is_this_batch = serde_json::from_str::<serde_json::Value>(evt.payload())
-                    .ok()
-                    .and_then(|payload| payload.get("ids").cloned())
-                    .and_then(|ids| ids.as_array().cloned())
-                    .is_some_and(|ids| ids.iter().any(|id| id.as_str() == Some(&batch_id)));
-                if is_this_batch {
-                    is_cancelled.store(true, Ordering::SeqCst);
-                }
-            },
-        );
-        EventListenerGuard::for_app(app.clone(), event_id)
-    };
-
     let result = compress_media_items(app, None, &batch_id, &media, &mut results, &is_cancelled).await;
     // A pause left on (e.g. cancelled while paused) is not kept
     set_batch_paused_state(&batch_id, false);
+    if merge_inputs && result.is_err() {
+        // These are private inputs to a single merge, never standalone results.
+        for result in results.values() {
+            if let MediaCompressionResult::Document(doc) = result {
+                let _ = std::fs::remove_file(&doc.file_path);
+            }
+        }
+    }
     result?;
 
     Ok(MediaBatchCompressionResult { results })
@@ -142,7 +145,7 @@ fn get_lane(media_item: &MediaItemConfig) -> Lane {
     }
 }
 
-/// Compresses a batch in three lanes: one video & one audio at a time, and up to
+/// Compresses a batch in four lanes: one video, audio and document at a time, and up to
 /// `image_lane_concurrency()` images concurrently, each in the batch's order. Pausing stops each
 /// lane before its next media; cancelling stops them all.
 async fn compress_media_items(
@@ -151,7 +154,7 @@ async fn compress_media_items(
     batch_id: &String,
     media: &[MediaItemConfig],
     results: &mut std::collections::HashMap<String, MediaCompressionResult>,
-    is_cancelled: &AtomicBool,
+    is_cancelled: &Arc<AtomicBool>,
 ) -> Result<(), String> {
     let total_count = media.len();
     let shared_results = Arc::new(Mutex::new(std::mem::take(results)));
@@ -177,6 +180,7 @@ async fn compress_media_items(
                     index,
                     total_count,
                     media_item,
+                    is_cancelled.clone(),
                     &shared_results,
                 )
                 .await
@@ -219,6 +223,7 @@ async fn compress_media_items(
                     let batch_id = batch_id.clone();
                     let media_item = media[index].clone();
                     let shared_results = shared_results.clone();
+                    let cancel = is_cancelled.clone();
                     running.spawn(async move {
                         compress_media_item(
                             &app,
@@ -227,6 +232,7 @@ async fn compress_media_items(
                             index,
                             total_count,
                             &media_item,
+                            cancel,
                             &shared_results,
                         )
                         .await
@@ -270,6 +276,7 @@ async fn compress_media_item(
     index: usize,
     total_count: usize,
     media_item: &MediaItemConfig,
+    cancel: Arc<AtomicBool>,
     results: &Mutex<std::collections::HashMap<String, MediaCompressionResult>>,
 ) -> Result<(), String> {
     let app = app.clone();
@@ -317,7 +324,8 @@ async fn compress_media_item(
         let task_app = app.clone();
         let owner_window = owner_window.map(str::to_string);
         let task_batch_id = batch_id.clone();
-        let compression = tokio::spawn(async move {
+        let assets = crate::sys::fs::ensure_assets_dir(&task_app)?;
+        let encode = async move {
             // Failing to prepare ffmpeg also only fails this video
             let mut ffmpeg_instance = FFMPEG::new(&task_app)
                 .map_err(|e| format!("Failed to create ffmpeg instance: {}", e))?
@@ -349,7 +357,10 @@ async fn compress_media_item(
                     config.dynamic_range.as_ref(),
                 )
                 .await
-        })
+        };
+        let compression = tokio::spawn(super::compression_job::run(
+            assets, batch_id.clone(), cancel, encode,
+        ))
         .await
         .unwrap_or_else(|e| Err(format!("Compression stopped unexpectedly: {}", e)));
 
@@ -436,14 +447,18 @@ async fn compress_media_item(
         let task_app = app.clone();
         let owner_window = owner_window.map(str::to_string);
         let task_batch_id = batch_id.clone();
-        let compression = tokio::spawn(async move {
+        let assets = crate::sys::fs::ensure_assets_dir(&task_app)?;
+        let encode = async move {
             let mut image_compressor = ImageCompressor::new(&task_app)
                 .map_err(|e| format!("Failed to create image compressor instance: {}", e))?
                 .with_owner_window_opt(owner_window.as_deref());
             image_compressor
                 .compress_image_config(&config, Some(task_batch_id.as_str()))
                 .await
-        })
+        };
+        let compression = tokio::spawn(super::compression_job::run(
+            assets, batch_id.clone(), cancel, encode,
+        ))
         .await
         .unwrap_or_else(|e| Err(format!("Compression stopped unexpectedly: {}", e)));
 
@@ -515,13 +530,17 @@ async fn compress_media_item(
         let config = document_config.clone();
         let task_app = app.clone();
         let task_batch_id = batch_id.clone();
-        let compression = tokio::spawn(async move {
+        let assets = crate::sys::fs::ensure_assets_dir(&task_app)?;
+        let encode = async move {
             let doc_compressor = crate::core::document::DocumentCompressor::new(&task_app)
                 .map_err(|e| format!("Failed to create document compressor instance: {e}"))?;
             doc_compressor
                 .compress_document(&config, Some(task_batch_id.as_str()), emit_progress)
                 .await
-        })
+        };
+        let compression = tokio::spawn(super::compression_job::run(
+            assets, batch_id.clone(), cancel, encode,
+        ))
         .await
         .unwrap_or_else(|e| Err(format!("Compression stopped unexpectedly: {e}")));
 

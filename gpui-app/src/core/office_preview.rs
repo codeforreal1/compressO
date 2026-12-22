@@ -10,6 +10,10 @@ const MAX_EXPANDED: u64 = 192 * MIB;
 const MAX_CELLS: u64 = 500_000;
 
 pub fn load(path: &Path) -> Result<Vec<u8>, String> {
+    load_cancellable(path, &|| false)
+}
+
+pub(super) fn load_cancellable(path: &Path, cancelled: &dyn Fn() -> bool) -> Result<Vec<u8>, String> {
     let ext = path
         .extension()
         .and_then(|s| s.to_str())
@@ -19,7 +23,7 @@ pub fn load(path: &Path) -> Result<Vec<u8>, String> {
         return Err("Office preview input too large".into());
     }
     let bytes = fs::read(path).map_err(|e| e.to_string())?;
-    std::panic::catch_unwind(|| convert(&ext, &bytes))
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| convert_checked(&ext, &bytes, cancelled)))
         .map_err(|_| "Office preview renderer failed".to_string())?
         .map_err(|e| e.to_string())
 }
@@ -47,10 +51,18 @@ fn font_dirs() -> Vec<String> {
     dirs.into_iter().map(String::from).collect()
 }
 
+#[cfg(test)]
 fn convert(ext: &str, bytes: &[u8]) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    convert_checked(ext, bytes, &|| false)
+}
+
+fn convert_checked(ext: &str, bytes: &[u8], cancelled: &dyn Fn() -> bool) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    let check = || if cancelled() { Err("CANCELLED") } else { Ok(()) };
+    check()?;
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes))?;
     let mut remaining = MAX_EXPANDED;
     for i in 0..archive.len() {
+        check()?;
         remaining = remaining
             .checked_sub(archive.by_index_raw(i)?.size())
             .ok_or("Office preview exceeds expanded size budget")?;
@@ -59,10 +71,19 @@ fn convert(ext: &str, bytes: &[u8]) -> Result<Vec<u8>, Box<dyn std::error::Error
     let fonts = render::font::FontSet::new(font_dirs(), vec![], &|p| fs::read(p).ok(), &|p| {
         Path::new(p).is_file()
     });
+    check()?;
     let mut out = render::Output::new(fonts);
     match ext {
-        "docx" => render::doc::render(&docx::read(bytes)?, &mut out),
-        "pptx" => pptx::render::render(&pptx::read(bytes)?, &mut out),
+        "docx" => {
+            let doc = docx::read(bytes)?;
+            check()?;
+            render::doc::render(&doc, &mut out)
+        }
+        "pptx" => {
+            let doc = pptx::read(bytes)?;
+            check()?;
+            pptx::render::render(&doc, &mut out)
+        }
         "xlsx" => {
             let mut book = sheet::xlsx::read(bytes)?;
             // Sparse sheets can have enormous print areas despite tiny archives.
@@ -76,11 +97,14 @@ fn convert(ext: &str, bytes: &[u8]) -> Result<Vec<u8>, Box<dyn std::error::Error
                         .ok_or("Workbook preview too large")?;
                 }
             }
+            check()?;
             prepare_sheet_preview(&mut book);
+            check()?;
             render::sheet::render(&book, None, None, &mut out)?;
         }
         _ => return Err("Unsupported Office preview".into()),
     }
+    check()?;
     if out.pages.is_empty() || out.pages.iter().all(|p| p.items.is_empty()) {
         return Err("Empty Office preview".into());
     }

@@ -1,3 +1,4 @@
+use super::document_progress::{quality_steps, weight, SearchProgress, Work};
 use crate::core::domain::{
     DocumentBasicInfo, DocumentCompressionConfig, DocumentMetadataConfig,
 };
@@ -299,6 +300,7 @@ fn optimize_raster_media(
     name: &str,
     raw: &[u8],
     options: OoxmlOptimizeOptions,
+    progress: &dyn Fn(f32) -> bool,
 ) -> Option<Vec<u8>> {
     let lower = name.to_ascii_lowercase();
     let is_jpeg = lower.ends_with(".jpg") || lower.ends_with(".jpeg");
@@ -314,6 +316,7 @@ fn optimize_raster_media(
     }
 
     let mut img = image::load_from_memory(raw).ok()?;
+    if !progress(0.2) { return None; }
     let mut modified = false;
 
     if let Some(max_dim) = max_long_side {
@@ -337,6 +340,7 @@ fn optimize_raster_media(
     if options.is_lossless && is_jpeg && !modified {
         return None;
     }
+    if !progress(0.6) { return None; }
     let mut encoded = Vec::new();
     if is_jpeg {
         let q = if options.is_lossless {
@@ -435,11 +439,44 @@ fn optimize_ooxml_bytes(
     if is_cancelled() {
         return Err(CANCELLED_ERROR.to_string());
     }
-    on_progress(5.0);
 
     let mut archive = ZipArchive::new(Cursor::new(source_bytes))
         .map_err(|e| format!("Failed to parse Office archive: {e}"))?;
-    let total_entries = archive.len().max(1);
+    // Inspect only a bounded header per image, never decode a bitmap twice.
+    let mut weights = Vec::with_capacity(archive.len());
+    let mut header = Vec::new();
+    let copy_jpeg = options.is_lossless && options.image_dpi.is_none() && !options.grayscale;
+    for i in 0..archive.len() {
+        if is_cancelled() {
+            return Err(CANCELLED_ERROR.to_string());
+        }
+        let entry = archive.by_index(i)
+            .map_err(|e| format!("Failed to inspect archive entry: {e}"))?;
+        let name = entry.name();
+        if entry.is_dir()
+            || (options.strip_thumbnails && is_thumbnail_entry(name))
+            || (options.strip_annotations && is_comment_entry(name))
+        {
+            weights.push(0.);
+            continue;
+        }
+        let bytes = entry.size();
+        let lower = name.to_ascii_lowercase();
+        let jpeg = lower.ends_with(".jpg") || lower.ends_with(".jpeg");
+        let image = is_media_entry(name) && (lower.ends_with(".png") || (jpeg && !copy_jpeg));
+        let pixels = if image {
+            header.clear();
+            entry.take(32 * 1024).read_to_end(&mut header).ok()
+                .and_then(|_| image::ImageReader::new(Cursor::new(&header)).with_guessed_format().ok())
+                .and_then(|reader| reader.into_dimensions().ok())
+                .map(|(w, h)| u64::from(w) * u64::from(h))
+        } else {
+            None
+        };
+        weights.push(weight(bytes, image, pixels));
+    }
+    on_progress(1.);
+    let mut work = Work::new(weights.iter().sum(), 1., 98., on_progress);
 
     let mut out_cursor = Cursor::new(Vec::with_capacity(source_bytes.len()));
     {
@@ -449,7 +486,7 @@ fn optimize_ooxml_bytes(
             .compression_level(Some(9));
         let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
 
-        for i in 0..archive.len() {
+        for (i, entry_weight) in weights.into_iter().enumerate() {
             if is_cancelled() {
                 return Err(CANCELLED_ERROR.to_string());
             }
@@ -464,18 +501,17 @@ fn optimize_ooxml_bytes(
                 continue;
             }
 
-            if options.strip_thumbnails && is_thumbnail_entry(&name) {
-                continue;
-            }
-            if options.strip_annotations && is_comment_entry(&name) {
+            if entry_weight == 0. {
                 continue;
             }
 
+            let progress = work.item(entry_weight);
             let mut raw = Vec::new();
             entry
                 .read_to_end(&mut raw)
                 .map_err(|e| format!("Failed to read entry {name}: {e}"))?;
 
+            if is_cancelled() { return Err(CANCELLED_ERROR.into()); }
             let lower = name.to_ascii_lowercase();
             let final_bytes = if lower == "docprops/core.xml"
                 && (options.strip_metadata || metadata.is_some())
@@ -483,11 +519,15 @@ fn optimize_ooxml_bytes(
                 let xml = String::from_utf8_lossy(&raw);
                 rewrite_core_xml(&xml, options.strip_metadata, metadata).into_bytes()
             } else if is_raster_media_entry(&name) {
-                optimize_raster_media(&name, &raw, options).unwrap_or(raw)
+                optimize_raster_media(&name, &raw, options, &|fraction| {
+                    progress(fraction);
+                    !is_cancelled()
+                }).unwrap_or(raw)
             } else {
                 raw
             };
 
+            if is_cancelled() { return Err(CANCELLED_ERROR.into()); }
             let file_opts = if is_media_entry(&name)
                 && (lower.ends_with(".jpg")
                     || lower.ends_with(".jpeg")
@@ -507,10 +547,10 @@ fn optimize_ooxml_bytes(
                 .write_all(&final_bytes)
                 .map_err(|e| format!("Failed to write entry bytes {name}: {e}"))?;
 
-            let pct = 5.0 + ((i + 1) as f32 / total_entries as f32) * 90.0;
-            on_progress(pct);
+            progress(1.);
         }
 
+        if is_cancelled() { return Err(CANCELLED_ERROR.into()); }
         writer
             .finish()
             .map_err(|e| format!("Failed to finalize Office archive: {e}"))?;
@@ -564,13 +604,14 @@ pub fn compress_ooxml_file(
 
         let mut best_fitting: Option<Vec<u8>> = None;
         let mut smallest_overall: Option<Vec<u8>> = None;
-        let total_tiers = dpi_candidates.len().max(1) as f32;
+        let tiers = dpi_candidates.len();
+        let steps = quality_steps(TARGET_SIZE_MIN_QUALITY + 1, TARGET_SIZE_MAX_QUALITY);
+        let mut search = SearchProgress::default();
 
         for (tier_idx, dpi) in dpi_candidates.into_iter().enumerate() {
             if is_cancelled() {
                 return Err(CANCELLED_ERROR.to_string());
             }
-            let tier_base = (tier_idx as f32 / total_tiers) * 90.0;
             let low_probe = optimize_ooxml_bytes(
                 &source_bytes,
                 OoxmlOptimizeOptions {
@@ -581,7 +622,7 @@ pub fn compress_ooxml_file(
                 },
                 config.metadata.as_ref(),
                 is_cancelled,
-                &|p| on_progress(tier_base + (p * 0.3 / total_tiers)),
+                &search.probe(tiers - tier_idx + steps, on_progress),
             )?;
             if smallest_overall
                 .as_ref()
@@ -611,7 +652,7 @@ pub fn compress_ooxml_file(
                     },
                     config.metadata.as_ref(),
                     is_cancelled,
-                    &|p| on_progress(tier_base + (30.0 + p * 0.65) / total_tiers),
+                    &search.probe(quality_steps(lo, hi), on_progress),
                 )?;
                 let probe_size = probe.len() as u64;
                 if smallest_overall
@@ -641,6 +682,7 @@ pub fn compress_ooxml_file(
         let best_bytes = best_fitting
             .or(smallest_overall)
             .unwrap_or(source_bytes);
+        if is_cancelled() { return Err(CANCELLED_ERROR.into()); }
         fs::write(output_path, best_bytes)
             .map_err(|e| format!("Failed to write compressed Office file: {e}"))?;
         on_progress(100.0);
@@ -652,7 +694,7 @@ pub fn compress_ooxml_file(
         base_options,
         config.metadata.as_ref(),
         is_cancelled,
-        on_progress,
+        &|p| on_progress(p * 0.98),
     )?;
 
     let has_structural_edits = base_options.strip_metadata
@@ -668,8 +710,10 @@ pub fn compress_ooxml_file(
             bytes
         };
 
+    if is_cancelled() { return Err(CANCELLED_ERROR.into()); }
     fs::write(output_path, final_bytes)
         .map_err(|e| format!("Failed to write compressed Office file: {e}"))?;
+    on_progress(100.);
     Ok(None)
 }
 
@@ -840,7 +884,7 @@ mod tests {
             strip_annotations: false,
             strip_thumbnails: false,
         };
-        assert!(optimize_raster_media("word/media/photo.jpg", &jpeg, options).is_none());
+        assert!(optimize_raster_media("word/media/photo.jpg", &jpeg, options, &|_| true).is_none());
     }
 
     fn build_office_package(path: &Path, entries: &[(&str, Vec<u8>)]) {
@@ -905,6 +949,60 @@ mod tests {
         let bytes = fs::read(path).unwrap();
         let archive = ZipArchive::new(Cursor::new(bytes)).unwrap();
         archive.file_names().map(str::to_string).collect()
+    }
+
+    #[test]
+    fn slide_xml_before_a_large_image_does_not_dominate_progress() {
+        let dir = Fixture::new();
+        let input = dir.path("deck.pptx");
+        let output = dir.path("out.pptx");
+        let names: Vec<_> = (1..=36).map(|i| format!("ppt/slides/slide{i}.xml")).collect();
+        let mut parts: Vec<_> = names.iter().map(|name| (name.as_str(), b"<p:sld/>".to_vec())).collect();
+        parts.push(("ppt/media/image1.jpg", sample_jpeg()));
+        build_office_package(&input, &parts);
+
+        let cfg = DocumentCompressionConfig { quality: 50, ..Default::default() };
+        let values = std::cell::RefCell::new(Vec::new());
+        let check = crate::core::document_progress::check_output(&output);
+        compress_ooxml_file(&input, &output, &cfg, &|| false, &|p| {
+            check(p);
+            values.borrow_mut().push(p);
+        }).unwrap();
+        let values = values.into_inner();
+        assert_eq!(values.last(), Some(&100.));
+        // The first substantial increments should represent image work.
+        assert!(values.iter().any(|p| (15.0..30.0).contains(p)));
+        assert!(values.iter().any(|p| (50.0..70.0).contains(p)));
+    }
+
+    #[test]
+    fn cancelling_office_during_image_work_stops_before_output() {
+        let dir = Fixture::new();
+        for (ext, folder) in [("pptx", "ppt"), ("docx", "word"), ("xlsx", "xl")] {
+            let input = dir.path(&format!("in.{ext}"));
+            let output = dir.path(&format!("out.{ext}"));
+            let part = format!("{folder}/media/image1.jpg");
+            build_office_package(&input, &[(&part, sample_jpeg())]);
+            let cfg = DocumentCompressionConfig { quality: 50, ..Default::default() };
+            let cancelled = std::cell::Cell::new(false);
+            let result = compress_ooxml_file(&input, &output, &cfg, &|| cancelled.get(), &|p| {
+                assert!(p < 50.);
+                if p > 10. { cancelled.set(true); }
+            });
+            assert_eq!(result.unwrap_err(), CANCELLED_ERROR);
+            assert!(!output.exists());
+        }
+    }
+
+    #[test]
+    fn failed_office_write_does_not_signal_completion() {
+        let dir = Fixture::new();
+        let input = dir.path("book.xlsx");
+        build_synthetic_xlsx(&input);
+        let output = dir.path("directory");
+        fs::create_dir(&output).unwrap();
+        let cfg = DocumentCompressionConfig { quality: 50, ..Default::default() };
+        assert!(compress_ooxml_file(&input, &output, &cfg, &|| false, &|p| assert!(p < 100.)).is_err());
     }
 
     #[test]
@@ -1090,7 +1188,10 @@ mod tests {
             }),
             ..base.clone()
         };
-        let reached = compress_ooxml_file(&input, &generous, &cfg, &|| false, &|_| {}).unwrap();
+        let reached = compress_ooxml_file(
+            &input, &generous, &cfg, &|| false,
+            &crate::core::document_progress::check_output(&generous),
+        ).unwrap();
         assert_eq!(reached, Some(true));
         assert!(fs::metadata(&generous).unwrap().len() <= 50_000_000);
 
@@ -1099,7 +1200,10 @@ mod tests {
             target_size: Some(DocumentTargetSize { size_in_bytes: 1 }),
             ..base
         };
-        let reached = compress_ooxml_file(&input, &tight, &cfg, &|| false, &|_| {}).unwrap();
+        let reached = compress_ooxml_file(
+            &input, &tight, &cfg, &|| false,
+            &crate::core::document_progress::check_output(&tight),
+        ).unwrap();
         assert_eq!(reached, Some(false));
         assert!(tight.exists(), "the smallest attempt is still written");
     }

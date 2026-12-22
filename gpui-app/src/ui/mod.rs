@@ -8,6 +8,8 @@
 //!   feature UI composed from `components/`.
 
 // Design-system foundation
+#[cfg(not(compresso_release))]
+pub(crate) mod dev_fps;
 pub mod fonts;
 pub mod glass;
 pub mod icons;

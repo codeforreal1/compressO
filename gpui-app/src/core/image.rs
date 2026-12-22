@@ -7,7 +7,7 @@ use crate::core::domain::{
 use crate::core::ffmpeg::{build_transform_filters, build_watermark_filter, FFMPEG, WatermarkOverlayFormat};
 use crate::core::media_process::MediaProcessExecutorBuilder;
 use crate::core::orientation::{get_image_orientation, reset_exif_orientation, write_upright_copy};
-use crate::sys::fs::{ensure_assets_dir, get_file_metadata, get_image_dimension};
+use crate::sys::fs::{get_file_metadata, get_image_dimension};
 use image::{ImageDecoder, ImageEncoder, ImageReader};
 use img_parts::{
     jpeg::Jpeg,
@@ -306,7 +306,7 @@ pub struct ImageCompressor {
 
 impl ImageCompressor {
     pub fn new(app: &AppHandle) -> Result<Self, String> {
-        let assets_dir = ensure_assets_dir(app)?;
+        let assets_dir = super::compression_job::assets(app)?;
 
         Ok(Self {
             app: Some(app.to_owned()),
@@ -437,6 +437,7 @@ impl ImageCompressor {
         transform_history: Option<&MediaTransformHistory>,
         watermark: Option<&VideoWatermarkConfig>,
     ) -> Result<ImageCompressionResult, String> {
+        super::compression_job::check()?;
         let original_path = Path::new(input_path);
         if !original_path.exists() {
             return Err(String::from("Image file does not exist."));
@@ -680,6 +681,7 @@ impl ImageCompressor {
             source_path.to_string()
         };
 
+        super::compression_job::check()?;
         let compression_output_path = intermediate_path.as_ref().unwrap_or(&output_path);
 
         match original_extension.as_str() {
@@ -756,6 +758,7 @@ impl ImageCompressor {
             }
         };
 
+        super::compression_job::check()?;
         if !Path::exists(&compression_output_path) {
             // If compression was skipped, copy the original file
             fs::copy(&transform_input_path, &compression_output_path).map_err(|e| e.to_string())?;
@@ -949,6 +952,7 @@ impl ImageCompressor {
         config: &ImageCompressionConfig,
         batch_id: Option<&str>,
     ) -> Result<ImageCompressionResult, String> {
+        super::compression_job::check()?;
         let jpeg_output = matches!(config.convert_to_extension.as_str(), "jpg" | "jpeg");
         let preserve_range = super::image_dynamic_range::ImageDynamicRangeConfig {
             mode: super::image_dynamic_range::ImageDynamicRangeMode::Original,
@@ -1341,6 +1345,7 @@ impl ImageCompressor {
         let result = async {
             let mut scale = 1.0_f64;
             for round in 0..TARGET_SIZE_SCALE_ROUNDS {
+                super::compression_job::check()?;
                 let scale_dims = dimensions_for_scale(config, scale)?;
                 let prepared = self.prepare_scale_source(config, scale_dims).await?;
                 let highest = self
@@ -1567,6 +1572,7 @@ impl ImageCompressor {
         quality: u8,
         attempts: &mut Vec<SizeAttempt>,
     ) -> Result<u64, String> {
+        super::compression_job::check()?;
         let (prepared_raster, prepared_hdr_pair) = match prepared {
             PreparedScaleSource::None => (None, None),
             PreparedScaleSource::Raster { path, .. } => (Some(path.as_str()), None),
@@ -1586,6 +1592,7 @@ impl ImageCompressor {
                 prepared_hdr_pair,
             )
             .await?;
+        super::compression_job::check()?;
         let output = PathBuf::from(&result.file_path);
         let extension = output
             .extension()
@@ -2023,6 +2030,7 @@ impl ImageCompressor {
             )
             .await?;
             if let Some(profile) = profile {
+                super::compression_job::check()?;
                 let pixels = image::open(&transformed).map_err(|e| e.to_string())?;
                 let mut encoder = image::codecs::png::PngEncoder::new(
                     fs::File::create(&transformed).map_err(|e| e.to_string())?,
@@ -2974,5 +2982,42 @@ mod watermark_encode_tests {
             "expected blue base far from watermark, got {far:?}"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod cancellation_tests {
+    use super::*;
+    use crate::core::{batch, compression_job, host};
+
+    #[tokio::test]
+    async fn cancel_active_png_encoder_and_remove_its_output() {
+        if crate::core::tool_bundle::resolve_tool_path("pngquant").is_err() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("source.png");
+        image::RgbImage::from_fn(512, 512, |x, y| image::Rgb([x as u8, y as u8, (x * y) as u8]))
+            .save(&input).unwrap();
+        let app = AppHandle::new();
+        let id = nanoid!();
+        let token = Arc::new(AtomicBool::new(false));
+        let _guard = batch::watch_batch(&app, &id, token.clone());
+        let task = compression_job::run(dir.path().into(), id.clone(), token, async {
+            ImageCompressor::new(&app)?.compress_image(
+                input.to_str().unwrap(), "png", None, Some(false), 50,
+                &id, Some(&id), Some(true), None, None, None,
+            ).await
+        });
+        tokio::pin!(task);
+        // Poll through launch, then cancel while the codec is pending.
+        tokio::select! {
+            biased;
+            result = &mut task => panic!("expected pending encoder, got {result:?}"),
+            _ = std::future::ready(()) => host::trigger_cancel(std::slice::from_ref(&id)),
+        }
+        assert!(matches!(task.await, Err(ref e) if e == "CANCELLED"));
+        assert!(input.is_file());
+        assert_eq!(dir.path().read_dir().unwrap().count(), 1);
     }
 }

@@ -8,12 +8,14 @@
 pub mod batch;
 #[allow(dead_code)]
 pub mod compression_status;
+mod compression_job;
 #[allow(dead_code)]
 pub mod contract;
 #[allow(dead_code)]
 pub mod cpu_limit;
 #[allow(dead_code)]
 pub mod document;
+mod document_progress;
 #[allow(dead_code)]
 pub mod domain;
 #[allow(dead_code)]

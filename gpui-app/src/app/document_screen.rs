@@ -832,6 +832,7 @@ impl CompressoApp {
         self.sync_document_viewer(cx);
         cx.notify();
 
+        let generation = self.comp_generation;
         let prog_read = progress_bits.clone();
         let cancel_poll = cancel.clone();
         cx.spawn(async move |this, cx| {
@@ -842,11 +843,11 @@ impl CompressoApp {
                 let p = f32::from_bits(prog_read.load(Ordering::Relaxed));
                 let keep_going = this
                     .update(cx, |app, cx| {
-                        if !app.is_compressing {
+                        if !app.is_compressing || app.comp_generation != generation {
                             return false;
                         }
                         let mut changed = false;
-                        if (app.compression_progress - p).abs() > 0.002 {
+                        if app.compression_progress != p {
                             app.compression_progress = p;
                             changed = true;
                         }
@@ -885,7 +886,15 @@ impl CompressoApp {
             let prog_fwd = prog_write.clone();
             let media_id_fwd = media_bg.id.clone();
             let forwarder = crate::core::host::spawn(async move {
-                while let Ok(evt) = rx.recv().await {
+                use tokio::sync::broadcast::error::RecvError;
+                loop {
+                    let evt = match rx.recv().await {
+                        Ok(evt) => evt,
+                        // A burst of small parts can overrun the channel. Each
+                        // update is absolute, so resume at the next available one.
+                        Err(RecvError::Lagged(_)) => continue,
+                        Err(RecvError::Closed) => break,
+                    };
                     if evt.name
                         != CustomEvents::BatchMediaCompressionProgress.as_ref()
                     {
@@ -918,6 +927,8 @@ impl CompressoApp {
                         app2.clone(),
                         media2.id.clone(),
                         items,
+                        cancel,
+                        false,
                     )
                     .await
                     {
@@ -945,6 +956,7 @@ impl CompressoApp {
                 app.is_compressing = false;
                 app.cancel_flag = None;
                 app.compression_batch_id = None;
+                let res = CompressionOutput::unless_cancelled(res, app.is_cancelling);
                 match res {
                     Ok(mut out) => {
                         app.compression_progress = 1.0;
@@ -2197,14 +2209,12 @@ impl CompressoApp {
                     )
                     .child(crate::ui::compression_progress_overlay(
                         "doc",
-                        self.display_progress,
+                        self.compression_progress,
                         self.comp_generation,
-                        viewer_h,
+                        (box_w, viewer_h),
                         tokens.primary(),
                         self.target_size_retry,
                         None,
-                        window,
-                        cx,
                     ));
             } else {
                 loading_box = loading_box
@@ -2253,14 +2263,12 @@ impl CompressoApp {
                 )
                 .child(crate::ui::compression_progress_overlay(
                     "doc",
-                    self.display_progress,
+                    self.compression_progress,
                     self.comp_generation,
-                    viewer_h,
+                    (box_w, viewer_h),
                     tokens.primary(),
                     self.target_size_retry,
                     None,
-                    window,
-                    cx,
                 ));
         }
 

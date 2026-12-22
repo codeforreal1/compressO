@@ -1,10 +1,11 @@
+use super::document_progress::{quality_steps, weight, SearchProgress, Work};
 use crate::core::domain::{
     CancelInProgressCompressionPayload, CustomEvents, DocumentBasicInfo,
     DocumentCompressionConfig, DocumentCompressionResult, DocumentMetadataConfig,
     DocumentPageOutput, DocumentTargetSize, ImageCompressionConfig,
 };
 use crate::core::image::ImageCompressor;
-use crate::sys::fs::{ensure_assets_dir, get_file_metadata};
+use crate::sys::fs::{get_file_metadata};
 use flate2::{Compression, write::ZlibEncoder};
 use hayro::hayro_interpret::InterpreterSettings;
 use hayro::hayro_syntax::Pdf;
@@ -418,7 +419,7 @@ fn optimize_pdf_from_doc(
     on_progress: &dyn Fn(f32),
 ) -> Result<OptimizeOutcome, String> {
     check_cancelled(is_cancelled)?;
-    on_progress(10.0);
+    on_progress(1.0);
 
     let mut doc = base_doc.clone();
     if doc.is_encrypted() {
@@ -453,52 +454,54 @@ fn optimize_pdf_from_doc(
     }
 
     let smask_ids = collect_smask_object_ids(&doc);
+    check_cancelled(is_cancelled)?;
     let placements = if options.image_dpi.is_some() {
         collect_image_placements(&doc)
     } else {
         HashMap::new()
     };
 
-    on_progress(20.0);
+    on_progress(4.0);
     check_cancelled(is_cancelled)?;
 
-    let stream_ids: Vec<ObjectId> = doc
-        .objects
-        .iter()
-        .filter_map(|(&id, obj)| match obj {
-            Object::Stream(_) => Some(id),
-            _ => None,
-        })
-        .collect();
-
-    let total_streams = stream_ids.len().max(1);
-    for (idx, id) in stream_ids.into_iter().enumerate() {
-        if idx % 8 == 0 {
-            check_cancelled(is_cancelled)?;
-            let pct = 20.0 + ((idx as f32 / total_streams as f32) * 55.0);
-            on_progress(pct);
-        }
-
-        let is_image = matches!(
-            doc.objects.get(&id),
-            Some(Object::Stream(s)) if stream_has_name(&s.dict, b"Subtype", b"Image")
-        );
-
-        if is_image {
+    let streams: Vec<_> = doc.objects.iter().filter_map(|(&id, obj)| {
+        let Object::Stream(stream) = obj else { return None };
+        let image = stream_has_name(&stream.dict, b"Subtype", b"Image");
+        let dimension = |key: &[u8]| {
+            u32::try_from(stream.dict.get(key).ok()?.as_i64().ok()?).ok()
+        };
+        let pixels = if image {
+            dimension(b"Width").zip(dimension(b"Height"))
+                .map(|(w, h)| u64::from(w) * u64::from(h))
+        } else {
+            None
+        };
+        Some((id, image, weight(stream.content.len() as u64, image, pixels)))
+    }).collect();
+    let mut work = Work::new(streams.iter().map(|s| s.2).sum(), 4., 84., on_progress);
+    for (id, image, cost) in streams {
+        check_cancelled(is_cancelled)?;
+        let progress = work.item(cost);
+        if image {
             let placement = placements.get(&id).copied();
             let is_smask = smask_ids.contains(&id);
-            optimize_image_object(&mut doc, id, options, placement, is_smask);
+            optimize_image_object(&mut doc, id, options, placement, is_smask, &|fraction| {
+                progress(fraction);
+                !is_cancelled()
+            });
+            check_cancelled(is_cancelled)?;
         } else {
             optimize_non_image_stream(&mut doc, id);
         }
+        progress(1.);
     }
 
-    on_progress(78.0);
     check_cancelled(is_cancelled)?;
-
     deduplicate_streams(&mut doc);
+    check_cancelled(is_cancelled)?;
     doc.prune_objects();
     doc.renumber_objects();
+    check_cancelled(is_cancelled)?;
     doc.compress();
 
     if parse_pdf_version(&doc.version) < (1, 5) {
@@ -517,6 +520,7 @@ fn optimize_pdf_from_doc(
     doc.save_with_options(&mut bytes, save_options)
         .map_err(|e| format!("Failed to serialize compressed PDF: {e}"))?;
 
+    check_cancelled(is_cancelled)?;
     on_progress(100.0);
     Ok(OptimizeOutcome { bytes })
 }
@@ -527,7 +531,7 @@ fn load_pdf_source(input_path: &Path, is_cancelled: &dyn Fn() -> bool) -> Result
     let bytes = if input_path.extension().and_then(|s| s.to_str())
         .is_some_and(crate::core::ooxml::is_ooxml_extension)
     {
-        crate::core::office_preview::load(input_path)?
+        crate::core::office_preview::load_cancellable(input_path, is_cancelled)?
     } else {
         fs::read(input_path).map_err(|e| format!("Failed to read PDF file: {e}"))?
     };
@@ -544,6 +548,7 @@ pub fn compress_pdf_file(
     on_progress: &dyn Fn(f32),
 ) -> Result<Option<bool>, String> {
     let source_bytes = load_pdf_source(input_path, is_cancelled)?;
+    check_cancelled(is_cancelled)?;
     let base_doc =
         Document::load_mem(&source_bytes).map_err(|e| format!("Failed to parse PDF file: {e}"))?;
     if base_doc.is_encrypted() {
@@ -588,8 +593,10 @@ pub fn compress_pdf_file(
             is_cancelled,
             on_progress,
         )?;
+        check_cancelled(is_cancelled)?;
         fs::write(output_path, best_bytes)
             .map_err(|e| format!("Failed to write compressed PDF: {e}"))?;
+        on_progress(100.);
         return Ok(Some(reached));
     }
 
@@ -600,7 +607,7 @@ pub fn compress_pdf_file(
         config.selected_pages.as_deref(),
         config.page_rotations.as_ref(),
         is_cancelled,
-        on_progress,
+        &|p| on_progress(p * 0.98),
     )?;
 
     let has_rotations = config
@@ -623,8 +630,10 @@ pub fn compress_pdf_file(
         outcome.bytes
     };
 
+    check_cancelled(is_cancelled)?;
     fs::write(output_path, final_bytes)
         .map_err(|e| format!("Failed to write compressed PDF: {e}"))?;
+    on_progress(100.);
     Ok(None)
 }
 
@@ -649,11 +658,12 @@ fn compress_pdf_to_size(
 
     let mut best_fitting: Option<Vec<u8>> = None;
     let mut smallest_overall: Option<Vec<u8>> = None;
-    let total_tiers = dpi_candidates.len().max(1) as f32;
+    let tiers = dpi_candidates.len();
+    let steps = quality_steps(TARGET_SIZE_MIN_QUALITY + 1, TARGET_SIZE_MAX_QUALITY);
+    let mut search = SearchProgress::default();
 
     for (tier_idx, dpi) in dpi_candidates.into_iter().enumerate() {
         check_cancelled(is_cancelled)?;
-        let tier_base_pct = (tier_idx as f32 / total_tiers) * 90.0;
 
         // First probe minimum quality for this DPI tier so we don't waste binary-search steps when
         // only a lower DPI can possibly bring embedded images under `target_bytes`.
@@ -669,7 +679,7 @@ fn compress_pdf_to_size(
             selected_pages,
             page_rotations,
             is_cancelled,
-            &|p| on_progress(tier_base_pct + (p * 0.25 / total_tiers)),
+            &search.probe(tiers - tier_idx + steps, on_progress),
         )?;
 
         update_smallest(&mut smallest_overall, &low_probe.bytes);
@@ -699,7 +709,7 @@ fn compress_pdf_to_size(
                 selected_pages,
                 page_rotations,
                 is_cancelled,
-                &|p| on_progress(tier_base_pct + (25.0 + p * 0.65) / total_tiers),
+                &search.probe(quality_steps(low, high), on_progress),
             )?;
             let probe_size = probe.bytes.len() as u64;
             update_smallest(&mut smallest_overall, &probe.bytes);
@@ -719,13 +729,11 @@ fn compress_pdf_to_size(
             }
         }
 
-        on_progress(100.0);
         if let Some(fitting) = best_fitting {
             return Ok((fitting, true));
         }
     }
 
-    on_progress(100.0);
     let fallback = smallest_overall.ok_or_else(|| "Failed to produce PDF output.".to_string())?;
     let reached = fallback.len() as u64 <= target_bytes;
     Ok((fallback, reached))
@@ -1200,6 +1208,7 @@ fn optimize_image_object(
     options: PdfOptimizeOptions,
     placement: Option<ImagePlacement>,
     is_smask: bool,
+    progress: &dyn Fn(f32) -> bool,
 ) {
     let color_space = {
         let Some(Object::Stream(stream)) = doc.objects.get(&id) else {
@@ -1285,11 +1294,13 @@ fn optimize_image_object(
             optimize_non_image_stream(doc, id);
             return;
         };
+        if !progress(0.2) { return; }
         let resized = if will_downsample {
             dyn_img.resize_exact(target_w, target_h, FilterType::Lanczos3)
         } else {
             dyn_img
         };
+        if !progress(0.6) { return; }
         let raw_samples = dynamic_to_raw_samples(&resized, target_color_space);
         let Ok(flate_bytes) = zlib_compress_best(&raw_samples) else {
             return;
@@ -1331,12 +1342,14 @@ fn optimize_image_object(
         return;
     };
 
+    if !progress(0.2) { return; }
     let candidate_img = if will_downsample {
         dyn_img.resize_exact(target_w, target_h, FilterType::Lanczos3)
     } else {
         dyn_img
     };
 
+    if !progress(0.5) { return; }
     let Ok(jpeg_bytes) = encode_dynamic_to_jpeg(&candidate_img, target_color_space, options.quality) else {
         optimize_non_image_stream(doc, id);
         return;
@@ -1345,6 +1358,7 @@ fn optimize_image_object(
     // Also try lossless Flate at the candidate dimensions so vector-like screenshots don't accidentally
     // swell when JPEG isn't optimal.
     let raw_samples = dynamic_to_raw_samples(&candidate_img, target_color_space);
+    if !progress(0.7) { return; }
     let flate_candidate = zlib_compress_best(&raw_samples).ok();
 
     let (best_bytes, best_filter) = match flate_candidate {
@@ -1714,7 +1728,7 @@ impl DocumentCompressor {
     }
 
     pub fn new(app: &AppHandle) -> Result<Self, String> {
-        let assets_dir = ensure_assets_dir(app)?;
+        let assets_dir = super::compression_job::assets(app)?;
         Ok(Self {
             app: Some(app.to_owned()),
             assets_dir,
@@ -1751,7 +1765,8 @@ impl DocumentCompressor {
         let output_filename = format!("{}.{}", config.document_id, output_ext);
         let output_path = self.assets_dir.join(&output_filename);
 
-        let cancel_flag = Arc::new(AtomicBool::new(false));
+        let cancel_flag = super::compression_job::token()
+            .unwrap_or_else(|| Arc::new(AtomicBool::new(false)));
         let cancel_ids = [
             config.document_id.clone(),
             batch_id.unwrap_or(&config.document_id).to_string(),
@@ -1923,7 +1938,7 @@ impl DocumentCompressor {
                     Some(&[original_page]),
                     config_clone.page_rotations.as_ref(),
                     &|| cancel_flag.load(Ordering::Relaxed),
-                    &|_| {},
+                    &|pct| on_progress((idx as f32 * 100. + pct * 0.95) / count as f32),
                 );
 
                 let outcome = match outcome {
@@ -1936,6 +1951,7 @@ impl DocumentCompressor {
                     }
                 };
 
+                check_cancelled(&|| cancel_flag.load(Ordering::Relaxed))?;
                 let file_name = format!("{}_page_{}.pdf", config_clone.document_id, original_page);
                 let out_path = assets_dir.join(&file_name);
                 fs::write(&out_path, &outcome.bytes)
@@ -1967,6 +1983,7 @@ impl DocumentCompressor {
                     file_metadata,
                 });
 
+                check_cancelled(&|| cancel_flag.load(Ordering::Relaxed))?;
                 on_progress(((idx + 1) as f32 / count as f32) * 100.0);
             }
 
@@ -2043,6 +2060,7 @@ impl DocumentCompressor {
                     let extra_rot = page_rotations.get(&page_num).copied().unwrap_or(0);
                     let png_path = render_dir_clone.join(format!("page_{page_num}.png"));
                     render_hayro_page_at_dpi(page, dpi, extra_rot, grayscale, &png_path, needs_preview)?;
+                    check_cancelled(&|| cancel_for_render.load(Ordering::Relaxed))?;
                     results.push((page_num, png_path));
                     let pct = ((idx + 1) as f32 / count as f32) * 45.0;
                     progress_for_render(pct);
@@ -2119,6 +2137,7 @@ impl DocumentCompressor {
                 file_metadata: compressed.file_metadata,
             });
 
+            check_cancelled(&|| cancel_flag.load(Ordering::Relaxed))?;
             let pct = 45.0 + ((idx + 1) as f32 / total as f32) * 55.0;
             on_progress(pct);
         }
@@ -2694,8 +2713,10 @@ mod tests {
             }),
             ..Default::default()
         };
-        let reached =
-            compress_pdf_file(&input_path, &out_target, &cfg_target, &|| false, &|_| {}).unwrap();
+        let reached = compress_pdf_file(
+            &input_path, &out_target, &cfg_target, &|| false,
+            &crate::core::document_progress::check_output(&out_target),
+        ).unwrap();
         assert_eq!(reached, Some(true));
         let target_len = fs::metadata(&out_target).unwrap().len();
         assert!(
@@ -2930,6 +2951,39 @@ mod tests {
                 })
                 .collect();
             assert_eq!(pages, expected);
+        }
+    }
+
+    #[tokio::test]
+    async fn cancelling_pdf_and_split_during_work_preserves_source_and_removes_pages() {
+        let dir = Fixture::new();
+        let input = dir.path("input.pdf");
+        build_synthetic_pdf(&input, 3, 80, 60, true, false);
+        let original = fs::read(&input).unwrap();
+        for split in [false, true] {
+            let id = nanoid!();
+            let config = DocumentCompressionConfig {
+                document_id: id.clone(),
+                document_path: input.to_string_lossy().into_owned(),
+                convert_to_extension: "pdf".into(),
+                quality: 80,
+                split_pages: Some(split),
+                ..Default::default()
+            };
+            let res = crate::core::compression_job::run(
+                dir.root.clone(), id.clone(), Arc::new(AtomicBool::new(false)), async {
+                    let compressor = DocumentCompressor::new(&AppHandle::new())?;
+                    compressor.compress_document(&config, None, move |p| {
+                        // In split mode the first page and thumbnail have been written.
+                        if p >= 33. {
+                            crate::core::host::trigger_cancel(std::slice::from_ref(&id));
+                        }
+                    }).await
+                },
+            ).await;
+            assert!(matches!(res, Err(ref e) if e == "CANCELLED"));
+            assert_eq!(dir.root.read_dir().unwrap().count(), 1);
+            assert_eq!(fs::read(&input).unwrap(), original);
         }
     }
 

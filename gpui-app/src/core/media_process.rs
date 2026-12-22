@@ -4,7 +4,10 @@ use std::{
     collections::VecDeque,
     io::{BufRead, BufReader},
     process::Command,
-    sync::{Arc, Mutex, Weak},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex, Weak,
+    },
 };
 
 /// Running processes, killed when the app quits: they are separate processes, so they would keep
@@ -112,9 +115,7 @@ impl MediaProcessExecutorBuilder {
         }
     }
 
-    /// Plain-host builder (v34): no AppHandle — window-destroy and
-    /// cancel-event listeners are skipped (documented coupling);
-    /// process spawn/kill/capture logic is identical.
+    /// The plain host uses the same process and cancellation registry.
     pub fn new_plain() -> Self {
         Self {
             app: None,
@@ -181,10 +182,8 @@ impl MediaProcessExecutorBuilder {
         }
 
         // Validate incompatible flag combinations
-        if self.piped {
-            if self.commands.len() < 2 {
-                return Err("Piped mode requires at least 2 commands".to_string());
-            }
+        if self.piped && self.commands.len() < 2 {
+            return Err("Piped mode requires at least 2 commands".to_string());
         }
 
         Ok(MediaProcessExecutor {
@@ -211,9 +210,35 @@ pub struct MediaProcessExecutor {
     owner_window: Option<String>,
 }
 
+// Own children from the moment they spawn, including partial pipelines.
+// A cancelled/dropped future must never leave a child or a zombie behind.
+#[derive(Default)]
+struct Children(Vec<Arc<SharedChild>>);
+
+impl Drop for Children {
+    fn drop(&mut self) {
+        for child in &self.0 {
+            let _ = child.kill();
+        }
+        for child in &self.0 {
+            let _ = child.wait();
+        }
+    }
+}
+
 impl MediaProcessExecutor {
     pub async fn spawn_and_wait(self) -> Result<ProcessExitStatus, String> {
-        let (_stdout, exit_code) = self.spawn_and_wait_internal(false).await?;
+        let (_stdout, exit_code) = self.spawn_and_wait_internal(false, None).await?;
+        Ok(ProcessExitStatus { exit_code })
+    }
+
+    // Preview extraction runs outside the encoder task. Use the same batch
+    // flag to cover a cancel between scheduling the preview and spawning it.
+    pub(crate) async fn spawn_and_wait_with_flag(
+        self,
+        flag: Arc<AtomicBool>,
+    ) -> Result<ProcessExitStatus, String> {
+        let (_, exit_code) = self.spawn_and_wait_internal(false, Some(flag)).await?;
         Ok(ProcessExitStatus { exit_code })
     }
 
@@ -224,58 +249,68 @@ impl MediaProcessExecutor {
                     .to_string(),
             );
         }
-        let (stdout_opt, exit_code) = self.spawn_and_wait_internal(true).await?;
+        let (stdout_opt, exit_code) = self.spawn_and_wait_internal(true, None).await?;
         let stdout = stdout_opt.ok_or("Failed to capture stdout")?;
         Ok(ProcessOutput { stdout, exit_code })
     }
 
     async fn spawn_and_wait_internal(
-        self,
+        mut self,
         capture_stdout: bool,
+        flag: Option<Arc<AtomicBool>>,
     ) -> Result<(Option<String>, u8), String> {
-        if self.piped {
-            self.spawn_and_wait_piped(capture_stdout).await
+        super::compression_job::include_batch(&mut self.cancel_ids);
+        let mut children = Children::default();
+        let processes = &mut children.0;
+        let cancelled = flag.unwrap_or_else(|| Arc::new(AtomicBool::new(false)));
+        let live = Arc::new(Mutex::new(Vec::<Arc<SharedChild>>::new()));
+        let _cancel_guard = if self.cancel_ids.is_empty() {
+            None
         } else {
-            self.spawn_and_wait_parallel(capture_stdout).await
-        }
-    }
-
-    async fn spawn_and_wait_parallel(
-        self,
-        capture_stdout: bool,
-    ) -> Result<(Option<String>, u8), String> {
-        let mut processes: Vec<Arc<SharedChild>> = Vec::new();
-        let should_cancel = Arc::new(Mutex::new(false));
-        let captured_stdout = Arc::new(Mutex::new(None));
-        let command_descriptions: Vec<String> = self.commands.iter().map(describe_command).collect();
-
-        for mut cmd in self.commands {
-            let child = SharedChild::spawn(&mut cmd).map_err(|e| e.to_string())?;
-            let cp = Arc::new(child);
-            register_running_process(&cp);
-            processes.push(cp.clone());
-        }
-
-        // Cancel watch via native host cancel registry (trigger_cancel).
-        let _cancel_guard = if !self.cancel_ids.is_empty() {
-            let processes_clone = processes.clone();
-            let should_cancel_clone = should_cancel.clone();
+            let live = live.clone();
+            let cancelled = cancelled.clone();
             Some(crate::core::host::watch_cancel(
                 self.app.as_ref(),
                 &self.cancel_ids,
                 move || {
-                    log::info!("Process execution requested to cancel");
-                    for proc in &processes_clone {
-                        proc.kill().ok();
+                    cancelled.store(true, Ordering::SeqCst);
+                    for child in live.lock().unwrap().iter() {
+                        let _ = child.kill();
                     }
-                    let mut flag = should_cancel_clone.lock().unwrap();
-                    *flag = true;
                 },
             ))
-        } else {
-            None
         };
-
+        let captured_stdout = Arc::new(Mutex::new(None));
+        let command_descriptions: Vec<String> =
+            self.commands.iter().map(describe_command).collect();
+        let last = self.commands.len() - 1;
+        let mut pipe = None;
+        for (idx, mut cmd) in self.commands.into_iter().enumerate() {
+            super::compression_job::check()?;
+            if cancelled.load(Ordering::SeqCst) {
+                return Err("CANCELLED".into());
+            }
+            if self.piped {
+                if let Some(stdout) = pipe.take() {
+                    cmd.stdin(stdout);
+                }
+                if idx < last {
+                    cmd.stdout(std::process::Stdio::piped());
+                }
+            }
+            let child = Arc::new(SharedChild::spawn(&mut cmd).map_err(|e| e.to_string())?);
+            processes.push(child.clone());
+            register_running_process(&child);
+            live.lock().unwrap().push(child.clone());
+            // Covers cancellation between the pre-spawn check and registration.
+            if cancelled.load(Ordering::SeqCst) {
+                return Err("CANCELLED".into());
+            }
+            if self.piped && idx < last {
+                pipe = Some(child.take_stdout().ok_or("Missing pipeline stdout")?);
+            }
+        }
+        let callback_index = if self.piped { last } else { 0 };
         let mut error_outputs: Vec<(ErrorOutputTail, Option<tokio::task::JoinHandle<()>>)> =
             Vec::new();
         for (idx, proc) in processes.iter().enumerate() {
@@ -314,7 +349,7 @@ impl MediaProcessExecutor {
         let mut wait_handles: Vec<tokio::task::JoinHandle<u8>> = Vec::new();
 
         if self.stdout_callback.is_some() {
-            if let Some(proc) = processes.first() {
+            if let Some(proc) = processes.get(callback_index) {
                 let proc = proc.clone();
                 let callback = self.stdout_callback.clone().unwrap();
 
@@ -331,7 +366,7 @@ impl MediaProcessExecutor {
                                     if let Ok(output) = std::str::from_utf8(&buf) {
                                         #[cfg(debug_assertions)]
                                         log::debug!("[stdout:process 0] {:?}", output);
-                                        callback(0, output.to_string());
+                                        callback(callback_index, output.to_string());
                                     }
                                 }
                                 Err(_) => break,
@@ -356,10 +391,8 @@ impl MediaProcessExecutor {
                     let mut json_str = String::new();
                     if let Some(stdout) = proc.take_stdout() {
                         let reader = std::io::BufReader::new(stdout);
-                        for line_res in reader.lines() {
-                            if let Ok(line) = line_res {
-                                json_str.push_str(&line);
-                            }
+                        for line in reader.lines().map_while(Result::ok) {
+                            json_str.push_str(&line);
                         }
                     }
                     let mut captured = captured_stdout_clone.lock().unwrap();
@@ -375,14 +408,8 @@ impl MediaProcessExecutor {
         }
 
         for (idx, proc) in processes.iter().enumerate() {
-            let has_handle = if capture_stdout && idx == processes.len() - 1 {
-                true
-            } else if self.stdout_callback.is_some() && idx == 0 {
-                true
-            } else {
-                false
-            };
-
+            let has_handle = (capture_stdout && idx == last)
+                || (self.stdout_callback.is_some() && idx == callback_index);
             if !has_handle {
                 let proc = proc.clone();
                 let handle = tokio::task::spawn_blocking(move || match proc.wait() {
@@ -408,13 +435,14 @@ impl MediaProcessExecutor {
             }
         }
 
-
-        for proc in &processes {
-            proc.kill().ok();
-        }
-
-        let is_cancelled = *should_cancel.lock().unwrap();
-        if is_cancelled {
+        // All children have been waited on. The drop guard handles early returns.
+        processes.clear();
+        if cancelled.load(Ordering::SeqCst) {
+            for (_, reader) in error_outputs {
+                if let Some(reader) = reader {
+                    let _ = reader.await;
+                }
+            }
             if let Some(ref callback) = self.cancel_callback {
                 callback();
             }
@@ -423,11 +451,17 @@ impl MediaProcessExecutor {
 
         if final_exit_code != 0 {
             for (idx, (tail, reader)) in error_outputs.into_iter().enumerate() {
-                let command = command_descriptions.get(idx).map(String::as_str).unwrap_or("");
+                let command = command_descriptions
+                    .get(idx)
+                    .map(String::as_str)
+                    .unwrap_or("");
                 log_failed_process(command, Some(final_exit_code), &tail, reader).await;
             }
         }
 
+        if self.piped && final_exit_code != 0 {
+            return Err("Piped process chain failed".into());
+        }
         let stdout = if capture_stdout {
             let captured = captured_stdout.lock().unwrap();
             captured.clone()
@@ -436,292 +470,6 @@ impl MediaProcessExecutor {
         };
 
         Ok((stdout, final_exit_code))
-    }
-
-    async fn spawn_and_wait_piped(
-        self,
-        _capture_stdout: bool,
-    ) -> Result<(Option<String>, u8), String> {
-        let mut processes: Vec<Arc<SharedChild>> = Vec::new();
-        let should_cancel = Arc::new(Mutex::new(false));
-        let processes_shared = Arc::new(Mutex::new(Vec::<Arc<SharedChild>>::new()));
-
-        let mut previous_stdout: Option<std::process::ChildStdout> = None;
-        let command_count = self.commands.len();
-        let command_descriptions: Vec<String> = self.commands.iter().map(describe_command).collect();
-
-        for (idx, mut cmd) in self.commands.into_iter().enumerate() {
-            if idx > 0 {
-                if let Some(stdout) = previous_stdout {
-                    cmd.stdin(stdout);
-                    log::debug!(
-                        "[media_process] Connecting stdin of process {} to previous stdout",
-                        idx
-                    );
-                } else {
-                    return Err(format!(
-                        "Process {} expects stdin but no previous stdout available",
-                        idx
-                    ));
-                }
-            }
-
-            // All processes except the last need piped stdout
-            if idx < command_count - 1 {
-                cmd.stdout(std::process::Stdio::piped());
-            }
-
-            let child = SharedChild::spawn(&mut cmd).map_err(|e| {
-                let mut processes = processes_shared.lock().unwrap();
-                for process in processes.iter_mut() {
-                    process.kill().ok();
-                }
-                format!("Failed to spawn process {}: {}", idx, e)
-            })?;
-            let child = Arc::new(child);
-
-            if idx < command_count - 1 {
-                previous_stdout = child.take_stdout();
-                if previous_stdout.is_none() {
-                    let mut processes = processes_shared.lock().unwrap();
-                    for process in processes.iter_mut() {
-                        process.kill().ok();
-                    }
-                    return Err(format!(
-                        "Process {} does not have piped stdout, cannot continue pipe chain",
-                        idx
-                    ));
-                }
-            } else {
-                previous_stdout = None;
-            }
-
-            register_running_process(&child);
-            processes.push(child.clone());
-            log::debug!(
-                "[media_process] Piped processes spawned process {} successfully",
-                idx
-            );
-        }
-
-        *processes_shared.lock().unwrap() = processes.clone();
-        let process_count = processes_shared.lock().unwrap().len();
-
-        // Cancel watch via native host cancel registry (piped path).
-        let _cancel_guard = if !self.cancel_ids.is_empty() {
-            let should_cancel_clone = should_cancel.clone();
-            let processes_shared_clone = processes_shared.clone();
-            Some(crate::core::host::watch_cancel(
-                self.app.as_ref(),
-                &self.cancel_ids,
-                move || {
-                    log::info!("Piped process execution requested to cancel");
-                    let processes = processes_shared_clone.lock().unwrap();
-                    for process in processes.iter() {
-                        process.kill().ok();
-                    }
-                    let mut flag = should_cancel_clone.lock().unwrap();
-                    *flag = true;
-                },
-            ))
-        } else {
-            None
-        };
-
-        let mut error_outputs: Vec<(ErrorOutputTail, Option<tokio::task::JoinHandle<()>>)> =
-            Vec::new();
-        for (idx, proc) in processes.iter().enumerate() {
-            let proc_clone = proc.clone();
-            let callback_clone = self.stderr_callback.clone();
-            let tail: ErrorOutputTail = Arc::new(Mutex::new(VecDeque::new()));
-            let tail_clone = tail.clone();
-            let reader = tokio::task::spawn_blocking(move || {
-                if let Some(stderr) = proc_clone.take_stderr() {
-                    let mut reader = BufReader::new(stderr);
-                    loop {
-                        let mut buf: Vec<u8> = Vec::new();
-                        match read_line(&mut reader, &mut buf) {
-                            Ok(n) => {
-                                if n == 0 {
-                                    break;
-                                }
-                                if let Ok(val) = std::str::from_utf8(&buf) {
-                                    #[cfg(debug_assertions)]
-                                    log::debug!("[media:piped process {}] stderr: {:?}", idx, val);
-                                    keep_error_output_line(&tail_clone, val);
-                                    if let Some(ref callback) = callback_clone {
-                                        callback(idx, val.to_string());
-                                    }
-                                }
-                            }
-                            Err(_) => break,
-                        }
-                    }
-                }
-            });
-            error_outputs.push((tail, Some(reader)));
-        }
-
-        // Capture stdout from LAST process in piped mode
-        if self.stdout_callback.is_some() {
-            let last_idx = process_count - 1;
-            let proc_opt = {
-                let processes = processes_shared.lock().unwrap();
-                if last_idx < processes.len() {
-                    Some(processes[last_idx].clone())
-                } else {
-                    log::error!("[media_process] Last process not found for stdout capture");
-                    None
-                }
-            };
-
-            if let Some(proc) = proc_opt {
-                let callback = self.stdout_callback.clone().unwrap();
-                tokio::task::spawn_blocking(move || {
-                    if let Some(stdout) = proc.take_stdout() {
-                        let mut reader = BufReader::new(stdout);
-                        loop {
-                            let mut buf: Vec<u8> = Vec::new();
-                            match read_line(&mut reader, &mut buf) {
-                                Ok(n) => {
-                                    if n == 0 {
-                                        break;
-                                    }
-                                    if let Ok(output) = std::str::from_utf8(&buf) {
-                                        #[cfg(debug_assertions)]
-                                        log::debug!(
-                                            "[piped:stdout:process {}] {:?}",
-                                            last_idx,
-                                            output
-                                        );
-                                        callback(last_idx, output.to_string());
-                                    }
-                                }
-                                Err(_) => break,
-                            }
-                        }
-                    }
-                });
-            }
-        }
-
-        let mut final_exit_code = 0u8;
-        let mut all_success = true;
-
-        for idx in 0..process_count {
-            let proc = {
-                let processes = processes_shared.lock().unwrap();
-                if idx < processes.len() {
-                    processes[idx].clone()
-                } else {
-                    log::error!("[media_process] Process {} not found in shared vector", idx);
-                    all_success = false;
-                    break;
-                }
-            };
-
-            log::debug!("[media_process] Waiting for process {} to complete", idx);
-
-            if *should_cancel.lock().unwrap() {
-                log::info!("[media_process] Cancelled before process {}", idx);
-                proc.kill().ok();
-                let _ = proc.wait();
-                if let Some(ref callback) = self.cancel_callback {
-                    callback();
-                }
-                return Err("CANCELLED".to_string());
-            }
-
-            let (tx, rx) =
-                std::sync::mpsc::channel::<Result<std::process::ExitStatus, std::io::Error>>();
-
-            std::thread::spawn(move || {
-                let result = proc.wait();
-                tx.send(result).ok();
-            });
-
-            loop {
-                tokio::time::sleep(tokio::time::Duration::from_millis(100)).await; // 100ms polling
-
-                if *should_cancel.lock().unwrap() {
-                    log::info!(
-                        "[media_process] Cancelled while waiting for process {} to complete",
-                        idx
-                    );
-                    drop(rx);
-                    if let Some(ref callback) = self.cancel_callback {
-                        callback();
-                    }
-                    return Err("CANCELLED".to_string());
-                }
-
-                match rx.try_recv() {
-                    Ok(wait_result) => {
-                        match wait_result {
-                            Ok(exit_status) => {
-                                if exit_status.success() {
-                                    log::debug!(
-                                        "[media_process] Process {} completed successfully",
-                                        idx
-                                    );
-                                } else {
-                                    log::error!(
-                                        "[media_process] Process {} failed with exit code: {:?}",
-                                        idx,
-                                        exit_status.code()
-                                    );
-                                    all_success = false;
-                                    final_exit_code = exit_status.code().unwrap_or(1) as u8;
-                                }
-                            }
-                            Err(e) => {
-                                log::error!("[media_process] Process {} wait failed: {}", idx, e);
-                                all_success = false;
-                                final_exit_code = 1;
-                            }
-                        }
-                        break;
-                    }
-                    Err(std::sync::mpsc::TryRecvError::Empty) => {
-                        // Process not done yet, continue polling
-                        continue;
-                    }
-                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                        log::error!("[media_process] Process {} wait channel disconnected", idx);
-                        all_success = false;
-                        final_exit_code = 1;
-                        break;
-                    }
-                }
-            }
-
-            if !all_success {
-                break;
-            }
-
-            if *should_cancel.lock().unwrap() {
-                log::info!("[media_process] Cancelled after process {} completed", idx);
-                if let Some(ref callback) = self.cancel_callback {
-                    callback();
-                }
-                return Err("CANCELLED".to_string());
-            }
-        }
-
-
-        if !all_success {
-            for (idx, (tail, reader)) in error_outputs.into_iter().enumerate() {
-                let command = command_descriptions.get(idx).map(String::as_str).unwrap_or("");
-                log_failed_process(command, Some(final_exit_code), &tail, reader).await;
-            }
-            return Err("Piped process chain failed".to_string());
-        }
-
-        log::info!(
-            "[media_process] All {} processes completed successfully",
-            process_count
-        );
-        Ok((None, final_exit_code))
     }
 }
 
@@ -751,5 +499,58 @@ impl ProcessOutput {
 
     pub fn code(&self) -> u8 {
         self.exit_code
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn cancel_running_audio_video_and_piped_children() {
+        use crate::core::{host, tool_bundle};
+        for (source, piped) in [
+            ("sine=frequency=440", false),
+            ("testsrc2=size=64x64", false),
+            ("testsrc2=size=64x64", true),
+        ] {
+            let Ok(mut producer) = tool_bundle::command_plain("ffmpeg") else {
+                return;
+            };
+            let id = nanoid::nanoid!();
+            producer.args([
+                "-v",
+                "error",
+                "-re",
+                "-f",
+                "lavfi",
+                "-i",
+                source,
+                "-t",
+                "5",
+                "-progress",
+                "pipe:2",
+            ]);
+            let mut builder = MediaProcessExecutorBuilder::new_plain()
+                .with_cancel_support(vec![id.clone()], None)
+                .with_stderr_callback(Arc::new(move |_, line| {
+                    if line.starts_with("progress=") {
+                        host::trigger_cancel(std::slice::from_ref(&id));
+                    }
+                }));
+            if piped {
+                producer.args(["-f", "yuv4mpegpipe", "pipe:1"]);
+                let mut consumer = tool_bundle::command_plain("ffmpeg").unwrap();
+                consumer.args(["-v", "error", "-i", "pipe:0", "-f", "null", "-"]);
+                builder = builder.commands(vec![producer, consumer]).with_piped();
+            } else {
+                producer.args(["-f", "null", "-"]);
+                builder = builder.command(producer);
+            }
+            let result = builder.build().unwrap().spawn_and_wait().await;
+            assert!(
+                matches!(result, Err(ref e) if e=="CANCELLED"),
+                "{source} piped={piped}"
+            );
+        }
     }
 }

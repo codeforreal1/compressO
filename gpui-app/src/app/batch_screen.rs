@@ -882,7 +882,8 @@ impl CompressoApp {
             }
         }
         let merge_cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        self.cancel_flag = merge_requested.then(|| merge_cancel.clone());
+        self.cancel_flag = Some(merge_cancel.clone());
+        let batch_cancel = merge_cancel.clone();
         let merge_config = self.document_config.clone();
         self.batch.is_process_completed = false;
         self.batch.is_cancelled = false;
@@ -1210,7 +1211,9 @@ impl CompressoApp {
                         }
                     }
                 }
-                let res = crate::core::batch::compress_media_batch(app2, batch_id2, configs).await;
+                let res = crate::core::batch::compress_media_batch(
+                    app2, batch_id2, configs, batch_cancel, merge_requested,
+                ).await;
                 let _ = tx.send(res);
             });
 
@@ -1251,6 +1254,9 @@ impl CompressoApp {
                 } else { None }
             } else { None };
             let _ = this.update(cx, |app, cx| {
+                let merged = merged.map(|result| {
+                    crate::core::video_compress::CompressionOutput::unless_cancelled(result, app.is_cancelling)
+                });
                 app.is_compressing = false;
                 app.cancel_flag = None;
                 app.is_cancelling = false;
@@ -1658,6 +1664,19 @@ impl CompressoApp {
                         app.batch.is_cancelled = cancelled;
                         for item in app.batch.items.values_mut() {
                             item.is_compressing = false;
+                        }
+                        if merge_requested {
+                            for item in app.batch.items.values_mut() {
+                                item.output = None;
+                                item.is_completed = false;
+                                item.progress = 0.;
+                            }
+                            app.batch.is_process_completed = false;
+                            if !cancelled {
+                                crate::ui::toast::error(cx, t_or("compression.failed", "Something went wrong during compression."));
+                            }
+                            cx.notify();
+                            return;
                         }
                         if app.batch.items.values().any(|it| it.output.is_some()) {
                             app.batch.is_process_completed = true;
@@ -2505,7 +2524,7 @@ impl CompressoApp {
                         } else {
                             // CircularProgress treats value 0 as
                             // indeterminate (spinner face) internally and
-                            // crossfades to the ring on the first tick.
+                            // morphs into the ring on the first tick.
                             CircularProgress::new(SharedString::from(format!(
                                 "batch-cp-{media_index}"
                             )))

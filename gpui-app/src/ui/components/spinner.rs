@@ -6,8 +6,8 @@
 use std::time::Duration;
 
 use gpui_kit::{
-    canvas, div, point, px, Animation, AnimationExt, ElementId, Hsla, IntoElement, ParentElement,
-    PathBuilder, RenderOnce, Styled, Window,
+    canvas, div, point, px, Animation, AnimationExt, ElementId, Hsla, IntoElement, LineCap,
+    ParentElement, PathBuilder, PathStyle, RenderOnce, StrokeOptions, Styled, Window,
 };
 
 use crate::ui::tokens::ThemeTokens;
@@ -159,9 +159,7 @@ impl RenderOnce for HeroSpinner {
         let tokens = ThemeTokens::from_cx(cx);
         let color = self.resolve_color(&tokens);
         let label_color = tokens.foreground();
-        let wrapper = self
-            .size_px
-            .unwrap_or_else(|| hero_wrapper_px(self.size));
+        let wrapper = self.size_px.unwrap_or_else(|| hero_wrapper_px(self.size));
         let border_px = if self.size_px.is_some() {
             (wrapper * 0.075).clamp(1.5, 5.0)
         } else {
@@ -230,34 +228,70 @@ pub(crate) fn paint_hero_spinner(
     // Both arcs are bottom-border-only quarters (45deg..135deg
     // in y-down polar coords), rotating with the element.
     let r = (w.min(h) * 0.5) - border_px * 0.5;
-    // Dotted arc under: linear timing, 75% opacity.
-    let dotted = Hsla {
-        a: color.a * 0.75,
-        ..color
-    };
-    let start2 = 45.0f32 + 360.0 * t;
-    let arc_len = (90.0f32).to_radians() * r;
-    let count = ((arc_len / border_px) as usize).max(2);
-    for i in 0..count {
-        let a = (start2 + 90.0 * i as f32 / (count - 1) as f32).to_radians();
-        super::progress::paint_cap_circle(
-            window,
-            cx + r * a.cos(),
-            cy + r * a.sin(),
-            border_px * 0.5,
-            dotted,
-        );
-    }
-    // Solid arc over: CSS ease timing.
-    let eased = hero_css_ease(t);
-    super::progress::paint_arc(
+    let (head, trail) = spinner_angles(t);
+    paint_spinner_arc(
         window,
-        cx,
-        cy,
+        (cx, cy),
         r,
-        (45.0 + 360.0 * eased).to_radians(),
-        (90.0f32).to_radians(),
         border_px,
         color,
+        head,
+        std::f32::consts::FRAC_PI_2,
+        trail,
+        1.0,
     );
+}
+
+/// Unwrapped angles let a transitioning indicator keep the same leading tip.
+pub(crate) fn spinner_angles(phase: f32) -> (f32, f32) {
+    let turn = phase.floor();
+    let head =
+        135.0_f32.to_radians() + std::f32::consts::TAU * (turn + hero_css_ease(phase - turn));
+    (head, 45.0_f32.to_radians() + std::f32::consts::TAU * phase)
+}
+
+pub(crate) fn paint_spinner_arc(
+    window: &mut Window,
+    (cx, cy): (f32, f32),
+    r: f32,
+    border_px: f32,
+    color: Hsla,
+    head: f32,
+    sweep: f32,
+    trail: f32,
+    trail_alpha: f32,
+) {
+    use std::f32::consts::FRAC_PI_2;
+    let at = |angle: f32| point(px(cx + r * angle.cos()), px(cy + r * angle.sin()));
+    if trail_alpha > 0.0 {
+        let count = ((FRAC_PI_2 * r / border_px) as usize).max(2);
+        for i in 0..count {
+            let pos = at(trail + FRAC_PI_2 * i as f32 / (count - 1) as f32);
+            super::progress::paint_cap_circle(
+                window,
+                pos.x.into(),
+                pos.y.into(),
+                border_px * 0.5,
+                color.opacity(0.75 * trail_alpha),
+            );
+        }
+    }
+    if sweep <= 0.001 {
+        return;
+    }
+    let mut arc = PathBuilder::default().with_style(PathStyle::Stroke(StrokeOptions {
+        line_width: border_px,
+        line_cap: LineCap::Round,
+        ..Default::default()
+    }));
+    // Split large sweeps so a complete turn never degenerates to one point.
+    let segments = (sweep / FRAC_PI_2).ceil() as usize;
+    arc.move_to(at(head - sweep));
+    for i in 1..=segments {
+        let angle = head - sweep * (1.0 - i as f32 / segments as f32);
+        arc.arc_to(point(px(r), px(r)), px(0.0), false, true, at(angle));
+    }
+    if let Ok(path) = arc.build() {
+        window.paint_path(path, color);
+    }
 }

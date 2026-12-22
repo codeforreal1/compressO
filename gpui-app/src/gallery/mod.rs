@@ -10,6 +10,7 @@ pub mod composites;
 pub mod feedback;
 pub mod input;
 pub mod overlays;
+mod progress;
 pub mod select;
 pub mod slider;
 pub mod switch;
@@ -44,6 +45,7 @@ pub enum GalleryItem {
     Input,
     Select,
     Feedback,
+    Progress,
     Overlays,
     Composites,
     Timeline,
@@ -59,6 +61,7 @@ impl GalleryItem {
         Self::Input,
         Self::Select,
         Self::Feedback,
+        Self::Progress,
         Self::Overlays,
         Self::Composites,
         Self::Timeline,
@@ -72,7 +75,8 @@ impl GalleryItem {
             "tabs" | "toggle" | "gliding" => Self::Tabs,
             "input" | "inputs" | "textinput" | "numberinput" => Self::Input,
             "select" => Self::Select,
-            "feedback" | "card" | "progress" | "spinner" | "badge" | "tooltip" | "toast" => {
+            "progress" | "compression" => Self::Progress,
+            "feedback" | "card" | "spinner" | "badge" | "tooltip" | "toast" => {
                 Self::Feedback
             }
             "overlays" | "overlay" | "modal" | "dialog" | "alert" | "dropdown" | "popover"
@@ -96,6 +100,7 @@ impl GalleryItem {
             Self::Input => "input",
             Self::Select => "select",
             Self::Feedback => "feedback",
+            Self::Progress => "progress",
             Self::Overlays => "overlays",
             Self::Composites => "composites",
             Self::Timeline => "timeline",
@@ -112,6 +117,7 @@ impl GalleryItem {
             Self::Input => "Inputs",
             Self::Select => "Select",
             Self::Feedback => "Feedback & Display",
+            Self::Progress => "Progress",
             Self::Overlays => "Overlays & Dialogs",
             Self::Composites => "Settings Composites",
             Self::Timeline => "Video Timeline",
@@ -207,6 +213,7 @@ pub struct ComponentGalleryView {
     pub dark: bool,
     pub accent: (u8, u8, u8),
     pub button_clicks: usize,
+    progress: progress::Playback,
     pub switch_state: switch::SwitchGalleryState,
     pub slider_state: slider::SliderGalleryState,
     pub tabs_state: tabs::TabsGalleryState,
@@ -257,6 +264,7 @@ impl ComponentGalleryView {
             dark: effective_dark,
             accent: effective_accent,
             button_clicks: 0,
+            progress: progress::Playback::default(),
             switch_state: switch::SwitchGalleryState::default(),
             slider_state: slider::SliderGalleryState::default(),
             tabs_state: tabs::TabsGalleryState::default(),
@@ -310,6 +318,9 @@ impl ComponentGalleryView {
                 .text_size(px(14.0))
                 .cursor_default()
                 .on_click(cx.listener(move |this, _e, _w, cx| {
+                    if item == GalleryItem::Progress && this.active != item {
+                        this.progress.restart();
+                    }
                     this.active = item;
                     cx.notify();
                 }))
@@ -409,6 +420,7 @@ impl Render for ComponentGalleryView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tokens = ThemeTokens::new(self.dark, self.accent);
         let content = match self.active {
+            GalleryItem::Progress => progress::render(self, &tokens, window, cx),
             GalleryItem::Button => button::render_section(self, &tokens, cx),
             GalleryItem::Switch => switch::render_section(self, &tokens, cx),
             GalleryItem::Slider => slider::render_section(self, &tokens, cx),
@@ -425,7 +437,7 @@ impl Render for ComponentGalleryView {
         let view_entity_theme = cx.entity().clone();
         let view_entity_accent = cx.entity().clone();
 
-        div()
+        let root = div()
             .track_focus(&self.focus_handle)
             .on_action(cx.listener(|this, _: &OpenSettings, _w, cx| {
                 this.settings_state.update(cx, |s, cx| {
@@ -483,7 +495,10 @@ impl Render for ComponentGalleryView {
                             }),
                     )
                     .child(crate::ui::Toaster::new()),
-            )
+            );
+        #[cfg(not(compresso_release))]
+        let root = root.child(crate::ui::dev_fps::overlay(window, cx));
+        root
     }
 }
 
