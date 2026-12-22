@@ -193,6 +193,12 @@ pub fn ensure_started(app_handle: &AppHandle) {
 }
 
 async fn run_queue_loop(app_handle: AppHandle) {
+    // A login launch can start watchers before first-run extraction finishes.
+    // Leave jobs waiting until the GPUI installation has been published.
+    while super::tool_bundle::is_preparing() && !drop_queue::is_drop_queue_paused() {
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+
     // Reset items left marked as compressing (e.g. if a previous run was interrupted).
     for item in drop_queue::get_drop_queue(app_handle.clone()) {
         if item.status == DropQueueItemStatus::Compressing {

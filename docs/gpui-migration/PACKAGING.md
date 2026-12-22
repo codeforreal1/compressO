@@ -7,6 +7,16 @@ GPUI executable on all platforms. Windows uses the Tauri CLI only for NSIS
 packaging and signing. Its missing `__TAURI_BUNDLE_TYPE` warning refers to
 the Tauri updater plugin. CompressO uses the native GPUI updater.
 
+### First GPUI launch
+
+Packaged builds extract into `tools/<target>/gpui-v1-<archive SHA-256>/`.
+Even when Tauri installed the same archive, its unprefixed directory cannot
+satisfy GPUI startup. The app verifies the archive, bootstrap and extracted
+tools before publishing the new directory and pruning older installations.
+Later launches check the marker, file sizes and executable permissions.
+The tool generation is independent of app versions and WebStorage migration.
+Unpackaged development builds continue to use pinned sidecars.
+
 The following notes describe the earlier migration prototype.
 
 # Packaging prep — GPUI app (v37 item C, no cutover)

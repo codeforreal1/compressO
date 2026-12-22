@@ -10,8 +10,6 @@
 use std::path::PathBuf;
 use std::process::Command;
 
-use super::paths::app_data_dir;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[allow(dead_code)]
 pub enum BundledTool {
@@ -87,37 +85,21 @@ fn exe_suffix() -> &'static str {
 
 /// Locate the bundled binary for `tool`. Never falls back to system PATH.
 pub fn resolve_tool(tool: BundledTool) -> Result<PathBuf, String> {
+    if let Some(dir) = super::tool_bundle::prepared_directory()? {
+        let path = dir.join(format!("{}{}", tool.bin_stem(), exe_suffix()));
+        if std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_file()) {
+            return Ok(path);
+        }
+        return Err(format!("Missing prepared tool: {}", tool.bin_stem()));
+    }
+    resolve_dev_tool(tool)
+}
+
+pub(super) fn resolve_dev_tool(tool: BundledTool) -> Result<PathBuf, String> {
     let stem = tool.bin_stem();
     let suffix = exe_suffix();
     let plain_name = format!("{stem}{suffix}");
     let suffixed_name = format!("{stem}-{}{suffix}", target_triple());
-
-    // 1. Extracted tool bundle under app_data_dir/tools/ (supports both
-    //    `tools/<plain>` and Tauri's `tools/<target>/<sha256>/<plain>`)
-    if let Some(data_dir) = app_data_dir() {
-        let tools_root = data_dir.join("tools");
-        let direct = tools_root.join(&plain_name);
-        if direct.is_file() {
-            return Ok(direct);
-        }
-        let target_dir = tools_root.join(target_triple());
-        if let Ok(entries) = std::fs::read_dir(&target_dir) {
-            for entry in entries.flatten() {
-                let candidate = entry.path().join(&plain_name);
-                if candidate.is_file() && entry.path().join("ready.json").is_file() {
-                    return Ok(candidate);
-                }
-            }
-        }
-        if let Ok(entries) = std::fs::read_dir(&tools_root) {
-            for entry in entries.flatten() {
-                let candidate = entry.path().join(&plain_name);
-                if candidate.is_file() {
-                    return Ok(candidate);
-                }
-            }
-        }
-    }
 
     // 2. Sibling of executable (packaged app) or macOS .app Contents/Resources/bin
     if let Ok(exe) = std::env::current_exe() {

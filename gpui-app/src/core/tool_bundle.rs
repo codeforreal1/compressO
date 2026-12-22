@@ -4,9 +4,9 @@
 //! - In a packaged `.app`, `Contents/Resources/tool-bundle/` holds the compressed
 //!   `tools.tar.lrz` archive, `manifest.json`, and `bootstrap/lrzip`.
 //! - On first run, `start_preparation()` verifies the archive SHA-256, extracts
-//!   it with `lrzip` + `tar` into `app_data_dir()/tools/<target>/<sha256>/`,
+//!   it with `lrzip` + `tar` into `app_data_dir()/tools/<target>/gpui-v1-<sha256>/`,
 //!   verifies every extracted binary's SHA-256, and writes `ready.json`.
-//! - If already extracted (e.g. from an earlier Tauri or GPUI install), startup
+//! - If already extracted by this GPUI generation, startup
 //!   verifies the installation and marks ready immediately.
 //! - In dev mode (`cargo run` without a packaged `tool-bundle`), falls back to
 //!   repo sidecars in `src-tauri/bin/`.
@@ -23,7 +23,7 @@ use sha2::{Digest, Sha256};
 
 use super::host::AppHandle;
 use super::paths::app_data_dir;
-use super::tools::{resolve_tool, BundledTool};
+use super::tools::{resolve_dev_tool, resolve_tool, BundledTool};
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -52,6 +52,46 @@ struct Manifest {
     tar_size: u64,
     files: Vec<ToolFile>,
     bootstrap: Vec<ToolFile>,
+}
+
+// Independent of app versions and WebStorage migration. A valid Tauri
+// extraction with the very same archive hash must still be replaced once.
+const GENERATION: &str = "gpui-v1-";
+
+impl Manifest {
+    fn directory(&self, data_dir: &Path) -> PathBuf {
+        data_dir
+            .join("tools")
+            .join(&self.target)
+            .join(format!("{GENERATION}{}", self.sha256))
+    }
+
+    fn ready(&self, directory: &Path) -> bool {
+        fs::symlink_metadata(directory).is_ok_and(|m| m.is_dir())
+            && regular_file(&directory.join("ready.json")).is_ok()
+            && fs::read_to_string(directory.join("ready.json")).is_ok_and(|s| s == self.sha256)
+    }
+
+    fn warm_install(&self, data_dir: &Path) -> Option<PathBuf> {
+        let directory = self.directory(data_dir);
+        if !self.ready(&directory) {
+            return None;
+        }
+        for file in &self.files {
+            let meta = regular_file(&directory.join(&file.name)).ok()?;
+            if meta.len() != file.size {
+                return None;
+            }
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                if meta.permissions().mode() & 0o111 == 0 {
+                    return None;
+                }
+            }
+        }
+        Some(directory)
+    }
 }
 
 struct ToolBundleInner {
@@ -97,7 +137,7 @@ fn packaged_bundle_dir() -> Option<PathBuf> {
         exe_dir.join("../Resources/tool-bundle"),
         exe_dir.join("tool-bundle"),
     ] {
-        if candidate.join("manifest.json").is_file() {
+        if candidate.is_dir() {
             return Some(candidate);
         }
     }
@@ -110,8 +150,8 @@ fn packaged_bundle_dir() -> Option<PathBuf> {
 pub fn start_preparation() -> ToolStatus {
     // Fast path: if no packaged tool-bundle exists (dev mode), check dev sidecars immediately.
     let Some(bundle_dir) = packaged_bundle_dir() else {
-        let ready = resolve_tool(BundledTool::Ffmpeg).is_ok()
-            && resolve_tool(BundledTool::Ffprobe).is_ok();
+        let ready = resolve_dev_tool(BundledTool::Ffmpeg).is_ok()
+            && resolve_dev_tool(BundledTool::Ffprobe).is_ok();
         let status = ToolStatus {
             ready,
             phase: if ready { "ready" } else { "error" }.to_string(),
@@ -134,45 +174,19 @@ pub fn start_preparation() -> ToolStatus {
     // while any missing or corrupted file triggers full re-extraction + SHA-256 verify.
     if let Ok(manifest_text) = fs::read_to_string(bundle_dir.join("manifest.json")) {
         if let Ok(manifest) = serde_json::from_str::<Manifest>(&manifest_text) {
-            if let Some(data_dir) = app_data_dir() {
-                let target_dir = data_dir
-                    .join("tools")
-                    .join(&manifest.target)
-                    .join(&manifest.sha256);
-                let all_intact = target_dir.join("ready.json").is_file()
-                    && fs::read_to_string(target_dir.join("ready.json"))
-                        .is_ok_and(|v| v == manifest.sha256)
-                    && manifest.files.iter().all(|f| {
-                        let p = target_dir.join(&f.name);
-                        match fs::symlink_metadata(&p) {
-                            Ok(meta) if meta.file_type().is_file() && meta.len() == f.size => {
-                                #[cfg(unix)]
-                                {
-                                    use std::os::unix::fs::PermissionsExt;
-                                    meta.permissions().mode() & 0o111 != 0
-                                }
-                                #[cfg(not(unix))]
-                                {
-                                    true
-                                }
-                            }
-                            _ => false,
-                        }
-                    });
-                if all_intact {
-                    let status = ToolStatus {
-                        ready: true,
-                        phase: "ready".to_string(),
-                        message: "Bundled tools ready".to_string(),
-                        progress: 1.0,
-                    };
-                    if let Ok(mut inner) = state_lock().lock() {
-                        inner.status = status.clone();
-                        inner.directory = Some(target_dir);
-                        inner.running = false;
-                    }
-                    return status;
+            if let Some(target_dir) = app_data_dir().and_then(|dir| manifest.warm_install(&dir)) {
+                let status = ToolStatus {
+                    ready: true,
+                    phase: "ready".to_string(),
+                    message: "Bundled tools ready".to_string(),
+                    progress: 1.0,
+                };
+                if let Ok(mut inner) = state_lock().lock() {
+                    inner.status = status.clone();
+                    inner.directory = Some(target_dir);
+                    inner.running = false;
                 }
+                return status;
             }
         }
     }
@@ -184,6 +198,7 @@ pub fn start_preparation() -> ToolStatus {
             return inner.status.clone();
         }
         inner.running = true;
+        inner.directory = None;
         inner.status = ToolStatus {
             ready: false,
             phase: "checking".to_string(),
@@ -192,7 +207,7 @@ pub fn start_preparation() -> ToolStatus {
         };
     }
 
-    std::thread::Builder::new()
+    if let Err(err) = std::thread::Builder::new()
         .name("compresso-tool-prep".to_string())
         .spawn(move || {
             let res = run_extraction(&bundle_dir);
@@ -220,7 +235,13 @@ pub fn start_preparation() -> ToolStatus {
                 }
             }
         })
-        .ok();
+    {
+        let mut inner = state_lock().lock().unwrap();
+        inner.running = false;
+        inner.status.phase = "error".into();
+        inner.status.message = format!("Could not start tool preparation: {err}");
+        log::error!("[tools] {}", inner.status.message);
+    }
 
     get_tool_status(AppHandle::new())
 }
@@ -234,10 +255,10 @@ fn run_extraction(resources: &Path) -> Result<PathBuf, String> {
 fn extract_into(resources: &Path, data_dir: &Path) -> Result<PathBuf, String> {
     let manifest_text = fs::read_to_string(resources.join("manifest.json"))
         .map_err(|e| format!("Failed to read tool manifest: {e}"))?;
-    let manifest: Manifest = serde_json::from_str(&manifest_text)
-        .map_err(|e| format!("Invalid tool manifest: {e}"))?;
+    let manifest: Manifest =
+        serde_json::from_str(&manifest_text).map_err(|e| format!("Invalid tool manifest: {e}"))?;
     let root = data_dir.join("tools").join(&manifest.target);
-    let directory = root.join(&manifest.sha256);
+    let directory = manifest.directory(data_dir);
 
     if installed(&directory, &manifest) {
         log::info!("[tools] Verified installed tools for {}", manifest.target);
@@ -263,7 +284,7 @@ fn extract_into(resources: &Path, data_dir: &Path) -> Result<PathBuf, String> {
     verify_files_with_progress(resources, &manifest.bootstrap, true, &mut |_| {})?;
     fs::create_dir_all(&root).map_err(|e| e.to_string())?;
 
-    let staging = root.join(format!("{}.extracting", manifest.sha256));
+    let staging = directory.with_extension("extracting");
     if staging.exists() {
         fs::remove_dir_all(&staging).map_err(|e| e.to_string())?;
     }
@@ -337,7 +358,10 @@ fn extract_into(resources: &Path, data_dir: &Path) -> Result<PathBuf, String> {
                 }
                 count(tar_size);
                 extract_tar(
-                    CountingReader::new(File::open(&tar_path).map_err(|e| e.to_string())?, &mut count),
+                    CountingReader::new(
+                        File::open(&tar_path).map_err(|e| e.to_string())?,
+                        &mut count,
+                    ),
                     &staging,
                     &manifest,
                 )?;
@@ -355,7 +379,10 @@ fn extract_into(resources: &Path, data_dir: &Path) -> Result<PathBuf, String> {
                 }
                 drop(output);
                 extract_tar(
-                    CountingReader::new(File::open(&tar_path).map_err(|e| e.to_string())?, &mut count),
+                    CountingReader::new(
+                        File::open(&tar_path).map_err(|e| e.to_string())?,
+                        &mut count,
+                    ),
                     &staging,
                     &manifest,
                 )?;
@@ -381,12 +408,15 @@ fn extract_into(resources: &Path, data_dir: &Path) -> Result<PathBuf, String> {
         if let Ok(entries) = fs::read_dir(&root) {
             for entry in entries.flatten() {
                 let p = entry.path();
-                if p != directory {
-                    let _ = if p.is_dir() {
-                        fs::remove_dir_all(&p)
-                    } else {
-                        fs::remove_file(&p)
-                    };
+                let name = entry.file_name();
+                let name = name.to_string_lossy();
+                let hash = name.strip_prefix(GENERATION).unwrap_or(&name);
+                if p != directory
+                    && hash.len() == 64
+                    && hash.bytes().all(|b| b.is_ascii_hexdigit())
+                    && entry.file_type().is_ok_and(|ty| ty.is_dir())
+                {
+                    let _ = fs::remove_dir_all(p);
                 }
             }
         }
@@ -448,9 +478,7 @@ fn verify_files_with_progress(
 }
 
 fn installed(directory: &Path, manifest: &Manifest) -> bool {
-    fs::symlink_metadata(directory).is_ok_and(|meta| meta.file_type().is_dir())
-        && fs::read_to_string(directory.join("ready.json"))
-            .is_ok_and(|value| value == manifest.sha256)
+    manifest.ready(directory)
         && verify_files_with_progress(directory, &manifest.files, true, &mut |_| {}).is_ok()
 }
 
@@ -511,13 +539,21 @@ fn extract_tar(reader: impl Read, directory: &Path, manifest: &Manifest) -> Resu
     Ok(())
 }
 
-pub fn is_ready(_app: &AppHandle) -> bool {
-    if let Ok(inner) = state_lock().lock() {
-        if inner.status.ready {
-            return true;
-        }
+pub(super) fn is_preparing() -> bool {
+    state_lock().lock().is_ok_and(|inner| inner.running)
+}
+
+// Every consumer, including direct playback and probe commands, must use
+// the installation chosen at startup. Only unpackaged builds use sidecars.
+pub(super) fn prepared_directory() -> Result<Option<PathBuf>, String> {
+    let inner = state_lock().lock().map_err(|e| e.to_string())?;
+    if let Some(dir) = &inner.directory {
+        return Ok(Some(dir.clone()));
     }
-    resolve_tool(BundledTool::Ffmpeg).is_ok() && resolve_tool(BundledTool::Ffprobe).is_ok()
+    if inner.running || inner.status.phase == "error" || packaged_bundle_dir().is_some() {
+        return Err(inner.status.message.clone());
+    }
+    Ok(None)
 }
 
 pub fn get_tool_status(_app: AppHandle) -> ToolStatus {
@@ -542,16 +578,7 @@ fn map_tool(tool: &str) -> Result<BundledTool, String> {
 }
 
 pub fn resolve_tool_path(tool: &str) -> Result<PathBuf, String> {
-    let mapped = map_tool(tool)?;
-    if let Ok(inner) = state_lock().lock() {
-        if let Some(ref dir) = inner.directory {
-            let candidate = dir.join(format!("{}{}", mapped.bin_stem(), std::env::consts::EXE_SUFFIX));
-            if candidate.is_file() {
-                return Ok(candidate);
-            }
-        }
-    }
-    resolve_tool(mapped)
+    resolve_tool(map_tool(tool)?)
 }
 
 /// Build a configured `std::process::Command` for a bundled tool (matching `tauri_plugin_shell` defaults).
@@ -571,6 +598,47 @@ pub fn command_plain(tool: &str) -> Result<Command, String> {
 
 #[cfg(test)]
 #[test]
+fn legacy_marker_does_not_skip_gpui_setup() {
+    let profile = tempfile::tempdir().unwrap();
+    let manifest = Manifest {
+        target: "fixture".into(),
+        archive: "tools.tar.xz".into(),
+        format: "xz".into(),
+        sha256: "a".repeat(64),
+        tar_size: 0,
+        files: vec![ToolFile {
+            name: "tool".into(),
+            size: 4,
+            sha256: format!("{:x}", Sha256::digest(b"test")),
+        }],
+        bootstrap: vec![],
+    };
+    let legacy = profile.path().join("tools/fixture").join(&manifest.sha256);
+    fs::create_dir_all(&legacy).unwrap();
+    fs::write(legacy.join("tool"), b"test").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(legacy.join("tool"), fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    fs::write(legacy.join("ready.json"), &manifest.sha256).unwrap();
+    assert!(installed(&legacy, &manifest));
+    assert_eq!(manifest.warm_install(profile.path()), None);
+
+    let current = manifest.directory(profile.path());
+    fs::rename(legacy, &current).unwrap();
+    assert_eq!(manifest.warm_install(profile.path()), Some(current.clone()));
+    fs::write(current.join("ready.json"), "wrong").unwrap();
+    assert_eq!(manifest.warm_install(profile.path()), None);
+    fs::write(current.join("ready.json"), &manifest.sha256).unwrap();
+    fs::write(current.join("tool"), b"truncated").unwrap();
+    assert_eq!(manifest.warm_install(profile.path()), None);
+    fs::remove_file(current.join("tool")).unwrap();
+    assert_eq!(manifest.warm_install(profile.path()), None);
+}
+
+#[cfg(test)]
+#[test]
 #[ignore = "requires the release tool archive for this target"]
 fn release_bundle_round_trip() {
     let resources = Path::new(env!("CARGO_MANIFEST_DIR")).join("../src-tauri/tool-bundle");
@@ -580,6 +648,34 @@ fn release_bundle_round_trip() {
     assert_eq!(manifest.target, env!("COMPRESSO_TARGET"));
     let directory = extract_into(&resources, profile.path()).unwrap();
     assert!(installed(&directory, &manifest));
+    // Simulate an upgrade from Tauri with the exact same archive. Even the
+    // full hash verification would pass for this legacy installation.
+    let legacy = directory.with_file_name(&manifest.sha256);
+    fs::rename(&directory, &legacy).unwrap();
+    fs::write(legacy.join("legacy-only"), b"old").unwrap();
+    assert!(installed(&legacy, &manifest));
+    assert!(manifest.warm_install(profile.path()).is_none());
+
+    // An incomplete package must leave the old installation untouched.
+    let broken = tempfile::tempdir().unwrap();
+    fs::copy(
+        resources.join("manifest.json"),
+        broken.path().join("manifest.json"),
+    )
+    .unwrap();
+    fs::write(broken.path().join(&manifest.archive), b"bad archive").unwrap();
+    assert!(extract_into(broken.path(), profile.path()).is_err());
+    assert!(legacy.join("legacy-only").exists());
+    assert!(!directory.exists());
+
+    assert_eq!(extract_into(&resources, profile.path()).unwrap(), directory);
+    assert!(installed(&directory, &manifest));
+    assert!(!directory.join("legacy-only").exists());
+    assert!(!legacy.exists());
+    assert_eq!(
+        manifest.warm_install(profile.path()),
+        Some(directory.clone())
+    );
     for tool in [BundledTool::Ffmpeg, BundledTool::Ffprobe] {
         let name = format!("{}{}", tool.bin_stem(), std::env::consts::EXE_SUFFIX);
         let output = super::tools::command_for_path(&directory.join(name))
@@ -588,5 +684,9 @@ fn release_bundle_round_trip() {
             .unwrap();
         assert!(output.status.success(), "{tool:?} failed after extraction");
     }
-    assert_eq!(extract_into(&resources, profile.path()).unwrap(), directory);
+    // A warm launch doesn't need to touch the archive.
+    assert_eq!(
+        extract_into(broken.path(), profile.path()).unwrap(),
+        directory
+    );
 }
