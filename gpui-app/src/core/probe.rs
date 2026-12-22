@@ -88,6 +88,23 @@ pub struct ProbedMedia {
     pub document_info: Option<crate::core::domain::DocumentBasicInfo>,
 }
 
+impl ProbedMedia {
+    /// Show known output values while inspecting it. Never fill missing fields from the source.
+    pub(crate) fn output_stub(path: PathBuf, size_bytes: u64, fallback: MediaKind) -> Self {
+        let extension = path.extension().unwrap_or_default().to_string_lossy().to_lowercase();
+        Self {
+            file_name: path.file_name().unwrap_or_default().to_string_lossy().into_owned(),
+            kind: MediaKind::from_extension(&extension).unwrap_or(fallback),
+            path, extension, size_bytes,
+            id: String::new(), mime_type: String::new(), relative_dir: None,
+            width: None, height: None, duration_secs: None, fps: None,
+            video_codec: None, audio_codec: None, bitrate_bps: None,
+            thumbnail_path: None, dynamic_range_info: None, audio_tracks: Vec::new(),
+            document_info: None,
+        }
+    }
+}
+
 /// Expand files and folders recursively into supported `(path, relative_dir)` pairs.
 pub fn collect_media_paths(inputs: &[PathBuf]) -> Vec<(PathBuf, Option<String>)> {
     let mut out = Vec::new();
@@ -148,6 +165,15 @@ pub fn is_supported_media(path: &Path) -> bool {
 
 /// Probe a single media file using bundled `ffprobe` and generate a cached thumbnail.
 pub fn probe_media(path: PathBuf, relative_dir: Option<String>) -> Result<ProbedMedia, String> {
+    probe(path, relative_dir, true)
+}
+
+/// Inspect an existing output without generating another preview or thumbnail.
+pub(crate) fn probe_details(path: PathBuf) -> Result<ProbedMedia, String> {
+    probe(path, None, false)
+}
+
+fn probe(path: PathBuf, relative_dir: Option<String>, thumbnail: bool) -> Result<ProbedMedia, String> {
     let ext = path
         .extension()
         .and_then(|s| s.to_str())
@@ -398,6 +424,7 @@ pub fn probe_media(path: PathBuf, relative_dir: Option<String>) -> Result<Probed
     // spike RAM to 10+ GB). If thumbnail generation fails, cards show the
     // lightweight fallback icon/placeholder instead.
     let thumbnail_path = match kind {
+        _ if !thumbnail => None,
         MediaKind::Image => generate_image_preview(&path, hash),
         MediaKind::Video => generate_video_thumbnail(&path, hash),
         // Cover art (attached picture) when the audio file has one.

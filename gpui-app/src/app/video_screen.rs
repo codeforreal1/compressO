@@ -29,7 +29,7 @@ use crate::ui::tokens::{rgb, rgba, ThemeTokens, WHITE1, ZINC_200, ZINC_800};
 use crate::ui::{
     Button, ButtonColor, ButtonRadius, ButtonSize, ButtonVariant, CompressoIcon,
     CompressoIconName, Divider, Dropdown, DropdownItem, GlidingToggle, GlidingToggleOption,
-    Image, ImageFit, ImageRadius, InfoTooltip, Modal, Select,
+    Image, ImageFit, ImageRadius, InfoTooltip, Select,
     Checkbox, NumberInput, SelectOption, Slider, SliderMark, SlidingPanels, StepperInput, HeroSpinner, Switch, TabItem,
     Tabs, Tooltip, TooltipPlacement, UnitSwitch,
 };
@@ -356,7 +356,6 @@ impl CompressoApp {
         let fg = tokens.foreground();
         let muted = tokens.muted_foreground();
         let primary = tokens.primary();
-        let success_fg = tokens.success_flat_text();
         let panel_border = if tokens.dark {
             rgb(ZINC_800.0, ZINC_800.1, ZINC_800.2)
         } else {
@@ -370,120 +369,26 @@ impl CompressoApp {
         // Post-compression the header describes the OUTPUT file:
         // name/ext/dims tokens and the folder button switch to it
         // (size already shows input -> output).
-        let output_path = self.compression_output.as_ref().map(|o| {
-            o.saved_path.clone().unwrap_or_else(|| o.temp_path.clone())
-        });
-        // Inside a clip preview the header describes that clip (like a
-        // single video): its name, size, duration, and folder/info targets.
+        let current = self.header_media(media);
+        let display_ext = current.extension.clone();
         let preview_clip = self.previewing_clip_index.and_then(|idx| {
-            self.compression_output
-                .as_ref()
-                .and_then(|o| o.clips.get(idx))
-                .cloned()
+            self.compression_output.as_ref().and_then(|o| o.clips.get(idx))
         });
-        // With clip outputs the header describes the original media
-        // (Tauri's clips header), not the first clip's saved name.
-        let has_clips_output = self
-            .compression_output
-            .as_ref()
-            .is_some_and(|o| o.clips.len() > 1);
+        let has_clips_output = self.compression_output.as_ref().is_some_and(|o| o.clips.len() > 1);
         let in_clips_grid = has_clips_output && self.previewing_clip_index.is_none();
-        let reveal_path = preview_clip
-            .as_ref()
-            .map(|c| c.saved_path.clone().unwrap_or_else(|| c.temp_path.clone()))
-            .or_else(|| output_path.clone())
-            .unwrap_or_else(|| media.path.clone());
-        let display_name = if let Some(ref clip) = preview_clip {
-            clip.saved_path
-                .as_ref()
-                .and_then(|p| p.file_name())
-                .map(|n| n.to_string_lossy().to_string())
-                .unwrap_or_else(|| {
-                    let stem = media
-                        .path
-                        .file_stem()
-                        .map(|s| s.to_string_lossy().to_string())
-                        .unwrap_or_default();
-                    let ext = self
-                        .compression_output
-                        .as_ref()
-                        .map(|o| o.extension.clone())
-                        .unwrap_or_default();
-                    format!("{} - Clip {}.{}", stem, clip.index, ext)
-                })
-        } else if has_clips_output {
-            media.file_name.clone()
-        } else {
-            output_path
-                .as_ref()
-                .and_then(|p| p.file_name())
-                .map(|n| n.to_string_lossy().to_string())
-                .unwrap_or_else(|| media.file_name.clone())
-        };
-        let display_ext = output_path
-            .as_ref()
-            .and_then(|p| p.extension())
-            .map(|e| e.to_string_lossy().to_string())
-            .unwrap_or_else(|| media.extension.clone());
-
-        // Compact media details, shown inline in the header row (minor
-        // details up top in otherwise-empty space; frees the strip
-        // below the timeline so the preview gets the height).
-        let size_text = if let Some(ref clip) = preview_clip {
-            // Single clip: just its own size — a before→after comparison
-            // against the whole source doesn't apply here.
-            format_bytes(clip.output_size_bytes)
-        } else if let Some(ref out) = self.compression_output {
-            let out_size = out.output_size_bytes;
-            let pct = if media.size_bytes > 0 {
-                let diff = media.size_bytes as f64 - out_size as f64;
-                let p = (diff / media.size_bytes as f64) * 100.0;
-                if p >= 0.0 {
-                    format!(" (-{p:.0}%)")
-                } else {
-                    format!(" (+{:.0}%)", -p)
-                }
-            } else {
-                String::new()
-            };
-            format!(
-                "{} → {}{}",
-                format_bytes(media.size_bytes),
-                format_bytes(out_size),
-                pct
-            )
-        } else {
-            format_bytes(media.size_bytes)
-        };
-        let size_col = if preview_clip.is_some() {
-            None
-        } else {
-            self.compression_output.as_ref().map(|out| {
-                if out.output_size_bytes <= media.size_bytes {
-                    success_fg
-                } else {
-                    tokens.danger_flat_text()
-                }
-            })
-        };
-        let dims_text = match self.output_dims.or(match (media.width, media.height) {
-            (Some(w), Some(h)) => Some((w, h)),
-            _ => None,
-        }) {
+        let display_name = if in_clips_grid { media.file_name.clone() } else { current.file_name.clone() };
+        let dims_text = match current.width.zip(current.height) {
             Some((w, h)) => format!("{w} × {h}"),
             _ => "—".to_string(),
         };
         let dur_text = if let Some(ref clip) = preview_clip {
             format_duration(clip.duration_secs)
         } else {
-            self.output_duration_secs
-                .or(media.duration_secs)
+            current.duration_secs
                 .map(format_duration)
                 .unwrap_or_else(|| "—".to_string())
         };
-        let fps_text = self
-            .output_fps
-            .or(media.fps)
+        let fps_text = current.fps
             .map(|f| format!("{f:.0}"))
             .unwrap_or_else(|| "—".to_string());
 
@@ -503,7 +408,7 @@ impl CompressoApp {
                     .text_size(px(12.0))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(value_color.unwrap_or(fg))
-                    .child(value),
+                    .child(crate::ui::AnimatedLabel::new(format!("{tip_id}-value"), value)),
             )
         };
         let fps_value = if fps_text == "—" {
@@ -525,7 +430,7 @@ impl CompressoApp {
             .when(show_details, |d| {
                 let mut d = d
                     .child(div().h(px(16.0)).child(Divider::vertical()))
-                    .child(meta_value("vid-meta-size-tip", crate::i18n::t("mediaInfo.size"), size_text.clone(), size_col))
+                    .child(self.header_size(media, tokens))
                     .when(
                         self.compression_output
                             .as_ref()
@@ -574,8 +479,7 @@ impl CompressoApp {
                         meta_value("vid-meta-duration-tip", crate::i18n::t("mediaInfo.duration"), dur_text, None)
                     });
                 if !in_clips_grid
-                    && !is_audio_file_media
-                    && !(self.compression_output.is_some() && is_audio_out)
+                    && current.kind != MediaKind::Audio
                 {
                     d = d
                         .child(div().h(px(16.0)).child(Divider::vertical()))
@@ -598,12 +502,7 @@ impl CompressoApp {
             // before→after size comparison always stays visible.
             .when(!show_details && self.compression_output.is_some(), |d| {
                 d.child(div().h(px(16.0)).child(Divider::vertical()))
-                    .child(meta_value(
-                        "vid-meta-size-tip",
-                        crate::i18n::t("mediaInfo.size"),
-                        size_text.clone(),
-                        size_col,
-                    ))
+                    .child(self.header_size(media, tokens))
                     .when(
                         self.compression_output
                             .as_ref()
@@ -631,42 +530,7 @@ impl CompressoApp {
                     .flex_row()
                     .items_center()
                     .gap(px(4.0))
-                    .child(
-                        Tooltip::new(
-                            "vid-reveal-tip",
-                            t_or("common.showInFileManager", "Show in File Explorer"),
-                            Button::new("vid-reveal-btn")
-                                .variant(ButtonVariant::Light)
-                                .icon_only()
-                                .start_content(
-                                    CompressoIcon::new(CompressoIconName::FileExplorer)
-                                        .size(16.0)
-                                        .color(muted),
-                                )
-                                .on_click(move |_ev, _w, cx| {
-                                    if let Err(err) = reveal_in_file_manager(&reveal_path) {
-                                        crate::ui::toast::error(cx, err);
-                                    }
-                                }),
-                        ),
-                    )
-                    .child(
-                        Tooltip::new(
-                            "vid-full-info-tip",
-                            t_or("preview.viewFullInfo", "View Full Info"),
-                            Button::new("vid-full-info-btn")
-                                .variant(ButtonVariant::Light)
-                                .icon_only()
-                                .start_content(
-                                    CompressoIcon::new(CompressoIconName::Info)
-                                        .size(16.0)
-                                        .color(muted),
-                                )
-                                .on_click(cx.listener(|this, _ev, _w, cx| {
-                                    this.open_full_info(cx);
-                                })),
-                        ),
-                    )
+                    .child(self.header_actions(tokens, cx))
                     .when(
                         self.batch.selected_media_index.is_none()
                             && self.compression_output.is_none(),
@@ -2538,10 +2402,7 @@ impl CompressoApp {
             .child(left_panel)
             .child(right_panel);
 
-        if Modal::should_mount("vid-full-info-modal", self.show_full_info, window, cx) {
-            layout = layout.child(self.render_full_info_modal(media, tokens, app.clone(), window, cx));
-        }
-
+        layout = layout.children(self.header_info_modal(tokens, window, cx));
         layout.into_any_element()
     }
 
@@ -7122,17 +6983,11 @@ impl CompressoApp {
                     sections.push(rows_col(vec![
                         (
                             crate::i18n::t("mediaInfo.fileName").to_string(),
-                            self.info_path
-                                .as_ref()
-                                .and_then(|p| p.file_name())
-                                .map(|n| n.to_string_lossy().to_string())
-                                .unwrap_or_else(|| media.file_name.clone()),
+                            media.file_name.clone(),
                         ),
                         (
                             crate::i18n::t("mediaInfo.fullPath").to_string(),
-                            self.info_path
-                                .clone()
-                                .unwrap_or_else(|| media.path.clone())
+                            media.path
                                 .to_string_lossy()
                                 .to_string(),
                         ),
@@ -7191,7 +7046,7 @@ impl CompressoApp {
         col.into_any_element()
     }
 
-    fn render_full_info_modal(
+    pub(super) fn render_full_info_modal(
         &self,
         media: &ProbedMedia,
         tokens: &ThemeTokens,

@@ -215,6 +215,7 @@ struct DropdownState {
 pub struct Dropdown {
     id: ElementId,
     trigger: AnyElement,
+    trigger_button: MouseButton,
     items: Vec<DropdownItem>,
     menu_width: f32,
     on_action: Option<Rc<dyn Fn(SharedString, &mut Window, &mut gpui_kit::App)>>,
@@ -225,10 +226,17 @@ impl Dropdown {
         Self {
             id: id.into(),
             trigger: trigger.into_any_element(),
+            trigger_button: MouseButton::Left,
             items: Vec::new(),
             menu_width: 210.0,
             on_action: None,
         }
+    }
+
+    /// Keep the trigger's primary click and open this menu on secondary click.
+    pub fn context_menu(mut self) -> Self {
+        self.trigger_button = MouseButton::Right;
+        self
     }
 
     pub fn items(mut self, items: Vec<DropdownItem>) -> Self {
@@ -279,11 +287,12 @@ impl RenderOnce for Dropdown {
         let tb_outside = tb_cell.clone();
         let mb_outside = mb_cell.clone();
 
+        let trigger_button = self.trigger_button;
         let mut root = div()
             .id(self.id.clone())
             .relative()
             .flex()
-            .on_mouse_down(MouseButton::Left, move |_ev, _w, cx| {
+            .on_mouse_down(trigger_button, move |_ev, _w, cx| {
                 st_toggle.update(cx, |s, cx| {
                     s.open = !s.open;
                     if s.open {
@@ -306,10 +315,14 @@ impl RenderOnce for Dropdown {
                         let tb = tb_outside.clone();
                         let mb = mb_outside.clone();
                         window.on_mouse_event(move |ev: &MouseDownEvent, phase, _w, cx| {
-                            if phase != DispatchPhase::Bubble || ev.button != MouseButton::Left {
+                            if trigger_button == MouseButton::Right {
+                                if phase != DispatchPhase::Capture {
+                                    return;
+                                }
+                            } else if phase != DispatchPhase::Bubble || ev.button != MouseButton::Left {
                                 return;
                             }
-                            if !tb.get().contains(&ev.position)
+                            if (ev.button != trigger_button || !tb.get().contains(&ev.position))
                                 && !mb.get().contains(&ev.position)
                                 && st.read(cx).open
                             {

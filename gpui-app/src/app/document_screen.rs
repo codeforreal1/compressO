@@ -42,7 +42,7 @@ use crate::ui::tokens::{rgb, rgba, ThemeTokens, ZINC_200, ZINC_800};
 use crate::ui::{
     Button, ButtonColor, ButtonRadius, ButtonSize, ButtonVariant, CompressoIcon,
     CompressoIconName, Divider, Dropdown, DropdownItem, GlidingToggle, GlidingToggleOption,
-    HeroSpinner, Image, ImageFit, ImageRadius, InfoTooltip, Modal,
+    HeroSpinner, Image, ImageFit, ImageRadius, InfoTooltip,
     Select, SelectOption, Slider, SliderMark, StepperInput, Switch,
     UnitSwitch, Tabs, TextInput, Tooltip, TabItem,
 };
@@ -430,13 +430,12 @@ impl CompressoApp {
 
     pub(crate) fn reset_document_for_media(
         &mut self,
-        media: &ProbedMedia,
+        _media: &ProbedMedia,
         cx: &mut Context<Self>,
     ) {
         self.reset_document_state(cx);
         self.document_config = DocumentUiConfig::default();
         self.document_preset_snapshot = Some(self.document_config.snapshot());
-        self.info_path = Some(media.path.clone());
         self.sync_document_viewer(cx);
     }
 
@@ -739,7 +738,7 @@ impl CompressoApp {
     }
 
     pub(crate) fn fetch_document_metadata(&mut self, cx: &mut Context<Self>) {
-        let Some(media) = self.active_single_media().cloned() else {
+        let Some(media) = self.info_media() else {
             return;
         };
         let path = media.path.clone();
@@ -1098,9 +1097,6 @@ impl CompressoApp {
                         app.document_preview_page = None;
                         app.reset_info_state();
                         app.reset_image_info_state();
-                        app.info_path = app.compression_output.as_ref().map(|o| {
-                            o.saved_path.clone().unwrap_or_else(|| o.temp_path.clone())
-                        });
                         if domain_bg.play_completion_sound {
                             crate::sys::sound::play_completion_sound();
                         }
@@ -1232,7 +1228,6 @@ impl CompressoApp {
         }
         self.batch.items.clear();
         self.batch.selected_media_index = None;
-        self.info_path = Some(merged_out.temp_path.clone());
         self.set_completed_output(total_input, merged_out);
         self.document_config.should_select_pages = false;
         self.document_config.selected_pages = None;
@@ -1326,45 +1321,10 @@ impl CompressoApp {
         let fg = tokens.foreground();
         let muted = tokens.muted_foreground();
         let primary = tokens.primary();
-        let success_fg = tokens.success_flat_text();
 
-        let output_path = self.compression_output.as_ref().map(|o| {
-            o.saved_path.clone().unwrap_or_else(|| o.temp_path.clone())
-        });
-        let reveal_path = output_path.clone().unwrap_or_else(|| media.path.clone());
-        let display_ext = output_path
-            .as_ref()
-            .and_then(|p| p.extension())
-            .map(|e| e.to_string_lossy().to_string())
-            .unwrap_or_else(|| media.extension.clone());
-        let size_text = if let Some(ref out) = self.compression_output {
-            let pct = if media.size_bytes > 0 {
-                let diff = media.size_bytes as f64 - out.output_size_bytes as f64;
-                let p = (diff / media.size_bytes as f64) * 100.0;
-                if p >= 0.0 {
-                    format!(" (-{p:.0}%)")
-                } else {
-                    format!(" (+{:.0}%)", -p)
-                }
-            } else {
-                String::new()
-            };
-            format!(
-                "{} → {}{}",
-                format_bytes(media.size_bytes),
-                format_bytes(out.output_size_bytes),
-                pct
-            )
-        } else {
-            format_bytes(media.size_bytes)
-        };
-        let size_col = self.compression_output.as_ref().map(|out| {
-            if out.output_size_bytes <= media.size_bytes {
-                success_fg
-            } else {
-                tokens.danger_flat_text()
-            }
-        });
+        let current = self.header_media(media);
+        let display_ext = current.extension.clone();
+        let display_name = if is_grid { media.file_name.clone() } else { current.file_name.clone() };
         let pages_count = self
             .compression_output
             .as_ref()
@@ -1378,7 +1338,7 @@ impl CompressoApp {
             .or_else(|| self.document_viewer.as_ref()
                 .map(|v| v.read(cx).page_count() as u32)
                 .filter(|n| *n > 0))
-            .or_else(|| media.document_info.as_ref().map(|i| i.page_count));
+            .or_else(|| current.document_info.as_ref().map(|i| i.page_count));
         let pages_text = match pages_count {
             Some(n) => {
                 let count = n.to_string();
@@ -1398,22 +1358,6 @@ impl CompressoApp {
             }
             None => "—".to_string(),
         };
-        // Mirrors Tauri `fileNameToDisplay = getOutputFileName(item.fileName,
-        // item.extension, result.fileMetadata.extension)`: the cache file keeps
-        // the media id as its name, but the header shows the original stem with
-        // the new extension. Split/page outputs keep the source name like
-        // `PreviewDocumentPages`.
-        let display_name = match &self.compression_output {
-            Some(out) if out.page_outputs.is_empty() => {
-                let stem = media
-                    .file_name
-                    .rsplit_once('.')
-                    .map(|(s, _)| s)
-                    .unwrap_or(media.file_name.as_str());
-                format!("{stem}.{}", out.extension)
-            }
-            _ => media.file_name.clone(),
-        };
         let show_details = viewport.0 >= 1150.0;
         let meta_value = |tip_id: &'static str,
                           label: &'static str,
@@ -1426,7 +1370,7 @@ impl CompressoApp {
                     .text_size(px(12.0))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(value_color.unwrap_or(fg))
-                    .child(value),
+                    .child(crate::ui::AnimatedLabel::new(format!("{tip_id}-value"), value)),
             )
         };
         let header_meta = div()
@@ -1436,7 +1380,7 @@ impl CompressoApp {
             .gap(px(10.0))
             .when(show_details, |d| {
                 d.child(div().h(px(16.0)).child(Divider::vertical()))
-                    .child(meta_value("doc-meta-size-tip", crate::i18n::t("mediaInfo.size"), size_text.clone(), size_col))
+                    .child(self.header_size(media, tokens))
                     .when(
                         self.compression_output
                             .as_ref()
@@ -1469,7 +1413,7 @@ impl CompressoApp {
             })
             .when(!show_details && self.compression_output.is_some(), |d| {
                 d.child(div().h(px(16.0)).child(Divider::vertical()))
-                    .child(meta_value("doc-meta-size-tip", crate::i18n::t("mediaInfo.size"), size_text.clone(), size_col))
+                    .child(self.header_size(media, tokens))
             })
             .child(
                 div()
@@ -1477,38 +1421,7 @@ impl CompressoApp {
                     .flex_row()
                     .items_center()
                     .gap(px(4.0))
-                    .child(Tooltip::new(
-                        "doc-reveal-tip",
-                        t_or("common.showInFileManager", "Show in File Explorer"),
-                        Button::new("doc-reveal-btn")
-                            .variant(ButtonVariant::Light)
-                            .icon_only()
-                            .start_content(
-                                CompressoIcon::new(CompressoIconName::FileExplorer)
-                                    .size(16.0)
-                                    .color(muted),
-                            )
-                            .on_click(move |_ev, _w, cx| {
-                                if let Err(err) = reveal_in_file_manager(&reveal_path) {
-                                    crate::ui::toast::error(cx, err);
-                                }
-                            }),
-                    ))
-                    .child(Tooltip::new(
-                        "doc-full-info-tip",
-                        t_or("preview.viewFullInfo", "View Full Info"),
-                        Button::new("doc-full-info-btn")
-                            .variant(ButtonVariant::Light)
-                            .icon_only()
-                            .start_content(
-                                CompressoIcon::new(CompressoIconName::Info)
-                                    .size(16.0)
-                                    .color(muted),
-                            )
-                            .on_click(cx.listener(|this, _ev, _w, cx| {
-                                this.open_full_info(cx);
-                            })),
-                    ))
+                    .child(self.header_actions(tokens, cx))
                     .when(
                         self.batch.selected_media_index.is_none()
                             && self.compression_output.is_none(),
@@ -2086,9 +1999,7 @@ impl CompressoApp {
             .gap(px(16.0))
             .child(left_panel);
         layout = layout.child(right_panel);
-        if Modal::should_mount("doc-full-info-modal", self.show_full_info, window, cx) {
-            layout = layout.child(self.render_document_info_modal(media, tokens, app.clone(), window, cx));
-        }
+        layout = layout.children(self.header_info_modal(tokens, window, cx));
         layout.into_any_element()
     }
 
@@ -4395,7 +4306,7 @@ impl CompressoApp {
         col.child(metadata).into_any_element()
     }
 
-    fn render_document_info_modal(
+    pub(super) fn render_document_info_modal(
         &self,
         media: &ProbedMedia,
         tokens: &ThemeTokens,

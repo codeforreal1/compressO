@@ -789,7 +789,6 @@ impl CompressoApp {
                 out.discard_unsaved_files();
             }
             self.last_history_id = None;
-            self.info_path = None;
         }
         self.batch.is_process_completed = false;
         self.batch.is_cancelled = false;

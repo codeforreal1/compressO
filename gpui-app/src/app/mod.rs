@@ -5,6 +5,7 @@
 
 mod batch_screen;
 mod result_overlay;
+mod header;
 mod media_info;
 mod save_preset;
 pub mod document_ui_config;
@@ -340,7 +341,10 @@ pub struct CompressoApp {
     /// compression, the OUTPUT afterwards (saved path once saved,
     /// else the temp output) — the header fully switches to the
     /// output file on completion, so the info must too.
-    pub info_path: Option<PathBuf>,
+    info_original: bool,
+    info_generation: u64,
+    header_output: Option<ProbedMedia>,
+    header_generation: u64,
     /// Measured (w, h) of the video preview flex area, updated by a
     /// canvas measurer during paint; drives the player box size so the
     /// video fills the available space (like the Tauri preview).
@@ -679,7 +683,10 @@ impl CompressoApp {
             transform_box_cell: Rc::new(Cell::new((0.0, 0.0, 0.0, 0.0))),
             crop_drag: None,
             show_full_info: false,
-            info_path: None,
+            info_original: false,
+            info_generation: 0,
+            header_output: None,
+            header_generation: 0,
             preview_area_cell: Rc::new(Cell::new((0.0, 0.0))),
             preview_cap_cell: Rc::new(Cell::new(1920)),
             command_held: false,
@@ -917,11 +924,7 @@ impl CompressoApp {
             return;
         }
         if self.previewing_clip_index.is_some() {
-            self.previewing_clip_index = None;
-            if let Some(ref p) = self.video_player {
-                p.stop();
-            }
-            cx.notify();
+            self.close_clip_preview(cx);
             return;
         }
         if self.batch.selected_media_index.is_some() {
@@ -977,7 +980,6 @@ impl CompressoApp {
         if let Some(ref prev) = self.video_player {
             prev.stop();
         }
-        let info_p = path.clone();
         let engine = VideoPlayerEngine::new(
             path,
             w,
@@ -990,9 +992,7 @@ impl CompressoApp {
         self.video_player = Some(engine);
         self.previewing_clip_index = Some(clip_idx);
         // Header folder/info targets describe this clip while previewing.
-        // Reset first: it clears info_path, so assignment must come after.
         self.reset_info_state();
-        self.info_path = Some(info_p);
         self.reset_timeline_to_preview_source(cx);
         self.seek_video(0.0, cx);
         cx.notify();
@@ -1026,11 +1026,6 @@ impl CompressoApp {
             }
             // Header targets return to the whole output (first clip).
             self.reset_info_state();
-            self.info_path = self.compression_output.as_ref().map(|o| {
-                o.saved_path
-                    .clone()
-                    .unwrap_or_else(|| o.temp_path.clone())
-            });
             self.reset_timeline_to_preview_source(cx);
             cx.notify();
         }
@@ -1849,7 +1844,6 @@ impl CompressoApp {
         self.output_fps = None;
         self.reset_info_state();
         self.reset_image_info_state();
-        self.info_path = self.active_single_media().map(|m| m.path.clone());
         if matches!(
             self.active_single_media().map(|m| m.kind),
             Some(MediaKind::Document)
@@ -2221,14 +2215,14 @@ impl CompressoApp {
     pub fn open_full_info(&mut self, cx: &mut Context<Self>) {
         self.show_full_info = true;
         if matches!(
-            self.active_single_media().map(|m| m.kind),
+            self.info_media().map(|m| m.kind),
             Some(crate::core::probe::MediaKind::Document)
         ) {
             if self.document_info_tab.is_empty() {
                 self.document_info_tab = "container".into();
             }
             if self.document_info_tab.as_ref() == "metadata"
-                || self.active_single_media().is_some_and(|m| crate::core::ooxml::is_ooxml_extension(&m.extension))
+                || self.info_media().is_some_and(|m| crate::core::ooxml::is_ooxml_extension(&m.extension))
             {
                 self.fetch_document_metadata(cx);
             }
@@ -2236,7 +2230,7 @@ impl CompressoApp {
             return;
         }
         if matches!(
-            self.active_single_media().map(|m| m.kind),
+            self.info_media().map(|m| m.kind),
             Some(crate::core::probe::MediaKind::Image)
         ) {
             let tab = self.image_info_tab.to_string();
@@ -2276,13 +2270,10 @@ impl CompressoApp {
             self.info_fetched.push(tab);
             return;
         }
-        let Some(media) = self.active_single_media().cloned() else {
+        let Some(media) = self.info_media().cloned() else {
             return;
         };
-        let path = self
-            .info_path
-            .clone()
-            .unwrap_or_else(|| media.path.clone())
+        let path = media.path
             .to_string_lossy()
             .to_string();
         self.info_inflight.push(tab.clone());
@@ -2292,6 +2283,7 @@ impl CompressoApp {
             self.info_error = None;
         }
         cx.notify();
+        let generation = self.info_generation;
         let tab_for_store = tab.clone();
         cx.spawn(async move |this, cx| {
             let res = crate::core::host::spawn(async move {
@@ -2308,6 +2300,7 @@ impl CompressoApp {
             })
             .await;
             let _ = this.update(cx, |app, cx| {
+                if app.info_generation != generation { return; }
                 app.info_inflight.retain(|t| t != &tab_for_store);
                 if tab_for_store == app.info_tab.as_ref() {
                     app.info_loading = false;
@@ -2347,7 +2340,8 @@ impl CompressoApp {
 
     /// Drop cached Media Info data (called when the loaded media changes).
     fn reset_info_state(&mut self) {
-        self.info_path = None;
+        self.info_generation = self.info_generation.wrapping_add(1);
+        self.info_original = false;
         self.info_tab = "container".into();
         self.info_container = None;
         self.info_video_streams.clear();
@@ -2429,13 +2423,11 @@ impl CompressoApp {
                         self.video_config
                             .effective_output_duration_secs(src_dur)
                     });
+                let (path, size_bytes) = header::target(out, None, None);
                 return Some(PreviewSource {
-                    path: out
-                        .saved_path
-                        .clone()
-                        .unwrap_or_else(|| out.temp_path.clone()),
+                    path: path.to_owned(),
                     duration_secs: dur.max(0.1),
-                    size_bytes: out.output_size_bytes,
+                    size_bytes,
                     has_audio: media.audio_codec.is_some()
                         && !out.extension.eq_ignore_ascii_case("gif"),
                     is_output: true,
@@ -4058,9 +4050,6 @@ impl CompressoApp {
                         app.set_completed_output(media.size_bytes, out);
                         app.reset_info_state();
                         app.reset_image_info_state();
-                        app.info_path = app.compression_output.as_ref().map(|o| {
-                            o.saved_path.clone().unwrap_or_else(|| o.temp_path.clone())
-                        });
                         if load_domain_settings().play_completion_sound {
                             crate::sys::sound::play_completion_sound();
                         }
@@ -4081,13 +4070,14 @@ impl CompressoApp {
                                 .saved_path
                                 .clone()
                                 .unwrap_or_else(|| o.temp_path.clone());
+                            let generation = app.begin_preview_probe(&out_path,o.output_size_bytes,media.kind);
                             let src_path = media.path.clone();
                             let bg_probe = cx.background_executor().clone();
                             let out_for_probe = out_path.clone();
                             cx.spawn(async move |this, cx| {
                                 let probed = bg_probe
                                     .spawn(async move {
-                                        probe_media(out_for_probe, None)
+                                        crate::core::probe::probe_details(out_for_probe)
                                     })
                                     .await;
                                 let _ = this.update(cx, |app, cx| {
@@ -4096,8 +4086,9 @@ impl CompressoApp {
                                         .first()
                                         .map(|m| &m.path == &src_path)
                                         .unwrap_or(false);
-                                    if still_same {
+                                    if still_same && app.header_generation == generation && app.compression_output.is_some() {
                                         if let Ok(p) = &probed {
+                                            app.header_output = Some(p.clone());
                                             let w = p.width.unwrap_or(1280);
                                             let h = p.height.unwrap_or(720);
                                             let out_dur = p.duration_secs.unwrap_or(0.1).max(0.1);
@@ -4231,6 +4222,7 @@ impl CompressoApp {
             out.preview_option = None;
         }
 
+        self.completion_overlay = None;
         // Reload the output video player with the chosen attempt.
         let play_path = if out.saved_path.is_some() && out.preview_option.is_none() {
             out.saved_path.clone().unwrap_or(target_path)
@@ -4286,6 +4278,7 @@ impl CompressoApp {
         };
         match std::fs::copy(&preview_opt.file_path, &saved_path) {
             Ok(_) => {
+                self.header_output = None;
                 if let Some(ref mut out) = self.compression_output {
                     out.temp_path = PathBuf::from(&preview_opt.file_path);
                     out.output_size_bytes = preview_opt.size;
@@ -4439,7 +4432,6 @@ impl CompressoApp {
                             if first_saved.is_some() {
                                 app.reset_info_state();
                                 app.reset_image_info_state();
-                                app.info_path = first_saved;
                             }
                         }
                         cx.notify();
@@ -4512,7 +4504,6 @@ impl CompressoApp {
                             }
                             app.reset_info_state();
                             app.reset_image_info_state();
-                            app.info_path = Some(dest.clone());
                             crate::ui::toast::success(cx, t_or("save.saved", "Saved"));
                         }
                     }
@@ -4618,7 +4609,6 @@ impl CompressoApp {
                         if first_saved.is_some() {
                             app.reset_info_state();
                             app.reset_image_info_state();
-                            app.info_path = first_saved;
                         }
                     }
                     cx.notify();
@@ -4674,7 +4664,6 @@ impl CompressoApp {
                         }
                         app.reset_info_state();
                         app.reset_image_info_state();
-                        app.info_path = chosen.clone();
                         crate::ui::toast::success(
                             cx,
                             crate::i18n::t("save.saved"),
@@ -5621,6 +5610,7 @@ impl Render for CompressoApp {
                 || (!self.is_appending_media
                     && self.total_loading_media_count > 1
                     && self.media.len() == 1));
+        self.sync_header_output(cx);
         let main_content: AnyElement = if show_center_loading {
             div()
                 .w_full()
