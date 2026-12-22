@@ -19,7 +19,7 @@
 
 #### Editing and automation
 
-- Compare video and image results with the original, add image watermarks and scrub through video using the timeline or a typed time. Press `M` to mute preview audio without changing the export.
+- Compare compressed images with the original, add image watermarks and scrub through video using the timeline or a typed time. Press `M` to mute preview audio without changing the export.
 - See the estimated output size during video and audio compression when using **Target Size**.
 - History shows the number and combined size of clips or exported pages. Older clips from the same job now appear together in one entry.
 - Reopen eligible history entries with their saved compression settings. The original input file must still be available.

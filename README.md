@@ -16,7 +16,7 @@ Checking for updates requires a connection.
 
 1. Drop a file or folder into the main window. Select an output format or keep the input format.
 2. Pick a preset or adjust the settings. Use **Quality** to control fidelity or **Target Size** to fit a file limit where supported.
-3. Start compression. Compare the result with the original and save it. Open **Settings → Output** to configure automatic saving, filenames and how to handle larger results.
+3. Start compression. Preview the result and save it. Open **Settings → Output** to configure automatic saving, filenames and how to handle larger results.
 
 | Media | What you can do |
 | --- | --- |

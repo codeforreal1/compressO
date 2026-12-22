@@ -237,7 +237,6 @@ pub struct CompressoApp {
     pub img_tf_zoom: f32,
     pub img_tf_pan: (f32, f32),
     pub image_compare: bool,
-    pub video_compare: bool,
     pub image_compare_frac: f32,
     pub image_compare_drag: bool,
     pub previewing_clip_index: Option<usize>,
@@ -615,7 +614,6 @@ impl CompressoApp {
             img_tf_zoom: 1.0,
             img_tf_pan: (0.0, 0.0),
             image_compare: crate::core::settings::load_ui_preferences().compare_output,
-            video_compare: crate::core::settings::load_ui_preferences().compare_output,
             image_compare_frac: 0.5,
             image_compare_drag: false,
             previewing_clip_index: None,
@@ -1291,7 +1289,6 @@ impl CompressoApp {
         self.estimated_output = None;
         self.completion_overlay = None;
         self.compression_output = None;
-        self.video_compare = false;
         self.last_history_id = None;
         self.image_output_preview_path = None;
         self.image_output_preview_loading = false;
@@ -1831,7 +1828,6 @@ impl CompressoApp {
         }
         self.completion_overlay = None;
         self.compression_output = None;
-        self.video_compare = false;
         self.last_history_id = None;
         self.image_output_preview_path = None;
         self.image_output_preview_loading = false;
@@ -1910,11 +1906,6 @@ impl CompressoApp {
         };
         if !playing {
             player.pause();
-            if self.video_compare && self.compression_output.is_some() {
-                if let Some(ref src) = self.source_player {
-                    src.pause();
-                }
-            }
             self.timeline_state.update(cx, |tl, cx| {
                 tl.is_playing = false;
                 tl.current_time = player.current_time_secs();
@@ -1956,12 +1947,6 @@ impl CompressoApp {
             t
         };
         player.play_from(start_t);
-        if self.video_compare && self.compression_output.is_some() {
-            if let Some(ref src) = self.source_player {
-                src.set_muted(true);
-                src.play_from(start_t);
-            }
-        }
         self.timeline_state.update(cx, |tl, cx| {
             tl.current_time = start_t;
             tl.is_playing = true;
@@ -2616,12 +2601,6 @@ impl CompressoApp {
         let was_playing = player.is_playing();
         let before_seq = player.frame_seq();
         player.seek_to(time_secs);
-        if self.video_compare && self.compression_output.is_some() {
-            if let Some(ref src) = self.source_player {
-                src.set_muted(true);
-                src.seek_to(time_secs);
-            }
-        }
         // Poll briefly until the coalesced seek worker delivers the new frame (handles 4K MKV!)
         cx.spawn(async move |this, cx| {
             for _ in 0..25 {
@@ -3544,7 +3523,6 @@ impl CompressoApp {
         self.estimated_output = None;
         self.completion_overlay = None;
         self.compression_output = None;
-        self.video_compare = false;
         self.last_history_id = None;
         self.image_output_preview_path = None;
         self.image_output_preview_loading = false;
@@ -5624,12 +5602,6 @@ impl Render for CompressoApp {
                     && self.media.len() == 1));
         if self.output_replaced_original() {
             self.image_compare = false;
-            if self.video_compare {
-                self.video_compare = false;
-                if let Some(src) = &self.source_player {
-                    src.pause();
-                }
-            }
         }
         self.sync_header_output(cx);
         let main_content: AnyElement = if show_center_loading {

@@ -2425,7 +2425,7 @@ impl CompressoApp {
                         ),
                 )
             })
-            // Completed top-left action pills: Copy, Compare, Show in folder
+            // Completed top-left action pills: Copy, Preview, Show in folder
             .when(is_successful, |d| {
                 let copy_paths = output
                     .map(crate::core::video_compress::output_files_for_clipboard)
@@ -2493,7 +2493,11 @@ impl CompressoApp {
                                         });
                                     })
                                     .child(
-                                        CompressoIcon::new(CompressoIconName::Compare)
+                                        CompressoIcon::new(if media.kind == MediaKind::Video {
+                                            CompressoIconName::Play
+                                        } else {
+                                            CompressoIconName::Compare
+                                        })
                                             .size(15.0)
                                             .color(primary),
                                     ),

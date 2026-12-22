@@ -658,74 +658,6 @@ impl CompressoApp {
                     .flex_row()
                     .items_center()
                     .gap(px(10.0));
-                let can_video_compare = !is_compressing
-                    && self.compression_output.is_some()
-                    && !is_audio_file_media
-                    && !self.video_config.is_audio_output()
-                    && !self
-                        .compression_output
-                        .as_ref()
-                        .is_some_and(|o| !o.clips.is_empty())
-                    && self.source_player.is_some()
-                    && self.video_player.is_some();
-                if can_video_compare {
-                    let a_cmp = cx.entity().clone();
-                    let trashed = self.output_replaced_original();
-                    let compare =
-                        div()
-                            .flex()
-                            .flex_row()
-                            .items_center()
-                            .gap(px(6.0))
-                            .child(
-                                Switch::new("vid-compare-switch")
-                                    .size(crate::ui::SwitchSize::Xs)
-                                    .checked(self.video_compare)
-                                    .disabled(trashed)
-                                    .on_change(move |v, _w, cx| {
-                                        a_cmp.update(cx, |this, cx| {
-                                            this.completion_overlay = None;
-                                            this.video_compare = v;
-                                            let mut ui = crate::core::settings::load_ui_preferences();
-                                            ui.compare_output = v;
-                                            let _ = crate::core::settings::save_ui_preferences(&ui);
-                                            if let Some(ref src) = this.source_player {
-                                                if v {
-                                                    src.set_muted(true);
-                                                    let cur_t = this
-                                                        .video_player
-                                                        .as_ref()
-                                                        .map(|p| p.current_time_secs())
-                                                        .unwrap_or(0.0);
-                                                    let playing = this
-                                                        .video_player
-                                                        .as_ref()
-                                                        .is_some_and(|p| p.is_playing());
-                                                    if playing {
-                                                        src.play_from(cur_t);
-                                                    } else {
-                                                        src.seek_to(cur_t);
-                                                    }
-                                                } else {
-                                                    src.pause();
-                                                }
-                                            }
-                                            cx.notify();
-                                        });
-                                    }),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(12.0))
-                                    .text_color(muted)
-                                    .child(t_or("preview.compare", "Compare")),
-                            );
-                    right_row = right_row.child(Tooltip::new(
-                        "compare-trash-tip",
-                        crate::i18n::t("settings.output.saving.replaceOriginal.trashed"),
-                        compare,
-                    ).disabled(!trashed));
-                }
                 if has_vid_edits {
                     let a_edits = cx.entity().clone();
                     right_row = right_row.child(
@@ -970,7 +902,7 @@ impl CompressoApp {
                         format_clip_time(clip.end_seconds)
                     );
                     let a_play = cx.entity().clone();
-                    let a_cmp = a_play.clone();
+                    let a_preview = a_play.clone();
                     row = row.child(
                         div()
                             .id(SharedString::from(format!("clip-card-{}", clip.index)))
@@ -1038,7 +970,7 @@ impl CompressoApp {
                                         },
                                     )
                                     // Same completed-action pills as batch cards:
-                                    // Copy, Compare (opens preview), Show in folder.
+                                    // Copy, Preview, Show in folder.
                                     .child(
                                         div()
                                             .absolute()
@@ -1100,13 +1032,13 @@ impl CompressoApp {
                                             .child(
                                                 Tooltip::new(
                                                     SharedString::from(format!(
-                                                        "clip-cmp-tt-{}",
+                                                        "clip-preview-tt-{}",
                                                         clip.index
                                                     )),
                                                     t_or("batch.previewOutput", "Preview"),
                                                     div()
                                                         .id(SharedString::from(format!(
-                                                            "clip-cmp-{}",
+                                                            "clip-preview-{}",
                                                             clip.index
                                                         )))
                                                         .w(px(28.0))
@@ -1120,13 +1052,13 @@ impl CompressoApp {
                                                         .cursor_pointer()
                                                         .on_click(move |_, _, cx| {
                                                             cx.stop_propagation();
-                                                            a_cmp.update(cx, |this, cx| {
+                                                            a_preview.update(cx, |this, cx| {
                                                                 this.preview_clip(clip_idx, cx)
                                                             });
                                                         })
                                                         .child(
                                                             CompressoIcon::new(
-                                                                CompressoIconName::Compare,
+                                                                CompressoIconName::Play,
                                                             )
                                                             .size(15.0)
                                                             .color(primary),
@@ -1261,156 +1193,6 @@ impl CompressoApp {
                 .into_any_element()
         } else if matches!(media.kind, MediaKind::Audio) || is_audio_output_preview {
             self.render_audio_preview(media, tokens, box_w, box_h, cx)
-        } else if self.compression_output.is_some()
-            && self.video_compare
-            && self.source_player.is_some()
-            && self.video_player.is_some()
-        {
-            let src_engine = self.source_player.clone().unwrap();
-            let out_engine = self.video_player.clone().unwrap();
-            let frac = self.image_compare_frac.clamp(0.0, 1.0);
-            let cell = self.transform_box_cell.clone();
-            let right_w = box_w * (1.0 - frac);
-            let handle_x = box_w * frac;
-            let app_play = app_for_player.clone();
-            if self.image_compare_drag {
-                let a_move = cx.entity().clone();
-                let a_up = cx.entity().clone();
-                window.on_mouse_event(move |ev: &MouseMoveEvent, _phase, _w, cx| {
-                    let pos = (f32::from(ev.position.x), f32::from(ev.position.y));
-                    a_move.update(cx, |this, cx| this.update_image_compare(pos, cx));
-                });
-                window.on_mouse_event(move |_ev: &MouseUpEvent, _phase, _w, cx| {
-                    a_up.update(cx, |this, cx| {
-                        this.image_compare_drag = false;
-                        cx.notify();
-                    });
-                });
-            }
-            div()
-                .id("vid-compare-box")
-                .relative()
-                .w(px(box_w))
-                .h(px(box_h))
-                .rounded(px(12.0))
-                .overflow_hidden()
-                .bg(rgb(10, 10, 12))
-                .cursor_col_resize()
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|this, ev: &MouseDownEvent, _w, cx| {
-                        let pos = (f32::from(ev.position.x), f32::from(ev.position.y));
-                        this.image_compare_drag = true;
-                        this.update_image_compare(pos, cx);
-                    }),
-                )
-                .child(
-                    div().absolute().inset_0().child(
-                        super::VideoPlayer::new("vid-compare-src", src_engine, box_w, box_h)
-                            .poster(media.thumbnail_path.clone())
-                            .rounded_corners(true)
-                            .on_play_toggle(move |playing, _w, cx| {
-                                app_play.update(cx, |this, cx| {
-                                    this.set_video_playing(playing, cx);
-                                });
-                            }),
-                    ),
-                )
-                .child(
-                    div()
-                        .absolute()
-                        .right_0()
-                        .top_0()
-                        .h(px(box_h))
-                        .w(px(right_w.max(0.0)))
-                        .overflow_hidden()
-                        .child(
-                            div().absolute().right_0().top_0().child(
-                                super::VideoPlayer::new(
-                                    "vid-compare-out",
-                                    out_engine,
-                                    box_w,
-                                    box_h,
-                                )
-                                .poster(media.thumbnail_path.clone())
-                                .rounded_corners(true),
-                            ),
-                        ),
-                )
-                .child(
-                    div()
-                        .absolute()
-                        .left(px((handle_x - 1.0).max(0.0)))
-                        .top_0()
-                        .w(px(2.0))
-                        .h(px(box_h))
-                        .bg(rgb(255, 255, 255)),
-                )
-                .child(
-                    div()
-                        .absolute()
-                        .left(px((handle_x - 16.0).clamp(0.0, (box_w - 32.0).max(0.0))))
-                        .top(px(((box_h - 32.0) * 0.5).max(0.0)))
-                        .w(px(32.0))
-                        .h(px(32.0))
-                        .rounded_full()
-                        .bg(rgba(255, 255, 255, 0.92))
-                        .border_1()
-                        .border_color(rgba(0, 0, 0, 0.15))
-                        .shadow_sm()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .child(
-                            div()
-                                .text_size(px(12.0))
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(rgb(24, 24, 27))
-                                .child("↔"),
-                        ),
-                )
-                .child(
-                    div()
-                        .absolute()
-                        .top(px(10.0))
-                        .left(px(10.0))
-                        .px(px(8.0))
-                        .py(px(3.0))
-                        .rounded_full()
-                        .bg(rgba(0, 0, 0, 0.55))
-                        .text_size(px(11.0))
-                        .text_color(rgb(255, 255, 255))
-                        .child(t_or("compare.input", "Input")),
-                )
-                .child(
-                    div()
-                        .absolute()
-                        .top(px(10.0))
-                        .right(px(10.0))
-                        .px(px(8.0))
-                        .py(px(3.0))
-                        .rounded_full()
-                        .bg(rgba(0, 0, 0, 0.55))
-                        .text_size(px(11.0))
-                        .text_color(rgb(255, 255, 255))
-                        .child(t_or("compare.output", "Output")),
-                )
-                .child(
-                    canvas(
-                        move |b, _w, _cx| {
-                            cell.set((
-                                f32::from(b.origin.x),
-                                f32::from(b.origin.y),
-                                f32::from(b.size.width),
-                                f32::from(b.size.height),
-                            ));
-                        },
-                        |_b, (), _w, _cx| {},
-                    )
-                    .absolute()
-                    .inset_0(),
-                )
-                .into_any_element()
         } else if let Some(ref engine) = self.video_player {
             {
                 let video_editing =
