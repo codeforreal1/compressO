@@ -4,6 +4,7 @@
 //! Keeps `--gallery` permanently available for component parity inspection.
 
 mod batch_screen;
+mod result_overlay;
 mod media_info;
 mod save_preset;
 pub mod document_ui_config;
@@ -271,6 +272,7 @@ pub struct CompressoApp {
     pub target_size_retry: Option<(u32, bool)>,
     estimated_output: Option<video_ui_config::SizeEstimate>,
     pub compression_output: Option<CompressionOutput>,
+    completion_overlay: Option<result_overlay::CompletionOverlay>,
     /// Source player kept while the output player is previewed, so
     /// "Compress Again" can restore it.
     pub source_player: Option<VideoPlayerEngine>,
@@ -638,6 +640,7 @@ impl CompressoApp {
             target_size_retry: None,
             estimated_output: None,
             compression_output: None,
+            completion_overlay: None,
             source_player: None,
             output_dims: None,
             output_duration_secs: None,
@@ -892,6 +895,10 @@ impl CompressoApp {
                 }
                 self.document_preview_viewer_path = None;
             }
+            cx.notify();
+            return;
+        }
+        if self.completion_overlay.take().is_some() {
             cx.notify();
             return;
         }
@@ -1287,6 +1294,7 @@ impl CompressoApp {
         self.display_progress = 0.0;
         self.target_size_retry = None;
         self.estimated_output = None;
+        self.completion_overlay = None;
         self.compression_output = None;
         self.video_compare = false;
         self.last_history_id = None;
@@ -1826,6 +1834,7 @@ impl CompressoApp {
         if let Some(ref src) = self.source_player {
             src.stop();
         }
+        self.completion_overlay = None;
         self.compression_output = None;
         self.video_compare = false;
         self.last_history_id = None;
@@ -2107,6 +2116,13 @@ impl CompressoApp {
             return;
         }
         if ks.modifiers.control || ks.modifiers.platform || ks.modifiers.alt {
+            return;
+        }
+        if self.completion_overlay.is_some() {
+            if ks.key == "space" && !ev.is_held {
+                self.completion_overlay = None;
+                cx.notify();
+            }
             return;
         }
         if (self.trim_edit_mode || self.watermark_edit_mode) && !ev.is_held {
@@ -3534,6 +3550,7 @@ impl CompressoApp {
         self.display_progress = 0.0;
         self.target_size_retry = None;
         self.estimated_output = None;
+        self.completion_overlay = None;
         self.compression_output = None;
         self.video_compare = false;
         self.last_history_id = None;
@@ -4038,7 +4055,7 @@ impl CompressoApp {
                             Self::copy_paths_to_clipboard(&clip_paths, cx);
                         }
 
-                        app.compression_output = Some(out);
+                        app.set_completed_output(media.size_bytes, out);
                         app.reset_info_state();
                         app.reset_image_info_state();
                         app.info_path = app.compression_output.as_ref().map(|o| {
@@ -6187,8 +6204,6 @@ impl Render for CompressoApp {
             );
         }
 
-        #[cfg(not(compresso_release))]
-        let root = root.child(crate::ui::dev_fps::overlay(window, cx));
         root
     }
 }

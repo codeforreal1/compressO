@@ -817,6 +817,7 @@ impl CompressoApp {
         self.comp_generation = self.comp_generation.wrapping_add(1);
         self.compression_progress = 0.0;
         self.display_progress = 0.0;
+        self.completion_overlay = None;
         self.compression_output = None;
         self.last_history_id = None;
         self.document_preview_page = None;
@@ -1093,7 +1094,7 @@ impl CompressoApp {
                                 crate::core::video_compress::output_files_for_clipboard(&out);
                             Self::copy_paths_to_clipboard(&clip_paths, cx);
                         }
-                        app.compression_output = Some(out);
+                        app.set_completed_output(media.size_bytes, out);
                         app.document_preview_page = None;
                         app.reset_info_state();
                         app.reset_image_info_state();
@@ -1232,7 +1233,7 @@ impl CompressoApp {
         self.batch.items.clear();
         self.batch.selected_media_index = None;
         self.info_path = Some(merged_out.temp_path.clone());
-        self.compression_output = Some(merged_out);
+        self.set_completed_output(total_input, merged_out);
         self.document_config.should_select_pages = false;
         self.document_config.selected_pages = None;
         self.document_config.page_order = None;
@@ -1756,7 +1757,8 @@ impl CompressoApp {
                     .flex()
                     .flex_col()
                     .child(preview_measurer)
-                    .child(preview_col),
+                    .child(preview_col)
+                    .children(self.result_overlay((max_avail_w, max_avail_h), tokens.primary(), window, cx)),
             );
 
         // Right settings panel (single screen).

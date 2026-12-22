@@ -38,7 +38,6 @@ impl CompressionProgress {
         }
     }
 
-    #[cfg(feature = "gallery")]
     pub(crate) fn at_time(mut self, time: f32) -> Self {
         self.playback = Some(time);
         self
@@ -196,7 +195,7 @@ impl RenderOnce for CompressionProgress {
     }
 }
 
-fn ease(v: f32) -> f32 {
+pub(super) fn ease(v: f32) -> f32 {
     let x = v.clamp(0., 1.);
     x * x * (3. - 2. * x)
 }

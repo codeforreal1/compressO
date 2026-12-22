@@ -975,6 +975,7 @@ impl CompressoApp {
         self.is_compressing = true;
         self.compression_progress = 0.0;
         self.display_progress = 0.0;
+        self.completion_overlay = None;
         self.compression_output = None;
         self.image_output_preview_path = None;
         self.image_output_preview_loading = false;
@@ -1231,7 +1232,7 @@ impl CompressoApp {
                                 crate::core::video_compress::output_files_for_clipboard(&out);
                             Self::copy_paths_to_clipboard(&clip_paths, cx);
                         }
-                        app.compression_output = Some(out);
+                        app.set_completed_output(media.size_bytes, out);
                         app.reset_info_state();
                         app.reset_image_info_state();
                         app.info_path = app.compression_output.as_ref().map(|o| {
@@ -1981,32 +1982,6 @@ impl CompressoApp {
                         ),
                 )
                 .child(
-                    div()
-                        .absolute()
-                        .left(px(8.0))
-                        .bottom(px(8.0))
-                        .px(px(6.0))
-                        .py(px(2.0))
-                        .rounded(px(999.0))
-                        .bg(rgba(0, 0, 0, 0.5))
-                        .text_size(px(10.5))
-                        .text_color(rgba(255, 255, 255, 0.92))
-                        .child(t_or("compare.input", "Input")),
-                )
-                .child(
-                    div()
-                        .absolute()
-                        .right(px(8.0))
-                        .bottom(px(8.0))
-                        .px(px(6.0))
-                        .py(px(2.0))
-                        .rounded(px(999.0))
-                        .bg(rgba(0, 0, 0, 0.5))
-                        .text_size(px(10.5))
-                        .text_color(rgba(255, 255, 255, 0.92))
-                        .child(t_or("compare.output", "Output")),
-                )
-                .child(
                     canvas(
                         move |b, _w, _cx| {
                             cell.set((
@@ -2351,7 +2326,7 @@ impl CompressoApp {
             .flex()
             .flex_col()
             .child(header_wrap)
-            .child(preview_col)
+            .child(preview_col.children(self.result_overlay((max_w, max_h), tokens.primary(), window, cx)))
             .child(controls_wrap);
 
         // Right panel (mirrors the video screen's Output Settings).

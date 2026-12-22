@@ -1959,7 +1959,8 @@ impl CompressoApp {
                 .justify_center()
                 .overflow_hidden()
                 .child(preview_measurer)
-                .child(preview_box),
+                .child(preview_box)
+                .children(self.result_overlay((max_w, max_h), tokens.primary(), window, cx)),
         );
         let mount_timeline = want_timeline || bs.timeline_animating || timeline_flipped;
         let timeline_resting_open = want_timeline && !bs.timeline_animating && !timeline_flipped;

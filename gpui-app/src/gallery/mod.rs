@@ -496,8 +496,6 @@ impl Render for ComponentGalleryView {
                     )
                     .child(crate::ui::Toaster::new()),
             );
-        #[cfg(not(compresso_release))]
-        let root = root.child(crate::ui::dev_fps::overlay(window, cx));
         root
     }
 }

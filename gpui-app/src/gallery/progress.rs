@@ -1,4 +1,24 @@
 //! Dev-only playback controls for the shared compression indicator.
+use crate::core::paths::format_bytes;
+use crate::ui::components::compression_result::CompressionResult;
+
+const FINISH: f32 = 1.4;
+const DURATION: f32 = 5.;
+const INPUT: u64 = 30 * 1024 * 1024;
+
+#[derive(Clone, Copy, PartialEq)]
+struct Sample(u64);
+
+impl Sample {
+    const SMALLER: Self = Self(8_808_038);
+    const ALL: [Self; 3] = [Self::SMALLER, Self(INPUT), Self(35_861_299)];
+    fn output_text(self) -> String {
+        format_bytes(self.0)
+    }
+    fn label(self) -> String {
+        format!("30 MB → {}", self.output_text())
+    }
+}
 use std::time::Instant;
 
 use gpui_kit::prelude::*;
@@ -27,6 +47,7 @@ const PERIOD: f32 = INTRO + RUN + WAIT + HOLD;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Mode {
+    Completion(Sample),
     Slow,
     Stalled,
     Normal,
@@ -43,7 +64,7 @@ pub(super) struct Playback {
 impl Default for Playback {
     fn default() -> Self {
         Self {
-            mode: Mode::Slow,
+            mode: Mode::Completion(Sample::SMALLER),
             baseline: 0.01,
             start: Some(Instant::now()),
             offset: 0.,
@@ -55,7 +76,9 @@ impl Default for Playback {
 impl Playback {
     fn time(&self) -> f32 {
         let time = self.offset + self.start.map_or(0., |s| s.elapsed().as_secs_f32());
-        if self.mode == Mode::Normal {
+        if matches!(self.mode, Mode::Completion(_)) {
+            time % DURATION
+        } else if self.mode == Mode::Normal {
             time % PERIOD
         } else {
             time
@@ -63,6 +86,12 @@ impl Playback {
     }
 
     fn frame(&self, time: f32) -> Frame {
+        if matches!(self.mode, Mode::Completion(_)) {
+            return Frame {
+                progress: 0.9 + 0.1 * (time / FINISH).min(1.),
+                loading: false,
+            };
+        }
         if self.mode == Mode::Normal {
             return Frame::new(time);
         }
@@ -91,7 +120,9 @@ impl Playback {
 
     fn seek(&mut self, percent: f32) {
         self.start = None;
-        if self.mode == Mode::Normal {
+        if matches!(self.mode, Mode::Completion(_)) {
+            self.offset = percent * DURATION / 100.;
+        } else if self.mode == Mode::Normal {
             self.offset = Frame::seek(percent);
         } else {
             self.baseline = percent / 100.;
@@ -212,13 +243,20 @@ pub(super) fn render(
     }
     let time = state.time();
     let f = state.frame(time);
-    let alpha = if state.mode == Mode::Normal {
+    let sample = if let Mode::Completion(sample) = state.mode {
+        Some(sample)
+    } else {
+        None
+    };
+    let alpha = if sample.is_some() {
+        ease(time / 0.18) * ease((DURATION - time) / 0.3)
+    } else if state.mode == Mode::Normal {
         ease(time / 0.25) * ease((PERIOD - time) / 0.32)
     } else {
         1.
     };
     let viewport = window.viewport_size();
-    let height = (f32::from(viewport.height) - 178.).clamp(340., 860.);
+    let height = (f32::from(viewport.height) - 222.).clamp(340., 860.);
     let side = (height - 104.)
         .min(440.)
         .min(f32::from(viewport.width) - 300.)
@@ -251,14 +289,32 @@ pub(super) fn render(
         tokens.primary(),
     )
     .at_time(time);
-    let display = div()
+    let result = sample.and_then(|s| CompressionResult::new(INPUT, s.0));
+    let cross = if result.is_some() {
+        CompressionResult::crossfade(time - FINISH)
+    } else {
+        0.
+    };
+    let mut display = div()
         .absolute()
         .inset_0()
         .flex()
         .items_center()
         .justify_center()
-        .opacity(alpha)
-        .child(progress)
+        .opacity(if sample.is_some() && result.is_none() {
+            alpha * (1. - ease((time - FINISH) / 0.16))
+        } else {
+            alpha
+        })
+        .when(cross < 1., |el| {
+            el.child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .opacity(1. - cross)
+                    .child(progress),
+            )
+        })
         .child(
             div()
                 .absolute()
@@ -270,9 +326,22 @@ pub(super) fn render(
                 } else if f.progress >= 1. {
                     t("batch.completed").to_owned()
                 } else {
-                    t_fmt("preview.estimatedSize", "", &[("size", "8.4 MB")])
+                    t_fmt(
+                        "preview.estimatedSize",
+                        "",
+                        &[("size", &sample.unwrap_or(Sample::SMALLER).output_text())],
+                    )
                 }),
         );
+    if let Some(result) = result.filter(|_| cross > 0.) {
+        display = display.child(
+            div()
+                .absolute()
+                .inset_0()
+                .opacity(cross)
+                .child(result.result(time - FINISH, side / 260., tokens.primary())),
+        );
+    }
     let entity = cx.entity().downgrade();
     div()
         .flex()
@@ -331,6 +400,29 @@ pub(super) fn render(
                         })),
                 ),
         )
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .justify_center()
+                .gap(px(8.))
+                .child(div().text_size(px(13.)).child(t("batch.completed")))
+                .children(Sample::ALL.into_iter().map(|variant| {
+                    let button = Button::new(variant.label())
+                        .sm()
+                        .flat()
+                        .label(variant.label());
+                    let button = if sample == Some(variant) {
+                        button.primary()
+                    } else {
+                        button
+                    };
+                    button.on_click(cx.listener(move |this, _, _, cx| {
+                        this.progress.select(Mode::Completion(variant));
+                        cx.notify();
+                    }))
+                })),
+        )
         .child(stage.child(display))
         .child(
             div()
@@ -361,7 +453,11 @@ pub(super) fn render(
                             .min(0.)
                             .max(100.)
                             .step(0.1)
-                            .value(f.progress as f64 * 100.)
+                            .value(if sample.is_some() {
+                                (time / DURATION) as f64 * 100.
+                            } else {
+                                f.progress as f64 * 100.
+                            })
                             .value_text(format!("{}%", CompressionProgress::percent(f.progress)))
                             .value_color(tokens.primary())
                             .on_change(move |v, _, cx| {
@@ -397,7 +493,10 @@ mod tests {
 
     #[test]
     fn slow_and_stalled_keep_progress_independent_of_activity() {
-        let mut demo = Playback::default();
+        let mut demo = Playback {
+            mode: Mode::Slow,
+            ..Default::default()
+        };
         assert_eq!(demo.frame(0.).progress, 0.01);
         assert_eq!(demo.frame(30.).progress, 0.02);
         demo.seek(42.);
@@ -405,6 +504,20 @@ mod tests {
         assert_eq!(demo.frame(600.).progress, 0.42);
         demo.seek(75.);
         assert_eq!(demo.frame(30.).progress, 0.75);
+    }
+
+    #[test]
+    fn completion_timeline_includes_the_result_after_100_percent() {
+        let mut demo = Playback::default();
+        for sample in Sample::ALL {
+            demo.select(Mode::Completion(sample));
+            assert!(demo.frame(FINISH - 0.01).progress < 1.);
+            assert_eq!(demo.frame(FINISH).progress, 1.);
+            demo.seek(75.);
+            assert!(demo.start.is_none());
+            assert_eq!(demo.time(), DURATION * 0.75);
+            assert_eq!(demo.frame(demo.time()).progress, 1.);
+        }
     }
 
     #[test]

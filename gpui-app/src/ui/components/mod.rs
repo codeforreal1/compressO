@@ -11,6 +11,7 @@ pub mod checkbox;
 pub mod code;
 pub mod color_picker;
 pub mod compression_progress;
+pub(crate) mod compression_result;
 pub mod dashed_border;
 pub mod divider;
 pub mod dropdown;

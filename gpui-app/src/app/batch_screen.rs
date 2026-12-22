@@ -598,6 +598,7 @@ impl CompressoApp {
         self.image_config = self.batch.common_image_config.clone();
         self.document_config = self.batch.common_document_config.clone();
         self.sync_document_viewer(cx);
+        self.completion_overlay = None;
         self.compression_output = None;
         self.batch.view_transition_gen = self.batch.view_transition_gen.wrapping_add(1);
         cx.notify();
@@ -649,6 +650,7 @@ impl CompressoApp {
         self.image_config = self.batch.common_image_config.clone();
         self.document_config = self.batch.common_document_config.clone();
         self.sync_document_viewer(cx);
+        self.completion_overlay = None;
         self.compression_output = None;
         self.batch.view_transition_gen = self.batch.view_transition_gen.wrapping_add(1);
         cx.notify();
