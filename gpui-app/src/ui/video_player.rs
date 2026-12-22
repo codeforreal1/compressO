@@ -1,6 +1,6 @@
 //! Reusable native GPUI `VideoPlayer` component backed by `core::video_player::VideoPlayerEngine`.
 //!
-//! Renders live streamed `RenderImage` BGRA frames (with poster thumbnail fallback)
+//! Renders live streamed NV12 or BGRA frames (with poster thumbnail fallback)
 //! and click-to-toggle playback. Deliberately has no on-player controls: play/pause
 //! and mute/unmute live in the timeline toolbar (`ui::timeline`), not here.
 
@@ -102,6 +102,8 @@ impl RenderOnce for VideoPlayer {
     fn render(self, window: &mut Window, cx: &mut gpui_kit::App) -> impl IntoElement {
         let tokens = ThemeTokens::from_cx(cx);
         let is_playing = self.engine.is_playing();
+        #[cfg(any(windows, target_os = "linux"))]
+        self.engine.configure_renderer(window);
         let latest_frame = self.engine.latest_frame();
 
         // Drop previous frame's GPU texture from GPUI's atlas so VRAM never leaks during 1080p playback!
@@ -141,6 +143,9 @@ impl RenderOnce for VideoPlayer {
             let mut el = img(frame.image)
                 .w(px(self.width))
                 .h(px(self.height))
+                // Packed NV12 storage has a different aspect ratio. Keep
+                // GPUI layout identical when switching to or from a seek still.
+                .aspect_ratio(self.width.max(1.0) / self.height.max(1.0))
                 .object_fit(ObjectFit::Fill);
             if rounded {
                 el = el.rounded(px(12.0));

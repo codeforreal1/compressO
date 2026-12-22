@@ -896,6 +896,7 @@ mod tests {
             duration_secs: None,
             fps: None,
             video_codec: None,
+            preview_matrix: None,
             audio_codec: None,
             bitrate_bps: None,
             thumbnail_path: None,

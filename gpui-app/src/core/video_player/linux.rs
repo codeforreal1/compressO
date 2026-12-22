@@ -117,8 +117,9 @@ fn detect(ffmpeg: &Path) -> Option<Device> {
     None
 }
 
-pub(super) fn scale(w: u32, h: u32) -> String {
-    format!("scale_vaapi=w={w}:h={h}:format=nv12,hwdownload,format=nv12,format=bgra")
+pub(super) fn scale(w: u32, h: u32, nv12: bool) -> String {
+    let convert = if nv12 { "" } else { ",format=bgra" };
+    format!("scale_vaapi=w={w}:h={h}:format=nv12,hwdownload,format=nv12{convert}")
 }
 
 fn probe(ffmpeg: &Path, device: Device, deadline: Instant) -> bool {
@@ -139,7 +140,7 @@ fn probe(ffmpeg: &Path, device: Device, deadline: Instant) -> bool {
             "-i",
             "color=s=640x360",
             "-vf",
-            &format!("format=nv12,hwupload,{}", scale(320, 180)),
+            &format!("format=nv12,hwupload,{}", scale(320, 180, false)),
             "-frames:v",
             "1",
             "-f",

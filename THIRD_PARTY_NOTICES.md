@@ -6,7 +6,7 @@ This project bundles and uses third-party software.
 
 ## GPUI renderers
 
-CompressO includes modified [gpui-fast-apple and gpui-fast-d3d11](https://github.com/longbridge/gpui-fast) version 0.1.22 from Longbridge, derived from Zed GPUI. These renderers use the [Apache License 2.0](LICENSES/gpui-fast/LICENSE). CompressO adds backdrop blur on macOS and Windows.
+CompressO includes modified [gpui-fast-apple, gpui-fast-d3d11 and gpui-fast-wgpu](https://github.com/longbridge/gpui-fast) version 0.1.22 from Longbridge, derived from Zed GPUI. These renderers use the [Apache License 2.0](LICENSES/gpui-fast/LICENSE). CompressO adds backdrop blur on macOS and Windows and NV12 playback shaders on Windows and Linux.
 
 ---
 

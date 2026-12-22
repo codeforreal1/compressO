@@ -1440,11 +1440,38 @@ PolychromeSpriteFragmentInput polychrome_sprite_vertex(uint vertex_id: SV_Vertex
 
     PolychromeSpriteFragmentInput output;
     output.position = device_position;
-    output.tile_position = tile_position;
-    bool simple = !has_rounded_corners(sprite.corner_radii) && sprite.grayscale == 0u;
+    output.tile_position = (sprite.tile.padding >> 30u) != 0u ? vertex.unit_vertex : tile_position;
+    bool simple = (sprite.tile.padding >> 30u) == 0u && !has_rounded_corners(sprite.corner_radii) && sprite.grayscale == 0u;
     output.sprite_id = sprite_id | (simple ? SIMPLE_PRIMITIVE_FLAG : 0u);
     output.opacity = sprite.opacity;
     return output;
+}
+
+// CompressO: see the matching WGSL shader for the packed NV12 layout.
+float2 nv12_pair(int2 origin, int2 xy, bool chroma) {
+    int x = chroma ? xy.x * 2 : xy.x;
+    float4 bytes = t_sprite.Load(int3(origin + int2(x / 4, xy.y), 0)).bgra;
+    return float2(bytes[x & 3], bytes[(x + 1) & 3]);
+}
+
+float2 nv12_plane(int2 origin, int2 extent, float2 uv, bool chroma) {
+    float2 p = clamp(uv * extent - 0.5, 0.0, float2(extent - 1));
+    int2 a = int2(p);
+    int2 b = min(a + 1, extent - 1);
+    float2 f = frac(p);
+    float2 top = lerp(nv12_pair(origin, a, chroma), nv12_pair(origin, int2(b.x,a.y), chroma), f.x);
+    float2 bottom = lerp(nv12_pair(origin, int2(a.x,b.y), chroma), nv12_pair(origin, b, chroma), f.x);
+    return lerp(top, bottom, f.y);
+}
+
+float4 nv12_color(AtlasTile tile, float2 uv) {
+    int2 origin = tile.bounds.origin;
+    int2 extent = int2(tile.bounds.size.x * 4, tile.bounds.size.y / 3 * 2);
+    float y = (nv12_plane(origin, extent, uv, false).x * 255.0 - 16.0) / 219.0;
+    float2 c = (nv12_plane(origin + int2(0,extent.y), extent / 2, uv, true) * 255.0 - 128.0) / 224.0;
+    float4 k = (tile.padding >> 30u) == 2u ? float4(1.5748, -0.187324, -0.468124, 1.8556)
+                                             : float4(1.402, -0.344136, -0.714136, 1.772);
+    return float4(saturate(y + float3(k.x*c.y, dot(k.yz,c), k.w*c.x)), 1.0);
 }
 
 float4 polychrome_sprite_fragment(PolychromeSpriteFragmentInput input): SV_Target {
@@ -1454,6 +1481,9 @@ float4 polychrome_sprite_fragment(PolychromeSpriteFragmentInput input): SV_Targe
     }
 
     PolychromeSprite sprite = poly_sprites[input.sprite_id];
+    if ((sprite.tile.padding >> 30u) != 0u) {
+        color = nv12_color(sprite.tile, input.tile_position);
+    }
     if (sprite.grayscale != 0u) {
         color.rgb = dot(color.rgb, GRAYSCALE_FACTORS);
     }

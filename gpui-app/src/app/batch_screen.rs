@@ -502,7 +502,7 @@ impl CompressoApp {
                 media.fps.unwrap_or(30.0),
                 src_has_audio,
                 self.preview_cap_long_side(),
-            );
+            ).with_preview_format(media);
             self.source_player = Some(engine.clone());
             self.video_player = Some(engine);
             self.seek_video(0.0, cx);

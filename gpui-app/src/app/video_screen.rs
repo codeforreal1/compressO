@@ -2300,6 +2300,9 @@ impl CompressoApp {
                 self.video_player
                     .as_ref()
                     .and_then(|p| p.latest_frame())
+                    // Contain uses intrinsic image dimensions, which are atlas
+                    // dimensions for NV12. Use the normal still while seeking.
+                    .filter(|f| !crate::core::video_player::packed::is_packed(&f.image))
                     .map(|f| f.image)
             });
         let fallback_path = self

@@ -116,7 +116,16 @@ impl PlatformAtlas for DirectXAtlas {
             Option<(Size<DevicePixels>, std::borrow::Cow<'a, [u8]>)>,
         >,
     ) -> anyhow::Result<Option<AtlasTile>> {
-        self.0.lock().get_or_insert_with(key, build)
+        // CompressO: tag only the draw copy, leaving atlas allocation and eviction intact.
+        let matrix = match &key {
+            AtlasKey::Image(params) => (params.image_id.0 >> crate::nv12::SHIFT) as u32,
+            _ => 0,
+        };
+        let mut tile = self.0.lock().get_or_insert_with(key, build)?;
+        if let Some(tile) = tile.as_mut() {
+            tile.padding |= matrix << crate::nv12::TILE_SHIFT;
+        }
+        Ok(tile)
     }
 
     fn remove(&self, key: &AtlasKey) {

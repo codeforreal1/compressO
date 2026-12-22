@@ -125,6 +125,7 @@ embed-resource = "3"
 [patch.crates-io]
 gpui-fast-apple = { path = "vendor/gpui-fast-apple" }
 gpui-fast-d3d11 = { path = "vendor/gpui-fast-d3d11" }
+gpui-fast-wgpu = { path = "vendor/gpui-fast-wgpu" }
 
 [workspace]
 members = ["dpdfnet"]

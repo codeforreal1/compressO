@@ -2,6 +2,10 @@
 // Modified by Longbridge for gpui-fast.
 #![cfg(target_os = "windows")]
 
+// CompressO packed video sprite format.
+#[allow(dead_code)]
+#[path = "../../nv12.rs"]
+mod nv12;
 #[path = "../../backdrop.rs"]
 mod backdrop;
 mod directx_atlas;

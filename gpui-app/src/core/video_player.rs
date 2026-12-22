@@ -1,7 +1,7 @@
 //! Standalone bundled-FFmpeg + `cpal` streaming video player engine for native GPUI.
 //!
 //! Architecture:
-//! - Streams downscaled NV12 (macOS) or BGRA frames (capped at 1920px long
+//! - Streams downscaled NV12 or BGRA frames (capped at 1920px long
 //!   side and `<= 30fps`) directly from bundled `ffmpeg` into a single latest-frame slot
 //!   (`Arc<RenderImage>`), keeping RAM constant and eliminating proxy transcode waits.
 //! - Uses `-map 0:V:0` (never `v:0`) so attached cover-art streams are always skipped.
@@ -14,6 +14,7 @@
 
 #[cfg(target_os = "linux")]
 mod linux;
+pub(crate) mod packed;
 
 use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
@@ -302,6 +303,8 @@ struct SharedPlayer {
     // disable acceleration for the next video.
     hw_vt: AtomicBool,
     hw_scale_failed: AtomicBool,
+    packed_matrix: Mutex<Option<packed::Matrix>>,
+    packed_renderer: std::sync::OnceLock<bool>,
     #[cfg(target_os = "macos")]
     latest_nv12: Mutex<Option<Nv12Frame>>,
     /// FIFO pool of evicted CVPixelBuffers (size-keyed, capped at 6):
@@ -355,12 +358,21 @@ impl SharedPlayer {
         (w, h, None)
     }
 
-    fn store_frame(&self, bgra: Vec<u8>, w: u32, h: u32, timestamp_secs: f64) {
-        let Some(buffer) = image::RgbaImage::from_raw(w, h, bgra) else {
+    fn store_frame(&self, bytes: Vec<u8>, w: u32, h: u32, timestamp_secs: f64, matrix: Option<packed::Matrix>) {
+        let (w, h) = if matrix.is_some() {
+            packed::dimensions(w, h).expect("checked before starting stream")
+        } else {
+            (w, h)
+        };
+        let Some(buffer) = image::RgbaImage::from_raw(w, h, bytes) else {
             log::warn!("[video-player] Frame buffer size mismatch for {w}x{h}");
             return;
         };
-        let image = Arc::new(RenderImage::new(vec![image::Frame::new(buffer)]));
+        let mut image = RenderImage::new(vec![image::Frame::new(buffer)]);
+        if let Some(matrix) = matrix {
+            packed::tag(&mut image, matrix);
+        }
+        let image = Arc::new(image);
         let seq = self.frame_seq.fetch_add(1, Ordering::SeqCst) + 1;
         if let Ok(mut slot) = self.latest_frame.lock() {
             *slot = Some(VideoFrame {
@@ -493,6 +505,8 @@ impl VideoPlayerEngine {
                 nv12: nv12_spike_enabled(),
                 hw_vt: AtomicBool::new(nv12_hw_vt_enabled()),
                 hw_scale_failed: AtomicBool::new(false),
+                packed_matrix: Mutex::new(None),
+                packed_renderer: std::sync::OnceLock::new(),
                 #[cfg(target_os = "macos")]
                 latest_nv12: Mutex::new(None),
                 #[cfg(target_os = "macos")]
@@ -546,6 +560,8 @@ impl VideoPlayerEngine {
                 nv12: false,
                 hw_vt: AtomicBool::new(false),
                 hw_scale_failed: AtomicBool::new(false),
+                packed_matrix: Mutex::new(None),
+                packed_renderer: std::sync::OnceLock::new(),
                 #[cfg(target_os = "macos")]
                 latest_nv12: Mutex::new(None),
                 #[cfg(target_os = "macos")]
@@ -647,6 +663,21 @@ impl VideoPlayerEngine {
 
     pub fn is_visible(&self) -> bool {
         self.shared.visible.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn with_preview_format(self, media: &super::probe::ProbedMedia) -> Self {
+        if cfg!(any(windows, target_os = "linux")) && self.shared.path == media.path {
+            *self.shared.packed_matrix.lock().unwrap() = media.preview_matrix;
+        }
+        self
+    }
+
+    #[cfg(any(windows, target_os = "linux"))]
+    pub(crate) fn configure_renderer(&self, window: &gpui_kit::Window) {
+        self.shared.packed_renderer.get_or_init(|| {
+            std::env::var_os("COMPRESSO_NV12_SPIKE").is_none_or(|v| v != "0")
+                && window.gpu_specs().is_some_and(|gpu| !gpu.is_software_emulated)
+        });
     }
 
     pub fn same_engine(&self, other: &Self) -> bool {
@@ -929,11 +960,16 @@ fn spawn_video_ffmpeg(
     let scale_part = match backend {
         PreviewBackend::VideoToolboxScale => format!("scale_vt=w={w}:h={h},hwdownload,format=nv12"),
         PreviewBackend::D3D11Scale => {
-            format!("scale_d3d11=width={w}:height={h}:format=nv12,hwdownload,format=nv12,format=bgra")
+            format!("scale_d3d11=width={w}:height={h}:format=nv12,hwdownload,format=nv12")
         }
         #[cfg(target_os = "linux")]
-        PreviewBackend::Vaapi(_) => linux::scale(w, h),
+        PreviewBackend::Vaapi(_) => linux::scale(w, h, nv12),
         _ => format!("scale={w}:{h}:flags=fast_bilinear"),
+    };
+    let scale_part = if !nv12 && matches!(backend, PreviewBackend::D3D11Scale) {
+        format!("{scale_part},format=bgra")
+    } else {
+        scale_part
     };
     // fps-drop BEFORE scaling: on >30fps sources this halves the number
     // of frames the CPU scaler touches (no-op at <=30fps).
@@ -1028,7 +1064,7 @@ fn run_seek_worker(shared: Arc<SharedPlayer>, ffmpeg: PathBuf) {
             if shared.nv12 {
                 shared.store_frame_nv12(&buf, w, h, time_secs);
             } else {
-                shared.store_frame(buf, w, h, time_secs);
+                shared.store_frame(buf, w, h, time_secs, None);
             }
             log::info!(
                 "[video-player] Seeked frame at {:.2}s in {}ms",
@@ -1085,11 +1121,25 @@ fn stream_until_hidden(
     resumed_at: Option<Instant>,
 ) -> StreamEnd {
     let (w, h, vf_prefix) = shared.active_dims_and_vf();
+    if shared.generation.load(Ordering::SeqCst) != gen {
+        return StreamEnd::Done;
+    }
+    let matrix = if shared.packed_renderer.get() == Some(&true)
+        && vf_prefix.is_none() && packed::dimensions(w & !3, h).is_some()
+    {
+        *shared.packed_matrix.lock().unwrap()
+    } else {
+        None
+    };
+    // Four bytes per texel. Round only the playback pipe, never the
+    // display bounds, source dimensions, seek frames or export settings.
+    let w = if matrix.is_some() { w & !3 } else { w };
     let backend = shared.preview_backend(ffmpeg, w, h, vf_prefix.is_some());
     if shared.generation.load(Ordering::SeqCst) != gen {
         return StreamEnd::Done;
     }
-    log::info!("[video-player] Playback backend {backend:?} gen={gen} size={w}x{h}");
+    let nv12 = shared.nv12 || matrix.is_some();
+    log::info!("[video-player] Playback backend {backend:?} gen={gen} size={w}x{h} nv12={nv12} matrix={matrix:?}");
     let mut child = match spawn_video_ffmpeg(
         ffmpeg,
         &shared.path,
@@ -1099,7 +1149,7 @@ fn stream_until_hidden(
         shared.preview_fps,
         vf_prefix.as_deref(),
         false,
-        shared.nv12,
+        nv12,
         backend,
     ) {
         Ok(c) => c,
@@ -1140,7 +1190,7 @@ fn stream_until_hidden(
     }
 
     let mut reader = BufReader::with_capacity(256 * 1024, stdout);
-    let frame_bytes = frame_buffer_bytes(w, h, shared.nv12);
+    let frame_bytes = frame_buffer_bytes(w, h, nv12);
     let frame_interval = Duration::from_secs_f64(1.0 / shared.preview_fps.max(1.0));
     let mut stream_start = resumed_at;
     let mut skipped = 0;
@@ -1213,7 +1263,7 @@ fn stream_until_hidden(
                     shared.store_frame_nv12(&buf, w, h, ts);
                 } else {
                     let owned = std::mem::take(&mut buf);
-                    shared.store_frame(owned, w, h, ts);
+                    shared.store_frame(owned, w, h, ts, matrix);
                     buf = vec![0u8; frame_bytes];
                 }
                 shared.frame_ready.notify_one();
@@ -1240,7 +1290,10 @@ fn stream_until_hidden(
                 if shared.generation.load(Ordering::SeqCst) != gen {
                     return StreamEnd::Done;
                 }
-                if backend != PreviewBackend::Default && (!success || frame_index == 0) {
+                if (backend != PreviewBackend::Default || matrix.is_some()) && (!success || frame_index == 0) {
+                    if backend == PreviewBackend::Default {
+                        *shared.packed_matrix.lock().unwrap() = None;
+                    }
                     // The actual graph is the capability probe, including
                     // decoder, pixel format, hardware filter and download.
                     shared.disable_backend(backend);

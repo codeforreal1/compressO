@@ -4077,7 +4077,7 @@ impl CompressoApp {
                                                     p.fps.unwrap_or(30.0),
                                                     p.audio_codec.is_some(),
                                                     app.preview_cap_long_side(),
-                                                )
+                                                ).with_preview_format(p)
                                             });
                                             // Reset the timeline & waveform cleanly to the finished
                                             // output video (fresh duration, no old trim segments or
@@ -5011,7 +5011,7 @@ impl CompressoApp {
                             first.fps.unwrap_or(30.0),
                             first.audio_codec.is_some(),
                             app.preview_cap_long_side(),
-                        );
+                        ).with_preview_format(&first);
                         app.source_player = Some(engine.clone());
                         app.video_player = Some(engine);
                         // Poll for the initial frame-0 decode (started

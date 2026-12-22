@@ -78,6 +78,7 @@ pub struct ProbedMedia {
     pub duration_secs: Option<f64>,
     pub fps: Option<f64>,
     pub video_codec: Option<String>,
+    pub(crate) preview_matrix: Option<super::video_player::packed::Matrix>,
     pub audio_codec: Option<String>,
     pub bitrate_bps: Option<u64>,
     pub thumbnail_path: Option<PathBuf>,
@@ -106,7 +107,7 @@ impl ProbedMedia {
             source_stamp: None, path, extension, size_bytes,
             id: String::new(), mime_type: String::new(), relative_dir: None,
             width: None, height: None, duration_secs: None, fps: None,
-            video_codec: None, audio_codec: None, bitrate_bps: None,
+            video_codec: None, preview_matrix: None, audio_codec: None, bitrate_bps: None,
             thumbnail_path: None, dynamic_range_info: None, audio_tracks: Vec::new(),
             document_info: None,
         }
@@ -211,6 +212,7 @@ fn probe(path: PathBuf, relative_dir: Option<String>, thumbnail: bool) -> Result
     let mut duration_secs = None;
     let mut fps = None;
     let mut video_codec = None;
+    let mut preview_matrix = None;
     let mut audio_codec = None;
     let mut bitrate_bps = None;
     let mut dynamic_range_info = None;
@@ -313,6 +315,7 @@ fn probe(path: PathBuf, relative_dir: Option<String>, thumbnail: bool) -> Result
                             {
                                 std::mem::swap(&mut width, &mut height);
                             }
+                            preview_matrix = super::video_player::packed::matrix(stream);
                             video_codec = stream
                                 .get("codec_name")
                                 .and_then(|v| v.as_str())
@@ -469,6 +472,7 @@ fn probe(path: PathBuf, relative_dir: Option<String>, thumbnail: bool) -> Result
         duration_secs,
         fps,
         video_codec,
+        preview_matrix,
         audio_codec,
         bitrate_bps,
         thumbnail_path,
