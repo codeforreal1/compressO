@@ -914,6 +914,12 @@
     "partial": "Apenas {{videos}} podem usar {{codec}}. Os demais mantêm o codec padrão."
   },
   "metadata": {
+    "invalidTime": "Verifique a data e a hora. MP4, MOV e M4A exigem um horário posterior a 01/01/1970 às 00:00 UTC.",
+    "edit": "Editar metadados",
+    "kept": "Metadados originais mantidos",
+    "modified": "Alterados",
+    "removed": "Removidos",
+    "resetAll": "Redefinir tudo",
     "limitation_mov": "Arquivos MOV não podem manter a descrição nem a sinopse.",
     "limitation_avi": "Arquivos AVI não podem manter a descrição, a sinopse nem a data de criação.",
     "limitation_ts": "Arquivos TS só podem manter o título. Os outros detalhes não são salvos.",

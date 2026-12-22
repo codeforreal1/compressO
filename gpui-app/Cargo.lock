@@ -1357,6 +1357,7 @@ dependencies = [
  "image 0.25.10",
  "img-parts",
  "infer",
+ "jiff 1.1.1",
  "libc",
  "log",
  "lopdf",

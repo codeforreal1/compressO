@@ -536,6 +536,7 @@ fn validate_audio_settings(
 }
 
 fn validate_metadata(
+    format: Option<&str>,
     value: Option<&Value>,
     mode: ValidationMode,
     path: &str,
@@ -598,13 +599,24 @@ fn validate_metadata(
                     );
                     continue;
                 };
-                let trimmed = s.trim();
-                if !trimmed.is_empty() {
-                    tags.insert(key.to_string(), Value::String(trimmed.to_string()));
-                    has_any = true;
-                } else {
-                    tags.insert(key.to_string(), Value::Null);
+                if format.is_some_and(|ext| !crate::core::metadata::supported(ext, key)) {
+                    add_error(errors, format!("{path}/set/{key}"), "unsupportedMetadata", "The selected output cannot store this tag.", None);
+                    continue;
                 }
+                let trimmed = s.trim();
+                let value = if key == "creationTime" && !trimmed.is_empty() {
+                    match crate::core::metadata::creation_time(trimmed, format.unwrap_or_default()) {
+                        Ok(value) => value,
+                        Err(message) => {
+                            add_error(errors, format!("{path}/set/{key}"), "invalidDate", message, None);
+                            continue;
+                        }
+                    }
+                } else {
+                    trimmed.to_owned()
+                };
+                tags.insert(key.to_owned(), Value::String(value));
+                has_any = true;
             }
             if has_any && mode == ValidationMode::Preset {
                 add_error(
@@ -1222,7 +1234,7 @@ fn validate_video_settings(
             .unwrap_or(Value::Null),
     };
 
-    let metadata = validate_metadata(raw.get("metadata"), mode, "/settings/metadata", errors);
+    let metadata = validate_metadata(format.as_str(), raw.get("metadata"), mode, "/settings/metadata", errors);
 
     let v_def = &defaults["video"];
     let mut video_codec = Value::Null;
@@ -1979,7 +1991,7 @@ fn validate_audio_only_settings(
         Some(v) => validate_number_range(v, 0.25, 4.0, "/settings/speed", false, errors)
             .unwrap_or(Value::Null),
     };
-    let metadata = validate_metadata(raw.get("metadata"), mode, "/settings/metadata", errors);
+    let metadata = validate_metadata(format.as_str(), raw.get("metadata"), mode, "/settings/metadata", errors);
     let audio = validate_audio_settings(raw.get("audio"), &defaults["audio"], "/settings/audio", errors);
 
     if let (Some(fmt), Some(ac)) = (format.as_str(), audio["codec"].as_str()) {

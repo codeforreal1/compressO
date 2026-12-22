@@ -405,7 +405,8 @@ impl FFPROBE {
         ffprobe_cmd.args([
             "-v", "error",
             "-show_entries",
-            "format=filename,format_name,format_long_name,duration,size,bit_rate,nb_streams:format_tags",
+            "format=filename,format_name,format_long_name,duration,size,bit_rate,nb_streams:format_tags:stream_tags:program_tags",
+            "-select_streams", "a:0",
             "-of", "json",
             path,
         ]);
@@ -472,7 +473,12 @@ impl FFPROBE {
             })
             .unwrap_or(0);
 
-        let tags = if let Some(tags_obj) = format.get("tags") {
+        let tags_obj = match format_name.as_str() {
+            "ogg" => json["streams"][0].get("tags"),
+            "mpegts" => json["programs"][0].get("tags"),
+            _ => format.get("tags"),
+        };
+        let tags = if let Some(tags_obj) = tags_obj {
             if let Some(tags_map) = tags_obj.as_object() {
                 let mut tags_vec = Vec::new();
                 for (key, value) in tags_map.iter() {

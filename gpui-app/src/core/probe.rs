@@ -62,6 +62,7 @@ pub struct ProbedAudioTrack {
 
 #[derive(Debug, Clone)]
 pub struct ProbedMedia {
+    pub metadata: super::domain::MediaMetadataConfig,
     pub(crate) source_stamp: Option<crate::sys::fs_ops::SourceStamp>,
     pub id: String,
     pub path: PathBuf,
@@ -99,6 +100,7 @@ impl ProbedMedia {
     pub(crate) fn output_stub(path: PathBuf, size_bytes: u64, fallback: MediaKind) -> Self {
         let extension = path.extension().unwrap_or_default().to_string_lossy().to_lowercase();
         Self {
+            metadata: Default::default(),
             file_name: path.file_name().unwrap_or_default().to_string_lossy().into_owned(),
             kind: MediaKind::from_extension(&extension).unwrap_or(fallback),
             source_stamp: None, path, extension, size_bytes,
@@ -238,6 +240,7 @@ fn probe(path: PathBuf, relative_dir: Option<String>, thumbnail: bool) -> Result
         }
     }
 
+    let mut metadata = super::domain::MediaMetadataConfig::default();
     // Probe video/image primary stream using `-select_streams V:0` (skips attached cover art).
     // SVGs are vector XML (ffprobe reports 0x0 or fails), so read their dimensions via usvg directly.
     if ext == "svg" {
@@ -259,12 +262,14 @@ fn probe(path: PathBuf, relative_dir: Option<String>, thumbnail: bool) -> Result
                     "-show_streams",
                     "-select_streams",
                     "V:0",
+                    "-show_entries", "format:stream:program_tags",
                 ])
                 .arg(&path)
                 .output();
             if let Ok(out) = out {
                 if out.status.success() {
                     if let Ok(val) = serde_json::from_slice::<Value>(&out.stdout) {
+                        if kind == MediaKind::Video { metadata.read_probe(&val, &ext); }
                         if let Some(stream) = val
                             .get("streams")
                             .and_then(|s| s.as_array())
@@ -355,6 +360,7 @@ fn probe(path: PathBuf, relative_dir: Option<String>, thumbnail: bool) -> Result
             if let Ok(out) = out {
                 if out.status.success() {
                     if let Ok(val) = serde_json::from_slice::<Value>(&out.stdout) {
+                        if kind == MediaKind::Audio { metadata.read_probe(&val, &ext); }
                         if let Some(streams) = val.get("streams").and_then(|s| s.as_array()) {
                             for stream in streams {
                                 let codec = stream
@@ -448,6 +454,7 @@ fn probe(path: PathBuf, relative_dir: Option<String>, thumbnail: bool) -> Result
     };
 
     Ok(ProbedMedia {
+        metadata,
         source_stamp,
         id,
         path,

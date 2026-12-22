@@ -1031,6 +1031,19 @@ impl VideoUiConfig {
 }
 
 impl VideoUiConfig {
+    /// Only one-shot exports may include file-specific values, including explicit removals.
+    pub(super) fn export_metadata(&self, contract: &mut Value, source_ext: &str) {
+        if !self.keep_metadata || contract["settings"]["metadata"]["mode"] != "keep" {
+            return;
+        }
+        let ext = self.output_container(source_ext);
+        for (key, edit) in self.custom_metadata.for_output(&ext).fields() {
+            if let Some(value) = edit {
+                contract["settings"]["metadata"]["set"][key] = Value::String(value.to_owned());
+            }
+        }
+    }
+
     fn output_container(&self, source_ext: &str) -> String {
         let ext = self.resolved_extension(source_ext);
         match ext.as_str() {
@@ -1328,6 +1341,7 @@ impl VideoUiConfig {
             None
         };
 
+        let edits = self.custom_metadata.for_output(&convert_to);
         VideoCompressionConfig {
             video_id: media.id.clone(),
             video_path: media.path.to_string_lossy().to_string(),
@@ -1341,11 +1355,7 @@ impl VideoUiConfig {
             transform_history,
             watermark,
             strip_metadata: Some(!self.keep_metadata),
-            metadata_config: if self.keep_metadata && !self.custom_metadata.is_empty() {
-                Some(self.custom_metadata.clone())
-            } else {
-                None
-            },
+            metadata_config: (self.keep_metadata && !edits.is_empty()).then_some(edits),
             custom_thumbnail_path: if self.enable_custom_thumbnail {
                 self.custom_thumbnail_path.clone()
             } else {
@@ -1568,6 +1578,26 @@ fn estimate_distinguishes_quality_from_bitrate_budget() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn metadata_edits_are_only_exported_for_one_shot_supported_outputs() {
+        let mut cfg = VideoUiConfig::default();
+        assert!(!cfg.keep_metadata);
+        cfg.keep_metadata = true;
+        let preset = cfg.to_preset_settings();
+        cfg.custom_metadata.creation_time = Some(String::new());
+        assert!(!cfg.custom_metadata.is_empty());
+        cfg.custom_metadata.artist = Some("Edited".to_owned());
+        assert_eq!(cfg.to_preset_settings(), preset);
+        for ext in ["mp4", "wav"] {
+            let mut contract = json!({"settings":{"metadata":{"mode":"keep"}}});
+            cfg.export_metadata(&mut contract, ext);
+            let tags = &contract["settings"]["metadata"]["set"];
+            assert_eq!(tags["artist"], "Edited");
+            assert_eq!(tags["creationTime"].as_str(), (ext == "mp4").then_some(""));
+            assert!(tags.get("title").is_none());
+        }
+    }
 
     #[test]
     fn preset_settings_round_trip_covers_lossless_dimensions_and_hdr() {

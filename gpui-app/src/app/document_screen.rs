@@ -36,7 +36,7 @@ use crate::core::video_compress::{
     resolve_effective_save_config, CompressionOutput, DocumentPageOutputUi,
 };
 use crate::i18n::{t_fmt, t_or};
-use crate::ui::motion::{spring_to, SPRING_CRISP, SPRING_GENTLE};
+use crate::ui::motion::{setting_reveal, spring_to, SPRING_CRISP};
 use crate::ui::pdf_viewer::{PdfView, PdfStyle};
 use crate::ui::tokens::{rgb, rgba, ThemeTokens, ZINC_200, ZINC_800};
 use crate::ui::{
@@ -46,60 +46,6 @@ use crate::ui::{
     Select, SelectOption, Slider, SliderMark, StepperInput, Switch,
     UnitSwitch, Tabs, TextInput, Tooltip, TabItem,
 };
-
-/// Keep the full control mounted while its clipped height, gap and opacity
-/// follow one spring. A second click can reverse the transition in place.
-fn document_reveal(
-    id: &'static str,
-    open: bool,
-    content: impl IntoElement,
-    window: &mut Window,
-    cx: &mut Context<CompressoApp>,
-) -> AnyElement {
-    let state = window.use_keyed_state(ElementId::Name(id.into()), cx, |_, _| {
-        Rc::new(Cell::new(0.0_f32))
-    });
-    let height = state.read(cx).clone();
-    let measure = height.clone();
-    let body = div()
-        .relative()
-        .w_full()
-        .flex_shrink_0()
-        .child(content)
-        .child(
-            canvas(
-                move |bounds, _, _| {
-                    let h = f32::from(bounds.size.height);
-                    if h > 1.0 {
-                        measure.set(h);
-                    }
-                },
-                |_, (), _, _| {},
-            )
-            .absolute()
-            .inset_0(),
-        );
-    div()
-        .w_full()
-        .overflow_hidden()
-        .child(body)
-        .with_spring(
-            ElementId::NamedChild(Arc::new(ElementId::Name(id.into())), "reveal".into()),
-            spring_to(SPRING_GENTLE, if open { 1.0 } else { 0.0 }),
-            move |el, value| {
-                let t = value.clamp(0.0, 1.0);
-                let el = el.opacity(t);
-                if t == 0.0 {
-                    el.h(px(0.0)).invisible()
-                } else if t == 1.0 {
-                    el
-                } else {
-                    el.h(px(height.get() * t))
-                }
-            },
-        )
-        .into_any_element()
-}
 
 // Keep the separator and all vertical spacing inside the animated height.
 fn document_option(
@@ -117,7 +63,7 @@ fn document_option(
         .gap(px(10.0))
         .child(Divider::horizontal())
         .child(control);
-    document_reveal(id, visible, row, window, cx)
+    setting_reveal(id, visible, row, window, cx)
 }
 
 pub(super) fn available_document_destination(path: PathBuf) -> PathBuf {
@@ -3055,7 +3001,7 @@ impl CompressoApp {
                             .child(t_or("quality.lossless", "Lossless Compression")),
                     ),
             )
-            .child(document_reveal("doc-quality", !cfg.lossless, div().pt(px(10.0)).child(slider), window, cx));
+            .child(setting_reveal("doc-quality", !cfg.lossless, div().pt(px(10.0)).child(slider), window, cx));
 
         let is_in_mb = self.document_target_in_mb;
         let unit_scale = if is_in_mb { 1000.0 } else { 1.0 };
@@ -3138,7 +3084,7 @@ impl CompressoApp {
             .border_color(border)
             .flex()
             .flex_col()
-            .child(document_reveal("doc-mode", !force_quality_only, mode_switch, window, cx))
+            .child(setting_reveal("doc-mode", !force_quality_only, mode_switch, window, cx))
             .child(crate::ui::SlidingPanels::new(
                 "doc-mode-panels",
                 mode_idx,
@@ -4023,7 +3969,7 @@ impl CompressoApp {
                     ),
             );
 
-        col.child(document_reveal("doc-page-selection", cfg.should_select_pages, div().pt(px(10.0)).child(card), window, cx))
+        col.child(setting_reveal("doc-page-selection", cfg.should_select_pages, div().pt(px(10.0)).child(card), window, cx))
             .into_any_element()
     }
 
@@ -4292,7 +4238,7 @@ impl CompressoApp {
                 })
                 .detach();
             }
-            metadata = metadata.child(document_reveal(
+            metadata = metadata.child(setting_reveal(
                 "doc-metadata-fields", show_fields, meta_col, window, cx,
             ));
         }

@@ -904,6 +904,12 @@
     "partial": "{{codec}} yalnızca {{videos}} tarafından kullanılabilir. Diğerleri varsayılan codec’lerini korur."
   },
   "metadata": {
+    "invalidTime": "Tarih ve saati kontrol edin. MP4, MOV ve M4A için 01.01.1970 00:00 UTC sonrasını seçin.",
+    "edit": "Meta verileri düzenle",
+    "kept": "Özgün meta veriler korunur",
+    "modified": "Değiştirilen",
+    "removed": "Kaldırılan",
+    "resetAll": "Tümünü sıfırla",
     "limitation_mov": "MOV dosyaları açıklamayı veya özeti saklayamaz.",
     "limitation_avi": "AVI dosyaları açıklamayı, özeti veya oluşturma tarihini saklayamaz.",
     "limitation_ts": "TS dosyaları yalnızca başlığı saklayabilir. Diğer ayrıntılar kaydedilmez.",

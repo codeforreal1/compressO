@@ -288,20 +288,7 @@ pub struct MediaMetadataConfig {
 
 impl MediaMetadataConfig {
     pub fn is_empty(&self) -> bool {
-        [
-            &self.title,
-            &self.artist,
-            &self.album,
-            &self.year,
-            &self.comment,
-            &self.description,
-            &self.synopsis,
-            &self.genre,
-            &self.copyright,
-            &self.creation_time,
-        ]
-        .iter()
-        .all(|v| v.as_deref().map(str::trim).unwrap_or("").is_empty())
+        self.fields().iter().all(|(_, v)| v.is_none())
     }
 }
 

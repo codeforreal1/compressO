@@ -739,26 +739,13 @@ fn parse_one_shot_metadata_and_assets(
 ) {
     let settings = &contract["settings"];
     if settings["metadata"]["mode"].as_str() == Some("keep") {
+        *strip_metadata = false;
         if let Some(set) = settings["metadata"]["set"].as_object() {
-            *strip_metadata = false;
-            let opt_str = |key: &str| {
-                set.get(key)
-                    .and_then(|v| v.as_str())
-                    .filter(|s| !s.is_empty())
-                    .map(str::to_string)
-            };
-            *metadata_config = Some(MediaMetadataConfig {
-                title: opt_str("title"),
-                artist: opt_str("artist"),
-                album: opt_str("album"),
-                year: opt_str("year"),
-                comment: opt_str("comment"),
-                description: opt_str("description"),
-                synopsis: opt_str("synopsis"),
-                genre: opt_str("genre"),
-                copyright: opt_str("copyright"),
-                creation_time: opt_str("creationTime"),
-            });
+            let mut edits = MediaMetadataConfig::default();
+            for &key in super::contract::spec::METADATA_TAG_KEYS {
+                edits.set(key, set.get(key).and_then(|v| v.as_str()).map(str::to_owned));
+            }
+            *metadata_config = Some(edits);
         }
     }
 
@@ -2656,6 +2643,40 @@ async fn compress_queue_item(app_handle: &AppHandle, item: &DropQueueItem) -> bo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn metadata_contract_edits_reach_queue_but_never_presets() {
+        use crate::core::contract::{spec, validate::{validate_and_normalize_contract, ValidationMode}};
+        for mut contract in [spec::default_audio_contract(), spec::default_video_contract()] {
+            contract["settings"]["metadata"] = serde_json::json!({
+                "mode": "keep", "set": {
+                    "title": "  ", "artist": null, "comment": " New ",
+                    "creationTime": "2024-04-01T02:30:00+02:30"
+                }
+            });
+            let validate = |c: &Value| validate_and_normalize_contract(c, ValidationMode::OneShot, false);
+            let result = validate(&contract);
+            assert!(result.ok, "{:?}", result.errors);
+            let mut strip = true;
+            let mut edits = None;
+            parse_one_shot_metadata_and_assets(
+                &result.contract.unwrap(), &mut strip, &mut edits, &mut None, &mut None, &mut None, &mut None,
+            );
+            assert!(!strip);
+            let edits = edits.unwrap();
+            assert_eq!(edits.title.as_deref(), Some(""));
+            assert_eq!(edits.artist, None);
+            assert_eq!(edits.comment.as_deref(), Some("New"));
+            assert_eq!(edits.creation_time.as_deref(), Some("2024-04-01T00:00:00Z"));
+            contract["settings"]["metadata"]["set"] = serde_json::json!({"creationTime": "bad"});
+            assert!(!validate(&contract).ok);
+            contract["settings"]["metadata"]["set"] = serde_json::json!({"creationTime": ""});
+            assert!(validate(&contract).ok);
+            assert!(!validate_and_normalize_contract(&contract, ValidationMode::Preset, false).ok);
+            contract["settings"]["format"] = serde_json::json!("wav");
+            assert!(!validate(&contract).ok);
+        }
+    }
 
     #[tokio::test]
     async fn page_save_retry_preserves_successful_pages_and_output_order() {

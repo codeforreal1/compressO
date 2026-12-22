@@ -19,7 +19,7 @@ use gpui_kit::{
 
 use gpui_kit::prelude::FluentBuilder;
 
-use crate::ui::motion::{anim, spring_to, SPRING_CRISP, SPRING_GENTLE};
+use crate::ui::motion::{anim, setting_reveal, spring_to, SPRING_CRISP, SPRING_GENTLE};
 
 use crate::core::paths::{format_bytes, reveal_in_file_manager};
 use crate::core::probe::{format_duration, MediaKind, ProbedMedia};
@@ -206,27 +206,16 @@ pub(crate) fn setting_toggle_row(
     setting_toggle_row_ex(window, cx, id, label, enabled, disabled, tokens, on_toggle, body, None)
 }
 
-pub(crate) fn setting_toggle_row_ex(
-    window: &mut Window,
-    cx: &mut Context<CompressoApp>,
+fn setting_toggle_header(
     id: &'static str,
     label: &'static str,
     enabled: bool,
     disabled: bool,
     tokens: &ThemeTokens,
     on_toggle: impl Fn(bool, &mut gpui_kit::Window, &mut gpui_kit::App) + 'static,
-    body: AnyElement,
     trailing: Option<AnyElement>,
 ) -> AnyElement {
-    let fg = tokens.foreground();
-    let natural_cell = window.use_keyed_state(
-        ElementId::Name(format!("{id}-natural-h").into()),
-        cx,
-        |_w, _cx| Rc::new(Cell::new(0.0_f32)),
-    );
-    let h_cell = natural_cell.read(cx).clone();
-
-    let mut label_div = div().text_size(px(13.0)).text_color(fg).child(label);
+    let mut label_div = div().text_size(px(13.0)).text_color(tokens.foreground()).child(label);
     if trailing.is_some() {
         label_div = label_div.flex_1().min_w(px(0.0));
     }
@@ -246,6 +235,28 @@ pub(crate) fn setting_toggle_row_ex(
     if let Some(tr) = trailing {
         header_row = header_row.child(tr);
     }
+    header_row.into_any_element()
+}
+
+pub(crate) fn setting_toggle_row_ex(
+    window: &mut Window,
+    cx: &mut Context<CompressoApp>,
+    id: &'static str,
+    label: &'static str,
+    enabled: bool,
+    disabled: bool,
+    tokens: &ThemeTokens,
+    on_toggle: impl Fn(bool, &mut gpui_kit::Window, &mut gpui_kit::App) + 'static,
+    body: AnyElement,
+    trailing: Option<AnyElement>,
+) -> AnyElement {
+    let header_row = setting_toggle_header(id, label, enabled, disabled, tokens, on_toggle, trailing);
+    let natural_cell = window.use_keyed_state(
+        ElementId::Name(format!("{id}-natural-h").into()),
+        cx,
+        |_w, _cx| Rc::new(Cell::new(0.0_f32)),
+    );
+    let h_cell = natural_cell.read(cx).clone();
 
     let h_write = h_cell.clone();
     let body_div = div()
@@ -5844,9 +5855,7 @@ impl CompressoApp {
         let resolved_ext = cfg.resolved_extension(&media.extension);
         let app_wm = app.clone();
         let a_strip = app.clone();
-        let strip_section = setting_toggle_row(
-            window,
-            cx,
+        let strip_section = setting_toggle_header(
             "vid-sec-strip",
             t_or("metadata.strip", "Strip Metadata"),
             !cfg.keep_metadata,
@@ -5859,123 +5868,37 @@ impl CompressoApp {
                     cx.notify();
                 });
             },
-            div().into_any_element(),
+            None,
         );
-        sections.push(strip_section);
-
-        // Custom Metadata editor fields (Tauri Metadata.tsx parity): shown when
-        // Strip Metadata is OFF on single media (not GIF, not batch).
-        if cfg.keep_metadata && !is_gif_out && !is_batch_ctx {
-            let hide_video_fields =
-                matches!(resolved_ext.as_str(), "wav" | "flac" | "ogg" | "opus");
-            let limitation = match resolved_ext.as_str() {
-                "mov" => Some(t_or("metadata.limitation_mov", "MOV cannot keep description or synopsis.")),
-                "avi" => Some(t_or("metadata.limitation_avi", "AVI cannot keep description, synopsis or creation date.")),
-                "ts" => Some(t_or("metadata.limitation_ts", "TS can only keep the title.")),
-                _ => None,
-            };
-            let mut fields: Vec<(&'static str, &'static str, Option<String>)> = vec![
-                ("title", t_or("metadata.title.label", "Title"), cfg.custom_metadata.title.clone()),
-                ("artist", t_or("metadata.artist.label", "Artist"), cfg.custom_metadata.artist.clone()),
-                ("album", t_or("metadata.album.label", "Album"), cfg.custom_metadata.album.clone()),
-                ("genre", t_or("metadata.genre.label", "Genre"), cfg.custom_metadata.genre.clone()),
-                ("year", t_or("metadata.year.label", "Year"), cfg.custom_metadata.year.clone()),
-            ];
-            if !hide_video_fields {
-                fields.push((
-                    "description",
-                    t_or("metadata.description.label", "Description"),
-                    cfg.custom_metadata.description.clone(),
-                ));
-                fields.push((
-                    "synopsis",
-                    t_or("metadata.synopsis.label", "Synopsis"),
-                    cfg.custom_metadata.synopsis.clone(),
-                ));
-            }
-            fields.push((
-                "comment",
-                t_or("metadata.comment.label", "Comment"),
-                cfg.custom_metadata.comment.clone(),
-            ));
-            fields.push((
-                "copyright",
-                t_or("metadata.copyright.label", "Copyright"),
-                cfg.custom_metadata.copyright.clone(),
-            ));
-
-            let mut meta_col = div().w_full().flex().flex_col().gap(px(8.0));
-            if let Some(message) = limitation {
-                meta_col = meta_col.child(
+        let mut metadata = div().w_full().flex().flex_col().child(strip_section);
+        if !is_gif_out && !is_batch_ctx {
+            let edits = cfg.custom_metadata.for_output(&resolved_ext);
+            let editor = div()
+                .w_full()
+                .flex()
+                .flex_col()
+                .pt(px(10.))
+                .gap(px(6.))
+                .child(
+                    Button::new("video-edit-metadata")
+                        .sm()
+                        .flat()
+                        .full_width()
+                        .label(crate::i18n::t("metadata.edit"))
+                        .disabled(inputs_disabled || !cfg.keep_metadata)
+                        .on_click(cx.listener(|this, _, w, cx| this.open_metadata_editor(w, cx))),
+                )
+                .child(
                     div()
-                        .text_size(px(11.0))
-                        .text_color(rgb(217, 119, 6))
-                        .child(message),
+                        .text_color(muted)
+                        .text_size(px(11.))
+                        .child(super::metadata_editor::summary(&edits)),
                 );
-            }
-            let mut pending_updates: Vec<(&'static str, String)> = Vec::new();
-            for (field_key, label, cur_val) in fields {
-                let cur_str = cur_val.unwrap_or_default();
-                let inp = window.use_keyed_state(
-                    ElementId::Name(format!("vid-meta-{field_key}").into()),
-                    cx,
-                    |w, cx| {
-                        gpui_kit::component::input::InputState::new(w, cx)
-                            .placeholder(label)
-                            .default_value(cur_str.clone())
-                    },
-                );
-                let synced = window.use_keyed_state(
-                    ElementId::Name(format!("vid-meta-sync-{field_key}").into()),
-                    cx,
-                    |_w, _cx| Rc::new(std::cell::RefCell::new(cur_str.clone())),
-                );
-                let synced_cell = synced.read(cx).clone();
-                let typed = inp.read(cx).value().to_string();
-                if typed != *synced_cell.borrow() {
-                    *synced_cell.borrow_mut() = typed.clone();
-                    pending_updates.push((field_key, typed));
-                } else if typed != cur_str {
-                    *synced_cell.borrow_mut() = cur_str.clone();
-                    inp.update(cx, |st, cx| {
-                        st.set_value(cur_str, window, cx);
-                    });
-                }
-                meta_col = meta_col.child(
-                    crate::ui::TextInput::new(
-                        ElementId::Name(format!("vid-meta-ti-{field_key}").into()),
-                        inp,
-                    )
-                    .label(label)
-                    .disabled(inputs_disabled),
-                );
-            }
-            if !pending_updates.is_empty() {
-                cx.spawn(async move |this, cx| {
-                    let _ = this.update(cx, |this, cx| {
-                        let m = &mut this.video_config.custom_metadata;
-                        for (k, v) in pending_updates {
-                            let val = if v.trim().is_empty() { None } else { Some(v) };
-                            match k {
-                                "title" => m.title = val,
-                                "artist" => m.artist = val,
-                                "album" => m.album = val,
-                                "genre" => m.genre = val,
-                                "year" => m.year = val,
-                                "description" => m.description = val,
-                                "synopsis" => m.synopsis = val,
-                                "comment" => m.comment = val,
-                                "copyright" => m.copyright = val,
-                                _ => {}
-                            }
-                        }
-                        cx.notify();
-                    });
-                })
-                .detach();
-            }
-            sections.push(meta_col.into_any_element());
+            metadata = metadata.child(setting_reveal(
+                "vid-metadata-editor", cfg.keep_metadata, editor, window, cx,
+            ));
         }
+        sections.push(metadata.into_any_element());
 
         // Watermark (Tauri 5.0 parity): after Metadata, single-video
         // only (needs preview dimensions), faded for audio outputs.

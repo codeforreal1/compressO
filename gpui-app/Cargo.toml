@@ -15,6 +15,7 @@ default = []
 gallery = []
 
 [dependencies]
+jiff = "1"
 anyhow = "1"
 # Types already used by GPUI's platform and window traits.
 accesskit = "0.24"

@@ -904,6 +904,12 @@
     "videoCount_one": "{{usable}} of {{count}} video"
   },
   "metadata": {
+    "invalidTime": "날짜와 시간을 확인하세요. MP4, MOV, M4A에서는 1970-01-01 00:00 UTC 이후의 시간이 필요합니다.",
+    "edit": "메타데이터 편집",
+    "kept": "원본 메타데이터 유지",
+    "modified": "수정",
+    "removed": "삭제",
+    "resetAll": "모두 초기화",
     "limitation_mov": "MOV 파일에는 설명과 시놉시스를 저장할 수 없습니다.",
     "limitation_avi": "AVI 파일에는 설명, 시놉시스, 생성 날짜를 저장할 수 없습니다.",
     "limitation_ts": "TS 파일에는 제목만 저장할 수 있습니다. 다른 정보는 저장되지 않습니다.",

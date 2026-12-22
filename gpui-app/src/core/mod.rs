@@ -18,6 +18,7 @@ pub mod document;
 mod document_progress;
 #[allow(dead_code)]
 pub mod domain;
+pub mod metadata;
 #[allow(dead_code)]
 pub mod drop_queue;
 #[allow(dead_code)]

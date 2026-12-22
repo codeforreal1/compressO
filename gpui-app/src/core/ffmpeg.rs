@@ -744,13 +744,6 @@ impl FFMPEG {
                 None
             };
 
-        let should_strip_metadata = strip_metadata.unwrap_or(false);
-        if should_strip_metadata {
-            cmd_args.extend_from_slice(&["-map_metadata", "-1"]);
-        } else {
-            cmd_args.extend_from_slice(&["-map_metadata", "0"]);
-        }
-
         cmd_args.extend_from_slice(&[
             "-hide_banner",
             "-progress",
@@ -1498,49 +1491,24 @@ impl FFMPEG {
             cmd_args.push("-an");
         }
 
-        let mut metadata_args: Vec<String> = Vec::new();
-
-        if !is_gif_target && !should_strip_metadata {
-            if let Some(metadata) = metadata_config {
-                if let Some(ref title) = metadata.title {
-                    metadata_args.push("-metadata".to_string());
-                    metadata_args.push(format!("title={}", title.trim()));
-                }
-                if let Some(ref artist) = metadata.artist {
-                    metadata_args.push("-metadata".to_string());
-                    metadata_args.push(format!("artist={}", artist.trim()));
-                }
-                if let Some(ref album) = metadata.album {
-                    metadata_args.push("-metadata".to_string());
-                    metadata_args.push(format!("album={}", album.trim()));
-                }
-                if let Some(ref year) = metadata.year {
-                    metadata_args.push("-metadata".to_string());
-                    metadata_args.push(format!("date={}", year.trim()));
-                }
-                if let Some(ref comment) = metadata.comment {
-                    metadata_args.push("-metadata".to_string());
-                    metadata_args.push(format!("comment={}", comment.trim()));
-                }
-                if let Some(ref description) = metadata.description {
-                    metadata_args.push("-metadata".to_string());
-                    metadata_args.push(format!("description={}", description.trim()));
-                }
-                if let Some(ref synopsis) = metadata.synopsis {
-                    metadata_args.push("-metadata".to_string());
-                    metadata_args.push(format!("synopsis={}", synopsis.trim()));
-                }
-                if let Some(ref genre) = metadata.genre {
-                    metadata_args.push("-metadata".to_string());
-                    metadata_args.push(format!("genre={}", genre.trim()));
-                }
-                if let Some(ref copyright) = metadata.copyright {
-                    metadata_args.push("-metadata".to_string());
-                    metadata_args.push(format!("copyright={}", copyright.trim()));
-                }
-                if let Some(ref creation_time) = metadata.creation_time {
-                    metadata_args.push("-metadata".to_string());
-                    metadata_args.push(format!("creation_time={}", creation_time.trim()));
+        let strip = strip_metadata.unwrap_or(true) || is_gif_target;
+        let source = original_extension.to_ascii_lowercase();
+        let mut metadata_args = super::metadata::ffmpeg_args(
+            &source, convert_to_extension, strip, metadata_config,
+        )?;
+        // These aliases don't transfer automatically between containers.
+        let alias = match source.as_str() {
+            "ts" | "mts" | "m2ts" if metadata_config.is_none_or(|m| m.title.is_none()) =>
+                Some(("service_name", "title")),
+            "avi" if metadata_config.is_none_or(|m| m.album.is_none()) =>
+                Some(("product", "album")),
+            _ => None,
+        };
+        if !strip {
+            if let Some((from, to)) = alias {
+                let tags = self.probe()?.get_container_info(video_path).await?.tags;
+                if let Some((_, value)) = tags.into_iter().flatten().find(|(key, _)| key.eq_ignore_ascii_case(from)) {
+                    metadata_args.extend(["-metadata".into(), format!("{to}={value}")]);
                 }
             }
         }
@@ -1679,7 +1647,16 @@ impl FFMPEG {
         } else {
             log::Level::Info
         };
-        log::log!(log_level, "[ffmpeg] final command{:?}", cmd_args);
+        // Metadata may contain personal information. Keep its values out of diagnostics.
+        if log::log_enabled!(log_level) {
+            let mut logged = cmd_args.clone();
+            for (index, pair) in cmd_args.windows(2).enumerate() {
+                if pair[0].starts_with("-metadata") {
+                    logged[index + 1] = "<redacted>";
+                }
+            }
+            log::log!(log_level, "[ffmpeg] final command{:?}", logged);
+        }
 
         // On the graphics card first when it can encode the codec (not GIFs, audio or lossless), then
         // on the CPU if that fails, so a video is never lost to the graphics card (see

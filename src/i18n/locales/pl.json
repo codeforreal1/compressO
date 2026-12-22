@@ -924,6 +924,12 @@
     "partial": "Kodeka {{codec}} może używać tylko {{videos}}. Pozostałe zachowują domyślny kodek."
   },
   "metadata": {
+    "invalidTime": "Sprawdź datę i godzinę. MP4, MOV i M4A wymagają czasu późniejszego niż 01.01.1970 00:00 UTC.",
+    "edit": "Edytuj metadane",
+    "kept": "Zachowano oryginalne metadane",
+    "modified": "Zmieniono",
+    "removed": "Usunięto",
+    "resetAll": "Resetuj wszystko",
     "limitation_mov": "Pliki MOV nie mogą przechowywać opisu ani streszczenia.",
     "limitation_avi": "Pliki AVI nie mogą przechowywać opisu, streszczenia ani daty utworzenia.",
     "limitation_ts": "Pliki TS mogą przechowywać tylko tytuł. Pozostałe informacje nie są zapisywane.",

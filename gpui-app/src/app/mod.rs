@@ -7,6 +7,7 @@ mod batch_screen;
 mod result_overlay;
 mod header;
 mod media_info;
+mod metadata_editor;
 mod save_preset;
 pub mod document_ui_config;
 mod document_screen;
@@ -335,6 +336,8 @@ pub struct CompressoApp {
     /// coordinates, for crop-drag hit math.
     pub transform_box_cell: Rc<Cell<(f32, f32, f32, f32)>>,
     pub crop_drag: Option<CropDragState>,
+    metadata_editor: Option<metadata_editor::Editor>,
+    metadata_open: bool,
     pub show_full_info: bool,
     /// File the Media Info modal describes: the input before
     /// compression, the OUTPUT afterwards (saved path once saved,
@@ -680,6 +683,8 @@ impl CompressoApp {
             transform_render_dirty: false,
             transform_box_cell: Rc::new(Cell::new((0.0, 0.0, 0.0, 0.0))),
             crop_drag: None,
+            metadata_editor: None,
+            metadata_open: false,
             show_full_info: false,
             info_original: false,
             info_generation: 0,
@@ -884,6 +889,11 @@ impl CompressoApp {
             self.drop_zone_island.update(cx, |island, cx| {
                 island.collapse(cx);
             });
+            return;
+        }
+        if self.metadata_open {
+            self.metadata_open = false;
+            cx.notify();
             return;
         }
         if self.show_full_info {
@@ -1311,6 +1321,8 @@ impl CompressoApp {
         self.transform_render_path = None;
         self.transform_render_gen = self.transform_render_gen.wrapping_add(1);
         self.crop_drag = None;
+        self.metadata_editor = None;
+        self.metadata_open = false;
         self.show_full_info = false;
         self.reset_info_state();
         self.reset_waveform_state();
@@ -1734,7 +1746,15 @@ impl CompressoApp {
             }
             contract
         } else {
-            crate::core::contract::translate::preset_to_contract(&self.current_contract_preset(cx))
+            let mut contract = crate::core::contract::translate::preset_to_contract(
+                &self.current_contract_preset(cx),
+            );
+            if !batch {
+                if let Some(media) = self.active_single_media() {
+                    self.video_config.export_metadata(&mut contract, &media.extension);
+                }
+            }
+            contract
         };
         serde_json::to_string_pretty(&contract).unwrap_or_default()
     }
@@ -2052,6 +2072,7 @@ impl CompressoApp {
     /// fires while a dialog/modal is open or without a loaded video.
     fn any_modal_open(&self, cx: &Context<Self>) -> bool {
         self.settings_state.read(cx).is_open
+            || self.metadata_open
             || self.show_full_info
             || self.preset_save_open
             || self.exit_confirm_open
@@ -4924,6 +4945,17 @@ impl CompressoApp {
                                 app.video_player = None;
                                 app.source_player = None;
                                 app.batch.sync_items(&app.media);
+                                // A single file can become a batch through Add more or a drop.
+                                // Its edits belong to that item, never to the new common config.
+                                if !was_empty && app.media.len() == 2
+                                    && !app.video_config.custom_metadata.is_empty()
+                                {
+                                    if let Some(first) = app.batch.items.get_mut(&app.media[0].id) {
+                                        first.video_config = app.video_config.clone();
+                                        first.is_config_dirty = true;
+                                    }
+                                    app.video_config.custom_metadata = Default::default();
+                                }
                             }
                         } else {
                             app.total_loading_media_count =
@@ -5922,6 +5954,15 @@ impl Render for CompressoApp {
                     }),
             )
             .child(Toaster::new());
+
+        let show_metadata = self.metadata_open && !self.settings_state.read(cx).is_open;
+        if crate::ui::Modal::should_mount("metadata-editor", show_metadata, window, cx) {
+            if let Some(editor) = &self.metadata_editor {
+                root = root.child(self.render_metadata_editor(editor, show_metadata, &tokens, window, cx));
+            }
+        } else if !self.metadata_open {
+            self.metadata_editor = None;
+        }
 
         let show_preset = self.preset_save_open && !self.settings_state.read(cx).is_open;
         if crate::ui::Modal::should_mount("save-preset", show_preset, window, cx) {

@@ -904,6 +904,12 @@
     "videoCount_one": "{{usable}} of {{count}} video"
   },
   "metadata": {
+    "invalidTime": "Periksa tanggal dan waktu. MP4, MOV, dan M4A memerlukan waktu setelah 01/01/1970 00:00 UTC.",
+    "edit": "Edit metadata",
+    "kept": "Metadata asli dipertahankan",
+    "modified": "Diubah",
+    "removed": "Dihapus",
+    "resetAll": "Atur ulang semua",
     "limitation_mov": "File MOV tidak dapat menyimpan deskripsi atau sinopsis.",
     "limitation_avi": "File AVI tidak dapat menyimpan deskripsi, sinopsis, atau tanggal pembuatan.",
     "limitation_ts": "File TS hanya dapat menyimpan judul. Detail lainnya tidak disimpan.",

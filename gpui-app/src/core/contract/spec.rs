@@ -557,7 +557,7 @@ fn metadata_schema(one_shot: bool) -> Value {
                     { "type": "null" }
                 ],
                 "x-compresso-scope": "oneShot",
-                "description": "One-shot compression only (single file or batch). Writes metadata tags; rejected when saving a preset."
+                "description": "One-shot compression only (single file or batch). Omit a tag or use null to preserve it. Empty or whitespace-only strings remove tags. Use RFC 3339 with a timezone for creationTime. Rejected when saving a preset."
             }),
         );
     }

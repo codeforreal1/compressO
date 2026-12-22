@@ -904,6 +904,12 @@
     "videoCount_one": "{{usable}} of {{count}} video"
   },
   "metadata": {
+    "invalidTime": "Kiểm tra ngày giờ. MP4, MOV và M4A yêu cầu thời gian sau 00:00 UTC ngày 01/01/1970.",
+    "edit": "Chỉnh sửa siêu dữ liệu",
+    "kept": "Giữ siêu dữ liệu gốc",
+    "modified": "Đã sửa",
+    "removed": "Đã xóa",
+    "resetAll": "Đặt lại tất cả",
     "limitation_mov": "Tệp MOV không thể lưu phần mô tả hoặc tóm tắt.",
     "limitation_avi": "Tệp AVI không thể lưu phần mô tả, tóm tắt hoặc ngày tạo.",
     "limitation_ts": "Tệp TS chỉ có thể lưu tiêu đề. Các thông tin khác không được lưu.",

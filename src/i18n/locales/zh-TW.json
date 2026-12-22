@@ -904,6 +904,12 @@
     "videoCount_one": "{{usable}} of {{count}} video"
   },
   "metadata": {
+    "invalidTime": "請檢查日期和時間。MP4、MOV 和 M4A 的時間必須晚於 1970-01-01 00:00 UTC。",
+    "edit": "編輯中繼資料",
+    "kept": "保留原始中繼資料",
+    "modified": "已修改",
+    "removed": "已移除",
+    "resetAll": "全部重設",
     "limitation_mov": "MOV 檔案無法保留描述或簡介。",
     "limitation_avi": "AVI 檔案無法保留描述、簡介或建立日期。",
     "limitation_ts": "TS 檔案只能保留標題，其他資訊不會儲存。",
