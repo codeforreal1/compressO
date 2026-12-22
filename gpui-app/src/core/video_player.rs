@@ -12,6 +12,9 @@
 //! - Every lifecycle transition (load, play, pause, seek, EOF, stop, audio fallback, FFmpeg errors)
 //!   is logged with the `[video-player]` prefix to `CompressO.log`.
 
+#[cfg(target_os = "linux")]
+mod linux;
+
 use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
@@ -57,10 +60,8 @@ fn nv12_spike_enabled() -> bool {
     }
 }
 
-/// Force VideoToolbox hardware decode in FFmpeg (`-hwaccel videotoolbox`
-/// instead of `auto`) for the playback stream, with a one-shot software
-/// respawn fallback when VT yields no frames (unsupported codec on this
-/// machine). Seeks always decode in software (see seek worker). Default
+/// Try VideoToolbox for playback. If device scaling fails, retry with
+/// the CPU scaler, then the default decoder. Seeks stay unchanged. Default
 /// on macOS; `COMPRESSO_NV12_SPIKE=0` or `=1` disables it.
 fn nv12_hw_vt_enabled() -> bool {
     #[cfg(target_os = "macos")]
@@ -297,8 +298,10 @@ struct SharedPlayer {
     latest_frame: Mutex<Option<VideoFrame>>,
     /// NV12 path (macOS default): stream NV12 + CVPixelBuffer surfaces instead of BGRA.
     nv12: bool,
-    /// Force VideoToolbox hardware decode for the stream.
-    hw_vt: bool,
+    // Cache unsupported paths per source. One incompatible file must not
+    // disable acceleration for the next video.
+    hw_vt: AtomicBool,
+    hw_scale_failed: AtomicBool,
     #[cfg(target_os = "macos")]
     latest_nv12: Mutex<Option<Nv12Frame>>,
     /// FIFO pool of evicted CVPixelBuffers (size-keyed, capped at 6):
@@ -488,7 +491,8 @@ impl VideoPlayerEngine {
                 frame_ready: tokio::sync::Notify::new(),
                 latest_frame: Mutex::new(None),
                 nv12: nv12_spike_enabled(),
-                hw_vt: nv12_hw_vt_enabled(),
+                hw_vt: AtomicBool::new(nv12_hw_vt_enabled()),
+                hw_scale_failed: AtomicBool::new(false),
                 #[cfg(target_os = "macos")]
                 latest_nv12: Mutex::new(None),
                 #[cfg(target_os = "macos")]
@@ -540,7 +544,8 @@ impl VideoPlayerEngine {
                 frame_ready: tokio::sync::Notify::new(),
                 latest_frame: Mutex::new(None),
                 nv12: false,
-                hw_vt: false,
+                hw_vt: AtomicBool::new(false),
+                hw_scale_failed: AtomicBool::new(false),
                 #[cfg(target_os = "macos")]
                 latest_nv12: Mutex::new(None),
                 #[cfg(target_os = "macos")]
@@ -830,6 +835,50 @@ impl Drop for SharedPlayer {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PreviewBackend {
+    Default,
+    VideoToolbox,
+    VideoToolboxScale,
+    D3D11Scale,
+    #[cfg(target_os = "linux")]
+    Vaapi(linux::Device),
+}
+
+impl SharedPlayer {
+    fn preview_backend(&self, _ffmpeg: &Path, width: u32, height: u32, transformed: bool) -> PreviewBackend {
+        let (src_w, src_h) = self.source_size;
+        let downscale = !transformed
+            && src_w.max(src_h) > width.max(height)
+            && !self.hw_scale_failed.load(Ordering::Relaxed);
+        #[cfg(target_os = "linux")]
+        if downscale {
+            return linux::backend(_ffmpeg);
+        }
+        if cfg!(windows) && downscale {
+            PreviewBackend::D3D11Scale
+        } else if !self.hw_vt.load(Ordering::Relaxed) {
+            PreviewBackend::Default
+        } else if self.nv12 && downscale {
+            PreviewBackend::VideoToolboxScale
+        } else {
+            PreviewBackend::VideoToolbox
+        }
+    }
+
+    fn disable_backend(&self, backend: PreviewBackend) {
+        match backend {
+            PreviewBackend::VideoToolboxScale | PreviewBackend::D3D11Scale => {
+                self.hw_scale_failed.store(true, Ordering::Relaxed);
+            }
+            #[cfg(target_os = "linux")]
+            PreviewBackend::Vaapi(_) => self.hw_scale_failed.store(true, Ordering::Relaxed),
+            PreviewBackend::VideoToolbox => self.hw_vt.store(false, Ordering::Relaxed),
+            PreviewBackend::Default => {}
+        }
+    }
+}
+
 fn spawn_video_ffmpeg(
     ffmpeg: &Path,
     path: &Path,
@@ -840,20 +889,34 @@ fn spawn_video_ffmpeg(
     vf_prefix: Option<&str>,
     single_frame: bool,
     nv12: bool,
-    hw_vt: bool,
+    backend: PreviewBackend,
 ) -> std::io::Result<Child> {
     let mut cmd = super::tools::command_for_path(ffmpeg);
     cmd.args(["-hide_banner", "-loglevel", "error", "-hwaccel"]);
-    // Linux previews read CPU frames. Probing GPU drivers with "auto" can
-    // terminate bundled FFmpeg before frame zero on systems without libdrm.
-    // Use the same decoder for playback and single-frame scrubbing.
-    cmd.arg(if cfg!(target_os = "linux") {
-        "none"
-    } else if hw_vt {
-        "videotoolbox"
-    } else {
-        "auto"
-    });
+    match backend {
+        // Avoid auto on Linux. Unavailable driver libraries can abort FFmpeg.
+        PreviewBackend::Default => {
+            cmd.arg(if cfg!(target_os = "linux") { "none" } else { "auto" });
+        }
+        PreviewBackend::VideoToolbox => {
+            cmd.arg("videotoolbox");
+        }
+        PreviewBackend::VideoToolboxScale => {
+            cmd.args(["videotoolbox", "-hwaccel_output_format", "videotoolbox_vld"]);
+        }
+        PreviewBackend::D3D11Scale => {
+            cmd.args(["d3d11va", "-hwaccel_output_format", "d3d11"]);
+        }
+        #[cfg(target_os = "linux")]
+        PreviewBackend::Vaapi(device) => {
+            device.configure(&mut cmd);
+            // Stop on the first decode error instead of scanning an unsupported file.
+            cmd.args([
+                "vaapi", "-hwaccel_device", &device.path(),
+                "-hwaccel_output_format", "vaapi", "-xerror",
+            ]);
+        }
+    }
     cmd.args([
         "-threads",
         "2",
@@ -863,7 +926,15 @@ fn spawn_video_ffmpeg(
     ]);
     cmd.arg(path);
     cmd.args(["-map", "0:V:0", "-an", "-sn", "-dn"]);
-    let scale_part = format!("scale={w}:{h}:flags=fast_bilinear");
+    let scale_part = match backend {
+        PreviewBackend::VideoToolboxScale => format!("scale_vt=w={w}:h={h},hwdownload,format=nv12"),
+        PreviewBackend::D3D11Scale => {
+            format!("scale_d3d11=width={w}:height={h}:format=nv12,hwdownload,format=nv12,format=bgra")
+        }
+        #[cfg(target_os = "linux")]
+        PreviewBackend::Vaapi(_) => linux::scale(w, h),
+        _ => format!("scale={w}:{h}:flags=fast_bilinear"),
+    };
     // fps-drop BEFORE scaling: on >30fps sources this halves the number
     // of frames the CPU scaler touches (no-op at <=30fps).
     let vf = match (vf_prefix.filter(|s| !s.is_empty()), single_frame) {
@@ -886,7 +957,7 @@ fn spawn_video_ffmpeg(
     ]);
     cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+        .stderr(if single_frame { Stdio::null() } else { Stdio::piped() });
     cmd.spawn()
 }
 
@@ -933,7 +1004,7 @@ fn run_seek_worker(shared: Arc<SharedPlayer>, ffmpeg: PathBuf) {
             // (measured 986ms mid-file vs ~38ms SW at t=0); one frame in
             // software is cheap, and playback (the long-running stream)
             // keeps the VT savings.
-            false,
+            PreviewBackend::Default,
         ) {
             Ok(c) => c,
             Err(err) => {
@@ -950,10 +1021,8 @@ fn run_seek_worker(shared: Arc<SharedPlayer>, ffmpeg: PathBuf) {
         let mut reader = BufReader::with_capacity(256 * 1024, stdout);
         let frame_bytes = frame_buffer_bytes(w, h, shared.nv12);
         let mut buf = vec![0u8; frame_bytes];
-        let mut ok = reader.read_exact(&mut buf).is_ok();
+        let ok = reader.read_exact(&mut buf).is_ok();
         let _ = child.wait();
-
-
 
         if !shared.is_playing.load(Ordering::SeqCst) && ok {
             if shared.nv12 {
@@ -975,6 +1044,12 @@ fn skip_late_frame(lateness: Duration, interval: Duration, consecutive_skips: u8
     lateness >= interval && consecutive_skips < 2
 }
 
+enum StreamEnd {
+    Done,
+    Retry,
+    ResumeAtClock,
+}
+
 fn run_video_stream(shared: Arc<SharedPlayer>, ffmpeg: PathBuf, gen: u64, mut start_secs: f64) {
     // Only the first decoder starts the clock. On reveal, seek the video pipe
     // to the still-running audio clock without restarting the audio process.
@@ -983,8 +1058,10 @@ fn run_video_stream(shared: Arc<SharedPlayer>, ffmpeg: PathBuf, gen: u64, mut st
         if shared.generation.load(Ordering::SeqCst) != gen {
             return;
         }
-        if !stream_until_hidden(&shared, &ffmpeg, gen, start_secs, resumed_at) {
-            return;
+        match stream_until_hidden(&shared, &ffmpeg, gen, start_secs, resumed_at) {
+            StreamEnd::Done => return,
+            StreamEnd::Retry => continue,
+            StreamEnd::ResumeAtClock => {}
         }
         while !shared.visible.load(Ordering::Acquire) {
             if shared.generation.load(Ordering::SeqCst) != gen {
@@ -1006,8 +1083,13 @@ fn stream_until_hidden(
     gen: u64,
     start_secs: f64,
     resumed_at: Option<Instant>,
-) -> bool {
+) -> StreamEnd {
     let (w, h, vf_prefix) = shared.active_dims_and_vf();
+    let backend = shared.preview_backend(ffmpeg, w, h, vf_prefix.is_some());
+    if shared.generation.load(Ordering::SeqCst) != gen {
+        return StreamEnd::Done;
+    }
+    log::info!("[video-player] Playback backend {backend:?} gen={gen} size={w}x{h}");
     let mut child = match spawn_video_ffmpeg(
         ffmpeg,
         &shared.path,
@@ -1018,30 +1100,41 @@ fn stream_until_hidden(
         vf_prefix.as_deref(),
         false,
         shared.nv12,
-        shared.hw_vt,
+        backend,
     ) {
         Ok(c) => c,
         Err(err) => {
             log::error!("[video-player] Failed to spawn video stream ffmpeg: {err}");
             shared.is_playing.store(false, Ordering::SeqCst);
-            return false;
+            return StreamEnd::Done;
         }
     };
-    // VT fallback state: dropped to false after a software respawn.
-    let mut hw_vt = shared.hw_vt;
-
     let Some(stdout) = child.stdout.take() else {
         let _ = child.kill();
         let _ = child.wait();
-        return false;
+        return StreamEnd::Done;
     };
-    let mut stderr = child.stderr.take();
+    // A failed hardware decoder can flood stderr before producing frame zero.
+    // Drain concurrently so neither EOF nor the software retry waits on a full pipe.
+    if let Some(mut stderr) = child.stderr.take() {
+        let _ = std::thread::Builder::new()
+            .name("compresso-preview-errors".into())
+            .spawn(move || {
+                let mut details = Vec::new();
+                let _ = stderr.by_ref().take(4096).read_to_end(&mut details);
+                let _ = std::io::copy(&mut stderr, &mut std::io::sink());
+                if !details.is_empty() {
+                    log::warn!("[video-player] {backend:?}: {}", String::from_utf8_lossy(&details).trim());
+                }
+            });
+    }
 
-    if let Ok(mut ch) = shared.children.lock() {
+    {
+        let mut ch = shared.children.lock().unwrap_or_else(|e| e.into_inner());
         if shared.generation.load(Ordering::SeqCst) != gen {
             let _ = child.kill();
             let _ = child.wait();
-            return false;
+            return StreamEnd::Done;
         }
         ch.video = Some(child);
     }
@@ -1066,14 +1159,14 @@ fn stream_until_hidden(
             if hidden_since.get_or_insert_with(Instant::now).elapsed() >= Duration::from_millis(200) {
                 if let Ok(mut ch) = shared.children.lock() {
                     if shared.generation.load(Ordering::SeqCst) != gen {
-                        return false;
+                        return StreamEnd::Done;
                     }
                     if let Some(mut child) = ch.video.take() {
                         let _ = child.kill();
                         let _ = child.wait();
                     }
                 }
-                return true;
+                return StreamEnd::ResumeAtClock;
             }
         } else {
             hidden_since = None;
@@ -1104,7 +1197,7 @@ fn stream_until_hidden(
                     std::thread::sleep(remaining.min(Duration::from_millis(80)));
                 }
                 if shared.generation.load(Ordering::SeqCst) != gen {
-                    return false;
+                    return StreamEnd::Done;
                 }
                 if frame_index > 0 && (hidden_since.is_some()
                     || skip_late_frame(started.elapsed().saturating_sub(target_elapsed), frame_interval, skipped))
@@ -1131,112 +1224,39 @@ fn stream_until_hidden(
                 frame_index += 1;
             }
             Err(_) => {
-                // VT fallback: VideoToolbox yielded no frames (codec
-                // unsupported on this machine) — respawn once with software
-                // decode and retry frame 0 instead of ending playback.
-                if hw_vt
-                    && frame_index == 0
-                    && shared.generation.load(Ordering::SeqCst) == gen
-                {
-                    log::warn!(
-                        "[video-player] VideoToolbox produced no frames; respawning software decode"
-                    );
-                    if let Some(mut err_pipe) = stderr.take() {
-                        let mut msg = String::new();
-                        let _ = err_pipe.read_to_string(&mut msg);
-                        if !msg.trim().is_empty() {
-                            log::warn!("[video-player] ffmpeg (vt) stderr: {}", msg.trim());
-                        }
+                // Reap just this generation's video process. Audio can
+                // continue past video EOF or through a scaler fallback.
+                let mut child = {
+                    let mut ch = shared.children.lock().unwrap_or_else(|e| e.into_inner());
+                    if shared.generation.load(Ordering::SeqCst) != gen {
+                        return StreamEnd::Done;
                     }
-                    if let Ok(mut ch) = shared.children.lock() {
-                        if shared.generation.load(Ordering::SeqCst) != gen {
-                            return false;
-                        }
-                        if let Some(mut c) = ch.video.take() {
-                            let _ = c.kill();
-                            let _ = c.wait();
-                        }
-                    }
-                    hw_vt = false;
-                    let respawned = spawn_video_ffmpeg(
-                        ffmpeg,
-                        &shared.path,
-                        start_secs,
-                        w,
-                        h,
-                        shared.preview_fps,
-                        vf_prefix.as_deref(),
-                        false,
-                        shared.nv12,
-                        hw_vt,
-                    );
-                    match respawned {
-                        Ok(mut c2) => {
-                            let stdout2 = c2.stdout.take();
-                            stderr = c2.stderr.take();
-                            let gen_ok =
-                                shared.generation.load(Ordering::SeqCst) == gen;
-                            if gen_ok {
-                                if let Ok(mut ch) = shared.children.lock() {
-                                    if shared.generation.load(Ordering::SeqCst) != gen {
-                                        let _ = c2.kill();
-                                        let _ = c2.wait();
-                                        return false;
-                                    }
-                                    ch.video = Some(c2);
-                                } else {
-                                    let _ = c2.kill();
-                                    let _ = c2.wait();
-                                }
-                            } else {
-                                let _ = c2.kill();
-                                let _ = c2.wait();
-                            }
-                            if gen_ok {
-                                if let Some(s2) = stdout2 {
-                                    reader = BufReader::with_capacity(256 * 1024, s2);
-                                    continue;
-                                }
-                            }
-                        }
-                        Err(err) => {
-                            log::error!("[video-player] Software respawn failed: {err}");
-                        }
-                    }
-                    break;
+                    let Some(child) = ch.video.take() else {
+                        return StreamEnd::Done;
+                    };
+                    child
+                };
+                let success = child.wait().is_ok_and(|status| status.success());
+                if shared.generation.load(Ordering::SeqCst) != gen {
+                    return StreamEnd::Done;
                 }
-                if shared.generation.load(Ordering::SeqCst) == gen {
-                    if let Some(mut err_pipe) = stderr.take() {
-                        let mut msg = String::new();
-                        let _ = err_pipe.read_to_string(&mut msg);
-                        if !msg.trim().is_empty() {
-                            log::warn!("[video-player] ffmpeg stderr: {}", msg.trim());
-                        }
-                    }
-                    log::info!(
-                        "[video-player] Reached EOF gen={gen} after {frame_index} frame(s)"
-                    );
-                    // Keep the wall clock (and is_playing) running to
-                    // duration_secs: the format duration can exceed the
-                    // video stream (audio tail), and native players keep
-                    // showing the last frame until the very end. Reap only
-                    // the video child — NEVER kill `ch.audio` here, or the
-                    // final 1-2s of audio gets cut off!
-                    if let Ok(mut ch) = shared.children.lock() {
-                        if shared.generation.load(Ordering::SeqCst) != gen {
-                            return false;
-                        }
-                        if let Some(mut c) = ch.video.take() {
-                            let _ = c.kill();
-                            let _ = c.wait();
-                        }
-                    }
+                if backend != PreviewBackend::Default && (!success || frame_index == 0) {
+                    // The actual graph is the capability probe, including
+                    // decoder, pixel format, hardware filter and download.
+                    shared.disable_backend(backend);
+                    log::warn!("[video-player] {backend:?} failed, retrying with fallback");
+                    return if stream_start.is_some() {
+                        StreamEnd::ResumeAtClock
+                    } else {
+                        StreamEnd::Retry
+                    };
                 }
+                log::info!("[video-player] Reached EOF gen={gen} after {frame_index} frame(s)");
                 break;
             }
         }
     }
-    false
+    StreamEnd::Done
 }
 
 fn run_audio_stream(shared: Arc<SharedPlayer>, ffmpeg: PathBuf, gen: u64, start_secs: f64) {
@@ -1367,19 +1387,27 @@ fn run_audio_stream(shared: Arc<SharedPlayer>, ffmpeg: PathBuf, gen: u64, start_
     // A/V sync gate: hold audio until the first video frame of this
     // generation is stored (the video clock starts at that moment), so
     // audio cannot lead video by the first-frame decode latency. Bounded
-    // so a broken/empty video stream still starts audio after 4s; the
-    // generation check aborts promptly on pause/seek.
+    // so a broken/empty stream still releases audio. Slow Linux decoders
+    // can take more than four seconds to deliver frame zero under emulation.
     if !shared.audio_only {
         let gate_start = Instant::now();
         while shared.generation.load(Ordering::SeqCst) == gen
             && !shared.video_ready.load(Ordering::SeqCst)
-            && gate_start.elapsed() < Duration::from_secs(4)
         {
+            let elapsed = gate_start.elapsed();
+            if elapsed >= Duration::from_secs(4)
+                && (!cfg!(target_os = "linux")
+                    || elapsed >= Duration::from_secs(15)
+                    || shared.children.lock().is_ok_and(|ch| ch.video.is_none()))
+            {
+                break;
+            }
             std::thread::sleep(Duration::from_millis(5));
         }
-        if !shared.video_ready.load(Ordering::SeqCst)
-            && shared.generation.load(Ordering::SeqCst) == gen
-        {
+        if shared.generation.load(Ordering::SeqCst) != gen {
+            return;
+        }
+        if !shared.video_ready.load(Ordering::SeqCst) {
             log::warn!("[video-player] Audio start gate timed out waiting for first video frame");
         }
     }
@@ -1483,6 +1511,53 @@ mod tests {
         assert!(skip_late_frame(frame, frame, 0));
         assert!(skip_late_frame(frame * 3, frame, 1));
         assert!(!skip_late_frame(frame * 3, frame, 2));
+    }
+
+    #[test]
+    fn unsupported_hardware_scaling_falls_back_and_is_cached_for_this_source() {
+        if cfg!(target_os = "macos") && (!nv12_hw_vt_enabled() || !nv12_spike_enabled()) {
+            return;
+        }
+        let Ok(ffmpeg) = resolve_bundled_ffmpeg() else {
+            return;
+        };
+        // FFV1 decodes to software frames, which hardware scalers cannot consume.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("software.mkv");
+        let status = super::super::tools::command_for_path(&ffmpeg)
+            .args(["-v", "error", "-f", "lavfi", "-i", "color=s=640x360:d=2:r=24", "-c:v", "ffv1"])
+            .arg(&path)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let engine = VideoPlayerEngine::new(path, 640, 360, 2.0, 24.0, false, 320);
+        let state = &engine.shared;
+        #[cfg(target_os = "linux")]
+        let (normal, accelerated) = (PreviewBackend::Default, linux::backend(&ffmpeg));
+        #[cfg(not(target_os = "linux"))]
+        let (normal, accelerated) = if cfg!(windows) {
+            (PreviewBackend::Default, PreviewBackend::D3D11Scale)
+        } else {
+            (PreviewBackend::VideoToolbox, PreviewBackend::VideoToolboxScale)
+        };
+        assert_eq!(state.preview_backend(&ffmpeg, 640, 360, false), normal);
+        assert_eq!(state.preview_backend(&ffmpeg, 320, 180, true), normal);
+        assert_eq!(state.preview_backend(&ffmpeg, 320, 180, false), accelerated);
+        engine.play_from(0.0);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !state.video_ready.load(Ordering::SeqCst) && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        engine.pause();
+        #[cfg(target_os = "macos")]
+        {
+            let frame = engine.latest_nv12_frame().expect("fallback produced no frame");
+            assert_eq!((frame.w, frame.h), (320, 180));
+        }
+        #[cfg(not(target_os = "macos"))]
+        assert!(engine.latest_frame().is_some(), "fallback produced no frame");
+        assert_eq!(state.hw_scale_failed.load(Ordering::Relaxed), accelerated != normal);
+        assert_eq!(state.preview_backend(&ffmpeg, 320, 180, false), normal);
     }
 
     #[test]
