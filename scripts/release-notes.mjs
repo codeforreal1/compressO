@@ -3,6 +3,8 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
+import { updaterFiles } from './verify-updater/assets.mjs'
+
 const read = (file) => readFileSync(file, 'utf8')
 const { version } = JSON.parse(read('package.json'))
 const archVersion = version.replaceAll('-', '_')
@@ -58,18 +60,11 @@ if (!releasePath) {
   for (const name of downloads) check(name)
   check(`${prefix}_dependency-sources.tar.gz`)
   check('latest.json')
-  for (const { url, signature } of Object.values(manifest.platforms)) {
-    const name = new URL(url).pathname.split('/').pop()
-    assert.equal(
-      url,
-      `https://github.com/${process.env.GITHUB_REPOSITORY}/releases/download/${version}/${name}`,
-    )
+  for (const { name, sidecar } of updaterFiles(
+    manifest,
+    process.env.GITHUB_REPOSITORY,
+  )) {
     check(name)
-    check(
-      name.endsWith('.rpm') || name.endsWith('.pkg.tar.zst')
-        ? `${name}.updater.sig`
-        : `${name}.sig`,
-    )
-    assert.ok(signature?.trim(), `Empty signature for ${name}`)
+    check(sidecar)
   }
 }

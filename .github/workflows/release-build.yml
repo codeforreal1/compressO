@@ -379,7 +379,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$DRAFT_TAG" latest.json --clobber
 
-      - name: Verify uploaded files and finalize the unpublished draft
+      - uses: dtolnay/rust-toolchain@1.95.0
+
+      - name: Test updater manifest mappings
+        run: node --test tests/test-updater-assets.mjs
+
+      - name: Build the desktop updater signature verifier
+        run: cargo build --locked --release --manifest-path scripts/verify-updater/Cargo.toml
+
+      - name: Verify staged downloads against the desktop updater key
         env:
           GH_TOKEN: ${{ github.token }}
           DRAFT_ID: ${{ needs.draft.outputs.id }}
@@ -387,6 +395,14 @@ jobs:
           releases="repos/$GITHUB_REPOSITORY/releases"
           gh api "$releases/$DRAFT_ID" > "$RUNNER_TEMP/staged.json"
           node scripts/release-notes.mjs "$RUNNER_TEMP/staged.json" latest.json
+          node scripts/verify-updater/check.mjs "$RUNNER_TEMP/staged.json" latest.json
+
+      - name: Finalize the verified unpublished draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRAFT_ID: ${{ needs.draft.outputs.id }}
+        run: |
+          releases="repos/$GITHUB_REPOSITORY/releases"
           # Recheck after the builds. A published version must never be replaced.
           existing=$(gh api "$releases?per_page=100" --jq "[.[] | select(.tag_name == \"$VERSION\")]")
           jq -e 'all(.draft == true)' <<< "$existing" > /dev/null

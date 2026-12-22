@@ -1,0 +1,9 @@
+[package]
+name = "verify-updater"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+base64 = "0.22"
+minisign-verify = "0.2"
