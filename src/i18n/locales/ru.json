@@ -1,5 +1,12 @@
 {
   "nativeUi": {
+    "compressionProgress": {
+      "title": "Ход сжатия",
+      "single": "Один файл",
+      "batch": "Пакет",
+      "solid": "Непрозрачный фон",
+      "blur": "Размытие фона"
+    },
     "audioCodec": "Аудиокодек",
     "cacheEmpty": "Кэш уже пуст",
     "cacheFreed": "Кэш очищен (освобождено {{size}})",

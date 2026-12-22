@@ -1350,6 +1350,8 @@ dependencies = [
  "flate2",
  "futures-channel",
  "futures-util",
+ "gpui-fast-apple",
+ "gpui-fast-d3d11",
  "gpui-kit",
  "hayro",
  "image 0.25.10",
@@ -3151,8 +3153,6 @@ dependencies = [
 [[package]]
 name = "gpui-fast-apple"
 version = "0.1.22"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6d73a409cf2372fe37eab323b81541ba73ac6524ed72ce44337b91e2ee7c7e4f"
 dependencies = [
  "anyhow",
  "async-task",
@@ -3190,8 +3190,6 @@ dependencies = [
 [[package]]
 name = "gpui-fast-d3d11"
 version = "0.1.22"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b9a3ddb41a49eae2cb49e31febcbd1cbfd8d587e58e1afcc7d2a09530ed6a426"
 dependencies = [
  "anyhow",
  "etagere",

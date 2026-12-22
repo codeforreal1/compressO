@@ -193,7 +193,16 @@ impl ThemeTokens {
         if self.dark {
             rgb(ZINC_400.0, ZINC_400.1, ZINC_400.2)
         } else {
-            rgb(ZINC_500.0, ZINC_500.1, ZINC_500.2)
+            rgb(ZINC_600.0, ZINC_600.1, ZINC_600.2)
+        }
+    }
+
+    /// Shared line color for dividers and outlines that meet them.
+    pub fn divider(&self) -> Hsla {
+        if self.dark {
+            rgba(63, 63, 70, 0.50)
+        } else {
+            rgba(161, 161, 170, 0.30)
         }
     }
 

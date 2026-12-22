@@ -10,7 +10,7 @@ impl SettingsDialog {
     ) -> AnyElement {
         let fg = tokens.foreground();
         let muted = tokens.muted_foreground();
-        let border = tokens.border();
+        let border = tokens.divider();
         let success_fg = tokens.success_flat_text();
         let s_clr = self.state.clone();
 
@@ -96,6 +96,7 @@ impl SettingsDialog {
         };
 
         let stats_strip = div()
+            .flex_shrink_0()
             .w_full()
             .rounded(px(10.0))
             .border_1()
@@ -144,7 +145,7 @@ impl SettingsDialog {
                 false,
             ));
 
-        let mut table = div().w_full().flex().flex_col();
+        let mut table = div().w_full().flex_1().min_h(px(56.)).flex().flex_col();
         if filtered.is_empty() {
             table = table.child(
                 div()
@@ -165,7 +166,6 @@ impl SettingsDialog {
             let row_count = filtered.len();
             let items = filtered.clone();
             let on_reopen_cb = self.on_reopen_history.clone();
-            let list_h = (row_count as f32 * 56.0).min(400.0).max(56.0);
             table = table.child(
                 gpui_kit::uniform_list("set-history-virtual", row_count, move |range, _w, _cx| {
                     let mut out: Vec<AnyElement> = Vec::with_capacity(range.len());
@@ -228,7 +228,8 @@ impl SettingsDialog {
                         let missing = replaced || !PathBuf::from(&original_path).is_file();
                         let eid = entry.id.clone();
 
-                        let mut row_wrap = div().w_full().flex().flex_col();
+                        // uniform_list measures one row, including the separator slot.
+                        let mut row_wrap = div().w_full().h(px(56.)).flex().flex_col();
                         if i > 0 {
                             row_wrap = row_wrap.child(Divider::horizontal());
                         }
@@ -423,12 +424,12 @@ impl SettingsDialog {
                     out
                 })
                 .w_full()
-                .h(px(list_h)),
+                .h_full(),
             );
         }
 
         div()
-            .w_full()
+            .size_full()
             .flex()
             .flex_col()
             .gap(px(14.0))
@@ -439,6 +440,7 @@ impl SettingsDialog {
                     .flex_row()
                     .items_center()
                     .gap(px(10.0))
+                    .flex_shrink_0()
                     .child(
                         div()
                             .flex_1()

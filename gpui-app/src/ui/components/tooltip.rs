@@ -11,7 +11,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui_kit::{
-    anchored, canvas, div, point, px, AnimationExt, AnyElement, Bounds, BoxShadow,
+    canvas, div, point, px, AnimationExt, AnyElement, Bounds, BoxShadow,
     ElementId, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, SharedString,
     StatefulInteractiveElement, Styled, Window,
 };
@@ -33,13 +33,14 @@ pub enum TooltipPlacement {
 
 #[derive(Clone)]
 struct TooltipState {
-    hovered: bool,
+    hovered: super::overlay::PopupState,
     gen: usize,
     anchor_bounds: Rc<Cell<Bounds<Pixels>>>,
 }
 
 #[derive(IntoElement)]
 pub struct Tooltip {
+    blur: Option<bool>,
     id: ElementId,
     content: SharedString,
     child: AnyElement,
@@ -56,6 +57,7 @@ impl Tooltip {
         child: impl IntoElement,
     ) -> Self {
         Self {
+            blur: None,
             id: id.into(),
             content: content.into(),
             child: child.into_any_element(),
@@ -64,6 +66,12 @@ impl Tooltip {
             force_open: false,
             dark_override: None,
         }
+    }
+
+    /// Override the host's default overlay finish.
+    pub fn blur(mut self, enabled: bool) -> Self {
+        self.blur = Some(enabled);
+        self
     }
 
     pub fn dark(mut self, dark: bool) -> Self {
@@ -95,17 +103,23 @@ impl RenderOnce for Tooltip {
             tokens.dark = dark;
         }
         let state_id = ElementId::NamedChild(Arc::new(self.id.clone()), "tip-state".into());
-        let state = window.use_keyed_state(state_id, cx, |_w, _cx| TooltipState {
-            hovered: false,
+        let state = window.use_keyed_state(state_id, cx, |window, cx| TooltipState {
+            hovered: {
+                let tip = super::overlay::PopupState::default();
+                if self.force_open && !self.disabled {
+                    tip.open(window, cx, true);
+                }
+                tip
+            },
             gen: 0,
             anchor_bounds: Rc::new(Cell::new(Bounds::default())),
         });
 
         let (is_hovered, gen, bounds_cell) = {
             let st = state.read(cx);
-            (st.hovered, st.gen, st.anchor_bounds.clone())
+            (st.hovered.is_open(), st.gen, st.anchor_bounds.clone())
         };
-        let show = !self.disabled && (self.force_open || is_hovered);
+        let show = !self.disabled && is_hovered;
 
         let st_hover = state.clone();
         let bc = bounds_cell.clone();
@@ -124,12 +138,14 @@ impl RenderOnce for Tooltip {
                 .absolute()
                 .inset_0(),
             )
-            .on_hover(move |hovered, _w, cx| {
+            .on_hover(move |hovered, window, cx| {
                 st_hover.update(cx, |s, cx| {
-                    if s.hovered != *hovered {
-                        s.hovered = *hovered;
-                        if *hovered {
+                    if s.hovered.is_open() != *hovered {
+                        if *hovered && !self.disabled {
+                            s.hovered.open(window, cx, true);
                             s.gen = s.gen.wrapping_add(1);
+                        } else {
+                            s.hovered.close();
                         }
                         cx.notify();
                     }
@@ -209,12 +225,12 @@ impl RenderOnce for Tooltip {
                 Arc::new(self.id.clone()),
                 format!("tip-pop-{gen}").into(),
             );
-            let pill = div()
+            let radius = super::BackdropBlur::overlay_radius(cx, self.blur);
+            let pill = super::BackdropBlur::background(div(), bg, radius, 7.)
                 .max_w(px(256.0))
                 .px(px(10.0))
                 .py(px(5.0))
                 .rounded(px(8.0))
-                .bg(bg)
                 .border_1()
                 .border_color(border)
                 .shadow(shadow)
@@ -228,16 +244,10 @@ impl RenderOnce for Tooltip {
                     move |el, delta| el.opacity(delta).mt(px(slide_y * (1.0 - delta))),
                 );
 
-            root = root.child(
-                super::overlay(
-                    cx,
-                    anchored()
-                        .position(pos)
-                        .snap_to_window_with_margin(px(8.0))
-                        .child(pill),
-                )
-                .with_priority(60),
-            );
+            root = root.child(super::overlay(
+                state.read(cx).hovered.clone(),
+                pos, gpui_kit::Anchor::TopLeft, radius, 60, pill,
+            ));
         }
 
         root
@@ -253,6 +263,7 @@ pub enum InfoTooltipVariant {
 
 #[derive(IntoElement)]
 pub struct InfoTooltip {
+    blur: Option<bool>,
     id: ElementId,
     content: Option<SharedString>,
     variant: InfoTooltipVariant,
@@ -261,10 +272,17 @@ pub struct InfoTooltip {
 impl InfoTooltip {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
+            blur: None,
             id: id.into(),
             content: None,
             variant: InfoTooltipVariant::Info,
         }
+    }
+
+    /// Override the host's default overlay finish.
+    pub fn blur(mut self, enabled: bool) -> Self {
+        self.blur = Some(enabled);
+        self
     }
 
     pub fn content(mut self, content: impl Into<SharedString>) -> Self {
@@ -295,11 +313,15 @@ impl RenderOnce for InfoTooltip {
             .justify_center();
 
         if let Some(content) = self.content {
-            slot.child(Tooltip::new(
+            let tip = Tooltip::new(
                 self.id,
                 content,
                 CompressoIcon::new(icon_name).size(18.0).color(icon_color),
-            ))
+            );
+            slot.child(match self.blur {
+                Some(enabled) => tip.blur(enabled),
+                None => tip,
+            })
         } else {
             slot.opacity(0.0)
         }

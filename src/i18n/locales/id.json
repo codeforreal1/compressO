@@ -1,5 +1,12 @@
 {
   "nativeUi": {
+    "compressionProgress": {
+      "title": "Progres kompresi",
+      "single": "Tunggal",
+      "batch": "Batch",
+      "solid": "Solid",
+      "blur": "Latar belakang buram"
+    },
     "audioCodec": "Kodek audio",
     "cacheEmpty": "Cache sudah kosong",
     "cacheFreed": "Cache dibersihkan ({{size}} dikosongkan)",

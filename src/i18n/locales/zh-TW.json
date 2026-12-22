@@ -1,5 +1,12 @@
 {
   "nativeUi": {
+    "compressionProgress": {
+      "title": "壓縮進度",
+      "single": "單一",
+      "batch": "批次",
+      "solid": "純色",
+      "blur": "背景模糊"
+    },
     "audioCodec": "音訊編碼器",
     "cacheEmpty": "快取已是空的",
     "cacheFreed": "已清除快取（釋放 {{size}}）",

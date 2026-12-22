@@ -8,7 +8,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui_kit::{
-    anchored, canvas, div, point, px, AnimationExt, AnyElement, Bounds, BoxShadow,
+    canvas, div, point, px, AnimationExt, AnyElement, Bounds, BoxShadow,
     DispatchPhase, ElementId, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
     ParentElement, Pixels, RenderOnce, Styled, Window,
 };
@@ -20,7 +20,7 @@ use crate::ui::tokens::{rgb, rgba, ThemeTokens, WHITE1, ZINC_900};
 
 #[derive(Clone)]
 struct PopoverState {
-    open: bool,
+    open: super::overlay::PopupState,
     gen: usize,
     trigger_bounds: Rc<Cell<Bounds<Pixels>>>,
     panel_bounds: Rc<Cell<Bounds<Pixels>>>,
@@ -28,11 +28,14 @@ struct PopoverState {
 
 #[derive(IntoElement)]
 pub struct Popover {
+    blur: Option<bool>,
     id: ElementId,
     trigger: AnyElement,
     content: AnyElement,
     width: f32,
     above: bool,
+    #[cfg(feature = "gallery")]
+    initially_open: bool,
 }
 
 impl Popover {
@@ -42,12 +45,27 @@ impl Popover {
         content: impl IntoElement,
     ) -> Self {
         Self {
+            blur: None,
             id: id.into(),
             trigger: trigger.into_any_element(),
             content: content.into_any_element(),
             width: 240.0,
             above: false,
+            #[cfg(feature = "gallery")]
+            initially_open: false,
         }
+    }
+
+    /// Override the host's default overlay finish.
+    pub fn blur(mut self, enabled: bool) -> Self {
+        self.blur = Some(enabled);
+        self
+    }
+
+    #[cfg(feature = "gallery")]
+    pub fn initially_open(mut self, open: bool) -> Self {
+        self.initially_open = open;
+        self
     }
 
     pub fn above(mut self) -> Self {
@@ -65,17 +83,24 @@ impl RenderOnce for Popover {
     fn render(self, window: &mut Window, cx: &mut gpui_kit::App) -> impl IntoElement {
         let tokens = ThemeTokens::from_cx(cx);
         let state_id = ElementId::NamedChild(Arc::new(self.id.clone()), "pop-state".into());
-        let state = window.use_keyed_state(state_id, cx, |_w, _cx| PopoverState {
-            open: false,
-            gen: 0,
-            trigger_bounds: Rc::new(Cell::new(Bounds::default())),
-            panel_bounds: Rc::new(Cell::new(Bounds::default())),
+        let state = window.use_keyed_state(state_id, cx, |_window, _cx| {
+            let open = super::overlay::PopupState::default();
+            #[cfg(feature = "gallery")]
+            if self.initially_open {
+                open.open(_window, _cx, false);
+            }
+            PopoverState {
+                open,
+                gen: 0,
+                trigger_bounds: Rc::new(Cell::new(Bounds::default())),
+                panel_bounds: Rc::new(Cell::new(Bounds::default())),
+            }
         });
 
         let (is_open, gen, tb_cell, pb_cell) = {
             let st = state.read(cx);
             (
-                st.open,
+                st.open.is_open(),
                 st.gen,
                 st.trigger_bounds.clone(),
                 st.panel_bounds.clone(),
@@ -92,10 +117,10 @@ impl RenderOnce for Popover {
             .id(self.id.clone())
             .relative()
             .flex()
-            .on_mouse_down(MouseButton::Left, move |_ev, _w, cx| {
+            .on_mouse_down(MouseButton::Left, move |_ev, window, cx| {
                 st_toggle.update(cx, |s, cx| {
-                    s.open = !s.open;
-                    if s.open {
+                    s.open.toggle(window, cx);
+                    if s.open.is_open() {
                         s.gen = s.gen.wrapping_add(1);
                     }
                     cx.notify();
@@ -120,10 +145,10 @@ impl RenderOnce for Popover {
                             }
                             if !tb.get().contains(&ev.position)
                                 && !pb.get().contains(&ev.position)
-                                && st.read(cx).open
+                                && st.read(cx).open.is_open()
                             {
                                 st.update(cx, |s, cx| {
-                                    s.open = false;
+                                    s.open.close();
                                     cx.notify();
                                 });
                             }
@@ -164,7 +189,8 @@ impl RenderOnce for Popover {
             let pb_for_canvas = pb_cell.clone();
             let anim_id =
                 ElementId::NamedChild(Arc::new(self.id.clone()), format!("pop-open-{gen}").into());
-            let panel = div()
+            let radius = super::BackdropBlur::overlay_radius(cx, self.blur);
+            let panel = super::BackdropBlur::background(div(), bg, radius, 11.)
                 .occlude()
                 .relative()
                 .w(px(self.width))
@@ -172,7 +198,6 @@ impl RenderOnce for Popover {
                 .rounded(px(12.0))
                 .border_1()
                 .border_color(glass_border(tokens.dark))
-                .bg(bg)
                 .shadow(shadow)
                 .font_family("Poppins")
                 .text_color(tokens.foreground())
@@ -193,17 +218,10 @@ impl RenderOnce for Popover {
                     |el, delta| el.opacity(delta).mt(px(-8.0 * (1.0 - delta))),
                 );
 
-            root = root.child(
-                super::overlay(
-                    cx,
-                    anchored()
-                        .anchor(anchor)
-                        .position(pos)
-                        .snap_to_window_with_margin(px(8.0))
-                        .child(panel),
-                )
-                .with_priority(50),
-            );
+            root = root.child(super::overlay(
+                state.read(cx).open.clone(),
+                pos, anchor, radius, 50, panel,
+            ));
         }
 
         root

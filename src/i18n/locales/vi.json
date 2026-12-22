@@ -1,5 +1,12 @@
 {
   "nativeUi": {
+    "compressionProgress": {
+      "title": "Tiến trình nén",
+      "single": "Một tệp",
+      "batch": "Hàng loạt",
+      "solid": "Đục",
+      "blur": "Làm mờ nền"
+    },
     "audioCodec": "Bộ mã hóa âm thanh",
     "cacheEmpty": "Bộ nhớ đệm đã trống",
     "cacheFreed": "Đã xóa bộ nhớ đệm (giải phóng {{size}})",

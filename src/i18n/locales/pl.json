@@ -1,5 +1,12 @@
 {
   "nativeUi": {
+    "compressionProgress": {
+      "title": "Postęp kompresji",
+      "single": "Pojedynczo",
+      "batch": "Zbiorczo",
+      "solid": "Nieprzezroczyste",
+      "blur": "Rozmycie tła"
+    },
     "audioCodec": "Kodek audio",
     "cacheEmpty": "Pamięć podręczna jest już pusta",
     "cacheFreed": "Wyczyszczono pamięć podręczną (zwolniono {{size}})",

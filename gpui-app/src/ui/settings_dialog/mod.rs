@@ -1003,12 +1003,12 @@ impl RenderOnce for SettingsDialog {
         let sidebar_border = if tokens.dark {
             rgb(ZINC_800.0, ZINC_800.1, ZINC_800.2)
         } else {
-            rgb(ZINC_300.0, ZINC_300.1, ZINC_300.2)
+            crate::ui::glass::glass_border(false)
         };
         let active_nav_bg = if tokens.dark {
             rgb(ZINC_700.0, ZINC_700.1, ZINC_700.2)
         } else {
-            rgb(WHITE1.0, WHITE1.1, WHITE1.2)
+            rgba(255, 255, 255, 0.64)
         };
         let hover_nav_bg = if tokens.dark {
             rgba(255, 255, 255, 0.05)
@@ -1205,7 +1205,7 @@ impl RenderOnce for SettingsDialog {
                             .px(px(12.0))
                             .mb(px(3.0))
                             .text_size(px(11.5))
-                            .text_color(rgb(ZINC_500.0, ZINC_500.1, ZINC_500.2))
+                            .text_color(if tokens.dark { rgb(ZINC_500.0, ZINC_500.1, ZINC_500.2) } else { muted })
                             .child(group_title),
                     );
 
@@ -1344,7 +1344,14 @@ impl RenderOnce for SettingsDialog {
                     .overflow_x_hidden()
                     .px(px(if compact { 12. } else { 40. }))
                     .py(px(if compact { 16. } else { 36. }))
-                    .child(div().w_full().min_w(px(0.0)).child(page_content)),
+                    .child(
+                        div()
+                            .w_full()
+                            .min_w(px(0.0))
+                            // History scrolls its virtual list below a fixed toolbar.
+                            .when(st.page == SettingsPageId::History, |page| page.h_full())
+                            .child(page_content),
+                    ),
             );
 
         let import_modal = self.render_import_contract_modal(&st, &tokens, window, cx);

@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 #[derive(IntoElement)]
 pub struct CompressionProgress {
-    id: &'static str,
+    id: gpui_kit::SharedString,
     progress: Option<f32>,
     generation: u64,
     side: f32,
@@ -22,14 +22,14 @@ pub struct CompressionProgress {
 
 impl CompressionProgress {
     pub fn new(
-        id: &'static str,
+        id: impl Into<gpui_kit::SharedString>,
         progress: Option<f32>,
         generation: u64,
         side: f32,
         color: Hsla,
     ) -> Self {
         Self {
-            id,
+            id: id.into(),
             progress,
             generation,
             side,
@@ -54,20 +54,20 @@ impl CompressionProgress {
 
 // Each encoder increment eases in over three polling intervals. Overlap
 // increments so a new report never restarts an in-flight animation.
-struct EncoderProgress {
+pub(crate) struct EncoderProgress {
     target: f32,
     pending: Vec<(Instant, f32)>,
 }
 
 impl EncoderProgress {
-    fn new(value: f32) -> Self {
+    pub(crate) fn new(value: f32) -> Self {
         Self {
             target: value,
             pending: Vec::new(),
         }
     }
 
-    fn sample(&mut self, now: Instant, target: f32) -> f32 {
+    pub(crate) fn sample(&mut self, now: Instant, target: f32) -> f32 {
         const RAMP: f32 = 0.18;
         if target < self.target {
             // A new encoding pass supersedes all samples from the old one.
@@ -188,16 +188,48 @@ impl RenderOnce for CompressionProgress {
             layer = layer.child(
                 div()
                     .opacity(ease((frame.ring - 0.36) / 0.64))
-                    .child(rolling_percentage(self.id, number, 36. * scale, window, cx)),
+                    .child(rolling_percentage(&self.id, number, 36. * scale, rgb(255, 255, 255), window, cx)),
             );
         }
         layer
     }
 }
 
-pub(super) fn ease(v: f32) -> f32 {
+pub(crate) fn ease(v: f32) -> f32 {
     let x = v.clamp(0., 1.);
     x * x * (3. - 2. * x)
+}
+
+/// Time-driven activity shared by the circular and linear meters. The highlight
+/// changes stroke length and opacity only, never the measured progress.
+pub(crate) struct ActivityRipple {
+    orbit: f32,
+    pulse: f32,
+    progress: f32,
+    strength: f32,
+}
+
+impl ActivityRipple {
+    pub(crate) fn new(time: f32, progress: f32, strength: f32) -> Self {
+        Self {
+            orbit: time / 5.6,
+            pulse: 0.5 - 0.5 * (TAU * time / 2.8).cos(),
+            progress,
+            strength: strength * (1. - ease((progress - 0.99) / 0.01)),
+        }
+    }
+
+    pub(crate) fn sample(&self, u: f32) -> Option<(f32, f32)> {
+        if self.strength <= 0. {
+            return None;
+        }
+        let orbit = ((TAU * (u - self.orbit)).cos() * 0.5 + 0.5).powi(26);
+        let edge = (-((u - self.progress) * 34.).powi(2)).exp() * self.pulse;
+        (orbit + edge >= 0.003).then(|| (
+            self.strength * (6. * edge + 3. * orbit),
+            self.strength * (0.24 * edge + 0.17 * orbit),
+        ))
+    }
 }
 
 // Draw in a 260-unit square.
@@ -256,8 +288,7 @@ impl Dial<'_> {
         let dim = rgba(255, 255, 255, 0.21);
         // Motion follows elapsed time even when the encoder has no new
         // samples. Only measured progress controls the arc and digits.
-        let pulse = 0.5 - 0.5 * (TAU * t / 2.8).cos();
-        let strength = (1. - done) * ease((open - 0.75) / 0.25);
+        let ripple = ActivityRipple::new(t, p, ease((open - 0.75) / 0.25));
         let mut highlights = Vec::with_capacity(48);
         for i in 0..n {
             let u = i as f32 / n as f32;
@@ -301,14 +332,8 @@ impl Dial<'_> {
                 }
             }
 
-            if strength > 0. {
-                let orbit = ((TAU * (u - t / 5.6)).cos() * 0.5 + 0.5).powi(26);
-                let edge = (-((u - p) * 34.).powi(2)).exp() * pulse;
-                if orbit + edge >= 0.003 {
-                    let extension = strength * (6. * edge + 3. * orbit);
-                    let alpha = strength * (0.24 * edge + 0.17 * orbit);
-                    highlights.push((start, polar(outer + extension, tip), alpha));
-                }
+            if let Some((extension, alpha)) = ripple.sample(u) {
+                highlights.push((start, polar(outer + extension, tip), alpha));
             }
         }
         for (group, color) in [(solid, c), (idle, dim)] {
@@ -395,10 +420,11 @@ pub fn compression_progress_overlay(
     overlay.into_any_element()
 }
 
-fn rolling_percentage(
-    id_prefix: &'static str,
+pub(crate) fn rolling_percentage(
+    id_prefix: &str,
     pct_int: u32,
     pct_font: f32,
+    color: Hsla,
     window: &mut Window,
     cx: &mut gpui_kit::App,
 ) -> AnyElement {
@@ -454,7 +480,7 @@ fn rolling_percentage(
         .font_family("Poppins")
         .font_weight(FontWeight::BOLD)
         .text_size(px(pct_font))
-        .text_color(rgb(255, 255, 255));
+        .text_color(color);
     // Render visible digit slots left-to-right (hundreds -> tens -> ones).
     for idx in (0..3).rev() {
         let (prev_c, curr_c, gen) = roll_snap.slots[idx];

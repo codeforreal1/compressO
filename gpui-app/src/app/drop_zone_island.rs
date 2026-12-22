@@ -806,7 +806,12 @@ impl Render for DropZoneIslandView {
         let scale = window.scale_factor();
         let edge_offset = ((frame.width - target_width) * 0.5 * scale).round() / scale;
         let width = target_width + 2.0 * edge_offset;
-        let mut shell = div()
+        let mut shell = crate::ui::BackdropBlur::background(
+            div(),
+            surface_bg,
+            crate::ui::BackdropBlur::overlay_radius(cx, None),
+            (frame.radius - 1.).max(0.),
+        )
             .id("drop-zone-island")
             .relative()
             .occlude()
@@ -815,7 +820,6 @@ impl Render for DropZoneIslandView {
             .rounded(px(frame.radius))
             .opacity(frame.opacity)
             .overflow_hidden()
-            .bg(surface_bg)
             .border_1()
             .border_color(border_col)
             .shadow(shadow)

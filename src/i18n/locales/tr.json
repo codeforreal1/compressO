@@ -1,5 +1,12 @@
 {
   "nativeUi": {
+    "compressionProgress": {
+      "title": "Sıkıştırma ilerlemesi",
+      "single": "Tekli",
+      "batch": "Toplu",
+      "solid": "Opak",
+      "blur": "Arka plan bulanıklığı"
+    },
     "audioCodec": "Ses kodlayıcısı",
     "cacheEmpty": "Önbellek zaten boş",
     "cacheFreed": "Önbellek temizlendi ({{size}} alan açıldı)",

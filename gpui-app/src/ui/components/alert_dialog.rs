@@ -23,6 +23,7 @@ pub enum AlertType {
 /// The AlertDialog card surface — can be rendered inline (gallery preview) or inside `Modal`.
 #[derive(IntoElement)]
 pub struct AlertDialogCard {
+    blur: Option<bool>,
     alert_type: AlertType,
     title: SharedString,
     description: SharedString,
@@ -37,6 +38,7 @@ impl AlertDialogCard {
         description: impl Into<SharedString>,
     ) -> Self {
         Self {
+            blur: None,
             alert_type: AlertType::Warning,
             title: title.into(),
             description: description.into(),
@@ -44,6 +46,12 @@ impl AlertDialogCard {
             extra_body: None,
             footer_actions: Vec::new(),
         }
+    }
+
+    /// Override the host's default overlay finish.
+    pub fn blur(mut self, enabled: bool) -> Self {
+        self.blur = Some(enabled);
+        self
     }
 
     pub fn alert_type(mut self, alert_type: AlertType) -> Self {
@@ -98,11 +106,11 @@ impl RenderOnce for AlertDialogCard {
 
         let footer_count = self.footer_actions.len().max(1) as u16;
 
-        let mut card = div()
+        let radius = super::BackdropBlur::overlay_radius(cx, self.blur);
+        let mut card = super::BackdropBlur::dialog_background(div(), bg, radius, tokens.dark)
             .w_full()
             .max_w(px(self.max_width))
             .rounded(px(16.0))
-            .bg(bg)
             .border_1()
             .border_color(border)
             .shadow(shadow)

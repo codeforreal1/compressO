@@ -88,6 +88,7 @@ struct PickerState {
 
 #[derive(IntoElement)]
 pub struct ColorPicker {
+    blur: Option<bool>,
     id: ElementId,
     color: (u8, u8, u8),
     default_color: (u8, u8, u8),
@@ -97,11 +98,18 @@ pub struct ColorPicker {
 impl ColorPicker {
     pub fn new(id: impl Into<ElementId>, color: (u8, u8, u8)) -> Self {
         Self {
+            blur: None,
             id: id.into(),
             color,
             default_color: DEFAULT_PRIMARY_RGB,
             on_change: None,
         }
+    }
+
+    /// Override the host's default overlay finish.
+    pub fn blur(mut self, enabled: bool) -> Self {
+        self.blur = Some(enabled);
+        self
     }
 
     #[allow(dead_code)]
@@ -499,6 +507,10 @@ impl RenderOnce for ColorPicker {
             panel = panel.child(reset);
         }
 
-        Popover::new(self.id, swatch, panel).width(228.0)
+        let panel = Popover::new(self.id, swatch, panel).width(228.0);
+        match self.blur {
+            Some(enabled) => panel.blur(enabled),
+            None => panel,
+        }
     }
 }

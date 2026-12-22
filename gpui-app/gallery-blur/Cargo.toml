@@ -1,0 +1,20 @@
+[package]
+name = "compresso-gallery-blur"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+exclude = ["target/gpui"]
+
+[[bin]]
+name = "compresso-gallery-blur"
+path = "main.rs"
+
+[dependencies]
+gpui = { package = "bumpyclock-gpui", path = "target/gpui/crates/gpui", default-features = false }
+gpui_platform = { path = "target/gpui/crates/gpui_platform", features = ["runtime_shaders", "font-kit"] }
+serde_json = "1"
+
+[profile.dev]
+debug = 0

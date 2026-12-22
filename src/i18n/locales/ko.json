@@ -1,5 +1,12 @@
 {
   "nativeUi": {
+    "compressionProgress": {
+      "title": "압축 진행률",
+      "single": "개별",
+      "batch": "일괄",
+      "solid": "불투명",
+      "blur": "배경 흐림"
+    },
     "audioCodec": "오디오 코덱",
     "cacheEmpty": "캐시가 이미 비어 있습니다",
     "cacheFreed": "캐시 삭제 완료 ({{size}} 확보)",

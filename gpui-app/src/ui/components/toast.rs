@@ -191,11 +191,19 @@ pub fn info(cx: &mut App, message: impl Into<SharedString>) {
 
 /// Live bottom-center toast stack overlay (priority 70: above modals, popovers, and tooltips).
 #[derive(IntoElement, Default)]
-pub struct Toaster;
+pub struct Toaster {
+    blur: Option<bool>,
+}
 
 impl Toaster {
     pub fn new() -> Self {
-        Self
+        Self::default()
+    }
+
+    /// Override the overlay finish for every toast in this stack.
+    pub fn blur(mut self, enabled: bool) -> Self {
+        self.blur = Some(enabled);
+        self
     }
 }
 
@@ -240,6 +248,7 @@ impl RenderOnce for Toaster {
                 TOAST_ENTER_MS
             };
 
+            let toast = Toast::new(entry.message).variant(entry.variant);
             let item = div()
                 .id(click_id)
                 .flex()
@@ -250,7 +259,10 @@ impl RenderOnce for Toaster {
                 .on_click(move |_ev, _w, cx| {
                     schedule_dismiss(cx, ent.clone(), toast_id);
                 })
-                .child(Toast::new(entry.message).variant(entry.variant))
+                .child(match self.blur {
+                    Some(enabled) => toast.blur(enabled),
+                    None => toast,
+                })
                 .with_animation(anim_id, anim(duration_ms), move |el, delta| {
                     if exiting {
                         el.h(px(SLOT_H * (1.0 - delta)))
@@ -280,6 +292,7 @@ impl RenderOnce for Toaster {
 
 #[derive(IntoElement)]
 pub struct Toast {
+    blur: Option<bool>,
     message: SharedString,
     variant: ToastVariant,
 }
@@ -287,9 +300,16 @@ pub struct Toast {
 impl Toast {
     pub fn new(message: impl Into<SharedString>) -> Self {
         Self {
+            blur: None,
             message: message.into(),
             variant: ToastVariant::Default,
         }
+    }
+
+    /// Override the host's default overlay finish.
+    pub fn blur(mut self, enabled: bool) -> Self {
+        self.blur = Some(enabled);
+        self
     }
 
     pub fn variant(mut self, variant: ToastVariant) -> Self {
@@ -386,7 +406,8 @@ impl RenderOnce for Toast {
             vec![BoxShadow::new(px(0.0), px(1.0), rgba(0, 0, 0, 0.06)).blur_radius(px(4.0))]
         };
 
-        let mut pill = div()
+        let radius = super::BackdropBlur::overlay_radius(cx, self.blur);
+        let mut pill = super::BackdropBlur::background(div(), bg, radius, f32::MAX)
             .flex()
             .flex_row()
             .items_center()
@@ -394,7 +415,6 @@ impl RenderOnce for Toast {
             .rounded_full()
             .px(px(16.0))
             .py(px(8.0))
-            .bg(bg)
             .border_1()
             .border_color(border)
             .shadow(shadow)

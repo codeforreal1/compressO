@@ -64,6 +64,7 @@ base64 = "0.22"
 semver = "1"
 
 [target.'cfg(target_os = "macos")'.dependencies]
+gpui-fast-apple = { version = "=0.1.22", features = ["native-popup-blur"] }
 core-foundation = "0.10"
 objc = "0.2"
 swift-bridge = "0.1"
@@ -72,6 +73,7 @@ objc2-core-foundation = { version = "0.3.2", default-features = false, features 
 objc2-core-video = { version = "0.3.2", default-features = false, features = ["CVBuffer", "CVImageBuffer", "CVPixelBuffer", "CVReturn"] }
 
 [target.'cfg(windows)'.dependencies]
+gpui-fast-d3d11 = { version = "=0.1.22", features = ["native-popup-blur"] }
 rusty-leveldb = "4.0.2"
 windows = { version = "0.62", features = ["Win32_Foundation"] }
 winreg = "0.56"
@@ -106,3 +108,8 @@ swift-bridge-build = "0.1"
 
 [target.'cfg(windows)'.build-dependencies]
 embed-resource = "3"
+
+# GPUI 0.1.22 with local backdrop sampling in the two desktop GPU backends.
+[patch.crates-io]
+gpui-fast-apple = { path = "vendor/gpui-fast-apple" }
+gpui-fast-d3d11 = { path = "vendor/gpui-fast-d3d11" }

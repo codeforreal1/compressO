@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    anchored, canvas, div, point, px, AnimationExt, App, Bounds, BoxShadow,
+    canvas, div, point, px, AnimationExt, App, Bounds, BoxShadow,
     DispatchPhase, ElementId, FontWeight, IntoElement, MouseButton, MouseDownEvent, Pixels,
     RenderOnce, SharedString, Window,
 };
@@ -66,7 +66,7 @@ impl SelectOption {
 type SelectChangeHandler = Rc<dyn Fn(SharedString, &mut Window, &mut App) + 'static>;
 
 struct SelectOverlayState {
-    open: bool,
+    open: super::overlay::PopupState,
     last_open: bool,
     from_rot: f32,
     to_rot: f32,
@@ -77,6 +77,7 @@ struct SelectOverlayState {
 
 #[derive(IntoElement)]
 pub struct Select {
+    blur: Option<bool>,
     id: ElementId,
     label: Option<SharedString>,
     trigger_text_size: f32,
@@ -93,6 +94,7 @@ pub struct Select {
 impl Select {
     pub fn new(id: impl Into<ElementId>, options: Vec<SelectOption>) -> Self {
         Self {
+            blur: None,
             id: id.into(),
             label: None,
             trigger_text_size: 12.,
@@ -104,6 +106,12 @@ impl Select {
             force_open: false,
             on_change: None,
         }
+    }
+
+    /// Override the host's default overlay finish.
+    pub fn blur(mut self, enabled: bool) -> Self {
+        self.blur = Some(enabled);
+        self
     }
 
     pub fn trigger_text_size(mut self, size: f32) -> Self {
@@ -160,8 +168,14 @@ impl RenderOnce for Select {
         let state_entity = window.use_keyed_state(
             ElementId::NamedChild(Arc::new(self.id.clone()), "select-state".into()),
             cx,
-            |_w, _cx| SelectOverlayState {
-                open: false,
+            |window, cx| SelectOverlayState {
+                open: {
+                    let open = super::overlay::PopupState::default();
+                    if self.force_open && !self.disabled {
+                        open.open(window, cx, false);
+                    }
+                    open
+                },
                 last_open: false,
                 from_rot: 0.0,
                 to_rot: 0.0,
@@ -173,7 +187,10 @@ impl RenderOnce for Select {
 
         let (is_open_state, is_open, from_rot, to_rot, anim_gen, trigger_bounds_cell, menu_bounds_cell) =
             state_entity.update(cx, |st, _cx| {
-                let effective_open = (st.open || self.force_open) && !self.disabled;
+                if self.disabled {
+                    st.open.close();
+                }
+                let effective_open = st.open.is_open();
                 if effective_open != st.last_open {
                     st.from_rot = if st.last_open { PI } else { 0.0 };
                     st.to_rot = if effective_open { PI } else { 0.0 };
@@ -181,7 +198,7 @@ impl RenderOnce for Select {
                     st.anim_gen = st.anim_gen.wrapping_add(1);
                 }
                 (
-                    st.open,
+                    st.open.is_open(),
                     effective_open,
                     st.from_rot,
                     st.to_rot,
@@ -301,9 +318,9 @@ impl RenderOnce for Select {
             let st_toggle = state_entity.clone();
             trigger = trigger
                 .hover(move |s| s.bg(track_hover))
-                .on_click(move |_ev, _w, cx| {
+                .on_click(move |_ev, window, cx| {
                     st_toggle.update(cx, |s, cx| {
-                        s.open = !s.open;
+                        s.open.toggle(window, cx);
                         cx.notify();
                     });
                 });
@@ -335,9 +352,9 @@ impl RenderOnce for Select {
                             }
                             let inside_trigger = tb.get().contains(&ev.position);
                             let inside_menu = mb.get().contains(&ev.position);
-                            if !inside_trigger && !inside_menu && st.read(cx).open {
+                            if !inside_trigger && !inside_menu && st.read(cx).open.is_open() {
                                 st.update(cx, |s, cx| {
-                                    s.open = false;
+                                    s.open.close();
                                     cx.notify();
                                 });
                             }
@@ -462,7 +479,7 @@ impl RenderOnce for Select {
                         .hover(move |s| s.bg(item_hover_bg))
                         .on_click(move |_ev, w, cx| {
                             st_pick.update(cx, |s, cx| {
-                                s.open = false;
+                                s.open.close();
                                 cx.notify();
                             });
                             if let Some(ref cb) = cb_pick {
@@ -474,7 +491,8 @@ impl RenderOnce for Select {
                 list = list.child(row);
             }
 
-            let menu = div()
+            let radius = super::BackdropBlur::overlay_radius(cx, self.blur);
+            let menu = super::BackdropBlur::background(div(), menu_bg, radius, 11.)
                 .occlude()
                 .relative()
                 .w(px(menu_w))
@@ -482,7 +500,6 @@ impl RenderOnce for Select {
                 .rounded(px(12.0))
                 .border_1()
                 .border_color(glass_border(tokens.dark))
-                .bg(menu_bg)
                 .shadow(menu_shadow)
                 .font_family("Poppins")
                 .child(list)
@@ -510,16 +527,10 @@ impl RenderOnce for Select {
                 },
             );
 
-            root = root.child(
-                super::overlay(
-                    cx,
-                    anchored()
-                        .position(menu_pos)
-                        .snap_to_window_with_margin(px(8.0))
-                        .child(animated_menu),
-                )
-                .with_priority(50),
-            );
+            root = root.child(super::overlay(
+                state_entity.read(cx).open.clone(),
+                menu_pos, gpui_kit::Anchor::TopLeft, radius, 50, animated_menu,
+            ));
         }
 
         root

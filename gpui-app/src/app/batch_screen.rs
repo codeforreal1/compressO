@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
@@ -28,12 +28,13 @@ use crate::core::video_compress::{
     available_output_path, move_output_file, render_output_stem, CompressionOutput,
 };
 use crate::i18n::t_or;
-use crate::ui::motion::{anim, NORMAL_MS, SMOOTH_MS};
-use crate::ui::progress::CircularProgressSize;
+use crate::ui::motion::{anim, spring_to, NORMAL_MS, SMOOTH_MS, SPRING_GENTLE};
+use crate::ui::components::batch_progress::BatchProgress;
+use crate::ui::components::compression_progress::{CompressionProgress, EncoderProgress, ease};
 use crate::ui::tokens::{rgb, rgba, ThemeTokens, RADIUS_MD};
 use crate::ui::{
     Accordion, AccordionItem, Button, ButtonColor, ButtonRadius, ButtonSize, ButtonVariant,
-    CircularProgress, CompressoIcon, CompressoIconName, Divider, Dropdown, DropdownItem, Image,
+    CompressoIcon, CompressoIconName, Divider, Dropdown, DropdownItem, Image,
     ImageFit, ImageRadius, Select, SelectOption, TabItem, Tabs, Tooltip,
     TooltipPlacement,
 };
@@ -110,7 +111,8 @@ pub struct BatchItemState {
     /// When this item's lane started it (indeterminate minimum display:
     /// the first progress tick can arrive bundled with the start
     /// event, which would otherwise skip the indeterminate phase).
-    pub started_at: Option<std::time::Instant>,
+    pub started_at: Option<Instant>,
+    finished_at: Option<Instant>,
     pub progress: f32,
     pub target_size_round: Option<u32>,
     pub is_completed: bool,
@@ -131,6 +133,7 @@ impl Default for BatchItemState {
             is_config_dirty: false,
             is_compressing: false,
             started_at: None,
+            finished_at: None,
             progress: 0.0,
             target_size_round: None,
             is_completed: false,
@@ -169,6 +172,8 @@ pub struct BatchState {
     pub document_tab: SharedString,
     pub expanded_accordion: Option<BatchAccordionKey>,
     pub is_process_completed: bool,
+    progress_start: Instant,
+    progress_generation: u64,
     pub is_paused: bool,
     pub is_cancelled: bool,
     pub is_saving_all: bool,
@@ -208,6 +213,8 @@ impl Default for BatchState {
             document_tab: SharedString::from("document"),
             expanded_accordion: None,
             is_process_completed: false,
+            progress_start: Instant::now(),
+            progress_generation: 0,
             is_paused: false,
             is_cancelled: false,
             is_saving_all: false,
@@ -799,6 +806,8 @@ impl CompressoApp {
         for item in self.batch.items.values_mut() {
             item.is_compressing = false;
             item.progress = 0.0;
+            item.started_at = None;
+            item.finished_at = None;
             item.target_size_round = None;
             item.is_completed = false;
             item.is_failed = false;
@@ -895,6 +904,8 @@ impl CompressoApp {
         for item in self.batch.items.values_mut() {
             item.is_compressing = false;
             item.progress = 0.0;
+            item.started_at = None;
+            item.finished_at = None;
             item.target_size_round = None;
             item.is_completed = false;
             item.is_failed = false;
@@ -910,6 +921,8 @@ impl CompressoApp {
                 .map(|d| d.as_millis())
                 .unwrap_or(0)
         );
+        self.batch.progress_start = Instant::now();
+        self.batch.progress_generation = self.batch.progress_generation.wrapping_add(1);
         self.is_compressing = true;
         self.cancel_confirm_pending = false;
         self.is_cancelling = false;
@@ -937,19 +950,20 @@ impl CompressoApp {
         }
 
         let live_poll = live.clone();
+        let poll_id = batch_id.clone();
         cx.spawn(async move |this, cx| loop {
             cx.background_executor()
                 .timer(Duration::from_millis(66))
                 .await;
             let keep_going = this
                 .update(cx, |app, cx| {
-                    if !app.is_compressing {
+                    if !app.is_compressing || app.compression_batch_id.as_ref() != Some(&poll_id) {
                         return false;
                     }
                     let mut dirty = false;
                     if let Ok(mut guard) = live_poll.lock() {
                         for (id, p) in guard.progress.drain() {
-                            if let Some(it) = app.batch.items.get_mut(&id) {
+                            if let Some(it) = app.batch.items.get_mut(&id).filter(|it| !it.is_completed) {
                                 if !it.is_compressing {
                                     it.started_at = Some(std::time::Instant::now());
                                 }
@@ -959,7 +973,7 @@ impl CompressoApp {
                             }
                         }
                         for (id, active) in guard.active.drain() {
-                            if let Some(it) = app.batch.items.get_mut(&id) {
+                            if let Some(it) = app.batch.items.get_mut(&id).filter(|it| !it.is_completed) {
                                 if active && !it.is_compressing {
                                     it.started_at = Some(std::time::Instant::now());
                                 }
@@ -980,6 +994,7 @@ impl CompressoApp {
                             if let Some(it) = app.batch.items.get_mut(&id) {
                                 it.is_compressing = false;
                                 it.started_at = None;
+                                it.finished_at = Some(Instant::now());
                                 it.is_completed = true;
                                 it.is_failed = !ok;
                                 it.progress = if ok { 100.0 } else { it.progress };
@@ -1299,6 +1314,7 @@ impl CompressoApp {
                                 continue;
                             };
                             item.is_compressing = false;
+                            item.finished_at.get_or_insert_with(Instant::now);
                             item.is_completed = true;
                             match batch_result.results.get(&m.id) {
                                 Some(crate::core::domain::MediaCompressionResult::Video(vr)) => {
@@ -2001,6 +2017,7 @@ impl CompressoApp {
             cols,
             card_w,
             thumb_h,
+            window,
             cx,
         );
         let right_panel =
@@ -2035,6 +2052,7 @@ impl CompressoApp {
         cols: usize,
         card_w: f32,
         thumb_h: f32,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let app_ent = cx.entity().clone();
@@ -2079,7 +2097,7 @@ impl CompressoApp {
                 .flex()
                 .flex_col()
                 .gap(px(16.0))
-                .pb(px(12.0))
+                .pb(px(122.))
                 .children(rows)
                 .into_any_element()
         } else {
@@ -2090,10 +2108,16 @@ impl CompressoApp {
             let indices_rc = std::rc::Rc::new(filtered_indices.to_vec());
             let app_virt = cx.entity().clone();
             let tokens_virt = tokens.clone();
-            gpui_kit::uniform_list("batch-grid-virtual", row_count, move |range, _window, cx| {
+            // UniformList excludes bottom padding from its visible range. A trailing
+            // spacer lets cards scroll behind the island and clear it at the end.
+            gpui_kit::uniform_list("batch-grid-virtual", row_count + 1, move |range, _window, cx| {
                 app_virt.update(cx, |this, cx| {
                     let mut out: Vec<AnyElement> = Vec::with_capacity(range.len());
                     for row_idx in range {
+                        if row_idx == row_count {
+                            out.push(div().into_any_element());
+                            continue;
+                        }
                         let start = row_idx * cols_safe;
                         let end = (start + cols_safe).min(indices_rc.len());
                         let mut row = div()
@@ -2125,24 +2149,27 @@ impl CompressoApp {
             .into_any_element()
         };
 
-        let footer = self.render_batch_footer(tokens, cx);
+        let footer = self.render_batch_footer(filtered_indices, tokens, window, cx);
 
         let left_card = div()
+            .relative()
             .w_full()
             .h_full()
-            .rounded(px(14.0))
-            .border_1()
+            .rounded(px(12.0))
+            .border_2()
             .border_color(tokens.border())
-            .bg(tokens.surface().opacity(0.6))
             .flex()
             .flex_col()
             .px(px(16.0))
             .pt(px(24.0))
-            .pb(px(14.0))
             // Scrollable grid area (virtualized above 24 items)
             .child(grid_scroll_el)
-            // Bottom Summary Footer
-            .child(footer);
+            .child(
+                div().absolute().bottom_0().left_0().right_0()
+                    .rounded_b(px(10.)).overflow_hidden()
+                    .border_t_1().border_color(tokens.border())
+                    .child(crate::ui::BackdropBlur::new(tokens.surface(), footer)),
+            );
 
         // Outer wrapper so floating Filter Tabs and Exit button paint ABOVE
         // the left_card border line (never cut through by the border).
@@ -2248,10 +2275,8 @@ impl CompressoApp {
         let is_item_comp = self.is_compressing && item.is_some_and(|it| it.is_compressing);
         let is_done = item.is_some_and(|it| it.is_completed);
         let is_failed = item.is_some_and(|it| it.is_failed);
-        let progress = item.map(|it| it.progress).unwrap_or(0.0);
-        let ind_hold = item
-            .and_then(|it| it.started_at)
-            .is_some_and(|t| t.elapsed() < std::time::Duration::from_millis(800));
+        let age = item.and_then(|it| it.started_at).map_or(0., |t| t.elapsed().as_secs_f32());
+        let progress = item.map_or(0., |it| (it.progress / 100.).clamp(0., 1.));
         let round = item.and_then(|it| it.target_size_round);
         let clips_count = item.map(|it| it.clips_count).unwrap_or(0);
         let output = item.and_then(|it| it.output.as_ref());
@@ -2259,11 +2284,10 @@ impl CompressoApp {
 
         let app_ent = cx.entity().clone();
         let primary = tokens.primary();
-        let border_col = if is_done && !is_failed {
-            primary
-        } else {
-            tokens.border()
-        };
+        let reveal = if is_successful {
+            item.and_then(|it| it.finished_at).map_or(1., |t| ease((t.elapsed().as_secs_f32() - 0.1) / 0.48))
+        } else { 0. };
+        let border_col = tokens.border();
 
         // Never fall back to raw original `media.path`: GPUI decodes full RGBA
         // in RAM, so a gigapixel photo would spike RAM by 10+ GB.
@@ -2507,44 +2531,31 @@ impl CompressoApp {
                         }),
                 )
             })
-            // Compressing veil + CircularProgress (video/audio) or HeroSpinner (image)
-            .when(is_item_comp, |d| {
+            // Keep the dial mounted through the result reveal, including in virtual rows.
+            .when(is_item_comp || (is_successful && reveal < 1.), |d| {
+                let enter = if is_successful { 1. } else { ease(age / 0.24) };
+                let measured = if is_successful {
+                    Some(1.)
+                } else if age < 0.38 || progress <= 0. {
+                    None
+                } else {
+                    Some(progress)
+                };
                 d.child(
                     div()
                         .absolute()
                         .inset_0()
-                        .bg(rgba(0, 0, 0, 0.7))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .child(if media.kind == MediaKind::Image {
-                            // Unified tool-preparation ring style: same
-                            // Md/stroke-5 geometry, indeterminate (no %).
-                            CircularProgress::new(SharedString::from(format!(
-                                "batch-cp-{media_index}"
-                            )))
-                            .size(CircularProgressSize::Md)
-                            .stroke_width(5.0)
-                            .indeterminate(true)
-                            .on_dark(true)
-                            .into_any_element()
-                        } else {
-                            // CircularProgress treats value 0 as
-                            // indeterminate (spinner face) internally and
-                            // morphs into the ring on the first tick.
-                            CircularProgress::new(SharedString::from(format!(
-                                "batch-cp-{media_index}"
-                            )))
-                            .value(progress)
-                            .size(CircularProgressSize::Md)
-                            .stroke_width(5.0)
-                            .show_value_label(true)
-                            .indeterminate(ind_hold)
-                            .on_dark(true)
-                            .into_any_element()
-                        })
+                        .opacity(enter * (1. - reveal))
+                        .bg(rgba(6, 8, 16, 0.62))
+                        .child(CompressionProgress::new(
+                            format!("batch-card-progress-{}", media.id),
+                            measured,
+                            self.batch.progress_generation,
+                            thumb_h.min(180.) * (1.05 - 0.55 * reveal),
+                            primary,
+                        )),
                 )
-                .when_some(round, |d, r| {
+                .when_some(round.filter(|_| is_item_comp), |d, r| {
                     d.child(
                         div()
                             .absolute()
@@ -2560,38 +2571,16 @@ impl CompressoApp {
                     )
                 })
             })
-            // Queued waiting / paused pill
+            // Waiting stays visually distinct from a running spinner.
             .when(show_waiting, |d| {
-                let paused = self.batch.is_paused;
+                let label = if self.batch.is_paused { "batch.paused" } else { "queue.status.waiting" };
                 d.child(
-                    div()
-                        .absolute()
-                        .bottom(px(8.0))
-                        .left(px(8.0))
-                        .rounded_full()
-                        .bg(rgba(0, 0, 0, 0.6))
-                        .px(px(8.0))
-                        .py(px(2.0))
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap(px(4.0))
-                        .text_size(px(11.0))
-                        .text_color(rgb(255, 255, 255))
-                        .child(
-                            CompressoIcon::new(if paused {
-                                CompressoIconName::Pause
-                            } else {
-                                CompressoIconName::Clock
-                            })
-                            .size(11.0)
-                            .color(rgb(255, 255, 255)),
-                        )
-                        .child(if paused {
-                            t_or("batch.paused", "Paused")
-                        } else {
-                            t_or("queue.status.waiting", "Waiting")
-                        }),
+                    div().absolute().inset_0().flex().items_center().justify_center()
+                        .bg(rgba(6, 8, 16, 0.18))
+                        .child(div().rounded_full().px(px(10.)).py(px(4.))
+                            .bg(rgba(5, 9, 20, 0.56))
+                            .text_size(px(11.)).text_color(rgb(255, 255, 255))
+                            .child(crate::i18n::t(label))),
                 )
             })
             // Clips count pill
@@ -2624,30 +2613,12 @@ impl CompressoApp {
                 .w_full()
                 .h(px(40.0))
                 .flex()
-                .flex_row()
                 .items_center()
-                .justify_center()
-                .gap(px(8.0))
-                .child(
-                    div()
-                        .text_size(px(13.0))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(tokens.foreground())
-                        .child(format_bytes(media.size_bytes)),
-                )
-                .child(
-                    div()
-                        .text_size(px(14.0))
-                        .text_color(tokens.foreground())
-                        .child("→"),
-                )
-                .child(
-                    div()
-                        .text_size(px(13.0))
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(primary)
-                        .child(format_bytes(out_bytes)),
-                )
+                .gap(px(5.))
+                .text_size(px(12.))
+                .text_color(tokens.muted_foreground())
+                .child(format_bytes(media.size_bytes))
+                .child(div().opacity(reveal).child(format!("→ {}", format_bytes(out_bytes))))
                 .when(
                     output.is_some_and(|o| o.target_size_not_reached),
                     |d| {
@@ -2666,15 +2637,13 @@ impl CompressoApp {
                         )
                     },
                 )
-                .when(pct > 0.0, |d| {
-                    d.child(div().w(px(1.0)).h(px(16.0)).bg(tokens.border()))
-                        .child(
-                            div()
-                                .text_size(px(12.0))
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(primary)
-                                .child(format!("{pct:.2}% smaller")),
-                        )
+                .when(pct > 0., |d| {
+                    d.child(div().flex_1()).child(
+                        div().opacity(reveal)
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(tokens.success_flat_text())
+                            .child(crate::ui::components::compression_result::savings_label(pct as f32, out_bytes)),
+                    )
                 })
                 .into_any_element()
         } else if is_done && is_failed {
@@ -2819,214 +2788,146 @@ impl CompressoApp {
             .into_any_element()
     }
 
-    fn render_batch_footer(&self, tokens: &ThemeTokens, cx: &mut Context<Self>) -> AnyElement {
-        let visible_indices = self.batch.filtered_indices(&self.media);
-        let visible_media: Vec<&ProbedMedia> = visible_indices
-            .iter()
-            .filter_map(|&i| self.media.get(i))
-            .collect();
-        let total = visible_media.len();
-        let total_input_all: u64 = visible_media.iter().map(|m| m.size_bytes).sum();
-        let completed = visible_media
-            .iter()
-            .filter(|m| self.batch.items.get(&m.id).is_some_and(|it| it.is_completed))
-            .count();
-        let succeeded_count = visible_media
-            .iter()
-            .filter(|m| {
-                self.batch
-                    .items
-                    .get(&m.id)
-                    .is_some_and(|it| it.output.is_some())
-            })
-            .count();
-        let cancelled_count = if self.batch.is_cancelled {
-            total.saturating_sub(succeeded_count)
-        } else {
-            0
-        };
-        let completed_input: u64 = visible_media
-            .iter()
-            .filter(|m| {
-                self.batch
-                    .items
-                    .get(&m.id)
-                    .is_some_and(|it| it.output.is_some())
-            })
-            .map(|m| m.size_bytes)
-            .sum();
-        let total_input = if self.batch.is_process_completed && completed_input > 0 {
-            completed_input
-        } else {
-            total_input_all
-        };
-        let total_output: u64 = visible_media
-            .iter()
-            .filter_map(|m| {
-                self.batch
-                    .items
-                    .get(&m.id)
-                    .and_then(|it| it.output.as_ref().map(|o| o.output_size_bytes))
-            })
-            .sum();
-        let saved_bytes: u64 = visible_media
-            .iter()
-            .filter_map(|m| {
-                self.batch
-                    .items
-                    .get(&m.id)
-                    .and_then(|it| it.output.as_ref())
-                    .map(|o| m.size_bytes.saturating_sub(o.output_size_bytes))
-            })
-            .sum();
-        let saved_pct = if total_input > 0 {
-            (saved_bytes as f64 * 100.0) / total_input as f64
-        } else {
-            0.0
-        };
-        let overall_pct = if total > 0 {
-            let sum: f32 = visible_media
-                .iter()
-                .map(|m| {
-                    self.batch
-                        .items
-                        .get(&m.id)
-                        .map(|it| if it.is_completed { 100.0 } else { it.progress })
-                        .unwrap_or(0.0)
-                })
-                .sum();
-            sum / total as f32
-        } else {
-            0.0
-        };
+    fn render_batch_footer(
+        &self,
+        indices: &[usize],
+        tokens: &ThemeTokens,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let total = indices.len();
+        let mut input = 0;
+        let mut completed_input = 0;
+        let mut output = 0;
+        let mut succeeded = 0;
+        let mut failed = 0;
+        let mut progress = 0.;
+        let mut last_finish = None;
+        for &idx in indices {
+            let media = &self.media[idx];
+            input += media.size_bytes;
+            let Some(item) = self.batch.items.get(&media.id) else { continue };
+            if item.is_failed && item.output.is_none() { failed += 1; }
+            progress += if item.is_completed { 1. } else { (item.progress / 100.).clamp(0., 1.) };
+            if let Some(result) = &item.output {
+                succeeded += 1;
+                completed_input += media.size_bytes;
+                output += result.output_size_bytes;
+                last_finish = last_finish.max(item.finished_at);
+            }
+        }
+        let mut footer = div().w_full().py(px(10.)).flex_shrink_0()
+            .flex().flex_col().items_center().justify_center();
 
-        let app_ent = cx.entity().clone();
-
-        let mut footer = div()
-            .w_full()
-            .pt(px(10.0))
-            .flex()
-            .flex_row()
-            .items_center()
-            .justify_center()
-            .gap(px(20.0));
-
-        if self.is_compressing {
-            footer = footer
-                .child(footer_stat(
-                    t_or("batch.completed", "Completed"),
-                    format!("{completed}/{total}"),
-                    tokens.foreground(),
-                    tokens,
-                ))
-                .child(div().w(px(1.0)).h(px(28.0)).bg(tokens.border()))
-                .child(footer_stat(
-                    t_or("batch.sizeSaved", "Size Saved"),
-                    format_bytes(saved_bytes),
-                    tokens.primary(),
-                    tokens,
-                ))
-                .child(div().w(px(1.0)).h(px(28.0)).bg(tokens.border()))
-                .child(
-                    CircularProgress::new("batch-footer-progress")
-                        .value(overall_pct)
-                        .size(CircularProgressSize::Md)
-                        .stroke_width(3.0)
-                        .show_value_label(true),
-                );
-        } else if self.batch.is_process_completed {
-            let media_label = if cancelled_count > 0 {
-                format!(
-                    "{succeeded_count} ({cancelled_count} {})",
-                    t_or("queue.status.cancelled", "cancelled")
-                )
-            } else {
-                total.to_string()
-            };
-            footer = footer
-                .child(footer_stat(
-                    t_or("batch.label_media", "Media"),
-                    media_label,
-                    tokens.foreground(),
-                    tokens,
-                ))
-                .child(div().w(px(1.0)).h(px(28.0)).bg(tokens.border()))
-                .child(footer_stat(
-                    t_or("batch.inputSize", "Input Size"),
-                    format_bytes(total_input),
-                    tokens.foreground(),
-                    tokens,
-                ))
-                .child(div().w(px(1.0)).h(px(28.0)).bg(tokens.border()))
-                .child(footer_stat(
-                    t_or("batch.outputSize", "Output Size"),
-                    format_bytes(total_output),
-                    tokens.foreground(),
-                    tokens,
-                ))
-                .child(div().w(px(1.0)).h(px(28.0)).bg(tokens.border()))
-                .child(footer_stat(
-                    t_or("batch.sizeSaved", "Size Saved"),
-                    format!("{} ({:.2}%)", format_bytes(saved_bytes), saved_pct),
-                    tokens.primary(),
-                    tokens,
-                ));
+        let no_results = self.batch.is_process_completed && succeeded == 0;
+        let status = if self.batch.is_process_completed && succeeded < total {
+            let missing = total - succeeded;
+            let cancelled = if self.batch.is_cancelled { missing - failed } else { 0 };
+            let mut labels = Vec::new();
+            if cancelled > 0 {
+                labels.push(crate::i18n::t_fmt("queue.summary.cancelled", "{{count}} cancelled", &[("count", &cancelled.to_string())]));
+            }
+            if missing > cancelled {
+                labels.push(crate::i18n::t_fmt("queue.summary.failed", "{{count}} failed", &[("count", &(missing - cancelled).to_string())]));
+            }
+            Some(labels.join(" · "))
         } else {
-            footer = footer
-                .child(footer_stat(
-                    t_or("batch.label_media", "Media"),
-                    total.to_string(),
-                    tokens.foreground(),
-                    tokens,
-                ))
-                .child(div().w(px(1.0)).h(px(28.0)).bg(tokens.border()))
-                .child(footer_stat(
-                    t_or("batch.inputSize", "Input Size"),
-                    format_bytes(total_input),
-                    tokens.foreground(),
-                    tokens,
-                ))
-                .child(div().w(px(1.0)).h(px(28.0)).bg(tokens.border()))
-                .child(
+            None
+        };
+        if total > 0 && !no_results && (self.is_compressing || self.batch.is_process_completed) {
+            let done = self.batch.is_process_completed || succeeded == total;
+            let elapsed = if done {
+                last_finish.map_or(1., |t| t.elapsed().as_secs_f32())
+            } else { -1. };
+            if (!done && !self.batch.is_paused) || (done && elapsed < 1.) {
+                window.request_animation_frame();
+            }
+            let target = if done { 1. } else { (progress / total as f32).min(0.9999) };
+            let key = format!("batch-meter-{}-{}", self.batch.progress_generation, self.batch.active_tab.key());
+            let meter = window.use_keyed_state(ElementId::Name(key.into()), cx, |_, _| EncoderProgress::new(target));
+            let progress = meter.update(cx, |meter, _| meter.sample(Instant::now(), target));
+            footer = footer.child(BatchProgress {
+                count: total,
+                completed: succeeded,
+                input: if done { completed_input } else { input },
+                output,
+                progress,
+                time: self.batch.progress_start.elapsed().as_secs_f32(),
+                elapsed,
+                paused: self.batch.is_paused && !done,
+                status,
+            }.render(tokens, window, cx));
+        } else {
+            let app_ent = cx.entity().clone();
+            footer = footer.gap(px(10.))
+                .when_some(status, |d, label| d.child(label))
+                .when(!no_results, |d| d.child(
                     Button::new("batch-add-more")
                         .label(t_or("batch.addMore", "Add more"))
                         .variant(ButtonVariant::Flat)
                         .size(ButtonSize::Sm)
                         .disabled(self.is_loading_media)
-                        .start_content(
-                            CompressoIcon::new(CompressoIconName::AddMedia)
-                                .size(14.0)
-                                .color(tokens.foreground()),
-                        )
-                        .on_click(move |_ev, _w, cx| {
+                        .start_content(CompressoIcon::new(CompressoIconName::AddMedia).size(14.).color(tokens.foreground()))
+                        .on_click(move |_, _, cx| {
                             app_ent.update(cx, |this, cx| this.pick_media(cx));
                         }),
-                );
+                ))
+                .child(div().flex().items_center().gap(px(9.)).text_size(px(13.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .child(format!("{}  {total}", crate::i18n::t("batch.label_media")))
+                    .child(div().h(px(13.)).w(px(1.)).bg(tokens.border()))
+                    .child(format_bytes(input)));
         }
 
-        if self.is_loading_media {
-            let load_pct = if self.total_loading_media_count > 0 {
-                ((total as f32 * 100.0) / self.total_loading_media_count as f32).clamp(0.0, 100.0)
-            } else {
-                0.0
-            };
-            let prog = crate::ui::Progress::new("batch-loading-line")
-                .size(crate::ui::ProgressSize::Sm)
-                .value(load_pct)
-                .indeterminate(self.total_loading_media_count == 0);
-            div()
-                .w_full()
-                .pt(px(6.0))
-                .flex()
-                .flex_col()
-                .items_center()
-                .gap(px(4.0))
-                .child(div().w(px(120.0)).child(prog))
-                .child(footer)
-                .into_any_element()
+        // Keep the footer anchored while the bar and both gaps expand or
+        // collapse together. The same spring can reverse during another import.
+        let loading = self.is_loading_media;
+        let pending_total = self.total_loading_media_count;
+        let load_pct = if !loading {
+            // The loader resets its counters before the exit animation ends.
+            100.
+        } else if pending_total == 0 {
+            0.
         } else {
-            footer.into_any_element()
-        }
+            self.media.len() as f32 * 100. / pending_total as f32
+        };
+        let loading_line = div()
+            .w_full()
+            .flex_shrink_0()
+            .flex()
+            .flex_col()
+            .items_center()
+            .overflow_hidden()
+            .with_spring(
+                "batch-loading-reveal",
+                spring_to(SPRING_GENTLE, if loading { 1. } else { 0. }).from(0.),
+                move |el, value| {
+                    let t = value.clamp(0., 1.);
+                    let size = crate::ui::ProgressSize::Sm;
+                    let height = 6. + size.height_px() + 4.;
+                    el.h(px(height * t)).opacity(t).when(t > 0., |el| {
+                        el.child(
+                            div()
+                                .w(px(120.))
+                                .flex_shrink_0()
+                                .pt(px(6. * t))
+                                .child(
+                                    crate::ui::Progress::new("batch-loading-line")
+                                        .size(size)
+                                        .value(load_pct)
+                                        .indeterminate(loading && pending_total == 0),
+                                ),
+                        )
+                    })
+                },
+            );
+        div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .child(loading_line)
+            .child(footer)
+            .into_any_element()
     }
 
     fn render_batch_right_panel(
@@ -3310,10 +3211,9 @@ impl CompressoApp {
             .w(px(panel_w))
             .flex_shrink_0()
             .h_full()
-            .rounded(px(14.0))
-            .border_1()
+            .rounded(px(12.0))
+            .border_2()
             .border_color(tokens.border())
-            .bg(tokens.surface().opacity(0.6))
             .p(px(16.0))
             .flex()
             .flex_col()
@@ -4155,34 +4055,6 @@ fn stat_col(
                 .overflow_hidden()
                 .whitespace_nowrap()
                 .text_ellipsis()
-                .child(value),
-        )
-        .into_any_element()
-}
-
-fn footer_stat(
-    label: impl Into<SharedString>,
-    value: String,
-    value_color: gpui_kit::Hsla,
-    _tokens: &ThemeTokens,
-) -> AnyElement {
-    div()
-        .flex()
-        .flex_col()
-        .gap(px(2.0))
-        .child(
-            div()
-                .text_size(px(12.0))
-                .text_color(rgb(82, 82, 91))
-                .whitespace_nowrap()
-                .child(label.into()),
-        )
-        .child(
-            div()
-                .text_size(px(14.0))
-                .font_weight(FontWeight::BOLD)
-                .text_color(value_color)
-                .whitespace_nowrap()
                 .child(value),
         )
         .into_any_element()

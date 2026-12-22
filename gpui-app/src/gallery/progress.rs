@@ -256,7 +256,7 @@ pub(super) fn render(
         1.
     };
     let viewport = window.viewport_size();
-    let height = (f32::from(viewport.height) - 222.).clamp(340., 860.);
+    let height = (f32::from(viewport.height) - 270.).clamp(340., 860.);
     let side = (height - 104.)
         .min(440.)
         .min(f32::from(viewport.width) - 300.)

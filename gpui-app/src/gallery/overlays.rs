@@ -14,6 +14,11 @@ use crate::ui::{
 };
 
 use super::section_card;
+use crate::ui::components::backdrop_blur::FrostedOverlays;
+use crate::i18n::t;
+
+pub(super) struct NativePopupPreview(pub bool);
+impl gpui_kit::Global for NativePopupPreview {}
 
 pub fn render_overlays_section(
     tokens: &ThemeTokens,
@@ -31,6 +36,8 @@ pub fn render_overlays_section(
     let modal_open_state =
         window.use_keyed_state(ElementId::Name("ov-modal-open".into()), cx, |_w, _cx| false);
     let modal_open = *modal_open_state.read(cx);
+
+    let blur = cx.global::<FrostedOverlays>().0;
 
     // 1. Interactive Triggers (Dropdown, Popover, Modal)
     let st_open = modal_open_state.clone();
@@ -54,6 +61,7 @@ pub fn render_overlays_section(
                             .color(fg),
                     ),
             )
+            .blur(blur)
             .items(vec![
                 DropdownItem::new("save", "Save Copy")
                     .icon(CompressoIconName::Download)
@@ -110,6 +118,67 @@ pub fn render_overlays_section(
                     });
                 }),
         );
+
+    let triggers_row = triggers_row
+        .child(ColorPicker::new("ov-color", (255, 132, 0)))
+        .child(div().w(px(140.)).child(
+            Select::new("ov-format", vec![
+                SelectOption::new("mp4", "MP4 (H.264)"),
+                SelectOption::new("mov", "MOV (HEVC)"),
+                SelectOption::new("webm", "WebM (VP9)"),
+            ]).selected_value("mp4"),
+        ))
+        .child(Tooltip::new(
+            "ov-tip",
+            t("nativeUi.compressionProgress.title"),
+            Button::new("ov-tip-btn")
+                .size(ButtonSize::Sm)
+                .variant(ButtonVariant::Flat)
+                .label("Hover Tooltip"),
+        ).placement(crate::ui::TooltipPlacement::Bottom))
+        .child(Button::new("ov-toast")
+            .size(ButtonSize::Sm)
+            .variant(ButtonVariant::Flat)
+            .label(t("queue.summary.complete"))
+            .on_click(|_, _, cx| crate::ui::toast::success(cx, t("queue.summary.complete"))));
+
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    let triggers_row = triggers_row.child(
+        crate::ui::Switch::new("ov-blur-toggle")
+            .sm()
+            .label(crate::i18n::t("nativeUi.compressionProgress.blur"))
+            .checked(blur)
+            .on_change(move |enabled, window, cx| {
+                cx.set_global(FrostedOverlays(enabled));
+                window.refresh();
+            }),
+    );
+
+    // Keep artwork behind the menu and centered dialog for the finish comparison.
+    let triggers = section_card(tokens, "Interactive Triggers (Dropdown, Popover, Modal)")
+        .child(triggers_row);
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    let triggers = triggers.child(
+        div()
+            .w_full()
+            .h(px((f32::from(window.viewport_size().height) * 0.5 - 140.).clamp(150., 520.)))
+            .flex()
+            .gap(px(8.))
+            .relative()
+            .children([0, 1, 3, 4].into_iter().map(|index| {
+                div()
+                    .relative()
+                    .flex_1()
+                    .h_full()
+                    .rounded(px(10.))
+                    .overflow_hidden()
+                    .child(super::batch::thumbnail(index))
+            }))
+            .child(
+                div().absolute().bottom(px(20.)).w_full().flex().justify_center()
+                    .child(crate::ui::Toast::success(t("queue.summary.complete")).blur(blur)),
+            ),
+    );
 
     // 2. AlertDialog & Floating Menu Surfaces
     let alert_card = AlertDialogCard::new(
@@ -191,6 +260,7 @@ pub fn render_overlays_section(
     let st_close_bg = modal_open_state.clone();
     let st_close_btn = modal_open_state.clone();
     let live_modal = Modal::new("ov-live-modal", modal_open)
+        .blur(blur)
         .max_width(400.0)
         .on_close(move |_w, cx| {
             st_close_bg.update(cx, |open, cx| {
@@ -266,7 +336,7 @@ pub fn render_overlays_section(
                         .child("Modal, AlertDialog, Dropdown, Popover, and Accordion"),
                 ),
         )
-        .child(section_card(tokens, "Interactive Triggers (Dropdown, Popover, Modal)").child(triggers_row))
+        .child(triggers)
         .child(
             section_card(tokens, "Beyond Window (Native Floating Popups — Right Edge Test)").child(
                 div()
@@ -338,10 +408,12 @@ pub fn render_overlays_section(
                                         .child(
                                             div()
                                                 .text_size(px(12.0))
-                                                .text_color(muted)
+                                                .text_color(fg)
                                                 .child("This 280px popover extends cleanly outside the right edge of the window onto the desktop. Click anywhere outside the app to dismiss."),
                                         ),
                                 )
+                                .initially_open(cx.global::<NativePopupPreview>().0)
+                                .above()
                                 .width(280.0),
                             ),
                     ),

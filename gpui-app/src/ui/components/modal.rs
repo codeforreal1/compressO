@@ -1,6 +1,6 @@
 //! CompressO Modal (`src/components/Modal/index.tsx` + `modal.animation.ts`).
 //!
-//! Full-window dimmed backdrop (`rgba(0,0,0,0.45)`) + centered modal surface
+//! Full-window theme-aware dimmed backdrop + centered modal surface
 //! (`rounded-[16px]`, `bg-zinc-100 dark:bg-zinc-900`) with smooth subtle scale +
 //! fade open and close animations (`ZoomIn`, `TopToBottom`, `BottomToTop`) and
 //! backdrop-click dismiss.
@@ -15,6 +15,7 @@ use gpui_kit::{
     Styled, Window,
 };
 
+use super::BackdropBlur;
 use crate::ui::motion::anim;
 
 use crate::ui::tokens::{rgb, rgba, ThemeTokens, ZINC_100, ZINC_900};
@@ -54,6 +55,7 @@ pub struct Modal {
     open: bool,
     max_width: f32,
     motion: ModalMotion,
+    blur: Option<bool>,
     raw_surface: bool,
     priority: usize,
     children: Vec<AnyElement>,
@@ -76,6 +78,7 @@ impl Modal {
         let current = state.read(cx).clone();
         if open {
             if !current.was_open || current.closing_since.is_some() {
+                super::overlay::dismiss(window, cx);
                 state.update(cx, |s, _| {
                     s.was_open = true;
                     s.closing_since = None;
@@ -84,6 +87,7 @@ impl Modal {
             }
             true
         } else if current.was_open {
+            super::overlay::dismiss(window, cx);
             state.update(cx, |s, _| {
                 s.was_open = false;
                 s.closing_since = Some(Instant::now());
@@ -121,11 +125,18 @@ impl Modal {
             open,
             max_width: 440.0,
             motion: ModalMotion::ZoomIn,
+            blur: None,
             raw_surface: false,
             priority: 10,
             children: Vec::new(),
             on_close: None,
         }
+    }
+
+    /// Override the host's default overlay finish. Linux always uses a solid fill.
+    pub fn blur(mut self, enabled: bool) -> Self {
+        self.blur = Some(enabled);
+        self
     }
 
     pub fn priority(mut self, priority: usize) -> Self {
@@ -208,7 +219,12 @@ impl RenderOnce for Modal {
             Arc::new(self.id.clone()),
             format!("modal-card-{phase}-{gen}").into(),
         );
-        let mut surface = div()
+        let radius = BackdropBlur::overlay_radius(cx, self.blur);
+        let mut surface = div().relative();
+        if !self.raw_surface {
+            surface = BackdropBlur::dialog_background(surface, bg, radius, tokens.dark);
+        }
+        let mut surface = surface
             .id(ElementId::NamedChild(
                 Arc::new(self.id.clone()),
                 "modal-surface".into(),
@@ -223,7 +239,6 @@ impl RenderOnce for Modal {
         if !self.raw_surface {
             surface = surface
                 .rounded(px(16.0))
-                .bg(bg)
                 .border_1()
                 .border_color(border)
                 .shadow(shadow)
@@ -261,7 +276,7 @@ impl RenderOnce for Modal {
             .flex()
             .items_center()
             .justify_center()
-            .bg(rgba(0, 0, 0, 0.45));
+            .bg(rgba(0, 0, 0, if tokens.dark { 0.45 } else { 0.30 }));
         if !is_closing {
             backdrop = backdrop
                 .occlude()

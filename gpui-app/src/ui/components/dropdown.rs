@@ -9,11 +9,12 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui_kit::{
-    anchored, canvas, div, point, px, AnimationExt, AnyElement, Bounds, BoxShadow,
+    canvas, div, point, px, AnimationExt, AnyElement, Bounds, BoxShadow,
     DispatchPhase, ElementId, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
     ParentElement, Pixels, RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window,
 };
 
+use super::BackdropBlur;
 use crate::ui::motion::{anim, NORMAL_MS};
 
 use super::divider::Divider;
@@ -95,6 +96,17 @@ pub fn render_dropdown_menu_card(
     tokens: &ThemeTokens,
     on_pick: Option<Rc<dyn Fn(SharedString, &mut Window, &mut gpui_kit::App)>>,
 ) -> gpui_kit::Div {
+    menu_card(id_prefix, items, width, tokens, on_pick, 0.)
+}
+
+fn menu_card(
+    id_prefix: &ElementId,
+    items: Vec<DropdownItem>,
+    width: Option<f32>,
+    tokens: &ThemeTokens,
+    on_pick: Option<Rc<dyn Fn(SharedString, &mut Window, &mut gpui_kit::App)>>,
+    radius: f32,
+) -> gpui_kit::Div {
     let fg = tokens.foreground();
     let danger = tokens.danger();
     let shortcut_color = rgb(ZINC_400.0, ZINC_400.1, ZINC_400.2);
@@ -110,14 +122,13 @@ pub fn render_dropdown_menu_card(
     };
     let item_hover_bg = glass_menu_item_hover(tokens.dark);
 
-    let mut menu = div()
+    let mut menu = BackdropBlur::background(div(), menu_bg, radius, 11.)
         .occlude()
         .relative()
         .p(px(6.0))
         .rounded(px(12.0))
         .border_1()
         .border_color(glass_border(tokens.dark))
-        .bg(menu_bg)
         .shadow(menu_shadow)
         .flex()
         .flex_col()
@@ -205,7 +216,7 @@ pub fn render_dropdown_menu_card(
 
 #[derive(Clone)]
 struct DropdownState {
-    open: bool,
+    open: super::overlay::PopupState,
     gen: usize,
     trigger_bounds: Rc<Cell<Bounds<Pixels>>>,
     menu_bounds: Rc<Cell<Bounds<Pixels>>>,
@@ -217,6 +228,7 @@ pub struct Dropdown {
     trigger: AnyElement,
     trigger_button: MouseButton,
     items: Vec<DropdownItem>,
+    blur: Option<bool>,
     menu_width: f32,
     on_action: Option<Rc<dyn Fn(SharedString, &mut Window, &mut gpui_kit::App)>>,
 }
@@ -228,9 +240,16 @@ impl Dropdown {
             trigger: trigger.into_any_element(),
             trigger_button: MouseButton::Left,
             items: Vec::new(),
+            blur: None,
             menu_width: 210.0,
             on_action: None,
         }
+    }
+
+    /// Override the host's default overlay finish. Linux always uses a solid fill.
+    pub fn blur(mut self, enabled: bool) -> Self {
+        self.blur = Some(enabled);
+        self
     }
 
     /// Keep the trigger's primary click and open this menu on secondary click.
@@ -265,7 +284,7 @@ impl RenderOnce for Dropdown {
         let tokens = ThemeTokens::from_cx(cx);
         let state_id = ElementId::NamedChild(Arc::new(self.id.clone()), "dd-state".into());
         let state = window.use_keyed_state(state_id, cx, |_w, _cx| DropdownState {
-            open: false,
+            open: Default::default(),
             gen: 0,
             trigger_bounds: Rc::new(Cell::new(Bounds::default())),
             menu_bounds: Rc::new(Cell::new(Bounds::default())),
@@ -274,7 +293,7 @@ impl RenderOnce for Dropdown {
         let (is_open, gen, tb_cell, mb_cell) = {
             let st = state.read(cx);
             (
-                st.open,
+                st.open.is_open(),
                 st.gen,
                 st.trigger_bounds.clone(),
                 st.menu_bounds.clone(),
@@ -292,10 +311,10 @@ impl RenderOnce for Dropdown {
             .id(self.id.clone())
             .relative()
             .flex()
-            .on_mouse_down(trigger_button, move |_ev, _w, cx| {
+            .on_mouse_down(trigger_button, move |_ev, window, cx| {
                 st_toggle.update(cx, |s, cx| {
-                    s.open = !s.open;
-                    if s.open {
+                    s.open.toggle(window, cx);
+                    if s.open.is_open() {
                         s.gen = s.gen.wrapping_add(1);
                     }
                     cx.notify();
@@ -324,10 +343,10 @@ impl RenderOnce for Dropdown {
                             }
                             if (ev.button != trigger_button || !tb.get().contains(&ev.position))
                                 && !mb.get().contains(&ev.position)
-                                && st.read(cx).open
+                                && st.read(cx).open.is_open()
                             {
                                 st.update(cx, |s, cx| {
-                                    s.open = false;
+                                    s.open.close();
                                     cx.notify();
                                 });
                             }
@@ -347,7 +366,7 @@ impl RenderOnce for Dropdown {
             let on_pick: Rc<dyn Fn(SharedString, &mut Window, &mut gpui_kit::App)> =
                 Rc::new(move |key, w, cx| {
                     st_pick.update(cx, |s, cx| {
-                        s.open = false;
+                        s.open.close();
                         cx.notify();
                     });
                     if let Some(ref f) = cb_action {
@@ -356,12 +375,14 @@ impl RenderOnce for Dropdown {
                 });
 
             let mb_for_canvas = mb_cell.clone();
-            let menu = render_dropdown_menu_card(
+            let radius = BackdropBlur::overlay_radius(cx, self.blur);
+            let menu = menu_card(
                 &self.id,
                 self.items,
                 Some(menu_w),
                 &tokens,
                 Some(on_pick),
+                radius,
             )
             .child(
                 canvas(
@@ -382,16 +403,10 @@ impl RenderOnce for Dropdown {
                 |el, delta| el.opacity(delta).mt(px(-8.0 * (1.0 - delta))),
             );
 
-            root = root.child(
-                super::overlay(
-                    cx,
-                    anchored()
-                        .position(menu_pos)
-                        .snap_to_window_with_margin(px(8.0))
-                        .child(animated),
-                )
-                .with_priority(50),
-            );
+            root = root.child(super::overlay(
+                state.read(cx).open.clone(),
+                menu_pos, gpui_kit::Anchor::TopLeft, radius, 50, animated,
+            ));
         }
 
         root

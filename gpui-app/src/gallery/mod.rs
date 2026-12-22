@@ -11,6 +11,7 @@ pub mod feedback;
 pub mod input;
 pub mod overlays;
 mod progress;
+mod batch;
 pub mod select;
 pub mod slider;
 pub mod switch;
@@ -75,7 +76,7 @@ impl GalleryItem {
             "tabs" | "toggle" | "gliding" => Self::Tabs,
             "input" | "inputs" | "textinput" | "numberinput" => Self::Input,
             "select" => Self::Select,
-            "progress" | "compression" => Self::Progress,
+            "batch" | "progress" | "compression" => Self::Progress,
             "feedback" | "card" | "spinner" | "badge" | "tooltip" | "toast" => {
                 Self::Feedback
             }
@@ -108,7 +109,7 @@ impl GalleryItem {
         }
     }
 
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
             Self::Button => "Button",
             Self::Switch => "Switch",
@@ -117,7 +118,7 @@ impl GalleryItem {
             Self::Input => "Inputs",
             Self::Select => "Select",
             Self::Feedback => "Feedback & Display",
-            Self::Progress => "Progress",
+            Self::Progress => crate::i18n::t("nativeUi.compressionProgress.title"),
             Self::Overlays => "Overlays & Dialogs",
             Self::Composites => "Settings Composites",
             Self::Timeline => "Video Timeline",
@@ -129,9 +130,11 @@ impl GalleryItem {
 #[derive(Debug, Clone)]
 pub struct GalleryOpts {
     pub component: GalleryItem,
+    batch_selected: bool,
     pub dark: bool,
     pub accent: (u8, u8, u8),
     pub open_settings: bool,
+    native_popup: bool,
 }
 
 /// Parse `--gallery [name] [--theme light|dark] [--accent R,G,B]` from args.
@@ -174,6 +177,8 @@ pub fn parse_args() -> Option<GalleryOpts> {
         i += 1;
     }
     Some(GalleryOpts {
+        native_popup: args.iter().any(|arg| arg == "--native-popup"),
+        batch_selected: next_arg.is_some_and(|s| s.eq_ignore_ascii_case("batch")),
         component,
         dark,
         accent,
@@ -214,6 +219,9 @@ pub struct ComponentGalleryView {
     pub accent: (u8, u8, u8),
     pub button_clicks: usize,
     progress: progress::Playback,
+    batch: batch::Playback,
+    blur_preview: Option<std::path::PathBuf>,
+    batch_selected: bool,
     pub switch_state: switch::SwitchGalleryState,
     pub slider_state: slider::SliderGalleryState,
     pub tabs_state: tabs::TabsGalleryState,
@@ -226,6 +234,7 @@ pub struct ComponentGalleryView {
 impl ComponentGalleryView {
     pub fn new(
         active: GalleryItem,
+        batch_selected: bool,
         dark: bool,
         accent: (u8, u8, u8),
         open_settings: bool,
@@ -259,12 +268,19 @@ impl ComponentGalleryView {
             },
         );
         let settings_state = cx.new(|_cx| loaded_settings);
+        // Optional companion built with node gpui-app/gallery-blur/build.mjs.
+        let preview = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("gallery-blur/target/debug")
+            .join(format!("compresso-gallery-blur{}", std::env::consts::EXE_SUFFIX));
         Self {
             active,
+            batch_selected,
             dark: effective_dark,
             accent: effective_accent,
             button_clicks: 0,
             progress: progress::Playback::default(),
+            batch: batch::Playback::default(),
+            blur_preview: (cfg!(any(target_os = "macos", target_os = "windows")) && preview.is_file()).then_some(preview),
             switch_state: switch::SwitchGalleryState::default(),
             slider_state: slider::SliderGalleryState::default(),
             tabs_state: tabs::TabsGalleryState::default(),
@@ -273,6 +289,79 @@ impl ComponentGalleryView {
             settings_state,
             focus_handle,
         }
+    }
+
+    fn restart_demo(&mut self) {
+        if self.batch_selected {
+            self.batch = batch::Playback::default();
+        } else {
+            self.progress.restart();
+        }
+    }
+
+    fn compression_progress(
+        &self,
+        tokens: &ThemeTokens,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        use crate::i18n::t;
+        use crate::ui::{TabItem, Tabs};
+
+        let entity = cx.entity().downgrade();
+        let tabs = Tabs::new(
+            "gallery-compression-tabs",
+            vec![
+                TabItem::new("single", t("nativeUi.compressionProgress.single")),
+                TabItem::new("batch", t("nativeUi.compressionProgress.batch")),
+            ],
+        )
+        .full_width()
+        .tab_height(28.)
+        .font_size(12.)
+        .selected_key(if self.batch_selected { "batch" } else { "single" })
+        .on_change(move |key, _, cx| {
+            let _ = entity.update(cx, |this, cx| {
+                let batch = key.as_ref() == "batch";
+                if this.batch_selected != batch {
+                    this.batch_selected = batch;
+                    this.restart_demo();
+                    cx.notify();
+                }
+            });
+        });
+        let demo = if self.batch_selected {
+            batch::render(self, tokens, window, cx)
+        } else {
+            progress::render(self, tokens, window, cx)
+        };
+        div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(px(14.))
+            .child(
+                div().flex().justify_center().items_center().gap(px(10.))
+                    .child(div().w(px(240.)).child(tabs))
+                    .when_some(self.blur_preview.clone().filter(|_| self.batch_selected), |row, path| {
+                        row.child(Button::new("batch-blur-preview").sm().flat()
+                            .label(t("nativeUi.compressionProgress.blur"))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                let result = std::process::Command::new(&path)
+                                    .arg(crate::i18n::language())
+                                    .arg(if this.dark { "dark" } else { "light" })
+                                    .spawn();
+                                match result {
+                                    Ok(mut child) => {
+                                        std::thread::spawn(move || { let _ = child.wait(); });
+                                    }
+                                    Err(error) => crate::ui::toast::error(cx, error.to_string()),
+                                }
+                            })))
+                    }),
+            )
+            .child(demo)
+            .into_any_element()
     }
 
     fn render_sidebar(&self, tokens: &ThemeTokens, cx: &mut Context<Self>) -> AnyElement {
@@ -319,7 +408,7 @@ impl ComponentGalleryView {
                 .cursor_default()
                 .on_click(cx.listener(move |this, _e, _w, cx| {
                     if item == GalleryItem::Progress && this.active != item {
-                        this.progress.restart();
+                        this.restart_demo();
                     }
                     this.active = item;
                     cx.notify();
@@ -420,7 +509,7 @@ impl Render for ComponentGalleryView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tokens = ThemeTokens::new(self.dark, self.accent);
         let content = match self.active {
-            GalleryItem::Progress => progress::render(self, &tokens, window, cx),
+            GalleryItem::Progress => self.compression_progress(&tokens, window, cx),
             GalleryItem::Button => button::render_section(self, &tokens, cx),
             GalleryItem::Switch => switch::render_section(self, &tokens, cx),
             GalleryItem::Slider => slider::render_section(self, &tokens, cx),
@@ -506,6 +595,7 @@ pub fn run(opts: GalleryOpts) {
         .with_assets(CompressoAssets)
         .run(move |cx| {
             gpui_kit::init(cx);
+            cx.set_global(crate::ui::components::backdrop_blur::FrostedOverlays(true));
             cx.bind_keys([
                 KeyBinding::new("cmd-,", OpenSettings, None),
                 KeyBinding::new("ctrl-,", OpenSettings, None),
@@ -527,7 +617,9 @@ pub fn run(opts: GalleryOpts) {
                 opts.component.label(),
                 if opts.dark { "dark" } else { "light" }
             );
+            cx.set_global(overlays::NativePopupPreview(opts.native_popup));
             let window_options = WindowOptions {
+                is_resizable: !opts.native_popup,
                 window_bounds: Some(WindowBounds::Windowed(Bounds::new(
                     point(px(120.0), px(80.0)),
                     size(px(1080.0), px(720.0)),
@@ -548,6 +640,7 @@ pub fn run(opts: GalleryOpts) {
                 let view = cx.new(|cx| {
                     ComponentGalleryView::new(
                         initial_active,
+                        opts.batch_selected,
                         initial_dark,
                         initial_accent,
                         initial_open_settings,

@@ -22,6 +22,26 @@ fn mix(a: f32, b: f32, t: f32) -> f32 {
     a + (b - a) * t
 }
 
+pub(crate) fn savings_label(percentage: f32, output: u64) -> String {
+    t_fmt(
+        "queue.status.smaller",
+        "{{value}}% smaller",
+        &[("value", &savings_value(percentage, output))],
+    )
+}
+
+pub(crate) fn savings_value(percentage: f32, output: u64) -> String {
+    if percentage < 0.05 {
+        "<0.1".to_string()
+    } else if percentage > 99.5 && output > 0 {
+        ">99.5".to_string()
+    } else if percentage < 1. {
+        format!("{percentage:.1}")
+    } else {
+        format!("{percentage:.0}")
+    }
+}
+
 impl CompressionResult {
     pub(crate) fn new(input: u64, output: u64) -> Option<Self> {
         (output < input).then_some(Self { input, output })
@@ -171,20 +191,7 @@ impl CompressionResult {
         let mut labels = div().relative().w(px(260. * scale)).h(px(260. * scale));
 
         let percentage = 100. * saved * count;
-        let value = if percentage < 0.05 {
-            "<0.1".to_string()
-        } else if percentage > 99.5 && self.output > 0 {
-            ">99.5".to_string()
-        } else if percentage < 1. {
-            format!("{percentage:.1}")
-        } else {
-            format!("{percentage:.0}")
-        };
-        let smaller = t_fmt(
-            "queue.status.smaller",
-            "{{value}}% smaller",
-            &[("value", &value)],
-        );
+        let smaller = savings_label(percentage, self.output);
         labels = labels.child(
             row(
                 -27.,

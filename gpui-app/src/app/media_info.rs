@@ -114,7 +114,7 @@ impl CompressoApp {
                             .w_full()
                             .flex()
                             .justify_center()
-                            .child(tabs.tab_height(28.).font_size(12.)),
+                            .child(tabs),
                     )
                     .child(ModalBody::new().child(panel)),
             )

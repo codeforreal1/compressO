@@ -18,7 +18,7 @@ use gpui_kit::{
 
 use crate::ui::glass::{glass_track, glass_track_hover};
 use crate::ui::icons::{CompressoIcon, CompressoIconName};
-use crate::ui::tokens::{rgba, ThemeTokens, ZINC_100};
+use crate::ui::tokens::{rgba, ThemeTokens};
 
 // ---------------------------------------------------------------------------
 // TextInput
@@ -108,7 +108,7 @@ impl RenderOnce for TextInput {
         let focus_bg = if tokens.dark {
             rgba(255, 255, 255, 0.05)
         } else {
-            gpui_kit::Hsla::from(crate::ui::tokens::rgb(ZINC_100.0, ZINC_100.1, ZINC_100.2))
+            rgba(255, 255, 255, 0.48)
         };
 
         let wrapper_bg = if is_invalid {

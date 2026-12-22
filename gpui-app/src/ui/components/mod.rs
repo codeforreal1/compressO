@@ -4,12 +4,15 @@ pub mod accordion;
 pub mod alert_dialog;
 pub mod animated_label;
 pub mod animated_number;
+pub mod backdrop_blur;
+pub use backdrop_blur::BackdropBlur;
 pub mod badge;
 pub mod button;
 pub mod card;
 pub mod checkbox;
 pub mod code;
 pub mod color_picker;
+pub(crate) mod batch_progress;
 pub mod compression_progress;
 pub(crate) mod compression_result;
 pub mod dashed_border;
@@ -107,14 +110,5 @@ pub use tooltip::{InfoTooltip, InfoTooltipVariant, Tooltip, TooltipPlacement};
 #[allow(unused_imports)]
 pub use unit_switch::UnitSwitch;
 
-/// gpui-fast 0.1.22 re-borrows the Wayland client when destroying a window
-/// with a native popup still shown. Keep anchored overlays in that window
-/// so its normal clipping and edge snapping handle their entire lifetime.
-fn overlay(cx: &gpui_kit::App, child: impl gpui_kit::IntoElement) -> gpui_kit::Deferred {
-    let layer = gpui_kit::deferred(child);
-    if cx.compositor_name() == "Wayland" || crate::ui_scale::popup_zoom() != 1.0 {
-        layer
-    } else {
-        layer.beyond_window()
-    }
-}
+mod overlay;
+use overlay::overlay;

@@ -1,5 +1,12 @@
 {
   "nativeUi": {
+    "compressionProgress": {
+      "title": "Progresso da compressão",
+      "single": "Individual",
+      "batch": "Lote",
+      "solid": "Opaco",
+      "blur": "Desfoque de fundo"
+    },
     "audioCodec": "Codec de áudio",
     "cacheEmpty": "O cache já está vazio",
     "cacheFreed": "Cache limpo ({{size}} liberados)",

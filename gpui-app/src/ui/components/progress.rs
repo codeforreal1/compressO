@@ -25,7 +25,7 @@ pub enum ProgressSize {
 }
 
 impl ProgressSize {
-    fn height_px(self) -> f32 {
+    pub(crate) fn height_px(self) -> f32 {
         match self {
             Self::Sm => 4.0,
             Self::Md => 12.0,

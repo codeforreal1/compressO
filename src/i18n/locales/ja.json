@@ -1,5 +1,12 @@
 {
   "nativeUi": {
+    "compressionProgress": {
+      "title": "圧縮の進捗",
+      "single": "単一",
+      "batch": "一括",
+      "solid": "不透明",
+      "blur": "背景のぼかし"
+    },
     "audioCodec": "音声コーデック",
     "cacheEmpty": "キャッシュはすでに空です",
     "cacheFreed": "キャッシュを削除しました（{{size}} 解放）",

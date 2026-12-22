@@ -4,6 +4,12 @@ This project bundles and uses third-party software.
 
 ---
 
+## GPUI renderers
+
+CompressO includes modified [gpui-fast-apple and gpui-fast-d3d11](https://github.com/longbridge/gpui-fast) version 0.1.22 from Longbridge, derived from Zed GPUI. These renderers use the [Apache License 2.0](LICENSES/gpui-fast/LICENSE). CompressO adds backdrop blur on macOS and Windows.
+
+---
+
 ## WebStorage migration
 
 CompressO reads existing WebKit profiles with [rusqlite and libsqlite3-sys](LICENSES/webstorage/rusqlite-0.37.0.txt) (MIT) and the bundled public-domain SQLite engine. WebView2 migration uses [rusty-leveldb](LICENSES/webstorage/rusty-leveldb-4.0.2.txt) (MIT) and [snap](LICENSES/webstorage/snap-1.1.2.txt) (BSD). Migration errors use [anyhow](LICENSES/webstorage/anyhow-1.0.105.txt) (MIT).

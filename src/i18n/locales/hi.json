@@ -1,5 +1,12 @@
 {
   "nativeUi": {
+    "compressionProgress": {
+      "title": "कंप्रेशन की प्रगति",
+      "single": "एक फ़ाइल",
+      "batch": "बैच",
+      "solid": "अपारदर्शी",
+      "blur": "धुंधली पृष्ठभूमि"
+    },
     "audioCodec": "ऑडियो कोडेक",
     "cacheEmpty": "कैश पहले से खाली है",
     "cacheFreed": "कैश साफ़ हुआ ({{size}} जगह खाली हुई)",
