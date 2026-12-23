@@ -1,16 +1,22 @@
 <div align="center">
-  <img width="112" height="112" src="assets/branding/app-icon-dark.png" alt="CompressO logo">
+  <img width="150" height="150" src="assets/branding/app-icon-dark.png" alt="CompressO logo" />
   <h1>CompressO</h1>
-  <p>Compress video, images, audio and documents on your computer.</p>
-  <a href="https://github.com/codeforreal1/compressO/releases">Downloads</a> ·
-  <a href="CHANGELOG.md">What's new</a> ·
-  <a href="BUILDING.md">Build from source</a>
+  <p>Compress any video/image/audio into a tiny size.</p>
+  <i>CompressO (🔉 pronounced like "Espresso") is a free and open-source video/image/audio compression app.</i>
+  <p>Available for <strong>Linux</strong>, <strong>Windows</strong> &amp; <strong>macOS</strong>.</p>
+  <br />
+  <a href="https://github.com/codeforreal1/compressO/releases">
+    <img alt="Linux" src="https://img.shields.io/badge/-Linux-yellow?style=flat-square&logo=linux&logoColor=black&color=orange" />
+  </a>
+  <a href="https://github.com/codeforreal1/compressO/releases">
+    <img alt="Windows" src="https://img.shields.io/badge/-Windows-blue?style=flat-square&logo=windows&logoColor=white" />
+  </a>
+  <a href="https://github.com/codeforreal1/compressO/releases">
+    <img alt="macOS" src="https://img.shields.io/badge/-macOS-black?style=flat-square&logo=apple&logoColor=white" />
+  </a>
+  <br /><br />
+  <img src="assets/gallery/screenshot.png" alt="CompressO preview showing a video compressed from 229 MB to 14 MB" height="500" />
 </div>
-
-CompressO is a free, open-source desktop app for macOS, Windows and Linux.
-Version 5 uses Rust and GPUI. Media processing runs locally with bundled tools.
-You can work offline, including video and audio playback on Linux.
-Checking for updates requires a connection.
 
 ## Compress your first file
 
@@ -37,11 +43,19 @@ The examples use 5.0.0. Substitute the version you downloaded and run commands f
 
 ### macOS
 
-Open the disk image and drag CompressO to Applications. Choose `aarch64.dmg` for Apple silicon
-or `x64.dmg` for Intel. The app is not notarized and macOS may display a warning.
+Choose `aarch64.dmg` for Apple silicon or `x64.dmg` for Intel. Open the disk image and drag CompressO to Applications.
 
-To install with Homebrew, run `brew install --cask codeforreal1/tap/compresso`.
-For an existing Homebrew installation, run `brew upgrade --cask codeforreal1/tap/compresso`.
+**Install with Homebrew**
+
+```sh
+brew install --cask codeforreal1/tap/compresso
+```
+
+To update an existing Homebrew installation, run `brew upgrade --cask codeforreal1/tap/compresso`.
+
+> [!NOTE]
+> CompressO is **not notarized by Apple**. macOS may display a warning the first time you open it.
+> See the [FAQs](#faqs) for the specific message you received and [Apple’s guide to opening apps safely](https://support.apple.com/en-us/102445) for more details.
 
 ### Windows
 
@@ -118,12 +132,76 @@ submit jobs and manage presets, settings and watched folders.
 }
 ```
 
-## Development and license
+## Tech
+
+CompressO is written in [Rust](https://www.rust-lang.org/) and uses [GPUI](https://github.com/longbridge/gpui-fast) through [GPUI Kit](https://crates.io/crates/gpui-kit) for its native desktop interface.
+It bundles [FFmpeg](https://ffmpeg.org/) for video and audio, [gifski](https://gif.ski/) for GIFs,
+and [pngquant](https://pngquant.org/) and [jpegoptim](https://github.com/tjko/jpegoptim) for images.
+[DPDFNet](https://github.com/ceva-ip/DPDFNet) removes background noise from speech.
+[Hayro](https://github.com/LaurenzV/hayro) renders PDFs, [lopdf](https://github.com/J-F-Liu/lopdf) edits them,
+and [tinyoffice](https://github.com/OuterSpacee/tinyoffice) handles Office previews and PDF export.
+
+Compression, previews and playback work offline on all three platforms. The built-in updater needs an internet connection to check for and download new versions.
+
+## Development
 
 Run `make dev` from the repository root to start CompressO or `make gallery` to explore the components.
 See the [GPUI development guide](BUILDING.md) for dependencies, build commands and tests.
 When reporting a problem, include the app version, OS, file type and steps to reproduce it.
 Review logs for private filenames and paths before sharing them.
 
-CompressO is licensed under [AGPL-3.0](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md)
-for bundled software and licenses.
+## FAQs
+
+<details>
+<summary><strong>macOS says “CompressO” is damaged and can’t be opened. Should I move it to the Trash?</strong></summary>
+
+<img src="assets/gallery/macos-damaged.png" width="300" alt="macOS alert offering to move CompressO to the Trash" />
+
+Move that copy to the Trash. A damaged app may be incomplete or have been modified.
+Download a fresh disk image for your Mac from [GitHub Releases](https://github.com/codeforreal1/compressO/releases)
+or install with [Homebrew](#macos). If the warning persists, leave the app closed and
+[report the issue](https://github.com/codeforreal1/compressO/issues) with your macOS version and the installer filename.
+
+</details>
+
+<details>
+<summary><strong>macOS can’t open “CompressO” because the developer cannot be verified.</strong></summary>
+
+<img src="assets/gallery/image-1.png" width="300" alt="macOS alert that the developer cannot be verified" />
+
+CompressO is not notarized. If you trust the source and have verified that the app is intact,
+try opening it once, then go to **System Settings → Privacy &amp; Security → Open Anyway**.
+Follow [Apple’s instructions](https://support.apple.com/en-us/102445) to confirm.
+If the alert says the app is damaged, follow the previous answer instead.
+
+</details>
+
+<details>
+<summary><strong>Windows says “Windows protected your PC” when I run the installer.</strong></summary>
+
+<img src="assets/gallery/image-2.png" width="500" alt="Microsoft Defender SmartScreen warning about an unrecognized app" />
+
+[Microsoft Defender SmartScreen](https://learn.microsoft.com/en-us/windows/security/operating-system-security/virus-and-threat-protection/microsoft-defender-smartscreen/)
+can warn about a new installer with little download history. Select **More info** to review the file details.
+Check that the installer came from [GitHub Releases](https://github.com/codeforreal1/compressO/releases)
+and matches the version you selected. If you’re unsure, choose **Don’t run**.
+
+</details>
+
+<details>
+<summary><strong>Linux AppImage crashes on launch or shows a blank window.</strong></summary>
+
+Run the [AppImage from a terminal](#linux) to see the startup error. If it mentions Vulkan,
+check that your graphics driver and Vulkan runtime are installed. If it reports a missing library,
+try the DEB, RPM or Arch package for your distribution so the package manager can install dependencies.
+
+If the problem continues, [open an issue](https://github.com/codeforreal1/compressO/issues)
+with your distribution, GPU, display session (Wayland or X11) and terminal output. Remove private paths before posting.
+
+</details>
+
+## License
+
+This project is licensed under [AGPL 3.0](LICENSE).
+
+See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for third-party software, licenses and attributions.
