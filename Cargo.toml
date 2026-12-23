@@ -115,6 +115,10 @@ lto = "thin"
 codegen-units = 1
 strip = true
 
+[target.'cfg(target_os = "linux")'.build-dependencies]
+cc = "1"
+pkg-config = "0.3"
+
 [target.'cfg(target_os = "macos")'.build-dependencies]
 swift-bridge-build = "0.1"
 

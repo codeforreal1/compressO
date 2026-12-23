@@ -7,7 +7,12 @@ url='https://github.com/codeforreal1/compressO'
 license=('AGPL-3.0-only')
 depends=('glibc' 'gcc-libs' 'alsa-lib' 'dbus' 'freetype2' 'libxcb' 'libxkbcommon'
          'libxkbcommon-x11' 'xcb-util' 'vulkan-icd-loader')
-optdepends=('xdg-desktop-portal: native file picker' 'xdg-utils: open files and folders')
+optdepends=(
+  'pipewire-alsa: route fallback ALSA playback through PipeWire'
+  'pulseaudio-alsa: route audio playback through PulseAudio'
+  'xdg-desktop-portal: native file picker'
+  'xdg-utils: open files and folders'
+)
 provides=("compresso=$pkgver")
 conflicts=('compresso')
 options=('!strip' '!debug')

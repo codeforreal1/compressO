@@ -16,6 +16,12 @@ CompressO reads existing WebKit profiles with [rusqlite and libsqlite3-sys](LICE
 
 ---
 
+## Linux audio playback
+
+CompressO uses [PipeWire and SPA headers](LICENSES/pipewire) (MIT). Linux builds load the system PipeWire client library when available and fall back to ALSA through CPAL.
+
+---
+
 ## Linux AppImage
 
 The AppImage includes [AppImage type 2 runtime 20251108](https://github.com/AppImage/type2-runtime/tree/20251108). See the [runtime license and linked library notices](LICENSES/appimage-runtime/LICENSE).

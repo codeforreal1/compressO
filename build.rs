@@ -27,6 +27,18 @@ fn main() {
         println!("cargo:rustc-link-arg=/MANIFESTDEPENDENCY:type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'");
     }
     println!("cargo:rerun-if-env-changed=PROFILE");
+    #[cfg(target_os = "linux")]
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux") {
+        // Headers only. Loading the library at runtime keeps ALSA-only systems supported.
+        let pw = pkg_config::Config::new()
+            .cargo_metadata(false)
+            .probe("libpipewire-0.3")
+            .expect("Install the PipeWire development headers (libpipewire-0.3-dev)");
+        let source = "src/core/video_player/pipewire.c";
+        println!("cargo:rerun-if-changed={source}");
+        cc::Build::new().includes(pw.include_paths).file(source).compile("compresso_pipewire");
+        println!("cargo:rustc-link-lib=dl");
+    }
     #[cfg(target_os = "macos")]
     build_swift_library();
 }

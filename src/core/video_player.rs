@@ -1,11 +1,11 @@
-//! Standalone bundled-FFmpeg + `cpal` streaming video player engine for native GPUI.
+//! Standalone bundled-FFmpeg streaming video player engine for native GPUI.
 //!
 //! Architecture:
 //! - Streams downscaled NV12 or BGRA frames (capped at 1920px long
 //!   side and `<= 30fps`) directly from bundled `ffmpeg` into a single latest-frame slot
 //!   (`Arc<RenderImage>`), keeping RAM constant and eliminating proxy transcode waits.
 //! - Uses `-map 0:V:0` (never `v:0`) so attached cover-art streams are always skipped.
-//! - Streams stereo `f32le` PCM audio from bundled `ffmpeg` into a `cpal` output stream with
+//! - Streams stereo `f32le` PCM audio from bundled `ffmpeg` through native PipeWire or CPAL with
 //!   instant atomic mute/unmute.
 //! - Coalesced single-worker seek queue (`pending_seek`) so fast timeline scrubbing never spawns
 //!   process storms and always lands on the exact final frame when released.
@@ -14,6 +14,8 @@
 
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "linux")]
+mod pipewire;
 pub(crate) mod packed;
 
 use std::io::{BufReader, Read};
@@ -287,11 +289,11 @@ struct SharedPlayer {
     is_muted: AtomicBool,
     /// True when no audio stream is active for the current generation (either
     /// the media has no audio, playback isn't running, or `run_audio_stream`
-    /// has finished draining its channel and CoreAudio buffer).
+    /// has finished draining its channel and device buffer).
     audio_done: AtomicBool,
     /// A/V sync gate: set once the current generation's first video frame
     /// is stored. The audio thread waits for it (bounded) before starting
-    /// the cpal stream, so audio cannot lead video by the first-frame
+    /// the audio stream, so audio cannot lead video by the first-frame
     /// decode latency (notably ~100-300ms with VideoToolbox).
     video_ready: AtomicBool,
     frame_seq: AtomicU64,
@@ -442,7 +444,7 @@ impl SharedPlayer {
     }
 }
 
-/// Handle to a native FFmpeg + `cpal` streaming video player.
+/// Handle to a native FFmpeg streaming video player.
 /// Cheap to clone; dropping the last handle automatically kills any active FFmpeg streams.
 #[derive(Clone)]
 pub struct VideoPlayerEngine {
@@ -1312,6 +1314,68 @@ fn stream_until_hidden(
     StreamEnd::Done
 }
 
+struct AudioRenderer {
+    shared: Arc<SharedPlayer>,
+    gen: u64,
+    rx: crossbeam_channel::Receiver<Vec<f32>>,
+    pending: Vec<f32>,
+    pos: usize,
+}
+
+impl AudioRenderer {
+    fn fill(&mut self, out: &mut [f32]) {
+        out.fill(0.0);
+        if self.shared.generation.load(Ordering::Relaxed) != self.gen
+            || !self.shared.is_playing.load(Ordering::Relaxed)
+        {
+            return;
+        }
+        let muted = self.shared.is_muted.load(Ordering::Relaxed);
+        let mut written = 0;
+        while written < out.len() {
+            if self.pos == self.pending.len() {
+                let Ok(chunk) = self.rx.try_recv() else { break };
+                self.pending = chunk;
+                self.pos = 0;
+            }
+            let n = (self.pending.len() - self.pos).min(out.len() - written);
+            if !muted {
+                out[written..written + n].copy_from_slice(&self.pending[self.pos..self.pos + n]);
+            }
+            self.pos += n;
+            written += n;
+        }
+    }
+}
+
+fn start_default_audio(mut renderer: AudioRenderer) -> Option<cpal::Stream> {
+    let host = cpal::default_host();
+    let Some(device) = host.default_output_device() else {
+        log::warn!("[video-player] No default audio output device; playing video muted");
+        return None;
+    };
+    let config = cpal::StreamConfig {
+        channels: AUDIO_CHANNELS as u16,
+        sample_rate: cpal::SampleRate(AUDIO_SAMPLE_RATE),
+        buffer_size: cpal::BufferSize::Default,
+    };
+    let stream = device
+        .build_output_stream(
+            &config,
+            move |out: &mut [f32], _| renderer.fill(out),
+            |err| log::warn!("[video-player] Audio output stream error: {err}"),
+            None,
+        )
+        .map_err(|err| log::warn!("[video-player] Could not open audio stream: {err}"))
+        .ok()?;
+    stream
+        .play()
+        .map_err(|err| log::warn!("[video-player] Could not start audio playback: {err}"))
+        .ok()?;
+    log::info!("[video-player] Audio output via {:?}", host.id());
+    Some(stream)
+}
+
 fn run_audio_stream(shared: Arc<SharedPlayer>, ffmpeg: PathBuf, gen: u64, start_secs: f64) {
     struct AudioDoneGuard {
         shared: Arc<SharedPlayer>,
@@ -1319,25 +1383,22 @@ fn run_audio_stream(shared: Arc<SharedPlayer>, ffmpeg: PathBuf, gen: u64, start_
     }
     impl Drop for AudioDoneGuard {
         fn drop(&mut self) {
-            if self.shared.generation.load(Ordering::SeqCst) == self.gen {
+            let child = self.shared.children.lock().ok().and_then(|mut children| {
+                if self.shared.generation.load(Ordering::SeqCst) != self.gen {
+                    return None;
+                }
                 self.shared.audio_done.store(true, Ordering::SeqCst);
+                children.audio.take()
+            });
+            if let Some(mut child) = child {
+                let _ = child.kill();
+                let _ = child.wait();
             }
         }
     }
     let _audio_done_guard = AudioDoneGuard {
         shared: Arc::clone(&shared),
         gen,
-    };
-
-    let host = cpal::default_host();
-    let Some(device) = host.default_output_device() else {
-        log::warn!("[video-player] No default audio output device; playing video muted");
-        return;
-    };
-    let config = cpal::StreamConfig {
-        channels: AUDIO_CHANNELS as u16,
-        sample_rate: cpal::SampleRate(AUDIO_SAMPLE_RATE),
-        buffer_size: cpal::BufferSize::Default,
     };
 
     let mut cmd = super::tools::command_for_path(&ffmpeg);
@@ -1377,6 +1438,7 @@ fn run_audio_stream(shared: Arc<SharedPlayer>, ffmpeg: PathBuf, gen: u64, start_
     };
     let Some(mut stdout) = child.stdout.take() else {
         let _ = child.kill();
+        let _ = child.wait();
         return;
     };
 
@@ -1390,53 +1452,15 @@ fn run_audio_stream(shared: Arc<SharedPlayer>, ffmpeg: PathBuf, gen: u64, start_
     }
 
     let (tx, rx) = crossbeam_channel::bounded::<Vec<f32>>(24);
-    let cb_shared = Arc::clone(&shared);
-    let mut pending: Vec<f32> = Vec::new();
-    let mut pending_pos: usize = 0;
-
-    let stream = match device.build_output_stream(
-        &config,
-        move |out: &mut [f32], _| {
-            if cb_shared.generation.load(Ordering::Relaxed) != gen
-                || !cb_shared.is_playing.load(Ordering::Relaxed)
-            {
-                pending.clear();
-                pending_pos = 0;
-                while rx.try_recv().is_ok() {}
-                out.fill(0.0);
-                return;
-            }
-            let muted = cb_shared.is_muted.load(Ordering::Relaxed);
-            for sample in out.iter_mut() {
-                if pending_pos >= pending.len() {
-                    match rx.try_recv() {
-                        Ok(chunk) => {
-                            pending = chunk;
-                            pending_pos = 0;
-                        }
-                        Err(_) => {
-                            *sample = 0.0;
-                            continue;
-                        }
-                    }
-                }
-                let v = pending[pending_pos];
-                pending_pos += 1;
-                *sample = if muted { 0.0 } else { v };
-            }
-        },
-        |err| {
-            log::warn!("[video-player] Audio output stream error: {err}");
-        },
-        None,
-    ) {
-        Ok(s) => s,
-        Err(err) => {
-            log::warn!("[video-player] Could not open audio stream ({err}); continuing video-only");
-            return;
-        }
+    let renderer = || AudioRenderer {
+        shared: shared.clone(),
+        gen,
+        rx: rx.clone(),
+        pending: Vec::new(),
+        pos: 0,
     };
-
+    #[cfg(target_os = "linux")]
+    let mut native = pipewire::Stream::open(renderer());
     // A/V sync gate: hold audio until the first video frame of this
     // generation is stored (the video clock starts at that moment), so
     // audio cannot lead video by the first-frame decode latency. Bounded
@@ -1465,11 +1489,38 @@ fn run_audio_stream(shared: Arc<SharedPlayer>, ffmpeg: PathBuf, gen: u64, start_
         }
     }
 
-    if let Err(err) = stream.play() {
-        log::warn!("[video-player] Could not start audio playback ({err})");
-        return;
-    }
+    #[cfg(target_os = "linux")]
+    let use_native = native.is_some();
+    #[cfg(not(target_os = "linux"))]
+    let use_native = false;
+    #[allow(unused_mut)]
+    let mut stream = if use_native {
+        log::info!("[video-player] Native PipeWire playback");
+        None
+    } else {
+        let Some(output) = start_default_audio(renderer()) else {
+            return;
+        };
+        Some(output)
+    };
 
+    // Bound both backpressure and EOF draining if a device disappears.
+    let mut last_progress = Instant::now();
+    let mut stalled = |progress: bool| {
+        if progress {
+            last_progress = Instant::now();
+            return false;
+        }
+        #[cfg(target_os = "linux")]
+        if native.is_some() && last_progress.elapsed() >= Duration::from_millis(500) {
+            log::warn!("[video-player] PipeWire stopped consuming audio, trying ALSA");
+            drop(native.take());
+            stream = start_default_audio(renderer());
+            last_progress = Instant::now();
+            return stream.is_none();
+        }
+        last_progress.elapsed() >= Duration::from_secs(2)
+    };
     let mut raw = [0u8; 7680];
     let mut leftover = [0u8; 4];
     let mut leftover_len: usize = 0;
@@ -1501,8 +1552,15 @@ fn run_audio_stream(shared: Arc<SharedPlayer>, ffmpeg: PathBuf, gen: u64, start_
                             break;
                         }
                         match tx.send_timeout(samples, Duration::from_millis(20)) {
-                            Ok(()) => break,
+                            Ok(()) => {
+                                stalled(true);
+                                break;
+                            }
                             Err(crossbeam_channel::SendTimeoutError::Timeout(unsent)) => {
+                                if stalled(false) {
+                                    disconnected = true;
+                                    break;
+                                }
                                 samples = unsent;
                             }
                             Err(crossbeam_channel::SendTimeoutError::Disconnected(_)) => {
@@ -1520,13 +1578,19 @@ fn run_audio_stream(shared: Arc<SharedPlayer>, ffmpeg: PathBuf, gen: u64, start_
         }
     }
     // On natural EOF (not pause/seek/stop), let the bounded channel (~480ms)
-    // and CoreAudio's output buffer finish draining before dropping `stream`,
+    // and the device output buffer finish draining before dropping `stream`,
     // otherwise the final ~0.5–1.0s of audio is abruptly cut off.
     if natural_eof {
+        let mut remaining = tx.len();
         while !tx.is_empty() && shared.generation.load(Ordering::SeqCst) == gen {
             std::thread::sleep(Duration::from_millis(10));
+            let now = tx.len();
+            if stalled(now < remaining) {
+                break;
+            }
+            remaining = now;
         }
-        // Drain the last in-flight chunk + CoreAudio hardware buffer (~120ms),
+        // Drain the last in-flight chunk + hardware buffer (~120ms),
         // waking promptly if the user pauses/seeks.
         for _ in 0..12 {
             if shared.generation.load(Ordering::SeqCst) != gen {
@@ -1536,18 +1600,41 @@ fn run_audio_stream(shared: Arc<SharedPlayer>, ffmpeg: PathBuf, gen: u64, start_
         }
     }
     drop(stream);
-    if shared.generation.load(Ordering::SeqCst) == gen {
-        if let Ok(mut ch) = shared.children.lock() {
-            if let Some(mut c) = ch.audio.take() {
-                let _ = c.wait();
-            }
-        }
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn audio_callbacks_preserve_chunk_boundaries_mute_and_generation() {
+        let engine = VideoPlayerEngine::audio_only(PathBuf::new(), 1.0);
+        let shared = &engine.shared;
+        shared.is_playing.store(true, Ordering::SeqCst);
+        let (tx, rx) = crossbeam_channel::bounded(3);
+        let mut renderer = AudioRenderer {
+            shared: shared.clone(),
+            gen: shared.generation.load(Ordering::SeqCst),
+            rx,
+            pending: Vec::new(),
+            pos: 0,
+        };
+        tx.send(vec![0.25, -0.25, 0.5, -0.5]).unwrap();
+        tx.send(vec![0.75, -0.75]).unwrap();
+        let mut out = [1.0; 4];
+        renderer.fill(&mut out[..2]);
+        assert_eq!(&out[..2], &[0.25, -0.25]);
+        engine.set_muted(true);
+        renderer.fill(&mut out[..2]);
+        assert_eq!(&out[..2], &[0.0, 0.0]);
+        engine.set_muted(false);
+        renderer.fill(&mut out);
+        assert_eq!(out, [0.75, -0.75, 0.0, 0.0]);
+        tx.send(vec![0.5; 4]).unwrap();
+        shared.generation.fetch_add(1, Ordering::SeqCst);
+        renderer.fill(&mut out);
+        assert_eq!(out, [0.0; 4]);
+    }
 
     #[test]
     fn preview_dimensions_downscale_4k_to_1080p_and_keep_even() {
@@ -1653,7 +1740,7 @@ mod tests {
         assert_eq!(engine.shared.active_dims_and_vf(), (180, 320, None));
         engine.set_preview_cap(1600);
         assert_eq!(engine.shared.active_dims_and_vf(), (360, 640, None));
-        // Keep test silent on developer machines while still exercising the full cpal + ffmpeg audio pipeline.
+        // Keep test silent on developer machines while still exercising the full audio pipeline.
         engine.set_muted(true);
         engine.play_from(0.0);
         let wait_for_frames = |target| {

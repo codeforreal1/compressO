@@ -18,10 +18,12 @@ No JavaScript package installation is required.
 
 ```sh
 sudo apt install build-essential binutils pkg-config perl zlib1g-dev libbz2-dev \
-  libssl-dev libasound2-dev libdbus-1-dev libfreetype6-dev libfontconfig1-dev \
+  libssl-dev libasound2-dev libpipewire-0.3-dev libdbus-1-dev libfreetype6-dev libfontconfig1-dev \
   libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libxcb-randr0-dev \
   libxcb-util-dev libxcb-xkb-dev libwayland-dev libvulkan1
 ```
+
+Linux playback tries the system PipeWire library first and falls back to ALSA. The build requires PipeWire headers. The installed app can run without PipeWire.
 
 ## Run and test
 
