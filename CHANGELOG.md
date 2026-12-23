@@ -2,7 +2,9 @@
 
 ### 5.0.0
 
-**CompressO now runs on GPUI on macOS, Windows and Linux.** The desktop app uses a native Rust interface and plays video and audio through the bundled media tools. Linux previews no longer depend on WebKit playback.
+**CompressO now runs on GPUI on macOS, Windows and Linux.** The new desktop app has a native Rust interface and uses bundled FFmpeg for video and audio previews.
+
+**The Linux AppImage download is about 65% smaller.** It went from 202 MB in 4.3.0 to about 71 MB in 5.0.0, saving roughly 131 MB per download. The AppImage no longer needs to ship WebKit for playback. It still includes the compression tools for offline use.
 
 #### Upgrading from 4.x
 
@@ -13,9 +15,10 @@
 #### Audio and video
 
 - Video previews use hardware scaling when available and fall back to software scaling when needed. On Windows and Linux, compatible videos now use NV12 to reduce the amount of data transferred per frame. Preview scaling leaves export resolution unchanged.
+- Linux now plays audio directly through PipeWire when available. If PipeWire is unavailable or stops responding during playback, CompressO switches to ALSA. Native PipeWire playback works without the `pipewire-alsa` plugin.
+- Audio waveforms now line up with playback more accurately, including near the end of a file. The timeline also captures quick adjustments to trim handles.
 - Fixed stretched previews when switching between a still frame and playback in a resized window.
 - After compression, the player shows the finished video. **Compare** is available for images only.
-
 - The Quality slider now sets the same bitrate for audio files and audio extracted from video across the main window and background queue. Custom bitrate and target size take priority.
 - Turn on **Denoise Voice** in the Audio tab to reduce background noise in speech recordings. It runs offline, processes audio in mono at 16 kHz, and may suppress music and sound effects. Save it in a preset or set `settings.audio.denoiseVoice` in a video or audio contract. Progress includes decoding, noise removal and encoding. You can cancel during any of these stages.
 
@@ -43,6 +46,7 @@
 
 #### Reliability and localization
 
+- Opening CompressO again during first-run setup now sends files to the same window. This fixes a bug that could make the video preview flicker between two sizes after changing UI scaling.
 - History waits for you to save or discard unsaved results before opening another file. This includes batches and partially saved clips or PDF pages.
 - **Move original files to Trash** now applies even when the output name, format or folder changes. If you used the old replacement setting, CompressO asks you to confirm the broader behavior. Originals stay in place until all outputs are saved. Merged files keep their originals.
 - Cancelling a large image conversion to SVG stops tracing and removes temporary output without retrying the conversion.
@@ -53,7 +57,10 @@
 
 #### Desktop changes
 
-- **Linux** — Added Fedora RPM and Arch Linux packages alongside DEB and AppImage. The Drop Zone is available on desktops with a compatible StatusNotifier tray host. Tray placement and click behavior depend on the desktop.
+- **Drop Zone** — Pin the Drop Zone and drag its top bar to move it anywhere on your desktop. On Linux desktops where it stays pinned automatically, use the close button to dismiss it.
+- **Linux** — Added Fedora RPM and Arch Linux packages alongside DEB and AppImage. The Arch package lists `pipewire-alsa` and `pulseaudio-alsa` as optional ways to route ALSA playback through your desktop audio server.
+- **Linux** — Open the Drop Zone from a compatible system tray. On GNOME with AppIndicator, choose **Drop Zone** from the tray menu. Window placement depends on the desktop.
+- **Linux** — CompressO now draws a compact, draggable title bar with window controls when the desktop lets apps manage their own window decorations.
 - **macOS and Windows** — Added frosted backgrounds to floating controls and batch summaries. Dropdowns and popovers can extend beyond the window edge.
 - **Windows** — Integrated the window controls into the app and fixed console windows appearing during video playback and seeking.
 - **macOS** — Native application menus follow the selected language. Login and CLI launches can run without opening the main window.

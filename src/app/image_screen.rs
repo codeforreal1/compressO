@@ -2536,7 +2536,7 @@ impl CompressoApp {
             .w_full()
             .flex_1()
             .min_h(px(0.0))
-            .pt(px(34.0))
+            .pt(px(super::EDITOR_TOP_INSET))
             .px(px(20.0))
             .pb(px(20.0))
             .flex()

@@ -668,6 +668,22 @@ before uploading them and assembling the updater manifest.
   clamp size. `WindowOptions.window_min_size` is set and the settled
   (once-per-episode) in-app clamp is in; no longer tracked as remaining.
 
+## Linux Drop Zone verification
+
+- [ ] Retest dragging on Omarchy with an optimized release build at 200% display scaling. In the debug VM, the Drop Zone moved about half as far as the pointer. Check whether the distance mismatch persists before changing Wayland drag handling.
+
+## README recognition and sponsorship badges
+
+- [ ] Decide how to acknowledge OpenAI’s Codex for Open Source support for CompressO. Check the official wording and badge guidelines before adding it to the README.
+- [ ] Review the OSS Club Winter ’27 badge if sponsorship is confirmed. Choose the SVG and README placement. The local badge kit is at `/Users/niraj/Downloads/badges.zip`.
+- [ ] Add these badges on website as well.
+
+Saved Markdown for the light badge
+
+```markdown
+![OSS Club · Winter ’27](./oss-club-light.svg)
+```
+
 ## Verification checklist (per slice)
 
 1. `cargo test` at the repository root (and `cargo check` / `cargo clippy`).

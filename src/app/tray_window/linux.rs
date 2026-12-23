@@ -7,8 +7,10 @@ use gpui_kit::{
     layer_shell::{Anchor, LayerShellOptions},
     QuitMode,
 };
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::sync::{mpsc, watch};
+use zbus::zvariant::{ObjectPath, Value};
 
 enum Action {
     Active(bool),
@@ -29,7 +31,7 @@ pub fn active() -> bool {
     ACTIVE.load(Ordering::Acquire)
 }
 
-// Wayland layer surfaces can remain unfocused until the first click inside.
+// An unpinned X11 popup may not receive a blur event on every desktop.
 // A click in our own main window is observable even if no blur event arrives.
 pub(crate) fn main_window_pressed() {
     if let Some(tx) = ACTIONS.get() {
@@ -55,12 +57,27 @@ pub(super) fn set_visible(show: bool) {
     }
 }
 
-struct Icon(Sender);
+// GNOME AppIndicator requires a DBusMenu to show an icon. Other hosts
+// can prefer any advertised menu over direct activation, even for ItemIsMenu=false.
+fn needs_menu(desktop: &str) -> bool {
+    desktop
+        .split(':')
+        .any(|part| part.eq_ignore_ascii_case("gnome"))
+}
 
-// Deliberately omit the optional Menu property. Some hosts (including
-// COSMIC) open any advertised menu even when ItemIsMenu is false.
+const MENU_PATH: &str = "/Menu";
+struct Icon(Sender, bool);
+
 #[zbus::interface(name = "org.kde.StatusNotifierItem")]
 impl Icon {
+    #[zbus(property)]
+    fn menu(&self) -> zbus::fdo::Result<ObjectPath<'static>> {
+        if !self.1 {
+            return Err(zbus::fdo::Error::UnknownProperty("Menu".into()));
+        }
+        Ok(ObjectPath::from_static_str_unchecked(MENU_PATH))
+    }
+
     #[zbus(property)]
     fn id(&self) -> &str {
         "compresso"
@@ -121,13 +138,92 @@ impl Icon {
     }
 }
 
+// Flat com.canonical.dbusmenu layout. GNOME fetches the layout first,
+// then requests the labels separately via GetGroupProperties.
+struct IndicatorMenu(Sender);
+
+type Properties = HashMap<String, Value<'static>>;
+type Layout = (i32, Properties, Vec<Value<'static>>);
+const ITEMS: [i32; 3] = [1, 2, 3];
+
+fn properties(id: i32, names: &[String]) -> Option<Properties> {
+    let (key, value) = match id {
+        0 => ("children-display", "submenu"),
+        1 => ("label", t_or("settings.pages.dropZone", "Drop Zone")),
+        2 => ("label", t_or("dropZone.openApp", "Open App")),
+        3 => ("label", t_or("dropZone.quitApp", "Quit App")),
+        _ => return None,
+    };
+    let mut props = Properties::new();
+    if names.is_empty() || names.iter().any(|name| name == key) {
+        props.insert(key.into(), Value::from(value));
+    }
+    Some(props)
+}
+
+#[zbus::interface(name = "com.canonical.dbusmenu")]
+impl IndicatorMenu {
+    #[zbus(property)]
+    fn version(&self) -> u32 {
+        3
+    }
+
+    #[zbus(out_args("revision", "layout"))]
+    fn get_layout(
+        &self,
+        parent: i32,
+        depth: i32,
+        names: Vec<String>,
+    ) -> zbus::fdo::Result<(u32, Layout)> {
+        let props = properties(parent, &names)
+            .ok_or_else(|| zbus::fdo::Error::InvalidArgs(parent.to_string()))?;
+        let mut children = Vec::new();
+        if parent == 0 && depth != 0 {
+            for (id, props) in self.get_group_properties(ITEMS.to_vec(), names) {
+                children.push(Value::from((id, props, Vec::<Value>::new())));
+            }
+        }
+        Ok((1, (parent, props, children)))
+    }
+
+    fn get_group_properties(&self, ids: Vec<i32>, names: Vec<String>) -> Vec<(i32, Properties)> {
+        let ids = if ids.is_empty() {
+            vec![0, 1, 2, 3]
+        } else {
+            ids
+        };
+        ids.into_iter()
+            .filter_map(|id| properties(id, &names).map(|p| (id, p)))
+            .collect()
+    }
+
+    fn about_to_show(&self, _id: i32) -> bool {
+        false
+    }
+
+    fn event(&self, id: i32, event: &str, _data: Value<'_>, _timestamp: u32) {
+        if event != "clicked" {
+            return;
+        }
+        let _ = self.0.send(match id {
+            1 => Action::Toggle(0, 0),
+            2 => Action::Open,
+            3 => Action::Quit,
+            _ => return,
+        });
+    }
+}
+
 async fn register(tx: &Sender) -> zbus::Result<()> {
     let name = format!("org.kde.StatusNotifierItem-{}-1", std::process::id());
-    let connection = zbus::connection::Builder::session()?
+    let with_menu = needs_menu(&std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default());
+    let mut builder = zbus::connection::Builder::session()?
         .name(name.as_str())?
-        .serve_at("/StatusNotifierItem", Icon(tx.clone()))?
-        .build()
-        .await?;
+        .serve_at("/StatusNotifierItem", Icon(tx.clone(), with_menu))?;
+    if with_menu {
+        builder = builder.serve_at(MENU_PATH, IndicatorMenu(tx.clone()))?;
+    }
+    let connection = builder.build().await?;
     let watcher = zbus::Proxy::new(
         &connection,
         "org.kde.StatusNotifierWatcher",
@@ -349,60 +445,6 @@ impl Render for TrayMenu {
 
 type Rect = Bounds<gpui_kit::Pixels>;
 
-// COSMIC sends Activate(0, 0) and Wayland doesn't expose the global pointer.
-// Use the panel containing the status area, not the dock. Read on demand so
-// moving the panel while CompressO runs also moves the next popup.
-fn panel_hint() -> Option<(Edge, f32)> {
-    if !std::env::var("XDG_CURRENT_DESKTOP")
-        .ok()?
-        .split(':')
-        .any(|d| d.eq_ignore_ascii_case("cosmic"))
-    {
-        return None;
-    }
-    let base = std::env::var_os("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::home_dir().map(|p| p.join(".config")))?;
-    for entry in std::fs::read_dir(base.join("cosmic")).ok()?.flatten() {
-        if !entry
-            .file_name()
-            .to_string_lossy()
-            .starts_with("com.system76.CosmicPanel.")
-        {
-            continue;
-        }
-        let read =
-            |name| std::fs::read_to_string(entry.path().join("v1").join(name)).unwrap_or_default();
-        let edge = match read("anchor").trim() {
-            "Top" => Edge::Top,
-            "Bottom" => Edge::Bottom,
-            "Right" => Edge::Right,
-            "Left" => Edge::Left,
-            _ => continue,
-        };
-        if let Some(offset) = status_offset(&read("plugins_wings"), &read("plugins_center")) {
-            return Some((edge, offset));
-        }
-    }
-    None
-}
-
-// Signed distance from the start/end of the panel, or zero for the center.
-// Applets vary in width, so this is only an estimate.
-fn status_offset(wings: &str, center: &str) -> Option<f32> {
-    const STATUS: &str = "com.system76.CosmicAppletStatusArea";
-    if center.contains(STATUS) {
-        return Some(0.);
-    }
-    let (before, after) = wings.split_once(STATUS)?;
-    let count = |s: &str| s.matches("com.system76.").count() as f32;
-    Some(if before.contains(']') {
-        -(count(after) + 0.5) * 36.
-    } else {
-        (count(before) + 0.5) * 36.
-    })
-}
-
 pub(super) fn position(
     screen: Rect,
     area: Rect,
@@ -411,38 +453,14 @@ pub(super) fn position(
     w: f32,
     h: f32,
 ) -> (Option<Edge>, f32, f32) {
-    let (x, y) =
-        if (x, y) != (0., 0.) && (x, y) != (-1., -1.) && screen.contains(&point(px(x), px(y))) {
-            (x, y)
-        } else {
-            let (l, t, r, b) = (
-                f32::from(area.left()),
-                f32::from(area.top()),
-                f32::from(area.right()),
-                f32::from(area.bottom()),
-            );
-            let Some((edge, offset)) = panel_hint() else {
-                return (
-                    None,
-                    l + ((r - l - w) / 2.).max(0.),
-                    t + ((b - t - h) / 2.).max(0.),
-                );
-            };
-            let along = |a: f32, b: f32| {
-                if offset == 0. {
-                    (a + b) / 2.
-                } else {
-                    (if offset > 0. { a + offset } else { b + offset })
-                        .clamp(a + 1., b.max(a + 2.) - 1.)
-                }
-            };
-            match edge {
-                Edge::Left => (l, along(t, b)),
-                Edge::Right => (r, along(t, b)),
-                Edge::Top => (along(l, r), t),
-                Edge::Bottom => (along(l, r), b),
-            }
-        };
+    // Some hosts use a sentinel instead of global activation coordinates.
+    if matches!((x, y), (0., 0.) | (-1., -1.)) || !screen.contains(&point(px(x), px(y))) {
+        return (
+            None,
+            f32::from(area.left()) + ((f32::from(area.size.width) - w) / 2.).max(0.),
+            f32::from(area.top()) + ((f32::from(area.size.height) - h) / 2.).max(0.),
+        );
+    }
     let (edge, x, y) = placement::place(screen, area, x, y, w, h, 8.);
     (Some(edge), x, y)
 }
@@ -486,6 +504,8 @@ pub(super) fn configure(options: &mut WindowOptions, area: Rect, edge: Option<Ed
             dx.max(px(0.)),
         ));
     } else {
+        // Keep centered and dragged positions in the same output coordinates.
+        layer.exclusive_zone = Some(px(-1.));
         options.display_id = None;
     }
     options.kind = WindowKind::LayerShell(layer);
@@ -495,17 +515,52 @@ pub(super) fn configure(options: &mut WindowOptions, area: Rect, edge: Option<Ed
 mod tests {
     use super::*;
     #[test]
-    fn status_area_can_be_in_either_wing_or_center() {
-        let status = "com.system76.CosmicAppletStatusArea";
+    fn only_gnome_advertises_the_menu() {
+        let (tx, _) = mpsc::unbounded_channel();
+        for desktop in ["GNOME", "ubuntu:GNOME", "GNOME-Classic:GNOME"] {
+            assert_eq!(
+                Icon(tx.clone(), needs_menu(desktop))
+                    .menu()
+                    .unwrap()
+                    .as_str(),
+                MENU_PATH
+            );
+        }
+        for desktop in ["COSMIC", "KDE", "Hyprland", ""] {
+            assert!(Icon(tx.clone(), needs_menu(desktop)).menu().is_err());
+        }
+    }
+
+    #[test]
+    fn indicator_layout_and_actions() {
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let menu = IndicatorMenu(tx);
+        let (_, (_, _, children)) = menu.get_layout(0, -1, vec!["type".into()]).unwrap();
+        assert_eq!(children.len(), 3);
+        let props = menu.get_group_properties(ITEMS.to_vec(), vec![]);
+        assert_eq!(props.len(), 3);
+        assert!(props.iter().all(|(_, p)| p.contains_key("label")));
+        menu.event(1, "opened", Value::from(0), 0);
+        menu.event(42, "clicked", Value::from(0), 0);
+        assert!(rx.try_recv().is_err());
+        for id in ITEMS {
+            menu.event(id, "clicked", Value::from(0), 0);
+        }
+        assert!(matches!(rx.try_recv(), Ok(Action::Toggle(0, 0))));
+        assert!(matches!(rx.try_recv(), Ok(Action::Open)));
+        assert!(matches!(rx.try_recv(), Ok(Action::Quit)));
+    }
+
+    #[test]
+    fn missing_activation_centers_in_work_area() {
+        let screen = Bounds::new(point(px(0.), px(0.)), size(px(1200.), px(800.)));
+        let area = Bounds::new(point(px(0.), px(40.)), size(px(1200.), px(760.)));
+        for (x, y) in [(0., 0.), (-1., -1.), (1800., 40.)] {
+            assert_eq!(position(screen, area, x, y, 300., 360.), (None, 450., 240.));
+        }
         assert_eq!(
-            status_offset(&format!("Some(([{status}], []))"), ""),
-            Some(18.)
+            position(screen, area, 600., 15., 300., 360.).0,
+            Some(Edge::Top)
         );
-        assert_eq!(
-            status_offset(&format!("Some(([], [{status}, com.system76.Other]))"), ""),
-            Some(-54.)
-        );
-        assert_eq!(status_offset("", status), Some(0.));
-        assert_eq!(status_offset("", ""), None);
     }
 }

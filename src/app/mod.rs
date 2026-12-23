@@ -29,6 +29,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
+#[cfg(not(target_os = "linux"))]
 use gpui_kit::component::Root;
 use gpui_kit::component::ThemeMode;
 use gpui_kit::prelude::FluentBuilder;
@@ -820,7 +821,12 @@ impl CompressoApp {
             }
         }).detach();
         window.focus(&self.focus_handle, cx);
-        window.set_background_appearance(if self.settings_state.read(cx).tinted_window {
+        window.set_background_appearance(if cfg!(target_os = "linux")
+            && matches!(window.window_decorations(), gpui_kit::Decorations::Client { .. })
+        {
+            // Only the shadow outside GPUI's window border is transparent.
+            WindowBackgroundAppearance::Transparent
+        } else if self.settings_state.read(cx).tinted_window {
             WindowBackgroundAppearance::Blurred
         } else {
             WindowBackgroundAppearance::Opaque
@@ -5509,6 +5515,65 @@ impl CompressoApp {
     }
 }
 
+const EDITOR_TOP_INSET: f32 = if cfg!(target_os = "linux") { 20. } else { 34. };
+
+#[cfg(target_os = "linux")]
+impl CompressoApp {
+    fn linux_title_bar(
+        &self,
+        bar: gpui_kit::component::TitleBar,
+        tokens: &ThemeTokens,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        use gpui_kit::component::{Icon, IconName};
+        const HEIGHT: f32 = EDITOR_TOP_INSET;
+        let supported = window.window_controls();
+        let maximize = if window.is_maximized() {
+            IconName::WindowRestore
+        } else {
+            IconName::WindowMaximize
+        };
+        let button = |id: &'static str, icon, hover| {
+            div()
+                .id(id)
+                .size(px(HEIGHT))
+                .rounded(px(4.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_color(tokens.foreground())
+                .hover(move |s| s.bg(hover))
+                .child(Icon::new(icon).size(px(12.)))
+        };
+        let hover = tokens.foreground().opacity(0.1);
+        // Keep the buttons outside the draggable region so their presses
+        // cannot initiate a move or double-click the caption.
+        div()
+            .flex()
+            .flex_row()
+            .h(px(HEIGHT))
+            .items_center()
+            .pr(px(3.))
+            .w_full()
+            .child(div().flex_1().child(bar.window_controls(false).h(px(HEIGHT))))
+            .when(supported.minimize, |d| {
+                d.child(button("window-minimize", IconName::WindowMinimize, hover)
+                    .on_click(|_, window, _| window.minimize_window()))
+            })
+            .when(supported.maximize, |d| {
+                d.child(button("window-zoom", maximize, hover)
+                    .on_click(|_, window, _| window.zoom_window()))
+            })
+            .child(button("window-close", IconName::WindowClose, tokens.danger())
+                .on_click(cx.listener(|this, _, window, cx| {
+                    if this.should_close_main_window(window, cx) {
+                        window.remove_window();
+                    }
+                })))
+    }
+}
+
 impl Focusable for CompressoApp {
     fn focus_handle(&self, _cx: &gpui_kit::App) -> FocusHandle {
         self.focus_handle.clone()
@@ -5887,24 +5952,28 @@ impl Render for CompressoApp {
             root = root.capture_any_mouse_down(|_, _, _| tray_window::linux::main_window_pressed());
         }
 
-        // Use the 34 px already reserved above the editor. The title bar
-        // shares the canvas tint and delegates caption hit testing to Windows.
-        #[cfg(windows)]
-        if !window.is_fullscreen() {
+        // Reuse the space above the editor. On Linux the compositor can
+        // negotiate decorations after the window is created.
+        #[cfg(any(windows, target_os = "linux"))]
+        if !window.is_fullscreen()
+            && (cfg!(windows)
+                || matches!(window.window_decorations(), gpui_kit::Decorations::Client { .. }))
+        {
+            let title_bar = gpui_kit::component::TitleBar::new()
+                .bg(gpui_kit::transparent_black())
+                .border_b_0();
+            #[cfg(target_os = "linux")]
+            let title_bar = self.linux_title_bar(title_bar, &tokens, window, cx);
             root = root.child(
                 div()
                     .absolute()
                     .top_0()
                     .w_full()
-                    .child(
-                        gpui_kit::component::TitleBar::new()
-                            .bg(gpui_kit::transparent_black())
-                            .border_b_0(),
-                    ),
+                    .child(title_bar),
             );
         }
 
-        // Paint the interactive island above the Windows caption drag region.
+        // Paint the interactive island above the caption drag region.
         root = root
             .child(self.drop_zone_island.clone())
             // Settings gear: home page only (no media loaded). Once a
@@ -6284,12 +6353,17 @@ fn build_main_window_options(cx: &gpui_kit::App) -> WindowOptions {
             WindowBackgroundAppearance::Opaque
         },
         titlebar: Some(TitlebarOptions {
-            title: cfg!(windows).then(|| "CompressO".into()),
+            title: cfg!(any(windows, target_os = "linux")).then(|| "CompressO".into()),
             appears_transparent: true,
             traffic_light_position: cfg!(target_os = "macos").then(|| point(px(14.0), px(14.0))),
         }),
         ..Default::default()
     };
+    #[cfg(target_os = "linux")]
+    {
+        window_options.window_decorations = Some(gpui_kit::WindowDecorations::Client);
+        window_options.app_id = Some(crate::core::paths::APP_IDENTIFIER.into());
+    }
     window_options.icon = window_icon();
     window_options
 }
@@ -6344,6 +6418,40 @@ fn open_or_focus_main_window(
     open_prepared_main_window(paths, main_window_slot, main_app_slot, None, cx);
 }
 
+// A launch can be forwarded after preparation completes but before GPUI
+// finishes opening the main window. Only one window may own the player.
+#[derive(Default)]
+struct MainWindowOpening {
+    pending: Option<Vec<PathBuf>>,
+}
+
+impl gpui_kit::Global for MainWindowOpening {}
+
+impl MainWindowOpening {
+    fn begin(&mut self, paths: Vec<PathBuf>) -> bool {
+        if let Some(pending) = &mut self.pending {
+            pending.extend(paths);
+            return false;
+        }
+        self.pending = Some(paths);
+        true
+    }
+}
+
+#[test]
+fn simultaneous_launches_share_one_main_window_and_keep_forwarded_files() {
+    let mut opening = MainWindowOpening::default();
+    assert!(opening.begin(Vec::new()));
+    assert!(!opening.begin(Vec::new()));
+    assert!(!opening.begin(vec!["one.mp4".into()]));
+    assert!(!opening.begin(vec!["two.wav".into()]));
+    assert_eq!(
+        opening.pending.take().unwrap(),
+        [PathBuf::from("one.mp4"), PathBuf::from("two.wav")]
+    );
+    assert!(opening.begin(Vec::new()));
+}
+
 fn open_prepared_main_window(
     paths: Vec<PathBuf>,
     main_window_slot: &Arc<std::sync::Mutex<Option<gpui_kit::AnyWindowHandle>>>,
@@ -6373,6 +6481,9 @@ fn open_prepared_main_window(
             return;
         }
     }
+    if !cx.default_global::<MainWindowOpening>().begin(paths) {
+        return;
+    }
     let mw_open = main_window_slot.clone();
     let ma_open = main_app_slot.clone();
     let window_options = build_main_window_options(cx);
@@ -6386,6 +6497,7 @@ fn open_prepared_main_window(
         title_height: 0.0,
     };
     let opening = gpui_kit::open_window(window_options, cx, move |window, cx| {
+        let paths = cx.default_global::<MainWindowOpening>().pending.take().unwrap_or_default();
         #[cfg(windows)]
         window.defer(cx, reveal_window);
         if let Ok(mut g) = mw_open.lock() {
@@ -6417,15 +6529,21 @@ fn open_prepared_main_window(
         if let Ok(mut g) = ma_open.lock() {
             *g = Some(view.clone());
         }
+        // gpui_kit::open_window already installs Root. A second Linux
+        // frame puts the title bar inside another 20 px shadow inset.
+        #[cfg(target_os = "linux")]
+        return view;
+        #[cfg(not(target_os = "linux"))]
         cx.new(|cx| Root::new(view, window, cx))
     });
-    if let Some(setup) = preparation {
+    cx.spawn(async move |cx| {
+        if let Err(err) = opening.await {
+            cx.update(|cx| cx.default_global::<MainWindowOpening>().pending = None);
+            log::error!("Could not open main window: {err}");
+        }
         // Without a tray host, closing the last window quits the app. Keep
         // setup alive until GPUI has registered its replacement.
-        cx.spawn(async move |cx| {
-            if let Err(err) = opening.await {
-                log::error!("Could not open main window after tool setup: {err}");
-            }
+        if let Some(setup) = preparation {
             // AppKit delivers popup deactivation asynchronously. Keep its
             // handle alive through the handoff, even when tools were ready.
             #[cfg(target_os = "macos")]
@@ -6436,11 +6554,9 @@ fn open_prepared_main_window(
                 }
             }
             let _ = cx.update_window(setup, |_, window, _| window.remove_window());
-        })
-        .detach();
-    } else {
-        opening.detach_and_log_err(cx);
-    }
+        }
+    })
+    .detach();
 }
 
 /// Build localized native OS menu bar (macOS) using the active i18n locale.

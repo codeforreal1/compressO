@@ -125,8 +125,9 @@ swift-bridge-build = "0.1"
 [target.'cfg(windows)'.build-dependencies]
 embed-resource = "3"
 
-# GPUI 0.1.22 with local backdrop sampling in the two desktop GPU backends.
+# GPUI 0.1.22 with local rendering patches and Linux popup dragging.
 [patch.crates-io]
+gpui-fast-linux = { path = "vendor/gpui-fast-linux" }
 gpui-fast-apple = { path = "vendor/gpui-fast-apple" }
 gpui-fast-d3d11 = { path = "vendor/gpui-fast-d3d11" }
 gpui-fast-wgpu = { path = "vendor/gpui-fast-wgpu" }

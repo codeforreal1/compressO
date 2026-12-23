@@ -36,7 +36,7 @@ use crate::i18n::{t_fmt, t_or};
 use crate::ui::motion::{anim, FAST_MS};
 use crate::ui::tokens::{rgba, ThemeTokens, UiAccent, ZINC_900};
 use crate::ui::{
-    CircularProgress, CircularProgressSize, CompressoIcon, CompressoIconName, DashedBorder, Image,
+    CircularProgress, CircularProgressSize, CompressoIcon, CompressoIconName, DashedBorder,
     InfoTooltip, Progress, ProgressColor, ProgressSize, Switch, Tooltip, TooltipPlacement,
 };
 
@@ -430,6 +430,10 @@ fn handle_tray_activated(
     let options = tray_options(icon_rect, TRAY_POPOVER_W, initial_h, cx);
     let pop_slot = state.popover_window.clone();
     let pin_slot = state.is_pinned.clone();
+    #[cfg(target_os = "linux")]
+    if let Ok(mut pinned) = pin_slot.lock() {
+        *pinned = true;
+    }
     cx.activate(true);
     // Open directly via `cx.open_window` (without `gpui_kit::Root`) so the tray
     // popover is never painted over by the main window's `theme.colors.background`
@@ -517,7 +521,8 @@ fn tray_options(
         focus: true,
         show: true,
         kind: WindowKind::PopUp,
-        is_movable: false,
+        // Windows only starts moves on explicitly marked caption hit regions.
+        is_movable: cfg!(any(windows, target_os = "linux")),
         is_resizable: false,
         is_minimizable: false,
         // macOS installs its own NSVisualEffectView in TrayPopoverView::new.
@@ -865,6 +870,8 @@ fn capture_snapshot() -> (TrayStateSnapshot, Vec<DropQueueItem>) {
 // ---------------------------------------------------------------------------
 
 struct TrayPopoverView {
+    #[cfg(target_os = "linux")]
+    manual_only: bool,
     focus: gpui_kit::FocusHandle,
     popover_window: Arc<Mutex<Option<AnyWindowHandle>>>,
     is_pinned: Arc<Mutex<bool>>,
@@ -895,6 +902,20 @@ impl TrayPopoverView {
         cx: &mut Context<Self>,
     ) -> Self {
         let pop_clear = popover_window.clone();
+        // Wayland focus can follow the pointer before it reaches the popup.
+        // Only enable automatic dismissal on X11 after confirming focus.
+        #[cfg(target_os = "linux")]
+        if cx.compositor_name() == "X11" {
+            cx.on_next_frame(window, |this, window, cx| {
+                if window.is_window_active() {
+                    this.manual_only = false;
+                    if let Ok(mut pinned) = this.is_pinned.lock() {
+                        *pinned = false;
+                    }
+                    cx.notify();
+                }
+            });
+        }
         let pin_check = is_pinned.clone();
         cx.observe_window_activation(window, move |_this, window, _cx| {
             if !window.is_window_active() {
@@ -997,6 +1018,8 @@ impl TrayPopoverView {
         window.focus(&focus, cx);
         Self {
             focus,
+            #[cfg(target_os = "linux")]
+            manual_only: true,
             popover_window,
             is_pinned,
             main_window_slot,
@@ -2212,7 +2235,7 @@ impl Render for TrayPopoverView {
         // Keep text legible over the native blur, independent of main-window preferences.
         let alpha = if cfg!(target_os = "linux") {
             // Linux compositors do not consistently blur the background.
-            0.96
+            1.0
         } else if cfg!(windows) {
             0.45
         } else {
@@ -2259,13 +2282,19 @@ impl Render for TrayPopoverView {
         );
 
         // Only the empty space on either side of the status controls is draggable.
-        #[cfg(target_os = "macos")]
+        #[cfg(target_os = "linux")]
+        let manual_only = self.manual_only;
+        #[cfg(not(target_os = "linux"))]
+        let manual_only = false;
         let drag_area = || {
-            div()
-                .flex_1()
-                .h_full()
-                .cursor_grab()
-                .on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move())
+            let area = div().flex_1().h_full().cursor_grab();
+            #[cfg(not(windows))]
+            let area = area.on_mouse_down(MouseButton::Left, |_, window, _| {
+                window.start_window_move();
+            });
+            #[cfg(windows)]
+            let area = area.window_control_area(gpui_kit::WindowControlArea::Drag);
+            area
         };
 
         let header = div()
@@ -2276,7 +2305,7 @@ impl Render for TrayPopoverView {
             .flex_row()
             .items_center()
             .justify_between()
-            .child(
+            .when(!manual_only, |d| d.child(
                 Tooltip::new(
                     "tray-pin-tip",
                     if pinned {
@@ -2303,6 +2332,15 @@ impl Render for TrayPopoverView {
                                 }
                                 #[cfg(target_os = "macos")]
                                 crate::macos::bridge::ffi::setDropZonePinned(!pinned);
+                                #[cfg(windows)]
+                                if pinned {
+                                    windows::return_to_tray(
+                                        _w,
+                                        this.current_height,
+                                        this.is_pinned.clone(),
+                                        cx,
+                                    );
+                                }
                                 cx.notify();
                             }),
                         )
@@ -2312,14 +2350,14 @@ impl Render for TrayPopoverView {
                             } else {
                                 CompressoIconName::Pin
                             })
-                            .size(13.0)
+                            .size(16.0)
                             .color(if pinned { primary } else { muted }),
                         ),
                 )
                 .dark(system_dark)
                 .placement(TooltipPlacement::Bottom),
-            )
-            .when(pinned && cfg!(target_os = "macos"), |d| {
+            ))
+            .when(pinned, |d| {
                 d.child(
                     Tooltip::new(
                         "tray-close-tip",
@@ -2343,10 +2381,8 @@ impl Render for TrayPopoverView {
                     .placement(TooltipPlacement::Bottom),
                 )
             });
-        #[cfg(target_os = "macos")]
         let header = header.when(pinned, |d| d.child(drag_area()));
         let header = header.when_some(header_center, |d, center| d.child(center));
-        #[cfg(target_os = "macos")]
         let header = header.when(pinned, |d| d.child(drag_area()));
         let header = header
             .child(
@@ -2407,7 +2443,11 @@ impl Render for TrayPopoverView {
                                         this.close_self(window);
                                     }),
                                 )
-                                .child(Image::asset("images/logo.png").size(16.0)),
+                                .child(
+                                    CompressoIcon::new(CompressoIconName::Compresso)
+                                        .size(14.0)
+                                        .color(muted),
+                                ),
                         )
                         .dark(system_dark)
                         .placement(TooltipPlacement::Bottom),
@@ -2466,7 +2506,7 @@ impl Render for TrayPopoverView {
                                 )
                                 .child(
                                     CompressoIcon::new(CompressoIconName::Power)
-                                        .size(13.0)
+                                        .size(16.0)
                                         .color(muted),
                                 ),
                         )
@@ -2554,10 +2594,7 @@ impl Render for TrayPopoverView {
                         this.refresh_now(window, cx);
                     }
                 } else if ev.keystroke.key == "escape" {
-                    let pinned = this.is_pinned.lock().map(|g| *g).unwrap_or(false);
-                    if cfg!(target_os = "macos") || !pinned {
-                        this.close_self(window);
-                    }
+                    this.close_self(window);
                 }
             }))
             .on_drag_move(cx.listener(|this, _ev: &DragMoveEvent<ExternalPaths>, _w, cx| {
