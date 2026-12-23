@@ -16,7 +16,8 @@ The last [successful draft build](https://github.com/codeforreal1/compressO/acti
 
 - [x] Build the desktop app, CLI/MCP, translations and offline tools from the standalone GPUI workspace. The Apple Silicon DMG and packaged profile migration passed in isolation.
 - [ ] Exercise the native NSIS installer on Windows, Linux packaging and signed updates in a fresh draft. Repeat the signed release checks before beta.
-- [ ] **Audio waveforms** — Reproduce the reported rendering issue with audio files and videos containing speech and silence. Check peak alignment after seeking, resizing and switching to the output preview.
+- [x] **Audio waveforms on macOS** — Checked speech, silence, short tones, a partial final chunk and a visual watermark. Verified seeking and trim export in the debug UI. All 276 output waveform peaks matched decoded audio within 0.0001. Covered resizing in timeline model tests.
+- [ ] **Audio waveforms on Windows and Linux** — Repeat the speech, seek, resize and trimmed output checks in the packaged apps.
 - [x] Checked all 16 catalogs and interpolation placeholders. The expanded GPUI scan covers 921 keys, including 140 subtitle language names. Fixed English text in presets, PDF controls, the native file picker, compression errors, queue counts and large-image warnings.
 - [ ] Check long labels, tooltips and language switching in the packaged UI. Review runtime errors from external tools separately.
 - [ ] Align the beta version in the app manifests, lockfiles and changelog. Verify package names and updater handling for the prerelease.

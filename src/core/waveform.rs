@@ -83,7 +83,7 @@ fn cache_key(path: &Path, track: u32, chunk: u32, seconds: f64) -> Result<String
         .map_err(|e| e.to_string())?
         .as_nanos();
     let identity = format!(
-        "{}:{}:{}:{}:{}:{}",
+        "v2:{}:{}:{}:{}:{}:{}",
         path.display(),
         metadata.len(),
         modified,
@@ -121,16 +121,15 @@ fn prune_cache(directory: &Path) {
 }
 
 fn analysis_args(path: &str, track: u32, start: f64, seconds: f64, rate: u32) -> Vec<String> {
-    // Statistics across channels avoid phase cancellation from a mono downmix. No resampling:
-    // high-frequency content (including 192 kHz sources) still contributes to the envelope.
-    let filter = format!("asetnsamples=n={}:p=0,astats=metadata=1:reset=1:measure_perchannel=none:measure_overall=Peak_level+RMS_level,ametadata=print:file=-", (rate / HZ as u32).max(1));
-    [
-        "-v".into(),
-        "error".into(),
-        "-threads".into(),
-        "1".into(),
-        "-ss".into(),
-        start.to_string(),
+    // Keep the original rate and channels. Align delayed audio to the video clock
+    // and trim before collecting statistics (output -t alone can emit extra frames).
+    let filter = format!("aresample=async=1:first_pts=0,atrim=duration={seconds},asetnsamples=n={}:p=0,astats=metadata=1:reset=1:measure_perchannel=none:measure_overall=Peak_level+RMS_level,ametadata=print:file=-", (rate / HZ as u32).max(1));
+    let mut args = vec!["-v".into(), "error".into(), "-threads".into(), "1".into()];
+    // Seeking even to zero can discard the first packet on non-seekable inputs.
+    if start > 0.0 {
+        args.extend(["-ss".into(), start.to_string()]);
+    }
+    args.extend([
         "-i".into(),
         path.into(),
         "-t".into(),
@@ -147,8 +146,8 @@ fn analysis_args(path: &str, track: u32, start: f64, seconds: f64, rate: u32) ->
         "-f".into(),
         "null".into(),
         "-".into(),
-    ]
-    .into()
+    ]);
+    args
 }
 
 pub async fn get_audio_waveform(

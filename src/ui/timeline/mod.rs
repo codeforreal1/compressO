@@ -149,14 +149,25 @@ impl RenderOnce for VideoTimeline {
         );
         let tl_hovered = hover_state.read(cx).hovered;
 
-        // Register window-level mouse move & mouse up listeners for rock-solid drag capture.
-        let is_dragging = model.drag != TimelineDrag::None;
-        if is_dragging {
+        // Install capture before mouse-down. A quick drag can finish before the next render.
+        {
             let st_move = self.state.clone();
             let bounds_move = track_bounds_cell.clone();
             let cb_seek_move = self.on_seek.clone();
             let cb_change_move = self.on_change.clone();
-            window.on_mouse_event(move |ev: &MouseMoveEvent, _phase, w, cx| {
+            window.on_mouse_event(move |ev: &MouseMoveEvent, phase, w, cx| {
+                if !phase.capture() || st_move.read(cx).drag == TimelineDrag::None {
+                    return;
+                }
+                // A release outside the window must not turn a later hover into a drag.
+                if ev.pressed_button != Some(MouseButton::Left) {
+                    st_move.update(cx, |m, cx| {
+                        m.drag = TimelineDrag::None;
+                        m.active_snap_time = None;
+                        cx.notify();
+                    });
+                    return;
+                }
                 let tb = bounds_move.get();
                 let track_w = f32::from(tb.size.width);
                 if track_w <= 1.0 {
@@ -269,7 +280,10 @@ impl RenderOnce for VideoTimeline {
             });
 
             let st_up = self.state.clone();
-            window.on_mouse_event(move |_ev: &MouseUpEvent, _phase, _w, cx| {
+            window.on_mouse_event(move |_ev: &MouseUpEvent, phase, _w, cx| {
+                if !phase.capture() || st_up.read(cx).drag == TimelineDrag::None {
+                    return;
+                }
                 st_up.update(cx, |m, cx| {
                     if m.drag != TimelineDrag::None {
                         m.drag = TimelineDrag::None;
@@ -1321,7 +1335,9 @@ fn paint_timeline_canvas(
                 continue;
             }
             let bar_time = m.x_to_time(lx, tw);
-            let Some(amp) = m.waveform_amp_at(bar_time).filter(|a| *a > 0.02) else {
+            let half = bar_step * 0.5;
+            let peak = m.waveform_peak(m.x_to_time(lx - half, tw), m.x_to_time(lx + half, tw));
+            let Some(amp) = peak.filter(|a| *a > 0.02) else {
                 if silent_start.is_none() {
                     silent_start = Some(lx);
                 }

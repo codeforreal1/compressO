@@ -5219,22 +5219,25 @@ impl CompressoApp {
                         }
                         let mid = oy + th * 0.5;
                         let max_h = th * 0.42;
-                        let dur = model_c.duration.max(0.1);
-                        // Fit the whole file across the box (very
-                        // short clips would otherwise bunch at the
-                        // left under the timeline's fixed scale).
+                        // Chunked media loads only the timeline viewport and its neighbours.
+                        // Don't draw the unloaded rest of the file as silence.
+                        let (start, dur) = model_c.waveform_preview_range();
+                        let time_at = |x: f32| start + f64::from(x / tw) * dur;
                         // Silent spans paint as one continuous thin
                         // line, not a row of minimum-height bars.
                         let mut x = 1.0f32;
                         let mut silent_start: Option<f32> = None;
                         while x < tw - 1.0 {
-                            let t = (x / tw) as f64 * dur;
-                            let amp = model_c.waveform_amp_at(t).filter(|a| *a > 0.02);
+                            let t = time_at(x);
+                            let half = 1.5 * dur / f64::from(tw);
+                            let amp = model_c
+                                .waveform_peak((t - half).max(start), (t + half).min(start + dur))
+                                .filter(|a| *a > 0.02);
                             match amp {
                                 Some(amp) => {
                                     if let Some(sx) = silent_start.take() {
                                         if x > sx {
-                                            let st = (sx / tw) as f64 * dur;
+                                            let st = time_at(sx);
                                             let color = if st <= cur {
                                                 primary.opacity(0.5)
                                             } else {
@@ -5273,7 +5276,7 @@ impl CompressoApp {
                         }
                         if let Some(sx) = silent_start {
                             if tw - 1.0 > sx {
-                                let st = (sx / tw) as f64 * dur;
+                                let st = time_at(sx);
                                 let color = if st <= cur {
                                     primary.opacity(0.5)
                                 } else {

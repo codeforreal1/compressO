@@ -2520,8 +2520,8 @@ impl CompressoApp {
         cx: &mut Context<Self>,
     ) {
         let start = f64::from(chunk_idx) * chunk_secs;
-        let secs = chunk_secs.min((duration - start).max(0.0));
-        if secs <= 0.0 {
+        // FFmpeg stops at EOF. Shortening the stride would also move the seek point.
+        if start >= duration {
             return;
         }
         if self.waveform_inflight.contains(&chunk_idx) {
@@ -2537,7 +2537,7 @@ impl CompressoApp {
                     path,
                     0,
                     chunk_idx,
-                    secs,
+                    chunk_secs,
                     request_id,
                 )
                 .await
@@ -2550,7 +2550,7 @@ impl CompressoApp {
                 app.waveform_inflight.retain(|idx| *idx != chunk_idx);
                 match raw {
                     Ok(Ok(bytes)) => {
-                        let peaks =
+                        let (hz, peaks) =
                             crate::ui::timeline::model::decode_waveform_peaks(&bytes);
                         if peaks.is_empty() {
                             if !app.waveform_failed.contains(&chunk_idx) {
@@ -2558,7 +2558,7 @@ impl CompressoApp {
                             }
                         } else {
                             app.timeline_state.update(cx, |tl, cx| {
-                                tl.set_waveform_chunk(chunk_idx, peaks);
+                                tl.set_waveform_chunk(chunk_idx, hz, peaks);
                                 cx.notify();
                             });
                         }

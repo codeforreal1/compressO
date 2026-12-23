@@ -135,7 +135,7 @@ pub struct TimelineModel {
     /// Lazily-loaded waveform chunks: normalized peaks `0.0..=1.0` per
     /// chunk index. Only visible/prefetched chunks are present; a
     /// missing chunk paints as the flat baseline, never stretched data.
-    pub waveform_chunks: BTreeMap<u32, Vec<f32>>,
+    pub waveform_chunks: BTreeMap<u32, (f64, std::sync::Arc<[f32]>)>,
     /// Chunk indices in last-touch order (front = eviction candidate).
     waveform_chunk_order: VecDeque<u32>,
     pub selection: TimelineSelection,
@@ -299,11 +299,11 @@ impl TimelineModel {
 
     /// Store a decoded chunk, touching it for LRU and evicting the
     /// least-recently-used chunks beyond the in-memory bound.
-    pub fn set_waveform_chunk(&mut self, idx: u32, peaks: Vec<f32>) {
-        if peaks.is_empty() {
+    pub fn set_waveform_chunk(&mut self, idx: u32, hz: f64, peaks: Vec<f32>) {
+        if peaks.is_empty() || !hz.is_finite() || hz <= 0.0 {
             return;
         }
-        self.waveform_chunks.insert(idx, peaks);
+        self.waveform_chunks.insert(idx, (hz, peaks.into()));
         self.waveform_chunk_order.retain(|c| *c != idx);
         self.waveform_chunk_order.push_back(idx);
         while self.waveform_chunk_order.len() > MAX_WAVEFORM_CHUNKS_IN_MEMORY {
@@ -319,22 +319,40 @@ impl TimelineModel {
         self.waveform_chunk_order.clear();
     }
 
-    /// Peak amplitude at `time` from its loaded chunk, or `None` when
-    /// that chunk hasn't been fetched yet (paints as flat baseline).
-    pub fn waveform_amp_at(&self, time: f64) -> Option<f32> {
-        let idx = self.waveform_chunk_of(time);
-        let chunk = self.waveform_chunks.get(&idx)?;
-        if chunk.is_empty() {
+    /// Start and span of the audio preview, in seconds.
+    pub fn waveform_preview_range(&self) -> (f64, f64) {
+        if self.duration <= self.waveform_chunk_secs {
+            (0.0, self.duration)
+        } else if self.viewport_width.get() > 1.0 {
+            (self.scroll_start, self.visible_duration())
+        } else {
+            let start = f64::from(self.waveform_chunk_of(self.current_time).min(self.max_waveform_chunk()))
+                * self.waveform_chunk_secs;
+            (start, self.waveform_chunk_secs.min(self.duration - start))
+        }
+    }
+
+    /// Use every analysis frame covered by the bar, including across chunk boundaries.
+    /// The audio can end before the video, so never stretch peaks to fit the duration.
+    pub fn waveform_peak(&self, from: f64, to: f64) -> Option<f32> {
+        let from = from.max(0.0);
+        let to = to.min(self.duration);
+        if from >= to {
             return None;
         }
-        let start = f64::from(idx) * self.waveform_chunk_secs;
-        let span = self.waveform_chunk_secs.min((self.duration - start).max(0.0));
-        if span <= 0.0 {
-            return None;
+        let mut peak: Option<f32> = None;
+        let range = self.waveform_chunk_of(from)..=self.waveform_chunk_of(to);
+        for (&idx, (hz, samples)) in self.waveform_chunks.range(range) {
+            let start = f64::from(idx) * self.waveform_chunk_secs;
+            let first = ((from - start).max(0.0) * hz).floor() as usize;
+            let last = ((to - start).min(self.waveform_chunk_secs) * hz).ceil() as usize;
+            if let Some(slice) = samples.get(first..last.min(samples.len())) {
+                for &amp in slice {
+                    peak = Some(peak.unwrap_or_default().max(amp));
+                }
+            }
         }
-        let frac = ((time - start) / span).clamp(0.0, 0.9999);
-        let local = (frac * chunk.len() as f64) as usize;
-        chunk.get(local.min(chunk.len() - 1)).copied()
+        peak
     }
 
     /// Zoom around an anchor ratio (`0.0` = left edge, `0.5` = center, `1.0` = right edge).
@@ -922,10 +940,11 @@ impl TimelineModel {
 
 /// Decodes CompressO's binary `COWF` waveform cache buffer (`core::waveform::get_audio_waveform`)
 /// into normalized `0.0..=1.0` peak amplitudes for `VideoTimeline`.
-pub fn decode_waveform_peaks(bytes: &[u8]) -> Vec<f32> {
+pub fn decode_waveform_peaks(bytes: &[u8]) -> (f64, Vec<f32>) {
     if bytes.len() < 16 || &bytes[0..4] != b"COWF" {
-        return Vec::new();
+        return (0.0, Vec::new());
     }
+    let hz = f32::from_le_bytes(bytes[12..16].try_into().unwrap());
     // Cache format (core::waveform::Peaks::bytes): each point is two
     // u16s (peak, rms) — 4 bytes; we keep the peak.
     let payload = &bytes[16..];
@@ -934,7 +953,7 @@ pub fn decode_waveform_peaks(bytes: &[u8]) -> Vec<f32> {
         let peak = u16::from_le_bytes([chunk[0], chunk[1]]);
         peaks.push((peak as f32 / 65535.0).clamp(0.0, 1.0));
     }
-    peaks
+    (f64::from(hz), peaks)
 }
 
 /// Formats seconds as `MM:SS` or `MM:SS.d` (or `H:MM:SS` for >= 1 hour).
@@ -1199,30 +1218,54 @@ mod tests {
     }
 
     #[test]
-    fn waveform_amp_at_maps_within_chunk_and_reports_missing() {
-        let mut m = TimelineModel::new(60.0);
-        m.set_waveform_chunk(0, vec![0.0, 0.5, 1.0]);
-        m.set_waveform_chunk(1, vec![0.25]);
-        assert_eq!(m.waveform_amp_at(0.0), Some(0.0));
-        assert_eq!(m.waveform_amp_at(15.0), Some(0.5));
-        assert_eq!(m.waveform_amp_at(29.9), Some(1.0));
-        assert_eq!(m.waveform_amp_at(30.0), Some(0.25));
-        assert_eq!(m.waveform_amp_at(45.0), Some(0.25));
-        assert_eq!(m.waveform_amp_at(59.9), Some(0.25));
+    fn waveform_partial_tail_follows_seeking_and_resizing() {
+        let mut m = TimelineModel::new(307.0);
+        m.waveform_chunk_secs = waveform_chunk_secs(m.duration, 0);
+        m.current_time = 306.0;
+        assert_eq!(m.waveform_preview_range(), (300.0, 7.0));
+        assert_eq!(m.needed_waveform_chunks(), vec![10]);
+        let mut peaks = vec![0.0; 350];
+        peaks[300] = 0.9;
+        m.set_waveform_chunk(10, 50.0, peaks);
+        for width in [500.0, 1200.0, 2000.0] {
+            m.viewport_width.set(width);
+            m.seek(306.0);
+            let (start, span) = m.waveform_preview_range();
+            assert!(start <= 306.0 && start + span >= 306.0);
+            assert_eq!(m.waveform_peak(306.0, 306.02), Some(0.9));
+        }
+    }
+
+    #[test]
+    fn waveform_preserves_short_peaks_when_resized_and_across_chunks() {
+        let mut m = TimelineModel::new(37.0);
+        let mut samples = vec![0.0; 1500];
+        samples[501] = 0.8;
+        m.set_waveform_chunk(0, 50.0, samples);
+        assert_eq!(m.waveform_peak(30.0, 30.1), None);
+        m.set_waveform_chunk(1, 50.0, vec![0.9, 0.0]);
+        assert_eq!(m.waveform_peak(29.99, 30.01), Some(0.9));
+        assert_eq!(m.waveform_peak(30.03, 30.04), Some(0.0));
+        assert_eq!(m.waveform_peak(31.0, 32.0), None);
+        for width in [240, 480, 960, 1920] {
+            let step = m.duration * 3.0 / width as f64;
+            let start = (10.03 / step).floor() * step;
+            assert_eq!(m.waveform_peak(start, start + step), Some(0.8));
+        }
     }
 
     #[test]
     fn waveform_chunks_evict_lru_beyond_bound() {
         let mut m = TimelineModel::new(3600.0);
         for i in 0..40u32 {
-            m.set_waveform_chunk(i, vec![0.5]);
+            m.set_waveform_chunk(i, 50.0, vec![0.5]);
         }
         assert_eq!(m.waveform_chunks.len(), MAX_WAVEFORM_CHUNKS_IN_MEMORY);
         assert!(!m.has_waveform_chunk(0));
         assert!(m.has_waveform_chunk(39));
         // Touching an old chunk protects it from eviction.
-        m.set_waveform_chunk(8, vec![0.75]);
-        m.set_waveform_chunk(40, vec![0.5]);
+        m.set_waveform_chunk(8, 50.0, vec![0.75]);
+        m.set_waveform_chunk(40, 50.0, vec![0.5]);
         assert!(m.has_waveform_chunk(8));
     }
 
@@ -1238,11 +1281,12 @@ mod tests {
         bytes.extend_from_slice(&16384u16.to_le_bytes());
         bytes.extend_from_slice(&58982u16.to_le_bytes());
         bytes.extend_from_slice(&6553u16.to_le_bytes());
-        let peaks = decode_waveform_peaks(&bytes);
+        let (hz, peaks) = decode_waveform_peaks(&bytes);
+        assert_eq!(hz, 100.0);
         assert_eq!(peaks.len(), 2);
         assert!((peaks[0] - 32768.0 / 65535.0).abs() < 1e-6);
         assert!((peaks[1] - 58982.0 / 65535.0).abs() < 1e-6);
-        assert!(decode_waveform_peaks(b"bad").is_empty());
+        assert!(decode_waveform_peaks(b"bad").1.is_empty());
     }
 
     #[test]
