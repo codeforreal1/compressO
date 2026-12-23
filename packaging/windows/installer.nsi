@@ -16,6 +16,7 @@ RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\CompressO"
 InstallDirRegKey HKCU "${APPKEY}" ""
 SetCompressor /SOLID lzma
+SetCompressorDictSize 32
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN "$INSTDIR\CompressO.exe"

@@ -60,7 +60,7 @@ Recommends: xdg-desktop-portal, xdg-utils
 Description: CompressO media and document compressor
 CONTROL
 deb="$out/deb/CompressO_${version}_amd64.deb"
-dpkg-deb --root-owner-group --build "$tree" "$deb"
+dpkg-deb -Zxz -z9 --root-owner-group --build "$tree" "$deb"
 dpkg-deb --extract "$deb" "$work/deb"
 "$work/deb/usr/bin/compresso" --help >/dev/null
 cmp "$app/CompressO" "$work/deb/usr/bin/compressO"
@@ -85,7 +85,8 @@ chmod 755 "$tree/AppRun"
 curl --fail --location --retry 3 -o "$work/runtime" \
   https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
 echo "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  $work/runtime" | sha256sum -c -
-mksquashfs "$tree" "$work/root.sqfs" -noappend -all-root -comp zstd -no-progress
+# Keep blocks small for random reads when running directly from the AppImage.
+mksquashfs "$tree" "$work/root.sqfs" -noappend -all-root -comp zstd -Xcompression-level 19 -no-progress
 image="$out/appimage/CompressO_${version}_amd64.AppImage"
 cat "$work/runtime" "$work/root.sqfs" > "$image"
 chmod 755 "$image"

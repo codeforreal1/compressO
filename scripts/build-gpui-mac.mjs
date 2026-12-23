@@ -256,7 +256,7 @@ if (!noDmg) {
     stageDir,
     '-ov',
     '-format',
-    'UDZO',
+    'ULMO',
     dmgPath,
   ])
 

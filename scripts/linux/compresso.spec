@@ -12,6 +12,7 @@ Recommends: xdg-desktop-portal, xdg-utils
 # lrzip would invalidate the checksum checked during first-run extraction.
 %global __os_install_post %{nil}
 %global _build_id_links none
+%global _binary_payload w9.xzdio
 
 %description
 Compress video, audio, images and documents with the CompressO desktop app and CLI.

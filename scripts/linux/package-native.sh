@@ -37,10 +37,12 @@ sed -e "s/@VERSION@/$version/g" -e "s/@PKGVER@/$archver/g" \
       archlinux:base-devel@sha256:77c25013573c376b92eb96021aa0e2920d7430c0cb81c44dcfe98838d4b05b4a)
   fi
   "${builder[@]}" makepkg --printsrcinfo > .SRCINFO
-  "${builder[@]}" env PKGEXT=.pkg.tar.zst makepkg --nodeps --clean --noconfirm
+  "${builder[@]}" env PKGEXT=.pkg.tar makepkg --nodeps --clean --noconfirm
 )
-archfile="compresso-bin-$archver-1-x86_64.pkg.tar.zst"
-cp "$work/aur/$archfile" "$out/arch/"
+# Use the same compression level regardless of the builder's makepkg.conf.
+archtar="compresso-bin-$archver-1-x86_64.pkg.tar"
+archfile="$archtar.zst"
+zstd -q -19 -T1 -c "$work/aur/$archtar" > "$out/arch/$archfile"
 tar -C "$work/aur" -czf "$out/arch/compresso-bin-$version-aur.tar.gz" PKGBUILD .SRCINFO
 mkdir "$work/check-arch"
 bsdtar -xf "$out/arch/$archfile" -C "$work/check-arch"
