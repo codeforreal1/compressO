@@ -2443,6 +2443,19 @@ impl CompressoApp {
             })
             // Completed top-left action pills: Copy, Preview, Show in folder
             .when(is_successful, |d| {
+                let icon_color = rgba(255, 255, 255, 0.9);
+                let output_action = |action: &str| {
+                    div()
+                        .id(SharedString::from(format!("batch-{action}-{media_index}")))
+                        .size(px(28.0))
+                        .rounded_full()
+                        .bg(rgba(39, 39, 42, 0.8))
+                        .hover(|s| s.bg(rgb(39, 39, 42)))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .cursor_pointer()
+                };
                 let copy_paths = output
                     .map(crate::core::video_compress::output_files_for_clipboard)
                     .unwrap_or_default();
@@ -2460,17 +2473,7 @@ impl CompressoApp {
                             Tooltip::new(
                                 SharedString::from(format!("batch-copy-tt-{media_index}")),
                                 t_or("batch.copyOutput", "Copy output"),
-                                div()
-                                    .id(SharedString::from(format!("batch-copy-{media_index}")))
-                                    .w(px(28.0))
-                                    .h(px(28.0))
-                                    .rounded_full()
-                                    .bg(rgb(255, 255, 255))
-                                    .shadow_sm()
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .cursor_pointer()
+                                output_action("copy")
                                     .on_click(move |_, _, cx| {
                                         cx.stop_propagation();
                                         CompressoApp::copy_paths_to_clipboard(&copy_paths, cx);
@@ -2482,7 +2485,7 @@ impl CompressoApp {
                                     .child(
                                         CompressoIcon::new(CompressoIconName::Copy)
                                             .size(16.0)
-                                            .color(primary),
+                                            .color(icon_color),
                                     ),
                             )
                             .placement(TooltipPlacement::Bottom),
@@ -2491,17 +2494,7 @@ impl CompressoApp {
                             Tooltip::new(
                                 SharedString::from(format!("batch-cmp-tt-{media_index}")),
                                 t_or("batch.previewOutput", "Preview"),
-                                div()
-                                    .id(SharedString::from(format!("batch-cmp-{media_index}")))
-                                    .w(px(28.0))
-                                    .h(px(28.0))
-                                    .rounded_full()
-                                    .bg(rgb(255, 255, 255))
-                                    .shadow_sm()
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .cursor_pointer()
+                                output_action("cmp")
                                     .on_click(move |_, _, cx| {
                                         cx.stop_propagation();
                                         a_cmp.update(cx, |this, cx| {
@@ -2515,7 +2508,7 @@ impl CompressoApp {
                                             CompressoIconName::Compare
                                         })
                                             .size(15.0)
-                                            .color(primary),
+                                            .color(icon_color),
                                     ),
                             )
                             .placement(TooltipPlacement::Bottom),
@@ -2525,17 +2518,7 @@ impl CompressoApp {
                                 Tooltip::new(
                                     SharedString::from(format!("batch-dir-tt-{media_index}")),
                                     t_or("common.showInFileManager", "Show in folder"),
-                                    div()
-                                        .id(SharedString::from(format!("batch-dir-{media_index}")))
-                                        .w(px(28.0))
-                                        .h(px(28.0))
-                                        .rounded_full()
-                                        .bg(rgb(255, 255, 255))
-                                        .shadow_sm()
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .cursor_pointer()
+                                    output_action("dir")
                                         .on_click(move |_, _, cx| {
                                             cx.stop_propagation();
                                             let _ = crate::core::paths::reveal_in_file_manager(&sp);
@@ -2543,7 +2526,7 @@ impl CompressoApp {
                                         .child(
                                             CompressoIcon::new(CompressoIconName::FileExplorer)
                                                 .size(15.0)
-                                                .color(primary),
+                                                .color(icon_color),
                                         ),
                                 )
                                 .placement(TooltipPlacement::Bottom),

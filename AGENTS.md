@@ -27,14 +27,6 @@ and batch editing, navigation, saving, cancellation and any affected automation 
 Keep dev servers separate. Run the website with `pnpm --dir website dev`. Port 3002
 belongs to the separate Iris project.
 
-## Local worktrees
-
-Use twig. From the main checkout run `git twig list`, then
-`git twig new -b <branch> ../compressO-<slug> HEAD`. Never use `git worktree add`.
-If twig is unavailable, stop and report it. Do not reuse another agent's checkout.
-Only run `git twig remove <path>` after work is committed or merged and the checkout
-is clean. Ask before removing another agent's worktree.
-
 ## Code map
 
 - `src/main.rs` starts the native app. `src/app/` owns the media screens, editing,

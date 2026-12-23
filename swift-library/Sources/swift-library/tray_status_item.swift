@@ -198,3 +198,25 @@ public func applyPopoverVibrancy() {
         applyPopoverVibrancyOnMain()
     }
 }
+
+public func setDropZonePinned(pinned: Bool) {
+    MainActor.assumeIsolated {
+        guard let panel = NSApp.currentEvent?.window as? NSPanel else { return }
+        panel.isMovable = pinned
+        guard !pinned,
+              let buttonWindow = MenuBarStorage.statusItem?.button?.window,
+              let screen = buttonWindow.screen else { return }
+        // Use the current status item frame since progress can change its width.
+        let left = screen.frame.minX + 8
+        let right = max(left, screen.frame.maxX - panel.frame.width - 8)
+        let x = min(max(left, buttonWindow.frame.midX - panel.frame.width / 2), right)
+        let top = min(buttonWindow.frame.minY - 6, screen.frame.maxY - 26)
+        let origin = NSPoint(x: x, y: top - panel.frame.height)
+        let animate = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        // Move after GPUI has finished handling the pin button press.
+        DispatchQueue.main.async { [weak panel] in
+            guard let panel, panel.isVisible, !panel.isMovable else { return }
+            panel.setFrame(NSRect(origin: origin, size: panel.frame.size), display: true, animate: animate)
+        }
+    }
+}

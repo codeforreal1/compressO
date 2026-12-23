@@ -2258,6 +2258,16 @@ impl Render for TrayPopoverView {
             cx,
         );
 
+        // Only the empty space on either side of the status controls is draggable.
+        #[cfg(target_os = "macos")]
+        let drag_area = || {
+            div()
+                .flex_1()
+                .h_full()
+                .cursor_grab()
+                .on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move())
+        };
+
         let header = div()
             .w_full()
             .h(px(24.0))
@@ -2287,10 +2297,12 @@ impl Render for TrayPopoverView {
                         .hover(move |s| s.bg(if pinned { pin_active_bg } else { btn_hover_bg }))
                         .on_mouse_down(
                             MouseButton::Left,
-                            cx.listener(|this, _ev, _w, cx| {
+                            cx.listener(move |this, _ev, _w, cx| {
                                 if let Ok(mut g) = this.is_pinned.lock() {
-                                    *g = !*g;
+                                    *g = !pinned;
                                 }
+                                #[cfg(target_os = "macos")]
+                                crate::macos::bridge::ffi::setDropZonePinned(!pinned);
                                 cx.notify();
                             }),
                         )
@@ -2307,7 +2319,36 @@ impl Render for TrayPopoverView {
                 .dark(system_dark)
                 .placement(TooltipPlacement::Bottom),
             )
-            .when_some(header_center, |d, center| d.child(center))
+            .when(pinned && cfg!(target_os = "macos"), |d| {
+                d.child(
+                    Tooltip::new(
+                        "tray-close-tip",
+                        t_or("common.close", "Close"),
+                        div()
+                            .id("tray-close-btn")
+                            .size(px(24.0))
+                            .rounded_full()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(btn_hover_bg))
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _, window, _| this.close_self(window)),
+                            )
+                            .child(CompressoIcon::new(CompressoIconName::Cross).size(13.0).color(muted)),
+                    )
+                    .dark(system_dark)
+                    .placement(TooltipPlacement::Bottom),
+                )
+            });
+        #[cfg(target_os = "macos")]
+        let header = header.when(pinned, |d| d.child(drag_area()));
+        let header = header.when_some(header_center, |d, center| d.child(center));
+        #[cfg(target_os = "macos")]
+        let header = header.when(pinned, |d| d.child(drag_area()));
+        let header = header
             .child(
                 div()
                     .flex()
@@ -2514,7 +2555,7 @@ impl Render for TrayPopoverView {
                     }
                 } else if ev.keystroke.key == "escape" {
                     let pinned = this.is_pinned.lock().map(|g| *g).unwrap_or(false);
-                    if !pinned {
+                    if cfg!(target_os = "macos") || !pinned {
                         this.close_self(window);
                     }
                 }

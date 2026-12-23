@@ -143,6 +143,7 @@ pub mod ffi {
         fn destroyMenuBarItem();
         fn setMenuBarProgressTitle(title: String);
         fn applyPopoverVibrancy();
+        fn setDropZonePinned(pinned: bool);
         fn openFilteredFilePanel(
             requestId: u64,
             prompt: String,
