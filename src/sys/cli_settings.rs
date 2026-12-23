@@ -1,4 +1,4 @@
-//! The settings the command line tool (`compresso`, see `cli/`) works with: the presets
+//! The settings the command line tool (`compresso`, see `crates/cli/`) works with: the presets
 //! (with their save locations), the default presets, the output settings & the supported formats.
 //! Kept in `cli-settings.json` in `app_data_dir` and updated both when the frontend syncs preset
 //! metadata and whenever Rust `core::settings` updates domain settings headlessly.

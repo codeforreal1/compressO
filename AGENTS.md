@@ -43,9 +43,9 @@ is clean. Ask before removing another agent's worktree.
   Read sibling components before changing a screen. Reuse the existing visual system,
   theme, motion, components, icons, spinners and toasts. The gallery is development only.
 - `src/core/` contains probes, contracts, planning, compression, tool preparation,
-  queue and session state, settings, history and migration. `dpdfnet/` runs voice denoising.
+  queue and session state, settings, history and migration. `crates/dpdfnet/` runs voice denoising.
 - `src/sys/` contains platform services, updating, the local CLI server and file operations.
-  `cli/` implements the command line and MCP clients. Keep the CLI, MCP, Drop Zone,
+  `crates/cli/` implements the command line and MCP clients. Keep the CLI, MCP, Drop Zone,
   watched folders and main window on the same contract and queue behavior.
 - `src/core/ui_migration.rs` and its modules import existing 4.x data. Preserve the legacy
   storage paths and schema compatibility even after the desktop rewrite.

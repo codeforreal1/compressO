@@ -15,7 +15,7 @@ default = []
 gallery = []
 
 [dependencies]
-compresso-dpdfnet = { path = "dpdfnet" }
+compresso-dpdfnet = { path = "crates/dpdfnet" }
 jiff = "1"
 anyhow = "1"
 # Types already used by GPUI's platform and window traits.
@@ -128,7 +128,7 @@ gpui-fast-d3d11 = { path = "vendor/gpui-fast-d3d11" }
 gpui-fast-wgpu = { path = "vendor/gpui-fast-wgpu" }
 
 [workspace]
-members = ["dpdfnet", "cli"]
+members = ["crates/cli", "crates/dpdfnet"]
 
 [workspace.package]
 version = "5.0.0"

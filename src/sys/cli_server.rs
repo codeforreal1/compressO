@@ -1,4 +1,4 @@
-//! The link between the command line tool (`compresso`, see `cli/`) & the app. The command
+//! The link between the command line tool (`compresso`, see `crates/cli/`) & the app. The command
 //! line has no compression of its own: it asks the running app (started in the background when it
 //! is not running) to compress its media through the drop zone's queue, with the presets & output
 //! settings it chose, & is sent the progress & the results. So media compressed from the command line

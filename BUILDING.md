@@ -2,7 +2,7 @@
 
 The desktop binary is `CompressO`. Its Rust🦀 entry point is
 [src/main.rs](src/main.rs). The desktop app manages the main window, Drop Zone, queue
-and local CLI server. The [CLI and MCP client](cli) connects to that server.
+and local CLI server. The [CLI and MCP client](crates/cli) connects to that server.
 Run the following commands from the repository root. Cargo, the packaging scripts and the CLI share the
 version in `[workspace.package]` in [Cargo.toml](Cargo.toml).
 
