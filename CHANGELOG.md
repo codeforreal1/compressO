@@ -59,6 +59,7 @@
 
 - **Drop Zone** — Pin the Drop Zone and drag its top bar to move it anywhere on your desktop. On Linux desktops where it stays pinned automatically, use the close button to dismiss it.
 - **Linux** — Added Fedora RPM and Arch Linux packages alongside DEB and AppImage. The Arch package lists `pipewire-alsa` and `pulseaudio-alsa` as optional ways to route ALSA playback through your desktop audio server.
+- **Linux** — Turn on **Watch clipboard** to add copied media files and images to the Drop Zone. This option appears on X11 with XFixes and on Wayland desktops that support clipboard monitoring. You can still paste manually with **Ctrl+V**.
 - **Linux** — Open the Drop Zone from a compatible system tray. On GNOME with AppIndicator, choose **Drop Zone** from the tray menu. Window placement depends on the desktop.
 - **Linux** — CompressO now draws a compact, draggable title bar with window controls when the desktop lets apps manage their own window decorations.
 - **macOS and Windows** — Added frosted backgrounds to floating controls and batch summaries. Dropdowns and popovers can extend beyond the window edge.

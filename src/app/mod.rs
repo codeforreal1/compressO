@@ -6710,6 +6710,8 @@ pub fn run() {
             crate::sys::watch_folders::init(&host_app);
             #[cfg(not(target_os = "linux"))]
             crate::sys::clipboard_watch::init(&host_app);
+            #[cfg(target_os = "linux")]
+            crate::sys::clipboard_watch::linux::init(cx);
             crate::sys::cli_server::start(&host_app);
 
             std::mem::forget(cx.on_app_quit(|_cx| async {

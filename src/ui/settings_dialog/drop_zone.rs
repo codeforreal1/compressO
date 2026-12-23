@@ -137,7 +137,7 @@ impl SettingsDialog {
                     ))
                     .into_any_element()],
             ))
-            .when(!cfg!(target_os = "linux"), |el| el.child(settings_section(
+            .when(crate::sys::clipboard_watch::supported(), |el| el.child(settings_section(
                 t_or("settings.dropZone.clipboard.title", "Clipboard"),
                 None,
                 tokens,

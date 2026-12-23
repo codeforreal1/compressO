@@ -297,6 +297,8 @@ fn save_for_host(
     );
     crate::core::drop_queue::sync_auto_compress_from_core(app_handle);
     crate::sys::watch_folders::sync_from_core(app_handle);
+    #[cfg(target_os = "linux")]
+    crate::sys::clipboard_watch::set_enabled(app_handle, settings.watch_clipboard);
     crate::sys::cli_settings::patch_from_domain_settings(app_handle, settings);
     let _ = app_handle.emit(
         crate::core::domain::CustomEvents::CoreSettingsChanged.as_ref(),

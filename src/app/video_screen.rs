@@ -6973,7 +6973,16 @@ impl CompressoApp {
                         .map_err(|e| format!("Could not decode captured frame: {e}"))?;
                     let clip = ClipboardContext::new()
                         .map_err(|e| format!("Clipboard unavailable: {e}"))?;
-                    clip.set_image(img)
+                    #[cfg(target_os = "linux")]
+                    let result = clip.set(vec![
+                        clipboard_rs::ClipboardContent::Image(img),
+                        clipboard_rs::ClipboardContent::Other(
+                            crate::sys::clipboard_watch::linux::OWN_COPY.into(), vec![1],
+                        ),
+                    ]);
+                    #[cfg(not(target_os = "linux"))]
+                    let result = clip.set_image(img);
+                    result
                         .map_err(|e| format!("Could not copy frame to clipboard: {e}"))?;
                     crate::sys::clipboard_watch::ignore_current_change();
                     Ok(())

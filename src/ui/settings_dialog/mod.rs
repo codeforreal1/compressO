@@ -146,7 +146,7 @@ struct SearchIndexEntry {
 }
 
 fn search_index() -> Vec<SearchIndexEntry> {
-    vec![
+    let mut entries = vec![
         SearchIndexEntry { title: t_or("settings.general.appearance.language.title", "Language"), keywords: "language locale i18n general", page: SettingsPageId::General },
         SearchIndexEntry { title: t_or("settings.general.appearance.uiScale.title", "UI scaling"), keywords: "ui scaling interface size zoom display dpi percentage general", page: SettingsPageId::General },
         SearchIndexEntry { title: t_or("settings.general.appearance.theme.title", "Theme"), keywords: "theme dark light system appearance general", page: SettingsPageId::General },
@@ -179,14 +179,16 @@ fn search_index() -> Vec<SearchIndexEntry> {
         SearchIndexEntry { title: t_or("settings.output.storage.clearCache.title", "Clear Cache"), keywords: "cache storage temp delete output", page: SettingsPageId::Output },
         SearchIndexEntry { title: t_or("settings.pages.presets", "Presets"), keywords: "presets standard default video image audio", page: SettingsPageId::Presets },
         SearchIndexEntry { title: t_or("settings.dropZone.compression.autoCompress.title", "Compress automatically"), keywords: "drop zone tray auto compress queue", page: SettingsPageId::DropZone },
-        #[cfg(not(target_os = "linux"))]
-        SearchIndexEntry { title: t_or("settings.dropZone.clipboard.watch.title", "Watch clipboard"), keywords: "watch clipboard copy drop zone", page: SettingsPageId::DropZone },
         SearchIndexEntry { title: t_or("settings.pages.watchedFolders", "Watched Folders"), keywords: "watch folders auto monitor", page: SettingsPageId::WatchedFolders },
         SearchIndexEntry { title: t_or("settings.pages.commandLine", "Command Line & MCP"), keywords: "cli terminal mcp ai agent compresso", page: SettingsPageId::CommandLine },
         SearchIndexEntry { title: t_or("settings.pages.history", "Compression History"), keywords: "history saved stats log", page: SettingsPageId::History },
         SearchIndexEntry { title: t_or("settings.pages.about", "About & Updates"), keywords: "about version update check", page: SettingsPageId::About },
         SearchIndexEntry { title: t_or("settings.pages.credits", "Credits & Open Source"), keywords: "credits ffmpeg gifski pngquant license", page: SettingsPageId::Credits },
-    ]
+    ];
+    if crate::sys::clipboard_watch::supported() {
+        entries.push(SearchIndexEntry { title: t_or("settings.dropZone.clipboard.watch.title", "Watch clipboard"), keywords: "watch clipboard copy drop zone", page: SettingsPageId::DropZone });
+    }
+    entries
 }
 
 /// Reactive Settings state persisted natively to `app_data_dir/{settings,ui_preferences,presets,history}.json`.
@@ -460,7 +462,6 @@ impl SettingsState {
 
         let host_app = crate::core::host::AppHandle::new();
         crate::core::drop_queue::sync_auto_compress_from_core(&host_app);
-        #[cfg(not(target_os = "linux"))]
         crate::sys::clipboard_watch::set_enabled(&host_app, self.drop_watch_clipboard);
         crate::sys::watch_folders::sync_from_core(&host_app);
         let domain = crate::core::settings::get(&host_app);

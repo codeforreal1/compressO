@@ -806,6 +806,7 @@ struct TrayStateSnapshot {
     is_paused: bool,
     auto_compress: bool,
     can_auto_compress: bool,
+    show_menu_bar_icon: bool,
     watch_clipboard: bool,
     main_busy: bool,
     /// Main-window progress in tenths of a percent (0..=1000).
@@ -858,6 +859,7 @@ fn capture_snapshot() -> (TrayStateSnapshot, Vec<DropQueueItem>) {
         is_paused,
         auto_compress: domain.auto_compress,
         can_auto_compress: can_auto,
+        show_menu_bar_icon: domain.show_menu_bar_icon,
         watch_clipboard: domain.watch_clipboard,
         main_busy,
         main_progress,
@@ -883,6 +885,7 @@ struct TrayPopoverView {
     is_paused: bool,
     auto_compress: bool,
     can_auto_compress: bool,
+    show_menu_bar_icon: bool,
     watch_clipboard: bool,
     main_busy: bool,
     /// Main-window compression progress percent (0..=100).
@@ -968,6 +971,7 @@ impl TrayPopoverView {
                             view.is_paused = next_snap.is_paused;
                             view.auto_compress = next_snap.auto_compress;
                             view.can_auto_compress = next_snap.can_auto_compress;
+                            view.show_menu_bar_icon = next_snap.show_menu_bar_icon;
                             view.watch_clipboard = next_snap.watch_clipboard;
                             view.main_busy = next_snap.main_busy;
                             view.main_progress = next_snap.main_progress as f32 / 10.0;
@@ -995,6 +999,7 @@ impl TrayPopoverView {
             is_paused,
             auto_compress,
             can_auto_compress,
+            show_menu_bar_icon,
             watch_clipboard,
             main_busy,
             main_progress,
@@ -1008,6 +1013,7 @@ impl TrayPopoverView {
                 drop_queue::is_drop_queue_paused(),
                 domain.auto_compress,
                 can_auto,
+                domain.show_menu_bar_icon,
                 domain.watch_clipboard,
                 main_busy,
                 main_progress_tenths as f32 / 10.0,
@@ -1030,6 +1036,7 @@ impl TrayPopoverView {
             is_paused,
             auto_compress,
             can_auto_compress,
+            show_menu_bar_icon,
             watch_clipboard,
             main_busy,
             main_progress,
@@ -1055,6 +1062,7 @@ impl TrayPopoverView {
         self.is_paused = snap.is_paused;
         self.auto_compress = snap.auto_compress;
         self.can_auto_compress = snap.can_auto_compress;
+        self.show_menu_bar_icon = snap.show_menu_bar_icon;
         self.watch_clipboard = snap.watch_clipboard;
         self.main_busy = snap.main_busy;
         self.main_progress = snap.main_progress as f32 / 10.0;
@@ -1075,7 +1083,7 @@ impl TrayPopoverView {
         muted: gpui_kit::Hsla,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        if cfg!(target_os = "linux") {
+        if !crate::sys::clipboard_watch::supported() || (cfg!(target_os = "linux") && !self.show_menu_bar_icon) {
             return div().into_any_element();
         }
         let view = cx.entity();

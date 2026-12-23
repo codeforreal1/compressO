@@ -2,9 +2,22 @@
 
 //! Watches the OS clipboard for newly copied media files and images.
 
-use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
-use std::sync::Mutex;
-use std::time::Duration;
+#[cfg(target_os = "linux")]
+pub mod linux;
+
+pub fn supported() -> bool {
+    #[cfg(target_os = "linux")]
+    return linux::supported();
+    #[cfg(not(target_os = "linux"))]
+    true
+}
+
+use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(not(target_os = "linux"))]
+use std::{
+    sync::{atomic::AtomicIsize, Mutex},
+    time::Duration,
+};
 
 #[cfg(not(target_os = "linux"))]
 use clipboard_rs::ClipboardContext;
@@ -12,8 +25,10 @@ use clipboard_rs::ClipboardContext;
 use crate::core::host::AppHandle;
 
 static IS_ENABLED: AtomicBool = AtomicBool::new(false);
+#[cfg(not(target_os = "linux"))]
 static HANDLED_CHANGE_COUNT: AtomicIsize = AtomicIsize::new(-1);
 
+#[cfg(not(target_os = "linux"))]
 const POLL_INTERVAL: Duration = Duration::from_secs(1);
 const CLIPBOARD_WATCH_EVENT: &str = "clipboard-watch-changed";
 
@@ -36,29 +51,32 @@ fn pasteboard_change_count() -> isize {
     unsafe { GetClipboardSequenceNumber() as isize }
 }
 
-#[cfg(target_os = "linux")]
-fn pasteboard_change_count() -> isize {
-    0
-}
-
 pub fn is_enabled() -> bool {
-    IS_ENABLED.load(Ordering::SeqCst)
+    supported() && IS_ENABLED.load(Ordering::SeqCst)
 }
 
 pub fn set_enabled(app_handle: &AppHandle, enabled: bool) {
+    #[cfg(target_os = "linux")]
+    let enabled = enabled && crate::core::settings::get(app_handle).show_menu_bar_icon;
     let was_enabled = IS_ENABLED.swap(enabled, Ordering::SeqCst);
+    #[cfg(not(target_os = "linux"))]
     if enabled && !was_enabled {
         HANDLED_CHANGE_COUNT.store(pasteboard_change_count(), Ordering::SeqCst);
     }
     if enabled != was_enabled {
+        #[cfg(target_os = "linux")]
+        linux::request(enabled);
         let _ = app_handle.emit(CLIPBOARD_WATCH_EVENT, enabled);
     }
 }
 
 pub fn ignore_current_change() {
+    // Linux filters ownership markers on the offer instead of skipping the next copy.
+    #[cfg(not(target_os = "linux"))]
     HANDLED_CHANGE_COUNT.store(pasteboard_change_count(), Ordering::SeqCst);
 }
 
+#[cfg(not(target_os = "linux"))]
 static LAST_SAVED_IMAGE: Mutex<Option<(isize, String)>> = Mutex::new(None);
 
 #[cfg(not(target_os = "linux"))]
@@ -89,11 +107,7 @@ pub fn read_clipboard_media(app_handle: &AppHandle) -> Vec<String> {
     }
 }
 
-#[cfg(target_os = "linux")]
-pub fn read_clipboard_media(_app_handle: &AppHandle) -> Vec<String> {
-    Vec::new()
-}
-
+#[cfg(not(target_os = "linux"))]
 pub fn init(app_handle: &AppHandle) {
     let app_handle = app_handle.clone();
     std::thread::spawn(move || loop {
@@ -109,7 +123,11 @@ pub fn init(app_handle: &AppHandle) {
         if paths.is_empty() {
             continue;
         }
-        log::info!("[clipboard-watch] Copied {} media: {:?}", paths.len(), paths);
+        log::info!(
+            "[clipboard-watch] Copied {} media: {:?}",
+            paths.len(),
+            paths
+        );
         if crate::core::drop_queue::is_auto_compress_enabled() {
             crate::core::drop_queue::add_to_queue(&app_handle, paths, |p| {
                 let path = std::path::Path::new(p);
