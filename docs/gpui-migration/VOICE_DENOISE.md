@@ -13,7 +13,6 @@ For known durations, decoding and inference together receive 75% of the progress
 Run from the repository root with the bundled tools available.
 
 ```sh
-cd gpui-app
 cargo test --locked --workspace
 cargo run --locked --release -p compresso-dpdfnet --example benchmark
 ```

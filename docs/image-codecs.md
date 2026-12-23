@@ -58,8 +58,8 @@ GIF-to-modern conversion is not offered yet.
 
 The checked-in, target-specific executables are verified against
 `LICENSES/image-codecs/SOURCES.json` by `node scripts/image-tools.mjs [target-triple]`.
-`pnpm tauri:dev` runs this verification and uses the files in `src-tauri/bin/` directly.
-`pnpm tauri:build` verifies the same files and places them in the compressed, offline tool bundle.
+Development builds use the files in `bin/` directly.
+`node scripts/prepare-tools.mjs` verifies the same files and places them in the compressed, offline tool bundle.
 No codec source build, Python installation, or codec download is part of the build. The resulting
 archive hash gives upgrades a separate installation directory and triggers normal preparation.
 
@@ -90,17 +90,17 @@ Rebuild only the Linux HEIF tools on an x86-64 Ubuntu 22.04 runner with
 git curl zip unzip pkg-config cmake ninja-build nasm autoconf automake libtool perl` first.
 This preserves the existing JPEG XL tools and builds HEIF with the same primary-image/sequence
 patch used on macOS, no runtime plugins, and x265 assembly optimizations. Copy the two generated
-executables from `.toolchain-cache/image-codecs/<target>/bin/` to `src-tauri/bin/`, update their
+executables from `.toolchain-cache/image-codecs/<target>/bin/` to `bin/`, update their
 hashes in `SOURCES.json`, and include the matching dependency copyrights. Import the generated
-`image-codec-sources-<target>.tar.gz` via `src-tauri/tool-sources/`; CI preserves the imported
+`image-codec-sources-<target>.tar.gz` via `tool-sources/`; CI preserves the imported
 archive in the combined dependency-source release download. It contains the
 pinned vcpkg recipes, codec sources, build script, and overlays needed to rebuild the tools.
 
 Run real codec regression tests on each native target:
 
 ```sh
-cargo test --manifest-path src-tauri/Cargo.toml core::image_codecs::tests -- --include-ignored
-cargo test --manifest-path src-tauri/Cargo.toml core::tool_bundle::tests -- --include-ignored
+cargo test --manifest-path Cargo.toml core::image_codecs::tests -- --include-ignored
+cargo test --manifest-path Cargo.toml core::tool_bundle::tests -- --include-ignored
 ```
 
 They check lossy and lossless JXL/HEIC/HEIF encoding, visible pixels/alpha, 16-bit JXL, JPEG

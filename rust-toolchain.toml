@@ -1,3 +1,6 @@
+# gpui-kit 0.13 backends
+# (gpui-pre 0.3.16 and gpui-fast 0.1.22) use unstable `drop_guard`
+# (rust#144426), unavailable on stable 1.95.0.
 [toolchain]
-# Keep in sync with .github/workflows/release-build.yml.
-channel = "1.95.0"
+channel = "nightly"
+profile = "minimal"

@@ -143,7 +143,7 @@ These are the agreed scope decisions:
 
 ### Fork strategy
 
-1. Vendor the upstream source into `gpui-app` (e.g. `gpui-app/src/ui/pdf_viewer/` as a module, or a small local crate under `gpui-app/`), keeping the MIT header and a copy of the license.
+1. Vendor the upstream source into `gpui-app` (e.g. `src/ui/pdf_viewer/` as a module, or a small local crate at the workspace root), keeping the MIT header and a copy of the license.
 2. Retarget imports from `gpui` (`gpui-pre`) to `gpui_kit` / `gpui_fast` (alias at module root if convenient).
 3. Fix any `gpui-fast` API drift found by `cargo check` (the code uses ordinary GPUI APIs: `Entity`, `Render`, `Window`, `Context`, `div`, `img`, `canvas`, `RenderImage`, `Hsla`, pointer/keyboard events).
 4. Add only the small patches CompressO needs (below). Keep upstream's rendering/virtualization core intact so future fixes can be synced by diff.
@@ -221,7 +221,7 @@ Start with `gpui-pdf` default features (no `search`/`markup`). `forms` can be en
 
 ## 5. Backend migration plan
 
-### 5.1 Dependencies (`gpui-app/Cargo.toml`)
+### 5.1 Dependencies (`Cargo.toml`)
 
 Add exact Tauri versions for parity:
 - `hayro = "0.9.0"`
@@ -232,19 +232,19 @@ Update `THIRD_PARTY_NOTICES.md` / `LICENSES/` for hayro/lopdf (Tauri already use
 
 ### 5.2 Port `core/document.rs`
 
-Port from `src-tauri/src/core/document.rs` (~2,900 lines) into `gpui-app/src/core/document.rs`:
+Port from `src-tauri/src/core/document.rs` (~2,900 lines) into `src/core/document.rs`:
 - Replace Tauri types: `tauri::AppHandle` → `crate::core::host::AppHandle`, `tauri::Listener`/runtime/listen → existing `crate::core::host` equivalents (`runtime()`, `listen_any`, `watch_cancel` — verify host parity, add missing helper from Tauri host if needed).
 - Keep/core functions:
   - `read_pdf_metadata`, `inspect_pdf`, `inspect_and_render_pdf_for_import`, `render_pdf_thumbnail`, `render_pdf_page_at`;
-  - `compress_pdf_file`, target-size loop, split pages, `export_pdf_to_images` (uses `ImageCompressor` — exists in `gpui-app/src/core/image.rs`), `merge_pdf_files`, `merge_pdf_files_to_target`;
+  - `compress_pdf_file`, target-size loop, split pages, `export_pdf_to_images` (uses `ImageCompressor` — exists in `src/core/image.rs`), `merge_pdf_files`, `merge_pdf_files_to_target`;
   - `compress_document` async entry, `document_output_extension`, OOXML dispatch to `ooxml`.
-- Adapt filesystem/asset helpers: `ensure_assets_dir`/`get_file_metadata` from `gpui-app/src/sys/fs.rs`, `app_cache_dir`/paths as used by existing core ports.
+- Adapt filesystem/asset helpers: `ensure_assets_dir`/`get_file_metadata` from `src/sys/fs.rs`, `app_cache_dir`/paths as used by existing core ports.
 - Keep cancellation semantics (`CANCELLED`), partial cleanup of split/page outputs, progress callbacks.
 - Port all Tauri unit tests in `document.rs` into `gpui-app` tests (adjust paths/fixtures as needed).
 
 ### 5.3 Port `core/ooxml.rs`
 
-Port `src-tauri/src/core/ooxml.rs` into `gpui-app/src/core/ooxml.rs` (mostly standalone):
+Port `src-tauri/src/core/ooxml.rs` into `src/core/ooxml.rs` (mostly standalone):
 - `is_ooxml_extension`, `office_conversion_error`, `inspect_ooxml`, `get_ooxml_metadata`, `compress_ooxml_file`, metadata rewrite/strip helpers, target-size DPI/quality search.
 - Uses `crate::core::domain` document structs; keep exact structs/serde camelCase.
 - Port Tauri's OOXML unit tests (synthetic docx/pptx/xlsx packages).
@@ -307,20 +307,20 @@ Port `src-tauri/src/core/ooxml.rs` into `gpui-app/src/core/ooxml.rs` (mostly sta
 
 | File | Purpose |
 | --- | --- |
-| `gpui-app/src/core/document.rs` | Ported PDF/OOXML document compression/inspect/merge/export (from Tauri `core/document.rs`) |
-| `gpui-app/src/core/ooxml.rs` | Ported OOXML inspect/compress/metadata (from Tauri `core/ooxml.rs`) |
-| `gpui-app/src/core/contract/spec.rs` etc. | Document extensions/output formats/contract/presets parity |
-| `gpui-app/src/core/probe.rs` | `MediaKind::Document`, document probing/thumbnail |
-| `gpui-app/src/core/batch.rs`, `queue_runner.rs`, `session.rs` | Document lane/queue/outputs/save/history |
-| `gpui-app/src/sys/cli_ops.rs` | Real document inspect + `renderPdfPage` |
-| `gpui-app/src/ui/pdf_viewer/*` | Forked/adapted `gpui-pdf` (MIT) retargeted to `gpui-kit`/`gpui-fast` + CompressO patches |
-| `gpui-app/src/app/document_screen.rs` | Single document screen (PDF viewer / beta Office preview + settings tabs + info modal) |
-| `gpui-app/src/app/document_ui_config.rs` | Document config state, preset helpers, page range parsing/rotation/reorder logic + tests |
-| `gpui-app/src/ui/document_info.rs` or inside `document_screen.rs` | Container + metadata info modal/tab |
-| `gpui-app/src/app/mod.rs` | Import/probe, active screen routing, save/history/redo/drop/tray hooks, shortcuts |
-| `gpui-app/src/app/batch_screen.rs` | Documents filter, cards, batch document settings, customize-one, merge PDFs, outputs |
-| `gpui-app/src/ui/icons.rs` / `assets` | Existing `Document` icon reused; extension badge styling |
-| `gpui-app/src/i18n.rs` + `src/i18n/locales/*.json` | Document keys (reuse existing Tauri translations where present; add any new keys to all 16 locales; run `pnpm i18n:check`) |
+| `src/core/document.rs` | Ported PDF/OOXML document compression/inspect/merge/export (from Tauri `core/document.rs`) |
+| `src/core/ooxml.rs` | Ported OOXML inspect/compress/metadata (from Tauri `core/ooxml.rs`) |
+| `src/core/contract/spec.rs` etc. | Document extensions/output formats/contract/presets parity |
+| `src/core/probe.rs` | `MediaKind::Document`, document probing/thumbnail |
+| `src/core/batch.rs`, `queue_runner.rs`, `session.rs` | Document lane/queue/outputs/save/history |
+| `src/sys/cli_ops.rs` | Real document inspect + `renderPdfPage` |
+| `src/ui/pdf_viewer/*` | Forked/adapted `gpui-pdf` (MIT) retargeted to `gpui-kit`/`gpui-fast` + CompressO patches |
+| `src/app/document_screen.rs` | Single document screen (PDF viewer / beta Office preview + settings tabs + info modal) |
+| `src/app/document_ui_config.rs` | Document config state, preset helpers, page range parsing/rotation/reorder logic + tests |
+| `src/ui/document_info.rs` or inside `document_screen.rs` | Container + metadata info modal/tab |
+| `src/app/mod.rs` | Import/probe, active screen routing, save/history/redo/drop/tray hooks, shortcuts |
+| `src/app/batch_screen.rs` | Documents filter, cards, batch document settings, customize-one, merge PDFs, outputs |
+| `src/ui/icons.rs` / `assets` | Existing `Document` icon reused; extension badge styling |
+| `src/i18n.rs` + `assets/locales/*.json` | Document keys (reuse existing Tauri translations where present; add any new keys to all 16 locales; run `pnpm i18n:check`) |
 
 ### 6.3 Single document screen
 
@@ -368,7 +368,7 @@ Port `src-tauri/src/core/ooxml.rs` into `gpui-app/src/core/ooxml.rs` (mostly sta
 
 ### 6.6 i18n
 
-- GPUI `i18n.rs` embeds `src/i18n/locales/*.json`; add any missing document keys to `en.json` and all 15 other locales (Tauri already has most document keys; reuse them). Use `t()`/`t_or()`/`t_fmt()`; run `pnpm i18n:check` and `make -C gpui-app i18n-check` (if present).
+- GPUI `i18n.rs` embeds `assets/locales/*.json`; add any missing document keys to `en.json` and all 15 other locales (Tauri already has most document keys; reuse them). Use `t()`/`t_or()`/`t_fmt()`; run `pnpm i18n:check` and `make -C gpui-app i18n-check` (if present).
 
 ## 7. Implementation order (slices)
 
@@ -421,10 +421,10 @@ Port `src-tauri/src/core/ooxml.rs` into `gpui-app/src/core/ooxml.rs` (mostly sta
 
 Per repo guidance and GPUI migration practice:
 
-1. `cd gpui-app && cargo check` (and `cargo test`; `cargo clippy` for touched Rust).
+1. `cargo check` (and `cargo test`; `cargo clippy` for touched Rust).
 2. `pnpm i18n:check` if locale JSONs touched; `make -C gpui-app i18n-check` if available.
 3. If any Tauri JS/TS files touched (none planned; reference only): `pnpm tsc:check`, `pnpm exec biome check .`.
-4. Manual smoke in debug GPUI app (`gpui-app/target/debug/CompressO`):
+4. Manual smoke in debug GPUI app (`target/debug/CompressO`):
    - Import single PDF, multi-page PDF, portrait/landscape PDF, scanned PDF, rotated-page PDF, large (100+ page) PDF.
    - PDF viewer: scroll, zoom in/out/reset/fit, keyboard shortcuts, pinch/wheel, resize handles, page jump, page counter, rotations, preview after compression, split pages grid, export to PNG/JPG/WEBP/AVIF, merge PDFs batch, target size, lossless, grayscale, DPI, metadata edit/strip, save/copy/reveal/history.
    - Import DOCX/PPTX/XLSX: beta viewer, icon fallback, info modal metadata, quality/lossless/target size/DPI/grayscale/strip/metadata fields; compress; output preview + save/copy/reveal/history; verify reordered PDF, split and image exports; check native mode hides page controls; encrypted Office error.

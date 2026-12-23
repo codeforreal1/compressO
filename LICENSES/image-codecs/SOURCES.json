@@ -32,7 +32,7 @@
       "licenses": "LICENSES/image-codecs/aarch64-apple-darwin",
       "sources": [
         {
-          "file": "src-tauri/tool-sources/image-codecs-aarch64-apple-darwin.tar.gz",
+          "file": "tool-sources/image-codecs-aarch64-apple-darwin.tar.gz",
           "sha256": "33609dd55e7f698def64795a4a20c94ccea4a7f5f12c9d622b90951e639454a6"
         }
       ],
@@ -69,7 +69,7 @@
       "licenses": "LICENSES/image-codecs/x86_64-apple-darwin",
       "sources": [
         {
-          "file": "src-tauri/tool-sources/image-codecs-x86_64-apple-darwin.tar.gz",
+          "file": "tool-sources/image-codecs-x86_64-apple-darwin.tar.gz",
           "sha256": "9c58be20f45e04e21cc20b657737092605f82d220b911f05570e2af469f857bf"
         }
       ],
@@ -156,7 +156,7 @@
       "licenses": "LICENSES/image-codecs/x86_64-unknown-linux-gnu",
       "sources": [
         {
-          "file": "src-tauri/tool-sources/image-codecs-x86_64-unknown-linux-gnu.tar.gz",
+          "file": "tool-sources/image-codecs-x86_64-unknown-linux-gnu.tar.gz",
           "sha256": "cb6e0a16a837690d613f15e1463652aeaf6ac779bdca7385559fe9ad784b5f7a"
         }
       ],

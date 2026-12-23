@@ -1,82 +1,44 @@
-# Rust/Cargo-gc and twig worktree commands for CompressO.
-#
-# This file is for local development only. Cargo work goes through cargo-gc
-# (https://cargo-gc.leostera.dev) (`cargo gc`); new worktrees go through twig.
-# Everything else — frontend, checks, tests, tool scripts — stays in package.json
-# and runs with pnpm.
-#
-# Tauri dev and builds use scripts/cargo-gc.sh as Tauri's Cargo runner.
-#
-# GitHub Actions does not use this Makefile; it runs `pnpm tauri build` from
-# package.json directly, so CI stays unchanged.
+.PHONY: help dev build release test check clippy i18n-check gallery fmt app dmg dmg.intel clean
 
-WORKTREE_BRANCH_GOAL := $(if $(filter worktree.new,$(firstword $(MAKECMDGOALS))),$(word 2,$(MAKECMDGOALS)))
-BRANCH := $(or $(branch),$(WORKTREE_BRANCH_GOAL))
+help: ## Show available targets
+	@grep -E '^[a-zA-Z_.-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
 
-# `make worktree.new feat/x` works on GNU Make: feat/x becomes a second goal.
-# Define that goal as a no-op so Make does not try to build it; the recipe
-# reads it as the branch.
-ifneq ($(WORKTREE_BRANCH_GOAL),)
-$(eval $(WORKTREE_BRANCH_GOAL): ; @:)
-endif
+dev: ## Run GPUI app in dev mode (com.compresso.dev)
+	cargo run --locked --bin CompressO
 
-help:
-	@echo "Tauri: make dev | build | build.debug | build.mac"
-	@echo "Rust:  make rust.check | rust.clippy | rust.test | rust.build | rust.build.release | rust.run"
-	@echo "Worktree: make worktree.new feat/x (or branch=feat/x) [dest=../compressO-feat-x]"
-	@echo "Space: make rust.gc | rust.gc.dry | rust.gc.unused"
+build: ## Build debug binary
+	cargo build --locked --workspace
 
-# Create a lightweight twig worktree. The branch can be positional or
-# `branch=`; `dest` defaults to ../compressO-<branch-with-slashes-as-dashes>.
-worktree.new worktree twig.new:
-	@test -n "$(BRANCH)" || { echo "usage: make worktree.new <branch> [dest=../compressO-<slug>]"; exit 1; }
-	@git twig --version >/dev/null 2>&1 || { echo "git twig is not installed"; exit 1; }
-	git twig new -b "$(BRANCH)" "$(if $(dest),$(dest),../compressO-$(subst /,-,$(BRANCH)))" HEAD
+release: ## Build optimized release binary (com.compresso.app)
+	cargo build --locked --release --workspace
 
-dev:
-	pnpm vite:dev & pnpm exec tauri dev --config src-tauri/tauri.dev.conf.json --runner "$$PWD/scripts/cargo-gc.sh"; wait
+test: ## Run all GPUI unit tests
+	cargo test --locked --workspace
 
-build:
-	pnpm exec tauri build --runner "$$PWD/scripts/cargo-gc.sh"
+check: ## Cargo check
+	cargo check --locked --workspace
 
-build.debug:
-	pnpm exec tauri build --debug --config "$$PWD/src-tauri/tauri.dev.conf.json" --runner "$$PWD/scripts/cargo-gc.sh"
+clippy: ## Cargo clippy (warnings allowed)
+	cargo clippy --locked --workspace
 
-build.mac.arm64:
-	pnpm exec tauri build --target aarch64-apple-darwin --runner "$$PWD/scripts/cargo-gc.sh"
+i18n-check: ## Verify GPUI i18n keys exist in all 16 locales
+	node scripts/check-translations.mjs
+	node scripts/check-i18n.mjs
 
-build.mac.x64:
-	pnpm exec tauri build --target x86_64-apple-darwin --runner "$$PWD/scripts/cargo-gc.sh"
+gallery: ## Run dev component gallery (feature-gated; never in production)
+	cargo run --locked --bin CompressO --features gallery -- --gallery
 
-build.mac: build.mac.arm64 build.mac.x64
+fmt: ## Format GPUI Rust sources
+	cargo fmt
 
-rust.check:
-	cd src-tauri && cargo gc check
+app: ## Build release macOS CompressO.app bundle (no DMG)
+	node scripts/build-gpui-mac.mjs --no-dmg
 
-rust.clippy:
-	cd src-tauri && cargo gc clippy
+dmg: ## Build release macOS CompressO.app bundle and .dmg installer
+	node scripts/build-gpui-mac.mjs
 
-rust.test:
-	cd src-tauri && cargo gc test
+dmg.intel: ## Build Intel (x86_64) macOS .app bundle and .dmg (cross-build)
+	node scripts/build-gpui-mac.mjs --target x86_64-apple-darwin
 
-rust.build:
-	cd src-tauri && cargo gc build
-
-rust.build.release:
-	cd src-tauri && cargo gc build --release
-
-rust.run:
-	cd src-tauri && cargo gc run
-
-rust.gc:
-	cd src-tauri && cargo gc
-
-rust.gc.dry:
-	cd src-tauri && cargo gc --unused --dry-run
-
-rust.gc.unused:
-	cd src-tauri && cargo gc --unused
-
-.PHONY: help dev build build.debug build.mac.arm64 build.mac.x64 build.mac \
-	rust.check rust.clippy rust.test rust.build rust.build.release rust.run rust.gc rust.gc.dry rust.gc.unused \
-	worktree.new worktree twig.new
+clean: ## Clean Cargo build artifacts
+	cargo clean

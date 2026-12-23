@@ -7,3 +7,6 @@ publish = false
 [dependencies]
 base64 = "0.22"
 minisign-verify = "0.2"
+minisign = "0.7.9"
+
+[workspace]

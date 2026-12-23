@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /** biome-ignore-all lint/suspicious/noConsole: <> */
 /**
- * Generate latest.json for Tauri updater
+ * Generate latest.json for desktop updater
  *
  * This script generates a latest.json file that contains the latest release information
- * for the Tauri updater plugin to check for updates.
+ * for the desktop updater to check for updates.
  *
  * Usage: node scripts/generate-latest-json.mjs
  *
@@ -21,14 +21,7 @@ const CONFIG = {
   repo: 'compressO',
   appName: 'CompressO',
 }
-/**
- * Get the latest version from package.json
- */
-function getVersion() {
-  const packageJsonPath = path.join(__dirname, '..', 'package.json')
-  const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, 'utf-8'))
-  return packageJson.version
-}
+import { version as appVersion } from './version.mjs'
 /**
  * Get changelog for the specified version from CHANGELOG.md
  */
@@ -97,28 +90,28 @@ function generatePlatformUrls(version) {
   // macOS - Apple Silicon (aarch64)
   platforms['darwin-aarch64'] = {
     signature: readSignature(
-      `./src-tauri/target/aarch64-apple-darwin/release/bundle/macos/${CONFIG.appName}.app.tar.gz.sig`,
+      `./target/aarch64-apple-darwin/release/bundle/macos/${CONFIG.appName}.app.tar.gz.sig`,
     ),
     url: `${baseUrl}/${CONFIG.appName}_${version}_aarch64.app.tar.gz`,
   }
   // macOS - Intel (x64)
   platforms['darwin-x86_64'] = {
     signature: readSignature(
-      `./src-tauri/target/x86_64-apple-darwin/release/bundle/macos/${CONFIG.appName}.app.tar.gz.sig`,
+      `./target/x86_64-apple-darwin/release/bundle/macos/${CONFIG.appName}.app.tar.gz.sig`,
     ),
     url: `${baseUrl}/${CONFIG.appName}_${version}_x64.app.tar.gz`,
   }
   // Windows (x64)
   platforms['windows-x86_64'] = {
     signature: readSignature(
-      `./src-tauri/target/release/bundle/nsis/${CONFIG.appName}_${version}_x64-setup.exe.sig`,
+      `./target/release/bundle/nsis/${CONFIG.appName}_${version}_x64-setup.exe.sig`,
     ),
     url: `${baseUrl}/${CONFIG.appName}_${version}_x64.exe`,
   }
   // Linux - AppImage (universal)
   const appImageItem = {
     signature: readSignature(
-      `./src-tauri/target/release/bundle/appimage/${CONFIG.appName}_${version}_amd64.AppImage.sig`,
+      `./target/release/bundle/appimage/${CONFIG.appName}_${version}_amd64.AppImage.sig`,
     ),
     url: `${baseUrl}/${CONFIG.appName}_${version}_amd64.AppImage`,
   }
@@ -127,7 +120,7 @@ function generatePlatformUrls(version) {
   // Linux - x86_64 (deb)
   platforms['linux-x86_64-deb'] = {
     signature: readSignature(
-      `./src-tauri/target/release/bundle/deb/${CONFIG.appName}_${version}_amd64.deb.sig`,
+      `./target/release/bundle/deb/${CONFIG.appName}_${version}_amd64.deb.sig`,
     ),
     url: `${baseUrl}/${CONFIG.appName}_${version}_amd64.deb`,
   }
@@ -139,7 +132,7 @@ function generatePlatformUrls(version) {
   ]) {
     platforms[`linux-x86_64-${format}`] = {
       signature: readSignature(
-        `./src-tauri/target/release/bundle/${format}/${name}.updater.sig`,
+        `./target/release/bundle/${format}/${name}.updater.sig`,
       ),
       url: `${baseUrl}/${name}`,
     }
@@ -168,8 +161,8 @@ function writeJsonFile(filePath, data) {
  * Main function
  */
 function main() {
-  console.log('> Generating `latest.json` for Tauri updater\n')
-  const version = getVersion()
+  console.log('> Generating `latest.json` for desktop updater\n')
+  const version = appVersion
   console.log(`> Version: ${version}`)
   const changelog = getChangelog(version)
   console.log('> Changelog extracted')

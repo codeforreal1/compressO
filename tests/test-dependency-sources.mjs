@@ -30,21 +30,21 @@ function fixture(t) {
   }
   const images = {}
   for (const target of targets) {
-    const name = `src-tauri/tool-sources/image-codecs-${target}.tar.gz`
+    const name = `tool-sources/image-codecs-${target}.tar.gz`
     images[target] = {
       sources: target.includes('windows')
         ? []
         : [{ file: name, sha256: archive(name) }],
     }
     if (!target.includes('windows'))
-      archive(`src-tauri/.toolchain-cache/toolchain-sources-${target}.tar.gz`)
+      archive(`.toolchain-cache/toolchain-sources-${target}.tar.gz`)
   }
   json('LICENSES/image-codecs/SOURCES.json', { targets: images })
   for (const [metadata, name] of [
     ['LICENSES/lrzip-windows/SOURCE.json', 'lrzip-windows-v0.651-1.tar.gz'],
     ['LICENSES/jpegoptim/INTEL-MACOS-BUILD.json', 'jpegoptim-v1.5.6.tar.gz'],
   ]) {
-    const sourceArchive = `src-tauri/tool-sources/${name}`
+    const sourceArchive = `tool-sources/${name}`
     json(metadata, { sourceArchive, sourceSha256: archive(sourceArchive) })
   }
   for (const name of [
@@ -146,12 +146,12 @@ test('collection requires generated toolchain sources and validates pinned sourc
   fs.rmSync(
     path.join(
       f.root,
-      `src-tauri/.toolchain-cache/toolchain-sources-${targets[0]}.tar.gz`,
+      `.toolchain-cache/toolchain-sources-${targets[0]}.tar.gz`,
     ),
   )
   assert.throws(() => collectSources(f.root, targets[0], f.collected))
   fs.appendFileSync(
-    path.join(f.root, 'src-tauri/tool-sources/lrzip-windows-v0.651-1.tar.gz'),
+    path.join(f.root, 'tool-sources/lrzip-windows-v0.651-1.tar.gz'),
     'changed',
   )
   assert.throws(() => collectSources(f.root, targets[2], f.collected))

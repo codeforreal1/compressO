@@ -24,10 +24,6 @@ permissions:
 env:
   STAGING_TAG: ci-draft-${{ github.run_id }}-${{ github.run_attempt }}
 
-defaults:
-  run:
-    working-directory: gpui-app
-
 jobs:
   draft:
     name: Prepare the staging draft
@@ -38,12 +34,10 @@ jobs:
       id: ${{ steps.stage.outputs.id }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          sparse-checkout: gpui-app
 
       - uses: actions/setup-node@v4
         with:
-          node-version-file: gpui-app/.node-version
+          node-version-file: .node-version
 
       - id: version
         name: Read the version
@@ -99,7 +93,6 @@ jobs:
       TARGET: ${{ matrix.target }}
     steps:
       - name: Check the signing key
-        working-directory: .
         shell: bash
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -110,8 +103,6 @@ jobs:
           fi
 
       - uses: actions/checkout@v4
-        with:
-          sparse-checkout: gpui-app
 
       - name: Install the Linux libraries
         if: runner.os == 'Linux'
@@ -133,15 +124,13 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version-file: gpui-app/.node-version
+          node-version-file: .node-version
 
       - name: Install the GPUI toolchain
         run: rustup toolchain install nightly --profile minimal --target ${{ matrix.target }}
 
       - uses: swatinem/rust-cache@v2
         with:
-          workspaces: |
-            gpui-app -> target
           key: ${{ matrix.target }}
 
       - name: Install NSIS
@@ -271,7 +260,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: dependency-sources-${{ matrix.target }}
-          path: gpui-app/dependency-source-artifacts/
+          path: dependency-source-artifacts/
           if-no-files-found: error
           compression-level: 0
           retention-days: 1
@@ -286,7 +275,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: signatures-${{ matrix.target }}
-          path: gpui-app/release-files/*.sig
+          path: release-files/*.sig
 
   dependency-sources:
     name: Package combined dependency sources
@@ -297,12 +286,10 @@ jobs:
       DRAFT_TAG: ${{ needs.draft.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          sparse-checkout: gpui-app
 
       - uses: actions/setup-node@v4
         with:
-          node-version-file: gpui-app/.node-version
+          node-version-file: .node-version
 
       - name: Test dependency source packaging
         run: node --test tests/test-dependency-sources.mjs
@@ -310,7 +297,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           pattern: dependency-sources-*
-          path: gpui-app/dependency-source-artifacts
+          path: dependency-source-artifacts
           merge-multiple: true
 
       - name: Package and verify every platform's sources
@@ -330,8 +317,6 @@ jobs:
       DRAFT_TAG: ${{ needs.draft.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          sparse-checkout: gpui-app
 
       - uses: actions/setup-node@v4
         with:
@@ -340,7 +325,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           pattern: signatures-*
-          path: gpui-app/signatures
+          path: signatures
           merge-multiple: true
 
       # Where scripts/generate-latest-json.mjs reads them, as after building on each platform

@@ -19,7 +19,8 @@ test('release verifier matches the generated update manifest and rejects platfor
   mkdirSync(join(dir, 'scripts'))
   for (const path of [
     'scripts/generate-latest-json.mjs',
-    'package.json',
+    'Cargo.toml',
+    'scripts/version.mjs',
     'CHANGELOG.md',
   ]) {
     copyFileSync(path, join(dir, path))

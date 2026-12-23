@@ -73,10 +73,8 @@ Compared with Core Image on the same photos, boost and gain-map conversion match
 ## Validation
 
 ```sh
-pnpm test:image-dynamic-range
-cargo test --manifest-path src-tauri/Cargo.toml core::image -- --include-ignored
-pnpm tsc:check
-pnpm i18n:check
+cargo test --locked --bin CompressO core::image -- --include-ignored
+make i18n-check
 ```
 
 Native tests (including `core::image_dynamic_range_portable`, which runs on every platform)
@@ -85,7 +83,7 @@ an ISO gain-map JPEG, generated HDR JPEGs at multiple intensities and qualities,
 HDR rendering, paired transforms, quality retries, and gain-map recompression. The fixture is synthetic, generated locally with:
 
 ```sh
-swift scripts/generate-image-hdr-fixture.swift src-tauri/tests/fixtures/image-hdr/gain-map.jpg
+swift scripts/generate-image-hdr-fixture.swift tests/fixtures/image-hdr/gain-map.jpg
 ```
 
 Real HDR appearance should also be checked with an HDR display, on macOS 15 and later and on

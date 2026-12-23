@@ -8,5 +8,5 @@ publish = false
 tar = "=0.4.44"
 xz2 = { version = "=0.1.7", features = ["static"] }
 
-# Keep this build-time helper independent from the Tauri app's build.rs and resources.
+# Keep this build-time helper independent from the desktop app's build.rs and resources.
 [workspace]

@@ -1,5 +1,5 @@
 // Pinned sources, private build prefix, static third-party libraries.
-// The original media binaries in src-tauri/bin are never modified.
+// The original media binaries in bin are never modified.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
@@ -44,7 +44,7 @@ export function buildLrzip(target) {
   ) {
     throw new Error(`Build LRZIP on a matching native runner for ${target}.`)
   }
-  const cache = path.join(root, 'src-tauri/.toolchain-cache')
+  const cache = path.join(root, '.toolchain-cache')
   const downloads = path.join(cache, 'downloads')
   const build = path.join(cache, target)
   const prefix = path.join(build, 'installed')

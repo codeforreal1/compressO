@@ -36,7 +36,7 @@ const suffix = target.includes('windows') ? '.exe' : ''
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'compresso-encoders-'))
 const run = (name, args) =>
   execFileSync(
-    path.join(root, 'src-tauri/bin', `compresso_${name}-${target}${suffix}`),
+    path.join(root, 'bin', `compresso_${name}-${target}${suffix}`),
     args,
     {
       cwd: directory,

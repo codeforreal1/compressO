@@ -232,7 +232,7 @@ Features:
 Enhancements:
 - Light Mode for Timeline Bar: Video player timeline and trimmer timeline gets light theme mode support.
 - Timeline Performance Improvements: Timeline performance has been heavily improved. Earlier it used to show blank spaces due to constant auto-scroll update during video play progress but now it has been updated to only scroll when the cursor goes out of view.
-- Metadata improvements: Metadata inputs are now controlled to sync the value properly during batch videos and single video mode. 
+- Metadata improvements: Metadata inputs are now controlled to sync the value properly during batch videos and single video mode.
 
 ### 2.0.0
 

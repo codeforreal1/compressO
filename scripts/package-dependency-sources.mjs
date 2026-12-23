@@ -41,7 +41,7 @@ function requiredSources(repository, target) {
     })
   } else {
     result.push({
-      source: `src-tauri/.toolchain-cache/toolchain-sources-${target}.tar.gz`,
+      source: `.toolchain-cache/toolchain-sources-${target}.tar.gz`,
       archive: `toolchains/toolchain-sources-${target}.tar.gz`,
     })
   }

@@ -20,7 +20,7 @@ export function getImageTools(target) {
     throw new Error(
       `Prebuilt image codec binaries have not been provided for ${target}`,
     )
-  const directory = path.join(root, 'src-tauri/bin')
+  const directory = path.join(root, 'bin')
   for (const tool of [...metadata.tools, ...(metadata.extraFiles ?? [])]) {
     const file = path.join(directory, tool.file)
     if (!fs.existsSync(file) || sha256(file) !== tool.sha256) {
@@ -44,7 +44,6 @@ export function getImageTools(target) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const target =
     process.argv[2] ||
-    process.env.TAURI_ENV_TARGET_TRIPLE ||
     process.env.TARGET ||
     execFileSync('rustc', ['-vV'], { encoding: 'utf8' }).match(
       /^host: (.+)$/m,

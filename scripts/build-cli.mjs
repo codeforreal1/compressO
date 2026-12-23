@@ -1,7 +1,3 @@
-// Builds the command line tool (`compresso`, see `src-tauri/cli`) for the app's target, where Tauri
-// bundles it from (`bundle.externalBin` in `tauri.conf.json`): `src-tauri/binaries/` with the
-// target in its name. Run before the app is built (`beforeDevCommand` & `beforeBuildCommand`).
-
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -11,16 +7,16 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const run = (program, args, options = {}) =>
   execFileSync(program, args, { encoding: 'utf8', ...options })
 const host = run('rustc', ['-vV']).match(/^host: (.+)$/m)?.[1]
-const target = process.env.TAURI_ENV_TARGET_TRIPLE || process.env.TARGET || host
-// `tauri dev` & `tauri build --debug` set it; release builds get an optimized command line
-const isDebug = process.env.TAURI_ENV_DEBUG === 'true'
+const target = process.env.TARGET || host
+const isDebug = process.argv.includes('--debug')
 const extension = target.includes('windows') ? '.exe' : ''
-const manifest = path.join(root, 'src-tauri/Cargo.toml')
+const manifest = path.join(root, 'Cargo.toml')
 
 run(
   'cargo',
   [
     'build',
+    '--locked',
     '--manifest-path',
     manifest,
     '--package',
@@ -34,12 +30,12 @@ run(
 
 const built = path.join(
   root,
-  'src-tauri/target',
+  'target',
   target,
   isDebug ? 'debug' : 'release',
   `compresso-cli${extension}`,
 )
-const destination = path.join(root, 'src-tauri/binaries')
+const destination = path.join(root, 'binaries')
 fs.mkdirSync(destination, { recursive: true })
 fs.copyFileSync(
   built,

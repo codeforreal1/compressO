@@ -7,7 +7,7 @@ pure-Rust CPU inference engine.
 Usage:
   python3 scripts/pack-dpdfnet-weights.py \
     --input /path/to/dpdfnet_baseline_bt_t10_qint8.onnx \
-    --output gpui-app/dpdfnet/src/dpdfnet_baseline_qint8.dpdf
+    --output dpdfnet/src/dpdfnet_baseline_qint8.dpdf
 """
 
 from __future__ import annotations

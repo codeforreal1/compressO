@@ -1,51 +1,19 @@
-# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+# Rust, Swift and desktop packaging
+target/
+/binaries/
+/tool-bundle/
+/.toolchain-cache/
+/latest.json
+/dependency-source-artifacts/
+/dependency-source-release/
+/release-files/
+/signatures/
 
-# dependencies
-/node_modules
-/.pnp
-.pnp.js
-.yarn/install-state.gz
-.pnpm-store/**/*
-
-# testing
-/coverage
-
-# production
-/build
-/out/
-/dist/
-
-# misc
+# Developer environment
 .DS_Store
-*.pem
-latest.json
-
-# debug
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-
-# local env files
+.env
 .env*.local
-
-# vercel
-.vercel
-
-# typescript
+*.pem
 *.tsbuildinfo
-
-
-/**/.env
-
-analyze
-target
-
-.DS_Store
-
-# Generated target-specific compressed tools
-/src-tauri/tool-bundle/*
-!/src-tauri/tool-bundle/.gitkeep
-/src-tauri/.toolchain-cache/
-
-# The command line tool, built for the app's target (scripts/build-cli.mjs)
-/src-tauri/binaries/
+node_modules/
+.pnpm-store/

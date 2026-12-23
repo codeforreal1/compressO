@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 
-const directory = new URL('../src/i18n/locales/', import.meta.url)
+const directory = new URL('../assets/locales/', import.meta.url)
 const flatten = (value, prefix = '') =>
   Object.fromEntries(
     Object.entries(value).flatMap(([key, text]) => {

@@ -122,7 +122,7 @@ https://www.gnu.org/licenses/agpl-3.0.html
 ## gpui-pdf
 
 This software includes a modified copy of gpui-pdf 0.8.3
-(`gpui-app/src/ui/pdf_viewer/`), adapted for the GPUI desktop app.
+(`src/ui/pdf_viewer/`), adapted for the GPUI desktop app.
 
 Copyright (c) 2026 Will Lehnertz
 

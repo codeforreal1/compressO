@@ -1,9 +1,0 @@
-{
-  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "app": {
-    "security": {
-      "csp": "default-src 'self'; img-src 'self' asset: http://asset.localhost https://asset.localhost blob: data:; media-src 'self' http://localhost:* http://127.0.0.1:* asset: http://asset.localhost https://asset.localhost blob:; style-src 'unsafe-inline' 'self'; connect-src 'self' http://localhost:* http://127.0.0.1:* ipc: http://ipc.localhost https://ipc.localhost asset: blob: blob:tauri://localhost;"
-    },
-    "windows": []
-  }
-}

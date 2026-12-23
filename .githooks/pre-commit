@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+node scripts/check-translations.mjs
+node scripts/check-i18n.mjs
+cargo check --locked --workspace

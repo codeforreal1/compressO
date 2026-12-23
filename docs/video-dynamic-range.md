@@ -54,10 +54,8 @@ Thumbnails of HDR videos are tone mapped the same way, so they do not look washe
 ## Validation
 
 ```sh
-pnpm test:video-dynamic-range
-cargo test --manifest-path src-tauri/Cargo.toml video_dynamic_range
-pnpm tsc:check
-pnpm i18n:check
+cargo test --locked --bin CompressO video_dynamic_range
+make i18n-check
 ```
 
 The native test encodes synthetic PQ, HLG and SDR clips with the bundled FFmpeg and checks the

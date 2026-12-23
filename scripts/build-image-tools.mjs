@@ -30,7 +30,7 @@ export function buildImageTools(target) {
   }
   const triplet = triplets[target]
   if (!triplet) throw new Error(`Unsupported image codec target: ${target}`)
-  const cache = path.join(root, 'src-tauri/.toolchain-cache/image-codecs')
+  const cache = path.join(root, '.toolchain-cache/image-codecs')
   const source = path.join(cache, `vcpkg-${revision}`)
   const archive = path.join(cache, 'vcpkg.tar.gz')
   fs.mkdirSync(cache, { recursive: true })
@@ -283,7 +283,7 @@ vcpkg_fixup_pkgconfig()`,
     '-czf',
     path.join(
       root,
-      'src-tauri/.toolchain-cache',
+      '.toolchain-cache',
       `image-codec-sources-${target}.tar.gz`,
     ),
     '-C',

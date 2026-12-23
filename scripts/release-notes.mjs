@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { updaterFiles } from './verify-updater/assets.mjs'
 
 const read = (file) => readFileSync(file, 'utf8')
-const { version } = JSON.parse(read('package.json'))
+import { version } from './version.mjs'
 const archVersion = version.replaceAll('-', '_')
 if (process.env.VERSION) assert.equal(process.env.VERSION, version)
 

@@ -4,7 +4,7 @@
   <p>Compress video, images, audio and documents on your computer.</p>
   <a href="https://github.com/codeforreal1/compressO/releases">Downloads</a> ·
   <a href="CHANGELOG.md">What's new</a> ·
-  <a href="gpui-app/README.md">Build from source</a>
+  <a href="BUILDING.md">Build from source</a>
 </div>
 
 CompressO is a free, open-source desktop app for macOS, Windows and Linux.
@@ -120,7 +120,8 @@ submit jobs and manage presets, settings and watched folders.
 
 ## Development and license
 
-See the [GPUI development guide](gpui-app/README.md) for dependencies, build commands and tests.
+Run `make dev` from the repository root to start CompressO or `make gallery` to explore the components.
+See the [GPUI development guide](BUILDING.md) for dependencies, build commands and tests.
 When reporting a problem, include the app version, OS, file type and steps to reproduce it.
 Review logs for private filenames and paths before sharing them.
 

@@ -1,5 +1,5 @@
 // Compile only the app's verifier so the release job needs no desktop dependencies.
-#[path = "../../../gpui-app/src/sys/updater_signature.rs"]
+#[path = "../../../src/sys/updater_signature.rs"]
 mod updater_signature;
 
 fn main() -> Result<(), String> {
